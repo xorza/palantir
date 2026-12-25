@@ -1,6 +1,7 @@
 //! Conservative bounding boxes for stroked geometry: how far a cap and join push a path's extent.
 
 use crate::primitives::geometry::rect::Rect;
+use crate::primitives::math::libm_ext::Libm;
 use crate::primitives::paint::line_style::{LineCap, LineJoin};
 use std::f32::consts;
 
@@ -44,16 +45,19 @@ impl StrokeReach {
             cap,
             joints,
         } = self;
-        let cap_factor = match cap {
-            LineCap::Square => consts::SQRT_2,
-            LineCap::Butt | LineCap::Round => 1.0,
+        let (side, ramp) = ((width * 0.5).max(0.0) + fringe.max(0.0), fringe.max(0.0));
+        // The farthest corner of an end from its endpoint, the end reaching `side` to each side: a
+        // square one as far along the stroke too, a butt one by its ramp alone.
+        let end = match cap {
+            LineCap::Square => side * consts::SQRT_2,
+            LineCap::Butt => side.libm_hypot(ramp),
+            LineCap::Round => side,
         };
         let join_factor = match joints {
             StrokeJoints::Joined(LineJoin::Miter) => MITER_LIMIT,
             StrokeJoints::Joined(LineJoin::Bevel | LineJoin::Round) | StrokeJoints::Unjoined => 1.0,
         };
-        let pad = ((width * 0.5).max(0.0) + fringe.max(0.0)) * cap_factor.max(join_factor);
-        centerline.inflated(pad)
+        centerline.inflated(end.max(side * join_factor))
     }
 }
 

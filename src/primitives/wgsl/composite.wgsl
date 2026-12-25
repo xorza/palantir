@@ -13,13 +13,20 @@ fn palantir_border_over(f: vec4<f32>, border_color: vec4<f32>) -> vec4<f32> {
     return vec4<f32>(border_color.rgb * border_color.a, border_color.a) + f * (1.0 - border_color.a);
 }
 
-// The box at `d` from its edge: the band, then the fill inside it.
-fn palantir_composite(d: f32, fill: vec4<f32>, border_color: vec4<f32>, border_width: f32) -> vec4<f32> {
-    let o = palantir_edge_coverage(d);
+// The box at `d` from its edge, its deepest point `inradius` inside it: the band, then the fill
+// inside it.
+fn palantir_composite(
+    d: f32,
+    inradius: f32,
+    fill: vec4<f32>,
+    border_color: vec4<f32>,
+    border_width: f32,
+) -> vec4<f32> {
+    let o = palantir_shape_coverage(d, inradius);
     let f = vec4<f32>(fill.rgb * fill.a, fill.a);
     if (border_width <= 0.0) {
         return f * o;
     }
-    let i = palantir_edge_coverage(d + border_width);
+    let i = palantir_shape_coverage(d + border_width, inradius - border_width);
     return palantir_border_over(f, border_color) * (o - i) + f * i;
 }

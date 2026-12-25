@@ -1,7 +1,7 @@
 //! [`ArcGeometry`]: an arc record's geometry, which resolves against its owner where it is drawn.
 
 use crate::common::hash::Hasher;
-use crate::primitives::geometry::circular_arc::CircularArc;
+use crate::primitives::geometry::circular_arc::{ArcExtent, CircularArc};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain::is_invisible;
@@ -13,14 +13,15 @@ use crate::shape::geometry;
 use crate::shape::geometry::curve_basis::CurveBasis;
 use crate::shape::geometry::placed_stroke::PlacedStroke;
 use glam::Vec2;
+use std::hash::Hasher as _;
 
 /// An arc of the largest circle centered in `local_rect`, the owner's arranged rect where `None`,
-/// from `start_angle` turning by `sweep`, at most one full circle.
+/// from `start_angle` running `extent`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ArcGeometry {
     pub(crate) local_rect: Option<Rect>,
     pub(crate) start_angle: f32,
-    pub(crate) sweep: f32,
+    pub(crate) extent: ArcExtent,
 }
 
 impl ArcGeometry {
@@ -28,10 +29,10 @@ impl ArcGeometry {
     /// no length, its radius or its sweep rounding to none, paints its cap.
     pub(crate) fn place(self, owner_size: Size, cap: LineCap, width: f32) -> PlacedStroke {
         let rect = geometry::layout_rect(self.local_rect, owner_size);
-        let arc = CircularArc::inscribed(rect, self.start_angle, self.sweep);
+        let arc = CircularArc::inscribed(rect, self.start_angle, self.extent);
         let point = if is_invisible(arc.radius) {
             arc.center
-        } else if is_invisible(arc.sweep.abs()) {
+        } else if is_invisible(arc.extent.sweep().abs()) {
             arc.center + arc.radius * Vec2::libm_from_angle(arc.start_angle)
         } else {
             return PlacedStroke::Curve(CurveBasis::Arc(arc));
@@ -42,13 +43,19 @@ impl ArcGeometry {
     pub(crate) fn hash_into(self, h: &mut Hasher) {
         self.local_rect.hash_visual(h);
         self.start_angle.hash_visual(h);
-        self.sweep.hash_visual(h);
+        match self.extent {
+            ArcExtent::Sweep(sweep) => {
+                h.write_u8(0);
+                sweep.hash_visual(h);
+            }
+            ArcExtent::Closed => h.write_u8(1),
+        }
     }
 }
 
 impl NanCheck for ArcGeometry {
     fn has_nan(&self) -> bool {
-        self.local_rect.has_nan() || self.start_angle.is_nan() || self.sweep.is_nan()
+        self.local_rect.has_nan() || self.start_angle.is_nan() || self.extent.sweep().is_nan()
     }
 }
 

@@ -2,6 +2,7 @@
 //! hash or is listed as deliberately excluded.
 
 use crate::primitives::color::RgbaF32;
+use crate::primitives::geometry::circular_arc::ArcExtent;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::identity::icon_handle::IconHandle;
@@ -1132,7 +1133,7 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
     let quarter = ArcGeometry {
         local_rect: None,
         start_angle: 0.0,
-        sweep: 1.0,
+        extent: ArcExtent::Sweep(1.0),
     };
     let base = arc(quarter, line);
     for (label, changed) in [
@@ -1153,7 +1154,14 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
         (
             "sweep",
             ArcGeometry {
-                sweep: 2.0,
+                extent: ArcExtent::Sweep(2.0),
+                ..quarter
+            },
+        ),
+        (
+            "extent",
+            ArcGeometry {
+                extent: ArcExtent::Closed,
                 ..quarter
             },
         ),

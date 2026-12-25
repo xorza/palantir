@@ -262,7 +262,8 @@ fn button_hover_and_unhover_damage_cover_only_the_button() {
 /// corners, a triangle and a mesh with one vertex on each, a rect, and six mono glyphs 10 wide at
 /// line height 20. The farthest corner of that box is r = sqrt(30^2 + 10^2) = 31.623 from the
 /// pivot, and a quarter turn puts (70,30) at pivot + (-10,30), outside the owner box. Pads past the
-/// square: the line's half-width plus its fringe, 0.5 + 0.5 = 1 (butt cap, no join); the
+/// square: the line's butt end's corner, its half-width and
+/// fringe across, 0.5 + 0.5 = 1, and its fringe along, sqrt(1^2 + 0.5^2) = 1.118 (no join); the
 /// triangle's AA fringe, 0.5 at scale 1; none for the mesh and the rect; the text's snap slack,
 /// which turns with it, so that of the square: 2r x 0.0025 = 0.158 on every side, where the
 /// unturned run's (60 x 0.0025, 20 x 0.0025) = (0.15, 0.05) would leave a turned corner out. Time
@@ -292,7 +293,7 @@ fn a_turning_shape_is_damaged_against_the_square_it_sweeps() {
     let owner_id = WidgetId::from_hash("spin_owner");
     let r = 30.0_f32.libm_hypot(10.0);
     for (kind, pad) in [
-        (Kind::Line, 1.0),
+        (Kind::Line, 1.0f32.libm_hypot(0.5)),
         (Kind::Triangle, 0.5),
         (Kind::Mesh, 0.0),
         (Kind::Rect, 0.0),

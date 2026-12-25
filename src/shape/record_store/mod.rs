@@ -220,7 +220,9 @@ impl RecordStore {
     /// `None` for an invisible stroke, or no sweep under a butt cap, which has no extent. An arc
     /// in a rect of no size is kept and paints its cap as a dot ([`ArcGeometry::place`]).
     fn record_arc(&mut self, arc: ArcGeometry, stroke: &Stroke) -> Option<ShapeRecord> {
-        if stroke.is_noop() || (stroke.cap == LineCap::Butt && is_invisible(arc.sweep.abs())) {
+        if stroke.is_noop()
+            || (stroke.cap == LineCap::Butt && is_invisible(arc.extent.sweep().abs()))
+        {
             return None;
         }
         Some(ShapeRecord::Stroke {

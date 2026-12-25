@@ -12,7 +12,7 @@ const COMPOSITE_PROBE: &str = "
 @compute @workgroup_size(1)
 fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
     let q = probe_in[id.x];
-    probe_out[id.x] = palantir_composite(q[0].x, q[1], q[2], q[0].y);
+    probe_out[id.x] = palantir_composite(q[0].x, q[0].z, q[1], q[2], q[0].y);
 }
 ";
 
@@ -27,22 +27,33 @@ fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
 /// at `d = −0.25`, `0.5` of border and `0.25` of fill. A translucent border shows the fill in its
 /// band: the first case, not the border alone, `0.5 · B = (0.25, 0, 0, 0.25)`, with what is behind
 /// showing through. With no border the fill takes `o`; 2 px inside the box shows its fill, and
-/// 2 px out nothing. Within 1e-6, the rounding of the f32 products.
+/// 2 px out nothing.
+///
+/// Those are 10 px deep. A box as thin as the filter counts its far edge too: 0.25 px deep in all,
+/// 0.125 to its middle, its center pixel covers `0.625 + 0.625 − 1 = 0.25` of the fill. In the
+/// middle of a 3 px box, 1.5 deep, a border 1.5 wide leaves no fill, `0.5 + 0.5 − 1`, and one 1.25
+/// wide the half pixel between its inner edges, `0.75 + 0.75 − 1`; one wider than the box is all
+/// border. Within 1e-6, the rounding of the f32 products.
 #[test]
 fn a_boxs_fill_and_border_weigh_by_area() {
     let fill = [0.2, 0.4, 0.6, 0.5];
     let border = [1.0, 0.0, 0.0, 0.5];
     let (blue, white) = ([0.0, 0.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0]);
-    // `(d, border width)`, the fill, the border, and the premultiplied result.
+    let deep = 10.0;
+    // `(d, border width, inradius)`, the fill, the border, and the premultiplied result.
     let cases = [
-        ([0.0, 0.5], fill, border, [0.275, 0.05, 0.075, 0.375]),
-        ([-0.25, 0.5], fill, border, [0.3, 0.1, 0.15, 0.5]),
-        ([0.0, 0.5], blue, white, [0.5, 0.5, 0.5, 0.5]),
-        ([-0.25, 0.5], blue, white, [0.5, 0.5, 0.75, 0.75]),
-        ([0.0, 0.0], fill, border, [0.05, 0.1, 0.15, 0.25]),
-        ([-2.0, 0.5], fill, border, [0.1, 0.2, 0.3, 0.5]),
-        ([2.0, 0.5], fill, border, [0.0; 4]),
-        ([-2.0, 0.0], fill, border, [0.1, 0.2, 0.3, 0.5]),
+        ([0.0, 0.5, deep], fill, border, [0.275, 0.05, 0.075, 0.375]),
+        ([-0.25, 0.5, deep], fill, border, [0.3, 0.1, 0.15, 0.5]),
+        ([0.0, 0.5, deep], blue, white, [0.5, 0.5, 0.5, 0.5]),
+        ([-0.25, 0.5, deep], blue, white, [0.5, 0.5, 0.75, 0.75]),
+        ([0.0, 0.0, deep], fill, border, [0.05, 0.1, 0.15, 0.25]),
+        ([-2.0, 0.5, deep], fill, border, [0.1, 0.2, 0.3, 0.5]),
+        ([2.0, 0.5, deep], fill, border, [0.0; 4]),
+        ([-2.0, 0.0, deep], fill, border, [0.1, 0.2, 0.3, 0.5]),
+        ([-0.125, 0.0, 0.125], blue, white, [0.0, 0.0, 0.25, 0.25]),
+        ([-1.5, 1.5, 1.5], blue, white, [1.0, 1.0, 1.0, 1.0]),
+        ([-1.5, 1.25, 1.5], blue, white, [0.5, 0.5, 1.0, 1.0]),
+        ([-1.5, 4.0, 1.5], blue, white, [1.0, 1.0, 1.0, 1.0]),
     ];
     let shader = ShaderBody {
         label: "palantir.composite",
@@ -52,15 +63,16 @@ fn a_boxs_fill_and_border_weigh_by_area() {
     };
     let inputs: Vec<[[f32; 4]; 3]> = cases
         .iter()
-        .map(|&([d, width], fill, border, _)| [[d, width, 0.0, 0.0], fill, border])
+        .map(|&([d, width, inradius], fill, border, _)| [[d, width, inradius, 0.0], fill, border])
         .collect();
     let got: Vec<[f32; 4]> = shader.probe(COMPOSITE_PROBE, &inputs);
     for ((at, fill, border, want), got) in cases.iter().zip(got) {
         assert!(
             got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 1e-6),
-            "d {}, border width {}, fill {fill:?}, border {border:?}: {got:?} against {want:?}",
+            "d {}, border width {}, inradius {}, fill {fill:?}, border {border:?}: {got:?} against {want:?}",
             at[0],
             at[1],
+            at[2],
         );
     }
 }
@@ -73,8 +85,8 @@ fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
     let q = probe_in[id.x];
     let region = u32(q[0].x);
     probe_out[id.x] = array<vec4<f32>, 2>(
-        palantir_template_fill(region, q[0].yz, q[0].w, q[1], q[2], 0.5),
-        vec4<f32>(palantir_template_coverage(region, q[0].yz, q[0].w)),
+        palantir_template_fill(region, q[0].yz, q[0].w, 10.0, q[1], q[2], 0.5),
+        vec4<f32>(palantir_template_coverage(region, q[0].yz, q[0].w, 10.0)),
     );
 }
 ";
@@ -172,6 +184,52 @@ fn a_spread_folds_the_parameter_past_its_ends() {
         assert!(
             (got - want).abs() <= 1e-6,
             "{spread:?} at {t}: {got} against {want}"
+        );
+    }
+}
+
+const RADIAL_PROBE: &str = "
+@group(0) @binding(14) var<storage, read> probe_in: array<array<vec4<f32>, 2>>;
+@group(0) @binding(15) var<storage, read_write> probe_out: array<f32>;
+@compute @workgroup_size(1)
+fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
+    let q = probe_in[id.x];
+    probe_out[id.x] = palantir_radial_t(q[0].xy, q[1], u32(q[0].z));
+}
+";
+
+/// A radial gradient's parameter on the GPU: the distance from its center over its radius, spread,
+/// so at `(1, 0.5)` from a center `(0.5, 0.5)` a radius of 1 reads 0.5 and one of 0.25 past the end,
+/// 1 under `Pad` and `fract(2) = 0` under `Repeat`. A radius of 0 on either axis leaves an ellipse of
+/// no area, so every point, its center too, is past the last stop whatever the spread: 1.
+#[test]
+fn a_radial_gradient_of_no_radius_is_its_last_stop() {
+    let (center, right) = ([0.5, 0.5], [1.0, 0.5]);
+    let cases = [
+        (right, [1.0, 1.0], Spread::Pad, 0.5),
+        (right, [0.25, 0.25], Spread::Pad, 1.0),
+        (right, [0.25, 0.25], Spread::Repeat, 0.0),
+        (center, [0.25, 0.25], Spread::Pad, 0.0),
+        (right, [0.0, 0.0], Spread::Pad, 1.0),
+        (right, [0.0, 0.0], Spread::Repeat, 1.0),
+        (right, [0.0, 0.0], Spread::Reflect, 1.0),
+        (center, [0.0, 0.0], Spread::Pad, 1.0),
+        (center, [1.0, 0.0], Spread::Pad, 1.0),
+    ];
+    let inputs: Vec<[[f32; 4]; 2]> = cases
+        .iter()
+        .map(|&([x, y], [rx, ry], spread, _)| {
+            [
+                [x, y, f32::from(spread as u8), 0.0],
+                [center[0], center[1], rx, ry],
+            ]
+        })
+        .collect();
+    let got: Vec<f32> = QuadPipeline::SHADER.probe(RADIAL_PROBE, &inputs);
+    for ((at, radius, spread, want), got) in cases.iter().zip(got) {
+        assert!(
+            (got - want).abs() <= 1e-6,
+            "{at:?}, radius {radius:?}, {spread:?}: {got} against {want}"
         );
     }
 }

@@ -2,6 +2,7 @@
 
 use crate::common::hash;
 use crate::primitives::color::RgbaF32;
+use crate::primitives::geometry::circular_arc::ArcExtent;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::identity::effect_id::EffectId;
@@ -107,7 +108,7 @@ fn curve_and_arc_records_hash_apart() {
         geometry: StrokeGeometry::Arc(ArcGeometry {
             local_rect: None,
             start_angle: 0.0,
-            sweep: 0.0,
+            extent: ArcExtent::Sweep(0.0),
         }),
         stroke,
     };

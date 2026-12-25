@@ -85,9 +85,9 @@ fn arc_and_spin_follow_the_spinner_theme() {
             .iter()
             .find_map(|s| match s {
                 ShapeRecord::Stroke {
-                    geometry: StrokeGeometry::Arc(ArcGeometry { sweep, .. }),
+                    geometry: StrokeGeometry::Arc(ArcGeometry { extent, .. }),
                     stroke,
-                } => Some((*sweep, stroke.width)),
+                } => Some((extent.sweep(), stroke.width)),
                 _ => None,
             })
             .expect("spinner records one arc");
@@ -240,10 +240,10 @@ fn a_fixed_size_sets_the_box_and_the_arc() {
                         StrokeGeometry::Arc(ArcGeometry {
                             local_rect: Some(rect),
                             start_angle,
-                            sweep,
+                            extent,
                         }),
                     ..
-                } => Some(CircularArc::inscribed(*rect, *start_angle, *sweep)),
+                } => Some(CircularArc::inscribed(*rect, *start_angle, *extent)),
                 _ => None,
             })
             .expect("spinner records one arc")

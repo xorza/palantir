@@ -76,7 +76,7 @@ impl PolylineScratch {
     }
 
     /// Push the kept polyline's instances into `curves`, painted as `look`: one per segment, then
-    /// one per interior joint.
+    /// one per joint that turns.
     pub(super) fn emit(&mut self, look: PolylineLook<'_>, curves: &mut Vec<CurveInstance>) {
         let PolylineLook {
             colors: src_colors,
@@ -126,25 +126,17 @@ impl PolylineScratch {
         let segment_count = dirs.len();
         curves.reserve(2 * segment_count - 1);
         for k in 0..segment_count {
-            // Pre-oriented bisector clip planes for the joint ends; zero = cap end, no clip.
-            let n_start = if k > 0 {
-                -(dirs[k - 1] + dirs[k])
-            } else {
-                Vec2::ZERO
-            };
-            let n_end = if k + 1 < segment_count {
-                dirs[k] + dirs[k + 1]
-            } else {
-                Vec2::ZERO
-            };
+            // The directions of the segments it joins, unread at a stroke's end.
+            let before = if k > 0 { dirs[k - 1] } else { Vec2::ZERO };
+            let after = dirs.get(k + 1).copied().unwrap_or(Vec2::ZERO);
             let segment = colors[k];
             curves.push(CurveInstance {
                 p0: point(k),
-                p1: n_start,
-                p2: n_end,
+                p1: before,
+                p2: after,
                 p3: point(k + 1),
-                t0: 0.0,
-                t1: 1.0,
+                t0: dirs[k].x,
+                t1: dirs[k].y,
                 width,
                 color0: segment.start,
                 color1: segment.end,
@@ -155,11 +147,15 @@ impl PolylineScratch {
                 ..bytemuck::Zeroable::zeroed()
             });
         }
-        // One join instance per interior joint fills the wedge between segment end faces, in the
-        // premultiplied linear average of the adjacent colors.
+        // One join instance per joint that turns fills the wedge between its segments' end faces,
+        // in the premultiplied linear average of the adjacent colors. Between equal directions there
+        // is no wedge.
         for k in 1..segment_count {
             let d_a = dirs[k - 1];
             let d_b = dirs[k];
+            if d_a == d_b {
+                continue;
+            }
             let ca = colors[k - 1].end;
             let cb = colors[k].start;
             let color = if ca == cb {
@@ -169,10 +165,8 @@ impl PolylineScratch {
             };
             curves.push(CurveInstance {
                 p0: point(k),
-                p1: -d_a,
+                p1: d_a,
                 p2: d_b,
-                t0: 0.0,
-                t1: 1.0,
                 width,
                 color0: color,
                 color1: color,

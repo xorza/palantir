@@ -17,6 +17,8 @@ struct ShapedOut {
     @location(7) local: vec2<f32>,
     @location(8) @interpolate(flat) decal: vec4<f32>,
     @location(9) @interpolate(flat) chain: u32,
+    // How deep the shape's deepest point lies inside every edge.
+    @location(10) @interpolate(flat) inradius: f32,
 };
 
 // A box's template (`ShapeForm::Box`).
@@ -49,6 +51,7 @@ fn shaped_vertex(vertex_idx: u32, shape: PalantirShapeIn, in: VsIn, n: u32) -> S
     out.local = v.pos;
     out.decal = in.decal;
     out.chain = shape.chain;
+    out.inradius = shape.inradius_rotation.x;
     out.clip = palantir_clip_from_px(palantir_turned(rect_min + v.pos, rect_min + rect_size * 0.5, shape.inradius_rotation.y));
     return out;
 }
@@ -58,8 +61,9 @@ fn shaped_vertex(vertex_idx: u32, shape: PalantirShapeIn, in: VsIn, n: u32) -> S
 @fragment
 fn fs_shaped(in: ShapedOut) -> @location(0) vec4<f32> {
     let e = max(in.decal.xy - in.local, in.local - in.decal.zw);
+    let half_decal = 0.5 * (in.decal.zw - in.decal.xy);
     return image_paint(in.uv, in.uv_rect, in.flags, in.tint)
-        * palantir_edge_coverage(e.x) * palantir_edge_coverage(e.y)
-        * palantir_template_coverage(in.region, in.edge_coords, in.ring_r)
+        * palantir_shape_coverage(e.x, half_decal.x) * palantir_shape_coverage(e.y, half_decal.y)
+        * palantir_template_coverage(in.region, in.edge_coords, in.ring_r, in.inradius)
         * palantir_clip_coverage(palantir_frag_px(in.clip), in.chain);
 }

@@ -5,7 +5,7 @@ use crate::primitives::math::libm_ext::Libm;
 use glam::Vec2;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
-/// A circular arc about `center`, owner-local, sweeping `sweep` radians from `start_angle`. Angles are screen-convention radians (0 = +x, increasing = clockwise); a negative sweep runs counter-clockwise.
+/// A circular arc about `center`, owner-local, running `extent` from `start_angle`. Angles are screen-convention radians (0 = +x, increasing = clockwise); a negative sweep runs counter-clockwise.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct CircularArc {
     /// The circle's center.
@@ -14,25 +14,42 @@ pub(crate) struct CircularArc {
     pub(crate) radius: f32,
     /// Where the arc starts, in radians.
     pub(crate) start_angle: f32,
-    /// How far the arc turns from `start_angle`, in radians; `±2π` is a full circle.
-    pub(crate) sweep: f32,
+    pub(crate) extent: ArcExtent,
+}
+
+/// How far an arc turns from its start angle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum ArcExtent {
+    /// By a sweep in radians, at most `±2π`, from one end to the other.
+    Sweep(f32),
+    /// All the way round, clockwise: it has no ends, so an undashed stroke of it takes no cap.
+    Closed,
+}
+
+impl ArcExtent {
+    pub(crate) const fn sweep(self) -> f32 {
+        match self {
+            Self::Sweep(sweep) => sweep,
+            Self::Closed => TAU,
+        }
+    }
 }
 
 impl CircularArc {
-    /// The arc of the largest circle centered in `rect`, from `start_angle` turning by `sweep`.
-    pub(crate) const fn inscribed(rect: Rect, start_angle: f32, sweep: f32) -> Self {
+    /// The arc of the largest circle centered in `rect`, from `start_angle` running `extent`.
+    pub(crate) const fn inscribed(rect: Rect, start_angle: f32, extent: ArcExtent) -> Self {
         Self {
             center: rect.center(),
             radius: 0.5 * rect.size.w.min(rect.size.h),
             start_angle,
-            sweep,
+            extent,
         }
     }
 
-    /// `start_angle + sweep`, the one place the sum is taken, so the bbox and the drawn arc agree.
+    /// The start angle plus the sweep, the one place the sum is taken, so the bbox and the drawn arc agree.
     #[inline]
     pub(crate) const fn end_angle(self) -> f32 {
-        self.start_angle + self.sweep
+        self.start_angle + self.extent.sweep()
     }
 
     /// Tight bbox of the centerline (no stroke inflation); sweep order doesn't matter.

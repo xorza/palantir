@@ -1,5 +1,6 @@
 //! [`ArcShape`]: an arc of the largest circle centered in a rect.
 
+use crate::primitives::geometry::circular_arc::ArcExtent;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::PaintedBy;
@@ -24,7 +25,9 @@ impl ArcShape {
             geometry: ArcGeometry {
                 local_rect: None,
                 start_angle,
-                sweep: sweep.clamp(-std::f32::consts::TAU, std::f32::consts::TAU),
+                extent: ArcExtent::Sweep(
+                    sweep.clamp(-std::f32::consts::TAU, std::f32::consts::TAU),
+                ),
             },
         }
     }

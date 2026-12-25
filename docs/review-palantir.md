@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 12 batches, 89 items
+- [Part 2: Plan](#part-2-plan): 11 batches, 82 items
 
 # Part 1: Proposal
 
@@ -1008,9 +1008,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
 - **A new field restarts the input method.** Wayland asks for it: `enable` "must be issued every time
   the focused text input changes to a new one, including within the current surface"
   ([text-input-unstable-v3](https://wayland.app/protocols/text-input-unstable-v3)).
-- **A radial gradient of no radius paints its last stop**, near what CSS Images 3 asks of a
-  [degenerate radial](https://drafts.csswg.org/css-images-3/#degenerate-radials), a circle of a very
-  small radius.
 - **A scroll key belongs to the innermost scroll that can move on its axis**, the rule the wheel follows
   here. Refused: the innermost scroll whatever its axes, where the key dies.
 - **A window's GPU time is a timestamp or nothing**, as its public doc says. Refused: a wall clock, which
@@ -1054,7 +1051,6 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 9 Strokes and thin shapes | nothing |
 | 10 Overlays | nothing |
 | 11 Shared resources | nothing |
 | 12 Moves | nothing |
@@ -1072,48 +1068,6 @@ Two runs no test can stand in for remain beside their items: the image band benc
 close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
 another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
 `drag_handles` changes, as it says that the latch ignores the sense.
-
-## Batch 9: Strokes and thin shapes
-
-Files: `gpu/pipeline/{curve_pipeline,image_pipeline,raster_pipeline,quad_pipeline}/`, `primitives/wgsl/`,
-`renderer/frontend/composer/{curve_run,polyline_scratch}.rs`, `shape/{circle.rs,geometry/arc_geometry}`,
-`primitives/paint/material/lens_optics/`, `ps/tests/visual/`.
-
-- [ ] **ATL-1** `gpu/pipeline/curve_pipeline/shader.wgsl:201,254-271,330`: square caps are half a pixel too
-  long at each end, and butt and square ends have no antialiasing. **Seen:** a square stroke of width 2
-  over 10..20 covers 13 px in place of 12, and a butt end at 20.25 is hard. Target: `ends` and
-  `cap_reach`; each cross-section carries its true distance, or the sentinel where no ramp can reach.
-  Correct `curve_run.rs:6-7`. Tests, new `curve_pipeline/tests.rs`, y center 10: butt covers 10..=19;
-  square 9..=20; butt at 20.25 gives pixel 20 a quarter; square of width 3 gives pixels 8 and 21 a half.
-  Stroke goldens change at their ends alone.
-- [ ] **ATL-4** `shape/circle.rs:85`: a stroked circle draws its caps over its own seam. **Seen:** at half
-  alpha the seam is 0.75 in place of 0.5. Target: `ArcExtent::Closed`, which sends `CapEnds::Neither` for
-  an undashed stroke; a full turn by `Shape::arc` under a butt cap closes the same way. Tests: a circle
-  with a round cap emits `Neither` alone; `arc(0, PI)` still a start and an end; dashes keep both. In the
-  same change as ATL-1, whose butt ends would else notch the seam.
-- [ ] **REN-2** `curve_pipeline/shader.wgsl` (`FLAG_CLIP`), `polyline_scratch.rs`: both sides of a joint
-  keep the pixels on its plane. **Seen:** 3 pixels blended twice at one right angle. Target: the half-open
-  regions, at `palantir_frag_px(in.clip)`; the direction in the `t0, t1` lanes; a cross-section 1 px past
-  the face, so the test decides and not the rasterizer; no join between equal directions; no bisector test
-  at a zero normal. Tests: a right angle at (20, 20) and at (20.5, 20.5), a straight line and a diagonal,
-  both point orders, each join, α 0.5 and width 6: no texel within 16 px is brighter than mid-stroke, and
-  each within 2.5 px of a centerline equals it; a straight three-point line emits 2 instances, a bent one
-  3.
-- [ ] **ATL-3** `primitives/wgsl/{antialias,composite,shape_template}.wgsl`,
-  `image_pipeline/shader.wgsl:71`, `raster_pipeline/shader.wgsl:185`: coverage reads the nearer edge
-  alone. **Seen:** a 3 px box with a 1.5 px border shows half its fill in the middle in place of none.
-  Target: `palantir_shape_coverage` with the inradius outside and `inradius − border` inside. Tests:
-  half-width 0.125 at d −0.125 gives 0.25; half-width 1.5 with border 1.5 gives fill 0, border 1.25 gives
-  0.5; half-width 10 as today. Measure the quad pipeline's atomic GPU bench: it adds up to two flat
-  varyings.
-- [ ] **PRM-5** `primitives/wgsl/gradient_fill.wgsl:57`: a radial gradient of radius 0 paints as radius 1.
-  Target: the radius at least `PALANTIR_ZERO_EPS`, and `Pad` there whatever the spread. Test: center 0.5,
-  radius 0, at (1.0, 0.5): the last stop.
-- [ ] **ATL-5** `lens_optics/mod.rs:60-72` adds a pixel for a reason `glass.wgsl` no longer has. Target:
-  drop the pixel and the sentence if the glass goldens hold, else state the true reason. The 40 px case
-  becomes 7, the 4 px case 25.
-- [ ] **ATL-6** `quad_pipeline/shadow.wgsl:217`: "unturned" reads the sine alone, which may be 0 at a half
-  turn. Target: `turn.z == 1.0 && turn.w == 0.0`.
 
 ## Batch 10: Overlays
 
@@ -1499,3 +1453,9 @@ Files: `ui/mod.rs`, `primitives/input/`, `primitives/paint/material/mod.rs`, `th
   on `NodeSnapshot` (40 to 48 bytes). Folded into the input, as planned, it repainted every box around a
   label whose text changed, as a Hug box's class moves with its content.
 - **LAY-3**: a Fill row holds its min-content as a Fill column does, as arrange shares both alike.
+- **REN-2**: a segment's lanes hold the directions of the segments it joins, and the bisector test adds the two
+  dots its faces take, in place of a dot with the rounded sum of the directions, so the three regions of a joint
+  tile the plane in f32 too. The cap bits tell a joint from an end, in place of a zero normal.
+- **ATL-1**, **ATL-3**: a butt end's bounds take in the corner its antialiasing reaches, and the clip and the
+  shadow's source take the same two-edge coverage as a box, as both had the defect.
+- **ATL-4**: `ArcExtent` sits beside `CircularArc`, as `primitives` may not import `shape`.

@@ -59,17 +59,15 @@ impl LensOptics {
     /// a sample, at index `index`: a sample `d` px in moves inward by at most the lean, along the
     /// edge's normal, and a rounded rect's chord along an inward normal is no shorter than its
     /// narrowest side, so the sample leaves the backdrop by at most `d + lean − narrowest`, with
-    /// `d` no deeper than the bezel or half the narrowest side. A pixel more, as the composite
-    /// takes the normal from the distance's screen differences, which a pixel from the ridge where
-    /// two edges meet can point either way. Rounded up a pixel for the bilinear read, and never
-    /// past [`Self::reach`].
+    /// `d` no deeper than the bezel or half the narrowest side. Rounded up a pixel for the bilinear
+    /// read, and never past [`Self::reach`].
     #[expect(
         clippy::cast_sign_loss,
         reason = "the overshoot is clamped at 0, and a NaN casts to 0"
     )]
     pub(crate) fn margin(self, index: f32, narrowest: f32) -> u32 {
         let depth = self.bezel.min(0.5 * narrowest);
-        let overshoot = (depth + self.lean(index) - narrowest + 1.0).max(0.0);
+        let overshoot = (depth + self.lean(index) - narrowest).max(0.0);
         (overshoot.ceil() as u32)
             .saturating_add(1)
             .min(self.reach(index))

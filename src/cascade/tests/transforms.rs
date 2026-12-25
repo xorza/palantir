@@ -9,6 +9,7 @@ use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::Sizing;
+use crate::primitives::math::libm_ext::Libm;
 use crate::primitives::paint::stroke::Stroke;
 use crate::renderer::frontend::Frontend;
 use crate::renderer::render_plan::RenderPlan;
@@ -62,6 +63,11 @@ fn stroke_bbox_inflates_after_transform_with_physical_fringe() {
         expected: Rect,
     }
 
+    // A butt end's corner lies its half-width and fringe across and its fringe along from its point,
+    // so each side pads by the length of that: `(1.5, 0.5)` in the first case.
+    let padded = |min: Vec2, max: Vec2, across: f32, along: f32| {
+        Rect::from_min_max(min, max).inflated(across.libm_hypot(along))
+    };
     let cases = [
         // centerline=(5,10)..(20,10), half-width=1, fringe=0.5
         Case {
@@ -69,7 +75,7 @@ fn stroke_bbox_inflates_after_transform_with_physical_fringe() {
             display_scale: 1.0,
             panel_size: 300.0,
             clipped: false,
-            expected: Rect::new(3.5, 8.5, 18.0, 3.0),
+            expected: padded(Vec2::new(5.0, 10.0), Vec2::new(20.0, 10.0), 1.5, 0.5),
         },
         // centerline=(10,20)..(40,20), half-width=2, fringe=0.25
         Case {
@@ -77,7 +83,7 @@ fn stroke_bbox_inflates_after_transform_with_physical_fringe() {
             display_scale: 2.0,
             panel_size: 300.0,
             clipped: false,
-            expected: Rect::new(7.75, 17.75, 34.5, 4.5),
+            expected: padded(Vec2::new(10.0, 20.0), Vec2::new(40.0, 20.0), 2.25, 0.25),
         },
         // centerline=(20,40)..(80,40), half-width=4, fringe=1
         Case {
@@ -85,15 +91,16 @@ fn stroke_bbox_inflates_after_transform_with_physical_fringe() {
             display_scale: 0.5,
             panel_size: 300.0,
             clipped: false,
-            expected: Rect::new(15.0, 35.0, 70.0, 10.0),
+            expected: padded(Vec2::new(20.0, 40.0), Vec2::new(80.0, 40.0), 5.0, 1.0),
         },
-        // unclipped stroke=(7.5,17.5)..(42.5,22.5), clamped to x≤30
+        // centerline=(10,20)..(40,20), half-width=2, fringe=0.5, clamped to x≤30
         Case {
             transform_scale: 1.0,
             display_scale: 1.0,
             panel_size: 30.0,
             clipped: true,
-            expected: Rect::new(7.5, 17.5, 22.5, 5.0),
+            expected: padded(Vec2::new(10.0, 20.0), Vec2::new(40.0, 20.0), 2.5, 0.5)
+                .clamp_to(Rect::new(0.0, 0.0, 30.0, 30.0)),
         },
     ];
 

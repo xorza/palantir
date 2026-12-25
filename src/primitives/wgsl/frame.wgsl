@@ -42,7 +42,7 @@ fn palantir_clip_coverage(px: vec2<f32>, chain: u32) -> f32 {
         let clip = palantir_clips[start + i];
         let radius = vec4<f32>(unpack2x16float(clip.corners.x), unpack2x16float(clip.corners.y));
         let d = palantir_sdf_rounded_rect(px - clip.min, clip.size, radius);
-        coverage *= palantir_edge_coverage(d);
+        coverage *= palantir_shape_coverage(d, 0.5 * min(clip.size.x, clip.size.y));
     }
     return coverage;
 }

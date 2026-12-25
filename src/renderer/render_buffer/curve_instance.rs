@@ -19,11 +19,12 @@ pub(crate) const SEGMENTS_PER_INSTANCE: u32 = 16;
 /// - [`CurveKind::CUBIC`]: `p0..p3` are the control points.
 /// - [`CurveKind::ARC`]: `p0` = center, `p1.x` = radius, `p2 = (a0, a1)` start/end radians
 ///   (0 = +x, y-down).
-/// - [`CurveKind::SEGMENT`]: `p0`/`p3` are the endpoints; `p1`/`p2` are pre-oriented bisector clip
-///   normals (zero = cap end). Adjacent segments get exact negations so strips partition their
-///   overlap with no double blend.
-/// - `CurveKind::JOIN_*`: `p0` = joint, `p1 = -d_a`, `p2 = d_b` (unit directions); one billboard
-///   quad filling the wedge.
+/// - [`CurveKind::SEGMENT`]: `p0`/`p3` are the endpoints; `p1`/`p2` are the unit directions of the
+///   segments before and after it, unread at an end `caps` names; `(t0, t1)` is its own unit
+///   direction, as its range is always all of it. The two segments of a joint and its join hold the
+///   same f32 directions, so the shader's tests of them partition the joint's pixels.
+/// - `CurveKind::JOIN_*`: `p0` = joint, `p1`/`p2` the unit directions into it and out of it; one
+///   billboard quad filling the wedge. `(t0, t1)` is unread.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct CurveInstance {
@@ -31,7 +32,8 @@ pub(crate) struct CurveInstance {
     pub(crate) p1: Vec2,
     pub(crate) p2: Vec2,
     pub(crate) p3: Vec2,
-    /// `[t0, t1]`: the sub-range of the parent curve this instance covers.
+    /// `[t0, t1]`: the sub-range of the parent curve this instance covers, or a segment's
+    /// direction.
     pub(crate) t0: f32,
     pub(crate) t1: f32,
     pub(crate) width: f32,

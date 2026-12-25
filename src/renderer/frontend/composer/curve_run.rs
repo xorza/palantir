@@ -5,9 +5,9 @@
 //!   shader draws it as it draws any sub-range, so a dashed curve costs an instance for each
 //!   dash and no shader work. As Skia's dash path effect and SVG's `stroke-dasharray` cut a path
 //!   before it is stroked. Refused: the dash in the fragment shader, which needs the arc length
-//!   at each fragment and its own antialiasing at each dash end, where a cap has both.
+//!   at each fragment and measures each dash's ends again, where an instance's `ends` hold both.
 
-use crate::primitives::geometry::circular_arc::CircularArc;
+use crate::primitives::geometry::circular_arc::{ArcExtent, CircularArc};
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::paint::line_style::{Dash, LineCap};
 use crate::renderer::frontend::composer::geometry;
@@ -20,15 +20,29 @@ use crate::renderer::render_buffer::curve_instance::CurveInstance;
 use crate::renderer::render_buffer::curve_kind::CurveKind;
 use crate::shape::geometry::curve_basis::CurveBasis;
 use glam::Vec2;
+use std::f32::consts::TAU;
 
-/// A curve's instance in physical px, drawn as `n` sub-instances along its parameter, or as
-/// its dashes.
+/// A curve's instance in physical px and the strokes it is drawn as.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct CurveRun {
     proto: CurveInstance,
-    n: u32,
     cap: LineCap,
-    dash: Option<DashCut>,
+    cut: CurveCut,
+}
+
+/// The strokes a curve is drawn as, each in sub-instances along the curve's parameter.
+#[derive(Clone, Copy, Debug)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a value on the stack of one curve's lowering, never held in a collection"
+)]
+enum CurveCut {
+    /// The whole curve in `n`, capped at both its ends.
+    Whole { n: u32 },
+    /// The whole curve in `n`, which ends where it starts and takes no cap.
+    Closed { n: u32 },
+    /// One for each dash, capped at both its ends.
+    Dashed(DashCut),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -173,16 +187,13 @@ impl CurveRun {
                     kind: CurveKind::CUBIC,
                     ..proto
                 };
-                let dash = dash.map(|dash| DashCut {
-                    dash,
-                    length: ArcLength::of_cubic(CubicBezier { p0, p1, p2, p3 }),
+                let cut = dash.map_or(CurveCut::Whole { n }, |dash| {
+                    CurveCut::Dashed(DashCut {
+                        dash,
+                        length: ArcLength::of_cubic(CubicBezier { p0, p1, p2, p3 }),
+                    })
                 });
-                Self {
-                    proto,
-                    n,
-                    cap,
-                    dash,
-                }
+                Self { proto, cap, cut }
             }
             CurveBasis::Arc(arc) => {
                 let a1 = arc.end_angle();
@@ -190,7 +201,7 @@ impl CurveRun {
                     center,
                     radius,
                     start_angle: a0,
-                    ..
+                    extent,
                 } = arc;
                 // The transform is translate + uniform scale, so a circle stays a circle: transform
                 // the center, scale the radius.
@@ -207,36 +218,36 @@ impl CurveRun {
                     kind: CurveKind::ARC,
                     ..proto
                 };
-                let dash = dash.map(|dash| DashCut {
-                    dash,
-                    length: ArcLength::Uniform { total: length },
-                });
-                Self {
-                    proto,
-                    n,
-                    cap,
-                    dash,
-                }
+                // The ends of a full turn meet, so butt ends close it; a square or round cap reaches
+                // past each, over the other, as an open path's does.
+                let closed = match extent {
+                    ArcExtent::Closed => true,
+                    ArcExtent::Sweep(sweep) => cap == LineCap::Butt && sweep.abs() >= TAU,
+                };
+                let cut = match dash {
+                    Some(dash) => CurveCut::Dashed(DashCut {
+                        dash,
+                        length: ArcLength::Uniform { total: length },
+                    }),
+                    None if closed => CurveCut::Closed { n },
+                    None => CurveCut::Whole { n },
+                };
+                Self { proto, cap, cut }
             }
         }
     }
 
-    /// Push the curve's sub-instances: the whole curve as `n` contiguous ranges of `t`, or one run
-    /// for each dash.
+    /// Push the curve's sub-instances: contiguous ranges of `t` for each stroke it is drawn as.
     pub(super) fn push_into(self, curves: &mut Vec<CurveInstance>, clip: ClipChain) {
-        let Self {
-            proto,
-            n,
-            cap,
-            dash,
-        } = self;
+        let Self { proto, cap, cut } = self;
         let stroke = Stroked {
             proto: CurveInstance { clip, ..proto },
             cap,
         };
-        match dash {
-            None => stroke.push_range(0.0, 1.0, n, curves),
-            Some(cut) => stroke.push_dashes(&cut, curves),
+        match cut {
+            CurveCut::Whole { n } => stroke.push_range(0.0, 1.0, n, curves),
+            CurveCut::Closed { n } => stroke.push_tiles(0.0, 1.0, n, |_| CapEnds::Neither, curves),
+            CurveCut::Dashed(cut) => stroke.push_dashes(&cut, curves),
         }
     }
 }
@@ -249,10 +260,23 @@ struct Stroked {
 }
 
 impl Stroked {
-    /// Tile `[t0, t1]` of the curve into `n` contiguous ranges, the last ending at exactly `t1`.
-    /// The first starts the stroke the range is and the last ends it, so each takes the cap on
-    /// that end alone.
+    /// Tile `[t0, t1]` of the curve, a stroke of its own, into `n` ranges. The first starts the
+    /// stroke and the last ends it, so each takes the cap on that end alone.
     fn push_range(self, t0: f32, t1: f32, n: u32, curves: &mut Vec<CurveInstance>) {
+        let ends = |i| CapEnds::of_segment(i as usize, n as usize);
+        self.push_tiles(t0, t1, n, ends, curves);
+    }
+
+    /// Tile `[t0, t1]` of the curve into `n` contiguous ranges, the last ending at exactly `t1`
+    /// and each reaching the stroke's ends that `ends` names for it.
+    fn push_tiles(
+        self,
+        t0: f32,
+        t1: f32,
+        n: u32,
+        ends: impl Fn(u32) -> CapEnds,
+        curves: &mut Vec<CurveInstance>,
+    ) {
         let Self { proto, cap } = self;
         let step = (t1 - t0) / n as f32;
         for i in 0..n {
@@ -264,7 +288,7 @@ impl Stroked {
             curves.push(CurveInstance {
                 t0: t0 + i as f32 * step,
                 t1: end,
-                caps: CurveCaps::new(cap, CapEnds::of_segment(i as usize, n as usize)),
+                caps: CurveCaps::new(cap, ends(i)),
                 ..proto
             });
         }

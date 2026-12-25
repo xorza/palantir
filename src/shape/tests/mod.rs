@@ -3,6 +3,7 @@ use crate::internals::panic_probe;
 use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::color::RgbaF32;
+use crate::primitives::geometry::circular_arc::ArcExtent;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::fit::Fit;
@@ -401,7 +402,7 @@ fn typed_builders_set_the_fields_they_name() {
     ] {
         let arc = Shape::arc(0.25, sweep);
         assert_eq!(arc.geometry.start_angle, 0.25, "sweep {sweep}");
-        assert_eq!(arc.geometry.sweep, want, "sweep {sweep}");
+        assert_eq!(arc.geometry.extent, ArcExtent::Sweep(want), "sweep {sweep}");
     }
 }
 
@@ -642,7 +643,7 @@ fn arcs_and_circles_lower_to_an_arc_record() {
             ArcGeometry {
                 local_rect: Some(rect),
                 start_angle: 0.5,
-                sweep: PI,
+                extent: ArcExtent::Sweep(PI),
             },
             2.0,
         ),
@@ -654,7 +655,7 @@ fn arcs_and_circles_lower_to_an_arc_record() {
             ArcGeometry {
                 local_rect: None,
                 start_angle: 0.0,
-                sweep: TAU,
+                extent: ArcExtent::Closed,
             },
             2.0,
         ),

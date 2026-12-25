@@ -36,6 +36,8 @@ struct VertexOut {
     @location(10) @interpolate(flat) core: vec4<f32>,
     // The rounded clips that cut the quad (`ClipChain`).
     @location(11) @interpolate(flat) chain: u32,
+    // How deep the shape's deepest point lies inside every edge.
+    @location(12) @interpolate(flat) inradius: f32,
 };
 
 struct QuadIn {
@@ -103,6 +105,7 @@ fn quad_vertex(vertex_idx: u32, shape: PalantirShapeIn, quad: QuadIn) -> VertexO
     out.inverse_size = 1.0 / max(size, vec2<f32>(PALANTIR_ZERO_EPS));
     out.core         = vec4<f32>(NO_SPAN, NO_SPAN, -NO_SPAN, -NO_SPAN);
     out.chain        = shape.chain;
+    out.inradius     = shape.inradius_rotation.x;
     // Inside the quad by the largest radius, no corner's arc reaches; by the border and
     // `PALANTIR_AA_HALF_WIDTH`, its inner edge's coverage is 1. A triangle's rect is not its shape.
     if (!form_is_triangle()) {

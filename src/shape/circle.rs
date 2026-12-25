@@ -1,7 +1,6 @@
 //! [`CircleShape`]: the largest circle centered in a rect.
 
-use std::f32::consts::TAU;
-
+use crate::primitives::geometry::circular_arc::ArcExtent;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::material_paint::MaterialPaint;
@@ -18,7 +17,7 @@ use crate::shape::sealed;
 /// The largest circle centered in the owner's arranged rect, or [`Self::at`] a rect of its own,
 /// as SwiftUI's `Circle` fits the rect it is offered and WPF's `Ellipse` fills its slot. A
 /// [`Paint`] covers it as a round box, its border inside its edge; a [`Stroke`] draws it as a
-/// closed arc, centered on the circle; an [`ImagePaint`](crate::ImagePaint) fits its
+/// closed arc, centered on the circle, with no ends to cap; an [`ImagePaint`](crate::ImagePaint) fits its
 /// square and the circle clips it, as an [`EffectPaint`](crate::EffectPaint) is.
 #[derive(Clone, Copy, Debug)]
 #[must_use]
@@ -87,7 +86,7 @@ impl sealed::DrawWith<Stroke> for CircleShape {
             geometry: ArcGeometry {
                 local_rect,
                 start_angle: 0.0,
-                sweep: TAU,
+                extent: ArcExtent::Closed,
             },
             stroke,
         }

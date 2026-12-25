@@ -55,7 +55,7 @@ fn reference_color(in: VertexOut) -> vec4<f32> {
         // them. `sdf_triangle - radius` gives the rounded shape, whose edges lie on the sharp
         // triangle's; `palantir_composite` applies the coverage and border a rect takes.
         let triangle_distance = sdf_triangle(in.local, in.radius.xy, in.radius.zw, in.core.xy) - in.core.z;
-        return palantir_composite(triangle_distance, fill, in.border_color, in.border_width);
+        return palantir_composite(triangle_distance, in.inradius, fill, in.border_color, in.border_width);
     }
     return shade_rect(in, fill);
 }
@@ -67,5 +67,5 @@ fn shade_rect(in: VertexOut, fill: vec4<f32>) -> vec4<f32> {
         return premultiply(fill.rgb, fill.a);
     }
     let d = palantir_sdf_rounded_rect(in.local, in.size, in.radius);
-    return palantir_composite(d, fill, in.border_color, in.border_width);
+    return palantir_composite(d, in.inradius, fill, in.border_color, in.border_width);
 }

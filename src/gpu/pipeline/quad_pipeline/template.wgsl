@@ -24,6 +24,8 @@ struct TemplateOut {
     @location(9) @interpolate(flat) fill_axis: vec4<f32>,
     @location(10) @interpolate(flat) inverse_size: vec2<f32>,
     @location(11) @interpolate(flat) chain: u32,
+    // How deep the shape's deepest point lies inside every edge.
+    @location(12) @interpolate(flat) inradius: f32,
 };
 
 // `vs` for a box, a circle or a triangle drawn as its template: the regions where the shape's
@@ -50,6 +52,7 @@ fn vs_template(@builtin(vertex_index) vertex_idx: u32, shape: PalantirShapeIn, q
     out.fill_axis = q.fill_axis;
     out.inverse_size = q.inverse_size;
     out.chain = shape.chain;
+    out.inradius = s.inradius;
     out.clip = palantir_clip_from_px(palantir_turned(pos + v.pos, pos + size * 0.5, rotation));
     // A transparent solid fill paints nothing inside its border, so its interior collapses to
     // one point, a triangle of no area that the rasterizer drops before it reaches a tile.
@@ -82,5 +85,13 @@ fn template_color(in: TemplateOut) -> vec4<f32> {
         in.fill_lut_row,
     );
     let border_color = unpack_f16x4(in.border_color_packed);
-    return palantir_template_fill(in.region, in.edge_coords, in.ring_r, fill, border_color, in.border_width);
+    return palantir_template_fill(
+        in.region,
+        in.edge_coords,
+        in.ring_r,
+        in.inradius,
+        fill,
+        border_color,
+        in.border_width,
+    );
 }

@@ -6,15 +6,6 @@ enable dual_source_blending;
 // backend, so everything here has to compile in front of every one of them: nothing may declare a
 // binding, which is the one thing they disagree about.
 
-// Coverage, at a pixel centered `r` from a band's center line, of the band reaching `core_half` to
-// either side: the edge ramp, capped at the share of the filter the band's whole width fills, since
-// a band narrower than the filter can never cover more of a pixel than its own width.
-fn band_coverage(core_half: f32, r: f32) -> f32 {
-    let filter_width = 2.0 * PALANTIR_AA_HALF_WIDTH;
-    let plateau = clamp(2.0 * core_half / filter_width, 0.0, 1.0);
-    return clamp((core_half + PALANTIR_AA_HALF_WIDTH - r) / filter_width, 0.0, plateau);
-}
-
 // Unit-quad corners in triangle-strip order, indexed by `vertex_index`.
 const CORNERS = array<vec2<f32>, 4>(
     vec2<f32>(0.0, 0.0),

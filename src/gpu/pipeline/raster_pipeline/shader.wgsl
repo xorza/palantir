@@ -182,7 +182,7 @@ fn texel_color(in: VertexOut) -> vec4<f32> {
 @fragment
 fn fs_spun(in: SpunOut) -> @location(0) vec4<f32> {
     let d = abs(in.local) - in.half_size;
-    let fade = palantir_edge_coverage(d.x) * palantir_edge_coverage(d.y)
+    let fade = palantir_shape_coverage(d.x, in.half_size.x) * palantir_shape_coverage(d.y, in.half_size.y)
         * palantir_clip_coverage(palantir_frag_px(in.position), in.chain);
     return resampled(VertexOut(in.position, in.color, in.flags, in.texel, in.texel_rect, in.chain)) * fade;
 }

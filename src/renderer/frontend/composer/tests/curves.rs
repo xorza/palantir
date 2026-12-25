@@ -6,7 +6,7 @@ use crate::internals::compose_rig::ComposeRig;
 use crate::internals::paint_capture::PaintCapture;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::rgba_f16::RgbaF16;
-use crate::primitives::geometry::circular_arc::CircularArc;
+use crate::primitives::geometry::circular_arc::{ArcExtent, CircularArc};
 use crate::primitives::geometry::fit::FitMap;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::urect::URect;
@@ -78,10 +78,11 @@ fn compose_polyline_over_prior_text_splits_text_batch() {
 }
 
 /// Polyline lowering: N points emit N−1 segment instances (user caps only on the true ends,
-/// neighbor points on the joint lanes) plus N−2 join instances, all in the curve stream.
+/// its own and its neighbors' directions on its lanes) plus N−2 join instances, all in the curve stream.
 #[test]
 fn compose_polyline_emits_segments_and_join_chrome() {
     use crate::renderer::render_buffer::curve_caps::{CapEnds, CurveCaps};
+    use crate::renderer::render_buffer::curve_instance::CurveInstance;
     use crate::renderer::render_buffer::curve_kind::CurveKind;
     let points = [
         Vec2::new(10.0, 10.0),
@@ -118,43 +119,44 @@ fn compose_polyline_emits_segments_and_join_chrome() {
     let d1 = (points[2] - points[1]).normalize();
     let d2 = (points[3] - points[2]).normalize();
     assert_eq!(rig.composer.polyline.dirs(), [d0, d1, d2]);
-    // First segment: cap at its start only; the start plane lane is zero and the
-    // end lane carries the pre-oriented bisector normal.
+    // First segment: cap at its start only; the end lane carries the next segment's direction.
     assert_eq!(segments[0].p0, points[0]);
     assert_eq!(segments[0].p3, points[1]);
-    assert_eq!(segments[0].p1, Vec2::ZERO, "no clip plane at a cap end");
-    assert_eq!(segments[0].p2, d0 + d1, "end bisector plane rides p2");
+    let lanes = |c: &CurveInstance| [c.p1, Vec2::new(c.t0, c.t1), c.p2];
+    assert_eq!(lanes(segments[0]), [Vec2::ZERO, d0, d1]);
     assert_eq!(
         segments[0].caps,
         CurveCaps::new(LineCap::Round, CapEnds::Start)
     );
-    // Interior segment: no caps, planes on both lanes; the start plane is the
-    // bit-exact negation of the previous end plane (the overlap-partition
-    // contract).
+    // Interior segment: no caps, a neighbor on both lanes. Each direction is the same f32 in every
+    // instance of its joint, which the shader's partition of the joint rests on.
     assert_eq!(
         segments[1].caps,
         CurveCaps::new(LineCap::Round, CapEnds::Neither)
     );
-    assert_eq!(
-        segments[1].p1, -segments[0].p2,
-        "shared joint planes negate exactly"
-    );
-    assert_eq!(segments[1].p2, d1 + d2);
+    assert_eq!(lanes(segments[1]), [d0, d1, d2]);
     assert_eq!(
         segments[2].caps,
         CurveCaps::new(LineCap::Round, CapEnds::End)
     );
-    assert_eq!(
-        segments[2].p1, -segments[1].p2,
-        "shared joint planes negate exactly"
-    );
-    assert_eq!(segments[2].p2, Vec2::ZERO, "no clip plane at a cap end");
+    assert_eq!(lanes(segments[2]), [d1, d2, Vec2::ZERO]);
     assert_eq!(joins[0].p0, points[1]);
-    assert_eq!(joins[0].p1, -d0);
-    assert_eq!(joins[0].p2, d1);
+    assert_eq!([joins[0].p1, joins[0].p2], [d0, d1]);
     assert_eq!(joins[1].p0, points[2]);
-    assert_eq!(joins[1].p1, -d1);
-    assert_eq!(joins[1].p2, d2);
+    assert_eq!([joins[1].p1, joins[1].p2], [d1, d2]);
+
+    // A line whose points turn nowhere has no wedge to join: 2 instances for 3 points, 3 once it
+    // bends.
+    for (end, instances) in [(Vec2::new(90.0, 10.0), 2), (Vec2::new(90.0, 50.0), 3)] {
+        let buf = run(
+            |b, store| {
+                TestPolyline::new(&[Vec2::new(10.0, 10.0), Vec2::new(50.0, 10.0), end], 4.0)
+                    .record(b, store);
+            },
+            &params(1.0, UVec2::new(200, 200)),
+        );
+        assert_eq!(buf.curves.len(), instances, "to {end}");
+    }
 }
 
 /// A joint between two differently colored segments paints their premultiplied
@@ -483,7 +485,7 @@ fn compose_arc_scales_geometry_and_subdivides_by_exact_length() {
                     center: Vec2::new(50.0, 50.0),
                     radius: 20.0,
                     start_angle: 0.0,
-                    sweep,
+                    extent: ArcExtent::Sweep(sweep),
                 },
             )
             .draw(b);
@@ -511,6 +513,65 @@ fn compose_arc_scales_geometry_and_subdivides_by_exact_length() {
     );
 }
 
+/// A closed arc of 20 px radius, 125.7 px round, is `⌈84 / 16⌉ = 6` instances, none of which ends
+/// the stroke, whatever its cap; a half turn is 3, the first its start and the last its end. A full
+/// turn by its sweep closes under a butt cap alone, whose ends meet and reach no farther, and one
+/// just short of it never does. A dash pattern of 10 px and a gap of 10 ends each of its 7 dashes,
+/// 5 px long to 10, by one instance apiece.
+#[test]
+fn an_arc_that_closes_has_no_ends() {
+    use crate::renderer::render_buffer::curve_caps::{CapEnds, CurveCaps};
+    use std::f32::consts::{PI, TAU};
+    let ends = |extent, cap, dash: Option<Dash>| {
+        let arc = CircularArc {
+            center: Vec2::new(50.0, 50.0),
+            radius: 20.0,
+            start_angle: 0.0,
+            extent,
+        };
+        let curve = CurveBuilder::arc(Rect::new(0.0, 0.0, 100.0, 100.0), arc).cap(cap);
+        let curve = dash.map_or(curve, |dash| curve.dash(dash));
+        let buf = run(|b, _| curve.draw(b), &params(1.0, UVec2::new(100, 100)));
+        buf.curves.iter().map(|c| c.caps).collect::<Vec<_>>()
+    };
+    let caps = |cap, ends: &[CapEnds]| -> Vec<CurveCaps> {
+        ends.iter().map(|&ends| CurveCaps::new(cap, ends)).collect()
+    };
+    let (butt, round) = (LineCap::Butt, LineCap::Round);
+    let open = [
+        CapEnds::Start,
+        CapEnds::Neither,
+        CapEnds::Neither,
+        CapEnds::Neither,
+        CapEnds::Neither,
+        CapEnds::End,
+    ];
+    let closed = [CapEnds::Neither; 6];
+    for (extent, cap, want) in [
+        (ArcExtent::Closed, round, &closed[..]),
+        (ArcExtent::Closed, butt, &closed),
+        (ArcExtent::Sweep(TAU), butt, &closed),
+        (ArcExtent::Sweep(-TAU), butt, &closed),
+        (ArcExtent::Sweep(TAU), round, &open),
+        (ArcExtent::Sweep(TAU.next_down()), butt, &open),
+        (
+            ArcExtent::Sweep(PI),
+            round,
+            &[CapEnds::Start, CapEnds::Neither, CapEnds::End],
+        ),
+    ] {
+        assert_eq!(
+            ends(extent, cap, None),
+            caps(cap, want),
+            "{extent:?} {cap:?}"
+        );
+    }
+    assert_eq!(
+        ends(ArcExtent::Closed, round, Some(Dash::new(10.0, 10.0))),
+        caps(round, &[CapEnds::Both; 7])
+    );
+}
+
 #[test]
 fn compose_arc_spin_rotates_center_about_bbox_pivot_and_offsets_angles() {
     use std::f32::consts::{FRAC_PI_2, PI};
@@ -524,7 +585,7 @@ fn compose_arc_spin_rotates_center_about_bbox_pivot_and_offsets_angles() {
                     center: Vec2::new(70.0, 50.0),
                     radius: 10.0,
                     start_angle: 0.0,
-                    sweep: PI,
+                    extent: ArcExtent::Sweep(PI),
                 },
             )
             .turned(FRAC_PI_2)
@@ -677,7 +738,7 @@ fn a_dashed_curve_is_a_run_for_each_dash_by_arc_length() {
                     center: Vec2::new(100.0, 100.0),
                     radius: 180.0 / PI,
                     start_angle: 0.0,
-                    sweep: PI,
+                    extent: ArcExtent::Sweep(PI),
                 },
             )
             .dash(Dash::new(20.0, 40.0))
@@ -702,7 +763,7 @@ fn a_dashed_curve_is_a_run_for_each_dash_by_arc_length() {
                     center: Vec2::new(10.0, 10.0),
                     radius: 3.0,
                     start_angle: 0.0,
-                    sweep: 2.0 * PI,
+                    extent: ArcExtent::Sweep(2.0 * PI),
                 },
             )
             .cap(LineCap::Round)
@@ -798,7 +859,7 @@ fn compose_arc_and_curve_share_one_batch_per_group() {
                     center: Vec2::new(20.0, 20.0),
                     radius: 10.0,
                     start_angle: 0.0,
-                    sweep: 1.0,
+                    extent: ArcExtent::Sweep(1.0),
                 },
             )
             .draw(b);

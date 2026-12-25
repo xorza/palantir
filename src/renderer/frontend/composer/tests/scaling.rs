@@ -62,14 +62,14 @@ fn stroke_bbox_urect_applies_transform_dpi_and_style_once() {
 
     // Centerline (10,20)..(30,30), plus origin (2,4), then
     // x ↦ 1.5x + (3,5) gives logical (21,41)..(51,56).
-    // Butt cases use physical pad = width_physical/2 + 0.5:
-    // 0.5× → 2, 1× → 3.5, 2× → 6.5.
+    // Butt cases pad by `√((width_physical/2 + 0.5)² + 0.5²)`:
+    // 0.5× → 2.062, 1× → 3.536, 2× → 6.519.
     let cases = [
         Case {
             scale: 0.5,
             cap: LineCap::Butt,
             joints: StrokeJoints::Unjoined,
-            expected: URect::new(8, 18, 20, 12),
+            expected: URect::new(8, 18, 20, 13),
         },
         Case {
             scale: 1.0,

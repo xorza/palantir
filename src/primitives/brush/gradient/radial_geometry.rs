@@ -4,7 +4,10 @@ use glam::Vec2;
 
 /// Geometry of a radial gradient: color runs outward from `center` along the elliptical `radius`,
 /// both in object-space 0..1 (origin top-left). The shader projects to
-/// `t = length((local01 - center) / radius)`, applies `Spread`, samples the LUT.
+/// `t = length((local01 - center) / radius)`, applies `Spread`, samples the LUT. A radius of 0 on
+/// either axis paints the last stop everywhere, near what CSS asks of a
+/// [degenerate radial](https://drafts.csswg.org/css-images-3/#degenerate-radials), a circle of a
+/// very small radius.
 #[derive(Clone, Copy, Debug, PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RadialGeometry {

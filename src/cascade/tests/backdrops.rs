@@ -125,9 +125,9 @@ fn a_backdrop_past_every_plan_coerces_to_the_widest() {
 }
 
 /// A glass backdrop's footprint grows by what its lens reads past it. The lens below leans `8 ·
-/// √(1.5² − 1) = 8.94` px, a reach of 10. A backdrop 80 px high holds its 10 px bezel, the lean and
-/// a pixel, and reads a pixel past itself; one 12 px high lets a sample out by `6 + 8.94 − 12 + 1`,
-/// so 5; one a clip cuts keeps the reach, as its screen rect is not its own. Sharp, so the plan
+/// √(1.5² − 1) = 8.94` px, a reach of 10. A backdrop 80 px high holds its 10 px bezel and the lean,
+/// and reads a pixel past itself; one 12 px high lets a sample out by `6 + 8.94 − 12 = 2.94`,
+/// so 4; one a clip cuts keeps the reach, as its screen rect is not its own. Sharp, so the plan
 /// reads nothing past a pixel; at scale 1, so logical px are physical.
 #[test]
 fn a_glass_backdrops_footprint_holds_what_its_lens_reads() {
@@ -145,7 +145,7 @@ fn a_glass_backdrops_footprint_holds_what_its_lens_reads() {
     };
     for (what, clip, rect, margin) in [
         ("wide", None, Rect::new(40.0, 40.0, 100.0, 80.0), 1),
-        ("thin", None, Rect::new(40.0, 40.0, 100.0, 12.0), 5),
+        ("thin", None, Rect::new(40.0, 40.0, 100.0, 12.0), 4),
         (
             "clipped",
             Some(120.0),
@@ -164,10 +164,10 @@ fn a_glass_backdrops_footprint_holds_what_its_lens_reads() {
 
 /// A shadow is no part of a backdrop, and a triangle's lens keeps its reach. The lens below leans
 /// `20 · √(1.5² − 1) = 22.36` px past a bezel of 4: a reach of 24. A box 10 px high lets a sample
-/// out by `4 + 22.36 − 10 + 1`, so 18, and a pixel for the bilinear read, 19. Under a drop shadow
-/// of σ 1, whose halo is 4, its paint rect is (36, 36)..(144, 54), grown by those 19 too: the
-/// paint rect's own side, 18, gave a margin of 11, and a footprint 4 px short of what the lens
-/// reads past the box. A triangle at (40, 40), (100, 40), (40, 100) keeps the reach, 24, around its
+/// out by `4 + 22.36 − 10 = 16.36`, so 17, and a pixel for the bilinear read, 18. Under a drop shadow
+/// of σ 1, whose halo is 4, its paint rect is (36, 36)..(144, 54), grown by those 18 too: the
+/// paint rect's own side, 18, would give a margin of 10, `4 + 22.36 − 18` and the read's pixel,
+/// and a footprint 4 px short of what the lens reads past the box. A triangle at (40, 40), (100, 40), (40, 100) keeps the reach, 24, around its
 /// paint rect, its 60 px box grown by its edge's half-pixel ramp, (39, 39)..(101, 101) in whole
 /// pixels: a lens's chord near a corner is shorter than the box's side, which gave a margin of 1.
 /// At scale 1, so logical px are physical, and sharp, so the plan reads a pixel.
@@ -197,7 +197,7 @@ fn a_backdrops_lens_margin_is_its_own_shapes() {
         shadowed.physical,
         grown(
             URect::from_min_max(UVec2::splat(36), UVec2::new(144, 54)),
-            reach + 19
+            reach + 18
         )
     );
 

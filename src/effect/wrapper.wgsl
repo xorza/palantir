@@ -42,6 +42,8 @@ struct PalantirVarying {
     @location(7) edge_coords: vec2<f32>,
     @location(8) @interpolate(flat) ring_r: f32,
     @location(9) @interpolate(flat) chain: u32,
+    // How deep the shape's deepest point lies inside every edge.
+    @location(10) @interpolate(flat) inradius: f32,
 }
 
 struct PalantirOut {
@@ -76,6 +78,7 @@ fn palantir_vs(@builtin(vertex_index) vertex_idx: u32, shape: PalantirShapeIn, i
         t.edge_coords,
         t.ring_r,
         shape.chain,
+        s.inradius,
     );
 }
 
@@ -98,9 +101,10 @@ fn palantir_fs(v: PalantirVarying) -> PalantirOut {
     let corners = select(v.corners, vec4<f32>(0.0), PALANTIR_TRIANGLE);
     let input = EffectInput(local / scale, v.rect.zw / scale, corners / scale, v.clock.x, scale);
     /*{BACKDROP_SET}*/let out = /*{CALL}*/;
-    /*{MATERIAL_BRANCH}*/var shape = palantir_template_coverage(v.region, v.edge_coords, v.ring_r);
+    /*{MATERIAL_BRANCH}*/var shape = palantir_template_coverage(v.region, v.edge_coords, v.ring_r, v.inradius);
     if (PALANTIR_HALO) {
-        shape = palantir_template_outside_coverage(v.region, v.edge_coords, v.ring_r);
+        // What lies outside the shape, on the rings and bands a halo draws alone.
+        shape = 1.0 - shape;
     }
     let coverage = v.clock.y * shape * palantir_clip_coverage(palantir_frag_px(v.clip), v.chain);
     return PalantirOut(out.color * coverage, vec4<f32>(1.0) - coverage * (vec4<f32>(1.0) - out.under));

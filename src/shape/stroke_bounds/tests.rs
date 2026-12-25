@@ -13,10 +13,12 @@ fn stroke_bounds_account_for_cap_and_join_reach_once() {
     }
 
     let cases = [
+        // A butt end's farthest corner is its ramp along the stroke and its side across it from
+        // the endpoint: `√(2.5² + 0.5²)`.
         Case {
             cap: LineCap::Butt,
             joints: StrokeJoints::Unjoined,
-            expected_pad: 2.5,
+            expected_pad: 6.5f32.sqrt(),
         },
         Case {
             cap: LineCap::Round,
@@ -81,11 +83,11 @@ fn a_polyline_joins_only_past_one_segment() {
 }
 
 /// A negative width or fringe adds nothing rather than shrinking the
-/// bound: `(max(-2, 0) + 0.5) · 1 = 0.5`, and `(4 / 2 + max(-1, 0)) · 1 = 2`.
+/// bound: a butt end's corner `√((max(-2, 0) + 0.5)² + 0.5²) = √½`, and `4 / 2 + max(-1, 0) = 2`.
 #[test]
 fn negative_width_and_fringe_clamp_to_zero() {
     let centerline = Rect::new(10.0, 20.0, 30.0, 40.0);
-    for (width, fringe, pad) in [(-4.0, 0.5, 0.5), (4.0, -1.0, 2.0)] {
+    for (width, fringe, pad) in [(-4.0, 0.5, 0.5f32.sqrt()), (4.0, -1.0, 2.0)] {
         assert_eq!(
             StrokeReach {
                 width,

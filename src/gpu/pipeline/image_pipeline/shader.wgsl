@@ -69,7 +69,7 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
     if (in.turned != 0u) {
         // Distance outside the nearer edge on each axis, a box's ramp.
         let d = abs(in.local) - in.half_size;
-        out *= palantir_edge_coverage(d.x) * palantir_edge_coverage(d.y);
+        out *= palantir_shape_coverage(d.x, in.half_size.x) * palantir_shape_coverage(d.y, in.half_size.y);
     }
     return out;
 }

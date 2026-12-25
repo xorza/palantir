@@ -9,7 +9,7 @@ fn arc(local_rect: Option<Rect>, sweep: f32) -> ArcGeometry {
     ArcGeometry {
         local_rect,
         start_angle: 0.0,
-        sweep,
+        extent: ArcExtent::Sweep(sweep),
     }
 }
 
@@ -23,7 +23,7 @@ fn the_circle_is_the_largest_centered_in_the_rect() {
             center: Vec2::new(20.0, 10.0),
             radius: 10.0,
             start_angle: 0.0,
-            sweep: PI,
+            extent: ArcExtent::Sweep(PI),
         })),
     );
     assert_eq!(
@@ -32,7 +32,7 @@ fn the_circle_is_the_largest_centered_in_the_rect() {
             center: Vec2::new(15.0, 15.0),
             radius: 5.0,
             start_angle: 0.0,
-            sweep: PI,
+            extent: ArcExtent::Sweep(PI),
         })),
     );
 }

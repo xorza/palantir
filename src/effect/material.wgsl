@@ -54,6 +54,7 @@ fn palantir_material(v: PalantirVarying, local: vec2<f32>, input: EffectInput, o
         v.region,
         v.edge_coords,
         v.ring_r,
+        v.inradius,
         vec4<f32>(c, opacity),
         backdrop.border_color,
         backdrop.border_width,

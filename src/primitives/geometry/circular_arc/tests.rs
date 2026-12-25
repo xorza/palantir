@@ -1,4 +1,4 @@
-use crate::primitives::geometry::circular_arc::CircularArc;
+use crate::primitives::geometry::circular_arc::{ArcExtent, CircularArc};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::math::domain::internals::assert_close;
 use crate::primitives::math::libm_ext::Libm;
@@ -13,7 +13,7 @@ fn bbox(start_angle: f32, sweep: f32) -> Rect {
         center: C,
         radius: R,
         start_angle,
-        sweep,
+        extent: ArcExtent::Sweep(sweep),
     }
     .bbox()
 }

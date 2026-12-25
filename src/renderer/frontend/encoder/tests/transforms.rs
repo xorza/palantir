@@ -2,7 +2,7 @@
 
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
-use crate::primitives::geometry::circular_arc::CircularArc;
+use crate::primitives::geometry::circular_arc::{ArcExtent, CircularArc};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -38,7 +38,7 @@ fn a_turned_strokes_payload_carries_its_pivot_in_the_logical_frame() {
         center: Vec2::new(50.0, 20.0),
         radius: 10.0,
         start_angle: 0.0,
-        sweep: PI,
+        extent: ArcExtent::Sweep(PI),
     };
     let center = Vec2::new(70.0, 20.0);
     for spun in [Spun::Polyline, Spun::Arc] {
@@ -64,7 +64,7 @@ fn a_turned_strokes_payload_carries_its_pivot_in_the_logical_frame() {
                                 Stroke::new(RgbaF32::srgb(1.0, 0.0, 0.0), 1.0),
                             ),
                             Spun::Arc => ui.add_shape(
-                                Shape::arc(arc.start_angle, arc.sweep).at(Rect::new(
+                                Shape::arc(arc.start_angle, arc.extent.sweep()).at(Rect::new(
                                     arc.center.x - arc.radius,
                                     arc.center.y - arc.radius,
                                     2.0 * arc.radius,

@@ -214,7 +214,8 @@ fn vs_shadow(
         let corner = select(bounds.lo, bounds.hi, CORNERS[vertex_idx] > vec2<f32>(0.5));
         out.clip = palantir_clip_from_px(palantir_turned(corner, center, rotation));
     }
-    out.turn = vec4<f32>(center, cos(rotation), sin(rotation));
+    // Exactly `(1, 0)` unturned, which `unturned` tests: a GPU's `cos` may round.
+    out.turn = vec4<f32>(center, select(vec2<f32>(cos(rotation), sin(rotation)), vec2<f32>(1.0, 0.0), rotation == 0.0));
     out.chain = shape.chain;
     out.fill = unpack_f16x4(shadow.color_packed);
     out.kind = kind;
@@ -274,7 +275,7 @@ fn shadow_outlines_nest(outer: ShadowOutline, reach: f32, inner: ShadowOutline, 
 
 // `p` turned back by `turn` (`ShadowOut::turn`), the inverse of `palantir_turned`.
 fn unturned(p: vec2<f32>, turn: vec4<f32>) -> vec2<f32> {
-    if (turn.w == 0.0) {
+    if (turn.z == 1.0 && turn.w == 0.0) {
         return p;
     }
     let v = p - turn.xy;
@@ -673,6 +674,12 @@ struct ShadowPixel {
     source: f32,
 };
 
+// The source's own coverage at `s` from its center, as the quad that fills it takes it.
+fn source_coverage(in: ShadowOut, s: vec2<f32>) -> f32 {
+    let d = palantir_sdf_rounded_box_centered(s, in.source_half, in.source_radius);
+    return palantir_shape_coverage(d, min(in.source_half.x, in.source_half.y));
+}
+
 fn shadow_pixel(in: ShadowOut) -> ShadowPixel {
     let frag = unturned(palantir_frag_px(in.clip), in.turn);
     var px = ShadowPixel(frag - in.box_center, 0.0);
@@ -684,7 +691,7 @@ fn shadow_pixel(in: ShadowOut) -> ShadowPixel {
         // would open a seam. Outside the source's rect its distance is positive, which the clip
         // passes.
         if (any(abs(s) >= in.source_half)
-            || palantir_edge_coverage(palantir_sdf_rounded_box_centered(s, in.source_half, in.source_radius)) < 1.0 - SHADOW_CLIP_EPS) {
+            || source_coverage(in, s) < 1.0 - SHADOW_CLIP_EPS) {
             px.source = 1.0;
         }
     }
@@ -697,7 +704,7 @@ fn shadow_pixel(in: ShadowOut) -> ShadowPixel {
         // Inset never paints outside the source, and across the source's edge it takes the same
         // coverage ramp the source's fill does, so the two meet without a staircase on a rounded
         // corner.
-        px.source = palantir_edge_coverage(palantir_sdf_rounded_box_centered(s, in.source_half, in.source_radius));
+        px.source = source_coverage(in, s);
     }
     return px;
 }
