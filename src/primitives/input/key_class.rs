@@ -11,14 +11,15 @@ use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 /// What kind of key press this is. Exactly one class per press.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum KeyClass {
-    /// Printable characters other than a space.
+    /// Printable characters other than a space, and Backspace and Delete, which take them back,
+    /// under any modifiers.
     Text,
     /// Space under no command modifier: what a focused button or toggle acts on, and a field
     /// types.
     Space,
     /// Enter under no command modifier: what a focused button, a field's commit or a form acts on.
     Enter,
-    /// Ctrl+Z/X/C/V/A, Ctrl+Shift+Z, Delete, Backspace.
+    /// Ctrl+Z/X/C/V/A, Ctrl+Shift+Z.
     Edit,
     /// Arrows, Home and End, under any modifiers.
     Caret,
@@ -76,7 +77,7 @@ impl KeyClass {
             Key::PageUp | Key::PageDown => Self::Page,
             Key::Tab if press.mods.has_command() => Self::Cycle,
             Key::Tab => Self::Focus,
-            Key::Backspace | Key::Delete => Self::Edit,
+            Key::Backspace | Key::Delete => Self::Text,
             // A command modifier turns a typed key into a chord; Shift does not.
             Key::Char(_) if !press.mods.has_command() => Self::Text,
             Key::Char(_) if EDIT_CHORDS.iter().any(|chord| chord.matches(press)) => Self::Edit,
@@ -190,7 +191,8 @@ mod tests {
     }
 
     /// Space and Enter are classes of their own under no command modifier, which a field takes
-    /// beside text and a button's scope takes without it; under one they are chords.
+    /// beside text and a button's scope takes without it; under one they are chords. The keys that
+    /// take text back are typing, under a modifier too, as they take a word back there.
     #[test]
     fn space_and_enter_split_from_text() {
         let none = Modifiers::NONE;
@@ -202,6 +204,9 @@ mod tests {
             (Key::Enter, Modifiers::SHIFT, KeyClass::Enter),
             (Key::Enter, Modifiers::CTRL, KeyClass::Accelerator),
             (Key::Char('f'), none, KeyClass::Text),
+            (Key::Backspace, none, KeyClass::Text),
+            (Key::Delete, none, KeyClass::Text),
+            (Key::Backspace, Modifiers::CTRL, KeyClass::Text),
         ];
         let button = KeyFilter::SPACE.union(KeyFilter::ENTER);
         for (key, mods, class) in cases {

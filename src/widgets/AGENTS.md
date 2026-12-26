@@ -91,6 +91,12 @@ API", hold here too.
   `editingFinished` when the focus goes to its own popup
   ([source](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qlineedit.cpp)). Refused: a
   menu that takes no focus, which no key could walk.
+- **An app that reads what its fields edit asks for the edit first**, by
+  `TextEdit::request_commit`: a field leaves the app's chords to the app, so a save chord comes
+  while a draft is open. The field commits in its next pass, with the keys of that frame, and the
+  edit goes on. As AppKit's `commitEditing`, which a document sends the editors registered with it
+  ([`NSEditorRegistration`](https://developer.apple.com/documentation/appkit/nseditorregistration)).
+  Refused: taking the focus away and giving it back, which closes a number's or a label's editor.
 - **An editable label takes the focus back after Enter and Escape**, as GTK ends an edit with
   `gtk_widget_grab_focus` for both
   ([source](https://github.com/GNOME/gtk/blob/main/gtk/gtkeditablelabel.c)). An edit that a click

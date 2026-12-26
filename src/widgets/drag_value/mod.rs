@@ -9,6 +9,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::{KeyClass, KeyFilter};
+use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::watch::KeyboardWake;
 use crate::primitives::layout::align::Align;
@@ -73,8 +74,9 @@ enum Unsettled {
 #[derive(Debug)]
 struct Draft {
     buffer: String,
-    /// What Escape restores and a commit is a change from. It follows the bound value until the
-    /// first edit, so an untouched editor shows what the app writes and writes nothing itself.
+    /// What Escape restores and a commit is a change from: the opening value, or the last commit
+    /// the app [asked for](TextEdit::request_commit). It follows the bound value until the first
+    /// edit after it, so an untouched editor shows what the app writes and writes nothing itself.
     base: Num,
     typed: bool,
 }
@@ -257,9 +259,9 @@ impl<'a> DragValue<'a> {
         self
     }
 
-    /// Enables keyboard entry: a click that latches no drag, Enter on the focused chip, or a typed
-    /// character opens the inline `TextEdit`; Enter and click-away commit, Escape reverts. Default
-    /// on, as `EditableLabel::editable`.
+    /// Enables keyboard entry: a click that latches no drag, Enter on the focused chip, a typed
+    /// character, or Backspace or Delete, which start it empty, opens the inline `TextEdit`; Enter
+    /// and click-away commit, Escape reverts. Default on, as `EditableLabel::editable`.
     pub const fn editable(mut self, editable: bool) -> Self {
         self.editable = editable;
         self
@@ -485,6 +487,11 @@ impl<'a> DragValue<'a> {
         let committed =
             settled.committed || (edited.committed && self.value.stored() != draft.base);
         let closed = TextEdit::is_over(ui, &edited);
+        if edited.committed && !closed {
+            // The app asked for this commit, and the edit goes on from it.
+            draft.base = self.value.stored();
+            draft.typed = false;
+        }
         ui.with_state::<DragValueState, _>(id, |_, s| {
             *s = if closed {
                 DragValueState::Idle
@@ -772,12 +779,14 @@ impl Configure for DragValue<'_> {
     }
 }
 
-/// Whether a character was typed into the focused chip this frame; a space is its own class, as
-/// a spin button doesn't type it.
+/// Whether the focused chip was typed into this frame: a character, or a Backspace or Delete, which
+/// takes the whole number, as the editor opens all selected. A space is its own class, as a spin
+/// button doesn't type it.
 fn typed(ui: &mut Ui) -> bool {
-    ui.keyboard_events(KeyboardWake::NONE)
-        .iter()
-        .any(|press| press.class() == KeyClass::Text && !press.text.is_empty())
+    ui.keyboard_events(KeyboardWake::NONE).iter().any(|press| {
+        let erases = matches!(press.key, Key::Backspace | Key::Delete);
+        press.class() == KeyClass::Text && (erases || !press.text.is_empty())
+    })
 }
 
 /// An interned suffix's characters copied out of the arena for formatting; retained, so a steady suffix allocates once.

@@ -690,3 +690,59 @@ fn a_field_disabled_under_its_menu_closes_it_for_good() {
         );
     }
 }
+
+/// A commit the app asks for hands over what every field holds once, the 7 typed in that frame with
+/// it, and leaves the edit going with its focus and caret, also under the field's own menu; the
+/// blur after it commits nothing more, and with no field in a session nobody answers.
+#[test]
+fn an_asked_commit_leaves_the_edit_going() {
+    for holder in HOLDERS {
+        for menu in [false, true] {
+            let label = format!("{holder:?}, menu {menu}");
+            let mut f = Fixture::new(holder);
+            assert!(!TextEdit::request_commit(f.h.ui_mut()), "{label}: idle");
+            f.open();
+            f.h.key(Key::Char('3'));
+            f.frame();
+            f.h.key(Key::Char('7'));
+            if menu {
+                f.frame();
+                f.right_click();
+            }
+            assert!(TextEdit::request_commit(f.h.ui_mut()), "{label}");
+            let (commits, handed) = f.commits(3);
+            assert_eq!(commits, 1, "{label}");
+            f.assert_ended(handed.as_deref(), "37", &label);
+            assert!(f.is_open(), "{label}: still editing");
+            assert_eq!(f.h.ui().focus(), Some(Fixture::id()), "{label}");
+            assert_eq!(Menu::is_open(f.h.ui(), Fixture::id()), menu, "{label}");
+            let edit = &f.h.state::<TextEditState>(Fixture::id()).unwrap().edit;
+            assert_eq!((edit.caret.byte, edit.selection), (2, None), "{label}");
+
+            TextEdit::blur(f.h.ui_mut(), Fixture::id());
+            assert_eq!(f.commits(2).0, 0, "{label}: the blur owes nothing");
+            assert!(!f.is_open(), "{label}: closed");
+            assert!(!TextEdit::request_commit(f.h.ui_mut()), "{label}: over");
+        }
+    }
+}
+
+/// The edit goes on from the commit the app asked for: Escape comes back to it, and a draft that is
+/// no number commits nothing and stays open on the value the edit began from.
+#[test]
+fn a_number_edit_goes_on_from_the_asked_commit() {
+    for (typed, value, commits) in [("7", 7.0, 1), ("abc", 5.0, 0)] {
+        let mut f = Fixture::new(Holder::Drag);
+        f.open();
+        f.h.type_text(typed);
+        f.frame();
+        assert!(TextEdit::request_commit(f.h.ui_mut()), "{typed}");
+        assert_eq!((f.commits(2).0, f.value), (commits, value), "{typed}");
+        assert!(f.is_open(), "{typed}");
+        f.h.type_text("8");
+        f.frame();
+        f.h.key(Key::Escape);
+        assert_eq!((f.commits(2).0, f.value), (0, value), "{typed}: Escape");
+        assert!(!f.is_open(), "{typed}");
+    }
+}

@@ -92,6 +92,11 @@ enum DraftHold {
     Committed,
 }
 
+/// The field whose pass last ended in an edit session, the one [`TextEdit::request_commit`]
+/// asks. It may be over since: the field's own [`EditSession`] says.
+#[derive(Clone, Copy, Debug)]
+struct SessionField(WidgetId);
+
 impl TextEditState {
     /// Read the current value, on one line unless `multiline`, and bring the draft to it where
     /// nothing holds it.
@@ -354,6 +359,32 @@ impl<'a> TextEdit<'a> {
 }
 
 impl TextEdit<'static> {
+    /// Have the field in an edit session, if there is one, commit what it holds as it next
+    /// records, the keys of that frame included, and go on editing with its focus, caret and
+    /// selection as they are. Returns whether a field was asked, which may commit nothing: a number
+    /// whose draft does not parse keeps its value. Asks for a frame.
+    ///
+    /// For an app about to read the values its fields edit, as on a save chord, which a field
+    /// leaves to the app: a [`DragValue`](crate::DragValue), an
+    /// [`EditableLabel`](crate::EditableLabel) and a bare field all answer, each through the
+    /// `committed` of its response, as AppKit's
+    /// [`commitEditing`](https://developer.apple.com/documentation/appkit/nseditor).
+    pub fn request_commit(ui: &mut Ui) -> bool {
+        let Some(&SessionField(id)) = ui.singleton::<SessionField>() else {
+            return false;
+        };
+        let frame = ui.record_frame_idx();
+        let asked = Self::in_session(ui, id)
+            && ui
+                .state::<TextEditState>(id)
+                .is_some_and(|state| state.session.was_held(frame));
+        if asked {
+            ui.with_state::<TextEditState, _>(id, |_, state| state.session.ask_commit());
+            ui.request_repaint();
+        }
+        asked
+    }
+
     /// Whether the field `id` is in an edit session: it holds the focus, or its own edit menu is
     /// open. The field commits as its session ends.
     ///
@@ -364,13 +395,12 @@ impl TextEdit<'static> {
         ui.focus() == Some(id) || Menu::is_open(ui, id)
     }
 
-    /// Whether the edit of a field shown only while it edits is over: `edited` says it committed or
-    /// was canceled, or it is in no session after its frame. Such a one never had a session, as
-    /// where another widget took its opening focus first, and no blur will come to close it.
+    /// Whether the edit of a field shown only while it edits is over: `edited` says Enter or Escape
+    /// ended it, or it is in no session after its frame, by a blur or because it never had one, as
+    /// where another widget took its opening focus first. A commit the app
+    /// [asked for](Self::request_commit) ends nothing.
     pub(crate) fn is_over(ui: &Ui, edited: &TextEditResponse) -> bool {
-        edited.committed
-            || edited.ended == Some(EditEnd::Canceled)
-            || !Self::in_session(ui, edited.response.id)
+        edited.ended.is_some() || !Self::in_session(ui, edited.response.id)
     }
 
     /// Whether the session the field `id` held in its last pass is over and its commit is due.
@@ -672,13 +702,16 @@ impl EditField<'_> {
 
     /// Roll the session onto where the pass left the focus, which `response.focused` then reports.
     fn roll_session(
-        ui: &Ui,
+        ui: &mut Ui,
         state: &mut TextEditState,
         response: &mut Response,
         changed: bool,
         ended: Option<EditEnd>,
     ) -> SessionOutcome {
         response.focused = TextEdit::in_session(ui, response.id);
+        if response.focused {
+            ui.set_singleton(SessionField(response.id));
+        }
         state.session.roll(SessionInput {
             frame: ui.record_frame_idx(),
             held: response.focused,
@@ -704,8 +737,9 @@ pub struct TextEditResponse {
     /// The buffer was edited this frame.
     pub changed: bool,
     /// The edit finished this frame and the buffer holds its result: on Enter in a single-line
-    /// editor or on the blur ending an edit session, never on Escape or a blur because the
-    /// editor turned disabled. The field's own edit menu keeps the session. A session commits once,
+    /// editor, on the blur ending an edit session, or where the app
+    /// [asked](TextEdit::request_commit), the edit going on; never on Escape or a blur because
+    /// the editor turned disabled. The field's own edit menu keeps the session. A session commits once,
     /// changed or not, where [`ValueResponse::committed`](crate::ValueResponse::committed) commits
     /// a change alone.
     pub committed: bool,

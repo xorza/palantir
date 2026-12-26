@@ -149,6 +149,49 @@ fn typing_into_the_focused_chip_replaces_the_value() {
     assert_eq!(canonical, 7.01);
 }
 
+/// Backspace and Delete on a focused chip open its editor empty, the value held at 7 and nothing
+/// committed; Escape shows the 7 again. The app around the chip sees neither, while an undo chord
+/// is still the app's.
+#[test]
+fn erasing_on_the_focused_chip_opens_an_empty_editor() {
+    use crate::primitives::input::shortcut::Shortcut;
+
+    let id = WidgetId::from_hash("dv-spin-erase");
+    for key in [Key::Backspace, Key::Delete] {
+        let mut value = 7.0_f64;
+        let mut h = Harness::mono(SURFACE);
+        let mut frame = |h: &mut Harness| {
+            let mut seen = (false, false, false);
+            h.frame(|ui| {
+                Panel::vstack().auto_id().show(ui, |ui| {
+                    seen.0 |= ui.key_pressed(key);
+                    seen.1 |= ui.shortcut_pressed(Shortcut::ctrl('Z'));
+                    seen.2 |= DragValue::new(&mut value).id(id).show(ui).committed;
+                });
+            });
+            (seen, value)
+        };
+        frame(&mut h);
+        h.ui_mut().set_focus(id);
+        frame(&mut h);
+
+        h.key(Shortcut::ctrl('Z'));
+        assert_eq!(frame(&mut h), ((false, true, false), 7.0), "{key:?}");
+        assert!(!DragValue::is_editing(h.ui(), id), "{key:?}");
+
+        h.key(key);
+        assert_eq!(frame(&mut h), ((false, false, false), 7.0), "{key:?}");
+        match h.state::<DragValueState>(id).unwrap() {
+            DragValueState::Editing(draft) => assert_eq!(draft.buffer, "", "{key:?}"),
+            state => panic!("{key:?} opened no editor: {state:?}"),
+        }
+        h.key(Key::Escape);
+        assert_eq!(frame(&mut h), ((false, false, false), 7.0), "{key:?}");
+        assert!(!DragValue::is_editing(h.ui(), id), "{key:?}");
+        assert_eq!(h.ui().focus(), Some(id), "{key:?}");
+    }
+}
+
 /// An Enter held past the frame it opens the editor in does not submit it, and the next strike does.
 #[test]
 fn a_held_enter_opens_the_editor_and_leaves_it_open() {

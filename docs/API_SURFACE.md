@@ -3016,6 +3016,7 @@ TextEdit
         pub const fn multiline(self, multiline: bool) -> Self
         pub fn placeholder(self, text: impl Into<TextInput<'a>>) -> Self
         pub fn show(self, ui: &mut Ui) -> TextEditResponse
+        pub fn request_commit(ui: &mut Ui) -> bool
 
 TextEditResponse
     struct TextEditResponse: Clone, Debug

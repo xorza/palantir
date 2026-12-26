@@ -346,7 +346,8 @@ pub struct EditableLabelResponse {
     pub editing: bool,
     /// The edit finished this frame and kept its result, as
     /// [`TextEditResponse::committed`](crate::TextEditResponse::committed): on Enter, on a blur,
-    /// or on [`EditEnd::Submitted`] from [`EditableLabel::stop_editing`]; never on Escape.
+    /// on [`EditEnd::Submitted`] from [`EditableLabel::stop_editing`], or where the app
+    /// [asked](TextEdit::request_commit), the edit going on; never on Escape.
     pub committed: bool,
     /// The edited text, on the frame an edit that changed it commits.
     pub committed_text: Option<String>,
