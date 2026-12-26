@@ -353,4 +353,4 @@ Each step lands alone and leaves the gate green. A step with a public API change
 ### 11. Cleanup and docs
 
 1. Decisions into `src/document/AGENTS.md`, `src/widgets/AGENTS.md` and the two crates' own.
-2. `docs/TODO.md` loses "rich text edit" and "md viewer"; this file is deleted.
+2. `docs/TODO.md` loses "rich text edit" and "Markdown viewer"; this file is deleted.
