@@ -87,8 +87,9 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   them. Refused: `git` beside `version` on the dependency, as an app that uses wgpu too then holds
   two of it. Cost: cargo reads a patch from the root workspace alone, so an app that runs on OpenGL
   states it too.
-- **Vulkan, Metal and GL; no Direct3D 12.** A machine with neither Vulkan nor GL compute gets a
-  refusal that names why; CI runs Mesa's lavapipe on Windows, as
+- **Vulkan, Metal and GL; no Direct3D 12.** A machine with neither Vulkan nor a GL whose
+  fragment shaders read storage buffers gets a refusal that names why; compute is not asked for, as
+  no pipeline here uses it. CI runs Mesa's lavapipe on Windows, as
   [wgpu's CI](https://github.com/gfx-rs/wgpu/blob/trunk/.github/actions/install-mesa/action.yml)
   does. Refused: Direct3D 12, whose FXC compiler frees cached blobs across threads
   ([gfx-rs/wgpu#10547](https://github.com/gfx-rs/wgpu/issues/10547)), a lock around every pipeline

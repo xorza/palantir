@@ -1060,6 +1060,13 @@ impl Input {
             .is_some_and(|hovered| self.arranged.cascade.is_within(hovered, ancestor))
     }
 
+    /// True when the drop target is `ancestor` or in its subtree, per the arranged frame.
+    #[inline]
+    pub(crate) fn is_drop_within(&self, ancestor: WidgetId) -> bool {
+        self.drop_target()
+            .is_some_and(|target| self.arranged.cascade.is_within(target, ancestor))
+    }
+
     fn scroll_delta_for(&self, id: WidgetId) -> ScrollDelta {
         self.pointer.delta(id).copied().unwrap_or_default()
     }

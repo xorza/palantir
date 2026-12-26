@@ -2,6 +2,8 @@
 //! one shrinks below its text, and every placeholder text form measures alike.
 
 use crate::primitives::layout::sizing::SizeSpec;
+use crate::widgets::block::Block;
+use crate::widgets::scroll::Scroll;
 use crate::widgets::text_edit::tests::*;
 
 const SIZE: UVec2 = UVec2::new(400, 80);
@@ -102,6 +104,46 @@ fn fill_width_editor_shrinks_below_text_content() {
         fill_w, NARROW_W,
         "sole Fill child must stretch to its {NARROW_W}px container, got {fill_w}"
     );
+}
+
+/// Beside a scroll that hugs more rows than the column holds, a single-line field keeps its line,
+/// 30 px as above, and the scroll takes the rest. A multi-line field scrolls down, so it gives way
+/// too: of the 30 px the two want past the column, 30 + 100 − 100, it gives 30 · 20/120 = 5, as it
+/// can give the 20 px inside its padding, and the scroll all its 100.
+#[test]
+fn a_line_keeps_its_height_beside_a_scroll_that_hugs() {
+    const COLUMN: f32 = 100.0;
+    for (multiline, want) in [(false, [30.0, 70.0]), (true, [25.0, 75.0])] {
+        let mut h = Harness::mono(UVec2::new(200, 200));
+        let mut buf = String::from("x");
+        let mut heights = [0.0; 2];
+        h.prime(3, |ui: &mut Ui| {
+            Panel::vstack()
+                .auto_id()
+                .size((Sizing::fixed(200.0), Sizing::HUG))
+                .max_size((f32::INFINITY, COLUMN))
+                .show(ui, |ui| {
+                    let field = TextEdit::new(&mut buf)
+                        .id(WidgetId::from_hash("editor"))
+                        .font_size(14.0)
+                        .line_height_factor(1.4)
+                        .multiline(multiline)
+                        .size(SizeSpec::FILL_W)
+                        .show(ui)
+                        .response;
+                    let rows = Scroll::vertical()
+                        .id(WidgetId::from_hash("rows"))
+                        .size(SizeSpec::FILL_W)
+                        .show(ui, |ui| {
+                            Block::new().auto_id().size((50.0, 400.0)).show(ui);
+                        })
+                        .response;
+                    heights =
+                        [field, rows].map(|it| it.layout_rect.map_or(0.0, |rect| rect.size.h));
+                });
+        });
+        assert_eq!(heights, want, "multiline {multiline}");
+    }
 }
 
 #[test]

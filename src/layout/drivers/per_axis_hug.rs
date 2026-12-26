@@ -32,7 +32,7 @@ pub(super) fn measure(
     // where it holds from the least it is offered.
     let room_from = |from: f32, least: f32, offset: f32, offer: f32| {
         if from > least {
-            offer::held_at(from + offset, offer)
+            offer::held_at(offer::before(from, offset), offer)
         } else {
             0.0
         }

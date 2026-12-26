@@ -266,6 +266,19 @@ fn the_label_follows_each_platforms_convention() {
         assert_eq!(labels, [mac, windows, linux]);
         assert_eq!(mods.to_string(), mods.label(PLATFORM).to_string());
     }
+    for (mods, mac, windows, linux) in [
+        (shifted, "⇧⌘ drag", "Ctrl+Shift+drag", "Ctrl+Shift+drag"),
+        (meta, "⌘ drag", "Win+drag", "Super+drag"),
+        (ShortcutMods::NONE, "drag", "drag", "drag"),
+    ] {
+        let labels = [Platform::Mac, Platform::Windows, Platform::Linux]
+            .map(|platform| mods.gesture_label("drag", platform).to_string());
+        assert_eq!(labels, [mac, windows, linux]);
+        assert_eq!(
+            mods.gesture("drag").to_string(),
+            mods.gesture_label("drag", PLATFORM).to_string()
+        );
+    }
 }
 
 /// The two modifier types name the same sets and each event-state set converts to its shortcut twin; raw macOS Control has no twin, so Control+Shift reads as bare Shift.

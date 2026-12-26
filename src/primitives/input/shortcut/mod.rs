@@ -76,6 +76,21 @@ impl ShortcutMods {
         }
     }
 
+    /// The label of a pointer action done with these held, joined as this platform joins a chord:
+    /// `Ctrl+Shift+drag` for a `"drag"`, `⇧⌘ drag` on macOS, where a word stands a space off the
+    /// symbols, and `drag` alone with [`Self::NONE`].
+    pub fn gesture(self, action: &str) -> impl fmt::Display {
+        self.gesture_label(action, PLATFORM)
+    }
+
+    /// [`Self::gesture`] as `platform` shows it.
+    const fn gesture_label(self, action: &str, platform: Platform) -> GestureLabel<'_> {
+        GestureLabel {
+            mods: self.label(platform),
+            action,
+        }
+    }
+
     /// The modifiers a person holds on this platform to press this chord, as a host reports them.
     pub(crate) const fn held(self) -> Modifiers {
         Modifiers::from_bits_truncate(self.held_on(PLATFORM).0)
@@ -421,6 +436,36 @@ impl fmt::Display for ModsLabel {
     }
 }
 
+impl ModsLabel {
+    /// The modifiers and what parts them from the rest of a label: a `+` between names, and after
+    /// symbols `gap`. Nothing where none are held.
+    fn write_before(self, f: &mut fmt::Formatter<'_>, gap: &str) -> fmt::Result {
+        if self.mods.is_empty() {
+            return Ok(());
+        }
+        fmt::Display::fmt(&self, f)?;
+        f.write_str(if self.platform.labels_with_symbols() {
+            gap
+        } else {
+            "+"
+        })
+    }
+}
+
+/// What [`ShortcutMods::gesture`] returns.
+#[derive(Clone, Copy, Debug)]
+struct GestureLabel<'a> {
+    mods: ModsLabel,
+    action: &'a str,
+}
+
+impl fmt::Display for GestureLabel<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.mods.write_before(f, " ")?;
+        f.write_str(self.action)
+    }
+}
+
 /// What [`Shortcut::label`] returns.
 #[derive(Clone, Copy, Debug)]
 struct ShortcutLabel {
@@ -431,10 +476,7 @@ struct ShortcutLabel {
 impl fmt::Display for ShortcutLabel {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Shortcut { mods, key } = self.shortcut;
-        mods.label(self.platform).fmt(f)?;
-        if !mods.is_empty() && !self.platform.labels_with_symbols() {
-            f.write_str("+")?;
-        }
+        mods.label(self.platform).write_before(f, "")?;
         write_key(f, key, self.platform)
     }
 }

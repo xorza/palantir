@@ -2560,6 +2560,7 @@ ShortcutMods
         pub const fn remove(&mut self, other: Self)
         pub const fn set(&mut self, other: Self, on: bool)
         pub const fn has_command(self) -> bool
+        pub fn gesture(self, action: &str) -> impl Display
 
 Size
     struct Size: Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Hash, Lerp, PartialEq, Pod, Serialize, Zeroable
@@ -3335,6 +3336,7 @@ Ui
         pub fn is_focus_within(&self, ancestor: WidgetId) -> bool
         pub fn is_hover_within(&self, ancestor: WidgetId) -> bool
         pub const fn drop_target(&self) -> Option<WidgetId>
+        pub fn is_drop_within(&self, ancestor: WidgetId) -> bool
         pub const fn display(&self) -> Display
         pub fn user_scale(&self) -> UserScale
         pub fn set_user_scale(&mut self, scale: UserScale)

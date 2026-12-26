@@ -16,7 +16,6 @@
 - prototype: content built once its size is known, in place of a relayout
 - typed actions, handled once after the record and the open edit's commit
 - Direct3D 12 through DXC, if it avoids the FXC bug
-- drop the compute shader requirement, if nothing needs it
 - split into crates: core, renderer, host, widgets
 - built-in widgets on the public API alone
 

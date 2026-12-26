@@ -468,6 +468,20 @@ impl Widget {
         self.node.set_mode(LayoutMode::Scrollbars(id));
     }
 
+    /// Pan `axes` in place of those this viewport was built with.
+    ///
+    /// # Panics
+    ///
+    /// Panics on a widget that is not a [`Self::scroll`].
+    pub(crate) fn set_scroll_axes(&mut self, axes: ScrollAxes) {
+        assert!(
+            matches!(self.node.mode, NodeMode::Resolved(LayoutMode::Scroll(_))),
+            "set_scroll_axes on a {:?} node",
+            self.node.mode
+        );
+        self.node.set_mode(LayoutMode::Scroll(axes));
+    }
+
     /// Size this viewport's `Hug` panned axes to their content ([`ScrollAxes::fit_content`]); an
     /// authored `Fixed`, `Fill` or max size still wins. Call it once the size is authored.
     ///

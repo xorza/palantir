@@ -314,14 +314,16 @@ fn a_held_press_of_any_button_keeps_the_hover_off_other_widgets() {
 /// A drag from one block over two that overlap: `drop_target` is the upper one, disabled or not, the
 /// lower where it lies alone, and none off all three, while no hover leaves the block that holds the
 /// press. Where the upper one goes from under a still pointer, the frame that lays it out asks for
-/// one more, which reads the lower.
+/// one more, which reads the lower. `is_drop_within` answers for the target and for the board that
+/// holds it, and for no block beside it.
 #[test]
 fn a_drag_reads_what_lies_under_the_pointer() {
     let ids = ["source", "lower", "upper"].map(WidgetId::from_hash);
+    let board = WidgetId::from_hash("board");
     let [source, lower, upper] = ids;
     let scene = |ui: &mut Ui, upper_x: f32, disabled: bool| {
         Panel::canvas()
-            .id_salt("board")
+            .id(board)
             .size((400.0, 40.0))
             .show(ui, |ui| {
                 for (id, x) in [(source, 0.0), (lower, 100.0), (upper, upper_x)] {
@@ -355,6 +357,11 @@ fn a_drag_reads_what_lies_under_the_pointer() {
             h.hover(at);
             assert_eq!(read(&mut h), target, "{at}, disabled {disabled}");
             assert_eq!(hovered(&h), [false; 3], "the source holds the press");
+            assert_eq!(
+                ids.map(|id| h.ui().is_drop_within(id)),
+                ids.map(|id| target == Some(id))
+            );
+            assert_eq!(h.ui().is_drop_within(board), target.is_some());
         }
         h.release(PointerButton::Left);
         h.pointer_left();

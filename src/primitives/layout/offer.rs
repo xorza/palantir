@@ -17,6 +17,19 @@ pub(crate) const fn held_at(from: f32, offer: f32) -> f32 {
     }
 }
 
+/// The bound on an offer of which measure takes `taken` off and hands on the rest, for a rest that
+/// holds from `rest`: a plain sum can round so low that the subtraction leaves less than `rest`, and
+/// the bound then holds an offer that a fresh measure answers otherwise. The next float up is never
+/// under the exact sum, so it leaves `rest`.
+pub(crate) const fn before(rest: f32, taken: f32) -> f32 {
+    let offer = rest + taken;
+    if offer - taken < rest {
+        offer.next_up()
+    } else {
+        offer
+    }
+}
+
 /// The offers one node's measure answers alike under, as one value: on each axis the bound it holds
 /// from, or the offer itself where it holds at that alone or is unbounded, as no finite offer
 /// stands for an unbounded one. Compared by its bits, as an unmeasured node's is NaN.
@@ -41,7 +54,7 @@ impl OfferClass {
 #[cfg(test)]
 mod tests {
     use crate::primitives::geometry::size::Size;
-    use crate::primitives::layout::offer::{AT_OFFER_ONLY, OfferClass, held_at};
+    use crate::primitives::layout::offer::{AT_OFFER_ONLY, OfferClass, before, held_at};
 
     #[test]
     fn a_class_is_the_bound_or_the_offer() {
@@ -78,5 +91,28 @@ mod tests {
         ] {
             assert_eq!(held_at(from, offer), want, "{from} at {offer}");
         }
+    }
+
+    /// Over sums that are exact, that round, that cancel and that a negative margin turns: what is
+    /// left of the bound is never under the rest, and the bound is the sum, or the next float where
+    /// the sum leaves less.
+    #[test]
+    fn a_bound_carried_past_what_is_taken_leaves_the_rest() {
+        assert_eq!(before(100.0, 20.0), 120.0);
+        assert_eq!(before(100.0, -20.0), 80.0);
+        assert_eq!(before(AT_OFFER_ONLY, 20.0), AT_OFFER_ONLY);
+        let mut raised = 0;
+        for tenths in 1..=2000_u16 {
+            let rest = f32::from(tenths) / 10.0;
+            for taken in [-150.3, -20.7, -0.1, 0.0, 0.1, 7.3, 33.3, 1000.1] {
+                let bound = before(rest, taken);
+                assert!(bound - taken >= rest, "{rest} past {taken}: {bound}");
+                let sum = rest + taken;
+                let low = sum - taken < rest;
+                assert_eq!(bound, if low { sum.next_up() } else { sum });
+                raised += u32::from(low);
+            }
+        }
+        assert!(raised > 0, "premise: some sums round low");
     }
 }

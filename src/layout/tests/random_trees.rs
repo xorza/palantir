@@ -56,18 +56,25 @@ struct Lines {
 }
 
 impl Lines {
-    /// How deep the lines are that `children` were arranged in: one starts where a child does not
-    /// stand the gap past the last, `line_gap` as well.
+    /// How deep the lines are that `children` were arranged in. One starts where a child does not
+    /// stand the gap past the last, `line_gap` as well; and where it stands back at the edge the
+    /// lines start from and past the line's depth, as after a line that has no length to tell it by.
     fn depth<'s>(self, rig: &LayoutRig, children: impl Iterator<Item = &'s Seen>) -> f32 {
         let (mut depth, mut line) = (0.0, 0.0_f32);
+        let mut first: Option<Vec2> = None;
         let mut end: Option<f32> = None;
         for child in children {
-            let rect = rig.rect(&child.id);
-            let desired = rig.desired(&child.id);
             let [left, top, ..] = child.margin.to_array();
-            let start = self.main.main_v(rect.min - Vec2::new(left, top));
-            if end.is_some_and(|end| (start - end - self.line_gap).abs() > ROUNDING) {
-                depth += line + self.line_gap;
+            let at = rig.rect(&child.id).min - Vec2::new(left, top);
+            let desired = rig.desired(&child.id);
+            let start = self.main.main_v(at);
+            let past = at - *first.get_or_insert(at);
+            let next_line = line + self.line_gap;
+            let back = self.main.main_v(past).abs() <= ROUNDING
+                && next_line > ROUNDING
+                && self.main.cross_v(past) >= depth + next_line - ROUNDING;
+            if end.is_some_and(|end| (start - end - self.line_gap).abs() > ROUNDING || back) {
+                depth += next_line;
                 line = 0.0;
             }
             line = line.max(self.main.cross(desired));
@@ -375,9 +382,13 @@ fn run(rig: &mut LayoutRig, seed: u64, surface: Size) -> Vec<Seen> {
 
 /// Seeds past the sweep whose trees broke a rule: a wrap stack in a box shorter than the text it
 /// holds wraps to, a row of a text and a child pulled over its end, a row pulled out past its
-/// padding, a grid whose cells span one Fill column between them, and a canvas and a row beside a
-/// child pulled out past the room they have.
-const FOUND: [u64; 6] = [9756, 19210, 37476, 95232, 713_550, 759_068];
+/// padding, a grid whose cells span one Fill column between them, a canvas and a row beside a
+/// child pulled out past the room they have, wrap stacks whose first line has no length, and
+/// measures kept at the very offer they hold from.
+const FOUND: [u64; 17] = [
+    9756, 19210, 37476, 95232, 114_226, 216_458, 218_143, 463_047, 570_814, 581_412, 656_786,
+    713_550, 740_345, 759_068, 784_113, 931_589, 935_220,
+];
 
 /// Each tree is laid out wide, narrow and short, and wide again by a rig that keeps its measures, and against
 /// one that keeps none. For every node:

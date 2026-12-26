@@ -1433,6 +1433,13 @@ impl Ui {
         self.input.drop_target()
     }
 
+    /// True when the [drop target](Self::drop_target) is `ancestor` or in its subtree: a carried
+    /// item let go now drops on it or on something inside it.
+    #[inline]
+    pub fn is_drop_within(&self, ancestor: WidgetId) -> bool {
+        self.input.is_drop_within(ancestor)
+    }
+
     /// Active `Display` (physical surface size and both scale factors).
     #[inline]
     pub const fn display(&self) -> Display {

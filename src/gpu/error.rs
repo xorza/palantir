@@ -17,7 +17,7 @@ pub enum DeviceRequirementsError {
         /// the device lacks.
         missing: wgpu::Features,
     },
-    /// A required capability of the backend is absent, as compute shaders are on OpenGL ES 3.0.
+    /// A required capability of the backend is absent, as storage buffers are on OpenGL ES 3.0.
     Downlevel {
         /// The flags of [`DeviceRequirements::REQUIRED_DOWNLEVEL`](crate::DeviceRequirements::REQUIRED_DOWNLEVEL)
         /// the adapter lacks.

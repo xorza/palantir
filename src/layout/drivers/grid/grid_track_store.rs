@@ -381,7 +381,7 @@ impl GridTrackStore {
         slot.total = Some(total);
         // The shares hold while what Fixed leaves still holds them.
         slot.stable_from = if shares_from > 0.0 {
-            offer::held_at(consumed + shares_from, total)
+            offer::held_at(offer::before(shares_from, consumed), total)
         } else {
             0.0
         };

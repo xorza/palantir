@@ -6,6 +6,7 @@
 
 use crate::layout::fill_item::FillItem;
 use crate::layout::hug_item::HugItem;
+use crate::primitives::layout::offer;
 
 /// Share `budget` (the axis less gaps and fixed extents) between `hugs` and `fills`, writing each `size`; returns the least finite budget from which the Hug shares hold ([`HugItem::share`]), moved out by the Fill floors.
 ///
@@ -20,7 +21,7 @@ pub(super) fn solve<K>(hugs: &mut [HugItem<K>], fills: &mut [FillItem<K>], budge
     let hugs_total: f32 = hugs.iter().map(|item| item.size).sum();
     FillItem::distribute(fills, budget - hugs_total);
     if shares_from > 0.0 {
-        shares_from + fill_floors
+        offer::before(shares_from, fill_floors)
     } else {
         0.0
     }

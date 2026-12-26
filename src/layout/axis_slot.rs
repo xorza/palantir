@@ -170,21 +170,21 @@ impl AxisSlot {
                     offer::AT_OFFER_ONLY
                 }
             } else if content_plus_padding <= self.available - self.margin {
-                content_plus_padding + self.margin
+                offer::before(content_plus_padding, self.margin)
             } else {
                 offer::AT_OFFER_ONLY
             }
         } else {
             0.0
         };
-        let handed = inner_stable_from + self.padding;
+        let handed = offer::before(inner_stable_from, self.padding);
         let handed_floor = (self.intrinsic_min - self.margin)
             .max(0.0)
             .clamp(self.min, self.max);
         let inner = if inner_stable_from <= 0.0 || handed_floor >= handed {
             0.0
         } else {
-            handed + self.margin
+            offer::before(handed, self.margin)
         };
         offer::held_at(own.max(inner), self.available)
     }

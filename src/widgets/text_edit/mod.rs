@@ -200,9 +200,11 @@ impl<'a> TextEdit<'a> {
     fn over(text: Bound<'a>) -> Self {
         // A scrolling viewport over one child: text placement is an alignment and needs the
         // arranged rect, and a panned axis reports no min-content, so a `Fill` field in a
-        // narrower container scrolls instead of refusing to fit. `pass` narrows `SCROLL` to the
+        // narrower container scrolls instead of refusing to fit. A line pans along itself alone,
+        // so its height is a floor no scroll beside it squeezes, as an HTML `<input>` keeps its
+        // line; `pass` has a multi-line field pan both ways. `pass` narrows `SCROLL` to the
         // overflow axis before the node records.
-        let widget = Widget::scroll(ScrollAxes::BOTH)
+        let widget = Widget::scroll(ScrollAxes::HORIZONTAL.layered())
             .sense(Sense::CLICK | Sense::DRAG | Sense::SCROLL)
             .focusable(true);
         Self {
@@ -482,6 +484,9 @@ impl EditField<'_> {
         id: WidgetId,
         text: &mut String,
     ) -> TextEditResponse {
+        if self.multiline {
+            self.widget.set_scroll_axes(ScrollAxes::BOTH);
+        }
         // Through `Widget::response` so `disabled` is folded in; an earlier copy would report a
         // freshly disabled field as live.
         let mut response = self.widget.response(ui);

@@ -78,8 +78,7 @@ impl Display for Gesture {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Chord(chord) => chord.fmt(f),
-            Self::Wheel(ShortcutMods::NONE) => f.write_str("wheel"),
-            Self::Wheel(mods) => write!(f, "{mods} wheel"),
+            Self::Wheel(mods) => mods.gesture("wheel").fmt(f),
             Self::Act(act) => f.write_str(act),
         }
     }
@@ -145,7 +144,7 @@ mod tests {
     use crate::entry::Gesture;
 
     /// A chord and a held wheel read as the platform writes them: `⌘K` and `⌘ wheel` on macOS,
-    /// `Ctrl+K` and `Ctrl wheel` elsewhere; a bare wheel and an act read alike on every one.
+    /// `Ctrl+K` and `Ctrl+wheel` elsewhere; a bare wheel and an act read alike on every one.
     #[test]
     fn a_gesture_reads_as_its_platform_writes_it() {
         let labels = [
@@ -159,7 +158,7 @@ mod tests {
         let written = if cfg!(target_os = "macos") {
             ["⌘K", "⇧⇥", "⌘ wheel", "wheel", "drag bar"]
         } else {
-            ["Ctrl+K", "Shift+Tab", "Ctrl wheel", "wheel", "drag bar"]
+            ["Ctrl+K", "Shift+Tab", "Ctrl+wheel", "wheel", "drag bar"]
         };
         assert_eq!(labels, written);
     }

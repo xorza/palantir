@@ -11,9 +11,9 @@ pub(crate) enum ScrollChildLayout {
     Flow(Axis),
 }
 
-/// Which axes a [`Widget::scroll`](crate::widget::Widget::scroll) viewport pans
-/// and which of those size to its content. A panned axis measures children
-/// unbounded and takes its own extent from its `Sizing`.
+/// Which axes a [`Widget::scroll`](crate::widget::Widget::scroll) viewport pans, which of those
+/// size to its content, and whether its children flow along the panned axis or lie in layers. A
+/// panned axis measures children unbounded and takes its own extent from its `Sizing`.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct ScrollAxes(u16);
@@ -23,10 +23,18 @@ impl ScrollAxes {
     const PAN_Y: u16 = 0b0010;
     const FIT_X: u16 = 0b0100;
     const FIT_Y: u16 = 0b1000;
+    const LAYERED: u16 = 0b1_0000;
 
     pub(crate) const HORIZONTAL: Self = Self(Self::PAN_X);
     pub(crate) const VERTICAL: Self = Self(Self::PAN_Y);
-    pub(crate) const BOTH: Self = Self(Self::PAN_X | Self::PAN_Y);
+    /// Layered, as neither axis is the one to flow along.
+    pub(crate) const BOTH: Self = Self(Self::PAN_X | Self::PAN_Y | Self::LAYERED);
+
+    /// These axes over children that each take the viewport's box by their own alignment, on the
+    /// panned axis too, where a flow starts at its edge.
+    pub(crate) const fn layered(self) -> Self {
+        Self(self.0 | Self::LAYERED)
+    }
 
     /// Sizes to content on each panned axis `size` hugs, as a `Hug`
     /// [`Scroll`](crate::Scroll) does, bounded by `max_size` and the parent's
@@ -42,7 +50,7 @@ impl ScrollAxes {
         } else {
             0
         };
-        Self(self.pan_bits() | fit_x | fit_y)
+        Self(self.0 & !(Self::FIT_X | Self::FIT_Y) | fit_x | fit_y)
     }
 
     pub(crate) const fn pans(self, axis: Axis) -> bool {
@@ -71,7 +79,7 @@ impl ScrollAxes {
         Self(bits)
     }
 
-    /// The pan flags, for a hash that must not see the fit bits.
+    /// The pan flags alone, for a hash that must see no other.
     #[inline]
     pub(crate) const fn pan_bits(self) -> u16 {
         self.0 & (Self::PAN_X | Self::PAN_Y)
@@ -89,10 +97,12 @@ impl ScrollAxes {
 
     #[inline]
     pub(crate) const fn child_layout(self) -> ScrollChildLayout {
-        match (self.pans(Axis::X), self.pans(Axis::Y)) {
-            (true, true) => ScrollChildLayout::Layered,
-            (false, true) => ScrollChildLayout::Flow(Axis::Y),
-            _ => ScrollChildLayout::Flow(Axis::X),
+        if self.0 & Self::LAYERED != 0 {
+            ScrollChildLayout::Layered
+        } else if self.pans(Axis::Y) {
+            ScrollChildLayout::Flow(Axis::Y)
+        } else {
+            ScrollChildLayout::Flow(Axis::X)
         }
     }
 
@@ -148,5 +158,27 @@ mod tests {
         assert_eq!(pans(ScrollAxes::HORIZONTAL), (true, false));
         assert_eq!(pans(ScrollAxes::VERTICAL), (false, true));
         assert_eq!(pans(ScrollAxes::BOTH), (true, true));
+    }
+
+    /// Children flow along the one panned axis and lie in layers where both pan or the viewport
+    /// asks, and sizing to the content changes neither the pan nor the layout.
+    #[test]
+    fn children_flow_along_one_axis_or_lie_in_layers() {
+        let cases = [
+            (ScrollAxes::VERTICAL, ScrollChildLayout::Flow(Axis::Y)),
+            (ScrollAxes::HORIZONTAL, ScrollChildLayout::Flow(Axis::X)),
+            (ScrollAxes::BOTH, ScrollChildLayout::Layered),
+            (ScrollAxes::HORIZONTAL.layered(), ScrollChildLayout::Layered),
+        ];
+        for (axes, want) in cases {
+            let fitted = axes.fit_content(SizeSpec::HUG);
+            assert_eq!(axes.child_layout(), want, "{axes:?}");
+            assert_eq!(fitted.child_layout(), want, "{axes:?}, fitted");
+            assert_eq!(fitted.pan_bits(), axes.pan_bits(), "{axes:?}");
+        }
+        assert_eq!(
+            ScrollAxes::HORIZONTAL.layered().pan_bits(),
+            ScrollAxes::HORIZONTAL.pan_bits()
+        );
     }
 }

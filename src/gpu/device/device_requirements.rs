@@ -36,11 +36,11 @@ impl DeviceRequirements {
     /// texture, which spares the staging the 256-byte row pitch (`CopyPitch`).
     const PREFERRED_FEATURES: wgpu::Features = wgpu::Features::UNRESTRICTED_BYTES_PER_ROW;
 
-    /// Backend capabilities no configuration runs without: compute shaders, which Palantir's
-    /// compute pipelines and wgpu's indirect-draw validation run, and which OpenGL ES 3.0 and a
-    /// plain OpenGL 3.3 lack. A driver can claim one its device then refuses, so a host's device
-    /// request still tries the next adapter when a device fails.
-    pub const REQUIRED_DOWNLEVEL: wgpu::DownlevelFlags = wgpu::DownlevelFlags::COMPUTE_SHADERS;
+    /// Backend capabilities no configuration runs without: storage buffers in fragment shaders,
+    /// which read the rounded clips, the backdrops and an effect's parameters from them, and which
+    /// OpenGL ES 3.0 and a plain OpenGL 3.3 lack. A driver can claim one its device then refuses,
+    /// so a host's device request still tries the next adapter when a device fails.
+    pub const REQUIRED_DOWNLEVEL: wgpu::DownlevelFlags = wgpu::DownlevelFlags::FRAGMENT_STORAGE;
 
     /// The four features `collect_gpu_stats` asks for, the one set that instruments the GPU
     /// timeline. Each degrades on its own: [`Self::negotiate`] intersects them with the adapter,
@@ -97,9 +97,19 @@ impl DeviceRequirements {
         // capped by `max_texture_dimension_2d`, and the baseline's 2048 would cap the window. So
         // does the buffer size, as a read-back holds a whole target: the baseline's 256 MiB end at
         // 64 Mpx of 4-byte texels.
+        //
+        // The compute limits are the baseline's as far as the adapter has them, as Palantir runs no
+        // compute shader, and an app that paints on its device may.
         let baseline = wgpu::Limits::downlevel_defaults();
+        let had = baseline.clone().or_worse_values_from(ceiling);
         let limits = wgpu::Limits {
             max_immediate_size: IMMEDIATES_BYTES,
+            max_compute_workgroup_storage_size: had.max_compute_workgroup_storage_size,
+            max_compute_invocations_per_workgroup: had.max_compute_invocations_per_workgroup,
+            max_compute_workgroup_size_x: had.max_compute_workgroup_size_x,
+            max_compute_workgroup_size_y: had.max_compute_workgroup_size_y,
+            max_compute_workgroup_size_z: had.max_compute_workgroup_size_z,
+            max_compute_workgroups_per_dimension: had.max_compute_workgroups_per_dimension,
             max_buffer_size: ceiling.max_buffer_size.max(baseline.max_buffer_size),
             ..baseline.using_resolution(ceiling.clone())
         };
@@ -301,29 +311,67 @@ mod tests {
         assert_eq!(requirements.limits.max_texture_dimension_3d, 7680);
     }
 
-    /// A backend runs Palantir only with compute shaders: one without them is refused, naming
-    /// what it lacks, and one with them passes.
+    /// An adapter with no compute shaders negotiates, for a device with none, as OpenGL 4.0 with
+    /// `ARB_shader_storage_buffer_object` is; one with them keeps the baseline's.
     #[test]
-    fn a_backend_without_compute_shaders_is_refused() {
+    fn compute_is_taken_where_the_adapter_has_it() {
+        let ceiling = Limits {
+            max_immediate_size: IMMEDIATES_BYTES,
+            ..Limits::default()
+        };
+        let no_compute = Limits {
+            max_compute_workgroup_storage_size: 0,
+            max_compute_invocations_per_workgroup: 0,
+            max_compute_workgroup_size_x: 0,
+            max_compute_workgroup_size_y: 0,
+            max_compute_workgroup_size_z: 0,
+            max_compute_workgroups_per_dimension: 0,
+            ..ceiling
+        };
+        let compute = |ceiling: &Limits| {
+            let limits = DeviceRequirements::against(
+                DeviceRequirements::REQUIRED_FEATURES,
+                ceiling,
+                Features::empty(),
+            )
+            .unwrap()
+            .limits;
+            [
+                limits.max_compute_workgroup_storage_size,
+                limits.max_compute_invocations_per_workgroup,
+                limits.max_compute_workgroup_size_x,
+                limits.max_compute_workgroup_size_y,
+                limits.max_compute_workgroup_size_z,
+                limits.max_compute_workgroups_per_dimension,
+            ]
+        };
+        assert_eq!(compute(&ceiling), [16352, 256, 256, 256, 64, 65535]);
+        assert_eq!(compute(&no_compute), [0; 6]);
+    }
+
+    /// A backend runs Palantir only with storage buffers in fragment shaders: one without them is
+    /// refused, naming what it lacks, and one with them passes, compute shaders or not.
+    #[test]
+    fn a_backend_without_fragment_storage_is_refused() {
         use wgpu::DownlevelFlags;
         assert_eq!(
-            DeviceRequirements::downlevel_against(DownlevelFlags::empty()),
+            DeviceRequirements::downlevel_against(DownlevelFlags::COMPUTE_SHADERS),
             Err(DeviceRequirementsError::Downlevel {
-                missing: DownlevelFlags::COMPUTE_SHADERS
+                missing: DownlevelFlags::FRAGMENT_STORAGE
             })
         );
         assert_eq!(
             DeviceRequirements::downlevel_against(
-                DownlevelFlags::COMPUTE_SHADERS | DownlevelFlags::INDIRECT_EXECUTION
+                DownlevelFlags::FRAGMENT_STORAGE | DownlevelFlags::INDIRECT_EXECUTION
             ),
             Ok(())
         );
         assert_eq!(
             DeviceRequirementsError::Downlevel {
-                missing: DownlevelFlags::COMPUTE_SHADERS
+                missing: DownlevelFlags::FRAGMENT_STORAGE
             }
             .to_string(),
-            "graphics backend lacks COMPUTE_SHADERS, which Palantir requires"
+            "graphics backend lacks FRAGMENT_STORAGE, which Palantir requires"
         );
     }
 }

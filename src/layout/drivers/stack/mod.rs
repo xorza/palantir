@@ -143,7 +143,7 @@ impl Stack {
             start: hug_start,
             squeezed: shares_from == offer::AT_OFFER_ONLY,
             stable_from: if shares_from > 0.0 {
-                offer::held_at(shares_from + total_gap, main_avail)
+                offer::held_at(offer::before(shares_from, total_gap), main_avail)
             } else {
                 0.0
             },
@@ -268,7 +268,7 @@ impl LayoutDriver for Stack {
             stable_main = stable_main.max(w.stable_from);
         } else if axis == Axis::X {
             // Unbounded, each child took what it wants; an offer below the sum squeezes them.
-            stable_main = stable_main.max(sum_non_fill_main + total_gap);
+            stable_main = stable_main.max(offer::before(sum_non_fill_main, total_gap));
         }
 
         ContentMeasure {
