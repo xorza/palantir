@@ -111,6 +111,10 @@ fn a_wake_redraws_what_is_due_and_returns_the_nearest_deadline() {
         ),
     ] {
         let windows = set(presents);
+        let due: Vec<_> = (0..windows.len())
+            .filter(|&slot| windows.is_due(WindowSlot(slot), t0))
+            .collect();
+        assert_eq!(due, want_redrawn, "{label}: due");
         assert_eq!(windows.wake(t0), want_wake, "{label}: wake");
         assert_eq!(redrawn(&windows), want_redrawn, "{label}: redrawn");
     }
@@ -303,6 +307,11 @@ fn a_recovery_holds_every_window_then_each_follows() {
     ]);
     windows.hold_until(ms(t0, 100));
     windows.follow_all();
+    let due = |windows: &WindowSet<FakeWindow>, at| {
+        [0, 1, 2].map(|slot| windows.is_due(WindowSlot(slot), ms(t0, at)))
+    };
+    assert_eq!(due(&windows, 99), [false; 3]);
+    assert_eq!(due(&windows, 100), [true; 3]);
     assert_eq!(windows.wake(ms(t0, 99)), Some(ms(t0, 100)));
     assert_eq!(redrawn(&windows), Vec::<usize>::new(), "held");
     assert_eq!(windows.wake(ms(t0, 100)), None);

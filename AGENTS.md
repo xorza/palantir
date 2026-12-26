@@ -82,8 +82,9 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   every draw lost once a second device closes, unclipped depth and line polygons left on by another
   device, 32-bit float formats refused as targets and for filtering, `WM_CLOSE` to the hidden
   window, an NVIDIA context held at OpenGL 3.3, which has no compute, a device that fails to open
-  where OpenGL is too old for compute, textures with mips refused as targets below OpenGL 4.2, and
-  texture copies that take over 100 ms on NVIDIA. The patch goes with the first release that holds
+  where OpenGL is too old for compute, textures with mips refused as targets below OpenGL 4.2,
+  texture copies that take over 100 ms on NVIDIA, and a GPU reset or a failed swap not told as a
+  loss. The patch goes with the first release that holds
   them. Refused: `git` beside `version` on the dependency, as an app that uses wgpu too then holds
   two of it. Cost: cargo reads a patch from the root workspace alone, so an app that runs on OpenGL
   states it too.

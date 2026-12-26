@@ -91,8 +91,8 @@ wrong on OpenGL, so an app for such a machine takes the fixed one in its root
 
 ```toml
 [patch.crates-io]
-naga = { git = "https://github.com/xorza/wgpu", rev = "5abb364f1b18c5df24f89e7fd9e8b5210f6a272b" }
-wgpu = { git = "https://github.com/xorza/wgpu", rev = "5abb364f1b18c5df24f89e7fd9e8b5210f6a272b" }
+naga = { git = "https://github.com/xorza/wgpu", rev = "6accd5dcc93b7c3580a53c9454f15fd358f76b8d" }
+wgpu = { git = "https://github.com/xorza/wgpu", rev = "6accd5dcc93b7c3580a53c9454f15fd358f76b8d" }
 ```
 
 ```rust no_run

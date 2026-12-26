@@ -355,6 +355,12 @@ Facts and sources: `docs/research/2026-10-30-device-loss.md`.
   ([GPU process fallback](https://chromium.googlesource.com/chromium/src/+/main/content/browser/gpu/fallback.md)).
   Cost: a machine whose GPU is gone shows still windows that long. Refused: the first device found,
   which can leave the session on the CPU after one search while the driver resets.
+- **The host draws the frame that recovers**, with no wait for winit's redraw, which on Wayland
+  comes only after a commit that a lost device never makes. Refused: `request_redraw` alone, with
+  which the window stays still for good.
+- **An app on AMD's OpenGL driver for Windows ends with an error after a GPU reset**, once its 5 s
+  wait is over: the driver gives the process no working context again, and a new process gets one.
+  Refused: a restart of the app by the host, which loses its state unasked.
 - **The app uploads an image again** when `ImageHandle::is_resident()` is false, one check for
   every window. Refused: a CPU copy of every image, which doubles the RAM of large images; a
   per-window signal, answered twice for one image.

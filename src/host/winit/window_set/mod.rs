@@ -148,6 +148,11 @@ impl<W: Paced> WindowSet<W> {
         }
     }
 
+    /// Whether the window at `slot` wants a frame at `now`, its hold over.
+    pub(super) fn is_due(&self, slot: WindowSlot, now: Instant) -> bool {
+        self.windows[slot.0].pace().due(now) == FramePresent::Immediate
+    }
+
     /// Ask a redraw of every window due at `now`, and return the nearest deadline ahead. A
     /// window's next frame waits out its hold first.
     pub(super) fn wake(&self, now: Instant) -> Option<Instant> {

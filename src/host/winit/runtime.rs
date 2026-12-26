@@ -396,6 +396,28 @@ impl<T: App + 'static> WinitRuntime<T> {
         Ok(ran)
     }
 
+    /// Where the device is lost, run the frame of each window due at `now`, which recovers it;
+    /// whether one ran. The host draws these itself: a frame that found the loss as it was submitted
+    /// or presented commits nothing to a Wayland surface, and winit gives no redraw until the frame
+    /// callback of that commit comes.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::draw`]'s.
+    fn draw_due_on_lost_device(&mut self, now: Instant) -> Result<bool, WinitHostError> {
+        if !self.core.device.gpu().is_lost() {
+            return Ok(false);
+        }
+        let mut ran = false;
+        for slot in self.windows.slots() {
+            if self.windows.is_due(slot, now) {
+                self.draw(slot, FrameTurn::Redraw)?;
+                ran = true;
+            }
+        }
+        Ok(ran)
+    }
+
     /// Ask every window to close, each through its own frame, where the app may veto it. A window
     /// that does not closes as its commands drain. The app quits where those commands leave no
     /// window.
@@ -427,7 +449,7 @@ impl<T: App + 'static> WinitRuntime<T> {
     ///
     /// # Errors
     ///
-    /// [`Self::draw`]'s, of a window its app asked to close.
+    /// [`Self::draw`]'s, of a window its app asked to close or one that recovers a lost device.
     pub(super) fn next(
         &mut self,
         event_loop: &ActiveEventLoop,
@@ -443,6 +465,9 @@ impl<T: App + 'static> WinitRuntime<T> {
             return Ok(LoopNext::Again);
         }
         if self.draw_asked_closes()? {
+            return Ok(LoopNext::Again);
+        }
+        if self.draw_due_on_lost_device(now)? {
             return Ok(LoopNext::Again);
         }
         self.repaint_on_shared_change();

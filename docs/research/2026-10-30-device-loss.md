@@ -29,6 +29,7 @@ the cargo registry. Paths are relative to each crate's `src/`.
   Metal backends (wgpu-hal `vulkan/mod.rs`, `dx12/device.rs`, `metal/device.rs`). GL returns it
   only for a buffer that does not map and a shader it cannot link or remap (`gles/device.rs`,
   `gles/adapter.rs`), and never asks the context whether it was reset (`glGetGraphicsResetStatus`).
+  The fork's GL backend does, see "OpenGL after a reset" below.
 - **A loss runs the lost callback first.** wgpu-core `Device::handle_hal_error` calls `lose`
   (`device/resource.rs:5415`), which marks the device invalid and runs the callback set by
   `Device::set_device_lost_callback` (wgpu `api/device.rs:681`) with `DeviceLostReason::Unknown`.
@@ -90,3 +91,23 @@ the cargo registry. Paths are relative to each crate's `src/`.
   ([GLSurfaceView.Renderer](https://developer.android.com/reference/kotlin/android/opengl/GLSurfaceView.Renderer)).
 - **Chromium** ends the GPU process where a driver cannot recover
   ([shared_context_state.cc](https://chromium.googlesource.com/chromium/src/+/master/gpu/command_buffer/service/shared_context_state.cc)).
+
+## OpenGL after a reset (2026-12-26)
+
+Measured with a shader that never ends, through wgpu's GL backend and, on Windows, a plain WGL
+program too.
+
+- **Mesa's radeonsi on a handheld's AMD GPU.** The kernel resets the GPU after about 5 s. A context
+  made without a reset notification strategy has Mesa abort the process ("The CS has cancelled
+  because the context is lost"). One made with it reports a status, and a new context in the same
+  process works; two resets in one run both recover.
+- **AMD's Windows driver on a laptop GPU.** `WGL_ARB_create_context_robustness` is not among its
+  extensions, yet its attributes are accepted, and without them the status reads
+  `NO_RESET_NOTIFICATION`. After a reset each new context of the process reports
+  `UNKNOWN_CONTEXT_RESET` and fails its work with `CONTEXT_LOST`, with the old context deleted or not.
+  Tries over 5 s all failed, and a context made 20 s after the reset still reported it.
+  `wglDeleteContext` returns for the first context deleted after the reset, if no newer one exists,
+  and hangs for any other. A new process works.
+- **Wayland, any backend.** winit 0.30 holds each `RedrawRequested` back until the frame callback
+  that `pre_present_notify` asked for, and a present on a lost device commits nothing, so the
+  callback never comes. Vulkan stalled the same way as OpenGL.
