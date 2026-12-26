@@ -10,3 +10,7 @@
   11 of 1.2 million. In 8 a wrap stack is measured deeper than the lines it is arranged in (seeds 114226, 216458,
   218143, 570814 among them), and in 3 a kept measure and a fresh one differ by the last bit of an `f32` (463047, 581412,
   784113). Not known: whether the layout or the test's bound is wrong.
+- **A machine is refused for a need that no drawing code states.** `DeviceRequirements::REQUIRED_DOWNLEVEL`
+  (`src/gpu/device/device_requirements.rs`) asks for compute shaders, by its doc for "Palantir's compute pipelines and
+  wgpu's indirect-draw validation", but the only compute pipeline in `src` is a test's probe
+  (`src/gpu/resource/shader_body/mod.rs`). Read from the source; not run on a device without compute.
