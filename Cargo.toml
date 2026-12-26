@@ -102,8 +102,8 @@ workspace = true
 # wgpu 31.0.1 with fixes of its GL backend (AGENTS.md "Platforms"), and the naga it holds, so the
 # tree has one. `cargo publish` drops both.
 [patch.crates-io]
-naga = { git = "https://github.com/xorza/wgpu", rev = "6accd5dcc93b7c3580a53c9454f15fd358f76b8d" }
-wgpu = { git = "https://github.com/xorza/wgpu", rev = "6accd5dcc93b7c3580a53c9454f15fd358f76b8d" }
+naga = { git = "https://github.com/xorza/wgpu", rev = "e4bf988d92850ae94e522e755a6101af2c329982" }
+wgpu = { git = "https://github.com/xorza/wgpu", rev = "e4bf988d92850ae94e522e755a6101af2c329982" }
 
 # 1, not the usual 0: the owner's choice, kept on the 2026-10 review.
 [profile.dev]

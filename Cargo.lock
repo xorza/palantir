@@ -1307,7 +1307,7 @@ dependencies = [
 [[package]]
 name = "naga"
 version = "31.0.1"
-source = "git+https://github.com/xorza/wgpu?rev=6accd5dcc93b7c3580a53c9454f15fd358f76b8d#6accd5dcc93b7c3580a53c9454f15fd358f76b8d"
+source = "git+https://github.com/xorza/wgpu?rev=e4bf988d92850ae94e522e755a6101af2c329982#e4bf988d92850ae94e522e755a6101af2c329982"
 dependencies = [
  "arrayvec",
  "bit-set",
@@ -1332,7 +1332,7 @@ dependencies = [
 [[package]]
 name = "naga-types"
 version = "31.0.1"
-source = "git+https://github.com/xorza/wgpu?rev=6accd5dcc93b7c3580a53c9454f15fd358f76b8d#6accd5dcc93b7c3580a53c9454f15fd358f76b8d"
+source = "git+https://github.com/xorza/wgpu?rev=e4bf988d92850ae94e522e755a6101af2c329982#e4bf988d92850ae94e522e755a6101af2c329982"
 dependencies = [
  "bytemuck",
  "hashbrown 0.17.2",
@@ -3173,7 +3173,7 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 [[package]]
 name = "wgpu"
 version = "31.0.1"
-source = "git+https://github.com/xorza/wgpu?rev=6accd5dcc93b7c3580a53c9454f15fd358f76b8d#6accd5dcc93b7c3580a53c9454f15fd358f76b8d"
+source = "git+https://github.com/xorza/wgpu?rev=e4bf988d92850ae94e522e755a6101af2c329982#e4bf988d92850ae94e522e755a6101af2c329982"
 dependencies = [
  "arrayvec",
  "bitflags 2.13.2",
@@ -3201,7 +3201,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core"
 version = "31.0.1"
-source = "git+https://github.com/xorza/wgpu?rev=6accd5dcc93b7c3580a53c9454f15fd358f76b8d#6accd5dcc93b7c3580a53c9454f15fd358f76b8d"
+source = "git+https://github.com/xorza/wgpu?rev=e4bf988d92850ae94e522e755a6101af2c329982#e4bf988d92850ae94e522e755a6101af2c329982"
 dependencies = [
  "arrayvec",
  "bit-set",
@@ -3235,7 +3235,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core-deps-apple"
 version = "31.0.1"
-source = "git+https://github.com/xorza/wgpu?rev=6accd5dcc93b7c3580a53c9454f15fd358f76b8d#6accd5dcc93b7c3580a53c9454f15fd358f76b8d"
+source = "git+https://github.com/xorza/wgpu?rev=e4bf988d92850ae94e522e755a6101af2c329982#e4bf988d92850ae94e522e755a6101af2c329982"
 dependencies = [
  "wgpu-hal",
 ]
@@ -3243,7 +3243,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core-deps-emscripten"
 version = "31.0.1"
-source = "git+https://github.com/xorza/wgpu?rev=6accd5dcc93b7c3580a53c9454f15fd358f76b8d#6accd5dcc93b7c3580a53c9454f15fd358f76b8d"
+source = "git+https://github.com/xorza/wgpu?rev=e4bf988d92850ae94e522e755a6101af2c329982#e4bf988d92850ae94e522e755a6101af2c329982"
 dependencies = [
  "wgpu-hal",
 ]
@@ -3251,7 +3251,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core-deps-linux-android-bsd"
 version = "31.0.1"
-source = "git+https://github.com/xorza/wgpu?rev=6accd5dcc93b7c3580a53c9454f15fd358f76b8d#6accd5dcc93b7c3580a53c9454f15fd358f76b8d"
+source = "git+https://github.com/xorza/wgpu?rev=e4bf988d92850ae94e522e755a6101af2c329982#e4bf988d92850ae94e522e755a6101af2c329982"
 dependencies = [
  "wgpu-hal",
 ]
@@ -3259,7 +3259,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core-deps-windows"
 version = "31.0.1"
-source = "git+https://github.com/xorza/wgpu?rev=6accd5dcc93b7c3580a53c9454f15fd358f76b8d#6accd5dcc93b7c3580a53c9454f15fd358f76b8d"
+source = "git+https://github.com/xorza/wgpu?rev=e4bf988d92850ae94e522e755a6101af2c329982#e4bf988d92850ae94e522e755a6101af2c329982"
 dependencies = [
  "wgpu-hal",
 ]
@@ -3267,7 +3267,7 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "31.0.1"
-source = "git+https://github.com/xorza/wgpu?rev=6accd5dcc93b7c3580a53c9454f15fd358f76b8d#6accd5dcc93b7c3580a53c9454f15fd358f76b8d"
+source = "git+https://github.com/xorza/wgpu?rev=e4bf988d92850ae94e522e755a6101af2c329982#e4bf988d92850ae94e522e755a6101af2c329982"
 dependencies = [
  "android_system_properties",
  "arrayvec",
@@ -3318,7 +3318,7 @@ dependencies = [
 [[package]]
 name = "wgpu-naga-bridge"
 version = "31.0.1"
-source = "git+https://github.com/xorza/wgpu?rev=6accd5dcc93b7c3580a53c9454f15fd358f76b8d#6accd5dcc93b7c3580a53c9454f15fd358f76b8d"
+source = "git+https://github.com/xorza/wgpu?rev=e4bf988d92850ae94e522e755a6101af2c329982#e4bf988d92850ae94e522e755a6101af2c329982"
 dependencies = [
  "naga",
  "wgpu-types",
@@ -3327,7 +3327,7 @@ dependencies = [
 [[package]]
 name = "wgpu-sync"
 version = "31.0.1"
-source = "git+https://github.com/xorza/wgpu?rev=6accd5dcc93b7c3580a53c9454f15fd358f76b8d#6accd5dcc93b7c3580a53c9454f15fd358f76b8d"
+source = "git+https://github.com/xorza/wgpu?rev=e4bf988d92850ae94e522e755a6101af2c329982#e4bf988d92850ae94e522e755a6101af2c329982"
 dependencies = [
  "cfg-if",
  "lock_api",
@@ -3340,7 +3340,7 @@ dependencies = [
 [[package]]
 name = "wgpu-types"
 version = "31.0.1"
-source = "git+https://github.com/xorza/wgpu?rev=6accd5dcc93b7c3580a53c9454f15fd358f76b8d#6accd5dcc93b7c3580a53c9454f15fd358f76b8d"
+source = "git+https://github.com/xorza/wgpu?rev=e4bf988d92850ae94e522e755a6101af2c329982#e4bf988d92850ae94e522e755a6101af2c329982"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
