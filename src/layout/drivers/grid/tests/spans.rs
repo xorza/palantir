@@ -333,6 +333,34 @@ fn a_spanning_share_stops_at_the_track_max() {
     assert_eq!(grid.size.w, 200.0, "column 1 takes the rest, to 150");
 }
 
+/// A grid that hugs is no wider than the cell that spans its Fill columns asks for, whatever a
+/// narrower cell holds in one of them: 200 over weights 3 and 1 is 50 a weight, which holds the 40
+/// cell too. A 60 cell asks 60 a weight, and makes the grid 240.
+#[test]
+fn a_cell_in_one_fill_column_widens_a_spanned_grid_only_past_its_share() {
+    for (cell, want) in [(0.0, 200.0), (40.0, 200.0), (60.0, 240.0)] {
+        let mut rig = LayoutRig::new();
+        rig.run(Size::new(600.0, 100.0), |rec| {
+            let tracks = GridTracks {
+                rows: &[Track::HUG; 2],
+                cols: &[Track::fill(3.0), Track::fill(1.0)],
+            };
+            rec.node("row", Widget::hstack(), |rec| {
+                rec.grid("grid", Widget::grid(), tracks, |rec| {
+                    let header =
+                        GridCell::at(0, 0).with_span(NonZeroU16::MIN, NonZeroU16::new(2).unwrap());
+                    block(rec, "header", header, (200.0, 10.0));
+                    block(rec, "cell", (1, 1), (cell, 10.0));
+                });
+            });
+        });
+        assert_eq!(rig.rect("grid").size.w, want, "a cell of {cell}");
+        let most = rig.intrinsic("grid", Axis::X, LenReq::MaxContent);
+        assert_eq!(most, want, "a cell of {cell}");
+        assert_eq!(rig.rect("cell").min.x, want * 0.75, "a cell of {cell}");
+    }
+}
+
 /// A spanning cell that crosses a Fill column grows only its Fill columns, by weight, and holds the
 /// Hug ones at their own content (CSS Grid §12.5 step 4); such spans grow after every span that
 /// crosses no Fill column (steps 3, then 4). Each case: the columns, the spans `(first, count,

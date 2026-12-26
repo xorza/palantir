@@ -402,8 +402,89 @@ fn a_span_holds_a_fixed_track_at_the_extent_given() {
     };
     for (fixed, fill) in [(200.0, 200.0), (300.0, 100.0)] {
         let mut extents = [fixed, 0.0];
-        axis.distribute_span(Span::new(0, 2), 400.0, &mut extents);
+        axis.distribute_span(Span::new(0, 2), 400.0, &mut extents, &mut Vec::new());
         assert_eq!(extents, [fixed, fill]);
+    }
+}
+
+/// The Fill tracks a span crosses hold it at one fraction, each at least the extent it has: over
+/// weights 3 and 1 a 200 span is 50 a weight.
+///
+/// - Nothing held, or 40 in the second, under its 50: 150 and 50 either way.
+/// - 100 in the second, past its 50: it stays, and the first takes the other 100.
+/// - A `max` of 60 on the first: it stops there, and the second takes 140.
+/// - A 20 Hug track between them and gaps of 5 leave 170: 127.5 and 42.5.
+/// - A span its tracks hold already moves none.
+#[test]
+fn a_span_shares_its_fill_tracks_at_one_fraction() {
+    struct Case<'a> {
+        label: &'static str,
+        tracks: &'a [Track],
+        gap: f32,
+        from: &'a [f32],
+        want: &'a [f32],
+    }
+    let (three, one) = (Track::fill(3.0), Track::fill(1.0));
+    let two = [three, one];
+    let bare = Case {
+        label: "bare",
+        tracks: &two,
+        gap: 0.0,
+        from: &[0.0, 0.0],
+        want: &[150.0, 50.0],
+    };
+    let cases = [
+        Case {
+            label: "under",
+            from: &[0.0, 40.0],
+            ..bare
+        },
+        Case {
+            label: "past",
+            from: &[0.0, 100.0],
+            want: &[100.0, 100.0],
+            ..bare
+        },
+        Case {
+            label: "capped",
+            tracks: &[three.with_max(60.0), one],
+            want: &[60.0, 140.0],
+            ..bare
+        },
+        Case {
+            label: "around a hug",
+            tracks: &[three, Track::HUG, one],
+            gap: 5.0,
+            from: &[0.0, 20.0, 0.0],
+            want: &[127.5, 20.0, 42.5],
+        },
+        Case {
+            label: "held",
+            from: &[90.0, 120.0],
+            want: &[90.0, 120.0],
+            ..bare
+        },
+        bare,
+    ];
+    for case in cases {
+        let Case {
+            label,
+            tracks,
+            gap,
+            from,
+            want,
+        } = case;
+        let mut tree = Tree::default();
+        let def = tree.push_grid_def(&[Track::HUG], tracks);
+        let axis = GridAxis {
+            id: GridAxisId { def, axis: Axis::X },
+            tracks,
+            gap,
+        };
+        let mut extents = from.to_vec();
+        let span = Span::new(0, tracks.len() as u32);
+        axis.distribute_span(span, 200.0, &mut extents, &mut Vec::new());
+        assert_eq!(extents, want, "{label}");
     }
 }
 

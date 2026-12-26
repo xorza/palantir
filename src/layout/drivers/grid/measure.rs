@@ -4,6 +4,7 @@ use crate::primitives::layout::offer;
 
 use crate::layout::drivers::grid::grid_axis::GridAxis;
 use crate::layout::drivers::grid::{Grid, SpanRound};
+use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
 use crate::layout::intrinsic::len_req::LenReq;
 use crate::layout::measured::ContentMeasure;
 use crate::layout::pass::LayoutPass;
@@ -64,9 +65,7 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
         // cross a Fill column after those that cross none.
         for (c, span) in grid.spans(tree, cols) {
             let range = pass.intrinsic_range(c, Axis::X);
-            let col_ranges = pass.grid_tracks_mut().ranges_mut(cols.id);
-            cols.distribute_span(span, range.min, col_ranges.min);
-            cols.distribute_span(span, range.max, col_ranges.max);
+            pass.grid_tracks_mut().grow_ranges(cols, span, range);
         }
         let col_ranges = pass.grid_tracks_mut().ranges_mut(cols.id);
         GridAxis::settle(col_ranges.min, col_ranges.max);
@@ -128,10 +127,11 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
     // A multi-row cell grows the rows it crosses by what the span-1 rows leave short; spans that
     // cross a Fill row after those that cross none.
     for (c, span) in grid.spans(tree, rows) {
-        let (size, floor) = (pass.desired(c).h, pass.floor(c).h);
-        let row_ranges = pass.grid_tracks_mut().ranges_mut(rows.id);
-        rows.distribute_span(span, floor, row_ranges.min);
-        rows.distribute_span(span, size, row_ranges.max);
+        let range = IntrinsicRange {
+            min: pass.floor(c).h,
+            max: pass.desired(c).h,
+        };
+        pass.grid_tracks_mut().grow_ranges(rows, span, range);
     }
     let row_ranges = pass.grid_tracks_mut().ranges_mut(rows.id);
     GridAxis::settle(row_ranges.min, row_ranges.max);
@@ -154,8 +154,7 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
             .hold_resolved_extents(grid_axis.id, grid_axis.tracks);
         for (c, span) in grid.spans_in(tree, grid_axis, SpanRound::Flexible) {
             let need = axis.main(pass.desired(c));
-            let extents = pass.grid_tracks_mut().extents_mut(grid_axis.id);
-            grid_axis.distribute_span(span, need, extents);
+            pass.grid_tracks_mut().grow_extents(grid_axis, span, need);
         }
         pass.grid_tracks_mut().settle_extents(grid_axis.id);
     }

@@ -2,6 +2,7 @@
 
 use crate::common::hash::word::Word;
 use crate::primitives::geometry::rect::Rect;
+use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::scene::node::Node;
@@ -44,6 +45,13 @@ impl LayoutCore {
     #[inline]
     pub(crate) fn inner_rect(&self, rect: Rect) -> Rect {
         rect.deflated_by(self.padding)
+    }
+
+    /// The least margin-inclusive extent this node is offered: none, or the negative margin that
+    /// pulls it out, at which its own box is empty.
+    #[inline]
+    pub(crate) fn least_offer(&self) -> Size {
+        self.margin.sums().min(Size::ZERO)
     }
 
     /// Fold this column and the node's flags into one hash. A method, not `Hash`: the flags live

@@ -13,8 +13,12 @@ const ACQUIRE_RETRY_MAX: Duration = Duration::from_millis(500);
 /// What a frame's acquire gave, as the schedule reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum AcquireOutcome {
-    /// The frame painted nothing, so it acquired nothing.
-    Skipped,
+    /// The frame painted nothing, so it acquired nothing, and no vsync holds the next one: a repaint
+    /// it asked for waits for `next_refresh`, or runs at once where that is `None`, as the window
+    /// asks for no vsync.
+    Skipped {
+        next_refresh: Option<Duration>,
+    },
     /// Drawn and not presented, so the next frame paints whole; nothing acquired, so the history of
     /// the acquires stands.
     Withheld,
@@ -73,46 +77,45 @@ impl PresentSchedule {
     ) -> PresentDecision {
         let retry = self.acquire_retry.take();
         let mut rebuild = false;
-        let repaint = match outcome {
-            AcquireOutcome::Skipped => report.repaint_requested,
+        // When the frame's own ask or its acquire wants the next one, ahead of a wake it is due at.
+        let asked = match outcome {
+            AcquireOutcome::Skipped { next_refresh } => report
+                .repaint_requested
+                .then(|| next_refresh.map_or(Wake::Now, Wake::At)),
             AcquireOutcome::Presented => {
                 self.suboptimal_handled = None;
-                report.repaint_requested
+                report.repaint_requested.then_some(Wake::Now)
             }
             AcquireOutcome::Withheld => {
                 self.acquire_retry = retry;
-                true
+                Some(Wake::Now)
             }
             AcquireOutcome::Suboptimal(size) => {
                 if self.suboptimal_handled != Some(size) {
                     self.suboptimal_handled = Some(size);
                     rebuild = true;
                 }
-                report.repaint_requested
+                report.repaint_requested.then_some(Wake::Now)
             }
             AcquireOutcome::Outdated => {
                 self.suboptimal_handled = None;
                 rebuild = true;
-                true
+                Some(Wake::Now)
             }
-            AcquireOutcome::Timeout => true,
+            AcquireOutcome::Timeout => Some(Wake::Now),
             // A surface made again can fail again, so a loss backs off as a rejection does.
             AcquireOutcome::Validation | AcquireOutcome::Lost => {
                 self.suboptimal_handled = None;
                 self.acquire_retry = Some(retry.map_or(ACQUIRE_RETRY_MIN, |delay| {
                     (delay * 2).min(ACQUIRE_RETRY_MAX)
                 }));
-                true
+                Some(Wake::Now)
             }
-            AcquireOutcome::Occluded => false,
+            AcquireOutcome::Occluded => None,
         };
-        let wake = if repaint {
-            Wake::Now
-        } else if let Some(due) = report.repaint_at {
-            Wake::At(due)
-        } else {
-            Wake::Idle
-        };
+        let wake = asked
+            .or_else(|| report.repaint_at.map(Wake::At))
+            .unwrap_or(Wake::Idle);
         PresentDecision {
             rebuild,
             wake,

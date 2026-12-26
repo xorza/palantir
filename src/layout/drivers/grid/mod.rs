@@ -128,7 +128,7 @@ impl LayoutDriver for Grid {
 
     /// WPF-style grid measure: resolves Fixed tracks, feeds each child the sum of its spanned
     /// tracks (`∞` if any is unresolved, so the child reports intrinsic), then resolves Hug tracks
-    /// from span-1 children and the shortfall of spanning ones, which a span crossing a Fill
+    /// from span-1 children and what spanning ones need past them, which a span crossing a Fill
     /// track gives to its Fill tracks' floors instead ([`GridAxis::distribute_span`]). Fill
     /// tracks resolve at arrange, except columns a non-Hug grid commits at measure. Each grid's
     /// tracks live in `grid.track_state` for the whole pass. The solver is documented on
@@ -141,10 +141,10 @@ impl LayoutDriver for Grid {
         arrange::run(self, pass, inner);
     }
 
-    /// Intrinsic size of a Grid: span-1 cells' per-track contributions, then each spanning cell's shortfall
-    /// spread over the tracks it grows ([`GridAxis::distribute_span`]), spans crossing no Fill track first, summed across tracks plus gaps, as in
-    /// `measure`; `Fixed` clamps to `[min, max]` and at min-content gives way to its `min`, `Hug`
-    /// and `Fill` share a content floor.
+    /// Intrinsic size of a Grid: span-1 cells' per-track contributions, then the tracks each
+    /// spanning cell grows ([`GridAxis::distribute_span`]), spans crossing no Fill track first,
+    /// summed across tracks plus gaps, as in `measure`; `Fixed` clamps to `[min, max]` and at
+    /// min-content gives way to its `min`, `Hug` and `Fill` share a content floor.
     fn intrinsic(self, pass: &mut IntrinsicPass<'_>, query: IntrinsicQuery) -> IntrinsicRange {
         let tree = pass.tree();
         // An empty dimension means no cells, so the grid measures `Size::ZERO` (see `measure::run`)
@@ -167,17 +167,17 @@ impl LayoutDriver for Grid {
 
         let wants_min = query.includes(LenReq::MinContent);
         let wants_max = query.includes(LenReq::MaxContent);
-        let base = pass.grid_track_aggregator().mark();
+        let base = pass.grid_ctx().track_aggregator.mark();
         let min_base = 0;
         let max_base = usize::from(wants_min) * track_count;
         let slot_count = (usize::from(wants_min) + usize::from(wants_max)) * track_count;
-        pass.grid_track_aggregator().push_n(slot_count, 0.0);
+        pass.grid_ctx().track_aggregator.push_n(slot_count, 0.0);
         for (i, t) in tracks.iter().enumerate() {
             if wants_min {
-                pass.grid_track_aggregator().since(base)[min_base + i] = t.min();
+                pass.grid_ctx().track_aggregator.since(base)[min_base + i] = t.min();
             }
             if wants_max {
-                pass.grid_track_aggregator().since(base)[max_base + i] = t.bare_max();
+                pass.grid_ctx().track_aggregator.since(base)[max_base + i] = t.bare_max();
             }
         }
 
@@ -193,12 +193,12 @@ impl LayoutDriver for Grid {
             let child = pass.query(c, query);
             if wants_min {
                 let extents =
-                    &mut pass.grid_track_aggregator().since(base)[min_base..][..track_count];
+                    &mut pass.grid_ctx().track_aggregator.since(base)[min_base..][..track_count];
                 grid_axis.raise(track_idx, child.min, extents);
             }
             if wants_max {
                 let extents =
-                    &mut pass.grid_track_aggregator().since(base)[max_base..][..track_count];
+                    &mut pass.grid_ctx().track_aggregator.since(base)[max_base..][..track_count];
                 grid_axis.raise(track_idx, child.max, extents);
             }
         }
@@ -206,19 +206,17 @@ impl LayoutDriver for Grid {
         for (c, cell_span) in self.spans(tree, grid_axis) {
             let child = pass.query(c, query);
             if wants_min {
-                let extents =
-                    &mut pass.grid_track_aggregator().since(base)[min_base..min_base + track_count];
-                grid_axis.distribute_span(cell_span, child.min, extents);
+                pass.grid_ctx()
+                    .grow_aggregate(grid_axis, cell_span, child.min, base + min_base);
             }
             if wants_max {
-                let extents =
-                    &mut pass.grid_track_aggregator().since(base)[max_base..max_base + track_count];
-                grid_axis.distribute_span(cell_span, child.max, extents);
+                pass.grid_ctx()
+                    .grow_aggregate(grid_axis, cell_span, child.max, base + max_base);
             }
         }
 
         if wants_min && wants_max {
-            let extents = pass.grid_track_aggregator().since(base);
+            let extents = pass.grid_ctx().track_aggregator.since(base);
             let (min, max) = extents.split_at_mut(track_count);
             GridAxis::settle(min, max);
         }
@@ -226,17 +224,18 @@ impl LayoutDriver for Grid {
         let gaps = gap.gaps_between(track_count);
         let mut range = IntrinsicRange::ZERO;
         if wants_min {
-            range.min = pass.grid_track_aggregator().since(base)[min_base..min_base + track_count]
+            range.min = pass.grid_ctx().track_aggregator.since(base)
+                [min_base..min_base + track_count]
                 .iter()
                 .sum::<f32>()
                 + gaps;
         }
         if wants_max {
             let extents =
-                &pass.grid_track_aggregator().since(base)[max_base..max_base + track_count];
+                &pass.grid_ctx().track_aggregator.since(base)[max_base..max_base + track_count];
             range.max = grid_axis.sum_non_fill(extents) + grid_axis.fill_extent(extents) + gaps;
         }
-        pass.grid_track_aggregator().truncate(base);
+        pass.grid_ctx().track_aggregator.truncate(base);
         range
     }
 }

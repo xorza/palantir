@@ -197,6 +197,43 @@ fn canvas_measures_a_child_against_the_room_past_its_position() {
     );
 }
 
+/// The room past a position outside the canvas is under zero, and a negative margin gives it back:
+/// at x = 50 in a canvas of 40, a child pulled out by 30 has `40 - 50 + 30 = 20`, so a text is cut
+/// to it and a canvas that hugs is no wider than its 40 box. In a canvas that fills, a `Fill` child
+/// arranges at the 20, and one that nothing pulls out at none.
+#[test]
+fn a_child_pulled_back_into_a_canvas_has_the_room_inside_it() {
+    for sizing in [Sizing::HUG, Sizing::FILL] {
+        let mut rig = LayoutRig::new();
+        rig.run(Size::new(40.0, 50.0), |rec| {
+            let canvas = Widget::canvas().size((sizing, Sizing::fixed(50.0)));
+            rec.node("canvas", canvas, |rec| {
+                rec.leaf("box", Widget::leaf().size((40.0, 16.0)));
+                let out = Widget::leaf()
+                    .at((50.0, 0.0))
+                    .margin((-30.0, 0.0, 0.0, 0.0));
+                let run = TextRun::new("aaaaaaaa", 16.0, TextWrap::Ellipsis);
+                rec.text_leaf("text", out, run);
+            });
+        });
+        assert_eq!(rig.desired("canvas").w, 40.0, "{sizing:?}");
+        let text = rig.rect("text");
+        assert_eq!((text.min.x, text.size.w), (20.0, 20.0), "{sizing:?}");
+    }
+
+    let mut rig = LayoutRig::new();
+    rig.run(Size::new(40.0, 50.0), |rec| {
+        rec.node("canvas", Widget::canvas().size(Sizing::FILL), |rec| {
+            let fill = || Widget::leaf().at((50.0, 0.0)).size(Sizing::FILL);
+            rec.leaf("out", fill().margin((-30.0, 0.0, 0.0, 0.0)));
+            rec.leaf("past", fill());
+        });
+    });
+    let out = rig.rect("out");
+    assert_eq!((out.min.x, out.size.w), (20.0, 20.0));
+    assert_eq!(rig.rect("past").size.w, 0.0);
+}
+
 /// Pin: Canvas places children at their explicit `.at(...)` and ignores `.align(...)`, unlike Stack/ZStack/Grid.
 #[test]
 fn canvas_ignores_child_align() {

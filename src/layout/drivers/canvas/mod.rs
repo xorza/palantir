@@ -83,7 +83,7 @@ impl LayoutDriver for Canvas {
             let placed = pass.placed(c);
             let pos = placed.bounds.pos;
             // A bounded axis gives the room past the child's position, exactly what `measure` offered, so a wrapping child arranges at the width it shaped against. A Hug axis gives the desired.
-            let room = inner.room_past(pos);
+            let room = per_axis_hug::room(tree, c, inner, pos);
             let slot = pass.desired(c).select(canvas_size.hug_mask(), room);
             let child_rect = Rect {
                 min: pos,

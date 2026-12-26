@@ -148,14 +148,15 @@ fn a_close_request_runs_where_a_redraw_is_skipped() {
     }
 }
 
-/// How each acquire outcome schedules the next frame. A validation failure backs off from 16 ms,
-/// doubling to the 500 ms ceiling (16, 32, 64, 128, 256, 500, 500), ahead of any repaint the frame
-/// asked for or a wake it is due at; a frame withheld asks for the next at once and leaves the
-/// back-off where it stands, so it neither resets nor grows; a lost surface backs off the same way
-/// and reconfigures nothing, as the host makes a new one; any other outcome clears the back-off. A
-/// suboptimal swapchain rebuilds once per size, an outdated one every time; a present in between
-/// lets the size rebuild again, as an output or transform change makes a swapchain of a size seen
-/// before suboptimal.
+/// How each acquire outcome schedules the next frame. A repaint that a frame which painted nothing
+/// asks for waits for the next refresh, and without vsync runs at once, as after a present. A
+/// validation failure backs off from 16 ms, doubling to the 500 ms ceiling (16, 32, 64, 128, 256,
+/// 500, 500), ahead of any repaint the frame asked for or a wake it is due at; a frame withheld
+/// asks for the next at once and leaves the back-off where it stands, so it neither resets nor
+/// grows; a lost surface backs off the same way and reconfigures nothing, as the host makes a new
+/// one; any other outcome clears the back-off. A suboptimal swapchain rebuilds once per size, an
+/// outdated one every time; a present in between lets the size rebuild again, as an output or
+/// transform change makes a swapchain of a size seen before suboptimal.
 #[test]
 fn the_schedule_follows_each_acquire_outcome() {
     use crate::host::winit::window::present_schedule::{
@@ -171,6 +172,10 @@ fn the_schedule_follows_each_acquire_outcome() {
         paint: FramePaint::Skip,
     };
     let due = Duration::from_secs(2);
+    let refresh = Duration::from_secs(1);
+    let still = O::Skipped {
+        next_refresh: Some(refresh),
+    };
     let ms = Duration::from_millis;
     let mut schedule = PresentSchedule::default();
     let mut step = |outcome, report: &FrameReport| schedule.after(outcome, report);
@@ -193,14 +198,38 @@ fn the_schedule_follows_each_acquire_outcome() {
     for (label, outcome, report, want) in [
         (
             "a still frame",
-            O::Skipped,
+            still,
             report(false, None),
             wake(Wake::Idle),
         ),
         (
             "a still frame that asks",
-            O::Skipped,
+            still,
             report(true, None),
+            wake(Wake::At(refresh)),
+        ),
+        (
+            "a still frame that asks, and is due later",
+            still,
+            report(true, Some(due)),
+            wake(Wake::At(refresh)),
+        ),
+        (
+            "a still frame that asks, without vsync",
+            O::Skipped { next_refresh: None },
+            report(true, Some(due)),
+            wake(Wake::Now),
+        ),
+        (
+            "a still frame due later",
+            still,
+            report(false, Some(due)),
+            wake(Wake::At(due)),
+        ),
+        (
+            "a painted frame that asks",
+            O::Presented,
+            report(true, Some(due)),
             wake(Wake::Now),
         ),
         (
@@ -331,7 +360,7 @@ fn the_schedule_follows_each_acquire_outcome() {
         ),
         (
             "a still frame clears it",
-            O::Skipped,
+            still,
             report(false, None),
             wake(Wake::Idle),
         ),

@@ -18,7 +18,7 @@ pub(super) fn solve<K>(hugs: &mut [HugItem<K>], fills: &mut [FillItem<K>], budge
         HugItem::share(hugs, budget - fill_floors)
     };
     let hugs_total: f32 = hugs.iter().map(|item| item.size).sum();
-    FillItem::distribute(fills, (budget - hugs_total).max(0.0));
+    FillItem::distribute(fills, budget - hugs_total);
     if shares_from > 0.0 {
         shares_from + fill_floors
     } else {

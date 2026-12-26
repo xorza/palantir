@@ -22,6 +22,8 @@
 - a pan of a scroll by a finger's drag
 - md viewer
 
+- check for infinite redrawloop
+
 - the README's frame table on the Raspberry Pi 5, the Steam Deck and an NVIDIA laptop: their numbers
   were of the first showcase's screen, and went with it
 

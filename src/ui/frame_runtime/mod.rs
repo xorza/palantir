@@ -232,7 +232,7 @@ impl FrameRuntime {
     }
 
     pub(super) fn next_wake(&self) -> Option<Duration> {
-        self.wakes.next(frame_pacing::coalesce_dt_for_refresh(
+        self.wakes.next(frame_pacing::refresh_interval(
             self.stamp.display.refresh_millihertz,
         ))
     }

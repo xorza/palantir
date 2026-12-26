@@ -189,9 +189,10 @@ impl LayoutPass<'_> {
     pub(super) fn measure(&mut self, node: NodeId, available: Size) -> Measured {
         let tree = self.input.tree;
         let layout = tree.records.layout()[node.idx()];
+        let least = layout.least_offer();
         for axis in [Axis::X, Axis::Y] {
             debug_assert!(
-                axis.main(available) >= axis.spacing(layout.margin).min(0.0),
+                axis.main(available) >= axis.main(least),
                 "{available:?} leaves less than nothing inside the margin {:?}",
                 layout.margin
             );

@@ -1,6 +1,7 @@
 //! How a stack shares its main axis between children that do not all fit: each gives way from what it wants toward its floor.
 
 use crate::internals::layout_rig::{GridTracks, LayoutRig, NodeRecorder, TextRun};
+use crate::layout::intrinsic::len_req::LenReq;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
@@ -344,4 +345,61 @@ fn a_child_pulled_out_past_its_size_gives_its_row_room() {
     assert_eq!(rig.rect("label").size.w, 128.0);
     assert_eq!(rig.rect("badge").min.x, 108.0);
     assert_eq!(rig.rect("row").size.w, 124.0);
+}
+
+/// A child pulled out past what the row holds leaves it its padding and no less: `-30 + 20 = -10`
+/// of content counts as none, so the row is its `5 + 5` wide, its least and what it takes at an
+/// offer under that. A box of 50 makes the content 20, and the row 30. A child that fills is pulled
+/// out as one that hugs.
+#[test]
+fn a_child_pulled_out_past_the_content_leaves_a_row_its_padding() {
+    for (wide, want) in [(20.0, 10.0), (50.0, 30.0)] {
+        for (surface, sizing) in [
+            (400.0, Sizing::HUG),
+            (4.0, Sizing::HUG),
+            (400.0, Sizing::FILL),
+            (4.0, Sizing::FILL),
+        ] {
+            let mut rig = LayoutRig::new();
+            rig.run(Size::new(surface, 50.0), |rec| {
+                rec.node("row", Widget::hstack().padding(5.0), |rec| {
+                    let out = Widget::leaf().size((sizing, Sizing::HUG));
+                    rec.leaf("out", out.margin((-30.0, 0.0, 0.0, 0.0)));
+                    rec.leaf("box", Widget::leaf().size((wide, 16.0)));
+                });
+            });
+            let at = format!("a box of {wide} in {surface}, {sizing:?}");
+            assert_eq!(rig.desired("row").w, want, "{at}");
+            for req in [LenReq::MinContent, LenReq::MaxContent] {
+                assert_eq!(rig.intrinsic("row", Axis::X, req), want, "{at}: {req:?}");
+            }
+        }
+    }
+}
+
+/// A row beside a `Fill` child pulled out past its size takes no more than its offer: at its least,
+/// `40 + (10 - 20) = 30`, the other `Fill` child, a text cut to its room, has none, and at 50 the
+/// 20 more.
+#[test]
+fn a_pulled_out_fill_child_gives_its_room_once() {
+    for (surface, text, row) in [(30.0, 0.0, 30.0), (50.0, 20.0, 50.0)] {
+        let mut rig = LayoutRig::new();
+        rig.run(Size::new(surface, 50.0), |rec| {
+            rec.node("row", Widget::hstack(), |rec| {
+                rec.leaf("box", Widget::leaf().size((40.0, 16.0)));
+                let out = Widget::leaf().size((Sizing::FILL, Sizing::fixed(16.0)));
+                let out = out.min_size((10.0, 0.0)).max_size((10.0, 16.0));
+                rec.leaf("out", out.margin((-20.0, 0.0, 0.0, 0.0)));
+                let fill = Widget::leaf().size((Sizing::FILL, Sizing::HUG));
+                rec.text_leaf(
+                    "text",
+                    fill,
+                    TextRun::new("aaaaaaaa", 16.0, TextWrap::Ellipsis),
+                );
+            });
+        });
+        assert_eq!(rig.desired("text").w, text, "in {surface}");
+        assert_eq!(rig.desired("row").w, row, "in {surface}");
+        assert_eq!(rig.intrinsic("row", Axis::X, LenReq::MinContent), 30.0);
+    }
 }

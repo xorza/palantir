@@ -7,7 +7,7 @@ mod system_facts;
 mod visibility;
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use glam::UVec2;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
@@ -319,7 +319,8 @@ impl Window {
                 .recorded
                 .earliest_repaint_at
                 .and_then(|slot| self.clock.deadline(slot.saturating_sub(slack)));
-            self.pace.next = self.present(turn, device, frame);
+            let next_refresh = spec.now + frame_pacing::refresh_interval(spec.refresh_millihertz);
+            self.pace.next = self.present(turn, device, frame, next_refresh);
             Some(RanFrame { summary, leads })
         } else {
             self.pace.next = FramePresent::Idle;
@@ -338,10 +339,13 @@ impl Window {
         turn: FrameTurn,
         device: &mut HostDevice,
         frame: CpuFrame<'_>,
+        next_refresh: Duration,
     ) -> FramePresent {
         let CpuFrame { recorded, built } = frame;
         let outcome = match (device.to_submit(built), turn) {
-            (None, _) => AcquireOutcome::Skipped,
+            (None, _) => AcquireOutcome::Skipped {
+                next_refresh: (self.surface.vsync() == Vsync::On).then_some(next_refresh),
+            },
             (Some(built), FrameTurn::Redraw) => self.acquire_and_present(device, built),
             (Some(_), FrameTurn::Close) => AcquireOutcome::Withheld,
         };

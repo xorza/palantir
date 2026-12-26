@@ -2,6 +2,7 @@
 
 use crate::common::span::Span;
 use crate::layout::drivers::grid::grid_track_store::{GridAxisId, GridTrackStore};
+use crate::layout::fill_item::{FillDemand, FillItem};
 use crate::primitives::layout::offer;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::track::Track;
@@ -118,55 +119,76 @@ impl GridAxis<'_> {
         any_fill(self.tracks)
     }
 
-    /// Grow the tracks `span` crosses until the span holds `need` (CSS Grid §12.5 steps 3 and 4):
-    /// the shortfall over the tracks' extents and the gaps splits over the tracks that grow. A span
-    /// that crosses a Fill track grows only its Fill tracks, by weight, and holds every other
-    /// track at its extent (step 4); one that crosses none grows its Hug tracks evenly (step 3). A
-    /// track that reaches its `max` stops there and the rest splits again over the others; what
-    /// no track can take overflows. `extents` holds every crossed track's, a Fixed track's
-    /// included: its `min` for a span's least, its size for its most, its resolved size once the
-    /// line is solved. Fill weights split as WPF star ratios, so a weight under 1 takes its ratio
-    /// of the whole shortfall, where CSS splits only that fraction of it.
-    pub(super) fn distribute_span(self, span: Span, need: f32, extents: &mut [f32]) {
+    /// Grow the tracks `span` crosses until the span holds `need` (CSS Grid §12.5 steps 3 and 4). A
+    /// span that crosses a Fill track grows only its Fill tracks and holds every other track at its
+    /// extent (step 4); one that crosses none grows its Hug tracks evenly by the shortfall (step
+    /// 3). A track that reaches its `max` stops there and the rest goes to the others; what no
+    /// track can take overflows. `extents` holds every crossed track's, a Fixed track's included:
+    /// its `min` for a span's least, its size for its most, its resolved size once the line is
+    /// solved. `fills` is scratch.
+    ///
+    /// The Fill tracks share what the others leave at one fraction, each at least its extent, as
+    /// CSS Grid finds the `fr` a spanning item needs (§12.7.1), so the grid's own fraction
+    /// ([`Self::fill_fraction`]) is no larger than its cells ask for. Refused: the shortfall split
+    /// by weight on top of the extents, as step 4 reads, with which a narrower cell in one column
+    /// makes another column, and by the shared fraction the grid, wider. Refused too: CSS's fraction
+    /// for weights that sum under 1, which leaves a part unshared; a weight is a WPF star ratio
+    /// here, as where the tracks resolve.
+    pub(super) fn distribute_span(
+        self,
+        span: Span,
+        need: f32,
+        extents: &mut [f32],
+        fills: &mut Vec<FillItem<usize>>,
+    ) {
         let Self { tracks, gap, .. } = self;
         let range = span.range();
         let crossed = &tracks[range.clone()];
         let extents = &mut extents[range];
-        let held = extents.iter().sum::<f32>() + gap.gaps_between(crossed.len());
-        let flexible = any_fill(crossed);
-        // The share a track grows by: its weight among the Fill tracks of a span that crosses one,
-        // else 1 for each Hug track; 0 for a track that does not grow.
-        let weight = |t: &Track| {
-            if flexible {
-                t.sizing().fill_weight().unwrap_or(0.0)
-            } else if t.sizing().is_hug() {
-                1.0
-            } else {
-                0.0
+        let gaps = gap.gaps_between(crossed.len());
+        let mut shortfall = need - (extents.iter().sum::<f32>() + gaps);
+        if shortfall <= 0.0 {
+            return;
+        }
+        if any_fill(crossed) {
+            fills.clear();
+            let mut held = gaps;
+            for (i, (t, &extent)) in crossed.iter().zip(extents.iter()).enumerate() {
+                match t.sizing().fill_weight() {
+                    Some(weight) => fills.push(FillItem::new(
+                        i,
+                        FillDemand {
+                            weight,
+                            floor: extent,
+                            cap: t.max(),
+                        },
+                    )),
+                    None => held += extent,
+                }
             }
-        };
-        let mut shortfall = need - held;
+            FillItem::distribute(fills, need - held);
+            for item in fills.iter() {
+                extents[item.key] = item.size;
+            }
+            return;
+        }
+        let grows = |t: &Track, extent: f32| t.sizing().is_hug() && extent < t.max();
         // Each round fills every open track or closes at least one, so one round per track and a
         // last one suffice. Bounded, not `while`: a share too small to move a large extent in f32
         // would leave the shortfall where it was.
         for _ in 0..=crossed.len() {
-            if shortfall <= 0.0 {
-                return;
-            }
-            let open: f32 = crossed
+            let open = crossed
                 .iter()
                 .zip(extents.iter())
-                .filter(|(t, extent)| **extent < t.max())
-                .map(|(t, _)| weight(t))
-                .sum();
-            if open <= 0.0 {
+                .filter(|(t, extent)| grows(t, **extent))
+                .count();
+            if open == 0 || shortfall <= 0.0 {
                 return;
             }
-            let per_weight = shortfall / open;
+            let share = shortfall / open as f32;
             for (t, extent) in crossed.iter().zip(extents.iter_mut()) {
-                let w = weight(t);
-                if w > 0.0 && *extent < t.max() {
-                    let grown = (*extent + per_weight * w).min(t.max());
+                if grows(t, *extent) {
+                    let grown = (*extent + share).min(t.max());
                     shortfall -= grown - *extent;
                     *extent = grown;
                 }

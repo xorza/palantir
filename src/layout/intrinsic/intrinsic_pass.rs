@@ -2,7 +2,7 @@
 //! three layers that answer it.
 
 use crate::layout::axis_slot::AxisSlot;
-use crate::layout::depth_scratch::DepthScratch;
+use crate::layout::drivers::grid::grid_ctx::GridCtx;
 use crate::layout::drivers::{DriverOp, LayoutDriver};
 use crate::layout::engine::LayoutEngine;
 use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
@@ -39,11 +39,11 @@ impl<'a> IntrinsicPass<'a> {
         self.input.tree
     }
 
-    /// Grid's per-track intrinsic aggregator: a bump stack `Grid::intrinsic`
-    /// extends, recurses through and truncates back.
+    /// Grid's scratch, whose aggregator `Grid::intrinsic` extends, recurses through and truncates
+    /// back.
     #[inline]
-    pub(crate) const fn grid_track_aggregator(&mut self) -> &mut DepthScratch<f32> {
-        &mut self.engine.scratch.grid.track_aggregator
+    pub(crate) const fn grid_ctx(&mut self) -> &mut GridCtx {
+        &mut self.engine.scratch.grid
     }
 
     /// Outer (margin-inclusive) size of `node` for the halves `query` asks for. A pure function

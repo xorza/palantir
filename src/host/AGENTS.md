@@ -71,6 +71,13 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   it**: `HeadlessWindow` asks its one window, and the windowed host has each follow. Refused: the ask
   in `Ui::load_font` and `Ui::load_effect`, with which on the windowed host the next frame leads and
   wakes every other window twice.
+- **A frame that presents nothing is followed a refresh later**, as only a present waits for the
+  vsync: an animation whose value reaches no pixel, or an image that streams behind a still
+  placeholder, runs at the display's rate and not as fast as a core can (`AcquireOutcome::Skipped`).
+  Input still starts a frame at once, and a window without vsync is not held. Refused: a present of
+  the unchanged frame to wait on, which wakes the GPU and the compositor for nothing; a hold of every
+  frame, which delays input. Cost: on Windows, while a title bar is held still, such an animation
+  stops until the next event, as a timer does there (`WinitRuntime::wake_due`).
 - **What the winit loop does next is one value**, `LoopNext`, and its `apply` alone ends the loop, as
   winit's Windows loop waits by the control flow once more before it reads the exit: seen, an idle app
   that called `exit()` under `Wait` had not returned 17 s later. A failure and a quit before the first

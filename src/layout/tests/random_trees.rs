@@ -374,8 +374,10 @@ fn run(rig: &mut LayoutRig, seed: u64, surface: Size) -> Vec<Seen> {
 }
 
 /// Seeds past the sweep whose trees broke a rule: a wrap stack in a box shorter than the text it
-/// holds wraps to, and a row of a text and a child pulled over its end.
-const FOUND: [u64; 2] = [9756, 19210];
+/// holds wraps to, a row of a text and a child pulled over its end, a row pulled out past its
+/// padding, a grid whose cells span one Fill column between them, and a canvas and a row beside a
+/// child pulled out past the room they have.
+const FOUND: [u64; 6] = [9756, 19210, 37476, 95232, 713_550, 759_068];
 
 /// Each tree is laid out wide, narrow and short, and wide again by a rig that keeps its measures, and against
 /// one that keeps none. For every node:

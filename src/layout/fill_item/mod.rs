@@ -40,6 +40,9 @@ impl<K> FillItem<K> {
         self.demand.floor.min(self.demand.cap)
     }
 
+    /// Share `budget` by weight. One under zero stands, as free space may be negative in CSS: an item
+    /// a negative margin pulls out takes less than nothing. Refused: a floor at zero, which hands
+    /// the other items the room it gives back a second time.
     pub(super) fn distribute(items: &mut [Self], budget: f32) {
         let mut remaining = budget;
         let mut active_weight: f64 = items.iter().map(|item| f64::from(item.demand.weight)).sum();
@@ -86,7 +89,6 @@ impl<K> FillItem<K> {
                 remaining -= item.size;
                 active_weight -= f64::from(item.demand.weight);
             }
-            remaining = remaining.max(0.0);
         }
     }
 }

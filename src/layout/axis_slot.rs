@@ -27,11 +27,13 @@ pub(super) struct AxisSlot {
 
 impl AxisSlot {
     /// `axis` of `layout`'s box under an unbounded offer, the one an intrinsic query asks about.
+    /// No `intrinsic_min` floors it, which zero would: a negative margin takes an outer extent under
+    /// zero.
     pub(super) fn unbounded(layout: &LayoutCore, bounds: &BoundsExtras, axis: Axis) -> Self {
         Self {
             sizing: axis.main_sizing(layout.size),
             available: f32::INFINITY,
-            intrinsic_min: 0.0,
+            intrinsic_min: f32::NEG_INFINITY,
             margin: axis.spacing(layout.margin),
             padding: axis.spacing(layout.padding),
             min: axis.main(bounds.min_size),
@@ -49,6 +51,15 @@ impl AxisSlot {
         }
     }
 
+    /// `content` in this axis' padding. Content that negative margins pull out past its start counts
+    /// as none, so a box is never smaller than its padding, as in CSS "the inner size is always
+    /// floored at zero" ([css-sizing-3](https://www.w3.org/TR/css-sizing-3/#sizing-properties)).
+    /// Refused: content under zero that eats into the padding, as the children's offer stops at
+    /// zero and they would take more than the box says is its least.
+    const fn padded(self, content: f32) -> f32 {
+        content.max(0.0) + self.padding
+    }
+
     /// Wrap a raw content range in this axis' box: padding, the `Sizing` override, margin and the
     /// `min_size` / `max_size` clamps, on the halves `query` asks for.
     ///
@@ -60,7 +71,7 @@ impl AxisSlot {
         mut content: IntrinsicRange,
     ) -> IntrinsicRange {
         for (_, value) in content.requested(query) {
-            *value = self.resolve(*value + self.padding, 0.0);
+            *value = self.resolve(self.padded(*value), 0.0);
         }
         content
     }
@@ -207,7 +218,6 @@ impl NodeSlot<'_> {
         } = self;
         let w = AxisSlot::unbounded(&layout, bounds, Axis::X).offered(available.w, intrinsic_min.w);
         let h = AxisSlot::unbounded(&layout, bounds, Axis::Y).offered(available.h, intrinsic_min.h);
-        let (padding_w, padding_h) = (w.padding, h.padding);
 
         let inner_avail = Size::new(w.inner_avail(), h.inner_avail());
         let ContentMeasure {
@@ -225,14 +235,13 @@ impl NodeSlot<'_> {
             "a driver holds from {stable_from:?}, past the {inner_avail:?} it measured at",
         );
 
+        let size = Size::new(w.padded(size.w), h.padded(size.h));
+        let floor = Size::new(w.padded(floor.w), h.padded(floor.h));
         // Margin is added once at the end, inside `resolve`.
-        let desired = Size::new(
-            w.resolve(size.w + padding_w, floor.w + padding_w),
-            h.resolve(size.h + padding_h, floor.h + padding_h),
-        );
+        let desired = Size::new(w.resolve(size.w, floor.w), h.resolve(size.h, floor.h));
         let stable_from = Size::new(
-            w.stable_from(size.w + padding_w, floor.w + padding_w, stable_from.w),
-            h.stable_from(size.h + padding_h, floor.h + padding_h, stable_from.h),
+            w.stable_from(size.w, floor.w, stable_from.w),
+            h.stable_from(size.h, floor.h, stable_from.h),
         );
         debug_assert!(
             (stable_from.w <= available.w || stable_from.w == offer::AT_OFFER_ONLY)
@@ -241,10 +250,7 @@ impl NodeSlot<'_> {
         );
         Measured {
             size: desired,
-            floor: Size::new(
-                w.floor(floor.w + padding_w, desired.w),
-                h.floor(floor.h + padding_h, desired.h),
-            ),
+            floor: Size::new(w.floor(floor.w, desired.w), h.floor(floor.h, desired.h)),
             stable_from,
         }
     }

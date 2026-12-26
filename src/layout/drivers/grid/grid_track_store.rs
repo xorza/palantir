@@ -6,6 +6,7 @@ use crate::layout::axis_share;
 use crate::layout::drivers::grid::grid_axis::GridAxis;
 use crate::layout::fill_item::{FillDemand, FillItem};
 use crate::layout::hug_item::HugItem;
+use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode};
 use crate::primitives::layout::offer;
@@ -193,6 +194,31 @@ impl GridTrackStore {
         }
     }
 
+    /// Grow the content ranges of the tracks `span` crosses until each half holds its half of
+    /// `need` ([`GridAxis::distribute_span`]).
+    pub(super) fn grow_ranges(&mut self, axis: GridAxis<'_>, span: Span, need: IntrinsicRange) {
+        let r = self.range(axis.id);
+        let Self {
+            min_pool,
+            max_pool,
+            flexible,
+            ..
+        } = self;
+        axis.distribute_span(span, need.min, &mut min_pool[r.clone()], flexible);
+        axis.distribute_span(span, need.max, &mut max_pool[r], flexible);
+    }
+
+    /// Grow what the tracks `span` crosses must hold to `need` ([`GridAxis::distribute_span`]).
+    pub(super) fn grow_extents(&mut self, axis: GridAxis<'_>, span: Span, need: f32) {
+        let r = self.range(axis.id);
+        axis.distribute_span(span, need, &mut self.extents_pool[r], &mut self.flexible);
+    }
+
+    /// The list a span's Fill tracks are shared through, for a grow outside the store's pools.
+    pub(super) const fn fills_scratch(&mut self) -> &mut Vec<FillItem<usize>> {
+        &mut self.flexible
+    }
+
     /// The resolved size of each track of `id`.
     pub(super) fn sizes(&self, id: GridAxisId) -> &[f32] {
         &self.sizes_pool[self.range(id)]
@@ -341,8 +367,7 @@ impl GridTrackStore {
                 ));
             }
         }
-        let budget = (total - consumed).max(0.0);
-        let shares_from = axis_share::solve(hugs, flexible, budget);
+        let shares_from = axis_share::solve(hugs, flexible, total - consumed);
         let sizes = &mut sizes_pool[r.clone()];
         let resolved = &mut resolved_pool[r];
         for item in hugs.iter() {
