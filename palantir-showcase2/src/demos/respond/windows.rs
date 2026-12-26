@@ -151,13 +151,10 @@ pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &mut AppState) {
         });
 }
 
-/// Close the main window as its title bar does: with work unsaved the dialog asks first.
-pub(crate) fn close_main(ui: &mut Ui, app: &mut AppState) {
-    if app.unsaved {
-        app.asks_to_close = true;
-    } else {
-        ui.close_window(MAIN_WINDOW);
-    }
+/// Ask both windows to close, as their title bars do: with work unsaved the main one asks first.
+pub(crate) fn quit(ui: &mut Ui) {
+    ui.request_close(MAIN_WINDOW);
+    ui.request_close(SECOND_WINDOW);
 }
 
 /// Answer the main window's close, after the page: with work unsaved it stays, and a dialog asks.
@@ -227,13 +224,11 @@ mod tests {
                 h.request_close();
             }
             h.session(&mut shell).settle().unwrap();
-            assert!(h.window_commands().is_empty(), "it asks first");
+            let close = WindowCommand::Close(MAIN_WINDOW);
+            assert!(!h.window_commands().contains(&close), "it asks first");
             h.click(answer);
             h.frame_app(&mut shell);
-            let closed = h
-                .window_commands()
-                .iter()
-                .any(|command| matches!(command, WindowCommand::Close(MAIN_WINDOW)));
+            let closed = h.window_commands().contains(&close);
             assert_eq!(closed, closes, "{answer}, by a key: {by_key}");
         }
     }

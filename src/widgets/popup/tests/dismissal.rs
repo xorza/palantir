@@ -38,24 +38,23 @@ fn click_inside_popup_does_not_dismiss() {
 }
 
 /// Every pointer button dismisses, not just the primary: a right-click elsewhere must drop a
-/// context menu rather than be absorbed by the barrier.
+/// context menu rather than be absorbed by the barrier. Under `Block` none does, and either way
+/// the panel under the popup hears no click.
 #[test]
-fn outside_click_dismisses_on_any_button_and_blocks_main() {
-    for button in PointerButton::ALL {
-        let mut h = Harness::mono(SURFACE);
-        frame_body(&mut h, ClickOutside::Dismiss);
-        h.press(Vec2::new(300.0, 300.0), button);
-        h.release(button);
+fn an_outside_click_dismisses_on_any_button_unless_blocked() {
+    for (click_outside, dismisses) in [(ClickOutside::Dismiss, true), (ClickOutside::Block, false)]
+    {
+        for button in PointerButton::ALL {
+            let mut h = Harness::mono(SURFACE);
+            frame_body(&mut h, click_outside);
+            h.press(Vec2::new(300.0, 300.0), button);
+            h.release(button);
 
-        let pass = frame_body(&mut h, ClickOutside::Dismiss);
-        assert!(
-            pass.dismissed,
-            "{button:?} outside click with `Dismiss` must signal dismissal",
-        );
-        assert!(
-            !pass.main_clicked,
-            "{button:?} outside click must be eaten by the popup barrier, not leak to Main",
-        );
+            let pass = frame_body(&mut h, click_outside);
+            let case = format!("{click_outside:?}, {button:?}");
+            assert_eq!(pass.dismissed, dismisses, "{case}");
+            assert!(!pass.main_clicked, "{case}: the barrier eats the click");
+        }
     }
 }
 

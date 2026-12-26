@@ -5,11 +5,13 @@
 pub(crate) mod glyph_line;
 
 use crate::primitives::geometry::size::Size;
+use crate::primitives::math::domain;
 use crate::primitives::paint::raster_image::RasterImage;
 use crate::primitives::paint::raster_image::RasterOutcome;
 use crate::text::cosmic::CosmicMeasure;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::glyphs::glyph_line::GlyphLine;
+use crate::text::key::TextShapeKey;
 use crate::text::placed_glyph::{GlyphRasterKey, PlacedGlyph};
 use crate::text::raster_edge_max::RasterEdgeMax;
 use crate::text::request::TextShapeRequest;
@@ -46,18 +48,32 @@ impl<'a> TextGlyphs<'a> {
         self.cosmic.extract_glyphs(request, placement, out)
     }
 
+    /// Mark the buffer under `key` painted, where one is resident, for a run that paints from its
+    /// encoded template alone.
+    pub(crate) fn keep(&mut self, key: TextShapeKey) {
+        self.cosmic.keep(key);
+    }
+
     /// Lays `line.text` out without wrapping at `line.raster_factor`, rewriting `out` with a
     /// [`PlacedGlyph`] apiece. Positions are relative to the line's origin (left edge, top of the
     /// line box), so a run laid out once can be placed every frame. Cosmic bins each glyph's own
     /// fractional `x * raster_factor` into its raster key, so an atlas can hold up to four entries
-    /// per glyph per size. Empty text, or a `font` whose size or leading is not a positive finite
-    /// number, clears `out` and returns.
+    /// per glyph per size. Empty text, and a size or line height too small to draw, clear `out`.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `font`'s size and line height are each a
+    /// [length](crate::widget::domain::is_length) and `line.raster_factor` a
+    /// [factor](crate::widget::domain::is_factor).
+    #[track_caller]
     pub fn line(&mut self, line: GlyphLine<'_>, out: &mut Vec<PlacedGlyph>) {
         let GlyphLine {
             text,
             font,
             raster_factor,
         } = line;
+        font.validate();
+        domain::factor(raster_factor);
         let font = ShapingFont::new(font, self.cosmic.families());
         // One of the two crate edges for a run with nothing to shape; see
         // `TextShapeRequest`.
@@ -79,8 +95,15 @@ impl<'a> TextGlyphs<'a> {
     /// advance is not the span of its bitmaps, so anchoring needs this. **Takes no raster scale,
     /// unlike [`TextGlyphs::line`]**, which rounds each glyph at the raster size, so the two
     /// disagree by that rounding above scale 1: anchor from this, position glyphs from `line`.
-    /// Empty text, or a `font` with no usable size, measures [`Size::ZERO`].
+    /// Empty text, and a size or line height too small to draw, measure [`Size::ZERO`].
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `font`'s size and line height are each a
+    /// [length](crate::widget::domain::is_length).
+    #[track_caller]
     pub fn measure(&mut self, text: &str, font: GlyphFont) -> Size {
+        font.validate();
         let font = ShapingFont::new(font, self.cosmic.families());
         TextShapeRequest::unbounded(text, font).map_or(Size::ZERO, |request| {
             self.cosmic.root(request, WrapFloor::Skip).extent.size

@@ -5,7 +5,7 @@ use crate::primitives::text::interned_str::InternedStr;
 use crate::ui::Ui;
 use crate::widgets::axis_keys::{AxisEnd, Travel};
 use std::num::IntErrorKind;
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 
 /// The numeric target a value widget writes through: an `f32`, `f64`, `i32` or `i64`, borrowed
 /// mutably, so a caller binds its own field with no cast. Built through `From`, e.g.
@@ -39,23 +39,25 @@ pub(crate) struct TravelRule {
 
 /// A value read out of a [`BoundNum`] at its stored precision: the owned anchor a
 /// gesture holds across frames. An integer stays an `i64` because widening past 2^53
-/// would store a rounded number over the exact one; an `f32` widens to `f64` exactly.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// would store a rounded number over the exact one; an `f32` widens to `f64` exactly. Equal bit
+/// for bit, so a NaN is itself and a float's `-0.0` is not `0.0`.
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum Num {
     I64(i64),
     F64(f64),
 }
 
-impl Num {
-    /// Whether `other` is this value bit for bit, so a float's `-0.0` and `0.0` differ.
-    pub(crate) const fn same_bits(self, other: Self) -> bool {
-        match (self, other) {
+impl PartialEq for Num {
+    fn eq(&self, other: &Self) -> bool {
+        match (*self, *other) {
             (Self::I64(a), Self::I64(b)) => a == b,
             (Self::F64(a), Self::F64(b)) => a.to_bits() == b.to_bits(),
             (Self::I64(_), Self::F64(_)) | (Self::F64(_), Self::I64(_)) => false,
         }
     }
+}
 
+impl Num {
     /// This value where a gesture may start from it. A non-finite float is `0.0`, the neutral, so a
     /// scrub or a step from it lands on a number inside the bounds; a NaN anchor in an unbounded
     /// range would clamp to `-inf`.
@@ -99,8 +101,8 @@ pub(crate) struct StoreRule {
     lo: f64,
     hi: f64,
     decimals: usize,
-    /// Where the step grid starts: the widget's `min`, or zero while `min` is unbounded.
-    anchor: f64,
+    /// The widget's `min`, which may be `hi`.
+    min: f64,
     step: Option<f64>,
 }
 
@@ -117,7 +119,7 @@ impl StoreRule {
             lo: min.min(max),
             hi: min.max(max),
             decimals,
-            anchor: if min.is_finite() { min } else { 0.0 },
+            min,
             step: None,
         }
     }
@@ -129,62 +131,69 @@ impl StoreRule {
         self
     }
 
-    /// `value` on the grid point nearest it inside the bounds, so a span that is no multiple of
-    /// the step ends on its last grid value (`0..=10` by 4 takes 10 to 8); no grid passes the
-    /// value through. The point is rounded to the digits the step and the anchor hold, so the
-    /// third step of 0.1 is 0.3, not `3.0 * 0.1`, as Blink's `StepRange` steps in decimal.
-    fn snapped(self, value: f64) -> f64 {
-        let Some(step) = self.step else {
-            return value;
+    /// Where the grid of `step` starts: the widget's `min`, for a `whole` target the first whole
+    /// number inside it. Zero while `min` is unbounded, or so large that an `f64` cannot tell a step
+    /// from it.
+    fn grid_anchor(self, step: f64, whole: bool) -> f64 {
+        let min = match (whole, self.min > self.lo) {
+            (false, _) => self.min,
+            (true, false) => self.min.ceil(),
+            (true, true) => self.min.floor(),
         };
-        let first = self.steps_to(self.lo, step, f64::ceil);
-        let last = self.steps_to(self.hi, step, f64::floor);
-        let k = ((value - self.anchor) / step).round().clamp(first, last);
-        let digits = decimal_digits(step).max(decimal_digits(self.anchor));
-        round_to_decimals(self.anchor + k * step, digits)
+        if min.abs() < step * WHOLE_ONLY {
+            min
+        } else {
+            0.0
+        }
     }
 
-    /// [`Self::snapped`] for an integer: the grid point nearest `whole + part`, exact where an
-    /// `f64` is not, that `range`, the target's own, holds. `None` with no grid, or with one that
-    /// holds fractions.
+    /// `value` on the grid point nearest it inside the bounds, so a span that is no multiple of
+    /// the step ends on its last grid value (`0..=10` by 4 takes 10 to 8); no grid passes the
+    /// value through.
+    fn snapped(self, value: f64) -> f64 {
+        match self.step {
+            Some(step) => self.snapped_from(self.grid_anchor(step, false), step, value),
+            None => value,
+        }
+    }
+
+    /// [`Self::snapped`] on the grid of `step` from `anchor`. The point is rounded to the digits
+    /// the step and the anchor hold, where decimals end both, so the third step of 0.1 is 0.3, not
+    /// `3.0 * 0.1`, as Blink's `StepRange` steps in decimal.
+    fn snapped_from(self, anchor: f64, step: f64, value: f64) -> f64 {
+        let first = steps_to(self.lo, anchor, step, f64::ceil);
+        let last = steps_to(self.hi, anchor, step, f64::floor);
+        let k = ((value - anchor) / step).round().clamp(first, last);
+        let point = anchor + k * step;
+        match (decimal_digits(step), decimal_digits(anchor)) {
+            (Some(step), Some(anchor)) => round_to_decimals(point, step.max(anchor)),
+            _ => point,
+        }
+    }
+
+    /// Where a whole target's move to `whole + part` lands on the grid of `step`, inside `range`,
+    /// the target's own: the nearest grid point, exact where an `f64` is not, or the whole number
+    /// nearest it on a grid that holds fractions.
     #[expect(
         clippy::cast_possible_truncation,
         reason = "the step and the anchor are whole and inside the `i64` range, and a step count \
                   past `i128`, as an unbounded side's, saturates"
     )]
-    fn snapped_whole(self, whole: i64, part: f64, range: RangeInclusive<i64>) -> Option<i64> {
-        let step = self.step?;
-        let is_i64 = |v: f64| v.fract() == 0.0 && v.abs() < -(i64::MIN as f64);
-        if !is_i64(step) || !is_i64(self.anchor) {
-            return None;
+    fn snapped_whole(self, step: f64, whole: i64, part: f64, range: RangeInclusive<i64>) -> i64 {
+        let is_i64 = |v: f64| v.fract() == 0.0 && I64_SPAN.contains(&v);
+        let anchor = self.grid_anchor(step, true);
+        if !is_i64(step) || !is_i64(anchor) {
+            return whole_step(self.snapped_from(anchor, step, whole as f64 + part));
         }
-        let first = self.steps_to(self.lo, step, f64::ceil) as i128;
-        let last = self.steps_to(self.hi, step, f64::floor) as i128;
-        let (step, anchor) = (step as i128, self.anchor as i128);
+        let first = steps_to(self.lo, anchor, step, f64::ceil) as i128;
+        let last = steps_to(self.hi, anchor, step, f64::floor) as i128;
+        let (step, anchor) = (step as i128, anchor as i128);
         let first = first.max(-(anchor - i128::from(*range.start())).div_euclid(step));
         let last = last.min((i128::from(*range.end()) - anchor).div_euclid(step));
         let span = i128::from(whole) - anchor;
         let rest = ((span % step) as f64 + part) / step as f64;
         let k = (span / step + rest.round() as i128).max(first).min(last);
-        Some((anchor + k * step) as i64)
-    }
-
-    /// The whole count of `step`s from the anchor to `bound`, rounded by `inward` unless the
-    /// count is whole. A span that is a whole number of steps divides a few ulps off
-    /// (`0.3 / 0.1` is `2.9999999999999996`), so a product within the slack of the span is the
-    /// whole count. The bound, the anchor, their difference, the step times the count and the
-    /// product each round by at most half an ulp, which adds up to
-    /// `EPSILON * (0.5 * (|bound| + |anchor|) + 1.5 * |span|)`, under the slack as `|span|` is at
-    /// most `|bound| + |anchor|`. An unbounded side counts infinite steps.
-    fn steps_to(self, bound: f64, step: f64, inward: fn(f64) -> f64) -> f64 {
-        let span = bound - self.anchor;
-        let count = span / step;
-        let slack = f64::EPSILON * (bound.abs() + self.anchor.abs() + span.abs());
-        if (count.round() * step - span).abs() <= slack {
-            count.round()
-        } else {
-            inward(count)
-        }
+        (anchor + k * step) as i64
     }
 
     /// `value` pulled into the bounds, through `max`/`min` rather than `clamp`, which asserts
@@ -204,7 +213,7 @@ impl BoundNum<'_> {
         self.stored().anchor()
     }
 
-    /// The stored value bit for bit, which [`Self::restore`] writes back.
+    /// The stored value bit for bit, which [`Self::store`] writes back.
     pub(crate) fn stored(&self) -> Num {
         match &self.0 {
             Repr::I32(v) => Num::I64(i64::from(**v)),
@@ -214,56 +223,102 @@ impl BoundNum<'_> {
         }
     }
 
-    /// Commit a scrubbed value: `from` moved by `offset`, a non-finite one from [`Num::anchor`],
-    /// stored under `rule`. The
-    /// integer target adds the nearest whole step; the float target snaps to
-    /// `rule.decimals` (`1.98457…` at 3 → `1.985`). Under a step grid the sum lands on the grid,
-    /// and the grid point is the value: no decimals round it off the grid (a step of 0.125 at 2
-    /// decimals keeps 0.125). Returns whether the stored value changed.
-    pub(crate) fn commit_drag(&mut self, from: Num, offset: f64, rule: StoreRule) -> bool {
-        let anchor = from.anchor();
-        let range = match &self.0 {
-            Repr::I32(_) => Some(I32_RANGE),
-            Repr::I64(_) => Some(I64_RANGE),
+    /// The whole numbers an integer target holds; `None` for a float one.
+    const fn whole_range(&self) -> Option<RangeInclusive<i64>> {
+        match &self.0 {
+            Repr::I32(_) => Some(i32::MIN as i64..=i32::MAX as i64),
+            Repr::I64(_) => Some(i64::MIN..=i64::MAX),
             Repr::F32(_) | Repr::F64(_) => None,
-        };
-        if let Some(range) = range {
-            // Saturating casts: travel past the domain stops at its end.
-            let (whole, part) = match anchor {
-                Num::I64(a) => (a.saturating_add(offset.trunc() as i64), offset.fract()),
-                Num::F64(a) => {
-                    let to = a + offset;
-                    (to.trunc() as i64, to.fract())
-                }
-            };
-            if let Some(point) = rule.snapped_whole(whole, part, range) {
-                return self.store_whole(point, rule);
-            }
-        }
-        let (anchor, offset) = match rule.step {
-            Some(_) => (Num::F64(rule.snapped(anchor.widen() + offset)), 0.0),
-            None => (anchor, offset),
-        };
-        let whole = || match anchor {
-            Num::I64(a) => a.saturating_add(whole_step(offset)),
-            Num::F64(a) => whole_step(a + offset),
-        };
-        let snapped = || match rule.step {
-            Some(_) => anchor.widen(),
-            None => round_to_decimals(anchor.widen() + offset, rule.decimals),
-        };
-        match &mut self.0 {
-            Repr::I32(v) => store_int(*v, whole(), rule, I32_RANGE),
-            Repr::I64(v) => store_int(*v, whole(), rule, I64_RANGE),
-            Repr::F32(v) => store_f32(v, snapped(), rule),
-            Repr::F64(v) => store_f64(v, snapped(), rule),
         }
     }
 
+    /// What the target holds for `from` moved by `offset` under `rule`, a non-finite `from` moved
+    /// from [`Num::anchor`]. The integer target adds the nearest whole step; the float target snaps
+    /// to `rule.decimals` (`1.98457…` at 3 → `1.985`). Under a step grid the sum lands on the grid,
+    /// and the grid point is the value: no decimals round it off the grid (a step of 0.125 at 2
+    /// decimals keeps 0.125).
+    fn moved(&self, from: Num, offset: f64, rule: StoreRule) -> Num {
+        let from = from.anchor();
+        let to = if let Some(range) = self.whole_range() {
+            // Saturating casts: travel past the domain stops at its end.
+            Num::I64(match (rule.step, from) {
+                (None, Num::I64(a)) => a.saturating_add(whole_step(offset)),
+                (None, Num::F64(a)) => whole_step(a + offset),
+                (Some(step), Num::I64(a)) => {
+                    let whole = a.saturating_add(offset.trunc() as i64);
+                    rule.snapped_whole(step, whole, offset.fract(), range)
+                }
+                (Some(step), Num::F64(a)) => {
+                    let to = a + offset;
+                    rule.snapped_whole(step, to.trunc() as i64, to.fract(), range)
+                }
+            })
+        } else {
+            let to = from.widen() + offset;
+            Num::F64(match rule.step {
+                Some(_) => rule.snapped(to),
+                None => round_to_decimals(to, rule.decimals),
+            })
+        };
+        self.held(to, rule)
+    }
+
+    /// `value` as the target holds it: clamped into `rule`'s bounds and into what the target can
+    /// hold, a float rounded to the nearest the target has, `-0.0` as `0.0`. An integer target's
+    /// bounds close in to the integers inside them (`0.5..=10.0` holds no 0, where a truncating
+    /// cast let it through); a range holding no integer clamps to the two either side, and one
+    /// outside what the target can hold to the end nearest it.
+    fn held(&self, value: Num, rule: StoreRule) -> Num {
+        match (self.whole_range(), value) {
+            (Some(range), Num::I64(n)) => {
+                // The saturating casts pin an unbounded rule to the `i64` range.
+                let lo = (rule.lo.ceil() as i64).clamp(*range.start(), *range.end());
+                let hi = (rule.hi.floor() as i64).clamp(*range.start(), *range.end());
+                Num::I64(n.clamp(lo.min(hi), hi.max(lo)))
+            }
+            (None, Num::F64(n)) => {
+                let n = rule.clamp(n);
+                let n = if matches!(self.0, Repr::F32(_)) {
+                    f64::from(n.clamp(f64::from(f32::MIN), f64::from(f32::MAX)) as f32)
+                } else {
+                    n.clamp(f64::MIN, f64::MAX)
+                };
+                Num::F64(n + 0.0)
+            }
+            (_, value) => unreachable!("{value:?} for a binding of the other type"),
+        }
+    }
+
+    /// Write `value`, one the target holds: what [`Self::moved`] or [`Self::held`] answered, or
+    /// [`Self::stored`] did before. Returns whether it changed. The one place a number is written.
+    /// Refused: a store for each kind of number, and one more to undo an edit.
+    pub(crate) fn store(&mut self, value: Num) -> bool {
+        let changed = self.stored() != value;
+        match (&mut self.0, value) {
+            (Repr::I32(v), Num::I64(n)) => {
+                **v = i32::try_from(n).expect("a value this i32 holds");
+            }
+            (Repr::I64(v), Num::I64(n)) => **v = n,
+            // Exact: the value widened from an `f32`.
+            (Repr::F32(v), Num::F64(n)) => **v = n as f32,
+            (Repr::F64(v), Num::F64(n)) => **v = n,
+            (_, value) => unreachable!("{value:?} stored into a binding of the other type"),
+        }
+        changed
+    }
+
+    /// Store a scrubbed value: `from` [moved](Self::moved) by `offset`. Returns whether the stored
+    /// value changed.
+    pub(crate) fn commit_drag(&mut self, from: Num, offset: f64, rule: StoreRule) -> bool {
+        self.store(self.moved(from, offset, rule))
+    }
+
     /// Store where `travel` sends the value under `keys`, onto `rule`, and answer whether it
-    /// moved. The steps and pages add to the stored number through [`Self::commit_drag`], so an
-    /// integer past 2^53 moves by whole steps where a round trip through `f64` could store a
-    /// lower value; an end key on an unbounded side, and keys that ask for nothing, move nothing.
+    /// moved. The steps and pages add to the stored number, so an integer past 2^53 moves by whole
+    /// steps where a round trip through `f64` could store a lower value. An end key on an unbounded
+    /// side, and keys that ask for nothing, move nothing; so do steps toward a bound past the last
+    /// grid value, whose nearest one lies back, as HTML's `stepUp` returns
+    /// (<https://html.spec.whatwg.org/multipage/input.html#dom-input-stepup>).
     pub(crate) fn commit_travel(
         &mut self,
         travel: Travel,
@@ -277,7 +332,13 @@ impl BoundNum<'_> {
             None if travel.is_still() => false,
             None => {
                 let by = f64::from(travel.steps) * keys.step + f64::from(travel.pages) * keys.page;
-                self.commit_drag(self.read(), by, rule)
+                let from = self.read();
+                let to = self.moved(from, by, rule);
+                let moves = match (from, to) {
+                    (Num::I64(from), Num::I64(to)) => to.cmp(&from),
+                    _ => to.widen().total_cmp(&from.widen()),
+                };
+                (moves.is_eq() || moves == by.total_cmp(&0.0)) && self.store(to)
             }
         }
     }
@@ -287,47 +348,26 @@ impl BoundNum<'_> {
         self.commit_drag(Num::F64(value), 0.0, rule)
     }
 
-    /// One unit of the last shown digit: `1` for the integer target, `10^-decimals`
-    /// for the float one.
-    fn unit(&self, decimals: usize) -> f64 {
-        match &self.0 {
-            Repr::I32(_) | Repr::I64(_) => 1.0,
-            Repr::F32(_) | Repr::F64(_) => 1.0 / decimal_shift(decimals),
-        }
+    /// The whole units of the last shown digit nearest `free`, at least one: a unit is 1 for the
+    /// integer target and `10^-decimals` for the float one, so a move by them and one back return
+    /// to where they began.
+    pub(crate) fn whole_units(&self, free: f64, decimals: usize) -> f64 {
+        let shift = if self.whole_range().is_some() {
+            1.0
+        } else {
+            decimal_shift(decimals)
+        };
+        (free * shift).round().max(1.0) / shift
     }
 
     /// What one arrow moves this value by: `step`, at least 1 on an integer, or a half step would
-    /// round back to where it began; with no step `free`, at least one [unit](Self::unit).
+    /// round back to where it began; with no step `free` in [whole units](Self::whole_units).
     pub(crate) fn arrow_step(&self, step: Option<f64>, free: f64, decimals: usize) -> f64 {
-        match (step, &self.0) {
-            (Some(step), Repr::I32(_) | Repr::I64(_)) => step.max(1.0),
-            (Some(step), Repr::F32(_) | Repr::F64(_)) => step,
-            (None, _) => free.max(self.unit(decimals)),
+        match step {
+            Some(step) if self.whole_range().is_some() => step.max(1.0),
+            Some(step) => step,
+            None => self.whole_units(free, decimals),
         }
-    }
-
-    fn store_whole(&mut self, next: i64, rule: StoreRule) -> bool {
-        match &mut self.0 {
-            Repr::I32(v) => store_int(*v, next, rule, I32_RANGE),
-            Repr::I64(v) => store_int(*v, next, rule, I64_RANGE),
-            Repr::F32(_) | Repr::F64(_) => unreachable!("a float target holds no whole number"),
-        }
-    }
-
-    /// Write back `value` exactly, undoing a canceled edit; returns whether it changed.
-    pub(crate) fn restore(&mut self, value: Num) -> bool {
-        let changed = !self.stored().same_bits(value);
-        match (&mut self.0, value) {
-            (Repr::I32(v), Num::I64(n)) => {
-                **v = i32::try_from(n).expect("the restored value came from this i32");
-            }
-            (Repr::I64(v), Num::I64(n)) => **v = n,
-            // Exact: the value widened from this `f32`.
-            (Repr::F32(v), Num::F64(n)) => **v = n as f32,
-            (Repr::F64(v), Num::F64(n)) => **v = n,
-            (_, value) => unreachable!("{value:?} restored into a binding of the other type"),
-        }
-        changed
     }
 
     /// The value at `decimals` places, then `suffix`, interned for this frame.
@@ -377,62 +417,16 @@ impl BoundNum<'_> {
     /// `rule`'s decimals stay, unless a step grid takes it to its nearest point. Returns whether
     /// the stored value changed.
     pub(crate) fn commit_typed(&mut self, typed: Num, rule: StoreRule) -> bool {
-        if rule.step.is_some() {
-            return self.commit_drag(typed, 0.0, rule);
-        }
-        match (&mut self.0, typed) {
-            (Repr::I32(v), Num::I64(n)) => store_int(*v, n, rule, I32_RANGE),
-            (Repr::I64(v), Num::I64(n)) => store_int(*v, n, rule, I64_RANGE),
-            (Repr::F32(v), Num::F64(n)) => store_f32(v, n, rule),
-            (Repr::F64(v), Num::F64(n)) => store_f64(v, n, rule),
-            (_, typed) => unreachable!("{typed:?} typed into a binding of the other type"),
-        }
+        let value = match rule.step {
+            Some(_) => self.moved(typed, 0.0, rule),
+            None => self.held(typed, rule),
+        };
+        self.store(value)
     }
 }
 
-/// Store `next` clamped into `rule`'s bounds and the slot's own `range`, answering whether the
-/// value moved. The bounds close in to the integers inside them (`0.5..=10.0` stores no 0, where
-/// a truncating cast let it through); a range holding no integer clamps to the two either side, and
-/// one outside `range` to the end of `range` nearest it.
-fn store_int<T>(slot: &mut T, next: i64, rule: StoreRule, range: RangeInclusive<i64>) -> bool
-where
-    T: Copy + PartialEq + TryFrom<i64>,
-{
-    // The saturating casts pin an unbounded rule to the `i64` range.
-    let lo = (rule.lo.ceil() as i64).clamp(*range.start(), *range.end());
-    let hi = (rule.hi.floor() as i64).clamp(*range.start(), *range.end());
-    let next = next.clamp(lo.min(hi), hi.max(lo));
-    let next = T::try_from(next)
-        .ok()
-        .expect("clamped into the slot's range");
-    let changed = *slot != next;
-    *slot = next;
-    changed
-}
-
-const I32_RANGE: RangeInclusive<i64> = i32::MIN as i64..=i32::MAX as i64;
-
-const I64_RANGE: RangeInclusive<i64> = i64::MIN..=i64::MAX;
-
-/// The float half of [`store_int`]. `+ 0.0` turns `-0.0` into `+0.0`, which the clamp may
-/// pass through and print as "-0.00"; the comparison is bit-exact. A sum past the largest number
-/// stores that one, never an infinity.
-fn store_f64(slot: &mut f64, next: f64, rule: StoreRule) -> bool {
-    let next = rule.clamp(next).clamp(f64::MIN, f64::MAX) + 0.0;
-    let changed = slot.to_bits() != next.to_bits();
-    *slot = next;
-    changed
-}
-
-/// [`store_f64`] for an `f32` slot: clamped and snapped in `f64`, then rounded to the nearest
-/// `f32`, as the slot holds no more.
-fn store_f32(slot: &mut f32, next: f64, rule: StoreRule) -> bool {
-    let held = f64::from(f32::MIN)..=f64::from(f32::MAX);
-    let next = (rule.clamp(next).clamp(*held.start(), *held.end()) + 0.0) as f32;
-    let changed = slot.to_bits() != next.to_bits();
-    *slot = next;
-    changed
-}
+/// The `f64`s an `i64` holds, the whole ones among them.
+const I64_SPAN: Range<f64> = i64::MIN as f64..-(i64::MIN as f64);
 
 impl<'a> From<&'a mut i32> for BoundNum<'a> {
     fn from(v: &'a mut i32) -> Self {
@@ -479,12 +473,27 @@ fn round_to_decimals(v: f64, decimals: usize) -> f64 {
     }
 }
 
-/// The fewest decimals that write `v` back exactly, at most [`MAX_DECIMALS`]: 1 for 0.1, 3 for
-/// 0.125, 0 for a whole number, and the most for a value no decimals end, as 1/3.
-fn decimal_digits(v: f64) -> usize {
-    (0..MAX_DECIMALS)
-        .find(|&decimals| round_to_decimals(v, decimals) == v)
-        .unwrap_or(MAX_DECIMALS)
+/// The fewest decimals that write `v` back exactly: 1 for 0.1, 3 for 0.125 and 0 for a whole
+/// number. `None` for a value [`MAX_DECIMALS`] do not end, as 1/3, or one smaller than they reach.
+fn decimal_digits(v: f64) -> Option<usize> {
+    (0..=MAX_DECIMALS).find(|&decimals| round_to_decimals(v, decimals) == v)
+}
+
+/// The whole count of `step`s from `anchor` to `bound`, rounded by `inward` unless the count is
+/// whole. A span that is a whole number of steps divides a few ulps off (`0.3 / 0.1` is
+/// `2.9999999999999996`), so a product within the slack of the span is the whole count. The bound,
+/// the anchor, their difference, the step times the count and the product each round by at most
+/// half an ulp, which adds up to `EPSILON * (0.5 * (|bound| + |anchor|) + 1.5 * |span|)`, under the
+/// slack as `|span|` is at most `|bound| + |anchor|`. An unbounded side counts infinite steps.
+fn steps_to(bound: f64, anchor: f64, step: f64, inward: fn(f64) -> f64) -> f64 {
+    let span = bound - anchor;
+    let count = span / step;
+    let slack = f64::EPSILON * (bound.abs() + anchor.abs() + span.abs());
+    if (count.round() * step - span).abs() <= slack {
+        count.round()
+    } else {
+        inward(count)
+    }
 }
 
 /// `10^decimals`; `decimals` is at most [`MAX_DECIMALS`].

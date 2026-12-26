@@ -334,10 +334,7 @@ fn collisions_do_not_record_into_debug_layer() {
             Button::new().id(WidgetId::from_hash("dup")).show(ui);
         });
     });
-    assert!(
-        h.ui().explicit_id_collision_count() > 0,
-        "collision should have been recorded",
-    );
+    assert_eq!(h.ui().explicit_id_collision_count(), 1);
     assert_eq!(
         h.ui().forest.trees[Plane::base(Layer::Debug)].records.len(),
         0,

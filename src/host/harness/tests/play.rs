@@ -28,7 +28,7 @@ use crate::primitives::reduction::Reductions;
 use crate::renderer::row_table::SOFT_ROWS;
 use crate::shape::Shape;
 use crate::ui::Ui;
-use crate::ui::app::App;
+use crate::ui::app::{App, RecordPass};
 use crate::ui::frame_report::FramePaint;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
@@ -37,7 +37,6 @@ use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
 use crate::window::screenshot::MAX_PENDING_SCREENSHOTS;
 use crate::window::window_commands::WindowCommand;
-use crate::window::window_commands::test_internals::Seen;
 use crate::window::window_config::WindowConfig;
 use crate::window::window_token::WindowToken;
 use glam::{UVec2, Vec2};
@@ -45,6 +44,7 @@ use half::f16;
 use std::cell::Cell;
 use std::convert::Infallible;
 use std::num::NonZeroU32;
+use std::slice;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
@@ -125,22 +125,19 @@ fn a_composing_window_evicts_its_idle_rows() {
 fn each_frame_shows_the_window_commands_it_filed() {
     let mut h = Harness::mono(UVec2::new(64, 32));
     let inspector = || WindowConfig::new("Inspector");
+    let opened = |token| WindowCommand::Open {
+        token,
+        config: inspector(),
+    };
     h.frame(|ui: &mut Ui| ui.open_window(Harness::WINDOW, inspector()));
     assert!(h.window_commands().is_empty(), "its own window is open");
     h.frame(|ui: &mut Ui| {
         ui.open_window(WindowToken(3), inspector());
         ui.close_window(WindowToken(5));
     });
-    assert!(
-        matches!(
-            h.window_commands(),
-            [
-                WindowCommand::Open { token: WindowToken(3), config },
-                WindowCommand::Close(WindowToken(5)),
-            ] if config.title == "Inspector"
-        ),
-        "{:?}",
-        h.window_commands()
+    assert_eq!(
+        h.window_commands(),
+        [opened(WindowToken(3)), WindowCommand::Close(WindowToken(5)),]
     );
     h.frame(|ui: &mut Ui| ui.open_window(WindowToken(3), inspector()));
     assert!(h.window_commands().is_empty(), "already open: nothing new");
@@ -150,27 +147,102 @@ fn each_frame_shows_the_window_commands_it_filed() {
         "a quiet frame files nothing"
     );
     h.frame(|ui: &mut Ui| ui.close_window(WindowToken(3)));
-    assert!(matches!(
-        h.window_commands(),
-        [WindowCommand::Close(WindowToken(3))]
-    ));
+    assert_eq!(h.window_commands(), [WindowCommand::Close(WindowToken(3))]);
     h.frame(|ui: &mut Ui| ui.open_window(WindowToken(3), inspector()));
-    assert!(
-        matches!(
-            h.window_commands(),
-            [WindowCommand::Open {
-                token: WindowToken(3),
-                ..
-            }]
-        ),
+    assert_eq!(
+        h.window_commands(),
+        [opened(WindowToken(3))],
         "closed, so it opens again"
     );
     for _ in 0..2 {
         h.frame(|ui: &mut Ui| ui.close_window(WindowToken(0)));
-        assert!(matches!(
-            h.window_commands(),
-            [WindowCommand::Close(WindowToken(0))]
-        ));
+        assert_eq!(h.window_commands(), [WindowCommand::Close(WindowToken(0))]);
+    }
+    for want in [&[opened(Harness::WINDOW)][..], &[]] {
+        h.frame(|ui: &mut Ui| ui.open_window(Harness::WINDOW, inspector()));
+        assert_eq!(h.window_commands(), want, "opened once");
+    }
+}
+
+/// An app that toggles a window by whether it is open opens it, closes it and opens it again, as on
+/// the desktop: the window it opened is open to it from the next frame on, and gone from the one
+/// after its close.
+#[test]
+fn a_window_the_app_opened_is_open_until_it_closes_it() {
+    let mut h = Harness::mono(UVec2::new(64, 32));
+    let window = WindowToken(3);
+    let mut seen = Vec::new();
+    let inspector = || WindowConfig::new("Inspector");
+    let opened = || WindowCommand::Open {
+        token: window,
+        config: inspector(),
+    };
+    for want in [opened(), WindowCommand::Close(window), opened()] {
+        h.frame(|ui: &mut Ui| {
+            let open = ui.is_window_open(window);
+            if ui.record_pass() == RecordPass::First {
+                seen.push(open);
+            }
+            if open {
+                ui.close_window(window);
+            } else {
+                ui.open_window(window, inspector());
+            }
+        });
+        assert_eq!(h.window_commands(), [want]);
+    }
+    assert_eq!(seen, [false, true, false]);
+}
+
+/// A Quit chord asks the app's own window to close as its title bar does: a settle runs on to the
+/// frame that reads the request, and the window closes unless that frame keeps it open. A request
+/// for another window is filed and asks this one nothing.
+#[test]
+fn an_app_asks_its_window_to_close() {
+    #[derive(Debug, Default)]
+    struct Editor {
+        unsaved: bool,
+        asked: u32,
+    }
+    impl App for Editor {
+        fn record(&mut self, window: WindowToken, ui: &mut Ui) {
+            if ui.shortcut_pressed(Shortcut::ctrl('Q')) {
+                ui.request_close(window);
+            }
+            if ui.shortcut_pressed(Shortcut::ctrl('W')) {
+                ui.request_close(WindowToken(3));
+            }
+            if ui.close_requested() {
+                self.asked += u32::from(ui.record_pass() == RecordPass::First);
+                if self.unsaved {
+                    ui.keep_open();
+                }
+            }
+        }
+    }
+    let own = Harness::WINDOW;
+    for (chord, unsaved, asked, want) in [
+        ("ctrl+q", true, 1, &[WindowCommand::RequestClose(own)][..]),
+        (
+            "ctrl+q",
+            false,
+            1,
+            &[WindowCommand::RequestClose(own), WindowCommand::Close(own)],
+        ),
+        (
+            "ctrl+w",
+            false,
+            0,
+            &[WindowCommand::RequestClose(WindowToken(3))],
+        ),
+    ] {
+        let mut app = Editor { unsaved, asked: 0 };
+        let mut h = Harness::mono(UVec2::new(64, 32));
+        h.frame_app(&mut app);
+        let chord: Action = Action::Key(chord.parse().unwrap());
+        h.session(&mut app).play(slice::from_ref(&chord)).unwrap();
+        assert_eq!(app.asked, asked, "{chord:?}, unsaved {unsaved}");
+        assert_eq!(h.window_commands(), want, "{chord:?}, unsaved {unsaved}");
     }
 }
 
@@ -185,7 +257,7 @@ fn a_call_keeps_the_window_commands_of_all_its_frames() {
             ui.close_window(Harness::WINDOW);
         }
     };
-    let close = [Seen::Close(Harness::WINDOW)];
+    let close = [WindowCommand::Close(Harness::WINDOW)];
     let size = UVec2::new(200, 100);
 
     // The close is asked for the first of the two frames, the press's.
@@ -194,39 +266,27 @@ fn a_call_keeps_the_window_commands_of_all_its_frames() {
     h.click(Vec2::new(150.0, 80.0));
     h.request_close();
     h.frame(quit);
-    assert_eq!(Seen::all(h.window_commands()), close);
+    assert_eq!(h.window_commands(), close);
     h.frame(quit);
-    assert_eq!(
-        Seen::all(h.window_commands()),
-        [],
-        "the next call files its own"
-    );
+    assert_eq!(h.window_commands(), [], "the next call files its own");
     h.request_close();
     h.prime(3, quit);
-    assert_eq!(Seen::all(h.window_commands()), close, "a prime is one call");
+    assert_eq!(h.window_commands(), close, "a prime is one call");
     h.request_close();
     h.frame(|ui: &mut Ui| ui.keep_open());
-    assert_eq!(Seen::all(h.window_commands()), []);
+    assert_eq!(h.window_commands(), []);
     h.advance_frames(3, Duration::from_millis(16), |ui: &mut Ui| {
         ui.close_window(Harness::WINDOW);
     });
-    assert_eq!(
-        Seen::all(h.window_commands()),
-        close,
-        "asked each frame, closed once"
-    );
+    assert_eq!(h.window_commands(), close, "asked each frame, closed once");
     h.step(quit);
-    assert_eq!(Seen::all(h.window_commands()), []);
+    assert_eq!(h.window_commands(), []);
 
     let mut app = quit;
     h.session(&mut app).play(&[Action::click("Quit")]).unwrap();
-    assert_eq!(
-        Seen::all(h.window_commands()),
-        close,
-        "the settle after it runs on"
-    );
+    assert_eq!(h.window_commands(), close, "the settle after it runs on");
     h.session(&mut app).settle().unwrap();
-    assert_eq!(Seen::all(h.window_commands()), []);
+    assert_eq!(h.window_commands(), []);
 
     let mut app = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
@@ -241,14 +301,56 @@ fn a_call_keeps_the_window_commands_of_all_its_frames() {
     let mut h = Harness::mono(size);
     h.prime(2, app);
     let clicks = [Action::click("A"), Action::click("B")];
+    let opened = |token, title: &str| WindowCommand::Open {
+        token,
+        config: WindowConfig::new(title),
+    };
     h.session(&mut app).play(&clicks).unwrap();
     assert_eq!(
-        Seen::all(h.window_commands()),
-        [
-            Seen::Open(WindowToken(3), "A"),
-            Seen::Open(WindowToken(4), "B")
-        ]
+        h.window_commands(),
+        [opened(WindowToken(3), "A"), opened(WindowToken(4), "B")]
     );
+}
+
+/// The presses of a play are spaced by the double-click interval, and what the app timed for that
+/// while happens in it, as it does before a person: A's click opens a panel over B 200 ms later, so
+/// a click aimed at B then lands on the panel.
+#[test]
+fn a_timer_fires_between_two_clicks_of_a_play() {
+    #[derive(Debug, Default)]
+    struct Timed {
+        opens_at: Option<Duration>,
+        b: u32,
+        panel: u32,
+    }
+    impl App for Timed {
+        fn record(&mut self, _window: WindowToken, ui: &mut Ui) {
+            let now = ui.now();
+            Panel::canvas()
+                .auto_id()
+                .size(SizeSpec::FILL)
+                .show(ui, |ui| {
+                    if button(ui, "a", "A", Vec2::new(10.0, 10.0)).clicked() {
+                        self.opens_at = Some(now + Duration::from_millis(200));
+                    }
+                    let b = Vec2::new(10.0, 40.0);
+                    self.b += u32::from(button(ui, "b", "B", b).clicked());
+                    match self.opens_at {
+                        Some(at) if at <= now => {
+                            self.panel += u32::from(button(ui, "panel", "Panel", b).clicked());
+                        }
+                        Some(at) => ui.request_repaint_after(at - now),
+                        None => {}
+                    }
+                });
+        }
+    }
+    let mut app = Timed::default();
+    let mut h = Harness::mono(UVec2::new(200, 100));
+    h.frame_app(&mut app);
+    let clicks = [Action::click("A"), Action::click("B")];
+    h.session(&mut app).play(&clicks).unwrap();
+    assert_eq!((app.b, app.panel), (0, 1));
 }
 
 /// The app a person plays: buttons 80 × 24 on a canvas, "One" at (10, 10) and two "Twin" at
@@ -944,6 +1046,23 @@ fn a_shot_is_the_painted_window() {
 
     let mut cpu = Harness::mono(UVec2::new(64, 32));
     assert_eq!(cpu.session(&mut app).shot(None), Err(PlayError::NoPixels));
+}
+
+/// A window that owes eight images already refuses a shot.
+#[test]
+fn a_shot_past_the_bound_is_refused() {
+    let gpu = headless_test_gpu();
+    let mut h = Harness::builder(UVec2::new(120, 80))
+        .depth(HarnessDepth::gpu(gpu.handles()))
+        .build();
+    let mut app = Board::default();
+    h.session(&mut app).settle().unwrap();
+    for x in 0..8u8 {
+        let region = Rect::new(f32::from(x), 0.0, 1.0, 1.0);
+        h.ui_mut().request_screenshot(Some(region)).unwrap();
+    }
+    let refused = h.session(&mut app).shot(None);
+    assert_eq!(refused, Err(PlayError::ScreenshotsFull));
 }
 
 /// A capture runs one frame at the parked clock and moves it no further, and its bytes are the

@@ -6,8 +6,8 @@
 //! - `cached`: warm-up primes the cache; each iteration forgets the last run
 //!   first, or the engine would keep its output and restore nothing.
 //! - `forced_miss`: clears the layout cache before each record.
-//! - `resizing`: rotates four viewport widths, so the offer misses at the
-//!   root while unchanged branches stay reusable.
+//! - `resizing`: rotates four viewport widths, each past what the scene's
+//!   measure holds from, so it is restored whole and arranged anew.
 //! - `localized`: broad tree only; toggles one leaf's fill weight.
 //! - `localized_height`: broad tree only; toggles one leaf's height on an
 //!   overflowing surface, so siblings hit across offers.
@@ -19,7 +19,9 @@ use crate::bench::case_group::CaseGroup;
 use crate::bench::kind::{Kind, Scale};
 use crate::display::system_scale::SystemScale;
 use crate::host::harness::Harness;
-use crate::internals::cache_fixture::{BroadChange, build_broad, build_broad_variant, build_deep};
+use crate::internals::cache_fixture::{
+    BROAD_DEPTH, BROAD_FANOUT, BroadChange, build_broad, build_broad_variant, build_deep,
+};
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
@@ -198,11 +200,16 @@ fn bench_cache_workload(
     group.bench_function(Backend::Cpu.case(&format!("{name}/resizing")), |b| {
         let mut h = make_ui();
         let _ = h.resize(resize_widths[0]).frame(build);
-        let mut frame = 0usize;
-        b.iter(|| {
-            frame = (frame + 1) % resize_widths.len();
-            black_box(h.resize(resize_widths[frame]).frame(build));
-        });
+        let mut at = 0usize;
+        let mut frame = |h: &mut Harness| {
+            at = (at + 1) % resize_widths.len();
+            black_box(h.resize(resize_widths[at]).frame(build));
+        };
+        for _ in resize_widths {
+            let restores = restored(&mut h, &mut frame);
+            assert_eq!(restores, 1, "{name}/resizing: the whole scene");
+        }
+        b.iter(|| frame(&mut h));
     });
 }
 
@@ -217,10 +224,16 @@ fn bench_broad_localized(
         let mut h = harness();
         let _ = h.frame(|ui| build_broad_variant(ui, None));
         let mut changed = false;
-        b.iter(|| {
+        let mut frame = |h: &mut Harness| {
             changed = !changed;
             black_box(h.frame(|ui| build_broad_variant(ui, toggled(changed))));
-        });
+        };
+        // The siblings of each panel on the path to the changed leaf.
+        let siblings = u32::try_from(BROAD_DEPTH * (BROAD_FANOUT - 1)).unwrap();
+        for _ in 0..2 {
+            assert_eq!(restored(&mut h, &mut frame), siblings, "{name}");
+        }
+        b.iter(|| frame(&mut h));
     });
 }
 

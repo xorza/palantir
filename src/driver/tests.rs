@@ -634,7 +634,7 @@ fn a_failed_frame_releases_what_the_step_holds() {
     let plain_click = Action::click(at.clone());
     let hover = [MoveTo(10.0), Settle, Space];
     let one_click = [Press, Frame, Release, Frame];
-    let cases: [(&str, Action, Option<u64>, Vec<Seen>); 18] = [
+    let cases: [(&str, Action, Option<u64>, Vec<Seen>); 19] = [
         (
             "a key up",
             Action::KeyUp(chord),
@@ -806,9 +806,19 @@ fn a_failed_frame_releases_what_the_step_holds() {
         ),
         (
             "a double click, its four edges at once",
-            Action::DoubleClick(at),
+            Action::DoubleClick(at.clone()),
             None,
-            [&hover[..], &[Press, Release, Press, Release, Noted, Settle]].concat(),
+            [
+                &hover[..],
+                &[Press, Release, Press, Release, Frame, Noted, Settle],
+            ]
+            .concat(),
+        ),
+        (
+            "a double click's frame fails",
+            Action::DoubleClick(at),
+            Some(0),
+            [&hover[..], &[Press, Release, Press, Release, Frame, Noted]].concat(),
         ),
     ];
     for (label, action, fail_from, want) in cases {

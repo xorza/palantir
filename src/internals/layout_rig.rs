@@ -126,6 +126,11 @@ impl LayoutRig {
         self.engine.captured_desired()[self.endpoint(id).node.idx()]
     }
 
+    /// What the node recorded under `id` was offered in the last run.
+    pub(crate) fn offered(&self, id: &str) -> Size {
+        self.engine.captured_available()[self.endpoint(id).node.idx()]
+    }
+
     /// The `req` content size on `axis` of the node recorded under `id`, as a parent's intrinsic
     /// query asks it.
     pub(crate) fn intrinsic(&mut self, id: &str, axis: Axis, req: LenReq) -> f32 {

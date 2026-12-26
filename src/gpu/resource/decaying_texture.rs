@@ -109,6 +109,12 @@ impl<T, E: Extent> DecayingTexture<T, E> {
         }
     }
 
+    /// Drop it between two frames, as the system runs short of memory: as new, as a peak kept
+    /// would make the texture again at its window's end for a need that is past.
+    pub(crate) fn purge(&mut self) {
+        *self = Self::new();
+    }
+
     fn make(&mut self, extent: E, make: impl FnOnce(E) -> T) {
         self.held = Some(Held {
             texture: make(extent),
@@ -124,7 +130,8 @@ mod tests {
     use std::cell::Cell;
 
     /// A reserve grows to granules inside the ceiling and only past what it holds; a step-down
-    /// remakes at the window's peak and drops after a window that needed nothing.
+    /// remakes at the window's peak and drops after a window that needed nothing. A purge drops it
+    /// with the window's peak.
     #[test]
     fn a_texture_grows_by_granules_and_steps_down_to_the_peak() {
         let made = Cell::new(0);
@@ -158,6 +165,12 @@ mod tests {
         texture.step_down(600, make);
         assert_eq!(texture.get(), None, "a window that needed nothing");
         assert_eq!(texture.extent(), UVec2::NONE);
+
+        texture.reserve(UVec2::new(10, 10), 600, make);
+        texture.purge();
+        assert_eq!(texture.get(), None, "purged");
+        texture.step_down(600, make);
+        assert_eq!(texture.get(), None, "its need went with it");
     }
 
     /// A texture grows each short edge to the next whole granule, 300 → 512 and 10 → 256, keeps an

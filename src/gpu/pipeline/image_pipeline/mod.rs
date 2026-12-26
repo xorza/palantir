@@ -8,7 +8,6 @@
 
 use crate::common::span::Span;
 use crate::gpu::device::gpu::Gpu;
-use crate::gpu::pipeline::clip_variant::ClipVariant;
 use crate::gpu::pipeline::frame_variant::VariantTarget;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::pipeline::runs::Runs;
@@ -92,14 +91,8 @@ impl ImagePipeline {
         }
     }
 
-    /// Builds the half of `form`'s color pipeline `target` binds, per format.
-    pub(super) fn ensure(
-        &self,
-        variant: &mut ClipVariant,
-        gpu: &Gpu,
-        target: VariantTarget,
-        form: ShapeForm,
-    ) {
+    /// The half of `form`'s color pipeline `target` binds, per format.
+    pub(super) fn build(&self, gpu: &Gpu, target: VariantTarget, form: ShapeForm) -> Pipeline {
         let instance = [Some(INSTANCE_LAYOUT)];
         let recipe = match form {
             ShapeForm::Rect => PipelineRecipe {
@@ -135,7 +128,7 @@ impl ImagePipeline {
                 )
             },
         };
-        variant.ensure(gpu, target.variant.clipping, &recipe);
+        target.variant.clipping.build(gpu, &recipe)
     }
 
     pub(crate) fn upload(&mut self, ctx: &mut GpuCtx<'_>, instances: &[ImageInstance]) {

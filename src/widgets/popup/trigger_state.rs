@@ -208,6 +208,10 @@ impl TriggerFrame {
                 open = None;
             } else {
                 shown = Some(shown_now.id);
+                // The trigger opens it now, so a withdrawal this frame was of the showing before.
+                if state.shown.is_none() {
+                    ui.reclaim_input_scope(shown_now.id);
+                }
             }
             response = Some(shown_now);
         } else if let Some(popup) = state.shown {

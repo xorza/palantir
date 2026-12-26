@@ -47,10 +47,10 @@ mod tests {
             rect: Rect::new(0.0, 0.0, 4.0, 4.0),
             corners: Corners::ZERO,
         };
-        let triangle = PlacedClosed::Triangle(PlacedTriangle {
-            centers: [Vec2::ZERO, Vec2::new(4.0, 0.0), Vec2::new(0.0, 4.0)],
-            radius: 0.0,
-        });
+        let triangle = PlacedClosed::Triangle(PlacedTriangle::new(
+            [Vec2::ZERO, Vec2::new(4.0, 0.0), Vec2::new(0.0, 4.0)],
+            0.0,
+        ));
         assert_eq!(ShapeForm::of(&PlacedClosed::Box(placed)), ShapeForm::Box);
         assert_eq!(ShapeForm::of(&triangle), ShapeForm::Triangle);
     }

@@ -109,8 +109,7 @@ impl EventLog {
 }
 
 pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    let page_id = WidgetId::from_hash("showcase::text_input::page");
-    ui.with_state::<Page, _>(page_id, |ui, s| page(ui, k, s));
+    ui.with_singleton::<Page, _>(|ui, s| page(ui, k, s));
 }
 
 fn page(ui: &mut Ui, k: Kit, s: &mut Page) {

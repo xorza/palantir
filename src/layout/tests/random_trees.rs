@@ -1,18 +1,24 @@
-//! Layout's own rules over trees no test wrote: every driver, sizing, clamp, gap, span and margin,
-//! at sizes that round.
+//! Layout's own rules over trees no test wrote: every driver, sizing, clamp, gap, span, margin and
+//! alignment, collapsed nodes among them, at sizes that round.
 
 use crate::internals::layout_rig::{GridTracks, LayoutRig, NodeRecorder, TextRun};
 use crate::internals::seeded_rng::SeededRng;
 use crate::layout::intrinsic::len_req::LenReq;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::geometry::spacing::Spacing;
+use crate::primitives::layout::align::{Align, HAlign, VAlign};
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::grid_cell::GridCell;
+use crate::primitives::layout::justify::Justify;
+use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
+use crate::scene::node::node_mode::NodeMode;
 use crate::text::wrap::TextWrap;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
+use glam::Vec2;
 use std::num::NonZeroU16;
 
 /// How far f32 sums of a few hundred px drift.
@@ -29,6 +35,46 @@ struct Seen {
     /// How far a negative margin pulls it out to the left, px.
     pulled: f32,
     is_text: bool,
+    collapsed: bool,
+    margin: Spacing,
+    /// Its width is `Hug`, with no maximum.
+    hugs: bool,
+    /// An `hstack` whose width its content and its offer alone set.
+    free_row: bool,
+    lines: Option<Lines>,
+    /// A `wrap_vstack` stands in it, whose width follows the height it is offered.
+    wraps_down: bool,
+}
+
+/// What the cross extent of a wrap stack is made of, where nothing but its lines sets it.
+#[derive(Clone, Copy, Debug)]
+struct Lines {
+    main: Axis,
+    line_gap: f32,
+    /// Its margin and padding across the lines.
+    around: f32,
+}
+
+impl Lines {
+    /// How deep the lines are that `children` were arranged in: one starts where a child does not
+    /// stand the gap past the last, `line_gap` as well.
+    fn depth<'s>(self, rig: &LayoutRig, children: impl Iterator<Item = &'s Seen>) -> f32 {
+        let (mut depth, mut line) = (0.0, 0.0_f32);
+        let mut end: Option<f32> = None;
+        for child in children {
+            let rect = rig.rect(&child.id);
+            let desired = rig.desired(&child.id);
+            let [left, top, ..] = child.margin.to_array();
+            let start = self.main.main_v(rect.min - Vec2::new(left, top));
+            if end.is_some_and(|end| (start - end - self.line_gap).abs() > ROUNDING) {
+                depth += line + self.line_gap;
+                line = 0.0;
+            }
+            line = line.max(self.main.cross(desired));
+            end = Some(start + self.main.main(desired));
+        }
+        depth + line
+    }
 }
 
 /// The columns a cell lies in.
@@ -62,8 +108,11 @@ impl Trees<'_> {
 
     fn track(&mut self) -> Track {
         let track = Track::new(self.sizing());
-        if track.sizing().fixed_value().is_some() {
-            return track;
+        if let Some(size) = track.sizing().fixed_value() {
+            return match self.rng.below(3) {
+                0 => track.with_min(size / 2.0),
+                _ => track,
+            };
         }
         match self.rng.below(4) {
             0 => track.with_min(self.length(60)),
@@ -74,7 +123,14 @@ impl Trees<'_> {
 
     /// `widget` of a random size, clamps, padding and margin, as the node `me`.
     fn boxed(&mut self, me: usize, widget: Widget) -> Widget {
-        let mut widget = widget.size(SizeSpec::new(self.sizing(), self.sizing()));
+        let size = SizeSpec::new(self.sizing(), self.sizing());
+        let mut widget = widget.size(size);
+        if self.rng.below(5) == 0 {
+            widget = widget.align(self.align());
+        }
+        if self.rng.below(12) == 0 {
+            widget = widget.collapsed();
+        }
         if self.rng.below(4) == 0 {
             widget = widget.padding(self.length(9));
         }
@@ -93,7 +149,43 @@ impl Trees<'_> {
         if self.rng.below(5) == 0 {
             widget = widget.min_size((self.length(20), self.length(20)));
         }
+        let seen = &mut self.seen[me];
+        seen.margin = widget.node.margin.unwrap_or_default();
+        seen.collapsed = widget.node.visibility.is_collapsed();
+        seen.hugs = size.w().is_hug() && widget.node.max_size.is_none();
+        seen.free_row = widget.node.mode == NodeMode::Resolved(LayoutMode::Stack(Axis::X))
+            && size.w().fixed_value().is_none()
+            && widget.node.max_size.is_none();
         widget
+    }
+
+    fn align(&mut self) -> Align {
+        let h = [
+            HAlign::Auto,
+            HAlign::Left,
+            HAlign::Center,
+            HAlign::Right,
+            HAlign::Stretch,
+        ];
+        let v = [
+            VAlign::Auto,
+            VAlign::Top,
+            VAlign::Center,
+            VAlign::Bottom,
+            VAlign::Stretch,
+        ];
+        let pick = [(); 2].map(|()| usize::from(self.rng.within(0, 4)));
+        Align::new(h[pick[0]], v[pick[1]])
+    }
+
+    fn justify(&mut self) -> Justify {
+        [
+            Justify::Start,
+            Justify::Center,
+            Justify::End,
+            Justify::SpaceBetween,
+            Justify::SpaceAround,
+        ][usize::from(self.rng.within(0, 4))]
     }
 
     /// Record the node `at` and what is under it, `place` putting it where its parent wants it.
@@ -119,7 +211,7 @@ impl Trees<'_> {
         let kind = if depth == 0 {
             self.rng.below(2)
         } else {
-            2 + self.rng.below(8)
+            2 + self.rng.below(9)
         };
         let gap = self.length(7);
         let children = 1 + self.rng.below(3);
@@ -160,8 +252,10 @@ impl Trees<'_> {
                         let first = self.rng.within(0, 2);
                         let span = self.rng.within(1, 3 - first);
                         let last = first + span - 1;
-                        let cell = GridCell::at(self.rng.within(0, 1), first)
-                            .with_span(NonZeroU16::MIN, NonZeroU16::new(span).unwrap());
+                        let row = self.rng.within(0, 1);
+                        let rows = NonZeroU16::new(self.rng.within(1, 2 - row)).unwrap();
+                        let cell = GridCell::at(row, first)
+                            .with_span(rows, NonZeroU16::new(span).unwrap());
                         let at = Seen {
                             columns: Some(Columns {
                                 probes: [first, last].map(|col| format!("{id}.probe{col}")),
@@ -208,9 +302,40 @@ impl Trees<'_> {
                     6 => Widget::hstack(),
                     7 => Widget::vstack(),
                     8 => Widget::wrap_hstack(),
+                    9 => Widget::wrap_vstack(),
                     _ => Widget::zstack(),
                 };
-                let widget = place(self.boxed(me, panel));
+                let justify = self.justify();
+                let widget = place(self.boxed(me, panel))
+                    .justify(justify)
+                    .child_align(self.align());
+                let main = match kind {
+                    8 => Some(Axis::X),
+                    9 => Some(Axis::Y),
+                    _ => None,
+                };
+                if main == Some(Axis::Y) {
+                    let mut over = Some(me);
+                    while let Some(node) = over {
+                        self.seen[node].wraps_down = true;
+                        over = self.seen[node].parent;
+                    }
+                }
+                let authored = &widget.node;
+                self.seen[me].lines = main
+                    .filter(|main| {
+                        let size = authored.size.expect("a boxed widget is sized");
+                        justify == Justify::Start
+                            && main.other().main_sizing(size).fixed_value().is_none()
+                            && authored.min_size.is_none()
+                            && authored.max_size.is_none()
+                    })
+                    .map(|main| Lines {
+                        main,
+                        line_gap: gap,
+                        around: main.other().spacing(authored.margin.unwrap_or_default())
+                            + main.other().spacing(authored.padding.unwrap_or_default()),
+                    });
                 rec.node(&id, widget.gap(gap).line_gap(gap), |rec| {
                     for i in 0..children {
                         self.node(rec, depth - 1, child(i), &|w| w);
@@ -232,6 +357,12 @@ fn run(rig: &mut LayoutRig, seed: u64, surface: Size) -> Vec<Seen> {
             columns: None,
             pulled: 0.0,
             is_text: false,
+            collapsed: false,
+            margin: Spacing::ZERO,
+            hugs: false,
+            free_row: false,
+            lines: None,
+            wraps_down: false,
         };
         let mut trees = Trees {
             rng: SeededRng::new(seed),
@@ -242,7 +373,11 @@ fn run(rig: &mut LayoutRig, seed: u64, surface: Size) -> Vec<Seen> {
     seen
 }
 
-/// Each tree is laid out wide, narrow and wide again by a rig that keeps its measures, and against
+/// Seeds past the sweep whose trees broke a rule: a wrap stack in a box shorter than the text it
+/// holds wraps to, and a row of a text and a child pulled over its end.
+const FOUND: [u64; 2] = [9756, 19210];
+
+/// Each tree is laid out wide, narrow and short, and wide again by a rig that keeps its measures, and against
 /// one that keeps none. For every node:
 ///
 /// - a kept measure places it as a cold one does;
@@ -250,22 +385,36 @@ fn run(rig: &mut LayoutRig, seed: u64, surface: Size) -> Vec<Seen> {
 /// - it takes at most what it is offered or its min-content, the larger: its columns' width, or
 ///   its parent's and what negative margins beside it give back. A text rounds its width up to a
 ///   whole px, so each one under the node lets it pass by 1;
-/// - in columns that all grow, its cell is no wider than they are, but for its own pull.
+/// - in columns that all grow, its cell is no wider than they are, but for its own pull;
+/// - in a row offered the width of its content, a `Hug` text has the width of its own;
+/// - a wrap stack is as deep as the lines its children stand in and the gaps between them, unless
+///   a child pulled out makes them less than its min-content. One its parent hands a longer box
+///   than it offered, as beside a sibling that overflows, breaks its lines again and keeps its
+///   depth.
+///
+/// A collapsed node and what is under it have no extent to hold to these.
 #[test]
 fn a_random_tree_holds_the_rules_of_layout() {
     let mut warm = LayoutRig::new();
     let mut cold = LayoutRig::new();
-    for seed in 1..=2000 {
+    for seed in (1..=2000).chain(FOUND) {
         let mut sizes = SeededRng::new(seed);
         let wide = Size::new(f32::from(sizes.within(500, 6000)) / 10.0, 300.3);
-        let narrow = Size::new(f32::from(sizes.within(200, 3000)) / 10.0, 200.7);
+        let narrow = Size::new(f32::from(sizes.within(200, 3000)) / 10.0, 20.7);
         for surface in [wide, narrow, wide] {
             let seen = run(&mut warm, seed, surface);
             cold.forget();
             run(&mut cold, seed, surface);
             let mut bounds: Vec<f32> = Vec::new();
-            for node in &seen {
+            let mut gone: Vec<bool> = Vec::new();
+            for (idx, node) in seen.iter().enumerate() {
                 let id = &node.id;
+                gone.push(node.collapsed || node.parent.is_some_and(|parent| gone[parent]));
+                if gone[idx] {
+                    bounds.push(0.0);
+                    assert_eq!(warm.rect(id), cold.rect(id));
+                    continue;
+                }
                 let at = format!("seed {seed}, {surface:?}, {id}");
                 let rect = cold.rect(id);
                 assert_eq!(warm.rect(id), rect, "{at}: a kept measure");
@@ -274,6 +423,7 @@ fn a_random_tree_holds_the_rules_of_layout() {
                 let least = cold.intrinsic(id, Axis::X, LenReq::MinContent);
                 let most = cold.intrinsic(id, Axis::X, LenReq::MaxContent);
                 assert!(least <= most + ROUNDING, "{at}: {least} over {most}");
+                let most = if node.wraps_down { f32::INFINITY } else { most };
                 assert!(
                     taken <= most + ROUNDING,
                     "{at}: takes {taken}, at most {most}"
@@ -299,14 +449,53 @@ fn a_random_tree_holds_the_rules_of_layout() {
                 } else {
                     surface.w
                 };
-                let bound = offer.max(least) + texts;
+                let bound = if node.wraps_down {
+                    f32::INFINITY
+                } else {
+                    offer.max(least) + texts
+                };
                 bounds.push(bound);
                 assert!(
                     taken <= bound + ROUNDING,
                     "{at}: takes {taken}, offered {offer}"
                 );
 
-                let grow = node.columns.as_ref().is_some_and(|columns| columns.grow);
+                if let Some(row) = node.parent.map(|parent| &seen[parent])
+                    && row.free_row
+                    && node.hugs
+                    && node.is_text
+                    && !row.wraps_down
+                {
+                    let whole = cold.intrinsic(&row.id, Axis::X, LenReq::MaxContent);
+                    if cold.offered(&row.id).w >= whole {
+                        assert!(
+                            taken + texts + ROUNDING >= most,
+                            "{at}: {taken} of {most} in a row of {whole}"
+                        );
+                    }
+                }
+                let slot = rect.inflated_by(node.margin).size;
+                if let Some(lines) = node.lines.filter(|lines| {
+                    let measured = cold.offered(id).max(cold.desired(id));
+                    lines.main.main(slot) <= lines.main.main(measured) + ROUNDING
+                }) {
+                    let children = seen
+                        .iter()
+                        .filter(|n| n.parent == Some(idx) && !n.collapsed);
+                    let depth = lines.depth(&cold, children) + lines.around;
+                    let taken = lines.main.cross(cold.desired(id));
+                    if depth >= cold.intrinsic(id, lines.main.other(), LenReq::MinContent) {
+                        assert!(
+                            (taken - depth).abs() <= ROUNDING,
+                            "{at}: {taken} deep over lines of {depth}"
+                        );
+                    }
+                }
+
+                let grow = node
+                    .columns
+                    .as_ref()
+                    .is_some_and(|columns| columns.grow && !node.wraps_down);
                 if let Some(columns) = columns.filter(|_| grow) {
                     let width = rect.size.w;
                     assert!(

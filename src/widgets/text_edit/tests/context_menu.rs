@@ -593,8 +593,8 @@ fn a_right_click_starts_a_session_of_its_own() {
     assert_eq!(f.commits(2), (1, Some(String::from("9"))));
 }
 
-/// Opened from the keyboard, the menu takes the focus as it opens, and the session holds; Escape
-/// closes the menu and the field has its focus back.
+/// A key takes the focus from the field into its menu, and the session holds; Escape closes the menu
+/// and the field has its focus back.
 #[test]
 fn a_menu_that_takes_the_focus_keeps_the_session() {
     let mut f = Fixture::new(Holder::Drag);
@@ -606,6 +606,8 @@ fn a_menu_that_takes_the_focus_keeps_the_session() {
     f.h.key(Key::Enter);
     f.frames_in_session("Enter opens the editor");
     f.right_click();
+    f.h.key(Key::ArrowDown);
+    f.frames_in_session("Down enters the menu");
     assert!(
         f.h.ui().is_focus_within(Menu::menu_id(Fixture::id())),
         "premise: the menu took the focus"

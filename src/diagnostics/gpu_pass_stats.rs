@@ -201,7 +201,8 @@ impl GpuPassStats {
         self.copy_out
     }
 
-    /// Host CPU time the last frame spent recording the main render pass; no adapter feature gates
+    /// Host CPU time the last frame spent recording the main render pass, summed over the passes it
+    /// breaks into at backdrops, without the captures and blurs between; no adapter feature gates
     /// it, and it scales with draw-step count, not pixels.
     pub const fn last_main_pass_cpu(&self) -> Option<Duration> {
         self.main_pass_cpu

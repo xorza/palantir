@@ -55,11 +55,23 @@ pub(crate) struct BarGeometry {
     pub(crate) max_offset: f32,
 }
 
+/// Content past its view by no more than this fits: a `Hug` viewport comes back through its padding,
+/// and a zoom to fit through its division, a rounding step short, and an `f32` steps by 0.0078 at
+/// 100,000 px, while a person scrolls whole pixels. Refused: the crate's 1e-4, which a rounding step
+/// passes at 8192 px.
+const FIT_TOLERANCE: f32 = 1.0 / 64.0;
+
+/// How far content that measured `content` before `zoom` reaches past a `view`, zero where it fits.
+fn overflow_past(content: f32, zoom: f32, view: f32) -> f32 {
+    let past = content * zoom - view;
+    if past > FIT_TOLERANCE { past } else { 0.0 }
+}
+
 /// How far past its content a scroll lets its offset go.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PanBand {
-    /// The overflow floored at zero, widened by the content margin: the band a settled offset is
-    /// clamped into.
+    /// The overflow, zero for content that fits, widened by the content margin: the band a settled
+    /// offset is clamped into.
     Natural,
     /// The raw endpoints a zoomable scroll pans between, keeping the underflow a pivot zoom leaves
     /// on content smaller than the viewport.
@@ -83,33 +95,35 @@ pub(crate) struct ScrollBounds {
 }
 
 impl ScrollBounds {
-    /// How far the content reaches past the viewport at `zoom`, per axis, before any
-    /// fits-in-viewport policy.
-    pub(crate) fn overflow(self, zoom: f32) -> Vec2 {
-        let content = self.content.scaled_by(zoom);
-        Vec2::new(content.w - self.viewport.w, content.h - self.viewport.h)
-    }
-
     /// The offsets a scroll pans between at `zoom` in `band`.
     ///
-    /// The natural overflow is floored at zero before the margin, so the margin only widens the
-    /// range: on the raw overflow it would put the far end before the near one once the content
-    /// fits, shoving it sideways. A pivot zoom may leave undersized content anywhere between the
-    /// two raw ends, so the rubber band takes them unfloored, in whichever order they fall.
+    /// The natural overflow is zero for content that fits, before the margin, so the margin only
+    /// widens the range: on the raw overflow it would put the far end before the near one, shoving
+    /// the content sideways. A pivot zoom may leave undersized content anywhere between the two raw
+    /// ends, so the rubber band takes them as they are, in whichever order they fall.
     pub(crate) fn offsets(self, zoom: f32, band: PanBand) -> OffsetBounds {
         let [left, top, right, bottom] = self.content_margin.to_array();
         let leading = Vec2::new(-left, -top) * zoom;
         let trailing = Vec2::new(right, bottom) * zoom;
-        let overflow = self.overflow(zoom);
+        let Self {
+            content, viewport, ..
+        } = self;
         match band {
             PanBand::Natural => OffsetBounds {
                 lo: leading,
-                hi: overflow.max(Vec2::ZERO) + trailing,
+                hi: trailing
+                    + Vec2::new(
+                        overflow_past(content.w, zoom, viewport.w),
+                        overflow_past(content.h, zoom, viewport.h),
+                    ),
             },
-            PanBand::ZoomRubberBand => OffsetBounds {
-                lo: leading.min(overflow + trailing),
-                hi: leading.max(overflow + trailing),
-            },
+            PanBand::ZoomRubberBand => {
+                let far = Vec2::from(content) * zoom - Vec2::from(viewport) + trailing;
+                OffsetBounds {
+                    lo: leading.min(far),
+                    hi: leading.max(far),
+                }
+            }
         }
     }
 
@@ -183,7 +197,9 @@ impl ScrollbarsDef {
     /// it pans, the viewport is not empty, and the content overflows it.
     fn shows(&self, axis: Axis, viewport: Size, content: Size) -> bool {
         let view = axis.main(viewport);
-        self.axes.pans(axis) && view > 0.0 && axis.main(content) * self.zoom > view
+        self.axes.pans(axis)
+            && view > 0.0
+            && overflow_past(axis.main(content), self.zoom, view) > 0.0
     }
 
     /// The bar on `axis` over content that measured `content` before zoom
@@ -221,7 +237,7 @@ impl ScrollbarsDef {
             .fast_round()
             .clamp(1.0, floored);
         let travel = floored - thumb_size;
-        let max_offset = content_main - view;
+        let max_offset = overflow_past(axis.main(content), self.zoom, view);
         let fraction = domain::share_of(axis.main_v(self.offset), max_offset).clamp(0.0, 1.0);
         Some(BarGeometry {
             view,
@@ -240,7 +256,7 @@ impl ScrollbarsDef {
         self.offset.hash_visual(h);
         h.write_u64(
             Word::new()
-                .u32(float_hash::canon_bits(self.zoom))
+                .u32(float_hash::eq_bits(self.zoom))
                 .u16(self.axes.pan_bits())
                 .get(),
         );
@@ -340,6 +356,8 @@ mod tests {
         ] {
             assert_ne!(hash(base), hash(other), "{label}");
         }
+        let zoomed = |zoom| hash(ScrollbarsDef { zoom, ..base });
+        assert_ne!(zoomed(5e-5), zoomed(8e-5), "a zoom is exact");
         let fitted = ScrollbarsDef {
             axes: ScrollAxes::VERTICAL.fit_content(SizeSpec::new(Sizing::HUG, Sizing::HUG)),
             ..base
@@ -350,6 +368,42 @@ mod tests {
             "the fit flag is set"
         );
         assert_eq!(hash(base), hash(fitted), "the fit flags stay out");
+    }
+
+    /// Content past its view by up to 1/64 px has nowhere to go, as one that fits, and past that by
+    /// all of it: over a view of 200, 1/64 past is 0 and 1/32 past is 1/32. A zoom to fit 3000
+    /// comes to 200.00002, and at 0.067 it is 201. The rubber band takes the raw ends.
+    #[test]
+    fn content_past_its_view_by_a_rounding_step_fits() {
+        let far = |content: f32, zoom: f32, band| {
+            let bounds = ScrollBounds {
+                content: Size::new(content, 100.0),
+                viewport: Size::new(200.0, 200.0),
+                content_margin: Spacing::ZERO,
+            };
+            bounds.offsets(zoom, band).hi.x
+        };
+        let fit = 200.0 / 3000.0;
+        for (content, zoom, want) in [
+            (199.0, 1.0, 0.0),
+            (200.0, 1.0, 0.0),
+            (200.0 + 1.0 / 64.0, 1.0, 0.0),
+            (200.0 + 1.0 / 32.0, 1.0, 1.0 / 32.0),
+            (3000.0, fit, 0.0),
+            (3000.0, 0.067, 3000.0 * 0.067 - 200.0),
+        ] {
+            assert_eq!(
+                far(content, zoom, PanBand::Natural),
+                want,
+                "{content} at {zoom}"
+            );
+        }
+        assert!(3000.0 * fit > 200.0, "premise: the division rounds up");
+        assert_eq!(
+            far(200.0 + 1.0 / 64.0, 1.0, PanBand::ZoomRubberBand),
+            1.0 / 64.0,
+            "the raw end"
+        );
     }
 
     /// Content of 100 x 400 in a view of 200 x 200. The natural band is 0 across and 0..=200 down.

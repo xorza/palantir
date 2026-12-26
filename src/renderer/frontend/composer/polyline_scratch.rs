@@ -46,6 +46,24 @@ struct SegmentColors {
     end: RgbaF16,
 }
 
+impl StagedColors<'_> {
+    /// The color the polyline starts in, `color` where it has none of its own.
+    pub(super) fn first(self, color: RgbaF16) -> RgbaF16 {
+        match self {
+            Self::Single => color,
+            Self::PerPoint(recorded) | Self::PerSegment(recorded) => tinted(recorded[0], color),
+        }
+    }
+}
+
+/// A recorded color as it draws: the stroke's `color`, a paint animation's fade in it, multiplies
+/// it.
+fn tinted(recorded: RgbaF16, color: RgbaF16) -> RgbaF16 {
+    RgbaF32::from(recorded)
+        .tinted(RgbaF32::from(color))
+        .to_f16()
+}
+
 impl SegmentColors {
     const fn flat(color: RgbaF16) -> Self {
         Self {
@@ -57,9 +75,9 @@ impl SegmentColors {
 
 impl PolylineScratch {
     /// Take `points`, in physical px, and keep only those beyond the coincidence threshold from
-    /// their predecessor; dropped points take their colors with them. Whether two or more stay, so
-    /// the polyline paints.
-    pub(super) fn keep(&mut self, points: impl Iterator<Item = Vec2>) -> bool {
+    /// their predecessor; dropped points take their colors with them. How many stay: two or more
+    /// have a length, and one has its cap alone.
+    pub(super) fn keep(&mut self, points: impl Iterator<Item = Vec2>) -> usize {
         self.points.clear();
         self.points.extend(points);
         self.kept.clear();
@@ -72,7 +90,7 @@ impl PolylineScratch {
                 prev = Some(q);
             }
         }
-        self.kept.len() >= 2
+        self.kept.len()
     }
 
     /// Push the kept polyline's instances into `curves`, painted as `look`: one per segment, then
@@ -99,13 +117,8 @@ impl PolylineScratch {
                 .map(|pair| (points[pair[1] as usize] - points[pair[0] as usize]).normalize()),
         );
         // Each segment's colors, `k -> k+1` indexed through `kept`, worked out once: a segment's
-        // and both its joints' read them. The stroke's color, a paint animation's fade in it,
-        // multiplies each.
-        let tinted = |recorded: RgbaF16| {
-            RgbaF32::from(recorded)
-                .tinted(RgbaF32::from(color))
-                .to_f16()
-        };
+        // and both its joints' read them.
+        let tinted = |recorded| tinted(recorded, color);
         colors.clear();
         let pairs = kept.windows(2);
         match src_colors {

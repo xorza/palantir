@@ -11,7 +11,6 @@ use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::color::{self, RgbaF32};
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::domain;
-use crate::primitives::math::float_hash::FloatHash;
 use crate::primitives::math::lerp::Lerp;
 use glam::Vec2;
 use ron::ser;
@@ -20,16 +19,9 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 use std::fmt::Write as _;
 use std::hash::{Hash, Hasher};
 
-/// `Gradient::hash_visual` is what `RecordStore::lower_brush` folds into a record's gradient
-/// content hash.
+/// `Gradient`'s `Hash`, which `RecordStore::lower_brush` folds into a record's gradient content
+/// hash.
 fn h(g: &Gradient) -> u64 {
-    let mut s = DefaultHasher::new();
-    g.hash_visual(&mut s);
-    s.finish()
-}
-
-/// `Gradient`'s `Hash`, the `hash_eq` half of its `PartialEq`.
-fn h_eq(g: &Gradient) -> u64 {
     let mut s = DefaultHasher::new();
     g.hash(&mut s);
     s.finish()
@@ -41,55 +33,26 @@ struct StopsDocument {
     stops: GradientStops,
 }
 
-/// `Gradient::hash` feeds shape identity, so `±0.0` and NaN variants must collapse.
+/// `Gradient::hash` feeds shape identity, exact but for signed zeros, as `==` is: an angle of 5e-5
+/// is no 0, which draws a gradient turned by it.
 #[test]
 fn linear_gradient_hash_tracks_canonical_content() {
-    let nan_a = f32::from_bits(0x7fc0_0001);
-    let nan_b = f32::from_bits(0x7fc0_0002);
-    assert!(nan_a.is_nan() && nan_b.is_nan());
     let [neg_zero_stops, zero_stops] = [-0.0, 0.0].map(|offset| {
         [
             Stop::new(offset, RgbaF32::BLACK),
             Stop::new(1.0, RgbaF32::WHITE),
         ]
     });
-    let cases: &[(&str, Gradient, Gradient)] = &[
-        (
-            "angle_neg_zero_eq_pos_zero",
-            Gradient::horizontal([RgbaF32::BLACK, RgbaF32::WHITE]),
-            Gradient::linear(-0.0, [RgbaF32::BLACK, RgbaF32::WHITE]),
-        ),
-        (
-            "angle_nan_bit_patterns_collapse",
-            Gradient::linear(nan_a, [RgbaF32::BLACK, RgbaF32::WHITE]),
-            Gradient::linear(nan_b, [RgbaF32::BLACK, RgbaF32::WHITE]),
-        ),
-        (
-            "stop_offset_neg_zero_eq_pos_zero",
-            Gradient::horizontal(neg_zero_stops),
-            Gradient::horizontal(zero_stops),
-        ),
-    ];
-    assert_eq!(neg_zero_stops, zero_stops);
-    for (label, x, y) in cases {
-        assert_eq!(h(x), h(y), "case: {label}");
-    }
-
-    // `Hash` folds only the signed zeros, as `==` does: a sub-`EPS` angle and a NaN's payload
-    // stay apart there, while the record's hash collapses them.
     let stops = [RgbaF32::BLACK, RgbaF32::WHITE];
-    let (zero, neg_zero) = (Gradient::linear(0.0, stops), Gradient::linear(-0.0, stops));
-    assert_eq!(zero, neg_zero);
-    assert_eq!(h_eq(&zero), h_eq(&neg_zero));
-    let tiny = Gradient::linear(domain::EPS * 0.5, stops);
-    assert_eq!(h(&zero), h(&tiny));
-    assert_ne!(h_eq(&zero), h_eq(&tiny));
-    let (nan_a, nan_b) = (
-        Gradient::linear(nan_a, stops),
-        Gradient::linear(nan_b, stops),
+    let zero = Gradient::horizontal(stops);
+    assert_eq!(zero, Gradient::linear(-0.0, stops));
+    assert_eq!(h(&zero), h(&Gradient::linear(-0.0, stops)));
+    assert_eq!(neg_zero_stops, zero_stops);
+    assert_eq!(
+        h(&Gradient::horizontal(neg_zero_stops)),
+        h(&Gradient::horizontal(zero_stops))
     );
-    assert_eq!(h(&nan_a), h(&nan_b));
-    assert_ne!(h_eq(&nan_a), h_eq(&nan_b));
+    assert_ne!(h(&zero), h(&Gradient::linear(domain::EPS * 0.5, stops)));
 
     let two_stops = Gradient::horizontal([RgbaF32::BLACK, RgbaF32::WHITE]);
     let three_stops = Gradient::horizontal([

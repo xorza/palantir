@@ -295,7 +295,8 @@ pub trait Configure: Sized {
     }
 
     /// Whether Tab stops here when [`focusable`](Self::focusable). Default `true`; `false` keeps
-    /// press focus but leaves the Tab order, as WPF's `IsTabStop`.
+    /// press focus but leaves the Tab order, as WPF's `IsTabStop`. Tab goes on from where it stands
+    /// while it holds the focus.
     #[inline]
     #[must_use]
     fn tab_stop(mut self, tab_stop: bool) -> Self {

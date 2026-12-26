@@ -55,6 +55,7 @@ pub(crate) struct ToggleBox<'a, T> {
     /// The box's resolved chrome, as the switch insets its knob by the animating border width.
     pub(crate) chrome: &'a Chrome,
     pub(crate) checked: bool,
+    pub(crate) disabled: bool,
 }
 
 /// What an activation did to a toggle's bound value.
@@ -88,6 +89,7 @@ impl ToggleRow<'_> {
     /// Records the row for `face` in the look of `theme`, with `glyph` between the box and the label
     /// (a radio option shows one). A click or Space activates it, and a move commits at once
     /// (`committed == changed`).
+    #[track_caller]
     pub(crate) fn show<F: ToggleFace>(
         self,
         ui: &mut Ui,
@@ -107,6 +109,8 @@ impl ToggleRow<'_> {
         if let Some(radius) = F::pill(theme) {
             look.chrome.corners = Corners::all(radius);
         }
+        // The box wears it inside the row's body, a closure, where a panic loses the caller's line.
+        look.chrome.validate();
         widget
             .configure()
             .default_gap(slot.gap)
@@ -123,6 +127,7 @@ impl ToggleRow<'_> {
                             theme,
                             chrome: &look.chrome,
                             checked,
+                            disabled: response.disabled,
                         },
                     );
                 });

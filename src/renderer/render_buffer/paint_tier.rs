@@ -33,11 +33,11 @@ impl PaintTier {
 
 // `ALL` must stay in ascending `Ord` order: `conflicts` compares tiers with `<`.
 const _: () = {
-    let mut i = 1;
+    let mut i = 0;
     while i < PaintTier::COUNT {
         assert!(
-            PaintTier::ALL[i - 1] as u8 <= PaintTier::ALL[i] as u8,
-            "PaintTier::ALL must be in ascending Ord order",
+            PaintTier::ALL[i].idx() == i,
+            "PaintTier::ALL must hold each tier once, in ascending Ord order",
         );
         i += 1;
     }

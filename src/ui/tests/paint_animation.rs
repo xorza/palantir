@@ -193,7 +193,7 @@ fn a_turn_reaches_a_triangle_and_a_mesh() {
         .iter()
         .find_map(|call| match call {
             PaintCall::Fill(p, spin) => match p.geometry {
-                PlacedClosed::Triangle(placed) => Some((placed.centers, *spin)),
+                PlacedClosed::Triangle(placed) => Some((placed.corners(), *spin)),
                 PlacedClosed::Box(_) => None,
             },
             _ => None,

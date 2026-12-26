@@ -9,6 +9,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
+use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::sizing::SizeSpec;
@@ -18,6 +19,7 @@ use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
+use crate::widgets::slider::Slider;
 use crate::widgets::tooltip::{LastTooltip, Tooltip, TooltipState};
 use glam::{UVec2, Vec2};
 use std::time::Duration;
@@ -337,8 +339,8 @@ fn tooltip_state_is_swept_with_trigger_while_global_state_persists() {
     assert!(h.ui().singleton::<LastTooltip>().is_some());
 }
 
-/// Over N frames with a fixed dt, hovering throughout: invisible until `time >= delay`, then
-/// visible.
+/// Hovering throughout, over frames of a fixed dt: invisible until `time >= delay`, then visible;
+/// moving off the trigger hides it.
 #[test]
 fn delay_gates_visibility() {
     let mut h = Harness::mono(SURFACE);
@@ -426,59 +428,6 @@ fn delay_gates_visibility() {
             .is_visible(),
         "zero warmup must not bypass the delay on a new hover",
     );
-}
-
-/// The bubble records with `Sense::NONE`, so it never becomes the hover target: moving off the
-/// trigger hides it.
-#[test]
-fn hover_clears_after_tooltip_visible() {
-    let mut h = Harness::mono(SURFACE);
-
-    let mut captured: Option<WidgetId> = None;
-    let record_at_secs = |h: &mut Harness, secs: f32, captured: &mut Option<WidgetId>| {
-        h.set_time(Duration::from_secs_f32(secs)).frame(|ui| {
-            Panel::vstack()
-                .id(WidgetId::from_hash("root"))
-                .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    let r = Button::new()
-                        .id(WidgetId::from_hash("trig"))
-                        .label("hi")
-                        .show(ui);
-                    *captured = Some(r.id);
-                    Tooltip::on(&r, "tip")
-                        .delay(Duration::from_millis(300))
-                        .show(ui);
-                });
-        });
-    };
-
-    record_at_secs(&mut h, 0.0, &mut captured);
-    let trigger_id = captured.expect("button id");
-    let mut t = 0.0_f32;
-    for _ in 0..10 {
-        t += 0.1;
-        h.hover(trigger_id);
-        record_at_secs(&mut h, t, &mut captured);
-    }
-    let state = *h.state::<TooltipState>(trigger_id).unwrap();
-    assert!(
-        state.is_visible(),
-        "precondition: tooltip visible while hovering"
-    );
-
-    let away = Vec2::new(350.0, 250.0);
-    h.hover(away);
-    t += 0.1;
-    record_at_secs(&mut h, t, &mut captured);
-
-    let state = *h.state::<TooltipState>(trigger_id).unwrap();
-    assert_ne!(
-        h.hit_at(away),
-        Some(trigger_id),
-        "the pointer left the trigger"
-    );
-    assert!(!state.is_visible(), "tooltip must hide after move-away");
 }
 
 /// A tooltip on a trigger inside a popup body must record into the `Tooltip` layer without
@@ -608,7 +557,8 @@ fn an_authored_min_above_the_themed_max_width_wins() {
             .min_size((300.0, 0.0))
             .show(ui);
     });
-    assert!(h.state::<TooltipState>(trigger_id).unwrap().is_visible());
+    let bubble = h.rect(Tooltip::bubble_id(trigger_id)).unwrap();
+    assert_eq!(bubble.size.w, 300.0);
 }
 
 /// A press or Escape hides a shown bubble, and it stays hidden while the pointer rests on the
@@ -648,6 +598,92 @@ fn a_press_or_escape_dismisses_until_the_pointer_leaves() {
         );
         assert!(!show(&mut h, false), "{dismiss}: the pointer left");
         assert!(show(&mut h, true), "{dismiss}: shown on the return");
+    }
+}
+
+/// Escape hides the bubble of the hovered button wherever it is granted: with no focus, with it on
+/// either button, and from a panel with a scope of its own beside another with one.
+#[test]
+fn escape_hides_a_tooltip_over_any_scope() {
+    let ids = ["escape-a", "escape-b"].map(WidgetId::from_hash);
+    for scoped in [false, true] {
+        for focus in [None, Some(ids[0]), Some(ids[1])] {
+            for hovered in ids {
+                let record = |ui: &mut Ui| {
+                    let mut panel = Panel::hstack().auto_id().gap(20.0);
+                    if scoped {
+                        panel = panel.input_scope(KeyFilter::ESCAPE);
+                    }
+                    panel.show(ui, |ui| {
+                        for id in ids {
+                            let trigger = Button::new().id(id).label("x").show(ui);
+                            Tooltip::on(&trigger, "tip").delay(Duration::ZERO).show(ui);
+                        }
+                    });
+                };
+                let shown = |h: &Harness| h.rect(Tooltip::bubble_id(hovered)).is_some();
+                let mut h = Harness::mono(SURFACE);
+                h.frame(record);
+                if let Some(focus) = focus {
+                    h.ui_mut().set_focus(focus);
+                }
+                h.hover(hovered);
+                h.prime(2, record);
+                assert!(shown(&h), "premise");
+                h.key(Key::Escape);
+                h.frame(record);
+                assert!(!shown(&h), "scoped {scoped}, {focus:?}, over {hovered:?}");
+            }
+        }
+    }
+}
+
+/// A slider dragged off itself and back shows no bubble over the value it drags, nor as the button
+/// lifts there: the pointer leaves first. A press in the frame the pointer arrives holds the bubble
+/// back too, past its delay.
+#[test]
+fn a_held_trigger_shows_no_tooltip() {
+    let ms = Duration::from_millis;
+    let id = WidgetId::from_hash("held-slider");
+    let [on, off] = [Vec2::new(60.0, 9.0), Vec2::new(60.0, 200.0)];
+    let frame = |h: &mut Harness, delay: Duration| {
+        let mut value = 0.5;
+        h.frame_value(|ui| {
+            let slider = Slider::new(&mut value, 0.0..=1.0)
+                .id(id)
+                .size((200.0, 18.0))
+                .show(ui);
+            Tooltip::on(&slider.response, "tip")
+                .delay(delay)
+                .show(ui)
+                .visible
+        })
+    };
+    let zero = Duration::ZERO;
+    let mut h = Harness::mono(SURFACE);
+    frame(&mut h, zero);
+    h.hover(on);
+    assert!(frame(&mut h, zero), "premise");
+    h.press(on, PointerButton::Left);
+    assert!(!frame(&mut h, zero), "pressed");
+    h.drag_to(off);
+    assert!(!frame(&mut h, zero), "off");
+    h.hover(on);
+    assert!(!frame(&mut h, zero), "back");
+    h.release(PointerButton::Left);
+    assert!(!frame(&mut h, zero), "released");
+    h.hover(off);
+    assert!(!frame(&mut h, zero), "left");
+    h.hover(on);
+    assert!(frame(&mut h, zero), "returned");
+
+    let mut h = Harness::mono(SURFACE);
+    frame(&mut h, ms(500));
+    h.press(on, PointerButton::Left);
+    h.release(PointerButton::Left);
+    for at in [16, 600, 1200] {
+        h.set_time(ms(at));
+        assert!(!frame(&mut h, ms(500)), "at {at} ms");
     }
 }
 

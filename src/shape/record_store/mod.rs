@@ -24,6 +24,7 @@ use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::effect::effect_kind::{BackdropRead, ColorRead, ErasedRead};
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::mesh::{Mesh, MeshVertex};
+use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::math::domain::is_invisible;
 use crate::primitives::math::float_hash::FloatHash;
@@ -196,7 +197,7 @@ impl RecordStore {
                 ..
             })
         );
-        if geometry.is_paint_empty()
+        if (geometry.is_paint_empty() && !geometry.casts(&paint.shadow))
             || (fill_noop && !captures && paint.border.is_noop() && paint.shadow.is_noop())
         {
             return None;
@@ -231,6 +232,9 @@ impl RecordStore {
         })
     }
 
+    /// `None` for an invisible stroke, fewer than two points, or points that are all the same
+    /// under a butt cap, which has no extent; under another cap they paint it as a dot, as a curve
+    /// of no length does.
     fn record_polyline(
         &mut self,
         shape: &PolylineShape<'_>,
@@ -248,7 +252,12 @@ impl RecordStore {
                 colors.iter().all(|color| color.is_noop())
             }
         };
-        if stroke.is_noop() || points.len() < 2 || invisible {
+        let one_point = bbox.size == Size::ZERO;
+        if stroke.is_noop()
+            || points.len() < 2
+            || invisible
+            || (stroke.cap == LineCap::Butt && one_point)
+        {
             return None;
         }
         // The shape's pair check refused both.
@@ -479,7 +488,7 @@ impl RecordStore {
             Brush::Solid(color) => LoweredBrush::Solid(color.to_f16()),
             Brush::Gradient(gradient) => {
                 let kind = gradient.fill_kind();
-                let hash = gradient_hash(kind, |h| gradient.hash_visual(h));
+                let hash = gradient_hash(kind, |h| gradient.hash(h));
                 let id = self.gradients.intern(
                     hash,
                     RecordedGradient {

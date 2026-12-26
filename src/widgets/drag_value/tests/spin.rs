@@ -2,13 +2,17 @@
 
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::sizing::Sizing;
+use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::drag_value::tests::support::{TYPED, deferred_frame};
 use crate::widgets::drag_value::{DragValue, DragValueState};
+use crate::widgets::panel::Panel;
 use glam::{UVec2, Vec2};
 
 const SURFACE: UVec2 = UVec2::new(300, 100);
@@ -143,6 +147,58 @@ fn typing_into_the_focused_chip_replaces_the_value() {
     h.key(Key::ArrowUp);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     assert_eq!(canonical, 7.01);
+}
+
+/// An Enter held past the frame it opens the editor in does not submit it, and the next strike does.
+#[test]
+fn a_held_enter_opens_the_editor_and_leaves_it_open() {
+    let id = WidgetId::from_hash("dv-spin-held");
+    let mut h = Harness::mono(SURFACE);
+    let mut canonical = 5.0_f64;
+    deferred_frame(&mut h, id, &mut canonical, TYPED);
+    h.ui_mut().set_focus(id);
+    deferred_frame(&mut h, id, &mut canonical, TYPED);
+    h.key_down(Key::Enter);
+    for repeat in 0..4 {
+        if repeat > 0 {
+            h.on_input(InputEvent::KeyDown {
+                key: Key::Enter,
+                repeat: true,
+                physical: Key::Enter,
+                text: KeyText::EMPTY,
+            });
+        }
+        deferred_frame(&mut h, id, &mut canonical, TYPED);
+        assert!(DragValue::is_editing(h.ui(), id), "repeat {repeat}");
+    }
+    h.key(Key::Enter);
+    deferred_frame(&mut h, id, &mut canonical, TYPED);
+    assert!(!DragValue::is_editing(h.ui(), id), "a second strike");
+}
+
+/// The key an app moves focus to a chip by is not the chip's: a digit and Enter open no editor and an
+/// arrow makes no step, though the app that reads them is recorded first.
+#[test]
+fn the_key_that_focuses_the_chip_does_not_edit_it() {
+    let id = WidgetId::from_hash("dv-spin-app-key");
+    for key in [Key::Char('5'), Key::Enter, Key::ArrowUp] {
+        let mut value = 1.0_f64;
+        let mut h = Harness::mono(SURFACE);
+        let mut record = |ui: &mut Ui| {
+            Panel::vstack().auto_id().show(ui, |ui| {
+                if ui.key_pressed(key) {
+                    ui.set_focus(id);
+                }
+                DragValue::new(&mut value).id(id).editable(true).show(ui);
+            });
+        };
+        h.frame(&mut record);
+        h.key(key);
+        h.prime(2, &mut record);
+        assert_eq!(h.ui().focus(), Some(id), "{key:?}");
+        assert!(!DragValue::is_editing(h.ui(), id), "{key:?}");
+        assert_eq!(value, 1.0, "{key:?}");
+    }
 }
 
 /// A character typed on the frame after a commit starts a session of its own, all selected: 72 and

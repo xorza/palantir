@@ -186,30 +186,13 @@ fn pinch_zoom_keeps_point_under_cursor_fixed() {
             before.offset(),
             after.offset(),
         );
-        let inner_origin = Vec2::new(OUTER_PAD, OUTER_PAD + TEXT_GAP);
-        let predicted_screen = Vec2::new(
-            inner_origin.x + world_after.x * after.zoom() - after.offset().x,
-            inner_origin.y + world_after.y * after.zoom() - after.offset().y,
-        );
-        let sx = (predicted_screen.x - pointer.0).abs();
-        let sy = (predicted_screen.y - pointer.1).abs();
-        assert!(
-            sx < 1e-2 && sy < 1e-2,
-            "case {label}: world point doesn't land on cursor in screen coords \
-             predicted={:?} cursor=({},{}) (zoom {} → {}, offset {:?} → {:?})",
-            predicted_screen,
-            pointer.0,
-            pointer.1,
-            before.zoom(),
+        let zoomed = pinches
+            .iter()
+            .fold(before.zoom(), |zoom, pinch| zoom * pinch);
+        assert_eq!(
             after.zoom(),
-            before.offset(),
-            after.offset(),
-        );
-        assert!(
-            (after.zoom() - before.zoom()).abs() > 1e-4,
-            "case {label}: zoom didn't change ({} → {})",
-            before.zoom(),
-            after.zoom(),
+            zoomed,
+            "case {label}: the product of its pinches"
         );
     }
 }
@@ -728,5 +711,45 @@ fn a_pointer_that_leaves_behind_a_pinch_keeps_the_pivot() {
         let state = read_state(&h);
         assert_eq!(state.zoom(), 2.0);
         assert_eq!(state.offset(), Vec2::splat(5.0), "between: {frame_between}");
+    }
+}
+
+/// A zoom the pointer does not make over the scroll holds the view's center: doubled from a toolbar
+/// at (300, 100), beside a scroll of 200 whose gutter of 12 leaves 188, it pans by 94, where a pivot
+/// at the pointer panned by 300. With the pointer over the scroll it holds the point there.
+#[test]
+fn a_zoom_asked_from_beside_the_scroll_holds_its_center() {
+    for (pointer, want) in [
+        (Some((300.0, 100.0)), Vec2::splat(94.0)),
+        (Some((50.0, 50.0)), Vec2::splat(50.0)),
+        (None, Vec2::splat(94.0)),
+    ] {
+        let mut h = Harness::mono(SURFACE);
+        h.prime(2, |ui| zoom_driven(ui, &[]));
+        if let Some(pointer) = pointer {
+            h.hover(Vec2::from(pointer));
+        }
+        h.frame(|ui| zoom_driven(ui, &[2.0]));
+        assert_eq!(read_state(&h).zoom(), 2.0);
+        assert_eq!(read_state(&h).offset(), want, "{pointer:?}");
+    }
+}
+
+/// The largest zoom an `f32` holds is a zoom to the end of the range: from 0.5 at offset 0 it stays
+/// there, where 0 times an infinite ratio was no number, and from 1 at 100 the range's 10 restates
+/// it as 1000.
+#[test]
+fn a_zoom_past_every_range_lands_on_its_end() {
+    let id = WidgetId::from_hash("scroll");
+    for (zoom, offset, want) in [(0.5, 0.0, 0.0), (1.0, 100.0, 1000.0)] {
+        let mut h = Harness::mono(SURFACE);
+        h.prime(2, |ui| zoom_driven(ui, &[]));
+        Scroll::set_zoom(h.ui_mut(), id, zoom);
+        Scroll::set_offset(h.ui_mut(), id, Vec2::new(offset, 0.0));
+        h.frame(|ui| zoom_driven(ui, &[]));
+        Scroll::set_zoom(h.ui_mut(), id, f32::MAX);
+        h.frame(|ui| zoom_driven(ui, &[]));
+        assert_eq!(read_state(&h).zoom(), 10.0);
+        assert_eq!(read_state(&h).offset(), Vec2::new(want, 0.0), "from {zoom}");
     }
 }

@@ -14,7 +14,7 @@ use glam::Vec2;
 /// discarded), so a host may forward whatever its platform reported; a pinch's factor is a
 /// [`ZoomFactor`], which the host builds through [`ZoomFactor::new`], refusing a factor no zoom
 /// can be. The IME variants borrow the host's text; the event stays `Copy`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum InputEvent<'a> {
     /// Pointer position, relative to the surface origin.
     PointerMoved(Vec2),

@@ -15,6 +15,7 @@
 use crate::bench::backends::{Backend, Backends};
 use crate::bench::case_group::CaseGroup;
 use crate::bench::fixture;
+use crate::bench::fixture::AlternatingClear;
 use crate::bench::kind::{Kind, Scale};
 use crate::bench::scene::{Scene, SceneFrame};
 use crate::cascade::blur_plan::BlurPlan;
@@ -88,7 +89,7 @@ pub(crate) fn atomic<S: Scene>(c: &mut Criterion, backends: &Backends) {
 #[derive(Debug)]
 struct WholeFrames {
     host: OffscreenHost,
-    odd: bool,
+    clear: AlternatingClear,
 }
 
 impl WholeFrames {
@@ -98,17 +99,12 @@ impl WholeFrames {
                 .collect_gpu_stats(true)
                 .swapchain_present()
                 .build(),
-            odd: false,
+            clear: AlternatingClear::default(),
         }
     }
 
     fn frame(&mut self, gpu: &BenchGpu, target: &OwnedTarget, record: impl FnMut(&mut Ui)) {
-        self.odd = !self.odd;
-        self.host.ui_mut().theme_mut().window_bg = if self.odd {
-            RgbaF32::BLACK
-        } else {
-            RgbaF32::srgb(0.0, 0.0, 0.01)
-        };
+        self.clear.turn(self.host.ui_mut());
         let mut app = record;
         let paint = self.host.frame(target.as_target(), &mut app).paint;
         assert_eq!(

@@ -5,7 +5,6 @@ use crate::common::counters::TestOnly;
 use crate::primitives::geometry::rect::Rect;
 use crate::renderer::frontend::composer::tile_index::{TILE_SIZE, TileIndex, TileSpan};
 use crate::renderer::render_buffer::RenderBuffer;
-use crate::renderer::render_buffer::quad_draw_row::QuadKey;
 use glam::{UVec2, Vec2};
 use std::cell::Cell;
 
@@ -80,29 +79,26 @@ impl OcclusionPruner {
         let mut write = start;
         for read in start..end {
             let key = keys[read];
-            // Shadows blur past the stored rect; never drop.
-            if key != QuadKey::Shadow {
-                let i = read - start;
-                while cursor < occluders && self.opaque_in_group[cursor].idx as usize <= i {
-                    cursor += 1;
-                }
-                // No later occluder for this or any later quad: the rest survive.
-                if cursor >= occluders {
-                    keys.copy_within(read..end, write);
-                    scissors.copy_within(read..end, write);
-                    quads.copy_within(read..end, write);
-                    write += end - read;
-                    break;
-                }
-                let shaded = quads[read].header.shaded_rect();
-                let covered = if indexed {
-                    self.indexed_covers(shaded, cursor)
-                } else {
-                    (cursor..occluders).any(|at| self.covers(at, shaded))
-                };
-                if covered {
-                    continue;
-                }
+            let i = read - start;
+            while cursor < occluders && self.opaque_in_group[cursor].idx as usize <= i {
+                cursor += 1;
+            }
+            // No later occluder for this or any later quad: the rest survive.
+            if cursor >= occluders {
+                keys.copy_within(read..end, write);
+                scissors.copy_within(read..end, write);
+                quads.copy_within(read..end, write);
+                write += end - read;
+                break;
+            }
+            let shaded = quads[read].header.shaded_rect();
+            let covered = if indexed {
+                self.indexed_covers(shaded, cursor)
+            } else {
+                (cursor..occluders).any(|at| self.covers(at, shaded))
+            };
+            if covered {
+                continue;
             }
             if read != write {
                 keys[write] = key;

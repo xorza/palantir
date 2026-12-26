@@ -43,6 +43,8 @@ pub(super) struct PlacedChild<'a> {
     pub(super) layout: &'a LayoutCore,
     pub(super) bounds: &'a BoundsExtras,
     pub(super) measured: Placed,
+    /// The axes whose parent scrolls, on which nothing gives way.
+    pub(super) rigid: BVec2,
 }
 
 /// One axis's arranged extent and its alignment offset.
@@ -57,23 +59,25 @@ impl PlacedChild<'_> {
     pub(super) const fn rigid_on(self, rigid: BVec2) -> Self {
         Self {
             measured: self.measured.rigid_on(rigid),
+            rigid,
             ..self
         }
     }
 
     /// Resolves the outer extent and alignment offset for one axis. `Fixed`
     /// keeps its measured extent; `Fill` and `Stretch` grow to the slot. In a
-    /// smaller slot a child gives way, not below its floor ([`give_way_floor`]).
+    /// smaller slot a child gives way, not below its floor ([`Self::give_way_floor`]).
     pub(super) fn arrange(self, axis: Axis, align: AxisAlign, slot: f32) -> AxisPlacement {
         let Self {
             layout,
             bounds,
             measured,
+            rigid: _,
         } = self;
         let margin = axis.spacing(layout.margin);
         let min = axis.main(bounds.min_size) + margin;
         let max = axis.main(bounds.max_size) + margin;
-        let floor = give_way_floor(layout, axis.main(measured.floor));
+        let floor = self.give_way_floor(axis);
         let sizing = axis.main_sizing(layout.size);
         let stretch = sizing.fill_weight().is_some()
             || matches!(align, AxisAlign::Stretch) && sizing.fixed_value().is_none();
@@ -122,15 +126,28 @@ impl PlacedChild<'_> {
         let cross_align = AxisAlignPair::resolve_axis(cross_axis, self.layout, parent_child_align);
         self.arrange(cross_axis, cross_align, inner_cross)
     }
-}
 
-/// What a child gives way to in a slot smaller than it measured to: its floor
-/// (see [`Placed::of`]). Content that cannot shrink overflows its parent; a
-/// stack, grid or scroll that can shrink shares the slot. A `Scroll` viewport
-/// gives way fully on both axes, since it clips.
-fn give_way_floor(child: &LayoutCore, floor: f32) -> f32 {
-    match LayoutMode::from(child.meta) {
-        LayoutMode::Scroll(_) => 0.0,
-        _ => floor,
+    /// What this child gives way to on `axis` in a slot smaller than it measured to: its floor (see
+    /// [`Placed::of`]). Content that cannot shrink overflows its parent; a stack, grid or scroll
+    /// that can shrink shares the slot.
+    ///
+    /// A `Scroll` viewport gives way fully, since it clips, but not where its parent scrolls, as the
+    /// parent's content extent is what it measured, nor where it is `Fixed`, which overflows its
+    /// parent in every mode: a field that may shrink is `Fill` with a maximum. Refused: a viewport
+    /// that gives way whatever its sizing, as a flex item does in CSS, which gives `Fixed` two
+    /// meanings.
+    fn give_way_floor(&self, axis: Axis) -> f32 {
+        let LayoutMode::Scroll(_) = LayoutMode::from(self.layout.meta) else {
+            return axis.main(self.measured.floor);
+        };
+        let rigid = match axis {
+            Axis::X => self.rigid.x,
+            Axis::Y => self.rigid.y,
+        };
+        if rigid || axis.main_sizing(self.layout.size).fixed_value().is_some() {
+            axis.main(self.measured.desired)
+        } else {
+            0.0
+        }
     }
 }

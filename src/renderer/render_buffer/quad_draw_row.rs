@@ -87,6 +87,7 @@ impl QuadInstance {
 
 #[cfg(test)]
 mod tests {
+    use crate::primitives::geometry::corners::Corners;
     use crate::primitives::geometry::rect::Rect;
     use crate::renderer::render_buffer::fill_form::{FillBrush, FillForm};
     use crate::renderer::render_buffer::quad_draw_row::QuadKey;
@@ -109,5 +110,18 @@ mod tests {
         assert!(!fill.holds_shape(&bare));
         assert!(triangle.holds_shape(&bare));
         assert!(QuadKey::Shadow.holds_shape(&bare));
+        // 32 deep by its edges, 30 by its arc of 50.
+        let arc = |inradius: f32| {
+            let rect = Rect::new(0.0, 0.0, 68.0, 64.0);
+            ShapeHeader {
+                rect,
+                points: ShapeHeader::box_points(rect.size),
+                corners: Corners::new(50.0, 0.0, 0.0, 0.0),
+                inradius,
+                ..ShapeHeader::default()
+            }
+        };
+        assert!(fill.holds_shape(&arc(30.0)));
+        assert!(!fill.holds_shape(&arc(32.0)));
     }
 }

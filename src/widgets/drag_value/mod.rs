@@ -9,7 +9,6 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::{KeyClass, KeyFilter};
-use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::watch::KeyboardWake;
 use crate::primitives::layout::align::Align;
@@ -119,7 +118,7 @@ impl Scrub {
     /// would round away its digits past the decimals. Returns whether the stored value changed.
     fn store(self, value: &mut BoundNum<'_>, rule: StoreRule) -> bool {
         if self.travel == 0.0 {
-            value.restore(self.origin)
+            value.store(self.origin)
         } else {
             let offset = f64::from(self.travel) * self.speed;
             value.commit_drag(self.origin, offset, rule)
@@ -130,7 +129,7 @@ impl Scrub {
     fn end(self, value: &mut BoundNum<'_>, rule: StoreRule) -> Settled {
         Settled {
             changed: self.store(value, rule),
-            committed: !value.stored().same_bits(self.origin),
+            committed: value.stored() != self.origin,
         }
     }
 }
@@ -230,8 +229,10 @@ impl<'a> DragValue<'a> {
     }
 
     /// Snap the value to multiples of `step` from the range's `min`, or from zero while `min` is
-    /// unbounded, as [`Slider::step`](crate::Slider::step) does: a scrub, an arrow and typed
-    /// entry all land on the grid, and an arrow moves one `step`. Continuous by default.
+    /// unbounded, or too large for an `f64` to hold a step from it, as
+    /// [`Slider::step`](crate::Slider::step) does: a scrub, an arrow and typed entry all land on
+    /// the grid, and an arrow moves one `step`, or nothing with no grid value ahead of it.
+    /// Continuous by default.
     ///
     /// # Panics
     ///
@@ -296,6 +297,7 @@ impl<'a> DragValue<'a> {
     /// A focused chip is a spin button: Up/Down step by the [step](Self::step), else one unit of
     /// the last decimal (one for integers), ten with Shift; Page Up/Down step ten; Home/End jump
     /// to a bounded end of the range. Each is a committed edit.
+    #[track_caller]
     pub fn show(mut self, ui: &mut Ui) -> ValueResponse {
         let required = self.required_sense();
         self.configure().add_sense(required);
@@ -307,9 +309,10 @@ impl<'a> DragValue<'a> {
         // drag value that turns disabled or not editable mid-edit closes the editor without a
         // commit, its focus given back.
         let focused = ui.focus() == Some(id);
+        let keyed = ui.holds_keys(id);
         let editing = DragValue::is_editing(ui, id);
         let edits = self.editable && !response.disabled;
-        let opens = edits && (editing || (focused && typed(ui)));
+        let opens = edits && (editing || (keyed && typed(ui)));
         if editing && !edits {
             ui.with_state::<DragValueState, _>(id, |_, state| {
                 if matches!(state, DragValueState::Editing(_)) {
@@ -326,14 +329,14 @@ impl<'a> DragValue<'a> {
             let settled = self.settle(ui, &response, true);
             return self.show_editing(ui, id, response.layout_rect, settled);
         }
-        let enter = focused && self.widget.shortcut_pressed(ui, Key::Enter);
+        let enter = keyed && ui.class_struck_as(id, KeyClass::Enter);
         let entered = edits && (response.clicked() || enter);
         let Settled {
             mut changed,
             mut committed,
         } = self.settle(ui, &response, entered);
 
-        if focused && !response.disabled {
+        if keyed && !response.disabled {
             let travel = AxisKeys::SPIN_BUTTON.read(&mut self.widget, ui);
             let step = self.value.arrow_step(self.step, 0.0, self.decimals);
             let keys = TravelRule {
@@ -342,7 +345,8 @@ impl<'a> DragValue<'a> {
                 min: self.min,
                 max: self.max,
             };
-            if self.value.commit_travel(travel, keys, self.rule()) {
+            // A held press owns the value: its next frame would take the step back.
+            if !response.left.held() && self.value.commit_travel(travel, keys, self.rule()) {
                 changed = true;
                 committed = true;
             }
@@ -445,7 +449,7 @@ impl<'a> DragValue<'a> {
             DragValueState::Editing(draft) => draft,
             _ => Draft::of(&self.value),
         };
-        if !draft.typed && !self.value.stored().same_bits(draft.base) {
+        if !draft.typed && self.value.stored() != draft.base {
             draft = Draft::of(&self.value);
             // The new number shows all selected, as the one it opened on did.
             TextEdit::forget_session(ui, id);
@@ -468,21 +472,19 @@ impl<'a> DragValue<'a> {
         let canceled = edited.ended == Some(EditEnd::Canceled);
         draft.typed |= edited.changed;
         if canceled {
-            changed |= self.value.restore(draft.base);
+            changed |= self.value.store(draft.base);
         } else if draft.typed && settled.committed && !edited.committed {
             // This frame's commit is the scrub's, which the caller reads out of the value.
             ui.request_repaint();
         } else if draft.typed {
             changed |= match self.value.parse(&draft.buffer) {
                 Some(typed) => self.value.commit_typed(typed, self.rule()),
-                None => self.value.restore(draft.base),
+                None => self.value.store(draft.base),
             };
         }
         let committed =
-            settled.committed || (edited.committed && !self.value.stored().same_bits(draft.base));
-        // An editor in no session after its frame never had one, as where another widget took its
-        // opening focus first: no blur will come to close it.
-        let closed = edited.committed || canceled || !TextEdit::in_session(ui, id);
+            settled.committed || (edited.committed && self.value.stored() != draft.base);
+        let closed = TextEdit::is_over(ui, &edited);
         ui.with_state::<DragValueState, _>(id, |_, s| {
             *s = if closed {
                 DragValueState::Idle
@@ -492,6 +494,8 @@ impl<'a> DragValue<'a> {
         });
         if closed {
             TextEdit::forget_session(ui, id);
+            // This frame paints the draft, and the caller may not take the value it left.
+            ui.request_repaint();
         }
         if canceled {
             ui.set_focus(id);
@@ -530,7 +534,7 @@ impl DragValue<'_> {
                 DragValueState::Canceling { restore }
                 | DragValueState::Opening(Some(Unsettled::Canceled(restore))) => {
                     if live && self.editable {
-                        settled.changed = self.value.restore(restore);
+                        settled.changed = self.value.store(restore);
                     }
                     None
                 }

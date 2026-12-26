@@ -854,6 +854,7 @@ fn a_session_records_what_its_script_damages() {
     let captured = session(harness, &mut scene);
     assert_eq!(scene.text, "the quick brown fox");
     assert!(captured.frame_count > 0, "the session painted nothing");
+    assert!(captured.kept_frame_count > 0, "every frame was dropped");
     assert!(captured.kept_frame_count <= captured.frame_count);
     let window = Rect::new(0.0, 0.0, REFERENCE.x, REFERENCE.y);
     let weights: Vec<u32> = captured.scenarios.iter().map(|s| s.weight).collect();

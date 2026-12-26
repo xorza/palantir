@@ -3,12 +3,11 @@
 use crate::host::harness::tests::support::{self, INSIDE, SURFACE};
 use crate::host::harness::*;
 use crate::ui::frame_report::{FramePaint, FrameProcessing};
-use std::mem;
 
 #[test]
 fn warm_constructors_run_one_pass_and_cold_runs_two() {
-    // Rule 1. `cold` leaves `prev_stamp` unseeded so frame 1 adds the blackout warmup pass;
-    // `FrameProcessing` can't report it, so a wrong count would silently read the input-blind pass.
+    // Rule 1. A cold frame 1 adds the blackout warmup pass; `FrameProcessing` can't report it, so a
+    // wrong count would silently read the input-blind pass.
     let mut passes = PassCounter::default();
 
     let mut warm = Harness::mono(SURFACE);
@@ -19,12 +18,15 @@ fn warm_constructors_run_one_pass_and_cold_runs_two() {
     assert_eq!(passes.take(), 1, "a warm frame 1 records once");
     assert_eq!(report.processing, FrameProcessing::SingleLayout);
 
-    let mut cold = Harness::cold(SURFACE);
+    let mut cold = Harness::builder(SURFACE).mono().cold().build();
+    let mut order = Vec::new();
     cold.frame(|ui| {
         passes.0 += 1;
+        order.push(ui.record_pass());
         support::button(ui);
     });
     assert_eq!(passes.take(), 2, "a cold frame 1 records warmup + pass A");
+    assert_eq!(order, [RecordPass::Warmup, RecordPass::First]);
 
     cold.frame(|ui| {
         passes.0 += 1;
@@ -32,12 +34,12 @@ fn warm_constructors_run_one_pass_and_cold_runs_two() {
     });
     assert_eq!(passes.take(), 1);
 
-    // A builder on a cold harness keeps it cold.
+    // The other settings keep it cold.
     let mut scaled = Harness::builder(SURFACE)
         .mono()
+        .cold()
         .system_scale(SystemScale::new(2.0).unwrap())
         .build();
-    scaled.frames_mut().set_prev_stamp(None);
     scaled.frame(|ui| {
         passes.0 += 1;
         support::button(ui);

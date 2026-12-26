@@ -7,6 +7,7 @@ use crate::internals::paint_capture::PaintCapture;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::circular_arc::{ArcExtent, CircularArc};
+use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::fit::FitMap;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::urect::URect;
@@ -957,6 +958,54 @@ fn compose_spins_polyline_about_bbox_center() {
     assert_eq!(aabb(Some(turned), &points, Vec2::ZERO), upright);
     assert_eq!(aabb(None, &held, origin), (points[0], points[1]));
     assert_eq!(aabb(Some(turned), &held, origin), upright);
+}
+
+/// A polyline whose points all meet paints its cap in the quad stream, as a line of no length does:
+/// 8 wide at (20, 20), the square (16, 16, 8, 8), round under a round cap and nothing under a butt
+/// one, in the stroke's color times the first point's. A quarter turn about (10, 10) takes the
+/// center to (0, 20), its points held from an origin or not.
+#[test]
+fn a_polyline_of_one_point_paints_its_cap() {
+    let points = [Vec2::splat(20.0); 3];
+    let red = RgbaF32::new(1.0, 0.0, 0.0, 1.0);
+    let colors = [red, RgbaF32::WHITE, RgbaF32::WHITE];
+    let tint = RgbaF32::new(0.5, 1.0, 1.0, 0.5);
+    let dot = |line: TestPolyline<'_>| {
+        let buf = run(
+            |b, store| line.color(tint).record(b, store),
+            &params(1.0, UVec2::new(64, 64)),
+        );
+        assert!(buf.curves.is_empty());
+        buf.quads.iter().map(|row| row.instance).collect::<Vec<_>>()
+    };
+    let line = TestPolyline::new(&points, 8.0);
+    assert_eq!(dot(line).len(), 0, "a butt cap has no extent");
+    for (cap, corners) in [
+        (LineCap::Round, Corners::all(4.0)),
+        (LineCap::Square, Corners::ZERO),
+    ] {
+        let line = line.cap(cap);
+        let whole = dot(line);
+        let [quad] = whole[..] else {
+            panic!("{cap:?}: one quad, not {whole:?}");
+        };
+        assert_eq!(quad.header.rect, Rect::new(16.0, 16.0, 8.0, 8.0), "{cap:?}");
+        assert_eq!(quad.header.corners, corners, "{cap:?}");
+        assert_eq!(quad.fill, tint.to_f16(), "{cap:?}");
+        let first = dot(line.colors(PolylineColors::PerPoint(&colors)))[0];
+        assert_eq!(first.fill, RgbaF16::new(0.5, 0.0, 0.0, 0.5), "{cap:?}");
+    }
+    let held = [Vec2::new(15.0, 20.0); 2];
+    let turned = TestPolyline::new(&held, 8.0)
+        .cap(LineCap::Square)
+        .origin(Vec2::new(5.0, 0.0))
+        .turned(Spin {
+            pivot: Vec2::splat(10.0),
+            angle: FRAC_PI_2,
+        });
+    let header = dot(turned)[0].header;
+    assert_eq!(header.rect, Rect::new(-4.0, 16.0, 8.0, 8.0));
+    assert_eq!(header.rotation, FRAC_PI_2);
 }
 
 /// `PaintPayload::check` only debug-asserts a polyline's geometry, which is safe because a

@@ -13,11 +13,15 @@ use crate::primitives::math::domain;
 use crate::scene::scrollbars_def::{BarGeometry, PanBand, ScrollBounds};
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use glam::Vec2;
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 /// The farthest an offset no box clamps is held, px: past any content, and finite at any zoom and
 /// display scale, so neither a pan to the end asked every frame nor a jump there overflows.
 const HELD_MAX: f32 = 1e18;
+
+/// The zooms a scroll holds between frames: wide of any [`ZoomConfig`] in use, and near enough to
+/// each other that an offset at [`HELD_MAX`] stays finite as it is restated from one to another.
+const HELD_ZOOM: RangeInclusive<f32> = 1e-9..=1e9;
 
 /// Where a viewport is scrolled to, and the interaction state that moves it.
 ///
@@ -43,6 +47,10 @@ struct DragAnchor {
     axis: Axis,
     /// The origin in the bar's domain (`[0, max_off]`), not the offset's.
     start: f32,
+    /// The drag's travel along the axis that `start` was read at.
+    from: f32,
+    /// The arranged scale `from` was read in.
+    scale: Option<f32>,
 }
 
 impl Default for ScrollState {
@@ -156,10 +164,13 @@ impl ScrollState {
         }
     }
 
+    /// Zoom to `zoom`, clamped into [`HELD_ZOOM`], holding the content point at the viewport's corner
+    /// still.
     pub(crate) fn set_zoom(&mut self, zoom: f32) {
         debug_assert!(zoom > 0.0, "a zoom is positive: {zoom}");
+        let zoom = zoom.clamp(*HELD_ZOOM.start(), *HELD_ZOOM.end());
         if zoom != self.zoom {
-            self.offset *= zoom / self.zoom;
+            self.set_offset(self.offset * (zoom / self.zoom));
             self.zoom = zoom;
         }
     }
@@ -259,7 +270,17 @@ impl ScrollState {
         TranslateScale::new(display.land_translation(translation), self.zoom)
     }
 
-    pub(super) fn apply_thumb_drag(&mut self, axis: Axis, drag: Drag, travel: Option<ThumbTravel>) {
+    /// Move the offset with `drag` of the thumb on `axis`, whose bar maps it by `travel`. `scale` is
+    /// the arranged one, in whose px the drag's travel is stated: at another than the anchor's the
+    /// anchor starts again from where the offset stands, as the bar maps the px it is restated in
+    /// by another factor.
+    pub(super) fn apply_thumb_drag(
+        &mut self,
+        axis: Axis,
+        drag: Drag,
+        travel: Option<ThumbTravel>,
+        scale: Option<f32>,
+    ) {
         if drag.started() {
             // Projected into the bar domain: the thumb expresses only `[0, max_off]`, so a raw
             // offset below zero (in a `content_margin` band) would spend the gesture's start
@@ -268,9 +289,11 @@ impl ScrollState {
             self.drag_anchor = Some(DragAnchor {
                 axis,
                 start: travel.map_or(start, |t| t.domain.clamp(start)),
+                from: 0.0,
+                scale,
             });
         }
-        let Some(anchor) = self.drag_anchor.filter(|a| a.axis == axis) else {
+        let Some(mut anchor) = self.drag_anchor.filter(|a| a.axis == axis) else {
             return;
         };
         let Some(delta) = drag.delta() else {
@@ -284,7 +307,17 @@ impl ScrollState {
             self.drag_anchor = None;
             return;
         };
-        let target = anchor.start + axis.main_v(delta) * travel.factor;
+        let delta = axis.main_v(delta);
+        if anchor.scale != scale {
+            anchor = DragAnchor {
+                axis,
+                start: travel.domain.clamp(axis.main_v(self.offset)),
+                from: delta,
+                scale,
+            };
+            self.drag_anchor = Some(anchor);
+        }
+        let target = anchor.start + (delta - anchor.from) * travel.factor;
         let clamped = travel.domain.clamp(target);
         match axis {
             Axis::X => self.offset.x = clamped,

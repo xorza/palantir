@@ -210,7 +210,11 @@ Facts and sources: `docs/research/2026-11-12-atlas-pools.md` and
   draw goes, as the other choice is a hole in it, as Skia at its last page evicts the plot drawn
   longest ago whose draws are flushed
   ([`GrDrawOpAtlas`](https://github.com/google/skia/blob/main/src/gpu/ganesh/GrDrawOpAtlas.cpp)).
-  So a refusal means this frame draws more than four pages hold. Refused: a repaint after a
+  So a refusal means this frame draws more than four pages hold. An item whose height no shelf
+  serves takes the adjacent shelves that keep nothing and cost the fewest items, whose rows the
+  packer joins, so idle rows between drawn ones are room: in a model of the packer under a zoom the
+  peak fell from 12 and 16 MiB to 8, with no page opened past the budget. Refused: compaction for
+  it, which moves live items in one frame. Refused: a repaint after a
   refusal, which shows a frame with holes first and never ends on a set that does not fit.
 - **Decay is WebRender's: age out, then drain, then free, once a display frame** at the end of its
   first submit, the GPU's moves first in the next commit, ahead of every upload, bake and draw. The
@@ -256,7 +260,8 @@ Facts and sources: `docs/research/2026-11-12-atlas-pools.md` and
   what the page's pass would.
 - **The system's memory warnings purge the pool on every platform**, between frames: everything no
   one pins and the last frame did not draw goes, scratch held or idle that frame did not draw
-  goes, as one full-window glass holds tens of MiB, every gradient row that frame did not draw
+  goes, as one full-window glass holds tens of MiB, the blur's own textures and each staging target
+  go, up to about 80 MB for a glass over 3840 × 2160, every gradient row that frame did not draw
   goes and the table compacts and shrinks, each window's canvases and a backbuffer a direct frame
   left stale go, a target's bytes each, and the pages drain and shrink
   with no budget, committed at once, round after round as each drain's moves land before the next

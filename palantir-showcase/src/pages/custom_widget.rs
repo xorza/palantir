@@ -49,8 +49,7 @@ impl Default for State {
 }
 
 pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    let state_id = WidgetId::from_hash("showcase::custom_widget::state");
-    ui.with_state::<State, _>(state_id, |ui, s| page(ui, k, s));
+    ui.with_singleton::<State, _>(|ui, s| page(ui, k, s));
 }
 
 fn page(ui: &mut Ui, k: Kit, s: &mut State) {
@@ -251,31 +250,36 @@ impl<'a> Stepper<'a> {
         self
     }
 
-    fn show(self, ui: &mut Ui) -> Response {
+    /// Move the value by `steps` into the range, also a value that starts outside it.
+    fn turn(&mut self, steps: i32) {
+        let moved = self.value.saturating_add(self.step.saturating_mul(steps));
+        *self.value = moved.clamp(self.min, self.max);
+    }
+
+    fn show(mut self, ui: &mut Ui) -> Response {
         // Clicks apply before recording, so the new value paints this frame.
-        let mut widget = self.widget;
-        let id = widget.resolve(ui);
+        let id = self.widget.resolve(ui);
         let minus_id = id.with("minus");
         let plus_id = id.with("plus");
         let minus = ui.response_for(minus_id);
         let plus = ui.response_for(plus_id);
         if minus.clicked() {
-            *self.value = self.value.saturating_sub(self.step).max(self.min);
+            self.turn(-1);
         }
         if plus.clicked() {
-            *self.value = self.value.saturating_add(self.step).min(self.max);
+            self.turn(1);
         }
         if ui.is_focus_within(id) {
             // Sampled, not short-circuited: each read also subscribes its chord.
-            let up = widget.shortcut_pressed(ui, Key::ArrowUp);
-            let down = widget.shortcut_pressed(ui, Key::ArrowDown);
-            let home = widget.shortcut_pressed(ui, Key::Home);
-            let end = widget.shortcut_pressed(ui, Key::End);
+            let up = self.widget.shortcut_pressed(ui, Key::ArrowUp);
+            let down = self.widget.shortcut_pressed(ui, Key::ArrowDown);
+            let home = self.widget.shortcut_pressed(ui, Key::Home);
+            let end = self.widget.shortcut_pressed(ui, Key::End);
             if up {
-                *self.value = self.value.saturating_add(self.step).min(self.max);
+                self.turn(1);
             }
             if down {
-                *self.value = self.value.saturating_sub(self.step).max(self.min);
+                self.turn(-1);
             }
             if home {
                 *self.value = self.min;
@@ -290,7 +294,7 @@ impl<'a> Stepper<'a> {
 
         // No fill of its own: the corners serve the framework's focus ring.
         let chrome = Chrome::rounded(RgbaF32::TRANSPARENT, Corners::all(RADIUS + RING_ROOM));
-        widget
+        self.widget
             .show(ui, Some(&chrome), |ui| {
                 StepButton {
                     response: minus,
@@ -368,4 +372,27 @@ fn paint_bar(ui: &mut Ui, ink: RgbaF32, points: &[Vec2]) {
             .with_cap(LineCap::Round)
             .with_join(LineJoin::Round),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::pages::custom_widget::Stepper;
+
+    /// A step lands in the range from inside it, past either end and from a value outside it, by
+    /// 5 in 0..=100.
+    #[test]
+    fn a_step_stays_in_the_range() {
+        for (from, steps, to) in [
+            (50, 1, 55),
+            (50, -1, 45),
+            (98, 1, 100),
+            (3, -1, 0),
+            (500, -1, 100),
+            (-500, 1, 0),
+        ] {
+            let mut value = from;
+            Stepper::new(&mut value).range(0, 100).step(5).turn(steps);
+            assert_eq!(value, to, "{from} by {steps}");
+        }
+    }
 }

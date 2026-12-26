@@ -46,7 +46,8 @@ pub(crate) struct TextShapeKey {
 }
 
 impl TextShapeKey {
-    /// Share of the shaped-buffer cache's retention spread, see [`RENDERED_RUN_KEEP_SPREAD_MASK`].
+    /// Share of the retention spread of the caches that key a run, see
+    /// [`RENDERED_RUN_KEEP_SPREAD_MASK`].
     /// Mixes width and size in, as identical labels at different widths are many keys; `max_w_q`'s
     /// low six bits are always zero, so it is shifted down.
     pub(crate) const fn keep_spread(self) -> u64 {
@@ -368,10 +369,10 @@ pub(crate) mod internals {
 
     impl TextShapeKey {
         /// A key for a run nothing resolves, for fixtures that only need an identity. In the
-        /// first family a table keys, so it builds no table.
+        /// first family a table keys, so it builds no table. Its [`Self::keep_spread`] is 0.
         pub(crate) fn fixture() -> Self {
             Self::unbounded(
-                ContentHash::from_u64(1),
+                ContentHash::from_u64(16),
                 ShapingFont {
                     font_size: 16.0,
                     line_height: 16.0,

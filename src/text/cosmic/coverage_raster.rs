@@ -291,10 +291,19 @@ fn accumulate(acc: &mut [f32], width: usize, height: usize, p0: Vec2, p1: Vec2) 
 
 #[cfg(test)]
 mod tests {
+    use crate::text::cosmic::coverage_raster;
     use crate::text::cosmic::coverage_raster::{CoverageRaster, Placement, RasterFit};
     use crate::text::cosmic::glyph_outline::GlyphOutline;
     use glam::{UVec2, Vec2};
     use skrifa::outline::OutlinePen as _;
+
+    /// `ceil(sqrt(d / (8 / 32)))` chords: one for a straight curve, 4 for `d` of 4, and the most,
+    /// 256, for `d` of 1e6, which asks for 2000, and for a NaN.
+    #[test]
+    fn a_curve_flattens_to_1_to_256_chords() {
+        let counts = [0.0, 4.0, 1e6, f32::NAN].map(coverage_raster::segments);
+        assert_eq!(counts, [1, 4, 256, 256]);
+    }
 
     fn polygon(points: &[[f32; 2]]) -> GlyphOutline {
         let mut outline = GlyphOutline::default();

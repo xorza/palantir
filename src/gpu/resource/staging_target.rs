@@ -97,6 +97,11 @@ impl StagingTarget {
         .copy_onto(encoder, to, at);
     }
 
+    /// Drop the texture between two frames, as the system runs short of memory.
+    pub(crate) fn purge(&mut self) {
+        self.target.purge();
+    }
+
     /// At the end of the expiry window display frame `frame` closes, make the texture again at the
     /// window's peak, which each [`Self::reserve`] notes, or drop it where no frame drew into it.
     pub(crate) fn decay(&mut self, gpu: &Gpu, frame: u64) {

@@ -1,6 +1,7 @@
 //! The end of the session on Linux and the BSDs, a logout or a shutdown, through the
 //! [Inhibit portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Inhibit.html).
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::future;
 use std::pin::pin;
@@ -44,18 +45,64 @@ impl SessionState {
     }
 }
 
+/// What a change of the session's state asks for.
+#[derive(Debug, PartialEq, Eq)]
+enum Step {
+    None,
+    /// Ask the app whether the session may end.
+    Ask,
+    /// The logout is held already, so nobody is asked again: tell the portal the app has decided.
+    Answer,
+    /// Close this request, which holds a logout that is off.
+    Release(OwnedObjectPath),
+}
+
+/// The session as the portal's changes left it.
+#[derive(Debug)]
+struct SessionEnd {
+    last: SessionState,
+    /// The request that holds the logout, while one does.
+    held: Option<OwnedObjectPath>,
+}
+
+impl SessionEnd {
+    const RUNNING: Self = Self {
+        last: SessionState::Running,
+        held: None,
+    };
+
+    /// Take in `state`; one the session is in already, as a change of the screen saver alone
+    /// repeats it, asks for nothing.
+    fn on_state(&mut self, state: SessionState) -> Step {
+        if state == self.last {
+            return Step::None;
+        }
+        self.last = state;
+        match state {
+            SessionState::QueryEnd if self.held.is_some() => Step::Answer,
+            SessionState::QueryEnd => Step::Ask,
+            SessionState::Running => self.held.take().map_or(Step::None, Step::Release),
+            SessionState::Ending => Step::None,
+        }
+    }
+}
+
 /// Ask the app through `on_quit` each time the session would end, and hold the logout while it keeps
 /// a window open, until the bus closes the connection or the owner stops the thread. As GTK follows
 /// the portal
 /// ([`gtkapplication-dbus.c`](https://github.com/GNOME/gtk/blob/main/gtk/gtkapplication-dbus.c)).
 /// GNOME sends a window no close request at a logout; Plasma does, so there an app is asked twice,
 /// which one that shows its prompt already takes as the same question. The portal waits a second for
-/// the answer and then goes on. Cost: a window with nothing to keep closes as the session asks,
-/// though another app may yet stop the logout, as on macOS. Refused: `org.gnome.SessionManager`, one
-/// desktop's own; XSMP, an X11 session's protocol.
+/// the answer and then goes on. An app that keeps a window open is answered for at once; one that
+/// quits is not, as the session may end the process on the answer: `owed` takes the monitor whose
+/// query it agreed to, and the caller [answers](answer) it once the app is gone. Cost: a window
+/// with nothing to keep closes as the session asks, though another app may yet stop the logout, as
+/// on macOS. Refused: `org.gnome.SessionManager`, one desktop's own; XSMP, an X11 session's
+/// protocol.
 pub(super) async fn follow(
     connection: &Connection,
     on_quit: &impl Fn(QuitReply),
+    owed: &Cell<Option<OwnedObjectPath>>,
 ) -> zbus::Result<()> {
     let portal = platform::portal_proxy(connection, INHIBIT).await?;
     // The portal sends a session's changes to the connection that made it alone, and this one makes
@@ -64,8 +111,7 @@ pub(super) async fn follow(
     let mut changes = pin!(changes);
     let options = HashMap::from([("session_handle_token", Variant::from("palantir"))]);
     let _: OwnedObjectPath = portal.call("CreateMonitor", &(NO_WINDOW, options)).await?;
-    let mut last = SessionState::Running;
-    let mut held: Option<OwnedObjectPath> = None;
+    let mut session = SessionEnd::RUNNING;
     while let Some(message) = platform::next(changes.as_mut()).await {
         let changed = message
             .body()
@@ -77,32 +123,41 @@ pub(super) async fn follow(
                 continue;
             }
         };
-        // A change of the screen saver alone repeats the session's state.
-        let Some(state) = state.filter(|&state| state != last) else {
+        let Some(state) = state else {
             continue;
         };
-        last = state;
-        let settled = match state {
-            SessionState::QueryEnd => {
-                if held.is_none() && ask(on_quit).await == QuitAnswer::KeepsOpen {
-                    held = inhibit_logout(&portal)
+        let settled = match session.on_state(state) {
+            Step::None => Ok(()),
+            Step::Ask => {
+                // Before the ask, as an app that goes may drop the watch ahead of its answer.
+                owed.set(Some(monitor.clone()));
+                if ask(on_quit).await == QuitAnswer::Quits {
+                    Ok(())
+                } else {
+                    owed.set(None);
+                    session.held = inhibit_logout(&portal)
                         .await
                         .inspect_err(|error| log::debug!("the logout is not held: {error}"))
                         .ok();
+                    answer(connection, &monitor).await
                 }
-                portal.call("QueryEndResponse", &(monitor,)).await
             }
-            SessionState::Running => match held.take() {
-                Some(request) => release(connection, &request).await,
-                None => Ok(()),
-            },
-            SessionState::Ending => Ok(()),
+            Step::Answer => answer(connection, &monitor).await,
+            Step::Release(request) => release(connection, &request).await,
         };
         if let Err(error) = settled {
             log::debug!("the session's {state:?} is not answered: {error}");
         }
     }
     Ok(())
+}
+
+/// Tell the portal that the app has decided on the query `monitor` brought.
+pub(super) async fn answer(connection: &Connection, monitor: &OwnedObjectPath) -> zbus::Result<()> {
+    platform::portal_proxy(connection, INHIBIT)
+        .await?
+        .call("QueryEndResponse", &(monitor,))
+        .await
 }
 
 /// Hold the logout until the request returned is closed, or the app's connection is. No reason is
@@ -156,10 +211,10 @@ mod tests {
     use std::collections::HashMap;
     use std::sync::mpsc;
 
-    use zbus::{OwnedVariant, Str};
+    use zbus::{OwnedObjectPath, OwnedVariant, Str};
 
     use crate::common::{executor, thread};
-    use crate::host::winit::platform::session_end::{SessionState, ask};
+    use crate::host::winit::platform::session_end::{SessionEnd, SessionState, Step, ask};
     use crate::host::winit::quit_answer::{QuitAnswer, QuitReply};
 
     /// The portal's three states; no state, one past them and one of another type state nothing.
@@ -179,6 +234,35 @@ mod tests {
         }
         assert_eq!(of(OwnedVariant::from(Str::from_static("2"))), None);
         assert_eq!(SessionState::of(&HashMap::new()), None);
+    }
+
+    /// The app is asked once a query, whatever repeats its state; one that already holds the logout
+    /// is answered for unasked, past an end that did not come too, and lets go as the session runs
+    /// on.
+    #[test]
+    fn each_state_asks_for_its_step() {
+        use SessionState::{Ending, QueryEnd, Running};
+        let request = OwnedObjectPath::try_from("/request/1").unwrap();
+        let mut session = SessionEnd::RUNNING;
+        for (state, want) in [
+            (Running, Step::None),
+            (QueryEnd, Step::Ask),
+            (QueryEnd, Step::None),
+        ] {
+            assert_eq!(session.on_state(state), want, "{state:?}, nothing held");
+        }
+        session.held = Some(request.clone());
+        for (state, want) in [
+            (Ending, Step::None),
+            (QueryEnd, Step::Answer),
+            (Running, Step::Release(request)),
+            (Running, Step::None),
+            (QueryEnd, Step::Ask),
+            (Ending, Step::None),
+        ] {
+            assert_eq!(session.on_state(state), want, "{state:?}");
+        }
+        assert_eq!(session.held, None);
     }
 
     /// The answer comes at once, or from another thread, as the event loop's does; a reply dropped,

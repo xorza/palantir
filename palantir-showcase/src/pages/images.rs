@@ -344,8 +344,7 @@ fn live(ui: &mut Ui, k: Kit, src: &Sources) {
                 "Fit a 4×4 sprite to a wide rect and pick how a magnified texel samples: Linear \
                  blends its neighbors, Nearest keeps it a block.",
             );
-            let id = WidgetId::from_hash("showcase::images::live");
-            ui.with_state::<LiveImage, _>(id, |ui, l| {
+            ui.with_singleton::<LiveImage, _>(|ui, l| {
                 scaffold::row(ui, |ui| {
                     Text::new("fit").style(&k.t.caption()).show(ui);
                     ComboBox::labeled(&mut l.placement, Placement::ALL, |placement| {

@@ -11,9 +11,9 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
 use palantir::{
-    Align, Anchor, AnchorAlign, Axis, Block, Button, Checkbox, Configure, Justify, Key, Menu,
-    MenuBar, MenuItem, MenuSeparator, MenuTheme, Modal, Panel, Popup, PopupTrigger, Response,
-    Sense, Shortcut, SizeSpec, Sizing, Slider, Spacing, Text, Theme, Tooltip, Ui, WidgetId, fmt,
+    Align, Anchor, AnchorAlign, Block, Button, Checkbox, Configure, Justify, Key, Menu, MenuBar,
+    MenuItem, MenuSeparator, MenuTheme, Modal, Panel, Popup, Response, Sense, Shortcut, SizeSpec,
+    Sizing, Slider, Spacing, Text, Theme, Tooltip, Ui, fmt,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -54,9 +54,8 @@ impl Default for State {
 }
 
 pub(crate) fn build(ui: &mut Ui, k: Kit, look: &mut Appearance) {
-    let state_id = WidgetId::from_hash("showcase::overlays::state");
-    ui.with_state::<State, _>(state_id, |ui, s| {
-        popup_section(ui, k, s);
+    ui.with_singleton::<State, _>(|ui, s| {
+        dropped_menu_section(ui, k, s);
         material_section(ui, k);
         anchor_section(ui, k, s);
         modal_section(ui, k, s, look);
@@ -83,33 +82,26 @@ fn material_section(ui: &mut Ui, k: Kit) {
         });
 }
 
-fn popup_section(ui: &mut Ui, k: Kit, s: &mut State) {
-    Section::new("Popup")
-        .apis(&[api!(PopupTrigger::on), api!(PopupTrigger::is_open)])
+fn dropped_menu_section(ui: &mut Ui, k: Kit, s: &mut State) {
+    Section::new("Dropped menu")
+        .apis(&[api!(Menu::below)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
                 k,
-                "A panel dropped below its trigger on the Popup layer, above and outside the \
+                "A menu dropped below its trigger on the Popup layer, above and outside the \
                  main tree. A second click, an outside press or Escape closes it.",
             );
             scaffold::well(ui, k, |ui| {
                 scaffold::row(ui, |ui| {
                     let trigger = Button::new().label("Edit ▾").show(ui);
-                    let menu = &ui.theme().menu;
-                    let (padding, gap, width) = (menu.padding, menu.gap, menu.min_width);
-                    PopupTrigger::on(&trigger)
-                        .padding(padding)
-                        .gap(gap)
-                        .min_size((width, 0.0))
-                        .arrow_focus(Axis::Y)
-                        .show(ui, |ui| {
-                            for label in ["Copy", "Paste", "Delete"] {
-                                if MenuItem::new(label).id_salt(label).show(ui).clicked() {
-                                    s.choice = Some(label);
-                                }
+                    Menu::below(&trigger).show(ui, |ui| {
+                        for label in ["Copy", "Paste", "Delete"] {
+                            if MenuItem::new(label).id_salt(label).show(ui).clicked() {
+                                s.choice = Some(label);
                             }
-                        });
+                        }
+                    });
                     scaffold::readout(ui, k, "picked", s.choice.unwrap_or("—"));
                 });
             });

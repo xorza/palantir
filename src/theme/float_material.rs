@@ -34,8 +34,9 @@ impl FloatMaterial {
     /// as [`Material::with_max_luminance_for`] and its floor twin require.
     #[track_caller]
     pub fn dress(&self, panel: &mut Chrome, material: &mut Option<Material>, ink: RgbaF32) {
-        self.try_dress(panel, material, ink)
-            .unwrap_or_else(|refusal| refusal.refuse());
+        if let Err(refusal) = self.try_dress(panel, material, ink) {
+            refusal.refuse();
+        }
     }
 
     /// [`Self::dress`], or why it cannot, leaving `panel` and `material` as they were.

@@ -12,14 +12,15 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use glam::{UVec2, Vec2};
 
-/// Tab stop rows: a focusable node that kept its stop and is neither disabled nor hidden, in
-/// record order with its root and index; plus one root row per tree root, the popup's included.
+/// Focus rows: a focusable node that is neither disabled nor hidden, in record order with its root,
+/// its index and whether it is a Tab stop; plus one root row per tree root, the popup's included.
 #[test]
-fn tab_stops_are_live_focusable_stops_in_record_order() {
-    use crate::cascade::rows::tab_stop_row::TabStopRow;
+fn focus_rows_are_live_focusable_nodes_in_record_order() {
+    use crate::cascade::rows::focus_row::FocusRow;
     use crate::widgets::block::Block;
 
     let first = WidgetId::from_hash("first");
+    let aside = WidgetId::from_hash("aside");
     let indexed = WidgetId::from_hash("indexed");
     let in_popup = WidgetId::from_hash("in-popup");
     let mut h = Harness::mono(UVec2::splat(100));
@@ -28,7 +29,7 @@ fn tab_stops_are_live_focusable_stops_in_record_order() {
             Block::new().auto_id().show(ui);
             Block::new().id(first).focusable(true).show(ui);
             Block::new()
-                .auto_id()
+                .id(aside)
                 .focusable(true)
                 .tab_stop(false)
                 .show(ui);
@@ -50,31 +51,41 @@ fn tab_stops_are_live_focusable_stops_in_record_order() {
     });
 
     // The frame records under the host's own `Main` root, so root ids are read back: one root per
-    // tree in record order, stops naming their own.
+    // tree in record order, rows naming their own.
     let cascade = h.ui().cascade();
     let layers: Vec<Layer> = cascade.roots.iter().map(|row| row.plane.layer).collect();
     assert_eq!(layers, [Layer::Main, Layer::Popup]);
     let [main_root, popup_root] = [0, 1].map(|i| cascade.roots[i].id);
     assert_eq!(
-        cascade.tab_stops,
+        cascade.focus_rows,
         [
-            TabStopRow {
+            FocusRow {
                 plane: Plane::from(Layer::Main),
                 root: main_root,
                 id: first,
                 idx: 0,
+                stop: true,
             },
-            TabStopRow {
+            FocusRow {
+                plane: Plane::from(Layer::Main),
+                root: main_root,
+                id: aside,
+                idx: 0,
+                stop: false,
+            },
+            FocusRow {
                 plane: Plane::from(Layer::Main),
                 root: main_root,
                 id: indexed,
                 idx: -3,
+                stop: true,
             },
-            TabStopRow {
+            FocusRow {
                 plane: Plane::from(Layer::Popup),
                 root: popup_root,
                 id: in_popup,
                 idx: 0,
+                stop: true,
             },
         ],
     );

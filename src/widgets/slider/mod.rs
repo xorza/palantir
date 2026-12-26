@@ -14,6 +14,7 @@ use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::AxisKeys;
 use crate::widgets::bound_num::{self, BoundNum, MAX_DECIMALS, StoreRule, TravelRule};
+use crate::widgets::press_point;
 use crate::widgets::press_start;
 use std::ops::RangeInclusive;
 
@@ -60,8 +61,9 @@ impl<'a> Slider<'a> {
         }
     }
 
-    /// Snap the value to multiples of `step`, anchored at `min`. Continuous by
-    /// default.
+    /// Snap the value to multiples of `step` from the range's `min`, or from zero while `min` is
+    /// too large for an `f64` to hold a step from it. An arrow with no grid value ahead of it
+    /// moves nothing. Continuous by default.
     ///
     /// # Panics
     ///
@@ -106,20 +108,22 @@ impl<'a> Slider<'a> {
         let range = self.range;
         let rule = StoreRule::new(range.min, range.max, self.decimals).step(range.step);
         // The pointer drives the value on every gesture frame, release included.
-        let before = self.value.read();
-        let pressed = response
-            .press_fraction(knob)
+        let before = self.value.stored();
+        let pressed = press_point::pointed(ui, &response, knob)
             .is_some_and(|at| self.value.commit_value(range.value_at(at.x), rule));
-        let keyed = !response.disabled && ui.is_focus_within(id) && {
+        let keyed = !response.disabled && ui.holds_keys(id) && {
             let travel = AxisKeys::SLIDER.read(&mut self.widget, ui);
-            // With no step a hundredth of the range, at least a unit of the last digit, so an
-            // integer slider over a range under 100 still moves. Blink's page too is a tenth, and
-            // at least a step, or one over a coarse grid would round back to where it began.
+            // With no step a hundredth of the range in whole units of the last digit, at least one,
+            // so an integer slider over a range under 100 still moves. Blink's page too is a tenth,
+            // and at least a step, or one over a coarse grid would round back to where it began.
             let span = range.max - range.min;
             let step = self
                 .value
                 .arrow_step(range.step, span.abs() / 100.0, self.decimals);
-            let page = (span.abs() / 10.0).max(step);
+            let page = match range.step {
+                Some(step) => (span.abs() / 10.0).max(step),
+                None => self.value.whole_units(span.abs() / 10.0, self.decimals),
+            };
             // Signed to the range's direction, so a reversed one steps the same way along the track.
             let keys = TravelRule {
                 step: step.copysign(span),
@@ -127,12 +131,13 @@ impl<'a> Slider<'a> {
                 min: range.min,
                 max: range.max,
             };
-            self.value.commit_travel(travel, keys, rule)
+            // A held press owns the value: its next frame would take the step back.
+            !response.left.held() && self.value.commit_travel(travel, keys, rule)
         };
         // Edge, not level: a press and release on the track writes a value without latching a
         // drag, so the release, not a drag's stop, is the pointer's commit.
         let release_moved =
-            press_start::moved_since_press(ui, &response, before, self.value.read());
+            press_start::moved_since_press(ui, &response, before, self.value.stored());
         let fraction = range.fraction_of(self.value.read().widen());
 
         let pill = Corners::all(track_h * 0.5);

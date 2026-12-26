@@ -57,6 +57,7 @@ impl<'a> Switch<'a> {
     }
 
     /// Record the row and report whether this frame flipped the bound `bool` (`committed == changed`).
+    #[track_caller]
     pub fn show(self, ui: &mut Ui) -> ValueResponse {
         // An `Rc` bump, so the slot outlives the `&mut Ui`.
         let theme = Rc::clone(ui.theme());
@@ -105,6 +106,7 @@ impl ToggleFace for Knob<'_> {
             theme,
             chrome,
             checked,
+            disabled,
         }: ToggleBox<'_, SwitchTheme>,
     ) {
         // The track's content box starts where the layout's fold of its border puts it.
@@ -121,11 +123,12 @@ impl ToggleFace for Knob<'_> {
             .value;
         let knob_x = Lerp::lerp(&geometry.off_x, &geometry.on_x, on);
         // A spring slides the knob past an end, but a color past an end leaves the two inks.
-        let knob_color = Lerp::lerp(
-            &theme.knob_unchecked,
-            &theme.toggle.indicator,
-            on.clamp(0.0, 1.0),
-        );
+        let off = if disabled {
+            &theme.knob_unchecked_disabled
+        } else {
+            &theme.knob_unchecked
+        };
+        let knob_color = Lerp::lerp(off, &theme.toggle.indicator, on.clamp(0.0, 1.0));
         let knob_chrome = Chrome::rounded(knob_color, Corners::all(geometry.knob * 0.5));
         Widget::leaf()
             .id(knob_id)

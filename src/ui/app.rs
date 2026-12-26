@@ -17,7 +17,8 @@ use crate::window::window_token::WindowToken;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RecordPass {
     /// A cold window's first frame only, and its output is discarded: no rects, no input. An app
-    /// sets up here what a record needs.
+    /// sets up here what a record needs. A [`Harness`](crate::Harness) starts warm and runs none
+    /// unless it opens [cold](crate::HarnessBuilder::cold).
     Warmup,
     /// Every recorded frame's pass that reads the frame's input.
     #[default]
@@ -44,7 +45,9 @@ pub trait App {
     fn record(&mut self, window: WindowToken, ui: &mut Ui);
 
     /// Whether work the app waits on runs off the frame and will [wake](crate::Waker) the window
-    /// when it lands. A settle waits it out. Read after a frame. Default `false`.
+    /// when it lands: true until a frame has taken the work's result in, not until the work ends,
+    /// or a settle may end on a frame that lacks it. A settle waits it out. Read after a frame.
+    /// Default `false`.
     fn is_busy(&self) -> bool {
         false
     }

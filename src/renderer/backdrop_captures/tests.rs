@@ -422,3 +422,88 @@ fn a_backdrop_whose_key_moves_takes_a_new_result() {
     assert_eq!(h.render_buffer().effects.len(), 1, "the backdrop");
     assert_eq!(h.render_buffer().quads.len(), 1, "the square over it");
 }
+
+/// Nine panes past the right edge of a surface no multiple of their 4 px lattice take no ticket, so
+/// a partial frame that still has them fits.
+#[test]
+fn backdrops_past_the_edge_take_no_ticket() {
+    let odd = Display::from_physical(UVec2::new(401, 300), 1.0);
+    let past: Vec<PlaneBackdrop> = (0..9)
+        .map(|i| backdrop(i, URect::new(500, 20, 60, 80), 10.0))
+        .collect();
+    let none = DirtyBackdrops::default();
+    let mut captures = BackdropCaptures::default();
+    let settled = captures.decide(&past, odd, BackdropDamage::Stale(&none));
+    assert_eq!(settled, Settled::Fits);
+    assert_eq!(captures.tickets(), [None; 9]);
+}
+
+/// The sources of the backdrop rows a composing window draws of `shapes`, one canvas a frame, by
+/// their rows on it.
+fn canvas_sources(frames: &[&[(Rect, Fill)]]) -> Vec<(u32, BackdropSource)> {
+    let mut h = Harness::builder(UVec2::new(200, 200))
+        .mono()
+        .depth(HarnessDepth::Compose)
+        .build();
+    for shapes in frames {
+        h.frame(|ui| {
+            Panel::canvas()
+                .id(WidgetId::from_hash("canvas"))
+                .size(SizeSpec::FILL)
+                .show(ui, |ui| {
+                    for &(at, fill) in *shapes {
+                        let shape = Shape::rect().at(at);
+                        match fill {
+                            Fill::Glass => ui.add_shape(shape, Material::blur(4.0)),
+                            Fill::Solid(color) => ui.add_shape(shape, color),
+                        };
+                    }
+                });
+        });
+    }
+    h.render_buffer()
+        .backdrops
+        .iter()
+        .map(|row| (row.capture.key.shape, row.source))
+        .collect()
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Fill {
+    Glass,
+    Solid(RgbaF32),
+}
+
+/// A small pane that takes the row of a wide one does not take its capture, which holds the square
+/// that lay between them.
+#[test]
+fn a_backdrop_on_another_ones_row_takes_a_new_result() {
+    let white = Fill::Solid(RgbaF32::WHITE);
+    let small = (Rect::new(40.0, 40.0, 40.0, 40.0), Fill::Glass);
+    let square = (Rect::new(50.0, 50.0, 10.0, 10.0), white);
+    let wide = (Rect::new(30.0, 30.0, 60.0, 60.0), Fill::Glass);
+    let far = |x| (Rect::new(x, 0.0, 4.0, 4.0), white);
+    let before: &[_] = &[small, square, wide];
+    let sources = canvas_sources(&[before, before, &[far(0.0), far(6.0), small]]);
+    assert_eq!(sources, [(2, Clear)]);
+}
+
+/// A pane that shrinks keeps its capture; what changes past the shrunk one's reach damages nothing
+/// under it, so the pane that grows back over the change captures again. The square at x 10 lies
+/// inside the reach of the wide pane, 17 px past x 30, and outside the narrow one's, from x 80.
+#[test]
+fn a_backdrop_that_grows_back_captures_again() {
+    let square = |color| (Rect::new(10.0, 40.0, 10.0, 10.0), Fill::Solid(color));
+    let pane = |x: f32| (Rect::new(x, 30.0, 100.0 - x, 60.0), Fill::Glass);
+    let red = RgbaF32::srgb(1.0, 0.2, 0.1);
+    let wide: &[_] = &[square(RgbaF32::WHITE), pane(30.0)];
+    let narrow: &[_] = &[square(RgbaF32::WHITE), pane(80.0)];
+    let recolored: &[_] = &[square(red), pane(80.0)];
+    assert_eq!(canvas_sources(&[wide, wide, narrow]), [(1, Held)]);
+    assert_eq!(canvas_sources(&[wide, wide, narrow, recolored]), []);
+    let grown: &[_] = &[square(red), pane(30.0)];
+    assert_eq!(
+        canvas_sources(&[wide, wide, narrow, recolored, grown]),
+        [(1, Capture { barrier: 1 })]
+    );
+}

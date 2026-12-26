@@ -70,6 +70,9 @@ pub struct Response {
     pub middle: PointerButtonState,
     /// Wheel / touchpad / pinch deltas routed to this widget.
     pub scroll: ScrollDelta,
+    /// This frame's click came from a key or a shortcut, so no press points anywhere
+    /// ([`Self::press_fraction`]). One frame, as [`Self::clicked`].
+    pub by_key: bool,
 }
 
 impl Response {
@@ -90,6 +93,7 @@ impl Response {
             right: PointerButtonState::IDLE,
             middle: PointerButtonState::IDLE,
             scroll: ScrollDelta::NONE,
+            by_key: false,
         }
     }
 
@@ -122,6 +126,7 @@ impl Response {
         {
             self.left =
                 PointerButtonState::new(PointerButtonPhase::Up { click: Some(1) }, Drag::None);
+            self.by_key = true;
         }
     }
 
@@ -133,6 +138,7 @@ impl Response {
         self.right = PointerButtonState::IDLE;
         self.middle = PointerButtonState::IDLE;
         self.scroll = ScrollDelta::NONE;
+        self.by_key = false;
     }
 
     /// Pointer is over this widget and it can react: `pointer_over` minus disabled widgets. Derived, so the two can't disagree.
@@ -200,8 +206,9 @@ impl Response {
     }
 
     /// Where the primary button's gesture sits across the widget, a `0..1` share per axis, on the
-    /// press, every drag frame and the release; `None` otherwise, while disabled, before
-    /// arrangement, and in a rect with no extent on an axis, as a collapsed widget's.
+    /// press, every drag frame and the release; `None` otherwise, for a click [a key](Self::by_key)
+    /// made, while disabled, before arrangement, and in a rect with no extent on an axis, as a
+    /// collapsed widget's.
     ///
     /// `band` is the width of a centered knob that comes off each end (zero when the pointer is
     /// the position), see [`domain::band_fraction`](crate::widget::domain::band_fraction).
@@ -209,7 +216,7 @@ impl Response {
     #[inline]
     pub fn press_fraction(&self, band: f32) -> Option<Vec2> {
         let in_gesture = self.is_pressed() || self.left.drag.is_live() || self.left.released();
-        if self.disabled || !in_gesture {
+        if self.disabled || self.by_key || !in_gesture {
             return None;
         }
         let local = self.pointer_local?;

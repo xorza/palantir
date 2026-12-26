@@ -28,7 +28,7 @@ its only substitution.
   around the group, which leaves the focus on a row out of sight.
 - **A press focuses what it hit or a focusable ancestor of it**, never what lies under a cover.
 - **An event waits while one of its frame reads the state it changes.** A move waits for a press or
-  release, a drag's end for the travel it came with, an arrow for typed keys, a composition for a
+  release, a drag's end for the travel it came with, an arrow, Home or End for typed keys, a composition for a
   Tab, a key for a click, as the app may move the focus by it. Cost: one frame, once a gesture.
   Refused: holding the pointer's leaving alone, with which a press reads the place a later move took
   it to.
@@ -59,6 +59,15 @@ its only substitution.
   WAI-ARIA leaves Enter to the form; a focused widget takes those keys and no letter, as a Qt or
   GTK button accepts only the keys it acts on. A held key activates once, its repeats taken and
   read by none.
+- **The keys of a pass belong to the focus it opened with**, so a widget reads its keys through
+  `Ui::holds_keys`, which asks for the focus then and now: the key that clicks a button does not type
+  into the field the click focuses. Refused: the focus now alone; clearing the presses as the focus
+  moves, which takes them from the scopes that come after.
+- **Keys behind a Space that acts wait a frame**, as behind any command, where the scope that takes
+  Space takes no text. Refused: a wait behind every Space, which costs a typist a frame a word.
+- **Tab goes on from where the focus stands**, a Tab stop or not, as from HTML's [sequential focus
+  navigation starting
+  point](https://html.spec.whatwg.org/multipage/interaction.html#sequential-focus-navigation-starting-point).
 - **A key under Option is the layout's own**, and its text what Option composed, so `alt+z` fires on
   the key that types z. Refused: the composed character, which no chord names.
 - **A key that acts on a control shows its focus ring**, also where a click gave it the focus, so

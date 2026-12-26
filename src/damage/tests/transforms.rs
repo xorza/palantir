@@ -58,160 +58,69 @@ fn child_under_transformed_parent_damage_in_screen_space() {
 }
 
 /// Animating a parent's transform shifts every child's screen rect with no authoring change.
-/// Damage must cover both prev and curr rects, or old pixels streak through `LoadOp::Load`.
+/// Damage must cover both prev and curr rects, or old pixels streak through `LoadOp::Load`: as one
+/// box where they are near, and as two where they are far and a pass costs nothing.
 #[test]
-fn animated_parent_transform_unions_old_and_new_positions() {
-    let mut rig = Rig::mono(UVec2::new(400, 400));
-    let mut child_node = None;
-    let build = |dx: f32, rig: &mut Rig, child: &mut Option<NodeId>| {
-        rig.frame(|ui| {
-            Panel::hstack()
-                .id(WidgetId::from_hash("outer"))
-                .transform(TranslateScale::from_translation(Vec2::new(dx, 0.0)))
-                .show(ui, |ui| {
-                    *child = Some(
+fn animated_parent_transform_damages_old_and_new_positions() {
+    let moved_by = |dx: f32| {
+        let mut rig = Rig::mono(UVec2::new(400, 400));
+        for x in [0.0, dx] {
+            rig.frame(|ui| {
+                Panel::hstack()
+                    .id(WidgetId::from_hash("outer"))
+                    .transform(TranslateScale::from_translation(Vec2::new(x, 0.0)))
+                    .show(ui, |ui| {
                         Block::new()
                             .id(WidgetId::from_hash("c"))
                             .size(40.0)
                             .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.4, 0.8)))
-                            .show(ui)
-                            .node(ui),
-                    );
-                });
-        });
+                            .show(ui);
+                    });
+            });
+        }
+        rig
     };
-
-    build(0.0, &mut rig, &mut child_node);
-    build(50.0, &mut rig, &mut child_node);
-
-    // Layout unchanged; the transform shifted by (50, 0). Prev (0,0,40,40), curr (50,0,40,40), gap
-    // 10 px: bbox 90×40 = 3600, sum = 3200, waste 400 is under the budget, so the merge collapses
-    // to one bbox (a far larger distance stays split; see
-    // `transform_animation_keeps_far_positions_split`).
-    let rects: Vec<Rect> = rig.h.damage_region().iter_rects().collect();
     let prev = Rect::new(0.0, 0.0, 40.0, 40.0);
-    let cur = Rect::new(50.0, 0.0, 40.0, 40.0);
-    assert_eq!(
-        rects,
-        vec![prev.union(cur)],
-        "near transform animation → one merged bbox",
-    );
+
+    // Prev (0,0,40,40), curr (50,0,40,40), gap 10 px: bbox 90×40 = 3600, sum = 3200, waste 400 is
+    // under the budget, so the merge collapses to one bbox.
+    let near = moved_by(50.0);
+    let rects: Vec<Rect> = near.h.damage_region().iter_rects().collect();
+    assert_eq!(rects, [prev.union(Rect::new(50.0, 0.0, 40.0, 40.0))]);
     // The child is dirty: its screen rect moved. The parent's changed-paints arm emits nothing, so
     // all damage comes from the child.
-    let dirty_widget_ids: Vec<WidgetId> = rig
+    let ids = near.h.ui().tree(Layer::Main).records.widget_id();
+    let dirty: Vec<WidgetId> = near
         .h
         .frames()
         .damage()
         .counters()
         .dirty()
         .iter()
-        .map(|n| rig.h.ui().tree(Layer::Main).records.widget_id()[n.idx()])
+        .map(|n| ids[n.idx()])
         .collect();
-    assert_eq!(
-        dirty_widget_ids,
-        vec![WidgetId::from_hash("outer"), WidgetId::from_hash("c")],
-    );
-}
+    assert_eq!(dirty, ["outer", "c"].map(WidgetId::from_hash));
 
-/// Under a tight pass-budget a far-apart transform animation keeps prev and curr screen rects
-/// split.
-#[test]
-fn transform_animation_keeps_far_positions_split() {
-    let mut rig = Rig::mono(UVec2::new(400, 400));
-    let mut child_node = None;
-    let build = |dx: f32, rig: &mut Rig, child: &mut Option<NodeId>| {
-        rig.frame(|ui| {
-            Panel::hstack()
-                .id(WidgetId::from_hash("outer"))
-                .transform(TranslateScale::from_translation(Vec2::new(dx, 0.0)))
-                .show(ui, |ui| {
-                    *child = Some(
-                        Block::new()
-                            .id(WidgetId::from_hash("c"))
-                            .size(40.0)
-                            .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.4, 0.8)))
-                            .show(ui)
-                            .node(ui),
-                    );
-                });
-        });
-    };
-
-    build(0.0, &mut rig, &mut child_node);
-    build(200.0, &mut rig, &mut child_node);
-
-    // prev (0,0,40,40) area 1600; curr (200,0,40,40) area 1600. bbox 240×40 =
-    // 9600, waste 6400; a budget of 0 keeps them apart whatever the default.
-    let rects: Vec<Rect> = DamageRegion::collapse_from(
-        rig.h.frames().damage().raw_rects(),
+    // bbox 240×40 = 9600, waste 6400; a budget of 0 keeps them apart whatever the default.
+    let far = moved_by(200.0);
+    let mut rects: Vec<Rect> = DamageRegion::collapse_from(
+        far.h.frames().damage().raw_rects(),
         MergePolicy::with_budget(0.0),
-        rig.h.ui().display().logical_rect(),
+        far.h.ui().display().logical_rect(),
     )
     .region
     .iter_rects()
     .collect();
-    let prev = Rect::new(0.0, 0.0, 40.0, 40.0);
-    let cur = Rect::new(200.0, 0.0, 40.0, 40.0);
-    assert_eq!(rects.len(), 2, "far transform animation → two rects");
-    assert!(rects.contains(&prev) && rects.contains(&cur), "{rects:?}");
+    rects.sort_by(|a, b| a.min.x.total_cmp(&b.min.x));
+    assert_eq!(rects, [prev, Rect::new(200.0, 0.0, 40.0, 40.0)]);
 }
 
-/// Soundness pin: when an ancestor's transform changes, a node whose own `paint_rect` is clipped
-/// invariant (its direct shapes extend past the viewport on every frame, so `clip_to(...)`
-/// saturates to the same rect) must still contribute its `paint_rect` to damage, or the moved
-/// pixels' old positions are never cleared.
-///
-/// Reproduces darkroom's "panning Scroll over a node-graph Canvas leaves bezier trails": the
-/// canvas's beziers are direct shapes, its clipped paint rect saturates, its `node_hash` is stable
-/// but `cascade_input` shifts each pan frame.
+/// When an ancestor's transform moves a node whose clipped paint rect stays the same, as its shape
+/// is wider than the clip on every frame, the node still damages that rect, or the moved pixels'
+/// old positions are never cleared: darkroom's wires left trails on a panned canvas. Each step
+/// damages (0, 0, 100, 50) once, half the surface, so a pan stays partial.
 #[test]
-fn transform_shifted_direct_shape_with_invariant_clipped_paint_rect_contributes_damage() {
-    let mut rig = Rig::mono(UVec2::new(100, 100));
-    let build = |dx: f32, rig: &mut Rig| {
-        rig.frame(|ui| {
-            Panel::hstack()
-                .id(WidgetId::from_hash("clip"))
-                .clip_rect()
-                .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    Panel::hstack()
-                        .id(WidgetId::from_hash("xform"))
-                        .transform(TranslateScale::from_translation(Vec2::new(dx, 0.0)))
-                        .size(SizeSpec::FILL)
-                        .show(ui, |ui| {
-                            Panel::hstack()
-                                .id(WidgetId::from_hash("inner"))
-                                .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
-                                .show(ui, |ui| {
-                                    // Wider than the surface so the clipped paint rect saturates
-                                    // and stays invariant under small `dx`.
-                                    ui.add_shape(
-                                        Shape::rect().at(Rect::new(-200.0, 0.0, 500.0, 50.0)),
-                                        RgbaF32::srgb(1.0, 0.0, 0.0),
-                                    );
-                                });
-                        });
-                });
-        });
-    };
-    build(0.0, &mut rig);
-    build(5.0, &mut rig);
-    let region = rig.h.damage_region();
-    let covered = region.iter_rects().any(|r| {
-        r.min.x <= 0.5 && r.min.y <= 0.5 && r.max().x >= 50.0 - 0.5 && r.max().y >= 50.0 - 0.5
-    });
-    assert!(
-        covered,
-        "ancestor-transform shift moves a direct-shape leaf's pixels; \
-         damage must still cover the shape area even though the \
-         clipped paint_rect is invariant. region = {region:?}",
-    );
-}
-
-/// Sister test: the "cascade_input shift on a direct-paint node → push `cur_rect`" branch must not
-/// trip `FULL_REPAINT_THRESHOLD` for a pan of a modestly sized clip-saturated node.
-#[test]
-fn pan_with_invariant_clipped_paint_rect_stays_partial() {
+fn a_panned_shape_wider_than_its_clip_damages_its_clipped_rect() {
     let mut rig = Rig::mono(UVec2::new(100, 100));
     let build = |dx: f32, rig: &mut Rig| {
         rig.frame(|ui| {
@@ -239,18 +148,12 @@ fn pan_with_invariant_clipped_paint_rect_stays_partial() {
         });
     };
     build(0.0, &mut rig);
-    for dx in [3.0, 6.0, 9.0, 12.0] {
+    for dx in [3.0, 5.0, 6.0, 9.0, 12.0] {
         build(dx, &mut rig);
         let collapsed = rig.h.collapsed_damage();
-        let damage = Damage::new(collapsed);
-        assert!(
-            matches!(damage, Some(Damage::Partial(_))),
-            "pan with clip-saturated direct-paint node must stay Partial \
-             (the new diff branch pushes one paint_rect per shifted node; \
-             that must not blow past FULL_REPAINT_THRESHOLD on a single tick). \
-             dx = {dx}, region = {:?}, damage = {damage:?}",
-            collapsed.region,
-        );
+        let rects: Vec<Rect> = collapsed.region.iter_rects().collect();
+        assert_eq!(rects, [Rect::new(0.0, 0.0, 100.0, 50.0)], "dx = {dx}");
+        assert_eq!(Damage::new(collapsed), Some(Damage::Partial(collapsed)));
     }
 }
 

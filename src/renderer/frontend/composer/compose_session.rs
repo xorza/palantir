@@ -20,6 +20,7 @@ use crate::renderer::frontend::composer::polyline_scratch::{PolylineLook, Staged
 use crate::renderer::frontend::composer::stroke_bbox::StrokeBbox;
 use crate::renderer::frontend::composer::template_shape::TemplateShape;
 use crate::renderer::frontend::paint_sink::PaintSink;
+use crate::renderer::frontend::payload::brush_source::BrushSource;
 use crate::renderer::frontend::payload::draw_closed_payload::DrawClosedPayload;
 use crate::renderer::frontend::payload::draw_closed_payload::closed_effect::{
     ClosedEffect, EffectCaptureDraw, EffectRead,
@@ -57,7 +58,9 @@ use crate::renderer::render_buffer::text_draw_row::{TextClip, TextDrawRow};
 use crate::shape::geometry::box_geometry::PlacedBox;
 use crate::shape::geometry::closed_geometry::PlacedClosed;
 use crate::shape::geometry::curve_basis::CurveBasis;
+use crate::shape::geometry::placed_stroke::PlacedStroke;
 use crate::shape::geometry::stroke_geometry::PolylineColorSpan;
+use crate::shape::paint::lowered_border::LoweredBorder;
 use crate::shape::paint::lowered_shadow::ShadowGeometry;
 use crate::shape::record_store::RecordStore;
 use crate::shape::stroke_bounds::StrokeJoints;
@@ -740,14 +743,15 @@ impl ComposeSession<'_> {
         run.push_into(&mut self.out.curves, clip);
     }
 
-    /// The polyline of `p` along `path`, culled once and ordered once it proves to emit.
-    fn polyline(&mut self, path: PolylinePath, p: &DrawStrokePayload, spin: Option<Spin>) {
+    /// The polyline of `p` along `path`, turned by `turn`, culled once and ordered once it proves to
+    /// emit. One whose points all meet on screen paints its cap, as a curve of no length does.
+    fn polyline(&mut self, path: PolylinePath, p: &DrawStrokePayload, turn: Option<Spin>) {
         let display = self.out.display;
         let width_physical = p.width * self.composer.transform.physical_scale();
 
         // Inflating by the stroke fringe means the cull never trims reachable pixels. The points
         // are relative to `origin`, the pivot they turn about.
-        let spin = spin.map(|spin| spin.relative_to(p.origin));
+        let spin = turn.map(|spin| spin.relative_to(p.origin));
         let bbox = StrokeBbox {
             transform: self.composer.transform.cur(),
             bbox: spin.map_or(path.bbox, |spin| {
@@ -780,8 +784,21 @@ impl ComposeSession<'_> {
             let q = path.fit.apply(q);
             to_physical.point(rotor.map_or(q, |rotor| rotor.apply(q)))
         }));
-        if !kept {
-            return;
+        match kept {
+            0 => return,
+            1 => {
+                let point = path.fit.apply(src_points[0]) + p.origin;
+                let color = src_colors.first(p.fill.color);
+                if let PlacedStroke::Dot(dot) = PlacedStroke::dot(point, p.cap, p.width) {
+                    let dot = DrawClosedPayload {
+                        geometry: PlacedClosed::Box(dot),
+                        paint: ClosedFill::new(BrushSource::Solid(color), LoweredBorder::NONE),
+                    };
+                    self.fill(dot, turn);
+                }
+                return;
+            }
+            _ => {}
         }
         // Only now that the polyline will emit geometry: an empty or culled one must not split the
         // batch or group.

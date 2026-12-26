@@ -25,7 +25,7 @@ fn every_byte_decodes_exactly_and_encodes_back() {
     }
 }
 
-/// A dense sweep (every 97th bit pattern from the knee to 64, ~450 000 inputs) decodes to the
+/// A dense sweep (every 97th bit pattern from the knee to 64, 925,826 inputs) decodes to the
 /// reference bit for bit.
 #[test]
 fn a_dense_float_sweep_decodes_exactly() {

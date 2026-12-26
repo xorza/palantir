@@ -18,8 +18,8 @@ use crate::gpu::raster::raster_atlas;
 use crate::gpu::raster::raster_pass::RasterPass;
 use crate::gpu::raster::text_backend::encode::{EncodedKey, EncodedRunKey};
 use crate::gpu::raster::text_backend::encoded_counters::EncodedCounters;
-use crate::text::RENDERED_RUN_KEEP_FRAMES;
 use crate::text::placed_glyph::GlyphRasterKey;
+use crate::text::{RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_KEEP_SPREAD_MASK};
 use glam::IVec2;
 
 #[derive(Clone, Copy, Debug)]
@@ -87,7 +87,9 @@ impl Default for EncodedCache {
             texts: BlockArena::default(),
             text_scratch: Vec::new(),
             pending: Vec::new(),
-            expiry: ExpiryWheel::with_keep(ENCODED_CACHE_KEEP_FRAMES),
+            expiry: ExpiryWheel::with_keep(
+                ENCODED_CACHE_KEEP_FRAMES + RENDERED_RUN_KEEP_SPREAD_MASK,
+            ),
             counters: EncodedCounters::default(),
         }
     }
@@ -95,9 +97,9 @@ impl Default for EncodedCache {
 
 impl EncodedCache {
     /// Replay `run_key`'s template of `text` into `pass`, shifted to its origin, the row used at
-    /// the shaper's `frame`. `false` means no live template of `text` and the caller owes a full
-    /// encode, whose settle replaces a row another text left under the key. Each glyph stamps its
-    /// raster in the pool, which keeps every raster this frame draws from eviction.
+    /// the shaper's `frame`. [`Replay::Missed`] means no live template of `text` and the caller owes a
+    /// full encode, whose settle replaces a row another text left under the key. Each glyph stamps
+    /// its raster in the pool, which keeps every raster this frame draws from eviction.
     pub(super) fn emit_cached(
         &mut self,
         pool: &mut AtlasPool,
@@ -105,12 +107,12 @@ impl EncodedCache {
         run_key: &EncodedRunKey,
         text: &str,
         frame: u64,
-    ) -> bool {
+    ) -> Replay {
         let Some(entry) = self.map.get_mut(&run_key.key) else {
-            return false;
+            return Replay::Missed;
         };
         if !holds(&self.texts, entry, text) {
-            return false;
+            return Replay::Missed;
         }
         let glyphs = &self.arena.slots[entry.span.range()];
         let color = run_key.color();
@@ -135,10 +137,15 @@ impl EncodedCache {
         }
         if stale {
             self.drop_stale(&run_key.key);
-            return false;
+            return Replay::Missed;
         }
+        let resumed = entry.last_use + 1 < frame;
         entry.last_use = frame;
-        true
+        if resumed {
+            Replay::Resumed
+        } else {
+            Replay::Replayed
+        }
     }
 
     /// Drop `key`'s row, one of whose rasters the pool evicted, so its template is dead: now, or a
@@ -163,10 +170,11 @@ impl EncodedCache {
         self.pending.push(glyph);
     }
 
-    /// Drop entries untouched for [`ENCODED_CACHE_KEEP_FRAMES`] frames, returning each block to its
-    /// size class. The window is the constant, not an argument: [`Self::settle`] files tickets
-    /// against it. Runs every frame for uniform cost; a `retain` would scale with the working set
-    /// (~11 µs for 24k rows), while draining [`Self::expiry`] pays only for what came due.
+    /// Drop entries untouched for [`ENCODED_CACHE_KEEP_FRAMES`] frames and their key's spread,
+    /// returning each block to its size class. The window is the constant, not an argument:
+    /// [`Self::settle`] files tickets against it. Runs every frame for uniform cost; a `retain`
+    /// would scale with the working set (~11 µs for 24k rows), while draining [`Self::expiry`] pays
+    /// only for what came due.
     pub(super) fn sweep(&mut self, cur_frame: u64) {
         let map = &mut self.map;
         let arena = &mut self.arena;
@@ -179,7 +187,7 @@ impl EncodedCache {
             // frame that encodes nothing.
             let row = map.get(&key).filter(|row| row.ticket_seq == seq)?;
             // A hit files no ticket; re-read the real `last_use` and re-file a live row.
-            let dies_at = dies_at(row.last_use);
+            let dies_at = dies_at(&key, row.last_use);
             if dies_at > cur_frame {
                 probe.refiles.bump();
                 return Some(dies_at);
@@ -196,16 +204,9 @@ impl EncodedCache {
     /// face resolved at encode time. The atlas needs no sweep; its keys carry cosmic's `font_id`,
     /// which fontdb never reuses.
     pub(super) fn clear(&mut self) {
-        let arena = &mut self.arena;
-        let texts = &mut self.texts;
-        #[expect(
-            clippy::iter_over_hash_type,
-            reason = "each span returns to the arena alone, so the order changes nothing"
-        )]
-        for (_, entry) in self.map.drain() {
-            arena.release(entry.span);
-            texts.release(entry.text);
-        }
+        self.map.clear();
+        self.arena.clear();
+        self.texts.clear();
         self.expiry.clear();
     }
 
@@ -267,7 +268,7 @@ impl EncodedCache {
                     text: texts.store(text_scratch),
                     text_len,
                     last_use: frame,
-                    ticket_seq: expiry.schedule(key, dies_at(frame)),
+                    ticket_seq: expiry.schedule(key, dies_at(&key, frame)),
                 });
             }
         }
@@ -284,6 +285,17 @@ fn holds(texts: &TextBlocks, entry: &EncodedEntry, text: &str) -> bool {
             .all(|(chunk, bytes)| chunk.0[..bytes.len()] == *bytes)
 }
 
+/// What [`EncodedCache::emit_cached`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Replay {
+    /// No live template: the run is to be encoded.
+    Missed,
+    Replayed,
+    /// Replayed, and not used in the frame before this one: a gap in which the run's shaped buffer
+    /// may have been filed anew, which nothing has marked painted.
+    Resumed,
+}
+
 /// Whether an encode placed every glyph of its run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum EncodeCoverage {
@@ -292,7 +304,8 @@ pub(super) enum EncodeCoverage {
     Partial,
 }
 
-/// Frames an unused [`EncodedCache`] entry survives before
+/// Frames an unused [`EncodedCache`] entry survives, and its key's
+/// [spread](RENDERED_RUN_KEEP_SPREAD_MASK) more, before
 /// [`TextEncoder::end_frame`](super::encoder::TextEncoder::end_frame) sweeps it.
 ///
 /// # Why this is below [`crate::text::RENDERED_RUN_KEEP_FRAMES`]
@@ -305,14 +318,16 @@ pub(super) enum EncodeCoverage {
 /// is the cheap lever.
 pub(crate) const ENCODED_CACHE_KEEP_FRAMES: u64 = 30;
 
-/// The frame after `last_use` on which a row is first dead.
-const fn dies_at(last_use: u64) -> u64 {
-    last_use + ENCODED_CACHE_KEEP_FRAMES + 1
+/// The frame after `last_use` on which `key`'s row is first dead: past the window and the share
+/// of the spread its buffer has too, as runs first shown on one frame would come due together
+/// every window for as long as they show.
+const fn dies_at(key: &EncodedKey, last_use: u64) -> u64 {
+    last_use + ENCODED_CACHE_KEEP_FRAMES + key.text.keep_spread() + 1
 }
 
 /// A buffer no widget shows any more must outlive the encoded entry that asks for it; crossing the
 /// constants silently costs a reshape per miss. A run on screen needs no window, as its reuse row
-/// holds the buffer.
+/// holds the buffer. Both windows add one key's spread, so the floors decide.
 const _: () = assert!(
     ENCODED_CACHE_KEEP_FRAMES <= RENDERED_RUN_KEEP_FRAMES,
     "the shaped-buffer window must cover the encoded-run window",

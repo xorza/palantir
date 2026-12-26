@@ -33,6 +33,15 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   Refused: an event of its own for the end of a session, which each app would have to answer as it
   answers a close; a reason for holding it, as palantir writes no text a person reads. Cost: a window
   with nothing to keep closes though another app may yet stop the logout.
+- **An app closes its own window by asking it**, `Ui::request_close`, wherever the window may hold
+  unsaved work: it closes as its title bar's button has it close, so the app may keep it open, and a
+  Quit chord asks each window. egui has the pair as `Close` and `CancelClose`
+  ([`ViewportCommand`](https://docs.rs/egui/latest/egui/viewport/enum.ViewportCommand.html)).
+  Refused: a `request_quit`, which serves no "Close window" command; nothing, with which each app
+  merges the two routes by hand and one that forgets loses work.
+- **The end of a session waits for the app's drop**, so an export the app's `Drop` waits for lands:
+  Windows' `WM_ENDSESSION` is held (`OnQuery::wait_out`), and the portal's answer goes out as the
+  watch drops, each within the time the system gives. So the watch is the runtime's last field.
 - **A request to quit is answered once, and one dropped unanswered agrees** (`QuitReply`), so a host
   that ends leaves no system waiting. Refused: the wait's timeout for it, which holds a watch's own
   shutdown for as long.

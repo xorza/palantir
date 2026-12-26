@@ -141,20 +141,16 @@ impl Rig {
 /// Two windows' backdrops under one key keep a result each, in slots apart: a frame of one leaves
 /// the other's, its backdrops leaving drops only its own, and retiring a window drops the rest,
 /// its texels back in the page. A frame with no backdrop makes no resources; the first that
-/// captures makes the composite's groups and the blur, and both stay.
+/// captures makes them with the composite's groups, and they stay.
 #[test]
 fn each_window_keeps_its_own_results() {
     let mut owners = RenderOwners::default();
     let (a, b) = (owners.reserve(), owners.reserve());
     let mut rig = Rig::new(AtlasPool::of_edge(16384));
     rig.prepare(a, &[]);
-    assert!(
-        rig.backdrops.resources.is_none(),
-        "no backdrop, no resources"
-    );
+    assert!(!rig.backdrops.is_ready(), "no backdrop, no resources");
     rig.prepare(a, &[captured(0)]);
     let resources = rig.backdrops.resources.as_ref().unwrap();
-    assert!(resources.blur.is_some());
     assert!(resources.groups.is_some());
     rig.prepare(b, &[captured(0)]);
     let (at_a, at_b) = (rig.slot(a, 0).unwrap(), rig.slot(b, 0).unwrap());
@@ -178,13 +174,7 @@ fn each_window_keeps_its_own_results() {
     rig.backdrops.retire(b, &mut rig.pool);
     assert_eq!(rig.backdrops.results.len(), 0, "retired");
     assert_eq!(rig.pool.list(RESULTS).page(0).unwrap().live_texels(), 0);
-    assert!(
-        rig.backdrops
-            .resources
-            .as_ref()
-            .is_some_and(|r| r.blur.is_some()),
-        "kept for the next backdrop"
-    );
+    assert!(rig.backdrops.is_ready(), "kept for the next backdrop");
 }
 
 /// A backdrop that shows the clear holds it as the target does and frees its slot, which the next

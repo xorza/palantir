@@ -18,7 +18,8 @@ pub enum ZoomModifier {
 /// Where the zoom step pivots: the point that stays fixed.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ZoomPivot {
-    /// Pointer position in widget-local coords (default).
+    /// The pointer, or the viewport's center where the pointer is outside the widget, as for a zoom
+    /// a toolbar button asks for (default).
     Pointer,
     /// Viewport center.
     Center,

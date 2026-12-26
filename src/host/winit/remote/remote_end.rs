@@ -4,7 +4,7 @@
 use crate::driver::error::PlayError;
 use crate::gpu::device::gpu::Gpu;
 use crate::host::winit::frame_summary::FrameSummary;
-use crate::host::winit::user_event::{Asked, LoseTask, QueryTask, ShotAsk};
+use crate::host::winit::user_event::{Asked, QueryTask, ShotAsk};
 use crate::ui::Ui;
 use crate::ui::frame_report::FrameReport;
 use crate::window::screenshot::{Screenshot, ScreenshotId};
@@ -51,9 +51,9 @@ impl RemoteEnd {
         self.note_sent();
     }
 
-    /// Run `task` with `gpu`, the device the window paints with, which loses it.
-    pub(crate) fn run_lose_device(&mut self, gpu: &Gpu, task: LoseTask) {
-        task(gpu);
+    /// Lose `gpu`, the device the window paints with, unless the remote that asked gave up.
+    pub(crate) fn run_lose_device(&mut self, gpu: &Gpu, asked: Asked<()>) {
+        asked.answer(|| gpu.lose());
         self.note_sent();
     }
 

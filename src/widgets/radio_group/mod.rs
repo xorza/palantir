@@ -50,8 +50,14 @@ pub enum RadioLook<'a> {
 /// writes the value into `selected`. The keys follow WAI-ARIA's radio group
 /// (<https://www.w3.org/WAI/ARIA/apg/patterns/radio/>): the group is one Tab stop, which lands
 /// on the checked option, or the first while none is; an arrow moves focus to the next option
-/// (Right, Down) or the previous (Left, Up) and checks it, wrapping at the ends; Space checks the
-/// focused one.
+/// (Right, Down) or the previous (Left, Up) and checks it, wrapping at the ends; Home and End do
+/// the same to the first and the last; Space checks the focused one.
+///
+/// Home and End check what they land on, as an arrow does; the APG names neither. Refused: moving
+/// the focus alone, as
+/// [Radix](https://github.com/radix-ui/primitives/blob/main/packages/react/radio-group/src/radio-group.tsx)
+/// does, two kinds of key in one group; leaving both to the page, which takes a public key class
+/// for the arrows alone.
 ///
 /// The group is a stack along [`Self::axis`], vertical by default, as WinUI's `RadioButtons`
 /// stacks; the body records its options through [`RadioOptions::option`], in any panels it
@@ -95,7 +101,7 @@ impl<'a, T> RadioGroup<'a, T> {
 
 impl<T: PartialEq> RadioGroup<'_, T> {
     /// Records the group and the options `body` records. `changed` and `committed` report a pick
-    /// this frame by click, Space or arrow; a pick commits at once.
+    /// this frame by click, Space, arrow, Home or End; a pick commits at once.
     pub fn show(
         mut self,
         ui: &mut Ui,
@@ -168,10 +174,10 @@ impl<T: PartialEq> OptionsRun<'_, T> {
             selected,
             look,
         } = self;
-        let target = if group_disabled || !ui.is_focus_within(group) {
+        let target = if group_disabled || !ui.holds_keys(group) {
             None
         } else {
-            arrow_target(ui, group, memory)
+            key_target(ui, group, memory)
         };
         let entry = memory.entry();
         memory.skipped.clear();
@@ -210,25 +216,33 @@ impl<T> Configure for RadioGroup<'_, T> {
     }
 }
 
-/// The option an arrow pressed this frame moves to, from last frame's options: the next reachable
-/// one after the focused one for Right or Down, the previous for Left or Up, wrapping, as APG's
-/// radio group skips a disabled radio. `None` without an arrow, while focus sits on no option, or
-/// with no other option reachable.
-fn arrow_target(ui: &mut Ui, group: WidgetId, memory: &GroupMemory) -> Option<u32> {
+/// The option a key pressed this frame moves to, from last frame's options: the last reachable one
+/// for End, else the first for Home, else the next after the focused one for Right or Down, the
+/// previous for Left or Up, wrapping, as APG's radio group skips a disabled radio. `None` without
+/// such a key, while focus sits on no option, or where an arrow reaches no other option.
+fn key_target(ui: &mut Ui, group: WidgetId, memory: &GroupMemory) -> Option<u32> {
     // Every key is read, not short-circuited, so each stays watched for the wake gate.
     let next = [Key::ArrowRight, Key::ArrowDown].map(|key| ui.shortcut_pressed(key));
     let prev = [Key::ArrowLeft, Key::ArrowUp].map(|key| ui.shortcut_pressed(key));
+    let [home, end] = [Key::Home, Key::End].map(|key| ui.shortcut_pressed(key));
     let count = memory.skipped.len();
-    let step = match (next.contains(&true), prev.contains(&true)) {
-        (true, false) => 1,
-        (false, true) => count.checked_sub(1)?,
-        _ => return None,
-    };
     let focused = (0..count).find(|&idx| ui.is_focus_within(option_id(group, idx as u32)))?;
-    (1..count)
-        .map(|hop| (focused + hop * step) % count)
-        .find(|&idx| !memory.skipped[idx])
-        .map(|idx| idx as u32)
+    let reached = |idx: &usize| !memory.skipped[*idx];
+    let target = if end {
+        (0..count).rfind(reached)
+    } else if home {
+        (0..count).find(reached)
+    } else {
+        let step = match (next.contains(&true), prev.contains(&true)) {
+            (true, false) => 1,
+            (false, true) => count - 1,
+            _ => return None,
+        };
+        (1..count)
+            .map(|hop| (focused + hop * step) % count)
+            .find(reached)
+    };
+    target.map(|idx| idx as u32)
 }
 
 pub(crate) fn option_id(group: WidgetId, idx: u32) -> WidgetId {
@@ -288,8 +302,8 @@ pub struct RadioOptions<'g, T> {
     selected: &'g mut T,
     group: WidgetId,
     look: OptionLook<'g>,
-    /// The option an arrow checks this frame; while set, a click checks nothing, so one option
-    /// shows checked.
+    /// The option a key moves to and checks this frame ([`key_target`]); while set, a click checks
+    /// nothing, so one option shows checked.
     target: Option<u32>,
     /// The Tab stop while last frame checked no reachable option ([`GroupMemory::entry`]).
     entry: Option<u32>,
@@ -418,7 +432,7 @@ impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
         let pick = Pick {
             selected: &mut *options.selected,
             value,
-            arrow: options.target.map(|target| target == idx && !skipped),
+            keyed: options.target.map(|target| target == idx && !skipped),
         };
         let id = option_id(options.group, idx);
         let checked = pick.shows_checked();
@@ -451,20 +465,21 @@ impl<T> Configure for RadioOption<'_, '_, T> {
     }
 }
 
-/// What one option does with this frame's activation: under an arrow, the arrow's target is
-/// picked and no click counts; else a click or Space picks.
+/// What one option does with this frame's activation: under a key that moves the pick, the key's
+/// target is picked and no click counts; else a click or Space picks.
 #[derive(Debug)]
 struct Pick<'c, T> {
     selected: &'c mut T,
     value: T,
-    arrow: Option<bool>,
+    /// Whether this is the key's target; `None` without such a key.
+    keyed: Option<bool>,
 }
 
 impl<T: PartialEq> Pick<'_, T> {
-    /// Checked before this frame's activation: the arrow's target, or the option holding the
+    /// Checked before this frame's activation: the key's target, or the option holding the
     /// value.
     fn shows_checked(&self) -> bool {
-        self.arrow.unwrap_or_else(|| *self.selected == self.value)
+        self.keyed.unwrap_or_else(|| *self.selected == self.value)
     }
 }
 
@@ -478,7 +493,7 @@ impl<T: PartialEq> ToggleFace for Pick<'_, T> {
     /// An option latches: picking the checked one moves nothing.
     fn settle(self, activated: bool) -> Settled {
         let checked = self.shows_checked();
-        let picked = self.arrow.unwrap_or(activated);
+        let picked = self.keyed.unwrap_or(activated);
         let changed = picked && *self.selected != self.value;
         if changed {
             *self.selected = self.value;

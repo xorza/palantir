@@ -211,12 +211,12 @@ fn a_frame_that_replaces_its_items_evicts_the_last_frames() {
     assert!(now.iter().all(|&item| list.placement(item).is_some()));
 }
 
-/// With no evictable item on a shelf that takes a 64 × 32 item, the list empties a whole shelf: on
-/// a 64 page of sixteen 16² items, four to each 16-texel shelf, every one evictable, it frees the
-/// bottom shelf, items 12 to 15, whose rows go back to the page; 16 rows are not 32, so it frees
-/// the next, items 8 to 11, and the item lands at (0, 32), with no grow.
+/// With no evictable item on a shelf that takes a 64 × 32 item, the list empties adjacent shelves
+/// that hold it together, the first of those that cost as few items: on a 64 page of sixteen 16²
+/// items, four to each 16-texel shelf, every one evictable, it evicts items 0 to 7, two shelves of
+/// 16 rows, and the item lands at (0, 0), with no grow.
 #[test]
-fn a_tall_item_frees_bottom_shelves_until_rows_hold_it() {
+fn a_tall_item_empties_the_first_shelves_that_hold_it_together() {
     let mut list = list(64, 64, 64 * 64);
     let mut evictions = Evictions::default();
     let items: Vec<AtlasHandle> = (0..16)
@@ -235,12 +235,77 @@ fn a_tall_item_frees_bottom_shelves_until_rows_hold_it() {
         )
         .unwrap()
         .handle;
-    assert_eq!(at(&list, tall), (0, U16Vec2::new(0, 32)));
-    let evicted: Vec<AtlasHandle> = [12, 13, 14, 15, 8, 9, 10, 11]
-        .map(|idx| items[idx])
-        .to_vec();
-    assert_eq!(evictions.handles(Tenant::Glyphs), evicted);
+    assert_eq!(at(&list, tall), (0, U16Vec2::ZERO));
+    assert_eq!(evictions.handles(Tenant::Glyphs), items[..8]);
     assert_eq!(list.bytes(), 64 * 64, "no grow");
+}
+
+/// Idle shelves between kept ones make room together where no one of them is high enough: 32 × 4
+/// items, eight to a 32² page, the last of each page drawn at frame 10, and a 32 × 8 item takes two
+/// of the seven idle rows above it. The same on four pages at the hard cap and on one page at its
+/// budget of 1024 bytes, which opens no second.
+///
+/// The run is the one of the fewest items: on a page of six shelves of 4 rows that hold 2, 2, 1, 1,
+/// a kept and 1 item, above 8 unclaimed rows, a 32 × 12 item evicts the last alone, and with those rows
+/// claimed by a kept item, a 32 × 8 one the two of the third and fourth shelves.
+#[test]
+fn adjacent_shelves_make_room_together_fewest_items_first() {
+    let short = UVec2::new(32, 4);
+    let wide = UVec2::new(32, 8);
+    for (pages, soft) in [(4_u32, 0), (1, 1024)] {
+        let mut list = list(32, 32, soft);
+        let mut evictions = Evictions::default();
+        let items: Vec<AtlasHandle> = (0..8 * pages)
+            .map(|i| {
+                let frame = if i % 8 == 7 { 10 } else { 0 };
+                list.allocate(Tenant::Glyphs.owner(), short, frame, &mut evictions)
+                    .unwrap()
+                    .handle
+            })
+            .collect();
+        let placed = list
+            .allocate(Tenant::Glyphs.owner(), wide, 10, &mut evictions)
+            .unwrap();
+        assert_eq!(at(&list, placed.handle), (0, U16Vec2::ZERO), "{pages}");
+        assert_eq!(evictions.handles(Tenant::Glyphs), items[..2], "{pages}");
+        assert_eq!(list.bytes(), u64::from(1024 * pages));
+    }
+
+    for (claimed, want_y, want) in [(false, 20, [7, 7]), (true, 8, [4, 5])] {
+        let mut list = list(32, 32, 1024);
+        let mut evictions = Evictions::default();
+        let mut insert = |list: &mut PageList, width, height, frame| {
+            list.allocate(
+                Tenant::Glyphs.owner(),
+                UVec2::new(width, height),
+                frame,
+                &mut evictions,
+            )
+            .unwrap()
+            .handle
+        };
+        let mut items = Vec::new();
+        for (width, frame) in [
+            (16, 0),
+            (16, 0),
+            (16, 0),
+            (16, 0),
+            (32, 0),
+            (32, 0),
+            (32, 10),
+            (32, 0),
+        ] {
+            items.push(insert(&mut list, width, 4, frame));
+        }
+        if claimed {
+            insert(&mut list, 32, 8, 10);
+        }
+        let placed = insert(&mut list, 32, 12 - 4 * u32::from(claimed), 10);
+        assert_eq!(at(&list, placed), (0, U16Vec2::new(0, want_y)));
+        let want: Vec<AtlasHandle> = (want[0]..=want[1]).map(|idx: usize| items[idx]).collect();
+        assert_eq!(evictions.handles(Tenant::Glyphs), want, "{claimed}");
+        assert_eq!(list.bytes(), 1024);
+    }
 }
 
 /// A draining page takes no allocation while another page has room, and an insert that finds none
@@ -429,7 +494,7 @@ fn a_page_is_not_closed_under_its_items() {
     list.close_page(0);
 }
 
-/// An item no shelf takes and no whole shelf frees latches for the frame, and a release opens the
+/// An item no shelf takes and no run of shelves frees latches for the frame, and a release opens the
 /// latch. Four 32² pages at the hard cap hold four 16² items each, one pinned on each of every
 /// page's two shelves, the rest idle: a 32² item at frame 2 finds no victim on a shelf that takes
 /// it and no shelf all evictable, and is refused, twice. Once page 0's two pinned items are
@@ -465,7 +530,7 @@ fn a_shelf_no_insert_can_free_latches_until_a_release() {
         .unwrap()
         .handle;
     assert_eq!(at(&list, tall), (0, U16Vec2::ZERO));
-    assert_eq!(evictions.handles(Tenant::Glyphs), [items[3], items[1]]);
+    assert_eq!(evictions.handles(Tenant::Glyphs), [items[1], items[3]]);
 }
 
 /// A dry shelf latched for a 16 × 8 item at frame 3 covers, that frame, an item no shorter and no

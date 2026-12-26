@@ -11,8 +11,9 @@ use crate::gpu::atlas::scratch_cache::ScratchId;
 use crate::gpu::atlas::tenant::Tenant;
 use crate::gpu::atlas::{AtlasPool, error::AtlasError};
 use crate::internals::seeded_rng::SeededRng;
-use glam::UVec2;
+use glam::{U16Vec2, UVec2};
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 /// What the model knows of a live item: handle, position, pins and last drawn frame.
 #[derive(Clone, Copy, Debug)]
@@ -27,7 +28,8 @@ struct Held {
 /// pool agrees with a model after each: every live item sits where it was put or last moved,
 /// inside its page and apart from the others; each page's live texels are its items'; the bytes
 /// are the open pages'; every evicted item was neither pinned nor drawn this frame, nor the last
-/// while the list could grow, and reads as stale; and no frame's moves land on a page they leave.
+/// while the list could grow, and reads as stale; an insert is refused only where what is pinned or
+/// drawn this frame leaves no room; and no frame's moves land on a page they leave.
 #[test]
 fn the_pool_agrees_with_a_model_over_a_seeded_run() {
     let mut pool = AtlasPool::uniform(32, 64, 2 * 64 * 64);
@@ -65,7 +67,10 @@ fn the_pool_agrees_with_a_model_over_a_seeded_run() {
                             },
                         );
                     }
-                    Err(AtlasError::Full) => refused += 1,
+                    Err(AtlasError::Full) => {
+                        assert_no_room(&pool, &model, size.as_u16vec2(), step);
+                        refused += 1;
+                    }
                     Err(error) => panic!("step {step}: {error}"),
                 }
             }
@@ -147,6 +152,48 @@ fn the_pool_agrees_with_a_model_over_a_seeded_run() {
 
 const fn key(handle: AtlasHandle) -> (u32, u32) {
     (handle.key.idx, handle.key.generation)
+}
+
+/// No page has room for `size` beside what it keeps, every other item gone: neither on adjacent
+/// shelves that keep nothing, nor between two kept items of a shelf that takes it.
+fn assert_no_room(
+    pool: &AtlasPool,
+    model: &BTreeMap<(u32, u32), Held>,
+    size: U16Vec2,
+    step: usize,
+) {
+    for idx in 0..MAX_PAGES {
+        let page = pool.list(AtlasFormat::R8).page(idx);
+        let packer = page
+            .expect("a list at the hard cap has every page")
+            .packer();
+        assert_eq!(packer.edge(), 64, "step {step}: page {idx} can grow");
+        let mut free_from = 0;
+        for shelf in packer.shelves() {
+            let mut kept: Vec<Range<u16>> = model
+                .values()
+                .filter(|held| held.pins > 0 || held.last_use == pool.frame())
+                .map(|held| held.placement)
+                .filter(|at| usize::from(at.page) == idx && at.origin.y == shelf.y)
+                .map(|at| at.origin.x..at.origin.x + at.size.x)
+                .collect();
+            if kept.is_empty() {
+                continue;
+            }
+            assert!(shelf.y - free_from < size.y, "step {step}: page {idx}");
+            free_from = shelf.y + shelf.height;
+            if shelf.takes(size.y) {
+                kept.sort_by_key(|span| span.start);
+                kept.push(64..64);
+                let mut end = 0;
+                for span in kept {
+                    assert!(span.start - end < size.x, "step {step}: page {idx}");
+                    end = span.end;
+                }
+            }
+        }
+        assert!(64 - free_from < size.y, "step {step}: page {idx}");
+    }
 }
 
 fn check(pool: &AtlasPool, model: &BTreeMap<(u32, u32), Held>, step: usize) {

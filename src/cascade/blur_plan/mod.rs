@@ -21,8 +21,9 @@
 //!   not filter loads all sixteen. Refused: linear-sampled pairs of residual taps, whose split
 //!   weight rounds to that precision.
 //! - **The reach is the plan's exact support.** [`BlurPlan::reach`] sums every stage's support in
-//!   physical px, so a capture of any larger region gives a backdrop's pixels bit for bit. Refused:
-//!   3σ of the whole kernel.
+//!   physical px, so a capture of any larger region gives a backdrop's pixels the same values, but
+//!   for the lattice cell its edge cuts, whose pixels weigh under 1e-8. Refused: 3σ of the whole
+//!   kernel.
 //! - **The lattice is the surface.** The capture and the levels are anchored at the surface's
 //!   origin, so a backdrop sliding over a still page blurs the same texels the same way every
 //!   frame. Mirror applies only at the surface's edge, where nothing is painted.
@@ -143,8 +144,7 @@ impl BlurPlan {
         self.radius
     }
 
-    /// How far past a backdrop, in physical px, its blur reads: the plan's exact support, so a
-    /// capture of any larger region gives the backdrop's pixels the same values.
+    /// How far past a backdrop, in physical px, its blur reads: the plan's exact support.
     pub(crate) const fn reach(self) -> u32 {
         self.reach
     }
@@ -162,8 +162,12 @@ impl BlurPlan {
     }
 
     /// `footprint` in texels of the last level: snapped out to the lattice and kept inside a
-    /// surface of `surface` physical px. `None` when it misses the surface.
+    /// surface of `surface` physical px. `None` when it misses the surface: a footprint clamped to
+    /// the surface keeps an edge there, which would snap out to a texel.
     pub(crate) fn region(self, footprint: URect, surface: UVec2) -> Option<URect> {
+        if footprint.is_paint_empty() {
+            return None;
+        }
         let lattice = self.lattice();
         let min = footprint.min / lattice;
         let max = (footprint.max() + UVec2::splat(lattice - 1)) / lattice;

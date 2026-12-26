@@ -222,32 +222,38 @@ fn an_occluder_covers_what_its_clip_shows() {
     assert_eq!(covered(50.0), 2, "a cut occluder keeps it");
 }
 
+/// A drop shadow is held to the rect it shades, its halo included: a source of (20, 20, 60, 60) at
+/// blur 4 shades 16 px more on each side, (4, 4, 92, 92), which a cover of (0, 0, 100, 100) holds and
+/// one of (10, 10, 80, 80), past the source alone, does not.
 #[test]
-fn prune_keeps_shadow_under_opaque_cover() {
+fn a_cover_drops_a_shadow_it_holds_with_its_halo() {
     use crate::primitives::paint::shadow::Shadow;
     use glam::Vec2;
-    let shadow = Shadow::drop(RgbaF32::srgba(0.0, 0.0, 0.0, 0.5), Vec2::ZERO, 4.0);
-    let buf = run(
-        |b, _| {
-            b.draw(
-                DrawShadowPayload {
-                    source: PlacedBox {
-                        rect: Rect::new(20.0, 20.0, 60.0, 60.0),
-                        corners: Corners::default(),
+    let left = |cover: Rect| {
+        let buf = run(
+            |b, _| {
+                b.draw(
+                    DrawShadowPayload {
+                        source: PlacedBox {
+                            rect: Rect::new(20.0, 20.0, 60.0, 60.0),
+                            corners: Corners::default(),
+                        },
+                        shadow: LoweredShadow::lower(Shadow::drop(
+                            RgbaF32::srgba(0.0, 0.0, 0.0, 0.5),
+                            Vec2::ZERO,
+                            4.0,
+                        )),
                     },
-                    shadow: LoweredShadow::lower(shadow),
-                },
-                DrawAnimation::STILL,
-            );
-            draw(b, Rect::new(0.0, 0.0, 100.0, 100.0)); // opaque cover on top
-        },
-        &params(1.0, UVec2::new(200, 200)),
-    );
-    assert_eq!(
-        buf.quads.len(),
-        2,
-        "shadow must survive even when its rect is fully contained",
-    );
+                    DrawAnimation::STILL,
+                );
+                draw(b, cover);
+            },
+            &params(1.0, UVec2::new(200, 200)),
+        );
+        buf.quads.len()
+    };
+    assert_eq!(left(Rect::new(0.0, 0.0, 100.0, 100.0)), 1);
+    assert_eq!(left(Rect::new(10.0, 10.0, 80.0, 80.0)), 2);
 }
 
 #[test]

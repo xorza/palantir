@@ -172,8 +172,7 @@ fn live(ui: &mut Ui, k: Kit) {
                  lifts whatever shows through, so the label keeps 4.5:1 at any setting; switch it \
                  off to see the label sink into the dark stripes.",
             );
-            let id = WidgetId::from_hash("showcase::materials::live");
-            ui.with_state::<LiveBackdrop, _>(id, |ui, l| {
+            ui.with_singleton::<LiveBackdrop, _>(|ui, l| {
                 Knob {
                     label: "blur",
                     range: 0.0..=40.0,

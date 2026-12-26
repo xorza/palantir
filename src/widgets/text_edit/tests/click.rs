@@ -305,6 +305,23 @@ fn click_uses_overridden_padding() {
     assert_eq!(buf, "hXello world");
 }
 
+/// A drag selects from where its press landed, whatever selected meanwhile: pressed at 5, all
+/// selected, then dragged to 7 is 5..7, where it grew the whole selection to 0..7.
+#[test]
+fn a_drag_selects_from_its_press() {
+    let mut text = String::from("hello world");
+    let mut state = EditState::default();
+    let rules = EditRules {
+        multiline: false,
+        max_chars: None,
+    };
+    let mut editor = Editor::new(&mut text, &mut state, rules, Duration::ZERO);
+    editor.press(TextPos::downstream(5), 1, CaretMove::Collapse);
+    editor.select_all();
+    editor.drag_to(TextPos::downstream(7));
+    assert_eq!(state.selection_range(), Some(5..7));
+}
+
 #[test]
 fn drag_select_continues_past_editor_bounds() {
     fn body(ui: &mut Ui, buf: &mut String) {

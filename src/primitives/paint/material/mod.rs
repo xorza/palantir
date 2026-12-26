@@ -224,8 +224,10 @@ impl Material {
     /// more, a grey of `#868686` or lighter.
     #[track_caller]
     pub fn with_max_luminance_for(self, ink: RgbaF32, fill: RgbaF32) -> Self {
-        self.max_luminance_for(ink, fill)
-            .unwrap_or_else(|refusal| refusal.refuse())
+        match self.max_luminance_for(ink, fill) {
+            Ok(held) => held,
+            Err(refusal) => refusal.refuse(),
+        }
     }
 
     /// [`Self::with_max_luminance_for`], or why it cannot hold `ink`.
@@ -250,14 +252,17 @@ impl Material {
     ///
     /// Any ink takes a floor: the darkest ground an ink holds 4.5:1 on is at least
     /// `4.5 · 0.05 − 0.05 = 0.175`, past where the bound stops being exact.
+    ///
     /// # Panics
     ///
     /// Unless `fill`'s alpha is a fraction under 1, and `ink` holds its contrast on `fill` made
     /// opaque.
     #[track_caller]
     pub fn with_min_luminance_for(self, ink: RgbaF32, fill: RgbaF32) -> Self {
-        self.min_luminance_for(ink, fill)
-            .unwrap_or_else(|refusal| refusal.refuse())
+        match self.min_luminance_for(ink, fill) {
+            Ok(held) => held,
+            Err(refusal) => refusal.refuse(),
+        }
     }
 
     /// [`Self::with_min_luminance_for`], or why it cannot hold `ink`.

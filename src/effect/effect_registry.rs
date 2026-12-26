@@ -222,6 +222,7 @@ impl EffectRegistry {
     ///
     /// When `name` was loaded before with another parameter type, kind or count of image slots;
     /// when an alternative its source names is not loaded, or with other ones.
+    #[track_caller]
     pub(crate) fn load<U: EffectParams, K: EffectKind>(
         &self,
         name: EffectName<U, K>,
@@ -233,6 +234,7 @@ impl EffectRegistry {
         self.insert(name, source)
     }
 
+    #[track_caller]
     fn insert<U: EffectParams, K: EffectKind>(
         &self,
         name: EffectName<U, K>,
@@ -291,14 +293,14 @@ impl EffectRegistry {
             if other.erased() == name.erased() {
                 continue;
             }
-            let loaded = effects.get(other.erased()).unwrap_or_else(|| {
+            let Some(loaded) = effects.get(other.erased()) else {
                 panic!(
                     "no effect is loaded under `{}`, the {} alternative of `{}`: load it first",
                     other.name(),
                     by.name(),
                     name.name(),
-                )
-            });
+                );
+            };
             assert_types(other.name(), loaded.types, types);
             assert!(
                 loaded.module.image_slots == source.image_slots,
@@ -408,9 +410,9 @@ impl EffectRegistry {
     /// set checks its names first ([`Self::types_of`]).
     #[track_caller]
     pub(crate) fn want<U: EffectParams, K: EffectKind>(&self, name: EffectName<U, K>) {
-        let id = self
-            .id_of(name.checked())
-            .unwrap_or_else(|| panic!("no effect is loaded under `{}`", name.name()));
+        let Some(id) = self.id_of(name.checked()) else {
+            panic!("no effect is loaded under `{}`", name.name());
+        };
         self.want_id(id);
     }
 
@@ -437,9 +439,11 @@ impl EffectRegistry {
     }
 
     /// Whether an effect is loaded under `name`.
+    ///
     /// # Panics
     ///
     /// When it was loaded with another parameter type or kind.
+    #[track_caller]
     pub(crate) fn contains<U: EffectParams, K: EffectKind>(&self, name: EffectName<U, K>) -> bool {
         self.id_of(name.checked()).is_some()
     }
@@ -455,9 +459,9 @@ impl EffectRegistry {
         name: CheckedEffectName,
         reductions: Reductions,
     ) -> ResolvedEffect {
-        let id = self
-            .id_of(name)
-            .unwrap_or_else(|| panic!("no effect is loaded under `{}`", name.name.as_str()));
+        let Some(id) = self.id_of(name) else {
+            panic!("no effect is loaded under `{}`", name.name.as_str());
+        };
         ResolvedEffect {
             paints: self.painted(id, reductions),
             image_slots: self.effects.borrow().loaded[id.idx()].module.image_slots,
@@ -487,12 +491,15 @@ impl EffectRegistry {
     /// ([`Self::material_fit`]).
     #[track_caller]
     pub(crate) fn want_material(&self, effect: MaterialEffect) {
-        let id = *self
+        let id = self
             .effects
             .borrow()
             .ids
             .get(&effect.erased_name())
-            .unwrap_or_else(|| panic!("no effect is loaded under `{}`", effect.name()));
+            .copied();
+        let Some(id) = id else {
+            panic!("no effect is loaded under `{}`", effect.name());
+        };
         self.want_id(id);
     }
 
@@ -512,10 +519,9 @@ impl EffectRegistry {
         let name = material.effect.erased_name();
         let id = {
             let effects = self.effects.borrow();
-            let id = *effects
-                .ids
-                .get(&name)
-                .unwrap_or_else(|| panic!("no effect is loaded under `{}`", name.as_str()));
+            let Some(&id) = effects.ids.get(&name) else {
+                panic!("no effect is loaded under `{}`", name.as_str());
+            };
             let want = Self::material_lanes(&effects, id, name);
             let got = material.effect.count();
             assert!(
@@ -554,15 +560,16 @@ impl EffectRegistry {
     /// When the effect is no material's.
     #[track_caller]
     fn material_lanes(effects: &Effects, id: EffectId, name: ErasedEffectName) -> u8 {
-        effects.loaded[id.idx()].material_lanes.unwrap_or_else(|| {
+        let Some(lanes) = effects.loaded[id.idx()].material_lanes else {
             panic!(
                 "a material over `{}` paints effect {}, which is no material's: a backdrop effect \
                  over at most {} f32 lanes that binds no image",
                 name.as_str(),
                 id.0,
                 MaterialEffect::MAX_LANES
-            )
-        })
+            );
+        };
+        lanes
     }
 
     /// The effect a shape that names `id` paints: `id`, or the alternative its source names for

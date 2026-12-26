@@ -423,12 +423,9 @@ fn shift_end_paints_selection_highlight() {
         })
         .collect();
     assert_eq!(rects.len(), 2, "expect selection wash + caret rect");
-    let widths: Vec<f32> = rects.iter().map(|r| r.size.w).collect();
-    let max_w = widths.iter().copied().fold(0.0_f32, f32::max);
-    assert!(
-        max_w >= 40.0 - 1e-3,
-        "selection wash spans buffer, got {max_w}"
-    );
+    let widest = rects.iter().map(|r| r.size.w).fold(0.0_f32, f32::max);
+    // Five glyphs of 8 px.
+    assert_eq!(widest, 40.0, "the wash spans the buffer");
 }
 
 #[test]

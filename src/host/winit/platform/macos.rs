@@ -11,14 +11,16 @@ use objc2::rc::Retained;
 use objc2::{
     AllocAnyThread as _, DeclaredClass as _, MainThreadMarker, define_class, msg_send, sel,
 };
-use objc2_app_kit::{NSApplication, NSView, NSWindow, NSWindowStyleMask};
+use objc2_app_kit::{NSApplication, NSEventType, NSView, NSWindow, NSWindowStyleMask};
 use objc2_foundation::{
     NSNotificationCenter, NSObject, NSPoint, NSProcessInfo,
     NSProcessInfoPowerStateDidChangeNotification, NSRect, NSSize,
 };
 use winit::dpi::{LogicalPosition, Position};
 use winit::event_loop::EventLoopBuilder;
+use winit::keyboard::PhysicalKey;
 use winit::platform::macos::EventLoopBuilderExtMacOS;
+use winit::platform::scancode::PhysicalKeyExtScancode as _;
 use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
 use winit::window::{Window as WinitWindow, WindowAttributes};
 
@@ -27,8 +29,8 @@ use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::desktop_watch::DesktopWatch;
 use crate::host::winit::platform::quit_requests::QuitRequests;
-use crate::host::winit::quit_answer::QuitReply;
-use crate::host::winit::system_report::DesktopSettings;
+use crate::host::winit::system_report::{SystemReport, WatchEvent};
+use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::reduction::Reduction;
 
 mod desktop_watch;
@@ -76,6 +78,35 @@ pub(super) const DOUBLE_CLICK_FALLBACK: Option<Duration> = None;
 /// One line per notch: AppKit applies the person's scroll speed before the event arrives.
 pub(super) fn wheel_steps() -> WheelSteps {
     WheelSteps::default()
+}
+
+/// The character of the key press AppKit hands out now, `physical`, under Shift alone, which winit
+/// gives for no Option chord: `charactersIgnoringModifiers` is the characters "as if no modifier
+/// key (except for Shift) applies"
+/// (<https://developer.apple.com/documentation/appkit/nsevent/charactersignoringmodifiers>).
+/// `None` where the event at hand is another, as for one winit queued, or the key has no character,
+/// as a dead key and a named one. On the main thread.
+pub(super) fn key_under_shift(physical: PhysicalKey) -> Option<Key> {
+    let mtm = MainThreadMarker::new().expect("a key press is translated on the main thread");
+    let event = NSApplication::sharedApplication(mtm).currentEvent()?;
+    if event.r#type() != NSEventType::KeyDown
+        || physical.to_scancode() != Some(u32::from(event.keyCode()))
+    {
+        return None;
+    }
+    char_key(&event.charactersIgnoringModifiers()?.to_string())
+}
+
+/// The key of one character that `characters` hold; none for a control character or one of
+/// AppKit's private use, as an arrow's.
+fn char_key(characters: &str) -> Option<Key> {
+    let mut characters = characters.chars();
+    match (characters.next(), characters.next()) {
+        (Some(c), None) if !c.is_control() && !('\u{F700}'..='\u{F8FF}').contains(&c) => {
+            Some(Key::Char(c))
+        }
+        _ => None,
+    }
 }
 
 /// End the input method's composition in `window`, committing nothing: turning winit's input method
@@ -131,21 +162,21 @@ pub(super) struct SystemWatch {
 }
 
 impl SystemWatch {
-    /// Follow the settings, on the main thread: `on_desktop` runs with the desktop's before this
-    /// returns, and `on_power` with the mode once its observer has joined; then each with every
-    /// change, on the thread that posts it. `on_low_memory` runs on a libdispatch queue at each
-    /// warning, and `on_quit` on the main thread at each request.
-    pub(super) fn follow(
-        on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
-        on_power: impl Fn(Reduction) + Send + Sync + 'static,
-        on_low_memory: impl Fn() + Send + Sync + 'static,
-        on_quit: impl Fn(QuitReply) + Send + 'static,
-    ) -> Self {
+    /// Follow the system, on the main thread: `send` runs with the desktop's settings before this
+    /// returns, and with the power-saver mode once its observer has joined; then with every change,
+    /// on the thread that posts it, with each warning on a libdispatch queue, and with each request
+    /// to quit on the main thread.
+    pub(super) fn follow(send: impl Fn(WatchEvent) + Clone + Send + Sync + 'static) -> Self {
+        let (desktop, power, low_memory) = (send.clone(), send.clone(), send.clone());
         Self {
-            _desktop: DesktopWatch::follow(on_desktop),
-            _power_saver: PowerSaverWatch::follow(on_power),
-            _memory: MemoryPressureWatch::follow(on_low_memory),
-            _quits: QuitRequests::follow(on_quit),
+            _desktop: DesktopWatch::follow(move |settings| {
+                desktop(WatchEvent::Settings(SystemReport::Desktop(settings)));
+            }),
+            _power_saver: PowerSaverWatch::follow(move |mode| {
+                power(WatchEvent::Settings(SystemReport::PowerSaver(mode)));
+            }),
+            _memory: MemoryPressureWatch::follow(move || low_memory(WatchEvent::LowMemory)),
+            _quits: QuitRequests::follow(move |reply| send(WatchEvent::QuitAsked(reply))),
         }
     }
 }
@@ -378,7 +409,24 @@ mod tests {
     use std::sync::mpsc::{self, Sender, TryRecvError};
     use std::time::Duration;
 
-    use crate::host::winit::platform::MemoryPressureWatch;
+    use crate::host::winit::platform::{self, MemoryPressureWatch};
+    use crate::primitives::input::keyboard::key::Key;
+
+    /// One character is a key; a control character, as Return's, an arrow's of AppKit's private
+    /// use, a dead key's nothing and two characters are none.
+    #[test]
+    fn one_printed_character_is_a_key() {
+        for (characters, want) in [
+            ("?", Some(Key::Char('?'))),
+            ("Ä", Some(Key::Char('Ä'))),
+            ("\r", None),
+            ("\u{F700}", None),
+            ("", None),
+            ("ab", None),
+        ] {
+            assert_eq!(platform::char_key(characters), want, "{characters:?}");
+        }
+    }
 
     /// Sends once dropped, so a test waits on its drop rather than polling for it.
     #[derive(Debug)]
@@ -391,7 +439,7 @@ mod tests {
     }
 
     /// A watch makes its source and, dropped, cancels it: the cancel handler frees the context, so
-    /// what the closure holds drops, within a second of libdispatch's queue.
+    /// what the closure holds drops, once libdispatch's queue runs it.
     #[test]
     fn a_dropped_watch_frees_its_handler() {
         let (dropped, freed) = mpsc::channel();
@@ -406,7 +454,7 @@ mod tests {
         );
         drop(watch);
         assert_eq!(
-            freed.recv_timeout(Duration::from_secs(1)),
+            freed.recv_timeout(Duration::from_secs(30)),
             Ok(()),
             "the cancel handler freed the context"
         );

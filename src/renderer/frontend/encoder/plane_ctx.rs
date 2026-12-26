@@ -697,7 +697,7 @@ impl PlaneCtx<'_, '_> {
     }
 
     /// Paint the focus ring at the edge of a node's `rect`, its inner band inside its outer one.
-    fn paint_ring(&mut self, rect: Rect, corners: Corners, out: &mut impl PaintSink) {
+    fn paint_ring(&self, rect: Rect, corners: Corners, out: &mut impl PaintSink) {
         let LoweredRing { outer, inner } = self.tree.focus_ring;
         let inset = Spacing::saturating([outer.width; 4]);
         for (band, rect, corners) in [
@@ -708,11 +708,10 @@ impl PlaneCtx<'_, '_> {
                 corners.inner(rect.size, inset),
             ),
         ] {
-            let fill = self.brush_source(LoweredBrush::Solid(RgbaF16::TRANSPARENT));
             out.draw(
                 DrawClosedPayload {
                     geometry: PlacedClosed::Box(PlacedBox { rect, corners }),
-                    paint: ClosedFill::new(fill, band),
+                    paint: ClosedFill::new(BrushSource::Solid(RgbaF16::TRANSPARENT), band),
                 },
                 DrawAnimation::STILL,
             );

@@ -473,7 +473,7 @@ fn build_ordered_siblings(ui: &mut Ui, order: &[usize]) {
 
 /// Raises one child to the front, as clicking a node on a graph canvas does.
 ///
-/// Once `has_order_inversion` fires, `emit_inverted_overlaps` damages in `O(n log n)`; these arms
+/// Once `is_inverted` fires, `emit_inverted_overlaps` damages in `O(n log n)`; these arms
 /// catch a return to enumerating every `(j1, j2)` pair, which reads ~16x from one fanout to the
 /// other. Each iteration alternates orders so every frame trips the inversion.
 fn bench_paint_order_inversion(group: &mut CaseGroup<'_>) {

@@ -15,7 +15,7 @@ use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
 use palantir::{
     Align, Block, ComboBox, Configure, HAlign, Justify, Panel, RgbaF32, SizeSpec, Sizing, Spacing,
-    Text, Ui, VAlign, Visibility, WidgetId,
+    Text, Ui, VAlign, Visibility,
 };
 
 pub(crate) fn build(ui: &mut Ui, k: Kit) {
@@ -332,8 +332,7 @@ fn playground(ui: &mut Ui, k: Kit) {
                 "Pick each child's sizing and the row's padding, gap and justification. Fill \
                  children share what is left, so Justify moves only what Fill leaves unclaimed.",
             );
-            let id = WidgetId::from_hash("showcase::sizing::playground");
-            ui.with_state::<Playground, _>(id, |ui, p| {
+            ui.with_singleton::<Playground, _>(|ui, p| {
                 scaffold::row(ui, |ui| {
                     for (i, (sizing, name)) in p.sizing.iter_mut().zip(["A", "B", "C"]).enumerate()
                     {

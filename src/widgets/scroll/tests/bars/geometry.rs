@@ -410,3 +410,21 @@ fn zoomed_content_shrinks_thumb_proportionally() {
     assert_eq!(v1, 88.0);
     assert_eq!(v2, v1 / 2.0, "thumb shrink under zoom");
 }
+
+/// Content that fits but for a rounding step has no bar: 3000 zoomed by 200 / 3000 is an `f32` step
+/// past the view of 200. At 0.067 it is 201, with a bar that covers the 1 px.
+#[test]
+fn a_zoom_to_fit_leaves_no_bar() {
+    let thumb = |zoom: f32| {
+        let def = ScrollbarsDef {
+            zoom,
+            ..vertical_def(0.0)
+        };
+        let content = Size::new(200.0, 3000.0);
+        def.thumb(Axis::Y, Size::new(200.0, 200.0), content)
+    };
+    assert_eq!(thumb(200.0 / 3000.0), None);
+    let bar = thumb(0.067).expect("201 px over 200");
+    assert_eq!(bar.max_offset, 3000.0_f32 * 0.067 - 200.0);
+    assert_eq!(bar.max_offset.round(), 1.0);
+}

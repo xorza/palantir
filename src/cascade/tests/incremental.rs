@@ -328,7 +328,7 @@ fn adding_a_shape_skips_the_doomed_incremental_walk() {
     assert_eq!(
         counters(&mut h),
         [abandoned, rebuilds, repacks + 1],
-        "a row-count change must be caught by `CascadeKey::reuse` and repack the one plane",
+        "a row-count change must be caught by `CascadeEngine::refresh` and repack the one plane",
     );
 
     let rows = h.ui().cascade().planes[Plane::MAIN]
@@ -477,7 +477,7 @@ fn every_cascade_input_moves_the_key_and_takes_its_path() {
         assert_eq!(
             counters.abandoned_incrementals(),
             abandoned,
-            "`{label}` should be caught by `CascadeKey::reuse`, not discovered mid-walk",
+            "`{label}` should be caught by `CascadeEngine::refresh`, not discovered mid-walk",
         );
         assert_cascades_match_full(h.ui(), label);
     }

@@ -51,6 +51,22 @@ impl From<Modifiers> for CaretMove {
     }
 }
 
+/// A way along the text, in the order it is stored and read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Toward {
+    Previous,
+    Next,
+}
+
+impl Toward {
+    pub(super) const fn reversed(self) -> Self {
+        match self {
+            Self::Previous => Self::Next,
+            Self::Next => Self::Previous,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct Editor<'a> {
     text: &'a mut String,
@@ -217,10 +233,10 @@ impl<'a> Editor<'a> {
         }
     }
 
-    /// Grow the pointer selection to `at` from the armed anchor; nothing after a multi-click.
+    /// Select from the armed anchor to `at`; nothing after a multi-click.
     pub(super) fn drag_to(&mut self, at: TextPos) {
-        if self.state.drag_anchor.is_some() {
-            self.move_caret(at, CaretMove::Extend);
+        if let Some(anchor) = self.state.drag_anchor {
+            self.select_range(anchor, at);
         }
     }
 
@@ -491,35 +507,29 @@ impl<'a> Editor<'a> {
         self.delete_toward(next_word_boundary(self.text, self.state.caret.byte));
     }
 
-    pub(super) fn move_grapheme_left(&mut self, motion: CaretMove) {
-        let target = if motion == CaretMove::Collapse
-            && let Some(range) = self.state.selection_range()
-        {
-            range.start
-        } else {
-            prev_grapheme_boundary(self.text, self.state.caret.byte)
+    /// Move by one grapheme cluster, or off a selection a [`CaretMove::Collapse`] drops, to its
+    /// end on that side.
+    pub(super) fn move_grapheme(&mut self, toward: Toward, motion: CaretMove) {
+        let dropped = match motion {
+            CaretMove::Collapse => self.state.selection_range(),
+            CaretMove::Extend => None,
+        };
+        let caret = self.state.caret.byte;
+        let target = match (toward, dropped) {
+            (Toward::Previous, Some(range)) => range.start,
+            (Toward::Previous, None) => prev_grapheme_boundary(self.text, caret),
+            (Toward::Next, Some(range)) => range.end,
+            (Toward::Next, None) => next_grapheme_boundary(self.text, caret),
         };
         self.move_caret(TextPos::downstream(target), motion);
     }
 
-    pub(super) fn move_grapheme_right(&mut self, motion: CaretMove) {
-        let target = if motion == CaretMove::Collapse
-            && let Some(range) = self.state.selection_range()
-        {
-            range.end
-        } else {
-            next_grapheme_boundary(self.text, self.state.caret.byte)
+    pub(super) fn move_word(&mut self, toward: Toward, motion: CaretMove) {
+        let caret = self.state.caret.byte;
+        let target = match toward {
+            Toward::Previous => prev_word_boundary(self.text, caret),
+            Toward::Next => next_word_boundary(self.text, caret),
         };
-        self.move_caret(TextPos::downstream(target), motion);
-    }
-
-    pub(super) fn move_word_left(&mut self, motion: CaretMove) {
-        let target = prev_word_boundary(self.text, self.state.caret.byte);
-        self.move_caret(TextPos::downstream(target), motion);
-    }
-
-    pub(super) fn move_word_right(&mut self, motion: CaretMove) {
-        let target = next_word_boundary(self.text, self.state.caret.byte);
         self.move_caret(TextPos::downstream(target), motion);
     }
 

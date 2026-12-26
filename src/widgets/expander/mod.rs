@@ -183,7 +183,12 @@ impl<'a> Expander<'a> {
                         .max_size(Size::new(f32::INFINITY, openness * full))
                         .clip_rect();
                     // A body that gives way, as a scroll does, would shrink to the clip and store
-                    // that as its height.
+                    // that as its height. The cost: a body that shrank while the section was closed
+                    // opens toward the height it had, and drops to its own as the tween ends.
+                    // Refused, until animated sections matter, as the stock theme animates none: a
+                    // share of the height taken by layout, as Flutter's `Expansible` does
+                    // (https://github.com/flutter/flutter/blob/master/packages/flutter/lib/src/widgets/expansible.dart),
+                    // which is exact and puts a factor into the layout tree.
                     body_panel = body_panel.min_size((0.0, full));
                 }
                 reveal.record(ui, None, |ui| body_panel.record(ui, None, body))

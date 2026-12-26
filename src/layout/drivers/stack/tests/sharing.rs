@@ -304,7 +304,9 @@ fn the_floors_of_fill_children_round_as_their_sizes_do() {
 
 /// A child a negative margin pulls out past its own size takes less than nothing of its row: 16 wide
 /// at -20 it hands back 4, so in a row too short for them the box after it stands at -4. A row its
-/// Fill child overflows offers its text nothing, not the 18 px the text's margin takes back.
+/// Fill child overflows offers its text nothing, not the 18 px the text's margin takes back. In a
+/// `Hug` cell the row is what the label and the badge over its end leave, 128 + 16 - 20 = 124, and
+/// the label keeps its 128.
 #[test]
 fn a_child_pulled_out_past_its_size_gives_its_row_room() {
     let mut rig = LayoutRig::new();
@@ -328,4 +330,18 @@ fn a_child_pulled_out_past_its_size_gives_its_row_room() {
     });
     assert_eq!(rig.rect("wide").size.w, 120.0);
     assert_eq!(rig.rect("text").size.w, 0.0);
+
+    rig.run(Size::new(400.0, 50.0), |rec| {
+        rec.grid("grid", Widget::grid(), ONE_HUG_CELL, |rec| {
+            rec.node("row", Widget::hstack().grid_cell((0, 0)), |rec| {
+                let label = TextRun::new("abcdefghijklmnop", 16.0, TextWrap::Ellipsis);
+                rec.text_leaf("label", Widget::leaf(), label);
+                let badge = Widget::leaf().size((16.0, 16.0));
+                rec.leaf("badge", badge.margin((-20.0, 0.0, 0.0, 0.0)));
+            });
+        });
+    });
+    assert_eq!(rig.rect("label").size.w, 128.0);
+    assert_eq!(rig.rect("badge").min.x, 108.0);
+    assert_eq!(rig.rect("row").size.w, 124.0);
 }

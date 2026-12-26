@@ -33,7 +33,7 @@ pub(crate) enum Target {
 }
 
 /// A typist's calm pace: 70 ms a character, about 170 words a minute.
-pub(crate) const TYPE_STEP: Duration = Duration::from_millis(70);
+const TYPE_STEP: Duration = Duration::from_millis(70);
 
 const PRESS: Duration = Duration::from_millis(90);
 

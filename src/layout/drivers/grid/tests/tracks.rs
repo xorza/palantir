@@ -221,6 +221,27 @@ fn grid_fill_weights_and_clamps() {
         assert_eq!(rig.rect("b").size.w, *want1, "case: {label} col1");
     }
 
+    // Weights are exact however small, warm as cold: 2 to 6 of 400 px, then swapped.
+    let mut rig = LayoutRig::new();
+    for (weights, want) in [
+        ([2e-5, 6e-5], [100.0, 300.0]),
+        ([6e-5, 2e-5], [300.0, 100.0]),
+    ] {
+        rig.run(Size::new(400.0, 100.0), |rec| {
+            let tracks = GridTracks {
+                rows: &[Track::FILL],
+                cols: &weights.map(Track::fill),
+            };
+            rec.grid("grid", Widget::grid().size(SizeSpec::FILL), tracks, |rec| {
+                for (col, id) in [(0, "a"), (1, "b")] {
+                    let cell = Widget::leaf().size(SizeSpec::FILL);
+                    rec.leaf(id, cell.grid_cell((0, col)));
+                }
+            });
+        });
+        assert_eq!(["a", "b"].map(|id| rig.rect(id).size.w), want);
+    }
+
     // Col 0 caps at 100px and donates 300px to col 1; its Fixed(200) child overflows without changing the tracks.
     let rigid = rigid_first_col(Track::FILL.with_max(100.0), 400.0);
     assert_eq!(

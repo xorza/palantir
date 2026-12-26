@@ -13,8 +13,16 @@ pub(crate) struct SvgFacts {
 }
 
 /// The one parse of an icon, so this survey and the rasterizer's tree are configured identically.
+/// It reads no file: an image in a data URL is drawn, and one the SVG links to is not. Refused:
+/// usvg's default, which opens any path the SVG names, in a frame too.
 pub(crate) fn parse(svg: &[u8]) -> Result<usvg::Tree, usvg::Error> {
-    usvg::Tree::from_data(svg, &usvg::Options::default(), &usvg::Resolvers::default())
+    let resolvers = usvg::Resolvers {
+        image_href: usvg::ImageHrefResolver {
+            resolve_string: Box::new(|_, _, _| None),
+            ..usvg::ImageHrefResolver::default()
+        },
+    };
+    usvg::Tree::from_data(svg, &usvg::Options::default(), &resolvers)
 }
 
 impl SvgFacts {
@@ -47,6 +55,9 @@ impl Survey {
         for node in group.children() {
             match node {
                 usvg::Node::Group(child) => self.walk(child),
+                // Hidden artwork stays in the tree and is not drawn.
+                usvg::Node::Path(path) if !path.is_visible() => {}
+                usvg::Node::Image(image) if !image.is_visible() => {}
                 usvg::Node::Path(path) => {
                     let paints = [
                         path.fill().map(usvg::Fill::paint),
@@ -83,6 +94,7 @@ mod tests {
     use crate::icons::svg_facts::SvgFacts;
     use crate::icons::test_internals::{BROKEN, ONE_COLOR, TWO_COLORS};
     use crate::primitives::geometry::size::Size;
+    use std::fs;
 
     const GRADIENT: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><defs><linearGradient id="g"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient></defs><rect width="16" height="16" fill="url(#g)"/></svg>"##;
     const STROKE_DIFFERS: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="#111" stroke="#eee" stroke-width="2"/></svg>"##;
@@ -125,6 +137,26 @@ mod tests {
             .replace("<svg ", r#"<svg filter="url(#f)" "#);
         assert!(!facts(&whole).tintable, "a filter on the whole icon");
         assert!(!facts(BLENDED).tintable, "a blend makes a second color");
+        for (visibility, tintable) in [("hidden", true), ("visible", false)] {
+            let rect = format!(r#"<rect width="24" height="24" visibility="{visibility}"/><path"#);
+            let icon = OUTLINE.replacen("<path", &rect, 1);
+            assert_eq!(facts(&icon).tintable, tintable, "a {visibility} black rect");
+        }
+    }
+
+    /// An image in the SVG itself is drawn, and one it links to is neither read nor drawn, though
+    /// its path names an SVG that is there.
+    #[test]
+    fn an_icon_reads_no_file() {
+        let linked = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/logo/palantir-mark.svg");
+        fs::metadata(linked).expect("the linked file is there");
+        let inline = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='8' height='8' fill='red'/%3E%3C/svg%3E";
+        for (href, tintable) in [(linked, true), (inline, false)] {
+            let icon = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="8" height="8"/><image href="{href}" width="8" height="8"/></svg>"#
+            );
+            assert_eq!(facts(&icon).tintable, tintable, "{href}");
+        }
     }
 
     #[test]

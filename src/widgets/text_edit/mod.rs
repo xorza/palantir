@@ -18,7 +18,7 @@ mod paint_input;
 mod session;
 mod text_geometry;
 pub(crate) mod text_layout;
-mod unicode;
+pub(crate) mod unicode;
 mod view_state;
 
 use crate::primitives::color::RgbaF32;
@@ -72,15 +72,47 @@ struct TextEditState {
     composition: Composition,
     /// A [buffered](TextEdit::buffered) field's text.
     draft: String,
-    /// The draft holds an edit of this session; until it does, it follows the current value.
-    draft_edited: bool,
+    hold: DraftHold,
     /// A buffered field's current value, copied out like `placeholder`.
     cur: String,
     /// One run of typed presses, joined before it is inserted.
     typed: String,
 }
 
+/// What keeps a [buffered](TextEdit::buffered) field's draft from its current value.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum DraftHold {
+    /// Nothing: the draft follows the value.
+    #[default]
+    Following,
+    /// The draft holds an edit of this session.
+    Edited,
+    /// The edit was handed over: the draft stands until the value moves, by the caller's adoption
+    /// of it or by anything else.
+    Committed,
+}
+
 impl TextEditState {
+    /// Read the current value, on one line unless `multiline`, and bring the draft to it where
+    /// nothing holds it.
+    fn read_cur(&mut self, cur: &str, multiline: bool) {
+        // Behind the old value, to compare the two with no buffer of their own.
+        let old = self.cur.len();
+        if multiline {
+            self.cur.push_str(cur);
+        } else {
+            unicode::push_single_line(&mut self.cur, cur);
+        }
+        let moved = self.cur[..old] != self.cur[old..];
+        self.cur.drain(..old);
+        if self.hold == DraftHold::Committed && moved {
+            self.hold = DraftHold::Following;
+        }
+        if self.hold == DraftHold::Following {
+            self.follow_cur();
+        }
+    }
+
     /// Bring an unedited draft to the current value. A text selected whole, as a field that selects
     /// on focus shows it, is selected anew, so the first key still replaces it.
     fn follow_cur(&mut self) {
@@ -149,7 +181,9 @@ impl<'a> TextEdit<'a> {
     /// A single-line editor of a draft the field keeps under its id, for a value the caller
     /// stores in another form or changes only on a whole edit. The draft follows `cur` until the
     /// first edit, in a focused field too, and resets to it on Escape; on commit it comes back as
-    /// [`TextEditResponse::committed_text`] when it differs from `cur`. A line break in
+    /// [`TextEditResponse::committed_text`] when it differs from `cur`. A field that keeps the
+    /// focus past its commit, as on Enter, shows the draft until `cur` changes, to it or to anything
+    /// else, and follows `cur` again from there. A line break in
     /// `cur` shows as a space in a single-line field, which hands nothing back unless edited.
     /// The id must be stable across frames.
     #[track_caller]
@@ -323,11 +357,20 @@ impl TextEdit<'static> {
     /// Whether the field `id` is in an edit session: it holds the focus, or its own edit menu is
     /// open. The field commits as its session ends.
     ///
-    /// A widget that shows a field only while it edits closes its editor once this is false, ends
-    /// a session through [`Self::blur`], and calls [`Self::forget_session`] wherever it stops
-    /// recording the field.
+    /// A widget that shows a field only while it edits closes its editor once it [is
+    /// over](Self::is_over), ends a session through [`Self::blur`], and calls
+    /// [`Self::forget_session`] wherever it stops recording the field.
     pub(crate) fn in_session(ui: &Ui, id: WidgetId) -> bool {
         ui.focus() == Some(id) || Menu::is_open(ui, id)
+    }
+
+    /// Whether the edit of a field shown only while it edits is over: `edited` says it committed or
+    /// was canceled, or it is in no session after its frame. Such a one never had a session, as
+    /// where another widget took its opening focus first, and no blur will come to close it.
+    pub(crate) fn is_over(ui: &Ui, edited: &TextEditResponse) -> bool {
+        edited.committed
+            || edited.ended == Some(EditEnd::Canceled)
+            || !Self::in_session(ui, edited.response.id)
     }
 
     /// Whether the session the field `id` held in its last pass is over and its commit is due.
@@ -366,33 +409,38 @@ impl EditField<'_> {
         id: WidgetId,
         cur: &TextInput<'_>,
     ) -> TextEditResponse {
-        state.cur.clear();
+        if !state.session.was_held(ui.record_frame_idx()) {
+            state.hold = DraftHold::Following;
+        }
         let cur = match cur {
             TextInput::Borrowed(text) => text,
             TextInput::Owned(text) => text.as_str(),
             TextInput::Interned(text) => ui.text(*text),
         };
-        if self.multiline {
-            state.cur.push_str(cur);
-        } else {
-            unicode::push_single_line(&mut state.cur, cur);
-        }
-        state.draft_edited &= state.session.was_held(ui.record_frame_idx());
-        if !state.draft_edited {
-            state.follow_cur();
-        }
+        state.read_cur(cur, self.multiline);
         // Out of the row, which the pass borrows whole.
         let mut draft = mem::take(&mut state.draft);
         let mut outcome = self.pass(ui, state, id, &mut draft);
         let edited = draft != state.cur;
         outcome.committed_text = (outcome.committed && edited).then(|| draft.clone());
         if outcome.changed {
-            state.draft_edited = edited;
+            state.hold = if edited {
+                DraftHold::Edited
+            } else {
+                DraftHold::Following
+            };
+        }
+        if outcome.committed && state.hold == DraftHold::Edited {
+            state.hold = DraftHold::Committed;
         }
         state.draft = draft;
         if outcome.ended == Some(EditEnd::Canceled) {
-            state.draft_edited = false;
+            state.hold = DraftHold::Following;
             state.follow_cur();
+        }
+        if outcome.focus_lost && edited {
+            // This frame paints the draft, and the value may not take it.
+            ui.request_repaint();
         }
         outcome
     }
@@ -414,7 +462,7 @@ impl EditField<'_> {
             // As browsers and Qt focus a field on the press that opens its menu.
             ui.set_focus(id);
         }
-        let takes_keys = ui.focus() == Some(id);
+        let takes_keys = ui.holds_keys(id);
         let in_session = TextEdit::in_session(ui, id);
         response.focused = in_session;
         // `ACCELERATOR` stays out (see `KeyFilter::TEXT_FIELD`) so Ctrl+S still saves mid-edit. The
@@ -505,7 +553,7 @@ impl EditField<'_> {
             editor.show_menu(ui, &response, filter)
         };
         // After the menu, whose close may end the session or hand the focus back.
-        let takes_keys = ui.focus() == Some(id);
+        let takes_keys = ui.holds_keys(id);
         let preedit = if takes_keys { ui.ime_preedit() } else { None };
         let CompositionPass { started, cursor } = state.composition.roll(preedit, self.multiline);
         let composing = cursor.is_some();

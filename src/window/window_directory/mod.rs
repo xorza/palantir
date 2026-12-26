@@ -8,7 +8,9 @@ use std::cell::RefCell;
 /// needs ([`Ui::is_window_open`](crate::Ui::is_window_open)).
 ///
 /// **A `WindowFrames` registers**: `new` adds its token and `Drop` removes it, so the set is "the
-/// windows whose frames exist" by construction.
+/// windows whose frames exist" by construction. A [`Harness`](crate::Harness), which runs one
+/// window, adds and removes the others its app opens and closes, so an app reads there what it
+/// reads on the desktop.
 #[derive(Debug, Default)]
 pub(crate) struct WindowDirectory {
     tokens: RefCell<Vec<WindowToken>>,
@@ -19,7 +21,7 @@ impl WindowDirectory {
         self.tokens.borrow().contains(&token)
     }
 
-    /// Register a new frame loop's token.
+    /// Register the token of a window that opens.
     ///
     /// # Panics
     ///
@@ -34,13 +36,13 @@ impl WindowDirectory {
         tokens.push(token);
     }
 
-    /// Retire a dropped frame loop's token.
+    /// Retire the token of a window that closes.
     pub(crate) fn remove(&self, token: WindowToken) {
         let mut tokens = self.tokens.borrow_mut();
         let idx = tokens
             .iter()
             .position(|candidate| *candidate == token)
-            .expect("a dropped frame loop must be in the window directory");
+            .expect("a window that closes is in the window directory");
         tokens.swap_remove(idx);
     }
 }

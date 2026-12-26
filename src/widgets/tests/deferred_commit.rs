@@ -15,7 +15,9 @@ use crate::widget_core::value_response::ValueResponse;
 use crate::widgets::color_field::ColorField;
 use crate::widgets::color_strip::ColorStrip;
 use crate::widgets::drag_value::DragValue;
+use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::slider::Slider;
+use crate::widgets::text_edit::TextEdit;
 use glam::{UVec2, Vec2};
 
 const ID: &str = "deferred-commit";
@@ -125,7 +127,8 @@ fn alpha_strip() -> Box<dyn DeferredCaller> {
 }
 
 /// A drag writes on every frame and commits once, on the release, in one record pass; a
-/// deferred caller holds its value until then, takes the final one, and reads no signal after.
+/// deferred caller holds its value until then, takes the final one, and reads no signal after. The
+/// pointer leaves the window before the release, which then has no position of its own.
 /// A click commits the value its press wrote. The slider's track runs 100 px from x 9, so x 59,
 /// 79 and 89 are 0.5, 0.7 and 0.8. The drag value scrubs 1 a pixel from 10: 20 and then 25 px
 /// right are 30 and 35. The 208 × 160 field reads saturation across and value up: (104, 80) is
@@ -205,6 +208,11 @@ fn a_gesture_commits_once_with_its_final_value() {
                 .assert_signals(true, false, &format!("{label}: drag to {at}"));
             assert_eq!(caller.reading(), row.start, "{label}: no adoption mid-drag");
         }
+        h.pointer_left();
+        caller
+            .frame(&mut h)
+            .a()
+            .assert_signals(true, false, &format!("{label}: the pointer left"));
         h.release(PointerButton::Left);
         let released = caller.frame(&mut h);
         assert!(released.a().committed, "{label}: the release commits");
@@ -241,6 +249,73 @@ fn a_gesture_commits_once_with_its_final_value() {
             .frame(&mut h)
             .a()
             .assert_signals(false, false, &format!("{label}: after the click"));
+    }
+}
+
+/// The left press owns the value: an arrow under it is taken and moves nothing, and the release
+/// commits once what the pointer asked for. A drag value scrubbed 20 px from 10 holds 30 and the
+/// slider pressed at its middle 0.5; the field's and the strip's presses are at 0.5 and 0.25.
+#[test]
+fn an_arrow_under_a_held_press_moves_nothing() {
+    use crate::primitives::input::keyboard::key::Key;
+
+    type Caller = fn() -> Box<dyn DeferredCaller>;
+
+    let rows: [(&str, UVec2, Caller, Vec2, f32, Vec2); 4] = [
+        (
+            "slider",
+            UVec2::new(118, 18),
+            slider,
+            Vec2::new(59.0, 9.0),
+            0.0,
+            Vec2::new(0.5, 0.0),
+        ),
+        (
+            "drag value",
+            UVec2::new(300, 100),
+            drag_value,
+            Vec2::new(50.0, 20.0),
+            20.0,
+            Vec2::new(30.0, 0.0),
+        ),
+        (
+            "color field",
+            UVec2::new(208, 160),
+            color_field,
+            Vec2::new(104.0, 80.0),
+            0.0,
+            Vec2::splat(0.5),
+        ),
+        (
+            "alpha strip",
+            UVec2::new(208, 14),
+            alpha_strip,
+            Vec2::new(52.0, 7.0),
+            0.0,
+            Vec2::new(0.25, 0.0),
+        ),
+    ];
+    for (label, surface, caller, press, travel, want) in rows {
+        let mut h = Harness::mono(surface);
+        let mut caller = caller();
+        caller.frame(&mut h);
+        h.ui_mut().set_focus(WidgetId::from_hash(ID));
+        caller.frame(&mut h);
+        h.press(press, PointerButton::Left);
+        caller.frame(&mut h);
+        if travel > 0.0 {
+            h.drag_to(press + Vec2::new(travel, 0.0));
+            caller.frame(&mut h);
+        }
+        for key in [Key::ArrowUp, Key::ArrowRight] {
+            h.key(key);
+            let keyed = caller.frame(&mut h);
+            assert_eq!(keyed.count_where(|e| e.committed), 0, "{label}: {key:?}");
+        }
+        h.release(PointerButton::Left);
+        let released = caller.frame(&mut h);
+        assert_eq!(released.count_where(|e| e.committed), 1, "{label}");
+        assert_eq!(caller.reading(), want, "{label}");
     }
 }
 
@@ -289,6 +364,50 @@ fn an_editor_commits_a_deferred_change_once() {
             let want = if typed { 7.0 } else { 5.0 };
             assert_eq!(caller.canonical, want, "{label}");
         }
+    }
+}
+
+/// A press on the bare surface ends an edit the caller does not take: the frame that hands it over
+/// painted it, so it asks for the one that shows the caller's text or number again.
+#[test]
+fn a_refused_edit_asks_for_the_frame_without_it() {
+    use crate::primitives::input::keyboard::key::Key;
+    type Show<'a> = &'a dyn Fn(&mut Ui);
+
+    let id = WidgetId::from_hash(ID);
+    let size = (Sizing::fixed(100.0), Sizing::fixed(40.0));
+    let shows: [(&str, Show<'_>); 3] = [
+        ("buffered field", &|ui| {
+            TextEdit::buffered("5").id(id).size(size).show(ui);
+        }),
+        ("editable label", &|ui| {
+            EditableLabel::new("5").id(id).size(size).show(ui);
+        }),
+        ("drag value", &|ui| {
+            DragValue::new(&mut 5.0).id(id).size(size).show(ui);
+        }),
+    ];
+    for (label, show) in shows {
+        let mut h = Harness::mono(UVec2::new(300, 100));
+        h.frame(show);
+        if label == "editable label" {
+            EditableLabel::start_editing(h.ui_mut(), id);
+        } else {
+            h.click(id);
+        }
+        h.prime(2, show);
+        assert_eq!(h.ui().focus(), Some(id), "{label}: premise");
+        h.key(Key::Char('7'));
+        h.frame(show);
+        assert_ne!(TextEdit::draft(h.ui(), id), Some("5"), "{label}: premise");
+        h.press(Vec2::new(200.0, 80.0), PointerButton::Left);
+        assert!(h.frame(show).repaint_requested, "{label}");
+        assert!(!h.frame(show).repaint_requested, "{label}: once");
+        if label == "buffered field" {
+            assert_eq!(TextEdit::draft(h.ui(), id), Some("5"));
+        }
+        assert!(!EditableLabel::is_editing(h.ui(), id));
+        assert!(!DragValue::is_editing(h.ui(), id));
     }
 }
 

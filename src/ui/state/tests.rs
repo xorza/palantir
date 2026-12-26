@@ -68,24 +68,32 @@ fn distinct_types_at_distinct_ids_coexist() {
     );
 }
 
+/// A sweep drops the removed rows and no other, and leaves each other row under its own id though
+/// a dropped one's place is taken by the last: the same where the rows are the fewer and it walks
+/// them, as where the removed ids are.
 #[test]
-fn sweep_removed_drops_rows() {
-    let mut map = StateMap::default();
-    map.put(widget_id(1), 99u32);
-    map.sweep_removed(&WidgetIdSet::from_iter([widget_id(1)]));
-    assert!(map.try_get::<u32>(widget_id(1)).is_none());
-}
-
-#[test]
-fn sweep_patches_swapped_index() {
-    let mut map = StateMap::default();
-    for n in 1..=3 {
-        map.put(widget_id(n), n as u32);
+fn a_sweep_drops_the_removed_rows_alone() {
+    let others = 10..18;
+    for (removed, stay) in [
+        (vec![2, 4], vec![1, 3]),
+        (vec![2], vec![1, 3, 4]),
+        (vec![1, 2, 3, 4], vec![]),
+        (vec![], vec![1, 2, 3, 4]),
+    ] {
+        for others in [others.clone(), 0..0] {
+            let mut map = StateMap::default();
+            for n in 1..=4u64 {
+                map.put(widget_id(n), n * 10);
+            }
+            let ids = removed.iter().copied().chain(others.clone());
+            map.sweep_removed(&ids.map(widget_id).collect::<WidgetIdSet>());
+            let left: Vec<(u64, u64)> = (1..=4)
+                .filter_map(|n| Some((n, *map.try_get::<u64>(widget_id(n))?)))
+                .collect();
+            let want: Vec<(u64, u64)> = stay.iter().map(|&n| (n, n * 10)).collect();
+            assert_eq!(left, want, "{removed:?} and {others:?}");
+        }
     }
-    // Drop the middle one: `widget_id(3)` moves from idx 2 to 1 and still reads back as 3.
-    map.sweep_removed(&WidgetIdSet::from_iter([widget_id(2)]));
-    assert_eq!(map.try_get::<u32>(widget_id(1)), Some(&1));
-    assert_eq!(map.try_get::<u32>(widget_id(3)), Some(&3));
 }
 
 /// `set` replaces a row's value or makes the row, and `remove` hands the value back and drops the

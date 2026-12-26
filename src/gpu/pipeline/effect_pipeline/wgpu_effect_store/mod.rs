@@ -1,7 +1,6 @@
 //! The pipelines of the effects a host loaded, built where a use becomes known.
 
 use crate::common::bit_set::BitSet;
-use crate::effect::effect_module::EffectModule;
 use crate::effect::effect_registry::{ChangesSince, EffectChange, EffectRegistry};
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
@@ -12,6 +11,7 @@ use crate::primitives::identity::effect_id::EffectId;
 use crate::renderer::render_buffer::effect_draw_row::EffectKey;
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::template_cover::TemplateCover;
+use std::mem;
 
 /// The pipelines a backend draws effects with, on its device. It reads the host's
 /// [`EffectRegistry`] and builds the pipelines some use wants at one place, the start of a
@@ -24,10 +24,9 @@ use crate::renderer::render_buffer::template_cover::TemplateCover;
 /// worker, which shows an effect late; every form at a want, two pipelines where a press and a
 /// material draw a box. Cost: an effect's first triangle builds at the frame that draws it.
 ///
-/// Each wanted form builds the half of its [`ClipVariant`] a frame with no rounded clip binds,
-/// and the clipped half for every wanted form at once from the first frame that draws a rounded
-/// clip. Refused: both halves at the want, which compiles a program an app with no rounded clip
-/// never binds. Cost: that first frame builds the clipped half of every wanted form.
+/// Each wanted form builds both halves of its [`ClipVariant`], as
+/// [`FormatPipelines`](crate::gpu::pipeline::format_pipelines::FormatPipelines) does and for its
+/// reason.
 ///
 /// A wanted form stays built for every format. The store lives as long as its device; one on a
 /// new device reads every effect and want the registry holds. Refused: a store the registry
@@ -47,8 +46,6 @@ pub(crate) struct WgpuEffectStore {
     wanted: BitSet,
     /// The wanted forms the next [`Self::prepare`] builds.
     pending: Vec<EffectKey>,
-    /// Whether a frame drew rounded clips; from then every wanted form builds the clipped half.
-    clipped: bool,
     since: ChangesSince,
 }
 
@@ -57,6 +54,15 @@ pub(crate) struct WgpuEffectStore {
 pub(crate) struct FormatEffects {
     format: wgpu::TextureFormat,
     pub(crate) effects: Vec<ClipVariant>,
+}
+
+/// One half of a wanted form's pipeline, for the format at `format` of
+/// [`WgpuEffectStore::formats`].
+#[derive(Clone, Copy, Debug)]
+struct EffectBuild {
+    key: EffectKey,
+    format: usize,
+    clipping: Clipping,
 }
 
 impl WgpuEffectStore {
@@ -68,7 +74,6 @@ impl WgpuEffectStore {
             shaders: Vec::new(),
             wanted: BitSet::new(),
             pending: Vec::new(),
-            clipped: false,
             since: ChangesSince::Start,
         }
     }
@@ -84,70 +89,77 @@ impl WgpuEffectStore {
         if self.for_format(format).is_some() {
             return;
         }
-        let mut built = FormatEffects {
+        self.formats.push(FormatEffects {
             format,
             effects: vec![ClipVariant::NONE; self.kinds.len() * EffectKey::FORMS],
-        };
-        let modules = effects.modules();
-        for slot in self.wanted.ones() {
-            let key = EffectKey::of_slot(slot);
-            let module = modules.get(key.effect);
-            self.device.ensure(
-                gpu,
-                &mut built.effects[slot],
-                EffectTarget {
-                    module,
-                    shader: shader(&mut self.shaders, gpu, key.effect, module),
-                    key,
-                    format,
-                    halves: halves(self.clipped),
-                },
-            );
-        }
-        self.formats.push(built);
+        });
+        let wanted: Vec<EffectKey> = self.wanted.ones().map(EffectKey::of_slot).collect();
+        self.build(gpu, effects, &wanted);
     }
 
     /// The start of a frame's GPU phase: reads what `effects` changed, wants each key of `keys`,
-    /// the frame's draws, and builds every wanted form's missing halves for each format. A frame
-    /// of `clipping` [`Clipping::On`] first asks for the clipped half of every wanted form.
-    pub(crate) fn prepare(
-        &mut self,
-        gpu: &Gpu,
-        effects: &EffectRegistry,
-        keys: &[EffectKey],
-        clipping: Clipping,
-    ) {
+    /// the frame's draws, and builds what the wanted forms lack for each format.
+    pub(crate) fn prepare(&mut self, gpu: &Gpu, effects: &EffectRegistry, keys: &[EffectKey]) {
         self.read(effects);
         for &key in keys {
             self.want(key);
         }
-        if clipping == Clipping::On && !self.clipped {
-            self.clipped = true;
-            self.pending.clear();
-            self.pending
-                .extend(self.wanted.ones().map(EffectKey::of_slot));
-        }
         if self.pending.is_empty() {
             return;
         }
+        let pending = mem::take(&mut self.pending);
+        self.build(gpu, effects, &pending);
+    }
+
+    /// Builds what every format lacks of `keys`.
+    fn build(&mut self, gpu: &Gpu, effects: &EffectRegistry, keys: &[EffectKey]) {
         let modules = effects.modules();
-        for key in self.pending.drain(..) {
-            let module = modules.get(key.effect);
-            let shader = shader(&mut self.shaders, gpu, key.effect, module);
-            for built in &mut self.formats {
-                self.device.ensure(
-                    gpu,
-                    &mut built.effects[key.slot()],
-                    EffectTarget {
-                        module,
-                        shader,
-                        key,
-                        format: built.format,
-                        halves: halves(self.clipped),
-                    },
+        let mut missing = Vec::new();
+        for &key in keys {
+            for (format, built) in self.formats.iter().enumerate() {
+                let variant = &built.effects[key.slot()];
+                missing.extend(
+                    Clipping::ALL
+                        .into_iter()
+                        .filter(|&clipping| !variant.is_built(clipping))
+                        .map(|clipping| EffectBuild {
+                            key,
+                            format,
+                            clipping,
+                        }),
                 );
             }
         }
+        for EffectBuild { key, .. } in &missing {
+            self.shaders[key.effect.idx()].get_or_insert_with(|| {
+                EffectDevice::shader(gpu, key.effect, modules.get(key.effect))
+            });
+        }
+        let targets: Vec<EffectTarget<'_>> = missing
+            .iter()
+            .map(|build| EffectTarget {
+                module: modules.get(build.key.effect),
+                shader: self.shaders[build.key.effect.idx()]
+                    .as_ref()
+                    .expect("compiled above"),
+                key: build.key,
+                format: self.formats[build.format].format,
+                clipping: build.clipping,
+            })
+            .collect();
+        let built = gpu
+            .pipeline_builds()
+            .run(&targets, |&target| self.device.build(gpu, target));
+        for (build, pipeline) in missing.into_iter().zip(built) {
+            self.formats[build.format].effects[build.key.slot()].place(build.clipping, pipeline);
+        }
+    }
+
+    /// Whether some use wants an effect that reads what lies under it.
+    pub(crate) fn wants_backdrop(&self) -> bool {
+        self.wanted
+            .ones()
+            .any(|slot| self.kinds[EffectKey::of_slot(slot).effect.idx()] == KindId::Backdrop)
     }
 
     pub(crate) fn for_format(&self, format: wgpu::TextureFormat) -> Option<&FormatEffects> {
@@ -211,23 +223,6 @@ impl WgpuEffectStore {
         if !self.wanted.put(key.slot()) {
             self.pending.push(key);
         }
-    }
-}
-
-fn shader<'s>(
-    shaders: &'s mut [Option<wgpu::ShaderModule>],
-    gpu: &Gpu,
-    effect: EffectId,
-    module: &EffectModule,
-) -> &'s wgpu::ShaderModule {
-    shaders[effect.idx()].get_or_insert_with(|| EffectDevice::shader(gpu, effect, module))
-}
-
-const fn halves(clipped: bool) -> &'static [Clipping] {
-    if clipped {
-        &[Clipping::Off, Clipping::On]
-    } else {
-        &[Clipping::Off]
     }
 }
 

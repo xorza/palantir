@@ -53,13 +53,12 @@ pub(super) fn clip_screen(screen: Rect, clip: Option<Rect>) -> Rect {
 }
 
 /// Pad a text shape's screen rect by [`text::paint_slack`] of its local inked size at
-/// `display_scale`, then re-clamp to `clip`: the composer paints at the ladder-snapped scale and
+/// `display_scale`, then clamp it to `clip`: the composer paints at the ladder-snapped scale and
 /// each glyph on the pixel grid, the cascade lifts at the unsnapped scale and the exact ink.
 #[inline]
 fn inflate_text_damage(screen: Rect, inked: Size, display_scale: f32, clip: Option<Rect>) -> Rect {
-    // A run with no ink on screen has no slack. `screen` is already clipped, so one all past the
-    // clip has collapsed to no size on an axis, and the pad would grow it back over the clip's edge
-    // as damage for text no one sees.
+    // A run with no ink has no slack. `screen` is not clipped yet: a run just past the clip can
+    // still reach into it by its slack.
     if screen.is_paint_empty() {
         return screen;
     }

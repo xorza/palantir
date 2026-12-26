@@ -5,7 +5,6 @@
 
 use crate::common::span::Span;
 use crate::gpu::device::gpu::Gpu;
-use crate::gpu::pipeline::clip_variant::ClipVariant;
 use crate::gpu::pipeline::frame_variant::VariantTarget;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
@@ -69,11 +68,10 @@ impl MeshPipeline {
         }
     }
 
-    /// Builds the half of the color pipeline `target` binds, per format.
-    pub(super) fn ensure(&self, variant: &mut ClipVariant, gpu: &Gpu, target: VariantTarget) {
-        variant.ensure(
+    /// The half of the color pipeline `target` binds, per format.
+    pub(super) fn build(&self, gpu: &Gpu, target: VariantTarget) -> Pipeline {
+        target.variant.clipping.build(
             gpu,
-            target.variant.clipping,
             &PipelineRecipe {
                 vertex_buffers: &[Some(VERTEX_LAYOUT), Some(INSTANCE_LAYOUT)],
                 ..PipelineRecipe::color(
@@ -83,7 +81,7 @@ impl MeshPipeline {
                     target.format,
                 )
             },
-        );
+        )
     }
 
     /// Uploads the frame's meshes, on a frame with none too, so the buffers step down. A culled

@@ -13,6 +13,8 @@
 //! lengths drifting upward strand a block per class, so keep the longest span bounded
 //! (`drifting_run_lengths_strand_a_block_in_every_class_they_leave`).
 
+#[cfg(debug_assertions)]
+use crate::common::bit_set::BitSet;
 use crate::common::counters::counter_snapshot;
 use crate::common::non_max::NonMaxU32;
 use crate::common::span::Span;
@@ -58,6 +60,9 @@ pub(crate) struct BlockArena<T, const GRANULE: u32> {
     /// One per granule of [`Self::slots`]: the free block after the one that starts there. Read
     /// only for a free block.
     free_links: Vec<Option<NonMaxU32>>,
+    /// The first granules of the free blocks, by which a second release is caught.
+    #[cfg(debug_assertions)]
+    free: BitSet,
     pub(crate) counters: BlockArenaCounters,
 }
 
@@ -67,6 +72,8 @@ impl<T, const GRANULE: u32> Default for BlockArena<T, GRANULE> {
             slots: Vec::new(),
             free_heads: Vec::new(),
             free_links: Vec::new(),
+            #[cfg(debug_assertions)]
+            free: BitSet::new(),
             counters: BlockArenaCounters::default(),
         }
     }
@@ -89,8 +96,8 @@ impl<T: Copy, const GRANULE: u32> BlockArena<T, GRANULE> {
     ///
     /// **The caller must not use `span` again.** A second release while the block is free links it
     /// to itself, so every later store of the class would get that one block; debug builds panic
-    /// here, at the cost of a walk of the class's free list. A stale release after another owner
-    /// took the block looks like a first release and is not caught.
+    /// here. A stale release after another owner took the block looks like a first release and is not
+    /// caught.
     pub(crate) fn release(&mut self, span: Span) {
         if span.len == 0 {
             return;
@@ -104,28 +111,19 @@ impl<T: Copy, const GRANULE: u32> BlockArena<T, GRANULE> {
             span.start.is_multiple_of(GRANULE),
             "a block starts on a granule",
         );
-        debug_assert!(!self.is_free(span.start, class), "a block released twice");
-        self.free_links[link_idx::<GRANULE>(span.start)] = self.free_heads[class];
+        let link = link_idx::<GRANULE>(span.start);
+        #[cfg(debug_assertions)]
+        assert!(!self.free.put(link), "a block released twice");
+        self.free_links[link] = self.free_heads[class];
         self.free_heads[class] = Some(NonMaxU32::from_idx(span.start as usize));
-    }
-
-    /// Whether the block at `start` is on `class`'s free list. The walk ends at the list's end, as
-    /// [`Self::release`] refuses a free block, so a list has no cycle.
-    fn is_free(&self, start: u32, class: usize) -> bool {
-        let mut at = self.free_heads[class];
-        while let Some(block) = at {
-            if block.get() == start {
-                return true;
-            }
-            at = self.free_links[link_idx::<GRANULE>(block.get())];
-        }
-        false
     }
 
     pub(crate) fn clear(&mut self) {
         self.slots.clear();
         self.free_heads.clear();
         self.free_links.clear();
+        #[cfg(debug_assertions)]
+        self.free.clear();
     }
 
     /// Reserves a block for `len` entries, reusing a freed block of the class or extending
@@ -139,7 +137,10 @@ impl<T: Copy, const GRANULE: u32> BlockArena<T, GRANULE> {
             self.free_heads.resize(class + 1, None);
         }
         if let Some(head) = self.free_heads[class] {
-            self.free_heads[class] = self.free_links[link_idx::<GRANULE>(head.get())];
+            let link = link_idx::<GRANULE>(head.get());
+            #[cfg(debug_assertions)]
+            self.free.remove_range(link..link + 1);
+            self.free_heads[class] = self.free_links[link];
             self.counters.reuses.bump();
             return head.get();
         }
@@ -151,6 +152,8 @@ impl<T: Copy, const GRANULE: u32> BlockArena<T, GRANULE> {
         );
         self.free_links
             .resize(self.free_links.len() + class + 1, None);
+        #[cfg(debug_assertions)]
+        self.free.grow(self.free_links.len());
         debug_assert_eq!(
             self.free_links.len() * GRANULE as usize,
             self.slots.len(),

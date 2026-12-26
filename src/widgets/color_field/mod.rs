@@ -15,7 +15,7 @@ use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
-use crate::widgets::axis_keys::{AxisKeys, KeyPair, UNIT_PAGE, UNIT_STEP};
+use crate::widgets::axis_keys::{AxisKeys, KeyPair, Travel, UNIT_PAGE, UNIT_STEP};
 use crate::widgets::color_surface;
 use crate::widgets::value_area::{AreaValue, HandleAt, ValueArea};
 use glam::Vec2;
@@ -118,9 +118,17 @@ impl Field<'_> {
     }
 }
 
+/// One frame's keys along the field's axes.
+#[derive(Clone, Copy, Debug)]
+struct FieldKeys {
+    across: Travel,
+    up: Travel,
+}
+
 impl AreaValue for Field<'_> {
     type Surface = (ColorModel, f32);
     type Value = ColorCoords;
+    type Keys = FieldKeys;
 
     fn themed(theme: &ColorPickerTheme) -> Size {
         Size::new(
@@ -133,14 +141,16 @@ impl AreaValue for Field<'_> {
         self.write(at.x, 1.0 - at.y)
     }
 
-    fn travel(&mut self, widget: &mut Widget, ui: &mut Ui) -> bool {
-        let saturation =
-            ACROSS
-                .read(widget, ui)
-                .on_unit_axis(self.0.saturation(), UNIT_STEP, UNIT_PAGE);
-        let value = UP
-            .read(widget, ui)
-            .on_unit_axis(self.0.value(), UNIT_STEP, UNIT_PAGE);
+    fn read_keys(widget: &mut Widget, ui: &mut Ui) -> FieldKeys {
+        FieldKeys {
+            across: ACROSS.read(widget, ui),
+            up: UP.read(widget, ui),
+        }
+    }
+
+    fn travel(&mut self, FieldKeys { across, up }: FieldKeys) -> bool {
+        let saturation = across.on_unit_axis(self.0.saturation(), UNIT_STEP, UNIT_PAGE);
+        let value = up.on_unit_axis(self.0.value(), UNIT_STEP, UNIT_PAGE);
         self.write(saturation, value)
     }
 

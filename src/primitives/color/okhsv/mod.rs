@@ -3,7 +3,7 @@
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::color::color_model::ColorModel;
-use crate::primitives::color::oklab::{self, Oklab};
+use crate::primitives::color::oklab::Oklab;
 use crate::primitives::color::srgb_transfer;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::math::domain;
@@ -38,7 +38,9 @@ pub(crate) fn from_color(color: RgbaF32, fallback_hue: f32) -> ColorCoords {
     if chroma < GRAY_CHROMA || lightness <= 0.0 {
         return ColorCoords::new(ColorModel::Okhsv, fallback_hue, 0.0, toe(lightness));
     }
-    let slice = OkhsvSlice::from_dir(lab.a / chroma, lab.b / chroma);
+    let hue = (lab.b.libm_atan2(lab.a) / TAU).rem_euclid(1.0);
+    // The hue as the way back reads it, so both solve one face of the gamut.
+    let slice = slice(hue);
     let CuspSlopes { t, .. } = slice.slopes;
 
     let at_top = t / (chroma + lightness * t);
@@ -48,7 +50,7 @@ pub(crate) fn from_color(color: RgbaF32, fallback_hue: f32) -> ColorCoords {
 
     ColorCoords::new(
         ColorModel::Okhsv,
-        (lab.b.libm_atan2(lab.a) / TAU).rem_euclid(1.0),
+        hue,
         (ANCHOR_S + t) * c_v / (t * ANCHOR_S + t * slice.k * c_v),
         toed / l_v,
     )
@@ -258,7 +260,9 @@ struct CuspSlopes {
 /// `1.1e-11`, so three is exact in `f32`.
 fn max_saturation(a: f32, b: f32) -> f32 {
     // The first channel to go negative picks the fit and the matrix row the Halley
-    // step differentiates.
+    // step differentiates. The third face lies between red's hue and green's, where `b > 0`: at
+    // blue's hue, where the first two meet, rounding can fail both of their own tests. Refused: a
+    // tolerance on either, which moves the edge for the hues that are right.
     let (k, w) = if -1.881_703_3 * a - 0.809_364_9 * b > 1.0 {
         (
             [
@@ -270,7 +274,7 @@ fn max_saturation(a: f32, b: f32) -> f32 {
             ],
             [4.076_741_7, -3.307_711_6, 0.230_969_94],
         )
-    } else if 1.814_441 * a - 1.194_452_8 * b > 1.0 {
+    } else if b < 0.0 || 1.814_441 * a - 1.194_452_8 * b > 1.0 {
         (
             [
                 0.739_565_13,
@@ -327,7 +331,7 @@ fn peak_scale(lab: Oklab) -> f32 {
     let rgb = lab.to_color();
     let peak = rgb.r.max(rgb.g).max(rgb.b);
     debug_assert!(peak > 0.0, "a hue slice always has a positive peak");
-    oklab::cbrt(1.0 / peak)
+    (1.0 / peak).libm_cbrt()
 }
 
 fn toe(x: f32) -> f32 {

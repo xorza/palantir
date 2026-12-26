@@ -5,13 +5,12 @@
 //! at an old version; `dark-light`, which reads the scheme alone and polls macOS. Facts and
 //! sources: `docs/research/2026-10-31-system-preferences.md`.
 
-use std::sync::mpsc;
+use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use crate::host::system_preferences::SystemPreferences;
 use crate::host::winit::platform::{self, SystemWatch};
-use crate::host::winit::quit_answer::QuitReply;
-use crate::host::winit::system_report::{DesktopSettings, SystemReport};
+use crate::host::winit::system_report::{DesktopSettings, SystemReport, WatchEvent};
 use crate::primitives::reduction::Reductions;
 
 /// How long the host waits at startup for the first read before it opens a window in the
@@ -31,35 +30,15 @@ pub(super) struct SystemFollow {
     _watch: SystemWatch,
 }
 
-/// What a watch started through [`started`] gave first, and the watch.
-#[derive(Debug)]
-struct Started<W> {
-    held: SystemPreferences,
-    watch: W,
-}
-
 impl SystemFollow {
-    /// Follow the settings; `send` runs with each report, the first included, on the thread it
-    /// comes on, `on_low_memory` at each warning of low memory, and `on_quit` as the system asks the
-    /// app to quit, on macOS on this thread, with where the answer goes. Waits at most
-    /// [`FIRST_READ_TIMEOUT`] for the first report. On the main thread and in the running event
-    /// loop, as AppKit asks.
-    pub(super) fn start(
-        send: impl Fn(SystemReport) + Clone + Send + Sync + 'static,
-        on_low_memory: impl Fn() + Send + Sync + 'static,
-        on_quit: impl Fn(QuitReply) + Send + 'static,
-    ) -> Self {
-        let power = send.clone();
-        let Started { held, watch } = started(FIRST_READ_TIMEOUT, send, |on_desktop| {
-            SystemWatch::follow(
-                on_desktop,
-                move |mode| power(SystemReport::PowerSaver(mode)),
-                on_low_memory,
-                on_quit,
-            )
-        });
+    /// Follow the system; `send` runs with each event, the first report included, on the thread it
+    /// comes on. Waits at most [`FIRST_READ_TIMEOUT`] for the desktop's first report. On the main
+    /// thread and in the running event loop, as AppKit asks.
+    pub(super) fn start(send: impl Fn(WatchEvent) + Clone + Send + Sync + 'static) -> Self {
+        let (send, first) = tapped(send);
+        let watch = SystemWatch::follow(send);
         Self {
-            held,
+            held: first_read(&first, FIRST_READ_TIMEOUT),
             _watch: watch,
         }
     }
@@ -75,24 +54,29 @@ impl SystemFollow {
     }
 }
 
-/// Start a watch through `follow`, whose desktop reports go to `send`, and wait at most `timeout`
-/// for the first. A watch that drops its closure without one ends the wait at once.
-fn started<W>(
-    timeout: Duration,
-    send: impl Fn(SystemReport) + Send + Sync + 'static,
-    follow: impl FnOnce(Box<dyn Fn(DesktopSettings) + Send + Sync>) -> W,
-) -> Started<W> {
+/// `send`, and the desktop's first report that went through it.
+fn tapped(
+    send: impl Fn(WatchEvent) + Clone + Send + Sync + 'static,
+) -> (
+    impl Fn(WatchEvent) + Clone + Send + Sync + 'static,
+    Receiver<DesktopSettings>,
+) {
     let (first, read) = mpsc::sync_channel(1);
-    let watch = follow(Box::new(move |settings| {
-        // Full or closed past the first, which is all the start waits for.
-        first.try_send(settings).ok();
-        send(SystemReport::Desktop(settings));
-    }));
-    let settings = read.recv_timeout(timeout).unwrap_or_default();
-    Started {
-        held: folded(SystemPreferences::NONE, SystemReport::Desktop(settings)),
-        watch,
-    }
+    let tapped = move |event: WatchEvent| {
+        if let WatchEvent::Settings(SystemReport::Desktop(settings)) = event {
+            // Full or closed past the first, which is all the start waits for.
+            first.try_send(settings).ok();
+        }
+        send(event);
+    };
+    (tapped, read)
+}
+
+/// The settings by the first report in `first`, waiting at most `timeout` for it; none where every
+/// sender dropped without one, at once.
+fn first_read(first: &Receiver<DesktopSettings>, timeout: Duration) -> SystemPreferences {
+    let settings = first.recv_timeout(timeout).unwrap_or_default();
+    folded(SystemPreferences::NONE, SystemReport::Desktop(settings))
 }
 
 /// `held` with `report`'s part replaced and the other part kept. No scheme reports none, so
@@ -129,9 +113,9 @@ mod tests {
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
+    use crate::common::thread;
     use crate::host::system_preferences::SystemPreferences;
-    use crate::host::winit::system_follow::Started;
-    use crate::host::winit::system_report::{DesktopSettings, SystemReport};
+    use crate::host::winit::system_report::{DesktopSettings, SystemReport, WatchEvent};
     use crate::host::winit::{platform, system_follow};
     use crate::primitives::reduction::{Reduction, Reductions};
     use crate::theme::color_scheme::ColorScheme;
@@ -207,9 +191,9 @@ mod tests {
         }
     }
 
-    /// A start holds the first report, though more came since, and passes every one on. A watch
-    /// that ends without a report holds the fallback with no wait; one that stays silent holds it
-    /// once the timeout passes.
+    /// A start holds the desktop's first report, though other events came before it and more
+    /// reports since, and passes every event on. A watch that ends without a report holds the
+    /// fallback with no wait; one that stays silent holds it once the timeout passes.
     #[test]
     fn a_start_waits_for_the_first_report() {
         // Far over any stall of the machine, so an end before it is no timeout.
@@ -219,40 +203,44 @@ mod tests {
             double_click: platform::DOUBLE_CLICK_FALLBACK,
             ..SystemPreferences::NONE
         };
-        let (sent, reports) = mpsc::channel();
+        let (sent, events) = mpsc::channel();
         let dark = DesktopSettings {
             color_scheme: Some(ColorScheme::Dark),
             ..LIGHT
         };
-        let Started { held, watch } = system_follow::started(
-            long,
-            move |report| sent.send(report).unwrap(),
-            |on_desktop| {
-                on_desktop(LIGHT);
-                on_desktop(dark);
-                on_desktop
-            },
-        );
+        let desktop = |settings| WatchEvent::Settings(SystemReport::Desktop(settings));
+        let (watch, first) = system_follow::tapped(move |event| sent.send(event).unwrap());
+        let watching = thread::spawn("test-watch", move || {
+            watch(WatchEvent::LowMemory);
+            watch(WatchEvent::Settings(SystemReport::PowerSaver(
+                Reduction::Reduced,
+            )));
+            watch(desktop(LIGHT));
+            watch(desktop(dark));
+        });
         assert_eq!(
-            held,
+            system_follow::first_read(&first, long),
             system_follow::folded(SystemPreferences::NONE, SystemReport::Desktop(LIGHT))
         );
-        watch(LIGHT);
-        for want in [LIGHT, dark, LIGHT] {
-            let SystemReport::Desktop(got) = reports.recv().unwrap() else {
-                panic!("the watch reports the desktop's settings alone");
-            };
-            assert_eq!(got, want);
-        }
+        watching.join().unwrap();
+        let passed: Vec<_> = events.iter().map(|event| format!("{event:?}")).collect();
+        let sent = [
+            WatchEvent::LowMemory,
+            WatchEvent::Settings(SystemReport::PowerSaver(Reduction::Reduced)),
+            desktop(LIGHT),
+            desktop(dark),
+        ];
+        assert_eq!(passed, sent.map(|event| format!("{event:?}")));
 
         let before = Instant::now();
-        let ended = system_follow::started(long, |_| {}, drop);
-        assert_eq!(ended.held, unread);
+        let (ended, first) = system_follow::tapped(|_| {});
+        drop(ended);
+        assert_eq!(system_follow::first_read(&first, long), unread);
         assert!(before.elapsed() < long);
 
         let before = Instant::now();
-        let silent = system_follow::started(short, |_| {}, |on_desktop| on_desktop);
-        assert_eq!(silent.held, unread);
+        let (_silent, first) = system_follow::tapped(|_| {});
+        assert_eq!(system_follow::first_read(&first, short), unread);
         assert!(before.elapsed() >= short);
     }
 }

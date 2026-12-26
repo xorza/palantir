@@ -380,6 +380,24 @@ fn a_run_on_screen_keeps_its_shape_and_loses_it_after_its_widget() {
     assert_eq!(text.shaper().cosmic_kept_len(), 0);
 }
 
+/// A cut label paints the part that shows alone, so 332 calm frames later its buffer is held and
+/// the one of its whole text, which only a layout read, is gone.
+#[test]
+fn a_cut_run_keeps_the_shape_it_paints_alone() {
+    let mut text = TextSystem::cosmic();
+    let shape = ui_shape(14.0).width(40.0);
+    let body = "a label far longer than its box";
+    let s = slot(WidgetId::from_hash("cut"));
+    let measured = text.shape_run(s, body, shape, TextWrap::Ellipsis);
+    let key = measured.buffer_key();
+    text.shaper()
+        .render_ensure(TextShapeRequest::for_key(body, key).unwrap());
+    assert_eq!(text.shaper().cosmic_cache_len(), 2, "the whole and the cut");
+    idle(&mut text, 332);
+    assert_eq!(text.shaper().cosmic_cache_len(), 1);
+    assert!(text.shaper().has_cosmic_buffer(key));
+}
+
 /// Two windows share one shaper. A window that closes gives its keys up, and the buffer stays for
 /// the row of the other.
 #[test]

@@ -1,6 +1,7 @@
 //! The first frame a scroll is recorded on: bars must be right before any settle.
 
 use crate::host::harness::Harness;
+use crate::host::harness::harness_builder::HarnessDepth;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -111,8 +112,7 @@ fn cold_mount_bar_geometry_matches_frame_two() {
     );
 }
 
-/// Cold-mount with content that fits: the gutter is still reserved, no thumb is drawn, overflow
-/// stays `false`.
+/// Cold-mount with content that fits: the gutter is still reserved and no thumb has an extent.
 #[test]
 fn cold_mount_fits_reserves_gutter_but_paints_no_thumb() {
     let surface = UVec2::new(400, 600);
@@ -128,10 +128,27 @@ fn cold_mount_fits_reserves_gutter_but_paints_no_thumb() {
         "gutter is constant — viewport = outer - (width + gap) even with no overflow",
     );
     assert_eq!(scroll_content(h.ui(), scroll_id), Size::new(180.0, 50.0));
-    assert!(
-        scroll_content(h.ui(), scroll_id).w <= scroll_viewport(h.ui(), scroll_id).w
-            && scroll_content(h.ui(), scroll_id).h <= scroll_viewport(h.ui(), scroll_id).h
-    );
+    assert_eq!(thumb_rects(h.ui(), "scroll"), []);
+}
+
+/// Compose `build`'s first frame, then a still second one through the caches the first filled: both
+/// draw lists hold quads and clips, and are one.
+fn assert_composes_alike(surface: UVec2, build: impl Fn(&mut Ui)) {
+    let mut h = Harness::builder(surface)
+        .mono()
+        .depth(HarnessDepth::Compose)
+        .build();
+    let drawn = |h: &Harness| {
+        let buffer = h.render_buffer();
+        assert!(!buffer.quads.instance().is_empty(), "a scroll draws quads");
+        format!("{:?} {:?}", buffer.quads, buffer.runs)
+    };
+    h.frame(&build);
+    let first = drawn(&h);
+    h.frame(&build);
+    // A still frame builds nothing of its own.
+    h.paint_full();
+    assert_eq!(drawn(&h), first);
 }
 
 /// Repro for the "PopClip without matching PushClip" panic: encode + compose twice (cold, warm
@@ -139,7 +156,6 @@ fn cold_mount_fits_reserves_gutter_but_paints_no_thumb() {
 #[test]
 fn scroll_with_bars_composes_through_warm_cache() {
     let surface = UVec2::new(400, 300);
-    let mut h = Harness::mono(surface);
     let build = |ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
@@ -157,7 +173,7 @@ fn scroll_with_bars_composes_through_warm_cache() {
                     });
             });
     };
-    h.prime(2, build);
+    assert_composes_alike(surface, build);
 }
 
 /// Showcase-style nested scroll cards: the deeper clip-stack walk with warm caches keeps the
@@ -165,7 +181,6 @@ fn scroll_with_bars_composes_through_warm_cache() {
 #[test]
 fn nested_clipped_scrolls_compose_through_warm_cache() {
     let surface = UVec2::new(800, 600);
-    let mut h = Harness::mono(surface);
     let build = |ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
@@ -199,5 +214,5 @@ fn nested_clipped_scrolls_compose_through_warm_cache() {
                 }
             });
     };
-    h.prime(3, build);
+    assert_composes_alike(surface, build);
 }

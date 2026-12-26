@@ -98,6 +98,7 @@ impl<'a> MenuItem<'a> {
     }
 
     /// Record the row; activating it closes the innermost overlay recording it.
+    #[track_caller]
     pub fn show(mut self, ui: &mut Ui) -> Response {
         // Single `response_for` probe: the body is decorative, so the response is identical
         // before and after the node records.

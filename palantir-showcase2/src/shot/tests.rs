@@ -5,17 +5,21 @@ use std::{env, fs, process};
 use palantir::glam::{UVec2, Vec2};
 use palantir::internals::{headless_test_gpu, main_pass_counts};
 use palantir::{
-    Action, AgentWindow, ColorScheme, ErrorChain, Harness, HarnessDepth, Image, Key, Locator,
-    Palette, PointerButton, Rect, Shortcut, ShortcutMods, SystemScale, WheelDelta, ZoomFactor,
+    Action, AgentWindow, Button, ColorScheme, Configure, ErrorChain, Harness, HarnessDepth, Image,
+    Key, Locator, Palette, PointerButton, Rect, Shortcut, ShortcutMods, SrgbaU8, SystemScale,
+    WheelDelta, ZoomFactor,
 };
 
 use crate::error::RunError;
 use crate::page::Page;
 use crate::shell::Shell;
 use crate::shot;
+use crate::shot::report;
+use crate::shot::report::{Legend, LegendEntry};
 use crate::shot::script::{
     Header, Instruction, ParseError, ParseErrorKind, Region, Script, StepKind,
 };
+use crate::shot::shot_name::ShotName;
 use crate::shot::{Folders, Mode, ShotError};
 use std::num::NonZeroU32;
 
@@ -102,12 +106,13 @@ fn each_instruction_reads_its_words() {
                   double-click \"A\"\n\
                   drag \"A\" to 5,6 mods alt\n\
                   scroll-pixels \"A\" 0,-40\n\
+                  scroll-lines \"A\" 0,-3\n\
                   pinch \"A\" 1.25\n\
                   key ctrl+z\n\
                   type \"hello world\"\n\
                   wait 300ms\n\
-                  wait 2s\n\
-                  shot whole\n\
+                  wait 60s\n\
+                  shot \"whole window\"\n\
                   shot part region 1,2,30,40 zoom 4\n\
                   shot item region \"A\"\n\
                   probe 3,4\n\
@@ -134,6 +139,10 @@ fn each_instruction_reads_its_words() {
                 at: at(),
                 delta: WheelDelta::pixels(Vec2::new(0.0, -40.0)),
             }),
+            StepKind::Act(Action::Scroll {
+                at: at(),
+                delta: WheelDelta::notches(Vec2::new(0.0, -3.0)),
+            }),
             StepKind::Act(Action::Pinch {
                 at: at(),
                 factor: ZoomFactor::new(1.25).unwrap(),
@@ -141,19 +150,19 @@ fn each_instruction_reads_its_words() {
             StepKind::Act(Action::Key(Shortcut::ctrl('z'))),
             StepKind::Act(Action::Type("hello world".to_owned())),
             StepKind::Act(Action::Wait(Duration::from_millis(300))),
-            StepKind::Act(Action::Wait(Duration::from_secs(2))),
+            StepKind::Act(Action::Wait(Duration::from_secs(60))),
             StepKind::Shot {
-                name: "whole".to_owned(),
+                name: ShotName::checked("whole window").unwrap(),
                 region: None,
                 zoom: NonZeroU32::MIN,
             },
             StepKind::Shot {
-                name: "part".to_owned(),
+                name: ShotName::checked("part").unwrap(),
                 region: Some(Region::Rect(Rect::new(1.0, 2.0, 30.0, 40.0))),
                 zoom: NonZeroU32::new(4).unwrap(),
             },
             StepKind::Shot {
-                name: "item".to_owned(),
+                name: ShotName::checked("item").unwrap(),
                 region: Some(Region::At(at())),
                 zoom: NonZeroU32::MIN,
             },
@@ -170,6 +179,10 @@ fn each_instruction_reads_its_words() {
 
 #[test]
 fn each_refusal_names_its_line() {
+    let bad_name = |found: &str| ParseErrorKind::Bad {
+        expected: "a shot name of letters, digits, spaces, `-` and `_`",
+        found: found.to_owned(),
+    };
     for (script, line, kind) in [
         ("jump 1,2", 1, ParseErrorKind::Unknown("jump".to_owned())),
         (
@@ -248,15 +261,34 @@ fn each_refusal_names_its_line() {
             "wait soon",
             1,
             ParseErrorKind::Bad {
-                expected: "a time as 300ms or 2s",
+                expected: "a time of 60s at most, as 300ms or 2s",
                 found: "soon".to_owned(),
             },
         ),
         (
+            "wait 61s",
+            1,
+            ParseErrorKind::Bad {
+                expected: "a time of 60s at most, as 300ms or 2s",
+                found: "61s".to_owned(),
+            },
+        ),
+        (
+            "shot view\nshot View",
+            2,
+            ParseErrorKind::DuplicateShot {
+                name: ShotName::checked("View").unwrap(),
+                first: 1,
+            },
+        ),
+        ("shot ../x", 1, bad_name("../x")),
+        ("shot a.diff", 1, bad_name("a.diff")),
+        ("shot \"\"", 1, bad_name("\"\"")),
+        (
             "wait 1e300s",
             1,
             ParseErrorKind::Bad {
-                expected: "a time as 300ms or 2s",
+                expected: "a time of 60s at most, as 300ms or 2s",
                 found: "1e300s".to_owned(),
             },
         ),
@@ -264,7 +296,7 @@ fn each_refusal_names_its_line() {
             "wait -1s",
             1,
             ParseErrorKind::Bad {
-                expected: "a time as 300ms or 2s",
+                expected: "a time of 60s at most, as 300ms or 2s",
                 found: "-1s".to_owned(),
             },
         ),
@@ -351,10 +383,10 @@ fn a_script_shoots_the_open_popup() {
     for item in ["Copy", "Cut", "Paste"] {
         assert!(report.contains(&format!("  \"{item} ")), "{item}: {report}");
     }
-    assert!(
-        report.lines().any(|line| line.starts_with("probe 1,1 #")),
-        "{report}"
-    );
+    // The rail's surround fills the corner.
+    let SrgbaU8 { r, g, b, a } = Palette::DARK.surround.to_srgba8();
+    let probed = format!("\nprobe 1,1 #{r:02x}{g:02x}{b:02x}{a:02x}\n");
+    assert!(report.ends_with(&probed), "{report}");
 
     let unknown = Script::parse("page \"nowhere\"").unwrap();
     let refused = shot::play(gpu.handles(), &unknown, folders(&scratch), &mut Vec::new());
@@ -375,6 +407,82 @@ fn a_script_shoots_the_open_popup() {
     assert_eq!(
         ErrorChain(&RunError::from(refused)).to_string(),
         format!("line 2 failed\ncaused by: {why}")
+    );
+}
+
+/// A region of 50 × 10 at zoom 2 is 100 × 20, which a largest side of 100 takes; at zoom 3 its 150
+/// is refused by its line. A window past the device's largest texture is refused before it opens.
+#[test]
+fn a_picture_past_the_largest_side_is_refused() {
+    let gpu = headless_test_gpu();
+    let scratch = Scratch::new("large");
+    let play = |text: &str| {
+        let script = Script::parse(text).unwrap();
+        shot::play(gpu.handles(), &script, folders(&scratch), &mut Vec::new())
+    };
+    let zoomed = |zoom: u32| {
+        play(&format!(
+            "size 480x200\nmax-side 100\nshot part region 10,10,50,10 zoom {zoom}\n"
+        ))
+    };
+    zoomed(2).unwrap();
+    let png = Image::from_png(&fs::read(scratch.0.join("part.png")).unwrap()).unwrap();
+    assert_eq!(png.size(), UVec2::new(100, 20));
+    let refused = zoomed(3).unwrap_err();
+    assert!(
+        matches!(
+            refused,
+            ShotError::TooLarge {
+                line: 3,
+                side: 150,
+                max_side: 100
+            }
+        ),
+        "{refused:?}"
+    );
+
+    let side_max = gpu.handles().max_texture_dimension();
+    let past = side_max.get() + 1;
+    let refused = play(&format!("size 10x{past}\n")).unwrap_err();
+    assert!(
+        matches!(refused, ShotError::WindowTooLarge { size, side_max: held }
+            if size == UVec2::new(10, past) && held == side_max),
+        "{refused:?}"
+    );
+}
+
+/// A text of 65 characters is whole in a widget list, where a script takes its locators from, and
+/// cut to 48 in a legend.
+#[test]
+fn a_widget_list_holds_whole_texts() {
+    let text = "x".repeat(65);
+    let mut h = Harness::builder(UVec2::new(800, 100)).build();
+    h.frame(|ui| {
+        Button::new().id_salt("long").label(&text).show(ui);
+    });
+    let mut listed = Vec::new();
+    h.ui().inspect(&mut listed);
+    let mut out = Vec::new();
+    report::widgets(&mut out, &listed).unwrap();
+    let list = String::from_utf8(out).unwrap();
+    assert!(
+        list.starts_with(&format!("widgets 1\n  \"{text}\" ")),
+        "{list}"
+    );
+
+    let legend = Legend {
+        entries: vec![LegendEntry {
+            text,
+            rect: Rect::new(0.0, 0.0, 10.0, 10.0),
+        }],
+        omitted: 0,
+    };
+    let mut out = Vec::new();
+    report::legend(&mut out, &legend).unwrap();
+    let cut = "x".repeat(48);
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        format!("  \"{cut}\"… 0,0,10,10\n")
     );
 }
 
@@ -588,7 +696,7 @@ const CENSUS: [(Page, [u32; 7]); 37] = [
     (Page::Drag,         [    4,     4,      2,        1,         1,      4,     1]),
     (Page::Focus,        [    6,     6,      2,        3,         1,      6,     1]),
     (Page::Windows,      [    6,     6,      2,        1,         1,      6,     1]),
-    (Page::Background,   [    8,     8,      2,        3,         1,      8,     1]),
+    (Page::Background,   [   10,    10,      2,        5,         1,     10,     1]),
     (Page::CustomWidget, [    7,     7,      2,        1,         1,      7,     5]),
     (Page::Theme,        [   13,    13,      2,        3,         1,     13,     3]),
     (Page::Frames,       [   12,    12,      2,        3,         1,     12,     5]),

@@ -11,8 +11,8 @@ pub(super) struct EditState {
     pub(super) caret: TextPos,
     /// Selection anchor; never `Some(caret.byte)`, so "selection live" is one `is_some()`.
     pub(super) selection: Option<usize>,
-    /// Byte the in-flight drag-select started from. Lives here so `normalize`
-    /// repairs it with `caret` and `selection`.
+    /// Byte the in-flight drag-select started from, which each of its frames selects from. Lives
+    /// here so `normalize` repairs it with `caret` and `selection`.
     pub(super) drag_anchor: Option<usize>,
     /// The press that focused the field selects everything on its release, unless it
     /// selected something itself (a drag, a double click).

@@ -1,6 +1,7 @@
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::layout::sizing::Sizing;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
@@ -328,6 +329,23 @@ fn a_menu_reopened_by_its_own_row_stands() {
         let menu = h.rect(Menu::menu_id(id)).map(|rect| rect.min);
         assert_eq!(menu, Some(point), "frame {frame}");
     }
+
+    // By the keyboard, the frame that reopens it is the last before the next key: the menu still
+    // holds the keys, and the first Escape closes it.
+    let mut h = Harness::mono(SURFACE);
+    h.prime(2, record);
+    h.key(Key::Tab);
+    h.frame(record);
+    h.key(Key::Enter);
+    h.prime(2, record);
+    assert_eq!(h.ui().focus(), Some(row), "premise: on its row");
+    h.key(Key::Enter);
+    h.frame(record);
+    let menu = h.rect(Menu::menu_id(id)).map(|rect| rect.min);
+    assert_eq!(menu, Some(point), "premise: reopened");
+    h.key(Key::Escape);
+    h.frame(record);
+    assert!(!Menu::is_open(h.ui(), id));
 }
 
 /// An overlay hangs from where its trigger is in the frame's own layout: a trigger at the right edge

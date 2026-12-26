@@ -7,13 +7,13 @@ use crate::gpu::pipeline::atlas_binding::AtlasSlots;
 use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
 use crate::gpu::pipeline::curve_pipeline::CurvePipeline;
 use crate::gpu::pipeline::effect_pipeline::EffectPipeline;
-use crate::gpu::pipeline::frame_variant::FrameVariant;
+use crate::gpu::pipeline::frame_variant::{FrameVariant, VariantTarget};
 use crate::gpu::pipeline::image_pipeline::ImagePipeline;
 use crate::gpu::pipeline::mesh_pipeline::MeshPipeline;
-use crate::gpu::pipeline::quad_pipeline::quad_draw::{QuadDraw, QuadDraws};
+use crate::gpu::pipeline::quad_pipeline::quad_draw::{QuadDraw, QuadDraws, ShadowEntry};
 use crate::gpu::pipeline::quad_pipeline::{QuadPipeline, QuadVariants};
 use crate::gpu::pipeline::raster_pipeline::{
-    RasterDraws, RasterPipeline, RasterPipelinePair, RasterVariants,
+    RasterDraws, RasterForm, RasterPipeline, RasterPipelinePair, RasterVariants,
 };
 use crate::gpu::pipeline::shape_template::TemplateIdxs;
 use crate::gpu::resource::pipeline_recipe::Pipeline;
@@ -24,10 +24,16 @@ use crate::renderer::render_buffer::shape_form::ShapeForm;
 /// All render pipelines for one swapchain format, keyed in the backend by
 /// [`TargetFormat`](crate::gpu::texel::TargetFormat).
 ///
-/// Each is built on the first frame whose census asks for it ([`Self::ensure`]); [`Self::new`]
-/// builds what nearly every frame draws, each in its half that takes no clip. A backdrop's forms,
-/// a shadow's forms and the halves that take rounded clips wait for a frame that draws one: an
-/// app with none pays for none.
+/// [`Self::new`] builds what most apps draw, both halves of each, and a frame whose census asks for
+/// another builds it then ([`Self::ensure`]). On a driver's cold cache one pipeline takes about
+/// 100 ms to compile, so the first menu, with its shadow and its rounded clip, would freeze the
+/// window for 0.4 s (`docs/PERF.md`, "The pipelines are built up front, side by side"). Flutter's
+/// Impeller builds its pipelines up front for the same reason
+/// ([README](https://github.com/flutter/flutter/blob/master/engine/src/flutter/impeller/README.md)).
+/// Refused: each on the first frame that draws it; one a frame ahead of its use, each of which
+/// drops the frames it takes; a thread that builds on while frames run, as a frame that needs one
+/// not yet built waits all the same. Cost: an app with no shadow and no rounded clip builds them
+/// for nothing, and OpenGL, which builds in turn, opens its first window later.
 #[derive(Debug)]
 pub(crate) struct FormatPipelines {
     format: wgpu::TextureFormat,
@@ -66,22 +72,66 @@ pub(crate) struct PipelineCensus {
     pub(crate) rasters: RasterDraws,
 }
 
+/// One pipeline a census asks for.
+#[derive(Clone, Copy, Debug)]
+enum PipelineAsk {
+    Quad(QuadDraw),
+    Mesh,
+    Image(ShapeForm),
+    Curve,
+    Raster(RasterForm),
+}
+
 impl PipelineCensus {
-    fn common() -> Self {
+    /// What most apps draw: boxes and circles, triangles of one color, every shadow, meshes,
+    /// images in a rect, curves, text and icons.
+    fn common(clipping: Clipping) -> Self {
         Self {
             variant: FrameVariant {
-                clipping: Clipping::Off,
+                clipping,
                 slots: AtlasSlots::FIRST,
             },
             quads: QuadDraws::from([
                 QuadDraw::Fill(FillForm::BOX_SOLID),
                 QuadDraw::Fill(FillForm::new(ShapeForm::Box, FillBrush::Gradient)),
                 QuadDraw::Fill(FillForm::new(ShapeForm::Triangle, FillBrush::Solid)),
+                QuadDraw::Shadow(ShadowEntry::General),
+                QuadDraw::Shadow(ShadowEntry::Tables),
+                QuadDraw::Shadow(ShadowEntry::TablesWide),
             ]),
             meshes: true,
             images: [true, false, false],
             curves: true,
             rasters: RasterDraws::Flat,
+        }
+    }
+
+    fn asks(self) -> impl Iterator<Item = PipelineAsk> {
+        let images = ShapeForm::ALL.into_iter().zip(self.images);
+        self.quads
+            .iter()
+            .map(PipelineAsk::Quad)
+            .chain(self.meshes.then_some(PipelineAsk::Mesh))
+            .chain(images.filter_map(|(form, wanted)| wanted.then_some(PipelineAsk::Image(form))))
+            .chain(self.curves.then_some(PipelineAsk::Curve))
+            .chain(
+                self.rasters
+                    .forms()
+                    .iter()
+                    .copied()
+                    .map(PipelineAsk::Raster),
+            )
+    }
+}
+
+impl Programs {
+    fn build(&self, gpu: &Gpu, target: VariantTarget, ask: PipelineAsk) -> Pipeline {
+        match ask {
+            PipelineAsk::Quad(draw) => self.quad.build(gpu, target, draw),
+            PipelineAsk::Mesh => self.mesh.build(gpu, target),
+            PipelineAsk::Image(form) => self.image.build(gpu, target, form),
+            PipelineAsk::Curve => self.curve.build(gpu, target),
+            PipelineAsk::Raster(form) => self.raster.build(gpu, target, form),
         }
     }
 }
@@ -96,31 +146,49 @@ impl FormatPipelines {
             curve: ClipVariant::NONE,
             raster: RasterVariants::NONE,
         };
-        pipelines.ensure(gpu, programs, PipelineCensus::common());
+        pipelines.ensure(gpu, programs, &Clipping::ALL.map(PipelineCensus::common));
         pipelines
     }
 
-    pub(crate) fn ensure(&mut self, gpu: &Gpu, programs: &Programs, census: PipelineCensus) {
-        let target = census.variant.target(self.format);
-        for draw in census.quads.iter() {
-            programs.quad.ensure_draw(&mut self.quad, gpu, target, draw);
+    /// Builds what `censuses` ask for and the set lacks, side by side where the backend takes it.
+    pub(crate) fn ensure(&mut self, gpu: &Gpu, programs: &Programs, censuses: &[PipelineCensus]) {
+        // Asked every frame, and empty on nearly all of them, where it allocates nothing.
+        let missing: Vec<(FrameVariant, PipelineAsk)> = censuses
+            .iter()
+            .flat_map(|census| census.asks().map(|ask| (census.variant, ask)))
+            .filter(|&(variant, ask)| !self.variant(ask, variant.slots).is_built(variant.clipping))
+            .collect();
+        if missing.is_empty() {
+            return;
         }
-        if census.meshes {
-            programs.mesh.ensure(&mut self.mesh, gpu, target);
+        let build = |&(variant, ask): &(FrameVariant, PipelineAsk)| {
+            programs.build(gpu, variant.target(self.format), ask)
+        };
+        let built = gpu.pipeline_builds().run(&missing, build);
+        for ((variant, ask), pipeline) in missing.into_iter().zip(built) {
+            self.variant_mut(ask, variant.slots)
+                .place(variant.clipping, pipeline);
         }
-        for (form, wanted) in ShapeForm::ALL.into_iter().zip(census.images) {
-            if wanted {
-                programs
-                    .image
-                    .ensure(&mut self.image[form as usize], gpu, target, form);
-            }
+    }
+
+    const fn variant(&self, ask: PipelineAsk, slots: AtlasSlots) -> &ClipVariant {
+        match ask {
+            PipelineAsk::Quad(draw) => self.quad.variant(draw, slots.mask),
+            PipelineAsk::Mesh => &self.mesh,
+            PipelineAsk::Image(form) => &self.image[form as usize],
+            PipelineAsk::Curve => &self.curve,
+            PipelineAsk::Raster(form) => self.raster.variant(form, slots),
         }
-        if census.curves {
-            programs.curve.ensure(&mut self.curve, gpu, target);
+    }
+
+    const fn variant_mut(&mut self, ask: PipelineAsk, slots: AtlasSlots) -> &mut ClipVariant {
+        match ask {
+            PipelineAsk::Quad(draw) => self.quad.variant_mut(draw, slots.mask),
+            PipelineAsk::Mesh => &mut self.mesh,
+            PipelineAsk::Image(form) => &mut self.image[form as usize],
+            PipelineAsk::Curve => &mut self.curve,
+            PipelineAsk::Raster(form) => self.raster.variant_mut(form, slots),
         }
-        programs
-            .raster
-            .ensure(&mut self.raster, gpu, target, census.rasters);
     }
 
     /// These pipelines as a frame of `variant` binds them, with the format's `effects` the effect

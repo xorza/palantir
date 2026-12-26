@@ -6,7 +6,7 @@ use std::ops;
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Replaces line breaks with spaces so a single-line field never holds one; borrows when break-free.
-pub(super) fn sanitize_single_line(s: &str) -> Cow<'_, str> {
+pub(crate) fn sanitize_single_line(s: &str) -> Cow<'_, str> {
     if !s.contains(is_hard_break) {
         return Cow::Borrowed(s);
     }

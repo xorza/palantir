@@ -84,20 +84,23 @@ pub(crate) mod winit_host_builder;
 
 use crate::display::system_scale::SystemScale;
 use std::marker::PhantomData;
+use std::mem;
 use std::time::Instant;
 
 use glam::UVec2;
 use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
+use winit::event::{Ime, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::window::WindowId;
 
 use crate::host::winit::config::WinitHostConfig;
 use crate::host::winit::error::WinitHostError;
+use crate::host::winit::frame_log::FrameLog;
 use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::handle::HostHandle;
 use crate::host::winit::loop_next::LoopNext;
 use crate::host::winit::runtime::WinitRuntime;
+use crate::host::winit::system_report::WatchEvent;
 use crate::host::winit::user_event::{MainTask, UserEvent};
 use crate::host::winit::window::FrameTurn;
 use crate::host::winit::winit_host_builder::WinitHostBuilder;
@@ -132,8 +135,24 @@ impl<T: 'static> fmt::Debug for Bootstrap<T> {
 enum HostPhase<T: 'static> {
     Bootstrap(Bootstrap<T>),
     Running(Box<WinitRuntime<T>>),
-    /// The loop ends with this: a failure, or a quit before the first window.
-    Ended(Result<(), WinitHostError>),
+    /// The loop ends with `result`: a failure, or a quit before the first window.
+    Ended {
+        result: Result<(), WinitHostError>,
+        /// Drops once the loop has returned, its windows closed already.
+        runtime: Option<Box<WinitRuntime<T>>>,
+        /// The loop turned once since, in which winit takes a closed Wayland window off the screen.
+        turned: bool,
+    },
+}
+
+impl<T: 'static> HostPhase<T> {
+    const fn ended(result: Result<(), WinitHostError>) -> Self {
+        Self::Ended {
+            result,
+            runtime: None,
+            turned: false,
+        }
+    }
 }
 
 impl<T: 'static> fmt::Debug for HostPhase<T> {
@@ -141,7 +160,16 @@ impl<T: 'static> fmt::Debug for HostPhase<T> {
         match self {
             Self::Bootstrap(bootstrap) => f.debug_tuple("Bootstrap").field(bootstrap).finish(),
             Self::Running(runtime) => f.debug_tuple("Running").field(runtime).finish(),
-            Self::Ended(result) => f.debug_tuple("Ended").field(result).finish(),
+            Self::Ended {
+                result,
+                runtime,
+                turned,
+            } => f
+                .debug_struct("Ended")
+                .field("result", result)
+                .field("runtime", runtime)
+                .field("turned", turned)
+                .finish(),
         }
     }
 }
@@ -197,7 +225,13 @@ where
         self.driver.handle.clone()
     }
 
-    /// Drive the event loop to completion.
+    /// Drive the event loop to completion. The windows close first, then
+    /// [`HostHandle::is_open`] answers `false` for each, and then the app drops.
+    ///
+    /// Work that must land, as an export the app waits for, goes in the app's `Drop` or in the
+    /// frame that reads [`Ui::close_requested`](crate::Ui::close_requested), and not after this
+    /// returns: the end of a session waits for the app's drop, and may end the process past it.
+    /// Windows waits 5 s, and Linux 1 s.
     ///
     /// # Errors
     ///
@@ -215,12 +249,18 @@ where
             mut driver,
         } = self;
         let event_loop_result = event_loop.run_app(&mut driver);
-        driver.handle.frame_log.clear();
-        let ended = match driver.phase {
-            HostPhase::Ended(result) => result,
-            HostPhase::Bootstrap(_) | HostPhase::Running(_) => Ok(()),
+        let HostDriver { phase, handle } = driver;
+        let (result, runtime) = match phase {
+            HostPhase::Bootstrap(_) => (Ok(()), None),
+            HostPhase::Running(mut runtime) => {
+                runtime.close_all_windows();
+                (Ok(()), Some(runtime))
+            }
+            HostPhase::Ended {
+                result, runtime, ..
+            } => (result, runtime),
         };
-        finish_run(ended, event_loop_result)
+        finish_run(&handle.frame_log, result, runtime, event_loop_result)
     }
 }
 
@@ -228,27 +268,41 @@ impl<T: App + 'static> HostDriver<T> {
     fn running(&mut self) -> Option<&mut WinitRuntime<T>> {
         match &mut self.phase {
             HostPhase::Running(runtime) => Some(runtime),
-            HostPhase::Bootstrap(_) | HostPhase::Ended(_) => None,
+            HostPhase::Bootstrap(_) | HostPhase::Ended { .. } => None,
         }
     }
 
+    /// End the host with `error`: its windows close now, and the app drops once the loop returned,
+    /// as at a quit.
     fn fail(&mut self, error: WinitHostError) {
-        self.phase = HostPhase::Ended(Err(error));
+        let running = mem::replace(&mut self.phase, HostPhase::ended(Err(error)));
+        if let HostPhase::Running(mut running) = running
+            && let HostPhase::Ended { runtime, .. } = &mut self.phase
+        {
+            running.close_all_windows();
+            *runtime = Some(running);
+        }
     }
 
     /// End a host whose first window has not opened. One that ended already keeps its result.
     fn quit_before_first_window(&mut self) {
         if matches!(self.phase, HostPhase::Bootstrap(_)) {
-            self.phase = HostPhase::Ended(Ok(()));
+            self.phase = HostPhase::ended(Ok(()));
         }
     }
 }
 
-/// What a run answers: how the host ended, then how the loop did.
-fn finish_run(
+/// End a run whose windows closed: the handles read no window, then `runtime` drops, the app with
+/// it, so an app that waits in its `Drop` for a thread with a [`Remote`](crate::Remote) waits for
+/// none of its frames. Answers how the host ended, then how the loop did.
+fn finish_run<R>(
+    frame_log: &FrameLog,
     ended: Result<(), WinitHostError>,
+    runtime: R,
     event_loop_result: Result<(), EventLoopError>,
 ) -> Result<(), WinitHostError> {
+    frame_log.clear();
+    drop(runtime);
     ended?;
     event_loop_result.map_err(|source| WinitHostError::RunEventLoop { source })
 }
@@ -259,17 +313,17 @@ where
 {
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent<T>) {
         match event {
-            UserEvent::System(report) => {
+            UserEvent::Watch(WatchEvent::Settings(report)) => {
                 if let Some(runtime) = self.running() {
                     runtime.apply_system_report(report);
                 }
             }
-            UserEvent::MemoryPressure => {
+            UserEvent::Watch(WatchEvent::LowMemory) => {
                 if let Some(runtime) = self.running() {
                     runtime.purge();
                 }
             }
-            UserEvent::CloseRequested(reply) => match self.running() {
+            UserEvent::Watch(WatchEvent::QuitAsked(reply)) => match self.running() {
                 Some(runtime) => match runtime.request_close_all() {
                     Ok(answer) => reply.give(answer),
                     Err(error) => self.fail(error),
@@ -312,9 +366,9 @@ where
                     win.ask_shot(ask);
                 }
             }
-            UserEvent::LoseDevice(token, task) => {
+            UserEvent::LoseDevice(token, asked) => {
                 if let Some(runtime) = self.running() {
-                    runtime.lose_device(token, task);
+                    runtime.lose_device(token, asked);
                 }
             }
             UserEvent::RunOnMain(task) => match &mut self.phase {
@@ -323,8 +377,11 @@ where
                     task(&mut runtime.app);
                     runtime.follow_all();
                 }
-                HostPhase::Ended(_) => {}
+                HostPhase::Ended { .. } => {}
             },
+        }
+        if let Some(runtime) = self.running() {
+            runtime.wake_due(Instant::now());
         }
     }
 
@@ -343,8 +400,20 @@ where
         let now = Instant::now();
         let next = match &mut self.phase {
             HostPhase::Bootstrap(_) => LoopNext::Wait,
-            HostPhase::Ended(_) => LoopNext::Exit,
-            HostPhase::Running(runtime) => runtime.next(event_loop, now),
+            HostPhase::Ended { turned, .. } => {
+                if mem::replace(turned, true) {
+                    LoopNext::Exit
+                } else {
+                    LoopNext::Again
+                }
+            }
+            HostPhase::Running(runtime) => match runtime.next(event_loop, now) {
+                Ok(next) => next,
+                Err(error) => {
+                    self.fail(error);
+                    LoopNext::Again
+                }
+            },
         };
         next.apply(event_loop);
     }
@@ -403,12 +472,15 @@ where
                 }
             }
 
+            WindowEvent::Ime(Ime::Enabled) => win.on_ime_enabled(),
+
             _ => {}
         }
         // One check after every arm, so an arm that hides or shows the window cannot skip it.
         if runtime.window(slot).is_hidden() != was_hidden {
             runtime.log_visibility(slot);
         }
+        runtime.wake_due(Instant::now());
     }
 }
 

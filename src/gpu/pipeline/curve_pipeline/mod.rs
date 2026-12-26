@@ -7,7 +7,6 @@ pub(crate) mod bench;
 
 use crate::common::span::Span;
 use crate::gpu::device::gpu::{FilledBuffer, Gpu};
-use crate::gpu::pipeline::clip_variant::ClipVariant;
 use crate::gpu::pipeline::frame_variant::VariantTarget;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
@@ -83,10 +82,10 @@ impl CurvePipeline {
         }
     }
 
-    pub(super) fn ensure(&self, variant: &mut ClipVariant, gpu: &Gpu, target: VariantTarget) {
-        variant.ensure(
+    /// The half of the color pipeline `target` binds, per format.
+    pub(super) fn build(&self, gpu: &Gpu, target: VariantTarget) -> Pipeline {
+        target.variant.clipping.build(
             gpu,
-            target.variant.clipping,
             &PipelineRecipe {
                 vertex_buffers: &[Some(INSTANCE_LAYOUT)],
                 ..PipelineRecipe::color(
@@ -96,7 +95,7 @@ impl CurvePipeline {
                     target.format,
                 )
             },
-        );
+        )
     }
 
     pub(crate) fn upload(&mut self, ctx: &mut GpuCtx<'_>, instances: &[CurveInstance]) {

@@ -615,6 +615,33 @@ fn open_close_and_is_open_drive_the_bar_from_outside() {
     assert_eq!(open(&h), None, "a label the bar does not show");
 }
 
+/// The title a click left the focus on does not claim the menu another way opens: with the focus
+/// still on File, `open` of View shows View's, and `open` of a label the bar does not show closes
+/// the one open and shows none.
+#[test]
+fn a_focus_that_rests_on_a_title_opens_no_menu() {
+    for (label, escape, want) in [("View", true, Some(2)), ("Help", false, None)] {
+        let mut h = Harness::mono(SURFACE);
+        h.prime(2, |ui| {
+            build(ui);
+        });
+        h.click(title(0));
+        frame(&mut h);
+        assert_eq!(open(&h), Some(0), "premise");
+        if escape {
+            h.key(Key::Escape);
+            frame(&mut h);
+            frame(&mut h);
+        }
+        assert_eq!(h.ui().focus(), Some(title(0)), "premise");
+        MenuBar::open(h.ui_mut(), bar(), label);
+        for _ in 0..2 {
+            frame(&mut h);
+            assert_eq!(open(&h), want, "{label}");
+        }
+    }
+}
+
 /// A modal that opens with no press closes the open menu in its own frame, before the title
 /// records: the bar holds no open menu, and the title paints the closed look. A modal recorded
 /// after the bar takes two passes for it, one recorded ahead of the bar takes one.

@@ -10,7 +10,7 @@ use palantir::{InspectedWidget, Rect, Screenshot, SrgbaU8};
 /// How many widgets a legend lists; the rest are counted.
 const LEGEND_LIMIT: usize = 60;
 
-/// How many characters of a widget's text a line shows.
+/// How many characters of a widget's text a legend shows.
 const TEXT_CUT: usize = 48;
 
 /// The visible widgets with text a picture shows, each where it lands in the picture's texels:
@@ -73,8 +73,13 @@ pub(crate) fn shot(
         rect(region),
         shot.scale_factor(),
     )?;
+    self::legend(out, legend)
+}
+
+/// A line a widget the picture shows, its text cut, then the count of those left out.
+pub(crate) fn legend(out: &mut impl Write, legend: &Legend) -> io::Result<()> {
     for entry in &legend.entries {
-        writeln!(out, "  {} {}", quoted(&entry.text), rect(entry.rect))?;
+        writeln!(out, "  {} {}", cut(&entry.text), rect(entry.rect))?;
     }
     if legend.omitted > 0 {
         writeln!(out, "  … {} more", legend.omitted)?;
@@ -92,14 +97,15 @@ pub(crate) fn probe(out: &mut impl Write, point: Vec2, texel: SrgbaU8) -> io::Re
     )
 }
 
-/// A widget list: each visible widget's text and logical rect, and `disabled` where it is.
+/// A widget list: each visible widget's whole text, quoted as a locator reads it, its logical rect,
+/// and `disabled` where it is.
 pub(crate) fn widgets(out: &mut impl Write, widgets: &[InspectedWidget]) -> io::Result<()> {
     writeln!(out, "widgets {}", widgets.len())?;
     for widget in widgets {
         writeln!(
             out,
-            "  {} {}{}",
-            quoted(&widget.text),
+            "  {:?} {}{}",
+            widget.text.trim(),
             rect(widget.rect),
             if widget.disabled { " disabled" } else { "" },
         )?;
@@ -119,9 +125,8 @@ fn rect(rect: Rect) -> String {
     )
 }
 
-/// `text` trimmed, cut at [`TEXT_CUT`] characters, and quoted as a locator reads it.
-fn quoted(text: &str) -> String {
-    let text = text.trim();
+/// `text` quoted, cut at [`TEXT_CUT`] characters.
+fn cut(text: &str) -> String {
     let cut: String = text.chars().take(TEXT_CUT).collect();
     let more = if cut.len() < text.len() { "…" } else { "" };
     format!("{cut:?}{more}")

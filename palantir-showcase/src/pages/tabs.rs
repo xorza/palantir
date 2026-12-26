@@ -8,7 +8,7 @@ use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
 use palantir::{
     Block, Button, Chrome, Configure, Corners, Panel, SizeSpec, Sizing, TabChip, TabItem, TabKey,
-    TabMove, TabOverflow, TabStrip, TabbedView, Text, Ui, WidgetId, fmt,
+    TabMove, TabOverflow, TabStrip, TabbedView, Text, Ui, fmt,
 };
 
 /// The pages the view may hold; it opens on the first three, and "+" adds the next missing.
@@ -89,8 +89,7 @@ impl Default for State {
 }
 
 pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    let state_id = WidgetId::from_hash("showcase::tabs::state");
-    ui.with_state::<State, _>(state_id, |ui, s| {
+    ui.with_singleton::<State, _>(|ui, s| {
         Section::new("Tabbed view")
             .apis(&[api!(type TabbedView)])
             .show(ui, k, |ui| {

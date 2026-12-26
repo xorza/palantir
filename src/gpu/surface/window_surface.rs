@@ -49,12 +49,13 @@ impl Extent {
     }
 }
 
-/// Whether [`WindowSurface::prepare`] rebuilt the swapchain, whose new images hold nothing.
+/// Whether the swapchain still holds what the last frame presented.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[must_use]
-pub(crate) enum Prepared {
-    Kept,
-    Rebuilt,
+pub(crate) enum TargetContents {
+    Held,
+    /// It is new, or there is none, so the window paints whole.
+    Gone,
 }
 
 impl WindowSurface {
@@ -140,26 +141,24 @@ impl WindowSurface {
     /// no configure built (`NotConfigured`), so the build counts only on a device still healthy
     /// after it; [`Self::acquire`] refuses until one does. One the platform refuses, as a surface
     /// lost since the last acquire is refused, lets go of the surface, so the acquire reports the
-    /// loss and the host makes a new one behind its backoff.
-    pub(crate) fn prepare(&mut self, gpu: &Gpu) -> Prepared {
+    /// loss and the host makes a new one behind its backoff. Each of the three answers
+    /// [`TargetContents::Gone`], so the frame paints and its acquire runs: one that painted nothing
+    /// would leave the window with no swapchain until some later frame.
+    pub(crate) fn prepare(&mut self, gpu: &Gpu) -> TargetContents {
         let Some(surface) = &self.surface else {
-            return Prepared::Kept;
+            return TargetContents::Gone;
         };
         if self.applied.as_ref() == Some(&self.config) {
-            return Prepared::Kept;
+            return TargetContents::Held;
         }
         let refusal = gpu.refusal_of(|| surface.configure(&gpu.device, &self.config));
         if let Some(error) = refusal {
             log::warn!("the platform refused a window's swapchain: {error}");
             self.release();
-            return Prepared::Kept;
+            return TargetContents::Gone;
         }
-        if gpu.is_lost() {
-            self.applied = None;
-            return Prepared::Kept;
-        }
-        self.applied = Some(self.config.clone());
-        Prepared::Rebuilt
+        self.applied = (!gpu.is_lost()).then(|| self.config.clone());
+        TargetContents::Gone
     }
 
     /// Have the next [`Self::prepare`] rebuild the swapchain, as one the platform lost or

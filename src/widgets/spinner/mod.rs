@@ -81,6 +81,7 @@ impl<'a> Spinner<'a> {
     }
 
     /// Records the spinner.
+    #[track_caller]
     pub fn show(self, ui: &mut Ui) -> Response {
         let theme = self.style.unwrap_or_else(|| &ui.theme().spinner);
         let fixed = self
@@ -94,7 +95,11 @@ impl<'a> Spinner<'a> {
         let width = self
             .width
             .unwrap_or_else(|| (diameter * theme.width_ratio).max(theme.min_stroke_width));
-        let color = self.color.unwrap_or(theme.color);
+        let stroke = Stroke::new(self.color.unwrap_or(theme.color), width)
+            .with_ramp(comet())
+            .with_cap(LineCap::Round);
+        // The arc draws in a closure, where a panic loses the caller's line.
+        stroke.validate();
         let sweep = theme.sweep;
         let period = theme.period;
         self.widget
@@ -107,12 +112,7 @@ impl<'a> Spinner<'a> {
                     return;
                 }
                 let circle = Rect::from_center_size(center, Size::from(2.0 * radius));
-                if let Some(shape) = ui.add_shape(
-                    Shape::arc(0.0, sweep).at(circle),
-                    Stroke::new(color, width)
-                        .with_ramp(comet())
-                        .with_cap(LineCap::Round),
-                ) {
+                if let Some(shape) = ui.add_shape(Shape::arc(0.0, sweep).at(circle), stroke) {
                     shape.animate(
                         PaintAnimation::turn(0.0, 1.0)
                             .with_period(period)

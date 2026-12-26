@@ -21,7 +21,7 @@ use crate::driver::play::{self, BUSY_SETTLE_WAITS, Stage};
 use crate::host::winit::frame_log::LoggedFrame;
 use crate::host::winit::handle::HostHandle;
 use crate::host::winit::owned_input_event::OwnedInputEvent;
-use crate::host::winit::user_event::{Asked, LoseTask, QueryTask, ReadTask, ShotAsk, UserEvent};
+use crate::host::winit::user_event::{Asked, QueryTask, ReadTask, ShotAsk, UserEvent};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
 use crate::ui::Ui;
@@ -173,8 +173,7 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     fn lose_device(&mut self) -> Result<(), PlayError> {
         let window = self.window;
         self.ask(Answer::BetweenFrames, move |asked| {
-            let task: LoseTask = Box::new(move |gpu| asked.answer(|| gpu.lose()));
-            UserEvent::LoseDevice(window, task)
+            UserEvent::LoseDevice(window, asked)
         })
     }
 }

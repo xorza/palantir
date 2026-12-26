@@ -11,7 +11,7 @@ use crate::scaffold::section::Section;
 use palantir::glam::Vec2;
 use palantir::{
     ColorRamp, ComboBox, Configure, CubicBezier, LineCap, LineJoin, QuadraticBezier, Rect, RgbaF32,
-    Shape, Size, Sizing, Stroke, Text, Ui, WidgetId,
+    Shape, Size, Sizing, Stroke, Text, Ui,
 };
 
 pub(crate) fn build(ui: &mut Ui, k: Kit) {
@@ -319,8 +319,7 @@ fn live(ui: &mut Ui, k: Kit) {
         .apis(&[api!(type LineJoin), api!(type LineCap)])
         .show(ui, k, |ui| {
             scaffold::note(ui, k, "Set the width, the join and the cap of one zigzag.");
-            let id = WidgetId::from_hash("showcase::strokes::live");
-            ui.with_state::<LiveStroke, _>(id, |ui, l| {
+            ui.with_singleton::<LiveStroke, _>(|ui, l| {
                 scaffold::row(ui, |ui| {
                     Knob {
                         label: "width",

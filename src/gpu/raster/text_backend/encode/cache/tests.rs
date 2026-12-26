@@ -3,12 +3,17 @@
 
 use super::*;
 use crate::common::block_arena::BlockArenaCounts;
+use crate::common::content_hash::ContentHash;
 use crate::common::counters::CounterSet;
 use crate::common::generational_slab::SlabKey;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::raster::text_backend::encode::cache::internals::ChurnBench;
 use crate::gpu::raster::text_backend::encoded_counters::EncodedCounts;
+use crate::text::family_keys::FamilyKey;
+use crate::text::font_slant::FontSlant;
+use crate::text::font_weight::FontWeight;
 use crate::text::key::TextShapeKey;
+use crate::text::shaping_font::ShapingFont;
 
 impl ChurnBench {
     fn rows(&self) -> usize {
@@ -66,9 +71,35 @@ impl EncodedCache {
 }
 
 /// Sweeping every frame makes retention exact: a row last used on frame `L` dies at `L + KEEP + 1`,
-/// whenever it was touched. Two offsets pin that the death frame tracks `L` rather than a grid.
+/// whenever it was touched, and its key's share of the spread later: runs of text hashes 16 to 31
+/// encoded on one frame go one a frame, over 16. Two offsets pin that the death frame tracks `L`
+/// rather than a grid.
 #[test]
 fn unused_rows_die_one_frame_past_the_keep_window() {
+    let font = ShapingFont {
+        font_size: 16.0,
+        line_height: 16.0,
+        family: FamilyKey::from_raw(0),
+        weight: FontWeight::REGULAR,
+        slant: FontSlant::Normal,
+    };
+    let texts = (16..32).map(|hash| TextShapeKey::unbounded(ContentHash::from_u64(hash), font));
+    let mut cache = EncodedCache::default();
+    for text in texts.clone() {
+        cache.insert(EncodedKey { text, ..key(1) }, 0..1, 0);
+    }
+    for spread in 0..16 {
+        cache.sweep(ENCODED_CACHE_KEEP_FRAMES + spread);
+        let live = 16 - spread;
+        assert_eq!(cache.map.len() as u64, live, "before frame 31 + {spread}");
+        assert_eq!(
+            texts.clone().nth(spread as usize).unwrap().keep_spread(),
+            spread
+        );
+    }
+    cache.sweep(ENCODED_CACHE_KEEP_FRAMES + 16);
+    assert!(cache.map.is_empty());
+
     for last_use in [0u64, 9] {
         let mut cache = EncodedCache::default();
         cache.insert(key(1), 0..1, last_use);

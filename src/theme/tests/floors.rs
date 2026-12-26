@@ -220,11 +220,6 @@ fn text_pairs(p: &Palette) -> Vec<Pair> {
                 text_edit.placeholder,
                 solid(&text_edit.looks.normal.chrome),
             ),
-            (
-                "drag value placeholder",
-                drag_value.placeholder,
-                solid(&drag_value.looks.normal.chrome),
-            ),
             ("menu shortcut", menu.item.shortcut_ink(text), menu_panel),
             ("text on a popup", text.color, popup_panel),
             ("text on a modal", text.color, modal_panel),
@@ -252,13 +247,22 @@ fn text_pairs(p: &Palette) -> Vec<Pair> {
 /// The pairs that are no text slot's: the washes under text, the marks, the ring and the rungs.
 fn drawn_pairs(p: &Palette) -> Vec<Pair> {
     let selection = TextEditTheme::from_parts(p, &Metrics::DEFAULT).selection;
-    let range_fill = DragValueTheme::from_parts(p, &Metrics::DEFAULT).range_fill;
+    let drag_value = DragValueTheme::from_parts(p, &Metrics::DEFAULT);
+    let range_fill = drag_value.range_fill;
     let ring = FocusRingTheme::from_parts(p, &Metrics::DEFAULT);
     let mut pairs = vec![
         Pair::new(
             "text on the selection wash",
             p.text,
             selection.over(p.element_mid),
+            TEXT,
+        ),
+        Pair::new(
+            "text on the selection wash of a drag value",
+            p.text,
+            drag_value
+                .selection
+                .over(solid(&drag_value.editor().looks.active.chrome)),
             TEXT,
         ),
         Pair::new(
@@ -366,7 +370,6 @@ fn a_palette_under_a_floor_fails_on_that_pair() {
             "menu bar title normal",
             "tab normal",
             "text edit placeholder",
-            "drag value placeholder",
             "menu shortcut",
             "picker label",
         ]
@@ -580,8 +583,9 @@ fn dress_floats_refuses_a_bad_blur_or_fill_alpha() {
 
 /// The selection wash takes the most of the accent that keeps the text at 4.5:1 over a field, up
 /// to 61/255: the dark palette's lime takes 27 (the wash at 27 holds 4.557:1, at 28 4.485:1), the
-/// blue `#44b5ff` all 61 (4.527:1; 62 would read 4.495:1). The range fill holds it on the hovered
-/// chip's fill too, up to 89/255: 20 of the lime (4.529:1 there), all 89 of the light palette's.
+/// blue `#44b5ff` all 61 (4.527:1; 62 would read 4.495:1). A drag value's washes hold it on the
+/// hovered chip's fill too, which its focused editor wears: the selection and the range fill, up to
+/// 89/255, take 20 of the lime (4.529:1 there), and all they may of the light palette's.
 #[test]
 fn an_accent_wash_takes_what_the_text_allows() {
     let blue = Palette {
@@ -590,10 +594,13 @@ fn an_accent_wash_takes_what_the_text_allows() {
     };
     let selection = |p: &Palette| TextEditTheme::from_parts(p, &Metrics::DEFAULT).selection;
     let range_fill = |p: &Palette| DragValueTheme::from_parts(p, &Metrics::DEFAULT).range_fill;
+    let value_selection = |p: &Palette| DragValueTheme::from_parts(p, &Metrics::DEFAULT).selection;
     for (p, wash, share) in [
         (&Palette::DARK, selection(&Palette::DARK), 27),
         (&blue, selection(&blue), 61),
         (&Palette::LIGHT, selection(&Palette::LIGHT), 61),
+        (&Palette::DARK, value_selection(&Palette::DARK), 20),
+        (&Palette::LIGHT, value_selection(&Palette::LIGHT), 61),
         (&Palette::DARK, range_fill(&Palette::DARK), 20),
         (&Palette::LIGHT, range_fill(&Palette::LIGHT), 89),
     ] {

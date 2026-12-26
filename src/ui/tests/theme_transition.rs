@@ -9,10 +9,12 @@ use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::easing::Easing;
 use crate::host::harness::Harness;
 use crate::primitives::math::lerp::Lerp;
+use crate::primitives::preference::Preference;
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme::{self, Dark, Light};
 use crate::ui::Ui;
+use crate::ui::ui_preferences::UiPreferences;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 
@@ -34,8 +36,8 @@ fn under(scheme: ColorScheme, transition: AnimationSpec) -> Rc<Theme> {
     })
 }
 
-/// A harness past its second frame, its themes under [`SPEC`], with the dark theme it shows.
-fn running() -> (Harness, Rc<Theme>) {
+/// A harness that ran no frame, its themes under [`SPEC`].
+fn fresh() -> Harness {
     let mut h = Harness::mono(SURFACE);
     h.ui_mut()
         .set_scheme_theme(Dark, under(Dark, SPEC))
@@ -43,6 +45,12 @@ fn running() -> (Harness, Rc<Theme>) {
     h.ui_mut()
         .set_scheme_theme(Light, under(Light, SPEC))
         .unwrap();
+    h
+}
+
+/// A [`fresh`] harness past its second frame, with the dark theme it shows.
+fn running() -> (Harness, Rc<Theme>) {
+    let mut h = fresh();
     h.prime(2, record);
     let dark = Rc::clone(h.ui().theme());
     (h, dark)
@@ -345,6 +353,51 @@ fn a_scheme_change_blends_from_the_next_frame() {
         assert_eq!(h.ui().window_theme.epoch(), epoch, "reduced {reduced}");
         assert!(!report.repaint_requested, "reduced {reduced}: nothing runs");
     }
+}
+
+/// A scheme picked in the window's first frame, or answered by the system right after it, lands on
+/// the second, which adopts it and asks for nothing. One picked in the second frame blends: the
+/// third shows the dark theme it leaves, and the fourth a quarter of the way.
+#[test]
+fn a_scheme_picked_in_the_first_frame_lands() {
+    let pick = |ui: &mut Ui| {
+        ui.set_preferences(UiPreferences {
+            scheme: Preference::Fixed(Light),
+            ..ui.preferences()
+        });
+    };
+    for by_system in [false, true] {
+        let mut h = fresh();
+        h.frame(|ui| {
+            if !by_system {
+                pick(ui);
+            }
+            record(ui);
+        });
+        if by_system {
+            h.set_system_color_scheme(Some(Light));
+        }
+        let report = h.advance(QUARTER).frame(record);
+        let light = Rc::clone(h.ui().scheme_theme(Light));
+        assert!(shows(&h, &light), "by the system {by_system}");
+        assert!(!report.repaint_requested, "by the system {by_system}");
+    }
+
+    let mut h = fresh();
+    h.frame(record);
+    h.advance(QUARTER).frame(|ui| {
+        pick(ui);
+        record(ui);
+    });
+    let [dark, light] = [Dark, Light].map(|scheme| Rc::clone(h.ui().scheme_theme(scheme)));
+    let report = h.advance(QUARTER).frame(record);
+    assert!(shows(&h, &dark), "no step yet");
+    assert!(report.repaint_requested);
+    h.advance(QUARTER).frame(record);
+    assert_eq!(
+        **h.ui().theme(),
+        Theme::lerp(&Theme::clone(&dark), &Theme::clone(&light), 0.25)
+    );
 }
 
 /// A change snaps before the window's second frame, to a theme under no transition, with motion

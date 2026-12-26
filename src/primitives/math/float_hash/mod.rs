@@ -30,7 +30,8 @@ pub(crate) const fn canon_bits(f: f32) -> u32 {
 ///
 /// - `hash_eq` is the `Hash` half of `Hash`/`PartialEq`: only signed zeros fold together.
 /// - `hash_visual` is cache identity of a length in px: sub-`EPS` magnitudes collapse to zero, every
-///   NaN to one. A scale, and a point a fit scales, take `hash_eq`, as the tolerance is one of px.
+///   NaN to one. A scale, a weight, an angle, and a point a fit scales, take `hash_eq`, as the
+///   tolerance is one of px.
 pub(crate) trait FloatHash {
     /// Feed `self` under equality-compatible canonicalization.
     fn hash_eq<H: Hasher>(&self, state: &mut H);

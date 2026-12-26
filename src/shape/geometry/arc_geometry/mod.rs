@@ -43,11 +43,11 @@ impl ArcGeometry {
 
     pub(crate) fn hash_into(self, h: &mut Hasher) {
         self.local_rect.hash_visual(h);
-        self.start_angle.hash_visual(h);
+        self.start_angle.hash_eq(h);
         match self.extent {
             ArcExtent::Sweep(sweep) => {
                 h.write_u8(0);
-                sweep.hash_visual(h);
+                sweep.hash_eq(h);
             }
             ArcExtent::Closed => h.write_u8(1),
         }

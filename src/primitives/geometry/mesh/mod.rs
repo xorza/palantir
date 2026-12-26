@@ -32,10 +32,10 @@ pub(crate) struct MeshVertex {
 
 impl MeshVertex {
     /// Construct at `pos`, `color` encoded to sRGB bytes, as a gradient stop stores its color.
-    pub(crate) fn new(pos: Vec2, color: impl Into<RgbaF32>) -> Self {
+    pub(crate) const fn new(pos: Vec2, color: RgbaF32) -> Self {
         Self {
             pos,
-            color: color.into().to_srgba8(),
+            color: color.to_srgba8(),
         }
     }
 }
@@ -149,11 +149,14 @@ impl Mesh {
     ///
     /// # Panics
     ///
-    /// Panics unless `pos` is an [offset](crate::widget::domain::is_offset), or
-    /// if the new vertex index cannot be represented by `u32`.
+    /// Panics unless `pos` is an [offset](crate::widget::domain::is_offset) and `color` a
+    /// [color](crate::widget::domain::is_color), or if the new vertex index cannot be represented
+    /// by `u32`.
     #[inline]
     #[track_caller]
     pub fn add_vertex(&mut self, pos: Vec2, color: impl Into<RgbaF32>) -> u32 {
+        let color = color.into();
+        color.validate();
         let idx = checked_vertex_idx(self.vertices.len());
         self.push_vertex(MeshVertex::new(vec2::offset(pos), color));
         idx

@@ -1,7 +1,7 @@
 //! What texture memory costs to fill and to rearrange:
 //!
-//! - `atomic/gradient_upload`: one more copy against one more staged row, which sets
-//!   `MERGE_GAP_ROWS`.
+//! - `atomic/gradient_upload`: one more copy against one more staged row, whose slopes set
+//!   `MERGE_GAP_ROWS` with the bake of a folded row (`atomic/gradient_atlas/cpu/gap_row`).
 //! - `atomic/atlas_move`: rectangles moved from one atlas page to another, a copy command each
 //!   against the pool's one instanced draw ([`MoveDraw`]), the two routes a device moves items
 //!   by (`src/gpu/AGENTS.md`, Atlases).
@@ -47,8 +47,8 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
 /// Dirty rows each case uploads.
 const DIRTY: u32 = 32;
 
-/// Clean rows between two dirty ones.
-const GAPS: [u32; 5] = [16, 32, 48, 64, 128];
+/// Clean rows between two dirty ones: around `MERGE_GAP_ROWS`, and out to a slope.
+const GAPS: [u32; 5] = [1, 3, 7, 16, 64];
 
 const ROW_BYTES: u32 = (LUT_ROW_TEXELS * size_of::<RgbaF16>()) as u32;
 
@@ -98,8 +98,9 @@ impl Fixture {
 
 /// `atomic/gradient_upload/gpu/<split|merged>/gap<g>`: [`DIRTY`] rows `g` clean rows apart,
 /// staged in the belt and copied into the atlas texture as `split` or `merged` says, then
-/// submitted and waited for. Per dirty row. Where `merged` stops being cheaper is the gap a
-/// flush should fold into a run.
+/// submitted and waited for. Per dirty row. `merged`'s slope over the gaps is what a staged row
+/// costs, `split`'s excess at gap 1 what its copies do; a folded row is baked too, so `merged`
+/// stays cheaper past the gap a flush should fold.
 fn gradient_upload(c: &mut Criterion, backends: &Backends, backend: Backend) {
     let mut group = Kind::Atomic.group(c, "gradient_upload", Scale::Sample);
     group.throughput(Throughput::Elements(u64::from(DIRTY)));
@@ -161,7 +162,7 @@ const PAGE_FORMATS: [(AtlasFormat, &str); 3] = [
     (AtlasFormat::Rgba16F, "rgba16f"),
 ];
 
-/// The edge of the pages a move runs between, the largest page the proposal opens.
+/// The edge of the pages a move runs between, the largest page the pool opens.
 const MOVE_PAGE: u32 = 2048;
 
 /// The sides of the rectangles a move takes: a glyph's, and an icon's or a small backdrop's.

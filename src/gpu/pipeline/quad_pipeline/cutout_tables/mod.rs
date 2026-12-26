@@ -178,6 +178,10 @@ impl CutoutTables {
         }
     }
 
+    pub(super) fn purge(&mut self) {
+        self.staging.purge();
+    }
+
     /// Places each bake in the staging target in rounds that fit the device's edge, into
     /// [`Self::copies`], and reserves the staging for the largest.
     fn plan_staging(&mut self, gpu: &Gpu) {

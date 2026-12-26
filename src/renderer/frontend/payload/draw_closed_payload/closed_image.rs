@@ -15,8 +15,8 @@ use glam::Vec2;
 
 /// An image over a closed shape: `rect` is where the image lies, logical px, its fit and
 /// intrinsic size folded in, past which it shows nothing, as CSS's `background-repeat: no-repeat`
-/// lays an image in its box; `uv_min`/`uv_size` crop the texture (non-trivial only for Cover),
-/// `tint` multiplies the texel.
+/// lays an image in its box; `uv_min`/`uv_size` are the part of the texture it shows, or its
+/// repeats where tiled, and `tint` multiplies the texel.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ClosedImage {
     pub(crate) rect: Rect,
@@ -26,7 +26,8 @@ pub(crate) struct ClosedImage {
     /// Registration id keying the backend's texture cache; `TextureId(0)` means no texture and
     /// skips the draw.
     pub(crate) handle: TextureId,
-    /// Tile wrap, nearest sampling and minification tap mode, forwarded to
+    /// Tile wrap, the clamp to the UV rect ([`ImageFlags::CLAMP_TO_UV`]), nearest sampling and
+    /// minification tap mode, forwarded to
     /// [`ImageInstance::flags`](crate::renderer::render_buffer::image_draw_row::ImageInstance).
     /// [`ImageFlags::NONE`] takes one bilinear tap.
     pub(crate) flags: ImageFlags,

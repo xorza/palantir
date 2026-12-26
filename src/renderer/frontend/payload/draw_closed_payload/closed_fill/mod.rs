@@ -48,19 +48,14 @@ impl ClosedPaintPayload for ClosedFill {
     }
 
     /// Paints nothing over a box of no extent, or where neither fill nor border can put down a
-    /// texel. A triangle's covering rect exists only after transform, and its record and placement
-    /// drop one of no area.
+    /// texel.
     ///
     /// A gradient fill is never a no-op here: [`BrushSource::gpu_fill`] sets its color lane to
     /// white (the atlas row supplies the color), and `Brush::is_noop` filters all-transparent
     /// stops before lowering.
     #[inline]
     fn is_noop(&self, geometry: PlacedClosed) -> bool {
-        let empty = match geometry {
-            PlacedClosed::Box(placed) => placed.rect.is_paint_empty(),
-            PlacedClosed::Triangle(_) => false,
-        };
-        empty || (self.fill.is_noop() && self.border.is_noop())
+        geometry.is_paint_empty() || (self.fill.is_noop() && self.border.is_noop())
     }
 
     fn paint(draw: DrawClosedPayload<Self>, spin: Option<Spin>, sink: &mut impl PaintSink) {

@@ -54,6 +54,25 @@ fn a_pause_closes_the_typing_group() {
     }
 }
 
+/// The stack holds 128 groups and drops the oldest past them: of 129 letters typed 300 ms apart,
+/// each its own group, 128 undos and any after them leave the first.
+#[test]
+fn the_history_is_bounded_in_groups() {
+    let mut keys = FieldKeys::new(Clipboard::memory());
+    let mut s = String::new();
+    let mut state = EditState::default();
+    for at in 0..129 {
+        keys.now = Duration::from_millis(300 * at);
+        let letter = if at == 0 { 'a' } else { 'b' };
+        keys.apply(&mut s, &mut state, press(Key::Char(letter)));
+    }
+    assert_eq!((s.len(), state.history.undo_len()), (129, 128));
+    for _ in 0..129 {
+        keys.apply(&mut s, &mut state, ctrl_press(Key::Char('z')));
+    }
+    assert_eq!(s, "a");
+}
+
 #[test]
 fn arrow_breaks_typing_coalesce_into_two_undo_groups() {
     let mut s = String::new();

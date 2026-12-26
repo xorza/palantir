@@ -4,7 +4,7 @@ use crate::common::hash::word::Word;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::primitives::math::float_hash::{self, FloatHash};
-use std::hash;
+use std::hash::{self, Hash as _};
 
 /// One row or column definition for a `Grid`: a `Sizing` with `[min, max]` clamps.
 ///
@@ -13,11 +13,12 @@ use std::hash;
 /// tracks' floors, as a [`Self::HUG`] track gives way toward its content floor. As CSS's
 /// `flex: 0 1 <width>` beside a `min-width`
 /// (<https://developer.mozilla.org/en-US/docs/Web/CSS/flex-shrink>).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct Track {
     sizing: Sizing,
     min: f32,
+    /// As set, so a `min` set later may lie past it; every read goes through [`Self::max`].
     max: f32,
 }
 
@@ -26,7 +27,7 @@ impl Track {
     /// and intrinsic.
     #[inline]
     pub(crate) const fn content_floor(&self, min_content: f32) -> f32 {
-        min_content.max(self.min).min(self.max)
+        min_content.max(self.min).min(self.max())
     }
 
     /// Unclamped, or for a fixed size pinned at it from below.
@@ -68,7 +69,7 @@ impl Track {
         Self::new(Sizing::fill(weight))
     }
 
-    /// Set the lower size clamp (a *length*); a maximum below it is raised.
+    /// Set the lower size clamp (a *length*), which wins over a maximum below it.
     ///
     /// # Panics
     ///
@@ -76,19 +77,18 @@ impl Track {
     #[track_caller]
     pub const fn with_min(mut self, min: f32) -> Self {
         self.min = domain::length(min);
-        self.max = self.max.max(min);
         self
     }
 
-    /// Set the upper size clamp (an *extent*; `+inf` is unbounded); raised to the minimum if
-    /// below it.
+    /// Set the upper size clamp (an *extent*; `+inf` is unbounded). A minimum past it wins,
+    /// whichever is set first.
     ///
     /// # Panics
     ///
     /// Panics unless `max` is an [extent](crate::widget::domain::is_extent).
     #[track_caller]
     pub const fn with_max(mut self, max: f32) -> Self {
-        self.max = domain::extent(max).max(self.min);
+        self.max = domain::extent(max);
         self
     }
 
@@ -104,7 +104,7 @@ impl Track {
 
     /// The upper size clamp, an *extent* no smaller than [`Self::min`]; `+inf` unless set.
     pub const fn max(self) -> f32 {
-        self.max
+        self.max.max(self.min)
     }
 
     /// A fixed track's size within its clamps, `None` for another sizing.
@@ -112,7 +112,7 @@ impl Track {
     pub(crate) fn fixed_size(self) -> Option<f32> {
         self.sizing
             .fixed_value()
-            .map(|value| value.clamp(self.min, self.max))
+            .map(|value| value.clamp(self.min, self.max()))
     }
 
     /// The most the track holds before any cell: a fixed track's size, another's `min`. At its
@@ -129,11 +129,19 @@ impl Track {
         self.fixed_size().is_some_and(|size| self.min < size)
     }
 
-    /// One `u64` for the two clamps, as [`FloatHash`] does for [`glam::Vec2`].
+    /// The sizing exactly, as a weight is no length, then one `u64` for the two clamps under
+    /// `bits`, as [`FloatHash`] writes [`glam::Vec2`].
     #[inline]
     fn hash_bits<H: hash::Hasher, F: Fn(f32) -> u32 + Copy>(&self, h: &mut H, bits: F) {
-        self.sizing.hash_bits(h, bits);
-        h.write_u64(Word::new().u32(bits(self.min)).u32(bits(self.max)).get());
+        self.sizing.hash(h);
+        h.write_u64(Word::new().u32(bits(self.min)).u32(bits(self.max())).get());
+    }
+}
+
+impl PartialEq for Track {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.sizing == other.sizing && self.min == other.min && self.max() == other.max()
     }
 }
 

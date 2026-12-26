@@ -161,7 +161,8 @@ fn the_group_is_one_tab_stop_on_its_checked_option() {
 }
 
 /// An arrow moves focus and the pick together, Right and Down forward, Left and Up back, wrapping
-/// at both ends; the frame it lands in reports the pick. A modified arrow moves nothing.
+/// at both ends, and Home and End to the first and the last; the frame it lands in reports the
+/// pick. A modified arrow moves nothing.
 #[test]
 fn arrows_move_focus_and_the_pick_together() {
     for look in LOOKS {
@@ -178,6 +179,8 @@ fn arrows_move_focus_and_the_pick_together() {
             (Key::ArrowUp, 1),
             (Key::ArrowUp, 0),
             (Key::ArrowLeft, 2),
+            (Key::Home, 0),
+            (Key::End, 2),
         ] {
             h.key(key);
             let rows = h.frame_value(|ui| record(ui, look, false, &mut cur));
@@ -289,10 +292,33 @@ fn arrows_and_tab_pass_a_disabled_option_by() {
         h.prime(2, |ui| record_out(ui, out, only_b, &mut cur));
         h.ui_mut().set_focus(option(0));
         h.frame(|ui| record_out(ui, out, only_b, &mut cur));
-        for (key, want) in [(Key::ArrowRight, Pick::C), (Key::ArrowLeft, Pick::A)] {
+        for (key, want) in [
+            (Key::ArrowRight, Pick::C),
+            (Key::ArrowLeft, Pick::A),
+            (Key::End, Pick::C),
+            (Key::Home, Pick::A),
+        ] {
             h.key(key);
             h.prime(2, |ui| record_out(ui, out, only_b, &mut cur));
             assert_eq!(cur, Some(want), "{out:?}: {key:?} passes B by");
+        }
+
+        // Home and End pass an end option by, too.
+        for (off, key, from, want) in [
+            ([true, false, false], Key::Home, Pick::C, Pick::B),
+            ([false, false, true], Key::End, Pick::A, Pick::B),
+        ] {
+            let mut cur = Some(from);
+            h.prime(2, |ui| record_out(ui, out, off, &mut cur));
+            h.ui_mut().set_focus(option(from as u32));
+            h.key(key);
+            h.prime(2, |ui| record_out(ui, out, off, &mut cur));
+            assert_eq!(cur, Some(want), "{out:?}: {key:?} with {off:?} out");
+            assert_eq!(
+                h.ui().focus(),
+                Some(option(want as u32)),
+                "{out:?}: {key:?}"
+            );
         }
 
         // With A and B out, C is the first option in reach, whether nothing is checked or A is,

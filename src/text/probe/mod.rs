@@ -209,6 +209,16 @@ impl<'a> TextProbe<'a> {
         lines.pos(cursor.line, row.start)..lines.pos(cursor.line, row.end)
     }
 
+    /// Whether the hard line at `pos` runs from right to left: the direction of its paragraph, which
+    /// its first strong character sets, whatever the run under `pos` reads. False on the mono and
+    /// empty-text path.
+    pub(crate) fn is_rtl(&self, pos: TextPos) -> bool {
+        self.shaped().is_some_and(|Shaped { lines, .. }| {
+            let cursor = lines.cursor(pos.byte);
+            lines.row(cursor, pos.affinity).run.rtl
+        })
+    }
+
     /// Rewrites `out` with every rect covering `range`, one per visual line, in run-local
     /// coordinates; `range` is clamped. The caller keeps `out`, so nothing allocates per frame
     /// (`long_multiline_selection_alloc_free` pins it).

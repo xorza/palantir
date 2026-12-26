@@ -22,11 +22,10 @@ use crate::ui::resources::LoadEpochs;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::present::built_frame::CpuFrame;
 use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
-use crate::window::window_commands::{WindowCommand, WindowCommands};
+use crate::window::window_commands::WindowCommands;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Duration;
-use std::vec::Drain;
 
 /// A headless host's one window: the CPU half, the window's frames, the wakes its waker sends, the
 /// display facts the host reports, and the window commands its last frame recorded. Each frame
@@ -41,7 +40,9 @@ pub(super) struct HeadlessWindow {
     pub(super) system_scale: SystemScale,
     pub(super) refresh_millihertz: Option<NonZeroU32>,
     preferences: SystemPreferences,
-    commands: WindowCommands,
+    /// The window commands of the last frame, in the order called, which a headless host applies
+    /// none of.
+    pub(super) commands: WindowCommands,
 }
 
 /// What a headless host's builder seals besides its device and its own settings, which both
@@ -202,14 +203,11 @@ impl HeadlessWindow {
         self.wake.wait(timeout)
     }
 
-    /// The windows the last frame opened or closed, in the order called, which a headless host
-    /// applies none of.
-    pub(super) const fn commands(&self) -> &WindowCommands {
-        &self.commands
-    }
-
-    pub(super) fn drain_commands(&mut self) -> Drain<'_, WindowCommand> {
-        self.commands.drain()
+    /// Ask the window to close, as its app does: the next frame reads the request, and the wake
+    /// has a settle run that frame.
+    pub(super) fn request_close(&mut self) {
+        self.frames.request_close();
+        self.wake.wake();
     }
 
     /// Report `scheme` as the system's; `None` reports none.

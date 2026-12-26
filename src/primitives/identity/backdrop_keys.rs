@@ -1,6 +1,7 @@
 //! [`BackdropKeys`]: the backdrops a frame has, as one sorted set every stage reads.
 
 use crate::primitives::identity::backdrop_key::BackdropKey;
+use crate::primitives::identity::widget_id::WidgetId;
 use std::slice;
 
 /// A frame's backdrop keys, sorted and each once, so a lookup is a binary search. The cascade lists
@@ -22,6 +23,15 @@ impl BackdropKeys {
             self.keys.windows(2).all(|pair| pair[0] != pair[1]),
             "a backdrop key names one backdrop",
         );
+    }
+
+    /// Hold no key of `owner`'s at row `from` or later, which stand together as the keys sort by
+    /// owner, then by row.
+    pub(crate) fn drop_rows(&mut self, owner: WidgetId, from: u32) {
+        let first = BackdropKey { owner, shape: from };
+        let start = self.keys.partition_point(|&key| key < first);
+        let count = self.keys[start..].partition_point(|key| key.owner == owner);
+        self.keys.drain(start..start + count);
     }
 
     pub(crate) fn contains(&self, key: BackdropKey) -> bool {
@@ -97,6 +107,13 @@ mod tests {
         assert!(keys.contains(key(1, 3)));
         assert!(!keys.contains(key(1, 1)), "the owner alone");
         assert!(!keys.contains(key(3, 0)), "the row alone");
+        let held = |keys: &BackdropKeys| keys.iter().copied().collect::<Vec<_>>();
+        keys.drop_rows(WidgetId::of_bits(3), 0);
+        assert_eq!(held(&keys), [key(1, 0), key(1, 3), key(2, 0)], "none of 3");
+        keys.drop_rows(WidgetId::of_bits(1), 1);
+        assert_eq!(held(&keys), [key(1, 0), key(2, 0)], "1 from row 1 on");
+        keys.drop_rows(WidgetId::of_bits(1), 0);
+        assert_eq!(held(&keys), [key(2, 0)], "all of 1");
         keys.refill([key(3, 0)]);
         assert!(!keys.contains(key(1, 0)));
         assert!(keys.contains(key(3, 0)));

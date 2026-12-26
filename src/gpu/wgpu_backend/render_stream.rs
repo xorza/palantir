@@ -56,6 +56,7 @@ struct HeldCanvas {
 #[derive(Debug)]
 pub(super) struct StreamPasses<'a> {
     pub(super) backbuffer: Option<&'a Backbuffer>,
+    pub(super) blur_source: Option<&'a TargetSource>,
     pub(super) canvas: Option<&'a DamageCanvas>,
     pub(super) timings: &'a mut GpuTimings,
 }
@@ -127,6 +128,7 @@ impl RenderStream {
     pub(super) fn passes(&mut self) -> StreamPasses<'_> {
         StreamPasses {
             backbuffer: self.backbuffer.as_ref(),
+            blur_source: self.blur_source.as_ref(),
             canvas: self.canvases[0].as_ref().map(|held| &held.canvas),
             timings: &mut self.timings,
         }

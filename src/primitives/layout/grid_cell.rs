@@ -18,7 +18,7 @@ pub struct GridCell {
 
 impl hash::Hash for GridCell {
     /// One `write_u64` of the four fields packed instead of four `write_u16`s; hot in
-    /// `BoundsExtras::hash_visual`.
+    /// `BoundsExtras::hash_layout`.
     #[inline]
     fn hash<H: hash::Hasher>(&self, state: &mut H) {
         state.write_u64(

@@ -544,3 +544,116 @@ fn a_swap_inside_a_backdrops_reach_damages_both() {
         }
     }
 }
+
+/// The rows of a canvas that shift take no capture along: each backdrop from the first of them on is
+/// stale, one on the row another had too, though the matcher sees the same rows and damages nothing
+/// of theirs. A backdrop below the shift stays, and one whose content is new goes stale when a row
+/// that stays leaves from under its key.
+#[test]
+fn a_backdrop_past_a_shifted_row_of_its_node_is_stale() {
+    const WIDE: Rect = Rect::new(30.0, 30.0, 60.0, 60.0);
+    let owner = WidgetId::from_hash("rows");
+    let far = |x: f32| (Rect::new(x, 0.0, 4.0, 4.0), false);
+    let small = (BACKDROP, true);
+    let wide = (WIDE, true);
+    let square = (OVER, false);
+    let stale_after = |before: &[(Rect, bool)], after: &[(Rect, bool)]| {
+        let mut rig = Rig::mono(DISPLAY.physical);
+        for rows in [before, before, after] {
+            rig.frame(|ui| {
+                Panel::canvas()
+                    .id(owner)
+                    .size(SizeSpec::FILL)
+                    .show(ui, |ui| {
+                        for &(at, glass) in rows {
+                            let shape = Shape::rect().at(at);
+                            if glass {
+                                ui.add_shape(shape, Material::blur(SIGMA));
+                            } else {
+                                ui.add_shape(shape, BLUE);
+                            }
+                        }
+                    });
+            });
+        }
+        let damage = rig.h.frames().damage();
+        let stale: Vec<u32> = (0..after.len() as u32)
+            .filter(|&shape| {
+                damage
+                    .dirty_backdrops()
+                    .contains(BackdropKey { owner, shape })
+            })
+            .collect();
+        (stale, damage.raw_rects().to_vec())
+    };
+
+    let (stale, rects) = stale_after(&[small, square, wide], &[far(0.0), far(6.0), small]);
+    assert_eq!(stale, [2]);
+    assert!(rects.contains(&BACKDROP));
+
+    let (stale, _) = stale_after(&[small, wide], &[far(0.0), small, wide]);
+    assert_eq!(stale, [1, 2]);
+
+    let (stale, _) = stale_after(&[small, far(0.0)], &[small, far(6.0), far(0.0)]);
+    assert!(stale.is_empty(), "below the shift");
+
+    let grown = (Rect::new(40.0, 40.0, 42.0, 40.0), true);
+    let (stale, _) = stale_after(&[square, small], &[far(0.0), grown, square]);
+    assert_eq!(stale, [1], "the square left from under row 1");
+
+    let (stale, rects) = stale_after(&[small, wide], &[small, wide]);
+    assert!(stale.is_empty());
+    assert!(rects.is_empty());
+}
+
+/// Two backdrops after a child stand at one place in the marks' order, the first row past the
+/// child's, and so do one after a child and the first of the next sibling: the lower one's stale
+/// rect still counts as under the upper.
+#[test]
+fn a_stale_backdrop_stales_the_one_over_it_at_the_same_place() {
+    const UPPER: Rect = Rect::new(70.0, 70.0, 30.0, 30.0);
+    let near = Rect::new(25.0, 25.0, 5.0, 5.0);
+    assert!(!footprint(UPPER).intersects(near));
+    let canvas = |id| {
+        Panel::canvas()
+            .id(WidgetId::from_hash(id))
+            .size(SizeSpec::FILL)
+    };
+    for upper_beside in [false, true] {
+        let mut rig = Rig::mono(DISPLAY.physical);
+        for color in [BLUE, BLUE, RED] {
+            rig.frame(|ui| {
+                canvas("root").show(ui, |ui| {
+                    canvas("lower").show(ui, |ui| {
+                        canvas("child").show(ui, |ui| {
+                            ui.add_shape(Shape::rect().at(near), color);
+                        });
+                        ui.add_shape(Shape::rect().at(BACKDROP), Material::blur(SIGMA));
+                        if !upper_beside {
+                            ui.add_shape(Shape::rect().at(UPPER), Material::blur(SIGMA));
+                        }
+                    });
+                    if upper_beside {
+                        canvas("beside").show(ui, |ui| {
+                            ui.add_shape(Shape::rect().at(UPPER), Material::blur(SIGMA));
+                        });
+                    }
+                });
+            });
+        }
+        let backdrops = &rig.h.ui().cascade().planes[Plane::MAIN].backdrops;
+        assert_eq!(backdrops.len(), 2);
+        assert_eq!(backdrops[0].paint_row, backdrops[1].paint_row);
+        for backdrop in backdrops {
+            assert!(
+                rig.h
+                    .frames()
+                    .damage()
+                    .dirty_backdrops()
+                    .contains(backdrop.key),
+                "{:?}, beside: {upper_beside}",
+                backdrop.rect
+            );
+        }
+    }
+}

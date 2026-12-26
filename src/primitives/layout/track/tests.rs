@@ -1,7 +1,9 @@
+use crate::common::hash::Hasher;
 use crate::internals::panic_probe;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::track::Track;
 use crate::primitives::math::domain;
+use std::hash::{Hash as _, Hasher as _};
 
 /// A track of a sizing that is not fixed starts unclamped, `0..=+inf`, with the sizing it was
 /// built from; the clamps read back as set in either order.
@@ -53,4 +55,22 @@ fn bounds_validate_their_kinds_and_coerce_their_order() {
     assert_eq!((raised.min(), raised.max()), (11.0, 11.0), "max then min");
     let raised = Track::HUG.with_min(11.0).with_max(10.0);
     assert_eq!((raised.min(), raised.max()), (11.0, 11.0), "min then max");
+
+    // A fixed track's `min` starts at its size, 100, which no maximum lowers; a later `min` does.
+    let max_first = Track::fixed(100.0).with_max(50.0).with_min(20.0);
+    let min_first = Track::fixed(100.0).with_min(20.0).with_max(50.0);
+    assert_eq!(max_first, min_first);
+    let hash = |track: Track| {
+        let mut h = Hasher::new();
+        track.hash(&mut h);
+        h.finish()
+    };
+    assert_eq!(hash(max_first), hash(min_first));
+    for track in [max_first, min_first] {
+        assert_eq!((track.min(), track.max()), (20.0, 50.0));
+        assert_eq!(track.fixed_size(), Some(50.0));
+    }
+    let held = Track::fixed(100.0).with_max(50.0);
+    assert_eq!((held.max(), held.fixed_size()), (100.0, Some(100.0)));
+    assert_eq!(held, Track::fixed(100.0).with_max(100.0), "one clamp");
 }

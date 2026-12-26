@@ -150,34 +150,13 @@ fn rounded_clip_partially_offscreen() -> Image {
 fn rounded_clip_partially_offscreen_does_not_bleed_corners() {
     let image = rounded_clip_partially_offscreen();
 
-    // sRGB(0.08, 0.08, 0.10) ~ (20, 20, 25); near-black means all channels
-    // well under that.
-    let is_near_black = |p: SrgbaU8| p.r < 8 && p.g < 8 && p.b < 8;
-    let is_dark_bg = |p: SrgbaU8| p.r > 12 && p.r < 32 && p.b > 12 && p.b < 40;
+    let texel = |x, y| image.texel(UVec2::new(x, y));
+    let black = SrgbaU8::rgb(0, 0, 0);
+    fixtures::assert_px(texel(0, 0), SrgbaU8::rgb(20, 20, 26), "the arc's cutout");
 
-    // The TL corner is the genuine cutout.
-    let tl = image.texel(UVec2::new(0, 0));
-    assert!(
-        is_dark_bg(tl),
-        "TL viewport corner should be DARK_BG (genuine offscreen-arc cutout), got rgba={tl:?}",
-    );
-
-    // The other three corners must be solid black.
-    for (x, y, label) in [(119, 0, "TR"), (0, 89, "BL"), (119, 89, "BR")] {
-        let px = image.texel(UVec2::new(x, y));
-        assert!(
-            is_near_black(px),
-            "{label} viewport corner ({x},{y}) should be black (panel arc is offscreen), \
-             got rgba={px:?} — the mask SDF is using the viewport-clamped scissor \
-             instead of the panel's true rect.",
-        );
+    for (x, y) in [(119, 0), (0, 89), (119, 89), (60, 45)] {
+        fixtures::assert_px(texel(x, y), black, format_args!("({x}, {y})"));
     }
-
-    let center = image.texel(UVec2::new(60, 45));
-    assert!(
-        is_near_black(center),
-        "viewport center should be solid black, got rgba={center:?}",
-    );
 }
 
 /// Pin: the arc a panel leaving the surface on every side still shows.

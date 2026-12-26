@@ -74,8 +74,8 @@ impl BitmapRaster {
             return RasterFit::Nothing;
         }
         let scale = ppem / strike_ppem;
-        let target_w = (width as f32 * scale) as u32;
-        let target_h = (height as f32 * scale) as u32;
+        let scaled = |n: u32| ((n as f32 * scale).round() as u32).max(1);
+        let (target_w, target_h) = (scaled(width), scaled(height));
         if target_w.max(target_h) > edge_max {
             return RasterFit::Oversized(UVec2::new(target_w, target_h));
         }
@@ -386,7 +386,7 @@ mod tests {
 
         // Premultiplied R 60, G 30, B 15 at alpha 120: straight 127.5, 63.75 and 31.875 of 255.
         let uniform: Vec<u8> = [15, 30, 60, 120].repeat(9);
-        for (ppem, edge) in [(10.0, 1), (40.0, 6)] {
+        for (ppem, edge) in [(10.0, 2), (40.0, 6)] {
             let placement = placed(raster.render(
                 &glyph(BitmapData::Bgra(&uniform), 3, 3, 20.0, Origin::TopLeft),
                 at(ppem),
@@ -400,6 +400,26 @@ mod tests {
             for px in out.as_chunks::<4>().0 {
                 assert_eq!(*px, [128, 64, 32, 120], "ppem {ppem}");
             }
+        }
+
+        // Each side rounds, and none is under a pixel: 136 · 16 / 109 = 19.96, 128 · 16 / 109 =
+        // 18.79 and 3 · 5 / 20 = 0.75.
+        for (strike, strike_ppem, ppem, want) in [
+            ([136, 128], 109.0, 16.0, [20, 19]),
+            ([109, 109], 109.0, 16.0, [16, 16]),
+            ([3, 3], 20.0, 5.0, [1, 1]),
+        ] {
+            let [width, height] = strike;
+            let bgra = [0, 0, 0, 255].repeat((width * height) as usize);
+            let glyph = glyph(
+                BitmapData::Bgra(&bgra),
+                width,
+                height,
+                strike_ppem,
+                Origin::TopLeft,
+            );
+            let placement = placed(raster.render(&glyph, at(ppem), &mut out));
+            assert_eq!([placement.width, placement.height], want, "{strike:?}");
         }
 
         // 3 · 440 / 20 = 66 px, past the 64 of `at`: refused with nothing drawn.

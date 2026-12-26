@@ -3,6 +3,7 @@
 
 use crate::gpu::gpu_paint::gpu_paint_ref::test_internals::NoopPaint;
 use crate::host::harness::Harness;
+use crate::host::harness::harness_builder::HarnessDepth;
 use crate::internals::panic_probe;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::color_coords::ColorCoords;
@@ -179,13 +180,14 @@ fn every_constructor_takes_its_call_site_for_an_id() {
     }
 }
 
-/// `id_salt(...)` overrides `auto_id`: the same key on different lines gives the same id.
+/// `id_salt(...)` overrides `auto_id`: the same key on different lines gives the same id, and
+/// another key another.
 #[test]
 fn id_salt_overrides_auto_id() {
-    assert_eq!(
-        id_of(Button::new().id(WidgetId::from_hash("k"))),
-        id_of(Button::new().id(WidgetId::from_hash("k"))),
-    );
+    let first = id_of(Button::new().id_salt("k"));
+    let again = id_of(Button::new().id_salt("k"));
+    assert_eq!(first, again);
+    assert_ne!(first, id_of(Button::new().id_salt("j")));
 }
 
 /// [`Configure::auto_id`] takes the id again from its own call site: two buttons of one helper
@@ -240,7 +242,10 @@ fn spacings_validate_their_kinds_authored_or_themed() {
 /// saturates, as do the inner corners and the cover the renderer derives from it.
 #[test]
 fn a_border_past_an_f16_lane_draws() {
-    let mut h = Harness::mono(UVec2::new(64, 48));
+    let mut h = Harness::builder(UVec2::new(64, 48))
+        .mono()
+        .depth(HarnessDepth::Compose)
+        .build();
     h.frame(|ui| {
         Panel::vstack()
             .chrome(
@@ -249,6 +254,7 @@ fn a_border_past_an_f16_lane_draws() {
             )
             .show(ui, |_| {});
     });
+    assert_eq!(h.render_buffer().quads.len(), 1);
 }
 
 /// `show` reads the response a widget that acts on input opens with: a sensing node disabled on

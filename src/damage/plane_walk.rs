@@ -242,6 +242,9 @@ impl PlaneWalk<'_> {
             self.backdrops.note_reorder();
             self.emit_inverted_overlaps(node);
         }
+        if let Some(from) = leg.shifted_from {
+            self.backdrops.drop_held(widget_id, from);
+        }
 
         // Any `cascade_input` change alters pixels of exact-matched rows, so the union repaints on
         // every flip. A pure `node_hash` flip (a child added or removed) is covered by the subtree

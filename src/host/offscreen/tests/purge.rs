@@ -129,7 +129,7 @@ fn glass_scene(ui: &mut Ui, tile: RgbaF32, glass: Rect, chip: RgbaF32) {
 }
 
 /// A purge takes the result of a glass no frame drew since it was blurred, on a page or in a
-/// scratch texture of its own, and the window captures it again the next time it paints it, so the
+/// scratch texture of its own, and the textures the blur made it from, and the window captures it again the next time it paints it, so the
 /// glass never shows its clear. The first frames blur it; two frames that change a tile away from
 /// it keep its result and draw none of it; the purge takes the result, idle two display frames; and
 /// a frame that changes a chip over the glass, with nothing under it changed, blurs it again and
@@ -149,6 +149,12 @@ fn a_purge_takes_an_undrawn_backdrop_which_its_next_frame_captures_again() {
         assert_eq!(captured, 1, "{glass:?}: captured again");
         assert!(purged == kept, "{glass:?}: paints as with no purge");
     }
+}
+
+fn blur_bytes(host: &OffscreenHost) -> u64 {
+    let memory = host.atlas_memory();
+    let blur = memory.uses.iter().find(|held| held.name == "backdrop blur");
+    blur.expect("the report lists the blur").bytes
 }
 
 /// The blurs of the frame that repaints `glass` on a window of `size` after it went undrawn for two
@@ -176,8 +182,10 @@ fn purge_and_repaint(gpu: &TestGpu, size: UVec2, glass: Rect, purge: bool) -> (u
     assert_eq!(frame(&mut host, red, red), 0, "held, undrawn");
     assert_eq!(frame(&mut host, blue, red), 0, "held, undrawn");
     assert!(results(&host).0 > 0);
+    assert!(blur_bytes(&host) > 0);
     if purge {
         host.device.backend_mut().purge_atlases();
+        assert_eq!(blur_bytes(&host), 0, "the blur's own textures");
         assert_eq!(
             results(&host),
             (0, 0),
@@ -205,7 +213,9 @@ fn a_purge_after_a_window_closed_drops_the_scratch_its_glass_read() {
     let scratch = |host: &OffscreenHost| {
         host.device
             .backend()
-            .atlas_scratch_texels(AtlasFormat::Rgba16F)
+            .atlas_list(AtlasFormat::Rgba16F)
+            .scratch()
+            .texels()
     };
     assert!(
         scratch(&host) > 0,

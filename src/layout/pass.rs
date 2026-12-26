@@ -35,7 +35,7 @@ use crate::scene::node::layout_core::LayoutCore;
 use crate::scene::tree::Tree;
 use crate::scene::tree::node_id::NodeId;
 use crate::text::system::{RunBinding, RunMeasure, TextRunSlot};
-use glam::Vec2;
+use glam::{BVec2, Vec2};
 use std::mem;
 
 /// One layer's measure/arrange walk, built per plane by [`LayoutEngine::run`]. `engine` and `out`
@@ -102,6 +102,7 @@ impl<'a> LayoutPass<'a> {
                 self.desired(node),
                 self.engine.scratch.measure.floor[node.idx()],
             ),
+            rigid: BVec2::FALSE,
         }
     }
 }

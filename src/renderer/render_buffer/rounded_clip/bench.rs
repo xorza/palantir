@@ -18,6 +18,7 @@
 use crate::bench::backends::{Backend, Backends};
 use crate::bench::case_group::CaseGroup;
 use crate::bench::fixture;
+use crate::bench::fixture::AlternatingClear;
 use crate::bench::kind::{Kind, Scale};
 use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE};
 use crate::diagnostics::gpu_pass_stats::BatchKind;
@@ -299,28 +300,23 @@ fn window(depth: HarnessDepth, stats: bool) -> Harness {
     window
 }
 
-/// A window whose every frame paints whole: its clear alternates, as the backdrop benches' does.
+/// A window whose every frame paints whole.
 #[derive(Debug)]
 struct WholeFrames {
     window: Harness,
-    odd: bool,
+    clear: AlternatingClear,
 }
 
 impl WholeFrames {
     fn new(gpu: &BenchGpu) -> Self {
         Self {
             window: window(HarnessDepth::gpu(gpu.handles()), true),
-            odd: false,
+            clear: AlternatingClear::default(),
         }
     }
 
     fn frame(&mut self, gpu: &BenchGpu, scene: &ClipScene) {
-        self.odd = !self.odd;
-        self.window.ui_mut().theme_mut().window_bg = if self.odd {
-            RgbaF32::BLACK
-        } else {
-            RgbaF32::srgb(0.0, 0.0, 0.01)
-        };
+        self.clear.turn(self.window.ui_mut());
         let paint = self.window.frame(|ui| scene.record(ui)).paint;
         let arm = scene.arm.label();
         assert_eq!(paint, FramePaint::Full, "clip scene {arm}");

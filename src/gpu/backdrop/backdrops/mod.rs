@@ -224,8 +224,9 @@ pub(crate) struct BlurBreak {
 
 /// Every window's backdrops blurred into the pool's half-float list, a slot each, kept while what
 /// lies under each holds, and the groups their quads read them through. The device side is made
-/// on the first frame with a backdrop, so an app with none pays for no pipeline; its buffers
-/// grow to the largest frame seen, and the blur's textures expire after idle.
+/// once an effect that reads a backdrop is wanted ([`Self::make_ready`]), so an app with none pays
+/// for no pipeline; its buffers grow to the largest frame seen, and the blur's textures expire
+/// after idle.
 ///
 /// Past its soft budget the pool evicts results no frame read this display frame or the last,
 /// from any window; each submit's end lists them ([`Self::evicted`]) for each window's backdrop
@@ -248,20 +249,20 @@ pub(crate) struct Backdrops {
 
 /// What [`Backdrops`] holds on the device once a frame has a backdrop: the slot table, the
 /// spectrum a lens spreads ([`SpectrumCell`]), the groups over them made after the pool's
-/// commit, and the blur, made at the first frame that blurs.
+/// commit, and the blur.
 #[derive(Debug)]
 struct BackdropResources {
-    blur: Option<BackdropBlur>,
+    blur: BackdropBlur,
     slot_buffer: DynamicBuffer<BackdropSlot>,
     spectrum: wgpu::Buffer,
     groups: Option<CompositeGroups>,
 }
 
 impl BackdropResources {
-    fn new(gpu: &Gpu) -> Self {
+    fn new(gpu: &Gpu, binding: &TextureBinding) -> Self {
         let spectrum_table = SpectrumCell::table();
         Self {
-            blur: None,
+            blur: BackdropBlur::new(gpu, binding.sampler()),
             slot_buffer: DynamicBuffer::storage(gpu, "palantir.backdrop.slots", 4),
             spectrum: gpu.create_filled_buffer(
                 FilledBuffer {
@@ -299,6 +300,17 @@ impl Backdrops {
         }
     }
 
+    pub(crate) const fn is_ready(&self) -> bool {
+        self.resources.is_some()
+    }
+
+    /// Makes the device side ahead of the first frame with a backdrop, whose five pipelines would
+    /// hold that frame (`docs/PERF.md`, "The pipelines are built up front, side by side").
+    pub(crate) fn make_ready(&mut self, gpu: &Gpu) {
+        self.resources
+            .get_or_insert_with(|| BackdropResources::new(gpu, &self.binding));
+    }
+
     /// The groups the last prepared frame's backdrops read through; `None` before the first.
     pub(crate) fn groups(&self) -> Option<BackdropGroups<'_>> {
         let groups = self.resources.as_ref()?.groups.as_ref()?;
@@ -332,8 +344,7 @@ impl Backdrops {
         if buffer.backdrops.is_empty() && self.resources.is_none() {
             return;
         }
-        self.resources
-            .get_or_insert_with(|| BackdropResources::new(ctx.gpu));
+        self.make_ready(ctx.gpu);
         // Every result the frame reads is stamped first, so making room for one never evicts
         // another, nor a purge takes one the frame drew. An evicted one is dropped below.
         for capture in buffer.backdrops.iter().map(|row| row.capture) {
@@ -430,27 +441,19 @@ impl Backdrops {
             self.push_slot(row, shown);
         }
         let resources = self.resources.as_mut().expect("made above");
-        if !self.jobs.is_empty() {
-            resources
-                .blur
-                .get_or_insert_with(|| BackdropBlur::new(ctx.gpu, self.binding.sampler()));
-        }
-        // A blur made before keeps preparing on a frame with no job, so its scratch decays.
-        if let Some(blur) = &mut resources.blur {
-            let target = backbuffer.filter(|_| !self.jobs.is_empty()).map(
-                |FrameBackbuffer { view, size, source }| {
-                    source
-                        .get_or_insert_with(|| blur.target_source(ctx.gpu, view, format, size))
-                        .clone()
-                },
-            );
-            blur.prepare(
-                ctx,
-                &self.jobs,
-                self.breaks.iter().map(|at| at.jobs.clone()),
-                target,
-            );
-        }
+        let blur = &mut resources.blur;
+        let target = backbuffer.filter(|_| !self.jobs.is_empty()).map(
+            |FrameBackbuffer { view, size, source }| {
+                &*source.get_or_insert_with(|| blur.target_source(ctx.gpu, view, format, size))
+            },
+        );
+        // Prepared on a frame with no job too, so its scratch decays.
+        blur.prepare(
+            ctx,
+            &self.jobs,
+            self.breaks.iter().map(|at| at.jobs.clone()),
+            target,
+        );
         resources.slot_buffer.upload_instances(ctx, &self.slots);
     }
 
@@ -511,13 +514,15 @@ impl Backdrops {
         });
     }
 
-    /// Drop the composite groups, as a purge freed textures they bind; the next frame's
-    /// [`Self::follow`] makes them again. Not a follow, which would make the last frame's scratch
-    /// groups over textures the purge may have dropped.
-    pub(crate) fn drop_groups(&mut self) {
-        if let Some(resources) = &mut self.resources {
-            resources.groups = None;
-        }
+    /// Drop the blur's textures, and the composite groups, as the pool's purge freed textures they
+    /// bind; the next frame's [`Self::follow`] makes them again. Not a follow, which would make the
+    /// last frame's scratch groups over textures the purge may have dropped.
+    pub(crate) fn purge(&mut self) {
+        let Some(resources) = &mut self.resources else {
+            return;
+        };
+        resources.groups = None;
+        resources.blur.purge();
     }
 
     /// Drop the results the pool evicted since the last drain, and list each for its window's
@@ -627,7 +632,7 @@ impl Backdrops {
     }
 
     /// Copy the footprints of break `at`'s backdrops out of `color`, the main pass's target, into
-    /// their capture; nothing where the blurs read the target itself.
+    /// their capture, for a frame whose blurs do not read the target itself.
     pub(crate) fn copy_break(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -640,16 +645,19 @@ impl Backdrops {
         }
     }
 
+    /// Record the blurs of break `at`, which read `source`, the main pass's target, where it is
+    /// sampled, else what [`Self::copy_break`] copied.
     pub(crate) fn blur_break(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         at: &BlurBreak,
+        source: Option<&TargetSource>,
         textures: &AtlasTextures,
     ) {
         let pages = textures.views(RESULTS);
         let committed = "a result's texture was committed";
         self.blur()
-            .encode(encoder, at.jobs.clone(), |dst| match dst {
+            .encode(encoder, at.jobs.clone(), source, |dst| match dst {
                 ResultTexture::Page(page) => ResultTarget {
                     texture: textures
                         .page_texture(RESULTS, usize::from(page))
@@ -663,11 +671,12 @@ impl Backdrops {
             });
     }
 
-    fn blur(&self) -> &BackdropBlur {
-        self.resources
+    const fn blur(&self) -> &BackdropBlur {
+        &self
+            .resources
             .as_ref()
-            .and_then(|resources| resources.blur.as_ref())
             .expect("a frame that blurs made its blur")
+            .blur
     }
 }
 
@@ -704,7 +713,6 @@ fn held_clear(clear: RgbaF16, format: TargetFormat) -> [f32; 3] {
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::gpu::atlas_memory::AtlasUse;
-    use crate::gpu::backdrop::backdrop_blur::BackdropBlur;
     use crate::gpu::backdrop::backdrops::Backdrops;
     use crate::gpu::resource::staging_target::StagingTarget;
 
@@ -712,16 +720,15 @@ pub(crate) mod internals {
         pub(crate) fn blur_staging(&self) -> Option<&StagingTarget> {
             self.resources
                 .as_ref()
-                .and_then(|resources| resources.blur.as_ref())
-                .map(BackdropBlur::staging)
+                .map(|resources| resources.blur.staging())
         }
 
         pub(crate) fn blur_memory(&self) -> AtlasUse {
             const BLUR: &str = "backdrop blur";
-            self.resources
-                .as_ref()
-                .and_then(|resources| resources.blur.as_ref())
-                .map_or_else(|| AtlasUse::scratch(BLUR, None), |blur| blur.memory(BLUR))
+            self.resources.as_ref().map_or_else(
+                || AtlasUse::scratch(BLUR, None),
+                |resources| resources.blur.memory(BLUR),
+            )
         }
 
         pub(crate) const fn blurs(&self) -> usize {

@@ -2,10 +2,15 @@ use crate::theme::Theme;
 use glam::{UVec2, Vec2};
 
 use crate::host::harness::Harness;
+use crate::internals::paint_capture::PaintCall;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::layout::align::{Align, HAlign};
+use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::look::slot_defaults::SlotDefaults;
@@ -49,6 +54,15 @@ fn harness() -> Harness {
         .pixel_snap(false)
         .build()
         .with_fixture_font_size()
+}
+
+fn held(key: Key) -> InputEvent<'static> {
+    InputEvent::KeyDown {
+        key,
+        repeat: true,
+        physical: key,
+        text: KeyText::EMPTY,
+    }
 }
 
 fn open(h: &mut Harness, id: WidgetId, editable: bool) {
@@ -131,6 +145,93 @@ fn the_label_and_its_editor_take_one_rect() {
     assert!(heights[6] > heights[0], "the font size reached the label");
 }
 
+/// The glyphs hold their place across the swap to the editor, under every alignment, and lie where
+/// it says. The stock theme's 200 px label keeps 200 − 2 × 9 = 182 px from x = 9 for its text, less
+/// the 1.5 px caret's 3 px reserve, all after left- and right-aligned glyphs and half on each side
+/// of centered ones.
+#[test]
+fn the_glyphs_hold_their_place_under_every_alignment() {
+    let id = WidgetId::from_hash("label-align");
+    let glyphs = |h: &Harness| {
+        let paint = h.encode_paint();
+        paint
+            .calls
+            .iter()
+            .find_map(PaintCall::as_text)
+            .unwrap()
+            .rect
+    };
+    let mut starts = Vec::new();
+    for align in [
+        Align::LEFT,
+        Align::CENTER,
+        Align::RIGHT,
+        Align::TOP_RIGHT,
+        Align::BOTTOM_LEFT,
+        HAlign::Center.into(),
+    ] {
+        let mut h = Harness::new(UVec2::new(300, 100));
+        let show = |ui: &mut Ui| {
+            Panel::hstack().auto_id().show(ui, |ui| {
+                EditableLabel::new("Alpha")
+                    .id(id)
+                    .text_align(align)
+                    .size((Sizing::fixed(200.0), Sizing::fixed(60.0)))
+                    .show(ui);
+            });
+        };
+        h.prime(2, show);
+        let label = glyphs(&h);
+        EditableLabel::start_editing(h.ui_mut(), id);
+        h.prime(2, show);
+        assert!(EditableLabel::is_editing(h.ui(), id), "premise");
+        assert_eq!(glyphs(&h), label, "{align:?}");
+        starts.push((label.min.x, label.size.w));
+    }
+    let w = starts[0].1;
+    let want = [9.0, 9.0 + (182.0 - w) / 2.0, 9.0 + 182.0 - 3.0 - w];
+    assert_eq!(starts[..3], want.map(|x| (x, w)));
+}
+
+/// A text the label cannot show whole takes no more room than its editor: 43 characters in a row
+/// of 120 px stay in the row, cut with an ellipsis, and two lines stand as one, whether the text is
+/// borrowed or interned.
+#[test]
+fn a_long_or_broken_text_keeps_the_label_in_its_editors_rect() {
+    let long = "a name of forty-three characters, all of it";
+    assert_eq!(long.chars().count(), 43);
+    for (text, interned) in [
+        (long, false),
+        ("a\nb", false),
+        ("a\nb", true),
+        ("a b", false),
+    ] {
+        let id = WidgetId::from_hash("label-long");
+        let mut h = harness();
+        let show = |ui: &mut Ui| {
+            Panel::hstack()
+                .auto_id()
+                .size((120.0, 40.0))
+                .show(ui, |ui| {
+                    let label = if interned {
+                        let text = ui.intern(text);
+                        EditableLabel::new(text)
+                    } else {
+                        EditableLabel::new(text)
+                    };
+                    label.id(id).size((Sizing::FILL, Sizing::HUG)).show(ui);
+                });
+        };
+        h.frame(show);
+        let label = h.rect(id).expect("label arranged").size;
+        assert_eq!(label.w, 120.0, "{text:?}");
+        EditableLabel::start_editing(h.ui_mut(), id);
+        h.prime(2, show);
+        assert!(EditableLabel::is_editing(h.ui(), id), "premise");
+        assert_eq!(h.rect(id).map(|rect| rect.size), Some(label), "{text:?}");
+    }
+}
+
 /// The editor opens with the whole text selected, so the first key replaces it; Enter commits
 /// the edit once and closes the editor.
 #[test]
@@ -159,6 +260,27 @@ fn a_double_click_opens_the_editor_and_enter_commits() {
         "{after:?}"
     );
     assert_eq!(h.ui().focus(), Some(id), "Enter gives the label the focus");
+}
+
+/// An Enter held past its commit is one strike: it commits once and does not open the editor again.
+#[test]
+fn a_held_enter_commits_once_and_reopens_nothing() {
+    let id = WidgetId::from_hash("label-held-enter");
+    let mut h = harness();
+    h.frame_value(|ui| record(ui, id, true));
+    open(&mut h, id, true);
+    h.key(Key::Char('X'));
+    h.frame_value(|ui| record(ui, id, true));
+    h.key_down(Key::Enter);
+    let mut commits = 0;
+    for repeat in 0..4 {
+        if repeat > 0 {
+            h.on_input(held(Key::Enter));
+        }
+        h.frame(|ui| commits += u32::from(record(ui, id, true).committed));
+        assert!(!EditableLabel::is_editing(h.ui(), id), "repeat {repeat}");
+    }
+    assert_eq!(commits, 1);
 }
 
 /// A double click and the text typed right behind it, all before one frame: the keys wait for the

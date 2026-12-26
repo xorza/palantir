@@ -68,6 +68,23 @@ fn an_axis_of_no_extent_centers() {
     assert_eq!(map.apply(Vec2::splat(3.0)), Vec2::new(5.0, 10.0));
 }
 
+/// `Cover` drops an axis so thin that its ratio carries the other past the finite: 100 / 1e-36 is
+/// 1e38, and 20 · 1e38 is none, so the extent 10 wide scales by 100 / 10 and centers, x from
+/// 10 · 10 - 100 = 0 and y at 50. One of 1e-30 keeps its ratio of 1e32.
+#[test]
+fn cover_keeps_a_thin_extent_finite() {
+    let rect = Rect::new(0.0, 0.0, 100.0, 100.0);
+    assert_eq!(
+        Fit::Cover.map(Rect::new(10.0, 0.0, 10.0, 1e-36), rect),
+        FitMap {
+            offset: Vec2::new(-100.0, 50.0),
+            scale: Vec2::splat(10.0),
+        }
+    );
+    let thin = Fit::Cover.map(Rect::new(10.0, 0.0, 10.0, 1e-30), rect);
+    assert_eq!(thin.scale, Vec2::splat(100.0 / 1e-30));
+}
+
 /// Artwork 24 × 12 in the rect (10, 20) 100 × 100: `Contain` scales by 100 / 24 to 100 × 50,
 /// centered 25 down; `Fill` takes the rect; `Natural` keeps 24 × 12 centered, its corner at
 /// `(60 − 12, 70 − 6)`; `Cover` scales by 100 / 12 to 200 × 100, centered 50 left. A degenerate

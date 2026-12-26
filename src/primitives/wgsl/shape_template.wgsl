@@ -92,7 +92,9 @@ fn palantir_shape_corner(s: PalantirShape, i: u32) -> PalantirCorner {
 
 // Whether, `depth` inside `s`, the arc of corner `i` runs past the edge across its neighbor `j`: a
 // box's radius may pass half a side, so an arc may end at a neighbor too sharp to be `depth` deep.
-// A triangle's corners are of one radius, so there none does.
+// A triangle's corners are of one radius, so there none does. The edge ends at `j`'s deep point,
+// `depth` from `j`'s other side, or further in by the sagitta of the arc of `o`, across `s`, where
+// that one runs past the side.
 //
 // The ring then ends on the line from the sharp corner to its deep point, where the points as near
 // to the arc as to the edge lie on a parabola: a pixel between the two takes the arc's distance,
@@ -101,8 +103,15 @@ fn palantir_shape_corner(s: PalantirShape, i: u32) -> PalantirCorner {
 // would carry.
 fn palantir_arc_meets(s: PalantirShape, i: u32, j: u32, depth: f32) -> bool {
     let r = palantir_shape_radius(s, i);
-    return s.n == 4u && r > depth && palantir_shape_radius(s, j) < depth
-        && r + depth > distance(palantir_shape_point(s, i), palantir_shape_point(s, j));
+    if (s.n != 4u || r <= depth || palantir_shape_radius(s, j) >= depth) {
+        return false;
+    }
+    let o = (i + 2u) % 4u;
+    let at = palantir_shape_point(s, j);
+    let ro = palantir_shape_radius(s, o) - depth;
+    let past = ro + 2.0 * depth - distance(palantir_shape_point(s, o), at);
+    let sagitta = select(0.0, ro - sqrt(max(ro * ro - past * past, 0.0)), ro > 0.0 && past > 0.0);
+    return r + depth + sagitta > distance(palantir_shape_point(s, i), at);
 }
 
 // The deep point of corner `j`, which is not `depth` deep: where the lines `depth` inside its two

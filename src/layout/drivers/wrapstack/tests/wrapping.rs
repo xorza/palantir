@@ -245,3 +245,39 @@ fn a_line_a_child_pulls_back_keeps_its_longest_extent() {
         }
     }
 }
+
+/// A child longer than the offer makes the box that long, and the lines break against that from the
+/// start: in a box 20 high, 14 and 10 share a column of 24 beside the text that wraps to 48, and the
+/// stack is as wide as its two columns, 10 and the text's: 42. A stack held to the 20 by its own
+/// maximum or size takes a column for each: 10 + 10 + 32 = 52.
+#[test]
+fn a_child_longer_than_the_offer_sets_the_length_lines_break_at() {
+    let mut rig = LayoutRig::new();
+    let wrap = Widget::wrap_vstack;
+    let capped = wrap().max_size((f32::INFINITY, 20.0));
+    let fixed = wrap().size((Sizing::HUG, Sizing::fixed(20.0)));
+    let (one, own) = (Vec2::new(0.0, 14.0), Vec2::new(10.0, 0.0));
+    for (label, wrap, second, want) in [
+        ("free", wrap(), one, Size::new(42.0, 48.0)),
+        ("capped", capped, own, Size::new(52.0, 20.0)),
+        ("fixed", fixed, own, Size::new(52.0, 20.0)),
+    ] {
+        rig.run(SURFACE, |rec| {
+            let frame = Widget::zstack().size((60.0, 20.0));
+            rec.node("frame", frame, |rec| {
+                rec.node("w", wrap, |rec| {
+                    cell(rec, "a", Size::new(10.0, 14.0));
+                    cell(rec, "b", Size::new(10.0, 10.0));
+                    let words = TextRun::new("aaaa bbbb cccc", 16.0, TextWrap::Wrap);
+                    let narrow = Widget::leaf().max_size((32.0, f32::INFINITY));
+                    rec.text_leaf("text", narrow, words);
+                });
+            });
+        });
+        let text = rig.rect("text");
+        assert_eq!(text.size, Size::new(32.0, 48.0), "{label}: premise");
+        assert_eq!(rig.rect("b").min, second, "{label}");
+        assert_eq!(text.min, Vec2::new(want.w - 32.0, 0.0), "{label}");
+        assert_eq!(rig.rect("w").size, want, "{label}");
+    }
+}

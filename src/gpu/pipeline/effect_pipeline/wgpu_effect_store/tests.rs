@@ -165,11 +165,11 @@ fn an_effect_builds_where_a_use_wants_it() {
     );
 }
 
-/// A want builds a form's clipless half alone; the clipped half waits for the first frame whose
-/// draws name a rounded clip, then builds for every wanted form: blue (id 4), which that frame
-/// draws inside the clip, and the frost (2) and `Now` red (5), which no frame draws.
+/// A want builds both halves of a form, so the first rounded clip compiles nothing: after a frame
+/// that clips nothing, blue (id 4), which it draws, and the frost (2) and `Now` red (5), which it
+/// does not. A frame then draws blue inside a rounded clip.
 #[test]
-fn the_clipped_half_waits_for_a_frame_with_a_rounded_clip() {
+fn a_want_builds_the_clipped_half_too() {
     let (mut host, target) = host();
     host.ui()
         .load_effect(BLUE, EffectSource::new(solid("0.0, 0.0, 1.0")))
@@ -188,7 +188,7 @@ fn the_clipped_half_waits_for_a_frame_with_a_rounded_clip() {
         ui.add_shape(Shape::rect(), EffectPaint::new(BLUE, ()));
     });
     assert_eq!(built(&host, Clipping::Off), wanted);
-    assert_eq!(built(&host, Clipping::On), [false; 6]);
+    assert_eq!(built(&host, Clipping::On), wanted);
 
     host.frame(target.as_target(), &mut |ui: &mut Ui| {
         Panel::canvas()

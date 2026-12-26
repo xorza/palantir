@@ -294,6 +294,67 @@ fn a_focused_slider_walks_by_key() {
     }
 }
 
+/// Each press of a frame steps, repeats too: at 50 of 0..=100, a step 1, an arrow and two repeats
+/// end at 53, a Shift+arrow ahead of them at 50 + 10 + 3 = 63, a Page Up and its repeat at
+/// 50 + 2 × 10 = 70, and an arrow each way at 50.
+#[test]
+fn every_press_of_a_frame_steps() {
+    use crate::primitives::input::input_event::InputEvent;
+    use crate::primitives::input::keyboard::key::Key;
+    use crate::primitives::input::keyboard::key_text::KeyText;
+    use crate::primitives::input::keyboard::modifiers::Modifiers;
+
+    let id = WidgetId::from_hash("slider-repeats");
+    let shift = Modifiers::SHIFT;
+    let none = Modifiers::NONE;
+    let right = Key::ArrowRight;
+    for (presses, want) in [
+        (
+            &[
+                (none, right, false),
+                (none, right, true),
+                (none, right, true),
+            ][..],
+            53.0,
+        ),
+        (
+            &[
+                (shift, right, false),
+                (none, right, false),
+                (none, right, true),
+                (none, right, true),
+            ],
+            63.0,
+        ),
+        (
+            &[(none, Key::PageUp, false), (none, Key::PageUp, true)],
+            70.0,
+        ),
+        (&[(none, right, false), (none, Key::ArrowLeft, false)], 50.0),
+    ] {
+        let mut h = Harness::mono(UVec2::new(200, 40));
+        let mut value = 50.0_f64;
+        let frame = |h: &mut Harness, value: &mut f64| {
+            h.frame(|ui| {
+                Slider::new(&mut *value, 0.0..=100.0).id(id).show(ui);
+            });
+        };
+        frame(&mut h, &mut value);
+        h.ui_mut().set_focus(id);
+        for &(mods, key, repeat) in presses {
+            h.on_input(InputEvent::ModifiersChanged(mods));
+            h.on_input(InputEvent::KeyDown {
+                key,
+                repeat,
+                physical: key,
+                text: KeyText::EMPTY,
+            });
+        }
+        frame(&mut h, &mut value);
+        assert_eq!(value, want, "{presses:?}");
+    }
+}
+
 /// An arrow steps at least one unit of the bound number's last digit: an integer over 0..=10
 /// moves 5 → 6, where a hundredth of the range (0.1) rounded back to 5 and the key did nothing;
 /// a float at `decimals(0)` does the same. Without a snap step the step adds to the stored
@@ -415,6 +476,59 @@ fn a_disabled_slider_wears_the_disabled_colors() {
             );
         }
     }
+}
+
+/// With no step an arrow is a hundredth of the range in whole units of the last decimal, and a page
+/// a tenth, so one back ends where the first began: over 0..=1.5 at two decimals 0.015 is 0.02, and
+/// 0.5 goes to 0.52 and back, where a step of 0.015 came back to 0.505, stored as 0.51; over
+/// 0..=0.55 a page of 0.055 is 0.06, and 0.3 goes to 0.36 and back.
+#[test]
+fn an_arrow_back_ends_where_the_first_began() {
+    use crate::primitives::input::keyboard::key::Key;
+
+    let id = WidgetId::from_hash("slider-back");
+    for (max, from, keys) in [
+        (1.5, 0.5, [(Key::ArrowRight, 0.52), (Key::ArrowLeft, 0.5)]),
+        (0.55, 0.3, [(Key::PageUp, 0.36), (Key::PageDown, 0.3)]),
+    ] {
+        let mut h = Harness::mono(UVec2::new(200, 40));
+        let mut value = from;
+        let mut record = |ui: &mut Ui| {
+            let slider = Slider::new(&mut value, 0.0..=max).id(id);
+            slider.show(ui);
+            value
+        };
+        h.frame_value(&mut record);
+        h.ui_mut().set_focus(id);
+        for (key, want) in keys {
+            h.key(key);
+            assert_eq!(h.frame_value(&mut record), want, "0..={max}, {key:?}");
+        }
+    }
+}
+
+/// A NaN is a value like another: a click at the left end stores 0 over it and commits once, where
+/// the comparison read the NaN as the 0 it draws at and reported no commit.
+#[test]
+fn a_click_over_nan_commits() {
+    let mut h = Harness::mono(UVec2::new(118, 18));
+    let mut value = f64::NAN;
+    let mut record = |ui: &mut Ui| {
+        Slider::new(&mut value, 0.0..=1.0)
+            .size((Sizing::fixed(118.0), Sizing::fixed(18.0)))
+            .id(WidgetId::from_hash("slider-nan"))
+            .show(ui)
+    };
+    h.frame(|ui| {
+        record(ui);
+    });
+    h.press(Vec2::new(2.0, 9.0), PointerButton::Left);
+    h.frame_value(&mut record)
+        .assert_signals(true, false, "press");
+    h.release(PointerButton::Left);
+    let released = h.frame_passes(&mut record);
+    assert_eq!(released.count_where(|edit| edit.committed), 1);
+    assert_eq!(value, 0.0);
 }
 
 /// A page moves at least one step: a tenth of `0..=1` is under half a step of 0.25 and rounded back

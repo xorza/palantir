@@ -653,6 +653,13 @@ impl Shell {
 
 impl App for Shell {
     fn record(&mut self, win: WindowToken, ui: &mut Ui) {
+        if let Some(job) = &mut self.app.job {
+            job.take();
+        }
+        // palantir drops winit's default macOS menu, and with it the native ⌘Q.
+        if ui.shortcut_pressed(Shortcut::ctrl('Q')) {
+            pages::windows::quit(ui);
+        }
         match win {
             INSPECTOR_WINDOW => {
                 self.app.appearance.apply(ui);
@@ -669,7 +676,7 @@ impl App for Shell {
 
     /// A background job runs off the frame and wakes the window as it steps.
     fn is_busy(&self) -> bool {
-        self.app.job.as_ref().is_some_and(Job::is_running)
+        self.app.job.as_ref().is_some_and(Job::is_busy)
     }
 }
 
@@ -796,13 +803,9 @@ fn diagnostics(ui: &mut Ui) {
     ui.set_debug_overlay(overlay);
 }
 
-/// ⌘Q / Ctrl+Q quits (palantir drops winit's default macOS menu, and with it the native ⌘Q). F8
-/// mirrors the inspector button; F9 / F10 / F12 the diagnostics switches; Ctrl+`-` / `=` / `0`
+/// F8 mirrors the inspector button; F9 / F10 / F12 the diagnostics switches; Ctrl+`-` / `=` / `0`
 /// the UI-scale stepper.
 fn handle_shortcuts(ui: &mut Ui) {
-    if ui.shortcut_pressed(Shortcut::ctrl('Q')) {
-        ui.close_window(MAIN_WINDOW);
-    }
     if ui.shortcut_pressed(Key::F8) {
         toggle_inspector(ui);
     }

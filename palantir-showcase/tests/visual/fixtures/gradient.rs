@@ -15,7 +15,7 @@ use crate::fixtures::SRGB_ROUND_TRIP;
 use crate::golden_name::GoldenName;
 use crate::visual_rig::{FIXTURE_PALETTE, VisualRig};
 
-/// More distinct gradients than the atlas's 256 initial rows, forcing growth.
+/// More distinct gradients than the 256 soft rows a table holds before it evicts, all in one frame.
 const COLS: u32 = 20;
 
 const ROWS: u32 = 16;

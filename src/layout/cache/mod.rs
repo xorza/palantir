@@ -352,6 +352,11 @@ pub(crate) mod test_internals {
         pub(crate) fn captured_desired(&self) -> &[Size] {
             &self.prev.nodes.measure.desired
         }
+
+        /// Last frame's `available` column, what each node was offered.
+        pub(crate) fn captured_available(&self) -> &[Size] {
+            &self.prev.nodes.measure.available
+        }
     }
 }
 

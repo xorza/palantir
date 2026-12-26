@@ -3,56 +3,56 @@
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::ptr;
-use std::slice;
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Sender};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use glam::IVec2;
 use windows::UI::Color;
 use windows::UI::ViewManagement::{UIColorType, UISettings};
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_CLASS_ALREADY_EXISTS, HANDLE, HINSTANCE, HWND, LPARAM, LRESULT, WAIT_EVENT,
-    WAIT_FAILED, WAIT_TIMEOUT, WPARAM,
+    ERROR_CLASS_ALREADY_EXISTS, HANDLE, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Memory::{
-    CreateMemoryResourceNotification, LowMemoryResourceNotification,
-};
 use windows::Win32::System::Power::{
     POWERBROADCAST_SETTING, RegisterPowerSettingNotification, UnregisterPowerSettingNotification,
 };
 use windows::Win32::System::SystemServices::GUID_POWER_SAVING_STATUS;
-use windows::Win32::System::Threading::{GetCurrentThreadId, INFINITE};
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::Ime::{
     CPS_CANCEL, ImmGetContext, ImmNotifyIME, ImmReleaseContext, NI_COMPOSITIONSTR,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DestroyWindow, DispatchMessageW,
-    GWLP_USERDATA, GetWindowLongPtrW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx,
-    PBT_POWERSETTINGCHANGE, PM_REMOVE, PeekMessageW, PostThreadMessageW, QS_ALLINPUT,
-    RegisterClassW, SPI_GETWHEELSCROLLCHARS, SPI_GETWHEELSCROLLLINES,
+    GWLP_USERDATA, GetWindowLongPtrW, MSG, PBT_POWERSETTINGCHANGE, PM_REMOVE, PeekMessageW,
+    PostThreadMessageW, RegisterClassW, SPI_GETWHEELSCROLLCHARS, SPI_GETWHEELSCROLLLINES,
     SYSTEM_PARAMETERS_INFO_ACTION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowLongPtrW,
-    SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_POWERBROADCAST,
-    WM_QUERYENDSESSION, WM_QUIT, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED, WNDCLASSW,
+    SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_ENDSESSION,
+    WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_QUIT, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE,
+    WM_THEMECHANGED, WNDCLASSW,
 };
 use windows::core::{Error, GUID, PCWSTR, w};
 use winit::dpi::{PhysicalPosition, Position};
 use winit::event_loop::EventLoopBuilder;
+use winit::keyboard::PhysicalKey;
 use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
 use winit::window::{Window as WinitWindow, WindowAttributes};
 
 use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::handoff::Handoff;
-use crate::host::winit::quit_answer::{QuitAnswer, QuitReply};
-use crate::host::winit::system_report::DesktopSettings;
+use crate::host::winit::platform::low_memory::{LowMemory, Woke};
+use crate::host::winit::platform::session_query::{OnQuery, QUERY_TIMEOUT, QueryEvent};
+use crate::host::winit::system_report::{DesktopSettings, SystemReport, WatchEvent};
+use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::reduction::Reduction;
 use crate::theme::color_scheme::ColorScheme;
 
 mod handoff;
+mod low_memory;
+mod session_query;
 
 /// `WHEEL_PAGESCROLL`: the lines-per-notch value that means a page per notch. The value is the
 /// Win32 headers'; `windows` does not declare it.
@@ -95,6 +95,11 @@ pub(super) fn wheel_steps() -> WheelSteps {
         wheel_setting(SPI_GETWHEELSCROLLLINES),
         wheel_setting(SPI_GETWHEELSCROLLCHARS),
     )
+}
+
+/// Alt composes no character here, so winit's key stands.
+pub(super) const fn key_under_shift(_physical: PhysicalKey) -> Option<Key> {
+    None
 }
 
 /// End the input method's composition in `window`, committing nothing: turning winit's input method
@@ -265,31 +270,27 @@ impl SaverStatuses {
 }
 
 impl SystemWatch {
-    /// Follow the settings: `on_desktop` runs on the watch's thread with the desktop's, and
-    /// `on_power` with the mode as the registrations answer at once; then each with every change.
-    /// `on_low_memory` runs there too while memory is low, at most once a [`LOW_MEMORY_COOLDOWN`].
-    /// `on_quit` runs there as a sign-out or a shutdown asks, and the answer holds it.
-    pub(super) fn follow(
-        on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
-        on_power: impl Fn(Reduction) + Send + Sync + 'static,
-        on_low_memory: impl Fn() + Send + Sync + 'static,
-        on_quit: impl Fn(QuitReply) + Send + 'static,
-    ) -> Self {
+    /// Follow the system: `send` runs on the watch's thread with the desktop's settings, and with
+    /// the power-saver mode as the registrations answer at once; then with every change. It runs
+    /// there too while memory is low, at most once a
+    /// [`LOW_MEMORY_COOLDOWN`](low_memory::LOW_MEMORY_COOLDOWN), and as a sign-out or a shutdown
+    /// asks, whose answer holds it.
+    pub(super) fn follow(send: impl Fn(WatchEvent) + Clone + Send + Sync + 'static) -> Self {
         let thread_id = Arc::new(Handoff::new());
         let held = Arc::clone(&thread_id);
         let (queries, events) = mpsc::channel();
         let answers = queries.clone();
         let thread = thread::spawn("palantir-system", move || {
+            let quits = send.clone();
             let on_query = OnQuery {
-                on_quit: Box::new(on_quit),
+                on_quit: Box::new(move |reply| quits(WatchEvent::QuitAsked(reply))),
                 answers,
                 events,
                 asked: Cell::new(0),
+                leaving: Cell::new(false),
                 timeout: QUERY_TIMEOUT,
             };
-            if let Err(error) =
-                follow_system(&held, &on_query, &on_desktop, &on_power, &on_low_memory)
-            {
+            if let Err(error) = follow_system(&held, &on_query, &send) {
                 log::debug!("the system's settings are not followed: {error}");
             }
         });
@@ -322,10 +323,13 @@ impl Drop for SystemWatch {
 fn follow_system(
     held: &Handoff<u32>,
     on_query: &OnQuery,
-    on_desktop: &impl Fn(DesktopSettings),
-    on_power: &impl Fn(Reduction),
-    on_low_memory: &impl Fn(),
+    send: &impl Fn(WatchEvent),
 ) -> Result<(), Error> {
+    let report_desktop = |ui: Option<&UISettings>| {
+        send(WatchEvent::Settings(SystemReport::Desktop(read_desktop(
+            ui,
+        ))));
+    };
     let window = open_window()?;
     // Filed after the window, whose creation made the thread's queue.
     // SAFETY: the call takes nothing.
@@ -345,7 +349,7 @@ fn follow_system(
     let ui = UISettings::new()
         .inspect_err(|error| log::debug!("the desktop's settings are not read: {error}"))
         .ok();
-    on_desktop(read_desktop(ui.as_ref()));
+    report_desktop(ui.as_ref());
     let registrations = SaverSetting::ALL.map(|setting| {
         let guid = setting.guid();
         // SAFETY: the window lives until both registrations end below.
@@ -367,7 +371,7 @@ fn follow_system(
         if !unsafe { PeekMessageW(&raw mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
             match memory.wait() {
                 Ok(Woke::Message) => {}
-                Ok(Woke::LowMemory) => on_low_memory(),
+                Ok(Woke::LowMemory) => send(WatchEvent::LowMemory),
                 Err(error) => {
                     log::debug!("the watch's loop failed: {error}");
                     break;
@@ -383,9 +387,11 @@ fn follow_system(
                 let value =
                     u32::try_from(message.wParam.0).expect("the procedure posts a setting's DWORD");
                 statuses = statuses.with(setting, value);
-                on_power(statuses.power());
+                send(WatchEvent::Settings(SystemReport::PowerSaver(
+                    statuses.power(),
+                )));
             }
-            WM_DESKTOP_SETTINGS if to_thread => on_desktop(read_desktop(ui.as_ref())),
+            WM_DESKTOP_SETTINGS if to_thread => report_desktop(ui.as_ref()),
             WM_STOP_WATCH if to_thread => break,
             WM_QUIT => break,
             // SAFETY: `message` came from `PeekMessageW`.
@@ -470,70 +476,6 @@ fn open_window() -> Result<HWND, Error> {
     }
 }
 
-/// How long a sign-out waits for the app's answer: the time Windows gives an app before it shows the
-/// person that one holds the shutdown
-/// (<https://learn.microsoft.com/previous-versions/windows/desktop/mpc/application-shutdown-changes-in-windows-vista>).
-const QUERY_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// What the watch's window answers `WM_QUERYENDSESSION` with, which Windows sends each top-level
-/// window, a hidden one too, before a sign-out or a shutdown; winit passes it to
-/// `DefWindowProcW`, which agrees. A refusal has Windows name the app to the person, who then goes
-/// back to it or ends it. As Qt asks the app inside the message and answers with what it said
-/// ([`qwindowscontext.cpp`](https://github.com/qt/qtbase/blob/dev/src/plugins/platforms/windows/qwindowscontext.cpp)).
-/// Cost: a window with nothing to keep closes as Windows asks, though another app may yet refuse, as
-/// on macOS. Refused: `WM_ENDSESSION`, which comes once nothing can stop the end; a hook on the app's
-/// windows, as winit's sees posted messages alone; `ShutdownBlockReasonCreate`, whose text a person
-/// reads and palantir writes none.
-struct OnQuery {
-    on_quit: Box<dyn Fn(QuitReply)>,
-    answers: Sender<QueryEvent>,
-    /// At most an answer a query, and the stop.
-    events: Receiver<QueryEvent>,
-    /// How many queries were put to the app, the number of the last.
-    asked: Cell<u32>,
-    timeout: Duration,
-}
-
-/// What ends the wait for the app's answer.
-#[derive(Clone, Copy, Debug)]
-enum QueryEvent {
-    /// The answer to the query of that number, which may come once the query has timed out.
-    Answered(u32, QuitAnswer),
-    /// The watch's owner drops it.
-    Stopped,
-}
-
-impl OnQuery {
-    /// Whether the session may end. An app that does not answer in time may hold unsaved work, so it
-    /// refuses; a watch that stops has no app left to ask, so it agrees.
-    fn agrees(&self) -> bool {
-        let query = self.asked.get() + 1;
-        self.asked.set(query);
-        let answers = self.answers.clone();
-        (self.on_quit)(QuitReply::new(move |answer| {
-            answers.send(QueryEvent::Answered(query, answer)).ok();
-        }));
-        let deadline = Instant::now() + self.timeout;
-        loop {
-            let left = deadline.saturating_duration_since(Instant::now());
-            match self.events.recv_timeout(left) {
-                Ok(QueryEvent::Answered(to, _)) if to != query => {}
-                Ok(QueryEvent::Answered(_, answer)) => return answer == QuitAnswer::Quits,
-                Ok(QueryEvent::Stopped) => {
-                    // Kept for the next query, which may come before the message that ends the
-                    // thread.
-                    self.answers.send(QueryEvent::Stopped).ok();
-                    return true;
-                }
-                Err(RecvTimeoutError::Timeout) => return false,
-                Err(RecvTimeoutError::Disconnected) => {
-                    unreachable!("`answers` is a sender of its own")
-                }
-            }
-        }
-    }
-}
-
 /// Post one of the watch's messages to its thread, `thread_id`; one that has ended takes none.
 fn post_to_thread(thread_id: u32, message: u32, wparam: WPARAM, lparam: LPARAM) {
     // SAFETY: the message carries no pointer.
@@ -585,7 +527,7 @@ unsafe extern "system" fn window_proc(
     if message == WM_CLOSE {
         return LRESULT(0);
     }
-    if message == WM_QUERYENDSESSION {
+    if message == WM_QUERYENDSESSION || message == WM_ENDSESSION {
         // SAFETY: null until `follow_system` files its `OnQuery`, which then outlives the window.
         let on_query = unsafe {
             ptr::with_exposed_provenance::<OnQuery>(
@@ -593,96 +535,19 @@ unsafe extern "system" fn window_proc(
             )
             .as_ref()
         };
-        return LRESULT(on_query.is_none_or(OnQuery::agrees).into());
+        if message == WM_QUERYENDSESSION {
+            return LRESULT(on_query.is_none_or(OnQuery::agrees).into());
+        }
+        // FALSE where another app refused, so the session goes on.
+        if wparam.0 != 0
+            && let Some(on_query) = on_query
+        {
+            on_query.wait_out();
+        }
+        return LRESULT(0);
     }
     // SAFETY: the arguments are the procedure's own.
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
-}
-
-/// How long the watch leaves the low-memory notification alone after a warning: it stays signaled
-/// while memory stays low, so each wait would return at once, and a purge a frame would starve the
-/// app. One warning every ten seconds.
-const LOW_MEMORY_COOLDOWN: Duration = Duration::from_secs(10);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Woke {
-    Message,
-    LowMemory,
-}
-
-/// The system's low-memory notification, which the watch's thread waits on beside its messages.
-#[derive(Debug)]
-struct LowMemory {
-    /// `None` where Windows gives none, which warns of nothing.
-    notification: Option<OwnedHandle>,
-    cooldown: Duration,
-    quiet_until: Option<Instant>,
-}
-
-#[derive(Debug)]
-struct OwnedHandle(HANDLE);
-
-impl Drop for OwnedHandle {
-    fn drop(&mut self) {
-        // SAFETY: the handle is open and owned here alone.
-        unsafe { CloseHandle(self.0) }.ok();
-    }
-}
-
-impl LowMemory {
-    /// The notification Windows signals while available memory is low
-    /// (<https://learn.microsoft.com/windows/win32/api/memoryapi/nf-memoryapi-creatememoryresourcenotification>).
-    fn of_system() -> Self {
-        // SAFETY: the call takes no pointer and returns an owned handle.
-        let notification =
-            unsafe { CreateMemoryResourceNotification(LowMemoryResourceNotification) }
-                .inspect_err(|error| log::debug!("memory pressure is not followed: {error}"))
-                .ok()
-                .map(OwnedHandle);
-        Self {
-            notification,
-            cooldown: LOW_MEMORY_COOLDOWN,
-            quiet_until: None,
-        }
-    }
-
-    /// Wait for a message to this thread or, past the cooldown of the last warning, for low memory.
-    fn wait(&mut self) -> Result<Woke, Error> {
-        loop {
-            let quiet = self
-                .quiet_until
-                .map(|until| until.saturating_duration_since(Instant::now()))
-                .filter(|left| !left.is_zero());
-            let (handles, timeout_ms) = match (&self.notification, quiet) {
-                (Some(notification), None) => (slice::from_ref(&notification.0), INFINITE),
-                // Rounded up, so the wait never ends just before the cooldown.
-                (Some(_), Some(left)) => (
-                    &[][..],
-                    u32::try_from(left.as_millis() + 1).expect("a cooldown is seconds"),
-                ),
-                (None, _) => (&[][..], INFINITE),
-            };
-            // SAFETY: the one handle is open while `self` is borrowed.
-            let woke = unsafe {
-                MsgWaitForMultipleObjectsEx(
-                    Some(handles),
-                    timeout_ms,
-                    QS_ALLINPUT,
-                    MWMO_INPUTAVAILABLE,
-                )
-            };
-            match woke {
-                WAIT_TIMEOUT => {}
-                WAIT_FAILED => return Err(Error::from_thread()),
-                // The index past the handles is the messages'.
-                WAIT_EVENT(idx) if idx as usize == handles.len() => return Ok(Woke::Message),
-                _ => {
-                    self.quiet_until = Some(Instant::now() + self.cooldown);
-                    return Ok(Woke::LowMemory);
-                }
-            }
-        }
-    }
 }
 
 #[cfg(test)]
@@ -698,47 +563,53 @@ pub(super) mod test_internals {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
-    use std::sync::mpsc;
+    use std::ffi::c_void;
+    use std::ptr;
+    use std::sync::mpsc::{self, RecvTimeoutError};
+    use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
     use windows::UI::Color;
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::SystemServices::GUID_POWER_SAVING_STATUS;
-    use windows::Win32::System::Threading::{CreateEventW, GetCurrentThreadId};
     use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
     use windows::Win32::UI::WindowsAndMessaging::{
-        FindWindowExW, GetWindowThreadProcessId, MSG, PM_REMOVE, PeekMessageW, PostMessageW,
-        PostThreadMessageW, SendMessageW, WM_APP, WM_CLOSE, WM_QUERYENDSESSION, WM_SETTINGCHANGE,
-        WM_SYSCOLORCHANGE, WM_THEMECHANGED,
+        FindWindowExW, GetWindowThreadProcessId, PostMessageW, SendMessageW, WM_CLOSE,
+        WM_ENDSESSION, WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED,
     };
     use windows::core::{GUID, PCWSTR};
 
+    use crate::common::sync::MutexExt as _;
+    use crate::common::thread;
     use crate::host::winit::input::wheel_steps::WheelSteps;
+    use crate::host::winit::platform::session_query::QUERY_TIMEOUT;
     use crate::host::winit::platform::{
-        GUID_ENERGY_SAVER_STATUS, LowMemory, OnQuery, OwnedHandle, QueryEvent, SaverSetting,
-        SaverStatuses, SystemWatch, WHEEL_PAGESCROLL, WINDOW_CLASS, WM_DESKTOP_SETTINGS,
-        WM_SAVER_SETTING, WM_STOP_WATCH, Woke, scheme_of, steps_of,
+        GUID_ENERGY_SAVER_STATUS, SaverSetting, SaverStatuses, SystemWatch, WHEEL_PAGESCROLL,
+        WINDOW_CLASS, WM_DESKTOP_SETTINGS, WM_SAVER_SETTING, WM_STOP_WATCH, scheme_of, steps_of,
     };
-    use crate::host::winit::quit_answer::{QuitAnswer, QuitReply};
+    use crate::host::winit::quit_answer::QuitAnswer;
+    use crate::host::winit::system_report::{SystemReport, WatchEvent};
     use crate::primitives::reduction::Reduction;
     use crate::theme::color_scheme::ColorScheme;
 
     /// The watch reports the desktop's settings as it starts and at each message that tells of a
     /// change; a request to close neither reports nor ends it, and its drop does. Another
     /// program's messages under the watch's own numbers, a setting past the list, one before it
-    /// and a stop, leave it running. The end of the session gets the app's answer. The double-click
-    /// time is the system's.
+    /// and a stop, leave it running. The end of the session gets the app's answer, and one the app
+    /// agreed to waits for the drop, unless another app refused. The double-click time is the
+    /// system's.
     #[test]
     fn the_watch_reports_at_each_message_of_a_change() {
         let (sent, reports) = mpsc::channel();
         let (answer, answers) = mpsc::channel();
-        let watch = SystemWatch::follow(
-            move |settings| sent.send(settings).unwrap(),
-            |_| {},
-            || {},
-            move |reply| reply.give(answers.recv().unwrap()),
-        );
+        let answers = Arc::new(Mutex::new(answers));
+        let watch = SystemWatch::follow(move |event| match event {
+            WatchEvent::Settings(SystemReport::Desktop(settings)) => sent.send(settings).unwrap(),
+            WatchEvent::Settings(SystemReport::PowerSaver(_)) | WatchEvent::LowMemory => {}
+            WatchEvent::QuitAsked(reply) => {
+                reply.give(answers.lock_unpoisoned().recv().unwrap());
+            }
+        });
         let wait = Duration::from_secs(5);
         let first = reports.recv_timeout(wait).unwrap();
         // SAFETY: `GetDoubleClickTime` takes no argument.
@@ -779,48 +650,27 @@ mod tests {
                 "after a foreign {message:#x} of {lparam}"
             );
         }
-        drop(watch);
-        assert!(reports.recv().is_err(), "no report but the eight");
-    }
-
-    /// The session ends as the app agrees, and where nobody is left to answer; an app that keeps a
-    /// window open, or that does not answer in time, holds it, and its late answer is no later
-    /// query's. A stop ends the wait of each query after it.
-    #[test]
-    fn the_session_ends_unless_the_app_holds_it() {
-        let short = Duration::from_millis(20);
-        // Far over any stall of the machine, so an end before it is no timeout.
-        let long = Duration::from_secs(60);
-        let (asked, asks) = mpsc::channel();
-        let (answers, events) = mpsc::channel();
-        let mut query = OnQuery {
-            on_quit: Box::new(|reply| reply.give(QuitAnswer::Quits)),
-            answers: answers.clone(),
-            events,
-            asked: Cell::new(0),
-            timeout: long,
-        };
-        assert!(query.agrees());
-        query.on_quit = Box::new(|reply| reply.give(QuitAnswer::KeepsOpen));
-        assert!(!query.agrees());
-        query.on_quit = Box::new(drop);
-        assert!(query.agrees());
-
-        query.on_quit = Box::new(move |reply| asked.send(reply).unwrap());
-        query.timeout = short;
-        assert!(!query.agrees());
-        // Late, so it answers no later query.
-        let late: QuitReply = asks.recv().unwrap();
-        late.give(QuitAnswer::Quits);
-        assert!(!query.agrees());
-
-        query.timeout = long;
-        answers.send(QueryEvent::Stopped).unwrap();
         let started = Instant::now();
-        for query_after in 1..=2 {
-            assert!(query.agrees(), "query {query_after} after the stop");
-        }
-        assert!(started.elapsed() < long);
+        send(WM_ENDSESSION);
+        assert!(started.elapsed() < QUERY_TIMEOUT, "another app refused");
+        let held = window.0.expose_provenance();
+        let (ended, ends) = mpsc::channel();
+        let ending = thread::spawn("test-session", move || {
+            let window = HWND(ptr::with_exposed_provenance_mut::<c_void>(held));
+            // SAFETY: the watch's window is live until its owner drops it, which this waits out,
+            // and the message carries no pointer.
+            unsafe { SendMessageW(window, WM_ENDSESSION, Some(WPARAM(1)), Some(LPARAM(0))) };
+            ended.send(()).unwrap();
+        });
+        assert_eq!(
+            ends.recv_timeout(Duration::from_millis(100)),
+            Err(RecvTimeoutError::Timeout),
+            "an end the app agreed to"
+        );
+        drop(watch);
+        ends.recv().unwrap();
+        ending.join().unwrap();
+        assert!(reports.recv().is_err(), "no report but the eight");
     }
 
     /// The watch's window that the thread `thread_id` made, as other watches of the process have
@@ -837,45 +687,6 @@ mod tests {
             }
             last = Some(window);
         }
-    }
-
-    /// A notification that stays signaled warns at once and then once a cooldown; a message ends
-    /// a wait in the cooldown, whose rest still passes before the next warning. With no
-    /// notification, messages alone end a wait.
-    #[test]
-    fn low_memory_warns_once_a_cooldown_beside_the_messages() {
-        let cooldown = Duration::from_millis(100);
-        // SAFETY: every argument is null or plain data.
-        let set = unsafe { CreateEventW(None, true, true, PCWSTR::null()) }.unwrap();
-        let mut memory = LowMemory {
-            notification: Some(OwnedHandle(set)),
-            cooldown,
-            quiet_until: None,
-        };
-        let mut message = MSG::default();
-        let mut take =
-            // SAFETY: `message` is a local the call writes.
-            || unsafe { PeekMessageW(&raw mut message, None, 0, 0, PM_REMOVE) }.as_bool();
-        // Makes the thread's queue, which a post needs.
-        assert!(!take());
-
-        let start = Instant::now();
-        assert_eq!(memory.wait(), Ok(Woke::LowMemory));
-        // SAFETY: the message carries no pointer.
-        unsafe { PostThreadMessageW(GetCurrentThreadId(), WM_APP, WPARAM(0), LPARAM(0)) }.unwrap();
-        assert_eq!(memory.wait(), Ok(Woke::Message));
-        assert!(take());
-        assert_eq!(memory.wait(), Ok(Woke::LowMemory));
-        assert!(start.elapsed() >= cooldown);
-
-        memory.notification = None;
-        // SAFETY: the message carries no pointer.
-        unsafe { PostThreadMessageW(GetCurrentThreadId(), WM_APP, WPARAM(0), LPARAM(0)) }.unwrap();
-        assert_eq!(
-            memory.wait(),
-            Ok(Woke::Message),
-            "no notification warns of nothing"
-        );
     }
 
     /// A light text is the dark scheme's: white and black, and the two grays on either side of the

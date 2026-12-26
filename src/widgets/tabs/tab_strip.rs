@@ -81,11 +81,17 @@ pub struct TabStripResponse {
 
 /// Who carries a dragged chip.
 #[derive(Clone, Copy, Debug)]
-enum ChipDrag {
+pub(crate) enum ChipDrag {
     /// The strip: a drag reorders its own chips.
     Reorder,
-    /// The dock, which moves a tab across panes: the strip marks the slot the dock shows, if any.
-    Dock { caret: Option<usize> },
+    /// The dock, which moves a tab across panes.
+    Dock {
+        /// The slot the dock shows the carried tab would drop into, from [`TabStrip::drop_slot`],
+        /// for the strip to mark; one past the end marks the append.
+        caret: Option<usize>,
+        /// The dock carries a chip of this strip.
+        carrying: bool,
+    },
 }
 
 /// A row of tab chips, the shared half of [`TabbedView`](crate::TabbedView) and
@@ -168,11 +174,9 @@ impl<'a> TabStrip<'a> {
         self
     }
 
-    /// Leave chip drags to the dock, which moves a tab across panes, and mark `caret`, the slot
-    /// the dock shows a carried tab would drop into, from [`Self::drop_slot`]; a slot past the end
-    /// marks the append.
-    pub(crate) const fn dock_drag(mut self, caret: Option<usize>) -> Self {
-        self.drag = ChipDrag::Dock { caret };
+    /// Who carries a dragged chip; the strip unless set.
+    pub(crate) const fn drag(mut self, drag: ChipDrag) -> Self {
+        self.drag = drag;
         self
     }
 
@@ -262,7 +266,7 @@ impl<'a> TabStrip<'a> {
         let last = ui.state::<StripState>(id).copied().unwrap_or_default();
         // A dock carries its chips itself, so this stays empty under one.
         let mut carry = last.carried;
-        carry.cancel(ui);
+        carry.cancel(ui, Some(id));
         let keys = || items.iter().map(|item| item.key);
         let slot_of = |key: TabKey| keys().position(|kept| kept == key);
         // A strip disabled this frame says so before its chips do.
@@ -277,8 +281,22 @@ impl<'a> TabStrip<'a> {
                 .carried()
                 .or(released)
                 .and_then(|_| dropped_slot(ui, id, keys())),
-            ChipDrag::Dock { caret } => caret,
+            ChipDrag::Dock { caret, .. } => caret,
         };
+        let carrying = match drag {
+            ChipDrag::Reorder => {
+                if carry.carried().is_none() && !response.disabled {
+                    carry.begin(keys().find(|&key| Self::chip_drag(ui, id, key).started()));
+                }
+                carry.carried().is_some()
+            }
+            ChipDrag::Dock { carrying, .. } => carrying,
+        };
+        // Escape gives the drag up, and is not left to a dialog around the strip.
+        if carrying {
+            let takes = widget.authored().input_scope() | KeyFilter::ESCAPE;
+            widget.configure().input_scope(takes);
+        }
         let mut order = Hasher::new();
         for key in keys() {
             key.hash(&mut order);
@@ -370,27 +388,23 @@ impl<'a> TabStrip<'a> {
             }
         });
         let StripPass {
-            chips:
-                ChipHits {
-                    clicked,
-                    closed,
-                    drag_started,
-                },
+            chips: ChipHits {
+                clicked, closed, ..
+            },
             keyed,
             menu_picked,
             ..
         } = pass;
-        let mut reordered = None;
-        if matches!(drag, ChipDrag::Reorder) {
-            carry.begin(drag_started.map(|slot| items[slot].key));
-            if let Some(from) = released.and_then(slot_of)
-                && let Some(to) = caret
-                && to != from
-                && to != from + 1
-            {
-                reordered = Some(TabMove { from, to });
-            }
-        }
+        let reordered = if matches!(drag, ChipDrag::Reorder)
+            && let Some(from) = released.and_then(slot_of)
+            && let Some(to) = caret
+            && to != from
+            && to != from + 1
+        {
+            Some(TabMove { from, to })
+        } else {
+            None
+        };
         let state = StripState {
             carried: carry,
             shown,
@@ -675,6 +689,7 @@ impl StripPass<'_> {
         let landing = selected.map_or(MenuLanding::First, |slot| {
             MenuLanding::Row(button_id.with(items[slot].key))
         });
+        let row_style = self.menu_style.map(|menu| &menu.item);
         let picked = Menu::below(&chevron.response)
             .style(self.menu_style)
             .landing(landing)
@@ -684,6 +699,7 @@ impl StripPass<'_> {
                 for (i, item) in items.iter().enumerate() {
                     if MenuItem::new(item.label)
                         .id(button_id.with(item.key))
+                        .style(row_style)
                         .selected(selected == Some(i))
                         .show(ui)
                         .left
@@ -705,7 +721,7 @@ impl StripPass<'_> {
     fn keyboard_travel(&mut self, ui: &mut Ui) {
         let len = self.items.len();
         let selected = self.selected;
-        if len == 0 || !ui.is_focus_within(self.strip) {
+        if len == 0 || !ui.holds_keys(self.strip) {
             return;
         }
         let step = |forward: bool| match selected.map(|here| here.min(len - 1)) {

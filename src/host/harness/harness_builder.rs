@@ -84,6 +84,7 @@ pub struct HarnessBuilder {
     depth: HarnessDepth,
     strategy: PresentStrategy,
     pace: SettlePace,
+    warm: bool,
 }
 
 impl HarnessBuilder {
@@ -98,6 +99,7 @@ impl HarnessBuilder {
                 settle_frames: NonZeroU32::new(600).unwrap(),
                 background_wait: Duration::from_secs(30),
             },
+            warm: true,
         }
     }
 
@@ -190,6 +192,14 @@ impl HarnessBuilder {
         self
     }
 
+    /// Opens the window cold, as every other host does, so its first frame runs
+    /// [`RecordPass::Warmup`](crate::RecordPass::Warmup) ahead of its first pass: for an app that
+    /// sets itself up there. Warm by default, as a test counts its passes from the first frame.
+    pub const fn cold(mut self) -> Self {
+        self.warm = false;
+        self
+    }
+
     /// Open the window.
     ///
     /// # Panics
@@ -238,11 +248,15 @@ impl HarnessBuilder {
             self.pace.frame_dt > Duration::ZERO,
             "a frame takes some time"
         );
-        Harness::open(
+        let mut harness = Harness::open(
             HeadlessWindow::open(cpu, frames, &self.settings),
             paint,
             self.pace,
-        )
+        );
+        if self.warm {
+            harness.mark_warm();
+        }
+        harness
     }
 }
 

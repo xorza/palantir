@@ -11,8 +11,7 @@ use std::time::Duration;
 
 /// Why a [`Locator`](crate::Locator) found no one place in the last frame. Each case says what
 /// corrects the locator, as an agent or a script reads it; an `assert!` instead would end the host
-/// on an agent's number. Non-exhaustive, as a locator may learn
-/// a new way to miss.
+/// on an agent's number. Non-exhaustive, as a locator may learn a new way to miss.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum LocateError {

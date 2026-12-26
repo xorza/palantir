@@ -21,7 +21,7 @@ impl WakeSignal {
         Waker::new(move || signal.wake())
     }
 
-    fn wake(&self) {
+    pub(crate) fn wake(&self) {
         *self.woken() = true;
         self.wakes.notify_all();
     }

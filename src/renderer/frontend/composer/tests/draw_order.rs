@@ -203,9 +203,9 @@ fn record(
 }
 
 /// Record a list of `count` draws under clips nested up to three deep, a quarter of them turned
-/// and a quarter of the quads opaque and large, to hide what they cover. Where `crowd` is set, all but the last few are of that kind,
-/// which passes the 32 rects a kind is searched one by one up to. No backdrop is turned, or starts
-/// off the surface.
+/// and a quarter of the quads opaque and large, to hide what they cover. Where `crowd` is set, all
+/// but the last few are of that kind, which passes the 32 rects a kind is searched one by one up
+/// to. No backdrop is turned, or starts off the surface.
 fn record_list(rng: &mut SeededRng, b: &mut PaintCapture, store: &mut RecordStore) -> Vec<Drawn> {
     let crowd = (rng.below(4) == 0).then(|| KINDS[rng.below(8) as usize]);
     let count = match crowd {

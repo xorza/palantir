@@ -291,38 +291,19 @@ fn a_triangle_wears_a_material_as_a_rect_does() {
 /// The 30-40-50 right triangle has perimeter 120, incenter `(30·40, 40·30) / 120 = (10, 10)` and
 /// inradius `1200 / 120 = 10`. Radius 5 halves each corner's way to the incenter: `(5, 5)`,
 /// `(20, 5)`, `(5, 25)`, whose edges `y = 5`, `x = 5` and `4x + 3y = 95` lie 5 inside the sharp
-/// `y = 0`, `x = 0` and `4x + 3y = 120`. Radius 25 clamps to the inradius: all three centers sit
-/// on the incenter, and the shape is the incircle.
+/// `y = 0`, `x = 0` and `4x + 3y = 120`, so the shape reaches `(25, 30)`. Radius 25 clamps to the
+/// inradius: all three sit on the incenter, and the shape is the incircle.
 #[test]
 fn triangle_rounding_keeps_the_edges() {
     let mut store = RecordStore::default();
     let cases = [
-        (
-            0.0,
-            [Vec2::ZERO, Vec2::new(30.0, 0.0), Vec2::new(0.0, 40.0)],
-            0.0,
-            Rect::new(0.0, 0.0, 30.0, 40.0),
-        ),
-        (
-            5.0,
-            [
-                Vec2::new(5.0, 5.0),
-                Vec2::new(20.0, 5.0),
-                Vec2::new(5.0, 25.0),
-            ],
-            5.0,
-            Rect::new(0.0, 0.0, 25.0, 30.0),
-        ),
-        (
-            25.0,
-            [Vec2::splat(10.0); 3],
-            10.0,
-            Rect::new(0.0, 0.0, 20.0, 20.0),
-        ),
+        (0.0, 0.0, Rect::new(0.0, 0.0, 30.0, 40.0)),
+        (5.0, 5.0, Rect::new(0.0, 0.0, 25.0, 30.0)),
+        (25.0, 10.0, Rect::new(0.0, 0.0, 20.0, 20.0)),
     ];
-    for (radius, centers, clamped, expected_bbox) in cases {
-        let shape =
-            Shape::triangle(Vec2::ZERO, Vec2::new(30.0, 0.0), Vec2::new(0.0, 40.0)).radius(radius);
+    for (radius, clamped, expected_bbox) in cases {
+        let corners = [Vec2::ZERO, Vec2::new(30.0, 0.0), Vec2::new(0.0, 40.0)];
+        let shape = Shape::triangle(corners[0], corners[1], corners[2]).radius(radius);
         let record = test_internals::record(&mut store, (shape, RgbaF32::WHITE));
         let Some(ShapeRecord::Closed {
             geometry: ClosedGeometry::Triangle(geometry),
@@ -334,14 +315,16 @@ fn triangle_rounding_keeps_the_edges() {
         let placed = geometry.place(Size::ZERO);
         assert_eq!(
             placed,
-            Some(PlacedTriangle {
-                centers,
-                radius: clamped,
-            }),
+            Some(PlacedTriangle::new(corners, clamped)),
             "radius {radius}"
         );
         assert_eq!(
-            placed.map(PlacedTriangle::bbox),
+            placed.map(|placed| (placed.radius(), placed.inradius())),
+            Some((clamped, 10.0)),
+            "radius {radius}"
+        );
+        assert_eq!(
+            placed.map(|placed| placed.bbox()),
             Some(expected_bbox),
             "radius {radius}"
         );
@@ -394,7 +377,7 @@ fn typed_builders_set_the_fields_they_name() {
         panic!("a triangle in a rect of no size keeps its record");
     };
     assert_eq!(
-        geometry.place(Size::ZERO).map(|placed| placed.centers),
+        geometry.place(Size::ZERO).map(|placed| placed.corners()),
         Some([
             Vec2::new(10.0, 10.0),
             Vec2::new(14.0, 10.0),
@@ -730,6 +713,12 @@ fn a_curve_of_no_length_paints_its_cap_alone() {
         "a butt cap has no extent"
     );
     assert!(lower((dot, wide)).is_none(), "nor on a cubic");
+    let points = [at; 2];
+    assert!(
+        lower((Shape::polyline(&points), wide)).is_none(),
+        "nor on a polyline"
+    );
+    assert!(lower((Shape::polyline(&points), wide.with_cap(LineCap::Round))).is_some());
     let near = Shape::line(at, at + Vec2::new(3e-5, 0.0));
     assert!(
         lower((near, wide)).is_some(),
@@ -761,6 +750,46 @@ fn a_rect_shapes_bbox_takes_in_its_drop_shadow() {
         Rect::new(0.0, 0.0, 100.0, 60.0)
     );
     assert_eq!(bbox(Shadow::NONE), Rect::new(0.0, 0.0, 100.0, 60.0));
+}
+
+/// A rect of no size casts the shadow its spread grows: 10 to 10 by 0 to 20 grown by 4 is
+/// (6, 6, 8, 28). Without a spread, turned inward, of no color or of a size below none, it paints
+/// nothing.
+#[test]
+fn a_rect_of_no_size_casts_its_spread() {
+    let shadow = Shadow {
+        spread: 4.0,
+        ..Shadow::drop(RgbaF32::BLACK, Vec2::ZERO, 0.0)
+    };
+    let cast = |rect: Rect, shadow: Shadow| {
+        let paint = Paint::from(RgbaF32::WHITE).with_shadow(shadow);
+        lower((Shape::rect().at(rect), paint))
+    };
+    let line = Rect::new(10.0, 10.0, 0.0, 20.0);
+    let Some(ShapeRecord::Closed {
+        geometry,
+        paint: ClosedPaint::Fill(paint),
+    }) = cast(line, shadow)
+    else {
+        panic!("a spread shadow records its box");
+    };
+    assert_eq!(
+        paint.bbox_local(geometry, Size::new(100.0, 100.0)),
+        Rect::new(6.0, 6.0, 8.0, 28.0)
+    );
+    let inset = Shadow {
+        kind: ShadowKind::Inset,
+        ..shadow
+    };
+    let clear = Shadow {
+        color: RgbaF32::TRANSPARENT,
+        ..shadow
+    };
+    let blurred = Shadow::drop(RgbaF32::BLACK, Vec2::ZERO, 4.0);
+    for none in [blurred, inset, clear, Shadow::NONE] {
+        assert!(cast(line, none).is_none(), "{none:?}");
+    }
+    assert!(cast(Rect::new(10.0, 10.0, -2.0, 20.0), shadow).is_none());
 }
 
 /// A border, a shadow or a material paints a box as that part alone, recording what that part's

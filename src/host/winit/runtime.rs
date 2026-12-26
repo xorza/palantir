@@ -21,8 +21,7 @@ use crate::host::winit::quit_answer::QuitAnswer;
 use crate::host::winit::recovery_backoff::RecoveryBackoff;
 use crate::host::winit::system_follow::SystemFollow;
 use crate::host::winit::system_report::SystemReport;
-use crate::host::winit::user_event::UserEvent;
-use crate::host::winit::user_event::{LoseTask, QueryTask, ReadTask};
+use crate::host::winit::user_event::{Asked, QueryTask, ReadTask, UserEvent};
 use crate::host::winit::wake_latch::WakeLatch;
 use crate::host::winit::window::{self, FrameTurn, OpenedWindow, Window};
 use crate::host::winit::window_set::{WindowSet, WindowSlot};
@@ -54,8 +53,8 @@ pub(super) struct WinitRuntime<T: 'static> {
     /// The handle each window's [`Waker`] asks for its frames through; its frame log holds each
     /// window's last frame.
     handle: HostHandle<T>,
-    /// Follows the system's settings and memory pressure while the host runs; dropping it ends
-    /// the following.
+    /// Follows the system while the host runs. Last, so it drops after the app: the end of a
+    /// session that the app agreed to waits for this drop, and so for what the app's `Drop` saves.
     system: SystemFollow,
 }
 
@@ -83,20 +82,10 @@ impl<T: App + 'static> WinitRuntime<T> {
             .is_none()
             .then(|| FontScan::spawn(options.fonts));
         // Read while the font scan runs, so the first window opens in the system's scheme.
-        let system = {
-            let (reports, warnings, quits) = (handle.clone(), handle.clone(), handle.clone());
-            SystemFollow::start(
-                move |report| {
-                    reports.send(UserEvent::System(report)).ok();
-                },
-                move || {
-                    warnings.send(UserEvent::MemoryPressure).ok();
-                },
-                move |reply| {
-                    quits.send(UserEvent::CloseRequested(reply)).ok();
-                },
-            )
-        };
+        let events = handle.clone();
+        let system = SystemFollow::start(move |event| {
+            events.send(UserEvent::Watch(event)).ok();
+        });
         let decorations = system.held().color_scheme.unwrap_or(ColorScheme::FALLBACK);
         let CreatedWindow { window, placement } =
             native::create_window(event_loop, token, &config.window, decorations)?;
@@ -225,12 +214,12 @@ impl<T: App + 'static> WinitRuntime<T> {
         }
     }
 
-    /// Run `task` with the host's device between two frames of `token`'s window, which loses it,
-    /// and ask that window for a frame, whose draw opens a new device ([`Self::draw`]). The frame
-    /// counts the loss as a sent event. A gone window drops the task unrun.
-    pub(super) fn lose_device(&mut self, token: WindowToken, task: LoseTask) {
+    /// Lose the host's device between two frames of `token`'s window, and ask that window for a
+    /// frame, whose draw opens a new device ([`Self::draw`]). The frame counts the loss as a sent
+    /// event. A gone window drops `asked` unanswered.
+    pub(super) fn lose_device(&mut self, token: WindowToken, asked: Asked<()>) {
         if let Some(win) = self.windows.by_token(token) {
-            win.on_lose_device(self.core.device.gpu(), task);
+            win.on_lose_device(self.core.device.gpu(), asked);
         }
     }
 
@@ -366,14 +355,19 @@ impl<T: App + 'static> WinitRuntime<T> {
         self.windows.follow_all();
     }
 
-    /// Apply every window's queued opens and closes in order. A window that fails to open is
-    /// logged and left closed.
+    /// Apply every window's queued commands in order; a request to close is noted on its window. A
+    /// window that fails to open is logged and left closed.
     fn drain_window_requests(&mut self, event_loop: &ActiveEventLoop) {
         // Taken out so the creates below can borrow `self`; put back to keep the buffer.
         let mut commands = mem::take(&mut self.pending_commands);
         for command in commands.drain() {
             match command {
                 WindowCommand::Close(token) => self.close_window(token),
+                WindowCommand::RequestClose(token) => {
+                    if let Some(win) = self.windows.by_token(token) {
+                        win.close_asked = true;
+                    }
+                }
                 WindowCommand::Open { token, config } => {
                     if let Err(error) = self.spawn_window(event_loop, token, &config) {
                         log::error!("open_window {token:?} failed: {error}");
@@ -382,6 +376,24 @@ impl<T: App + 'static> WinitRuntime<T> {
             }
         }
         self.pending_commands = commands;
+    }
+
+    /// Run the close frame of each window its app asked to close; whether one ran. What those
+    /// frames file waits for the next turn of the loop, so an app that asks again each time holds
+    /// no turn.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::draw`]'s.
+    fn draw_asked_closes(&mut self) -> Result<bool, WinitHostError> {
+        let mut ran = false;
+        for slot in self.windows.slots() {
+            if mem::take(&mut self.windows.at(slot).close_asked) {
+                self.draw(slot, FrameTurn::Close)?;
+                ran = true;
+            }
+        }
+        Ok(ran)
     }
 
     /// Ask every window to close, each through its own frame, where the app may veto it. A window
@@ -412,18 +424,40 @@ impl<T: App + 'static> WinitRuntime<T> {
 
     /// What the loop does at `now`, once the windows' requests are applied and a shared change has
     /// asked its frames.
-    pub(super) fn next(&mut self, event_loop: &ActiveEventLoop, now: Instant) -> LoopNext {
+    ///
+    /// # Errors
+    ///
+    /// [`Self::draw`]'s, of a window its app asked to close.
+    pub(super) fn next(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        now: Instant,
+    ) -> Result<LoopNext, WinitHostError> {
         if self.windows.is_empty() {
-            return LoopNext::Exit;
+            return Ok(LoopNext::Exit);
         }
         self.drain_window_requests(event_loop);
         // One more turn, so winit processes the dropped Wayland windows before the loop exits: the
         // final `run_on_demand` round trip then clears them before app teardown.
         if self.windows.is_empty() {
-            return LoopNext::Again;
+            return Ok(LoopNext::Again);
+        }
+        if self.draw_asked_closes()? {
+            return Ok(LoopNext::Again);
         }
         self.repaint_on_shared_change();
-        self.schedule(now)
+        Ok(self
+            .windows
+            .wake(now)
+            .map_or(LoopNext::Wait, LoopNext::Until))
+    }
+
+    /// Ask a redraw of every window due at `now`, at the end of each event: Windows runs a loop of
+    /// its own while a title bar is held or a window is dragged, and `about_to_wait` does not run
+    /// inside it. winit joins repeated asks. A deadline with no event before it still waits there.
+    /// Refused: a timer of the host's own, for that case alone.
+    pub(super) fn wake_due(&self, now: Instant) {
+        let _ = self.windows.wake(now);
     }
 
     /// Have every window follow a setting written, or a font or an effect loaded, since the last
@@ -436,13 +470,6 @@ impl<T: App + 'static> WinitRuntime<T> {
         if settings_moved || loaded {
             self.follow_all();
         }
-    }
-
-    /// Every window's next frame as one wait; the nearest deadline wins.
-    fn schedule(&self, now: Instant) -> LoopNext {
-        self.windows
-            .wake(now)
-            .map_or(LoopNext::Wait, LoopNext::Until)
     }
 
     fn spawn_window(

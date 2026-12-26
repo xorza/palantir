@@ -1,5 +1,5 @@
 //! What a drag value wears: one set of looks for the scrub chip and the text field it becomes
-//! while typed into, the field's caret, selection and placeholder, and the chip's range fill.
+//! while typed into, the field's caret and selection, and the chip's range fill.
 
 use crate::primitives::color::RgbaF32;
 use crate::primitives::input::interaction::response::Response;
@@ -11,7 +11,7 @@ use crate::theme::look::stateful_look::StatefulLook;
 use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
-use crate::theme::text_edit::TextEditTheme;
+use crate::theme::text_edit::{SELECTION_MAX, TextEditTheme};
 
 /// Theme for [`crate::DragValue`]: one set of `looks` the scrub chip wears and the inline editor
 /// under [`crate::DragValue::editable`] wears too, so editing neither resizes nor restyles the
@@ -39,8 +39,6 @@ pub struct DragValueTheme {
     pub caret_width: f32,
     /// The editor's selection wash, behind the selected glyphs.
     pub selection: RgbaF32,
-    /// Ink for the placeholder an empty editor shows.
-    pub placeholder: RgbaF32,
     /// The [range fill](crate::DragValue::range_fill) of a chip that takes input, under its
     /// figures.
     pub range_fill: RgbaF32,
@@ -51,7 +49,8 @@ pub struct DragValueTheme {
 
 impl DragValueTheme {
     /// The button recipe's resting pack and defaults over `p` and `m`, with the text-edit recipe's
-    /// caret, selection and placeholder.
+    /// caret, and a selection that holds the text on the chip's resting and hovered fills, as the
+    /// focused editor wears the latter.
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let chip = ButtonTheme::from_parts(p, m);
         let field = TextEditTheme::from_parts(p, m);
@@ -60,15 +59,15 @@ impl DragValueTheme {
             defaults: chip.defaults,
             caret: field.caret,
             caret_width: field.caret_width,
-            selection: field.selection,
-            placeholder: field.placeholder,
+            selection: p.accent_wash(&[p.element_mid, p.element_strong], SELECTION_MAX),
             range_fill: p.accent_wash(&[p.element_mid, p.element_strong], RANGE_FILL_MAX),
             range_fill_disabled: p.text_disabled.with_alpha8(RANGE_FILL_MAX),
         }
     }
 
-    /// The text field the editor shows: these looks, with focus worn as hover, and the caret,
-    /// selection and placeholder.
+    /// The text field the editor shows: these looks, with focus worn as hover, and the caret and
+    /// selection. The editor of a number shows no placeholder, so a field of an app's own that
+    /// wears this gets one in the caret's ink.
     pub fn editor(&self) -> TextEditTheme {
         TextEditTheme {
             looks: StatefulLook {
@@ -77,7 +76,7 @@ impl DragValueTheme {
                 active: self.looks.hovered.clone(),
                 disabled: self.looks.disabled.clone(),
             },
-            placeholder: self.placeholder,
+            placeholder: self.caret,
             caret: self.caret,
             caret_width: self.caret_width,
             selection: self.selection,

@@ -74,6 +74,7 @@ impl<'a> Separator<'a> {
     }
 
     /// Records the rule.
+    #[track_caller]
     pub fn show(self, ui: &mut Ui) -> Response {
         let theme = self.style.unwrap_or_else(|| &ui.theme().separator);
         let t = domain::length_at_least(theme.thickness, 0.0);

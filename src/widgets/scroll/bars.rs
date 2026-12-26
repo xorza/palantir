@@ -101,14 +101,20 @@ impl Bars {
     /// Fold this frame's bar interaction into the offset: thumb drags first, then track pages.
     /// Two passes because a page click reads the offset a same-frame drag on the *other* axis
     /// moved, and the drag anchor is one slot shared by both axes.
-    pub(super) fn drive(&self, state: &mut ScrollState, geometry: ScrollGeometry) {
+    /// `scale` is the arranged one.
+    pub(super) fn drive(
+        &self,
+        state: &mut ScrollState,
+        geometry: ScrollGeometry,
+        scale: Option<f32>,
+    ) {
         let axes = geometry.bars.axes;
         for (axis, bar) in self.axes() {
             if !axes.pans(axis) {
                 continue;
             }
             let travel = geometry.thumb(axis, state).map(ThumbTravel::of);
-            state.apply_thumb_drag(axis, bar.thumb.left.drag, travel);
+            state.apply_thumb_drag(axis, bar.thumb.left.drag, travel, scale);
         }
         for (axis, bar) in self.axes() {
             if !axes.pans(axis) || !bar.track.clicked() {

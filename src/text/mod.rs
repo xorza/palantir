@@ -101,8 +101,8 @@ pub(crate) fn paint_slack(inked: Size, display_scale: f32) -> Size {
 /// `renderer` depends on `text`, not the reverse.
 pub(crate) const RENDERED_RUN_KEEP_FRAMES: u64 = 120;
 
-/// Extra frames a shaped buffer keeps past [`RENDERED_RUN_KEEP_FRAMES`], masked out of the run's
-/// own key.
+/// Extra frames a shaped buffer keeps past [`RENDERED_RUN_KEEP_FRAMES`], and an encoded run past
+/// its own window, masked out of the run's own key.
 ///
 /// A shared deadline makes reclamation bursty: a page switch promotes hundreds of runs on one
 /// frame and they all fall due together. Sixteen deadlines spread that cost.

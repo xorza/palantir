@@ -9,10 +9,14 @@
 //!   rect, which counts as damage at the backdrop's place for the backdrops above it. The encode
 //!   filter adds the footprint of each backdrop the damage reaches. Refused: Chromium's
 //!   whole-surface rule, which repaints the surface for one backdrop.
-//! - **A backdrop the last frame did not hold is stale.** Its key is its row among its owner's, so
-//!   a row removed before it gives it a new key and no held capture, while the row matcher sees
-//!   the same row and damages nothing. Stale, its rect joins the damage and its footprint the
-//!   encode filter, so the capture it takes reads every draw under it.
+//! - **A backdrop the last frame did not hold is stale.** Its rect joins the damage and its
+//!   footprint the encode filter, so the capture it takes reads every draw under it.
+//! - **A node holds no capture from the first of its rows that shifted on.** A backdrop's key is
+//!   its row among its owner's, so a row that comes or goes before it gives it a new key, or that of
+//!   another backdrop, whose capture shows what lay under that one; the row matcher sees the same
+//!   row and damages nothing. Cost: a capture more for each backdrop past the shift on that frame.
+//!   Refused: a key by content, as two panes alike on one canvas share it; the widget's own id, as
+//!   one canvas draws many.
 //! - **A frame that reordered recaptures each backdrop its damage touches.** A place says what is
 //!   under a backdrop now, and paint that left from under it, by a swap or a move to another
 //!   parent, has one above it. Refused: a floor on the marks inside each reordered subtree, which
@@ -26,6 +30,7 @@ use crate::common::span::Span;
 use crate::damage::dirty_backdrops::DirtyBackdrops;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::backdrop_keys::BackdropKeys;
+use crate::primitives::identity::widget_id::WidgetId;
 use crate::scene::forest::Forest;
 use std::mem;
 use std::ops::Range;
@@ -131,6 +136,13 @@ impl BackdropWalk {
         self.reordered = true;
     }
 
+    /// Hold no capture under a key of `owner`'s at row `from` or later, as its rows shifted there.
+    pub(super) fn drop_held(&mut self, owner: WidgetId, from: u32) {
+        if self.is_on() {
+            self.held.drop_rows(owner, from);
+        }
+    }
+
     /// How far past its rect a backdrop of this frame reads at most, in the raw rects' px; 0 with
     /// none.
     pub(super) const fn reach(&self) -> f32 {
@@ -187,8 +199,8 @@ impl BackdropWalk {
     /// below it, and the marks come in any order. The rects before the walk are sorted into runs
     /// by position once, with the bounds of each prefix, so the runs before a backdrop are the
     /// prefix a binary search finds, and that prefix's bounds reject a footprint far from all of
-    /// it. The backdrop rects the walk pushes, at most [`DirtyBackdrops::CAP`], are read at their
-    /// own positions. Cost: each backdrop reads the bounds of each run before it whose prefix its
+    /// it. The rects the walk pushes, at most [`DirtyBackdrops::CAP`], each stand before every
+    /// backdrop still to come, as the backdrops do come in paint order. Cost: each backdrop reads the bounds of each run before it whose prefix its
     /// footprint touches, and the rects of a run whose own bounds it touches.
     fn walk_backdrops<'a>(
         &mut self,
@@ -196,7 +208,7 @@ impl BackdropWalk {
         rects: &mut Vec<Rect>,
     ) -> bool {
         self.sort_runs(rects);
-        let mut walked: ArrayVec<[RawMark; DirtyBackdrops::CAP]> = ArrayVec::new();
+        let mut walked: ArrayVec<[u32; DirtyBackdrops::CAP]> = ArrayVec::new();
         for (pos, backdrop) in backdrops {
             let footprint = backdrop.footprint;
             let ready = self.runs.partition_point(|run| run.key <= pos);
@@ -211,17 +223,14 @@ impl BackdropWalk {
                 });
             let walked_before = walked
                 .iter()
-                .any(|mark| mark.pos < pos && rects[mark.start as usize].intersects(footprint));
+                .any(|&rect| rects[rect as usize].intersects(footprint));
             if self.held.contains(backdrop.key) && !before && !walked_before {
                 continue;
             }
             if !self.dirty.push(backdrop.key) {
                 return false;
             }
-            walked.push(RawMark {
-                start: rects.len() as u32,
-                pos,
-            });
+            walked.push(rects.len() as u32);
             rects.push(backdrop.rect);
         }
         true

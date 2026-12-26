@@ -270,6 +270,7 @@ fn a_canceled_touch_cuts_its_press() {
         ]
     ));
     feed(&mut translator, &next, &mut emitted);
+    assert_pressed_at(&emitted, Vec2::splat(4.0));
 }
 
 /// A lost end does not leave touch dead: a start from the held finger cancels
@@ -311,6 +312,21 @@ fn a_lost_touch_end_does_not_hold_the_pointer() {
         "the forgotten finger emitted {emitted:?}"
     );
     feed(&mut translator, &other, &mut emitted);
+    assert_pressed_at(&emitted, Vec2::splat(25.0));
+}
+
+/// A new finger's start: a move to `at`, then the press.
+fn assert_pressed_at(emitted: &[InputEvent<'_>], at: Vec2) {
+    assert!(
+        matches!(
+            emitted,
+            [
+                InputEvent::PointerMoved(p),
+                InputEvent::PointerPressed { button: PointerButton::Left, kind: PointerKind::Touch },
+            ] if *p == at
+        ),
+        "{emitted:?}"
+    );
 }
 
 /// A release names the logical key its press reported, by the physical key both came from:

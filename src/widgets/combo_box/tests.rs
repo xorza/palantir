@@ -205,10 +205,11 @@ fn dropdown_aligns_to_the_full_trigger_rect_when_flipped_above() {
 }
 
 /// The list is as wide as its trigger where a clip leaves a part of it: 300 for a trigger of 300 in
-/// a clip of 60, and 150 for one that a transform shows at half its size.
+/// a clip of 60, and 150 for one that a transform shows at half its size. It is no wider than the
+/// window, whose 400 hold the 600 of a trigger at twice its size.
 #[test]
 fn a_clipped_triggers_list_takes_its_whole_width() {
-    for (scale, want) in [(1.0, 300.0), (0.5, 150.0)] {
+    for (scale, want) in [(1.0, 300.0), (0.5, 150.0), (2.0, 400.0)] {
         let id = WidgetId::from_hash("combo");
         let mut selected = "A";
         let mut h = Harness::mono(SURFACE);
@@ -363,17 +364,18 @@ fn trigger_chrome_follows_button_style() {
     }
 }
 
-/// The list takes the menu theme's padding and row gap as well as its color, so a combo and a
+/// The list takes the menu theme's padding, row gap and rows as well as its color, so a combo and a
 /// right-click menu from one theme read as one control. Its height grows by the padding on two
-/// edges plus one row gap.
+/// edges plus one row gap, and by a row's own padding on two edges of each of its two rows.
 #[test]
 fn the_dropdown_takes_the_menu_theme_it_documents() {
-    let list_height = |padding: f32, gap: f32, styled: bool| {
+    let list_height = |padding: f32, gap: f32, row: f32, styled: bool| {
         let options = ["One", "Two"];
         let id = WidgetId::from_hash("combo");
         let mut menu = Theme::stock(ColorScheme::Dark).menu;
         menu.padding = Spacing::all(padding);
         menu.gap = gap;
+        menu.item.defaults.padding = menu.item.defaults.padding + Spacing::all(row);
 
         let mut h = Harness::mono(SURFACE);
         if !styled {
@@ -409,10 +411,16 @@ fn the_dropdown_takes_the_menu_theme_it_documents() {
     };
 
     for styled in [false, true] {
+        let plain = list_height(0.0, 0.0, 0.0, styled);
         assert_eq!(
-            list_height(11.0, 7.0, styled) - list_height(0.0, 0.0, styled),
+            list_height(11.0, 7.0, 0.0, styled) - plain,
             2.0 * 11.0 + 7.0,
             "styled {styled}",
+        );
+        assert_eq!(
+            list_height(0.0, 0.0, 5.0, styled) - plain,
+            2.0 * 2.0 * 5.0,
+            "rows, styled {styled}",
         );
     }
 }

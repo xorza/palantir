@@ -1,20 +1,22 @@
 //! [`EditableLabel`]: text that opens its own editor on a double click, Enter or F2.
 
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
-use crate::primitives::input::key_class::KeyFilter;
+use crate::primitives::input::key_class::{KeyClass, KeyFilter};
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::layout::align::{Align, HAlign};
+use crate::primitives::layout::align::Align;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::primitives::text::text_input::TextInput;
 use crate::text::font_family::FontFamily;
 use crate::text::font_slant::FontSlant;
 use crate::text::font_weight::FontWeight;
+use crate::text::wrap::TextWrap;
 use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 use crate::ui::Ui;
@@ -25,6 +27,7 @@ use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::edit_end::EditEnd;
 use crate::widgets::text_edit::text_layout;
+use crate::widgets::text_edit::unicode;
 
 #[derive(Clone, Copy, Debug, Default)]
 struct EditableLabelState {
@@ -39,7 +42,8 @@ struct EditableLabelState {
 /// The editor opens with the text selected, so the first key replaces it, and as in any
 /// [`TextEdit`] the first Escape drops a selection and the next one the edit.
 /// The label wears the editor theme's resting look and reserves the editor's caret room, so the
-/// glyphs hold their place across the swap. Both halves record under one id, which must be
+/// glyphs hold their place across the swap. Text wider than the label is cut with an ellipsis, and
+/// a line break shows as a space, as in the editor. Both halves record under one id, which must be
 /// stable across frames; the idle label's text is `id.with("label")`.
 ///
 /// The label senses a click and a drag, so a drag that starts on it reports, for a caller that
@@ -51,6 +55,7 @@ pub struct EditableLabel<'a> {
     text: TextInput<'a>,
     style: Option<&'a TextEditTheme>,
     overrides: TextStyleOverrides,
+    text_align: Align,
     editable: bool,
     max_chars: Option<usize>,
 }
@@ -60,13 +65,14 @@ impl<'a> EditableLabel<'a> {
     #[track_caller]
     pub fn new(text: impl Into<TextInput<'a>>) -> Self {
         Self {
-            widget: Widget::hstack()
+            widget: Widget::zstack()
                 .sense(Sense::CLICK | Sense::DRAG)
                 .focusable(true)
                 .input_scope(KeyFilter::ENTER),
             text: text.into(),
             style: None,
             overrides: TextStyleOverrides::NONE,
+            text_align: Align::LEFT,
             editable: true,
             max_chars: None,
         }
@@ -145,6 +151,13 @@ impl<'a> EditableLabel<'a> {
         self
     }
 
+    /// Position of the text inside the label, and of its editor's text. Default [`Align::LEFT`].
+    /// Distinct from [`Configure::align`], which positions the widget in its parent's slot.
+    pub fn text_align(mut self, a: impl Into<Align>) -> Self {
+        self.text_align = a.into();
+        self
+    }
+
     /// Whether a double click, Enter or F2 opens the editor. Default `true`; `false` shows the
     /// label alone, and closes an editor that is open.
     pub const fn editable(mut self, editable: bool) -> Self {
@@ -179,16 +192,11 @@ impl<'a> EditableLabel<'a> {
     /// floored at one line's block so an empty one keeps a target and the label takes the editor's
     /// rect whatever it holds. A double click, or Enter or F2 while the label holds focus, opens
     /// the editor and gives it the focus. F2 is read as the enclosing node reads it.
-    fn show_label(
-        mut self,
-        ui: &mut Ui,
-        response: Response,
-        editable: bool,
-    ) -> EditableLabelResponse {
+    fn show_label(self, ui: &mut Ui, response: Response, editable: bool) -> EditableLabelResponse {
         let id = response.id;
         let keyed = editable
-            && ui.focus() == Some(id)
-            && (self.widget.shortcut_pressed(ui, Key::Enter) | ui.shortcut_pressed(Key::F2));
+            && ui.holds_keys(id)
+            && (ui.class_struck_as(id, KeyClass::Enter) | ui.shortcut_pressed(Key::F2));
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.text_edit);
         let text = self
@@ -200,18 +208,19 @@ impl<'a> EditableLabel<'a> {
                 .padding()
                 .unwrap_or(slot.defaults.padding),
             slot.caret_width,
-            HAlign::Left,
+            self.text_align.halign(),
         );
         let size = self.extent();
-        let label = self.text;
+        let label = Self::single_line(ui, self.text);
         self.widget
             .size(size)
             .padding(padding)
-            .default_child_align(Align::LEFT)
+            .default_child_align(self.text_align)
             .record(ui, Some(&slot.looks.normal.chrome), |ui| {
                 Text::new(label)
                     .id(id.with("label"))
                     .style(&text)
+                    .text_wrap(TextWrap::Ellipsis)
                     .min_size((0.0, text.block_height(1)))
                     .show(ui);
             });
@@ -227,6 +236,19 @@ impl<'a> EditableLabel<'a> {
         }
     }
 
+    /// `text` as its editor shows it: on one line, a space for each run of line breaks.
+    fn single_line<'t>(ui: &Ui, text: TextInput<'t>) -> TextInput<'t> {
+        let line = match &text {
+            TextInput::Borrowed(text) => unicode::sanitize_single_line(text),
+            TextInput::Owned(text) => unicode::sanitize_single_line(text),
+            TextInput::Interned(text) => unicode::sanitize_single_line(ui.text(*text)),
+        };
+        match line {
+            Cow::Owned(line) => TextInput::Owned(line),
+            Cow::Borrowed(_) => text,
+        }
+    }
+
     fn show_editor(self, ui: &mut Ui, id: WidgetId) -> EditableLabelResponse {
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.text_edit);
@@ -235,7 +257,7 @@ impl<'a> EditableLabel<'a> {
             .id(id)
             .style(slot)
             .select_all_on_focus(true)
-            .text_align(Align::LEFT)
+            .text_align(self.text_align)
             .size(extent);
         if let Some(n) = self.max_chars {
             edit = edit.max_chars(n);
@@ -252,11 +274,10 @@ impl<'a> EditableLabel<'a> {
         }
         let edited = edit.adopt_placement(&self.widget).show(ui);
         let (committed, ended) = (edited.committed, edited.ended);
-        let committed_text = edited.committed_text;
-        // An editor in no session after its frame never had one, as where another widget took its
-        // opening focus first: no blur will come to close it.
-        if committed || ended == Some(EditEnd::Canceled) || !TextEdit::in_session(ui, id) {
+        if TextEdit::is_over(ui, &edited) {
             Self::close_editor(ui, id);
+            // This frame paints the draft, and the caller may not take it.
+            ui.request_repaint();
         }
         if ended.is_some() && self.widget.authored().focusable() {
             ui.set_focus(id);
@@ -265,7 +286,7 @@ impl<'a> EditableLabel<'a> {
             response: edited.response,
             editing: true,
             committed,
-            committed_text,
+            committed_text: edited.committed_text,
             ended,
         }
     }

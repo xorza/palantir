@@ -8,6 +8,7 @@ use crate::theme::color_scheme::ColorScheme;
 use crate::widgets::splitter::split_size::SplitSize;
 
 use crate::host::harness::Harness;
+use crate::host::harness::harness_builder::HarnessDepth;
 use crate::internals::dock_fixture::DockFixture;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
@@ -281,6 +282,7 @@ struct Scene {
 fn render(theme: Theme, shaper: &TextShaper) -> Harness {
     let mut h = Harness::builder(UVec2::new(640, 480))
         .shaper(shaper.clone())
+        .depth(HarnessDepth::Compose)
         .build();
     h.ui_mut()
         .set_scheme_theme(ColorScheme::Dark, theme)

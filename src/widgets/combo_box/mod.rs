@@ -125,6 +125,7 @@ where
     /// and Home on its first row, and End on its last. No key changes the pick while the list is
     /// closed, so the value never changes where the user cannot see the list
     /// ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/)).
+    #[track_caller]
     pub fn show(mut self, ui: &mut Ui) -> ValueResponse {
         let mut response = self.widget.activation_response(ui, Activation::Button);
         let id = response.id;
@@ -137,7 +138,7 @@ where
         let mut landing = shown.map_or(MenuLanding::First, |pick| {
             MenuLanding::Row(option_id(list, pick))
         });
-        if !response.disabled && ui.is_focus_within(id) {
+        if !response.disabled && ui.holds_keys(id) {
             // Every chord is sampled: `shortcut_pressed` also keeps it subscribed for the wake gate.
             let mut key = |shortcut| self.widget.shortcut_pressed(ui, shortcut);
             let opens_pick = [
@@ -205,12 +206,14 @@ where
         let label = self.label;
         let selected = self.selected;
         let menu_gap = self.menu_style.unwrap_or(&theme.menu).gap;
+        let row_style = self.menu_style.map(|menu| &menu.item);
         let pick = shown.map(|pick| option_id(list, pick));
         // A dropdown is at least as wide as its trigger, whole where a clip cuts it, an explicit set
-        // that outranks `MenuTheme::min_width`.
+        // that outranks `MenuTheme::min_width`, and no wider than the window.
         let trigger_w = response
             .layout_rect
-            .map_or(0.0, |rect| rect.size.w * response.transform.scale());
+            .map_or(0.0, |rect| rect.size.w * response.transform.scale())
+            .min(ui.display().logical_rect().size.w);
         let menu = Menu::below(&response)
             .id(list)
             .style(self.menu_style)
@@ -229,6 +232,7 @@ where
                             let label = ui.intern(label(&option));
                             let row = MenuItem::new(label)
                                 .id(option_id(list, idx))
+                                .style(row_style)
                                 .selected(shown == Some(idx));
                             if row.show(ui).clicked() && *selected != option {
                                 *selected = option;

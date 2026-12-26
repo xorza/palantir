@@ -1,6 +1,7 @@
 //! Shapes that must hash apart, and the spans that must not count.
 
 use crate::common::hash;
+use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::circular_arc::ArcExtent;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
@@ -8,6 +9,7 @@ use crate::primitives::geometry::fit::Fit;
 use crate::primitives::identity::effect_id::EffectId;
 use crate::primitives::math::domain::EPS;
 use crate::primitives::paint::border::Border;
+use crate::primitives::paint::line_style::LineCap;
 use crate::primitives::paint::shadow::Shadow;
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::geometry::arc_geometry::ArcGeometry;
@@ -443,6 +445,26 @@ fn an_authored_point_hashes_exactly() {
         let record = shape::test_internals::record(&mut RecordStore::default(), pair);
         record.unwrap().content_hash()
     }
+    let tile = |offset, scale| {
+        ShapeRecord::Closed {
+            geometry: ClosedGeometry::Box(BoxGeometry {
+                local_rect: None,
+                outline: BoxOutline::Rect(Corners::ZERO),
+            }),
+            paint: ClosedPaint::Image {
+                tint: RgbaF16::WHITE,
+                source: ImageSource::GpuView {
+                    id: TextureId(1),
+                    epoch: 0,
+                },
+                placement: ImagePlacement::Tile { offset, scale },
+                min_filter: ImageFilter::Linear,
+                mag_filter: ImageFilter::Linear,
+                downsample: ImageDownsample::Single,
+            },
+        }
+        .content_hash()
+    };
     let hashes = |x: f32| {
         let stroke = Stroke::new(RgbaF32::WHITE, 2.0);
         let at = Vec2::new(x, 0.0);
@@ -457,6 +479,14 @@ fn an_authored_point_hashes_exactly() {
             drawn((Shape::cubic_bezier(cubic), stroke)),
             drawn((Shape::polyline(&[at, Vec2::ONE]), stroke)),
             drawn((Shape::triangle(at, Vec2::X, Vec2::Y), RgbaF32::WHITE)),
+            drawn((Shape::arc(x, 1.0), stroke)),
+            drawn((Shape::arc(1.0, x), stroke.with_cap(LineCap::Round))),
+            drawn((
+                Shape::rect(),
+                Gradient::linear(x, [RgbaF32::BLACK, RgbaF32::WHITE]),
+            )),
+            tile(at, Vec2::ONE),
+            tile(Vec2::ZERO, at),
         ]
     };
     for (near, far) in hashes(2e-5).into_iter().zip(hashes(9e-5)) {

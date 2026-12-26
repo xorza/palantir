@@ -35,7 +35,7 @@ use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::tabs::tab_carry::TabCarry;
 use crate::widgets::tabs::tab_item::{TabItem, TabItemBuf};
 use crate::widgets::tabs::tab_key::TabKey;
-use crate::widgets::tabs::tab_strip::{TabOverflow, TabStrip};
+use crate::widgets::tabs::tab_strip::{ChipDrag, TabOverflow, TabStrip};
 use crate::widgets::text::Text;
 use crate::window::cursor_icon::CursorIcon;
 use std::marker::PhantomData;
@@ -262,6 +262,7 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
             theme,
             tabs_style,
             menu_style,
+            carried,
             drop,
         };
         widget.record(ui, None, |ui| {
@@ -308,23 +309,20 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
         let closed = last
             .and_then(|last| last.held)
             .filter(|&group| held.is_none() && state.group(group).is_none());
-        let overlay = |id| ui.cascade().overlay_root_of(id);
-        let in_overlay = ui
-            .focus()
-            .is_some_and(|focus| overlay(focus) != overlay(dock));
-        // Focus on a widget the last pass did not record goes to nobody or stays when this frame
-        // ends, and only then can its closed pane tell.
-        let undecided = closed.is_some()
-            && ui
-                .focus()
-                .is_some_and(|focus| !ui.cascade().contains(focus));
         if let Some(closed) = closed
             && (ui.focus().is_none() || ui.is_focus_within(closed.pane_id(dock)))
         {
             ui.set_focus(focused.pane_id(dock));
             now.held = Some(focused);
         }
-        if last != Some(now) && !in_overlay && !undecided {
+        let overlay = |id| ui.cascade().overlay_root_of(id);
+        // Focus an overlay has, or is about to: on a widget the last pass did not record, or on none
+        // while a close gives it back. It says nothing yet of which pane holds the keyboard.
+        let away = match ui.focus() {
+            Some(focus) => !ui.cascade().contains(focus) || overlay(focus) != overlay(dock),
+            None => ui.focus_returns_into(dock),
+        };
+        if last != Some(now) && !away {
             ui.set_state(dock, now);
         }
         let mut carry = TabCarry::new(carried::<T>(ui, dock));
@@ -348,7 +346,11 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
             }
         }
         let was_carrying = carry.carried().is_some();
-        carry.cancel(ui);
+        let strip = carry
+            .carried()
+            .and_then(|tab| state.find_tab(tab))
+            .map(|at| at.group.strip_id(dock));
+        carry.cancel(ui, strip);
         let released = carry.follow(|tab| {
             state.find_tab(tab).map_or(Drag::None, |at| {
                 TabStrip::chip_drag(ui, at.group.strip_id(dock), TabKey::of(tab))
@@ -445,9 +447,9 @@ impl<'a, T, M> DockView<'a, T, M> {
     }
 }
 
-/// The group whose pane held keyboard focus at the last scan with focus outside an overlay over the
-/// dock, whose close gives focus back to the pane it came from. Where it still does and another group is
-/// focused, an operation moved the focused group; where it does not, keyboard focus moved.
+/// The group whose pane held keyboard focus at the last scan with focus not away in an overlay over
+/// the dock, whose close gives focus back to the pane it came from. Where it still does and another
+/// group is focused, an operation moved the focused group; where it does not, keyboard focus moved.
 /// Refused: the focused group the last scan saw, which reads the same after a press that focuses
 /// one group and an operation that focuses the first again, both between two scans.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -466,7 +468,9 @@ fn end_drag<T: DockTab>(ui: &mut Ui, dock: WidgetId) {
     ui.remove_state::<TabDrag<T>>(dock);
 }
 
-/// The drop of `tab` the pointer indicates: the pane containing it, classified into a zone. Not a hover test, since an inert pane hovers nothing. `None` off the panes; a release there cancels, as it does over a drop [`DockState::accepts_move`] refuses.
+/// The drop of `tab` the pointer indicates: the pane containing it, classified into a zone. Not a
+/// hover test, since an inert pane hovers nothing. `None` off the panes; a release there cancels,
+/// as it does over a drop [`DockState::accepts_move`] refuses.
 fn drop_target<T: DockTab>(
     ui: &mut Ui,
     dock: WidgetId,
@@ -574,6 +578,8 @@ struct DockCtx<'c, T, D> {
     theme: &'c DockTheme,
     tabs_style: Option<&'c TabsTheme>,
     menu_style: Option<&'c MenuTheme>,
+    /// The tab a drag carries.
+    carried: Option<T>,
     /// Where the carried tab would land, from last frame's geometry.
     drop: Option<DropTarget>,
 }
@@ -642,6 +648,10 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
     fn strip(&mut self, ui: &mut Ui, group: &TabGroup<T>) {
         let strip_id = group.id.strip_id(self.dock);
         let focused = self.state.focused() == group.id;
+        let drag = ChipDrag::Dock {
+            caret: self.drop.and_then(|drop| drop.caret_in(group.id)),
+            carrying: self.carried.is_some_and(|tab| group.tabs.contains(&tab)),
+        };
         let activated = ui.with_state::<TabItemBuf, _>(strip_id, |ui, buf| {
             buf.items.clear();
             buf.items.reserve(group.tabs.len());
@@ -661,7 +671,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                 .overflow(self.overflow)
                 .style(self.tabs_style)
                 .menu_style(self.menu_style)
-                .dock_drag(self.drop.and_then(|drop| drop.caret_in(group.id)))
+                .drag(drag)
                 .show(ui, |ui, chip| {
                     self.tabs.chip(ui, group.tabs[chip.idx], chip);
                 });

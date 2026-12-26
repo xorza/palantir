@@ -166,7 +166,8 @@ impl LayoutDriver for Stack {
         // constrains descendants (CSS `max-height`).
         let main_avail = axis.main(inner_avail);
         let main_finite = main_avail.is_finite();
-        // Width in: a squeezing share hands each child its share; else the whole width.
+        // Width in: a squeezing share hands each child its share; else the whole width, or the share
+        // where that is more, as beside a sibling that gives the row room by a negative margin.
         let widths = (axis == Axis::X && main_finite).then(|| self.share_widths(pass, main_avail));
         let mut width_cursor = widths.as_ref().map_or(0, |w| w.start);
         let mut max_cross = 0.0f32;
@@ -186,12 +187,16 @@ impl LayoutDriver for Stack {
             pass,
             |pass, c| {
                 let offer = match &widths {
-                    Some(w) if w.squeezed => {
+                    Some(w) => {
                         let share = pass.stack_scratch_mut().hug.at(width_cursor).size;
                         width_cursor += 1;
-                        share
+                        if w.squeezed {
+                            share
+                        } else {
+                            share.max(main_avail)
+                        }
                     }
-                    _ => main_avail,
+                    None => main_avail,
                 };
                 let d = pass.measure(c, axis.compose_size(offer, cross_avail));
                 let wants = axis.main(d.size);
@@ -204,7 +209,8 @@ impl LayoutDriver for Stack {
                 max_cross = max_cross.max(axis.cross(d.size));
                 floor_main += axis.main(d.floor);
                 floor_cross = floor_cross.max(axis.cross(d.floor));
-                stable_main = stable_main.max(axis.main(d.stable_from));
+                // Held to the row's own offer, as the child's may be more.
+                stable_main = stable_main.max(offer::held_at(axis.main(d.stable_from), main_avail));
                 stable_cross = stable_cross.max(axis.cross(d.stable_from));
                 wants
             },

@@ -7,6 +7,7 @@ use crate::gpu::device::device_health::DeviceHealth;
 use crate::gpu::device::device_requirements::IMMEDIATES_BYTES;
 use crate::gpu::device::gpu_wait::GpuWait;
 use crate::gpu::device::pass_traffic::PassTraffic;
+use crate::gpu::device::pipeline_builds::PipelineBuilds;
 use std::iter;
 use std::num::NonZeroU32;
 use std::thread;
@@ -42,6 +43,7 @@ pub struct Gpu {
     pass_traffic: PassTraffic,
     backbuffer_out: BackbufferOut,
     copy_pitch: CopyPitch,
+    pipeline_builds: PipelineBuilds,
 }
 
 impl Gpu {
@@ -59,6 +61,7 @@ impl Gpu {
             pass_traffic: PassTraffic::of(&info),
             backbuffer_out: BackbufferOut::of(&info),
             copy_pitch: CopyPitch::of(device.features()),
+            pipeline_builds: PipelineBuilds::of(&info),
             device,
             queue,
         }
@@ -153,6 +156,10 @@ impl Gpu {
 
     pub(crate) const fn pass_traffic(&self) -> PassTraffic {
         self.pass_traffic
+    }
+
+    pub(crate) const fn pipeline_builds(&self) -> PipelineBuilds {
+        self.pipeline_builds
     }
 
     pub(crate) const fn backbuffer_out(&self) -> BackbufferOut {

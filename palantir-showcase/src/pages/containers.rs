@@ -10,7 +10,7 @@ use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
 use palantir::{
     Align, Block, Border, Chrome, Configure, Corners, Grid, GridCell, Justify, Panel, RgbaF32,
-    SizeSpec, Sizing, Text, Track, Ui, WidgetId,
+    SizeSpec, Sizing, Text, Track, Ui,
 };
 use std::hash::Hash;
 use std::num::NonZeroU16;
@@ -67,8 +67,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
                  Narrow the box to wrap more; the gap spaces siblings in a line, and the line \
                  gap spaces the lines.",
             );
-            let knobs = WidgetId::from_hash("showcase::containers::wrap");
-            ui.with_state::<WrapKnobs, _>(knobs, |ui, w| {
+            ui.with_singleton::<WrapKnobs, _>(|ui, w| {
                 Knob {
                     label: "width",
                     range: 120.0..=1000.0,

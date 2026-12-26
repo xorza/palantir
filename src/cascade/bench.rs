@@ -153,6 +153,20 @@ impl CascadeRunFixture {
     }
 }
 
+/// Check that each run of one cycle of `step` walks the scene, by a full rebuild where `full` says,
+/// else in place with no plane's patch given up halfway.
+fn assert_walks(fixture: &mut CascadeRunFixture, full: bool, step: fn(&mut CascadeRunFixture)) {
+    for _ in 0..2 {
+        let rebuilds = fixture.engine.counters.full_rebuilds();
+        let abandoned = fixture.engine.counters.abandoned_incrementals();
+        step(fixture);
+        let counters = &fixture.engine.counters;
+        assert!(counters.ran(), "a run skipped");
+        assert_eq!(counters.full_rebuilds() - rebuilds, u32::from(full));
+        assert_eq!(counters.abandoned_incrementals(), abandoned);
+    }
+}
+
 /// What the frame hands each run; the run builds its key from it, so the cost is what a frame pays.
 fn source_of(h: &Harness, display: Display) -> CascadeSource<'_> {
     CascadeSource {
@@ -189,6 +203,7 @@ fn run<S: Scene>(c: &mut Criterion) {
     ] {
         group.bench_function(Backend::Cpu.case(label), |b| {
             let mut fixture = CascadeRunFixture::new::<S>(mutation);
+            assert_walks(&mut fixture, false, CascadeRunFixture::run_next);
             b.iter(|| {
                 fixture.run_next();
                 black_box(&fixture.cascade);
@@ -197,6 +212,7 @@ fn run<S: Scene>(c: &mut Criterion) {
     }
     group.bench_function(Backend::Cpu.case("full_rebuild"), |b| {
         let mut fixture = CascadeRunFixture::new::<S>(RunMutation::Transform);
+        assert_walks(&mut fixture, true, CascadeRunFixture::run_next_full);
         b.iter(|| {
             fixture.run_next_full();
             black_box(&fixture.cascade);

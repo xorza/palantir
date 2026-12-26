@@ -187,9 +187,9 @@ impl Loop {
                     self.remote.note_sent();
                 }
                 UserEvent::Shot(WINDOW, ask) => self.remote.ask_shot(self.h.ui_mut(), ask),
-                UserEvent::LoseDevice(WINDOW, task) => {
+                UserEvent::LoseDevice(WINDOW, asked) => {
                     let gpu = self.h.gpu().expect("a loop that loses its device paints");
-                    self.remote.run_lose_device(gpu, task);
+                    self.remote.run_lose_device(gpu, asked);
                 }
                 UserEvent::RunOnMain(task) => {
                     task(&mut self.app);

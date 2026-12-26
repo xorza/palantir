@@ -1,4 +1,5 @@
 use super::*;
+use crate::internals::panic_probe::assert_panics_with;
 use crate::primitives::paint::content_type::ContentType;
 use crate::text::shaper::TextShaper;
 use glam::UVec2;
@@ -81,6 +82,51 @@ fn an_empty_line_has_no_glyphs_and_no_extent() {
     );
     assert!(out.is_empty(), "an empty run left glyphs behind: {out:?}");
     assert_eq!(glyphs.measure("", font), Size::ZERO);
+}
+
+/// A size, line height or factor that is no length is a caller's error, as in every other way to
+/// draw text; a size of 0 draws nothing.
+#[test]
+fn a_font_or_factor_that_is_no_length_panics() {
+    let shaper = shaper();
+    let font = GlyphFont::new(16.0);
+    let mut out = Vec::new();
+    for bad in [f32::NAN, f32::INFINITY, -1.0] {
+        for font in [
+            GlyphFont::new(bad).with_line_height(16.0),
+            font.with_line_height(bad),
+        ] {
+            assert_panics_with(domain::LENGTH_RULE, || shaper.glyphs().measure("a", font));
+            let line = GlyphLine {
+                text: "a",
+                font,
+                raster_factor: 1.0,
+            };
+            assert_panics_with(domain::LENGTH_RULE, || {
+                shaper.glyphs().line(line, &mut out);
+            });
+        }
+        let line = GlyphLine {
+            text: "a",
+            font,
+            raster_factor: bad,
+        };
+        assert_panics_with(domain::FACTOR_RULE, || {
+            shaper.glyphs().line(line, &mut out);
+        });
+    }
+
+    let line = |font_size| GlyphLine {
+        text: "a",
+        font: GlyphFont::new(font_size),
+        raster_factor: 1.0,
+    };
+    let mut glyphs = shaper.glyphs();
+    glyphs.line(line(16.0), &mut out);
+    assert_eq!(out.len(), 1);
+    glyphs.line(line(0.0), &mut out);
+    assert!(out.is_empty());
+    assert_eq!(glyphs.measure("a", GlyphFont::new(0.0)), Size::ZERO);
 }
 
 /// The raster scale changes what is rasterized, not what is laid out; the keys differ so an atlas

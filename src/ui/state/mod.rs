@@ -160,8 +160,19 @@ impl<T> Store<T> {
 
 impl<T: 'static> TypedStore<WidgetIdSet> for Store<T> {
     /// Drop the row of each removed widget; a lent row is dropped as it is, as a sweep runs when
-    /// no body holds one.
+    /// no body holds one. Walks the rows where they are the fewer, so the many small stores cost
+    /// nothing in the frame a large page closes.
     fn sweep(&mut self, removed: &WidgetIdSet) {
+        if self.owners.len() < removed.len() {
+            // From the end, as the last row, looked at already, moves into a dropped one's place.
+            for idx in (0..self.owners.len()).rev() {
+                let id = self.owners[idx];
+                if removed.contains(&id) {
+                    self.drop_row(id);
+                }
+            }
+            return;
+        }
         #[expect(
             clippy::iter_over_hash_type,
             reason = "a fixed hasher, so the rows end in the same slots from run to run"

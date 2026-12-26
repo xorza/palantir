@@ -8,8 +8,6 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::renderer::frontend::encoder::tests::support::{rect_with_fill, screen_rects_by_fill};
-use crate::scene::endpoint::Endpoint;
-use crate::scene::plane::Plane;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
@@ -117,31 +115,30 @@ fn cascade_matches_hit_index_for_visible_disabled_and_hidden() {
     }
 }
 
+/// A disabled panel's child is disabled: its row absorbs the press over it, and it reads no click.
 #[test]
 fn disabled_ancestor_propagates_disabled_flag_to_descendants() {
+    let id = WidgetId::from_hash("child");
     let mut h = Harness::mono(UVec2::new(100, 100));
-    let child = h.frame_value(|ui| {
+    let build = |ui: &mut Ui| {
         Panel::vstack()
             .auto_id()
             .disabled(true)
             .show(ui, |ui| {
                 Block::new()
-                    .auto_id()
+                    .id(id)
+                    .sense(Sense::CLICK)
                     .size(Sizing::fixed(40.0))
-                    .chrome(Chrome::new(RgbaF32::srgb(1.0, 0.0, 0.0)))
                     .show(ui)
-                    .node(ui)
+                    .clicked()
             })
             .inner
-    });
-    let cascade = h.ui().cascade();
-    let child = Endpoint {
-        plane: Plane::MAIN,
-        node: child,
     };
-    assert!(
-        cascade.entry(child).disabled,
-        "a disabled ancestor must flatten into the descendant's effective disabled",
-    );
-    assert!(cascade.hit_test(Vec2::splat(20.0), |_| true).is_none(),);
+    assert!(!h.frame_value(build));
+    let cascade = h.ui().cascade();
+    assert!(cascade.entry(cascade.endpoint(id).unwrap()).disabled);
+    let at = Vec2::splat(20.0);
+    assert_eq!(cascade.hit_test(at, |_| true), Some(id));
+    h.click(at);
+    assert!(!h.frame_value(build));
 }

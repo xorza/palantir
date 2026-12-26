@@ -734,7 +734,6 @@ DragValueTheme
         pub caret: RgbaF32
         pub caret_width: f32
         pub selection: RgbaF32
-        pub placeholder: RgbaF32
         pub range_fill: RgbaF32
         pub range_fill_disabled: RgbaF32
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
@@ -767,6 +766,7 @@ EditableLabel
         pub const fn slant(self, slant: FontSlant) -> Self
         pub const fn bold(self) -> Self
         pub const fn italic(self) -> Self
+        pub fn text_align(self, a: impl Into<Align>) -> Self
         pub const fn editable(self, editable: bool) -> Self
         pub const fn max_chars(self, n: usize) -> Self
         pub fn show(self, ui: &mut Ui) -> EditableLabelResponse
@@ -1223,6 +1223,7 @@ HarnessBuilder
         pub const fn frame_dt(self, dt: Duration) -> Self
         pub const fn settle_frames(self, frames: NonZeroU32) -> Self
         pub const fn background_wait(self, wait: Duration) -> Self
+        pub const fn cold(self) -> Self
         pub fn build(self) -> Harness
 
 HarnessDepth
@@ -1360,7 +1361,7 @@ InputDelta
         pub repaint_requested: bool
 
 InputEvent
-    enum InputEvent<'a>: Clone, Copy, Debug
+    enum InputEvent<'a>: Clone, Copy, Debug, PartialEq
         PointerMoved(Vec2)
         PointerLeft
         PointerPressed { button: PointerButton, kind: PointerKind }
@@ -2354,6 +2355,7 @@ Response
         pub right: PointerButtonState
         pub middle: PointerButtonState
         pub scroll: ScrollDelta
+        pub by_key: bool
         pub const fn idle(id: WidgetId) -> Self
         pub const fn hovered(&self) -> bool
         pub const fn clicked(&self) -> bool
@@ -2818,6 +2820,7 @@ SwitchTheme
     struct SwitchTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
         pub toggle: ToggleTheme
         pub knob_unchecked: RgbaF32
+        pub knob_unchecked_disabled: RgbaF32
         pub knob_inset: f32
         pub track_aspect: f32
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
@@ -3127,6 +3130,8 @@ TextStyleOverrides
         pub const fn with_family(self, family: FontFamily) -> Self
         pub const fn with_weight(self, weight: FontWeight) -> Self
         pub const fn with_slant(self, slant: FontSlant) -> Self
+        pub const fn bold(self) -> Self
+        pub const fn italic(self) -> Self
 
 TextWrap
     enum TextWrap: Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, PartialEq
@@ -3288,6 +3293,7 @@ Ui
         pub fn request_repaint_after(&mut self, after: Duration)
         pub fn open_window(&mut self, token: WindowToken, config: WindowConfig)
         pub fn close_window(&mut self, token: WindowToken)
+        pub fn request_close(&mut self, token: WindowToken)
         pub const fn close_requested(&self) -> bool
         pub const fn keep_open(&mut self)
         pub fn window_geometry(&self) -> WindowGeometry
@@ -3437,12 +3443,13 @@ WidgetLook
         pub fn to_animated(&self, ambient_text: TextStyle) -> AnimatedLook
 
 WindowCommand
-    enum WindowCommand: Debug
+    enum WindowCommand: Clone, Debug, PartialEq
         Open { token: WindowToken, config: WindowConfig }
         Close(WindowToken)
+        RequestClose(WindowToken)
 
 WindowConfig
-    struct WindowConfig: Clone, Debug, Default
+    struct WindowConfig: Clone, Debug, Default, PartialEq
         pub title: String
         pub inner_size: Option<Size>
         pub min_inner_size: Option<Size>

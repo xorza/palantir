@@ -32,6 +32,7 @@ use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::menu::Menu;
+use crate::widgets::modal::Modal;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::scroll_state::ScrollState;
@@ -40,7 +41,7 @@ use crate::widgets::tabs::tab_item::TabItem;
 use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::tabs::tab_move::TabMove;
 use crate::widgets::tabs::tab_strip::test_internals::insertion_slot;
-use crate::widgets::tabs::tab_strip::{TabOverflow, TabStrip};
+use crate::widgets::tabs::tab_strip::{ChipDrag, TabOverflow, TabStrip};
 use crate::widgets::tabs::tabbed_view::{TabbedView, TabbedViewResponse};
 use crate::widgets::text::Text;
 use std::cell::Cell;
@@ -854,7 +855,10 @@ fn a_drop_slot_and_its_caret_read_uncut_chip_extents() {
             TabStrip::new(&items)
                 .id(strip_id())
                 .selected_idx(0)
-                .dock_drag(Some(slot))
+                .drag(ChipDrag::Dock {
+                    caret: Some(slot),
+                    carrying: false,
+                })
                 .size((Sizing::fixed(120.0), Sizing::HUG))
                 .show(ui, |ui, chip| chip.show_label(ui));
         }
@@ -1280,6 +1284,47 @@ fn an_escape_cancels_a_view_drag_and_its_caret() {
     assert_eq!(page, 0, "the cancelled drag moved nothing");
 }
 
+/// Escape while a chip is carried is the strip's, not the dialog's around it, from the frame after
+/// the drag started: it ends the drag, and the next one closes the dialog.
+#[test]
+fn an_escape_that_ends_a_drag_leaves_the_dialog_open() {
+    let view = WidgetId::from_hash("test.dialog-view");
+    let mut page = 0usize;
+    let mut h = Harness::mono(SURFACE);
+    let mut frame = |h: &mut Harness| {
+        let mut dragging = None;
+        let passes = h.frame_passes(|ui| {
+            Modal::new()
+                .id(WidgetId::from_hash("dialog"))
+                .show(ui, |ui| {
+                    dragging = TabbedView::new(&mut page, &PAGES)
+                        .id(view)
+                        .size((300.0, 200.0))
+                        .draggable(true)
+                        .show(ui, |_, _| {})
+                        .dragging;
+                })
+                .closed()
+        });
+        (dragging, passes.count_where(|&closed| closed) > 0)
+    };
+    for _ in 0..2 {
+        frame(&mut h);
+    }
+    let chip = TabStrip::chip_id(view.with("strip"), TabKey::of(0_u64));
+    let at = h.center_of(chip);
+    h.press(at, PointerButton::Left);
+    frame(&mut h);
+    h.drag_to(at + Vec2::new(60.0, 0.0));
+    assert_eq!(frame(&mut h), (Some(0), false), "premise");
+    h.key(Key::Escape);
+    assert_eq!(frame(&mut h), (None, false), "the drag ends");
+    h.release(PointerButton::Left);
+    assert_eq!(frame(&mut h), (None, false));
+    h.key(Key::Escape);
+    assert_eq!(frame(&mut h), (None, true), "the dialog closes");
+}
+
 /// A close rewrites the binding for the collection after the removal, so a caller that removes
 /// the page keeps showing the right one: [Color, Geometry, Metadata] showing `page`, closing
 /// `closed`. The response reports a change only where the index moved: closing page 0 while 0
@@ -1625,13 +1670,15 @@ fn a_new_strip_and_view_have_no_authored_size() {
 }
 
 /// The overflow menu marks the selected chip and a keyboard open lands on its row; `menu_style`
-/// restyles it, a padding 9 px wider on each edge making it 2 × 9 taller.
+/// restyles it, a padding 9 px wider on each edge making it 2 × 9 taller, and its rows, 5 px more
+/// on each edge making each of the three 2 × 5 taller.
 #[test]
 fn the_overflow_menu_opens_on_the_selected_chip_in_its_menu_style() {
     let chevron = strip_id().with("overflow");
     let open = |styled: bool| {
         let mut menu = Theme::stock(ColorScheme::Dark).menu;
         menu.padding = menu.padding + Spacing::all(9.0);
+        menu.item.defaults.padding = menu.item.defaults.padding + Spacing::all(5.0);
         let mut build = |ui: &mut Ui| {
             let items = items(ui);
             TabStrip::new(&items)
@@ -1663,7 +1710,7 @@ fn the_overflow_menu_opens_on_the_selected_chip_in_its_menu_style() {
         "the selected chip's row"
     );
     let (_, styled) = open(true);
-    assert_eq!(styled - plain, 2.0 * 9.0);
+    assert_eq!(styled - plain, 2.0 * 9.0 + 3.0 * 2.0 * 5.0);
 }
 
 /// A tabbed view hands its `menu_style` to its strip's overflow menu: a padding 9 px wider on

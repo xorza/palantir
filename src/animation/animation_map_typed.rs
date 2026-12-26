@@ -4,6 +4,7 @@ use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_row::{self, AnimationRow, MotionRow, Retarget};
 use crate::animation::animation_slot::AnimationSlot;
 use crate::animation::animation_spec::AnimationSpec;
+use crate::animation::pass_stamp::PassStamp;
 use crate::common::typed_stores::TypedStore;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::math::animatable::Animatable;
@@ -25,12 +26,12 @@ impl<T: Animatable> Default for AnimationMapTyped<T> {
     }
 }
 
-/// The frame's animation step: the seconds a row advances by, and the render frame spending
-/// them, so a second record pass of one frame does not spend them again.
+/// The frame's animation step: the seconds a row advances by, and the record pass spending them,
+/// so a second pass of one frame does not spend them again.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AnimationClock {
     pub(crate) dt: f32,
-    pub(crate) render_frame_idx: u64,
+    pub(crate) stamp: PassStamp,
 }
 
 impl<T: Animatable> AnimationMapTyped<T> {
@@ -69,10 +70,7 @@ impl<T: Animatable> AnimationMapTyped<T> {
         let slot = request.slot;
         let key = request.key;
         let target = &mut request.target;
-        let AnimationClock {
-            dt,
-            render_frame_idx,
-        } = clock;
+        let AnimationClock { dt, stamp } = clock;
         let row = match self.rows.entry((id, slot)) {
             Entry::Vacant(v) => {
                 assert_finite(id, slot, target);
@@ -80,15 +78,15 @@ impl<T: Animatable> AnimationMapTyped<T> {
                     target: target.clone(),
                     key,
                     motion: None,
-                    ticked_at: render_frame_idx,
+                    ticked_at: stamp,
                     shown: false,
                 });
                 return true;
             }
             Entry::Occupied(o) => o.into_mut(),
         };
-        let already_advanced = row.ticked_at == render_frame_idx;
-        row.ticked_at = render_frame_idx;
+        let already_advanced = row.ticked_at.render_frame_idx() == stamp.render_frame_idx();
+        row.ticked_at = stamp;
         row.shown |= !already_advanced;
 
         // Steady-state fast path: a resting row with the same target is a no-op, the caller's
@@ -172,10 +170,9 @@ fn assert_finite<T: Animatable>(id: WidgetId, slot: AnimationSlot, target: &T) {
     );
 }
 
-impl<T: Animatable> TypedStore<u64> for AnimationMapTyped<T> {
-    fn sweep(&mut self, render_frame_idx: &u64) {
-        self.rows
-            .retain(|_, row| row.ticked_at == *render_frame_idx);
+impl<T: Animatable> TypedStore<PassStamp> for AnimationMapTyped<T> {
+    fn sweep(&mut self, last: &PassStamp) {
+        self.rows.retain(|_, row| row.ticked_at == *last);
     }
     fn is_empty(&self) -> bool {
         self.rows.is_empty()
@@ -188,6 +185,7 @@ pub(crate) mod test_internals {
     use crate::animation::animation_map_typed::{AnimationClock, AnimationMapTyped};
     use crate::animation::animation_request::AnimationRequest;
     use crate::animation::animation_spec::AnimationSpec;
+    use crate::animation::pass_stamp::PassStamp;
     use crate::primitives::math::animatable::Animatable;
 
     impl<T: Animatable> AnimationMapTyped<T> {
@@ -202,21 +200,9 @@ pub(crate) mod test_internals {
             spec: AnimationSpec,
             dt: f32,
         ) -> Animated<T> {
-            let render_frame_idx = self
-                .rows
-                .values()
-                .map(|row| row.ticked_at)
-                .max()
-                .unwrap_or(0)
-                + 1;
-            self.ticked(
-                request,
-                spec,
-                AnimationClock {
-                    dt,
-                    render_frame_idx,
-                },
-            )
+            let last = self.rows.values().map(|row| row.ticked_at).max();
+            let stamp = PassStamp::new(last.unwrap_or_default().render_frame_idx() + 1, 1);
+            self.ticked(request, spec, AnimationClock { dt, stamp })
         }
 
         pub(crate) fn ticked(

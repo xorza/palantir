@@ -317,20 +317,18 @@ fn placeholder_uses_own_measured_size_for_alignment() {
 
 #[test]
 fn click_compensates_for_right_align() {
-    // Right-aligned "abcd": dx = 238. Glyph 'b' spans x = 5+238+8..5+238+16 = 251..259. Clicking at 254 must land on byte 1, so the input pass subtracts the same `align_offset.x`.
+    // Right-aligned "abcd" starts at 9 + (259 - 32) = 236, so 'b' spans 244..252, and a click at
+    // 246, past its start by less than half of it, lands before it.
     let mut h = Harness::mono(NARROW);
     let mut buf = String::from("abcd");
     frame(&mut h, &mut buf, Some(Align::RIGHT), None);
     frame(&mut h, &mut buf, Some(Align::RIGHT), None);
-    h.press(Vec2::new(254.0, 20.0), PointerButton::Left);
+    h.press(Vec2::new(246.0, 20.0), PointerButton::Left);
     frame(&mut h, &mut buf, Some(Align::RIGHT), None);
     h.release(PointerButton::Left);
     let id = WidgetId::from_hash("align-ed");
     let caret = h.state::<TextEditState>(id).unwrap().edit.caret.byte;
-    assert!(
-        (1..=2).contains(&caret),
-        "click on right-aligned glyph 'b' must land near byte 1 (got {caret})",
-    );
+    assert_eq!(caret, 1);
 }
 
 #[test]

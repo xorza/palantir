@@ -209,35 +209,14 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
         group.bench_function(backend.case(workload.label()), |bencher| {
             let gpu = backends.device(TIMING);
             let mut fixture = Fixture::new(gpu);
-            // The timestamp readback lags a frame, so a few frames run before the first reads.
-            let timed = (0..8).any(|_| {
+            let mut time = || {
                 fixture.render(gpu, workload);
                 gpu.poll();
-                fixture
-                    .window
-                    .ui()
-                    .gpu_pass_stats()
-                    .last_kind(BatchKind::Image)
-                    .is_some()
-            });
-            assert!(
-                timed,
-                "no image batch timestamp, though the adapter writes in-pass timestamps"
-            );
-            bencher.iter_custom(|iters| {
-                (0..iters)
-                    .map(|_| {
-                        fixture.render(gpu, workload);
-                        gpu.poll();
-                        fixture
-                            .window
-                            .ui()
-                            .gpu_pass_stats()
-                            .last_kind(BatchKind::Image)
-                            .expect("an image batch timestamp every frame once one arrived")
-                    })
-                    .sum()
-            });
+                let stats = fixture.window.ui().gpu_pass_stats();
+                stats.last_kind(BatchKind::Image)
+            };
+            fixture::settle_timestamps(&mut time);
+            bencher.iter_custom(|iters| fixture::device_time(iters, &mut time));
         });
     }
     group.finish();

@@ -98,10 +98,6 @@ const TURN_ICON_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox=
 <rect x="9" y="4" width="4" height="8" rx="1" fill="#facc15"/>
 </svg>"##;
 
-fn turn_sources_id() -> WidgetId {
-    WidgetId::from_hash("motion::turn::sources")
-}
-
 fn turn_image() -> Image {
     let texels = [
         [230, 70, 60, 255],
@@ -113,36 +109,44 @@ fn turn_image() -> Image {
 }
 
 /// What the turn demo draws from, parked in a state row so it stays loaded across frames.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 struct TurnSources {
     #[expect(dead_code, reason = "held so its icon stays loaded")]
     set: IconSet,
     icon: IconHandle,
     image: MadeImage,
+    mesh: Mesh,
 }
 
 impl TurnSources {
     fn load(ui: &mut Ui) -> Self {
-        ui.with_state_or_insert_with(
-            turn_sources_id(),
-            |ui| {
-                let set = ui.load_icons(
-                    IconTable::from_svgs([("badge", TURN_ICON_SVG)])
-                        .expect("the bundled icon is a readable SVG"),
-                );
-                Self {
-                    icon: set.by_name("badge").expect("bundled icon"),
-                    image: MadeImage::new(ui, turn_image),
-                    set,
-                }
-            },
-            |_, held: &mut Self| held.clone(),
-        )
+        let set = ui.load_icons(
+            IconTable::from_svgs([("badge", TURN_ICON_SVG)])
+                .expect("the bundled icon is a readable SVG"),
+        );
+        let mut mesh = Mesh::new();
+        let a = mesh.add_vertex(Vec2::new(15.0, 80.0), RgbaF32::srgb(1.0, 0.3, 0.3));
+        let b = mesh.add_vertex(Vec2::new(85.0, 80.0), RgbaF32::srgb(0.3, 1.0, 0.4));
+        let c = mesh.add_vertex(Vec2::new(50.0, 15.0), RgbaF32::srgb(0.3, 0.5, 1.0));
+        mesh.add_triangle(a, b, c);
+        Self {
+            icon: set.by_name("badge").expect("bundled icon"),
+            image: MadeImage::new(ui, turn_image),
+            mesh,
+            set,
+        }
     }
 }
 
 fn turn(ui: &mut Ui, k: Kit) {
-    let sources = TurnSources::load(ui);
+    ui.with_state_or_insert_with(
+        WidgetId::from_hash("motion::turn::sources"),
+        TurnSources::load,
+        |ui, sources| turning_shapes(ui, k, sources),
+    );
+}
+
+fn turning_shapes(ui: &mut Ui, k: Kit, sources: &TurnSources) {
     Section::new("Turn")
         .apis(&[api!(AddedShape::animate), api!(PaintAnimation::turn)])
         .show(ui, k, |ui| {
@@ -158,11 +162,6 @@ fn turn(ui: &mut Ui, k: Kit) {
                 .with_period(Duration::from_secs(6))
                 .with_motion(MotionRole::Essential);
             let source = Rect::new(20.0, 30.0, 60.0, 40.0);
-            let mut mesh = Mesh::new();
-            let a = mesh.add_vertex(Vec2::new(15.0, 80.0), RgbaF32::srgb(1.0, 0.3, 0.3));
-            let b = mesh.add_vertex(Vec2::new(85.0, 80.0), RgbaF32::srgb(0.3, 1.0, 0.4));
-            let c = mesh.add_vertex(Vec2::new(50.0, 15.0), RgbaF32::srgb(0.3, 0.5, 1.0));
-            mesh.add_triangle(a, b, c);
             scaffold::tiles(ui, |ui| {
                 let cell = |ui: &mut Ui, label: &'static str, body: &mut dyn FnMut(&mut Ui)| {
                     DemoCell::new(label).size(120.0, 120.0).show(ui, k, |ui| {
@@ -208,7 +207,7 @@ fn turn(ui: &mut Ui, k: Kit) {
                     }
                 });
                 cell(ui, "mesh", &mut |ui| {
-                    if let Some(shape) = ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE) {
+                    if let Some(shape) = ui.add_shape(Shape::mesh(&sources.mesh), RgbaF32::WHITE) {
                         shape.animate(spin);
                     }
                 });
@@ -250,7 +249,6 @@ fn turn(ui: &mut Ui, k: Kit) {
 }
 
 fn easing(ui: &mut Ui, k: Kit) {
-    let demo_id = WidgetId::from_hash("motion::bars");
     Section::new("Easing")
         .apis(&[
             api!(Ui::animate as fn(&mut Ui, AnimationRequest<f32>, AnimationSpec) -> Animated<f32>),
@@ -270,7 +268,7 @@ fn easing(ui: &mut Ui, k: Kit) {
                  all the other way. Each request's motion is essential, so the bars move under \
                  reduced motion too, where a decorative one snaps to its end.",
             );
-            ui.with_state::<Bars, _>(demo_id, |ui, s| {
+            ui.with_singleton::<Bars, _>(|ui, s| {
                 scaffold::row(ui, |ui| {
                     if Button::new().label("Toggle").show(ui).clicked() {
                         s.wide = !s.wide;

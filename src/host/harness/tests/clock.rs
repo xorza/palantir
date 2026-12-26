@@ -69,6 +69,31 @@ fn one_clock_stamps_both_frames_and_input() {
     assert_eq!(seventh.left.click_count(), 1, "a new run after a set back");
 }
 
+/// The interval of a reduced frame rate holds the next frame of a clock that stands still, and not
+/// of one parked before the last frame.
+#[test]
+fn a_clock_set_back_runs_its_frame_there() {
+    use crate::primitives::reduction::{Reduction, Reductions};
+
+    let mut harness = Harness::mono(SURFACE);
+    harness
+        .set_refresh_millihertz(NonZeroU32::new(60_000))
+        .set_system_reductions(Reductions {
+            power: Reduction::Reduced,
+            ..Reductions::NONE
+        })
+        .set_time(Duration::from_secs(10));
+    harness.frame(support::button);
+    let held = harness.earliest_repaint_at.expect("a reduced frame rate");
+    assert!(held > Duration::from_secs(10));
+    harness.frame(support::button);
+    assert_eq!(harness.time, held);
+    harness.set_time(Duration::from_secs(5));
+    harness.frame(support::button);
+    assert_eq!(harness.time, Duration::from_secs(5));
+    assert_eq!(harness.ui().now(), Duration::from_secs(5));
+}
+
 #[test]
 fn advance_frames_rejects_a_step_that_would_be_clamped() {
     // Animation dt clamps to MAX_ANIMATION_DT per frame; a larger step silently under-integrates.

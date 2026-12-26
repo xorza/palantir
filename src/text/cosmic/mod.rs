@@ -469,6 +469,11 @@ impl CosmicMeasure {
             .expect("restored text buffer did not land under its own TextShapeKey")
     }
 
+    /// Mark the buffer under `key` painted, where one is resident.
+    pub(super) fn keep(&mut self, key: TextShapeKey) {
+        let _ = self.cache.paint(key);
+    }
+
     /// A buffer at `metrics` and `width` with an empty source string, recycled from the pool.
     fn acquire(&mut self, metrics: Metrics, width: Option<f32>) -> Recycled {
         let mut recycled = self.cache.take_recycled().unwrap_or_else(|| Recycled {

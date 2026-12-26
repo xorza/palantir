@@ -13,6 +13,7 @@ use crate::host::winit::input::{
     KeyDownFacts, Press, ime_event, key_down, logical_key, normalize_modifiers, shift_wheel,
     wheel_lines,
 };
+use crate::host::winit::platform;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
@@ -142,13 +143,20 @@ impl Translator {
                 is_synthetic,
                 ..
             } if event.state == ElementState::Pressed => {
+                let shifted = (self.platform.option_composes()
+                    && self
+                        .modifiers
+                        .contains(ModifiersState::ALT | ModifiersState::SHIFT))
+                .then(|| platform::key_under_shift(event.physical_key))
+                .flatten();
                 if let Some(Press {
                     key_down: press,
                     overflow,
                 }) = key_down(
                     KeyDownFacts {
                         logical: &event.logical_key,
-                        unmodified: logical_key(&event.key_without_modifiers()),
+                        unmodified: shifted
+                            .unwrap_or_else(|| logical_key(&event.key_without_modifiers())),
                         physical: &event.physical_key,
                         text: event.text.as_deref(),
                         repeat: event.repeat,

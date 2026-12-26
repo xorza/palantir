@@ -1,5 +1,6 @@
 //! Text-backend tests: GPU regression coverage for the encoded-glyph cache (liveness, clipping) and
-//! the atlas empty-entry sweep. GPU-wire layout pins live in `raster_atlas::raster_quad`.
+//! the atlas empty-entry sweep. GPU-wire layout pins live in
+//! `gpu::pipeline::raster_pipeline`.
 
 use crate::common::counters::CounterSet as _;
 use crate::common::span::Span;
@@ -14,11 +15,16 @@ use crate::gpu::raster::text_backend::encode::cache::{ENCODED_CACHE_KEEP_FRAMES,
 use crate::gpu::raster::text_backend::tests::text_rig::{PHYSICAL, TextRig};
 use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::urect::URect;
+use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::math::libm_ext::LibmVec2;
 use crate::primitives::paint::content_type::ContentType;
 use crate::renderer::render_buffer::clip_chain::ClipChain;
 use crate::renderer::render_buffer::row_spin::RowSpin;
 use crate::renderer::render_buffer::text_draw_row::{TextClip, TextDrawRow};
+use crate::text::glyph_font::GlyphFont;
+use crate::text::request::test_internals::TestShape;
+use crate::text::system::{TextRunSlot, TextSystem};
+use crate::text::wrap::TextWrap;
 use crate::text::{RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_KEEP_SPREAD_MASK};
 use glam::{IVec2, UVec2, Vec2};
 use std::slice;
@@ -239,7 +245,7 @@ fn a_replayed_run_draws_the_quads_its_miss_drew() {
 }
 
 /// Two batches prepared in one frame ride a single deferred vertex buffer write
-/// (`TextBackend::flush` after all `prepare_batch` calls). The per-batch `ranges` must partition
+/// (`TextBackend::flush` after all `prepare_batch` calls). The per-batch `starts` must partition
 /// the shared instance vec and each batch's glyphs keep their own color/placement: same atlas uv +
 /// dim and x, y shifted by the 40 px origin delta (an integer so subpixel bins match), distinct
 /// colors, and each run's own clip chain, which the cached template of the first run does not carry
@@ -471,7 +477,7 @@ fn both_caches_age_on_one_clock_including_text_free_frames() {
     assert_eq!(rig.backend.encoder.cache().rows(), 1, "the run is cached");
     rig.tick();
 
-    // Text-free frames never call `prepare_batch`, so `ranges` stays empty; both clocks must still
+    // Text-free frames never call `prepare_batch`, so `starts` stays empty; both clocks must still
     // move in lockstep.
     for _ in 0..8 {
         let before = rig.shaper.frame();
@@ -505,8 +511,39 @@ fn both_caches_age_on_one_clock_including_text_free_frames() {
     );
 }
 
+/// A label that shows "A", "B" for nine frames, and "A" again, which paints from its encoded
+/// template: "A" lost its shape on probation and was shaped anew, so the replay marks the new
+/// buffer painted, and the label's row holds it for as long as it shows.
+#[test]
+fn a_run_that_paints_from_its_template_keeps_its_shape() {
+    let mut rig = TextRig::new();
+    let mut text = TextSystem::new(rig.shaper.clone());
+    let slot = TextRunSlot {
+        widget_id: WidgetId::from_hash("label"),
+        ordinal: 0,
+    };
+    let rows = ["A", "B"].map(|label| rig.row(label, 14.0, Vec2::splat(20.0)));
+    rig.shaper.drop_cosmic_buffers();
+    let mut key = None;
+    for frame in 0..=10 {
+        let shown = usize::from((1..=9).contains(&frame));
+        let shape = TestShape::new(GlyphFont::new(14.0));
+        key = text
+            .shape_run(slot, ["A", "B"][shown], shape, TextWrap::SingleLine)
+            .key;
+        assert_eq!(key, Some(rows[shown].text.key));
+        rig.frame(1.0, &[&rows[shown..=shown]]);
+        rig.tick();
+    }
+    assert_eq!(rig.backend.encoder.cache().rows(), 2, "\"A\" replayed");
+    for _ in 0..332 {
+        rig.tick();
+    }
+    assert!(rig.shaper.has_cosmic_buffer(key.unwrap()));
+}
+
 /// A zero-area glyph entry (whitespace) swept by the empty-entry sweep must re-insert cleanly
-/// through `insert_unallocated` on next use.
+/// through `insert_unplaced` on next use.
 #[test]
 fn swept_empty_glyph_reinserts() {
     let mut rig = TextRig::new();
@@ -550,10 +587,11 @@ fn swept_empty_glyph_reinserts() {
     rig.tick();
 }
 
-/// An encoded run lives a whole keep window past the frame that last replayed it, on the shaper's
-/// clock as that frame prepared: replayed at frame 5, it stays through the sweep at
-/// `5 + ENCODED_CACHE_KEEP_FRAMES` and goes at the one after. A stamp from the clock of the last
-/// submit's end, a frame behind the record pass's tick, would take it a frame early.
+/// An encoded run lives a whole keep window, and its key's spread, past the frame that last
+/// replayed it, on the shaper's clock as that frame prepared: replayed at frame 5, it stays through
+/// the sweep at `5 + ENCODED_CACHE_KEEP_FRAMES + spread` and goes at the one after. A stamp from
+/// the clock of the last submit's end, a frame behind the record pass's tick, would take it a frame
+/// early.
 #[test]
 fn a_replayed_run_keeps_a_whole_window_from_its_frame() {
     let mut rig = TextRig::new();
@@ -563,13 +601,14 @@ fn a_replayed_run_keeps_a_whole_window_from_its_frame() {
         rig.tick();
     }
     rig.frame(1.0, &[&runs]);
-    while rig.shaper.frame() <= 5 + ENCODED_CACHE_KEEP_FRAMES {
+    let window = ENCODED_CACHE_KEEP_FRAMES + runs[0].text.key.keep_spread();
+    while rig.shaper.frame() <= 5 + window {
         rig.tick();
     }
     assert_eq!(
         rig.backend.encoder.cache().rows(),
         1,
-        "kept through the sweep at 5 + KEEP"
+        "kept through the sweep at the window's end"
     );
     rig.tick();
     assert_eq!(rig.backend.encoder.cache().rows(), 0, "gone at the next");

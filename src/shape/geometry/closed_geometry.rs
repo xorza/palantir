@@ -5,6 +5,7 @@ use crate::common::hash::Hasher;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::nan::NanCheck;
+use crate::primitives::paint::shadow::{Shadow, ShadowKind};
 use crate::shape::geometry::box_geometry::{BoxGeometry, PlacedBox};
 use crate::shape::geometry::triangle_geometry::{PlacedTriangle, TriangleGeometry};
 use std::hash::Hasher as _;
@@ -31,6 +32,18 @@ pub(crate) enum PlacedClosed {
     Triangle(PlacedTriangle),
 }
 
+impl PlacedClosed {
+    /// Whether it covers no texel: a box of no extent. Never a triangle, as its record and its
+    /// placement drop one of no area.
+    #[inline]
+    pub(crate) const fn is_paint_empty(self) -> bool {
+        match self {
+            Self::Box(placed) => placed.rect.is_paint_empty(),
+            Self::Triangle(_) => false,
+        }
+    }
+}
+
 impl ClosedGeometry {
     /// The geometry placed in an owner at `owner_rect`; `None` for a triangle whose fitted area
     /// paints nothing.
@@ -45,14 +58,14 @@ impl ClosedGeometry {
         }
     }
 
-    /// The shape's owner-local covering rect: a box's rect, a circle's square, a triangle's corner
-    /// centers grown by its radius; [`Rect::ZERO`] for a triangle that places nothing.
+    /// The shape's owner-local covering rect: a box's rect, a circle's square, the bounds of a
+    /// rounded triangle; [`Rect::ZERO`] for a triangle that places nothing.
     pub(crate) fn local_bounds(self, owner_size: Size) -> Rect {
         match self {
             Self::Box(geometry) => geometry.place(owner_size).rect,
             Self::Triangle(geometry) => geometry
                 .place(owner_size)
-                .map_or(Rect::ZERO, PlacedTriangle::bbox),
+                .map_or(Rect::ZERO, |placed| placed.bbox()),
         }
     }
 
@@ -64,6 +77,20 @@ impl ClosedGeometry {
             Self::Box(geometry) => geometry.local_rect.is_some_and(Rect::is_paint_empty),
             Self::Triangle(geometry) => geometry.is_collinear(),
         }
+    }
+
+    /// Whether a box of no size casts `shadow`, as in CSS: a drop shadow's spread grows the box it
+    /// falls from, and blur alone has nothing to blur.
+    pub(crate) fn casts(self, shadow: &Shadow) -> bool {
+        let Self::Box(BoxGeometry {
+            local_rect: Some(rect),
+            ..
+        }) = self
+        else {
+            return false;
+        };
+        let sized = rect.size.w >= 0.0 && rect.size.h >= 0.0;
+        sized && shadow.kind == ShadowKind::Drop && shadow.spread > 0.0 && !shadow.is_noop()
     }
 
     pub(crate) fn hash_into(self, h: &mut Hasher) {
@@ -147,14 +174,14 @@ mod tests {
         };
         assert_eq!(
             triangle(corners).place(Rect::new(100.0, 200.0, 50.0, 50.0)),
-            Some(PlacedClosed::Triangle(PlacedTriangle {
-                centers: [
+            Some(PlacedClosed::Triangle(PlacedTriangle::new(
+                [
                     Vec2::new(100.0, 200.0),
                     Vec2::new(104.0, 200.0),
                     Vec2::new(100.0, 204.0),
                 ],
-                radius: 0.0,
-            }))
+                0.0
+            )))
         );
         let flat = [Vec2::ZERO, Vec2::X, Vec2::new(2.0, 0.0)];
         assert_eq!(

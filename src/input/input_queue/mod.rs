@@ -42,7 +42,7 @@ pub(crate) struct InputQueue {
     buttons: [bool; PointerButton::COUNT],
     /// Buttons whose latched drag moved this frame: its end waits, so the travel is read first.
     traveled: [bool; PointerButton::COUNT],
-    /// This frame's command key (typed nothing, not a bare modifier); repeats ride along.
+    /// This frame's command key ([`KeyRole::Commands`]); repeats ride along.
     command_key: Option<Key>,
     /// A click or a drag's end landed this frame: the app may move focus as it answers, so keys
     /// wait.
@@ -76,17 +76,32 @@ struct PressOrigin {
     kind: PointerKind,
 }
 
+/// What a press is to the scope that takes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum KeyRole {
+    /// It types, so a run of such presses shares a frame.
+    Types,
+    /// It acts, so later presses wait a frame for what it did.
+    Commands,
+}
+
 pub(super) fn is_bare_modifier(key: Key, text: KeyText) -> bool {
     key == Key::Other && text.is_empty()
 }
 
-/// Whether a press of `key` may move focus as the frame starts: Tab, and an arrow in an arrow
-/// group. Refused: asking whether this arrow moves it, as the groups known here are the last
-/// pass's; an arrow behind a typed key waits a frame either way.
+/// Whether a press of `key` may move focus as the frame starts: Tab, and an arrow, Home or End in an
+/// arrow group. Refused: asking whether this one moves it, as the groups known here are the last
+/// pass's; such a key behind a typed one waits a frame either way.
 const fn moves_focus(key: Key) -> bool {
     matches!(
         key,
-        Key::Tab | Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight
+        Key::Tab
+            | Key::ArrowUp
+            | Key::ArrowDown
+            | Key::ArrowLeft
+            | Key::ArrowRight
+            | Key::Home
+            | Key::End
     )
 }
 
@@ -206,14 +221,14 @@ impl InputQueue {
         self.pointer_edge = true;
     }
 
-    /// A reader received `press`. One that typed nothing is a command key: later presses wait a
+    /// A reader received `press`, which is `role` to it. Behind a command key later presses wait a
     /// frame, except its repeats.
-    pub(super) fn note_key(&mut self, press: KeyPress) {
+    pub(super) fn note_key(&mut self, press: KeyPress, role: KeyRole) {
         if is_bare_modifier(press.key, press.text) {
             return;
         }
         self.key_pressed = true;
-        if !press.types_text() {
+        if role == KeyRole::Commands {
             self.command_key.get_or_insert(press.key);
         }
     }

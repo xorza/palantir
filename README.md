@@ -91,8 +91,8 @@ wrong on OpenGL, so an app for such a machine takes the fixed one in its root
 
 ```toml
 [patch.crates-io]
-naga = { git = "https://github.com/xorza/wgpu", branch = "gl-fixes-31" }
-wgpu = { git = "https://github.com/xorza/wgpu", branch = "gl-fixes-31" }
+naga = { git = "https://github.com/xorza/wgpu", rev = "5abb364f1b18c5df24f89e7fd9e8b5210f6a272b" }
+wgpu = { git = "https://github.com/xorza/wgpu", rev = "5abb364f1b18c5df24f89e7fd9e8b5210f6a272b" }
 ```
 
 ```rust no_run
@@ -225,9 +225,10 @@ interaction test costs microseconds, so UI behavior stays a plain `cargo test`.
   double-click interval. Every run is deterministic.
 - **Pick the surface** — size, DPI scale, user scale, pixel snap, refresh
   rate. Test a 4K HiDPI layout on any machine.
-- **Play it as a person** — `play` runs a list of `Action`s, settling after
-  each, and with a GPU (`Harness::builder(size).depth(HarnessDepth::gpu(gpu))`) `shot` returns the
-  window's pixels.
+- **Play it as a person** — `Harness::session(&mut app)` opens a session whose
+  `play` runs a list of `Action`s, settling after each, and whose `shot`
+  returns the window's pixels, with a GPU
+  (`Harness::builder(size).depth(HarnessDepth::gpu(gpu))`).
 
 ```rust
 use palantir::glam::UVec2;

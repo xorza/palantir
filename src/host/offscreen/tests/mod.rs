@@ -126,16 +126,16 @@ fn a_frame_records_its_window_commands_and_the_next_replaces_them() {
     host.ui_mut().close_window(WindowToken(4));
 
     record_window_commands(&mut host, &mut commands);
-    assert!(matches!(
+    assert_eq!(
         commands.as_slice(),
         [
             WindowCommand::Open {
                 token: WindowToken(9),
-                ..
+                config: WindowConfig::new("other"),
             },
             WindowCommand::Close(WindowToken(4))
         ]
-    ));
+    );
 
     record_window_commands(&mut host, &mut commands);
     assert!(commands.as_slice().is_empty(), "{commands:?}");
@@ -155,16 +155,16 @@ fn a_painted_frame_leaves_its_window_commands_to_read() {
         ui.close_window(WindowToken(2));
     };
     host.frame(texture.as_target(), &mut app);
-    assert!(matches!(
+    assert_eq!(
         host.window_commands(),
         [
             WindowCommand::Open {
                 token: WindowToken(1),
-                ..
+                config: WindowConfig::new("other"),
             },
             WindowCommand::Close(WindowToken(2))
         ]
-    ));
+    );
 }
 
 /// A manual host stamps each frame with the time it was moved to: a wake asked for 1 s on
@@ -549,6 +549,7 @@ fn a_carried_request_the_window_shrank_past_lands_nothing() {
 
 mod canvas;
 mod census;
+mod font_load;
 mod forced_frame;
 mod frame_group;
 mod held_cutouts;

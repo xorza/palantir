@@ -177,14 +177,24 @@ fn a_synthetic_press_is_dropped() {
 }
 
 /// On macOS a key under Option alone is the layout's, and its text what Option composed: on a German
-/// layout Option+Z types Ω and Option+L types @. With Cmd held too, winit's logical key leaves
-/// Option out and Shift in, so it stands. Elsewhere Alt composes nothing, and the logical key stands.
+/// layout Option+Z types Ω and Option+L types @. With Shift held too it is the layout's under
+/// Shift, as Option+Shift+/ on a US layout, which types ¿, is ?. With Cmd held too, winit's logical
+/// key leaves Option out and Shift in, so it stands. Elsewhere Alt composes nothing, and the
+/// logical key stands.
 #[test]
 fn a_key_under_option_is_the_layouts_own() {
     const ALT: ModifiersState = ModifiersState::ALT;
     let cases = [
         (Platform::Mac, ALT, "Ω", 'z', KeyCode::KeyY, 'z'),
         (Platform::Mac, ALT, "@", 'l', KeyCode::KeyL, 'l'),
+        (
+            Platform::Mac,
+            ALT | ModifiersState::SHIFT,
+            "¿",
+            '?',
+            KeyCode::Slash,
+            '?',
+        ),
         (
             Platform::Mac,
             ModifiersState::empty(),

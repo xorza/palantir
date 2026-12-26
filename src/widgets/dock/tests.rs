@@ -10,6 +10,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
@@ -28,6 +29,7 @@ use crate::widgets::dock::dock_path::DockPath;
 use crate::widgets::dock::dock_state::{DockState, RATIO_MIN};
 use crate::widgets::dock::dock_tabs::{DockTabMenu, DockTabs};
 use crate::widgets::dock::dock_view::DockView;
+use crate::widgets::dock::error::DockError;
 use crate::widgets::dock::pane_geometry::{DropTarget, PaneGeometry};
 use crate::widgets::dock::split_side::SplitSide;
 use crate::widgets::dock::tab_group::{TabGroup, TabGroupId};
@@ -647,6 +649,32 @@ fn a_lone_tab_turns_its_split_at_the_cap() {
     assert_eq!(tabs(first), [Tab::Main, Tab::Preferences]);
     assert_eq!(tabs(second), [viewer(1)]);
     assert!(!d.can_split(primary), "the cap still holds for a new pane");
+
+    // The view offers a drag that drop, and makes it.
+    let mut d = seeded().with_max_depth(1);
+    split_off(&mut d, viewer(1), primary, SplitSide::Right);
+    let lone = d.focused();
+    let mut shown = Labels;
+    let mut h = Harness::mono(UVec2::new(400, 400));
+    let mut frames = |h: &mut Harness, d: &mut DockState<Tab>| {
+        h.prime(2, |ui| {
+            DockView::new(dock(), d).show(ui, &mut shown);
+        });
+    };
+    frames(&mut h, &mut d);
+    let chip = TabStrip::chip_id(lone.strip_id(dock()), TabKey::of(viewer(1)));
+    h.press(chip, PointerButton::Left);
+    frames(&mut h, &mut d);
+    let main = h.rect(primary.content_id(dock())).unwrap();
+    h.drag_to(Vec2::new(main.center().x, main.max().y - 4.0));
+    frames(&mut h, &mut d);
+    assert!(h.rect(dock().with("preview")).is_some(), "the wash");
+    h.release(PointerButton::Left);
+    frames(&mut h, &mut d);
+    let made = root_split(&d);
+    assert_eq!(made.split.axis, Axis::Y);
+    assert_eq!(tabs(made.first), [Tab::Main, Tab::Preferences]);
+    assert_eq!(tabs(made.second), [viewer(1)]);
 }
 
 /// A lower cap refuses sooner, in the model as well as the widget, or a drag
@@ -752,15 +780,15 @@ fn loading_rejects_each_corruption() {
 
     // Base: `[split, primary(Main, Preferences), viewer-pane(v1)]`, its layout corrupted one
     // invariant at a time, saved and read back.
-    let base = {
-        let mut d = seeded();
-        let primary = d.primary().id;
-        split_off(&mut d, viewer(1), primary, SplitSide::Right);
-        d.validate().unwrap();
-        d.layout().clone()
-    };
+    let mut d = seeded();
+    let primary = d.primary().id;
+    split_off(&mut d, viewer(1), primary, SplitSide::Right);
+    d.validate().unwrap();
+    let base = d.layout().clone();
+    let pane = d.focused();
+    let absent = d.absent_group();
 
-    let cases: [(&str, Corrupt, &str); 12] = [
+    let cases: [(&str, Corrupt, DockError<Tab>); 14] = [
         (
             "duplicate group id",
             |layout| {
@@ -771,12 +799,12 @@ fn loading_rejects_each_corruption() {
                     }
                 }
             },
-            "appears twice",
+            DockError::DuplicateGroup { group: pane },
         ),
         (
             "dangling focused",
             |layout| layout.focused = TabGroupId(layout.next_group + 1000),
-            "focused group",
+            DockError::MissingFocusedGroup { group: absent },
         ),
         (
             "active out of range",
@@ -786,7 +814,7 @@ fn loading_rejects_each_corruption() {
                 };
                 g.active = g.tabs.len();
             },
-            "active tab out of range",
+            DockError::ActiveTabOutOfRange { group: primary },
         ),
         (
             "ratio out of bounds",
@@ -796,7 +824,9 @@ fn loading_rejects_each_corruption() {
                 };
                 s.size = SplitSize::Ratio(0.95);
             },
-            "split size",
+            DockError::SplitSize {
+                size: SplitSize::Ratio(0.95),
+            },
         ),
         (
             "pixels not a length",
@@ -809,18 +839,25 @@ fn loading_rejects_each_corruption() {
                     px: -1.0,
                 };
             },
-            "split size",
+            DockError::SplitSize {
+                size: SplitSize::Fixed {
+                    half: SplitHalf::First,
+                    px: -1.0,
+                },
+            },
         ),
         (
             // The next split would mint an id a group already holds.
             "group counter repeats a live id",
             |layout| layout.next_group = 0,
-            "cannot mint a fresh id",
+            DockError::GroupAllocator { next_group: 0 },
         ),
         (
             "group counter has nowhere left to count",
             |layout| layout.next_group = u64::MAX / 2,
-            "cannot mint a fresh id",
+            DockError::GroupAllocator {
+                next_group: u64::MAX / 2,
+            },
         ),
         (
             "children out of pre-order",
@@ -830,27 +867,34 @@ fn loading_rejects_each_corruption() {
                 };
                 mem::swap(&mut s.first, &mut s.second);
             },
-            "canonical pre-order",
+            DockError::NonCanonical,
         ),
         (
             "child index past the end",
             |layout| layout.nodes.truncate(2),
-            "dock node index",
+            DockError::NodeOutOfRange { idx: 2 },
         ),
         (
-            "unreachable trailing slot",
+            "both children one slot",
             |layout| {
                 let DockNode::Split(s) = &mut layout.nodes[0] else {
                     panic!("the root is a split");
                 };
-                // The root points only at slot 1; slots 2.. are orphaned.
                 *s = DockSplit {
                     first: NodeIdx(1),
                     second: NodeIdx(1),
                     ..*s
                 };
             },
-            "canonical pre-order",
+            DockError::NonCanonical,
+        ),
+        (
+            "a slot past the tree",
+            |layout| {
+                let spare = layout.nodes[1].clone();
+                layout.nodes = vec![spare.clone(), spare];
+            },
+            DockError::UnreachableSlots,
         ),
         (
             "empty group",
@@ -860,7 +904,7 @@ fn loading_rejects_each_corruption() {
                 };
                 g.tabs.clear();
             },
-            "is empty",
+            DockError::EmptyGroup { group: pane },
         ),
         (
             "no pinned tab anywhere",
@@ -871,39 +915,31 @@ fn loading_rejects_each_corruption() {
                 g.tabs.retain(|t| *t != Tab::Main);
                 g.active = 0;
             },
-            "no group holds the pinned tab",
+            DockError::MissingPinnedTab,
+        ),
+        (
+            "a tab in two groups",
+            |layout| {
+                let DockNode::Group(g) = &mut layout.nodes[1] else {
+                    panic!("slot 1 is the primary group");
+                };
+                g.tabs.push(viewer(1));
+            },
+            DockError::DuplicateTab { tab: viewer(1) },
         ),
     ];
     for (name, corrupt, expected) in cases {
         let mut layout = base.clone();
         corrupt(&mut layout);
-        let err = load_err(&layout);
-        assert!(err.contains(expected), "{name}: unexpected error: {err}");
+        assert_eq!(load_err(&layout), expected, "{name}");
     }
 }
 
-fn load_err(layout: &DockLayout<Tab>) -> String {
+/// What a saved and reread `layout` fails to load with.
+fn load_err(layout: &DockLayout<Tab>) -> DockError<Tab> {
     let text = ser::to_string(layout).expect("a corrupt tree still serializes");
     let layout: DockLayout<Tab> = ron::from_str(&text).expect("a corrupt tree still parses");
-    DockState::load(layout, Tab::Main)
-        .expect_err("a corrupt layout must not load")
-        .to_string()
-}
-
-/// A duplicate tab is refused too; it needs a second group, so it is a push
-/// rather than an in-place edit.
-#[test]
-fn loading_rejects_a_tab_that_appears_twice() {
-    let mut d = seeded();
-    let primary = d.primary().id;
-    split_off(&mut d, viewer(1), primary, SplitSide::Right);
-    let mut layout = d.layout().clone();
-    let DockNode::Group(g) = &mut layout.nodes[1] else {
-        panic!("slot 1 is the primary group");
-    };
-    g.tabs.push(viewer(1));
-    let err = load_err(&layout);
-    assert!(err.contains("appears twice"), "unexpected error: {err}");
+    DockState::load(layout, Tab::Main).expect_err("a corrupt layout must not load")
 }
 
 /// Pure rectangle arithmetic, checked against hand-computed geometry.
@@ -1614,59 +1650,75 @@ fn a_layout_deeper_than_the_default_cap_loads() {
     };
     deepen();
     let seven = deepen();
-    assert!(seven.contains("appears twice"), "{seven}");
-    assert_eq!(deepen(), "splits nest deeper than 7 levels");
+    assert!(
+        matches!(seven, DockError::DuplicateGroup { .. }),
+        "{seven:?}"
+    );
+    assert_eq!(deepen(), DockError::SplitNesting);
 }
 
-/// Esc ends a chip drag where the dock records: at the window's root, and inside an overlay whose
-/// claim silences every plane below it, which a read for the window's root would not reach.
+/// Esc ends a chip drag where the dock records, at the window's root and inside a dialog, and is
+/// the strip's own: the dialog stays, from the frame after the drag started on, and the next Esc
+/// closes it. It also ends a drag the focus has moved away from.
 #[test]
-fn escape_ends_a_chip_drag_at_the_root_and_inside_an_overlay() {
-    use crate::primitives::input::key_class::KeyFilter;
+fn escape_ends_a_chip_drag_at_the_root_and_inside_a_dialog() {
     use crate::primitives::input::keyboard::key::Key;
-    use crate::scene::layer::Layer;
     use crate::widgets::dock::tab_drag::TabDrag;
+    use crate::widgets::modal::Modal;
 
-    fn frame(h: &mut Harness, d: &mut DockState<Tab>, overlay: bool) {
-        h.frame(|ui| {
+    fn frame(h: &mut Harness, d: &mut DockState<Tab>, dialog: bool) -> bool {
+        h.frame_passes(|ui| {
             let mut tabs = Labels;
-            if overlay {
-                ui.layer(Layer::Popup).show(|ui| {
-                    let mut root = Panel::zstack().id_salt("claim").size(SizeSpec::FILL);
-                    root.configure().input_scope(KeyFilter::ALL).blocks_below();
-                    root.show(ui, |ui| {
-                        DockView::new(dock(), d).show(ui, &mut tabs);
-                    });
-                });
-            } else {
-                DockView::new(dock(), d).show(ui, &mut tabs);
+            if dialog {
+                let modal = Modal::new().id(WidgetId::from_hash("dialog"));
+                return modal
+                    .show(ui, |ui| {
+                        Panel::zstack()
+                            .auto_id()
+                            .size((600.0, 300.0))
+                            .show(ui, |ui| DockView::new(dock(), d).show(ui, &mut tabs));
+                    })
+                    .closed();
             }
-        });
+            DockView::new(dock(), d).show(ui, &mut tabs);
+            false
+        })
+        .count_where(|&closed| closed)
+            > 0
     }
 
-    for overlay in [false, true] {
+    for (dialog, moved) in [(false, false), (false, true), (true, false)] {
         let mut d = seeded();
         let mut h = Harness::mono(UVec2::new(800, 400));
         for _ in 0..3 {
-            frame(&mut h, &mut d, overlay);
+            frame(&mut h, &mut d, dialog);
         }
         let strip = d.primary().id.strip_id(dock());
         let chip = TabStrip::chip_id(strip, TabKey::of(Tab::Preferences));
         let at = h.rect(chip).expect("the chip is arranged").center();
         h.press(at, PointerButton::Left);
-        frame(&mut h, &mut d, overlay);
+        frame(&mut h, &mut d, dialog);
         h.drag_to(at + Vec2::new(0.0, 60.0));
-        frame(&mut h, &mut d, overlay);
+        frame(&mut h, &mut d, dialog);
         let carried = |h: &Harness| h.ui().state::<TabDrag<Tab>>(dock()).map(|drag| drag.tab);
         assert_eq!(
             carried(&h),
             Some(Tab::Preferences),
-            "overlay {overlay}: carried"
+            "dialog {dialog}: carried"
         );
+        if moved {
+            h.ui_mut().clear_focus();
+            frame(&mut h, &mut d, dialog);
+        }
 
         h.key(Key::Escape);
-        frame(&mut h, &mut d, overlay);
-        assert_eq!(carried(&h), None, "overlay {overlay}: Esc ends the drag");
+        let closed = frame(&mut h, &mut d, dialog);
+        assert_eq!(carried(&h), None, "dialog {dialog}: Esc ends the drag");
+        assert!(!closed, "the dialog stays");
+        h.release(PointerButton::Left);
+        frame(&mut h, &mut d, dialog);
+        h.key(Key::Escape);
+        assert_eq!(frame(&mut h, &mut d, dialog), dialog, "the next Esc");
     }
 }
 
@@ -1877,7 +1929,7 @@ fn a_fixed_pane_keeps_its_width_as_the_dock_grows() {
 fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
     let outside = WidgetId::from_hash("outside");
     let mut tabs = Labels;
-    let item = WidgetId::from_hash("overlay-item");
+    let [item, inert] = ["overlay-item", "overlay-inert"].map(WidgetId::from_hash);
     let overlay = Cell::new(false);
     let mut frames = |h: &mut Harness, d: &mut DockState<Tab>, count: u32| {
         h.prime(count, |ui| {
@@ -1900,6 +1952,11 @@ fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
                                     .id(item)
                                     .size(20.0)
                                     .focusable(true)
+                                    .show(ui, |_| {});
+                                Panel::hstack()
+                                    .id(inert)
+                                    .size(20.0)
+                                    .sense(Sense::CLICK)
                                     .show(ui, |_| {});
                             });
                     }
@@ -1979,6 +2036,31 @@ fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
     frames(&mut h, &mut d, 3);
     assert_eq!(d.focused(), right);
     assert_eq!(h.ui().focus(), pane(right));
+
+    // The same where the dock never sees the overlay take the focus: the item gets it in the frame
+    // that first records it, or a press on a part of the overlay that takes none leaves none.
+    for pressed in [false, true] {
+        h.click(content(&h, left));
+        frames(&mut h, &mut d, 2);
+        overlay.set(true);
+        if pressed {
+            frames(&mut h, &mut d, 2);
+            h.click(inert);
+            frames(&mut h, &mut d, 1);
+            assert_eq!(h.ui().focus(), None, "premise");
+        } else {
+            h.ui_mut().set_focus(item);
+            frames(&mut h, &mut d, 1);
+            assert_eq!(h.ui().focus(), Some(item), "premise");
+        }
+        assert_eq!(d.focused(), left, "premise");
+        d.apply(activate);
+        frames(&mut h, &mut d, 1);
+        overlay.set(false);
+        frames(&mut h, &mut d, 3);
+        assert_eq!(d.focused(), right, "pressed {pressed}");
+        assert_eq!(h.ui().focus(), pane(right), "pressed {pressed}");
+    }
 
     // A caller that applies the operations only after its frame: the press still moves the group,
     // though the frame's second pass scans before the operation lands.

@@ -3,10 +3,10 @@
 //!
 //! Bounded by age, not capacity: a count budget below the working set thrashes (redraw is
 //! cyclic, LRU's worst case) and above it fills with widths a resize drag never revisits.
-//! [`ShapedBufferCache::insert`] files a probationary ticket, [`ShapedBufferCache::hit`]
-//! promotes, [`ShapedBufferCache::supersede`] demotes, and [`ShapedBufferCache::tick_frame`]
-//! settles what came due; the [`ExpiryWheel`] contract ([`crate::common::expiry_wheel`]) holds
-//! only if all four agree.
+//! [`ShapedBufferCache::insert`] files a probationary ticket, [`ShapedBufferCache::hit`],
+//! [`ShapedBufferCache::paint`] and [`ShapedBufferCache::release`] move the deadline out,
+//! [`ShapedBufferCache::supersede`] demotes, and [`ShapedBufferCache::tick_frame`] settles what
+//! came due; the [`ExpiryWheel`] contract ([`crate::common::expiry_wheel`]) holds only if all agree.
 //!
 //! A buffer that painted stays for as long as a widget's reuse row answers through it
 //! ([`ShapedBufferCache::hold`]): a calm frame replays its encoded run and reads no shape, so by
@@ -157,16 +157,18 @@ impl ShapedBufferCache {
             return None;
         }
         let entry = slot.into_mut();
-        entry.promote(key, self.frame);
+        entry.touch(key, self.frame);
         self.counters.hits.bump();
         Some(entry)
     }
 
-    /// The resident run under `key`, promoted as a [`Self::hit`] promotes it: an encoder paints
-    /// it, whether it was resident or was shaped for that just now.
+    /// The resident run under `key`, its deadline moved as a [`Self::hit`] moves it: an encoder
+    /// paints it, whether it was resident or was shaped for that just now, so a row holds it from
+    /// here on.
     pub(super) fn paint(&mut self, key: TextShapeKey) -> Option<ShapedRun<'_>> {
         let entry = self.entries.get_mut(&key)?;
-        entry.promote(key, self.frame);
+        entry.touch(key, self.frame);
+        entry.painted = true;
         Some(entry.shaped.run())
     }
 
@@ -193,9 +195,9 @@ impl ShapedBufferCache {
     pub(super) fn release(&mut self, key: TextShapeKey) {
         if self.let_go(key)
             && let Some(entry) = self.entries.get_mut(&key)
-            && entry.rendered
+            && entry.painted
         {
-            entry.promote(key, self.frame);
+            entry.touch(key, self.frame);
         }
     }
 
@@ -237,7 +239,7 @@ impl ShapedBufferCache {
                 shaped,
                 dies_at,
                 ticket_seq,
-                rendered: false,
+                painted: false,
             },
         );
         debug_assert!(
@@ -272,7 +274,6 @@ impl ShapedBufferCache {
             return;
         };
         self.counters.supersedes.bump();
-        entry.rendered = false;
         // Never extends a life: an entry already closer to expiry keeps its deadline.
         if entry.dies_at > dies_at {
             entry.dies_at = dies_at;
@@ -305,8 +306,8 @@ impl ShapedBufferCache {
             if seq != entry.ticket_seq {
                 return None;
             }
-            if entry.dies_at <= frame && entry.rendered && held.contains_key(&key) {
-                entry.promote(key, frame);
+            if entry.dies_at <= frame && entry.painted && held.contains_key(&key) {
+                entry.touch(key, frame);
             }
             if entry.dies_at > frame {
                 // Re-filed under the same serial, so the entry's stamp still names it.

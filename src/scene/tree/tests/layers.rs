@@ -181,10 +181,20 @@ fn forest_independence_across_recording_orders() {
         record_popup(ui);
     });
     for layer in [Layer::Main, Layer::Popup] {
-        assert_eq!(
-            ui_p_first.ui().tree(layer).records.len(),
-            ui_m_first.ui().tree(layer).records.len(),
-            "{layer:?} record count independent of recording order",
+        let arranged = |h: &Harness| -> Vec<(WidgetId, Rect)> {
+            let ids = h.ui().tree(layer).records.widget_id();
+            ids.iter().map(|&id| (id, h.rect(id).unwrap())).collect()
+        };
+        let popup_first = arranged(&ui_p_first);
+        assert_eq!(popup_first, arranged(&ui_m_first), "{layer:?}");
+        let ids: Vec<WidgetId> = popup_first.iter().map(|&(id, _)| id).collect();
+        let want = match layer {
+            Layer::Main => ["main-root", "main-leaf"],
+            _ => ["popup-root", "popup-leaf"],
+        };
+        assert!(
+            ids.ends_with(&want.map(WidgetId::from_hash)),
+            "{layer:?}: {ids:?}"
         );
     }
 }

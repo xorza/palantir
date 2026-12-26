@@ -151,8 +151,10 @@ mod tests {
     /// How deep a box is, by hand: half its shorter side while no radius passes that. A half disk of
     /// 40 x 20 is still 10 deep, as the circle in its middle touches the flat side and the top. A
     /// quarter disk of 56 is `56 · (√2 - 1)`, from `(r - ρ)² = 2ρ²` about the center ρ in from both
-    /// flat sides. A leaf of 56 is `(56 + 56 - 56·√2) / 2 = 56 · (1 - √2 / 2)`, midway between its
-    /// two arcs.
+    /// flat sides; an arc of 50 on a box of 68 x 64, whose straight ends are 18 and 14, is
+    /// `18 + 14 - 50 + √(2 · 32 · 36) = 30`, whichever corner it rounds. A leaf of 56 is `(56 + 56 - 56·√2) / 2 = 56 · (1 - √2 / 2)`, midway between its
+    /// two arcs; arcs of 40 and 24 on a box of 52 x 48, whose centers are (-12, -16) apart, 20, leave
+    /// `(40 + 24 - 20) / 2 = 22`.
     #[test]
     fn a_box_is_as_deep_as_its_edges_and_arcs_let_it() {
         let root2 = 2f32.sqrt();
@@ -169,6 +171,41 @@ mod tests {
                 Size::new(56.0, 56.0),
                 Corners::new(0.0, 56.0, 0.0, 56.0),
                 56.0 * (1.0 - root2 / 2.0),
+            ),
+            (
+                Size::new(68.0, 64.0),
+                Corners::new(50.0, 0.0, 0.0, 0.0),
+                30.0,
+            ),
+            (
+                Size::new(68.0, 64.0),
+                Corners::new(0.0, 50.0, 0.0, 0.0),
+                30.0,
+            ),
+            (
+                Size::new(68.0, 64.0),
+                Corners::new(0.0, 0.0, 50.0, 0.0),
+                30.0,
+            ),
+            (
+                Size::new(68.0, 64.0),
+                Corners::new(0.0, 0.0, 0.0, 50.0),
+                30.0,
+            ),
+            (
+                Size::new(64.0, 68.0),
+                Corners::new(50.0, 0.0, 0.0, 0.0),
+                30.0,
+            ),
+            (
+                Size::new(52.0, 48.0),
+                Corners::new(40.0, 0.0, 24.0, 0.0),
+                22.0,
+            ),
+            (
+                Size::new(52.0, 48.0),
+                Corners::new(0.0, 40.0, 0.0, 24.0),
+                22.0,
             ),
         ] {
             let got = ShapeHeader::box_inradius(size, radii);

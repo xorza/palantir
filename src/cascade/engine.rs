@@ -11,10 +11,10 @@ use crate::cascade::paint_rect::{self, PaintRectCtx};
 use crate::cascade::plane_cascade::PlaneCascade;
 use crate::cascade::rows::arrow_group_row::ArrowGroupRow;
 use crate::cascade::rows::entry_row::EntryRow;
+use crate::cascade::rows::focus_row::FocusRow;
 use crate::cascade::rows::hit_row::HitRow;
 use crate::cascade::rows::root_row::RootRow;
 use crate::cascade::rows::scope_row::ScopeRow;
-use crate::cascade::rows::tab_stop_row::TabStopRow;
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
@@ -74,7 +74,7 @@ struct TreeSink<'a> {
     entries: &'a mut Vec<EntryRow>,
     hits: &'a mut Vec<HitRow>,
     scopes: &'a mut Vec<ScopeRow>,
-    tab_stops: &'a mut Vec<TabStopRow>,
+    focus_rows: &'a mut Vec<FocusRow>,
     roots: &'a mut Vec<RootRow>,
     arrow_groups: &'a mut Vec<ArrowGroupRow>,
     plane: Plane,
@@ -128,12 +128,13 @@ impl RowSink for TreeSink<'_> {
         if !keyboard_off && let Some(axis) = attrs.arrow_focus() {
             self.arrow_groups.push(ArrowGroupRow { id, axis });
         }
-        if focusable && attrs.is_tab_stop() {
-            self.tab_stops.push(TabStopRow {
+        if focusable {
+            self.focus_rows.push(FocusRow {
                 plane,
                 root: self.root.expect("the walk's first node is a root"),
                 id,
                 idx: tree.bounds(NodeId(idx as u32)).tab_idx,
+                stop: attrs.is_tab_stop(),
             });
         }
         plane_cascade.hit_rows[idx] = (sense != Sense::NONE || focusable).then(|| {
@@ -186,7 +187,7 @@ enum Refresh {
 impl<const I: bool> RowSink for TreePatch<'_, I> {
     const INCREMENTAL: bool = I;
 
-    /// Only the rect and inherited transform are rewritten.
+    /// The entry is rewritten whole, and of the hit row its rect, as the rest of it is structural.
     #[inline]
     fn emit(&mut self, _tree: &Tree, plane_cascade: &mut PlaneCascade, rows: NodeRows) {
         self.entries[rows.node] = rows.entry();
@@ -368,7 +369,7 @@ impl CascadeEngine {
         cascade.entries.reserve(total);
         cascade.hits.clear();
         cascade.scopes.clear();
-        cascade.tab_stops.clear();
+        cascade.focus_rows.clear();
         cascade.roots.clear();
         cascade.arrow_groups.clear();
         cascade.planes.cover(&forest.trees);
@@ -390,7 +391,7 @@ impl CascadeEngine {
                     entries: &mut cascade.entries,
                     hits: &mut cascade.hits,
                     scopes: &mut cascade.scopes,
-                    tab_stops: &mut cascade.tab_stops,
+                    focus_rows: &mut cascade.focus_rows,
                     roots: &mut cascade.roots,
                     arrow_groups: &mut cascade.arrow_groups,
                     plane,
@@ -416,6 +417,7 @@ impl CascadeEngine {
         cascade.resolved.clear();
         cascade.resolved.extend(forest.ids.resolved());
         cascade.by_id.clear();
+        cascade.by_id.reserve(cascade.resolved.len());
         cascade.by_id.extend(
             cascade
                 .resolved

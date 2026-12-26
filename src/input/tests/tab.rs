@@ -127,6 +127,18 @@ fn tab_walks_the_stops_of_its_domain_in_order() {
             presses: &[Back("d")],
         },
         Walk {
+            label: "Tab from a control that is no stop goes on from where it stands",
+            overlays: NONE,
+            from: Some("no-stop"),
+            presses: &[Tab("d")],
+        },
+        Walk {
+            label: "Shift+Tab from it goes back from there",
+            overlays: NONE,
+            from: Some("no-stop"),
+            presses: &[Back("c")],
+        },
+        Walk {
             label: "a popup without focus takes no Tab",
             overlays: Overlays {
                 popup: true,
@@ -280,6 +292,8 @@ fn a_click_focuses_a_control_out_of_the_tab_order() {
     h.click(at);
     h.frame(&mut record);
     assert_eq!(h.ui().focus(), Some(id("aside")), "a click focuses it");
+    press(&mut h, false, &mut record);
+    assert_eq!(h.ui().focus(), Some(id("b")), "Tab goes on from it");
 }
 
 /// A left press focuses its target or a focusable ancestor of it, and nothing it covers: an
@@ -339,6 +353,57 @@ fn a_press_focuses_its_target_or_an_ancestor_alone() {
         if dialog {
             h.frame(record(cover, false));
             assert_eq!(h.ui().focus(), Some(id("holder")), "{label}: closed");
+        }
+    }
+}
+
+/// Tab with no focus asks for a frame where there is a stop to go to, and for none where the
+/// focusable nodes are no stops.
+#[test]
+fn tab_wakes_a_frame_only_for_a_stop() {
+    for (is_stop, wakes) in [(true, true), (false, false)] {
+        let mut h = Harness::mono(SURFACE);
+        h.frame(|ui| {
+            Block::new()
+                .id(id("only"))
+                .focusable(true)
+                .tab_stop(is_stop)
+                .show(ui);
+        });
+        let asked = h.key_down(Key::Tab).repaint_requested;
+        assert_eq!(asked, wakes, "a stop: {is_stop}");
+    }
+}
+
+/// The key an app moves focus by is not the new holder's too: Space or Enter read by the app, which
+/// focuses a button recorded after it, clicks nothing, and the next one does.
+#[test]
+fn the_key_that_focuses_a_button_does_not_click_it() {
+    use crate::widgets::button::Button;
+
+    for key in [Key::Char(' '), Key::Enter] {
+        let record = |ui: &mut Ui| {
+            Panel::vstack()
+                .auto_id()
+                .show(ui, |ui| {
+                    if ui.focus().is_none() && ui.key_pressed(key) {
+                        ui.set_focus(id("button"));
+                    }
+                    Button::new().id(id("button")).show(ui).clicked()
+                })
+                .inner
+        };
+        let mut h = Harness::mono(SURFACE);
+        h.frame_value(record);
+        for (press, clicks) in [(1, 0), (2, 1)] {
+            h.key(key);
+            let passes = h.frame_passes(record);
+            assert_eq!(
+                passes.count_where(|&clicked| clicked),
+                clicks,
+                "{key:?} {press}"
+            );
+            assert_eq!(h.ui().focus(), Some(id("button")), "{key:?} {press}");
         }
     }
 }
@@ -616,9 +681,9 @@ fn focus_entering_an_overlay_by_any_path_returns_as_it_closes() {
     }
 }
 
-/// Arrows along an arrow group walk and wrap its stops, and End and Home go to its last and first; across it, or with
-/// a modifier, they move nothing. A scope inside the group that takes them keeps them; one on the group's own node (an
-/// overlay's claim) does not.
+/// Arrows along an arrow group walk and wrap its stops, and End and Home go to its last and first;
+/// across it, or with a modifier, they move nothing. A scope inside the group that takes them keeps
+/// them; one on the group's own node (an overlay's claim) does not.
 #[test]
 fn arrows_walk_an_arrow_group() {
     use crate::primitives::layout::axis::Axis;
@@ -679,10 +744,10 @@ fn arrows_walk_an_arrow_group() {
     }
 }
 
-/// An arrow typed behind Space waits, so Space clicks the button it was pressed on and the arrow
-/// then moves focus.
+/// A key that moves focus in an arrow group, typed behind Space, waits, so Space clicks the button
+/// it was pressed on and the key then moves focus.
 #[test]
-fn an_arrow_behind_space_leaves_the_press_with_its_button() {
+fn a_key_that_moves_focus_behind_space_leaves_the_press_with_its_button() {
     use crate::primitives::layout::axis::Axis;
     use crate::widgets::button::Button;
 
@@ -695,21 +760,31 @@ fn an_arrow_behind_space_leaves_the_press_with_its_button() {
             })
             .inner
     };
-    let mut h = Harness::mono(SURFACE);
-    h.frame_value(record);
-    h.ui_mut().set_focus(id("a"));
-    h.frame_value(record);
-    h.type_text(" ");
-    h.key(Key::ArrowDown);
-    let mut clicks = [0; 2];
-    for _ in 0..3 {
-        let passes = h.step_passes(record);
-        for (count, clicked) in clicks.iter_mut().zip(*passes.a()) {
-            *count += u32::from(clicked);
+    for (from, key, want, to) in [
+        ("a", Key::ArrowDown, [1, 0], "b"),
+        ("b", Key::Home, [0, 1], "a"),
+        ("a", Key::End, [1, 0], "b"),
+    ] {
+        let mut h = Harness::mono(SURFACE);
+        h.frame_value(record);
+        h.ui_mut().set_focus(id(from));
+        h.frame_value(record);
+        h.type_text(" ");
+        h.key(key);
+        let mut clicks = [0; 2];
+        for _ in 0..3 {
+            let passes = h.step_passes(record);
+            for (count, clicked) in clicks.iter_mut().zip(*passes.a()) {
+                *count += u32::from(clicked);
+            }
         }
+        assert_eq!(clicks, want, "Space on {from}, then {key:?}");
+        assert_eq!(
+            h.ui().focus(),
+            Some(id(to)),
+            "Space on {from}, then {key:?}"
+        );
     }
-    assert_eq!(clicks, [1, 0]);
-    assert_eq!(h.ui().focus(), Some(id("b")));
 }
 
 /// A popup opened inside a dialog records above it and traps Tab as a popup does; the dialog's

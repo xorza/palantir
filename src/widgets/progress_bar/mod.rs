@@ -47,6 +47,7 @@ impl<'a> ProgressBar<'a> {
     }
 
     /// Record the bar. Senses nothing by default.
+    #[track_caller]
     pub fn show(self, ui: &mut Ui) -> Response {
         let theme = self.style.unwrap_or_else(|| &ui.theme().progress_bar);
         let [fill, spacer] = Sizing::split(self.fraction);
@@ -58,6 +59,8 @@ impl<'a> ProgressBar<'a> {
             .default_size((Sizing::FILL, Sizing::fixed(thickness)));
         let track = Chrome::rounded(theme.track, radius);
         let fill_chrome = Chrome::rounded(theme.fill, radius);
+        // The fill records in a closure, where a panic loses the caller's line.
+        fill_chrome.validate();
 
         let id = widget.resolve(ui);
         widget

@@ -225,7 +225,7 @@ fn a_wide_backdrop_shows_its_pixels_through_a_scratch_texture() {
     let under = reference.paint(|ui| stripes(ui, None));
     let got = reference.paint(|ui| stripes(ui, Some(3.0)));
     assert!(
-        reference.0.backdrop_scratch_texels() > 0,
+        reference.0.backdrop_list().scratch().texels() > 0,
         "the wide result holds a scratch texture"
     );
     let inside = |p: Vec2| {
@@ -242,13 +242,17 @@ fn a_wide_backdrop_shows_its_pixels_through_a_scratch_texture() {
     );
 
     // The glasses gone, the scratch texture idles, and frees an expiry window of frames later.
-    let held = reference.0.backdrop_scratch_texels();
+    let held = reference.0.backdrop_list().scratch().texels();
     for frame in 1..=EXPIRY_FRAMES {
         reference.paint(|ui| stripes(ui, None));
-        assert_eq!(reference.0.backdrop_scratch_texels(), held, "frame {frame}");
+        assert_eq!(
+            reference.0.backdrop_list().scratch().texels(),
+            held,
+            "frame {frame}"
+        );
     }
     reference.paint(|ui| stripes(ui, None));
-    assert_eq!(reference.0.backdrop_scratch_texels(), 0, "expired");
+    assert_eq!(reference.0.backdrop_list().scratch().texels(), 0, "expired");
 }
 
 /// A luminance ceiling scales what a backdrop shows down to it before the fill, and a floor lifts

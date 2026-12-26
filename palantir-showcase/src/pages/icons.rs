@@ -248,8 +248,7 @@ fn live(ui: &mut Ui, k: Kit, icons: &Icons) {
                 "Size the outline and tint it: each size is a raster of its own, never a scaled \
                  copy, and a single-color icon takes the whole tint.",
             );
-            let id = WidgetId::from_hash("showcase::icons::live");
-            ui.with_state::<LiveIcon, _>(id, |ui, l| {
+            ui.with_singleton::<LiveIcon, _>(|ui, l| {
                 let mut tint = l.tint.unwrap_or(k.t.ink);
                 scaffold::row(ui, |ui| {
                     Knob {

@@ -153,35 +153,6 @@ impl RasterUploads {
     }
 }
 
-/// The life of one atlas-starvation episode. Starvation is silent slowness with a visible hole, so
-/// it is edge-triggered: it recurs per raster per frame. Three named states rather than two bools,
-/// which admit a meaningless fourth combination.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Starvation {
-    #[default]
-    Clear,
-    Open,
-    /// Reported, and the last starved frame has ended; one frame without starvation closes the
-    /// episode so a recurrence is reported again.
-    Settling,
-}
-
-impl Starvation {
-    /// Record a starved raster, answering whether it is the first of its episode.
-    fn note(&mut self) -> bool {
-        let first = *self == Self::Clear;
-        *self = Self::Open;
-        first
-    }
-
-    const fn end_frame(&mut self) {
-        *self = match self {
-            Self::Open => Self::Settling,
-            Self::Clear | Self::Settling => Self::Clear,
-        };
-    }
-}
-
 /// One draw of a batch: unturned quads from [`RasterPass::instances`], or turned ones from
 /// [`RasterPass::spun`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -215,7 +186,10 @@ pub(super) struct RasterPass<K> {
     cut_starts: Vec<u32>,
     spun_vertex_buf: DynamicBuffer<SpunRasterQuad>,
     stem: &'static str,
-    starvation: Starvation,
+    /// The display frame of the last raster the atlas had no room for. Starvation leaves a hole
+    /// and recurs per raster per frame, so its log is edge-triggered: a raster starved past the
+    /// frame after this one opens an episode of its own.
+    starved_at: Option<u64>,
 }
 
 impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
@@ -233,7 +207,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
             // Turned quads are rare: start the buffer small.
             spun_vertex_buf: DynamicBuffer::vertex(gpu, spun_vertex_buf, 16),
             stem: tenant.label(),
-            starvation: Starvation::default(),
+            starved_at: None,
         }
     }
 
@@ -309,7 +283,9 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
     /// Report the first starved raster of an episode, so a full atlas shows in a log.
     #[cold]
     fn note_atlas_starved(&mut self, pool: &AtlasPool) {
-        if !self.starvation.note() {
+        let frame = pool.frame();
+        let last = self.starved_at.replace(frame);
+        if last.is_some_and(|last| frame <= last + 1) {
             return;
         }
         log::warn!(
@@ -512,7 +488,6 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
         self.spun.clear();
         self.cuts.clear();
         self.cut_starts.clear();
-        self.starvation.end_frame();
     }
 }
 
@@ -548,8 +523,9 @@ mod tests {
     use crate::gpu::atlas::atlas_format::AtlasFormat;
     use crate::gpu::atlas::atlas_textures::AtlasTextures;
     use crate::gpu::raster::raster_atlas::Found;
-    use crate::gpu::raster::raster_pass::{Filed, RasterPass, RasterTenant, Starvation};
+    use crate::gpu::raster::raster_pass::{Filed, RasterPass, RasterTenant};
     use crate::gpu::test_gpu::headless_test_gpu;
+    use crate::internals::log_capture::captured;
     use crate::primitives::paint::content_type::ContentType;
     use crate::primitives::paint::raster_image::{RasterImage, RasterOutcome};
     use glam::{I16Vec2, IVec2, U16Vec2, UVec2};
@@ -677,29 +653,22 @@ mod tests {
         assert_eq!(pass.uploads.pixels.capacity(), 0);
     }
 
-    /// The episode's life: reported once on the first starved raster, held open while starvation
-    /// continues, closed by the first frame after the last starved one that starves nothing.
-    /// Closing as the starved frame ends would re-report a raster that starved again next frame.
+    /// An episode is logged at its first starved raster, however many windows submit in a frame, and
+    /// ends with one display frame that starves none: at frames 1, 1, 2 and 4, the first and the
+    /// last.
     #[test]
-    fn a_starvation_episode_reports_once_and_closes_one_clean_frame_later() {
-        let mut s = Starvation::default();
-        assert!(
-            s.note(),
-            "the first starved raster of an episode is reported"
-        );
-        assert!(!s.note(), "later rasters on the same frame are not");
-
-        s.end_frame();
-        assert_eq!(s, Starvation::Settling);
-        assert!(
-            !s.note(),
-            "starving again while settling is the same episode",
-        );
-
-        s.end_frame();
-        assert_eq!(s, Starvation::Settling);
-        s.end_frame();
-        assert_eq!(s, Starvation::Clear);
-        assert!(s.note(), "a fresh episode is reported again");
+    fn a_starvation_episode_logs_once_and_ends_with_a_frame_that_starves_none() {
+        let gpu = headless_test_gpu();
+        let mut pool = AtlasPool::uniform(32, 32, 1 << 20);
+        let mut pass = RasterPass::<u32>::new(&gpu, RasterTenant::Glyphs);
+        let logs = [1, 1, 2, 4].map(|frame| {
+            pool.advance_to(frame);
+            let ((), logged) = captured(|| pass.note_atlas_starved(&pool));
+            // Two windows' submits, of which the second starves none.
+            pass.end_frame(frame);
+            pass.end_frame(frame);
+            logged.len()
+        });
+        assert_eq!(logs, [1, 0, 0, 1]);
     }
 }

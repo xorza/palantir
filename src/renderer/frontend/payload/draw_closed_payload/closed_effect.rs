@@ -120,16 +120,10 @@ impl ClosedPaintPayload for ClosedEffect {
         }
     }
 
-    /// Paints nothing over a box of no extent or at no opacity. A triangle is never empty here: its
-    /// covering rect exists only after transform, and its record and placement drop one of no
-    /// area.
+    /// Paints nothing over a box of no extent or at no opacity.
     #[inline]
     fn is_noop(&self, geometry: PlacedClosed) -> bool {
-        let empty = match geometry {
-            PlacedClosed::Box(placed) => placed.rect.is_paint_empty(),
-            PlacedClosed::Triangle(_) => false,
-        };
-        empty || is_invisible(self.opacity)
+        geometry.is_paint_empty() || is_invisible(self.opacity)
     }
 
     fn paint(draw: DrawClosedPayload<Self>, spin: Option<Spin>, sink: &mut impl PaintSink) {

@@ -597,3 +597,39 @@ fn an_unrecorded_widget_probes_as_its_idle_response() {
     assert_eq!(probed.scroll, ScrollDelta::NONE);
     assert!(!probed.hovered() && !probed.focused && !probed.disabled);
 }
+
+/// A click a key made points nowhere, wherever the pointer rests: over a 100 × 20 widget at
+/// (80, 10) it answers no fraction, where a release there answers (0.8, 0.5). Disabling drops the
+/// mark with the click.
+#[test]
+fn a_click_by_key_has_no_press_point() {
+    let rect = Rect::new(0.0, 0.0, 100.0, 20.0);
+    let resting = Response {
+        rect: Some(rect),
+        layout_rect: Some(rect),
+        pointer_local: Some(Vec2::new(80.0, 10.0)),
+        pointer_over: true,
+        ..Response::idle(WidgetId::from_hash("probe"))
+    };
+    let mut keyed = resting;
+    keyed.activate();
+    assert!(keyed.clicked() && keyed.by_key);
+    assert_eq!(keyed.press_fraction(0.0), None);
+    keyed.merge_disabled(true);
+    assert!(!keyed.by_key);
+
+    let mut released = Response {
+        left: PointerButtonState::new(PointerButtonPhase::Up { click: Some(1) }, Drag::None),
+        ..resting
+    };
+    assert_eq!(released.press_fraction(0.0), Some(Vec2::new(0.8, 0.5)));
+    // A band of 20 takes 10 off each end: (30 - 10) / (100 - 20) and (10 - 10) / (40 - 20). One of
+    // 100 leaves no travel on x.
+    released.layout_rect = Some(Rect::new(0.0, 0.0, 100.0, 40.0));
+    released.pointer_local = Some(Vec2::new(30.0, 10.0));
+    assert_eq!(released.press_fraction(20.0), Some(Vec2::new(0.25, 0.0)));
+    assert_eq!(released.press_fraction(100.0), Some(Vec2::ZERO));
+    // The pointer's own click stands over a key's in one frame.
+    released.activate();
+    assert!(!released.by_key);
+}

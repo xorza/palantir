@@ -307,24 +307,21 @@ fn an_effect_holds_its_shape_for_the_template() {
 }
 
 /// A triangle's material packs its shape as a triangle quad does, and its key takes the
-/// triangle's form, so the effect stage builds three corners: (5, 5), (25, 5), (5, 15) with radius
-/// 1 at scale 2 cover (8, 8) to (52, 32). A material's rounded box, drawn after it, takes the box's
+/// triangle's form, so the effect stage builds three corners: the 12-16-20 triangle at (4, 4), of
+/// inradius 4, with radius 1 covers (4, 4) to (15, 18), at scale 2 (8, 8) to (30, 36). A material's rounded box, drawn after it, takes the box's
 /// form, with the same material flag.
 #[test]
 fn a_materials_key_takes_its_shapes_form() {
     let points = [
-        Vec2::new(5.0, 5.0),
-        Vec2::new(25.0, 5.0),
-        Vec2::new(5.0, 15.0),
+        Vec2::new(4.0, 4.0),
+        Vec2::new(16.0, 4.0),
+        Vec2::new(4.0, 20.0),
     ];
     let buf = run(
         |b, _| {
             b.draw(
                 material(
-                    PlacedClosed::Triangle(PlacedTriangle {
-                        centers: points,
-                        radius: 1.0,
-                    }),
+                    PlacedClosed::Triangle(PlacedTriangle::new(points, 1.0)),
                     EffectCaptureDraw {
                         ticket: ticket(
                             0,
@@ -340,10 +337,7 @@ fn a_materials_key_takes_its_shapes_form() {
             );
             b.draw(
                 DrawClosedPayload {
-                    geometry: PlacedClosed::Triangle(PlacedTriangle {
-                        centers: points,
-                        radius: 1.0,
-                    }),
+                    geometry: PlacedClosed::Triangle(PlacedTriangle::new(points, 1.0)),
                     paint: ClosedFill::new(
                         BrushSource::Solid(RgbaF32::WHITE.to_f16()),
                         LoweredBorder::NONE,
@@ -393,7 +387,7 @@ fn a_materials_key_takes_its_shapes_form() {
     );
     assert_eq!(
         instance.header.rect,
-        Rect::from_min_max(Vec2::new(8.0, 8.0), Vec2::new(52.0, 32.0))
+        Rect::from_min_max(Vec2::new(8.0, 8.0), Vec2::new(30.0, 36.0))
     );
     assert_eq!(
         instance.header, quad.header,

@@ -96,6 +96,54 @@ fn a_still_pointer_hovers_what_the_new_scale_puts_under_it() {
     assert!(!h.ui().is_hover_within(far.0));
 }
 
+/// What a record painted at the pointer follows it to where the new scale puts it: physical
+/// (100, 100) is (80, 80) at 1.25, which the scale's own frame reads too late, so it asks for one
+/// more and that one for none. So it is under a watch of the moves and under a held press; with
+/// neither, nothing read the place.
+#[test]
+fn a_pointers_place_at_a_new_scale_reaches_its_readers() {
+    let id = WidgetId::from_hash("pressed");
+    for (watches, presses, asks) in [
+        (true, false, true),
+        (false, true, true),
+        (false, false, false),
+    ] {
+        let label = format!("watch {watches}, press {presses}");
+        let mut record = |ui: &mut Ui| {
+            Button::new().id(id).size((200.0, 200.0)).show(ui);
+            if watches {
+                ui.pointer_pos()
+            } else {
+                ui.peek_pointer_pos()
+            }
+        };
+        let mut h = Harness::mono(UVec2::new(300, 300));
+        h.frame_value(&mut record);
+        h.on_input(InputEvent::PointerMoved(Vec2::splat(100.0)));
+        if presses {
+            h.press(Vec2::splat(100.0), PointerButton::Left);
+        }
+        // The look the hover or the press begins settles first.
+        h.advance_frames(10, Duration::from_millis(50), |ui| {
+            record(ui);
+        });
+
+        h.set_system_scale(scale(1.25));
+        let mut read = Vec::new();
+        let mut frame = |h: &mut Harness| {
+            let report = h.step(|ui| read.push(record(ui)));
+            report.repaint_requested
+        };
+        assert_eq!(frame(&mut h), asks, "{label}: the scale's frame");
+        assert!(!frame(&mut h), "{label}: the one after");
+        assert_eq!(
+            read,
+            [100.0, 80.0].map(|at| Some(Vec2::splat(at))),
+            "{label}"
+        );
+    }
+}
+
 /// A held move is said again too, and so is the press a move is measured from: pressed at 10, said
 /// again as 5, a pointer at 8 has gone 3 px, under the 4 a drag starts at. A latched drag keeps the
 /// origin 10, so with the pointer at 30, said again as 15, its travel is 5.

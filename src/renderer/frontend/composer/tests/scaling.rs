@@ -143,14 +143,14 @@ fn nan_border_width_normalizes_away_on_every_quad_geometry() {
         |b, _arena| {
             b.draw(
                 DrawClosedPayload {
-                    geometry: PlacedClosed::Triangle(PlacedTriangle {
-                        centers: [
+                    geometry: PlacedClosed::Triangle(PlacedTriangle::new(
+                        [
                             Vec2::new(0.0, 0.0),
                             Vec2::new(10.0, 0.0),
                             Vec2::new(5.0, 8.0),
                         ],
-                        radius: 0.0,
-                    }),
+                        0.0,
+                    )),
                     paint: ClosedFill::new(
                         BrushSource::Solid(RgbaF32::WHITE.to_f16()),
                         LoweredBorder::lower(nan_border),
@@ -426,15 +426,14 @@ fn icons_batch_together_and_respect_tier_order() {
     );
 }
 
-/// A triangle reaches the GPU as its points grown by its radius, from the covering quad's top-left
-/// in f32, clockwise on screen, a radius at each, and its inradius. The template takes each
-/// corner's arc center back as the grown point less the radius along the corner's bisector, so the
-/// centers come back to the points within f32 rounding of a 3000 px quad.
+/// A triangle reaches the GPU as its sharp corners, from the covering quad's top-left in f32,
+/// clockwise on screen, a radius at each, and its inradius.
 ///
 /// The points are given counterclockwise, `(b − a) × (c − a) < 0`, so the quad swaps the last two.
-/// The covering quad is the points' bounds grown by the corner radius alone, since the shader
-/// grows every quad by its AA ramp: (13.3, 7.1) to (3013.7, 2950.6), less and plus 2. The inradius
-/// is the triangle's own, `|cross| / perimeter`, plus the radius 2.
+/// The covering quad bounds the rounded shape alone, since the shader grows every quad by its AA
+/// ramp: with the incenter at (1512.2828, 941.2971) and the inradius 916.7496, the radius 2 takes
+/// the arcs' centers 2 / 916.7496 of the way there, whose bounds grown by 2 are (14.5702, 7.1381) to
+/// (3012.4245, 2948.2165). The inradius is `|cross| / perimeter`.
 #[test]
 fn a_wide_triangle_keeps_its_corners_to_a_fraction_of_a_pixel() {
     let points = [
@@ -446,10 +445,7 @@ fn a_wide_triangle_keeps_its_corners_to_a_fraction_of_a_pixel() {
         |b, _arena| {
             b.draw(
                 DrawClosedPayload {
-                    geometry: PlacedClosed::Triangle(PlacedTriangle {
-                        centers: points,
-                        radius: 2.0,
-                    }),
+                    geometry: PlacedClosed::Triangle(PlacedTriangle::new(points, 2.0)),
                     paint: ClosedFill::new(
                         BrushSource::Solid(RgbaF32::WHITE.to_f16()),
                         LoweredBorder::lower(Border::NONE),
@@ -462,44 +458,77 @@ fn a_wide_triangle_keeps_its_corners_to_a_fraction_of_a_pixel() {
     );
     assert_eq!(buf.quads.len(), 1);
     let quad = buf.quads.instance()[0];
-    assert_eq!(
-        quad.header.rect,
-        Rect::from_min_max(Vec2::new(11.3, 5.1), Vec2::new(3015.7, 2952.6)),
+    let rect = quad.header.rect;
+    assert!(rect.min.abs_diff_eq(Vec2::new(14.5702, 7.1381), 1e-3));
+    assert!(
+        rect.max()
+            .abs_diff_eq(Vec2::new(3012.4245, 2948.2165), 1e-3)
     );
     assert_eq!(quad.header.corners, Corners::new(2.0, 2.0, 2.0, 0.0));
     let [a, b, c] = points;
     let cross = (b - a).perp_dot(c - a);
     assert!(cross < 0.0, "given counterclockwise");
     let perimeter = (b - a).length() + (c - b).length() + (a - c).length();
-    assert_eq!(quad.header.inradius, cross.abs() / perimeter + 2.0);
-    // Clockwise, as the quad holds them: the last two swapped.
-    let clockwise = [a, c, b];
-    let grown: [Vec2; 3] = std::array::from_fn(|i| quad.header.rect.min + quad.header.points[i]);
+    assert_eq!(quad.header.inradius, cross.abs() / perimeter);
     assert_eq!(
         quad.header.points[3], quad.header.points[2],
         "the fourth point repeats the third"
     );
-    let normal = |p: Vec2, q: Vec2| {
-        let d = q - p;
-        Vec2::new(d.y, -d.x) / d.length()
-    };
-    for i in 0..3 {
-        let normal_a = normal(grown[(i + 2) % 3], grown[i]);
-        let normal_b = normal(grown[i], grown[(i + 1) % 3]);
-        let center = grown[i] - 2.0 * (normal_a + normal_b) / (1.0 + normal_a.dot(normal_b));
+    // Clockwise, as the quad holds them: the last two swapped.
+    for (point, corner) in quad.header.points.into_iter().zip([a, c, b]) {
         assert!(
-            center.abs_diff_eq(clockwise[i], 1e-3),
-            "corner {i}: center {center}, point {}",
-            clockwise[i]
+            (rect.min + point).abs_diff_eq(corner, 1e-3),
+            "{point} for {corner}"
         );
     }
 }
 
+/// A triangle keeps its corners and its edges whatever its radius, up to the inradius, where it is
+/// the incircle, and just under it. The 30-40-50 one has inradius 1200 / 120 = 10 about (10, 10): a
+/// radius of 25 is held to it and covers (0, 0) to (20, 20), as one of 10 does, and one of 9.999
+/// has its arcs' centers out to (10.002, 10.003), a ten-thousandth of the way back to the corners,
+/// so it covers out to (20.001, 20.002).
+#[test]
+fn a_triangle_rounded_to_its_incircle_keeps_its_corners() {
+    let corners = [Vec2::ZERO, Vec2::new(30.0, 0.0), Vec2::new(0.0, 40.0)];
+    for (radius, held, max) in [
+        (25.0, 10.0, Vec2::splat(20.0)),
+        (10.0, 10.0, Vec2::splat(20.0)),
+        (9.999, 9.999, Vec2::new(20.001, 20.002)),
+    ] {
+        let buf = run(
+            |b, _| {
+                b.draw(
+                    DrawClosedPayload {
+                        geometry: PlacedClosed::Triangle(PlacedTriangle::new(corners, radius)),
+                        paint: ClosedFill::new(
+                            BrushSource::Solid(RgbaF32::WHITE.to_f16()),
+                            LoweredBorder::NONE,
+                        ),
+                    },
+                    DrawAnimation::STILL,
+                );
+            },
+            &params(1.0, UVec2::new(100, 100)),
+        );
+        let header = buf.quads.instance()[0].header;
+        assert_eq!(header.corners, Corners::new(held, held, held, 0.0));
+        assert_eq!(header.inradius, 10.0);
+        assert!(header.rect.min.abs_diff_eq(Vec2::ZERO, 1e-5), "{radius}");
+        assert!(header.rect.max().abs_diff_eq(max, 1e-5), "{radius}");
+        let [a, b, c] = corners;
+        for (point, corner) in header.points.into_iter().zip([a, b, c, c]) {
+            assert!(point.abs_diff_eq(corner, 1e-5), "{radius}: {point}");
+        }
+    }
+}
+
 /// A triangle turns as a rect does: its quad moves so its center turns about the pivot, and the
-/// shader turns it about that center, so its gradient turns with it. At scale 2 and radius 1 the
-/// quad of (4, 4), (14, 4), (4, 14) is (6, 6) to (30, 30), its center (18, 18); a quarter turn
-/// about the pivot (14, 14), physical (28, 28), `(x, y) ↦ (28 − (y − 28), 28 + (x − 28))`, takes
-/// the center to (38, 18), so the quad is (26, 6) to (50, 30), turned by π/2. The tolerance is
+/// shader turns it about that center, so its gradient turns with it. The 12-16-20 triangle at (3, 3)
+/// has inradius 4 about (7, 7), so at radius 1 it covers (3, 3) to (14, 17), at scale 2 (6, 6) to
+/// (28, 34), its center (17, 20); a quarter turn about the pivot (14, 14), physical (28, 28),
+/// `(x, y) ↦ (28 − (y − 28), 28 + (x − 28))`, takes the center to (36, 17), so the quad is
+/// (25, 3) to (47, 31), turned by π/2. The tolerance is
 /// the f32 cosine of a quarter turn, −4.4e-8, not 0, times the lengths involved.
 #[test]
 fn a_turned_triangle_turns_its_quad_about_its_pivot() {
@@ -509,14 +538,14 @@ fn a_turned_triangle_turns_its_quad_about_its_pivot() {
             |b, _| {
                 b.draw(
                     DrawClosedPayload {
-                        geometry: PlacedClosed::Triangle(PlacedTriangle {
-                            centers: [
-                                Vec2::new(4.0, 4.0),
-                                Vec2::new(14.0, 4.0),
-                                Vec2::new(4.0, 14.0),
+                        geometry: PlacedClosed::Triangle(PlacedTriangle::new(
+                            [
+                                Vec2::new(3.0, 3.0),
+                                Vec2::new(15.0, 3.0),
+                                Vec2::new(3.0, 19.0),
                             ],
-                            radius: 1.0,
-                        }),
+                            1.0,
+                        )),
                         paint: ClosedFill::new(
                             BrushSource::Solid(RgbaF32::WHITE.to_f16()),
                             LoweredBorder::lower(Border::NONE),
@@ -532,7 +561,7 @@ fn a_turned_triangle_turns_its_quad_about_its_pivot() {
     let still = quad(None);
     assert_eq!(
         still.header.rect,
-        Rect::from_min_max(Vec2::new(6.0, 6.0), Vec2::new(30.0, 30.0))
+        Rect::from_min_max(Vec2::new(6.0, 6.0), Vec2::new(28.0, 34.0))
     );
     assert_eq!(still.header.rotation, 0.0);
     let turned = quad(Some(Spin {
@@ -544,12 +573,12 @@ fn a_turned_triangle_turns_its_quad_about_its_pivot() {
             .header
             .rect
             .min
-            .abs_diff_eq(Vec2::new(26.0, 6.0), EPS)
+            .abs_diff_eq(Vec2::new(25.0, 3.0), EPS)
             && turned
                 .header
                 .rect
                 .max()
-                .abs_diff_eq(Vec2::new(50.0, 30.0), EPS),
+                .abs_diff_eq(Vec2::new(47.0, 31.0), EPS),
         "{:?}",
         turned.header.rect
     );
@@ -567,14 +596,14 @@ fn a_triangle_carries_its_gradient_lanes() {
         |b, _| {
             b.draw(
                 DrawClosedPayload {
-                    geometry: PlacedClosed::Triangle(PlacedTriangle {
-                        centers: [
+                    geometry: PlacedClosed::Triangle(PlacedTriangle::new(
+                        [
                             Vec2::new(4.0, 4.0),
                             Vec2::new(14.0, 4.0),
                             Vec2::new(4.0, 14.0),
                         ],
-                        radius: 1.0,
-                    }),
+                        1.0,
+                    )),
                     paint: ClosedFill::new(
                         BrushSource::Gradient(ResolvedGradient {
                             axis,
@@ -982,26 +1011,23 @@ fn a_shaped_image_carries_its_uv_and_decal_over_its_shape() {
     assert_eq!(filled.decal_max, Vec2::splat(f32::MAX));
 }
 
-/// A triangle's image packs its shape as a triangle quad does, unsnapped: at scale 2 the corners
-/// (5, 5), (25, 5), (5, 15) with radius 1 cover (8, 8) to (52, 32), and the image fills that
-/// rect, so its uv stays and its decal is open.
+/// A triangle's image packs its shape as a triangle quad does, unsnapped: the 12-16-20
+/// triangle at (4, 4), of inradius 4, with radius 1 covers (4, 4) to (15, 18), at scale 2 (8, 8) to
+/// (30, 36), and the image fills that rect, so its uv stays and its decal is open.
 #[test]
 fn a_triangle_image_packs_its_shape_as_a_triangle_quad_does() {
     let points = [
-        Vec2::new(5.0, 5.0),
-        Vec2::new(25.0, 5.0),
-        Vec2::new(5.0, 15.0),
+        Vec2::new(4.0, 4.0),
+        Vec2::new(16.0, 4.0),
+        Vec2::new(4.0, 20.0),
     ];
     let buf = run(
         |b, _| {
             b.draw(
                 DrawClosedPayload {
-                    geometry: PlacedClosed::Triangle(PlacedTriangle {
-                        centers: points,
-                        radius: 1.0,
-                    }),
+                    geometry: PlacedClosed::Triangle(PlacedTriangle::new(points, 1.0)),
                     paint: ClosedImage {
-                        rect: Rect::new(4.0, 4.0, 22.0, 12.0),
+                        rect: Rect::new(4.0, 4.0, 11.0, 14.0),
                         uv_min: Vec2::ZERO,
                         uv_size: Vec2::ONE,
                         tint: RgbaF32::WHITE.to_f16(),
@@ -1014,10 +1040,7 @@ fn a_triangle_image_packs_its_shape_as_a_triangle_quad_does() {
             );
             b.draw(
                 DrawClosedPayload {
-                    geometry: PlacedClosed::Triangle(PlacedTriangle {
-                        centers: points,
-                        radius: 1.0,
-                    }),
+                    geometry: PlacedClosed::Triangle(PlacedTriangle::new(points, 1.0)),
                     paint: ClosedFill::new(
                         BrushSource::Solid(RgbaF32::WHITE.to_f16()),
                         LoweredBorder::lower(Border::NONE),
@@ -1033,7 +1056,7 @@ fn a_triangle_image_packs_its_shape_as_a_triangle_quad_does() {
     let quad = buf.quads.instance()[0];
     assert_eq!(
         image.header.rect,
-        Rect::from_min_max(Vec2::new(8.0, 8.0), Vec2::new(52.0, 32.0))
+        Rect::from_min_max(Vec2::new(8.0, 8.0), Vec2::new(30.0, 36.0))
     );
     assert_eq!(image.header.rect, quad.header.rect);
     assert_eq!(image.header.points, quad.header.points);
@@ -1078,14 +1101,14 @@ fn an_image_edge_on_its_shape_leaves_the_fade_to_the_shape() {
     };
     for i in 0..16 {
         let f = i as f32 * 0.137;
-        let shape = PlacedClosed::Triangle(PlacedTriangle {
-            centers: [
+        let shape = PlacedClosed::Triangle(PlacedTriangle::new(
+            [
                 Vec2::new(5.1 + f, 5.3),
                 Vec2::new(25.7 + f, 5.9 + f),
                 Vec2::new(5.3, 15.1 + f),
             ],
-            radius: 1.3 + f * 0.1,
-        });
+            1.3 + f * 0.1,
+        ));
         let image = draw(shape.bounds(), shape, None, 1.25);
         assert_eq!(image.decal_min, Vec2::splat(-f32::MAX), "triangle {i}");
         assert_eq!(image.decal_max, Vec2::splat(f32::MAX), "triangle {i}");

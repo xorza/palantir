@@ -13,7 +13,7 @@ use crate::widgets::text_edit::composition::Composition;
 use crate::widgets::text_edit::edit_action::EditAction;
 use crate::widgets::text_edit::edit_end::EditEnd;
 use crate::widgets::text_edit::edit_state::EditState;
-use crate::widgets::text_edit::editor::{CaretMove, EditRules, Editor};
+use crate::widgets::text_edit::editor::{CaretMove, EditRules, Editor, Toward};
 use crate::widgets::text_edit::history::{self, EditKind};
 use crate::widgets::text_edit::text_layout::TextLayout;
 use glam::Vec2;
@@ -169,6 +169,10 @@ impl InputPass<'_> {
             }
             insert_typed(&mut editor, typed);
             if !editor.multiline() && press.key == Key::Enter && !press.mods.has_command() {
+                // The Enter that opened the field may still be held.
+                if press.repeat {
+                    continue;
+                }
                 ended = Some(EditEnd::Submitted);
                 assert_only_repeats_after(ui.keyboard_events(KeyboardWake::NONE), i);
                 break;
@@ -185,6 +189,13 @@ impl InputPass<'_> {
                     break;
                 }
                 KeyOutcome::Probe(probe) => probe.apply(&mut editor, ui, layout),
+                KeyOutcome::Sideways(motion) => {
+                    let rtl = ui
+                        .probe_text(layout.run(editor.text()))
+                        .is_rtl(editor.caret());
+                    motion.apply(&mut editor, rtl);
+                    editor.clear_goal();
+                }
                 // A horizontal move ends a run of vertical ones, even one the text's edge stops.
                 KeyOutcome::None => editor.clear_goal(),
             }
@@ -250,6 +261,7 @@ fn assert_only_repeats_after(events: &[KeyPress], terminal: usize) {
 pub(super) fn apply_key(editor: &mut Editor<'_>, keypress: KeyPress) -> KeyOutcome {
     let motion = CaretMove::from(keypress.mods);
     let probe = |target| KeyOutcome::Probe(ProbeMotion { target, motion });
+    let sideways = |arrow, by| KeyOutcome::Sideways(SidewaysMotion { arrow, by, motion });
     let (command, alt) = (
         keypress.mods.contains(Modifiers::CTRL),
         keypress.mods.contains(Modifiers::ALT),
@@ -262,14 +274,14 @@ pub(super) fn apply_key(editor: &mut Editor<'_>, keypress: KeyPress) -> KeyOutco
         Key::Backspace => editor.delete_backward(),
         Key::Delete if word => editor.delete_word_forward(),
         Key::Delete => editor.delete_forward(),
-        Key::ArrowLeft if word => editor.move_word_left(motion),
-        Key::ArrowRight if word => editor.move_word_right(motion),
+        Key::ArrowLeft if word => return sideways(Toward::Previous, CaretUnit::Word),
+        Key::ArrowRight if word => return sideways(Toward::Next, CaretUnit::Word),
         Key::Home | Key::ArrowUp if document => editor.move_caret(TextPos::downstream(0), motion),
         Key::End | Key::ArrowDown if document => {
             editor.move_caret(TextPos::downstream(editor.text().len()), motion);
         }
-        Key::ArrowLeft => editor.move_grapheme_left(motion),
-        Key::ArrowRight => editor.move_grapheme_right(motion),
+        Key::ArrowLeft => return sideways(Toward::Previous, CaretUnit::Grapheme),
+        Key::ArrowRight => return sideways(Toward::Next, CaretUnit::Grapheme),
         Key::ArrowUp if editor.multiline() => return probe(ProbeTarget::Above),
         Key::ArrowDown if editor.multiline() => return probe(ProbeTarget::Below),
         Key::Enter if editor.multiline() => editor.replace_selection("\n", EditKind::Other),
@@ -296,6 +308,38 @@ pub(super) enum KeyOutcome {
     Blur,
     /// A caret move only the shaped layout can answer, run once the press loop can hand it `ui`.
     Probe(ProbeMotion),
+    /// A caret move along the line, whose direction only the shaped layout knows.
+    Sideways(SidewaysMotion),
+}
+
+/// A Left or Right arrow's caret move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct SidewaysMotion {
+    /// Where the arrow points in a line that runs from left to right.
+    pub(super) arrow: Toward,
+    pub(super) by: CaretUnit,
+    pub(super) motion: CaretMove,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CaretUnit {
+    Grapheme,
+    Word,
+}
+
+impl SidewaysMotion {
+    /// Move the caret, the other way in a line that runs from right to left, as `rtl` says.
+    pub(super) fn apply(self, editor: &mut Editor<'_>, rtl: bool) {
+        let toward = if rtl {
+            self.arrow.reversed()
+        } else {
+            self.arrow
+        };
+        match self.by {
+            CaretUnit::Grapheme => editor.move_grapheme(toward, self.motion),
+            CaretUnit::Word => editor.move_word(toward, self.motion),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

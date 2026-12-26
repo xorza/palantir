@@ -1,6 +1,5 @@
 use crate::window::vsync::Vsync;
-use crate::window::window_commands::WindowCommands;
-use crate::window::window_commands::test_internals::Seen;
+use crate::window::window_commands::{WindowCommand, WindowCommands};
 use crate::window::window_config::WindowConfig;
 use crate::window::window_output::WindowOutput;
 use crate::window::window_requests::{DrainedRequests, WindowRequests};
@@ -13,6 +12,7 @@ use crate::window::window_token::WindowToken;
 #[test]
 fn drain_settles_the_close_and_moves_the_commands() {
     let me = WindowToken(3);
+    let child = || WindowConfig::new("child");
     let levels = WindowOutput {
         vsync: Vsync::Off,
         ..WindowOutput::default()
@@ -31,9 +31,7 @@ fn drain_settles_the_close_and_moves_the_commands() {
             levels,
             ..WindowRequests::default()
         };
-        requests
-            .commands
-            .open(WindowToken(9), WindowConfig::new("child"));
+        requests.commands.open(WindowToken(9), child());
         if closed {
             requests.commands.close(me);
         }
@@ -45,14 +43,20 @@ fn drain_settles_the_close_and_moves_the_commands() {
         assert_eq!(got, DrainedRequests { levels, kept_open }, "{at}");
         assert_eq!(requests.levels, levels, "{at}: the recorder keeps them");
         assert!(!requests.close_vetoed, "{at}: the veto lasts one drain");
-        assert!(requests.commands.seen().is_empty(), "{at}: commands moved");
+        assert!(
+            requests.commands.as_slice().is_empty(),
+            "{at}: commands moved"
+        );
         let want: Vec<_> = [
-            Seen::Close(WindowToken(1)),
-            Seen::Open(WindowToken(9), "child"),
+            WindowCommand::Close(WindowToken(1)),
+            WindowCommand::Open {
+                token: WindowToken(9),
+                config: child(),
+            },
         ]
         .into_iter()
-        .chain(closes.iter().map(|&token| Seen::Close(token)))
+        .chain(closes.iter().map(|&token| WindowCommand::Close(token)))
         .collect();
-        assert_eq!(out.seen(), want, "{at}: behind what out held");
+        assert_eq!(out.as_slice(), want, "{at}: behind what out held");
     }
 }

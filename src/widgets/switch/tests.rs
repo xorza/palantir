@@ -126,8 +126,9 @@ fn knob_rests_inset_from_the_end_it_sits_against() {
     assert_eq!(margins(&h), [18.0, 3.0, 3.0, 3.0], "on, at the right");
 }
 
-/// The knob wears the theme's off ink while off and, once a click settles, its ink on the accent:
-/// the stock dark theme's `text` and `on_accent`, which differ.
+/// The knob wears the theme's off ink while off, its disabled one where the switch takes no input,
+/// and, once a click settles, its ink on the accent: the stock dark theme's `text`, `text_disabled`
+/// and `on_accent`, which differ.
 #[test]
 fn the_knob_wears_the_ink_of_its_state() {
     let mut h = Harness::builder(UVec2::new(400, 400))
@@ -161,6 +162,20 @@ fn the_knob_wears_the_ink_of_its_state() {
         .expect("the knob's slide and ink settle inside 2 s");
     assert_eq!(knob_fill(&h), Palette::DARK.on_accent.to_f16(), "on");
     assert_ne!(Palette::DARK.text, Palette::DARK.on_accent);
+
+    let mut h = Harness::mono(UVec2::new(400, 400));
+    for (disabled, ink) in [
+        (true, Palette::DARK.text_disabled),
+        (false, Palette::DARK.text),
+    ] {
+        let mut on = false;
+        // The response a switch paints by is the frame before's.
+        h.prime(2, |ui: &mut Ui| {
+            Switch::new(&mut on).id(id).disabled(disabled).show(ui);
+        });
+        assert_eq!(knob_fill(&h), ink.to_f16(), "disabled {disabled}");
+    }
+    assert_ne!(Palette::DARK.text, Palette::DARK.text_disabled);
 }
 
 /// One share of the travel places the knob and blends its ink. Over a 100 ms linear slide, the

@@ -81,7 +81,13 @@ fn parse() -> Result<Args, String> {
             dir: words.next().ok_or("png takes a folder")?.into(),
             every: NonZeroU64::MIN,
         },
-        _ => return Err("usage: reel preview|final|png DIR [--slide K] [--audio FILE]".into()),
+        _ => {
+            return Err(
+                "usage: reel preview [--out FILE] | final [--out-dir DIR] | \
+                        png DIR [--every N], each with [--slide K] [--audio FILE]"
+                    .into(),
+            );
+        }
     };
     let (mut slide, mut audio) = (None, None);
     while let Some(word) = words.next() {
@@ -490,7 +496,7 @@ impl Encoder {
 mod tests {
     use palantir::glam::{UVec2, Vec2};
     use palantir::internals::headless_test_gpu;
-    use palantir::{Harness, HarnessDepth, SystemScale};
+    use palantir::{Harness, HarnessDepth, Rect, SystemScale};
 
     use crate::Beat;
     use crate::deck::{self, Deck};
@@ -516,6 +522,19 @@ mod tests {
         })
         .unwrap();
         assert!(frames > 0);
+    }
+
+    /// The first slide fills the window: no scroll bar keeps a gutter beside the canvas.
+    #[test]
+    fn the_first_slide_fills_the_window() {
+        let mut h = Harness::builder(UVec2::new(1280, 720)).build();
+        let mut d = Deck::new();
+        deck::dress(h.ui_mut());
+        crate::place_camera(&mut h, deck::slide_view(0));
+        h.frame_app(&mut d);
+        h.frame_app(&mut d);
+        let slide = h.ui().response_for(deck::frame_id(0)).rect;
+        assert_eq!(slide, Some(Rect::new(0.0, 0.0, 1280.0, 720.0)));
     }
 
     /// A slide rendered twice gives the same bytes: nothing reads the wall clock or a thread's

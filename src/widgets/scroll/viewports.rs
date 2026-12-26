@@ -1,11 +1,11 @@
 //! [`Viewports`]: the scrolls a pass recorded, by which one scroll finds those nested in it.
 
+use crate::animation::pass_stamp::PassStamp;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::axis::Axis;
 use crate::scene::scrollbars_def::PanBand;
 use crate::ui::Ui;
-use crate::ui::app::RecordPass;
 use crate::widgets::scroll::ScrollFrame;
 use crate::widgets::scroll::scroll_state::{ScrollState, WheelPan};
 use glam::Vec2;
@@ -18,22 +18,6 @@ pub(super) struct Viewports {
     stamp: PassStamp,
     cur: Vec<Viewport>,
     last: Vec<Viewport>,
-}
-
-/// One record pass, told from every other.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct PassStamp {
-    render_frame: u64,
-    pass: RecordPass,
-}
-
-impl PassStamp {
-    pub(super) const fn now(ui: &Ui) -> Self {
-        Self {
-            render_frame: ui.render_frame_idx(),
-            pass: ui.record_pass(),
-        }
-    }
 }
 
 /// One noted scroll. It holds what the scroll authored, never what it measured: a geometry noted

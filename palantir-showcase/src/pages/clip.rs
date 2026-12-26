@@ -12,7 +12,7 @@ use palantir::glam::Vec2;
 use palantir::{
     Align, Block, Border, Chrome, ComboBox, Configure, Corners, CubicBezier, Gradient, LineCap,
     Paint, Panel, QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke, Text,
-    TranslateScale, Ui, WidgetId,
+    TranslateScale, Ui,
 };
 
 const CARD: f32 = 200.0;
@@ -88,8 +88,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
                 "A TranslateScale on a container moves and scales everything under it, stroke \
                  widths included. Nested transforms compose.",
             );
-            let knobs = WidgetId::from_hash("showcase::clip::transform");
-            ui.with_state::<TransformKnobs, _>(knobs, |ui, t| {
+            ui.with_singleton::<TransformKnobs, _>(|ui, t| {
                 for (label, value, range, step, unit) in [
                     ("move x", &mut t.dx, -40.0..=80.0, 2.0, " px"),
                     ("move y", &mut t.dy, -40.0..=80.0, 2.0, " px"),
@@ -545,8 +544,7 @@ fn live(ui: &mut Ui, k: Kit) {
                 "Pick a clip mode and pad the card: the clip follows the content rect, and the \
                  rounded mask its corners.",
             );
-            let id = WidgetId::from_hash("showcase::clip::live");
-            ui.with_state::<LiveClip, _>(id, |ui, l| {
+            ui.with_singleton::<LiveClip, _>(|ui, l| {
                 scaffold::row(ui, |ui| {
                     Text::new("clip").style(&k.t.caption()).show(ui);
                     ComboBox::labeled(&mut l.mode, MODES, |mode| mode.0)

@@ -72,6 +72,18 @@ API", hold here too.
   edit menu, undo and the input method for one caller
   ([Qt `editingFinished`](https://doc.qt.io/qt-6/qlineedit.html#editingFinished),
   [GTK4 `EditableLabel`](https://docs.gtk.org/gtk4/class.EditableLabel.html)).
+- **A draft handed over on Enter stands until the value moves**, and follows it from there, so a
+  refused edit stays on screen until then, a blur or Escape. Refused: following at the commit, as a
+  controlled input does, which flashes the old value for a frame in an app that applies a commit a
+  frame later; the draft held until the blur, whose next edit writes over a value changed from
+  elsewhere.
+- **Left and Right go by the direction of the line**, as cosmic-text's own editor does
+  (`Motion::Left` in its
+  [`buffer.rs`](https://github.com/pop-os/cosmic-text/blob/main/src/buffer.rs)) and Qt's default
+  logical style, which has a visual one beside it
+  ([`cursorMoveStyle`](https://doc.qt.io/qt-6/qlineedit.html#cursorMoveStyle-prop)). Price: inside a
+  line of both directions the caret may step against the arrow. Refused: the glyphs as drawn, for
+  which the caret keeps a side at each change of direction and a selection can jump.
 - **A field's edit menu is part of its session**: the session lasts while the field holds the focus
   or its own menu is open, so a pick by mouse and a press outside the menu neither commit nor close
   an editor; a press on another widget after it ends it. `TextEdit::in_session` is the one answer,

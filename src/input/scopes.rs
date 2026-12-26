@@ -140,6 +140,15 @@ impl Scopes {
         }
     }
 
+    /// Undoes this frame's [`Self::close`] of `owner`, an overlay that opened again in the frame it
+    /// closed in: it keeps its claim in the next frame.
+    pub(super) fn reclaim(&mut self, owner: WidgetId) {
+        if let Some(at) = self.closing.iter().position(|&id| id == owner) {
+            self.closing.swap_remove(at);
+            self.resolved_for = None;
+        }
+    }
+
     pub(super) fn adopt_closing(&mut self, other: &Self) {
         for &owner in &other.closing {
             self.close(owner);
@@ -165,6 +174,16 @@ impl Scopes {
     /// fallback of [`Self::grant`].
     pub(super) fn path_takes(&self, class: KeyClass) -> bool {
         self.path.iter().any(|row| row.filter.takes(class))
+    }
+
+    /// Whether a Space acts on the focused widget rather than types: the innermost scope of the path
+    /// that takes Space takes no text. For a press between two passes, which the next one routes, so
+    /// [`Self::resolve`] comes first.
+    pub(super) fn space_acts(&self) -> bool {
+        self.path
+            .iter()
+            .rfind(|row| row.filter.takes(KeyClass::Space))
+            .is_some_and(|row| !row.filter.takes(KeyClass::Text))
     }
 
     /// [`Self::path_takes`] over only the scopes strictly inside `ancestor`.

@@ -19,7 +19,7 @@ use crate::common::tracy::{self, FrameSet};
 use crate::display::frame_pacing;
 use crate::display::system_scale::SystemScale;
 use crate::gpu::device::gpu::Gpu;
-use crate::gpu::surface::window_surface::{Acquired, Prepared, SurfaceFrame, WindowSurface};
+use crate::gpu::surface::window_surface::{Acquired, SurfaceFrame, TargetContents, WindowSurface};
 use crate::host::host_core::HostCore;
 use crate::host::host_device::HostDevice;
 use crate::host::realtime_clock::RealtimeClock;
@@ -28,13 +28,14 @@ use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::frame_summary::FrameSummary;
 use crate::host::winit::input::translator::Translator;
 use crate::host::winit::remote::remote_end::RemoteEnd;
-use crate::host::winit::user_event::{LoseTask, QueryTask, ShotAsk};
+use crate::host::winit::user_event::{Asked, QueryTask, ShotAsk};
 use crate::host::winit::window::applied_levels::{AppliedLevels, ImeChange};
 use crate::host::winit::window::present_schedule::{AcquireOutcome, PresentSchedule, Wake};
 use crate::host::winit::window::recall::Recall;
 use crate::host::winit::window::system_facts::SystemFacts;
 use crate::host::winit::window::visibility::Visibility;
 use crate::host::winit::{native, platform};
+use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::input::input_event::InputEvent;
 use crate::theme::color_scheme::ColorScheme;
@@ -56,11 +57,11 @@ pub(super) enum FrameTurn {
     /// The platform's redraw: skipped while the window is hidden, and while its
     /// [`FramePace`] holds it.
     Redraw,
-    /// The platform asks the window to close: always runs, as only the app can veto, and presents
-    /// nothing, as a hidden window's redraw may never come and its acquire may block. Refused: a
-    /// redraw asked for the request, which a Wayland compositor withholds from a covered window
-    /// with a frame callback pending; a timer that runs a late redraw's frame, as eframe's, a
-    /// delay and a second route
+    /// The platform or the app asks the window to close: always runs, as only the app can veto, and
+    /// presents nothing, as a hidden window's redraw may never come and its acquire may block.
+    /// Refused: a redraw asked for the request, which a Wayland compositor withholds from a covered
+    /// window with a frame callback pending; a timer that runs a late redraw's frame, as eframe's,
+    /// a delay and a second route
     /// (<https://github.com/emilk/egui/blob/main/crates/eframe/src/native/run.rs>).
     Close,
 }
@@ -92,6 +93,9 @@ pub(super) struct Window {
     pub(super) frames: WindowFrames,
     pub(super) system_scale: SystemScale,
     pub(super) pace: FramePace,
+    /// The app asked the window to close: set as the commands drain, taken by the close frame it
+    /// causes.
+    pub(super) close_asked: bool,
     levels: AppliedLevels,
     visibility: Visibility,
     schedule: PresentSchedule,
@@ -136,6 +140,7 @@ impl Window {
             frames,
             system_scale,
             pace: FramePace::IDLE,
+            close_asked: false,
             levels: AppliedLevels::new(decorations),
             visibility: Visibility::default(),
             schedule: PresentSchedule::default(),
@@ -190,9 +195,9 @@ impl Window {
         self.pace.next = FramePresent::Immediate;
     }
 
-    /// Run `task` with `gpu`, the host's device, which loses it, then ask for a frame.
-    pub(super) fn on_lose_device(&mut self, gpu: &Gpu, task: LoseTask) {
-        self.remote.run_lose_device(gpu, task);
+    /// Lose `gpu`, the host's device, then ask for a frame.
+    pub(super) fn on_lose_device(&mut self, gpu: &Gpu, asked: Asked<()>) {
+        self.remote.run_lose_device(gpu, asked);
         self.pace.next = FramePresent::Immediate;
     }
 
@@ -288,7 +293,7 @@ impl Window {
 
         let ran = if runs {
             // Before the record, which reads whether the target still holds the last frame.
-            if self.surface.prepare(core.device.gpu()) == Prepared::Rebuilt {
+            if self.surface.prepare(core.device.gpu()) == TargetContents::Gone {
                 self.frames.invalidate_target_contents();
             }
             // One reading, after the rebuild above, which can wait on the device. The close-request
@@ -448,6 +453,19 @@ impl Window {
             }
             ImeChange::Move(rect) => rect,
         };
+        self.place_ime(area);
+    }
+
+    /// The input method is on in this window, which may have forgotten the area: send it again, as
+    /// winit's doc of [`Ime::Enabled`](winit::event::Ime::Enabled) asks. On Wayland each entry of
+    /// the keyboard enables it anew.
+    pub(super) fn on_ime_enabled(&self) {
+        if let Some(area) = self.levels.ime_area() {
+            self.place_ime(area);
+        }
+    }
+
+    fn place_ime(&self, area: Rect) {
         self.window.set_ime_cursor_area(
             PhysicalPosition::new(f64::from(area.min.x), f64::from(area.min.y)),
             PhysicalSize::new(f64::from(area.size.w), f64::from(area.size.h)),

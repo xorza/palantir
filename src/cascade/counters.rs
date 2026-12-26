@@ -1,25 +1,26 @@
-//! Observability for the cascade pass, built on [`TestOnly`] (see its module doc for the gated-cell pattern).
+//! Observability for the cascade pass, built on [`TestOnly`] and [`BenchOnly`] (see their module
+//! doc for the gated-cell pattern).
 //!
 //! Accumulate is the right default: [`CascadeEngine::run`] skips on an unchanged key, so a per-pass reset would never fire and those frames would report the previous run's numbers.
 //!
 //! [`CascadeEngine::run`]: crate::cascade::engine::CascadeEngine
 
-use crate::common::counters::TestOnly;
+use crate::common::counters::{BenchOnly, TestOnly};
 
-/// What the cascade did, for tests: tells a rebuild, a repack the key foresaw and a patch that gave
-/// up halfway apart.
+/// What the cascade did, for tests and benches: tells a rebuild, a repack the key foresaw and a
+/// patch that gave up halfway apart.
 #[derive(Debug, Default)]
 pub(crate) struct CascadeCounters {
-    full_rebuilds: TestOnly<u32>,
+    full_rebuilds: BenchOnly<u32>,
     /// Incremental walks that gave up partway, so their plane was repacked after them.
-    abandoned_incrementals: TestOnly<u32>,
+    abandoned_incrementals: BenchOnly<u32>,
     /// Planes whose paint arena a refresh laid out afresh, keeping the structural tables.
     repacks: TestOnly<u32>,
     /// Nodes an incremental walk recomputed rather than kept; tells a repair inside the changed
     /// subtree from a full-tree walk.
     refreshed_nodes: TestOnly<u32>,
     /// Whether the last run did work rather than skip on an unchanged key.
-    ran: TestOnly<bool>,
+    ran: BenchOnly<bool>,
 }
 
 impl CascadeCounters {
@@ -49,30 +50,37 @@ impl CascadeCounters {
     }
 }
 
-/// The probe's reads, for the crate's tests; gating them lets the counters be absent from shipping builds.
+/// The reads the cascade's benches share with its tests.
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
+    use crate::cascade::counters::CascadeCounters;
+
+    impl CascadeCounters {
+        pub(crate) const fn full_rebuilds(&self) -> u32 {
+            self.full_rebuilds.count()
+        }
+
+        pub(crate) const fn abandoned_incrementals(&self) -> u32 {
+            self.abandoned_incrementals.count()
+        }
+
+        pub(crate) const fn ran(&self) -> bool {
+            *self.ran.get()
+        }
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod test_internals {
     use crate::cascade::counters::CascadeCounters;
 
     impl CascadeCounters {
-        pub(crate) fn full_rebuilds(&self) -> u32 {
-            self.full_rebuilds.count()
-        }
-
-        pub(crate) fn abandoned_incrementals(&self) -> u32 {
-            self.abandoned_incrementals.count()
-        }
-
         pub(crate) fn repacks(&self) -> u32 {
             self.repacks.count()
         }
 
         pub(crate) fn refreshed_nodes(&self) -> u32 {
             self.refreshed_nodes.count()
-        }
-
-        pub(crate) fn ran(&self) -> bool {
-            *self.ran.get()
         }
     }
 }

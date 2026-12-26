@@ -60,6 +60,24 @@ fn a_decay_moves_at_most_its_bound_a_frame() {
     assert_eq!(table.counters.counts().moves, 32 + 32 + 32 + 2);
 }
 
+/// A decay walks at most `AGE_SCAN_MAX` rows, 1024: of 1100 ramps, row 1050's alone idle past the
+/// window, the first decay's walk ends short of it and the second's takes it.
+#[test]
+fn a_decay_walks_at_most_its_bound_a_frame() {
+    let mut table = RowTable::default();
+    fill_rows(&mut table, 1100);
+    table.advance_to(EXPIRY_FRAMES + 1);
+    for i in (0..1100).filter(|&i| i != 1049) {
+        table.register(&ramp(i));
+    }
+    let expired = [(); 2].map(|()| {
+        table.decay();
+        table.counters.counts().expiries
+    });
+    assert_eq!(expired, [0, 1]);
+    assert_eq!(table.resident_row(&ramp(1049)), None);
+}
+
 /// Under its soft rows a table ages nothing, however idle: a table of 4, soft at 8, holding 7
 /// ramps from frame 0, keeps them all two windows on.
 #[test]

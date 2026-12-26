@@ -17,6 +17,7 @@
 
 use crate::bench::backends::Backends;
 use crate::bench::fixture;
+use crate::bench::fixture::AlternatingClear;
 use crate::bench::kind::{Kind, Scale};
 use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE};
 use crate::diagnostics::gpu_pass_stats::BatchKind;
@@ -232,11 +233,11 @@ fn record(ui: &mut Ui, arm: GlowArm) {
 }
 
 /// A window with the glow loaded whose panels paint no theme chrome and whose every frame paints
-/// whole: its clear alternates, as the clip benches' does.
+/// whole.
 #[derive(Debug)]
 struct WholeFrames {
     window: Harness,
-    odd: bool,
+    clear: AlternatingClear,
 }
 
 impl WholeFrames {
@@ -256,16 +257,14 @@ impl WholeFrames {
             .ui()
             .load_effect(HALO_GLOW, EffectSource::new(HALO_GLOW_WGSL))
             .expect("the bench's halo glow loads");
-        Self { window, odd: false }
+        Self {
+            window,
+            clear: AlternatingClear::default(),
+        }
     }
 
     fn frame(&mut self, gpu: &BenchGpu, arm: GlowArm) {
-        self.odd = !self.odd;
-        self.window.ui_mut().theme_mut().window_bg = if self.odd {
-            RgbaF32::BLACK
-        } else {
-            RgbaF32::srgb(0.0, 0.0, 0.01)
-        };
+        self.clear.turn(self.window.ui_mut());
         let paint = self.window.frame(|ui| record(ui, arm)).paint;
         assert_eq!(paint, FramePaint::Full, "effect scene {}", arm.label());
         let effects = self.window.render_buffer().effects.len();

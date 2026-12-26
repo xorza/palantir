@@ -50,7 +50,7 @@ pub enum Timing {
 pub struct BenchGpu {
     pub(crate) gpu: Gpu,
     pub(crate) info: wgpu::AdapterInfo,
-    pub(crate) timing_features: wgpu::Features,
+    timing_features: wgpu::Features,
 }
 
 impl BenchGpu {
@@ -159,6 +159,7 @@ impl PassTimer {
         Self { timings }
     }
 
+    /// The device time of what `record` encodes, submitted alone and waited for.
     ///
     /// # Panics
     ///

@@ -152,6 +152,18 @@ impl TextStyleOverrides {
         self
     }
 
+    /// Shorthand for `.with_weight(FontWeight::BOLD)`.
+    #[inline]
+    pub const fn bold(self) -> Self {
+        self.with_weight(FontWeight::BOLD)
+    }
+
+    /// Shorthand for `.with_slant(FontSlant::Italic)`.
+    #[inline]
+    pub const fn italic(self) -> Self {
+        self.with_slant(FontSlant::Italic)
+    }
+
     /// Whether this set names no axis.
     pub(crate) const fn is_empty(&self) -> bool {
         self.color.is_none()
@@ -256,6 +268,8 @@ impl<'de> serde::Deserialize<'de> for TextStyleOverrides {
 #[cfg(test)]
 mod tests {
     use crate::text::font_family::FontFamily;
+    use crate::text::font_slant::FontSlant;
+    use crate::text::font_weight::FontWeight;
     use crate::theme::color_scheme::ColorScheme;
     use crate::theme::text_style::TextStyle;
     use crate::theme::text_style_overrides::TextStyleOverrides;
@@ -276,5 +290,23 @@ mod tests {
         let applied = over.apply(&base);
         assert_eq!(applied.family, FontFamily::MONO);
         assert_eq!(applied.font_size, base.font_size);
+    }
+
+    /// The shorthands name their own axis and no other.
+    #[test]
+    fn bold_and_italic_set_an_axis_each() {
+        let none = TextStyleOverrides::NONE;
+        let bold = TextStyleOverrides {
+            weight: Some(FontWeight::BOLD),
+            ..none
+        };
+        assert_eq!(none.bold(), bold);
+        assert_eq!(
+            none.bold().italic(),
+            TextStyleOverrides {
+                slant: Some(FontSlant::Italic),
+                ..bold
+            }
+        );
     }
 }

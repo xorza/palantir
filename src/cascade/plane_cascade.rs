@@ -304,6 +304,7 @@ pub(crate) mod internals {
                 Hash::hash(&key, &mut truth);
                 OwnedPaint {
                     owner,
+                    row: row as u32,
                     screen: rows[row].screen,
                     hash: rows[row].hash,
                     truth: ContentHash::finish(&truth),

@@ -19,6 +19,9 @@ use crate::widgets::scroll::tests::support::{
 };
 use glam::{UVec2, Vec2};
 
+/// The arranged scale of a drag that sees no other.
+const SCALE: Option<f32> = Some(1.0);
+
 #[test]
 fn scroll_layout_records_viewport_and_content_after_arrange() {
     let mut h = Harness::mono(SURFACE);
@@ -104,13 +107,19 @@ fn thumb_drag_anchor_dies_with_its_geometry() {
     let mut state = ScrollState::default();
     state.set_offset(Vec2::new(0.0, 10.0));
 
-    state.apply_thumb_drag(Axis::Y, Drag::Started { delta: Vec2::ZERO }, geometry);
+    state.apply_thumb_drag(
+        Axis::Y,
+        Drag::Started { delta: Vec2::ZERO },
+        geometry,
+        SCALE,
+    );
     state.apply_thumb_drag(
         Axis::Y,
         Drag::Active {
             delta: Vec2::new(0.0, 5.0),
         },
         geometry,
+        SCALE,
     );
     assert_eq!(state.offset().y, 20.0);
     assert!(!state.drag_anchor_is_none(), "the press is still held");
@@ -121,6 +130,7 @@ fn thumb_drag_anchor_dies_with_its_geometry() {
             delta: Vec2::new(0.0, 40.0),
         },
         None,
+        SCALE,
     );
     assert_eq!(state.offset().y, 20.0, "no geometry, no movement");
     assert!(
@@ -135,17 +145,24 @@ fn thumb_drag_anchor_dies_with_its_geometry() {
             delta: Vec2::new(0.0, 60.0),
         },
         geometry,
+        SCALE,
     );
     assert_eq!(state.offset().y, 20.0, "a dead anchor must not resume");
 
     // A fresh press re-anchors against the current offset: 20 + 3 * 2 = 26.
-    state.apply_thumb_drag(Axis::Y, Drag::Started { delta: Vec2::ZERO }, geometry);
+    state.apply_thumb_drag(
+        Axis::Y,
+        Drag::Started { delta: Vec2::ZERO },
+        geometry,
+        SCALE,
+    );
     state.apply_thumb_drag(
         Axis::Y,
         Drag::Active {
             delta: Vec2::new(0.0, 3.0),
         },
         geometry,
+        SCALE,
     );
     assert_eq!(state.offset().y, 26.0);
 }
@@ -346,7 +363,12 @@ fn thumb_drag_anchors_in_the_bar_domain_not_the_offset_domain() {
     let mut state = ScrollState::default();
     state.set_offset(Vec2::new(0.0, -30.0));
 
-    state.apply_thumb_drag(Axis::Y, Drag::Started { delta: Vec2::ZERO }, geometry);
+    state.apply_thumb_drag(
+        Axis::Y,
+        Drag::Started { delta: Vec2::ZERO },
+        geometry,
+        SCALE,
+    );
     // One pixel of thumb travel buys `factor` px of offset from the clamped anchor 0, not from -30.
     state.apply_thumb_drag(
         Axis::Y,
@@ -354,6 +376,7 @@ fn thumb_drag_anchors_in_the_bar_domain_not_the_offset_domain() {
             delta: Vec2::new(0.0, 1.0),
         },
         geometry,
+        SCALE,
     );
     assert_eq!(
         state.offset().y,

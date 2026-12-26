@@ -32,7 +32,8 @@
 //!    `Chrome::is_noop` at `Tree::open_node`) skip lowering work, which a payload-level gate
 //!    cannot, since the work has already happened.
 //! 3. **Lowered payloads** ([`PaintPayload::is_noop`], called from the [`PaintSink::draw`] gate)
-//!    are the single correctness gate; callers do not pre-check.
+//!    are the single correctness gate; callers do not pre-check for it. The encoder skips a shape
+//!    its paint animation has faded out before it lowers it, an optimization of tier 2's kind.
 //!
 //! Tier 2 is an optimization, tier 3 correctness. The gate is bypassable (`sink.fill(payload,
 //! spin)` compiles anywhere); `PaintCapture::replay` does so because its input already passed.

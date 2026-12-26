@@ -15,6 +15,7 @@ use crate::gpu::atlas::scratch_cache::ScratchCache;
 use crate::gpu::atlas::tenant::ItemOwner;
 use crate::gpu::resource::shelf_packer::ShelfPacker;
 use glam::{U16Vec2, UVec2};
+use std::ops::Range;
 
 pub(crate) mod move_budget;
 pub(crate) mod page;
@@ -125,18 +126,75 @@ impl Entry {
     }
 }
 
-/// What a shelf holds, as [`PageList::evict_shelf`] tallies it.
+/// What a shelf holds, as [`PageList::evict_shelves`] tallies it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ShelfUse {
     Empty,
-    Evictable,
+    /// `items`, all idle.
+    Evictable {
+        items: u32,
+    },
     Kept,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct ShelfAt {
+impl ShelfUse {
+    const fn count(&mut self, idle: bool) {
+        *self = match *self {
+            _ if !idle => Self::Kept,
+            Self::Empty => Self::Evictable { items: 1 },
+            Self::Evictable { items } => Self::Evictable { items: items + 1 },
+            Self::Kept => Self::Kept,
+        };
+    }
+}
+
+/// Adjacent shelves of one page that keep nothing, which make room together: the packer joins them
+/// as they empty.
+#[derive(Debug)]
+struct ShelfRun {
     page: usize,
-    y: u16,
+    rows: Range<u16>,
+    /// The items to evict from it.
+    items: u32,
+}
+
+impl ShelfRun {
+    /// Of the runs of `packer`'s shelves at least `height` high, the unclaimed rows below the last
+    /// shelf counting with it, the one of the fewest items, the first where several tie. `uses`
+    /// starts with each shelf's.
+    fn cheapest(page: usize, packer: &ShelfPacker, uses: &[ShelfUse], height: u16) -> Option<Self> {
+        let shelves = packer.shelves();
+        let items_of = |at: usize| match uses[at] {
+            ShelfUse::Empty => Some(0),
+            ShelfUse::Evictable { items } => Some(items),
+            ShelfUse::Kept => None,
+        };
+        let mut best: Option<Self> = None;
+        let mut first = 0;
+        let mut items = 0;
+        for at in 0..shelves.len() {
+            let Some(own) = items_of(at) else {
+                first = at + 1;
+                items = 0;
+                continue;
+            };
+            items += own;
+            let end = shelves
+                .get(at + 1)
+                .map_or_else(|| packer.edge(), |next| next.y);
+            while first < at && end - shelves[first + 1].y >= height {
+                items -= items_of(first).expect("a run keeps nothing");
+                first += 1;
+            }
+            let rows = shelves[first].y..end;
+            if rows.end - rows.start >= height
+                && best.as_ref().is_none_or(|best| items < best.items)
+            {
+                best = Some(Self { page, rows, items });
+            }
+        }
+        best
+    }
 }
 
 /// A whole turn of the clock that found nothing idle past `age` in display frame `frame`: within a
@@ -155,7 +213,7 @@ impl Dry {
     }
 }
 
-/// The item [`PageList::evict_shelf`] last found no shelf for, of what was idle past the age of
+/// The item [`PageList::evict_shelves`] last found no shelf for, of what was idle past the age of
 /// `dry` in its frame: an item as tall and as wide finds none either until a shelf can become
 /// evictable, so a starving frame tallies the slab once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -198,10 +256,10 @@ pub(crate) struct PageList {
     entries: GenerationalSlab<Entry>,
     hand: u32,
     dry: Option<Dry>,
-    /// [`Self::evict_shelf`]'s tally, every page that holds the item one after another, kept so a
+    /// [`Self::evict_shelves`]'s tally, every page that holds the item one after another, kept so a
     /// starving insert allocates nothing.
     shelf_uses: Vec<ShelfUse>,
-    /// The last item [`Self::evict_shelf`] found no shelf for. Cleared wherever a shelf can turn
+    /// The last item [`Self::evict_shelves`] found no shelf for. Cleared wherever a shelf can turn
     /// evictable: an item freed, which can empty a page's bottom shelf or a kept item's shelf; a
     /// move; a page grown or opened.
     shelf_dry: Option<ShelfDry>,
@@ -462,7 +520,7 @@ impl PageList {
 
     /// Evicts toward room for `size` at display frame `frame`, of what idled past `age`, with no
     /// page draining: an evictable item on a shelf that takes it, chosen by the clock; with none,
-    /// every item on one shelf, so its rows serve another height. Returns how many went, `0` where
+    /// every item on adjacent shelves, so their rows serve another height. Returns how many went, `0` where
     /// none could.
     fn evict_for(&mut self, size: U16Vec2, frame: u64, age: u64, evictions: &mut Evictions) -> u32 {
         debug_assert!(self.draining.is_none(), "an insert cancels a drain first");
@@ -496,15 +554,13 @@ impl PageList {
             self.dry = Some(Dry { frame, age });
             return 0;
         }
-        self.evict_shelf(size, frame, age, evictions)
+        self.evict_shelves(size, frame, age, evictions)
     }
 
-    /// With no victim on a shelf that takes `size`, evicts every item of one shelf whose items are
-    /// all evictable, on a page that holds `size`: the shortest tall enough, for the item to reuse,
-    /// else a page's bottom shelf, whose rows go back to its page. `0` where no shelf qualifies, as
-    /// emptying a short one in the middle frees nothing usable; the latch then spares the frame's
-    /// later inserts at least as large the walk.
-    fn evict_shelf(
+    /// With no victim on a shelf that takes `size`, evicts every item of the [`ShelfRun`] that costs
+    /// the fewest, whose rows then hold it. `0` where a kept item breaks up every run; the latch then
+    /// spares the frame's later inserts at least as large the walk.
+    fn evict_shelves(
         &mut self,
         size: U16Vec2,
         frame: u64,
@@ -536,71 +592,41 @@ impl PageList {
             let page = self.pages[page_idx]
                 .as_ref()
                 .expect("an item sits on an open page");
-            let shelf_use = &mut uses[start + page.packer.shelf_at(placement.origin.y)];
-            if !entry.is_idle(frame, age) {
-                *shelf_use = ShelfUse::Kept;
-            } else if *shelf_use == ShelfUse::Empty {
-                *shelf_use = ShelfUse::Evictable;
-            }
+            uses[start + page.packer.shelf_at(placement.origin.y)].count(entry.is_idle(frame, age));
         }
-        // The shortest evictable shelf tall enough, with its height, and the first page's
-        // evictable bottom shelf.
-        let mut tall: Option<(u16, ShelfAt)> = None;
-        let mut bottom: Option<ShelfAt> = None;
+        let mut best: Option<ShelfRun> = None;
         for (page_idx, start) in starts.into_iter().enumerate() {
             let Some(start) = start else {
                 continue;
             };
-            let shelves = self.pages[page_idx]
+            let packer = &self.pages[page_idx]
                 .as_ref()
                 .expect("a tallied page is open")
-                .packer
-                .shelves();
-            let uses = &uses[start..start + shelves.len()];
-            for (shelf, &shelf_use) in shelves.iter().zip(uses) {
-                if shelf_use == ShelfUse::Evictable
-                    && shelf.height >= size.y
-                    && tall.is_none_or(|(height, _)| shelf.height < height)
-                {
-                    tall = Some((
-                        shelf.height,
-                        ShelfAt {
-                            page: page_idx,
-                            y: shelf.y,
-                        },
-                    ));
-                }
-            }
-            if bottom.is_none() && uses.last() == Some(&ShelfUse::Evictable) {
-                let last = shelves.last().expect("a tally a shelf");
-                bottom = Some(ShelfAt {
-                    page: page_idx,
-                    y: last.y,
-                });
+                .packer;
+            let found = ShelfRun::cheapest(page_idx, packer, &uses[start..], size.y);
+            if let Some(run) = found
+                && best.as_ref().is_none_or(|best| run.items < best.items)
+            {
+                best = Some(run);
             }
         }
-        let Some(ShelfAt {
-            page: page_idx,
-            y: shelf_y,
-        }) = tall.map(|(_, at)| at).or(bottom)
-        else {
+        let Some(run) = best else {
             self.shelf_dry = Some(ShelfDry {
                 dry: Dry { frame, age },
                 size,
             });
             return 0;
         };
-        let mut evicted = 0;
         for idx in 0..self.entries.slot_count() {
-            let on_shelf = self.entries.at(idx).is_some_and(|entry| {
-                usize::from(entry.placement.page) == page_idx && entry.placement.origin.y == shelf_y
+            let in_run = self.entries.at(idx).is_some_and(|entry| {
+                usize::from(entry.placement.page) == run.page
+                    && run.rows.contains(&entry.placement.origin.y)
             });
-            if on_shelf {
+            if in_run {
                 self.evict(idx, evictions);
-                evicted += 1;
             }
         }
-        evicted
+        run.items
     }
 
     fn evict(&mut self, idx: usize, evictions: &mut Evictions) {

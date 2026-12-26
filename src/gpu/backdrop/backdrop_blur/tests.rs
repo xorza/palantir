@@ -1,14 +1,12 @@
 use crate::cascade::blur_plan::BlurPlan;
 use crate::cascade::blur_plan::test_internals::{mirror, reference_tent};
 use crate::common::expiry_window::EXPIRY_FRAMES;
+use crate::gpu::backdrop::backdrop_blur::blur_layout::{BlurLayout, JobLayout};
 use crate::gpu::backdrop::backdrop_blur::{
-    BackdropBlur, BlurJob, BlurParams, JobLayout, LEVEL_FORMAT, LevelsExtent, ResidualLoop,
-    ResultTarget,
+    BackdropBlur, BlurJob, BlurParams, LEVEL_FORMAT, ResidualLoop, ResultTarget,
 };
 use crate::gpu::device::pass_traffic::PassTraffic;
 use crate::gpu::pipeline::effect_pipeline::backdrop_groups::ResultTexture;
-use crate::gpu::resource::decaying_texture::Extent;
-use crate::gpu::resource::shelf_packer::ShelfPacker;
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::gpu::test_gpu::{TestGpu, headless_test_gpu};
 use crate::gpu::texel;
@@ -25,7 +23,7 @@ impl BackdropBlur {
     /// Hold every texture to an edge of `ceiling` texels, as a device of that limit does.
     fn cap(&mut self, ceiling: u32) {
         self.ceiling = ceiling;
-        self.scratch_packer = ShelfPacker::within(ceiling);
+        self.layout = BlurLayout::within(ceiling, PassTraffic::Drawn);
     }
 }
 
@@ -491,14 +489,14 @@ fn blur_batches(
         .map(|dst| dst.create_view(&wgpu::TextureViewDescriptor::default()))
         .collect();
     let mut engine = BackdropBlur::new(gpu, TextureBinding::new(gpu).sampler());
-    engine.traffic = traffic;
+    engine.layout = BlurLayout::within(engine.ceiling, traffic);
     gpu.frame(|ctx| {
         engine.prepare(ctx, jobs, batches.iter().cloned(), None);
         for batch in batches {
             for at in batch.clone() {
                 engine.copy_capture(ctx.encoder, at, color);
             }
-            engine.encode(ctx.encoder, batch.clone(), |dst| ResultTarget {
+            engine.encode(ctx.encoder, batch.clone(), None, |dst| ResultTarget {
                 texture: &dsts[page_of(dst)],
                 view: &views[page_of(dst)],
             });
@@ -506,7 +504,12 @@ fn blur_batches(
     });
     Blurred {
         pages: dsts.iter().map(|dst| read_f16(gpu, dst)).collect(),
-        layouts: engine.laid.iter().map(|laid| laid.layout).collect(),
+        layouts: engine
+            .layout
+            .jobs()
+            .iter()
+            .map(|laid| laid.layout)
+            .collect(),
     }
 }
 
@@ -727,7 +730,8 @@ fn a_batch_past_the_scratch_runs_in_rounds() {
             "{scratch} past {edge}"
         );
         let places: Vec<(u32, UVec2)> = engine
-            .laid
+            .layout
+            .jobs()
             .iter()
             .map(|laid| (laid.layout.scratch_round, laid.layout.scratch_origin))
             .collect();
@@ -746,23 +750,4 @@ fn a_batch_past_the_scratch_runs_in_rounds() {
         got_two[..half] == got_two[half..],
         "the jobs blur the same pixels"
     );
-}
-
-/// Levels hold a need only with as many levels and as many texels of level 1; growing takes the
-/// larger count and rounds level 1 so its last mip divides it: 300 × 10 over 3 levels takes
-/// 512 × 256, a whole number of 4-texel mips, and a need of 2 levels over held 3 keeps 3.
-#[test]
-fn levels_grow_to_the_larger_count_and_hold_by_both() {
-    let levels = |x, y, mips| LevelsExtent {
-        first: UVec2::new(x, y),
-        mips,
-    };
-    let held = LevelsExtent::NONE.grown(levels(300, 10, 3), 16_384);
-    assert_eq!(held, levels(512, 256, 3));
-    assert!(held.holds(levels(512, 256, 3)));
-    assert!(held.holds(levels(100, 100, 2)));
-    assert!(!held.holds(levels(100, 100, 4)), "one level more");
-    assert!(!held.holds(levels(513, 10, 1)), "one texel wider");
-    assert_eq!(held.grown(levels(10, 10, 2), 16_384), held);
-    assert_eq!(held.union(levels(600, 1, 1)), levels(600, 256, 3));
 }

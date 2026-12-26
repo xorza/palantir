@@ -79,9 +79,6 @@ impl Demo for Background {
     }
 
     fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
-        if let Some(job) = &mut app.job {
-            job.reap();
-        }
         let running = app.job.as_ref().is_some_and(Job::is_running);
         card(ui, k, |ui| {
             let start = Button::new().label("Stack the frames").disabled(running);

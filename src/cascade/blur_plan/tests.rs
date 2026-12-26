@@ -250,4 +250,9 @@ fn a_region_snaps_out_and_stays_inside() {
         Some(URect::new(10, 0, 3, 1))
     );
     assert_eq!(plan.region(URect::new(60, 60, 4, 4), surface), None);
+    // Clamped to the right edge of a surface the 4 px lattice does not divide.
+    assert_eq!(
+        BlurPlan::new(10.0).region(URect::new(401, 20, 0, 80), UVec2::new(401, 300)),
+        None,
+    );
 }

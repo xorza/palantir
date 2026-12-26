@@ -76,8 +76,9 @@ pub trait AgentWindow<A> {
     /// [`Gpu::lose`](crate::Gpu::lose): every window on the device loses it. A
     /// [`WinitHost`](crate::WinitHost) opens a new one before the window's next frame, which the
     /// next [settle](Self::settle) waits for, and at the fourth loss within a minute ends with
-    /// [`DeviceKeptLost`](crate::WinitHostError::DeviceKeptLost); a [`Harness`](crate::Harness) paints nothing until
-    /// its owner hands it one through [`Harness::recover`](crate::Harness::recover).
+    /// [`DeviceKeptLost`](crate::WinitHostError::DeviceKeptLost); a [`Harness`](crate::Harness)
+    /// paints nothing until its owner hands it one through
+    /// [`Harness::recover`](crate::Harness::recover).
     ///
     /// # Errors
     ///

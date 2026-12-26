@@ -94,24 +94,26 @@ fn applied_levels_report_only_changes() {
         })
     };
     let scaled = Rect::new(15.0, 30.0, 3.0, 24.0);
-    for (area, scale, change) in [
-        (None, 1.0, None),
-        (of(1, a), 1.0, Some(ImeChange::Enable(a))),
-        (of(1, a), 1.0, None),
-        (of(1, a), 1.5, Some(ImeChange::Move(scaled))),
-        (of(1, a), 1.5, None),
-        (of(1, b), 1.0, Some(ImeChange::Move(b))),
-        (of(2, c), 1.0, Some(ImeChange::Restart(c))),
-        (of(3, c), 1.0, Some(ImeChange::Restart(c))),
-        (None, 1.0, Some(ImeChange::Disable)),
-        (None, 1.0, None),
-        (of(3, c), 1.0, Some(ImeChange::Enable(c))),
+    // (area, scale, what the platform must do, the physical area held after it)
+    for (area, scale, change, held) in [
+        (None, 1.0, None, None),
+        (of(1, a), 1.0, Some(ImeChange::Enable(a)), Some(a)),
+        (of(1, a), 1.0, None, Some(a)),
+        (of(1, a), 1.5, Some(ImeChange::Move(scaled)), Some(scaled)),
+        (of(1, a), 1.5, None, Some(scaled)),
+        (of(1, b), 1.0, Some(ImeChange::Move(b)), Some(b)),
+        (of(2, c), 1.0, Some(ImeChange::Restart(c)), Some(c)),
+        (of(3, c), 1.0, Some(ImeChange::Restart(c)), Some(c)),
+        (None, 1.0, Some(ImeChange::Disable), None),
+        (None, 1.0, None, None),
+        (of(3, c), 1.0, Some(ImeChange::Enable(c)), Some(c)),
     ] {
         assert_eq!(
             levels.set_ime_area(area, scale),
             change,
             "{area:?} at {scale}"
         );
+        assert_eq!(levels.ime_area(), held, "{area:?} at {scale}");
     }
 
     // Opened dark: a repeat of the opening scheme tells the platform nothing.

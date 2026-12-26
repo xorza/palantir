@@ -8,7 +8,7 @@ use crate::primitives::brush::gradient::conic_geometry::ConicGeometry;
 use crate::primitives::brush::gradient::gradient_geometry::GradientGeometry;
 use crate::primitives::brush::gradient::linear_geometry::LinearGeometry;
 use crate::primitives::brush::gradient::radial_geometry::RadialGeometry;
-use crate::primitives::math::float_hash::{self, FloatHash};
+use crate::primitives::math::float_hash;
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::fill_axis::FillAxis;
 use glam::Vec2;
@@ -56,7 +56,8 @@ pub enum Interpolation {
 }
 
 /// A gradient of any kind: `geometry` maps each fill point to a value in `0..=1`, and `ramp` maps
-/// the value to a color. One type over an enum of the three geometries, as peniko's `Gradient` holds its `GradientKind`
+/// the value to a color. One type over an enum of the three geometries, as peniko's `Gradient`
+/// holds its `GradientKind`
 /// ([peniko](https://docs.rs/peniko/latest/peniko/struct.Gradient.html)). Refused: a type per
 /// kind, generic over a sealed geometry trait, which exports a name per kind and gives `Brush` a
 /// variant per kind.
@@ -197,15 +198,23 @@ impl Gradient {
             GradientGeometry::Conic(_) => FillKind::CONIC,
         }
     }
+}
 
-    /// The kind, interpolation, spread and a lone angle in one word, each point in one more, then
-    /// the stops; `bits` encodes every float.
-    fn hash_bits<H: hash::Hasher>(&self, state: &mut H, bits: impl Fn(f32) -> u32) {
-        let point = |p: Vec2| Word::new().u32(bits(p.x)).u32(bits(p.y)).get();
+/// The kind, interpolation, spread and a lone angle in one word, each point in one more, then the
+/// stops. Exact but for signed zeros, as no part of a gradient is a length in px; the atlas keys on
+/// the kind-agnostic [`ColorRamp`] alone.
+impl hash::Hash for Gradient {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        let point = |p: Vec2| {
+            Word::new()
+                .u32(float_hash::eq_bits(p.x))
+                .u32(float_hash::eq_bits(p.y))
+                .get()
+        };
         let head = Word::new().u8(self.ramp.interpolation as u8);
         match self.geometry {
             GradientGeometry::Linear(LinearGeometry { angle }) => {
-                state.write_u64(head.u2(0).u32(bits(angle)).get());
+                state.write_u64(head.u2(0).u32(float_hash::eq_bits(angle)).get());
             }
             GradientGeometry::Radial(RadialGeometry {
                 center,
@@ -220,33 +229,11 @@ impl Gradient {
                 center,
                 start_angle,
             }) => {
-                state.write_u64(head.u2(2).u32(bits(start_angle)).get());
+                state.write_u64(head.u2(2).u32(float_hash::eq_bits(start_angle)).get());
                 state.write_u64(point(center));
             }
         }
-        hash::Hash::hash(&self.ramp.stops, state);
-    }
-}
-
-/// The `hash_eq` half of `PartialEq`, as [`Rect`](crate::Rect)'s is.
-impl hash::Hash for Gradient {
-    #[inline]
-    fn hash<H: hash::Hasher>(&self, state: &mut H) {
-        self.hash_eq(state);
-    }
-}
-
-/// A record folds in [`FloatHash::hash_visual`]; the atlas keys on the kind-agnostic
-/// [`ColorRamp`] alone.
-impl FloatHash for Gradient {
-    #[inline]
-    fn hash_eq<H: hash::Hasher>(&self, state: &mut H) {
-        self.hash_bits(state, float_hash::eq_bits);
-    }
-
-    #[inline]
-    fn hash_visual<H: hash::Hasher>(&self, state: &mut H) {
-        self.hash_bits(state, float_hash::canon_bits);
+        self.ramp.stops.hash(state);
     }
 }
 

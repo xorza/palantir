@@ -19,7 +19,12 @@
 //!   backdrop at every turn of a paint animation. Refused: a composer footprint from the quad's
 //!   turned, snapped rect, a pixel smaller, which the ledger cannot know before the frame encodes.
 //! - **A backdrop the ledger holds nothing for captures.** That covers a new backdrop and one whose
-//!   key moved; the damage walk marks such a backdrop stale too, so the backdrops above it see it.
+//!   key moved; the damage walk marks such a backdrop stale too, so the backdrops above it see it. A
+//!   key that moved onto another backdrop's finds that one's capture here, and the damage walk alone
+//!   tells the two apart: it marks each backdrop of a node past the first of its rows that shifted.
+//! - **A capture serves no more than the region its backdrop read last frame.** Damage says what
+//!   changed under the backdrop as it stands, so past that region nobody watched the capture: one
+//!   that shrinks and grows back captures again.
 //! - **A backdrop that should take a new result and does not drops what it held.** A capturing
 //!   backdrop that a fade or the clear fold leaves undrawn keeps nothing, as damage under it went
 //!   to no capture; it captures once it draws. A hidden backdrop that should not capture keeps its
@@ -51,20 +56,23 @@ use glam::UVec2;
 use rustc_hash::FxHashMap;
 
 /// What a backdrop's held capture blurred: its plan, its surface and its region in texels of the
-/// plan's last level.
+/// plan's last level, and the part of the region that still shows what is under it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Held {
     plan: BlurPlan,
     surface: UVec2,
     region: URect,
+    /// The region the backdrop read last frame, inside [`Self::region`].
+    watched: URect,
 }
 
 impl Held {
     /// Whether this capture serves a backdrop of `plan` at `region` on `surface`: blurred alike
-    /// over a region that holds it, so the backdrop's texels depend only on texels inside the held
-    /// one.
+    /// over a watched region that holds it. Regions are snapped out to the plan's lattice and the
+    /// copy is not, so up to a lattice cell at the end of the reach may be uncopied; those pixels
+    /// weigh under 1e-8 of the blur.
     fn serves(&self, plan: BlurPlan, region: URect, surface: UVec2) -> bool {
-        self.plan == plan && self.surface == surface && self.region.union(region) == self.region
+        self.plan == plan && self.surface == surface && self.watched.union(region) == self.watched
     }
 }
 
@@ -207,20 +215,28 @@ impl BackdropCaptures {
     }
 
     /// Records what the frame `buffer` holds, built from the last tickets, took: each backdrop
-    /// that took a new result holds it, each capturing backdrop that took none holds nothing, and
-    /// a backdrop the frame no longer has drops its own.
+    /// that took a new result holds it, each capturing backdrop that took none holds nothing, one
+    /// that kept its capture is watched where it stands now, and a backdrop the frame no longer has
+    /// drops its own.
     pub(crate) fn settle(&mut self, buffer: &RenderBuffer) {
         let live = &buffer.live_backdrops;
         self.held.retain(|&key, _| live.contains(key));
-        for ticket in self
-            .tickets
-            .iter()
-            .flatten()
-            .filter(|ticket| ticket.is_new())
-        {
-            self.held.remove(&ticket.capture.key);
-        }
         let surface = buffer.display.physical;
+        for ticket in self.tickets.iter().flatten() {
+            let BackdropCapture {
+                key,
+                footprint,
+                plan,
+                ..
+            } = ticket.capture;
+            if ticket.is_new() {
+                self.held.remove(&key);
+            } else if let Some(held) = self.held.get_mut(&key) {
+                held.watched = plan
+                    .region(footprint, surface)
+                    .expect("a ticket's footprint meets the surface");
+            }
+        }
         for row in &buffer.backdrops {
             if row.source.is_new() {
                 let BackdropCapture {
@@ -232,6 +248,7 @@ impl BackdropCaptures {
                         plan,
                         surface,
                         region,
+                        watched: region,
                     },
                 );
             }

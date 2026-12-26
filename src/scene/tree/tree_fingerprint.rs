@@ -1,4 +1,4 @@
-//! The two whole-tree numbers `CascadeKey::reuse` compares each frame.
+//! The two whole-tree numbers the cascade compares each frame.
 
 use crate::common::content_hash::ContentHash;
 
@@ -12,7 +12,7 @@ pub(crate) struct TreeFingerprint {
     /// rebuild, and only one here.
     pub(crate) cascade_static: ContentHash,
     /// Counts of stored shapes, chrome rows and nodes folded together, so most moves in how many
-    /// paint rows the nodes emit change the hash. It lets `CascadeKey::reuse` foresee that the
+    /// paint rows the nodes emit change the hash. It lets `CascadeEngine::refresh` foresee that the
     /// incremental walk, which repairs paint rows only in place, would bail (a widget adding a
     /// shape without moving, e.g. a caret). It misses a row that moves between nodes, and it can
     /// over-fire; the per-node length check stays the correctness backstop.

@@ -64,14 +64,16 @@ pub struct MenuBar<'a> {
     menu_style: Option<&'a MenuTheme>,
 }
 
-/// What a [`MenuBar`] keeps between frames: the titles recorded, the one menu open, and where
-/// the pointer was at the end of a frame with one open, so only a move onto another title
-/// switches it.
+/// What a [`MenuBar`] keeps between frames: the titles recorded, the one menu open, and the title
+/// that held the focus and where the pointer was as the last `show` ended, so only a move of either
+/// onto another title switches it.
 #[derive(Debug, Default)]
 struct MenuBarRow {
     /// Refilled each frame, so its buffer is reused.
     titles: Vec<WidgetId>,
     open: Option<OpenMenu>,
+    focused: Option<WidgetId>,
+    /// `None` with no menu open.
     pointer: Option<Vec2>,
 }
 
@@ -151,6 +153,7 @@ impl<'a> MenuBar<'a> {
         let mut row = ui.with_state::<MenuBarRow, _>(bar, |_, row| MenuBarRow {
             titles: mem::take(&mut row.titles),
             open: row.open,
+            focused: row.focused,
             pointer: row.pointer,
         });
         let mut open = row.open;
@@ -221,10 +224,12 @@ impl<'a> MenuBar<'a> {
         }
         // Read only while a menu is open: the read wakes a frame on every pointer move.
         let pointer = open.and_then(|_| ui.pointer_pos());
+        let focused = focused_title(ui, &titles);
         ui.with_state::<MenuBarRow, _>(bar, |_, row| {
             *row = MenuBarRow {
                 titles,
                 open,
+                focused,
                 pointer,
             };
         });
@@ -241,8 +246,8 @@ fn focused_title(ui: &Ui, titles: &[WidgetId]) -> Option<WidgetId> {
     titles.iter().copied().find(|&title| title == focus)
 }
 
-/// Where the open menu `open` goes. Focus moved to another title opens that one's menu. Then
-/// the pointer, while it is over the open menu's barrier and nothing covers that, as a dialog the
+/// Where the open menu `open` goes. Focus moved to another title opens that one's menu; one that
+/// still stands on it, as after a click on a title whose menu has closed, opens nothing. Then the pointer, while it is over the open menu's barrier and nothing covers that, as a dialog the
 /// menu opened does: a click on the open title closes it and one on another title opens that one;
 /// a move onto another title opens it. A pointer resting where it was when the menu opened moves
 /// nothing.
@@ -252,10 +257,12 @@ fn switch(ui: &mut Ui, row: &MenuBarRow, open: WidgetId) -> Switch {
     if OverlayScope::cancelled(ui, Menu::menu_id(open)) {
         return Switch::Close;
     }
-    if let Some(focused) = focused_title(ui, &row.titles)
-        && focused != open
+    let focused = focused_title(ui, &row.titles);
+    if let Some(title) = focused
+        && title != open
+        && focused != row.focused
     {
-        return Switch::Open(focused);
+        return Switch::Open(title);
     }
     let pointer = ui.pointer_pos();
     let Some(at) = pointer else {
@@ -323,7 +330,7 @@ impl MenuBarMenus<'_> {
         // (https://www.w3.org/WAI/ARIA/apg/patterns/menubar/). Read as the bar, whose arrow scope
         // takes the arrows.
         let mut landing = MenuLanding::First;
-        if !response.disabled && here.is_none() && ui.is_focus_within(title) {
+        if !response.disabled && here.is_none() && ui.holds_keys(title) {
             let down = ui.shortcut_pressed(Shortcut::key(Key::ArrowDown));
             let up = ui.shortcut_pressed(Shortcut::key(Key::ArrowUp));
             if up {

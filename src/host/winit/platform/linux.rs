@@ -1,15 +1,19 @@
 //! The windowed host on Linux and the BSDs, under Wayland or X11.
 
+use std::cell::Cell;
 use std::collections::HashMap;
+use std::convert::Infallible;
 use std::future;
 use std::pin::{Pin, pin};
 use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::task::Poll;
 use std::time::Duration;
 
 use glam::IVec2;
 use winit::dpi::{PhysicalPosition, Position};
 use winit::event_loop::EventLoopBuilder;
+use winit::keyboard::PhysicalKey;
 use winit::platform::wayland::WindowAttributesExtWayland as _;
 use winit::window::{Window as WinitWindow, WindowAttributes};
 use zbus::export::futures_core::Stream;
@@ -19,8 +23,8 @@ use zbus::{Connection, OwnedVariant, Proxy};
 use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::stop::Stop;
-use crate::host::winit::quit_answer::QuitReply;
-use crate::host::winit::system_report::DesktopSettings;
+use crate::host::winit::system_report::{DesktopSettings, SystemReport, WatchEvent};
+use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::reduction::Reduction;
 
 mod desktop_portal;
@@ -61,6 +65,11 @@ pub(super) fn wheel_steps() -> WheelSteps {
     WheelSteps::default()
 }
 
+/// Alt composes no character here, so winit's key stands.
+pub(super) const fn key_under_shift(_physical: PhysicalKey) -> Option<Key> {
+    None
+}
+
 /// Nothing to do: turning winit's input method off disables the text input on Wayland and drops the
 /// input context on X11, which each end its composition.
 pub(super) const fn discard_composition(_window: &WinitWindow) {}
@@ -69,6 +78,11 @@ pub(super) const fn discard_composition(_window: &WinitWindow) {}
 pub(super) fn bring_to_front(window: &WinitWindow) {
     window.focus_window();
 }
+
+/// How long the watch's drop waits for the portal to take an answer the app owes, the time the
+/// portal's GTK backend waits for one itself
+/// ([`inhibit.c`](https://github.com/flatpak/xdg-desktop-portal-gtk/blob/main/src/inhibit.c)).
+const OWED_ANSWER_TIMEOUT: Duration = Duration::from_secs(1);
 
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
@@ -101,62 +115,85 @@ const LOW_MEMORY_WARNING: &str = "LowMemoryWarning";
 /// open: each signal stream's drop queues its `RemoveMatch`, which the open connection sends.
 /// Refused: closing the connection under the thread, which sends each `RemoveMatch` to the closed
 /// socket, a warning per subscription.
+///
+/// An app that agreed to the end of the session is answered for then, over that connection, and the
+/// drop waits for it: once the portal has the answer the session may end, and systemd then stops
+/// the app within 60 ms (<https://bugzilla.mozilla.org/show_bug.cgi?id=2090663>), so an answer at
+/// once would cut off what the app's `Drop` saves.
 #[derive(Debug)]
 pub(super) struct SystemWatch {
     stop: Arc<Stop>,
+    /// Nothing is sent: it disconnects as the watch's thread ends, past an answer owed.
+    ended: Receiver<Infallible>,
 }
 
 impl SystemWatch {
-    /// Follow the settings, the pressure and the session: each closure runs on the watch's thread,
-    /// the first two with their value once the portal answers and then with each change,
-    /// `on_low_memory` at each warning, and `on_quit` as the session would end. A closure drops once
-    /// its portal is not followed.
-    pub(super) fn follow(
-        on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
-        on_power: impl Fn(Reduction) + Send + Sync + 'static,
-        on_low_memory: impl Fn() + Send + Sync + 'static,
-        on_quit: impl Fn(QuitReply) + Send + 'static,
-    ) -> Self {
+    /// Follow the settings, the pressure and the session: `send` runs on the watch's thread, with
+    /// each setting once its portal answers and then at each change, at each warning, and as the
+    /// session would end. A Settings portal that is missing states nothing, which is a report too,
+    /// so a start does not wait for it. `send` drops as the thread ends.
+    pub(super) fn follow(send: impl Fn(WatchEvent) + Clone + Send + Sync + 'static) -> Self {
         let stop = Arc::new(Stop::default());
         let held = Arc::clone(&stop);
-        // Left to end by itself once the stop is raised: a drop waits for no portal.
+        let (ends, ended) = mpsc::channel();
         thread::spawn("palantir-system", move || {
-            let work = async {
-                let connection = match Connection::session().await {
-                    Ok(connection) => connection,
-                    Err(error) => {
-                        log::debug!("no portal is followed: {error}");
-                        return;
-                    }
-                };
-                let connection = &connection;
-                all([
-                    Box::pin(noted("the desktop's settings", async move {
-                        desktop_portal::follow(connection, &on_desktop).await
-                    })),
-                    Box::pin(noted("the power-saver profile", async move {
-                        follow_power_profile(connection, &on_power).await
-                    })),
-                    Box::pin(noted("the memory pressure", async move {
-                        follow_memory_pressure(connection, &on_low_memory).await
-                    })),
-                    Box::pin(noted("the end of the session", async move {
-                        session_end::follow(connection, &on_quit).await
-                    })),
-                ])
-                .await;
-            };
             // zbus's own, which runs the connection on this thread too. Refused:
             // `common::executor`'s, beside which zbus starts a thread to run it.
-            zbus::block_on(held.until(work));
+            zbus::block_on(follow_portals(&held, &send));
+            drop::<Sender<Infallible>>(ends);
         });
-        Self { stop }
+        Self { stop, ended }
     }
 }
 
 impl Drop for SystemWatch {
     fn drop(&mut self) {
         self.stop.raise();
+        // Disconnected at once where no answer is owed.
+        self.ended.recv_timeout(OWED_ANSWER_TIMEOUT).ok();
+    }
+}
+
+/// Follow every portal until `stop`, then give the answer the app owes one.
+async fn follow_portals(stop: &Stop, send: &impl Fn(WatchEvent)) {
+    let connection = match stop.until(Connection::session()).await {
+        Some(Ok(connection)) => connection,
+        Some(Err(error)) => {
+            log::debug!("no portal is followed: {error}");
+            return;
+        }
+        None => return,
+    };
+    let connection = &connection;
+    let on_desktop = |settings| send(WatchEvent::Settings(SystemReport::Desktop(settings)));
+    let on_power = |mode| send(WatchEvent::Settings(SystemReport::PowerSaver(mode)));
+    let on_low_memory = || send(WatchEvent::LowMemory);
+    let on_quit = |reply| send(WatchEvent::QuitAsked(reply));
+    let owed = Cell::new(None);
+    let followed = all([
+        Box::pin(noted("the desktop's settings", async {
+            desktop_portal::follow(connection, &on_desktop)
+                .await
+                .inspect_err(|_| on_desktop(DesktopSettings::default()))
+        })),
+        Box::pin(noted(
+            "the power-saver profile",
+            follow_power_profile(connection, &on_power),
+        )),
+        Box::pin(noted(
+            "the memory pressure",
+            follow_memory_pressure(connection, &on_low_memory),
+        )),
+        Box::pin(noted(
+            "the end of the session",
+            session_end::follow(connection, &on_quit, &owed),
+        )),
+    ]);
+    stop.until(followed).await;
+    if let Some(monitor) = owed.take()
+        && let Err(error) = session_end::answer(connection, &monitor).await
+    {
+        log::debug!("the end of the session is not answered: {error}");
     }
 }
 

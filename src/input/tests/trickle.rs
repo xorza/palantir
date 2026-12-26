@@ -438,6 +438,47 @@ fn keys_typed_before_a_focus_move_stay_with_their_field() {
     }
 }
 
+/// A Space that acts is a command: a second one waits a frame, so two strikes on a focused checkbox
+/// toggle it twice, and letters behind one reach the field its click focuses.
+#[test]
+fn a_space_that_acts_holds_the_keys_behind_it() {
+    use crate::widgets::button::Button;
+    use crate::widgets::checkbox::Checkbox;
+
+    let mut checked = false;
+    let mut changes = 0;
+    let mut h = Harness::mono(UVec2::new(200, 200));
+    let mut record = |ui: &mut Ui| {
+        let response = Checkbox::new(&mut checked).id(target()).show(ui);
+        changes += u32::from(response.changed);
+    };
+    h.frame(&mut record);
+    h.ui_mut().set_focus(target());
+    h.frame(&mut record);
+    h.type_text("  ");
+    while h.step(&mut record).repaint_requested {}
+    assert_eq!((checked, changes), (false, 2));
+
+    let mut text = String::new();
+    let mut h = Harness::mono(UVec2::new(200, 200));
+    let mut record = |ui: &mut Ui| {
+        Panel::vstack().auto_id().show(ui, |ui| {
+            if Button::new().id(target()).show(ui).clicked() {
+                ui.set_focus(field());
+            }
+            TextEdit::new(&mut text).id(field()).show(ui);
+        });
+    };
+    h.frame(&mut record);
+    h.ui_mut().set_focus(target());
+    h.frame(&mut record);
+    h.type_text(" abc");
+    for _ in 0..4 {
+        h.step(&mut record);
+    }
+    assert_eq!(text, "abc");
+}
+
 /// A press reads the modifiers it arrived under: Shift released in the batch that pressed waits a
 /// frame, so the press frame still holds Shift.
 #[test]

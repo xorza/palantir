@@ -25,10 +25,10 @@ fn square() -> PlacedClosed {
 }
 
 fn triangle() -> PlacedClosed {
-    PlacedClosed::Triangle(PlacedTriangle {
-        centers: [Vec2::ZERO, Vec2::new(10.0, 0.0), Vec2::new(5.0, 8.0)],
-        radius: 0.0,
-    })
+    PlacedClosed::Triangle(PlacedTriangle::new(
+        [Vec2::ZERO, Vec2::new(10.0, 0.0), Vec2::new(5.0, 8.0)],
+        0.0,
+    ))
 }
 
 /// [`ClosedFill::new`], the one constructor of a fill whatever its shape, normalizes the border

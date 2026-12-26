@@ -13,11 +13,13 @@ use crate::theme::color_picker::ColorPickerTheme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
+use crate::widgets::color_picker::ColorPicker;
+use crate::widgets::color_picker::picker_state::PickerState;
 use crate::widgets::color_picker::swatch_row::SwatchRow;
-use crate::widgets::color_picker::{ColorPicker, PickerState};
 use crate::widgets::color_surface::ColorSurface;
 use crate::widgets::color_swatch;
 use crate::widgets::drag_value::DragValue;
+use crate::widgets::radio_group::option_id;
 use crate::widgets::text_edit::TextEdit;
 use glam::{UVec2, Vec2};
 
@@ -134,6 +136,37 @@ fn the_model_switch_keeps_the_color() {
             .show(ui);
     });
     assert_eq!(color, pinned, "a pinned model change is not an edit");
+}
+
+/// The other model reads its axes from the color, not from the axes the first one clamped it to:
+/// (2, 0.5, 0) is out of sRGB, and its Okhsv axes give a color of another hue. By the switch and by
+/// a pin alike, as the settled axes too.
+#[test]
+fn the_model_switch_reads_the_color_itself() {
+    let id = WidgetId::from_hash("picker-model-wide");
+    let wide = RgbaF32::new(2.0, 0.5, 0.0, 1.0);
+    let okhsv = ColorCoords::from_color(wide, ColorModel::Okhsv, 0.0);
+    let want = ColorCoords::from_color(wide, ColorModel::Hsv, okhsv.hue());
+    assert_ne!(okhsv.with_model(ColorModel::Hsv).hue(), want.hue());
+    for pinned in [false, true] {
+        let mut h = harness();
+        let mut color = wide;
+        frame(&mut h, id, &mut color);
+        assert_eq!(h.state::<PickerState>(id).unwrap().coords, okhsv);
+        if pinned {
+            h.frame(|ui| {
+                let picker = ColorPicker::new(&mut color).alpha(true).id(id);
+                picker.model(ColorModel::Hsv).show(ui);
+            });
+        } else {
+            h.click(option_id(id.with("models"), 1));
+            frame(&mut h, id, &mut color);
+        }
+        let state = h.state::<PickerState>(id).unwrap();
+        assert_eq!(state.coords, want, "pinned {pinned}");
+        assert_eq!(state.settled_coords(), want, "pinned {pinned}");
+        assert_eq!(color, wide, "pinned {pinned}");
+    }
 }
 
 /// The channel boxes share one width regardless of digits.
@@ -386,6 +419,11 @@ fn the_hex_field_commits_a_typed_color_and_nothing_else() {
 
     assert!(retype(&mut h, &mut color, "#ff8800", Key::Enter).committed);
     assert_eq!(color.to_srgba8(), RgbaF32::hex(0xff8800).to_srgba8());
+
+    // A paste brings the space around it, more than the seven characters a color has.
+    retype(&mut h, &mut color, " #0088ff", Key::Enter);
+    assert_eq!(color.to_srgba8(), RgbaF32::hex(0x0088ff).to_srgba8());
+    assert!(retype(&mut h, &mut color, "#ff8800", Key::Enter).committed);
 
     retype(&mut h, &mut color, "#0000ff", Key::Escape).assert_signals(false, false, "Escape");
     assert_eq!(color.to_srgba8(), RgbaF32::hex(0xff8800).to_srgba8());

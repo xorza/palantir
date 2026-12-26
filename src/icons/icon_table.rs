@@ -16,7 +16,8 @@ pub struct IconDefinition {
     /// Lowercase kebab-case, from the source filename; unique within a set and the key
     /// [`IconSet::by_name`](crate::IconSet::by_name) searches.
     pub name: Cow<'static, str>,
-    /// The SVG's viewBox extent in logical px.
+    /// The size the SVG was drawn at in logical px: its width and height, or its viewBox's extent
+    /// where it has none.
     pub view_box: Size,
     /// Byte range of this icon's SVG within its set's blob.
     pub svg: Span,
@@ -76,11 +77,12 @@ impl IconTable {
         }
     }
 
-    /// Build a set from SVG sources at runtime, deriving each icon's viewBox and tintability from
+    /// Build a set from SVG sources at runtime, deriving each icon's size and tintability from
     /// one parse. A shipped set should use [`Self::baked`]. **An icon later drawn is parsed
     /// twice** (`IconRasterizer` parses again); retaining the tree would put a parser type in a
     /// data type, which costs more than ~180 µs once. Entries are sorted by name, so resolve ids
-    /// by name, not input order.
+    /// by name, not input order. An image that a source links to outside itself is not drawn; one
+    /// in a data URL is.
     ///
     /// # Errors
     ///

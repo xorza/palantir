@@ -163,8 +163,9 @@ struct Opened {
 }
 
 impl Opened {
-    /// Open a device that presents to `window`; `None` where only ones under `floor` do. A search that fails drops its surface before the
-    /// next makes one, as a platform may refuse a second surface on one window.
+    /// Open a device that presents to `window`; `None` where only ones under `floor` do. A search
+    /// that fails drops its surface before the next makes one, as a platform may refuse a second
+    /// surface on one window.
     fn on<W>(
         display: &Arc<dyn InstanceDisplay>,
         window: &Arc<W>,

@@ -179,9 +179,7 @@ impl<A: App, X: Locate<A>> Stage<X> for HarnessSession<'_, A> {
     }
 
     fn space_press(&mut self) -> Result<(), PlayError> {
-        if let Some(next_run) = self.harness.next_click_run() {
-            self.harness.time = self.harness.time.max(next_run);
-        }
+        self.harness.pass_click_run(self.app);
         Ok(())
     }
 

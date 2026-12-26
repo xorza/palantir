@@ -147,4 +147,4 @@ impl ThemeSlot for TextEditTheme {
 }
 
 /// The most of the accent, in 255ths, a selection wash takes, so it stays a tint.
-const SELECTION_MAX: u8 = 61;
+pub(super) const SELECTION_MAX: u8 = 61;

@@ -163,24 +163,24 @@ impl AxisKeys {
     /// This frame's travel, read through `widget` so its own input scope grants the keys under
     /// an enclosing one. Every chord is sampled, not short-circuited, as reading also keeps it
     /// subscribed for the wake gate. With both end keys pressed, `End` wins.
+    ///
+    /// Every press of a frame counts, OS repeats too, so a held key goes at the system's rate on a
+    /// slow frame, as egui's slider sums its presses
+    /// ([`slider_core.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/widgets/slider_core.rs)).
+    /// The price: after a stall a value jumps by the repeats that queued. Refused: one step a
+    /// frame, which also loses the second of two taps.
     pub(crate) fn read(self, widget: &mut Widget, ui: &mut Ui) -> Travel {
         let mut travel = Travel::default();
         for pair in self.steps {
             for (key, sign) in pair.signed() {
-                let coarse = widget.shortcut_pressed(ui, Shortcut::new(ShortcutMods::SHIFT, key));
-                let plain = widget.shortcut_pressed(ui, key);
-                if coarse {
-                    travel.steps += sign * COARSE;
-                } else if plain {
-                    travel.steps += sign;
-                }
+                let coarse = widget.presses_of(ui, Shortcut::new(ShortcutMods::SHIFT, key));
+                let plain = widget.presses_of(ui, key);
+                travel.steps += sign * (coarse as i32 * COARSE + plain as i32);
             }
         }
         if let Some(page) = self.page {
             for (key, sign) in page.signed() {
-                if widget.shortcut_pressed(ui, key) {
-                    travel.pages += sign;
-                }
+                travel.pages += sign * widget.presses_of(ui, key) as i32;
             }
         }
         if let Some(ends) = self.ends {

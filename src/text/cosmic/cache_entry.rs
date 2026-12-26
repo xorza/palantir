@@ -24,16 +24,19 @@ pub(super) struct CacheEntry {
     /// [`ShapedBufferCache::supersede`](crate::text::cosmic::shaped_buffer_cache::ShapedBufferCache::supersede)
     /// and dies in the sweep, so demote/promote cycles don't accumulate tickets.
     pub(super) ticket_seq: TicketSeq,
-    /// Read since it was inserted or last demoted, as a run that painted is.
-    pub(super) rendered: bool,
+    /// Whether an encoder painted it since it was filed: a row holds only such a buffer
+    /// ([`ShapedBufferCache::hold`](crate::text::cosmic::shaped_buffer_cache::ShapedBufferCache::hold)),
+    /// as one that was measured alone, a cut label's whole text, serves no pixel on screen. Set by
+    /// [`ShapedBufferCache::paint`](crate::text::cosmic::shaped_buffer_cache::ShapedBufferCache::paint)
+    /// alone, and never cleared.
+    pub(super) painted: bool,
 }
 
 impl CacheEntry {
     /// Give this entry, `key`'s, the protected window from `frame`: being asked for is the evidence
     /// of reuse. Files no ticket, as the one outstanding comes due before the new deadline.
-    pub(super) const fn promote(&mut self, key: TextShapeKey, frame: u64) {
+    pub(super) const fn touch(&mut self, key: TextShapeKey, frame: u64) {
         self.dies_at = frame + RENDERED_RUN_KEEP_FRAMES + key.keep_spread() + 1;
-        self.rendered = true;
     }
 }
 

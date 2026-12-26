@@ -166,8 +166,8 @@ fn wheel_lines(
 #[derive(Clone, Copy, Debug)]
 struct KeyDownFacts<'a> {
     logical: &'a WinitKey,
-    /// The layout's key with no modifier applied
-    /// (`KeyEventExtModifierSupplement::key_without_modifiers`).
+    /// The layout's key with no modifier applied, or Shift alone where it is held and the platform
+    /// tells ([`platform::key_under_shift`](crate::host::winit::platform::key_under_shift)).
     unmodified: Key,
     physical: &'a PhysicalKey,
     text: Option<&'a str>,
@@ -207,9 +207,11 @@ struct Press<'a> {
 ///   focus gain, which could submit a form nobody pressed a key at.
 /// - Where Option composes, the key under it is the layout's own and not the character it composed,
 ///   as winit's `key_without_modifiers` is there "for key-bindings"
-///   ([docs](https://docs.rs/winit/0.30.13/winit/platform/modifier_supplement/trait.KeyEventExtModifierSupplement.html));
-///   the text is still the composed one. Under Cmd or Control winit leaves Option out itself, and
-///   Shift in. Refused: a retry in `Shortcut`, which cannot know the layout's letter.
+///   ([docs](https://docs.rs/winit/0.30.13/winit/platform/modifier_supplement/trait.KeyEventExtModifierSupplement.html)),
+///   with the Shift that is held, so `Alt+Shift+?` is one chord on every system; the text is still
+///   the composed one. Under Cmd or Control winit leaves Option out itself, and Shift in. Refused:
+///   winit's key alone, which leaves Shift out too, one chord with two meanings; a retry in
+///   `Shortcut`, which cannot know the layout's letter.
 /// - Text typed with Super held is cleared: Super is a command modifier
 ///   everywhere (Cmd on macOS reaches `Modifiers::CTRL`), and `Modifiers` has
 ///   no Super bit on Windows and Linux.

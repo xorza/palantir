@@ -86,7 +86,8 @@ pub(crate) struct ImageTexture {
 const ATTACHED: &str = "the host attaches a device before it draws or registers an image";
 
 /// The most [`AttachedStore::staged`] holds, at least one row high: a 64 MP translucent image
-/// staged whole would keep 256 MiB for the session, and in 1 MiB bands it costs the same copies.
+/// staged whole would keep 256 MiB for the session, and in 1 MiB bands it costs the same copies
+/// and one clear of its texture, which wgpu runs before the first write that is part of one.
 /// It bounds the CPU copy alone: wgpu stages each write in a buffer of its own until the submit,
 /// so the staging peak is the whole image for one written at once, and a frame's share for one that
 /// streams.

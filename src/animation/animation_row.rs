@@ -5,6 +5,7 @@ use crate::animation::animation_key::AnimationKey;
 use crate::animation::animation_spec::AnimationMotion;
 use crate::animation::duration;
 use crate::animation::easing::Easing;
+use crate::animation::pass_stamp::PassStamp;
 use crate::animation::spring::Spring;
 use crate::primitives::math::animatable::Animatable;
 
@@ -262,10 +263,10 @@ pub(crate) struct AnimationRow<T: Animatable> {
     /// fell from 448 KiB to 164 KiB. Refused: a pool, which keeps the 160 KiB a theme transition
     /// asks for after it ends.
     pub(super) motion: Option<Box<MotionRow<T>>>,
-    /// Render-frame id of the last `tick`. A second `tick` in the same frame (multi-pass record)
-    /// skips the advance but still retargets.
-    pub(super) ticked_at: u64,
-    /// Whether a frame before the one of [`Self::ticked_at`] showed the row; until one does, there
+    /// The record pass of the last `tick`. A `tick` in a later pass of the same frame skips the
+    /// advance but still retargets.
+    pub(super) ticked_at: PassStamp,
+    /// Whether a frame before that of [`Self::ticked_at`] showed the row; until one does, there
     /// is no value on the screen to move from.
     pub(super) shown: bool,
 }

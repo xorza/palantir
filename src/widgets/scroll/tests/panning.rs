@@ -11,7 +11,7 @@ use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::scroll_targets::ScrollTargets;
-use crate::primitives::layout::sizing::Sizing;
+use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::visibility::Visibility;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
@@ -1111,4 +1111,73 @@ fn an_axis_a_scroll_no_longer_pans_holds_no_offset() {
     assert_eq!(read_state(&h).offset(), Vec2::new(300.0, 100.0), "premise");
     h.frame(|ui| scene(ui, false));
     assert_eq!(read_state(&h).offset(), Vec2::new(0.0, 100.0));
+}
+
+/// A `Hug` scroll is as high as its content and its padding, 60.2 + 16, and its view comes back
+/// through the padding a rounding step short: it has no bar and leaves the wheel to the page.
+#[test]
+fn a_scroll_that_hugs_its_content_leaves_the_wheel_to_the_page() {
+    let (page, id) = (WidgetId::from_hash("page"), WidgetId::from_hash("scroll"));
+    let build = |ui: &mut Ui| {
+        Scroll::vertical()
+            .id(page)
+            .size((200.0, 200.0))
+            .show(ui, |ui| {
+                Scroll::vertical()
+                    .id(id)
+                    .size((Sizing::fixed(180.0), Sizing::HUG))
+                    .padding(8.0)
+                    .show(ui, |ui| {
+                        fixed_block(ui, WidgetId::from_hash("content"), 100.0, 60.2);
+                    });
+                fixed_block(ui, WidgetId::from_hash("rest"), 100.0, 800.0);
+            });
+    };
+    let mut h = Harness::builder(SURFACE).mono().pixel_snap(false).build();
+    h.prime(2, build);
+    h.hover(Vec2::new(50.0, 40.0));
+    let view = scroll_viewport(h.ui(), id).h;
+    assert!(view < 60.2, "premise: a step short, {view}");
+    let targets = h.ui().input().scroll_targets();
+    assert_eq!(targets.y, Some(page));
+    let thumb = h
+        .rect(id.with("viewport").with("vthumb"))
+        .expect("the leaf");
+    assert_eq!(thumb.size, Size::ZERO, "no bar");
+}
+
+/// A thumb held while the window's scale changes keeps the scroll where it is, and drags on from
+/// there. Content of 800 fills a window of 200: 600 to scroll over 150 of travel is 4 a px, so 5 px
+/// from 400 is 420. At scale 2 the window is 100 and the thumb its least, 24: 700 over 76, so 7.6 px
+/// is 70.
+#[test]
+fn a_held_thumb_keeps_its_scroll_over_a_scale_change() {
+    let id = WidgetId::from_hash("scroll");
+    let build = |ui: &mut Ui| {
+        Scroll::vertical()
+            .id(id)
+            .size(SizeSpec::FILL)
+            .show(ui, |ui| {
+                fixed_block(ui, WidgetId::from_hash("content"), 50.0, 800.0);
+            });
+    };
+    let mut h = Harness::mono(UVec2::new(200, 200));
+    h.frame(build);
+    Scroll::set_offset(h.ui_mut(), id, Vec2::new(0.0, 400.0));
+    h.prime(2, build);
+    let x = h.center_of(id.with("viewport").with("vthumb")).x;
+    let offset = |h: &mut Harness| {
+        h.frame(build);
+        Scroll::offset(h.ui(), id).y
+    };
+    h.press(Vec2::new(x, 125.0), PointerButton::Left);
+    assert_eq!(offset(&mut h), 400.0);
+    h.drag_to(Vec2::new(x, 130.0));
+    assert_eq!(offset(&mut h), 420.0);
+    h.set_system_scale(SystemScale::new(2.0).unwrap());
+    for _ in 0..2 {
+        assert_eq!(offset(&mut h), 420.0, "at 2");
+    }
+    h.drag_to(Vec2::new(x / 2.0, 72.6));
+    assert_eq!(offset(&mut h).round(), 490.0, "7.6 px more");
 }

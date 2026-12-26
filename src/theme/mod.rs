@@ -289,7 +289,9 @@ impl Theme {
             tooltip.try_dress(material, text),
             modal.try_dress(material, text),
         ] {
-            dressed.unwrap_or_else(|refusal| refusal.refuse());
+            if let Err(refusal) = dressed {
+                refusal.refuse();
+            }
         }
     }
 

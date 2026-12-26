@@ -24,11 +24,11 @@ const TEXT: &str = "A long property label used to exercise character-precise tru
 
 /// Distinct committed widths a drag frame cycles through; well past
 /// [`crate::text::RENDERED_RUN_KEEP_FRAMES`], so a recycled width is a real miss.
-const DRAG_WIDTHS: u32 = 512;
+const DRAG_WIDTHS: u32 = 256;
 
 /// Drag frames run before the measured section, so residency does not depend on criterion's
 /// iteration count. Past [`crate::text::RENDERED_RUN_KEEP_FRAMES`], under [`DRAG_WIDTHS`].
-const DRAG_PRIME_FRAMES: u32 = 256;
+const DRAG_PRIME_FRAMES: u32 = 192;
 
 /// Shaped buffers a superseding drag may hold: the live width, the unbounded root and the
 /// probation window, with room to spare. The failure guarded against retains
@@ -126,9 +126,21 @@ impl TruncatedRun {
     }
 }
 
-/// The committed width of drag step `step`: a quarter pixel apart, cycling every [`DRAG_WIDTHS`].
-fn drag_width(step: u32) -> f32 {
-    40.0 + (step % DRAG_WIDTHS) as f32 * 0.25
+/// The committed width of drag step `step`: a pixel apart, as an offer floors to whole ones,
+/// cycling every [`DRAG_WIDTHS`].
+const fn drag_width(step: u32) -> f32 {
+    (40 + step % DRAG_WIDTHS) as f32
+}
+
+/// Check that `run` is a new key at every step of a drag, so no step is a hit on the last's.
+fn assert_each_step_misses(run: TruncatedRun) {
+    let mut text = TextSystem::new(TextShaper::new());
+    let keys: Vec<_> = (0..=DRAG_WIDTHS)
+        .map(|step| run.measure(&mut text, drag_width(step)).key)
+        .collect();
+    for pair in keys.windows(2) {
+        assert_ne!(pair[0], pair[1], "a step kept the last one's width");
+    }
 }
 
 /// One frame boundary as `WindowFrames::frame` drives it: the reuse-row sweep, then the clock
@@ -297,6 +309,7 @@ fn bench_resize_drag(group: &mut CaseGroup<'_>) {
     group.throughput(Throughput::Elements(1));
     group.bench_function(Backend::Cpu.case("resize_drag/frame"), |b| {
         let run = TruncatedRun::new("text-shape-resize-drag", BODY_PX, FontWeight::REGULAR);
+        assert_each_step_misses(run);
         let shaper = TextShaper::new();
         let mut text = TextSystem::new(shaper.clone());
 
@@ -338,6 +351,7 @@ fn bench_ellipsis_churn(group: &mut CaseGroup<'_>) {
         let shaper = TextShaper::new();
         let mut text = TextSystem::new(shaper.clone());
         let run = TruncatedRun::new("text-shape-ellipsis-churn", BODY_PX, FontWeight::REGULAR);
+        assert_each_step_misses(run);
         let mut step = 0u32;
         b.iter(|| {
             let width = drag_width(step);

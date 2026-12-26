@@ -548,7 +548,7 @@ const RIPPLE_WGSL: &str = concat!(
 );
 
 /// A theme's press slots name only loaded effects over `PressParams`, and its chromes' materials
-/// only backdrop effects over `MaterialInput`; a refusal names the theme's name and keeps the
+/// only backdrop effects over `f32` lanes; a refusal names the theme's name and keeps the
 /// theme held before.
 #[test]
 fn a_theme_names_only_loaded_effects() {

@@ -301,8 +301,8 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
             match placement {
                 ImagePlacement::Fit(_) => {}
                 ImagePlacement::Tile { offset, scale } => {
-                    offset.hash_visual(h);
-                    scale.hash_visual(h);
+                    offset.hash_eq(h);
+                    scale.hash_eq(h);
                 }
                 ImagePlacement::TileOf { size } => size.hash_visual(h),
             }

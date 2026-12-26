@@ -19,54 +19,80 @@ pub(crate) struct TriangleGeometry {
     pub(crate) placement: PointPlacement,
 }
 
-/// A triangle placed in its owner, owner-local: the corner centers whose dilation by `radius`
-/// is the shape.
+/// A triangle placed in its owner, owner-local: its sharp corners, and the radius that rounds them,
+/// at most the inradius, where the shape is the incircle.
+///
+/// The corners and the radius stay apart, as the shape template rounds a sharp polygon. Refused: the
+/// corners moved in by the radius, whose dilation is the shape and which meet at the incenter at the
+/// full radius, so the polygon's edges are lost.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PlacedTriangle {
-    pub(crate) centers: [Vec2; 3],
-    pub(crate) radius: f32,
+    corners: [Vec2; 3],
+    radius: f32,
+    /// Kept beside the corners, as the composer reads it for each triangle of each frame.
+    inradius: f32,
 }
 
 impl PlacedTriangle {
-    /// The triangle whose dilation by `radius` rounds the sharp one at `corners` and keeps its
-    /// edges.
-    ///
-    /// Each edge moves in by the radius. Every edge line lies one inradius from the incenter, so
-    /// the move is the homothety about the incenter of ratio `1 - radius / inradius`, the inset
-    /// Inigo Quilez's rounded box takes before it subtracts the radius
-    /// (<https://iquilezles.org/articles/distfunctions2d/>). The radius clamps to the inradius,
-    /// where the centers meet at the incenter and the dilation is the incircle.
-    fn rounded(corners: [Vec2; 3], radius: f32) -> Self {
+    /// The sharp triangle at `corners`, which span some area, rounded by `radius`, held to
+    /// `0..=inradius`.
+    pub(crate) fn new(corners: [Vec2; 3], radius: f32) -> Self {
         let [a, b, c] = corners;
-        let side_a = b.distance(c);
-        let side_b = c.distance(a);
-        let side_c = a.distance(b);
-        let perimeter = side_a + side_b + side_c;
-        let incenter = (a * side_a + b * side_b + c * side_c) / perimeter;
-        let inradius = (b - a).perp_dot(c - a).abs() / perimeter;
-        debug_assert!(inradius > 0.0, "`place` refuses a triangle with no area");
-        let radius = radius.min(inradius);
-        // `v + (incenter - v) * t` rather than a lerp from the incenter: at no radius it returns
-        // each corner bit for bit.
-        let t = radius / inradius;
+        let inradius = (b - a).perp_dot(c - a).abs() / perimeter(side_lengths(corners));
+        debug_assert!(inradius > 0.0, "a triangle with no area: {corners:?}");
         Self {
-            centers: corners.map(|v| v + (incenter - v) * t),
-            radius,
+            corners,
+            radius: radius.max(0.0).min(inradius),
+            inradius,
         }
     }
 
-    /// The shape's box: the centers' bounds grown by the radius. The AA fringe is added later in
-    /// `cascade::paint_rect`, since it is half a physical pixel and this box is logical.
-    pub(crate) fn bbox(self) -> Rect {
-        Aabb::of(&self.centers).inflated(self.radius)
+    pub(crate) const fn corners(&self) -> [Vec2; 3] {
+        self.corners
+    }
+
+    pub(crate) const fn radius(&self) -> f32 {
+        self.radius
+    }
+
+    pub(crate) const fn inradius(&self) -> f32 {
+        self.inradius
+    }
+
+    /// The rounded shape's box: the bounds of the arcs' centers, grown by the radius. The AA fringe
+    /// is added later in `cascade::paint_rect`, since it is half a physical pixel and this box is
+    /// logical.
+    ///
+    /// Each edge moves in by the radius to pass through the centers. Every edge line lies one
+    /// inradius from the incenter, so the move is the homothety about the incenter of ratio
+    /// `1 - radius / inradius`, the inset Inigo Quilez's rounded box takes before it subtracts the
+    /// radius (<https://iquilezles.org/articles/distfunctions2d/>).
+    pub(crate) fn bbox(&self) -> Rect {
+        let sides = side_lengths(self.corners);
+        let [a, b, c] = self.corners;
+        let incenter = (a * sides[0] + b * sides[1] + c * sides[2]) / perimeter(sides);
+        // `v + (incenter - v) * t` rather than a lerp from the incenter: at no radius it returns
+        // each corner bit for bit.
+        let t = self.radius / self.inradius;
+        let centers = self.corners.map(|v| v + (incenter - v) * t);
+        Aabb::of(&centers).inflated(self.radius)
     }
 
     pub(crate) fn translated(self, by: Vec2) -> Self {
         Self {
-            centers: self.centers.map(|q| q + by),
-            radius: self.radius,
+            corners: self.corners.map(|q| q + by),
+            ..self
         }
     }
+}
+
+/// The length of the side across from each corner.
+fn side_lengths([a, b, c]: [Vec2; 3]) -> [f32; 3] {
+    [b.distance(c), c.distance(a), a.distance(b)]
+}
+
+fn perimeter([a, b, c]: [f32; 3]) -> f32 {
+    a + b + c
 }
 
 impl TriangleGeometry {
@@ -78,7 +104,7 @@ impl TriangleGeometry {
         if area_is_paint_empty(corners) {
             return None;
         }
-        Some(PlacedTriangle::rounded(corners, self.radius))
+        Some(PlacedTriangle::new(corners, self.radius))
     }
 
     /// Whether the corners lie on one line exactly, which no fit takes them off.

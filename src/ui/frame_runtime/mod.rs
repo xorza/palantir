@@ -4,6 +4,7 @@
 pub(crate) mod frame_cause;
 mod wakes;
 
+use crate::animation::pass_stamp::PassStamp;
 use crate::damage::DamageBase;
 use crate::display::Display;
 use crate::display::frame_pacing;
@@ -17,19 +18,17 @@ use crate::ui::frame_report::FrameProcessing;
 use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::frame_runtime::wakes::Wakes;
 use crate::ui::resources::app_settings::ResolvedPreferences;
+use std::cmp::Ordering;
 use std::mem;
 use std::time::Duration;
 
 /// Per-frame animation delta clamp: stalled frames freeze motion instead of teleporting.
 pub(crate) const MAX_ANIMATION_DT: f32 = 0.1;
 
-/// The frames in a row a last pass may ask for a relayout before it counts as a loop. A real ask
-/// settles in one; the room past it is for a few such edits on consecutive frames.
-pub(crate) const MAX_CARRIED_RELAYOUTS: u8 = 8;
-
-/// [`MAX_CARRIED_RELAYOUTS`] of the frames a moved hover asks for, as a widget that hides while
-/// hovered moves it in each.
-pub(crate) const MAX_CARRIED_HOVERS: u8 = 8;
+/// The frames in a row that may each ask for the next, with nothing else driving them, before that
+/// counts as a loop. A real ask settles in one; the room past it is for a few such edits on
+/// consecutive frames.
+pub(crate) const MAX_CARRIED_FRAMES: u8 = 8;
 
 /// What `WindowFrames::frame` does this frame, decided at entry from the wakes that fired, input
 /// state and prior-frame validity. A paint-only frame with a discarded damage base is
@@ -82,6 +81,38 @@ pub(super) struct FrameClassifyInput {
     pub(super) close_requested: bool,
 }
 
+/// Frames in a row that asked for the next with nothing else driving them.
+#[derive(Debug, Default)]
+struct CarriedRun {
+    frames: u8,
+}
+
+/// Whether a frame's ask brings the next one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Carry {
+    No,
+    Yes,
+    /// The run just passed [`MAX_CARRIED_FRAMES`]: a loop to log, which carries no more frames.
+    LoopFound,
+}
+
+impl CarriedRun {
+    /// Count a frame that `asked` for the next or not. One whose next frame `comes_anyway` starts
+    /// the count again, as frames do not come of the ask then.
+    fn step(&mut self, asked: bool, comes_anyway: bool) -> Carry {
+        if !asked || comes_anyway {
+            self.frames = 0;
+            return if asked { Carry::Yes } else { Carry::No };
+        }
+        self.frames = self.frames.saturating_add(1);
+        match self.frames.cmp(&(MAX_CARRIED_FRAMES + 1)) {
+            Ordering::Less => Carry::Yes,
+            Ordering::Equal => Carry::LoopFound,
+            Ordering::Greater => Carry::No,
+        }
+    }
+}
+
 /// Retained clock and scheduling state owned by [`Ui`](crate::Ui).
 #[derive(Debug, Default)]
 pub(crate) struct FrameRuntime {
@@ -119,10 +150,10 @@ pub(crate) struct FrameRuntime {
     wakes: Wakes,
     /// Whether the current frame needs one settling record pass; at most one per frame.
     relayout_requested: bool,
-    /// How many frames in a row a last pass asked for a relayout; see [`Self::carry_relayout`].
-    relayouts_carried: u8,
-    /// How many frames in a row a moved hover asked for; see [`Self::carry_hover`].
-    hovers_carried: u8,
+    /// The frames a last pass's relayout asked for; see [`Self::carry_relayout`].
+    relayouts: CarriedRun,
+    /// The frames a moved hover asked for; see [`Self::carry_hover`].
+    hovers: CarriedRun,
     /// Whether this frame's cause is [`FrameCause::Driven`]: what such a frame carries is no loop.
     driven: bool,
     /// The baseline the retained tree was last recorded under, `None` before the first record.
@@ -233,56 +264,36 @@ impl FrameRuntime {
     }
 
     /// Have the next frame run the relayout this frame's last pass asked for. Past
-    /// [`MAX_CARRIED_RELAYOUTS`] frames in a row it is a loop, the app's own logic error: the build
-    /// logs one error and asks no more frames, so the window keeps what its last pass recorded.
-    /// Refused: an `assert!`, as in an app with `panic = "abort"` a false alarm costs unsaved work;
-    /// a `debug_assert!`, which makes a build differ.
+    /// [`MAX_CARRIED_FRAMES`] in a row it is a loop, the app's own logic error: the build logs one
+    /// error and asks no more frames, so the window keeps what its last pass recorded. Refused: an
+    /// `assert!`, as in an app with `panic = "abort"` a false alarm costs unsaved work; a
+    /// `debug_assert!`, which makes a build differ.
     pub(super) fn carry_relayout(&mut self) {
-        if !self.relayout_requested {
-            self.relayouts_carried = 0;
-            return;
-        }
-        if self.comes_anyway() {
-            self.relayouts_carried = 0;
-            self.carry();
-            return;
-        }
-        self.relayouts_carried = self.relayouts_carried.saturating_add(1);
-        if self.relayouts_carried == MAX_CARRIED_RELAYOUTS + 1 {
-            log::error!(
+        let comes_anyway = self.comes_anyway();
+        match self.relayouts.step(self.relayout_requested, comes_anyway) {
+            Carry::Yes => self.carry(),
+            Carry::No => {}
+            Carry::LoopFound => log::error!(
                 "a relayout loop: the last pass of each of {} frames asked for another, by \
                  Ui::request_relayout or by a layout that moved what the pass read",
-                self.relayouts_carried,
-            );
-        }
-        if self.relayouts_carried <= MAX_CARRIED_RELAYOUTS {
-            self.carry();
+                MAX_CARRIED_FRAMES + 1,
+            ),
         }
     }
 
-    /// Have the next frame show a hover this frame's own layout moved, where it `moved`. Bounded
-    /// by [`MAX_CARRIED_HOVERS`] as [`Self::carry_relayout`] is. Refused: a second pass, inside
-    /// which a widget that hides while hovered would swing.
+    /// Have the next frame show a hover, or a pointer's place, this frame's own layout moved, where
+    /// it `moved`. Bounded as [`Self::carry_relayout`] is, since a widget that hides while hovered
+    /// moves it in each frame. Refused: a second pass, inside which such a widget would swing.
     pub(super) fn carry_hover(&mut self, moved: bool) {
-        if !moved {
-            self.hovers_carried = 0;
-            return;
-        }
-        if self.comes_anyway() {
-            self.hovers_carried = 0;
-            self.carry();
-            return;
-        }
-        self.hovers_carried = self.hovers_carried.saturating_add(1);
-        if self.hovers_carried == MAX_CARRIED_HOVERS + 1 {
-            log::error!(
+        let comes_anyway = self.comes_anyway();
+        match self.hovers.step(moved, comes_anyway) {
+            Carry::Yes => self.carry(),
+            Carry::No => {}
+            Carry::LoopFound => log::error!(
                 "a hover loop: what each of {} frames recorded moved another widget under the \
                  pointer",
-                self.hovers_carried,
-            );
-        }
-        if self.hovers_carried <= MAX_CARRIED_HOVERS {
-            self.carry();
+                MAX_CARRIED_FRAMES + 1,
+            ),
         }
     }
 
@@ -290,6 +301,10 @@ impl FrameRuntime {
     /// drives the next. A carried ask is not one, so two loops do not excuse each other.
     fn comes_anyway(&self) -> bool {
         self.driven || self.asked == Some(FrameCause::Driven)
+    }
+
+    pub(super) const fn pass_stamp(&self) -> PassStamp {
+        PassStamp::new(self.render_frame_idx, self.record_pass as u8)
     }
 
     pub(super) const fn begin_pass(&mut self, pass: RecordPass) {
@@ -402,10 +417,9 @@ impl FrameRuntime {
 }
 
 impl FrameRuntime {
-    /// Set the last frame's stamp. `Some` makes the next frame warm (skips warmup); `None` is a
-    /// cold start.
-    pub(crate) const fn set_prev_stamp(&mut self, stamp: Option<FrameStamp>) {
-        self.prev_stamp = stamp;
+    /// Set the last frame's stamp, so the next frame starts warm, with no warmup pass.
+    pub(crate) const fn set_prev_stamp(&mut self, stamp: FrameStamp) {
+        self.prev_stamp = Some(stamp);
     }
 
     /// Replace the display the next frame lays out at, as the window driver does.

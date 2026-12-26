@@ -6,6 +6,7 @@ use crate::cascade::Cascade;
 use crate::cascade::cascade_source::CascadeSource;
 use crate::cascade::engine::CascadeEngine;
 use crate::cascade::internals::OwnedPaint;
+use crate::cascade::plane_backdrop::PlaneBackdrop;
 use crate::common::content_hash::ContentHash;
 use crate::damage::Damage;
 use crate::host::harness::Harness;
@@ -25,6 +26,8 @@ use std::mem;
 pub struct Oracle {
     prev: Vec<OwnedPaint>,
     cur: Vec<OwnedPaint>,
+    prev_backdrops: Vec<PlacedBackdrop>,
+    cur_backdrops: Vec<PlacedBackdrop>,
     /// Whether `prev` holds a frame yet; the first checked frame has nothing to diff.
     primed: bool,
 }
@@ -36,8 +39,8 @@ impl Oracle {
     ///
     /// # Panics
     ///
-    /// When a retained result differs from its cold counterpart or the damage misses a changed
-    /// row, naming `label` and the node or row.
+    /// When a retained result differs from its cold counterpart, the damage misses a changed row or
+    /// a backdrop keeps a capture of what is no longer under it, naming `label` and the node or row.
     pub fn step(
         &mut self,
         h: &mut Harness,
@@ -67,6 +70,13 @@ impl Oracle {
             h.ui().display(),
             &mut self.cur,
         );
+        self.cur_backdrops.clear();
+        for (plane, _) in h.ui().forest().trees.iter_paint_order() {
+            for backdrop in &h.ui().cascade().planes[plane].backdrops {
+                self.cur_backdrops
+                    .push(PlacedBackdrop::of(*backdrop, &self.cur));
+            }
+        }
         if self.primed {
             let surface = h.ui().display().logical_rect();
             let margin = repaint_scissors::cull_margin(h.ui().display().scale_factor());
@@ -116,10 +126,110 @@ impl Oracle {
                     );
                 }
             }
+            if !matches!(
+                recorded.plan.as_ref().map(|plan| &plan.damage),
+                Some(Damage::Full)
+            ) {
+                self.check_backdrops(h, surface, label);
+            }
         }
         mem::swap(&mut self.prev, &mut self.cur);
+        mem::swap(&mut self.prev_backdrops, &mut self.cur_backdrops);
         self.primed = true;
     }
+
+    /// Every backdrop a partial frame keeps the capture of must show what stood under that capture:
+    /// the last frame had a backdrop of its key, and over the footprint it now reads the same rows
+    /// paint before it in the same order, none of them a backdrop found stale itself. A backdrop
+    /// that reads past the footprint its key had is left out, as the ledger captures it whatever
+    /// the damage says. Takes both frames' rows sorted.
+    fn check_backdrops(&self, h: &Harness, surface: Rect, label: &str) {
+        let dirty = h.frames().damage().dirty_backdrops();
+        for (above, placed) in self.cur_backdrops.iter().enumerate() {
+            let PlaneBackdrop { key, plan, .. } = placed.backdrop;
+            if dirty.contains(key) {
+                continue;
+            }
+            let held = self
+                .prev_backdrops
+                .iter()
+                .find(|held| held.backdrop.key == key);
+            let Some(held) = held else {
+                panic!("{label}: backdrop {key:?} is new and not stale");
+            };
+            let Some(read) = placed.backdrop.footprint.intersect(surface) else {
+                continue;
+            };
+            let covered = held.backdrop.footprint.intersect(surface);
+            if held.backdrop.plan != plan
+                || covered.is_none_or(|covered| covered.union(read) != covered)
+            {
+                continue;
+            }
+            for below in &self.cur_backdrops[..above] {
+                assert!(
+                    !dirty.contains(below.backdrop.key)
+                        || !below.backdrop.rect.intersects(placed.backdrop.footprint),
+                    "{label}: backdrop {key:?} reads {:?}, which is stale, and is not stale itself",
+                    below.backdrop.key,
+                );
+            }
+            let (was, is) = (held.under(&self.prev, read), placed.under(&self.cur, read));
+            let RowDiff { changed, mut kept } = diff_rows(&was, &is);
+            assert!(
+                changed.is_empty(),
+                "{label}: backdrop {key:?} is not stale, but the rows under it changed: {changed:?}"
+            );
+            kept.sort_unstable_by_key(|pair| pair.cur_rank);
+            for (later, b) in kept.iter().enumerate() {
+                for a in &kept[..later] {
+                    let overlap = a.screen.intersect(b.screen);
+                    assert!(
+                        a.prev_rank < b.prev_rank
+                            || !overlap.is_some_and(|overlap| shows(overlap, read)),
+                        "{label}: backdrop {key:?} is not stale, but the rows at {:?} and {:?} \
+                         swapped under it",
+                        a.screen,
+                        b.screen,
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// A backdrop and its own row's rank among its frame's.
+#[derive(Clone, Copy, Debug)]
+struct PlacedBackdrop {
+    backdrop: PlaneBackdrop,
+    rank: u32,
+}
+
+impl PlacedBackdrop {
+    fn of(backdrop: PlaneBackdrop, rows: &[OwnedPaint]) -> Self {
+        let own = rows
+            .iter()
+            .find(|row| row.owner == backdrop.key.owner && row.row == backdrop.key.shape)
+            .expect("a listed backdrop paints a row");
+        Self {
+            backdrop,
+            rank: own.rank,
+        }
+    }
+
+    /// The rows of `rows`, its frame's, that paint before it and show in `read`.
+    fn under(&self, rows: &[OwnedPaint], read: Rect) -> Vec<OwnedPaint> {
+        rows.iter()
+            .filter(|row| row.rank < self.rank && shows(row.screen, read))
+            .copied()
+            .collect()
+    }
+}
+
+/// Whether `rect` covers some of `within`.
+fn shows(rect: Rect, within: Rect) -> bool {
+    rect.intersect(within)
+        .is_some_and(|shown| !shown.is_paint_empty())
 }
 
 /// Lay `h`'s forest out again with a cold engine, no measure cache and no last run, and assert

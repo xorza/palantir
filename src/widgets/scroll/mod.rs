@@ -38,7 +38,7 @@ use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::{AxisEnd, AxisKeys};
 use crate::widgets::scroll::bars::{BarMode, Bars};
 use crate::widgets::scroll::scroll_state::{ScrollState, WheelPan};
-use crate::widgets::scroll::viewports::{PassStamp, Viewport, Viewports};
+use crate::widgets::scroll::viewports::{Viewport, Viewports};
 use crate::widgets::scroll::zoom_config::{ZoomConfig, ZoomModifier, ZoomPivot};
 use glam::Vec2;
 
@@ -154,6 +154,17 @@ impl ScrollGeometry {
         Vec2::new(left, top)
     }
 
+    /// Whether `pointer`, in the scroll's own space, is inside the outer box.
+    fn holds(&self, pointer: Vec2) -> bool {
+        self.outer.is_some_and(|outer| {
+            let own = Rect {
+                min: Vec2::ZERO,
+                size: outer.size,
+            };
+            own.contains(pointer)
+        })
+    }
+
     /// The viewport's center in the outer box, `None` before the scroll's first layout.
     fn viewport_center(&self) -> Option<Vec2> {
         let viewport = self.bars.viewport(self.outer?.size);
@@ -184,7 +195,7 @@ impl ScrollKeys {
     /// The keys of the scroll `id`. Home and End go sideways only where nothing around focus moves
     /// up and down.
     fn of(ui: &Ui, viewports: &Viewports, id: WidgetId) -> Self {
-        if !ui.is_focus_within(id) {
+        if !ui.holds_keys(id) {
             return Self::default();
         }
         let down = viewports.key_owner(ui, Axis::Y);
@@ -278,7 +289,7 @@ impl ScrollWrappers {
 ///
 /// **In a stack, a scroll gives way to its siblings.** A `Hug` scroll can shrink to nothing on
 /// its panned axis. A `Fill` scroll also grows into space no sibling wants, except in a `Hug`
-/// stack, where it is empty.
+/// stack, where it is empty. A `Fixed` one keeps its size, and what does not fit overflows.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Scroll<'a> {
@@ -467,7 +478,7 @@ impl<'a> Scroll<'a> {
     /// Route this frame's wheel / trackpad / pinch input into a pan delta and zoom step. The
     /// wheel pans or zooms, never both: a matching modifier turns notches into a zoom factor
     /// (positive `notches.y` zooms out) and suppresses the pan. `pivot` resolves only when a step
-    /// lands, falling back to the viewport center when the pointer is off the widget.
+    /// lands, on the viewport center where the pointer is off the widget.
     fn read_input(&self, ui: &Ui, response: &Response, geometry: ScrollGeometry) -> ScrollInput {
         // Line step for wheel to pixel conversion, from the theme's default text size.
         let line_px = ui.theme().text.font().line_height;
@@ -496,7 +507,10 @@ impl<'a> Scroll<'a> {
         let pivot = zoom_changed
             .then(
                 || match self.zoom.map_or(ZoomPivot::Pointer, ZoomConfig::pivot) {
-                    ZoomPivot::Pointer => response.pointer_local.or(center),
+                    ZoomPivot::Pointer => response
+                        .pointer_local
+                        .filter(|&pointer| geometry.holds(pointer))
+                        .or(center),
                     ZoomPivot::Center => center,
                 },
             )
@@ -637,7 +651,7 @@ impl<'a> Scroll<'a> {
             band: self.band(),
         };
         let keys = ui.with_singleton::<Viewports, _>(|ui, viewports| {
-            viewports.note(PassStamp::now(ui), viewport);
+            viewports.note(ui.pass_stamp(), viewport);
             if let Some(child) = self.reveal
                 && let Some(rect) = viewports.reveal_between(ui, id, child)
             {
@@ -655,12 +669,13 @@ impl<'a> Scroll<'a> {
         let bars = (self.bar_mode != BarMode::Hidden)
             .then(|| Bars::read(ui, &response, self.bars_theme(ui)));
 
+        let scale = ui.arranged_scale();
         let state = ui.with_state::<ScrollState, _>(id, |_, state| {
             state.focus_seen = focus;
             state.first_revealed = first_revealed;
             self.apply_input(state, input, geometry);
             if let Some(bars) = &bars {
-                bars.drive(state, geometry);
+                bars.drive(state, geometry, scale);
             }
             *state
         });
@@ -755,7 +770,8 @@ impl Scroll<'_> {
 
     /// Zoom the scroll with id `id` to `zoom`, read as [`Self::zoom`] reads it, holding the
     /// content point at the viewport's corner still. From its next frame the scroll clamps it
-    /// into its [`ZoomConfig`]'s range, and one that does not zoom returns to 1.
+    /// into its [`ZoomConfig`]'s range, and one that does not zoom returns to 1. Until then a zoom
+    /// under 1e-9 or over 1e9 is held at that bound.
     ///
     /// # Panics
     ///

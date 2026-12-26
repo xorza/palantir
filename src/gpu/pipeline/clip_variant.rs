@@ -1,5 +1,4 @@
-//! A color pipeline and its twin that takes the rounded clips, each built on the first frame that
-//! draws through it.
+//! A color pipeline and its twin that takes the rounded clips.
 
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::resource::pipeline_recipe::{Pipeline, PipelineRecipe};
@@ -12,15 +11,36 @@ pub(crate) enum Clipping {
     On,
 }
 
+impl Clipping {
+    pub(crate) const ALL: [Self; 2] = [Self::Off, Self::On];
+
+    /// The half of a [`ClipVariant`] this binds, built from `recipe`; the clipping half is labeled
+    /// `{label}.clipped`.
+    pub(crate) fn build(self, gpu: &Gpu, recipe: &PipelineRecipe<'_>) -> Pipeline {
+        let (clips, label) = match self {
+            Self::Off => (0.0, recipe.label.to_owned()),
+            Self::On => (1.0, format!("{}.clipped", recipe.label)),
+        };
+        let constants: Vec<(&str, f64)> = recipe
+            .constants
+            .iter()
+            .copied()
+            .chain([(CLIPS, clips)])
+            .collect();
+        PipelineRecipe {
+            label: &label,
+            constants: &constants,
+            ..recipe.clone()
+        }
+        .build(gpu)
+    }
+}
+
 /// A color render pipeline in two halves built from one recipe: with `PALANTIR_CLIPS` off, which
 /// `primitives/wgsl/frame.wgsl` reads to fold a clip coverage of 1 away, and on. A frame whose
 /// draws name no rounded clip binds the first, as the clip's code cost such a frame 16 to 23 % of
 /// its main pass on an Apple GPU (`docs/PERF.md`, "The clip folded away where no draw names
 /// one"). Speed alone: both halves give the same pixels for a draw of no chain.
-///
-/// Each half is built on the first frame that draws through it ([`Self::ensure`]). Refused: both
-/// built up front, which made every format compile its twins at startup and at each device
-/// recovery.
 #[derive(Clone, Debug)]
 pub(crate) struct ClipVariant {
     off: Option<Pipeline>,
@@ -35,31 +55,13 @@ impl ClipVariant {
         on: None,
     };
 
-    /// Builds the half `clipping` binds where it is not built; the clipping half is labeled
-    /// `{label}.clipped`.
-    pub(crate) fn ensure(&mut self, gpu: &Gpu, clipping: Clipping, recipe: &PipelineRecipe<'_>) {
-        // Asked every frame, so a built half returns before the label and constants allocate.
-        if self.is_built(clipping) {
-            return;
-        }
-        let (slot, clips, label) = match clipping {
-            Clipping::Off => (&mut self.off, 0.0, recipe.label.to_owned()),
-            Clipping::On => (&mut self.on, 1.0, format!("{}.clipped", recipe.label)),
+    /// Take `pipeline` as the half `clipping` binds.
+    pub(crate) fn place(&mut self, clipping: Clipping, pipeline: Pipeline) {
+        let slot = match clipping {
+            Clipping::Off => &mut self.off,
+            Clipping::On => &mut self.on,
         };
-        let constants: Vec<(&str, f64)> = recipe
-            .constants
-            .iter()
-            .copied()
-            .chain([(CLIPS, clips)])
-            .collect();
-        *slot = Some(
-            PipelineRecipe {
-                label: &label,
-                constants: &constants,
-                ..recipe.clone()
-            }
-            .build(gpu),
-        );
+        *slot = Some(pipeline);
     }
 
     pub(crate) const fn is_built(&self, clipping: Clipping) -> bool {

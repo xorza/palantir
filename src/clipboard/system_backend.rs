@@ -19,9 +19,14 @@ impl fmt::Debug for SystemBackend {
 }
 
 impl SystemBackend {
-    /// `None` where the system has no clipboard to open.
+    /// `None` where the system has no clipboard to open, whose cause is logged.
     pub(super) fn open() -> Option<Self> {
-        arboard::Clipboard::new().ok().map(Self)
+        arboard::Clipboard::new()
+            .inspect_err(|cause| {
+                log::warn!("no system clipboard, so copies stay in this process: {cause}");
+            })
+            .ok()
+            .map(Self)
     }
 
     pub(super) fn text(&mut self) -> Result<String, ClipboardError> {
@@ -44,7 +49,7 @@ impl SystemBackend {
         ))
     }
 
-    pub(super) fn write(&mut self, content: Content<'_>) -> Result<(), ClipboardError> {
+    pub(super) fn write(&mut self, content: Content<'_>) -> Result<(), arboard::Error> {
         match content {
             Content::Text(text) => self.0.set_text(text),
             Content::Image(image) => self.0.set_image(arboard::ImageData {
@@ -53,7 +58,6 @@ impl SystemBackend {
                 bytes: Cow::Borrowed(&image.pixels),
             }),
         }
-        .map_err(|_| ClipboardError)
     }
 }
 

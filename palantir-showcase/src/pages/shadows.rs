@@ -12,7 +12,6 @@ use crate::scaffold::section::Section;
 use palantir::glam::Vec2;
 use palantir::{
     Block, Chrome, Configure, Corners, Panel, Rect, RgbaF32, Shadow, Shape, SizeSpec, Sizing, Ui,
-    WidgetId,
 };
 
 const CARD: Rect = Rect::new(22.0, 28.0, 124.0, 86.0);
@@ -254,8 +253,7 @@ fn live(ui: &mut Ui, k: Kit) {
                 k,
                 "Move the light: offset, blur, spread and darkness of one card's shadow.",
             );
-            let id = WidgetId::from_hash("showcase::shadows::live");
-            ui.with_state::<LiveShadow, _>(id, |ui, l| {
+            ui.with_singleton::<LiveShadow, _>(|ui, l| {
                 for (label, value, range, step, unit) in [
                     ("offset", &mut l.offset, 0.0..=24.0, 1.0, " px"),
                     ("blur", &mut l.blur, 0.0..=32.0, 1.0, " px"),

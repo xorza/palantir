@@ -7,7 +7,9 @@ use crate::gpu::raster::raster_atlas::format_of;
 use crate::gpu::raster::raster_pass::{Filed, RasterPass};
 use crate::gpu::raster::text_backend::TextBatchInput;
 use crate::gpu::raster::text_backend::encode::EncodedRunKey;
-use crate::gpu::raster::text_backend::encode::cache::{EncodeCoverage, EncodedCache, EncodedGlyph};
+use crate::gpu::raster::text_backend::encode::cache::{
+    EncodeCoverage, EncodedCache, EncodedGlyph, Replay,
+};
 use crate::primitives::paint::content_type::ContentType;
 use crate::renderer::render_buffer::clip_chain::ClipChain;
 use crate::renderer::render_buffer::text_draw_row::TextClip;
@@ -39,10 +41,11 @@ pub(crate) struct TextEncoder {
 
 impl TextEncoder {
     /// Emit `batch`'s runs into `pass`, in the batch it opened: a hit replays its template, a
-    /// miss is laid out through the shaper's glyph lease, opened at the first miss, so an all-hit
-    /// frame never touches cosmic. Every encoded row's age is the shaper's clock as it reads now,
-    /// the clock the sweep at the submit's end reads. Drops every encoded row first where the
-    /// shaper's font database moved, as stale templates would paint the wrong glyphs.
+    /// miss is laid out through the shaper's glyph lease, opened at the first run that needs it, so a
+    /// frame that replays what the last one drew never touches cosmic. Every encoded row's age is
+    /// the shaper's clock as it reads now, the clock the sweep at the submit's end reads. Drops
+    /// every encoded row first where the shaper's font database moved, as stale templates would
+    /// paint the wrong glyphs.
     pub(crate) fn encode_batch(
         &mut self,
         pool: &mut AtlasPool,
@@ -67,12 +70,15 @@ impl TextEncoder {
             let run_key = EncodedRunKey::for_row(r, scale);
             let text = interned_text.resolve(r.text.span);
             let start = pass.instance_count();
-            if !self.cache.emit_cached(pool, pass, &run_key, text, frame) {
-                let glyphs = glyphs.get_or_insert_with(|| shaper.glyphs());
-                self.encode_run(
+            match self.cache.emit_cached(pool, pass, &run_key, text, frame) {
+                Replay::Replayed => {}
+                Replay::Resumed => glyphs
+                    .get_or_insert_with(|| shaper.glyphs())
+                    .keep(run_key.shape_key()),
+                Replay::Missed => self.encode_run(
                     pool,
                     pass,
-                    glyphs,
+                    glyphs.get_or_insert_with(|| shaper.glyphs()),
                     MissedRun {
                         request: r.text.resolve_request(&interned_text),
                         placement: RunPlacement {
@@ -85,7 +91,7 @@ impl TextEncoder {
                         key: run_key,
                     },
                     frame,
-                );
+                ),
             }
             // A turned run is emitted as an unturned one, then turned whole; its batch's scissor
             // clips it. An unturned one an edge cuts, or a rounded clip reaches, clips to its

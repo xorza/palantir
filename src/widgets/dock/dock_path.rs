@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::widgets::splitter::split_half::SplitHalf;
 
-/// A split's address: the turns from the root packed into one `Copy` byte, a leading sentinel bit then one bit per level (`0` first child, `1` second). The root is the bare sentinel. Capacity is 7 levels, beyond what [`DockState::with_max_depth`](crate::DockState::with_max_depth) allows. Stable only between structural changes; a stale path that no longer lands on a split is ignored.
+/// A split's address: the turns from the root packed into one `Copy` byte, a leading sentinel bit then one bit per level (`0` first child, `1` second). The root is the bare sentinel. Capacity is 7 levels, the most [`DockState::with_max_depth`](crate::DockState::with_max_depth) allows. Stable only between structural changes; a stale path that no longer lands on a split is ignored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[must_use]
 pub struct DockPath(u8);
@@ -44,10 +44,7 @@ impl DockPath {
 
     #[track_caller]
     fn child(self, half: SplitHalf) -> Self {
-        assert!(
-            self.0 < 0x80,
-            "dock path capacity (7 levels) exceeded — the depth cap should stop far earlier"
-        );
+        assert!(self.0 < 0x80, "dock path capacity (7 levels) exceeded");
         let bit = match half {
             SplitHalf::First => 0,
             SplitHalf::Second => 1,

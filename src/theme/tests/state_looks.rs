@@ -294,7 +294,7 @@ fn animated_look_line_height_delegates_to_text_style() {
 }
 
 /// A drag value's editor is its chip: the same looks with focus worn as hover, the same box, and
-/// the caret, selection and placeholder the theme names; the picker's channel values name the
+/// the caret and selection the theme names; the picker's channel values name the
 /// mono face and caption size, and inherit every other text axis.
 #[test]
 fn a_drag_value_editor_wears_its_chips_looks() {
@@ -312,18 +312,8 @@ fn a_drag_value_editor_wears_its_chips_looks() {
         assert_eq!(editor.looks.disabled, value.looks.disabled);
         assert_eq!(editor.defaults, value.defaults);
         assert_eq!(
-            (
-                editor.caret,
-                editor.caret_width,
-                editor.selection,
-                editor.placeholder
-            ),
-            (
-                value.caret,
-                value.caret_width,
-                value.selection,
-                value.placeholder
-            )
+            (editor.caret, editor.caret_width, editor.selection),
+            (value.caret, value.caret_width, value.selection)
         );
     }
     assert_ne!(

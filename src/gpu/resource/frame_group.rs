@@ -16,7 +16,8 @@ pub(crate) struct FrameGroup {
     binding: TextureBinding,
     clips: DynamicBuffer<RoundedClip>,
     group: wgpu::BindGroup,
-    /// What `group` binds, which a row texture made again or a grown pool changes.
+    /// What `group` binds, which a row texture made again or a clip buffer that grew or
+    /// shrank changes.
     bound: Bound,
 }
 

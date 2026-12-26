@@ -15,7 +15,7 @@ use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
-use crate::widgets::axis_keys::{AxisKeys, UNIT_PAGE, UNIT_STEP};
+use crate::widgets::axis_keys::{AxisKeys, Travel, UNIT_PAGE, UNIT_STEP};
 use crate::widgets::checkerboard::Checkerboard;
 use crate::widgets::color_surface;
 use crate::widgets::value_area::{AreaValue, HandleAt, ValueArea};
@@ -146,6 +146,7 @@ impl StripPaint {
 impl AreaValue for StripKind<'_> {
     type Surface = StripPaint;
     type Value = f32;
+    type Keys = Travel;
 
     fn themed(theme: &ColorPickerTheme) -> Size {
         Size::new(
@@ -158,8 +159,11 @@ impl AreaValue for StripKind<'_> {
         self.write(at.x)
     }
 
-    fn travel(&mut self, widget: &mut Widget, ui: &mut Ui) -> bool {
-        let travel = AxisKeys::SLIDER.read(widget, ui);
+    fn read_keys(widget: &mut Widget, ui: &mut Ui) -> Travel {
+        AxisKeys::SLIDER.read(widget, ui)
+    }
+
+    fn travel(&mut self, travel: Travel) -> bool {
         let mut at = travel.on_unit_axis(self.read(), UNIT_STEP, UNIT_PAGE);
         if travel.end.is_none() && matches!(self, Self::Hue(_)) && !(0.0..=1.0).contains(&at) {
             // Steps wrap round the hue circle; positions do not (drag, Home, End clamp in

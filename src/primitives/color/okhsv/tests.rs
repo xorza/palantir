@@ -77,6 +77,33 @@ fn pure_blue_lies_outside_the_cube() {
     );
 }
 
+/// Every pure blue is one hue, where the red and green faces meet, and comes back from its axes
+/// within one step, where rounding took 48 of them to the third face and near gray. Two of them
+/// round past the first crossing of the gamut's edge, where [the cube
+/// ends](pure_blue_lies_outside_the_cube), and come back on it, as pure blue does.
+#[test]
+fn blues_come_back_from_their_axes() {
+    let steps = |color: SrgbaU8| {
+        let coords = ColorCoords::from_color(color.into(), ColorModel::Okhsv, 0.0);
+        let back = coords.to_color().to_srgba8();
+        [
+            back.r.abs_diff(color.r),
+            back.g.abs_diff(color.g),
+            back.b.abs_diff(color.b),
+        ]
+    };
+    for b in 0..255 {
+        let off = steps(SrgbaU8::rgb(0, 0, b));
+        match b {
+            46 => assert_eq!(off, [0, 3, 1]),
+            118 => assert_eq!(off, [0, 19, 2]),
+            _ => assert!(off.iter().all(|&off| off <= 1), "blue {b}: {off:?}"),
+        }
+    }
+    let off = steps(SrgbaU8::rgb(142, 162, 202));
+    assert!(off.iter().all(|&off| off <= 1), "{off:?}");
+}
+
 /// The forward map lands a hair outside the gamut at the red corner (-1/255); the clamp stops it
 /// reaching `RgbaF32`.
 #[test]

@@ -179,7 +179,6 @@ struct FrameUpload<'s, 'a> {
     stream: &'s mut RenderStream,
     format: TargetFormat,
     frame: u64,
-    clipping: Clipping,
 }
 
 impl WgpuBackend {
@@ -302,11 +301,6 @@ impl WgpuBackend {
         stream.mark_painted(route);
         let frame = self.frames.advance(stream.owner());
         self.atlases.pool.advance_to(frame);
-        let clipping = if buffer.clips_drawn {
-            Clipping::On
-        } else {
-            Clipping::Off
-        };
         let format = target.format();
         // One encoder: the belt's copies must land before the passes that read them.
         let mut encoder = self
@@ -323,7 +317,6 @@ impl WgpuBackend {
                 stream: &mut *stream,
                 format,
                 frame,
-                clipping,
             },
         );
 
@@ -345,6 +338,7 @@ impl WgpuBackend {
         let surface_view = (!via_backbuffer || outlines_damage).then(|| target.view());
         let StreamPasses {
             backbuffer,
+            blur_source,
             canvas,
             timings,
         } = stream.passes();
@@ -357,7 +351,10 @@ impl WgpuBackend {
                     origin: rect.min,
                     rects,
                 },
-                None => FrameTarget::Backbuffer { backbuffer },
+                None => FrameTarget::Backbuffer {
+                    backbuffer,
+                    blur_source,
+                },
             }
         } else {
             FrameTarget::Direct {
@@ -381,6 +378,11 @@ impl WgpuBackend {
             surface_view.is_some(),
             "a view of the target exactly where a pass writes it"
         );
+        let clipping = if buffer.clips_drawn {
+            Clipping::On
+        } else {
+            Clipping::Off
+        };
         // After the upload, whose inserts open the pages this frame's draws read.
         let variant = FrameVariant {
             clipping,
@@ -474,7 +476,7 @@ impl WgpuBackend {
             .ensure(
                 &self.gpu,
                 &self.programs,
-                PipelineCensus {
+                &[PipelineCensus {
                     variant,
                     quads: self
                         .programs
@@ -494,7 +496,7 @@ impl WgpuBackend {
                         !buffer.texts.is_empty() || !buffer.icons.is_empty(),
                         self.text.turns_rasters() || self.icon.turns_rasters(),
                     ),
-                },
+                }],
             );
     }
 
@@ -504,7 +506,6 @@ impl WgpuBackend {
             stream,
             format,
             frame,
-            clipping,
         } = upload;
         let Submission {
             store,
@@ -572,7 +573,10 @@ impl WgpuBackend {
         );
         self.programs.curve.upload(&mut ctx, &buffer.curves);
         self.effect_store
-            .prepare(ctx.gpu, effects, buffer.effects.key(), clipping);
+            .prepare(ctx.gpu, effects, buffer.effects.key());
+        if !self.backdrops.is_ready() && self.effect_store.wants_backdrop() {
+            self.backdrops.make_ready(ctx.gpu);
+        }
         self.programs.effect.upload(
             &mut ctx,
             EffectStores {
@@ -680,7 +684,7 @@ impl WgpuBackend {
                 label: Some("palantir.renderer.skip"),
             });
         backbuffer.present_onto(&mut encoder, target, blit, self.gpu.backbuffer_out());
-        self.gpu.queue.submit(iter::once(encoder.finish()));
+        self.send(encoder);
     }
 
     /// Start copying `region` of `stream`'s backbuffer, which its last submit painted, for a
@@ -701,7 +705,9 @@ impl WgpuBackend {
             texture: backbuffer.texture(),
             blit,
         };
-        Capture::start(&self.gpu, source, region)
+        let capture = Capture::start(&self.gpu, source, region);
+        self.image_store.note_submitted();
+        capture
     }
 
     /// Hand `owner`'s backdrop ledger, through `forget`, each backdrop whose result the shared
@@ -756,7 +762,8 @@ impl WgpuBackend {
         self.commit_atlases(RowUpload::Upload);
         self.frame_group.follow(&self.gpu, self.gradient.row_view());
         self.drop_evicted();
-        self.backdrops.drop_groups();
+        self.backdrops.purge();
+        self.programs.quad.purge();
         self.text.purge();
         self.icon.purge();
     }
@@ -927,6 +934,7 @@ pub(crate) mod internals {
 pub(crate) mod test_internals {
     use crate::gpu::atlas::atlas_format::AtlasFormat;
     use crate::gpu::atlas::page_list::MAX_PAGES;
+    use crate::gpu::atlas::page_list::PageList;
     use crate::gpu::device::backbuffer_out::BackbufferOut;
     use crate::gpu::device::pass_traffic::PassTraffic;
     use crate::gpu::frame::gpu_timings::FrameTiming;
@@ -969,6 +977,10 @@ pub(crate) mod test_internals {
                 .count()
         }
 
+        pub(crate) const fn backdrops_ready(&self) -> bool {
+            self.backdrops.is_ready()
+        }
+
         pub(crate) const fn effect_store(&self) -> &WgpuEffectStore {
             &self.effect_store
         }
@@ -983,8 +995,8 @@ pub(crate) mod test_internals {
         }
 
         /// The texels of `format`'s scratch textures, held or idle.
-        pub(crate) fn atlas_scratch_texels(&self, format: AtlasFormat) -> u64 {
-            self.atlases.pool.list(format).scratch().texels()
+        pub(crate) fn atlas_list(&self, format: AtlasFormat) -> &PageList {
+            self.atlases.pool.list(format)
         }
 
         pub(crate) const fn atlas_decayed(&self) -> bool {

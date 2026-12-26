@@ -180,8 +180,7 @@ fn live(ui: &mut Ui, k: Kit) {
                 "Round the corners and widen the border: the same instanced quad draws every \
                  value, its coverage from the signed distance field.",
             );
-            let id = WidgetId::from_hash("showcase::shapes::live");
-            ui.with_state::<LiveTriangle, _>(id, |ui, l| {
+            ui.with_singleton::<LiveTriangle, _>(|ui, l| {
                 Knob {
                     label: "radius",
                     range: 0.0..=40.0,

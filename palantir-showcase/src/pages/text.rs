@@ -12,7 +12,7 @@ use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
 use palantir::{
     Block, Button, Chrome, Configure, Corners, Grid, Panel, RgbaF32, SizeSpec, Sizing, Text,
-    TextWrap, Track, Ui, WidgetId,
+    TextWrap, Track, Ui,
 };
 
 const PARAGRAPH: &str = "The quick brown fox jumps over the lazy dog. \
@@ -35,8 +35,7 @@ impl Default for State {
 }
 
 pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    let state_id = WidgetId::from_hash("showcase::text::state");
-    ui.with_state::<State, _>(state_id, |ui, s| {
+    ui.with_singleton::<State, _>(|ui, s| {
         scaffold::cols(ui, |ui, col| match col {
             Col::Left => wrapping(ui, k, s),
             Col::Right => compositions(ui, k),

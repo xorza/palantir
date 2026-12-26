@@ -12,7 +12,6 @@ use palantir::glam::Vec2;
 use palantir::{
     Block, Brush, Chrome, ColorButton, ColorPicker, ComboBox, Configure, Corners, Gradient,
     GradientGeometry, Interpolation, RadialGeometry, RgbaF32, SizeSpec, Sizing, Spread, Stop, Ui,
-    WidgetId,
 };
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 
@@ -124,8 +123,7 @@ fn live(ui: &mut Ui, k: Kit) {
                 "Pick two stops, turn the axis and change the space they blend in: red to green \
                  through linear RGB passes a muddy midpoint Oklab avoids.",
             );
-            let id = WidgetId::from_hash("showcase::gradients::live");
-            ui.with_state::<LiveGradient, _>(id, |ui, l| {
+            ui.with_singleton::<LiveGradient, _>(|ui, l| {
                 scaffold::row(ui, |ui| {
                     ColorButton::new(ColorPicker::new(&mut l.from))
                         .id_salt("from")

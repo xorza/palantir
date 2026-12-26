@@ -399,15 +399,17 @@ fn an_unsnapped_rect_covers_the_pixels_across_each_edge() {
 }
 
 /// Boxes with a radius past half a side, whose arc ends at a neighbor too sharp to be as deep as
-/// their border: a half disk, a leaf, a tab's end, a half disk as wide as its corners, and a
-/// quarter beside corners of 6, 0 and 2.
-fn past_half() -> [(Vec2, Corners); 5] {
+/// their border: a half disk, a leaf, a tab's end, a half disk as wide as its corners, a
+/// quarter beside corners of 6, 0 and 2, and a leaf wider than its arcs, whose sharp corners lie
+/// inside both only under a thick border.
+fn past_half() -> [(Vec2, Corners); 6] {
     [
         (Vec2::new(56.0, 28.0), Corners::top(28.0)),
         (Vec2::new(56.0, 56.0), Corners::new(56.0, 0.0, 56.0, 0.0)),
         (Vec2::new(6.0, 24.0), Corners::left(6.0)),
         (Vec2::new(40.0, 20.0), Corners::top(20.0)),
         (Vec2::new(56.0, 40.0), Corners::new(38.0, 6.0, 0.0, 2.0)),
+        (Vec2::new(56.0, 40.0), Corners::new(40.0, 0.0, 40.0, 0.0)),
     ]
 }
 
@@ -486,7 +488,14 @@ fn template_sweep(ui: &mut Ui) {
                 c + Vec2::new(57.0, 44.0),
             )
         };
-        for (r, w) in [(0.0, 0.0), (6.0, 0.0), (6.0, 2.5), (1.0, 9.0)] {
+        for (r, w) in [
+            (0.0, 0.0),
+            (6.0, 0.0),
+            (6.0, 2.5),
+            (1.0, 9.0),
+            (40.0, 0.0),
+            (40.0, 2.5),
+        ] {
             let (a, b, c) = triangle(next());
             ui.add_shape(Shape::triangle(a, b, c).radius(r), border(w));
         }
@@ -551,10 +560,11 @@ fn a_template_matches_the_one_quad_form() {
 /// Under a thick border the arc of a box with a radius past half a side meets its neighbor's edge
 /// deep in the shape. The template splits the two along a line where the points as near to the arc
 /// as to the edge lie on a parabola, so the pixels between them beside the border's inner tip and
-/// the sharp corner take the arc's distance: 8 of them on one GPU, over the 20 shapes. A border as wide as the shape is deep, 12 and 20 on most, leaves no fill inside.
+/// the sharp corner take the arc's distance: 8 of them on one GPU, over 20 of the shapes. A border
+/// as wide as the shape is deep, 12 and 20 on most, leaves no fill inside.
 #[test]
 fn a_template_holds_a_thick_border_beside_an_arc_past_half_a_side() {
-    let size = UVec2::new(5 * 72, 4 * 72);
+    let size = UVec2::new(6 * 72, 5 * 72);
     let mut template = VisualRig::unsnapped(size);
     let mut one_quad = VisualRig::unsnapped(size);
     one_quad.host.disable_shape_template();
@@ -562,7 +572,8 @@ fn a_template_holds_a_thick_border_beside_an_arc_past_half_a_side() {
         rig.clear(RgbaF32::srgb(0.1, 0.1, 0.12))
             .frame(|ui| {
                 fixtures::canvas(ui, |ui| {
-                    for (row, border_w) in [5.0_f32, 8.0, 12.0, 20.0].into_iter().enumerate() {
+                    for (row, border_w) in [5.0_f32, 8.0, 12.0, 14.0, 20.0].into_iter().enumerate()
+                    {
                         for (col, (size, corners)) in past_half().into_iter().enumerate() {
                             let min = Vec2::new(col as f32, row as f32) * 72.0 + 6.3;
                             ui.add_shape(
@@ -590,6 +601,55 @@ fn a_template_holds_a_thick_border_beside_an_arc_past_half_a_side() {
         .map(|(i, _)| (i as u32 % size.x, i as u32 / size.x))
         .collect::<Vec<_>>();
     assert!(apart.len() <= 12, "{} apart: {apart:?}", apart.len());
+}
+
+/// A triangle whose radius reaches its inradius is its incircle: the 30-40-50 one's, 10 about
+/// (10, 10), at a radius of 10 and past it, which paints the pixel at its center and none at
+/// (22, 5), which the sharp triangle holds.
+#[test]
+fn a_triangle_rounded_past_its_inradius_paints_its_incircle() {
+    for radius in [10.0, 25.0] {
+        let mut rig = VisualRig::new(UVec2::new(40, 40));
+        let image = rig
+            .clear(RgbaF32::BLACK)
+            .frame(|ui| {
+                fixtures::canvas(ui, |ui| {
+                    let (b, c) = (Vec2::new(30.0, 0.0), Vec2::new(0.0, 40.0));
+                    ui.add_shape(
+                        Shape::triangle(Vec2::ZERO, b, c).radius(radius),
+                        RgbaF32::WHITE,
+                    );
+                });
+            })
+            .image;
+        let at = |x, y| image.texel(UVec2::new(x, y)).r;
+        assert_eq!((at(10, 10), at(22, 5)), (255, 0), "radius {radius}");
+    }
+}
+
+/// A border of 20 in white at alpha 0.25 over black, on a box of 80 x 56 with arcs of 56 at two
+/// corners across from each other: near a sharp corner, where both arcs run past its edges, pixel
+/// (70, 7) takes the border once and reads 0.25.
+#[test]
+fn a_thick_border_between_two_arcs_paints_a_sharp_corner_once() {
+    let mut rig = VisualRig::new(UVec2::new(80, 56));
+    let image = rig
+        .clear(RgbaF32::BLACK)
+        .frame(|ui| {
+            fixtures::canvas(ui, |ui| {
+                ui.add_shape(
+                    Shape::rect()
+                        .at(Rect::new(0.0, 0.0, 80.0, 56.0))
+                        .corners(Corners::new(56.0, 0.0, 56.0, 0.0)),
+                    Paint::from(RgbaF32::TRANSPARENT)
+                        .with_border(Border::new(RgbaF32::new(1.0, 1.0, 1.0, 0.25), 20.0)),
+                );
+            });
+        })
+        .image;
+    let got = image.texel(UVec2::new(70, 7)).r;
+    let want = RgbaF32::new(0.25, 0.25, 0.25, 1.0).to_srgba8().r;
+    assert!(got.abs_diff(want) <= 1, "got {got}, want {want}");
 }
 
 /// The fill and the border of a half disk of 40 x 20 count once each along its flat side, which

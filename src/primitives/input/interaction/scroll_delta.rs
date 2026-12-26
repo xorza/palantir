@@ -37,11 +37,14 @@ impl ScrollDelta {
     ///
     /// # Panics
     ///
-    /// Panics unless `line_height` is a [length](crate::widget::domain::is_length).
+    /// Panics unless `line_height` and each side of `viewport` are a
+    /// [length](crate::widget::domain::is_length).
     #[inline]
     #[track_caller]
     pub const fn pan(self, line_height: f32, viewport: Size) -> Vec2 {
         domain::length(line_height);
+        domain::length(viewport.w);
+        domain::length(viewport.h);
         let WheelDelta {
             pixels,
             lines,
@@ -139,8 +142,15 @@ mod tests {
             delta.pan(20.0, Size::new(100.0, 800.0)),
             Vec2::new(61.0, 1602.0)
         );
-        panic_probe::assert_panics_with(domain::LENGTH_RULE, || {
-            delta.pan(f32::NAN, Size::new(100.0, 800.0))
-        });
+        for (line_height, viewport) in [
+            (f32::NAN, Size::new(100.0, 800.0)),
+            (20.0, Size::INF),
+            (20.0, Size::new(f32::INFINITY, 800.0)),
+            (20.0, Size::new(100.0, f32::INFINITY)),
+        ] {
+            panic_probe::assert_panics_with(domain::LENGTH_RULE, || {
+                delta.pan(line_height, viewport)
+            });
+        }
     }
 }

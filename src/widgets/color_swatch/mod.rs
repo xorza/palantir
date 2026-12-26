@@ -27,8 +27,8 @@ use std::rc::Rc;
 /// [`ColorPickerTheme::swatch_size`].
 ///
 /// It writes nothing. It senses a click, read through [`clicked()`](crate::Response::clicked), and
-/// takes focus, where Space and Enter click it. Without the click sense it is display only, and
-/// `focusable(false)` removes its Tab stop too.
+/// takes focus, where Space and Enter click it. Without the click sense it is display only, for the
+/// keys too, and `focusable(false)` removes its Tab stop.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct ColorSwatch<'a> {
@@ -69,6 +69,7 @@ impl<'a> ColorSwatch<'a> {
     }
 
     /// Record the chip and report whether it was clicked.
+    #[track_caller]
     pub fn show(self, ui: &mut Ui) -> Response {
         // `Rc` bump so the theme outlives the `&mut Ui` the look's animation takes.
         let ui_theme = Rc::clone(ui.theme());
@@ -87,6 +88,9 @@ impl<'a> ColorSwatch<'a> {
             .chip
             .plan(&response, Selection::Unselected, ui_theme.text);
         let look = widget.wear(ui, plan);
+        // The body paints the chrome in a closure, where a panic loses the caller's line.
+        look.chrome.validate();
+        let presses = widget.take_presses();
         // The body paints the look over the checker; the node keeps its corners, which the focus
         // ring follows.
         let Chrome { corners, paint } = look.chrome;
@@ -97,6 +101,9 @@ impl<'a> ColorSwatch<'a> {
                 Checkerboard::new(theme).paint(ui, shape);
             }
             ui.add_shape(shape, paint.with_fill(color));
+            if let Some(presses) = presses {
+                presses.draw(ui, corners);
+            }
         });
         response
     }

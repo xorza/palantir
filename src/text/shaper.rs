@@ -294,9 +294,13 @@ impl TextShaper {
     /// glyphs under mono too.
     ///
     /// Palantir's text backend and a caller drawing its own text (a
-    /// [`GpuView`](crate::GpuView) labeling a 3D scene) take this one lease. Holding it across
-    /// anything on [`Ui`](crate::Ui) that measures text borrows the `RefCell` twice and panics,
-    /// so take it inside the view's paint and drop it there.
+    /// [`GpuView`](crate::GpuView) labeling a 3D scene) take this one lease. Take it inside the
+    /// view's paint and drop it there.
+    ///
+    /// # Panics
+    ///
+    /// While another lease lives. While this one does, every other call on this shaper or a clone
+    /// of it panics, and so does all on [`Ui`](crate::Ui) that measures text.
     pub fn glyphs(&self) -> TextGlyphs<'_> {
         TextGlyphs::new(RefMut::map(self.shared.inner.borrow_mut(), |inner| {
             &mut inner.cosmic

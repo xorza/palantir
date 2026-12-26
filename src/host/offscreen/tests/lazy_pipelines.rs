@@ -1,125 +1,89 @@
-//! A format's pipelines, built on the first frame that draws through each.
+//! Which pipelines wait for the frame that draws through them.
 
 use crate::gpu::atlas::page_slots::PageSlots;
 use crate::gpu::pipeline::clip_variant::Clipping;
 use crate::gpu::pipeline::quad_pipeline::quad_draw::QuadDraw;
-use crate::gpu::pipeline::quad_pipeline::quad_draw::ShadowEntry;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::gpu::texel::TargetFormat;
 use crate::host::offscreen::OffscreenHost;
+use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
-use crate::primitives::geometry::corners::Corners;
-use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::paint::Paint;
-use crate::primitives::paint::shadow::Shadow;
-use crate::renderer::render_buffer::fill_form::FillForm;
+use crate::renderer::render_buffer::fill_form::{FillBrush, FillForm};
+use crate::renderer::render_buffer::shape_form::ShapeForm;
+use crate::shape::Shape;
 use crate::text::shaper::TextShaper;
+use crate::theme::Theme;
+use crate::theme::color_scheme::ColorScheme;
+use crate::theme::metrics::Metrics;
+use crate::theme::palette::Palette;
 use crate::ui::Ui;
-use crate::widget_core::configure::Configure;
-use crate::widgets::block::Block;
-use crate::widgets::panel::Panel;
 use glam::{UVec2, Vec2};
 
-/// What a frame draws: a plain block, then a shadowed one, then a block inside a rounded clip.
-#[derive(Clone, Copy, Debug)]
-enum Scene {
-    Plain,
-    Shadowed,
-    Clipped,
-}
-
-fn record(ui: &mut Ui, scene: Scene) {
-    let fill = RgbaF32::hex(0x30364a);
-    match scene {
-        Scene::Plain => {
-            Block::new()
-                .id_salt("plain")
-                .size(20.0)
-                .chrome(Chrome::new(fill))
-                .show(ui);
-        }
-        Scene::Shadowed => {
-            Block::new()
-                .id_salt("shadowed")
-                .at((10.0, 10.0))
-                .size(20.0)
-                .chrome(Chrome {
-                    paint: Paint {
-                        fill: fill.into(),
-                        shadow: Shadow::drop(RgbaF32::BLACK, Vec2::new(1.0, 2.0), 3.0),
-                        ..Chrome::NONE.paint
-                    },
-                    ..Chrome::NONE
-                })
-                .show(ui);
-        }
-        Scene::Clipped => {
-            Panel::zstack()
-                .id_salt("clip")
-                .size(40.0)
-                .chrome(Chrome::rounded(fill, Corners::all(8.0)))
-                .clip_rounded()
-                .show(ui, |ui| {
-                    Block::new()
-                        .id_salt("inside")
-                        .size(60.0)
-                        .chrome(Chrome::new(RgbaF32::WHITE))
-                        .show(ui);
-                });
-        }
-    }
-}
-
-/// A plain frame builds no shadow form and no half that takes rounded clips; the first shadowed
-/// frame builds the plain shadow form it draws, still no clipping half; the first frame whose
-/// draws name a rounded clip builds the solid quad's clipping half, and no shadow's, as it draws no
-/// shadow.
+/// A format's set starts with both halves of what most apps draw, every shadow among them, so the
+/// first menu compiles nothing. A triangle's gradient waits for the first frame that draws one,
+/// which builds the half it binds alone.
 #[test]
-fn a_pipeline_waits_for_the_first_frame_that_draws_through_it() {
+fn the_first_frame_builds_what_most_apps_draw() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
         .shaper(TextShaper::test_mono())
         .build();
     let target = gpu.target("palantir.test.lazy_pipelines", UVec2::new(80, 80));
-    let solid = QuadDraw::Fill(FillForm::BOX_SOLID);
-    let shadow = QuadDraw::Shadow(ShadowEntry::General);
-    let built = |host: &OffscreenHost, draw: QuadDraw, clipping: Clipping| {
-        host.device
+    let built = |host: &OffscreenHost, clipping: Clipping| -> Vec<QuadDraw> {
+        let quad = &host
+            .device
             .backend()
             .format_pipelines(TargetFormat::RGBA8_SRGB)
-            .quad
-            .is_built(draw, clipping, PageSlots::FIRST)
+            .quad;
+        QuadDraw::ALL
+            .into_iter()
+            .filter(|&draw| quad.is_built(draw, clipping, PageSlots::FIRST))
+            .collect()
     };
+    let gradient = QuadDraw::Fill(FillForm::new(ShapeForm::Triangle, FillBrush::Gradient));
+    let common: Vec<QuadDraw> = QuadDraw::ALL
+        .into_iter()
+        .filter(|&draw| draw != gradient)
+        .collect();
 
     host.frame(target.as_target(), &mut |ui: &mut Ui| {
-        record(ui, Scene::Plain);
+        ui.add_shape(Shape::rect(), RgbaF32::WHITE);
     });
-    assert!(built(&host, solid, Clipping::Off));
-    assert!(!built(&host, solid, Clipping::On), "no clipping half");
-    assert!(!built(&host, shadow, Clipping::Off), "no shadow form");
+    assert_eq!(built(&host, Clipping::Off), common);
+    assert_eq!(built(&host, Clipping::On), common);
 
     host.frame(target.as_target(), &mut |ui: &mut Ui| {
-        record(ui, Scene::Shadowed);
+        ui.add_shape(
+            Shape::triangle(Vec2::ZERO, Vec2::new(40.0, 0.0), Vec2::new(0.0, 40.0)),
+            Gradient::linear(0.0, [RgbaF32::WHITE, RgbaF32::BLACK]),
+        );
     });
-    let shadowed = [
-        ShadowEntry::General,
-        ShadowEntry::Tables,
-        ShadowEntry::TablesWide,
-    ]
-    .into_iter()
-    .any(|entry| built(&host, QuadDraw::Shadow(entry), Clipping::Off));
-    assert!(shadowed, "the shadow form it drew");
-    assert!(!built(&host, solid, Clipping::On), "still no clipping half");
+    assert_eq!(built(&host, Clipping::Off), QuadDraw::ALL);
+    assert_eq!(built(&host, Clipping::On), common);
+}
 
-    host.frame(target.as_target(), &mut |ui: &mut Ui| {
-        record(ui, Scene::Clipped);
-    });
-    assert!(
-        built(&host, solid, Clipping::On),
-        "the solid's clipping half"
-    );
-    assert!(
-        !built(&host, shadow, Clipping::On),
-        "no shadow's clipping half"
-    );
+/// The blur's pipelines build at the first frame of a theme whose floats read what lies under
+/// them, as the stock ones do, though the frame draws no float; under a theme of opaque floats
+/// they wait for a backdrop.
+#[test]
+fn the_blur_builds_with_the_theme_that_wants_it() {
+    let gpu = headless_test_gpu();
+    let opaque = Metrics {
+        float_material: None,
+        ..Metrics::DEFAULT
+    };
+    for (metrics, ready) in [(Metrics::DEFAULT, true), (opaque, false)] {
+        let mut host = OffscreenHost::builder(gpu.handles())
+            .shaper(TextShaper::test_mono())
+            .build();
+        for scheme in ColorScheme::ALL {
+            let theme = Theme::from_parts(Palette::stock(scheme), &metrics);
+            host.ui_mut().set_scheme_theme(scheme, theme).unwrap();
+        }
+        let target = gpu.target("palantir.test.lazy_blur", UVec2::new(8, 8));
+        host.frame(target.as_target(), &mut |ui: &mut Ui| {
+            ui.add_shape(Shape::rect(), RgbaF32::WHITE);
+        });
+        assert_eq!(host.device.backend().backdrops_ready(), ready);
+    }
 }

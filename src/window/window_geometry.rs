@@ -6,8 +6,8 @@ use crate::window::window_placement::WindowPlacement;
 /// A window's geometry, assembled by [`Ui::window_geometry`](crate::Ui::window_geometry) for
 /// persisting and restoring through any serde format. Shares [`WindowPlacement`] with
 /// [`WindowConfig`](crate::window::window_config::WindowConfig), so restore is a copy.
-/// Reading one refuses an inner size that is not positive on both axes, which no window has. As egui-winit
-/// derives serde on its
+/// Reading one refuses an inner size that is not positive on both axes, which no window has. As
+/// egui-winit derives serde on its
 /// [`WindowSettings`](https://docs.rs/egui-winit/latest/egui_winit/struct.WindowSettings.html).
 /// Refused: a doc that sends each app to a copy of its own.
 #[derive(Clone, Copy, Debug, PartialEq, ::serde::Serialize, ::serde::Deserialize)]

@@ -4,8 +4,8 @@ use palantir::{
     Align, App, Block, Border, Button, Checkbox, Chrome, ClipMode, ColorScheme, ComboBox,
     Configure, Corners, DockOperation, DockState, DockView, FontFamily, GpuView, Gradient, Justify,
     Layer, Lens, Material, Metrics, Paint, Palette, Panel, Preference, Rect, RgbaF32, Scroll,
-    ScrollbarTheme, Shadow, Shape, Size, SizeSpec, Sizing, Slider, Stroke, Switch, Text, TextEdit,
-    TextSteps, Theme, Ui, UiPreferences, WidgetId, WindowToken, ZoomConfig, fmt,
+    Shadow, Shape, Size, SizeSpec, Sizing, Slider, Stroke, Switch, Text, TextEdit, TextSteps,
+    Theme, Ui, UiPreferences, WidgetId, WindowToken, ZoomConfig, fmt,
 };
 use std::rc::Rc;
 use std::time::Duration;
@@ -40,7 +40,7 @@ pub(crate) fn canvas_id() -> WidgetId {
     WidgetId::from_hash("reel.canvas")
 }
 
-pub(crate) fn slide_origin(k: usize) -> Vec2 {
+fn slide_origin(k: usize) -> Vec2 {
     let (col, row) = (k % COLS, k / COLS);
     Vec2::new(col as f32, row as f32) * (SLIDE + GAP)
 }
@@ -66,7 +66,7 @@ pub(crate) fn canvas_view() -> View {
 }
 
 /// The board's frame around slide `k`, apart from [`id`]'s names, which belong to the slide.
-fn frame_id(k: usize) -> WidgetId {
+pub(crate) fn frame_id(k: usize) -> WidgetId {
     WidgetId::from_hash(("reel.frame", k))
 }
 
@@ -150,10 +150,9 @@ impl Deck {
 impl App for Deck {
     fn record(&mut self, _win: WindowToken, ui: &mut Ui) {
         let ground = ui.theme().window_bg;
-        let bars = hidden_bars(ui);
         Scroll::both()
             .id(canvas_id())
-            .style(&bars)
+            .hidden_bars()
             .zoom_config(ZoomConfig::new(0.05..=8.0, 1.1))
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
@@ -426,14 +425,13 @@ impl Deck {
         // Zooms in to 6× and back over 9 s.
         let zoom = 6.0_f32.powf(0.5 - 0.5 * (std::f32::consts::TAU * t / 9.0).cos());
         let inner = id(6, "zoom");
-        let bars = hidden_bars(ui);
         Scroll::set_zoom(ui, inner, zoom);
         Scroll::set_offset(ui, inner, Vec2::new(300.0, 150.0) * (zoom - 1.0));
         Self::page(ui, 6, "Crisp at any scale", |ui| {
             Scroll::both()
                 .id(inner)
                 .zoom_config(ZoomConfig::new(1.0..=8.0, 1.1))
-                .style(&bars)
+                .hidden_bars()
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
                     Panel::canvas().id(id(6, "art")).show(ui, |ui| {
@@ -566,7 +564,11 @@ impl Deck {
         let muted = muted(ui);
         Self::page(ui, 10, "Fast", |ui| {
             for (big, small) in [
-                ("78 µs", "a frame of a 1,247-node screen (an Apple laptop)"),
+                // `partial` in the README's table.
+                (
+                    "22 µs",
+                    "of CPU a frame of a 160-node screen (an Apple laptop)",
+                ),
                 ("0", "allocations a frame"),
             ] {
                 Panel::hstack()
@@ -645,17 +647,6 @@ impl Deck {
                     cursor::draw(ui, at);
                 });
         });
-    }
-}
-
-/// Scroll bars that paint nothing: a camera moves the canvas, not a person.
-fn hidden_bars(ui: &Ui) -> ScrollbarTheme {
-    ScrollbarTheme {
-        track: RgbaF32::TRANSPARENT,
-        thumb: RgbaF32::TRANSPARENT,
-        thumb_hovered: RgbaF32::TRANSPARENT,
-        thumb_active: RgbaF32::TRANSPARENT,
-        ..ui.theme().scrollbar.clone()
     }
 }
 

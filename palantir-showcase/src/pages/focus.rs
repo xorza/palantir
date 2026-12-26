@@ -82,8 +82,7 @@ fn form_id() -> WidgetId {
 }
 
 pub(crate) fn build(ui: &mut Ui, k: Kit, look: &mut Appearance) {
-    let state_id = WidgetId::from_hash("showcase::focus::state");
-    ui.with_state::<State, _>(state_id, |ui, s| page(ui, k, s, look));
+    ui.with_singleton::<State, _>(|ui, s| page(ui, k, s, look));
 }
 
 fn page(ui: &mut Ui, k: Kit, s: &mut State, look: &mut Appearance) {

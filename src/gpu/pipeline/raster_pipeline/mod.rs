@@ -43,6 +43,24 @@ impl RasterVariants {
         spun: [const { ClipVariant::NONE }; SLOT_PAIRS],
     };
 
+    pub(crate) const fn variant(&self, form: RasterForm, slots: AtlasSlots) -> &ClipVariant {
+        match form {
+            RasterForm::Flat => &self.flat[slots_idx(slots)],
+            RasterForm::Spun => &self.spun[slots_idx(slots)],
+        }
+    }
+
+    pub(crate) const fn variant_mut(
+        &mut self,
+        form: RasterForm,
+        slots: AtlasSlots,
+    ) -> &mut ClipVariant {
+        match form {
+            RasterForm::Flat => &mut self.flat[slots_idx(slots)],
+            RasterForm::Spun => &mut self.spun[slots_idx(slots)],
+        }
+    }
+
     /// The pair a frame of `clipping` over `slots` binds, which its census built, the spun half
     /// where it turns a raster, drawing through `atlas`, the pool's atlas group.
     pub(crate) const fn pair<'a>(
@@ -58,6 +76,13 @@ impl RasterVariants {
             atlas,
         }
     }
+}
+
+/// One raster pipeline: of unturned quads, or of the [`SpunRasterQuad`]s a paint animation turns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RasterForm {
+    Flat,
+    Spun,
 }
 
 /// Which raster pipelines a frame draws through. A turned raster is a raster, so a frame that
@@ -78,6 +103,16 @@ impl RasterDraws {
             (false, _) => Self::None,
             (true, false) => Self::Flat,
             (true, true) => Self::FlatAndSpun,
+        }
+    }
+
+    /// The forms, the spun one only where a frame turns a raster. Refused: the spun one with the
+    /// flat, for every pair of slot sets a session meets.
+    pub(crate) const fn forms(self) -> &'static [RasterForm] {
+        match self {
+            Self::None => &[],
+            Self::Flat => &[RasterForm::Flat],
+            Self::FlatAndSpun => &[RasterForm::Flat, RasterForm::Spun],
         }
     }
 }
@@ -117,55 +152,29 @@ impl RasterPipeline {
         }
     }
 
-    /// Builds the halves of `variants` that `draws` names for `target` and are not built yet: the
-    /// unturned quads, and the [`SpunRasterQuad`]s a paint animation turns, each pinned to the
-    /// target's open mask and color slots. Refused: building the spun half with the flat one,
-    /// for every pair of slot sets a session meets.
-    pub(crate) fn ensure(
-        &self,
-        variants: &mut RasterVariants,
-        gpu: &Gpu,
-        target: VariantTarget,
-        draws: RasterDraws,
-    ) {
-        let idx = slots_idx(target.variant.slots);
+    /// The half of `form`'s pipeline `target` binds, pinned to its open mask and color slots.
+    pub(crate) fn build(&self, gpu: &Gpu, target: VariantTarget, form: RasterForm) -> Pipeline {
         let constants = target.variant.slots.constants();
-        if draws != RasterDraws::None {
-            variants.flat[idx].ensure(
-                gpu,
-                target.variant.clipping,
-                &PipelineRecipe {
-                    constants: &constants,
-                    vertex_buffers: &[Some(RasterQuad::LAYOUT)],
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    ..PipelineRecipe::color(
-                        "palantir.raster.pipeline",
-                        &self.shader,
-                        &self.pipeline_layout,
-                        target.format,
-                    )
-                },
-            );
-        }
-        if draws == RasterDraws::FlatAndSpun {
-            variants.spun[idx].ensure(
-                gpu,
-                target.variant.clipping,
-                &PipelineRecipe {
-                    constants: &constants,
-                    vertex_buffers: &[Some(SpunRasterQuad::LAYOUT)],
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    vertex_entry: "vs_spun",
-                    fragment_entry: "fs_spun",
-                    ..PipelineRecipe::color(
-                        "palantir.raster.pipeline.spun",
-                        &self.shader,
-                        &self.pipeline_layout,
-                        target.format,
-                    )
-                },
-            );
-        }
+        let (label, vertex_buffer, vertex_entry, fragment_entry) = match form {
+            RasterForm::Flat => ("palantir.raster.pipeline", RasterQuad::LAYOUT, "vs", "fs"),
+            RasterForm::Spun => (
+                "palantir.raster.pipeline.spun",
+                SpunRasterQuad::LAYOUT,
+                "vs_spun",
+                "fs_spun",
+            ),
+        };
+        target.variant.clipping.build(
+            gpu,
+            &PipelineRecipe {
+                constants: &constants,
+                vertex_buffers: &[Some(vertex_buffer)],
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                vertex_entry,
+                fragment_entry,
+                ..PipelineRecipe::color(label, &self.shader, &self.pipeline_layout, target.format)
+            },
+        )
     }
 }
 
@@ -179,6 +188,32 @@ const SHADER_CONSTANTS: &[ShaderConstant] = &[
     ShaderConstant::uint("FLAG_DESATURATE", FLAG_DESATURATE),
     ShaderConstant::uint("FLAG_COLOR", FLAG_COLOR),
 ];
+
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
+    use crate::gpu::device::gpu::Gpu;
+    use crate::gpu::pipeline::frame_variant::VariantTarget;
+    use crate::gpu::pipeline::raster_pipeline::{RasterDraws, RasterPipeline, RasterVariants};
+
+    impl RasterPipeline {
+        /// Builds what `variants` lacks of `draws`, with no backend around it.
+        pub(crate) fn ensure(
+            &self,
+            variants: &mut RasterVariants,
+            gpu: &Gpu,
+            target: VariantTarget,
+            draws: RasterDraws,
+        ) {
+            let clipping = target.variant.clipping;
+            for &form in draws.forms() {
+                let variant = variants.variant_mut(form, target.variant.slots);
+                if !variant.is_built(clipping) {
+                    variant.place(clipping, self.build(gpu, target, form));
+                }
+            }
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests;

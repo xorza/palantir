@@ -36,6 +36,10 @@ pub(super) struct EncodedRunKey {
 }
 
 impl EncodedRunKey {
+    pub(super) const fn shape_key(&self) -> TextShapeKey {
+        self.key.text
+    }
+
     pub(super) const fn color(&self) -> RgbaF16 {
         self.color
     }

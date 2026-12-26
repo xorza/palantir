@@ -17,6 +17,7 @@ use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::AxisKeys;
 use crate::widgets::color_surface;
 use crate::widgets::color_surface::ColorSurface;
+use crate::widgets::press_point;
 use crate::widgets::press_start;
 use glam::Vec2;
 use std::rc::Rc;
@@ -41,12 +42,16 @@ pub(crate) trait AreaValue {
     /// The value the area writes, compared exactly; a release that leaves it where the press
     /// found it commits nothing.
     type Value: Copy + PartialEq + 'static;
+    /// What one frame's keys ask for, along each axis the area has.
+    type Keys;
     fn themed(theme: &ColorPickerTheme) -> Size;
     /// Writes the value under a press at `at`, a fraction of the area from its top left, and
     /// reports whether it moved.
     fn press(&mut self, at: Vec2) -> bool;
-    /// Moves the value by this frame's keys, read through `widget`, and reports whether it moved.
-    fn travel(&mut self, widget: &mut Widget, ui: &mut Ui) -> bool;
+    /// This frame's keys, read through `widget`.
+    fn read_keys(widget: &mut Widget, ui: &mut Ui) -> Self::Keys;
+    /// Moves the value by `keys` and reports whether it moved.
+    fn travel(&mut self, keys: Self::Keys) -> bool;
     fn value(&self) -> Self::Value;
     fn surface(&self) -> Self::Surface;
     /// Fills the texture for `surface`, sRGB-encoded.
@@ -144,10 +149,12 @@ impl ValueArea<'_> {
         let size = ui.tracked_size(id).unwrap_or(themed);
 
         let before = value.value();
-        let pressed = response
-            .press_fraction(0.0)
-            .is_some_and(|at| value.press(at));
-        let keyed = !response.disabled && ui.is_focus_within(id) && value.travel(&mut widget, ui);
+        let pressed = press_point::pointed(ui, &response, 0.0).is_some_and(|at| value.press(at));
+        let keyed = !response.disabled && ui.holds_keys(id) && {
+            let keys = V::read_keys(&mut widget, ui);
+            // A held press owns the value: its next frame would take the step back.
+            !response.left.held() && value.travel(keys)
+        };
         let release_moved = press_start::moved_since_press(ui, &response, before, value.value());
 
         let texels = color_surface::texture_size(size, texel_size, ui);

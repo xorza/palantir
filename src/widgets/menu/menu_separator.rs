@@ -42,6 +42,7 @@ impl<'a> MenuSeparator<'a> {
     }
 
     /// Record the rule. Senses nothing.
+    #[track_caller]
     pub fn show(self, ui: &mut Ui) -> Response {
         // A handle, not a borrow: `Separator::style` holds the reference across `show`'s `&mut
         // Ui`, and this may point into the `Ui`'s theme.

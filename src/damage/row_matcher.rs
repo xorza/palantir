@@ -47,6 +47,10 @@ pub(super) struct ChangedLeg {
     /// [`RowMatcher::matched_poss`] is retained scratch and on the fast path still holds an earlier
     /// node's answer.
     pub(super) order_inverted: bool,
+    /// The first row of the node, by its index in either frame, whose matched twin has another
+    /// index in the other. Below it every matched row kept its place; from it on, a key that names a
+    /// row by its index may name another one, or stand over other rows.
+    pub(super) shifted_from: Option<u32>,
 }
 
 /// Scratch for the content-keyed row matcher, and the phases that fill it; every column keeps its
@@ -111,6 +115,7 @@ impl RowMatcher {
             return ChangedLeg {
                 span: prev_span,
                 order_inverted: false,
+                shifted_from: None,
             };
         }
 
@@ -119,8 +124,14 @@ impl RowMatcher {
         if places.backdrops.is_on() {
             self.index_exact_matches(prev_len);
         }
-        self.emit_moves_and_adds(out, prev, cur_paints, places);
+        let moved_from = self.emit_moves_and_adds(out, prev, cur_paints, places);
         self.emit_removals(out, prev, places);
+        let exact_shifted_from = self
+            .matched_pos
+            .iter()
+            .enumerate()
+            .filter_map(|(row, matched)| shifted_from(matched.as_ref()?.get(), row as u32))
+            .min();
 
         let span = if prev_len == cur_paints.len() {
             paints.slots[prev_span.range()].copy_from_slice(cur_paints);
@@ -135,6 +146,7 @@ impl RowMatcher {
         ChangedLeg {
             span,
             order_inverted: inverted_overlaps::is_inverted(&self.matched_pos),
+            shifted_from: exact_shifted_from.into_iter().chain(moved_from).min(),
         }
     }
 
@@ -198,7 +210,8 @@ impl RowMatcher {
     }
 
     /// Phase 3: a curr row sharing a prev row's `hash` is the same shape moved, so both rects are
-    /// damaged; one with no partner is an add and damages only its own rect.
+    /// damaged; one with no partner is an add and damages only its own rect. Returns
+    /// [`ChangedLeg::shifted_from`] over the moves, which [`Self::matched_poss`] does not hold.
     ///
     /// Requires `cur_keyed` sorted hash-major, so one never-reset forward cursor over `prev_keyed`
     /// serves every curr row. Child markers have zero screens and are dropped by
@@ -210,9 +223,10 @@ impl RowMatcher {
         prev: &[Paint],
         cur: &[Paint],
         places: &mut RowPlaces<'_>,
-    ) {
+    ) -> Option<u32> {
         let of = places.of;
         let mut prev_idx = 0;
+        let mut moved_from: Option<u32> = None;
         for &(cur_key, cur_row) in &self.cur_keyed {
             if self.matched_pos[cur_row as usize].is_some() {
                 continue;
@@ -235,6 +249,10 @@ impl RowMatcher {
                     places.backdrops.mark(out.len(), of.row(cur_row));
                     damage::push_screen(out, cur[cur_row as usize].screen);
                     self.prev_matched[prev_row as usize] = true;
+                    moved_from = moved_from
+                        .into_iter()
+                        .chain(shifted_from(prev_row, cur_row))
+                        .min();
                     prev_idx += 1;
                 }
                 _ => {
@@ -243,6 +261,7 @@ impl RowMatcher {
                 }
             }
         }
+        moved_from
     }
 
     fn emit_removals(&self, out: &mut Vec<Rect>, prev: &[Paint], places: &mut RowPlaces<'_>) {
@@ -293,6 +312,11 @@ impl RowMatcher {
         self.last_matched_before[prev_row as usize]
             .map_or_else(|| of.gone(), |cur_row| of.row(cur_row.get()) + 1)
     }
+}
+
+/// The lower of the two indices of a matched row that has another one now.
+fn shifted_from(prev_row: u32, cur_row: u32) -> Option<u32> {
+    (prev_row != cur_row).then(|| prev_row.min(cur_row))
 }
 
 /// Sort key: hash-major (one order serves both the exact and move passes), then the screen rect's

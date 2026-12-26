@@ -141,7 +141,6 @@ impl WindowFrames {
         self.ui.frame_runtime.is_first_frame()
     }
 
-    #[cfg(feature = "winit")]
     pub(crate) const fn token(&self) -> WindowToken {
         self.token
     }
@@ -215,7 +214,7 @@ impl WindowFrames {
 
     /// Set the last frame's stamp. `Some` makes the next frame warm (skips warmup); `None` is a
     /// cold start.
-    pub(crate) const fn set_prev_stamp(&mut self, stamp: Option<FrameStamp>) {
+    pub(crate) const fn set_prev_stamp(&mut self, stamp: FrameStamp) {
         self.ui.frame_runtime.set_prev_stamp(stamp);
     }
 
@@ -559,7 +558,7 @@ impl WindowFrames {
         self.layout.end_frame(removed);
         self.ui
             .memory
-            .sweep(removed, self.ui.frame_runtime.render_frame_idx);
+            .sweep(removed, self.ui.frame_runtime.pass_stamp());
 
         let hover_moved = self.ui.input.settle();
         self.ui.frame_runtime.carry_hover(hover_moved);

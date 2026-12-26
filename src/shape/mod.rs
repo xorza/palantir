@@ -174,8 +174,13 @@ impl Shape {
     /// A shaped text run in `font`, single-line, top-left.
     ///
     /// `text` is borrowed, owned, or a handle from [`crate::Ui::intern`] or [`crate::Ui::fmt`]; the
-    /// record copies borrowed and owned text into the frame's arena, as a widget's text is. An
-    /// unusable font (size or leading not finite and above the UI epsilon) shapes nothing.
+    /// record copies borrowed and owned text into the frame's arena, as a widget's text is. A size
+    /// or line height too small to draw shapes nothing.
+    ///
+    /// # Panics
+    ///
+    /// [`Ui::add_shape`](crate::Ui::add_shape) panics unless `font`'s size and line height are
+    /// [lengths](crate::widget::domain::is_length).
     pub fn text<'a>(text: impl Into<TextInput<'a>>, font: GlyphFont) -> TextShape<'a> {
         TextShape::new(text.into(), font)
     }

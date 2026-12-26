@@ -260,8 +260,8 @@ impl<T: DockTab> DockState<T> {
         self.normalize();
     }
 
-    /// Move `tab` to `drop`, collapsing whatever its departure empties. An `Into`
-    /// index addresses the target strip as the caller saw it, before the move. The
+    /// Move `tab` to `drop`, collapsing whatever its departure empties. A
+    /// [`DockDrop::Join`] index addresses the target strip as the caller saw it, before the move. The
     /// destination takes the tab as active and gains focus. Degenerate moves (splitting
     /// a lone tab off its own group) leave the tree unchanged.
     fn move_tab(&mut self, tab: T, drop: DockDrop) {

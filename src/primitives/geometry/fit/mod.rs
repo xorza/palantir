@@ -71,6 +71,9 @@ impl Fit {
     ///
     /// An axis has no extent where it spans no more than its coordinates' own rounding, 4 steps of
     /// the largest. A tolerance in px would judge the points before the fit gives them their size.
+    ///
+    /// [`Self::Cover`] takes the smaller ratio where the larger one would carry the other axis's
+    /// coordinates past the finite: an axis that thin has no extent beside the other.
     pub(crate) fn map(self, extent: Rect, rect: Rect) -> FitMap {
         let ratio = |rect_len: f32, extent_len: f32, min: f32| {
             let largest = min.abs().max((min + extent_len).abs());
@@ -112,7 +115,13 @@ impl Fit {
                 }
             }
             Self::Cover => {
-                let scale = Vec2::splat(uniform(f32::max));
+                let largest = extent.min.abs().max(extent.max().abs()).max_element();
+                let covering = uniform(f32::max);
+                let scale = Vec2::splat(if (largest * covering).is_finite() {
+                    covering
+                } else {
+                    uniform(f32::min)
+                });
                 FitMap {
                     offset: centered(scale),
                     scale,

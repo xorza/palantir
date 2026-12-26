@@ -6,13 +6,16 @@
 mod against;
 mod report;
 pub(crate) mod script;
+pub(crate) mod shot_name;
 
 use std::error;
 use std::fmt::{self, Display, Formatter};
 use std::fs;
 use std::io::{self, Write};
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
+use palantir::glam::UVec2;
 use palantir::{AgentWindow, Gpu, Harness, HarnessDepth, Image, PlayError, Rect, RequestedGpu};
 
 use crate::catalog;
@@ -23,7 +26,7 @@ use crate::shot::report::Legend;
 use crate::shot::script::{ParseError, Region, Script, StepKind};
 
 /// Where pictures go when the call names no folder.
-pub(crate) const DEFAULT_OUT: &str = "target/shot";
+const DEFAULT_OUT: &str = "target/shot";
 
 /// A page label no page has.
 #[derive(Debug)]
@@ -168,6 +171,11 @@ pub(crate) enum ShotError {
     Page(UnknownPage),
     /// The run would write its pictures into the folder it compares them with.
     SameFolder(PathBuf),
+    /// A window past the largest texture the device holds.
+    WindowTooLarge {
+        size: UVec2,
+        side_max: NonZeroU32,
+    },
     /// The window did not settle at its launch, before the first step.
     Launch(PlayError),
     /// A step failed in the window: its line, and why.
@@ -205,6 +213,11 @@ impl Display for ShotError {
                  with --out",
                 path.display()
             ),
+            Self::WindowTooLarge { size, side_max } => write!(
+                f,
+                "a window of {}x{} is past the {side_max} px a side the device holds",
+                size.x, size.y
+            ),
             Self::Launch(_) => f.write_str("the window did not settle at its launch"),
             Self::Play { line, .. } => write!(f, "line {line} failed"),
             Self::TooLarge {
@@ -232,7 +245,7 @@ impl error::Error for ShotError {
             Self::Parse(error) => error.source(),
             Self::Page(error) => error.source(),
             Self::Launch(source) | Self::Play { source, .. } => Some(source),
-            Self::SameFolder(_) | Self::TooLarge { .. } => None,
+            Self::SameFolder(_) | Self::WindowTooLarge { .. } | Self::TooLarge { .. } => None,
         }
     }
 }
@@ -274,6 +287,13 @@ pub(crate) fn play(
     let out = folders.out;
     let header = &script.header;
     let page = UnknownPage::find(header.page.as_deref())?;
+    let side_max = gpu.max_texture_dimension();
+    if header.size.max_element() > side_max.get() {
+        return Err(ShotError::WindowTooLarge {
+            size: header.size,
+            side_max,
+        });
+    }
     folders.prepare()?;
     let mut h = Harness::builder(header.size)
         .system_scale(header.scale)

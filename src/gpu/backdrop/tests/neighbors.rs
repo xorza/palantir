@@ -224,13 +224,13 @@ fn more_stale_backdrops_than_a_partial_frame_holds_paint_whole() {
     }
 }
 
-/// A backdrop whose result outgrows the 1024² atlas grows it, which copies the results it holds:
-/// a small backdrop keeps its result through the frame that adds a backdrop 1060 px wide, its
-/// footprint past 1024 at σ 2, on a window tall enough to stay a partial frame. Each frame
-/// matches a whole repaint within one 8-bit step. A dot painted after the backdrops flips on the
-/// second frame, which blurs nothing.
+/// A result past half of a 1024² page takes a scratch texture of its own, and the page and what it
+/// holds stay as they are: a small backdrop keeps its result through the frame that adds a
+/// backdrop 1060 px wide, on a window tall enough to stay a partial frame. Each frame matches a
+/// whole repaint within one 8-bit step. A dot painted after the backdrops flips on the second
+/// frame, which blurs nothing.
 #[test]
-fn a_result_past_the_atlas_grows_it_and_keeps_the_rest() {
+fn a_result_past_half_a_page_leaves_the_rest_held() {
     let size = UVec2::new(1100, 200);
     let scene = |dot: bool, wide: bool| {
         move |ui: &mut Ui| {
@@ -257,14 +257,60 @@ fn a_result_past_the_atlas_grows_it_and_keeps_the_rest() {
     for (dot, wide, want, what) in [
         (false, false, (FramePaint::Full, 1), "first"),
         (true, false, (FramePaint::Partial, 0), "dot"),
-        (true, true, (FramePaint::Partial, 1), "grown"),
+        (true, true, (FramePaint::Partial, 1), "wide"),
     ] {
         let painted = window.frame(&mut scene(dot, wide)).paint;
         assert_eq!((painted, window.backdrop_blurs()), want, "{what}");
+        let list = window.backdrop_list();
+        assert_eq!(list.scratch().texels() > 0, wide, "{what}");
+        assert_eq!(list.page(0).unwrap().edge(), 256, "{what}");
         assert_within_a_step(
             &window.read_back(),
             &reference.paint(scene(dot, wide)),
             what,
         );
+    }
+}
+
+/// Results that together outgrow the first page of 256² double it to 512², which copies the ones
+/// it holds: a small backdrop keeps its result, blurred on the first frame alone, through the frame
+/// that adds two of 200 × 160 px, of which 256² holds one. Each frame matches a whole repaint
+/// within one 8-bit step.
+#[test]
+fn results_that_outgrow_the_first_page_keep_the_ones_it_holds() {
+    let size = UVec2::new(460, 400);
+    let scene = |large: bool| {
+        move |ui: &mut Ui| {
+            canvas(ui, |ui| {
+                stripes(ui, 460);
+                ui.add_shape(
+                    Shape::rect().at(Rect::new(4.0, 4.0, 16.0, 40.0)),
+                    Material::blur(2.0),
+                );
+                if large {
+                    for x in [36.0, 252.0] {
+                        ui.add_shape(
+                            Shape::rect().at(Rect::new(x, 4.0, 200.0, 160.0)),
+                            Material::blur(2.0),
+                        );
+                    }
+                }
+            });
+        }
+    };
+    let gpu = headless_test_gpu();
+    let mut window = window(&gpu, size, RgbaF32::BLACK);
+    let mut reference = Reference::new(&gpu, size, RgbaF32::BLACK);
+    for (large, want, edge) in [
+        (false, (FramePaint::Full, 1), 256),
+        (true, (FramePaint::Partial, 2), 512),
+    ] {
+        let painted = window.frame(&mut scene(large)).paint;
+        assert_eq!((painted, window.backdrop_blurs()), want, "{edge}");
+        let list = window.backdrop_list();
+        assert_eq!(list.page(0).unwrap().edge(), edge);
+        assert_eq!(list.scratch().texels(), 0, "{edge}");
+        let what = format!("a page of {edge}");
+        assert_within_a_step(&window.read_back(), &reference.paint(scene(large)), &what);
     }
 }

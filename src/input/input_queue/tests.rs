@@ -1,4 +1,4 @@
-use crate::input::input_queue::InputQueue;
+use crate::input::input_queue::{InputQueue, KeyRole};
 use crate::primitives::input::ime_preedit::ImePreedit;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
@@ -34,7 +34,7 @@ fn typed(c: char) -> InputEvent<'static> {
 }
 
 /// Admit `event` and, as a reader receiving it, note what it changed: a press lands on a
-/// widget, a release clicks one and every key reaches one.
+/// widget, a release clicks one and every key reaches a text field.
 fn admit(queue: &mut InputQueue, event: &InputEvent<'_>) -> bool {
     if !queue.admits(event) {
         return false;
@@ -53,13 +53,21 @@ fn admit(queue: &mut InputQueue, event: &InputEvent<'_>) -> bool {
             repeat,
             physical,
             text,
-        } => queue.note_key(KeyPress {
-            key,
-            mods: Modifiers::NONE,
-            repeat,
-            physical,
-            text,
-        }),
+        } => {
+            let press = KeyPress {
+                key,
+                mods: Modifiers::NONE,
+                repeat,
+                physical,
+                text,
+            };
+            let role = if press.types_text() {
+                KeyRole::Types
+            } else {
+                KeyRole::Commands
+            };
+            queue.note_key(press, role);
+        }
         InputEvent::ImeCommit(_) => queue.note_text(),
         InputEvent::PointerMoved(_)
         | InputEvent::PointerLeft
@@ -209,8 +217,18 @@ fn a_frame_admits_only_events_that_keep_its_levels() {
         ),
         (
             "a command key that moves no focus joins the typed keys",
-            &[typed('a'), key(Key::Home, KeyText::EMPTY)],
+            &[typed('a'), key(Key::PageDown, KeyText::EMPTY)],
             &[true, true],
+        ),
+        (
+            "Home after a typed key waits, as an arrow group moves focus by it",
+            &[typed(' '), key(Key::Home, KeyText::EMPTY)],
+            &[true, false],
+        ),
+        (
+            "End after a typed key waits too",
+            &[typed(' '), key(Key::End, KeyText::EMPTY)],
+            &[true, false],
         ),
         (
             "Tab alone moves focus at once",
@@ -350,6 +368,35 @@ fn a_frame_admits_only_events_that_keep_its_levels() {
             .map(|event| admit(&mut queue, event))
             .collect();
         assert_eq!(&got, admitted, "{label}");
+    }
+}
+
+/// A Space that acts closes the frame to the keys behind it, a second Space and a letter alike; one
+/// that types does not. A bare modifier is neither.
+#[test]
+fn a_key_that_commands_holds_the_keys_behind_it() {
+    let space = KeyPress {
+        key: Key::Char(' '),
+        mods: Modifiers::NONE,
+        repeat: false,
+        physical: Key::Other,
+        text: KeyText::from_char(' '),
+    };
+    let bare = KeyPress {
+        key: Key::Other,
+        text: KeyText::EMPTY,
+        ..space
+    };
+    for (press, role, admits) in [
+        (space, KeyRole::Commands, false),
+        (space, KeyRole::Types, true),
+        (bare, KeyRole::Commands, true),
+    ] {
+        let mut queue = InputQueue::default();
+        queue.note_key(press, role);
+        for next in [typed(' '), typed('a')] {
+            assert_eq!(queue.admits(&next), admits, "{press:?} {role:?}: {next:?}");
+        }
     }
 }
 

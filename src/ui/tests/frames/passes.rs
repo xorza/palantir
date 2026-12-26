@@ -17,7 +17,7 @@ use crate::ui::Ui;
 use crate::ui::app::{App, RecordPass};
 use crate::ui::frame_report::FrameProcessing;
 use crate::ui::frame_runtime::MAX_ANIMATION_DT;
-use crate::ui::frame_runtime::{MAX_CARRIED_HOVERS, MAX_CARRIED_RELAYOUTS};
+use crate::ui::frame_runtime::MAX_CARRIED_FRAMES;
 use crate::ui::resources::UiResources;
 use crate::ui::tests::support::{self, SURFACE};
 use crate::widget_core::configure::Configure;
@@ -330,7 +330,7 @@ fn a_tracked_size_is_the_one_of_its_own_frame() {
 }
 
 /// A relayout asked in the last pass takes the next frame, so the ask is not lost. A frame that
-/// asks only in pass A owes none. Asking in the last pass of [`MAX_CARRIED_RELAYOUTS`] frames in a
+/// asks only in pass A owes none. Asking in the last pass of [`MAX_CARRIED_FRAMES`] in a
 /// row is still allowed, and a frame that asks nothing starts the count again. One frame past it
 /// is a loop: every build logs one error and asks no more frames, until a frame that asks nothing.
 #[test]
@@ -361,11 +361,11 @@ fn a_relayout_in_the_last_pass_takes_the_next_frame_and_a_loop_is_an_error() {
     );
 
     let asking = |ui: &mut Ui| ui.request_relayout();
-    for frame in 1..=MAX_CARRIED_RELAYOUTS {
+    for frame in 1..=MAX_CARRIED_FRAMES {
         assert!(h.step(asking).repaint_requested, "frame {frame}");
     }
     assert!(!h.step(|_| {}).repaint_requested);
-    for frame in 1..=MAX_CARRIED_RELAYOUTS {
+    for frame in 1..=MAX_CARRIED_FRAMES {
         assert!(h.step(asking).repaint_requested, "again, frame {frame}");
     }
     let ((), logged) = captured(|| {
@@ -381,7 +381,7 @@ fn a_relayout_in_the_last_pass_takes_the_next_frame_and_a_loop_is_an_error() {
     assert!(errors[0].starts_with("a relayout loop"), "{logged:?}");
     assert!(!h.step(|_| {}).repaint_requested);
     let ((), logged) = captured(|| {
-        for _ in 0..3 * MAX_CARRIED_RELAYOUTS {
+        for _ in 0..3 * MAX_CARRIED_FRAMES {
             h.step(|ui| {
                 ui.request_repaint();
                 ui.request_relayout();
@@ -430,7 +430,7 @@ fn a_hover_the_layout_moved_takes_the_next_frame() {
 }
 
 /// A widget that hides while hovered moves the hover in each frame. With nothing else asking for
-/// frames that is a loop: [`MAX_CARRIED_HOVERS`] frames, then one error and no more. Beside an
+/// frames that is a loop: [`MAX_CARRIED_FRAMES`], then one error and no more. Beside an
 /// animation, which asks for each frame anyway, it is none.
 #[test]
 fn a_widget_that_hides_while_hovered_stops_asking() {
@@ -445,7 +445,7 @@ fn a_widget_that_hides_while_hovered_stops_asking() {
     h.step(scene);
     h.hover(Vec2::new(50.0, 50.0));
     let ((), logged) = captured(|| {
-        for _ in 0..3 * MAX_CARRIED_HOVERS {
+        for _ in 0..3 * MAX_CARRIED_FRAMES {
             h.step(|ui| {
                 ui.request_repaint();
                 scene(ui);
@@ -456,7 +456,7 @@ fn a_widget_that_hides_while_hovered_stops_asking() {
     // The last ask above drives this one, so it does not count.
     h.step(scene);
     let ((), logged) = captured(|| {
-        for frame in 1..=MAX_CARRIED_HOVERS {
+        for frame in 1..=MAX_CARRIED_FRAMES {
             assert!(h.step(scene).repaint_requested, "frame {frame}");
         }
         assert!(!h.step(scene).repaint_requested, "the loop stops");
@@ -467,10 +467,10 @@ fn a_widget_that_hides_while_hovered_stops_asking() {
 
 /// A list that moves up one row a frame under a still pointer moves the hover in each, and each
 /// frame has a cause from outside: a wake, or a new size. So each asks for the frame that shows its
-/// hover, past [`MAX_CARRIED_HOVERS`] too, and no loop is logged.
+/// hover, past [`MAX_CARRIED_FRAMES`] too, and no loop is logged.
 #[test]
 fn a_hover_moved_by_a_wake_or_a_resize_is_no_loop() {
-    const FRAMES: u8 = 3 * MAX_CARRIED_HOVERS;
+    const FRAMES: u8 = 3 * MAX_CARRIED_FRAMES;
     for resized in [false, true] {
         let scene = |ui: &mut Ui, first: u8| {
             Panel::vstack().auto_id().show(ui, |ui| {

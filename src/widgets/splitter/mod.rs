@@ -243,7 +243,7 @@ impl<'a> Splitter<'a> {
             }
             // WAI-ARIA window splitter keys: arrows move the seam a step (ten with Shift), Home/End
             // go to either end, through the drag's mapping (same floors), committed as a reset is.
-            if ui.is_focus_within(divider_id)
+            if ui.holds_keys(divider_id)
                 && let Some(seam) = seam
             {
                 let keys = match axis {

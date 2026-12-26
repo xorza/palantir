@@ -85,7 +85,7 @@ impl Image {
             "texel {at} lies outside an image of {}",
             self.size
         );
-        self.texels()[(at.y * self.size.x + at.x) as usize]
+        self.texels()[at.y as usize * self.size.x as usize + at.x as usize]
     }
 
     /// This image `factor` times as large on each axis, each texel a `factor` × `factor` block,

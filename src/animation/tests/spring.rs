@@ -7,6 +7,7 @@ use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationMotion;
 use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::easing::Easing;
+use crate::animation::pass_stamp::PassStamp;
 use crate::animation::spring::Spring;
 use crate::animation::tests::support::{self, Release, SLOT};
 use crate::primitives::color::RgbaF32;
@@ -86,6 +87,13 @@ fn closed_form_matches_the_analytic_solution_in_every_damping_regime() {
             20_000.0,
             0.006_670_589,
             -0.334_367_46,
+        ),
+        (
+            "slow root of 1/s",
+            1.0e17,
+            1.0e17,
+            0.904_837_4,
+            -0.904_837_4,
         ),
     ];
     for (label, stiffness, damping, expect_pos, expect_velocity) in cases {
@@ -231,7 +239,7 @@ fn spring_step_at_max_dt_stays_bounded() {
     domain::test_internals::assert_close(r.value, expected, 1e-4, "a few f32 ulps at 280");
 }
 
-/// A frame may run `build` twice; the guard on `render_frame_idx` advances the integrator once.
+/// A frame may run `build` twice; the integrator advances once a frame.
 /// A pass B retarget still takes effect without another `dt`.
 #[test]
 fn second_tick_in_same_frame_does_not_double_advance() {
@@ -244,7 +252,7 @@ fn second_tick_in_same_frame_does_not_double_advance() {
         AnimationSpec::FAST,
         AnimationClock {
             dt: 0.016,
-            render_frame_idx: frame - 2,
+            stamp: PassStamp::new(frame - 2, 1),
         },
     );
 
@@ -253,7 +261,7 @@ fn second_tick_in_same_frame_does_not_double_advance() {
         AnimationSpec::FAST,
         AnimationClock {
             dt: 0.016,
-            render_frame_idx: frame - 1,
+            stamp: PassStamp::new(frame - 1, 1),
         },
     );
     let from_rest_b = map.ticked(
@@ -261,7 +269,7 @@ fn second_tick_in_same_frame_does_not_double_advance() {
         AnimationSpec::FAST,
         AnimationClock {
             dt: 0.016,
-            render_frame_idx: frame - 1,
+            stamp: PassStamp::new(frame - 1, 2),
         },
     );
     assert_eq!((from_rest_a.value, from_rest_b.value), (0.0, 0.0));
@@ -271,7 +279,7 @@ fn second_tick_in_same_frame_does_not_double_advance() {
         AnimationSpec::FAST,
         AnimationClock {
             dt: 0.016,
-            render_frame_idx: frame,
+            stamp: PassStamp::new(frame, 1),
         },
     );
     let eased = Easing::OutCubic.apply(0.016 / 0.12);
@@ -284,17 +292,17 @@ fn second_tick_in_same_frame_does_not_double_advance() {
         AnimationSpec::FAST,
         AnimationClock {
             dt: 0.016,
-            render_frame_idx: frame,
+            stamp: PassStamp::new(frame, 2),
         },
     );
     assert_eq!(
         pass_b.value, pass_a_cur,
-        "pass B with same render_frame_idx must not advance current",
+        "pass B of one frame must not advance current",
     );
     assert_eq!(
         support::duration_motion(&map.rows[&(id, SLOT)]).elapsed,
         pass_a_elapsed,
-        "pass B with same render_frame_idx must not advance elapsed",
+        "pass B of one frame must not advance elapsed",
     );
 
     let pass_b_retarget = map.ticked(
@@ -302,7 +310,7 @@ fn second_tick_in_same_frame_does_not_double_advance() {
         AnimationSpec::FAST,
         AnimationClock {
             dt: 0.016,
-            render_frame_idx: frame,
+            stamp: PassStamp::new(frame, 2),
         },
     );
     assert_eq!(
@@ -320,7 +328,7 @@ fn second_tick_in_same_frame_does_not_double_advance() {
         AnimationSpec::FAST,
         AnimationClock {
             dt: 0.016,
-            render_frame_idx: frame + 1,
+            stamp: PassStamp::new(frame + 1, 1),
         },
     );
     assert_eq!(
@@ -560,7 +568,7 @@ fn a_row_moved_in_its_first_frame_starts_there() {
             AnimationSpec::FAST,
             AnimationClock {
                 dt: 0.016,
-                render_frame_idx,
+                stamp: PassStamp::new(render_frame_idx, 1),
             },
         );
         assert_eq!(
@@ -578,7 +586,7 @@ fn a_row_moved_in_its_first_frame_starts_there() {
             AnimationSpec::FAST,
             AnimationClock {
                 dt: 0.016,
-                render_frame_idx,
+                stamp: PassStamp::new(render_frame_idx, 1),
             },
         );
         assert_eq!((got.value, got.settled), (target, true), "key {key}");

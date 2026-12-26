@@ -14,6 +14,7 @@ use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::scene::layer::Layer;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
+use crate::widgets::block::Block;
 use crate::widgets::button::Button;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
@@ -610,4 +611,38 @@ fn an_outside_open_drops_the_menu_from_its_trigger_whoever_shows_it() {
         );
         assert_eq!(h.rect(menu), None, "{shown:?}");
     }
+}
+
+/// A right press hides the ring Tab put up, so the context menu it opens leaves the focus on the
+/// button, as `Menu::show` says of a menu the pointer opens, and Down enters it.
+#[test]
+fn a_context_menu_after_a_tab_leaves_the_focus_where_it_is() {
+    let [button, area] = ["tabbed", "context-area"].map(WidgetId::from_hash);
+    let record = |ui: &mut Ui| {
+        Button::new().id(button).label("b").show(ui);
+        let trigger = Block::new()
+            .id(area)
+            .sense(Sense::CLICK)
+            .size((80.0, 40.0))
+            .show(ui);
+        Menu::context(&trigger).show(ui, |ui| {
+            MenuItem::new("One").show(ui);
+            MenuItem::new("Two").show(ui);
+        });
+    };
+    let mut h = Harness::mono(SURFACE);
+    h.prime(2, record);
+    h.key(Key::Tab);
+    h.frame(record);
+    assert_eq!(h.ui().focus(), Some(button));
+    assert!(h.ui().is_focus_visible());
+    h.right_click(area);
+    h.prime(2, record);
+    let menu = Menu::menu_id(area);
+    assert!(h.rect(menu).is_some(), "open");
+    assert_eq!(h.ui().focus(), Some(button));
+    assert!(!h.ui().is_focus_visible());
+    h.key(Key::ArrowDown);
+    h.frame(record);
+    assert_eq!(h.ui().focus(), Some(rows_of(&h, menu)[0]));
 }

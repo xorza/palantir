@@ -61,6 +61,45 @@ fn default_setters_fill_only_where_the_caller_stayed_silent() {
     );
     assert_eq!(kept.node.max_size, Some(Size::new(50.0, 60.0)));
 
+    // The rest of the family: each fills a silent field as its setter would, and leaves a set one.
+    let authored = |widget: Widget| {
+        widget
+            .size(30.0)
+            .margin(3.0)
+            .align(Align::CENTER)
+            .child_align(Align::TOP)
+            .justify(Justify::End)
+            .gap(5.0)
+            .line_gap(6.0)
+            .clip_rect()
+    };
+    let defaulted = |widget: Widget| {
+        widget
+            .default_size(30.0)
+            .default_margin(3.0)
+            .default_align(Align::CENTER)
+            .default_child_align(Align::TOP)
+            .default_justify(Justify::End)
+            .default_gap(5.0)
+            .default_line_gap(6.0)
+            .default_clip(ClipMode::Rect)
+    };
+    let other = Widget::leaf()
+        .size(40.0)
+        .margin(4.0)
+        .align(Align::BOTTOM_RIGHT)
+        .child_align(Align::BOTTOM)
+        .justify(Justify::Center)
+        .gap(7.0)
+        .line_gap(8.0)
+        .clip_rounded();
+    let set = other.node;
+    assert_eq!(
+        defaulted(Widget::leaf()).node,
+        authored(Widget::leaf()).node
+    );
+    assert_eq!(defaulted(other).node, set);
+
     // `id_salt` is explicit too, so it blocks the fallback the same way.
     let salted = Widget::leaf().id_salt("row").default_id(fallback_id);
     assert!(matches!(

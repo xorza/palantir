@@ -77,3 +77,15 @@ pub(crate) mod internals {
         }
     }
 }
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::gpu::atlas::page_list::page::Page;
+    use crate::gpu::resource::shelf_packer::ShelfPacker;
+
+    impl Page {
+        pub(crate) const fn packer(&self) -> &ShelfPacker {
+            &self.packer
+        }
+    }
+}

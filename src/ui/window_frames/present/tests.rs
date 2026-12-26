@@ -356,7 +356,7 @@ mod output_validity_tests {
     #[test]
     fn frame_drain_collects_commands_and_applies_close_veto() {
         use crate::window::cursor_icon::CursorIcon;
-        use crate::window::window_commands::test_internals::Seen;
+        use crate::window::window_commands::WindowCommand;
         use crate::window::window_config::WindowConfig;
 
         let shared = UiResources::isolated_mono();
@@ -379,11 +379,17 @@ mod output_validity_tests {
             "a frame that asked for nothing reports the standing level"
         );
         assert_eq!(
-            commands.seen(),
-            [Seen::Open(opened, "inspector"), Seen::Close(token)],
+            commands.as_slice(),
+            [
+                WindowCommand::Open {
+                    token: opened,
+                    config: WindowConfig::new("inspector"),
+                },
+                WindowCommand::Close(token),
+            ],
             "an un-vetoed close becomes this window's own close command"
         );
-        assert!(frames.ui.window_requests().commands.seen().is_empty());
+        assert!(frames.ui.window_requests().commands.as_slice().is_empty());
         // Drained by `append`, not `mem::take`, so the recorder keeps its buffer.
         let capacity = frames.ui.window_requests().commands.capacity();
         assert!(capacity > 0);
@@ -392,11 +398,11 @@ mod output_validity_tests {
         frames.ui.keep_open();
         let mut vetoed = WindowCommands::default();
         frames.drain_window_output(&mut vetoed);
-        assert!(vetoed.seen().is_empty());
+        assert!(vetoed.as_slice().is_empty());
 
         let mut settled = WindowCommands::default();
         frames.drain_window_output(&mut settled);
-        assert!(settled.seen().is_empty());
+        assert!(settled.as_slice().is_empty());
         assert!(!frames.ui.window_requests().close_vetoed);
         assert_eq!(
             frames.ui.window_requests().commands.capacity(),

@@ -5,7 +5,9 @@ refused and why, and what is open or waits for a measurement. What was kept is i
 each with its numbers per host. Three scenes were measured: runs 1 to 10 the old frame fixture,
 1,245 nodes; run 11 the first showcase's first page, 246 nodes; and since 2026-12-25 the frame cases
 run the new showcase's Settings sample, 160 nodes. So no number here compares with a new run, and
-each reads as a share, not a time. The new scene's baseline is the README's table.
+each reads as a share, not a time. The new scene's baseline is the README's table. The text
+cases `resize_drag` and `ellipsis_width_churn` step a whole pixel a frame since 2026-12-26, where a
+quarter made three frames in four a cache hit, so their older numbers do not compare either.
 
 ## Measuring
 
@@ -516,8 +518,15 @@ do not compare.
   and an early return on no chain 7 %, as the clip's registers stayed; a coverage that returns 1 at
   once took `main_pass/gpu/scrolling` −19 %. With the clip folded away, the frame cases of a page
   with no rounded clip run within ±0.3 % of a build with no clip at all.
-- **A draw inside its clips names none** (same host): `clip_pass/gpu/inside` −12 %, at
-  `clip_frame/cpu/*/scrolling` +3 to +4 %.
+- **The pipelines are built up front, side by side** (2026-12-26, an Apple laptop, a headless
+  1280 × 800 window, three runs; cold is a changed shader text, so the driver's cache misses).
+  Before, the frame that first drew a rounded clip and a shadow took 386 to 445 ms cold and 4 ms
+  warm, and the first with frosted glass 324 to 347 ms and 2 ms, where a plain frame takes 0.35 ms.
+  Built with the format and the theme, on a thread a core, they take 0.4 to 0.5 ms and 1.3 to
+  1.4 ms cold, and the launch's first frame 622 to 682 ms cold against 588 to 644, 9.2 to 11 ms
+  warm against 7.7 to 8.2. Not measured on OpenGL, which builds one after another.
+- **A draw inside its clips names none** (same host as the clip above): `clip_pass/gpu/inside`
+  −12 %, at `clip_frame/cpu/*/scrolling` +3 to +4 %.
 
 - **Shape templates** (fanless, ABBA, `atomic/main_pass/gpu/scrolling` and
   `integration/frame/gpu/scrolling`): a box, a circle and a triangle draw as a vertex-stage

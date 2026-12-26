@@ -28,6 +28,7 @@ use crate::animation::animation_map_typed::AnimationClock;
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::motion_role::MotionRole;
+use crate::animation::pass_stamp::PassStamp;
 use crate::cascade::Cascade;
 use crate::clipboard::Clipboard;
 use crate::diagnostics::DebugOverlayConfig;
@@ -263,18 +264,19 @@ impl Ui {
     ) -> Result<(), ThemeEffectError> {
         let theme = theme.into();
         theme.check_effects(self.resources.effects())?;
-        let motion = self.theme_motion();
+        let motion = self.theme_motion(self.frame_runtime.render_frame_idx);
         if self.window_theme.set(scheme, theme, motion) {
             self.frame_runtime.request_repaint();
         }
         Ok(())
     }
 
-    /// Whether a change of the shown theme may now animate. Not before the window's second frame:
-    /// a change before or during the first lands on a window that showed nothing, and one right
-    /// after it is the system's first answer (`SystemFollow::start`'s timeout).
-    const fn theme_motion(&self) -> Motion {
-        if !self.motion_snaps(MotionRole::Decorative) && self.frame_runtime.render_frame_idx > 1 {
+    /// Whether a change of the shown theme made in render frame `changed_in`, or after it and before
+    /// the next, may animate. Not before the window's second frame: a change before or during the
+    /// first lands on a window that showed nothing, and one right after it is the system's first
+    /// answer (`SystemFollow::start`'s timeout).
+    const fn theme_motion(&self, changed_in: u64) -> Motion {
+        if !self.motion_snaps(MotionRole::Decorative) && changed_in > 1 {
             Motion::Animate
         } else {
             Motion::Snap
@@ -353,7 +355,8 @@ impl Ui {
     /// shown. The frame a running transition owes is asked for after the frame's plan takes this
     /// one's requests (`WindowFrames::open_frame`).
     fn advance_theme(&mut self) {
-        let motion = self.theme_motion();
+        // A scheme it adopts was picked, or answered by the system, after the frame before started.
+        let motion = self.theme_motion(self.frame_runtime.render_frame_idx - 1);
         self.window_theme.advance(
             self.frame_runtime.dt,
             self.frame_runtime.preferences.scheme,
@@ -452,6 +455,18 @@ impl Ui {
     ) -> bool {
         let reader = self.key_reader_as(reader);
         self.input.shortcut_pressed_at(reader, shortcut.into())
+    }
+
+    /// How many presses this frame match `shortcut`, OS repeats among them, read as
+    /// [`Self::shortcut_pressed_as`] reads one.
+    #[inline]
+    pub(crate) fn shortcut_presses_as(
+        &mut self,
+        reader: WidgetId,
+        shortcut: impl Into<Shortcut>,
+    ) -> u32 {
+        let reader = self.key_reader_as(reader);
+        self.input.shortcut_presses_at(reader, shortcut.into())
     }
 
     /// Whether a press this frame matches `shortcut` and was granted to the scope `owner` itself:
@@ -650,8 +665,9 @@ impl Ui {
     /// [`Self::close_window`] cancels the open, and an open after a close of a live window
     /// recreates it. An open of a live `token` is ignored with a warning. A window the platform or
     /// GPU cannot open is logged and stays closed, so [`Self::is_window_open`] answers `false`. A
-    /// host with one window, as [`OffscreenHost`](crate::OffscreenHost) and
-    /// [`Harness`](crate::Harness), opens none and records the command in its `window_commands`.
+    /// [`Harness`](crate::Harness) records the command in its `window_commands` and answers `true`
+    /// from the next frame on, though it runs no frame of that window; an
+    /// [`OffscreenHost`](crate::OffscreenHost) records the command alone.
     ///
     /// # Panics
     ///
@@ -670,8 +686,21 @@ impl Ui {
         self.host.window_requests.commands.close(token);
     }
 
+    /// Ask the window addressed by `token` to close, as its title bar's button does: its next frame
+    /// reads [`Self::close_requested`], and it closes unless its app calls [`Self::keep_open`]. For
+    /// a command of the app's own, as `Ctrl+Q`, that must not close over unsaved work; one that
+    /// quits asks each window. Deferred and ordered like [`Self::open_window`]; a
+    /// [`Self::close_window`] of `token` stands over it. No-op for an unknown `token`. A
+    /// [`Harness`](crate::Harness) asks its own window, and an
+    /// [`OffscreenHost`](crate::OffscreenHost) records the command alone.
+    #[inline]
+    pub fn request_close(&mut self, token: WindowToken) {
+        self.host.window_requests.commands.request_close(token);
+    }
+
     /// `true` for the frame where the OS asked to close this window, or to quit the app, as Quit on
-    /// macOS and the end of the session do, which asks every window. It auto-closes after the frame
+    /// macOS and the end of the session do, which asks every window, or where the app asked through
+    /// [`Self::request_close`]. It auto-closes after the frame
     /// unless you call [`Self::keep_open`]:
     ///
     /// ```
@@ -765,7 +794,8 @@ impl Ui {
         }
     }
 
-    /// Whether the window addressed by `token` is live, as of this frame's start.
+    /// Whether the window addressed by `token` is live, as of this frame's start. In a
+    /// [`Harness`](crate::Harness), whether the app opened it and has not closed it since.
     #[inline]
     pub fn is_window_open(&self, token: WindowToken) -> bool {
         self.resources.windows().contains(token)
@@ -778,7 +808,7 @@ impl Ui {
     /// time ([`AddedShape::animate`]).
     ///
     /// The shape checks `paint` and records into the node, or drops it where it paints nothing: a
-    /// transparent paint, a rect of no size, empty text.
+    /// transparent paint, a rect of no size that casts no shadow, empty text.
     ///
     /// # Panics
     ///
@@ -1047,6 +1077,14 @@ impl Ui {
     #[inline]
     pub fn withdraw_input_scope(&mut self, id: WidgetId) {
         self.input.withdraw_input_scope(id);
+    }
+
+    /// Take back a [`Self::withdraw_input_scope`] of `id` this frame, for an overlay that closed and
+    /// opened again in it. Refused: every claim taking it back, as an app that settles a close after
+    /// its record shows the overlay in the frame's second pass too, and the claim it left would
+    /// swallow the next frame's input.
+    pub(crate) fn reclaim_input_scope(&mut self, id: WidgetId) {
+        self.input.reclaim_input_scope(id);
     }
 
     /// Resolve a widget's identity recipe against the open parent into its record
@@ -1340,7 +1378,7 @@ impl Ui {
         };
         let clock = AnimationClock {
             dt: self.frame_runtime.dt,
-            render_frame_idx: self.frame_runtime.render_frame_idx,
+            stamp: self.pass_stamp(),
         };
         let settled = self.memory.animation.animate(request, spec, clock);
         if !settled {
@@ -1360,6 +1398,20 @@ impl Ui {
     #[inline]
     pub fn is_focus_within(&self, ancestor: WidgetId) -> bool {
         self.input.is_focus_within(ancestor)
+    }
+
+    /// Whether an overlay that closes gives focus back into `ancestor`'s subtree, if nothing holds it
+    /// by then.
+    #[inline]
+    pub(crate) fn focus_returns_into(&self, ancestor: WidgetId) -> bool {
+        self.input.focus_returns_into(ancestor)
+    }
+
+    /// Whether the keys of this pass are the widget `id`'s to read: focus is within it, and was as
+    /// the pass opened. What gates each read of a focused widget's keys.
+    #[inline]
+    pub(crate) fn holds_keys(&self, id: WidgetId) -> bool {
+        self.input.holds_keys(id)
     }
 
     /// True when the pointer's hover target is `ancestor` or in its subtree. Occlusion-aware,
@@ -1451,11 +1503,18 @@ impl Ui {
         self.resources.settings().double_click_interval()
     }
 
-    /// This frame's monotonic index among frames that reached the screen. Counts paint-only
-    /// frames, so use [`Self::record_frame_idx`] to detect a skipped reader.
+    /// This frame's monotonic index over every frame the window ran, on the screen or not: one with
+    /// nothing to present counts, and one that ran no app, so use [`Self::record_frame_idx`] to
+    /// detect a skipped reader.
     #[inline]
     pub const fn render_frame_idx(&self) -> u64 {
         self.frame_runtime.render_frame_idx
+    }
+
+    /// The record pass that runs, or that ran last.
+    #[inline]
+    pub(crate) const fn pass_stamp(&self) -> PassStamp {
+        self.frame_runtime.pass_stamp()
     }
 
     /// Shape `run` and return its geometry (caret positions, click-to-offset, selection rects).

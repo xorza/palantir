@@ -1,6 +1,5 @@
 //! [`FontFamily`]: a family named inline, so it needs no table to mean anything.
 
-use serde::de;
 use std::fmt;
 
 use crate::primitives::identity::inline_name::InlineName;
@@ -57,29 +56,7 @@ impl serde::Serialize for FontFamily {
 
 impl<'de> serde::Deserialize<'de> for FontFamily {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        deserializer.deserialize_str(NameVisitor)
-    }
-}
-
-/// A visitor, so a borrowed name reads without allocating.
-#[derive(Debug)]
-struct NameVisitor;
-
-impl de::Visitor<'_> for NameVisitor {
-    type Value = FontFamily;
-
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "a font family name of 1 to {NAME_LEN} bytes")
-    }
-
-    fn visit_str<E: de::Error>(self, name: &str) -> Result<Self::Value, E> {
-        FontFamily::named(name).ok_or_else(|| {
-            E::custom(format_args!(
-                "a font family name must be 1 to {} bytes, got {}",
-                FontFamily::MAX_NAME_LEN,
-                name.len()
-            ))
-        })
+        InlineName::deserialize(deserializer, "a font family name").map(Self)
     }
 }
 
@@ -121,6 +98,10 @@ mod tests {
         assert_eq!(unknown.name(), "Segoe UI");
 
         let long = format!("\"{}\"", "f".repeat(64));
-        assert!(ron::from_str::<FontFamily>(&long).is_err());
+        let refused = ron::from_str::<FontFamily>(&long).unwrap_err().to_string();
+        assert!(
+            refused.ends_with("a font family name must be 1 to 63 bytes, got 64"),
+            "{refused}"
+        );
     }
 }

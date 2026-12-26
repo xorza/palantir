@@ -65,6 +65,7 @@ impl<'a> ColorButton<'a> {
     }
 
     /// Records the button.
+    #[track_caller]
     pub fn show(self, ui: &mut Ui) -> ValueResponse {
         // `Rc` bump so the popup can borrow chrome across the `&mut Ui` the chip's record takes.
         let theme = Rc::clone(ui.theme());

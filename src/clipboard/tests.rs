@@ -63,7 +63,8 @@ fn over(primary: &Rc<RefCell<ScriptedState>>) -> Clipboard {
     Clipboard::over_scripted(Scripted(Rc::clone(primary)))
 }
 
-/// A write the primary refused is held here and answers until the primary shows a later copy.
+/// A write the primary refused is held here and answers until the primary shows a later copy, text
+/// or an image.
 #[test]
 fn failed_primary_write_holds_until_another_copy() {
     let primary = primary("stale");
@@ -102,6 +103,32 @@ fn failed_primary_write_holds_until_another_copy() {
     primary.borrow_mut().reject_writes = false;
     clipboard.set_text("replacement");
     assert_eq!(clipboard.text().unwrap().as_deref(), Some("replacement"));
+}
+
+/// A held copy gives way to an image another application copies, onto text, onto nothing and onto
+/// an earlier image alike, and stays while the primary shows the image it refused over.
+#[test]
+fn an_image_copied_elsewhere_ends_a_held_copy() {
+    let one = Image::from_srgba8(UVec2::ONE, vec![1; 4]).unwrap();
+    let two = Image::from_srgba8(UVec2::ONE, vec![2; 4]).unwrap();
+    for (text, before) in [("stale", None), ("", None), ("", Some(one))] {
+        let primary = primary(text);
+        primary.borrow_mut().image.clone_from(&before);
+        primary.borrow_mut().reject_writes = true;
+        let clipboard = over(&primary);
+        clipboard.set_text("fresh");
+        assert_eq!(clipboard.image(), Ok(None), "{text:?}, {before:?}");
+        assert_eq!(clipboard.text().unwrap().as_deref(), Some("fresh"));
+
+        primary.borrow_mut().text.clear();
+        primary.borrow_mut().image = Some(two.clone());
+        assert_eq!(
+            clipboard.image(),
+            Ok(Some(two.clone())),
+            "{text:?}, {before:?}"
+        );
+        assert_eq!(clipboard.text().unwrap(), None);
+    }
 }
 
 /// A primary unreadable at write time takes its first later answer as the reference.

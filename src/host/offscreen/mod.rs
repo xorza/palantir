@@ -164,10 +164,11 @@ impl OffscreenHost {
         self.window.is_wake_pending()
     }
 
-    /// The windows the last frame opened or closed with [`Ui::open_window`] and
-    /// [`Ui::close_window`], in call order. This host has one window and opens or closes none.
+    /// The windows the last frame opened, closed or asked to close with [`Ui::open_window`],
+    /// [`Ui::close_window`] and [`Ui::request_close`], in call order. This host has one window and
+    /// applies none.
     pub fn window_commands(&self) -> &[WindowCommand] {
-        self.window.commands().as_slice()
+        self.window.commands.as_slice()
     }
 
     /// Whether the device this host draws with is lost, to a GPU reset, a driver update or a

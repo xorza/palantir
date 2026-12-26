@@ -32,31 +32,25 @@ fn window_requests_reach_the_host_after_the_frame() {
         ui.open_window(open, WindowConfig::new("inspector"));
         ui.close_window(close);
     });
-    let seen = |h: &Harness| -> Vec<String> {
-        h.window_commands()
-            .iter()
-            .map(|command| match command {
-                WindowCommand::Open { token, config } => format!("open {token:?} {}", config.title),
-                WindowCommand::Close(token) => format!("close {token:?}"),
-            })
-            .collect()
-    };
-    let filed = ["open WindowToken(7) inspector", "close WindowToken(3)"];
-    assert_eq!(seen(&h), filed);
+    let filed = [
+        WindowCommand::Open {
+            token: open,
+            config: WindowConfig::new("inspector"),
+        },
+        WindowCommand::Close(close),
+    ];
+    assert_eq!(h.window_commands(), filed);
     assert!(
-        h.ui().host.window_requests.commands.seen().is_empty(),
+        h.ui().host.window_requests.commands.as_slice().is_empty(),
         "drained"
     );
 
     h.frame(|_| {});
-    assert!(seen(&h).is_empty(), "a quiet frame files nothing");
-
-    // `is_window_open` polls the host-refreshed live set, not the pending queues.
     assert!(
-        !h.ui().is_window_open(open),
-        "empty live set ⇒ nothing open"
+        h.window_commands().is_empty(),
+        "a quiet frame files nothing"
     );
-    h.ui().resources.windows().add(open);
+
     assert!(h.ui().is_window_open(open));
     assert!(!h.ui().is_window_open(close), "only `open` is live");
 

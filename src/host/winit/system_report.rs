@@ -1,7 +1,9 @@
-//! [`SystemReport`]: what a platform's watch of the system's settings reports.
+//! [`WatchEvent`]: what a platform's watch of the system tells of, its settings as
+//! [`SystemReport`]s.
 
 use std::time::Duration;
 
+use crate::host::winit::quit_answer::QuitReply;
 use crate::primitives::reduction::Reduction;
 use crate::theme::color_scheme::ColorScheme;
 
@@ -15,7 +17,18 @@ pub(crate) struct DesktopSettings {
     pub(crate) transparency: Reduction,
 }
 
-/// What the platform's watch reports, on the thread a change comes on.
+/// What the platform's watch tells of, on the thread it comes on.
+#[derive(Debug)]
+pub(crate) enum WatchEvent {
+    Settings(SystemReport),
+    /// The system warns of low memory.
+    LowMemory,
+    /// The system asks the app to quit, as a sign-out does: every window gets a close request,
+    /// which the app may veto, and the reply takes the answer.
+    QuitAsked(QuitReply),
+}
+
+/// The settings that changed.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum SystemReport {
     Desktop(DesktopSettings),

@@ -105,7 +105,9 @@ pub(crate) fn play<X: Debug>(
                 });
                 stage.input(InputEvent::PointerReleased(PointerButton::Left));
             }
+            let framed = stage.frame();
             stage.note_press();
+            framed?;
         }
         Action::Drag {
             from,

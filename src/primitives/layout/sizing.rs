@@ -4,7 +4,7 @@
 use crate::common::hash::word::Word;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain;
-use crate::primitives::math::float_hash::{self, FloatHash};
+use crate::primitives::math::float_hash;
 use crate::primitives::math::num::Number;
 use glam::BVec2;
 use std::fmt;
@@ -110,30 +110,6 @@ impl Sizing {
     pub const fn is_hug(self) -> bool {
         matches!(self.0, SizingValue::Hug)
     }
-
-    /// One `u64` write: tag in the low byte, canonicalized payload above it. A raw `bytes_of`
-    /// would hash the padding of the inactive variant.
-    #[inline]
-    pub(crate) fn hash_bits<H: hash::Hasher, F: Fn(f32) -> u32>(self, h: &mut H, bits: F) {
-        let (tag, value) = match self.0 {
-            SizingValue::Fixed(value) => (0u8, value),
-            SizingValue::Hug => (1, 0.0),
-            SizingValue::Fill(value) => (2, value),
-        };
-        h.write_u64(Word::new().u8(tag).u32(bits(value)).get());
-    }
-}
-
-impl FloatHash for Sizing {
-    #[inline]
-    fn hash_eq<H: hash::Hasher>(&self, h: &mut H) {
-        self.hash_bits(h, float_hash::eq_bits);
-    }
-
-    #[inline]
-    fn hash_visual<H: hash::Hasher>(&self, h: &mut H) {
-        self.hash_bits(h, float_hash::canon_bits);
-    }
 }
 
 impl<T: Number> From<T> for Sizing {
@@ -143,10 +119,17 @@ impl<T: Number> From<T> for Sizing {
     }
 }
 
+/// One `u64` write: tag in the low byte, payload above it. A raw `bytes_of` would hash the padding
+/// of the inactive variant.
 impl hash::Hash for Sizing {
     #[inline]
     fn hash<H: hash::Hasher>(&self, h: &mut H) {
-        self.hash_eq(h);
+        let (tag, value) = match self.0 {
+            SizingValue::Fixed(value) => (0u8, value),
+            SizingValue::Hug => (1, 0.0),
+            SizingValue::Fill(value) => (2, value),
+        };
+        h.write_u64(Word::new().u8(tag).u32(float_hash::eq_bits(value)).get());
     }
 }
 

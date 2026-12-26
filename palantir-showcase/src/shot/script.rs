@@ -12,6 +12,11 @@ use palantir::{
 use std::num::NonZeroU32;
 use std::str::FromStr;
 
+use crate::shot::shot_name::ShotName;
+
+/// The longest a script waits at one step.
+const WAIT_MAX: Duration = Duration::from_secs(60);
+
 /// What a script sets before its first step; each has the default [`Header::default`] names.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Header {
@@ -49,6 +54,13 @@ pub(crate) struct Step {
     pub(crate) kind: StepKind,
 }
 
+impl Step {
+    /// Whether its picture takes the file `name` does.
+    fn writes(&self, name: &ShotName) -> bool {
+        matches!(&self.kind, StepKind::Shot { name: held, .. } if held.is_same_file(name))
+    }
+}
+
 /// What a step does.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum StepKind {
@@ -56,7 +68,7 @@ pub(crate) enum StepKind {
     Act(Action),
     /// Write a picture of the window or a region of it.
     Shot {
-        name: String,
+        name: ShotName,
         region: Option<Region>,
         /// The magnification of the region, nearest; 1 fits the picture to the largest side.
         zoom: NonZeroU32,
@@ -112,6 +124,8 @@ pub(crate) enum ParseErrorKind {
     Extra(String),
     /// A quote that does not end.
     OpenQuote,
+    /// A shot whose picture would replace the one of an earlier line.
+    DuplicateShot { name: ShotName, first: usize },
 }
 
 impl Display for ParseError {
@@ -136,6 +150,9 @@ impl Display for ParseError {
             }
             ParseErrorKind::Extra(word) => write!(f, "unexpected `{word}` at the end"),
             ParseErrorKind::OpenQuote => f.write_str("a quote does not end"),
+            ParseErrorKind::DuplicateShot { name, first } => {
+                write!(f, "the shot `{name}` would replace the one of line {first}")
+            }
         }
     }
 }
@@ -147,7 +164,7 @@ impl Script {
     /// skipped.
     pub(crate) fn parse(text: &str) -> Result<Self, ParseError> {
         let mut header = Header::default();
-        let mut steps = Vec::new();
+        let mut steps: Vec<Step> = Vec::new();
         for (idx, raw) in text.lines().enumerate() {
             let line = idx + 1;
             let fail = |kind| ParseError { line, kind };
@@ -164,6 +181,14 @@ impl Script {
             let kind = read(instruction, &mut words, &mut header).map_err(fail)?;
             words.end().map_err(fail)?;
             if let Some(kind) = kind {
+                if let StepKind::Shot { name, .. } = &kind
+                    && let Some(first) = steps.iter().find(|step| step.writes(name))
+                {
+                    return Err(fail(ParseErrorKind::DuplicateShot {
+                        name: name.clone(),
+                        first: first.line,
+                    }));
+                }
                 steps.push(Step { line, kind });
             }
         }
@@ -334,7 +359,7 @@ fn read(
         Instruction::Type => act(Action::Type(words.text("quoted text")?)),
         Instruction::Wait => act(Action::Wait(words.duration()?)),
         Instruction::Shot => {
-            let name = words.next_word("a shot name")?;
+            let name = words.shot_name()?;
             let mut region = None;
             let mut zoom = None;
             while let Some(option) = words.peek() {
@@ -469,10 +494,17 @@ impl Words {
     fn word_or_text(&mut self) -> String {
         let word = self.words[self.next].clone();
         self.skip();
-        let text = unquote(&word)
-            .filter(|(_, rest)| rest.is_empty())
-            .map(|(text, _)| text);
-        text.unwrap_or(word)
+        bare(word)
+    }
+
+    /// A shot's name, bare or quoted.
+    fn shot_name(&mut self) -> Result<ShotName, ParseErrorKind> {
+        let expected = "a shot name of letters, digits, spaces, `-` and `_`";
+        let word = self.next_word(expected)?;
+        ShotName::checked(&bare(word.clone())).ok_or(ParseErrorKind::Bad {
+            expected,
+            found: word,
+        })
     }
 
     fn system_scale(&mut self) -> Result<SystemScale, ParseErrorKind> {
@@ -525,7 +557,7 @@ impl Words {
     }
 
     fn duration(&mut self) -> Result<Duration, ParseErrorKind> {
-        let expected = "a time as 300ms or 2s";
+        let expected = "a time of 60s at most, as 300ms or 2s";
         let word = self.next_word(expected)?;
         let duration = if let Some(ms) = word.strip_suffix("ms") {
             ms.parse::<u64>().ok().map(Duration::from_millis)
@@ -536,10 +568,12 @@ impl Words {
                 .and_then(|seconds| seconds.parse::<f64>().ok())
                 .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
         };
-        duration.ok_or(ParseErrorKind::Bad {
-            expected,
-            found: word,
-        })
+        duration
+            .filter(|&duration| duration <= WAIT_MAX)
+            .ok_or(ParseErrorKind::Bad {
+                expected,
+                found: word,
+            })
     }
 
     /// `"text"`, `"text"#2`, `x,y`, either with `+dx,dy`.
@@ -604,6 +638,14 @@ impl Words {
             mods: mods.unwrap_or(ShortcutMods::NONE),
         })
     }
+}
+
+/// A quoted string's text, or a bare word as it is.
+fn bare(word: String) -> String {
+    let text = unquote(&word)
+        .filter(|(_, rest)| rest.is_empty())
+        .map(|(text, _)| text);
+    text.unwrap_or(word)
 }
 
 /// The text between a word's leading quotes, its escapes taken off, and what follows the closing

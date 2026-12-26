@@ -25,7 +25,7 @@ fn a_duplicate_add_or_an_unknown_remove_panics() {
     panic_probe::assert_panics_with("already contains WindowToken(1)", || {
         dir.add(WindowToken(1));
     });
-    panic_probe::assert_panics_with("must be in the window directory", || {
+    panic_probe::assert_panics_with("a window that closes is in the window directory", || {
         dir.remove(WindowToken(2));
     });
     assert!(

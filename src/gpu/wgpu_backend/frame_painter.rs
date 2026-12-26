@@ -2,6 +2,7 @@
 
 use crate::common::tracy;
 use crate::diagnostics::gpu_pass_stats::{BatchKind, PassCounts};
+use crate::gpu::backdrop::backdrop_blur::TargetSource;
 use crate::gpu::frame::debug_overlay::OverlayDraw;
 use crate::gpu::frame::frame_passes::{PassStep, TargetKind};
 use crate::gpu::frame::gpu_timings::{BackdropPhase, GpuTimings, Mark};
@@ -45,6 +46,8 @@ pub(super) enum FrameTarget<'a> {
     },
     Backbuffer {
         backbuffer: &'a Backbuffer,
+        /// What the frame's blurs read it through; `None` where no frame blurred from it.
+        blur_source: Option<&'a TargetSource>,
     },
     /// A partial frame's damage into a canvas at surface pixel `origin`, then each of `rects` into
     /// the backbuffer, then onto the target.
@@ -68,7 +71,7 @@ impl<'a> FrameTarget<'a> {
     const fn color_view(self) -> &'a wgpu::TextureView {
         match self {
             Self::Direct { view, .. } => view,
-            Self::Backbuffer { backbuffer } => backbuffer.view(),
+            Self::Backbuffer { backbuffer, .. } => backbuffer.view(),
             Self::Canvas { canvas, .. } => canvas.view(),
         }
     }
@@ -77,7 +80,7 @@ impl<'a> FrameTarget<'a> {
     const fn color(self) -> &'a wgpu::Texture {
         match self {
             Self::Direct { texture, .. } => texture,
-            Self::Backbuffer { backbuffer } => backbuffer.texture(),
+            Self::Backbuffer { backbuffer, .. } => backbuffer.texture(),
             Self::Canvas { canvas, .. } => canvas.texture(),
         }
     }
@@ -92,7 +95,16 @@ impl<'a> FrameTarget<'a> {
     const fn backbuffer(self) -> Option<&'a Backbuffer> {
         match self {
             Self::Direct { .. } => None,
-            Self::Backbuffer { backbuffer } | Self::Canvas { backbuffer, .. } => Some(backbuffer),
+            Self::Backbuffer { backbuffer, .. } | Self::Canvas { backbuffer, .. } => {
+                Some(backbuffer)
+            }
+        }
+    }
+
+    const fn blur_source(self) -> Option<&'a TargetSource> {
+        match self {
+            Self::Backbuffer { blur_source, .. } => blur_source,
+            Self::Direct { .. } | Self::Canvas { .. } => None,
         }
     }
 }
@@ -159,8 +171,7 @@ impl<'a> FramePainter<'a> {
         timings: &mut GpuTimings,
     ) -> MainPassRecord {
         let backend = self.backend;
-        let mut started = None;
-        let mut main_pass_cpu = None;
+        let mut main_pass_cpu = Duration::ZERO;
         let mut counts = PassCounts::ZERO;
         for &step in backend.passes.steps() {
             match step {
@@ -170,9 +181,7 @@ impl<'a> FramePainter<'a> {
                     runs,
                     load,
                 } => {
-                    if segment.opens() {
-                        started = Some(Instant::now());
-                    }
+                    let started = Instant::now();
                     counts.add(self.run_main_segment(
                         Segment {
                             segment,
@@ -182,22 +191,24 @@ impl<'a> FramePainter<'a> {
                         encoder,
                         &mut *timings,
                     ));
-                    if segment.closes() {
-                        let started = started.expect("a main pass opens before it closes");
-                        main_pass_cpu = Some(started.elapsed());
-                    }
+                    main_pass_cpu += started.elapsed();
                 }
                 PassStep::Break { at } => {
                     let breaks = &backend.backdrops.breaks()[at];
                     let mark = |phase| Mark::Backdrop { at, phase };
+                    let source = self.target.blur_source();
                     timings.encoder_mark(encoder, mark(BackdropPhase::CaptureStart));
-                    backend
-                        .backdrops
-                        .copy_break(encoder, breaks, self.target.color());
+                    if source.is_none() {
+                        let color = self.target.color();
+                        backend.backdrops.copy_break(encoder, breaks, color);
+                    }
                     timings.encoder_mark(encoder, mark(BackdropPhase::BlurStart));
-                    backend
-                        .backdrops
-                        .blur_break(encoder, breaks, &backend.atlases.textures);
+                    backend.backdrops.blur_break(
+                        encoder,
+                        breaks,
+                        source,
+                        &backend.atlases.textures,
+                    );
                     timings.encoder_mark(encoder, mark(BackdropPhase::BlurEnd));
                 }
                 PassStep::CanvasOut => {
@@ -235,7 +246,7 @@ impl<'a> FramePainter<'a> {
             }
         }
         MainPassRecord {
-            cpu: main_pass_cpu.expect("every frame closes its main pass"),
+            cpu: main_pass_cpu,
             counts,
         }
     }

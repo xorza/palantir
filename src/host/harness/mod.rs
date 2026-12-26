@@ -19,7 +19,8 @@
 //!
 //! # The rules
 //!
-//! 1. **The recorder starts warm**, so frame 1 runs no warmup pass.
+//! 1. **The recorder starts warm**, so frame 1 runs no warmup pass, unless the builder opens it
+//!    [cold](HarnessBuilder::cold).
 //! 2. **Prime before reading.** A locator and a response read the last frame: an input assertion
 //!    needs one frame before it, a stable arranged rect two ([`Harness::prime`]).
 //! 3. **Read a response inside the record** ([`Harness::response_in`]).
@@ -91,8 +92,10 @@ use crate::ui::frame_runtime::MAX_ANIMATION_DT;
 use crate::ui::inspected_widget::InspectedWidget;
 use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
 use crate::window::window_commands::WindowCommand;
+use crate::window::window_directory::WindowDirectory;
 use crate::window::window_token::WindowToken;
 use glam::{UVec2, Vec2};
+use std::mem;
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
 
@@ -125,7 +128,10 @@ pub struct Harness {
     /// [session](Self::session)'s settle and play run, and a frame the reduced-power interval
     /// holds (rule 13).
     time: Duration,
+    /// The last frame's [`FrameReport::earliest_repaint_at`].
     earliest_repaint_at: Option<Duration>,
+    /// The last frame's [`FrameReport::repaint_at`].
+    repaint_at: Option<Duration>,
     /// Each button pressed and not released, with the press position; written only in
     /// [`Self::on_input`].
     held: [Option<PressOrigin>; PointerButton::COUNT],
@@ -136,56 +142,76 @@ pub struct Harness {
     windows: WindowLog,
 }
 
-/// The window commands filed since the last public call that ran frames began, and the windows they
-/// hold open, an open of one already open left out, as a host ignores it. Bounded by the windows an
-/// app opens and closes in one call.
-#[derive(Debug)]
+/// The window commands filed since the last public call that ran frames began, an open of a window
+/// already open left out, as a host ignores it. Bounded by the windows an app opens and closes in
+/// one call.
+#[derive(Debug, Default)]
 struct WindowLog {
     commands: Vec<WindowCommand>,
-    open: Vec<WindowToken>,
+    /// The harness's own window was closed and not opened since; kept from call to call, as
+    /// `commands` is not.
+    own_closed: bool,
 }
 
 impl WindowLog {
-    /// The harness's own window is open from the start.
-    fn new() -> Self {
-        Self {
-            commands: Vec::new(),
-            open: vec![Harness::WINDOW],
-        }
-    }
-
     /// A public call that runs frames begins: what the calls before it filed goes.
     fn begin(&mut self) {
         self.commands.clear();
     }
 
-    /// Keep `commands`, a frame's, after the call's others. A window closes once a call, however
-    /// many of its frames ask it, until an open of it follows. The next call keeps its close again:
+    /// Keep `commands`, a frame's, after the call's others, and have `open`, which the app reads,
+    /// follow them for every window but `own`, the harness's, which stands in it while the harness
+    /// does. Whether they ask `own` to close. A window closes, or is asked to, once a call, however
+    /// many of its frames say it, until an open of it follows. The next call keeps its close again:
     /// the harness's own window can close and come back with no open, as an app launched again in
     /// it does.
-    fn file(&mut self, commands: impl IntoIterator<Item = WindowCommand>) {
+    fn file(
+        &mut self,
+        commands: impl IntoIterator<Item = WindowCommand>,
+        open: &WindowDirectory,
+        own: WindowToken,
+    ) -> bool {
+        let mut asks_own = false;
         for command in commands {
             let token = command.token();
-            let held = self.open.iter().position(|&open| open == token);
+            let repeats = |last: fn(&WindowCommand) -> bool| {
+                self.commands
+                    .iter()
+                    .rfind(|held| held.token() == token)
+                    .is_some_and(last)
+            };
             match &command {
-                WindowCommand::Open { .. } => {
-                    if held.is_some() {
+                WindowCommand::Open { .. } if token == own => {
+                    if !mem::take(&mut self.own_closed) {
                         continue;
                     }
-                    self.open.push(token);
+                }
+                WindowCommand::Open { .. } => {
+                    if open.contains(token) {
+                        continue;
+                    }
+                    open.add(token);
                 }
                 WindowCommand::Close(_) => {
-                    let last = self.commands.iter().rev().find(|c| c.token() == token);
-                    if matches!(last, Some(WindowCommand::Close(_))) {
+                    if repeats(|last| matches!(last, WindowCommand::Close(_))) {
                         continue;
                     }
-                    if let Some(idx) = held {
-                        self.open.swap_remove(idx);
+                    if token == own {
+                        self.own_closed = true;
+                    } else if open.contains(token) {
+                        open.remove(token);
+                    }
+                }
+                WindowCommand::RequestClose(_) => {
+                    asks_own |= token == own;
+                    if repeats(|last| matches!(last, WindowCommand::RequestClose(_))) {
+                        continue;
                     }
                 }
             }
             self.commands.push(command);
         }
+        asks_own
     }
 }
 
@@ -261,18 +287,17 @@ impl Harness {
     }
 
     fn open(window: HeadlessWindow, paint: HarnessPaint, pace: SettlePace) -> Self {
-        let mut harness = Self {
+        Self {
             window,
             paint,
             time: Duration::ZERO,
             earliest_repaint_at: None,
+            repaint_at: None,
             held: [None; PointerButton::COUNT],
             last_press: None,
             pace,
-            windows: WindowLog::new(),
-        };
-        harness.mark_warm();
-        harness
+            windows: WindowLog::default(),
+        }
     }
 
     /// Run one frame of `record`, which runs once, twice or not at all. Runs the frames held
@@ -351,8 +376,12 @@ impl Harness {
         self
     }
 
-    /// Park the clock at `time`.
+    /// Park the clock at `time`. A time before now takes the interval of a reduced frame rate off
+    /// the next frame, which starts at it.
     pub const fn set_time(&mut self, time: Duration) -> &mut Self {
+        if time.as_nanos() < self.time.as_nanos() {
+            self.earliest_repaint_at = None;
+        }
         self.time = time;
         self
     }
@@ -766,11 +795,13 @@ impl Harness {
         self.ui().state::<S>(id)
     }
 
-    /// The windows opened and closed by the frames of the last call that ran any, in the order
-    /// called: one call may run several, as [`Self::frame`] runs the frames held input owes, and a
-    /// [session](Self::session)'s play a frame for each edge. A harness has one window and records
-    /// the rest; an open of a window already open is left out, as a host ignores it, and a close
-    /// that repeats the last one in the same call.
+    /// The windows opened, closed and asked to close by the frames of the last call that ran any,
+    /// in the order called: one call may run several, as [`Self::frame`] runs the frames held input
+    /// owes, and a [session](Self::session)'s play a frame for each edge. A harness has one window
+    /// and records the rest; an open of a window already open is left out, as a host ignores it,
+    /// and so is a close, or a request to close, that repeats the last one in the same call. The
+    /// next frame reads a request for the harness's own window as it reads
+    /// [`Self::request_close`]'s.
     pub fn window_commands(&self) -> &[WindowCommand] {
         &self.windows.commands
     }
@@ -943,8 +974,13 @@ impl Harness {
                 now,
             ),
         };
-        self.windows.file(self.window.drain_commands());
+        let own = self.window.frames.token();
+        let open = self.window.cpu.resources.windows();
+        if self.windows.file(self.window.commands.drain(), open, own) {
+            self.window.request_close();
+        }
         self.earliest_repaint_at = recorded.earliest_repaint_at;
+        self.repaint_at = recorded.repaint_at;
         recorded
     }
 
@@ -1017,6 +1053,29 @@ impl Harness {
         }
     }
 
+    /// Move the clock to where the next press starts a new run of clicks, with the frames a window
+    /// would run meanwhile: each at the time the last one asked, and no sooner than a frame's time
+    /// after it, so the double-click interval over a frame's time bounds them.
+    fn pass_click_run(&mut self, app: &mut impl App) {
+        let Some(next_run) = self.next_click_run() else {
+            return;
+        };
+        let mut due = self.repaint_at;
+        while let Some(at) = due
+            && at <= next_run
+            && self.time < next_run
+        {
+            self.time = at.max(self.time + self.pace.frame_dt);
+            let report = self.frame_after_held(app).report();
+            due = if report.repaint_requested {
+                Some(self.time)
+            } else {
+                report.repaint_at
+            };
+        }
+        self.time = self.time.max(next_run);
+    }
+
     /// One frame of `app`, one frame's time after the last.
     fn next_frame(&mut self, app: &mut impl App) -> FrameReport {
         self.advance(self.pace.frame_dt);
@@ -1035,7 +1094,7 @@ impl Harness {
 
     fn mark_warm(&mut self) {
         let stamp = self.window.frames.stamp(&self.spec());
-        self.window.frames.set_prev_stamp(Some(stamp));
+        self.window.frames.set_prev_stamp(stamp);
     }
 
     #[track_caller]
@@ -1182,6 +1241,7 @@ pub(crate) mod test_internals {
     use crate::damage::Damage;
     use crate::damage::region::DamageRegion;
     use crate::gpu::atlas::atlas_format::AtlasFormat;
+    use crate::gpu::atlas::page_list::PageList;
     use crate::host::harness::{Harness, HarnessPaint};
     use crate::internals::paint_capture::PaintCapture;
     use crate::primitives::geometry::rect::Rect;
@@ -1237,10 +1297,10 @@ pub(crate) mod test_internals {
             }
         }
 
-        pub(crate) fn backdrop_scratch_texels(&self) -> u64 {
+        pub(crate) fn backdrop_list(&self) -> &PageList {
             match &self.paint {
                 HarnessPaint::Gpu { device, .. } => {
-                    device.backend().atlas_scratch_texels(AtlasFormat::Rgba16F)
+                    device.backend().atlas_list(AtlasFormat::Rgba16F)
                 }
                 HarnessPaint::Cpu { .. } => {
                     panic!("a harness below HarnessDepth::Gpu keeps no result")
@@ -1283,9 +1343,11 @@ pub(crate) mod test_internals {
 
         /// [`Self::mono`] with a cold recorder: frame 1 runs the warmup pass.
         pub(crate) fn cold(size: UVec2) -> Self {
-            let mut harness = Self::mono(size);
-            harness.window.frames.set_prev_stamp(None);
-            harness
+            Self::builder(size)
+                .mono()
+                .cold()
+                .build()
+                .with_fixture_font_size()
         }
 
         /// A recording window of `size` over `resources`, which other harnesses may share as

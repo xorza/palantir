@@ -1,4 +1,5 @@
 use crate::internals::panic_probe;
+use crate::primitives::color;
 use crate::primitives::geometry::mesh::*;
 use crate::primitives::math::domain;
 
@@ -319,6 +320,31 @@ fn mutations_match_the_content_built_at_once() {
         Mesh::new().content_hash(),
         "content changes the hash"
     );
+}
+
+/// A vertex refuses a color with a channel that is not finite, as a gradient stop does, one at a
+/// time and in a polygon alike; a finite one past the gamut stores its nearest: (2, -1, 0, 1) as
+/// (255, 0, 0, 255).
+#[test]
+fn vertex_refuses_a_non_finite_color() {
+    let corners = [Vec2::ZERO, Vec2::X, Vec2::Y];
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        for color in [
+            RgbaF32::new(bad, 0.0, 0.0, 1.0),
+            RgbaF32::new(0.0, bad, 0.0, 1.0),
+            RgbaF32::new(0.0, 0.0, bad, 1.0),
+            RgbaF32::new(0.0, 0.0, 0.0, bad),
+        ] {
+            panic_probe::assert_panics_with(color::CHANNEL_RULE, || {
+                Mesh::new().add_vertex(Vec2::ZERO, color)
+            });
+            panic_probe::assert_panics_with(color::CHANNEL_RULE, || {
+                Mesh::filled_polygon(&corners, color)
+            });
+        }
+    }
+    let vertex = MeshVertex::new(Vec2::ZERO, RgbaF32::new(2.0, -1.0, 0.0, 1.0));
+    assert_eq!(vertex.color, SrgbaU8::new(255, 0, 0, 255));
 }
 
 /// `vertex` refuses a non-finite position, the one door a vertex enters by, so a mesh never holds

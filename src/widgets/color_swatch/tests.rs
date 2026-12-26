@@ -1,16 +1,20 @@
 use crate::animation::animation_spec::AnimationSpec;
 use crate::host::harness::Harness;
+use crate::internals::paint_capture::PaintCall;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::rgba_f16::RgbaF16;
+use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::geometry::corners::Corners;
+use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::paint::border::Border;
 use crate::scene::layer::Layer;
-use crate::shape::geometry::box_geometry::BoxOutline;
-use crate::shape::geometry::closed_geometry::ClosedGeometry;
+use crate::shape::geometry::box_geometry::{BoxOutline, PlacedBox};
+use crate::shape::geometry::closed_geometry::{ClosedGeometry, PlacedClosed};
 use crate::shape::paint::closed_paint::ClosedPaint;
 use crate::shape::paint::lowered_border::LoweredBorder;
 use crate::shape::paint::lowered_brush::LoweredBrush;
@@ -18,10 +22,13 @@ use crate::shape::paint::lowered_paint::LoweredPaint;
 use crate::shape::record::ShapeRecord;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
+use crate::theme::look::press_effect::PressEffect;
+use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::panel::Panel;
-use glam::UVec2;
+use glam::{UVec2, Vec2};
+use std::time::Duration;
 
 /// The paint of each shape the chip `id` recorded, in paint order: its corners, and its fill and
 /// border, `None` for the checker's image.
@@ -139,6 +146,89 @@ fn a_chip_reports_its_click() {
     h.click(id);
     assert!(record(&mut h), "the click lands");
     assert!(!record(&mut h), "and is one-shot");
+}
+
+/// Without the click sense no key clicks a chip that holds focus, and Space and Enter reach the
+/// scope around it; with the sense they click it and reach nothing else.
+#[test]
+fn a_chip_with_no_click_sense_leaves_its_keys_to_the_scope_around() {
+    let id = WidgetId::from_hash("chip-keys");
+    for (sense, clicks) in [(Sense::NONE, false), (Sense::CLICK, true)] {
+        for key in [Key::Char(' '), Key::Enter] {
+            let mut h = Harness::mono(UVec2::new(100, 100));
+            let mut record = |ui: &mut Ui| {
+                Panel::vstack()
+                    .id(WidgetId::from_hash("around"))
+                    .input_scope(KeyFilter::ALL)
+                    .show(ui, |ui| {
+                        let around = ui.key_pressed(key);
+                        let chip = ColorSwatch::new(RgbaF32::WHITE)
+                            .id(id)
+                            .sense(sense)
+                            .focusable(true)
+                            .show(ui);
+                        (chip.clicked(), around)
+                    })
+                    .inner
+            };
+            h.frame_value(&mut record);
+            h.ui_mut().set_focus(id);
+            h.frame_value(&mut record);
+            h.key(key);
+            let got = h.frame_value(&mut record);
+            assert_eq!(got, (clicks, !clicks), "{sense:?}, {key:?}");
+        }
+    }
+}
+
+/// A pressed chip draws the theme's press effect over its color and inside its corners, once; a
+/// theme with none draws none.
+#[test]
+fn a_press_effect_lies_over_the_color() {
+    let id = WidgetId::from_hash("chip-press");
+    let ripple = PressEffect {
+        effect: EffectName::RIPPLE,
+        color: RgbaF32::WHITE,
+        highlight: RgbaF32::WHITE,
+        enter: Duration::from_millis(225),
+        exit: Duration::from_millis(150),
+    };
+    for (press, kinds) in [(Some(ripple), &["Fill", "Effect"][..]), (None, &["Fill"])] {
+        let mut style = Theme::stock(ColorScheme::Dark).color_picker;
+        style.chip.defaults.press = press;
+        style.chip.defaults.transition = AnimationSpec::SNAP;
+        for look in style.chip.unselected.each_mut() {
+            look.chrome.corners = Corners::all(6.0);
+        }
+        let mut h = Harness::mono(UVec2::new(100, 100));
+        let record = |ui: &mut Ui| {
+            Panel::hstack().auto_id().show(ui, |ui| {
+                ColorSwatch::new(RgbaF32::srgb(0.2, 0.4, 0.6))
+                    .id(id)
+                    .style(&style)
+                    .size((80.0, 30.0))
+                    .show(ui);
+            });
+        };
+        h.prime(2, record);
+        assert_eq!(h.encode_paint().kinds(), ["Fill"], "at rest");
+        h.press(Vec2::new(30.0, 10.0), PointerButton::Left);
+        h.frame(record);
+        let paint = h.encode_paint();
+        assert_eq!(paint.kinds(), kinds);
+        if press.is_some() {
+            let Some(PaintCall::Effect(effect, _)) = paint.calls.last() else {
+                panic!("the effect is drawn last");
+            };
+            assert_eq!(
+                effect.geometry,
+                PlacedClosed::Box(PlacedBox {
+                    rect: Rect::new(0.0, 0.0, 80.0, 30.0),
+                    corners: Corners::all(6.0),
+                })
+            );
+        }
+    }
 }
 
 /// Tab reaches a chip exactly when the caller leaves it focusable: removing the click sense

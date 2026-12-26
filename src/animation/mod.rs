@@ -14,19 +14,21 @@ mod duration;
 pub(crate) mod easing;
 pub(crate) mod motion_role;
 pub(crate) mod paint_curve;
+pub(crate) mod pass_stamp;
 pub(crate) mod phase;
 mod spring;
 
 use crate::animation::animation_map_typed::{AnimationClock, AnimationMapTyped};
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationSpec;
+use crate::animation::pass_stamp::PassStamp;
 use crate::common::typed_stores::{Drained, TypedStores};
 use crate::primitives::math::animatable::Animatable;
 
 /// Central animation table on [`crate::Ui`]; typed maps are allocated on demand by `TypeId`.
 #[derive(Debug, Default)]
 pub(crate) struct AnimationMap {
-    stores: TypedStores<u64>,
+    stores: TypedStores<PassStamp>,
 }
 
 impl AnimationMap {
@@ -56,13 +58,14 @@ impl AnimationMap {
         self.stores.get_or_default::<AnimationMapTyped<T>>()
     }
 
-    /// Drop every row that render frame `render_frame_idx` did not tick: a removed widget's, and a
-    /// slot its caller stopped asking for. Once per recorded frame, from
+    /// Drop every row that `last`, the frame's last record pass, did not tick: a removed widget's, a
+    /// slot its caller stopped asking for, and one that pass snapped. An earlier pass of the frame
+    /// keeps none, as what it recorded was never shown. Once per recorded frame, from
     /// `WindowFrames::finalize_frame`.
     ///
     /// A typed map that drains to empty is dropped ([`Drained::Drop`]).
-    pub(crate) fn sweep(&mut self, render_frame_idx: u64) {
-        self.stores.sweep(&render_frame_idx, Drained::Drop);
+    pub(crate) fn sweep(&mut self, last: PassStamp) {
+        self.stores.sweep(&last, Drained::Drop);
     }
 }
 

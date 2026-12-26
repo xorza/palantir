@@ -7,7 +7,8 @@ mod shortcuts;
 
 use palantir::{
     App, Border, Button, Chrome, Configure, Corners, FocusPolicy, InternedStr, Panel, Preference,
-    Reduction, Scroll, SizeSpec, Text, TextWrap, Ui, UiPreferences, VAlign, WindowToken, fmt,
+    Reduction, Scroll, Shortcut, SizeSpec, Text, TextWrap, Ui, UiPreferences, VAlign, WindowToken,
+    fmt,
 };
 
 use crate::app_state::{AppState, SECOND_WINDOW};
@@ -144,6 +145,13 @@ impl Shell {
 
 impl App for Shell {
     fn record(&mut self, win: WindowToken, ui: &mut Ui) {
+        if let Some(job) = &mut self.app.job {
+            job.take();
+        }
+        // palantir drops winit's default macOS menu, and with it the native ⌘Q.
+        if ui.shortcut_pressed(Shortcut::ctrl('Q')) {
+            windows::quit(ui);
+        }
         match win {
             SECOND_WINDOW => {
                 self.app.appearance.apply(ui);
@@ -160,7 +168,7 @@ impl App for Shell {
 
     /// A background job runs off the frame and wakes the window as it steps.
     fn is_busy(&self) -> bool {
-        self.app.job.as_ref().is_some_and(Job::is_running)
+        self.app.job.as_ref().is_some_and(Job::is_busy)
     }
 }
 

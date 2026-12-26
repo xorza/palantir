@@ -92,6 +92,7 @@ impl<'a> Button<'a> {
 
     /// Space and Enter on a focused button report one left click (WAI-ARIA), so `clicked()`
     /// covers keyboard.
+    #[track_caller]
     pub fn show(self, ui: &mut Ui) -> Response {
         self.show_with(ui, |_, _| {}).response
     }
@@ -99,6 +100,7 @@ impl<'a> Button<'a> {
     /// [`Self::show`], then `body` after the label: it adds shapes in the button's own space,
     /// with the text style the button's state resolved, so an icon takes the label's ink. The
     /// button is a leaf, so a widget recorded in `body` is not laid out.
+    #[track_caller]
     pub fn show_with<R>(
         mut self,
         ui: &mut Ui,

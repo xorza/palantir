@@ -5,12 +5,12 @@ use std::time::Duration;
 use glam::IVec2;
 use winit::dpi::{PhysicalPosition, Position};
 use winit::event_loop::EventLoopBuilder;
+use winit::keyboard::PhysicalKey;
 use winit::window::{Window as WinitWindow, WindowAttributes};
 
 use crate::host::winit::input::wheel_steps::WheelSteps;
-use crate::host::winit::quit_answer::QuitReply;
-use crate::host::winit::system_report::DesktopSettings;
-use crate::primitives::reduction::Reduction;
+use crate::host::winit::system_report::WatchEvent;
+use crate::primitives::input::keyboard::key::Key;
 
 pub(super) const fn configure_event_loop<T: 'static>(_builder: &mut EventLoopBuilder<T>) {}
 
@@ -41,6 +41,11 @@ pub(super) fn wheel_steps() -> WheelSteps {
     WheelSteps::default()
 }
 
+/// Alt composes no character here, so winit's key stands.
+pub(super) const fn key_under_shift(_physical: PhysicalKey) -> Option<Key> {
+    None
+}
+
 /// Nothing to do: turning winit's input method off is all that is known to end a composition.
 pub(super) const fn discard_composition(_window: &WinitWindow) {}
 
@@ -55,12 +60,7 @@ pub(super) struct SystemWatch;
 
 impl SystemWatch {
     /// Follow nothing: the fallback shows, power stays full, and no warning or quit request comes.
-    pub(super) fn follow(
-        _on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
-        _on_power: impl Fn(Reduction) + Send + Sync + 'static,
-        _on_low_memory: impl Fn() + Send + Sync + 'static,
-        _on_quit: impl Fn(QuitReply) + Send + 'static,
-    ) -> Self {
+    pub(super) fn follow(_send: impl Fn(WatchEvent) + Clone + Send + Sync + 'static) -> Self {
         Self
     }
 }

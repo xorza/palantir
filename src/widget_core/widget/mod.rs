@@ -106,7 +106,7 @@ pub struct Widget {
 
 impl Widget {
     /// The slot [`Self::wear`] animates the look in, on the widget's id.
-    pub(crate) const LOOK_SLOT: AnimationSlot = AnimationSlot::new("look");
+    const LOOK_SLOT: AnimationSlot = AnimationSlot::new("look");
 
     /// Paint/layout leaf for custom widget content.
     #[track_caller]
@@ -239,7 +239,14 @@ impl Widget {
     /// ([`qabstractbutton.cpp`](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qabstractbutton.cpp)).
     /// Refused: what browsers do for a held Enter on a button, as here the repeat runs the first row
     /// of the menu the press opened.
+    ///
+    /// A widget whose caller took the click sense away takes no activation key either, so the key
+    /// and the pointer agree and an enclosing scope reads the key; it may stay a Tab stop.
+    /// Refused: a key that clicks where the pointer does not.
     pub fn activation_response(&mut self, ui: &mut Ui, activation: Activation) -> Response {
+        if !self.authored().sense().contains(Sense::CLICK) {
+            return self.response(ui);
+        }
         let keys = match activation {
             Activation::Button => KeyFilter::SPACE.union(KeyFilter::ENTER),
             Activation::Toggle => KeyFilter::SPACE,
@@ -247,7 +254,7 @@ impl Widget {
         let scope = self.authored().input_scope().union(keys);
         self.configure().input_scope(scope);
         let mut response = self.response(ui);
-        if !response.disabled && ui.is_focus_within(response.id) {
+        if !response.disabled && ui.holds_keys(response.id) {
             // By class, the classes the scope takes: a chord read would need exact modifiers,
             // and the scope would swallow a Shift+Space that acts on nothing.
             let space = ui.class_struck_as(response.id, KeyClass::Space);
@@ -267,6 +274,7 @@ impl Widget {
     // Forced inline across the theme/widget codegen-unit boundary: left outlined, the resolver cost
     // 3.9% self-time in the frame bench.
     #[inline(always)]
+    #[track_caller]
     pub fn wear(&mut self, ui: &mut Ui, plan: LookPlan) -> AnimatedLook {
         let LookPlan {
             target,
@@ -321,11 +329,28 @@ impl Widget {
         ui.shortcut_pressed_as(id, shortcut)
     }
 
+    /// How many presses of `shortcut` this frame holds, OS repeats among them, granted as
+    /// [`Self::shortcut_pressed`] says.
+    pub(crate) fn presses_of(&mut self, ui: &mut Ui, shortcut: impl Into<Shortcut>) -> u32 {
+        let id = self.resolve(ui);
+        ui.shortcut_presses_as(id, shortcut)
+    }
+
     /// [`Self::shortcut_pressed`] for `key` whatever the modifiers, as [`Ui::key_pressed`]
     /// reads it.
     pub fn key_pressed(&mut self, ui: &mut Ui, key: Key) -> bool {
         let id = self.resolve(ui);
         ui.key_pressed_as(id, key)
+    }
+
+    /// The live presses the look this widget [wears](Self::wear) draws, for a widget whose body
+    /// covers its chrome: it draws them over what it paints, and [`Self::record`] draws none.
+    pub(crate) const fn take_presses(&mut self) -> Option<WornPresses> {
+        let Ident::Pressed(resolved) = self.ident else {
+            return None;
+        };
+        self.ident = Ident::Resolved(resolved);
+        Some(WornPresses(resolved.id()))
     }
 
     /// Open this widget's node, run its body, and close it; the crate's one opener.
@@ -347,8 +372,8 @@ impl Widget {
         }
         let resolved = self.resolved(ui);
         ui.open_node(resolved, &self.node, chrome);
-        if matches!(self.ident, Ident::Pressed(_)) {
-            draw_presses(ui, resolved.id(), chrome);
+        if let Some(worn) = self.take_presses() {
+            worn.draw(ui, chrome.map_or(Corners::ZERO, |chrome| chrome.corners));
         }
         let r = body(ui);
         ui.close_node();
@@ -611,43 +636,49 @@ impl Authored<'_> {
 /// in ms, which an f32 then holds to 1/128 ms.
 const SEED_PERIOD_S: f64 = 64.0;
 
-/// Draw each live press of widget `id` over `chrome` and under the content, inside its corners.
-fn draw_presses(ui: &mut Ui, id: WidgetId, chrome: Option<&Chrome>) {
-    let corners = chrome.map_or(Corners::ZERO, |chrome| chrome.corners);
-    let presses = ui
-        .remove_state::<PressList>(id)
-        .expect("a widget that wore a live press holds its list");
-    let press = presses.effect();
-    for live in presses.iter() {
-        let released = live
-            .released_at
-            .map_or(-1.0, |at| (at - live.pressed_at).as_secs_f32());
-        let period = live
-            .ends_at(&press)
-            .map_or(press.enter, |end| end - live.pressed_at);
-        let input = PressParams {
-            color: press.color,
-            highlight: press.highlight,
-            point: live.point,
-            released_seconds: released,
-            enter_seconds: press.enter.as_secs_f32(),
-            exit_seconds: press.exit.as_secs_f32(),
-            seed: (live.pressed_at.as_secs_f64() % SEED_PERIOD_S) as f32,
-            pad0: 0.0,
-            pad1: 0.0,
-        };
-        if let Some(shape) = ui.add_shape(
-            Shape::rect().corners(corners),
-            EffectPaint::new(press.effect, input),
-        ) {
-            shape.animate(PaintAnimation::clock().with_period(period).with_repeat(
-                PaintRepeat::Once {
-                    started_at: live.pressed_at,
-                },
-            ));
+/// The live presses of a widget, by the id of the [`PressList`] row they stay in, to draw once.
+#[derive(Debug)]
+pub(crate) struct WornPresses(WidgetId);
+
+impl WornPresses {
+    /// Draw each press over what the open node painted so far, inside `corners`.
+    pub(crate) fn draw(self, ui: &mut Ui, corners: Corners) {
+        let Self(id) = self;
+        let presses = ui
+            .remove_state::<PressList>(id)
+            .expect("a widget that wore a live press holds its list");
+        let press = presses.effect();
+        for live in presses.iter() {
+            let released = live
+                .released_at
+                .map_or(-1.0, |at| (at - live.pressed_at).as_secs_f32());
+            let period = live
+                .ends_at(&press)
+                .map_or(press.enter, |end| end - live.pressed_at);
+            let input = PressParams {
+                color: press.color,
+                highlight: press.highlight,
+                point: live.point,
+                released_seconds: released,
+                enter_seconds: press.enter.as_secs_f32(),
+                exit_seconds: press.exit.as_secs_f32(),
+                seed: (live.pressed_at.as_secs_f64() % SEED_PERIOD_S) as f32,
+                pad0: 0.0,
+                pad1: 0.0,
+            };
+            if let Some(shape) = ui.add_shape(
+                Shape::rect().corners(corners),
+                EffectPaint::new(press.effect, input),
+            ) {
+                shape.animate(PaintAnimation::clock().with_period(period).with_repeat(
+                    PaintRepeat::Once {
+                        started_at: live.pressed_at,
+                    },
+                ));
+            }
         }
+        ui.set_state(id, presses);
     }
-    ui.set_state(id, presses);
 }
 
 #[cfg(test)]

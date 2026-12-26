@@ -245,6 +245,11 @@ pub(crate) mod test_internals {
             self.cache.captured_desired()
         }
 
+        /// Last run's `available` column, what each node was offered.
+        pub(crate) fn captured_available(&self) -> &[Size] {
+            self.cache.captured_available()
+        }
+
         /// The widgets whose measure the last run restored from the cache, in walk order.
         pub(crate) fn cache_hits(&self) -> &[WidgetId] {
             self.scratch.counters.cache_hits()

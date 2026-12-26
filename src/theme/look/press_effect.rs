@@ -8,7 +8,12 @@ use crate::primitives::effect::press_params::PressParams;
 
 /// The effect a themed widget draws over its chrome and under its content for each press, as
 /// Compose's theme supplies its `Indication` to every clickable: the effect, the colors it reads,
-/// and how long a press takes to grow in and to fade out ([`PressParams`]). Each scheme's theme
+/// and how long a press takes to grow in and to fade out ([`PressParams`]). It lies over a swatch's
+/// color, and over the whole row of a checkbox, a switch or a radio option, the row being what a
+/// click hits, as Compose shows one over the whole toggleable
+/// ([`Toggleable.kt`](https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/selection/Toggleable.kt)).
+/// Refused: the toggle's box alone, as Material Web's checkbox has its ripple, where a press on the
+/// label has no point in it. Each scheme's theme
 /// holds its own, so one effect serves both schemes through the colors. Refused: the scheme in
 /// the effect's input, which flips once where a transition blends, and which no platform hands a
 /// shader (Android's `RippleDrawable` and Compose's ripple take their colors from the theme).

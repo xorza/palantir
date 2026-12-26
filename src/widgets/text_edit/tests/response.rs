@@ -349,7 +349,7 @@ fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
         &'static [Step],
         &'static [Option<&'static str>],
     );
-    let cases: [Case; 12] = [
+    let cases: [Case; 15] = [
         (
             "an edit commits on Enter",
             &[Focus, Type('x'), Press(Key::Enter)],
@@ -417,6 +417,36 @@ fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
             &[Value("a\nb"), Focus, Type('x'), Press(Key::Enter)],
             &[None, None, None, Some("xa b")],
         ),
+        (
+            "an adopted edit follows the next value, and the edit after it is of that one",
+            &[
+                Focus,
+                Type('x'),
+                Press(Key::Enter),
+                Value("xa"),
+                Value("z"),
+                Type('y'),
+                Press(Key::Enter),
+            ],
+            &[None, None, Some("xa"), None, None, None, Some("zy")],
+        ),
+        (
+            "a refused edit stands, for the next edit to go on from",
+            &[
+                Focus,
+                Type('x'),
+                Press(Key::Enter),
+                Value("a"),
+                Type('y'),
+                Press(Key::Enter),
+            ],
+            &[None, None, Some("xa"), None, None, Some("xya")],
+        ),
+        (
+            "an edit the caller answers with another text shows that text",
+            &[Focus, Type('x'), Press(Key::Enter), Value("XA"), Blur],
+            &[None, None, Some("xa"), None, None],
+        ),
     ];
     let id = WidgetId::from_hash(EDITOR);
     for (label, steps, want) in cases {
@@ -467,5 +497,44 @@ fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
             .collect();
         let want: Vec<Option<String>> = want.iter().map(|w| w.map(str::to_owned)).collect();
         assert_eq!(got, want, "{label}");
+    }
+}
+
+/// The key that clicks a button is not the field's the click focuses, whichever is recorded first:
+/// Space types nothing, and Enter neither submits nor breaks the line.
+#[test]
+fn the_key_that_moved_focus_to_a_field_is_not_the_fields() {
+    use crate::widgets::button::Button;
+
+    let [button, field] = ["button", "field"].map(WidgetId::from_hash);
+    for multiline in [false, true] {
+        for field_first in [false, true] {
+            for key in [Key::Char(' '), Key::Enter] {
+                let label = format!("multiline {multiline}, field first {field_first}, {key:?}");
+                let mut text = String::from("x");
+                let mut commits = 0;
+                let mut h = Harness::mono(UVec2::new(200, 200));
+                let mut record = |ui: &mut Ui| {
+                    Panel::vstack().auto_id().show(ui, |ui| {
+                        for show_field in [field_first, !field_first] {
+                            if show_field {
+                                let edit = TextEdit::new(&mut text).id(field);
+                                let response = edit.multiline(multiline).show(ui);
+                                commits += u32::from(response.committed);
+                            } else if Button::new().id(button).show(ui).clicked() {
+                                ui.set_focus(field);
+                            }
+                        }
+                    });
+                };
+                h.frame(&mut record);
+                h.ui_mut().set_focus(button);
+                h.frame(&mut record);
+                h.key(key);
+                h.prime(3, &mut record);
+                assert_eq!(h.ui().focus(), Some(field), "{label}");
+                assert_eq!((text.as_str(), commits), ("x", 0), "{label}");
+            }
+        }
     }
 }

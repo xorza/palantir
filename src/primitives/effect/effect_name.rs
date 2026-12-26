@@ -4,8 +4,6 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
 
-use serde::de;
-
 use crate::primitives::effect::effect_kind::{BackdropEffect, ColorEffect, EffectKind};
 use crate::primitives::effect::effect_params::EffectParams;
 use crate::primitives::effect::effect_types::EffectTypes;
@@ -155,35 +153,7 @@ impl<U: EffectParams, K: EffectKind> serde::Serialize for EffectName<U, K> {
 
 impl<'de, U: EffectParams, K: EffectKind> serde::Deserialize<'de> for EffectName<U, K> {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        deserializer
-            .deserialize_str(NameVisitor)
-            .map(Self::from_erased)
-    }
-}
-
-/// A visitor, so a borrowed name reads without allocating.
-#[derive(Debug)]
-struct NameVisitor;
-
-impl de::Visitor<'_> for NameVisitor {
-    type Value = ErasedEffectName;
-
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "an effect name of 1 to {} bytes",
-            ErasedEffectName::MAX_LEN
-        )
-    }
-
-    fn visit_str<E: de::Error>(self, name: &str) -> Result<Self::Value, E> {
-        ErasedEffectName::new(name).ok_or_else(|| {
-            E::custom(format_args!(
-                "an effect name must be 1 to {} bytes, got {}",
-                ErasedEffectName::MAX_LEN,
-                name.len()
-            ))
-        })
+        InlineName::deserialize(deserializer, "an effect name").map(Self::from_erased)
     }
 }
 

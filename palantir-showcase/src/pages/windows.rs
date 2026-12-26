@@ -14,17 +14,13 @@ use crate::scaffold::section::Section;
 use crate::shell;
 use palantir::{
     Align, App, Button, Checkbox, ColorButton, ColorPicker, Configure, ProgressBar, SizeSpec, Text,
-    TextEdit, Ui, Waker, WidgetId, fmt,
+    TextEdit, Ui, Waker, fmt,
 };
 
 #[derive(Clone, Copy, Debug, Default)]
 struct ExitState {
     pretend_dirty: bool,
     show_dialog: bool,
-}
-
-fn exit_state_id() -> WidgetId {
-    WidgetId::from_hash("showcase::windows::exit-state")
 }
 
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
@@ -74,9 +70,6 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
                  bar moves with no frame spent polling, and an idle window draws nothing.",
             );
             scaffold::well(ui, k, |ui| {
-                if let Some(job) = &mut app.job {
-                    job.reap();
-                }
                 let running = app.job.as_ref().is_some_and(Job::is_running);
                 let done = app.job.as_ref().map_or(0, Job::done);
                 scaffold::row(ui, |ui| {
@@ -105,11 +98,11 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
             scaffold::note(
                 ui,
                 k,
-                "Turn on the unsaved changes, then close the window: the app vetoes the OS \
-                 request and asks first.",
+                "Turn on the unsaved changes, then close the window or press Ctrl+Q: the app \
+                 vetoes the request and asks first.",
             );
             scaffold::well(ui, k, |ui| {
-                ui.with_state::<ExitState, _>(exit_state_id(), |ui, exit| {
+                ui.with_singleton::<ExitState, _>(|ui, exit| {
                     Checkbox::new(&mut exit.pretend_dirty)
                         .label("simulate unsaved changes")
                         .show(ui);
@@ -127,10 +120,16 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
         });
 }
 
+/// Ask both windows to close, as their title bars do: with changes pending the main one asks first.
+pub(crate) fn quit(ui: &mut Ui) {
+    ui.request_close(shell::MAIN_WINDOW);
+    ui.request_close(shell::INSPECTOR_WINDOW);
+}
+
 /// Wire into the main window's frame after the page content: with changes pending the OS close
 /// is vetoed and a dialog asks; the window closes for real on Discard or Save & Close.
 pub(crate) fn intercept(ui: &mut Ui, k: Kit, look: &Appearance) {
-    ui.with_state::<ExitState, _>(exit_state_id(), |ui, exit| {
+    ui.with_singleton::<ExitState, _>(|ui, exit| {
         if ui.close_requested() && exit.pretend_dirty {
             ui.keep_open();
             exit.show_dialog = true;
@@ -207,4 +206,53 @@ fn counter(ui: &mut Ui, k: Kit, app: &mut AppState) {
             app.counter = 0;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use palantir::glam::UVec2;
+    use palantir::{Action, AgentWindow, App, Harness, Shortcut, WindowCommand};
+
+    use crate::pages::windows::ExitState;
+    use crate::shell::{INSPECTOR_WINDOW, MAIN_WINDOW, Shell};
+
+    /// Ctrl+Q asks both windows, whichever has the keyboard. The main one closes with nothing
+    /// unsaved, and else shows the dialog: Cancel stays and Discard closes.
+    #[test]
+    fn quitting_asks_over_unsaved_changes() {
+        let main = WindowCommand::Close(MAIN_WINDOW);
+        for (dirty, answer, closes) in [
+            (false, None, true),
+            (true, Some("Cancel"), false),
+            (true, Some("Discard"), true),
+        ] {
+            let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+            let mut shell = Shell::open(0);
+            h.ui_mut()
+                .with_singleton::<ExitState, _>(|_, exit| exit.pretend_dirty = dirty);
+            h.session(&mut shell).settle().unwrap();
+            let quit: Action = Action::Key(Shortcut::ctrl('Q'));
+            h.session(&mut shell).play(&[quit]).unwrap();
+            let mut asked = vec![
+                WindowCommand::RequestClose(MAIN_WINDOW),
+                WindowCommand::RequestClose(INSPECTOR_WINDOW),
+            ];
+            if !dirty {
+                asked.push(main.clone());
+            }
+            assert_eq!(h.window_commands(), asked, "unsaved: {dirty}");
+            if let Some(answer) = answer {
+                h.click(answer);
+                h.frame_app(&mut shell);
+                assert_eq!(h.window_commands().contains(&main), closes, "{answer}");
+            }
+        }
+
+        let mut h = Harness::builder(UVec2::new(400, 300)).mono().build();
+        let mut shell = Shell::open(0);
+        h.frame(|ui| shell.record(INSPECTOR_WINDOW, ui));
+        h.key(Shortcut::ctrl('Q'));
+        h.frame(|ui| shell.record(INSPECTOR_WINDOW, ui));
+        assert_eq!(h.window_commands().len(), 2);
+    }
 }

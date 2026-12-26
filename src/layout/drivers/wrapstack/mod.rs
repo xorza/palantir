@@ -41,14 +41,15 @@ impl ChildPack {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+/// The extent of the children on one line.
+#[derive(Clone, Copy, Debug)]
 struct LinePack {
     main: f32,
     /// The longest the line was as it filled. A child pulled back by a negative margin shortens the
     /// line after others had to fit it, so this is the extent that keeps the line whole.
     main_peak: f32,
+    /// Not under zero where margins pull every child out past its size, as a stack's.
     cross: f32,
-    occupied: bool,
 }
 
 /// How far a line may pass its budget, logical px: a Hug stack is arranged at its own widest line,
@@ -59,7 +60,8 @@ const FIT_TOLERANCE: f32 = 1.0 / 64.0;
 /// arithmetic live here so measure and arrange cannot drift.
 #[derive(Debug)]
 struct LinePacker {
-    line: LinePack,
+    /// `None` before the first child.
+    line: Option<LinePack>,
     gap: f32,
     /// The main-axis extent a line breaks against.
     budget: f32,
@@ -67,50 +69,42 @@ struct LinePacker {
 
 impl LinePacker {
     #[inline]
-    fn new(axis: Axis, gap: f32, inner: Size) -> Self {
+    const fn new(gap: f32, budget: f32) -> Self {
         Self {
-            line: LinePack::default(),
+            line: None,
             gap,
-            budget: axis.main(inner),
+            budget,
         }
     }
 
-    /// True iff appending a child would push the line past [`Self::budget`], compared exactly but
-    /// for [`FIT_TOLERANCE`], as Flexbox breaks a line
-    /// ([9.3](https://www.w3.org/TR/css-flexbox-1/#algo-line-break)). The first child on an empty
-    /// line never wraps. Refused: both extents on the whole-pixel grid, which lets a line run
-    /// 63/64 px past its container and only moves where a sub-pixel offer flips it.
+    /// Advance the line by one child. One that would push the line past [`Self::budget`] starts a
+    /// fresh line, and `complete_line` runs for the finished one; the first child on a line never
+    /// wraps.
+    ///
+    /// Compared exactly but for [`FIT_TOLERANCE`], as Flexbox breaks a line
+    /// ([9.3](https://www.w3.org/TR/css-flexbox-1/#algo-line-break)). Refused: both extents on the
+    /// whole-pixel grid, which lets a line run 63/64 px past its container and only moves where a
+    /// sub-pixel offer flips it.
     #[inline]
-    fn would_wrap(&self, child_main: f32) -> bool {
-        self.line.occupied && self.line.main + self.gap + child_main > self.budget + FIT_TOLERANCE
-    }
-
-    /// Advance the line by one child. On a wrap, `complete_line` runs for the finished line and a
-    /// fresh line starts with this child.
-    #[inline]
-    fn push(&mut self, pack: ChildPack, mut complete_line: impl FnMut(LinePack)) {
+    fn push(&mut self, pack: ChildPack, complete_line: impl FnOnce(LinePack)) {
         let ChildPack { main, cross } = pack;
-        if self.would_wrap(main) {
-            complete_line(self.line);
-            self.line = LinePack {
-                main,
-                main_peak: main,
-                cross,
-                occupied: true,
-            };
-        } else {
-            let line = &mut self.line;
-            if line.occupied {
-                line.main += self.gap;
+        let most = self.budget + FIT_TOLERANCE;
+        match &mut self.line {
+            Some(line) if line.main + self.gap + main <= most => {
+                line.main += self.gap + main;
+                line.main_peak = line.main_peak.max(line.main);
+                line.cross = line.cross.max(cross);
             }
-            line.main += main;
-            line.main_peak = if line.occupied {
-                line.main_peak.max(line.main)
-            } else {
-                line.main
-            };
-            line.cross = line.cross.max(cross);
-            line.occupied = true;
+            line => {
+                let fresh = LinePack {
+                    main,
+                    main_peak: main,
+                    cross: cross.max(0.0),
+                };
+                if let Some(full) = line.replace(fresh) {
+                    complete_line(full);
+                }
+            }
         }
     }
 }
@@ -128,6 +122,24 @@ impl WrapStack {
     pub(super) const fn new(node: NodeId, axis: Axis) -> Self {
         Self { node, axis }
     }
+
+    /// What lines break against in a box of `main_avail` along the main axis: the longest child's
+    /// extent where that is more, as the box grows to it, as far as the node's own size lets it. So
+    /// measure, which has the offer, and arrange, which has the box that came of it, see one length.
+    fn budget(self, pass: &LayoutPass<'_>, main_avail: f32) -> f32 {
+        let Self { node, axis } = self;
+        let tree = pass.tree();
+        let layout = tree.records.layout()[node.idx()];
+        if axis.main_sizing(layout.size).fixed_value().is_some() {
+            return main_avail;
+        }
+        let most = axis.main(tree.bounds(node).max_size) - axis.spacing(layout.padding);
+        let longest = tree
+            .active_children(node)
+            .map(|c| axis.main(pass.desired(c)))
+            .fold(0.0, f32::max);
+        main_avail.max(longest.min(most))
+    }
 }
 
 impl LayoutDriver for WrapStack {
@@ -137,7 +149,8 @@ impl LayoutDriver for WrapStack {
     }
 
     /// Pack children into lines; return (longest line, sum line-cross plus line-gaps). Arrange
-    /// repeats the packing on the same `desired` values, so both passes agree.
+    /// repeats the packing on the same `desired` values against [`Self::budget`] of its box, so both
+    /// passes agree unless the parent hands the box more than it offered.
     fn measure(self, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure {
         let Self { node, axis } = self;
         let tree = pass.tree();
@@ -149,7 +162,6 @@ impl LayoutDriver for WrapStack {
         // the row wraps or cuts there.
         let mut max_line_main = 0.0f32;
         let mut total_cross = 0.0f32;
-        let mut packer = LinePacker::new(axis, panel.gaps.gap(), inner_avail);
         let mut line_count = 0usize;
 
         let mut complete_line = |line: LinePack| {
@@ -161,10 +173,14 @@ impl LayoutDriver for WrapStack {
         for c in tree.active_children(node) {
             let d = pass.measure(c, inner_avail);
             children_stable = children_stable.max(d.stable_from);
-            packer.push(ChildPack::on(axis, d.size), &mut complete_line);
         }
-        if packer.line.occupied {
-            complete_line(packer.line);
+        let budget = self.budget(pass, axis.main(inner_avail));
+        let mut packer = LinePacker::new(panel.gaps.gap(), budget);
+        for c in tree.active_children(node) {
+            packer.push(ChildPack::on(axis, pass.desired(c)), &mut complete_line);
+        }
+        if let Some(line) = packer.line {
+            complete_line(line);
         }
         total_cross += line_gap.gaps_between(line_count);
         // One line stays one line under every budget past its length; a break was taken at this
@@ -196,7 +212,7 @@ impl LayoutDriver for WrapStack {
         // Lines break against the budget so measure, arrange and the cache agree; justify hands
         // out the continuous leftover of the arranged rect.
         let main_avail = axis.main(inner);
-        let mut packer = LinePacker::new(axis, gap, inner);
+        let mut packer = LinePacker::new(gap, self.budget(pass, main_avail));
 
         // Same packing as `measure`, with lookahead: a child cannot be placed until the row's
         // `line_main` (justify) and `line_cross` are known, so the row's node ids buffer in the
@@ -270,8 +286,8 @@ impl LayoutDriver for WrapStack {
             });
             pass.wrap_scratch_mut().push(c);
         }
-        if packer.line.occupied {
-            place_line(pass, packer.line, &mut cross_cursor, &mut first_line);
+        if let Some(line) = packer.line {
+            place_line(pass, line, &mut cross_cursor, &mut first_line);
         }
     }
 
@@ -286,7 +302,7 @@ impl LayoutDriver for WrapStack {
         let gap = tree.panel(self.node).gaps.gap();
         let mut range = IntrinsicRange::ZERO;
         // Everything on one line, within-line gaps with it.
-        let mut packer = LinePacker::new(self.axis, gap, Size::INF);
+        let mut packer = LinePacker::new(gap, f32::INFINITY);
         for c in tree.active_children(self.node) {
             let child = pass.query(c, query);
             // The widest single child is the floor.
@@ -301,7 +317,9 @@ impl LayoutDriver for WrapStack {
             range.max = range.max.max(child.max);
         }
         if query.includes(LenReq::MaxContent) {
-            range.max = range.max.max(packer.line.main_peak);
+            range.max = packer
+                .line
+                .map_or(range.max, |line| range.max.max(line.main_peak));
         }
         range
     }

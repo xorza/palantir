@@ -1,6 +1,7 @@
 //! Rules the bundled widgets keep alike, as no trait holds them in step: chrome checks here,
 //! `style` setters, and what a hostile theme file renders as.
 
+mod caller_line;
 mod deferred_commit;
 mod responses;
 mod style_override;

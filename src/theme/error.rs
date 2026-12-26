@@ -54,9 +54,10 @@ impl fmt::Display for ThemeEffectError {
             ),
             Self::NotMaterial(effect) => write!(
                 f,
-                "the theme's material effect `{}` is not a backdrop effect over at most 8 f32 \
+                "the theme's material effect `{}` is not a backdrop effect over at most {} f32 \
                  lanes that binds no image",
-                effect.name()
+                effect.name(),
+                MaterialEffect::MAX_LANES
             ),
             Self::MaterialParams { effect, want, got } => write!(
                 f,

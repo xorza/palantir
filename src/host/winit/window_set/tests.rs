@@ -160,9 +160,8 @@ fn a_reduced_power_hold_delays_each_due_frame_to_its_end() {
 }
 
 /// A frame that leads makes every other window follow it for its cause, due now whatever it waited
-/// for. The
-/// window that ran keeps the next frame its frame set, and follows nothing. A frame that leads
-/// none, as a skipped one, moves no other window.
+/// for. The window that ran keeps the next frame its frame set, and follows nothing. A frame that
+/// leads none, as a skipped one, moves no other window.
 #[test]
 fn a_frame_that_leads_makes_every_other_window_follow() {
     let t0 = Instant::now();

@@ -22,10 +22,10 @@ use crate::cascade::cascade_key::CascadeKey;
 use crate::cascade::plane_cascade::PlaneCascade;
 use crate::cascade::rows::arrow_group_row::ArrowGroupRow;
 use crate::cascade::rows::entry_row::EntryRow;
+use crate::cascade::rows::focus_row::FocusRow;
 use crate::cascade::rows::hit_row::HitRow;
 use crate::cascade::rows::root_row::RootRow;
 use crate::cascade::rows::scope_row::ScopeRow;
-use crate::cascade::rows::tab_stop_row::TabStopRow;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::backdrop_keys::BackdropKeys;
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
@@ -54,8 +54,8 @@ pub(crate) struct Cascade {
     hits: Vec<HitRow>,
     /// Declared input scopes in paint order — see [`ScopeRow`].
     pub(crate) scopes: Vec<ScopeRow>,
-    /// Tab stops in paint order — see [`TabStopRow`].
-    pub(crate) tab_stops: Vec<TabStopRow>,
+    /// Focusable nodes in paint order — see [`FocusRow`].
+    pub(crate) focus_rows: Vec<FocusRow>,
     /// Plane roots in paint order — see [`RootRow`].
     pub(crate) roots: Vec<RootRow>,
     /// Arrow groups in record order — see [`ArrowGroupRow`].
@@ -295,7 +295,9 @@ impl Cascade {
 
     /// The stop a Tab press moves focus to from `focused`, or `None` when `domain` holds no stop.
     /// Order is ascending `idx`, ties in record order; `Next`/`Prev` wrap. A `focused` outside the
-    /// domain enters at the first stop, or the last going back.
+    /// domain enters at the first stop, or the last going back; one in it that is no stop goes on
+    /// from where it stands, as HTML's [sequential focus navigation starting
+    /// point](https://html.spec.whatwg.org/multipage/interaction.html#sequential-focus-navigation-starting-point).
     pub(crate) fn next_tab_stop(
         &self,
         domain: TabDomain,
@@ -303,8 +305,8 @@ impl Cascade {
         dir: TabDir,
     ) -> Option<WidgetId> {
         let cur = focused.and_then(|id| {
-            self.stops_in(domain)
-                .find(|&(_, stop)| stop == id)
+            self.rows_in(domain)
+                .find(|(_, row)| row.id == id)
                 .map(|(key, _)| key)
         });
         let step = cur.and_then(|from| match dir {
@@ -335,17 +337,29 @@ impl Cascade {
         .map(|(_, id)| id)
     }
 
-    /// `domain`'s stops, each keyed by its place in Tab order: ascending `idx`, ties in record
-    /// order.
+    /// `domain`'s Tab stops, keyed as [`Self::rows_in`] keys them.
     fn stops_in(&self, domain: TabDomain) -> impl Iterator<Item = ((i16, usize), WidgetId)> + '_ {
-        self.tab_stops
+        self.rows_in(domain)
+            .filter(|(_, row)| row.stop)
+            .map(|(key, row)| (key, row.id))
+    }
+
+    /// `domain`'s focusable nodes, each keyed by its place in Tab order: ascending `idx`, ties in
+    /// record order.
+    fn rows_in(&self, domain: TabDomain) -> impl Iterator<Item = ((i16, usize), &FocusRow)> + '_ {
+        self.focus_rows
             .iter()
             .enumerate()
             .filter(move |(_, row)| self.in_domain(domain, row))
-            .map(|(pos, row)| ((row.idx, pos), row.id))
+            .map(|(pos, row)| ((row.idx, pos), row))
     }
 
-    fn in_domain(&self, domain: TabDomain, row: &TabStopRow) -> bool {
+    /// Whether Tab has anywhere to go.
+    pub(crate) fn has_tab_stop(&self) -> bool {
+        self.focus_rows.iter().any(|row| row.stop)
+    }
+
+    fn in_domain(&self, domain: TabDomain, row: &FocusRow) -> bool {
         match domain {
             TabDomain::Root(root) => row.root == root,
             TabDomain::Main => row.plane == Plane::MAIN,
@@ -455,6 +469,8 @@ pub(crate) mod internals {
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub(crate) struct OwnedPaint {
         pub(crate) owner: WidgetId,
+        /// The row's place among its owner's, child markers counted, as a backdrop's key names it.
+        pub(crate) row: u32,
         pub(crate) screen: Rect,
         pub(crate) hash: ContentHash,
         /// What the pixels follow from, taken past the row's own hash: the screen rect no clip has
@@ -504,7 +520,7 @@ pub(crate) mod internals {
             assert_eq!(self.entries, cold.entries, "{label}: entry rows");
             assert_eq!(self.hits, cold.hits, "{label}: hit rows");
             assert_eq!(self.scopes, cold.scopes, "{label}: scope rows");
-            assert_eq!(self.tab_stops, cold.tab_stops, "{label}: tab stop rows");
+            assert_eq!(self.focus_rows, cold.focus_rows, "{label}: focus rows");
             assert_eq!(self.roots, cold.roots, "{label}: root rows");
             assert_eq!(
                 self.arrow_groups, cold.arrow_groups,

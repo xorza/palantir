@@ -98,9 +98,12 @@ impl MeasureSnapshot {
             return false;
         }
         self.desc_by_id.clear();
-        for (desc, widget_id) in self.desc_widget_ids.iter().copied().enumerate() {
-            self.desc_by_id.insert(widget_id, desc as u32);
-        }
+        self.desc_by_id.extend(
+            self.desc_widget_ids
+                .iter()
+                .enumerate()
+                .map(|(desc, &widget_id)| (widget_id, desc as u32)),
+        );
         self.desc_by_id_ids.clone_from(&self.desc_widget_ids);
         true
     }

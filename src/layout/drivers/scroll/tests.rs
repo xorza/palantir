@@ -304,3 +304,38 @@ fn a_scroll_holds_no_less_than_nothing() {
     });
     assert_eq!(rig.desired("scroll"), Size::ZERO);
 }
+
+/// A viewport gives way to no slot on an axis its parent scrolls, where the content extent is what
+/// it measured, nor where it is `Fixed`; a `Fill` one takes the slot, under its maximum.
+#[test]
+fn a_viewport_keeps_what_it_measured_where_its_parent_scrolls_or_it_is_fixed() {
+    let mut rig = LayoutRig::new();
+    let hug = (Sizing::HUG, Sizing::HUG);
+    rig.run(SURFACE, |rec| {
+        let fixed = (Sizing::fixed(100.0), Sizing::fixed(100.0));
+        rec.node("outer", scroll(ScrollAxes::BOTH, fixed), |rec| {
+            rec.node("inner", scroll(ScrollAxes::BOTH, hug), |rec| {
+                rec.leaf("content", Widget::leaf().size((300.0, 200.0)));
+            });
+        });
+    });
+    assert_eq!(rig.rect("inner").size, Size::new(300.0, 200.0));
+    assert_eq!(rig.scroll_content("outer"), Size::new(300.0, 200.0));
+
+    for (width, want) in [
+        (Sizing::fixed(300.0), 300.0),
+        (Sizing::FILL, 100.0),
+        (Sizing::HUG, 100.0),
+    ] {
+        rig.run(SURFACE, |rec| {
+            let column = Widget::vstack().size((Sizing::fixed(100.0), Sizing::HUG));
+            rec.node("column", column, |rec| {
+                let field = scroll(ScrollAxes::HORIZONTAL, (width, Sizing::fixed(20.0)));
+                rec.node("field", field.max_size((300.0, f32::INFINITY)), |rec| {
+                    rec.leaf("content", Widget::leaf().size((500.0, 20.0)));
+                });
+            });
+        });
+        assert_eq!(rig.rect("field").size.w, want, "{width:?}");
+    }
+}

@@ -1,5 +1,6 @@
 //! [`InlineName`]: a short name held inline, so a `Copy` value names a thing with no table.
 
+use serde::de;
 use std::fmt;
 use std::str;
 
@@ -43,6 +44,38 @@ impl<const N: usize> InlineName<N> {
     pub(crate) fn as_str(&self) -> &str {
         str::from_utf8(&self.bytes[..usize::from(self.len)])
             .expect("a name is built from a whole `str`")
+    }
+
+    /// The name a file holds; `what` it names, with its article, says in an error what is refused.
+    pub(crate) fn deserialize<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+        what: &'static str,
+    ) -> Result<Self, D::Error> {
+        deserializer.deserialize_str(NameVisitor { what })
+    }
+}
+
+/// A visitor, so a borrowed name reads without allocating.
+#[derive(Debug)]
+struct NameVisitor<const N: usize> {
+    what: &'static str,
+}
+
+impl<const N: usize> de::Visitor<'_> for NameVisitor<N> {
+    type Value = InlineName<N>;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} of 1 to {N} bytes", self.what)
+    }
+
+    fn visit_str<E: de::Error>(self, name: &str) -> Result<Self::Value, E> {
+        InlineName::new(name).ok_or_else(|| {
+            E::custom(format_args!(
+                "{} must be 1 to {N} bytes, got {}",
+                self.what,
+                name.len()
+            ))
+        })
     }
 }
 

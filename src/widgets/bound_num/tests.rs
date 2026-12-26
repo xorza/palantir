@@ -1,6 +1,7 @@
 //! Rounding, clamping, and the string round-trip every numeric variant takes.
 
-use crate::widgets::bound_num::{BoundNum, Num, StoreRule, round_to_decimals};
+use crate::widgets::axis_keys::Travel;
+use crate::widgets::bound_num::{BoundNum, Num, StoreRule, TravelRule, round_to_decimals};
 
 const INF: f64 = f64::INFINITY;
 
@@ -236,9 +237,9 @@ fn bound_num_edit_string_and_parse_round_trip() {
 }
 
 /// The 32-bit targets share their wider twins' rules: an `i32` scrub past its range stops at
-/// `i32::MAX` whatever the unbounded rule, a parse reads it back, and a restore writes the
-/// opening value; an `f32` snaps in `f64`, `0.1` at one decimal, then stores the nearest `f32`,
-/// whose bits differ from the `f64`'s, and restores bit for bit.
+/// `i32::MAX` whatever the unbounded rule, a parse reads it back, and a store writes the
+/// opening value; an `f32` snaps in `f64`, `0.1` at one decimal, then holds the nearest `f32`,
+/// whose bits differ from the `f64`'s, and takes it back bit for bit.
 #[test]
 fn the_32_bit_targets_store_into_their_own_width() {
     let unbounded = StoreRule::new(-INF, INF, 1);
@@ -248,7 +249,7 @@ fn the_32_bit_targets_store_into_their_own_width() {
     assert_eq!(i, i32::MAX);
     assert!(parse_into(&mut i, "-7", unbounded));
     assert_eq!(i, -7);
-    assert!(BoundNum::from(&mut i).restore(opening));
+    assert!(BoundNum::from(&mut i).store(opening));
     assert_eq!(i, i32::MAX - 1);
 
     let mut f = 0.0_f32;
@@ -262,7 +263,7 @@ fn the_32_bit_targets_store_into_their_own_width() {
     let snapped = BoundNum::from(&mut f).stored();
     assert_eq!(snapped, Num::F64(f64::from(0.1_f32)));
     assert!(BoundNum::from(&mut f).commit_value(2.0, unbounded));
-    assert!(BoundNum::from(&mut f).restore(snapped));
+    assert!(BoundNum::from(&mut f).store(snapped));
     assert_eq!(f.to_bits(), 0.1_f32.to_bits());
     assert_eq!(BoundNum::from(&mut f).edit_string(), "0.1");
 }
@@ -288,13 +289,10 @@ fn a_step_grid_snaps_from_min_inside_the_bounds() {
     assert_eq!(grid(10.0, 0.0, 4.0).snapped(11.0), 10.0);
     // `0.3 / 0.1` divides to just under 3, and 0.3 is still the third step, not the second; the
     // point is the decimal 0.3, not `3.0 * 0.1 = 0.30000000000000004`. A step no decimals end
-    // keeps its own digits.
+    // keeps all of its own digits.
     assert_eq!(grid(0.0, 0.3, 0.1).snapped(0.3), 0.3);
     assert_ne!(3.0 * 0.1, 0.3);
-    assert_eq!(
-        grid(0.0, 1.0, 1.0 / 3.0).snapped(0.3),
-        0.333_333_333_333_333
-    );
+    assert_eq!(grid(0.0, 1.0, 1.0 / 3.0).snapped(0.3), 1.0 / 3.0);
     // The bound and the anchor round too, which a short span does not show: `4.6 - 4.2` is 0.4 less
     // seven ulps of it, still four steps of 0.1.
     assert_eq!(grid(4.2, 4.6, 0.1).snapped(9.0), 4.6);
@@ -309,6 +307,10 @@ fn a_step_grid_snaps_from_min_inside_the_bounds() {
     assert_eq!(grid(-INF, INF, 0.5).snapped(1.3), 1.5);
     assert_eq!(grid(-INF, 7.0, 2.0).snapped(9.0), 6.0);
     assert_eq!(grid(-INF, 7.0, 2.0).snapped(-9.2), -10.0);
+    // So does one whose `min` swallows the step: `5.1 - f64::MIN` holds no 5.1.
+    assert_eq!(grid(f64::MIN, f64::MAX, 0.5).snapped(5.1), 5.0);
+    // Decimals reach 1e-15: a step under it keeps its sum, where rounding took each point to 0.
+    assert_eq!(grid(0.0, 1e-18, 1e-19).snapped(3.2e-19), 3.0 * 1e-19);
 }
 
 /// A grid of whole numbers steps an integer exactly past 2^53, where an `f64` holds every other
@@ -349,6 +351,20 @@ fn an_integer_on_a_whole_grid_is_exact() {
     assert_eq!(narrow, 2_147_483_640, "an i32's own last grid value");
     BoundNum::from(&mut i).commit_drag(Num::I64(0), -1e300, by_one);
     assert_eq!(i, i64::MIN, "by 1 the domain's end is a grid value");
+
+    // The whole domain as a range is no other grid: its `min`, -2^63, is too far off for an `f64`
+    // to step from by 1.
+    let domain = StoreRule::new(i64::MIN as f64, -(i64::MIN as f64), 0).step(Some(1.0));
+    for (from, want) in [(5, 6), (ODD, ODD + 1), (i64::MIN, i64::MIN + 1)] {
+        let mut i = from;
+        BoundNum::from(&mut i).commit_drag(Num::I64(from), 1.0, domain);
+        assert_eq!(i, want, "{from}");
+    }
+    // By 2^11 it is not, and -2^63 is a grid value an `i64` holds: from there to 2048 past it.
+    let coarse = StoreRule::new(i64::MIN as f64, INF, 0).step(Some(2048.0));
+    let mut i = i64::MIN;
+    BoundNum::from(&mut i).commit_drag(Num::I64(i64::MIN), 2047.0, coarse);
+    assert_eq!(i, i64::MIN + 2048);
 }
 
 /// Space around a typed number is dropped, as a cell copied from a table brings it, with a step
@@ -455,8 +471,55 @@ fn a_typed_overflow_is_the_nearest_number_the_target_holds() {
     assert_eq!(g, f64::MAX, "a sum past an f64");
 }
 
+/// A step or a page goes the way it is asked or nowhere. With a last grid value short of the
+/// bound, more from past it lies back: 255 over 0..=255 by 10 has 250 as its nearest, and 10 over
+/// 0..=10 by 4 has 8. An integer's grid starts on its first whole number, 1 over 0.5..=10, so its
+/// arrows move by 1 and stop there; a reversed range's starts on its first too, 10 over 10..=0.5.
+#[test]
+fn a_step_never_moves_a_value_the_wrong_way() {
+    let step = |from: i64, min: f64, max: f64, by: f64, steps: i32| {
+        let mut i = from;
+        let keys = TravelRule {
+            step: by,
+            page: by,
+            min,
+            max,
+        };
+        let travel = Travel {
+            steps,
+            pages: 0,
+            end: None,
+        };
+        let rule = StoreRule::new(min, max, 0).step(Some(by));
+        let moved = BoundNum::from(&mut i).commit_travel(travel, keys, rule);
+        assert_eq!(
+            moved,
+            i != from,
+            "{from} over {min}..={max} by {by}, {steps}"
+        );
+        i
+    };
+    for (from, min, max, by, up, down) in [
+        (255, 0.0, 255.0, 10.0, 255, 250),
+        (250, 0.0, 255.0, 10.0, 250, 240),
+        (10, 0.0, 10.0, 4.0, 10, 8),
+        (2, 0.5, 10.0, 1.0, 3, 1),
+        (1, 0.5, 10.0, 1.0, 2, 1),
+        (10, 10.5, 0.5, 1.0, 10, 9),
+        (1, 10.5, 0.5, 1.0, 2, 1),
+    ] {
+        assert_eq!(step(from, min, max, by, 1), up, "{from} over {min}..={max}");
+        assert_eq!(
+            step(from, min, max, by, -1),
+            down,
+            "{from} over {min}..={max}"
+        );
+    }
+}
+
 /// An arrow moves by the step whatever the decimals, at least 1 on an integer; with no step by
-/// `free`, at least one unit of the last decimal.
+/// `free` in whole units of the last decimal, at least one, so 0.015 at two is 0.02 and a move back
+/// ends where the first began.
 #[test]
 fn an_arrow_moves_by_the_step_or_a_unit() {
     let (mut i, mut f) = (0_i64, 0.0_f64);
@@ -466,6 +529,8 @@ fn an_arrow_moves_by_the_step_or_a_unit() {
         (Some(2.5), 0.0, 2, 2.5, 2.5),
         (None, 0.0, 2, 1.0, 0.01),
         (None, 3.0, 2, 3.0, 3.0),
+        (None, 0.015, 2, 1.0, 0.02),
+        (None, 2.6, 0, 3.0, 3.0),
     ] {
         let of = |num: BoundNum<'_>| num.arrow_step(step, free, decimals);
         assert_eq!(of(BoundNum::from(&mut i)), whole, "{step:?} {free}");

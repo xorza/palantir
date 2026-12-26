@@ -34,10 +34,6 @@ impl Default for State {
     }
 }
 
-fn state_id() -> WidgetId {
-    WidgetId::from_hash("showcase::scroll::state")
-}
-
 fn list_id() -> WidgetId {
     WidgetId::from_hash("showcase::scroll::list")
 }
@@ -57,7 +53,7 @@ struct Cell {
 }
 
 pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    ui.with_state::<State, _>(state_id(), |ui, s| split_panes(ui, k, s));
+    ui.with_singleton::<State, _>(|ui, s| split_panes(ui, k, s));
 }
 
 fn split_panes(ui: &mut Ui, k: Kit, s: &mut State) {
@@ -225,7 +221,7 @@ mod tests {
     use palantir::glam::UVec2;
     use palantir::{ColorScheme, Harness, Metrics, Palette, Scroll, Ui};
 
-    use crate::pages::scroll::{State, build, list_id, state_id};
+    use crate::pages::scroll::{State, build, list_id};
     use crate::scaffold::kit::Kits;
 
     /// Reveal pans the list the least that shows item 20, the field's start: its end, at
@@ -245,8 +241,7 @@ mod tests {
         h.frame(&mut record);
         assert_eq!(offset(&mut h), 668.0 - view);
 
-        h.ui_mut()
-            .with_state::<State, _>(state_id(), |_, s| s.reveal = 0);
+        h.ui_mut().with_singleton::<State, _>(|_, s| s.reveal = 0);
         h.click("Reveal");
         h.frame(&mut record);
         assert_eq!(offset(&mut h), 0.0);

@@ -70,7 +70,13 @@ impl FieldKeys {
                 editor.insert_str(press.text.as_str());
                 false
             }
-            None => apply_editor_key(&mut editor, press) == KeyOutcome::Blur,
+            None => match apply_editor_key(&mut editor, press) {
+                KeyOutcome::Sideways(motion) => {
+                    motion.apply(&mut editor, false);
+                    false
+                }
+                outcome => outcome == KeyOutcome::Blur,
+            },
         }
     }
 }

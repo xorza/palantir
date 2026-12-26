@@ -24,7 +24,7 @@ use crate::input::capture::{PressMotion, ReleaseKind};
 use crate::input::event_outcome::EventOutcome;
 use crate::input::focus::{Focus, FocusCause, FocusEntry};
 use crate::input::ime::Ime;
-use crate::input::input_queue::{HeldEvent, InputQueue};
+use crate::input::input_queue::{HeldEvent, InputQueue, KeyRole};
 use crate::input::key_reader::KeyReader;
 use crate::input::keyboard::{HeldKey, Keyboard};
 use crate::input::pointer::Pointer;
@@ -88,6 +88,8 @@ pub(crate) struct Input {
     frame_quiescent: bool,
     /// What [`Self::hovered`] and [`Self::drop_target`] were as the last record pass opened.
     hover_read: HoverState,
+    /// Where the pointer was as the last record pass opened.
+    pointer_read: Option<Vec2>,
     scopes: Scopes,
     policies: Policies,
     /// Whether any event this pass wrote state an earlier-recorded widget could have
@@ -130,6 +132,7 @@ impl Input {
             focus: Focus::default(),
             frame_quiescent: false,
             hover_read: HoverState::default(),
+            pointer_read: None,
             scopes: Scopes::default(),
             policies: Policies::default(),
             frame_had_action: false,
@@ -150,6 +153,7 @@ impl Input {
         self.traverse_focus();
         self.snapshot_frame_quiescent();
         self.hover_read = self.hover_state();
+        self.pointer_read = self.pointer.pos;
         self.focus.begin_pass();
     }
 
@@ -366,6 +370,10 @@ impl Input {
         self.scopes.close(owner);
     }
 
+    pub(crate) fn reclaim_input_scope(&mut self, owner: WidgetId) {
+        self.scopes.reclaim(owner);
+    }
+
     /// The state a warmup pass records against: no input, but this state's focus and policies. It
     /// takes the arranged frame, which the pass fills, and [`Self::adopt_warmup`] brings it back.
     pub(crate) fn warmup_scratch(&mut self) -> Self {
@@ -429,7 +437,17 @@ impl Input {
     /// Whether `shortcut` was pressed and granted to the scope `reader`'s parent sits in.
     pub(crate) fn shortcut_pressed_at(&mut self, reader: KeyReader, shortcut: Shortcut) -> bool {
         self.watches.watch_shortcut(shortcut);
-        self.granted_press(reader, |press| shortcut.matches(press))
+        self.granted_presses(reader)
+            .any(|press| shortcut.matches(press))
+    }
+
+    /// How many presses match `shortcut`, OS repeats among them, granted as
+    /// [`Self::shortcut_pressed_at`] says.
+    pub(crate) fn shortcut_presses_at(&mut self, reader: KeyReader, shortcut: Shortcut) -> u32 {
+        self.watches.watch_shortcut(shortcut);
+        self.granted_presses(reader)
+            .map(|press| u32::from(shortcut.matches(press)))
+            .sum()
     }
 
     /// Whether `shortcut` was pressed and granted to `owner` itself ([`Scopes::grants`]).
@@ -445,7 +463,8 @@ impl Input {
     /// parent sits in.
     pub(crate) fn key_pressed_at(&mut self, reader: KeyReader, key: Key) -> bool {
         self.watches.watch_key(key);
-        self.granted_press(reader, |press| press.key.same_key(key))
+        self.granted_presses(reader)
+            .any(|press| press.key.same_key(key))
     }
 
     /// Whether a key of `class` went down this frame, whatever its key and modifiers, and is
@@ -453,18 +472,27 @@ impl Input {
     /// activates once, though the scope still takes its repeats. Watches nothing, as its reader is
     /// focused.
     pub(crate) fn class_struck_at(&mut self, reader: KeyReader, class: KeyClass) -> bool {
-        self.granted_press(reader, |press| !press.repeat && press.class() == class)
+        self.granted_presses(reader)
+            .any(|press| !press.repeat && press.class() == class)
     }
 
-    fn granted_press(&mut self, reader: KeyReader, matches: impl Fn(KeyPress) -> bool) -> bool {
-        if self.keyboard.presses.is_empty() || self.silenced(reader.plane) {
-            return false;
-        }
-        let scope = self.scopes.reader(reader.parent, &self.arranged.cascade);
-        self.keyboard
-            .presses
+    /// This frame's presses granted to the scope `reader`'s parent sits in, in arrival order.
+    fn granted_presses(&mut self, reader: KeyReader) -> impl Iterator<Item = KeyPress> {
+        let presses: &[KeyPress] = if self.scopes.silences(reader.plane) {
+            &[]
+        } else {
+            &self.keyboard.presses
+        };
+        let scope = if presses.is_empty() {
+            None
+        } else {
+            self.scopes.reader(reader.parent, &self.arranged.cascade)
+        };
+        let scopes = &self.scopes;
+        presses
             .iter()
-            .any(|press| matches(*press) && self.scopes.reaches(press.class(), scope))
+            .copied()
+            .filter(move |press| scopes.reaches(press.class(), scope))
     }
 
     /// Whether `key` is down now, whatever the modifiers. A fact of the keyboard, as the
@@ -806,7 +834,7 @@ impl Input {
         }
         // Focus updates on the left button only, via a separate hit test (focusability is
         // independent of clickability).
-        let focus_shown = button == PointerButton::Left && {
+        let focus_shown = if button == PointerButton::Left {
             let next = match (targets.and_then(|t| t.focus), self.policies.focus) {
                 (Some(id), _) => Some(id),
                 (None, FocusPolicy::ClearOnMiss) => None,
@@ -814,6 +842,8 @@ impl Input {
             };
             self.focus
                 .press(next, hit.map(|target| target.id), &self.arranged.cascade)
+        } else {
+            self.focus.hide_ring()
         };
         // A press on inert surface is a no-op, so `OnDelta` stays on the paint-anim path.
         EventOutcome {
@@ -874,15 +904,26 @@ impl Input {
         // `KeyboardWake::KEY` watcher records raw keys. A bare modifier wakes only a watcher that
         // asked, as widgets get modifier state via `ModifiersChanged`.
         let bare_modifier = input_queue::is_bare_modifier(key, text);
-        let traverses =
-            press.class() == KeyClass::Focus && !self.arranged.cascade.tab_stops.is_empty();
+        let class = press.class();
+        let traverses = class == KeyClass::Focus && self.arranged.cascade.has_tab_stop();
         let observable = (self.focus.focused().is_some() && !bare_modifier)
             || traverses
             || self.watches.matches_press(press)
             || self.watches.keyboard_mask.contains(KeyboardWake::KEY);
         if observable {
             self.keyboard.presses.push(press);
-            self.queue.note_key(press);
+            let acts = !press.types_text()
+                || class == KeyClass::Space && {
+                    self.scopes
+                        .resolve(self.focus.focused(), &self.arranged.cascade);
+                    self.scopes.space_acts()
+                };
+            let role = if acts {
+                KeyRole::Commands
+            } else {
+                KeyRole::Types
+            };
+            self.queue.note_key(press, role);
         }
         EventOutcome::settle(observable)
     }
@@ -953,9 +994,10 @@ impl Input {
     }
 
     /// Once-per-frame close-out after the final record pass: recompute hover, drop transient flags,
-    /// cut a press on a widget that left the tree or shows no more, as focus drops it. Returns whether the pointer now hovers another
-    /// widget than that pass read, or in a drag lies over another drop target, as its own layout
-    /// moved what lies under it.
+    /// cut a press on a widget that left the tree or shows no more, as focus drops it. Returns
+    /// whether the pointer now stands otherwise than that pass read it: over another widget or, in a
+    /// drag, another drop target, as its own layout moved what lies under it; or, for a watcher of
+    /// its moves or a held press, at another place, as a new scale says it.
     #[must_use]
     pub(crate) fn settle(&mut self) -> bool {
         self.clear_edges();
@@ -985,7 +1027,9 @@ impl Input {
             self.ime.retire();
         }
         self.refresh_pointer_targets();
-        self.hover_state() != self.hover_read
+        let place_read =
+            self.watches.pointer_mask.contains(PointerWake::MOVE) || self.pointer.any_press();
+        self.hover_state() != self.hover_read || place_read && self.pointer.pos != self.pointer_read
     }
 
     /// True when focus sits on `ancestor` or in its subtree, per the arranged frame.
@@ -994,6 +1038,18 @@ impl Input {
         self.focus
             .focused()
             .is_some_and(|focused| self.arranged.cascade.is_within(focused, ancestor))
+    }
+
+    /// See [`Focus::returns_into`].
+    #[inline]
+    pub(crate) fn focus_returns_into(&self, ancestor: WidgetId) -> bool {
+        self.focus.returns_into(ancestor, &self.arranged.cascade)
+    }
+
+    /// See [`Focus::holds_keys`].
+    #[inline]
+    pub(crate) fn holds_keys(&self, id: WidgetId) -> bool {
+        self.focus.holds_keys(id, &self.arranged.cascade)
     }
 
     /// True when the pointer's hover target is `ancestor` or in its subtree, per the arranged

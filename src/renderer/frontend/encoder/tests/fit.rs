@@ -134,10 +134,10 @@ fn an_image_carries_the_shape_that_clips_it() {
     assert_eq!(images[2].paint.rect, Rect::new(10.0, 0.0, 20.0, 20.0));
     assert_eq!(
         images[2].geometry,
-        PlacedClosed::Triangle(PlacedTriangle {
-            centers: [Vec2::ZERO, Vec2::new(40.0, 0.0), Vec2::new(0.0, 20.0)],
-            radius: 0.0,
-        })
+        PlacedClosed::Triangle(PlacedTriangle::new(
+            [Vec2::ZERO, Vec2::new(40.0, 0.0), Vec2::new(0.0, 20.0)],
+            0.0
+        ))
     );
     let square = Rect::new(25.0, 0.0, 50.0, 50.0);
     assert_eq!(images[3].paint.rect, square);

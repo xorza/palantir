@@ -116,3 +116,16 @@ pub(super) fn rounded_clip_depth_overflow(depth: u32) -> ! {
         ClipChain::MAX_DEPTH
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::renderer::frontend::composer::geometry;
+
+    /// Chords of 1.5 px, 16 an instance, so 24 px each: 6120 px take 255 and 6144 px 256, the most
+    /// a curve gets.
+    #[test]
+    fn a_long_stroke_takes_at_most_256_instances() {
+        let counts = [6120.0, 6144.0, 10_000.0].map(geometry::sub_instance_count);
+        assert_eq!(counts, [255, 256, 256]);
+    }
+}

@@ -22,8 +22,9 @@ impl IconHandle {
         Self { icon, view_box }
     }
 
-    /// The artwork's viewBox extent in logical px, the size to give its node. Valid to read after
-    /// the set is gone; drawing is not.
+    /// The size the artwork was drawn at in logical px, the size to give its node: the SVG's width
+    /// and height, or its viewBox's extent where it has none. Valid to read after the set is gone;
+    /// drawing is not.
     #[inline]
     pub const fn view_box(self) -> Size {
         self.view_box

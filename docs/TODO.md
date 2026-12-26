@@ -28,9 +28,10 @@
 - check by hand, as no test can:
   - the bench `atomic/image_band` on a desktop GPU
     (`docs/research/2026-12-25-image-bands.md`)
-  - the glass goldens on adapters other than the ones they were drawn on
-  - a close of a covered Wayland window and of a minimized Windows one
-  - composing in one field, then clicking another, on Windows and Linux
+  - composing in one field, then clicking another, on Windows
   - an Alt chord typed with Option on macOS, on a layout whose Option composes: Option+Z fires
-    Alt+Z, and the text still comes through
-  - a touch the system takes back, on a touchscreen
+    Alt+Z, and the text still comes through; on a US and a German layout, Option+Shift+/ and
+    Option+Shift+7 fire a chord on the character Shift types there, and Option+Shift+E one on E
+  - a real sign out, on Windows and on GNOME, with an app that sleeps 2 s and 500 ms in its `Drop` and
+    then writes a file: the file is there. Played by a script, the messages of a Windows sign out and
+    the portal's end of a session leave it there

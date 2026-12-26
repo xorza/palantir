@@ -563,3 +563,67 @@ fn escape_with_selection_does_not_blur() {
     let blur2 = apply_key(&mut s, &mut state, press(Key::Escape));
     assert!(blur2, "second escape (no selection) must blur");
 }
+
+/// Left and Right go where they point: in a line that runs from right to left Left reads on and
+/// Right back, by a letter, by a word, and off a selection. Each \u{5e9} is two bytes. The
+/// direction is the line's, so a Latin line keeps its own, and an empty one runs right.
+#[test]
+fn the_arrows_go_by_the_direction_of_the_line() {
+    type Case = (
+        &'static str,
+        usize,
+        Option<usize>,
+        Key,
+        Modifiers,
+        usize,
+        Option<usize>,
+    );
+
+    let hebrew = "\u{5e9}\u{5e9}\u{5e9}\u{5e9}";
+    let words = "\u{5e9}\u{5e9} \u{5e9}\u{5e9}";
+    let two_lines = "ab\n\u{5e9}\u{5e9}";
+    let word = Modifiers::CTRL;
+    let extend = Modifiers::SHIFT;
+    let plain = Modifiers::NONE;
+    let cases: [Case; 14] = [
+        (hebrew, 0, None, Key::ArrowLeft, plain, 2, None),
+        (hebrew, 0, None, Key::ArrowRight, plain, 0, None),
+        (hebrew, 4, None, Key::ArrowRight, plain, 2, None),
+        (hebrew, 8, None, Key::ArrowLeft, plain, 8, None),
+        (hebrew, 6, Some(2), Key::ArrowLeft, plain, 6, None),
+        (hebrew, 6, Some(2), Key::ArrowRight, plain, 2, None),
+        (hebrew, 2, None, Key::ArrowLeft, extend, 4, Some(2)),
+        (words, 0, None, Key::ArrowLeft, word, 4, None),
+        (words, 9, None, Key::ArrowRight, word, 5, None),
+        ("abcd", 0, None, Key::ArrowLeft, plain, 0, None),
+        ("abcd", 0, None, Key::ArrowRight, plain, 1, None),
+        (two_lines, 1, None, Key::ArrowLeft, plain, 0, None),
+        (two_lines, 3, None, Key::ArrowLeft, plain, 5, None),
+        ("", 0, None, Key::ArrowLeft, plain, 0, None),
+    ];
+    let id = WidgetId::from_hash("rtl-ed");
+    for (text, caret, selection, key, mods, want, want_selection) in cases {
+        let label = format!("{text:?} from {caret}, {mods:?} {key:?}");
+        let mut h = Harness::new(SMALL);
+        let mut buf = String::from(text);
+        let mut record = |ui: &mut Ui| {
+            TextEdit::new(&mut buf).id(id).multiline(true).show(ui);
+        };
+        h.frame(&mut record);
+        h.ui_mut().set_focus(id);
+        h.frame(&mut record);
+        h.ui_mut().with_state::<TextEditState, _>(id, |_, state| {
+            state.edit.caret = TextPos::downstream(caret);
+            state.edit.selection = selection;
+        });
+        h.hold_modifiers(mods);
+        h.key(key);
+        h.frame(&mut record);
+        let edit = &h.state::<TextEditState>(id).unwrap().edit;
+        assert_eq!(
+            (edit.caret.byte, edit.selection),
+            (want, want_selection),
+            "{label}"
+        );
+    }
+}

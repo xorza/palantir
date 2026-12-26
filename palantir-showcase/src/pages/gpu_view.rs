@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use crate::cube_renderer::CubeRenderer;
 use crate::scaffold;
@@ -18,12 +19,53 @@ use palantir::{
 #[derive(Debug)]
 struct Cube {
     renderer: CubeRenderer,
-    /// Whether the cube turns on its own; off at first, so a view at rest asks for no frame.
-    spinning: bool,
-    spin: f32,
+    spin: Spin,
+    /// The frame's time, which the page sets for the paint after its record.
+    now: Duration,
     turn: Turn,
     /// The turn at the press of the drag under way, which its travel adds to.
     anchor: Turn,
+}
+
+/// The cube's turn on its own, a function of the clock: the frames it sat out add nothing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Spin {
+    Still { angle: f32 },
+    Turning { from: f32, since: Duration },
+}
+
+impl Spin {
+    /// Slow, about 34° a second.
+    const RADIANS_PER_SECOND: f32 = 0.6;
+
+    const fn is_turning(self) -> bool {
+        matches!(self, Self::Turning { .. })
+    }
+
+    fn angle(self, now: Duration) -> f32 {
+        match self {
+            Self::Still { angle } => angle,
+            Self::Turning { from, since } => {
+                from + Self::RADIANS_PER_SECOND * now.saturating_sub(since).as_secs_f32()
+            }
+        }
+    }
+
+    /// Turning or still from `now` on, at the angle it has.
+    fn set_turning(&mut self, turning: bool, now: Duration) {
+        if turning == self.is_turning() {
+            return;
+        }
+        let angle = self.angle(now);
+        *self = if turning {
+            Self::Turning {
+                from: angle,
+                since: now,
+            }
+        } else {
+            Self::Still { angle }
+        };
+    }
 }
 
 /// How far a drag has turned the cube, in radians.
@@ -33,21 +75,24 @@ struct Turn {
     pitch: f32,
 }
 
-impl Cube {
-    fn new() -> Self {
+impl Default for Cube {
+    fn default() -> Self {
         let turn = Turn {
             yaw: 0.6,
             pitch: 0.5,
         };
         Self {
             renderer: CubeRenderer::default(),
-            spinning: false,
-            spin: 0.0,
+            // A view at rest asks for no frame.
+            spin: Spin::Still { angle: 0.0 },
+            now: Duration::ZERO,
             turn,
             anchor: turn,
         }
     }
+}
 
+impl Cube {
     /// Turn by a drag that has traveled `travel` px since its press, 0.01 rad a px.
     fn orbit(&mut self, travel: Vec2) {
         self.turn = Turn {
@@ -63,24 +108,14 @@ impl GpuPaint for Cube {
     }
 
     fn paint(&mut self, ctx: &mut GpuFrameCtx<'_>) {
-        // Slow auto-rotation (~34°/s), framerate-independent via real `dt` (ZERO on the first paint).
-        if self.spinning {
-            self.spin += 0.6 * ctx.dt.as_secs_f32();
-        }
-        let model = Mat4::from_rotation_y(self.spin + self.turn.yaw)
+        let model = Mat4::from_rotation_y(self.spin.angle(self.now) + self.turn.yaw)
             * Mat4::from_rotation_x(self.turn.pitch);
         self.renderer.paint(ctx, model);
     }
 }
 
-/// The cube lives in a state row under an id no node records, so it lasts as long as the `Ui`.
 pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    let id = WidgetId::from_hash("showcase::gpu_view::cube");
-    ui.with_state_or_insert_with(
-        id,
-        |_| Rc::new(RefCell::new(Cube::new())),
-        |ui, cube| view(ui, k, cube),
-    );
+    ui.with_singleton::<Rc<RefCell<Cube>>, _>(|ui, cube| view(ui, k, cube));
 }
 
 fn view_id() -> WidgetId {
@@ -99,11 +134,14 @@ fn view(ui: &mut Ui, k: Kit, cube: &Rc<RefCell<Cube>>) {
              partial repaint all come for free. It clears to transparent, so the page shows \
              around the cube. Drag inside the view to orbit it.",
             );
-            let mut spinning = cube.borrow().spinning;
-            Switch::new(&mut spinning).label("Spin").show(ui);
-            cube.borrow_mut().spinning = spinning;
+            let mut turning = cube.borrow().spin.is_turning();
+            Switch::new(&mut turning).label("Spin").show(ui);
+            let mut cube = cube.borrow_mut();
+            cube.now = ui.now();
+            let now = cube.now;
+            cube.spin.set_turning(turning, now);
         });
-    let spinning = cube.borrow().spinning;
+    let spinning = cube.borrow().spin.is_turning();
     if spinning {
         ui.request_repaint();
     }
@@ -131,6 +169,7 @@ fn view(ui: &mut Ui, k: Kit, cube: &Rc<RefCell<Cube>>) {
 mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
+    use std::time::Duration;
 
     use palantir::glam::{UVec2, Vec2};
     use palantir::{
@@ -138,8 +177,26 @@ mod tests {
         SizeSpec, Ui,
     };
 
-    use crate::pages::gpu_view::{Cube, Turn, view, view_id};
+    use crate::pages::gpu_view::{Cube, Spin, Turn, view, view_id};
     use crate::scaffold::kit::Kits;
+
+    /// Turned on after a rest of 60 s the cube goes on from the angle it had, 0.6 rad a second:
+    /// 1.2 rad 2 s later, the same after a rest at that angle, and 0.6 more a second after that.
+    #[test]
+    fn a_rest_adds_nothing_to_the_spin() {
+        let at = Duration::from_secs;
+        let near = |angle: f32, want: f32| assert!((angle - want).abs() < 1e-6, "{angle} {want}");
+        let mut spin = Spin::Still { angle: 0.0 };
+        spin.set_turning(true, at(60));
+        near(spin.angle(at(60)), 0.0);
+        near(spin.angle(at(62)), 1.2);
+        spin.set_turning(true, at(61));
+        near(spin.angle(at(62)), 1.2);
+        spin.set_turning(false, at(62));
+        near(spin.angle(at(500)), 1.2);
+        spin.set_turning(true, at(500));
+        near(spin.angle(at(501)), 1.8);
+    }
 
     /// A drag of (100, -20) px turns the cube by its travel, 0.01 rad a px, from yaw 0.6 to 1.6
     /// and pitch 0.5 to 0.3, in one frame or in ten; frames with the pointer still turn it no
@@ -148,7 +205,7 @@ mod tests {
     fn a_drag_turns_the_cube_by_its_travel_whatever_the_frames() {
         let k = Kits::default().kit(ColorScheme::Dark, &Palette::DARK);
         for moves in [1_u8, 10] {
-            let cube = Rc::new(RefCell::new(Cube::new()));
+            let cube = Rc::new(RefCell::new(Cube::default()));
             let mut record = |ui: &mut Ui| {
                 Panel::vstack()
                     .auto_id()

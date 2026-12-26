@@ -63,6 +63,11 @@ impl AppliedLevels {
         changed
     }
 
+    /// The IME area held, in physical px; `None` while IME is off.
+    pub(super) fn ime_area(&self) -> Option<Rect> {
+        self.ime.map(|ime| ime.physical)
+    }
+
     /// Adopt the IME `area` of a layout at `scale`; what the platform must do, if anything.
     pub(super) fn set_ime_area(&mut self, area: Option<ImeArea>, scale: f32) -> Option<ImeChange> {
         let ime = area.map(|ImeArea { owner, rect }| AppliedIme {

@@ -1,5 +1,5 @@
 //! Form controls in one composition. The left column is a settings form: "Airplane mode"
-//! cascade-disables the network group, and Apply drives a fake sync through `Ui::animate`. The
+//! cascade-disables the network group, and Apply starts a fake sync. The
 //! right column demos ButtonTheme styling and a progress bar; below, `Expander` disclosure.
 
 use crate::appearance::Appearance;
@@ -10,11 +10,13 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
+use std::time::Duration;
+
 use palantir::{
-    Animated, AnimationRequest, AnimationSpec, Axis, Border, Button, ButtonTheme, Checkbox, Chrome,
-    ComboBox, Configure, Corners, DragValue, Expander, ExpanderTheme, Panel, ProgressBar,
-    RadioGroup, RgbaF32, Separator, SizeSpec, Sizing, Slider, SlotDefaults, Spinner, StatefulLook,
-    Switch, Text, TextEdit, TextStyleOverrides, Tooltip, Ui, WidgetId, WidgetLook, fmt,
+    AnimationSpec, Axis, Border, Button, ButtonTheme, Checkbox, Chrome, ComboBox, Configure,
+    Corners, DragValue, Expander, ExpanderTheme, Panel, ProgressBar, RadioGroup, RgbaF32,
+    Separator, SizeSpec, Sizing, Slider, SlotDefaults, Spinner, StatefulLook, Switch, Text,
+    TextEdit, TextStyleOverrides, Tooltip, Ui, WidgetLook, fmt,
 };
 
 static REGIONS: [&str; 5] = [
@@ -25,16 +27,15 @@ static REGIONS: [&str; 5] = [
     "Oceania",
 ];
 
+/// How long the pretended sync takes.
+const SYNC: Duration = Duration::from_millis(1500);
+
 /// The form's radio group: when updates download.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Updates {
     Automatic,
     Ask,
     Never,
-}
-
-fn state_id() -> WidgetId {
-    WidgetId::from_hash("showcase::controls::state")
 }
 
 #[derive(Debug)]
@@ -48,7 +49,8 @@ struct State {
     updates: Updates,
     volume: f64,
     fps: i64,
-    syncing: bool,
+    /// When the sync under way started.
+    syncing: Option<Duration>,
     progress: f32,
     /// Each disclosure demo holds one, so the state a collapsed body keeps or loses is visible.
     skipped_note: String,
@@ -67,7 +69,7 @@ impl Default for State {
             updates: Updates::Automatic,
             volume: 0.6,
             fps: 120,
-            syncing: false,
+            syncing: None,
             progress: 0.4,
             skipped_note: String::from("type here"),
             kept_note: String::from("type here"),
@@ -82,16 +84,10 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, look: &Appearance) {
         danger: danger_style(k, &ui.theme().button),
     };
 
-    ui.with_state::<State, _>(state_id(), |ui, s| {
+    ui.with_singleton::<State, _>(|ui, s| {
         scaffold::cols(ui, |ui, col| match col {
             Col::Left => Section::new("Settings form")
-                .apis(&[
-                    api!(Panel::disabled),
-                    api!(
-                        Ui::animate
-                            as fn(&mut Ui, AnimationRequest<f32>, AnimationSpec) -> Animated<f32>
-                    ),
-                ])
+                .apis(&[api!(Panel::disabled)])
                 .show(ui, k, |ui| form(ui, k, s, &themes)),
             Col::Right => side(ui, k, s, &themes),
         });
@@ -254,7 +250,7 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
                     .show(ui)
                     .clicked()
                 {
-                    s.syncing = true;
+                    s.syncing = Some(ui.now());
                 }
                 if Button::new()
                     .style(&themes.outlined)
@@ -275,29 +271,22 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
                 .show(ui);
             });
 
-            let target = if s.syncing { 1.0 } else { 0.0 };
-            let frac = ui
-                .animate(
-                    AnimationRequest::new(
-                        WidgetId::from_hash("showcase::controls::sync"),
-                        "frac",
-                        target,
-                    ),
-                    AnimationSpec::SPRING,
-                )
-                .value;
-            if s.syncing && frac > 0.995 {
-                s.syncing = false;
-            }
-            // The bar shows only while a sync runs, so the form holds no empty track at rest.
-            if s.syncing {
-                ProgressBar::new(frac).show(ui);
-                scaffold::row(ui, |ui| {
-                    Spinner::new().size(16.0).show(ui);
-                    let percent = fmt!(ui, "syncing {:.0}%", frac * 100.0);
-                    Text::new(percent).style(&k.t.caption()).show(ui);
-                });
-            }
+            // How far the sync is, by the clock and not by an animation, which reduced motion snaps
+            // to its end. The bar shows only while a sync runs, so the form holds no empty track at
+            // rest.
+            let passed = s.syncing.map(|since| ui.now().saturating_sub(since));
+            let Some(passed) = passed.filter(|&passed| passed < SYNC) else {
+                s.syncing = None;
+                return;
+            };
+            ui.request_repaint();
+            let frac = passed.as_secs_f32() / SYNC.as_secs_f32();
+            ProgressBar::new(frac).show(ui);
+            scaffold::row(ui, |ui| {
+                Spinner::new().size(16.0).show(ui);
+                let percent = fmt!(ui, "syncing {:.0}%", frac * 100.0);
+                Text::new(percent).style(&k.t.caption()).show(ui);
+            });
         });
 }
 
@@ -432,9 +421,42 @@ fn danger_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
 
 #[cfg(test)]
 mod tests {
-    use palantir::{AnimationSpec, ColorScheme, ExpanderTheme, SlotDefaults, Theme};
+    use std::time::Duration;
 
-    use crate::pages::controls::animated_expander;
+    use palantir::glam::UVec2;
+    use palantir::{
+        AnimationSpec, ColorScheme, ExpanderTheme, Harness, Palette, Preference, Reduction,
+        SlotDefaults, Theme, Ui, UiPreferences,
+    };
+
+    use crate::appearance::Appearance;
+    use crate::pages::controls::{State, animated_expander, build};
+    use crate::scaffold::kit::Kits;
+
+    /// Apply runs a sync of 1.5 s, 15 frames of 100 ms, under reduced motion too, and again after.
+    #[test]
+    fn a_sync_takes_its_time_whatever_the_motion() {
+        let k = Kits::default().kit(ColorScheme::Dark, &Palette::DARK);
+        let look = Appearance::new();
+        for motion in [Reduction::Unreduced, Reduction::Reduced] {
+            let mut record = |ui: &mut Ui| build(ui, k, &look);
+            let mut h = Harness::builder(UVec2::new(1000, 1600)).mono().build();
+            h.ui_mut().set_preferences(UiPreferences {
+                motion: Preference::Fixed(motion),
+                ..UiPreferences::default()
+            });
+            h.prime(2, &mut record);
+            let shown = |h: &Harness| h.ui().singleton::<State>().unwrap().syncing.is_some();
+            for _ in 0..2 {
+                h.click("Apply");
+                h.frame(&mut record);
+                h.advance_frames(14, Duration::from_millis(100), &mut record);
+                assert!(shown(&h), "{motion:?}");
+                h.advance_frames(1, Duration::from_millis(100), &mut record);
+                assert!(!shown(&h), "{motion:?}");
+            }
+        }
+    }
 
     /// The theme the page shows sets every lane but the reveal's transition.
     #[test]

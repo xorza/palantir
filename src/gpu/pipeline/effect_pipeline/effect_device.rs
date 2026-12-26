@@ -10,9 +10,9 @@ use crate::effect::contract::{BACKDROPS_GROUP, IMAGES_GROUP, WORDS_GROUP};
 use crate::effect::contract::{HALO_OVERRIDE, TRIANGLE_OVERRIDE};
 use crate::effect::effect_module::EffectModule;
 use crate::gpu::device::gpu::Gpu;
-use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
+use crate::gpu::pipeline::clip_variant::Clipping;
 use crate::gpu::pipeline::shape_template;
-use crate::gpu::resource::pipeline_recipe::{self, PipelineRecipe, vertex_attr};
+use crate::gpu::resource::pipeline_recipe::{self, Pipeline, PipelineRecipe, vertex_attr};
 use crate::gpu::resource::texture_binding::{self, TextureBinding};
 use crate::primitives::effect::effect_kind::KindId;
 use crate::primitives::identity::effect_id::EffectId;
@@ -90,14 +90,14 @@ impl EffectDevice {
             })
     }
 
-    /// Builds the halves of `variant` that `target` names and it lacks, its one stage pinned to
-    /// its form. A backdrop effect also draws a material's box and dithers the result before an
-    /// 8-bit sRGB target stores it.
+    /// The half of an effect's pipeline `target` names, its one stage pinned to its form. A
+    /// backdrop effect also draws a material's box and dithers the result before an 8-bit sRGB
+    /// target stores it.
     ///
     /// # Panics
     ///
     /// For a [`ShapeForm::Rect`], as an effect draws its shape's template.
-    pub(crate) fn ensure(&self, gpu: &Gpu, variant: &mut ClipVariant, target: EffectTarget<'_>) {
+    pub(crate) fn build(&self, gpu: &Gpu, target: EffectTarget<'_>) -> Pipeline {
         let EffectTarget {
             module,
             shader,
@@ -108,7 +108,7 @@ impl EffectDevice {
                     cover,
                 },
             format,
-            halves,
+            clipping,
         } = target;
         assert!(
             form != ShapeForm::Rect,
@@ -118,9 +118,6 @@ impl EffectDevice {
             module.kind == KindId::Color || cover == TemplateCover::Whole,
             "a halo is a color effect's"
         );
-        if halves.iter().all(|&clipping| variant.is_built(clipping)) {
-            return;
-        }
         let pinned = |on: bool| f64::from(u8::from(on));
         let shape = [
             (TRIANGLE_OVERRIDE, pinned(form == ShapeForm::Triangle)),
@@ -149,9 +146,7 @@ impl EffectDevice {
             constants,
             ..PipelineRecipe::color(&label, shader, self.pipeline(module), format)
         };
-        for &clipping in halves {
-            variant.ensure(gpu, clipping, &recipe);
-        }
+        clipping.build(gpu, &recipe)
     }
 }
 
@@ -233,21 +228,21 @@ const INSTANCE_LAYOUT: wgpu::VertexBufferLayout<'static> = pipeline_recipe::vert
 );
 
 /// What one of an effect's pipelines is built for: the effect and form `key` names, from `module`
-/// through its compiled `shader`, against `format`, the halves of its [`ClipVariant`] `halves`
-/// names.
+/// through its compiled `shader`, against `format`, the half of its
+/// [`ClipVariant`](crate::gpu::pipeline::clip_variant::ClipVariant) `clipping` binds.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct EffectTarget<'a> {
     pub(crate) module: &'a EffectModule,
     pub(crate) shader: &'a wgpu::ShaderModule,
     pub(crate) key: EffectKey,
     pub(crate) format: wgpu::TextureFormat,
-    pub(crate) halves: &'a [Clipping],
+    pub(crate) clipping: Clipping,
 }
 
 #[cfg(test)]
 mod tests {
     use crate::effect::contract::{self, ContractSpec, ParamsLayout};
-    use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
+    use crate::gpu::pipeline::clip_variant::Clipping;
     use crate::gpu::pipeline::effect_pipeline::effect_device::{EffectDevice, EffectTarget};
     use crate::gpu::resource::texture_binding::TextureBinding;
     use crate::gpu::test_gpu::headless_test_gpu;
@@ -258,10 +253,11 @@ mod tests {
     use crate::renderer::render_buffer::shape_form::ShapeForm;
     use crate::renderer::render_buffer::template_cover::TemplateCover;
 
-    /// A color and a backdrop effect each build the halves of a box and of a triangle a target
-    /// names, clipless first; a rect's one quad is refused. A backdrop effect's halo is refused.
+    /// A color and a backdrop effect each build a box and a triangle, clipless and clipped; a
+    /// rect's one quad is refused. A color effect builds its halo, and a backdrop effect's is
+    /// refused.
     #[test]
-    fn an_effect_builds_the_half_its_target_names() {
+    fn an_effect_builds_each_form_it_draws() {
         let gpu = headless_test_gpu();
         let device = EffectDevice::new(&gpu, &TextureBinding::new(&gpu));
         let spec = |kind| ContractSpec {
@@ -281,7 +277,7 @@ mod tests {
             )
             .unwrap();
             let shader = EffectDevice::shader(&gpu, EffectId(0), &module);
-            let covered = |form, cover, halves| EffectTarget {
+            let covered = |form, cover, clipping| EffectTarget {
                 module: &module,
                 shader: &shader,
                 key: EffectKey {
@@ -290,35 +286,27 @@ mod tests {
                     cover,
                 },
                 format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                halves,
+                clipping,
             };
-            let target = |form, halves| covered(form, TemplateCover::Whole, halves);
             for form in [ShapeForm::Box, ShapeForm::Triangle] {
-                let mut variant = ClipVariant::NONE;
-                device.ensure(&gpu, &mut variant, target(form, &[Clipping::Off]));
-                assert!(variant.is_built(Clipping::Off), "{kind:?} {form:?}");
-                assert!(!variant.is_built(Clipping::On), "{kind:?} {form:?}");
-                device.ensure(
-                    &gpu,
-                    &mut variant,
-                    target(form, &[Clipping::Off, Clipping::On]),
-                );
-                assert!(variant.is_built(Clipping::On), "{kind:?} {form:?}");
+                for clipping in Clipping::ALL {
+                    device.build(&gpu, covered(form, TemplateCover::Whole, clipping));
+                }
             }
             panic_probe::assert_panics_with("an effect draws its shape's template", || {
-                let mut rect = ClipVariant::NONE;
-                device.ensure(&gpu, &mut rect, target(ShapeForm::Rect, &[Clipping::Off]));
+                device.build(
+                    &gpu,
+                    covered(ShapeForm::Rect, TemplateCover::Whole, Clipping::Off),
+                );
             });
-            let mut halo = ClipVariant::NONE;
-            let rim = covered(ShapeForm::Box, TemplateCover::Rim, &[Clipping::Off]);
+            let rim = covered(ShapeForm::Box, TemplateCover::Rim, Clipping::Off);
             match kind {
                 KindId::Color => {
-                    device.ensure(&gpu, &mut halo, rim);
-                    assert!(halo.is_built(Clipping::Off), "a color effect's halo");
+                    device.build(&gpu, rim);
                 }
                 KindId::Backdrop => {
                     panic_probe::assert_panics_with("a halo is a color effect's", || {
-                        device.ensure(&gpu, &mut halo, rim);
+                        device.build(&gpu, rim);
                     });
                 }
             }

@@ -3,6 +3,7 @@
 
 use crate::damage::Damage;
 use crate::host::harness::Harness;
+use crate::host::harness::harness_builder::HarnessDepth;
 use crate::internals::oracle::Oracle;
 use crate::internals::oracle_scene::{self, Knobs, SCRIPTS, SURFACE};
 use crate::internals::seeded_rng::SeededRng;
@@ -288,10 +289,13 @@ fn a_hair_of_zoom_moves_far_content() {
     }
 }
 
-/// A scale past what an `f32` holds once pivoted leaves the frame standing.
+/// A scale past what an `f32` holds once pivoted leaves the frame and its draw list standing.
 #[test]
 fn a_huge_scale_holds_the_frame() {
-    let mut h = Harness::mono(SURFACE);
+    let mut h = Harness::builder(SURFACE)
+        .mono()
+        .depth(HarnessDepth::Compose)
+        .build();
     let mut oracle = Oracle::default();
     for scale in [1.0, 1e37, f32::MAX, 1.0] {
         oracle.step(&mut h, &format!("scale {scale}"), |ui| {

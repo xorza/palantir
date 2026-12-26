@@ -128,12 +128,12 @@ const fn pin<T>(name: &'static str, want_size: usize, want_align: usize) -> Pin 
 
 /// Expected `size_of::<Ui>()` under `cfg(test)`, one value for both profiles: the scene's
 /// `cfg(debug_assertions)` check fields sit on each plane's `Tree`, which `Forest` heap-allocates.
-const UI_SIZE: usize = 3184;
+const UI_SIZE: usize = 3200;
 
 /// Expected `size_of::<WindowFrames>()` under `cfg(test)`, the only build this module compiles
 /// in. Test-only and bench-only cells are zero-sized in release, so read it as a drift tripwire,
 /// not the shipped footprint.
-const WINDOW_FRAMES_SIZE: usize = 6360;
+const WINDOW_FRAMES_SIZE: usize = 6408;
 
 /// The per-frame hot-struct inventory, one `pin::<Type>(name, size, align)` per row, driving
 /// [`print_hot_struct_sizes`] (`#[ignore]`; prints the live table) and
@@ -252,12 +252,12 @@ const PINS: &[Pin] = &[
     pin::<CollapsedDamage>("damage::CollapsedDamage", 136, 4),
     pin::<NodeSnapshot>("damage::node_snapshot::NodeSnapshot", 48, 8),
     pin::<PushClipPayload>("payload::PushClipPayload", 24, 4),
-    pin::<DrawClosedPayload<ClosedFill>>("payload::DrawClosedPayload<ClosedFill>", 68, 4),
+    pin::<DrawClosedPayload<ClosedFill>>("payload::DrawClosedPayload<ClosedFill>", 72, 4),
     pin::<DrawShadowPayload>("payload::DrawShadowPayload", 44, 4),
     pin::<DrawTextPayload>("payload::DrawTextPayload", 64, 8),
     pin::<DrawStrokePayload>("payload::DrawStrokePayload", 100, 4),
     pin::<DrawMeshPayload>("payload::DrawMeshPayload", 64, 4),
-    pin::<DrawClosedPayload<ClosedImage>>("payload::DrawClosedPayload<ClosedImage>", 104, 8),
+    pin::<DrawClosedPayload<ClosedImage>>("payload::DrawClosedPayload<ClosedImage>", 112, 8),
     pin::<DrawIconPayload>("payload::DrawIconPayload", 32, 4),
     pin::<QuadInstance>("renderer::QuadInstance", 104, 4),
     pin::<CurveInstance>("renderer::CurveInstance", 80, 4),

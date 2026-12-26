@@ -2,8 +2,8 @@ use crate::diagnostics::gpu_pass_stats::{BackdropTimes, BatchKind, GpuPassStats}
 use crate::gpu::device::device_requirements::DeviceRequirements;
 use crate::gpu::device::gpu_wait::GpuWait;
 use crate::gpu::frame::gpu_timings::query_tracer::{
-    BACKDROP_IDX, COPY_OUT_IDX, LAG_FRAMES, MAX_TIMESTAMPS, Publisher, QUERY_COUNT, QueryTracer,
-    SlotState, maps_landed,
+    BACKDROP_IDX, COPY_OUT_IDX, FrameRecord, LAG_FRAMES, MAX_TIMESTAMPS, Publisher, QUERY_COUNT,
+    QueryTracer, SlotState, maps_landed,
 };
 use crate::gpu::frame::gpu_timings::{BackdropPhase, Mark};
 use crate::gpu::frame::main_segment::MainSegment;
@@ -157,6 +157,16 @@ fn a_ninth_break_publishes_no_backdrop_times() {
         }
         let timed = (at < 8).then_some(at as u32 + 1);
         assert_eq!(tracer.cursor.record.backdrop_breaks(), timed);
+    }
+}
+
+/// Sixteen passes fill the statistics queries; a seventeenth leaves the frame no sums.
+#[test]
+fn a_seventeenth_pass_publishes_no_statistics() {
+    for (passes, sums) in [(16, Some(16)), (17, None)] {
+        let mut record = FrameRecord::new();
+        record.stats_passes = passes;
+        assert_eq!(record.stats_passes(), sums);
     }
 }
 

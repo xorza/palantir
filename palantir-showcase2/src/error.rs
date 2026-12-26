@@ -23,7 +23,7 @@ impl Display for RunError {
             Self::Usage => write!(
                 f,
                 "usage: {} [--page PAGE | --shot SCRIPT [--out DIR] [--against DIR]]",
-                env!("CARGO_CRATE_NAME")
+                env!("CARGO_PKG_NAME")
             ),
             Self::UnknownPage(error) => error.fmt(f),
             Self::Gpu(_) => f.write_str("no headless graphics device opened"),

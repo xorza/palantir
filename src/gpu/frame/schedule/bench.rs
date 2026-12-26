@@ -14,8 +14,8 @@
 //! spread evenly through it: the CPU the breaks add over one walk.
 //!
 //! Walks run at full repaint (`damage = None`), as the damage opener's two fixed steps would only
-//! dilute the per-group signal. Wall time is the decision metric; step and scissor counts print
-//! once per workload.
+//! dilute the per-group signal. Wall time is the decision metric; each case first asserts its
+//! scissor count.
 
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};

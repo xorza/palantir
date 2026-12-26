@@ -20,7 +20,7 @@ pub(crate) struct ImageDrawRow {
 }
 
 /// Per-image GPU state. The shader samples at `uv_min + corner * uv_size` and multiplies by
-/// `tint`; the UV pair carries the `Fit::Cover` crop.
+/// `tint`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct ImageInstance {
@@ -28,13 +28,15 @@ pub(crate) struct ImageInstance {
     /// image of a box's or a triangle's [`ShapeForm`], the shape that clips it, which a plain
     /// image leaves unread.
     pub(crate) header: ShapeHeader,
-    /// UV crop top-left (0..1 texture coords).
+    /// Top-left, in 0..1 texture coords, of the part of the texture the image shows, or of its
+    /// repeats where tiled.
     pub(crate) uv_min: Vec2,
-    /// UV crop extent: `(1, 1)` normally, smaller for `Cover`, `> 1` for `Tile`.
+    /// Extent of that part: `(1, 1)` for the whole texture, smaller for a crop, `> 1` for repeats.
     pub(crate) uv_size: Vec2,
     /// Linear-RGBA tint, premultiplied in the shader.
     pub(crate) tint: RgbaF16,
-    /// Tile wrap, min/mag nearest sampling and minification tap mode.
+    /// Tile wrap, the clamp to the UV rect ([`ImageFlags::CLAMP_TO_UV`]), min/mag nearest sampling
+    /// and minification tap mode.
     pub(crate) flags: ImageFlags,
     /// The image's own rect relative to `header.rect.min`, past which a shaped image shows
     /// nothing. An edge on the shape's, within the composer's slack, or past it is out of reach

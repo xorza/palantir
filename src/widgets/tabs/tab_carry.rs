@@ -1,5 +1,6 @@
 //! [`TabCarry`]: the tab a pointer drag carries, from the chip's drag start to its release.
 
+use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::keyboard::key::Key;
 use crate::ui::Ui;
@@ -30,8 +31,15 @@ impl<K: Copy + PartialEq> TabCarry<K> {
         started.is_some()
     }
 
-    pub(crate) fn cancel(&mut self, ui: &mut Ui) {
-        if self.0.is_some() && ui.shortcut_pressed(Key::Escape) {
+    /// Escape gives the carry up. It is read as the scope of `strip`, whose chip is carried and
+    /// which takes Escape meanwhile, so a dialog around it stays open; and as the record position's,
+    /// for an app that moved the focus out of the strip mid-drag. `None` for a chip no strip holds.
+    pub(crate) fn cancel(&mut self, ui: &mut Ui, strip: Option<WidgetId>) {
+        if self.0.is_none() {
+            return;
+        }
+        let own = strip.is_some_and(|strip| ui.shortcut_pressed_as(strip, Key::Escape));
+        if own || ui.shortcut_pressed(Key::Escape) {
             self.0 = None;
         }
     }

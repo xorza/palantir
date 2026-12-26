@@ -177,8 +177,7 @@ impl DockTabs for Panes<'_> {
 }
 
 pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    let state_id = WidgetId::from_hash("showcase::dock::state");
-    ui.with_state::<State, _>(state_id, |ui, s| {
+    ui.with_singleton::<State, _>(|ui, s| {
         reopen_row(ui, k, s);
         Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
             // The scan settles the arrangement before the record walks it, so a click draws on

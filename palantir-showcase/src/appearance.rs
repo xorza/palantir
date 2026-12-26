@@ -3,7 +3,6 @@
 
 use palantir::{
     ButtonTheme, ColorCoords, ColorModel, ColorScheme, FocusRingTheme, Palette, RgbaF32, Theme, Ui,
-    WidgetId,
 };
 
 use crate::scaffold;
@@ -36,6 +35,10 @@ pub(crate) struct Appearance {
     /// Moved by every edit; each window builds its themes once a generation.
     generation: u64,
 }
+
+/// The generation of edits the themes of a [`Ui`] were built from; 0 for none.
+#[derive(Debug, Default)]
+struct Applied(u64);
 
 impl Appearance {
     /// The stock look, not yet applied.
@@ -120,9 +123,8 @@ impl Appearance {
     /// Build both themes into `ui` when it has not seen this generation of edits, so a theme is
     /// never built per frame.
     pub(crate) fn apply(&self, ui: &mut Ui) {
-        let id = WidgetId::from_hash("showcase::appearance::applied");
-        ui.with_state::<u64, _>(id, |ui, applied| {
-            if *applied == self.generation {
+        ui.with_singleton::<Applied, _>(|ui, applied| {
+            if applied.0 == self.generation {
                 return;
             }
             for scheme in ColorScheme::ALL {
@@ -132,7 +134,7 @@ impl Appearance {
                 ui.set_scheme_theme(scheme, theme)
                     .expect("a theme built from parts names no press effect");
             }
-            *applied = self.generation;
+            applied.0 = self.generation;
         });
     }
 }

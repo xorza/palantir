@@ -4,7 +4,6 @@ use palantir::{Key, Shortcut, ShortcutMods, Ui, UserScale};
 
 use crate::app_state::AppState;
 use crate::catalog;
-use crate::demos::respond::windows;
 use crate::page::Page;
 use crate::shell::rail::Rail;
 
@@ -24,7 +23,7 @@ enum Step {
 }
 
 /// Ctrl+K starts a new search; Alt+↑ and Alt+↓ step through the pages it finds, as Storybook binds
-/// them. ⌘Q / Ctrl+Q quits (palantir drops winit's default macOS menu, and with it the native ⌘Q).
+/// them.
 /// F9 / F10 / F12 are the diagnostics switches; Ctrl+`-` / `=` / `0` the UI-scale stepper.
 pub(super) fn handle(ui: &mut Ui, page: Page, rail: &mut Rail, app: &mut AppState) {
     if ui.shortcut_pressed(SEARCH) {
@@ -36,9 +35,6 @@ pub(super) fn handle(ui: &mut Ui, page: Page, rail: &mut Rail, app: &mut AppStat
         {
             app.goto(page);
         }
-    }
-    if ui.shortcut_pressed(Shortcut::ctrl('Q')) {
-        windows::close_main(ui, app);
     }
     let mut overlay = ui.debug_overlay();
     overlay.damage_rect ^= ui.shortcut_pressed(DAMAGE_RECTS);

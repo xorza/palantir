@@ -52,6 +52,7 @@ impl<'a> Checkbox<'a> {
 
     /// Record the row and report whether this frame flipped the bool. A flip commits at once
     /// (`committed == changed`).
+    #[track_caller]
     pub fn show(self, ui: &mut Ui) -> ValueResponse {
         // An `Rc` bump, so the slot outlives the `&mut Ui`.
         let theme = Rc::clone(ui.theme());

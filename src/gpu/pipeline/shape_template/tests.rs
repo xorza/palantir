@@ -361,3 +361,51 @@ fn a_halos_outlines_place_its_chains() {
         );
     }
 }
+
+const DEEP_PROBE: &str = "
+@group(0) @binding(14) var<storage, read> probe_in: array<vec4<f32>>;
+@group(0) @binding(15) var<storage, read_write> probe_out: array<vec4<f32>>;
+@compute @workgroup_size(1)
+fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
+let q = probe_in[id.x];
+var s: PalantirShape;
+s.n = 4u;
+s.p0 = vec2<f32>(0.0, 0.0);
+s.p1 = vec2<f32>(q.x, 0.0);
+s.p2 = q.xy;
+s.p3 = vec2<f32>(0.0, q.y);
+s.radius = vec4<f32>(q.z, 0.0, q.z, 0.0);
+s.inradius = 100.0;
+let inner = palantir_inner_point(s, 0u, palantir_shape_corner(s, 0u), PALANTIR_ARC_SEGMENTS, q.w);
+probe_out[id.x] = vec4<f32>(palantir_corner_deep(s, 1u, q.w), inner);
+}
+";
+
+/// The arcs of 40 at the top left and bottom right of a box of 56 x 40, 14.5 in, both run past an
+/// edge of the sharp top right corner between them: the bottom right one past the right side, by its
+/// sagitta `25.5 - √(25.5² - 14.5²) = 4.52`, which brings the end of the top edge within the reach of
+/// the other. Centered at (40, 40) and (16, 0), 46.65 apart, they share two points `√(25.5² -
+/// 23.32²) = 10.31` off (28, 20) along `(40, -24) / 46.65`, the one toward the corner (36.84, 14.70),
+/// where the top left arc's chain ends. On a box of 200 x 40 the top left arc ends on its own, over
+/// its center, and the corner's deep point is 14.5 from the top edge and 14.5 + 4.52 from the side.
+#[test]
+fn two_arcs_past_a_sharp_corner_meet_at_its_deep_point() {
+    let inputs = [[56.0_f32, 40.0, 40.0, 14.5], [200.0, 40.0, 40.0, 14.5]];
+    let want = [
+        [36.839, 14.697, 36.839, 14.697],
+        [180.976, 14.5, 40.0, 14.5],
+    ];
+    let shader = ShaderBody {
+        label: "palantir.template",
+        wgsl: "",
+        includes: &[SHAPE_TEMPLATE],
+        constants: &[shape_template::CONSTANT],
+    };
+    let got: Vec<[f32; 4]> = shader.probe(DEEP_PROBE, &inputs);
+    for (got, want) in got.iter().zip(want) {
+        assert!(
+            got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 2e-3),
+            "{got:?}, want {want:?}"
+        );
+    }
+}

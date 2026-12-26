@@ -74,14 +74,18 @@ impl QuadVariants {
         shadows: [const { [const { ClipVariant::NONE }; PageSlots::COUNT] }; ShadowEntry::COUNT],
     };
 
-    const fn variant(&self, draw: QuadDraw, slots: PageSlots) -> &ClipVariant {
+    pub(super) const fn variant(&self, draw: QuadDraw, slots: PageSlots) -> &ClipVariant {
         match draw {
             QuadDraw::Fill(form) => &self.fills[form.idx() as usize],
             QuadDraw::Shadow(entry) => &self.shadows[entry as usize][slots.idx()],
         }
     }
 
-    const fn variant_mut(&mut self, draw: QuadDraw, slots: PageSlots) -> &mut ClipVariant {
+    pub(super) const fn variant_mut(
+        &mut self,
+        draw: QuadDraw,
+        slots: PageSlots,
+    ) -> &mut ClipVariant {
         match draw {
             QuadDraw::Fill(form) => &mut self.fills[form.idx() as usize],
             QuadDraw::Shadow(entry) => &mut self.shadows[entry as usize][slots.idx()],
@@ -281,55 +285,45 @@ impl QuadPipeline {
         }
     }
 
-    pub(super) fn ensure_draw(
-        &self,
-        variants: &mut QuadVariants,
-        gpu: &Gpu,
-        target: VariantTarget,
-        draw: QuadDraw,
-    ) {
+    /// The half of `draw`'s pipeline `target` binds.
+    pub(super) fn build(&self, gpu: &Gpu, target: VariantTarget, draw: QuadDraw) -> Pipeline {
         let VariantTarget {
             format,
             variant: FrameVariant { clipping, slots },
         } = target;
         let instance = [Some(INSTANCE_LAYOUT)];
         let label = draw_label(draw);
-        let variant = variants.variant_mut(draw, slots.mask);
         match draw {
-            QuadDraw::Fill(form) => {
-                variant.ensure(
-                    gpu,
-                    clipping,
-                    &PipelineRecipe {
-                        vertex_entry: match self.shape_cells {
-                            ShapeCells::Template => "vs_template",
-                            #[cfg(feature = "internals")]
-                            ShapeCells::OneQuad => "vs",
-                        },
-                        fragment_entry: match self.shape_cells {
-                            ShapeCells::Template => "fs_template",
-                            #[cfg(feature = "internals")]
-                            ShapeCells::OneQuad => "fs",
-                        },
-                        constants: &[
-                            ("SHAPE_FORM", f64::from(form.shape() as u32)),
-                            ("FILL_BRUSH", f64::from(form.brush() as u32)),
-                        ],
-                        vertex_buffers: &instance,
-                        topology: self.shape_cells.topology(),
-                        ..PipelineRecipe::color(label, &self.shader, &self.layout, format)
+            QuadDraw::Fill(form) => clipping.build(
+                gpu,
+                &PipelineRecipe {
+                    vertex_entry: match self.shape_cells {
+                        ShapeCells::Template => "vs_template",
+                        #[cfg(feature = "internals")]
+                        ShapeCells::OneQuad => "vs",
                     },
-                );
-            }
+                    fragment_entry: match self.shape_cells {
+                        ShapeCells::Template => "fs_template",
+                        #[cfg(feature = "internals")]
+                        ShapeCells::OneQuad => "fs",
+                    },
+                    constants: &[
+                        ("SHAPE_FORM", f64::from(form.shape() as u32)),
+                        ("FILL_BRUSH", f64::from(form.brush() as u32)),
+                    ],
+                    vertex_buffers: &instance,
+                    topology: self.shape_cells.topology(),
+                    ..PipelineRecipe::color(label, &self.shader, &self.layout, format)
+                },
+            ),
             QuadDraw::Shadow(entry) => {
                 let (fragment_entry, series) = match entry {
                     ShadowEntry::General => ("fs_shadow", false),
                     ShadowEntry::Tables => ("fs_shadow_tables", false),
                     ShadowEntry::TablesWide => ("fs_shadow_tables", true),
                 };
-                variant.ensure(
+                clipping.build(
                     gpu,
-                    clipping,
                     &PipelineRecipe {
                         vertex_entry: "vs_shadow",
                         fragment_entry,
@@ -348,7 +342,7 @@ impl QuadPipeline {
                         topology: self.shadow_cells.topology(),
                         ..PipelineRecipe::color(label, &self.shader, &self.layout, format)
                     },
-                );
+                )
             }
         }
     }
@@ -398,6 +392,11 @@ impl QuadPipeline {
         atlas: &AtlasTextures,
     ) {
         self.cutouts.prepare(ctx, cutouts, placements, atlas);
+    }
+
+    /// Drop the target the cutouts bake through, as the system runs short of memory.
+    pub(crate) fn purge(&mut self) {
+        self.cutouts.purge();
     }
 
     pub(crate) fn runs(&self, instances: Span) -> Runs<impl Fn(u32) -> QuadDraw + '_> {
@@ -574,9 +573,11 @@ pub(crate) mod internals {
 #[cfg(test)]
 pub(crate) mod test_internals {
     use crate::gpu::atlas::page_slots::PageSlots;
+    use crate::gpu::device::gpu::Gpu;
     use crate::gpu::pipeline::clip_variant::Clipping;
-    use crate::gpu::pipeline::quad_pipeline::QuadVariants;
+    use crate::gpu::pipeline::frame_variant::{FrameVariant, VariantTarget};
     use crate::gpu::pipeline::quad_pipeline::quad_draw::QuadDraw;
+    use crate::gpu::pipeline::quad_pipeline::{QuadPipeline, QuadVariants};
 
     impl QuadVariants {
         pub(crate) const fn is_built(
@@ -586,6 +587,23 @@ pub(crate) mod test_internals {
             slots: PageSlots,
         ) -> bool {
             self.variant(draw, slots).is_built(clipping)
+        }
+    }
+
+    impl QuadPipeline {
+        /// Builds `draw`'s half where `variants` lacks it, with no backend around it.
+        pub(crate) fn ensure_draw(
+            &self,
+            variants: &mut QuadVariants,
+            gpu: &Gpu,
+            target: VariantTarget,
+            draw: QuadDraw,
+        ) {
+            let FrameVariant { clipping, slots } = target.variant;
+            let variant = variants.variant_mut(draw, slots.mask);
+            if !variant.is_built(clipping) {
+                variant.place(clipping, self.build(gpu, target, draw));
+            }
         }
     }
 }

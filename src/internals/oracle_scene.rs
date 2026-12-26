@@ -59,6 +59,9 @@ pub struct Knobs {
     /// `front` is a blurring material, and so is one of two panes side by side ([`panes`]).
     glass: bool,
     swap_panes: bool,
+    /// A node's own glass over its child, and one more row before them ([`glass_rows`]).
+    glass_rows: bool,
+    lead_row: bool,
     /// The clock the window stands at, which the turning line reads.
     pub at: Duration,
 }
@@ -85,6 +88,8 @@ impl Knobs {
         zoom: 1.0,
         glass: false,
         swap_panes: false,
+        glass_rows: false,
+        lead_row: false,
         at: Duration::ZERO,
     };
 }
@@ -127,6 +132,11 @@ const WIDE_ARCS: Knobs = Knobs {
 const GLASS: Knobs = Knobs {
     glass: true,
     front_shift: 30.0,
+    ..Knobs::BASE
+};
+
+const GLASS_ROWS: Knobs = Knobs {
+    glass_rows: true,
     ..Knobs::BASE
 };
 
@@ -306,6 +316,25 @@ pub const SCRIPTS: &[Script] = &[
         ],
         escalated: &[],
     },
+    // What the lower of a node's two glass rows reads changes, and its rows shift so that one glass
+    // takes the place of the other.
+    Script {
+        name: "glass_rows_of_one_node",
+        steps: &[
+            GLASS_ROWS,
+            Knobs {
+                fill: RgbaF32::srgb(0.9, 0.9, 0.1),
+                ..GLASS_ROWS
+            },
+            GLASS_ROWS,
+            Knobs {
+                lead_row: true,
+                ..GLASS_ROWS
+            },
+            GLASS_ROWS,
+        ],
+        escalated: &[],
+    },
 ];
 
 /// The scene as `k` sets it, over [`picture`]'s image.
@@ -397,6 +426,9 @@ pub fn record(ui: &mut Ui, k: Knobs, picture: &ImageHandle) {
     if k.glass {
         panes(ui, k);
     }
+    if k.glass_rows {
+        glass_rows(ui, k);
+    }
     if k.dialog {
         dialog(ui);
     }
@@ -450,6 +482,29 @@ fn panes(ui: &mut Ui, k: Knobs) {
                         square(name, 20.0, RgbaF32::srgb(0.9, 0.9, 0.1)).show(ui);
                     }
                 }
+            });
+    });
+}
+
+/// A canvas that paints over its child: a glass whose blur reads the child, a smaller one inside it
+/// that reads the first alone, and a square. A leading row lies out of reach of both.
+fn glass_rows(ui: &mut Ui, k: Knobs) {
+    let at = Vec2::new(205.0, 222.0);
+    ui.layer(Layer::Popup).at(at).show(|ui| {
+        Panel::canvas()
+            .id(WidgetId::from_hash("glass-rows"))
+            .size((Sizing::fixed(110.0), Sizing::fixed(70.0)))
+            .show(ui, |ui| {
+                square("under-glass", 10.0, k.fill)
+                    .at((10.0, 20.0))
+                    .show(ui);
+                let row = |x, y, side| Shape::rect().at(Rect::new(x, y, side, side));
+                if k.lead_row {
+                    ui.add_shape(row(0.0, 0.0, 4.0), RgbaF32::WHITE);
+                }
+                ui.add_shape(row(24.0, 10.0, 40.0), Material::blur(4.0));
+                ui.add_shape(row(46.0, 20.0, 14.0), Material::blur(4.0));
+                ui.add_shape(row(50.0, 24.0, 6.0), RgbaF32::srgb(0.9, 0.2, 0.2));
             });
     });
 }

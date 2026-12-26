@@ -4,9 +4,10 @@
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::keyboard::key::Key;
-use crate::primitives::input::pointer::PointerEvent;
+use crate::primitives::input::pointer::{PointerButton, PointerEvent};
 use crate::primitives::input::sense::Sense;
-use crate::primitives::input::watch::PointerWake;
+use crate::primitives::input::shortcut::Shortcut;
+use crate::primitives::input::watch::{KeyboardWake, PointerWake};
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::text::text_input::TextInput;
@@ -33,9 +34,9 @@ enum TooltipState {
         since: Duration,
     },
     Visible,
-    /// A press or Escape hid the bubble, which stays hidden until the pointer leaves, as Qt's,
-    /// Win32's and a browser's `title` tooltips hide on a press, and WCAG 1.4.13 asks a tooltip
-    /// to dismiss without a pointer move.
+    /// A press or Escape hid the bubble, which stays hidden until the pointer leaves with no button
+    /// held on the trigger, as Qt's, Win32's and a browser's `title` tooltips hide on a press, and
+    /// WCAG 1.4.13 asks a tooltip to dismiss without a pointer move.
     Dismissed,
 }
 
@@ -139,8 +140,13 @@ impl<'a> Tooltip<'a> {
         let pointer_over = self.trigger.pointer_over;
         let trigger_disabled = self.trigger.disabled;
         let trigger_rect = self.trigger.rect;
-        let active_trigger =
-            pointer_over && !self.label.is_empty() && (!trigger_disabled || self.when_disabled);
+        let attached = !self.label.is_empty() && (!trigger_disabled || self.when_disabled);
+        let active_trigger = attached && pointer_over;
+        // A drag that leaves the trigger and comes back shows nothing over the value it drags.
+        let held = attached
+            && PointerButton::ALL
+                .iter()
+                .any(|&button| self.trigger.button(button).held());
 
         let now = ui.now();
 
@@ -152,12 +158,11 @@ impl<'a> Tooltip<'a> {
             .unwrap_or_default();
         // Read on every frame the pointer rests on the trigger, so the button watch it places
         // delivers the next frame's press.
-        let dismissed = active_trigger && dismissed(ui, trigger_id);
-        let state = if !active_trigger {
-            TooltipState::Idle
-        } else if dismissed && matches!(prev, TooltipState::Hovering { .. } | TooltipState::Visible)
-        {
+        let dismissed = active_trigger && dismissed(ui);
+        let state = if held || dismissed {
             TooltipState::Dismissed
+        } else if !active_trigger {
+            TooltipState::Idle
         } else {
             let since = match prev {
                 TooltipState::Dismissed | TooltipState::Visible => None,
@@ -232,15 +237,27 @@ impl<'a> Tooltip<'a> {
     }
 }
 
-/// Whether a press while the pointer rests on the trigger, or an Escape granted to its scope,
-/// dismisses the bubble this frame. Read only while the pointer rests on the trigger, so the
-/// button watch wakes no frame elsewhere.
-fn dismissed(ui: &mut Ui, trigger_id: WidgetId) -> bool {
+/// Whether a press or an Escape while the pointer rests on the trigger dismisses the bubble this
+/// frame. Read only while the pointer rests on the trigger, so the button watch wakes no frame
+/// elsewhere.
+///
+/// Escape is a fact of the plane: read whatever scope it is granted to, and taken from none, as
+/// WCAG 1.4.13 asks a way out "without moving pointer hover or keyboard focus"
+/// (<https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html>), while an overlay
+/// above keeps its own. Refused: the grant of the trigger's scope, which only the last scope of the
+/// window has; a scope of the tooltip's own, which would keep the key from the dialog under it.
+fn dismissed(ui: &mut Ui) -> bool {
     let pressed = ui
         .pointer_events(PointerWake::BUTTONS)
         .iter()
         .any(|event| matches!(event, PointerEvent::Pressed { .. }));
-    pressed || ui.key_pressed_as(trigger_id, Key::Escape)
+    let escape = Shortcut::key(Key::Escape);
+    ui.watch_shortcut(escape);
+    let escaped = ui
+        .keyboard_events(KeyboardWake::NONE)
+        .iter()
+        .any(|&press| escape.matches(press));
+    pressed || escaped
 }
 
 impl Tooltip<'_> {

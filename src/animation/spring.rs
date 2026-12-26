@@ -161,9 +161,9 @@ impl SpringTransition {
         } else {
             let psi = discriminant.sqrt();
             let theta = psi * dt;
-            // The slow root's decay `e^(-(h-ψ)t)` scales the product; `ψ < h`
-            // for positive stiffness, so it never exceeds 1.
-            let slow = ((psi - half_damping) * dt).libm_exp();
+            // The slow root's decay `e^(-(h-ψ)t)` scales the product. `h - ψ` cancels where `h` is
+            // large, so the root is written as `k/(h+ψ)`.
+            let slow = (-decay_rate(stiffness, half_damping) * dt).libm_exp();
             let shrink = (-2.0 * theta).libm_exp_m1();
             let sinhc = if theta == 0.0 {
                 1.0
