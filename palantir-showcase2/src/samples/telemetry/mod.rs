@@ -33,13 +33,22 @@ pub(crate) const ENTRY: &Entry = &Entry {
     source: source!("src/samples/telemetry/mod.rs"),
     prepare: |app| {
         let now = app.now;
-        app.pages.state::<Telemetry>().advance(now);
+        app.samples.telemetry.advance(now);
     },
     show,
 };
 
+/// What a person does at the night.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TelemetryAction {
+    /// Play it, or stop it.
+    Toggle,
+    /// Go to this hour, and stop there.
+    Seek(f32),
+}
+
 #[derive(Debug)]
-struct Telemetry {
+pub(crate) struct Telemetry {
     /// Hours into the night.
     at: f32,
     /// The last frame's time while the night plays.
@@ -58,6 +67,13 @@ impl Default for Telemetry {
 impl Telemetry {
     /// Hours of the night a second plays.
     const HOURS_PER_S: f32 = 0.5;
+
+    pub(crate) fn update(&mut self, action: TelemetryAction, now: Duration) {
+        match action {
+            TelemetryAction::Toggle => self.toggle(now),
+            TelemetryAction::Seek(at) => self.seek(at),
+        }
+    }
 
     fn toggle(&mut self, now: Duration) {
         if self.plays.take().is_none() {
@@ -95,7 +111,7 @@ const PAIRED_W: f32 = 900.0;
 const STACKED_H: f32 = 280.0;
 
 fn show(ui: &mut Ui, app: &AppState, k: Kit) {
-    let state = app.pages.get::<Telemetry>();
+    let state = &app.samples.telemetry;
     if state.plays.is_some() {
         ui.request_repaint();
     }
@@ -166,12 +182,8 @@ fn transport(ui: &mut Ui, k: Kit, state: &Telemetry) {
                 "Play the night"
             };
             let play = Button::new().label(label).min_size((PLAY_W, 0.0));
-            play.show(ui).on_click(ui, |_| {
-                Action::app(|app| {
-                    let now = app.now;
-                    app.pages.state::<Telemetry>().toggle(now);
-                })
-            });
+            play.show(ui)
+                .on_click(ui, |_| Action::Telemetry(TelemetryAction::Toggle));
             Slider::new(state.at, 0.0..=f64::from(HOURS))
                 .size(SizeSpec::FILL_W)
                 .show(ui)
@@ -184,8 +196,8 @@ fn transport(ui: &mut Ui, k: Kit, state: &Telemetry) {
         });
 }
 
-fn seek(at: f32) -> Action {
-    Action::page(move |state: &mut Telemetry| state.seek(at))
+const fn seek(at: f32) -> Action {
+    Action::Telemetry(TelemetryAction::Seek(at))
 }
 
 /// The transport's button, as wide for either label.
@@ -536,11 +548,11 @@ mod tests {
             Vec2::new(chart.min.x + GUTTER + share * span, chart.center().y)
         };
         let stands_at = |shell: &Shell, hour: f32| {
-            let Telemetry { at, plays } = *shell.app.pages.get();
+            let Telemetry { at, plays } = shell.app.samples.telemetry;
             assert!((at - hour).abs() < 1e-5, "{at} for {hour}");
             assert_eq!(plays, None);
         };
-        assert!(shell.app.pages.get::<Telemetry>().plays.is_some());
+        assert!(shell.app.samples.telemetry.plays.is_some());
         h.press(along(0.25), PointerButton::Left);
         h.frame_app(&mut shell);
         stands_at(&shell, 2.0);

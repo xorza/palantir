@@ -3,6 +3,7 @@
 
 pub(crate) mod appearance_panel;
 mod rail;
+pub(crate) mod shell_action;
 mod shortcuts;
 
 use std::mem;
@@ -16,13 +17,14 @@ use palantir::{
 use crate::action::{Action, Ui};
 use crate::app_state::{AppState, SECOND_WINDOW};
 use crate::catalog;
-use crate::demos::respond::windows;
+use crate::demos::respond::windows::{self, WindowsAction};
 use crate::entry::{Entry, PageKind};
 use crate::frame_counts::FrameCounts;
 use crate::job::Job;
 use crate::look::kit::{Kit, Kits};
 use crate::look::tokens::{M, Tokens};
 use crate::page::Page;
+use crate::shell::shell_action::ShellAction;
 
 /// The widest a scrolling page's content runs, so a wide window does not strand its stages on
 /// the left and stretch its rows to the right.
@@ -61,7 +63,9 @@ impl Shell {
     /// it.
     pub fn show(&self, window: WindowToken, ui: &mut Ui) {
         // palantir drops winit's default macOS menu, and with it the native ⌘Q.
-        ui.on_shortcut(Shortcut::ctrl('Q'), |_| windows::quit());
+        ui.on_shortcut(Shortcut::ctrl('Q'), |_| {
+            Action::Windows(WindowsAction::Quit)
+        });
         match window {
             SECOND_WINDOW => {
                 let k = self.kit(ui);
@@ -131,7 +135,7 @@ impl App for Shell {
         self.app.now = window.now();
         self.app.frames = FrameCounts::before_record(window);
         for action in actions {
-            action.run(&mut self.app, commands);
+            self.app.update(action, commands);
         }
         self.app.prepare();
         if mem::take(&mut self.app.route.reveal) {
@@ -187,7 +191,7 @@ fn header(ui: &mut Ui, entry: &Entry, app: &AppState, k: Kit) {
                         parts
                             .selected(app.shows_parts)
                             .show(ui)
-                            .on_click(ui, |_| Action::app(|app| app.shows_parts ^= true));
+                            .on_click(ui, |_| Action::Shell(ShellAction::ToggleParts));
                     }
                     PageKind::Home | PageKind::Checks => {}
                 }
@@ -222,7 +226,7 @@ fn seen_in(ui: &mut Ui, app: &AppState, k: Kit, samples: &[Page]) {
                     .id_salt(sample)
                     .label(catalog::entry(sample).label)
                     .style(look);
-                way.show(ui).on_click(ui, move |_| Action::goto(sample));
+                way.show(ui).on_click(ui, move |_| Action::Goto(sample));
             }
         });
 }

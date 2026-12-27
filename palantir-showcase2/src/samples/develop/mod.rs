@@ -11,10 +11,11 @@ use std::ops::RangeInclusive;
 use palantir::glam::Vec2;
 use palantir::widget::Recorder;
 use palantir::{
-    Align, BarMode, Button, ColorButton, ColorPicker, Configure, DockDrop, DockOperation,
+    Align, BarMode, Button, Click, ColorButton, ColorPicker, Configure, DockDrop, DockOperation,
     DockState, DockTabs, DockView, ImageFilter, ImageHandle, ImagePaint, InternedStr, Modifiers,
-    Panel, Rect, RgbaF32, Scroll, Shape, ShortcutMods, Size, SizeSpec, Sizing, Slider, SplitHalf,
-    SplitSide, SplitSize, TabbedView, Text, VAlign, WidgetId, ZoomConfig, ZoomFactor, fmt,
+    Panel, Rect, RgbaF32, Scroll, ScrollInput, Shape, ShortcutMods, Size, SizeSpec, Sizing, Slider,
+    SplitHalf, SplitSide, SplitSize, TabbedView, Text, UiCommands, VAlign, WidgetId, ZoomConfig,
+    ZoomFactor, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -25,8 +26,8 @@ use crate::look::tokens::M;
 use crate::page::Page;
 use crate::samples::develop::curve::Curve;
 use crate::samples::develop::print::Print;
-use crate::samples::develop::recipe::{Channel, Recipe};
-use crate::samples::develop::tone_view::ToneView;
+use crate::samples::develop::recipe::{Channel, Recipe, RecipeChange};
+use crate::samples::develop::tone_view::{Plane, ToneView};
 use crate::samples::part::Part;
 
 pub(crate) const ENTRY: &Entry = &Entry {
@@ -44,7 +45,7 @@ pub(crate) const ENTRY: &Entry = &Entry {
 };
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-enum Pane {
+pub enum Pane {
     Picture,
     Tones,
     Adjust,
@@ -64,8 +65,30 @@ impl Pane {
     }
 }
 
+/// What a person does at the picture.
+#[derive(Clone, Copy, Debug)]
+pub enum DevelopAction {
+    Dock(DockOperation<Pane>),
+    /// The recipe's setting takes a value.
+    Set(RecipeChange),
+    /// Every setting as the look has them.
+    Look(&'static Look),
+    /// Show the curve of the channel at this place of [`Channel::ALL`].
+    ShowCurve(usize),
+    /// A press on the curve that shows.
+    Grab(Plane, Click),
+    /// The point the press took goes here.
+    Carry(Plane, Vec2),
+    /// The wheel or a pinch over the picture, which a zoom lets go of its pane.
+    Scroll(ScrollInput),
+    /// Zoom the picture to its pane.
+    Fit,
+    /// Show the picture texel for pixel.
+    Actual,
+}
+
 #[derive(Debug)]
-struct Develop {
+pub(crate) struct Develop {
     dock: DockState<Pane>,
     recipe: Recipe,
     /// Made as the page first opens.
@@ -94,6 +117,34 @@ impl Default for Develop {
             channel: 0,
             tones: ToneView::default(),
             fitted: true,
+        }
+    }
+}
+
+impl Develop {
+    pub(crate) fn update(&mut self, action: DevelopAction, commands: &mut UiCommands) {
+        match action {
+            DevelopAction::Dock(operation) => self.dock.apply(operation),
+            DevelopAction::Set(change) => self.recipe.set(change),
+            DevelopAction::Look(look) => self.recipe = (look.recipe)(),
+            DevelopAction::ShowCurve(channel) => self.channel = channel,
+            DevelopAction::Grab(plane, press) => {
+                let curve = &mut self.recipe.curves[self.channel];
+                self.tones.grab(curve, plane, press);
+            }
+            DevelopAction::Carry(plane, at) => {
+                let curve = &mut self.recipe.curves[self.channel];
+                self.tones.carry(curve, plane, at);
+            }
+            DevelopAction::Scroll(scroll) => {
+                let zooms = scroll.mods.contains(Modifiers::CTRL);
+                self.fitted &= !zooms && scroll.delta.zoom == ZoomFactor::ONE;
+            }
+            DevelopAction::Fit => self.fitted = true,
+            DevelopAction::Actual => {
+                self.fitted = false;
+                Scroll::set_zoom(commands, picture_id(), 1.0);
+            }
         }
     }
 }
@@ -144,7 +195,7 @@ fn before_id() -> WidgetId {
 }
 
 fn prepare(app: &mut AppState) {
-    let develop = app.pages.state::<Develop>();
+    let develop = &mut app.samples.develop;
     let as_shot = Recipe::default();
     let prints = develop.prints.get_or_insert_with(|| Prints {
         developed: Print::new(&mut app.assets, &develop.recipe),
@@ -155,7 +206,7 @@ fn prepare(app: &mut AppState) {
 }
 
 fn show(ui: &mut Ui, app: &AppState, k: Kit) {
-    let state = app.pages.get::<Develop>();
+    let state = &app.samples.develop;
     Part::of(Page::Dock, SizeSpec::FILL).show(ui, app, k, |ui, app| {
         let prints = state.prints.as_ref().expect("prepared");
         // Held, the button shows the picture as it was shot.
@@ -174,7 +225,7 @@ fn show(ui: &mut Ui, app: &AppState, k: Kit) {
             .min_pane(110.0)
             .show(ui, &mut panes)
             .on_operation(ui, |operation| {
-                Action::page(move |develop: &mut Develop| develop.dock.apply(operation))
+                Action::Develop(DevelopAction::Dock(operation))
             });
     });
 }
@@ -239,7 +290,7 @@ impl Panes<'_> {
             k,
             "Exposure",
             recipe.exposure,
-            |r| &mut r.exposure,
+            RecipeChange::Exposure,
             STOPS,
         );
         setting(
@@ -247,7 +298,7 @@ impl Panes<'_> {
             k,
             "Contrast",
             recipe.contrast,
-            |r| &mut r.contrast,
+            RecipeChange::Contrast,
             EITHER_WAY,
         );
         setting(
@@ -255,7 +306,7 @@ impl Panes<'_> {
             k,
             "Highlights",
             recipe.highlights,
-            |r| &mut r.highlights,
+            RecipeChange::Highlights,
             EITHER_WAY,
         );
         setting(
@@ -263,7 +314,7 @@ impl Panes<'_> {
             k,
             "Shadows",
             recipe.shadows,
-            |r| &mut r.shadows,
+            RecipeChange::Shadows,
             EITHER_WAY,
         );
         setting(
@@ -271,7 +322,7 @@ impl Panes<'_> {
             k,
             "Warmth",
             recipe.warmth,
-            |r| &mut r.warmth,
+            RecipeChange::Warmth,
             EITHER_WAY,
         );
         setting(
@@ -279,7 +330,7 @@ impl Panes<'_> {
             k,
             "Saturation",
             recipe.saturation,
-            |r| &mut r.saturation,
+            RecipeChange::Saturation,
             0.0..=2.0,
         );
         let tint = recipe.tint;
@@ -288,7 +339,7 @@ impl Panes<'_> {
                 ColorButton::new(ColorPicker::new(tint).alpha(true))
                     .show(ui)
                     .on_change(ui, |tint| {
-                        Action::page(move |develop: &mut Develop| develop.recipe.tint = tint)
+                        Action::Develop(DevelopAction::Set(RecipeChange::Tint(tint)))
                     });
             });
         });
@@ -303,9 +354,7 @@ impl Panes<'_> {
                 for look in &LOOKS {
                     let picked = self.state.recipe == (look.recipe)();
                     let button = Button::new().label(look.name).selected(picked).show(ui);
-                    button.on_click(ui, |_| {
-                        Action::page(|develop: &mut Develop| develop.recipe = (look.recipe)())
-                    });
+                    button.on_click(ui, |_| Action::Develop(DevelopAction::Look(look)));
                 }
             });
     }
@@ -335,7 +384,7 @@ impl Panes<'_> {
                     })
                     .response
                     .on_activate(ui, |channel| {
-                        Action::page(move |develop: &mut Develop| develop.channel = channel)
+                        Action::Develop(DevelopAction::ShowCurve(channel))
                     });
             });
     }
@@ -361,7 +410,7 @@ fn setting(
     k: Kit,
     label: &'static str,
     value: f32,
-    slot: fn(&mut Recipe) -> &mut f32,
+    change: fn(f32) -> RecipeChange,
     range: RangeInclusive<f64>,
 ) {
     row(ui, k, label, |ui| {
@@ -370,7 +419,7 @@ fn setting(
             .size(SizeSpec::FILL_W)
             .show(ui)
             .on_change(ui, move |value| {
-                Action::page(move |develop: &mut Develop| *slot(&mut develop.recipe) = value)
+                Action::Develop(DevelopAction::Set(change(value)))
             });
         // No sign on a zero that is one.
         let shown = if value.abs() < 0.005 { 0.0 } else { value };
@@ -399,7 +448,7 @@ fn row(ui: &mut Ui, k: Kit, label: &'static str, body: impl FnOnce(&mut Ui)) {
 }
 
 #[derive(Debug)]
-struct Look {
+pub struct Look {
     name: &'static str,
     recipe: fn() -> Recipe,
 }
@@ -513,12 +562,7 @@ fn zoomed(ui: &mut Ui, viewport: Option<Size>, fitted: bool, handle: ImageHandle
                 });
         })
         .response
-        .on_scroll(ui, |scroll| {
-            Action::page(move |develop: &mut Develop| {
-                let zooms = scroll.mods.contains(Modifiers::CTRL);
-                develop.fitted &= !zooms && scroll.delta.zoom == ZoomFactor::ONE;
-            })
-        });
+        .on_scroll(ui, |scroll| Action::Develop(DevelopAction::Scroll(scroll)));
 }
 
 /// The zoom at which the whole picture shows in `viewport`.
@@ -535,15 +579,11 @@ fn toolbar(ui: &mut Ui, k: Kit, fitted: bool) {
         .child_align(VAlign::Center)
         .show(ui, |ui| {
             let fits = Button::new().label("Fit").selected(fitted).show(ui);
-            fits.on_click(ui, |_| {
-                Action::page(|develop: &mut Develop| develop.fitted = true)
-            });
-            Button::new().label("1:1").show(ui).on_click(ui, |_| {
-                Action::asking(|app, commands| {
-                    app.pages.state::<Develop>().fitted = false;
-                    Scroll::set_zoom(commands, picture_id(), 1.0);
-                })
-            });
+            fits.on_click(ui, |_| Action::Develop(DevelopAction::Fit));
+            Button::new()
+                .label("1:1")
+                .show(ui)
+                .on_click(ui, |_| Action::Develop(DevelopAction::Actual));
             let zoom = 100.0 * Scroll::zoom(ui, picture_id());
             let zoom = fmt!(ui, "{zoom:.0}%");
             Text::new(zoom)
@@ -565,11 +605,11 @@ mod tests {
 
     use crate::page::Page;
     use crate::samples::develop::recipe::Recipe;
-    use crate::samples::develop::{Develop, tone_view};
+    use crate::samples::develop::tone_view;
     use crate::shell::Shell;
 
-    fn recipe(shell: &mut Shell) -> Recipe {
-        shell.app.pages.state::<Develop>().recipe
+    fn recipe(shell: &Shell) -> Recipe {
+        shell.app.samples.develop.recipe
     }
 
     /// A press on the curve puts a point there, which follows the pointer; a double click on it
@@ -590,14 +630,14 @@ mod tests {
         h.frame_app(&mut shell);
         h.release(PointerButton::Left);
         h.session(&mut shell).settle().unwrap();
-        let bent = recipe(&mut shell).curves[0];
+        let bent = recipe(&shell).curves[0];
         assert_eq!(bent.points().len(), 3);
         // 30 px up of a plane that leaves 8 px at each edge.
         let rise = 0.5 + 30.0 / (area.size.h - 16.0);
         assert!((bent.points()[1] - Vec2::new(0.5, rise)).length() < 1e-4);
         h.double_click(up);
         h.session(&mut shell).settle().unwrap();
-        assert_eq!(recipe(&mut shell), Recipe::default());
+        assert_eq!(recipe(&shell), Recipe::default());
     }
 
     /// The picture follows the recipe, and the one as it was shot stays by it for the button to show.
@@ -610,7 +650,7 @@ mod tests {
         let mut shell = Shell::open(Page::Develop, h.assets());
         h.session(&mut shell).settle().unwrap();
         let tones = |shell: &Shell| {
-            let prints = shell.app.pages.get::<Develop>().prints.as_ref().unwrap();
+            let prints = shell.app.samples.develop.prints.as_ref().unwrap();
             [&prints.developed, &prints.shot].map(|print| *print.tones())
         };
         let [developed, shot] = tones(&shell);
@@ -637,8 +677,8 @@ mod tests {
         for (label, saturation) in [("Looks", 1.0), ("Silver", 0.0), ("As shot", 1.0)] {
             h.click(label);
             h.session(&mut shell).settle().unwrap();
-            assert_eq!(recipe(&mut shell).saturation, saturation, "{label}");
+            assert_eq!(recipe(&shell).saturation, saturation, "{label}");
         }
-        assert_eq!(recipe(&mut shell), Recipe::default());
+        assert_eq!(recipe(&shell), Recipe::default());
     }
 }

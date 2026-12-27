@@ -9,11 +9,12 @@ use palantir::{
     Align, Button, Chrome, Configure, Corners, Panel, Scroll, SizeSpec, Sizing, Text, VAlign, fmt,
 };
 
-use crate::action::{Action, Ui};
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::Source;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
+use crate::stage;
 use crate::stage::inspector::Shown;
 use crate::stage::lexer;
 
@@ -241,7 +242,7 @@ fn copy_button(ui: &mut Ui, code: fn(&mut AppState) -> String) {
         .margin(M.space.sm)
         .show(ui)
         .on_click(ui, move |_| {
-            Action::asking(move |app, commands| commands.copy_text(code(app)))
+            stage::ask(move |app, commands| commands.copy_text(code(app)))
         });
 }
 

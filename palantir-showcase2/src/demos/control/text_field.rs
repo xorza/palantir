@@ -208,13 +208,13 @@ fn held(ui: &mut Ui, k: Kit, name: &str) {
     Panel::hstack().gap(M.space.sm).show(ui, |ui| {
         let copy = Button::new().label("Copy it").show(ui);
         copy.on_click(ui, |_| {
-            Action::asking(|app, commands| {
+            stage::ask(|app, commands| {
                 commands.copy_text(&*stage::demo::<TextFields>(app).name);
             })
         });
         let paste = Button::new().label("Paste over it").show(ui);
         paste.on_click(ui, |_| {
-            Action::asking(|_, commands| commands.paste_text(|text| TextFields::rename(&text)))
+            stage::ask(|_, commands| commands.paste_text(|text| TextFields::rename(&text)))
         });
     });
 }

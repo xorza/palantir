@@ -49,6 +49,17 @@ reaches palantir's public API alone. `cargo shot2 SCRIPT` takes its pictures.
 
 - **A page is an enum, `Page`**, so a link between a sample and a feature that breaks does not
   compile. What only one kind of page has sits in its variant of `PageKind`.
+- **An action is a case of an enum**: `Action` holds one for each part of the tour, and a part with
+  more than one has an enum of its own, beside the state it changes, as
+  [Elm](https://guide.elm-lang.org/architecture/) types its messages. So a sample reads as an app
+  should be written, and a test can read what a widget gave. Refused: a boxed closure over the
+  app's state for all of them, which no log, test or `match` can read.
+- **A feature's page changes by a closure, `StageAction`**: a knob sets a field of whichever demo it
+  is drawn for, so a case for each would only say the field again. The stage names a function that
+  makes its action, so the code shown under it holds no closure over the tour's state. Refused: an enum
+  for each demo, a case for each knob of every one.
+- **A page's state is a field of the app's**, except a feature's, which `DemoStates` keeps by its
+  type, as every demo has the same shape and none is read outside its page.
 - **A page's state outlives the frame, not its clock.** A thing that moves by the time passed counts
   from the frame that set it moving, so a rest is no jump.
 - **A widget that reads the pointer without sensing it reads `Ui::pointer_pos`**, which asks for a

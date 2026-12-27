@@ -7,7 +7,7 @@ use palantir::{
     SplitHalf, SplitSize, Splitter, Text, Track, VAlign,
 };
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -238,9 +238,7 @@ impl Demo for Containers {
                     .min_pane(48.0)
                     .size(size)
                     .show(ui, |ui, half| pane(ui, k, half))
-                    .on_change(ui, |split| {
-                        change(move |demo: &mut Self| demo.split = split)
-                    });
+                    .on_change(ui, Self::split_at);
                 return;
             }
         };
@@ -253,6 +251,12 @@ impl Demo for Containers {
             .child_align(self.align)
             .chrome(k.t.card())
             .show(ui, |ui| sheets(ui, k));
+    }
+}
+
+impl Containers {
+    fn split_at(split: SplitSize) -> Action {
+        change(move |demo: &mut Self| demo.split = split)
     }
 }
 

@@ -205,7 +205,7 @@ impl Demo for Overlays {
             Overlay::MenuBar => menus(ui),
             Overlay::Modal => {
                 let delete = Button::new().label("Delete the night…").show(ui);
-                delete.on_click(ui, |_| change(|d: &mut Self| d.asking = true));
+                delete.on_click(ui, |_| asks(true));
                 if self.asking {
                     ask(ui, app, k);
                 }
@@ -230,6 +230,11 @@ fn items(ui: &mut Ui) {
 
 fn pick(label: &'static str) -> Action {
     change(move |d: &mut Overlays| d.picked = Some(label))
+}
+
+/// Put the question up, or take it away.
+fn asks(asking: bool) -> Action {
+    change(move |d: &mut Overlays| d.asking = asking)
 }
 
 fn picture(ui: &mut Ui, k: Kit, label: &'static str) -> Response {
@@ -307,7 +312,7 @@ fn ask(ui: &mut Ui, app: &AppState, k: Kit) {
         }
     });
     let closed = shown.response;
-    closed.on_close(ui, |_| change(|d: &mut Overlays| d.asking = false));
+    closed.on_close(ui, |_| asks(false));
 }
 
 /// What was picked last, at the stage's foot.

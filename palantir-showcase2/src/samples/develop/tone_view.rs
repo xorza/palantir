@@ -12,7 +12,7 @@ use palantir::{
 use crate::action::{Action, Ui};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::samples::develop::Develop;
+use crate::samples::develop::DevelopAction;
 use crate::samples::develop::curve::Curve;
 use crate::samples::develop::print::TONES;
 use crate::samples::develop::recipe::Channel;
@@ -34,7 +34,7 @@ pub(super) struct ToneView {
 
 /// The curve's square of tones in its box, y up.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Plane {
+pub struct Plane {
     size: Size,
 }
 
@@ -138,21 +138,13 @@ impl ToneView {
             let plane = Plane { size };
             shown
                 .on_press(ui, PointerButton::Left, move |press| {
-                    bend(move |tones, curve| tones.grab(curve, plane, press))
+                    Action::Develop(DevelopAction::Grab(plane, press))
                 })
                 .on_drag(ui, PointerButton::Left, move |drag| {
-                    bend(move |tones, curve| tones.carry(curve, plane, drag.local))
+                    Action::Develop(DevelopAction::Carry(plane, drag.local))
                 });
         }
     }
-}
-
-/// `change` the curve that shows.
-fn bend(change: impl FnOnce(&mut ToneView, &mut Curve) + 'static) -> Action {
-    Action::page(|develop: &mut Develop| {
-        let curve = &mut develop.recipe.curves[develop.channel];
-        change(&mut develop.tones, curve);
-    })
 }
 
 /// The three channels' counts over each other, dark at the left.

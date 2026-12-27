@@ -3,10 +3,10 @@
 
 use palantir::{
     Align, Assets, Axis, Block, Border, Button, ButtonTheme, Checkbox, Chrome, ColorScheme,
-    Configure, Corners, DebugOverlayConfig, Edit, FontFamily, Grid, GridCell, IconHandle, IconSet,
-    IconTable, Justify, Palette, Panel, PopupTrigger, Preference, RadioGroup, RadioLook, Reduction,
-    Response, SegmentedTheme, Sense, Separator, Shortcut, SizeSpec, Sizing, Spacing, Text, Theme,
-    Tooltip, Track, UiPreferences, UserScale, VAlign, Vsync, WidgetId, WindowSettings, fmt,
+    Configure, Corners, Edit, FontFamily, Grid, GridCell, IconHandle, IconSet, IconTable, Justify,
+    Palette, Panel, PopupTrigger, Preference, RadioGroup, RadioLook, Reduction, Response,
+    SegmentedTheme, Sense, Separator, Shortcut, SizeSpec, Sizing, Spacing, Text, Theme, Tooltip,
+    Track, UiPreferences, UserScale, VAlign, Vsync, WidgetId, WindowSettings, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -14,8 +14,9 @@ use crate::app_state::AppState;
 use crate::look::appearance::{Appearance, SEEDS};
 use crate::look::kit::Kit;
 use crate::look::tokens::{M, Tokens};
+use crate::shell::shell_action::{Overlay, Rescale, ShellAction};
 use crate::shell::shortcuts::{
-    self, DAMAGE_RECTS, DIM_UNDAMAGED, FRAME_STATS, SCALE_DOWN, SCALE_RESET, SCALE_UP,
+    DAMAGE_RECTS, DIM_UNDAMAGED, FRAME_STATS, SCALE_DOWN, SCALE_RESET, SCALE_UP,
 };
 
 /// The edge of an accent swatch.
@@ -117,9 +118,7 @@ fn accent_row(ui: &mut Ui, k: Kit, look: &Appearance) {
                     .focusable(true)
                     .chrome(Chrome::rounded(accent, Corners::all(SWATCH / 2.0)).with_border(ring))
                     .show(ui)
-                    .on_click(ui, move |_| {
-                        Action::app(move |app| app.appearance.set_seed(seed))
-                    });
+                    .on_click(ui, move |_| Action::Shell(ShellAction::SetSeed(seed)));
             }
         });
 }
@@ -151,7 +150,7 @@ fn ui_scale_row(ui: &mut Ui, k: Kit, scale: UserScale) {
                 .style(&step)
                 .label("−")
                 .show(ui)
-                .on_click(ui, |_| shortcuts::rescale(UserScale::stepped_down));
+                .on_click(ui, |_| Action::Shell(ShellAction::Rescale(Rescale::Down)));
             // Fixed width, mono: the readout's width changes between 90% and 100%.
             Text::new(fmt!(ui, "{}%", scale.percent()))
                 .family(FontFamily::MONO)
@@ -163,7 +162,7 @@ fn ui_scale_row(ui: &mut Ui, k: Kit, scale: UserScale) {
                 .style(&step)
                 .label("+")
                 .show(ui)
-                .on_click(ui, |_| shortcuts::rescale(UserScale::stepped_up));
+                .on_click(ui, |_| Action::Shell(ShellAction::Rescale(Rescale::Up)));
             Tooltip::on(
                 &up,
                 fmt!(
@@ -180,32 +179,27 @@ fn ui_scale_row(ui: &mut Ui, k: Kit, scale: UserScale) {
 
 /// The debug overlays and vsync, each overlay with its key.
 fn diagnostics(ui: &mut Ui, settings: &WindowSettings) {
-    let overlay = settings.debug_overlay;
-    let set = |field: fn(&mut DebugOverlayConfig) -> &mut bool| {
-        move |on| Action::app(move |app| *field(&mut app.settings.debug_overlay) = on)
-    };
-    let rects = fmt!(ui, "Damage rects  {}", Shortcut::key(DAMAGE_RECTS));
-    Checkbox::new(overlay.damage_rect)
-        .label(rects)
-        .show(ui)
-        .on_change(ui, set(|o| &mut o.damage_rect));
-    let dim = fmt!(ui, "Dim undamaged  {}", Shortcut::key(DIM_UNDAMAGED));
-    Checkbox::new(overlay.dim_undamaged)
-        .label(dim)
-        .show(ui)
-        .on_change(ui, set(|o| &mut o.dim_undamaged));
-    let stats = fmt!(ui, "Frame stats  {}", Shortcut::key(FRAME_STATS));
-    Checkbox::new(overlay.frame_stats)
-        .label(stats)
-        .show(ui)
-        .on_change(ui, set(|o| &mut o.frame_stats));
+    for (overlay, name, key) in [
+        (Overlay::DamageRects, "Damage rects", DAMAGE_RECTS),
+        (Overlay::DimUndamaged, "Dim undamaged", DIM_UNDAMAGED),
+        (Overlay::FrameStats, "Frame stats", FRAME_STATS),
+    ] {
+        let label = fmt!(ui, "{name}  {}", Shortcut::key(key));
+        Checkbox::new(overlay.is_on(settings.debug_overlay))
+            .id_salt(name)
+            .label(label)
+            .show(ui)
+            .on_change(ui, move |_| {
+                Action::Shell(ShellAction::ToggleOverlay(overlay))
+            });
+    }
     // Turning vsync off shows in the frame stats as the rate leaving the refresh cap.
     Checkbox::new(settings.vsync == Vsync::On)
         .label("Vsync")
         .show(ui)
         .on_change(ui, |on| {
             let vsync = if on { Vsync::On } else { Vsync::Off };
-            Action::app(move |app| app.settings.vsync = vsync)
+            Action::Shell(ShellAction::SetVsync(vsync))
         });
 }
 
@@ -248,9 +242,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &
                 follows: follows_scheme,
             },
         )
-        .on_change(ui, |v| {
-            Action::app(move |app| app.settings.preferences.scheme = v)
-        });
+        .on_change(ui, |v| Action::Shell(ShellAction::SetScheme(v)));
     track
         .row(
             ui,
@@ -267,9 +259,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &
                 },
             },
         )
-        .on_change(ui, |v| {
-            Action::app(move |app| app.settings.preferences.motion = v)
-        });
+        .on_change(ui, |v| Action::Shell(ShellAction::SetMotion(v)));
     track
         .row(
             ui,
@@ -286,9 +276,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &
                 },
             },
         )
-        .on_change(ui, |v| {
-            Action::app(move |app| app.settings.preferences.transparency = v)
-        });
+        .on_change(ui, |v| Action::Shell(ShellAction::SetTransparency(v)));
     track
         .row(
             ui,
@@ -301,9 +289,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &
                 follows: follows_reduction(ui.system_reductions().power.is_reduced()),
             },
         )
-        .on_change(ui, |v| {
-            Action::app(move |app| app.settings.preferences.power = v)
-        });
+        .on_change(ui, |v| Action::Shell(ShellAction::SetPower(v)));
     track
         .row(
             ui,
@@ -320,9 +306,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &
                 },
             },
         )
-        .on_change(ui, |v| {
-            Action::app(move |app| app.settings.preferences.frame_rate = v)
-        });
+        .on_change(ui, |v| Action::Shell(ShellAction::SetFrameRate(v)));
 }
 
 /// The choices of a [`Preference<Reduction>`] under the name of what it reduces: "Less", not "On"

@@ -11,7 +11,7 @@ use palantir::{
     Stroke, Text, TranslateScale, WidgetId, fmt,
 };
 
-use crate::action::{Action, Ui};
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -231,7 +231,7 @@ fn track(ui: &mut Ui, k: Kit, along: f32, face: impl FnOnce(&mut Ui)) {
                         .show(ui, face)
                         .response
                         .on_click(ui, |_| {
-                            Action::app(|app| {
+                            stage::ask(|app, _| {
                                 let started = app.now;
                                 let demo = stage::demo::<Motion>(app);
                                 let to_end = !demo.run.is_some_and(|run| run.to_end);

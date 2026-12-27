@@ -5,13 +5,14 @@ pub(crate) mod inspector;
 pub(crate) mod lexer;
 pub(crate) mod listing;
 pub(crate) mod ruler;
+pub(crate) mod stage_action;
 
 use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroU16;
 
 use palantir::{
-    Align, Button, Chrome, Configure, Corners, Grid, GridCell, Panel, Scroll, SizeSpec, Track,
-    WidgetId,
+    Align, Button, Chrome, Commands, Configure, Corners, Grid, GridCell, Panel, Scroll, SizeSpec,
+    Track, WidgetId,
 };
 
 use crate::action::{Action, Ui};
@@ -22,6 +23,7 @@ use crate::look::quiet::Quiet;
 use crate::look::tokens::M;
 use crate::stage::inspector::{Inspector, Pass, Pen, Shown};
 use crate::stage::listing::Listing;
+use crate::stage::stage_action::StageAction;
 
 /// The code box's most height: twelve lines and its padding.
 const CODE_H_MAX: f32 = 260.0;
@@ -116,7 +118,7 @@ impl<D: Demo> StageState<D> {
 
     /// The code with the knobs' values in it.
     fn code(app: &mut AppState) -> String {
-        let state = app.pages.state::<Self>();
+        let state = app.demos.state::<Self>();
         state.listing.text(&state.values)
     }
 
@@ -181,7 +183,7 @@ impl<D: Demo> StageState<D> {
                         .selected(self.marked == Marked::Preset(idx))
                         .show(ui)
                         .on_click(ui, move |_| {
-                            Action::page(move |state: &mut Self| {
+                            change_page(move |state: &mut Self| {
                                 (preset.set)(&mut state.demo);
                                 state.marked = Marked::Preset(idx);
                             })
@@ -223,21 +225,31 @@ fn surface(k: Kit) -> Chrome {
 }
 
 pub(crate) fn prepare<D: Demo>(app: &mut AppState) {
-    app.with_page::<StageState<D>, _>(|app, state| state.prepare(app));
+    app.with_demo::<StageState<D>, _>(|app, state| state.prepare(app));
 }
 
 pub(crate) fn show<D: Demo>(ui: &mut Ui, app: &AppState, k: Kit) {
-    app.pages.get::<StageState<D>>().show(ui, app, k);
+    app.demos.get::<StageState<D>>().show(ui, app, k);
 }
 
 /// Demo `D` as it stands on its page.
 pub(crate) fn demo<D: Demo>(app: &mut AppState) -> &mut D {
-    &mut app.pages.state::<StageState<D>>().demo
+    &mut app.demos.state::<StageState<D>>().demo
 }
 
 /// A change of demo `D` as it stands on its page.
 pub(crate) fn change<D: Demo>(change: impl FnOnce(&mut D) + 'static) -> Action {
-    Action::app(|app| change(demo(app)))
+    ask(|app, _| change(demo(app)))
+}
+
+/// A change that reaches past one demo, or asks something of the window.
+pub(crate) fn ask(change: impl FnOnce(&mut AppState, &mut Commands<Action>) + 'static) -> Action {
+    Action::Stage(StageAction::new(change))
+}
+
+/// A change of demo `D`'s page.
+fn change_page<D: Demo>(change: impl FnOnce(&mut StageState<D>) + 'static) -> Action {
+    ask(|app, _| change(app.demos.state()))
 }
 
 #[cfg(test)]
@@ -306,7 +318,7 @@ pub(crate) mod test_internals {
         for preset in D::PRESETS {
             demo(&mut shell, preset.set);
             h.frame_app(&mut shell);
-            let state = shell.app.pages.get::<StageState<D>>();
+            let state = shell.app.demos.get::<StageState<D>>();
             assert!(!state.values.is_empty(), "{label} has no knob");
             for shown in &state.values {
                 assert!(
@@ -323,7 +335,7 @@ pub(crate) mod test_internals {
         }
         // Any setting a person can reach draws: 64 of them, each knob at an end or its middle.
         for _ in 0..64 {
-            let state = shell.app.pages.state::<StageState<D>>();
+            let state = shell.app.demos.state::<StageState<D>>();
             state.shake.get_or_insert_default().apply(&mut state.demo);
             h.frame_app(&mut shell);
         }

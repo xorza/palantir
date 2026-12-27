@@ -12,6 +12,7 @@ use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
+use crate::shell::shell_action::ShellAction;
 use crate::stage::inspector::{Choice, Inspector, choice, field};
 use crate::stage::{self, Demo, Preset};
 
@@ -167,13 +168,7 @@ impl Demo for ColorDemo {
                     Part::Chip => ColorButton::new(picker).show(ui),
                     _ => picker.show(ui),
                 };
-                set.on_change(ui, |light| {
-                    stage::change(move |app: &mut Self| {
-                        app.light = light;
-                        let hue = app.coords.hue();
-                        app.coords = ColorCoords::from_color(light, ColorModel::Okhsv, hue);
-                    })
-                });
+                set.on_change(ui, Self::light_with);
             }
         });
         let accent = self.light.with_alpha(1.0);
@@ -183,8 +178,18 @@ impl Demo for ColorDemo {
             .margin(12.0)
             .show(ui)
             .on_click(ui, move |_| {
-                Action::app(move |app| app.appearance.set_seed(Some(accent)))
+                Action::Shell(ShellAction::SetSeed(Some(accent)))
             });
+    }
+}
+
+impl ColorDemo {
+    fn light_with(light: RgbaF32) -> Action {
+        stage::change(move |app: &mut Self| {
+            app.light = light;
+            let hue = app.coords.hue();
+            app.coords = ColorCoords::from_color(light, ColorModel::Okhsv, hue);
+        })
     }
 }
 

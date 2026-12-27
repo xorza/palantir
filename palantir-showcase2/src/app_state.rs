@@ -3,22 +3,25 @@
 use std::time::Duration;
 
 use palantir::{
-    Assets, FocusPolicy, FontFamily, Preference, Reduction, RgbaF32, UiPreferences, WindowSettings,
-    WindowToken,
+    Assets, Commands, FocusPolicy, FontFamily, Preference, Reduction, RgbaF32, UiPreferences,
+    WindowSettings, WindowToken,
 };
 
+use crate::action::Action;
 use crate::catalog;
+use crate::checks::Checks;
+use crate::demo_states::DemoStates;
 use crate::demos::arrange::text;
 use crate::demos::light::shaders;
 use crate::demos::paint::icons::DemoIcons;
 use crate::demos::paint::images::Pictures;
 use crate::frame_counts::FrameCounts;
-use crate::home;
+use crate::home::{self, Home};
 use crate::job::Job;
 use crate::look::appearance::Appearance;
 use crate::page::Page;
-use crate::page_states::PageStates;
 use crate::route::Route;
+use crate::samples::Samples;
 use crate::shell::appearance_panel::SchemeIcons;
 
 pub const MAIN_WINDOW: WindowToken = WindowToken(0);
@@ -26,7 +29,7 @@ pub const MAIN_WINDOW: WindowToken = WindowToken(0);
 pub(crate) const SECOND_WINDOW: WindowToken = WindowToken(1);
 
 /// The app's state: its record passes `&AppState` beside `&mut Ui`, so any page, and the second
-/// window, reads it without a global, and [`Action`](crate::action::Action)s change it.
+/// window, reads it without a global, and [`Action`]s change it.
 #[derive(Debug)]
 pub(crate) struct AppState {
     pub(crate) assets: Assets,
@@ -37,7 +40,10 @@ pub(crate) struct AppState {
     pub(crate) note: String,
     pub(crate) color: RgbaF32,
     pub(crate) appearance: Appearance,
-    pub(crate) pages: PageStates,
+    pub(crate) home: Home,
+    pub(crate) samples: Samples,
+    pub(crate) checks: Checks,
+    pub(crate) demos: DemoStates,
     /// The update's time, and the frames behind it.
     pub(crate) now: Duration,
     pub(crate) frames: FrameCounts,
@@ -83,7 +89,10 @@ impl AppState {
             note: String::from("shared between both windows"),
             color: RgbaF32::hex(0x3b82f6),
             appearance: Appearance::new(),
-            pages: PageStates::default(),
+            home: Home::default(),
+            samples: Samples::default(),
+            checks: Checks::default(),
+            demos: DemoStates::default(),
             now: Duration::ZERO,
             frames: FrameCounts::default(),
             job: None,
@@ -94,14 +103,30 @@ impl AppState {
         }
     }
 
-    /// Run `change` over a page's own state beside the rest.
-    pub(crate) fn with_page<S: Default + 'static, R>(
+    /// Do as `action` says.
+    pub(crate) fn update(&mut self, action: Action, commands: &mut Commands<Action>) {
+        match action {
+            Action::Goto(page) => self.goto(page),
+            Action::Count => self.home.count(),
+            Action::Shell(action) => action.apply(self, commands),
+            Action::Windows(action) => action.apply(self, commands),
+            Action::Settings(action) => self.samples.settings.update(action),
+            Action::Develop(action) => self.samples.develop.update(action, commands),
+            Action::Telemetry(action) => self.samples.telemetry.update(action, self.now),
+            Action::Patchbay(action) => self.samples.patchbay.update(action, commands),
+            Action::Checks(action) => self.checks.update(action),
+            Action::Stage(action) => action.apply(self, commands),
+        }
+    }
+
+    /// Run `change` over a feature page's own state beside the rest.
+    pub(crate) fn with_demo<S: Default + 'static, R>(
         &mut self,
         change: impl FnOnce(&mut Self, &mut S) -> R,
     ) -> R {
-        let mut state = self.pages.lend::<S>();
+        let mut state = self.demos.lend::<S>();
         let result = change(self, &mut state);
-        self.pages.take_back(state);
+        self.demos.take_back(state);
         result
     }
 

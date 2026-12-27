@@ -92,10 +92,9 @@ impl Demo for Background {
             let step = Duration::from_secs_f32(self.step_ms / 1000.0);
             // The thread keeps the waker and calls `Waker::wake` after each frame it stacks.
             let waker = ui.waker();
-            start.show(ui).on_click(ui, move |_| {
-                let waker = waker.clone();
-                Action::app(move |app| app.job = Some(Job::start(waker, frames, step)))
-            });
+            start
+                .show(ui)
+                .on_click(ui, move |_| Self::start(waker.clone(), frames, step));
             let Some(job) = &app.job else {
                 Text::new("not started").style(&k.t.caption()).show(ui);
                 return;
@@ -106,6 +105,13 @@ impl Demo for Background {
             let line = fmt!(ui, "{done} of {of}");
             Text::new(line).style(&k.t.mono(k.t.ink_dim)).show(ui);
         });
+    }
+}
+
+impl Background {
+    /// Start a job in place of the last.
+    fn start(waker: Waker, frames: u16, step: Duration) -> Action {
+        stage::ask(move |app, _| app.job = Some(Job::start(waker, frames, step)))
     }
 }
 

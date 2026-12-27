@@ -6,7 +6,7 @@ use palantir::{
     WidgetLook, fmt,
 };
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::{Kit, on_swatch_style};
@@ -183,13 +183,17 @@ impl Demo for Buttons {
             } else {
                 button.show(ui)
             };
-            pressed.on_click(ui, |_| {
-                stage::change(|demo: &mut Self| {
-                    demo.on = !demo.on;
-                    demo.presses += 1;
-                })
-            });
+            pressed.on_click(ui, |_| Self::press());
         });
+    }
+}
+
+impl Buttons {
+    fn press() -> Action {
+        stage::change(|demo: &mut Self| {
+            demo.on = !demo.on;
+            demo.presses += 1;
+        })
     }
 }
 

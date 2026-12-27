@@ -4,9 +4,9 @@
 //! ([Apple HIG, Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars)).
 
 use palantir::{
-    Align, Axis, Button, ButtonTheme, Chrome, Configure, Corners, EditEnd, FontWeight, Panel,
-    Response, RgbaF32, Scroll, Separator, SizeSpec, Sizing, SlotDefaults, Spacing, StatefulLook,
-    Text, TextEdit, TextStyleOverrides, Theme, UiCommands, WidgetId, WidgetLook, fmt,
+    Align, Axis, Button, ButtonTheme, Chrome, Configure, Corners, FontWeight, Panel, Response,
+    RgbaF32, Scroll, Separator, SizeSpec, Sizing, SlotDefaults, Spacing, StatefulLook, Text,
+    TextEdit, TextStyleOverrides, Theme, UiCommands, WidgetId, WidgetLook, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -17,6 +17,7 @@ use crate::look::kit::Kit;
 use crate::look::tokens::{M, Tokens};
 use crate::page::Page;
 use crate::route::Route;
+use crate::shell::shell_action::ShellAction;
 use crate::shell::{appearance_panel, shortcuts};
 
 const WIDTH: f32 = 232.0;
@@ -78,22 +79,9 @@ fn search(ui: &mut Ui, query: &str) {
         .size(SizeSpec::FILL_W)
         .show(ui)
         .on_change(ui, |query| {
-            let query = query.to_owned();
-            Action::app(|app| app.route.query = query)
+            Action::Shell(ShellAction::Find(query.to_owned()))
         })
-        .on_end(ui, |end| {
-            Action::asking(move |app, commands| match end {
-                EditEnd::Submitted => {
-                    let first = catalog::matching(&app.route.query).next();
-                    if let Some(page) = first {
-                        app.goto(page);
-                        commands.focus(item_id(page));
-                    }
-                }
-                EditEnd::Canceled => app.route.query.clear(),
-                EditEnd::Blurred => {}
-            })
-        });
+        .on_end(ui, |end| Action::Shell(ShellAction::EndSearch(end)));
 }
 
 fn items(ui: &mut Ui, route: &Route, k: Kit, look: &RowLook) {
@@ -127,7 +115,7 @@ fn items(ui: &mut Ui, route: &Route, k: Kit, look: &RowLook) {
             Section::Home | Section::Samples | Section::Checks => row,
         };
         look.row(ui, item_id(found), row)
-            .on_click(ui, move |_| Action::goto(found));
+            .on_click(ui, move |_| Action::Goto(found));
     }
     if above.is_none() {
         Text::new("No page matches")
@@ -212,7 +200,7 @@ fn group_row(ui: &mut Ui, k: Kit, look: &RowLook, group: Group, route: &Route) {
                 picked: false,
             };
             look.row(ui, group_id(group), row)
-                .on_click(ui, move |_| Action::app(move |app| app.route.toggle(group)));
+                .on_click(ui, move |_| Action::Shell(ShellAction::ToggleGroup(group)));
             if !route.is_open(group) {
                 let count = catalog::matching(&route.query)
                     .filter(|&page| {

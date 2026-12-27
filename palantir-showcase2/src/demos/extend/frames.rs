@@ -10,7 +10,7 @@ use palantir::{
     Window, fmt,
 };
 
-use crate::action::{Action, Ui};
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::frame_counts::FrameCounts;
@@ -242,7 +242,7 @@ fn costs(ui: &mut Ui, k: Kit, counts: FrameCounts) {
                 .label("Count from here")
                 .show(ui)
                 .on_click(ui, |_| {
-                    Action::app(|app| {
+                    stage::ask(|app, _| {
                         let now = app.frames;
                         stage::demo::<Frames>(app).since = now;
                     })

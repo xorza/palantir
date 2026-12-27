@@ -48,7 +48,7 @@ const TRAILS: EffectName<Sky, ColorEffect> =
 const DRAW: Duration = Duration::from_secs(8);
 
 #[derive(Debug)]
-struct Home {
+pub(crate) struct Home {
     counter: Counter,
     code: Listing,
     opened: Option<Opened>,
@@ -82,12 +82,15 @@ impl Counter {
         let clicks = fmt!(ui, "clicks: {}", self.clicks);
         Text::new(clicks).show(ui);
         let button = Button::new().label("click me").show(ui);
-        button.on_click(ui, |_| add(1));
+        button.on_click(ui, |_| Action::Count);
     }
 }
 
-fn add(clicks: u32) -> Action {
-    Action::page(move |home: &mut Home| home.counter.clicks += clicks)
+impl Home {
+    /// A click of the counter's button.
+    pub(crate) const fn count(&mut self) {
+        self.counter.clicks += 1;
+    }
 }
 
 pub(crate) fn load(assets: &mut Assets) {
@@ -99,12 +102,11 @@ pub(crate) fn load(assets: &mut Assets) {
 
 fn prepare(app: &mut AppState) {
     let (at, frames) = (app.now, app.frames);
-    let home = app.pages.state::<Home>();
-    home.opened.get_or_insert(Opened { at, frames });
+    app.home.opened.get_or_insert(Opened { at, frames });
 }
 
 fn show(ui: &mut Ui, app: &AppState, k: Kit) {
-    let home = app.pages.get::<Home>();
+    let home = &app.home;
     let opened = home.opened.expect("prepared");
     let id = WidgetId::from_hash("showcase::home::page");
     let narrow = ui.tracked_size(id).is_some_and(|size| size.w < NARROW);
@@ -196,11 +198,11 @@ fn pitch(ui: &mut Ui, app: &AppState, k: Kit) {
                     .label("Open a sample")
                     .style(&accent)
                     .show(ui)
-                    .on_click(ui, |_| Action::goto(Page::Telemetry));
+                    .on_click(ui, |_| Action::Goto(Page::Telemetry));
                 Button::new()
                     .label("Try a feature")
                     .show(ui)
-                    .on_click(ui, |_| Action::goto(Page::Shadows));
+                    .on_click(ui, |_| Action::Goto(Page::Shadows));
             });
             Text::new("cargo add palantir")
                 .style(&k.t.mono(k.t.ink_dim))
@@ -232,7 +234,7 @@ fn example(ui: &mut Ui, k: Kit, home: &Home) {
 }
 
 fn code(app: &mut AppState) -> String {
-    app.pages.state::<Home>().code.text(&[])
+    app.home.code.text(&[])
 }
 
 /// The counter's four lines and the listing's own padding.
@@ -293,7 +295,7 @@ fn samples(ui: &mut Ui, app: &AppState, k: Kit, opened: Opened) {
                 .gap(M.space.lg)
                 .show(ui, |ui| {
                     for sample in &SAMPLES {
-                        card(ui, app, k, sample).on_click(ui, move |_| Action::goto(sample.page));
+                        card(ui, app, k, sample).on_click(ui, move |_| Action::Goto(sample.page));
                     }
                 });
         });

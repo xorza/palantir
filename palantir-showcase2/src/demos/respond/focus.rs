@@ -117,10 +117,7 @@ impl Demo for Focus {
         letter(ui, k, |ui| {
             let to = TextEdit::new(&self.to).id(Stop::To.id());
             let to = to.size(SizeSpec::FILL_W).show(ui);
-            to.on_change(ui, |text| {
-                let text = text.to_owned();
-                stage::change(|app: &mut Self| app.to = text)
-            });
+            to.on_change(ui, Self::address);
             let mut tools = Panel::hstack().gap(8.0);
             if self.arrows {
                 tools = tools.arrow_focus(Axis::X);
@@ -135,10 +132,7 @@ impl Demo for Focus {
             note.multiline(true)
                 .size((Sizing::FILL, Sizing::fixed(72.0)))
                 .show(ui)
-                .on_change(ui, |text| {
-                    let text = text.to_owned();
-                    stage::change(|app: &mut Self| app.note = text)
-                });
+                .on_change(ui, Self::write);
             let send = Button::new().id(Stop::Send.id()).label("Send");
             let send = send.tab_idx(self.send_idx).show(ui);
             send.on_click(ui, |_| Self::send());
@@ -151,9 +145,19 @@ impl Demo for Focus {
 }
 
 impl Focus {
+    fn address(to: &str) -> Action {
+        let to = to.to_owned();
+        stage::change(|app: &mut Self| app.to = to)
+    }
+
+    fn write(note: &str) -> Action {
+        let note = note.to_owned();
+        stage::change(|app: &mut Self| app.note = note)
+    }
+
     /// Count the letter as sent, and start on the next.
     fn send() -> Action {
-        Action::asking(|app, commands| {
+        stage::ask(|app, commands| {
             stage::demo::<Self>(app).sent += 1;
             commands.focus(Stop::To.id());
         })

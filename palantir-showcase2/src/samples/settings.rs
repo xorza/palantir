@@ -26,7 +26,7 @@ pub(crate) const ENTRY: &Entry = &Entry {
         Gesture::Chord(Shortcut::key(Key::Tab)),
     ],
     source: source!("src/samples/settings.rs"),
-    prepare: |app| app.pages.open::<Settings>(),
+    prepare: |_| {},
     show,
 };
 
@@ -36,8 +36,8 @@ static BANDS: [&str; 3] = ["Automatic", "2.4 GHz", "5 GHz"];
 
 const NAME_CHARS_MAX: usize = 24;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Updates {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Updates {
     Automatic,
     Ask,
     Never,
@@ -86,6 +86,24 @@ impl Config {
         !self.name.trim().is_empty()
     }
 
+    fn set(&mut self, change: ConfigChange) {
+        match change {
+            ConfigChange::Name(name) => self.name = name,
+            ConfigChange::Owner(owner) => self.owner = owner,
+            ConfigChange::Latitude(latitude) => self.latitude = latitude,
+            ConfigChange::RadiosOff(off) => self.radios_off = off,
+            ConfigChange::Wifi(on) => self.wifi = on,
+            ConfigChange::Bluetooth(on) => self.bluetooth = on,
+            ConfigChange::Remote(on) => self.remote = on,
+            ConfigChange::Band(band) => self.band = band,
+            ConfigChange::Slew(slew) => self.slew = slew,
+            ConfigChange::Horizon(horizon) => self.horizon = horizon,
+            ConfigChange::Backlash(backlash) => self.backlash = backlash,
+            ConfigChange::Updates(updates) => self.updates = updates,
+            ConfigChange::Parks(parks) => self.parks = parks,
+        }
+    }
+
     /// How many settings differ from `other`'s.
     fn changes(&self, other: &Self) -> usize {
         [
@@ -109,8 +127,43 @@ impl Config {
     }
 }
 
+/// What a person does at the settings.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SettingsAction {
+    /// The draft's setting takes a value.
+    Set(ConfigChange),
+    /// Keep the draft, if it can be.
+    Save,
+    /// Go back to what is saved.
+    Discard,
+    /// Ask before a reset.
+    AskReset,
+    /// Put the draft as the mount left the factory.
+    Reset,
+    /// The question is gone, answered or not.
+    CloseQuestion,
+}
+
+/// A setting and the value it takes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ConfigChange {
+    Name(String),
+    Owner(String),
+    Latitude(f64),
+    RadiosOff(bool),
+    Wifi(bool),
+    Bluetooth(bool),
+    Remote(bool),
+    Band(&'static str),
+    Slew(f32),
+    Horizon(f32),
+    Backlash(i64),
+    Updates(Updates),
+    Parks(bool),
+}
+
 #[derive(Debug, Default)]
-struct Settings {
+pub(crate) struct Settings {
     saved: Config,
     draft: Config,
     /// The question before a reset is up.
@@ -122,10 +175,18 @@ impl Settings {
         self.draft != self.saved && self.draft.is_named()
     }
 
-    /// Keep the draft, if it [can be](Self::can_save).
-    fn save(&mut self) {
-        if self.can_save() {
-            self.saved.clone_from(&self.draft);
+    pub(crate) fn update(&mut self, action: SettingsAction) {
+        match action {
+            SettingsAction::Set(change) => self.draft.set(change),
+            SettingsAction::Save => {
+                if self.can_save() {
+                    self.saved.clone_from(&self.draft);
+                }
+            }
+            SettingsAction::Discard => self.draft.clone_from(&self.saved),
+            SettingsAction::AskReset => self.asks = true,
+            SettingsAction::Reset => self.draft = Config::default(),
+            SettingsAction::CloseQuestion => self.asks = false,
         }
     }
 }
@@ -152,8 +213,8 @@ pub(crate) fn reset_id() -> WidgetId {
 }
 
 fn show(ui: &mut Ui, app: &AppState, k: Kit) {
-    let settings = app.pages.get::<Settings>();
-    ui.on_shortcut(SAVE, |_| Action::page(Settings::save));
+    let settings = &app.samples.settings;
+    ui.on_shortcut(SAVE, |_| Action::Settings(SettingsAction::Save));
     Scroll::vertical()
         .id_salt("cards")
         .size(SizeSpec::FILL)
@@ -166,12 +227,8 @@ fn show(ui: &mut Ui, app: &AppState, k: Kit) {
     ask(ui, k, settings);
 }
 
-/// Where a setting of the draft stands.
-type Slot<T> = fn(&mut Config) -> &mut T;
-
-/// The draft's setting at `slot` takes `value`.
-fn set<T: 'static>(slot: Slot<T>, value: T) -> Action {
-    Action::page(move |settings: &mut Settings| *slot(&mut settings.draft) = value)
+const fn set(change: ConfigChange) -> Action {
+    Action::Settings(SettingsAction::Set(change))
 }
 
 /// The widest the cards run, so a wide window does not stretch a slider across it.
@@ -222,7 +279,7 @@ fn mount(ui: &mut Ui, k: Kit, draft: &Config) {
                         .max_chars(NAME_CHARS_MAX)
                         .size(SizeSpec::FILL_W)
                         .show(ui)
-                        .on_change(ui, |v| set(|d| &mut d.name, v.to_owned()));
+                        .on_change(ui, |v| set(ConfigChange::Name(v.to_owned())));
                     Text::new(hint)
                         .style(&k.t.caption().with_color(ink))
                         .show(ui);
@@ -234,7 +291,7 @@ fn mount(ui: &mut Ui, k: Kit, draft: &Config) {
                 .placeholder("optional")
                 .size(SizeSpec::FILL_W)
                 .show(ui)
-                .on_change(ui, |v| set(|d| &mut d.owner, v.to_owned()));
+                .on_change(ui, |v| set(ConfigChange::Owner(v.to_owned())));
         });
         labeled(ui, k, "Latitude", |ui| {
             DragValue::new(draft.latitude)
@@ -244,30 +301,31 @@ fn mount(ui: &mut Ui, k: Kit, draft: &Config) {
                 .suffix("°")
                 .size((Sizing::fixed(96.0), Sizing::HUG))
                 .show(ui)
-                .on_change(ui, |v| set(|d| &mut d.latitude, v));
+                .on_change(ui, |v| set(ConfigChange::Latitude(v)));
         });
     });
 }
 
 fn motion(ui: &mut Ui, k: Kit, draft: &Config) {
-    let slider = |ui: &mut Ui, value: f32, slot: Slot<f32>, range, unit: &'static str| {
-        Slider::new(value, range)
-            .step(0.5)
-            .size(SizeSpec::FILL_W)
-            .show(ui)
-            .on_change(ui, move |value| set(slot, value));
-        let shown = fmt!(ui, "{value:.1}{unit}");
-        Text::new(shown)
-            .style(&k.t.mono(k.t.ink))
-            .min_size((56.0, 0.0))
-            .show(ui);
-    };
+    let slider =
+        |ui: &mut Ui, value: f32, change: fn(f32) -> ConfigChange, range, unit: &'static str| {
+            Slider::new(value, range)
+                .step(0.5)
+                .size(SizeSpec::FILL_W)
+                .show(ui)
+                .on_change(ui, move |value| set(change(value)));
+            let shown = fmt!(ui, "{value:.1}{unit}");
+            Text::new(shown)
+                .style(&k.t.mono(k.t.ink))
+                .min_size((56.0, 0.0))
+                .show(ui);
+        };
     card(ui, k, "Motion", Sizing::HUG, |ui| {
         labeled(ui, k, "Slew rate", |ui| {
-            slider(ui, draft.slew, |d| &mut d.slew, 0.5..=9.0, " °/s");
+            slider(ui, draft.slew, ConfigChange::Slew, 0.5..=9.0, " °/s");
         });
         labeled(ui, k, "Horizon limit", |ui| {
-            slider(ui, draft.horizon, |d| &mut d.horizon, 0.0..=45.0, "°");
+            slider(ui, draft.horizon, ConfigChange::Horizon, 0.0..=45.0, "°");
         });
         labeled(ui, k, "Backlash", |ui| {
             DragValue::new(draft.backlash)
@@ -277,7 +335,7 @@ fn motion(ui: &mut Ui, k: Kit, draft: &Config) {
                 .suffix("″")
                 .size((Sizing::fixed(96.0), Sizing::HUG))
                 .show(ui)
-                .on_change(ui, |v| set(|d| &mut d.backlash, v));
+                .on_change(ui, |v| set(ConfigChange::Backlash(v)));
         });
     });
 }
@@ -287,7 +345,7 @@ fn connection(ui: &mut Ui, k: Kit, draft: &Config) {
         Switch::new(draft.radios_off)
             .label("All radios off")
             .show(ui)
-            .on_change(ui, |v| set(|d| &mut d.radios_off, v));
+            .on_change(ui, |v| set(ConfigChange::RadiosOff(v)));
         Separator::horizontal().show(ui);
         Panel::vstack()
             .id_salt("radios")
@@ -298,21 +356,21 @@ fn connection(ui: &mut Ui, k: Kit, draft: &Config) {
                 Switch::new(draft.wifi)
                     .label("Wi-Fi")
                     .show(ui)
-                    .on_change(ui, |v| set(|d| &mut d.wifi, v));
+                    .on_change(ui, |v| set(ConfigChange::Wifi(v)));
                 Switch::new(draft.bluetooth)
                     .label("Bluetooth")
                     .show(ui)
-                    .on_change(ui, |v| set(|d| &mut d.bluetooth, v));
+                    .on_change(ui, |v| set(ConfigChange::Bluetooth(v)));
                 Checkbox::new(draft.remote)
                     .id(remote_id())
                     .label("Others may move the mount")
                     .show(ui)
-                    .on_change(ui, |v| set(|d| &mut d.remote, v));
+                    .on_change(ui, |v| set(ConfigChange::Remote(v)));
                 labeled(ui, k, "Band", |ui| {
                     ComboBox::new(&draft.band, BANDS)
                         .size(SizeSpec::FILL_W)
                         .show(ui)
-                        .on_change(ui, |v| set(|d| &mut d.band, v));
+                        .on_change(ui, |v| set(ConfigChange::Band(v)));
                 });
             });
     });
@@ -333,13 +391,13 @@ fn upkeep(ui: &mut Ui, k: Kit, draft: &Config) {
                     options.option(value).label(label).show(ui);
                 }
             })
-            .on_change(ui, |v| set(|d| &mut d.updates, v));
+            .on_change(ui, |v| set(ConfigChange::Updates(v)));
     });
     Switch::new(draft.parks)
         .id(parks_id())
         .label("Park the mount at dawn")
         .show(ui)
-        .on_change(ui, |v| set(|d| &mut d.parks, v));
+        .on_change(ui, |v| set(ConfigChange::Parks(v)));
 }
 
 fn footer(ui: &mut Ui, app: &AppState, k: Kit, settings: &Settings) {
@@ -356,9 +414,7 @@ fn footer(ui: &mut Ui, app: &AppState, k: Kit, settings: &Settings) {
                         .id(reset_id())
                         .label("Reset…")
                         .show(ui)
-                        .on_click(ui, |_| {
-                            Action::page(|settings: &mut Settings| settings.asks = true)
-                        });
+                        .on_click(ui, |_| Action::Settings(SettingsAction::AskReset));
                     Tooltip::on(
                         &reset,
                         "Every setting as it left the factory. It asks first.",
@@ -378,16 +434,15 @@ fn footer(ui: &mut Ui, app: &AppState, k: Kit, settings: &Settings) {
                         let discard = Button::new()
                             .label("Discard")
                             .disabled(settings.draft == settings.saved);
-                        discard.show(ui).on_click(ui, |_| {
-                            Action::page(|settings: &mut Settings| {
-                                settings.draft.clone_from(&settings.saved);
-                            })
-                        });
+                        discard
+                            .show(ui)
+                            .on_click(ui, |_| Action::Settings(SettingsAction::Discard));
                         let save = Button::new()
                             .label("Save")
                             .style(&accent)
                             .disabled(!settings.can_save());
-                        save.show(ui).on_click(ui, |_| Action::page(Settings::save));
+                        save.show(ui)
+                            .on_click(ui, |_| Action::Settings(SettingsAction::Save));
                     });
                 });
         });
@@ -416,14 +471,12 @@ fn ask(ui: &mut Ui, k: Kit, settings: &Settings) {
         let reset = Button::new().label("Reset").style(&danger);
         reset
             .show(ui)
-            .on_click(ui, |_| {
-                Action::page(|settings: &mut Settings| settings.draft = Config::default())
-            })
+            .on_click(ui, |_| Action::Settings(SettingsAction::Reset))
             .closes_overlay(ui);
     });
-    shown.response.on_close(ui, |_| {
-        Action::page(|settings: &mut Settings| settings.asks = false)
-    });
+    shown
+        .response
+        .on_close(ui, |_| Action::Settings(SettingsAction::CloseQuestion));
 }
 
 #[cfg(test)]
@@ -433,7 +486,9 @@ mod tests {
     use palantir::{AgentWindow, Harness, Key, Shortcut};
 
     use crate::page::Page;
-    use crate::samples::settings::{Config, Settings, name_id, remote_id, reset_id};
+    use crate::samples::settings::{
+        BANDS, Config, ConfigChange, Updates, name_id, remote_id, reset_id,
+    };
     use crate::shell::Shell;
 
     #[test]
@@ -452,6 +507,62 @@ mod tests {
         assert_eq!(both.changes(&stock), 2);
     }
 
+    /// Whether a change took in a config.
+    type Took = fn(&Config) -> bool;
+
+    /// Each change sets its own setting and no other: alone it is one change of the stock ones, and
+    /// all of them make the whole of `set`.
+    #[test]
+    fn each_change_sets_its_own_setting() {
+        let stock = Config::default();
+        let set = Config {
+            name: String::from("Dome"),
+            owner: String::from("Ada"),
+            latitude: -12.5,
+            radios_off: true,
+            wifi: false,
+            bluetooth: true,
+            remote: true,
+            band: BANDS[2],
+            slew: 6.5,
+            horizon: 20.0,
+            backlash: 7,
+            updates: Updates::Never,
+            parks: false,
+        };
+        assert_eq!(set.changes(&stock), 13, "each differs from the stock one");
+        let mut all = stock.clone();
+        let each: [(ConfigChange, Took); 13] = [
+            (ConfigChange::Name(String::from("Dome")), |c| {
+                c.name == "Dome"
+            }),
+            (ConfigChange::Owner(String::from("Ada")), |c| {
+                c.owner == "Ada"
+            }),
+            (ConfigChange::Latitude(-12.5), |c| c.latitude == -12.5),
+            (ConfigChange::RadiosOff(true), |c| c.radios_off),
+            (ConfigChange::Wifi(false), |c| !c.wifi),
+            (ConfigChange::Bluetooth(true), |c| c.bluetooth),
+            (ConfigChange::Remote(true), |c| c.remote),
+            (ConfigChange::Band(BANDS[2]), |c| c.band == BANDS[2]),
+            (ConfigChange::Slew(6.5), |c| c.slew == 6.5),
+            (ConfigChange::Horizon(20.0), |c| c.horizon == 20.0),
+            (ConfigChange::Backlash(7), |c| c.backlash == 7),
+            (ConfigChange::Updates(Updates::Never), |c| {
+                c.updates == Updates::Never
+            }),
+            (ConfigChange::Parks(false), |c| !c.parks),
+        ];
+        for (change, took) in each {
+            let mut one = stock.clone();
+            one.set(change.clone());
+            assert!(took(&one), "{change:?}");
+            assert_eq!(one.changes(&stock), 1, "{change:?}");
+            all.set(change);
+        }
+        assert_eq!(all, set);
+    }
+
     /// A change waits for Save, a mount without a name cannot be saved, and a reset asks first and
     /// changes the draft alone.
     #[test]
@@ -463,7 +574,7 @@ mod tests {
         let mut shell = Shell::open(Page::Settings, h.assets());
         let settle = |h: &mut Harness<Action>, shell: &mut Shell| {
             h.session(shell).settle().unwrap();
-            let held = shell.app.pages.state::<Settings>();
+            let held = &shell.app.samples.settings;
             (held.draft.clone(), held.saved.clone())
         };
         let stock = Config::default();

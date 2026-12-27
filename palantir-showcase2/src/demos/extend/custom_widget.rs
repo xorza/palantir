@@ -8,9 +8,9 @@ use palantir::{
     PointerButton, Rect, Sense, Shape, Stroke, UiCommands, WidgetId, Window, fmt,
 };
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
-use crate::demos::extend::stepper::Stepper;
+use crate::demos::extend::stepper::{Stepper, Turn};
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
@@ -115,7 +115,7 @@ impl Demo for CustomWidget {
                 step: self.step,
             };
             dial.respond(ui, turns)
-                .on_event(ui, |&to| change(move |demo: &mut Self| demo.value = to));
+                .on_event(ui, |&to| Self::turn_to(to));
             let share = self.value as f32 / 100.0;
             let label = fmt!(ui, "{}", self.value);
             dial.record(ui, Some(&face(k, self.size)), |ui| {
@@ -129,10 +129,18 @@ impl Demo for CustomWidget {
             });
             // The same as a type of its own, which chains every shared setter: `stepper.rs`.
             let stepper = Stepper::new(self.value).range(0, 100).step(self.step);
-            stepper.show(ui, |turn| {
-                change(move |demo: &mut Self| turn.apply(&mut demo.value))
-            });
+            stepper.show(ui, Self::turn);
         });
+    }
+}
+
+impl CustomWidget {
+    fn turn_to(value: i32) -> Action {
+        change(move |demo: &mut Self| demo.value = value)
+    }
+
+    fn turn(turn: Turn) -> Action {
+        change(move |demo: &mut Self| turn.apply(&mut demo.value))
     }
 }
 

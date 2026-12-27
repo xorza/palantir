@@ -6,11 +6,11 @@ use std::time::Duration;
 
 use palantir::glam::{Mat4, Vec2};
 use palantir::{
-    Configure, DragPhase, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuView, PointerButton, Sense,
+    Configure, Drag, DragPhase, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuView, PointerButton, Sense,
     SizeSpec, WidgetId,
 };
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::cube_renderer::CubeRenderer;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
@@ -139,15 +139,19 @@ impl Demo for Cubes {
             .sense(Sense::DRAG)
             .size(SizeSpec::FILL)
             .show(ui)
-            .on_drag(ui, PointerButton::Left, |drag| {
-                stage::change(move |demo: &mut Self| {
-                    let mut cube = demo.cube.borrow_mut();
-                    if drag.phase == DragPhase::Started {
-                        demo.pressed = cube.turn;
-                    }
-                    cube.turn = demo.pressed.by(drag.travel);
-                })
-            });
+            .on_drag(ui, PointerButton::Left, Self::turn);
+    }
+}
+
+impl Cubes {
+    fn turn(drag: Drag) -> Action {
+        stage::change(move |demo: &mut Self| {
+            let mut cube = demo.cube.borrow_mut();
+            if drag.phase == DragPhase::Started {
+                demo.pressed = cube.turn;
+            }
+            cube.turn = demo.pressed.by(drag.travel);
+        })
     }
 }
 

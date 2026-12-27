@@ -1,10 +1,15 @@
 //! The palantir widget tour. `run` wires the winit host, open on the first page or on
 //! `--page PAGE`, or with `--shot SCRIPT [--out DIR] [--against DIR]` plays a script on a window
-//! with no desktop (`shot`); the rail is in `shell`, the page table in `catalog`, pages in `pages`,
-//! the look in `look`.
+//! with no desktop (`shot`); the rail is in `shell`, the page table in `catalog`, pages in `home`,
+//! `samples`, `demos` and `checks`, the look in `look`.
 //!
 //! A library, as egui's `egui_demo_lib`: it reaches palantir's public API alone, so the tour shows
 //! what an application can write.
+
+#![expect(
+    unnameable_types,
+    reason = "a test names `Action` for the shell's type, and no one outside reads its cases"
+)]
 
 mod action;
 mod app_state;
@@ -13,6 +18,7 @@ pub mod bench;
 mod catalog;
 mod checks;
 pub mod cube_renderer;
+mod demo_states;
 mod demos;
 mod dialog;
 mod entry;
@@ -23,7 +29,6 @@ mod job;
 mod look;
 mod made_image;
 mod page;
-mod page_states;
 mod route;
 mod samples;
 mod shell;

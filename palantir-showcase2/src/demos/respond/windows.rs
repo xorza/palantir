@@ -1,8 +1,8 @@
 //! Windows: a second window over the same state, and one that asks before it closes.
 
 use palantir::{
-    Align, App, Button, ColorButton, ColorPicker, Configure, Panel, Size, SizeSpec, Sizing, Text,
-    TextEdit, UiCommands, VAlign, Window, WindowConfig, fmt,
+    Align, App, Button, ColorButton, ColorPicker, Configure, Panel, RgbaF32, Size, SizeSpec,
+    Sizing, Text, TextEdit, UiCommands, VAlign, Window, WindowConfig, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -98,13 +98,10 @@ impl Demo for Windows {
             };
             let size = Size::new(self.width, self.height);
             Button::new().label(label).show(ui).on_click(ui, move |_| {
-                Action::asking(move |_, commands| {
-                    if open {
-                        commands.close_window(SECOND_WINDOW);
-                    } else {
-                        let config = WindowConfig::new("second window").with_inner_size(size);
-                        commands.open_window(SECOND_WINDOW, config);
-                    }
+                Action::Windows(if open {
+                    WindowsAction::CloseSecond
+                } else {
+                    WindowsAction::OpenSecond(size)
                 })
             });
             if self.unsaved {
@@ -134,7 +131,7 @@ pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &AppState) {
             for (sign, by) in [("−", -1), ("+", 1)] {
                 let step = Button::new().id_salt(sign).label(sign);
                 let step = step.min_size((44.0, 0.0)).show(ui);
-                step.on_click(ui, move |_| Action::app(move |app| app.counter += by));
+                step.on_click(ui, move |_| Action::Windows(WindowsAction::Count(by)));
                 if by < 0 {
                     let count = fmt!(ui, "{}", app.counter);
                     Text::new(count)
@@ -153,20 +150,53 @@ pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &AppState) {
         .show(ui, |ui| {
             let note = TextEdit::new(&app.note).size(SizeSpec::FILL_W).show(ui);
             note.on_change(ui, |note| {
-                let note = note.to_owned();
-                Action::app(|app| app.note = note)
+                Action::Windows(WindowsAction::Note(note.to_owned()))
             });
             let color = ColorButton::new(ColorPicker::new(app.color)).show(ui);
-            color.on_change(ui, |color| Action::app(move |app| app.color = color));
+            color.on_change(ui, |color| Action::Windows(WindowsAction::Paint(color)));
         });
 }
 
-/// Close both windows, as their title bars do: with work unsaved the main one asks first.
-pub(crate) fn quit() -> Action {
-    Action::asking(|app, commands| {
-        close(app, commands);
-        commands.close_window(SECOND_WINDOW);
-    })
+/// What a person does at the windows, of which each page has the main one.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WindowsAction {
+    /// Close both windows, as their title bars do: with work unsaved the main one asks first.
+    Quit,
+    /// The main window's title bar closes it: with work unsaved it asks first.
+    Close,
+    /// Close the main window, unsaved work and all.
+    CloseAnyway,
+    /// The question is gone, answered or not.
+    CloseQuestion,
+    /// Open the second window at this size.
+    OpenSecond(Size),
+    CloseSecond,
+    /// Add this to the count both windows show.
+    Count(i32),
+    Note(String),
+    Paint(RgbaF32),
+}
+
+impl WindowsAction {
+    pub(crate) fn apply(self, app: &mut AppState, commands: &mut UiCommands) {
+        match self {
+            Self::Quit => {
+                close(app, commands);
+                commands.close_window(SECOND_WINDOW);
+            }
+            Self::Close => close(app, commands),
+            Self::CloseAnyway => commands.close_window(MAIN_WINDOW),
+            Self::CloseQuestion => app.asks_to_close = false,
+            Self::OpenSecond(size) => {
+                let config = WindowConfig::new("second window").with_inner_size(size);
+                commands.open_window(SECOND_WINDOW, config);
+            }
+            Self::CloseSecond => commands.close_window(SECOND_WINDOW),
+            Self::Count(by) => app.counter += by,
+            Self::Note(note) => app.note = note,
+            Self::Paint(color) => app.color = color,
+        }
+    }
 }
 
 fn close(app: &mut AppState, commands: &mut UiCommands) {
@@ -179,7 +209,7 @@ fn close(app: &mut AppState, commands: &mut UiCommands) {
 
 /// Answer the main window's close, after the page: with work unsaved it stays, and a dialog asks.
 pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &AppState) {
-    ui.on_close_request(|| Action::asking(|app, commands| close(app, commands)));
+    ui.on_close_request(|| Action::Windows(WindowsAction::Close));
     if !app.asks_to_close {
         return;
     }
@@ -194,14 +224,12 @@ pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &AppState) {
             .label("Close")
             .style(&accent)
             .show(ui)
-            .on_click(ui, |_| {
-                Action::asking(|_, commands| commands.close_window(MAIN_WINDOW))
-            })
+            .on_click(ui, |_| Action::Windows(WindowsAction::CloseAnyway))
             .closes_overlay(ui);
     });
     shown
         .response
-        .on_close(ui, |_| Action::app(|app| app.asks_to_close = false));
+        .on_close(ui, |_| Action::Windows(WindowsAction::CloseQuestion));
 }
 
 #[cfg(test)]

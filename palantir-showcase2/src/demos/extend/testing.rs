@@ -9,7 +9,7 @@ use palantir::{
     Sizing, Text, WidgetId, Window, WindowSettings, fmt,
 };
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -85,7 +85,7 @@ impl Demo for Testing {
     fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let (clicks, adds) = (self.clicks, self.adds);
         card(ui, k, |ui| {
-            let add = move || stage::change(move |demo: &mut Self| demo.live += adds);
+            let add = move || Self::add(adds);
             counter(ui, self.live, add);
             let run = Button::new().id(run_id()).label("Run the test").show(ui);
             run.on_click(ui, move |_| {
@@ -105,13 +105,23 @@ impl Demo for Testing {
                     expected: format!("clicked {clicks}"),
                     took: started.elapsed(),
                 };
-                stage::change(|demo: &mut Self| demo.ran = Some(ran))
+                Self::report(ran)
             });
             // A verdict stands only for the test it was given to.
             let ran = self.ran.as_ref();
             let ran = ran.filter(|ran| ran.test == (self.clicks, self.adds));
             verdict(ui, k, ran);
         });
+    }
+}
+
+impl Testing {
+    fn add(adds: i32) -> Action {
+        stage::change(move |demo: &mut Self| demo.live += adds)
+    }
+
+    fn report(ran: Ran) -> Action {
+        stage::change(|demo: &mut Self| demo.ran = Some(ran))
     }
 }
 

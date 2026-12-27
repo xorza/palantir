@@ -126,7 +126,11 @@ impl Demo for DragDemo {
     }
 
     fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
-        let (along, snap, returns) = (self.along, self.snap, self.returns);
+        let carry = Carry {
+            along: self.along,
+            snap: self.snap,
+            returns: self.returns,
+        };
         let board = Panel::canvas().size((Sizing::fixed(BOARD.x), Sizing::fixed(BOARD.y)));
         board.show(ui, |ui| {
             let over = self.shots.iter().find_map(|shot| shot.carried?.over);
@@ -141,27 +145,40 @@ impl Demo for DragDemo {
                 } else if self.cursor && picture.hovered() {
                     ui.request_cursor(CursorIcon::Grab);
                 }
-                picture.on_drag(ui, PointerButton::Left, move |drag| {
-                    change(move |demo: &mut Self| {
-                        let travel = match along {
-                            Along::Both => drag.travel,
-                            Along::X => Vec2::new(drag.travel.x, 0.0),
-                            Along::Y => Vec2::new(0.0, drag.travel.y),
-                        };
-                        // A hover stays with the widget that holds the press; `over` is what lies
-                        // under the pointer.
-                        let over = Tray::of(drag.over, &demo.shots);
-                        let shot = &mut demo.shots[idx];
-                        let to = snapped(shot.at + travel, snap);
-                        shot.carried = (!drag.ended()).then_some(Carried { to, over });
-                        if drag.phase == DragPhase::Stopped && (over.is_some() || !returns) {
-                            (shot.at, shot.tray) = (to, over);
-                        }
-                    })
-                });
+                picture.on_drag(ui, PointerButton::Left, move |drag| carry.step(idx, drag));
             }
             ghost(ui, k, &self.shots);
         });
+    }
+}
+
+/// How a picture moves by a drag.
+#[derive(Clone, Copy, Debug)]
+struct Carry {
+    along: Along,
+    snap: f32,
+    returns: bool,
+}
+
+impl Carry {
+    /// A step of the drag of the picture at `idx`.
+    fn step(self, idx: usize, drag: Drag) -> Action {
+        change(move |demo: &mut DragDemo| {
+            let travel = match self.along {
+                Along::Both => drag.travel,
+                Along::X => Vec2::new(drag.travel.x, 0.0),
+                Along::Y => Vec2::new(0.0, drag.travel.y),
+            };
+            // A hover stays with the widget that holds the press; `over` is what lies under the
+            // pointer.
+            let over = Tray::of(drag.over, &demo.shots);
+            let shot = &mut demo.shots[idx];
+            let to = snapped(shot.at + travel, self.snap);
+            shot.carried = (!drag.ended()).then_some(Carried { to, over });
+            if drag.phase == DragPhase::Stopped && (over.is_some() || !self.returns) {
+                (shot.at, shot.tray) = (to, over);
+            }
+        })
     }
 }
 

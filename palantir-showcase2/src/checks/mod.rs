@@ -20,7 +20,7 @@ pub(crate) const ENTRY: &Entry = &Entry {
     blurb: "What no test can see: pointers, an input method, the close button, the edges of clips.",
     gestures: &[],
     source: source!("src/checks/mod.rs"),
-    prepare: |app| app.pages.open::<Checks>(),
+    prepare: |_| {},
     show,
 };
 
@@ -55,15 +55,36 @@ const CURSORS: [(CursorIcon, &str); 10] = [
     (CursorIcon::NotAllowed, "NotAllowed"),
 ];
 
+/// What a person does at the checks.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ChecksAction {
+    /// The input method's field says this now.
+    Type(String),
+    /// Tick or clear the box at this place of [`ITEMS`].
+    Tick(usize),
+}
+
 #[derive(Debug, Default)]
-struct Checks {
+pub(crate) struct Checks {
     ticks: u32,
     typed: String,
     edits: u32,
 }
 
+impl Checks {
+    pub(crate) fn update(&mut self, action: ChecksAction) {
+        match action {
+            ChecksAction::Type(text) => {
+                self.typed = text;
+                self.edits += 1;
+            }
+            ChecksAction::Tick(idx) => self.ticks ^= 1 << idx,
+        }
+    }
+}
+
 fn show(ui: &mut Ui, app: &AppState, k: Kit) {
-    let checks = app.pages.get::<Checks>();
+    let checks = &app.checks;
     part(ui, k, "Pointers", |ui| {
         note(ui, k, "Hover each: the platform draws its own.");
         cursors(ui, k);
@@ -144,11 +165,7 @@ fn input_method(ui: &mut Ui, k: Kit, checks: &Checks) {
         .max_size((420.0, f32::INFINITY))
         .show(ui)
         .on_change(ui, |text| {
-            let text = text.to_owned();
-            Action::page(|checks: &mut Checks| {
-                checks.typed = text;
-                checks.edits += 1;
-            })
+            Action::Checks(ChecksAction::Type(text.to_owned()))
         });
     let composing = ui
         .ime_preedit()
@@ -165,14 +182,11 @@ fn input_method(ui: &mut Ui, k: Kit, checks: &Checks) {
 /// A box for each of `items`, whose ticks start at bit `from`.
 fn list(ui: &mut Ui, ticks: u32, from: usize, items: &[&'static str]) {
     for (idx, &item) in (from..).zip(items) {
-        let bit = 1 << idx;
-        Checkbox::new(ticks & bit != 0)
+        Checkbox::new(ticks & (1 << idx) != 0)
             .id_salt(item)
             .label(item)
             .show(ui)
-            .on_change(ui, move |_| {
-                Action::page(move |checks: &mut Checks| checks.ticks ^= bit)
-            });
+            .on_change(ui, move |_| Action::Checks(ChecksAction::Tick(idx)));
     }
 }
 
@@ -194,7 +208,6 @@ fn clip_cases(ui: &mut Ui, k: Kit) {
 
 #[cfg(test)]
 mod tests {
-    use crate::checks::Checks;
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, Harness};
 
@@ -218,7 +231,7 @@ mod tests {
         ] {
             h.click(label);
             h.session(&mut shell).settle().unwrap();
-            let held = shell.app.pages.state::<Checks>().ticks;
+            let held = shell.app.checks.ticks;
             assert_eq!(held, ticks, "{label}");
         }
     }

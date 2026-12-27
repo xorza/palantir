@@ -103,7 +103,7 @@ impl Part {
             // Taken out of its own width, so the label never widens a part that hugs.
             .margin((-LABEL_W_MAX, top, right, bottom))
             .show(ui)
-            .on_click(ui, move |_| Action::goto(page));
+            .on_click(ui, move |_| Action::Goto(page));
     }
 }
 

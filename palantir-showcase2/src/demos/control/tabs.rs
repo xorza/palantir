@@ -7,7 +7,7 @@ use palantir::{
     WidgetId,
 };
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -168,12 +168,14 @@ impl Demo for Tabs {
                     strip
                 }
             };
-            tabs.on_operation(ui, |operation| {
-                change(move |demo: &mut Self| demo.operate(operation))
-            });
+            tabs.on_operation(ui, operate);
         });
         self.add_button(ui);
     }
+}
+
+fn operate(operation: TabOperation) -> Action {
+    change(move |demo: &mut Tabs| demo.operate(operation))
 }
 
 impl Tabs {

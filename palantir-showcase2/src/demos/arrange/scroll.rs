@@ -6,7 +6,7 @@ use palantir::{
     UiCommands, VAlign, WidgetId, ZoomFactor, fmt,
 };
 
-use crate::action::{Action, Ui};
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -193,7 +193,7 @@ fn toolbar(ui: &mut Ui, k: Kit, view: View, picked: Option<i32>, reveal: WidgetI
                     .disabled(!enabled)
                     .show(ui)
                     .on_click(ui, move |_| {
-                        Action::asking(move |_, commands| ask(commands, reveal))
+                        stage::ask(move |_, commands| ask(commands, reveal))
                     });
             }
             let at = Scroll::offset(ui, scroll_id());

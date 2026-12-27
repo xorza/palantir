@@ -12,7 +12,7 @@ use crate::action::{Action, Ui};
 use crate::look::kit::Kit;
 use crate::look::quiet::Quiet;
 use crate::look::tokens::M;
-use crate::stage::{Demo, Marked, StageState};
+use crate::stage::{self, Demo, Marked, StageState};
 
 /// The most characters a segmented row has room for at the inspector's width, each segment as wide as
 /// the longest label; past it the choice is a list.
@@ -287,7 +287,7 @@ impl<D, T> Copy for Field<D, T> {}
 impl<D: Demo, T: 'static> Field<D, T> {
     /// A person's change of the field, which the code then marks.
     fn change(self, value: T) -> Action {
-        Action::page(move |state: &mut StageState<D>| {
+        stage::change_page(move |state: &mut StageState<D>| {
             *(self.slot)(&mut state.demo) = value;
             state.marked = Marked::Knob(self.name);
         })

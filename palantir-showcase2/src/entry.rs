@@ -43,7 +43,7 @@ pub(crate) struct Feature {
 
 /// What a person comes for: the features of one group are adjacent in [`Page::ALL`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Group {
+pub enum Group {
     Arrange,
     Control,
     Paint,
