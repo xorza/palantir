@@ -46,14 +46,8 @@ Steps in [hand-checks.md](hand-checks.md).
 - sign out, on Windows and GNOME
 
 
-audit typedid uses , type erasure stuff
-
 fn is_busy(&self) -> bool {
         false
     }
-second record
 
-
-move 
-impl<F: Fn(&mut Ui<Infallible>)> App for F {
-pub(crate) struct Recorded<F, A> {
+behaviour and hear complexity - exlain
