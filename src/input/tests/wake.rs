@@ -250,8 +250,8 @@ fn peeks_return_the_watched_value_without_asserting_the_watch() {
     let mut peeked = Harness::mono(surface);
     peeked.frame(|ui| {
         empty(ui);
-        let _ = ui.peek_pointer_pos();
-        let _ = ui.peek_modifiers();
+        let _ = ui.input().peek_pointer_pos();
+        let _ = ui.input().peek_modifiers();
     });
 
     for ui in [&mut watched, &mut peeked] {
@@ -284,11 +284,23 @@ fn peeks_return_the_watched_value_without_asserting_the_watch() {
         "peek_modifiers must not",
     );
 
-    assert_eq!(peeked.ui().peek_pointer_pos(), Some(Vec2::new(60.0, 50.0)));
     assert_eq!(
-        peeked.ui().peek_pointer_pos(),
-        watched.ui().peek_pointer_pos()
+        peeked.ui().input().peek_pointer_pos(),
+        Some(Vec2::new(60.0, 50.0))
     );
-    assert!(peeked.ui().peek_modifiers().contains(Modifiers::SHIFT));
-    assert_eq!(peeked.ui().peek_modifiers(), watched.ui().peek_modifiers());
+    assert_eq!(
+        peeked.ui().input().peek_pointer_pos(),
+        watched.ui().input().peek_pointer_pos()
+    );
+    assert!(
+        peeked
+            .ui()
+            .input()
+            .peek_modifiers()
+            .contains(Modifiers::SHIFT)
+    );
+    assert_eq!(
+        peeked.ui().input().peek_modifiers(),
+        watched.ui().input().peek_modifiers()
+    );
 }

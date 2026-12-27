@@ -12,12 +12,10 @@ use crate::text::font_slant::FontSlant;
 use crate::text::font_weight::FontWeight;
 use crate::theme::Theme;
 use crate::theme::button::ButtonTheme;
-use crate::theme::check_state::CheckState;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::look::WidgetLook;
 use crate::theme::look::animated_look::AnimatedLook;
 use crate::theme::look::engagement::Engagement;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 use crate::theme::selection::Selection;
@@ -111,7 +109,7 @@ fn text_edit_theme_pick_precedence() {
     ];
     for (state, expected, label) in cases {
         assert!(
-            ptr::eq(theme.look(state, ()), *expected),
+            ptr::eq(theme.look(state), *expected),
             "{label}: look should return the matching slot",
         );
     }
@@ -158,47 +156,46 @@ fn a_flat_text_edit_keeps_only_its_text_and_caret() {
     );
 }
 
-/// [`ToggleTheme`]'s pick needs an input the response can't supply: `Pick = CheckState` chooses the
+/// [`ToggleTheme`]'s pick needs an input the response can't supply: a `Selection` chooses the
 /// look pack, then the four-state precedence runs inside it. Asserts the pack switching on the
-/// check state, the precedence within each, and that the packs never resolve to the same slot (so
-/// `Pick` is load-bearing).
+/// selection, the precedence within each, and that the packs never resolve to the same slot.
 #[test]
 fn toggle_theme_pick_selects_pack_then_state() {
     let theme = Theme::stock(ColorScheme::Dark).checkbox.toggle;
-    let cases: &[(Response, CheckState, &WidgetLook, &str)] = &[
+    let cases: &[(Response, Selection, &WidgetLook, &str)] = &[
         (
             response(false, false, false),
-            CheckState::Unchecked,
+            Selection::Unselected,
             &theme.unchecked.normal,
             "unchecked normal",
         ),
         (
             response(true, false, false),
-            CheckState::Unchecked,
+            Selection::Unselected,
             &theme.unchecked.hovered,
             "unchecked hovered",
         ),
         (
             response(false, false, false),
-            CheckState::Checked,
+            Selection::Selected,
             &theme.checked.normal,
             "checked normal",
         ),
         (
             response(true, false, false),
-            CheckState::Checked,
+            Selection::Selected,
             &theme.checked.hovered,
             "checked hovered",
         ),
         (
             response(true, true, false),
-            CheckState::Checked,
+            Selection::Selected,
             &theme.checked.active,
             "checked: pressed > hovered",
         ),
         (
             response(true, true, true),
-            CheckState::Checked,
+            Selection::Selected,
             &theme.checked.disabled,
             "checked: disabled wins all",
         ),
@@ -210,17 +207,17 @@ fn toggle_theme_pick_selects_pack_then_state() {
         );
     }
 
-    // The check state alone decides: one state, two packs.
+    // The selection alone decides: one state, two packs.
     let idle = response(false, false, false);
     assert!(
         !ptr::eq(
-            theme.look(&idle, CheckState::Unchecked),
-            theme.look(&idle, CheckState::Checked)
+            theme.look(&idle, Selection::Unselected),
+            theme.look(&idle, Selection::Selected)
         ),
         "checked and unchecked must not resolve to the same look",
     );
-    assert_eq!(CheckState::from(true), CheckState::Checked);
-    assert_eq!(CheckState::from(false), CheckState::Unchecked);
+    assert_eq!(Selection::from(true), Selection::Selected);
+    assert_eq!(Selection::from(false), Selection::Unselected);
 }
 
 /// [`TabsTheme`] picks the selected chip's pack, then the pressed precedence inside it; the

@@ -16,7 +16,6 @@ use crate::primitives::math::lerp::Lerp;
 use crate::primitives::text::text_input::TextInput;
 use crate::text::wrap::TextWrap;
 use crate::theme::look::WidgetLook;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::segmented::SegmentedTheme;
 use crate::theme::selection::Selection;
 use crate::theme::text_style::TextStyle;

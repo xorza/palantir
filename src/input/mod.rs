@@ -455,13 +455,6 @@ impl Input {
         self.keyboard.modifiers
     }
 
-    /// [`Self::modifiers`] with no wake. See
-    /// [`Recorder::peek_modifiers`](crate::widget::Recorder::peek_modifiers).
-    #[inline]
-    pub(crate) const fn peek_modifiers(&self) -> Modifiers {
-        self.keyboard.modifiers
-    }
-
     /// See [`Recorder::pointer_pos`](crate::widget::Recorder::pointer_pos).
     #[inline]
     pub(crate) const fn pointer_pos(&mut self) -> Option<Vec2> {
@@ -469,8 +462,8 @@ impl Input {
         self.pointer.pos
     }
 
-    /// [`Self::pointer_pos`] with no wake. See
-    /// [`Recorder::peek_pointer_pos`](crate::widget::Recorder::peek_pointer_pos).
+    /// [`Self::pointer_pos`] that asks for no frame: right only where something else guarantees the
+    /// frame, and stale for paint drawn from each move.
     #[inline]
     pub(crate) const fn peek_pointer_pos(&self) -> Option<Vec2> {
         self.pointer.pos
@@ -1146,13 +1139,6 @@ impl Input {
             .is_some_and(|hovered| self.arranged.cascade.is_within(hovered, ancestor))
     }
 
-    /// True when the drop target is `ancestor` or in its subtree, per the arranged frame.
-    #[inline]
-    pub(crate) fn is_drop_within(&self, ancestor: WidgetId) -> bool {
-        self.drop_target()
-            .is_some_and(|target| self.arranged.cascade.is_within(target, ancestor))
-    }
-
     /// Snapshot into [`Self::frame_quiescent`] whether any widget can hold non-default interaction
     /// state. `focused` is excluded because [`crate::widget::Recorder::set_focus`] can set it mid-record. The
     /// pointer test covers the routed targets, so the fast path opens only while the pointer is
@@ -1276,6 +1262,7 @@ pub(crate) mod test_internals {
     use crate::primitives::input::interaction::drag::DragPhase;
     use crate::primitives::input::interaction::response::Response;
     use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
+    use crate::primitives::input::keyboard::modifiers::Modifiers;
     use crate::primitives::input::pointer::PointerButton;
     use crate::primitives::input::scroll_targets::ScrollTargets;
     use crate::ui::Ui;
@@ -1283,6 +1270,11 @@ pub(crate) mod test_internals {
 
     /// Routing state the widget suites assert on.
     impl Input {
+        /// The modifier keys held now, with no wake.
+        pub(crate) const fn peek_modifiers(&self) -> Modifiers {
+            self.keyboard.modifiers
+        }
+
         /// The input of a window that has shown an empty frame, so an event lands as it comes.
         pub(crate) fn shown() -> Self {
             let mut input = Self::new();

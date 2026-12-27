@@ -686,7 +686,7 @@ fn gestures_of(window: &mut impl AgentWindow<Counter>) -> Gestures {
 /// host paints only what changes.
 #[test]
 fn both_players_play_each_gesture_alike() {
-    let pad = || Locator::id(pad_id());
+    let pad = || Locator::from(pad_id());
     let steps: [(PlayStep, Result<Gestures, PlayError>); 5] = [
         (
             PlayStep::Drag {

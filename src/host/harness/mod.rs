@@ -30,16 +30,16 @@
 //!    and 5 px, so [`Harness::advance_past_double_click`] goes between separate clicks.
 //!    [`AgentWindow::play`](crate::AgentWindow::play) waits it out by itself.
 //! 4. **Animation time is not the frame clock.** An animation's step is the frame's delta clamped
-//!    to 0.1 s, so a long wait moves it no further than one step; it moves through
-//!    [`Harness::advance_frames`].
+//!    to 0.1 s, so a long wait moves it no further than one step: [`Harness::advance`] by a
+//!    display's interval before each of the frames it runs over.
 //! 5. **A frame can run no record.** A focused `TextEdit`'s caret blink keeps paint-only
-//!    frames coming for 30 s, and [`Harness::frame_value`] panics on one.
+//!    frames coming for 30 s.
 //! 6. **The size is physical; pointer positions are logical** (`physical / scale`).
 //! 7. **Keyboard input with nothing focused is dropped**, unless a row waits for it. Focus first.
 //! 8. **One change of a kind per frame.** A second press or release of one button, or a key
 //!    press after the frame's command key, waits for the next frame, so [`Harness::click`] is a
 //!    press frame then a release frame. [`Harness::frame`] runs the frames held input owes first
-//!    and answers from the last; [`Harness::step`] runs one.
+//!    and answers from the last.
 //! 9. **A reduced frame rate spaces the frames.** While
 //!    [`Window::is_frame_rate_reduced`](crate::Window::is_frame_rate_reduced) holds, a frame starts
 //!    no sooner than the last one's
@@ -339,42 +339,6 @@ impl<A: 'static> Harness<A> {
         self.frame_after_held(app)
     }
 
-    /// Exactly one frame, delivering nothing held.
-    pub fn step(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport {
-        self.with_recorded(record, Self::step_recorded).report()
-    }
-
-    /// [`Self::step`] of a whole [`App`], with the render plan and the passes behind its report.
-    pub(crate) fn step_recorded(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
-        self.windows.begin();
-        self.drive(app)
-    }
-
-    /// What the last record of one frame of `record` returned.
-    ///
-    /// # Panics
-    ///
-    /// When the frame ran no record (rule 5).
-    #[track_caller]
-    pub fn frame_value<R>(&mut self, mut record: impl FnMut(&mut Ui<A>) -> R) -> R {
-        self.windows.begin();
-        self.with_recorded(
-            |ui: &mut Ui<A>| {
-                record(ui);
-            },
-            |h, app| h.deliver_held_input(app),
-        );
-        let mut last = None;
-        self.with_recorded(
-            |ui: &mut Ui<A>| last = Some(record(ui)),
-            |h, app| h.drive(app),
-        );
-        last.expect(
-            "the frame ran no record: a paint animation was its only cause, as a focused \
-             TextEdit's caret blink is. Feed an input or request a repaint first.",
-        )
-    }
-
     /// `frames` frames of `record` whose reports go unread; two is the usual least.
     pub fn prime(&mut self, frames: u32, record: impl FnMut(&mut Ui<A>)) {
         self.windows.begin();
@@ -386,7 +350,7 @@ impl<A: 'static> Harness<A> {
     }
 
     /// Move the clock forward by `dt`; input fed after it and the next frame carry the new time.
-    /// An animation moves through [`Self::advance_frames`].
+    /// An animation moves at most 0.1 s a frame, so it takes a step and a frame at a time.
     pub fn advance(&mut self, dt: Duration) -> &mut Self {
         self.time += dt;
         self
@@ -400,25 +364,6 @@ impl<A: 'static> Harness<A> {
         }
         self.time = time;
         self
-    }
-
-    /// `frames` frames of `record`, the clock moving `dt` before each: the way an animation
-    /// moves.
-    ///
-    /// # Panics
-    ///
-    /// When `dt` is past the longest step an animation integrates, 0.1 s, which would end it
-    /// short with no sign.
-    #[track_caller]
-    pub fn advance_frames(&mut self, frames: u32, dt: Duration, record: impl FnMut(&mut Ui<A>)) {
-        Self::assert_frame_dt(dt);
-        self.windows.begin();
-        self.with_recorded(record, |h, app| {
-            for _ in 0..frames {
-                h.advance(dt);
-                h.frame_after_held(app);
-            }
-        });
     }
 
     /// Move the clock past the double-click interval, so the next press starts a new run of
@@ -1181,6 +1126,8 @@ pub(crate) mod internals {
     use crate::theme::color_scheme::ColorScheme;
     use crate::theme::error::ThemeEffectError;
     use crate::ui::Ui;
+    use crate::ui::app::App;
+    use crate::ui::frame_report::RecordedFrame;
     use crate::ui::window_frames::WindowFrames;
     use std::rc::Rc;
 
@@ -1271,6 +1218,13 @@ pub(crate) mod internals {
             target.read_back()
         }
 
+        /// Exactly one frame of a whole [`App`], delivering nothing held, with the render plan and
+        /// the passes behind its report.
+        pub(crate) fn step_recorded(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
+            self.windows.begin();
+            self.drive(app)
+        }
+
         pub(crate) const fn frames(&self) -> &WindowFrames<A> {
             &self.window.frames
         }
@@ -1340,6 +1294,62 @@ pub(crate) mod test_internals {
     /// can move without their hand-computed text metrics moving with it, as the visual suite pins
     /// its palette. Every other harness keeps the stock theme, as a host does.
     const FIXTURE_FONT_SIZE: f32 = 16.0;
+
+    impl<A: 'static> Harness<A> {
+        /// Exactly one frame, delivering nothing held.
+        pub(crate) fn step(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport {
+            self.with_recorded(record, Self::step_recorded).report()
+        }
+
+        /// What the last record of one frame of `record` returned.
+        ///
+        /// # Panics
+        ///
+        /// When the frame ran no record (rule 5).
+        #[track_caller]
+        pub(crate) fn frame_value<R>(&mut self, mut record: impl FnMut(&mut Ui<A>) -> R) -> R {
+            self.windows.begin();
+            self.with_recorded(
+                |ui: &mut Ui<A>| {
+                    record(ui);
+                },
+                |h, app| h.deliver_held_input(app),
+            );
+            let mut last = None;
+            self.with_recorded(
+                |ui: &mut Ui<A>| last = Some(record(ui)),
+                |h, app| h.drive(app),
+            );
+            last.expect(
+                "the frame ran no record: a paint animation was its only cause, as a focused \
+                 TextEdit's caret blink is. Feed an input or request a repaint first.",
+            )
+        }
+
+        /// `frames` frames of `record`, the clock moving `dt` before each: the way an animation
+        /// moves.
+        ///
+        /// # Panics
+        ///
+        /// When `dt` is past the longest step an animation integrates, 0.1 s, which would end it
+        /// short with no sign.
+        #[track_caller]
+        pub(crate) fn advance_frames(
+            &mut self,
+            frames: u32,
+            dt: Duration,
+            record: impl FnMut(&mut Ui<A>),
+        ) {
+            Self::assert_frame_dt(dt);
+            self.windows.begin();
+            self.with_recorded(record, |h, app| {
+                for _ in 0..frames {
+                    h.advance(dt);
+                    h.frame_after_held(app);
+                }
+            });
+        }
+    }
 
     impl Harness {
         /// A window of `size` that shapes with the mono fallback at [`FIXTURE_FONT_SIZE`], whose

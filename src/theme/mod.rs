@@ -4,7 +4,6 @@
 //! Plain look data: it knows no `Widget` or `Ui`, and `Widget::wear` applies a look.
 
 pub(crate) mod button;
-pub(crate) mod check_state;
 pub(crate) mod checkbox;
 pub(crate) mod close_shown;
 pub(crate) mod color_picker;

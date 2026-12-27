@@ -17,7 +17,6 @@ use crate::primitives::layout::visibility::Visibility;
 use crate::scene::node::Node;
 use crate::scene::node::node_mode::NodeMode;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
-use crate::widget_core::widget::Widget;
 use crate::widgets::scroll::{Scroll, ScrollWrappers};
 use glam::Vec2;
 use std::num::NonZeroU16;
@@ -40,7 +39,7 @@ fn split_routes_every_setter_to_one_wrapper() {
         Side,
         fn(&mut Node),
     );
-    let rows: [Row; 27] = [
+    let rows: [Row; 26] = [
         (
             "size",
             |s| s.size((Sizing::fixed(120.0), Sizing::HUG)),
@@ -91,13 +90,6 @@ fn split_routes_every_setter_to_one_wrapper() {
                     .with_span(NonZeroU16::new(2).unwrap(), NonZeroU16::new(3).unwrap());
             },
         ),
-        // `adopt_placement` copies the donor's `Tab` order among its placement fields.
-        (
-            "adopt_placement",
-            |s| s.adopt_placement(&Widget::leaf().tab_idx(4)),
-            Side::Outer,
-            |n| n.tab_idx = 4,
-        ),
         ("gap", |s| s.gap(3.0), Side::Inner, |n| n.gaps.set_gap(3.0)),
         (
             "line_gap",
@@ -123,7 +115,7 @@ fn split_routes_every_setter_to_one_wrapper() {
             Side::Inner,
             |n| n.child_align = Align::CENTER,
         ),
-        // The bare scroll senses `SCROLL`; `sense` replaces it, `add_sense` joins it.
+        // The bare scroll senses `SCROLL`; `sense` replaces it, `Widget::add_sense` joins it.
         (
             "sense",
             |s| s.sense(Sense::CLICK),
@@ -132,7 +124,10 @@ fn split_routes_every_setter_to_one_wrapper() {
         ),
         (
             "add_sense",
-            |s| s.add_sense(Sense::CLICK),
+            |mut s| {
+                s.configure().add_sense(Sense::CLICK);
+                s
+            },
             Side::Outer,
             |n| n.flags.set_sense(Sense::SCROLL | Sense::CLICK),
         ),

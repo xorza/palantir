@@ -438,6 +438,14 @@ impl Widget {
         InnerResponse { response, inner }
     }
 
+    /// Fold `sense` into what this widget already senses, for one with a gesture its caller cannot
+    /// turn off ([`Scroll`](crate::Scroll)'s zoom needs [`Sense::PINCH`]). [`Configure::sense`]
+    /// would drop the caller's choice, and chain order would decide.
+    pub(crate) const fn add_sense(&mut self, sense: Sense) {
+        let sense = self.node.flags.sense().union(sense);
+        self.node.flags.set_sense(sense);
+    }
+
     /// What the caller authored on this widget, for a widget whose default depends on whether
     /// the caller spoke. A view of its own, so its getters shadow no [`Configure`] setter.
     #[inline]

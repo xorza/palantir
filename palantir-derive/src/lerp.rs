@@ -13,7 +13,6 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let ContainerOptions {
         before_lerp,
         coerce,
-        ..
     } = ContainerOptions::of(input)?;
 
     let mut blend = Vec::new();

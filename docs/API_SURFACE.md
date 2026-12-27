@@ -80,7 +80,7 @@ Animated
         impl<T: PartialEq + Animatable> PartialEq for Animated<T>
 
 AnimatedLook
-    struct AnimatedLook: Animatable, Clone, Debug, Lerp, PartialEq
+    struct AnimatedLook: Animatable, Clone, Debug, PartialEq
         pub chrome: Chrome
         pub text: TextStyle
 
@@ -134,7 +134,7 @@ Assets
         pub fn stream_image(&mut self, image: Image) -> Result<ImageHandle, ImageSizeError>
         pub fn update_image(&mut self, handle: &ImageHandle, image: &Image) -> Result<(), ImageSizeError>
         pub fn max_image_dimension(&self) -> Option<NonZeroU32>
-        pub fn load_font(&mut self, source: impl Into<FontSource>) -> Result<FontFamily, FontLoadError>
+        pub fn load_font(&mut self, bytes: impl Into<Cow<'static, [u8]>>) -> Result<FontFamily, FontLoadError>
         pub fn has_font(&self, family: FontFamily) -> bool
         pub fn font_families(&self) -> Vec<FontFamily>
         pub fn load_effect<U: EffectParams, K: EffectKind>(&mut self, name: EffectName<U, K>, source: EffectSource<U, K>) -> Result<(), EffectError>
@@ -219,13 +219,14 @@ Button
         pub fn show_with<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U, &TextStyle) -> R) -> InnerResponse<R>
 
 ButtonTheme
-    struct ButtonTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlot
+    struct ButtonTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
         pub unselected: StatefulLook
         pub selected: StatefulLook
         pub defaults: SlotDefaults
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
         pub fn accent(p: &Palette, m: &Metrics) -> Self
         pub fn subtle(p: &Palette, m: &Metrics) -> Self
+        pub fn plan(&self, response: &Response, selection: Selection, text: TextStyle) -> LookPlan
 
 Caret
     struct Caret: Clone, Copy, Debug, PartialEq
@@ -256,11 +257,9 @@ Chrome
         pub fn new(paint: impl Into<Paint>) -> Self
         pub fn rounded(paint: impl Into<Paint>, corners: impl Into<Corners>) -> Self
         pub fn with_corners(self, corners: impl Into<Corners>) -> Self
-        pub fn with_paint(self, paint: impl Into<Paint>) -> Self
         pub fn with_fill(self, brush: impl Into<Brush>) -> Self
         pub const fn with_border(self, border: Border) -> Self
         pub const fn with_shadow(self, shadow: Shadow) -> Self
-        impl From<Chrome> for WidgetLook
 
 CircleShape
     struct CircleShape: Clone, Copy, Debug, PaintedBy<ImagePaint>, PaintedBy<Material>, PaintedBy<MaterialPaint>, PaintedBy<Stroke>
@@ -409,14 +408,12 @@ ComboBox
             pub fn button_style(self, s: impl Into<Option<&'a ButtonTheme>>) -> Self
             pub fn menu_style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
             pub fn show(self, ui: &mut Recorder) -> Response<Edit<T>>
+        impl ComboBox<'_, (), (), ()>
+            pub fn menu_id(combo: WidgetId) -> WidgetId
+            pub fn open(commands: &mut UiCommands, id: WidgetId)
+            pub fn close(commands: &mut UiCommands, id: WidgetId)
+            pub fn is_open(window: &Window, id: WidgetId) -> bool
         impl<'a, T: Debug, I: Debug, L: Debug> Debug for ComboBox<'a, T, I, L>
-
-ComboBoxList
-    struct ComboBoxList: Debug
-        pub fn menu_id(combo: WidgetId) -> WidgetId
-        pub fn open(commands: &mut UiCommands, id: WidgetId)
-        pub fn close(commands: &mut UiCommands, id: WidgetId)
-        pub fn is_open(window: &Window, id: WidgetId) -> bool
 
 ComboBoxTheme
     struct ComboBoxTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -447,14 +444,12 @@ Configure
         fn transform(self, t: TranslateScale) -> Self { .. }
         fn at(self, p: impl Into<Vec2>) -> Self { .. }
         fn grid_cell(self, cell: impl Into<GridCell>) -> Self { .. }
-        fn adopt_placement(self, from: &Widget) -> Self { .. }
         fn gap(self, g: f32) -> Self { .. }
         fn line_gap(self, g: f32) -> Self { .. }
         fn justify(self, j: Justify) -> Self { .. }
         fn align(self, a: impl Into<Align>) -> Self { .. }
         fn child_align(self, a: impl Into<Align>) -> Self { .. }
         fn sense(self, s: Sense) -> Self { .. }
-        fn add_sense(self, s: Sense) -> Self { .. }
         fn disabled(self, disabled: bool) -> Self { .. }
         fn focusable(self, focusable: bool) -> Self { .. }
         fn autofocus(self, autofocus: bool) -> Self { .. }
@@ -726,7 +721,7 @@ DragValue
         impl<'a, T: Debug> Debug for DragValue<'a, T>
 
 DragValueTheme
-    struct DragValueTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlot
+    struct DragValueTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
         pub looks: StatefulLook
         pub defaults: SlotDefaults
         pub caret: RgbaF32
@@ -736,6 +731,7 @@ DragValueTheme
         pub range_fill_disabled: RgbaF32
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
         pub fn editor(&self) -> TextEditTheme
+        pub fn plan(&self, response: &Response, text: TextStyle) -> LookPlan
 
 Easing
     enum Easing: Clone, Copy, Debug, Deserialize<'de>, Eq, PartialEq, Serialize
@@ -889,7 +885,7 @@ Expander
         pub fn is_open(window: &Window, id: WidgetId) -> bool
 
 ExpanderTheme
-    struct ExpanderTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlot
+    struct ExpanderTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
         pub looks: StatefulLook
         pub arrow_size: Size
         pub arrow_radius: f32
@@ -900,6 +896,7 @@ ExpanderTheme
         pub body_padding: Spacing
         pub defaults: SlotDefaults
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
+        pub fn plan(&self, response: &Response, text: TextStyle) -> LookPlan
 
 Fit
     enum Fit: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
@@ -948,10 +945,6 @@ FontSlant
     enum FontSlant: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
         Normal = 0
         Italic = 1
-
-FontSource
-    struct FontSource: Clone, Debug, From<&'static [u8]>, From<Cow<'static, [u8]>>, From<Vec<u8>>
-        impl<const N: usize> From<&'static [u8; N]> for FontSource
 
 FontWeight
     struct FontWeight: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, Ord, PartialEq, PartialOrd, Serialize
@@ -1154,12 +1147,9 @@ Harness
             pub fn take_actions(&mut self) -> Vec<A>
             pub fn frame(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport
             pub fn frame_app(&mut self, app: &mut impl App<Action = A>) -> FrameReport
-            pub fn step(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport
-            pub fn frame_value<R>(&mut self, record: impl FnMut(&mut Ui<A>) -> R) -> R
             pub fn prime(&mut self, frames: u32, record: impl FnMut(&mut Ui<A>))
             pub fn advance(&mut self, dt: Duration) -> &mut Self
             pub const fn set_time(&mut self, time: Duration) -> &mut Self
-            pub fn advance_frames(&mut self, frames: u32, dt: Duration, record: impl FnMut(&mut Ui<A>))
             pub fn advance_past_double_click(&mut self) -> &mut Self
             pub fn resize(&mut self, size: UVec2) -> &mut Self
             pub const fn request_close(&mut self) -> &mut Self
@@ -1566,7 +1556,6 @@ Locator
     struct Locator<X = Infallible>
         impl<X> Locator<X>
             pub fn text(text: impl Into<String>) -> Self
-            pub const fn id(id: WidgetId) -> Self
             pub const fn point(point: Vec2) -> Self
             pub const fn app(place: X) -> Self
             pub const fn nth(self, n: usize) -> Self
@@ -1681,7 +1670,7 @@ MenuItem
         pub fn show(self, ui: &mut Recorder) -> Response
 
 MenuItemTheme
-    struct MenuItemTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlot
+    struct MenuItemTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
         pub unselected: StatefulLook
         pub selected: StatefulLook
         pub shortcut: TextStyleOverrides
@@ -1692,6 +1681,7 @@ MenuItemTheme
         pub check_gap: f32
         pub defaults: SlotDefaults
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
+        pub fn plan(&self, response: &Response, selection: Selection, text: TextStyle) -> LookPlan
 
 MenuLanding
     enum MenuLanding: Clone, Copy, Debug, Default, Eq, PartialEq
@@ -1872,10 +1862,6 @@ Paint
 
 PaintAnimation
     struct PaintAnimation: Clone, Copy, Debug
-        pub channels: PaintChannels
-        pub timing: PaintTiming
-        pub curve: PaintCurve
-        pub motion: MotionRole
         pub const fn alpha(from: f32, to: f32) -> Self
         pub const fn turn(from: f32, to: f32) -> Self
         pub const fn clock() -> Self
@@ -1887,11 +1873,6 @@ PaintAnimation
         pub fn with_curve(self, curve: impl Into<PaintCurve>) -> Self
         pub const fn with_motion(self, motion: MotionRole) -> Self
 
-PaintChannels
-    struct PaintChannels: Clone, Copy, Debug, PartialEq
-        pub alpha: Option<PaintRange>
-        pub turn: Option<PaintRange>
-
 PaintCurve
     struct PaintCurve: Clone, Copy, Debug, From<Easing>, Hash
         pub const LINEAR: Self
@@ -1900,28 +1881,12 @@ PaintCurve
         pub const fn new(curve: fn(f32) -> f32) -> Self
         pub fn apply(self, phase: f32) -> f32
 
-PaintRange
-    struct PaintRange: Clone, Copy, Debug, PartialEq
-        pub from: f32
-        pub to: f32
-
 PaintRepeat
     enum PaintRepeat: Clone, Copy, Debug, Eq, PartialEq
         Once { started_at: Duration }
         Forever { started_at: Duration }
         Settle { started_at: Duration, after: Duration }
         Held
-
-PaintSteps
-    enum PaintSteps: Clone, Copy, Debug, Eq, PartialEq
-        Continuous
-        Steps(NonZeroU32)
-
-PaintTiming
-    struct PaintTiming: Clone, Copy, Debug, Eq, PartialEq
-        pub period: Duration
-        pub repeat: PaintRepeat
-        pub steps: PaintSteps
 
 PaintedBy
     trait PaintedBy<P>: DrawWith<P>
@@ -2112,7 +2077,6 @@ Popup
         pub fn new() -> Self
         pub fn style(self, s: impl Into<Option<&'a PopupTheme>>) -> Self
         pub const fn chrome(self, chrome: Chrome) -> Self
-        pub const fn layer(self, layer: Layer) -> Self
         pub fn click_outside(self, click_outside: impl Into<Option<ClickOutside>>) -> Self
         pub const fn anchor(self, anchor: Anchor) -> Self
         pub fn beside<E>(self, target: &Response<E>, anchor: impl FnOnce(Rect) -> Anchor) -> Self
@@ -2260,7 +2224,6 @@ Recording
         fn recorder(&mut self) -> &mut Recorder
         fn layer(&mut self, layer: Layer) -> LayerScope<'_, Self> { .. }
         fn with_state<S: Default + 'static, R>(&mut self, id: WidgetId, body: impl FnOnce(&mut Self, &mut S) -> R) -> R { .. }
-        fn with_state_or_insert_with<S: 'static, R>(&mut self, id: WidgetId, init: impl FnOnce(&mut Self) -> S, body: impl FnOnce(&mut Self, &mut S) -> R) -> R { .. }
         fn with_singleton<S: Default + 'static, R>(&mut self, body: impl FnOnce(&mut Self, &mut S) -> R) -> R { .. }
 
 Rect
@@ -2349,7 +2312,6 @@ Response
             pub const fn idle(id: WidgetId) -> Self
         impl<E> Response<E>
             pub const fn hovered(&self) -> bool
-            pub const fn button(&self, button: PointerButton) -> PressState
             pub const fn is_pressed(&self) -> bool
             pub fn on_click<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(Click) -> A + 'static) -> Self
             pub fn on_double_click<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(Click) -> A + 'static) -> Self
@@ -2957,7 +2919,7 @@ TabbedView
         impl<S, L, K> Configure for TabbedView<'_, S, L, K>
 
 TabsTheme
-    struct TabsTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlot
+    struct TabsTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
         pub unselected: StatefulLook
         pub selected: StatefulLook
         pub cap_focused: RgbaF32
@@ -2982,6 +2944,7 @@ TabsTheme
         pub label_gap: f32
         pub defaults: SlotDefaults
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
+        pub fn plan(&self, response: &Response, selection: Selection, text: TextStyle) -> LookPlan
 
 TargetFormat
     struct TargetFormat: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
@@ -3027,7 +2990,7 @@ TextEdit
         pub fn show(self, ui: &mut Recorder) -> Response<TextEvent>
 
 TextEditTheme
-    struct TextEditTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlot
+    struct TextEditTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
         pub looks: StatefulLook
         pub placeholder: RgbaF32
         pub caret: RgbaF32
@@ -3037,6 +3000,7 @@ TextEditTheme
         pub fn corner_centering(&self, text: Size, at: Vec2) -> Vec2
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
         pub fn flat(&self) -> Self
+        pub fn plan(&self, response: &Response, text: TextStyle) -> LookPlan
 
 TextEvent
     enum TextEvent: Clone, Copy, Debug, Eq, PartialEq
@@ -3086,7 +3050,7 @@ TextShaper
     struct TextShaper: Clone, Debug, Default
         pub fn new() -> Self
         pub fn with_fonts(scope: FontScope) -> Self
-        pub fn load_font(&self, source: impl Into<FontSource>) -> Result<FontFamily, FontLoadError>
+        pub fn load_font(&self, bytes: impl Into<Cow<'static, [u8]>>) -> Result<FontFamily, FontLoadError>
         pub fn has_font(&self, family: FontFamily) -> bool
         pub fn font_families(&self) -> Vec<FontFamily>
         pub fn glyphs(&self) -> TextGlyphs<'_>
@@ -3194,13 +3158,14 @@ ThemeEffectError
         MaterialParams { effect: MaterialEffect, want: u8, got: u8 }
 
 ToggleTheme
-    struct ToggleTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlot
+    struct ToggleTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
         pub unchecked: StatefulLook
         pub checked: StatefulLook
         pub indicator: RgbaF32
         pub box_size: f32
         pub gap: f32
         pub defaults: SlotDefaults
+        pub fn plan(&self, response: &Response, selection: Selection, text: TextStyle) -> LookPlan
 
 Tooltip
     struct Tooltip<'a>: Configure, ConfigureDefaults (blanket), Debug
@@ -3360,7 +3325,7 @@ WidgetId
         impl<X> From<WidgetId> for Locator<X>
 
 WidgetLook
-    struct WidgetLook: Clone, Debug, Default, Deserialize<'de>, From<Chrome>, Lerp, PartialEq, Serialize
+    struct WidgetLook: Clone, Debug, Default, Deserialize<'de>, Lerp, PartialEq, Serialize
         pub chrome: Chrome
         pub text: TextStyleOverrides
         pub const fn new(chrome: Chrome) -> Self
@@ -3553,7 +3518,7 @@ widget::Activation
         Toggle
 
 widget::Animatable
-    trait Animatable: Lerp + Clone + PartialEq + 'static
+    trait Animatable: Clone + PartialEq + 'static
         fn sub(&self, other: &Self) -> Self
         fn add(&self, other: &Self) -> Self
         fn scale(&self, k: f32) -> Self
@@ -3611,11 +3576,6 @@ widget::BehaviorCtx
 widget::CallerOwned
     struct CallerOwned: Clone, Copy, Debug
 
-widget::CheckState
-    enum CheckState: Clone, Copy, Debug, Default, DockTab (blanket), Eq, From<bool>, Hash, PartialEq
-        Unchecked
-        Checked
-
 widget::ConfigureDefaults
     trait ConfigureDefaults: Configure
         fn default_id(self, id: WidgetId) -> Self { .. }
@@ -3645,6 +3605,7 @@ widget::Lerp
 
 widget::LookPlan
     struct LookPlan: Debug
+        pub fn new(look: &WidgetLook, pick: impl Hash, defaults: SlotDefaults, response: &Response, text: TextStyle) -> Self
 
 widget::OverlayScope
     struct OverlayScope: Debug
@@ -3673,26 +3634,16 @@ widget::Recorder
         pub fn animate<V: Animatable>(&mut self, request: AnimationRequest<V>, spec: AnimationSpec) -> Animated<V>
         pub fn is_hover_within(&self, ancestor: WidgetId) -> bool
         pub const fn drop_target(&self) -> Option<WidgetId>
-        pub fn is_drop_within(&self, ancestor: WidgetId) -> bool
         pub fn probe_text<'a>(&'a mut self, run: TextRun<'a>) -> TextProbe<'a>
         pub const fn request_ime_area(&mut self, id: WidgetId, caret: Rect)
         pub fn ime_preedit(&self) -> Option<ImePreedit<'_>>
         pub const fn pointer_pos(&mut self) -> Option<Vec2>
         pub const fn modifiers(&mut self) -> Modifiers
-        pub const fn peek_pointer_pos(&self) -> Option<Vec2>
-        pub const fn peek_modifiers(&self) -> Modifiers
 
 widget::Selection
     enum Selection: Clone, Copy, Debug, Default, DockTab (blanket), Eq, From<bool>, Hash, PartialEq
         Unselected
         Selected
-
-widget::ThemeSlot
-    trait ThemeSlot
-        type Pick: Copy + Hash
-        fn look(&self, response: &Response, pick: Self::Pick) -> &WidgetLook
-        fn defaults(&self) -> SlotDefaults
-        fn plan(&self, response: &Response, pick: Self::Pick, text: TextStyle) -> LookPlan { .. }
 
 widget::TriggerOwned
     struct TriggerOwned: Clone, Copy, Debug

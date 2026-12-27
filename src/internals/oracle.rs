@@ -34,8 +34,8 @@ pub struct Oracle {
 }
 
 impl Oracle {
-    /// Run exactly one frame of `record` on `h`, as [`Harness::step`] does, and every oracle over
-    /// it. The oracle sees each frame of `h`: one run past it leaves changes this one's damage does
+    /// Run exactly one frame of `record` on `h`, delivering nothing held, and every oracle over it.
+    /// The oracle sees each frame of `h`: one run past it leaves changes this one's damage does
     /// not hold.
     ///
     /// # Panics

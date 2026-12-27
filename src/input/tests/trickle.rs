@@ -143,7 +143,7 @@ fn a_drag_inside_one_frame_shows_its_press_its_start_and_its_stop() {
     h.on_input(InputEvent::PointerLeft);
     let frames = read_until_idle(&mut h, |ui| {
         scene(ui);
-        ui.peek_pointer_pos()
+        ui.input().peek_pointer_pos()
     });
     assert_eq!(
         frames,

@@ -7,7 +7,7 @@ use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::zoom_factor::ZoomFactor;
 
 /// Which pointer button an event came from; the discriminants are dense indices, for the host's
-/// per-button tables. [`Response::button`](crate::Response::button) maps one to its
+/// per-button tables. A [`Response`](crate::Response) answers for each in a
 /// [`PressState`](crate::PressState).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]

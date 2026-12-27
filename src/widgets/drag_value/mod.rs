@@ -28,7 +28,6 @@ use crate::scene::node::Node;
 use crate::shape::Shape;
 use crate::text::wrap::TextWrap;
 use crate::theme::drag_value::DragValueTheme;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::ui::commands::UiCommands;
 use crate::ui::edit::Edit;
 use crate::ui::edit_end::EditEnd;
@@ -211,7 +210,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
     #[track_caller]
     pub fn show(mut self, ui: &mut Recorder) -> Response<Edit<T>> {
         let required = self.required_sense();
-        self.configure().add_sense(required);
+        self.widget.add_sense(required);
         let response = self.widget.response(ui);
         let id = response.id;
         if DragValue::is_editing(ui, id) {
@@ -257,7 +256,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
 
         let theme = ui.theme();
         let style = self.style.unwrap_or(&theme.drag_value);
-        let plan = style.plan(&response, (), theme.text);
+        let plan = style.plan(&response, theme.text);
         let caret_width = style.caret_width;
         let fill_color = if response.disabled {
             style.range_fill_disabled

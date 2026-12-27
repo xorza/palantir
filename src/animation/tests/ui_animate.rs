@@ -22,7 +22,6 @@ use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::look::animated_look::AnimatedLook;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::selection::Selection;
 use crate::ui::internals::Ui;
 use crate::ui::ui_preferences::UiPreferences;

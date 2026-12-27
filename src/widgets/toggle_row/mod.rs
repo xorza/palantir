@@ -9,8 +9,7 @@ use crate::primitives::layout::align::VAlign;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::text::text_input::TextInput;
-use crate::theme::check_state::CheckState;
-use crate::theme::look::theme_slot::ThemeSlot;
+use crate::theme::selection::Selection;
 use crate::theme::text_style::TextStyle;
 use crate::theme::toggle::ToggleTheme;
 use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
@@ -115,7 +114,7 @@ impl ToggleRow<'_> {
         let id = response.id;
 
         let ambient = ui.theme().text;
-        let plan = theme.plan(&response, CheckState::from(checked), ambient);
+        let plan = theme.plan(&response, Selection::from(checked), ambient);
         let mut look = widget.wear(ui, plan);
         if let Some(radius) = pill {
             look.chrome.corners = Corners::all(radius);

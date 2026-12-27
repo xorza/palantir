@@ -413,7 +413,7 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     use crate::widgets::color_picker::ColorPicker;
     use crate::widgets::color_strip::ColorStrip;
     use crate::widgets::color_swatch::ColorSwatch;
-    use crate::widgets::combo_box::{ComboBox, ComboBoxList};
+    use crate::widgets::combo_box::ComboBox;
     use crate::widgets::expander::Expander;
     use crate::widgets::slider::Slider;
     use crate::widgets::splitter::Splitter;
@@ -496,7 +496,7 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
                 .show(ui)
                 .on_change(ui, |option| option);
         });
-        listed |= ComboBoxList::is_open(ui, id);
+        listed |= ComboBox::is_open(ui, id);
     });
     assert!(listed, "ComboBox: Down opens the list");
     assert_eq!(picked, [""; 0], "and picks nothing");

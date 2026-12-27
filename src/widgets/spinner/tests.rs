@@ -96,7 +96,7 @@ fn arc_and_spin_follow_the_spinner_theme() {
             .paint_animations
             .entries
             .iter()
-            .find_map(|e| e.animation.channels.turn.map(|_| e.animation.timing.period))
+            .find_map(|e| e.animation.rotates().then(|| e.animation.period()))
             .expect("spinner registers a turning anim");
         Recorded {
             sweep: arc.0,
@@ -446,7 +446,7 @@ fn a_spinner_turns_under_reduced_motion_and_decoration_does_not() {
         .paint_animations
         .entries
         .iter()
-        .map(|e| e.animation.motion)
+        .map(|e| e.animation.motion())
         .collect();
     assert_eq!(motions, [MotionRole::Essential]);
 }

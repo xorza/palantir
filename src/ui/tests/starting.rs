@@ -105,7 +105,7 @@ fn input_ahead_of_the_first_frame_lands_in_the_one_after() {
     let mut seen = Vec::new();
     let mut record = |ui: &mut Ui| {
         let held = Button::new().id(id).size(40.0).show(ui).left.is_held();
-        seen.push((ui.peek_pointer_pos(), held));
+        seen.push((ui.input().peek_pointer_pos(), held));
     };
     h.step(&mut record);
     h.step(&mut record);

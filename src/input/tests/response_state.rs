@@ -297,11 +297,11 @@ fn a_held_press_of_any_button_keeps_the_hover_off_other_widgets() {
     }
 }
 
-/// A drag from one block over two that overlap: `drop_target` is the upper one, disabled or not, the
-/// lower where it lies alone, and none off all three, while no hover leaves the block that holds the
-/// press. Where the upper one goes from under a still pointer, the frame that lays it out asks for
-/// one more, which reads the lower. `is_drop_within` answers for the target and for the board that
-/// holds it, and for no block beside it.
+/// A drag from one block over two that overlap: `drop_target` is the upper one, disabled or not,
+/// the lower where it lies alone, and none off all three, while no hover leaves the block that
+/// holds the press. Where the upper one goes from under a still pointer, the frame that lays it out
+/// asks for one more, which reads the lower. The target is within itself and the board that holds
+/// it, and within no block beside it.
 #[test]
 fn a_drag_reads_what_lies_under_the_pointer() {
     let ids = ["source", "lower", "upper"].map(WidgetId::from_hash);
@@ -324,6 +324,10 @@ fn a_drag_reads_what_lies_under_the_pointer() {
             });
         ui.drop_target()
     };
+    let drops_in = |h: &Harness, ancestor| {
+        let target = h.ui().drop_target();
+        target.is_some_and(|target| h.ui().is_within(target, ancestor))
+    };
     let hovered = |h: &Harness| ids.map(|id| h.ui().response_for(id).pointer_over);
     let on_both = Vec2::new(150.0, 20.0);
     let mut h = Harness::mono(UVec2::new(400, 100));
@@ -344,10 +348,10 @@ fn a_drag_reads_what_lies_under_the_pointer() {
             assert_eq!(read(&mut h), target, "{at}, disabled {disabled}");
             assert_eq!(hovered(&h), [false; 3], "the source holds the press");
             assert_eq!(
-                ids.map(|id| h.ui().is_drop_within(id)),
+                ids.map(|id| drops_in(&h, id)),
                 ids.map(|id| target == Some(id))
             );
-            assert_eq!(h.ui().is_drop_within(board), target.is_some());
+            assert_eq!(drops_in(&h, board), target.is_some());
         }
         h.release(PointerButton::Left);
         h.pointer_left();

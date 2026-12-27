@@ -153,7 +153,7 @@ pub use bytemuck;
 /// # }
 /// ```
 ///
-/// The result is an [`InternedStr`] valid only for the pass that minted it; see [`Recorder::fmt`](widget::Recorder::fmt) and
+/// The result is an [`InternedStr`] valid only for the pass that minted it; see
 /// [`Recorder::intern`](widget::Recorder::intern).
 #[macro_export]
 macro_rules! fmt {
@@ -178,9 +178,7 @@ pub mod widget {
     pub use crate::input::capture::{DOUBLE_CLICK_INTERVAL, DOUBLE_CLICK_RADIUS};
     pub use crate::primitives::math::animatable::Animatable;
     pub use crate::primitives::math::lerp::Lerp;
-    pub use crate::theme::check_state::CheckState;
     pub use crate::theme::look::look_plan::LookPlan;
-    pub use crate::theme::look::theme_slot::ThemeSlot;
     pub use crate::theme::selection::Selection;
     pub use crate::ui::behavior::Behavior;
     pub use crate::ui::behavior::BehaviorCtx;
@@ -376,9 +374,7 @@ pub use shape::effect_paint::EffectPaint;
 pub use shape::icon_paint::IconPaint;
 pub use shape::image_paint::ImagePaint;
 pub use shape::mesh::MeshShape;
-pub use shape::paint_animation::{
-    PaintAnimation, PaintChannels, PaintRange, PaintRepeat, PaintSteps, PaintTiming,
-};
+pub use shape::paint_animation::{PaintAnimation, PaintRepeat};
 pub use shape::polyline::PolylineShape;
 pub use shape::rect::RectShape;
 pub use shape::text::TextShape;
@@ -387,7 +383,6 @@ pub use text::error::FontLoadError;
 pub use text::font_family::FontFamily;
 pub use text::font_scope::FontScope;
 pub use text::font_slant::FontSlant;
-pub use text::font_source::FontSource;
 pub use text::font_weight::FontWeight;
 pub use text::glyph_font::GlyphFont;
 pub use text::glyphs::TextGlyphs;
@@ -478,7 +473,7 @@ pub use widgets::color_picker::ColorPicker;
 pub use widgets::color_picker::swatch_row::SwatchRow;
 pub use widgets::color_strip::ColorStrip;
 pub use widgets::color_swatch::ColorSwatch;
-pub use widgets::combo_box::{ComboBox, ComboBoxList};
+pub use widgets::combo_box::ComboBox;
 pub use widgets::dock::allowed_splits::AllowedSplits;
 pub use widgets::dock::dock_layout::DockLayout;
 pub use widgets::dock::dock_operation::{DockDrop, DockOperation};

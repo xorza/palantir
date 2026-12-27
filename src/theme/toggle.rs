@@ -8,14 +8,15 @@ use crate::primitives::input::interaction::response::Response;
 use crate::primitives::math::domain;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
-use crate::theme::check_state::CheckState;
 use crate::theme::look::WidgetLook;
 use crate::theme::look::engagement::Engagement;
+use crate::theme::look::look_plan::LookPlan;
 use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::theme::look::stateful_look::StatefulLook;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
+use crate::theme::selection::Selection;
+use crate::theme::text_style::TextStyle;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 
 /// The part that [`CheckboxTheme`](crate::CheckboxTheme), [`RadioTheme`](crate::RadioTheme) and
@@ -58,6 +59,26 @@ impl ToggleTheme {
     /// [`Self::box_size`] floored at one pixel, so a box too small to see still takes a hit.
     pub(crate) const fn box_side(&self) -> f32 {
         domain::length_at_least(self.box_size, 1.0)
+    }
+
+    /// The checked or unchecked pack, then its state (`active` = pressed).
+    pub(crate) const fn look(&self, response: &Response, selection: Selection) -> &WidgetLook {
+        selection
+            .pack(&self.unchecked, &self.checked)
+            .pick(response, Engagement::Pressed)
+    }
+
+    /// What [`Widget::wear`](crate::widget::Widget::wear) takes to dress a toggle that answers as
+    /// `response`, selected while it is on, over the ambient `text`.
+    #[inline(always)]
+    pub fn plan(&self, response: &Response, selection: Selection, text: TextStyle) -> LookPlan {
+        LookPlan::new(
+            self.look(response, selection),
+            selection,
+            self.defaults,
+            response,
+            text,
+        )
     }
 }
 
@@ -115,22 +136,5 @@ impl ToggleGeometry {
                 press: None,
             },
         }
-    }
-}
-
-impl ThemeSlot for ToggleTheme {
-    type Pick = CheckState;
-
-    /// The checked or unchecked pack, then its state (`active` = pressed).
-    fn look(&self, response: &Response, check: CheckState) -> &WidgetLook {
-        let pack = match check {
-            CheckState::Checked => &self.checked,
-            CheckState::Unchecked => &self.unchecked,
-        };
-        pack.pick(response, Engagement::Pressed)
-    }
-
-    fn defaults(&self) -> SlotDefaults {
-        self.defaults
     }
 }

@@ -6,12 +6,13 @@ use crate::primitives::input::interaction::response::Response;
 use crate::theme::button::ButtonTheme;
 use crate::theme::look::WidgetLook;
 use crate::theme::look::engagement::Engagement;
+use crate::theme::look::look_plan::LookPlan;
 use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::theme::look::stateful_look::StatefulLook;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 use crate::theme::text_edit::{SELECTION_MAX, TextEditTheme};
+use crate::theme::text_style::TextStyle;
 
 /// Theme for [`crate::DragValue`]: one set of `looks` the scrub chip wears and the inline editor
 /// under [`crate::DragValue::editable`] wears too, so editing neither resizes nor restyles the
@@ -83,21 +84,20 @@ impl DragValueTheme {
             defaults: self.defaults,
         }
     }
+
+    /// The state's look: `active` = pressed, as a button's.
+    pub(crate) const fn look(&self, response: &Response) -> &WidgetLook {
+        self.looks.pick(response, Engagement::Pressed)
+    }
+
+    /// What [`Widget::wear`](crate::widget::Widget::wear) takes to dress a chip that answers as
+    /// `response`, over the ambient `text`.
+    #[inline(always)]
+    pub fn plan(&self, response: &Response, text: TextStyle) -> LookPlan {
+        LookPlan::new(self.look(response), (), self.defaults, response, text)
+    }
 }
 
 /// The most of its ink, in 255ths, a range fill takes, 89 / 255 ≈ 0.35, so it stays a tint. The
 /// accent takes what the figures over it allow on the chip's resting and hovered fills.
 const RANGE_FILL_MAX: u8 = 89;
-
-impl ThemeSlot for DragValueTheme {
-    type Pick = ();
-
-    /// The state's look: `active` = pressed, as a button's.
-    fn look(&self, response: &Response, (): ()) -> &WidgetLook {
-        self.looks.pick(response, Engagement::Pressed)
-    }
-
-    fn defaults(&self) -> SlotDefaults {
-        self.defaults
-    }
-}

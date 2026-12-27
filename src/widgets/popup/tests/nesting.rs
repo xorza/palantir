@@ -10,7 +10,7 @@ use crate::primitives::layout::sizing::SizeSpec;
 use crate::ui::edit::Edit;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
-use crate::widgets::combo_box::{ComboBox, ComboBoxList};
+use crate::widgets::combo_box::ComboBox;
 use crate::widgets::menu::Menu;
 use crate::widgets::modal::Modal;
 use crate::widgets::panel::Panel;
@@ -89,7 +89,7 @@ fn a_dropdown_opens_and_picks_inside_every_overlay() {
         h.click(combo());
         h.frame_over(&mut selected, |ui, selected| record(ui, opener, selected));
 
-        let list = ComboBoxList::menu_id(combo());
+        let list = ComboBox::menu_id(combo());
         let rows = h
             .rect(list)
             .unwrap_or_else(|| panic!("{opener:?}: the list opened"));

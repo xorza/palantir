@@ -376,7 +376,10 @@ fn a_scrub_stands_over_a_scale_change() {
     for _ in 0..2 {
         deferred_frame(&mut h, id, &mut canonical, SCRUB);
     }
-    assert_eq!(h.ui().peek_pointer_pos(), Some(Vec2::new(35.0, 10.0)));
+    assert_eq!(
+        h.ui().input().peek_pointer_pos(),
+        Some(Vec2::new(35.0, 10.0))
+    );
     h.drag_to(Vec2::new(40.0, 10.0));
     deferred_frame(&mut h, id, &mut canonical, SCRUB);
     h.release(PointerButton::Left);

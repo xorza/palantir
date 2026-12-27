@@ -40,7 +40,8 @@ pub fn derive_lerp(input: TokenStream) -> TokenStream {
         .into()
 }
 
-/// `#[derive(Animatable)]` on a struct with named fields that also implements `Lerp`.
+/// `#[derive(Animatable)]` on a struct with named fields: the arithmetic of a motion, field by
+/// field.
 /// `to_motion` and `from_motion` forward to each animated field, so a struct of colors springs in
 /// premultiplied Oklab as its colors do.
 ///
@@ -54,9 +55,6 @@ pub fn derive_lerp(input: TokenStream) -> TokenStream {
 ///   where its type's is unit-free, as a width in pixels held in an `f32`.
 ///
 /// Struct attributes:
-/// - `#[animate(settle_eps = EXPR)]` sets one settle tolerance in the value's own unit
-///   (`settle_distance_squared` = `magnitude_squared / EXPR²`); without it, the animated fields'
-///   own sum.
 /// - `#[animate(coerce = PATH)]`, as `Lerp` reads it: `from_motion` runs it on the value it
 ///   returns, so a spring or an eased motion that overshoots lands in the value's domain.
 #[proc_macro_derive(Animatable, attributes(animate))]

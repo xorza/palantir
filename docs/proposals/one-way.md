@@ -6,36 +6,8 @@ get much shorter. Counts are call sites in the two showcases and examples / in D
 Line counts are estimates; nothing here is built or measured yet.
 
 Each batch leaves the gate green and stands alone. An item is deleted as it lands, and a decision
-that lasts moves to the `AGENTS.md` of what it governs. Batches 1, the insides, and 2, the setters,
-are done.
-
-## 3. Public: values and types
-
-- [ ] **`Chrome`: seven `From` impls and `with_paint` out** for `new` and `rounded`. No setter takes
-  an `impl Into<Chrome>`.
-- [ ] **The four-tuple of `Spacing` and `Corners` out.** `.margin((0.0, x, 0.0, 0.0))` hides which
-  edge it sets, in left-top-right-bottom order where CSS starts at the top. `Spacing` gets
-  `with_top` and its three twins, `Spacing::ZERO.with_top(x)`, as most callers set one edge.
-- [ ] **`Gradient::radial(ramp)` and `conic(ramp)` centered**, `centered_*` out; another placement
-  is `Gradient::new(geometry, ramp)`.
-- [ ] **`RgbaF32::srgba` out** for `BLACK.with_alpha(0.28)` and `srgb(..).with_alpha(..)`.
-- [ ] **`From<SrgbaU8>` out** of `RgbaF32`, `Brush`, `Paint` and `Chrome` for `from_srgba8`.
-- [ ] **`PaintAnimation`'s fields private**, with `PaintChannels`, `PaintRange`, `PaintSteps` and
-  `PaintTiming`, 0/0; its setters say the same.
-- [ ] **Types out**: `ThemeSlot` (a trait no code is generic over: `plan` becomes a method of each
-  theme), `CheckState` (it is `Selection`), `ComboBoxList` (its fns move to `ComboBox`),
-  `FontSource` (it is `Cow<'static, [u8]>`).
-- [ ] **`Animatable` without `Lerp`**, which no motion calls, and the struct-level `settle_eps`,
-  which only a test uses.
-- [ ] **Conversions out**: `From<Sizing> for SizeSpec`, `From<(HAlign, VAlign)> for Align`,
-  `From<Material> for MaterialPaint` with a bare `Material` as a paint, `From<Chrome> for
-  WidgetLook`, `From<QuadraticBezier> for CubicBezier`.
-- [ ] **Constructors out**: `Track::new`, `TranslateScale::from_translation` and `from_scale`,
-  `Panel::wrap_stack`, `Separator::along`, `HarnessDepth::gpu_float`, `Locator::id`.
-- [ ] **Crate-private**: `with_state_or_insert_with`, `peek_pointer_pos` and `peek_modifiers` (0/0,
-  and a wrong one paints stale), `Configure::add_sense` and `adopt_placement`, `Popup::layer`,
-  `Response::button`, `is_drop_within`, `Harness::frame_value`, `step` and `advance_frames`. `fmt`
-  of `Recorder` is hidden from the docs, for the `fmt!` macro.
+that lasts moves to the `AGENTS.md` of what it governs. Batches 1, the insides, 2, the setters,
+and 3, the values and types, are done.
 
 ## 4. Call sites alone
 
@@ -49,6 +21,14 @@ are done.
 - **The text setters of `TextEdit` and `EditableLabel`, `chrome` of the floats, `Modal::scrim`,
   `WindowConfig::with_desktop_pos` and `with_maximized`**: one call for a one-off, where the other
   route builds a struct.
+- **`Gradient::radial`, `conic` and their `centered_*`, a bare `Material` as a paint, the
+  conversions of `SrgbaU8` and into `Chrome`, a `(HAlign, VAlign)` as an `Align`,
+  a `Sizing` as a `SizeSpec`, `TranslateScale::from_translation` and `from_scale`, `RgbaF32::srgba`,
+  the four-tuple of `Spacing` and `Corners`, `HarnessDepth::gpu_float`**: each spares its call
+  site a nested value.
+- **`Track::new`, `Panel::wrap_stack`, `Separator::along`, `From<QuadraticBezier> for
+  CubicBezier`**: each is the one route for a sizing or an axis picked at
+  run time, or for the curve.
 - **`hexa` beside `hex`**: `0xRRGGBBAA` is a form colors are written in, and a fraction would not
   give its byte.
 - **`Chrome::rounded`, `with_border`, `with_fill`, `FILL_W`, `grid_cell((r, c))`, `settle`,

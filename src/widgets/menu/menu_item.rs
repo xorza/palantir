@@ -10,7 +10,6 @@ use crate::primitives::paint::line_style::{LineCap, LineJoin};
 use crate::primitives::paint::stroke::Stroke;
 use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::menu::menu_item::MenuItemTheme;
 use crate::theme::selection::Selection;
 use crate::theme::text_style_overrides::TextStyleOverrides;

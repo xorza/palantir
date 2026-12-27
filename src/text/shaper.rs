@@ -1,5 +1,6 @@
 //! The app-global shaping coordinator every window measures through.
 
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell, RefMut};
 use std::rc::Rc;
 
@@ -10,7 +11,6 @@ use crate::text::extent::TextExtent;
 use crate::text::family_keys::FamilyKeys;
 use crate::text::font_family::FontFamily;
 use crate::text::font_scope::FontScope;
-use crate::text::font_source::FontSource;
 use crate::text::glyphs::TextGlyphs;
 use crate::text::key::TextShapeKey;
 use crate::text::probe::{ProbedShape, TextProbe};
@@ -155,20 +155,23 @@ impl TextShaper {
         }
     }
 
-    /// Registers every face in `source` and returns the family of the first; see
+    /// Registers every face in `bytes` and returns the family of the first; see
     /// [`Assets::load_font`](crate::Assets::load_font).
     ///
     /// # Errors
     ///
     /// [`FontLoadError::NoFaces`] for bytes with no face, [`FontLoadError::FamilyNameTooLong`]
     /// for a font whose every family name is too long.
-    pub fn load_font(&self, source: impl Into<FontSource>) -> Result<FontFamily, FontLoadError> {
+    pub fn load_font(
+        &self,
+        bytes: impl Into<Cow<'static, [u8]>>,
+    ) -> Result<FontFamily, FontLoadError> {
         let loaded = self
             .shared
             .inner
             .borrow_mut()
             .cosmic
-            .load_font(source.into())?;
+            .load_font(bytes.into())?;
         self.shared.font_epoch.set(self.shared.font_epoch.get() + 1);
         Ok(loaded)
     }

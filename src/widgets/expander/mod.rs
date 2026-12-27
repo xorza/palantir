@@ -19,7 +19,6 @@ use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
 use crate::theme::expander::ExpanderTheme;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::commands::UiCommands;
 use crate::ui::edit::Edit;
@@ -138,7 +137,7 @@ impl<'a> Expander<'a> {
                 .sense(Sense::CLICK)
                 .focusable(true);
             let state = header.activation_response(ui.recorder(), Activation::Button);
-            let plan = t.plan(&state, (), ambient);
+            let plan = t.plan(&state, ambient);
             let look = header.wear(ui.recorder(), plan);
 
             ui.recorder()

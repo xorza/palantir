@@ -222,7 +222,8 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   fallback, `start_*` a first-frame state; placement alone is a preposition (`at`, `beside`).
 - **Getters** are the noun, never `get_*`; a command is a verb (`focus`, `open_window`), and a
   setting `x()` / `set_x(v)`. A read of what the pointer or the modifiers hold wakes the frame its
-  change lands in, and has a `peek_*` twin that does not; no other read has one.
+  change lands in. One that wakes none is `peek_*` and palantir's own, as what an app draws from it
+  goes stale.
 - **Conversions** as std: `as_*` views, `to_*` computes, `from_*` goes back.
 - **Predicates**: `is_*`, `has_*`, `can_*`; a third-person verb for a relation (`contains`).
 - **Participles** for how a widget stands and derived values (`hovered`, `scaled_by`); a predicate
@@ -240,6 +241,11 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 
 - **Concrete types**, so a setter can be `const`; `impl Into<T>` only for shorthand a call site
   wants: numbers and tuples for geometry, a color for `Brush`, text.
+- **A shorthand stays where it spares a call site a nested value or a struct**, as
+  `TranslateScale::from_scale(2.0)`, `Gradient::centered_radial(ramp)` and a bare `Material` as a
+  paint do, by a `From` impl and an `impl Into` parameter where they serve. Refused: one that only
+  respells an equally short call, as a `From<Chrome> for WidgetLook` beside `WidgetLook::new`, which
+  leaves a reader to check whether the two differ.
 - **Required input goes in the constructor**, optional input through setters.
 - **Text** a widget reads during the frame takes `impl Into<TextInput<'a>>`.
 - **Many results** from a per-frame call go into `&mut Vec<T>` or a borrowing iterator.

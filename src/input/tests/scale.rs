@@ -47,7 +47,10 @@ fn a_still_press_over_a_scale_change_is_a_click() {
     assert_eq!(h.acts(button), [Heard::Press(left, 1)]);
     h.set_system_scale(scale(2.0));
     h.frame(button);
-    assert_eq!(h.ui().peek_pointer_pos(), Some(Vec2::new(40.0, 10.0)));
+    assert_eq!(
+        h.ui().input().peek_pointer_pos(),
+        Some(Vec2::new(40.0, 10.0))
+    );
 
     h.on_input(InputEvent::PointerMoved(Vec2::new(40.0, 10.0)));
     assert_eq!(h.acts(button), [], "no drag");
@@ -110,7 +113,7 @@ fn a_pointers_place_at_a_new_scale_reaches_its_readers() {
             if watches {
                 ui.pointer_pos()
             } else {
-                ui.peek_pointer_pos()
+                ui.input().peek_pointer_pos()
             }
         };
         let mut h = Harness::mono(UVec2::new(300, 300));

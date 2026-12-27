@@ -398,7 +398,7 @@ enum PointerOpened {
 /// where it was before the menu opened.
 #[test]
 fn the_first_arrow_enters_a_menu_the_pointer_opened() {
-    use crate::widgets::combo_box::{ComboBox, ComboBoxList};
+    use crate::widgets::combo_box::ComboBox;
     use crate::widgets::menu_bar::MenuBar;
 
     const LABELS: [&str; 3] = ["A", "B", "C"];
@@ -447,7 +447,7 @@ fn the_first_arrow_enters_a_menu_the_pointer_opened() {
             _ => id,
         };
         let menu = match how {
-            PointerOpened::Combo => ComboBoxList::menu_id(id),
+            PointerOpened::Combo => ComboBox::menu_id(id),
             _ => Menu::menu_id(trigger),
         };
         let focus_before = (how != PointerOpened::Context).then_some(trigger);

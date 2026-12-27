@@ -172,9 +172,9 @@ impl Shape {
 
     /// A shaped text run in `font`, single-line, top-left.
     ///
-    /// `text` is borrowed, owned, or a handle from [`crate::widget::Recorder::intern`] or [`crate::widget::Recorder::fmt`]; the
-    /// record copies borrowed and owned text into the frame's arena, as a widget's text is. A size
-    /// or line height too small to draw shapes nothing.
+    /// `text` is borrowed, owned, or a handle from [`crate::widget::Recorder::intern`] or
+    /// [`fmt!`](crate::fmt); the record copies borrowed and owned text into the frame's arena, as a
+    /// widget's text is. A size or line height too small to draw shapes nothing.
     ///
     /// # Panics
     ///

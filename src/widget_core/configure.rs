@@ -193,17 +193,6 @@ pub trait Configure: Sized {
         self
     }
 
-    /// Take over `from`'s placement in its parent, not its contents or behavior, for a widget
-    /// handing its slot to another mid-gesture ([`DragValue`](crate::DragValue) to
-    /// [`TextEdit`](crate::TextEdit)) or recorded as two nodes ([`Scroll`](crate::Scroll)).
-    /// Size, padding and transform stay the adopter's; a `None` margin keeps its themed default.
-    #[inline]
-    #[track_caller]
-    fn adopt_placement(mut self, from: &Widget) -> Self {
-        self.configure().node.adopt_placement(from.node);
-        self
-    }
-
     /// Space between siblings within a line, a *gap*, read by stacks, wrap stacks and
     /// Grid columns.
     ///
@@ -254,20 +243,10 @@ pub trait Configure: Sized {
         self
     }
 
-    /// Replace what this node senses. [`Self::add_sense`] folds instead.
+    /// Replace what this node senses.
     #[inline]
     fn sense(mut self, s: Sense) -> Self {
         self.configure().node.flags.set_sense(s);
-        self
-    }
-
-    /// Fold `s` into what this node already senses, for widgets with a non-negotiable
-    /// gesture ([`crate::Scroll`] zoom needs [`Sense::PINCH`]). [`Self::sense`] would
-    /// drop the caller's choice and chain order would decide.
-    #[inline]
-    fn add_sense(mut self, s: Sense) -> Self {
-        let sense = self.configure().node.flags.sense() | s;
-        self.configure().node.flags.set_sense(sense);
         self
     }
 

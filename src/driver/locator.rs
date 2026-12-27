@@ -102,11 +102,6 @@ impl<X> Locator<X> {
         Self::of(Target::Text(text.into()))
     }
 
-    /// The interactive widget with this id.
-    pub const fn id(id: WidgetId) -> Self {
-        Self::of(Target::Id(id))
-    }
-
     /// A point of the window, in logical pixels.
     pub const fn point(point: Vec2) -> Self {
         Self::of(Target::Point(point))
@@ -357,7 +352,7 @@ impl<X> From<String> for Locator<X> {
 
 impl<X> From<WidgetId> for Locator<X> {
     fn from(id: WidgetId) -> Self {
-        Self::id(id)
+        Self::of(Target::Id(id))
     }
 }
 

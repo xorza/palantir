@@ -315,7 +315,7 @@ fn a_drag_tells_a_release_from_a_cut() {
         } else {
             Modifiers::CTRL
         };
-        assert_eq!(h.ui().peek_modifiers(), kept, "{end:?}");
+        assert_eq!(h.ui().input().peek_modifiers(), kept, "{end:?}");
         h.press(Vec2::new(40.0, 40.0), LEFT);
         h.frame(draggable);
         assert!(state(&h, LEFT).is_held(), "{end:?}: a new press");

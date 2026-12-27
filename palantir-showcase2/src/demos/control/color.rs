@@ -1,6 +1,5 @@
 //! Color: a lamp, and the panel, the parts or the chip that sets its light.
 
-use palantir::glam::Vec2;
 use palantir::{
     Align, Button, ColorButton, ColorCoords, ColorField, ColorModel, ColorPicker, ColorStrip,
     ColorSwatch, Configure, Gradient, Panel, RgbaF32, Shape, Sizing, SwatchRow, VAlign,
@@ -236,7 +235,7 @@ fn lamp_beside(ui: &mut Ui, k: Kit, light: RgbaF32, controls: impl FnOnce(&mut U
                         light.with_alpha(light.a * 0.3),
                         light.with_alpha(0.0),
                     ];
-                    let glow = Gradient::radial(Vec2::splat(0.5), Vec2::splat(0.5), out);
+                    let glow = Gradient::centered_radial(out);
                     let at = |x, y, w, h| palantir::Rect::new(x, y, w, h);
                     ui.add_shape(Shape::circle().at(at(0.0, 0.0, 160.0, 160.0)), glow);
                     ui.add_shape(Shape::circle().at(at(56.0, 56.0, 48.0, 48.0)), light);

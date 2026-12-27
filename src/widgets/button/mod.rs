@@ -7,7 +7,6 @@ use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
 use crate::text::wrap::TextWrap;
 use crate::theme::button::ButtonTheme;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::selection::Selection;
 use crate::theme::text_style::TextStyle;
 use crate::ui::recorder::Recorder;

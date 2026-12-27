@@ -28,7 +28,6 @@ use crate::scene::layer::Layer;
 use crate::shape::Shape;
 use crate::theme::close_shown::CloseShown;
 use crate::theme::look::engagement::Engagement;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::menu::MenuTheme;
 use crate::theme::selection::Selection;
 use crate::theme::tabs::TabsTheme;

@@ -42,7 +42,6 @@ pub(crate) fn coerced(coerce: Option<&ExprPath>, value: TokenStream2) -> TokenSt
 /// The struct's `#[animate(...)]` options.
 #[derive(Default)]
 pub(crate) struct ContainerOptions {
-    pub(crate) settle_eps: Option<Expr>,
     pub(crate) before_lerp: Option<ExprPath>,
     pub(crate) coerce: Option<ExprPath>,
 }
@@ -54,7 +53,6 @@ impl fmt::Debug for ContainerOptions {
             option.map(|t| t.to_token_stream().to_string())
         }
         f.debug_struct("ContainerOptions")
-            .field("settle_eps", &tokens(self.settle_eps.as_ref()))
             .field("before_lerp", &tokens(self.before_lerp.as_ref()))
             .field("coerce", &tokens(self.coerce.as_ref()))
             .finish()
@@ -70,13 +68,7 @@ impl ContainerOptions {
                 continue;
             }
             attr.parse_nested_meta(|meta| {
-                if meta.path.is_ident("settle_eps") {
-                    if options.settle_eps.is_some() {
-                        return Err(meta.error("`settle_eps` given twice"));
-                    }
-                    options.settle_eps = Some(meta.value()?.parse::<Expr>()?);
-                    Ok(())
-                } else if meta.path.is_ident("before_lerp") {
+                if meta.path.is_ident("before_lerp") {
                     if options.before_lerp.is_some() {
                         return Err(meta.error("`before_lerp` given twice"));
                     }
@@ -90,7 +82,7 @@ impl ContainerOptions {
                     Ok(())
                 } else {
                     Err(meta.error(
-                        "unknown #[animate(...)] option on a struct; expected `settle_eps`, `before_lerp` or `coerce`",
+                        "unknown #[animate(...)] option on a struct; expected `before_lerp` or `coerce`",
                     ))
                 }
             })?;

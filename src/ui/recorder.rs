@@ -425,6 +425,7 @@ impl Recorder {
     ///
     /// Valid only for the pass that minted it, in this window; holding it into a later pass or
     /// another window panics.
+    #[doc(hidden)]
     #[must_use]
     #[inline]
     pub fn fmt(&mut self, args: fmt::Arguments<'_>) -> InternedStr {
@@ -691,18 +692,13 @@ impl Recorder {
     /// The topmost widget that senses the pointer where it is, a held press or not: what a carried
     /// item drops on. In a drag a [hover](Self::is_hover_within) stays with the widget that holds
     /// the press, so this alone says what lies under the pointer; a target found by its rect ignores
-    /// what lies on top. A disabled widget is one too, as it covers what is behind it; one that senses
-    /// nothing is passed through, so a carried item's own ghost senses nothing. A change of it asks for a frame, as a change of the hover does.
+    /// what lies on top. [`Window::is_within`](crate::Window::is_within) of it says whether a drop
+    /// lands inside a container. A disabled widget is one too, as it covers what is behind it; one
+    /// that senses nothing is passed through, so a carried item's own ghost senses nothing. A
+    /// change of it asks for a frame, as a change of the hover does.
     #[inline]
     pub const fn drop_target(&self) -> Option<WidgetId> {
         self.window.input.drop_target()
-    }
-
-    /// True when the [drop target](Self::drop_target) is `ancestor` or in its subtree: a carried
-    /// item let go now drops on it or on something inside it.
-    #[inline]
-    pub fn is_drop_within(&self, ancestor: WidgetId) -> bool {
-        self.window.input.is_drop_within(ancestor)
     }
 
     /// Shape `run` and return its geometry (caret positions, click-to-offset, selection rects).
@@ -776,25 +772,10 @@ impl Recorder {
         self.window.input.pointer_pos()
     }
 
-    /// The modifier keys held now; a change of them asks for a frame. When gated on something that
-    /// already woke the frame, use [`Self::peek_modifiers`].
+    /// The modifier keys held now; a change of them asks for a frame.
     #[inline]
     pub const fn modifiers(&mut self) -> Modifiers {
         self.window.input.modifiers()
-    }
-
-    /// [`Self::pointer_pos`] that asks for no frame. Right only when something else guarantees the
-    /// frame; stale for continuously derived paint.
-    #[inline]
-    pub const fn peek_pointer_pos(&self) -> Option<Vec2> {
-        self.window.input.peek_pointer_pos()
-    }
-
-    /// [`Self::modifiers`] that asks for no frame. Use the plain read when a bare modifier press
-    /// must repaint on its own.
-    #[inline]
-    pub const fn peek_modifiers(&self) -> Modifiers {
-        self.window.input.peek_modifiers()
     }
 }
 
@@ -854,27 +835,13 @@ pub trait Recording: sealed::Sealed + Sized {
         id: WidgetId,
         body: impl FnOnce(&mut Self, &mut S) -> R,
     ) -> R {
-        self.with_state_or_insert_with(id, |_| S::default(), body)
-    }
-
-    /// [`Self::with_state`] for a row a new `id` builds with `init`, which takes the `Ui`, so the
-    /// row holds the value rather than an `Option` of it; named as std's `Entry::or_insert_with`.
-    /// `init` runs only for a new row.
-    ///
-    /// # Panics
-    ///
-    /// As [`Self::with_state`].
-    #[track_caller]
-    fn with_state_or_insert_with<S: 'static, R>(
-        &mut self,
-        id: WidgetId,
-        init: impl FnOnce(&mut Self) -> S,
-        body: impl FnOnce(&mut Self, &mut S) -> R,
-    ) -> R {
-        let mut value = match self.recorder().window.memory.state.lend::<S>(id) {
-            Some(value) => value,
-            None => init(self),
-        };
+        let mut value = self
+            .recorder()
+            .window
+            .memory
+            .state
+            .lend::<S>(id)
+            .unwrap_or_default();
         let out = body(self, &mut value);
         // Re-probed: `body` may have inserted rows of the same `S`, reallocating the store.
         self.recorder().window.memory.state.put(id, value);

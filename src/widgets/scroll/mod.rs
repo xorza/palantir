@@ -406,7 +406,8 @@ impl<'a> Scroll<'a> {
             "a zoomable scroll must pan on both axes",
         );
         self.zoom = Some(config);
-        self.add_sense(Sense::PINCH)
+        self.configure().add_sense(Sense::PINCH);
+        self
     }
 
     fn bars_theme<'u>(&'u self, ui: &'u Recorder) -> &'u ScrollbarTheme {

@@ -109,12 +109,6 @@ impl Chrome {
         self
     }
 
-    /// This box with its paint `paint`.
-    pub fn with_paint(mut self, paint: impl Into<Paint>) -> Self {
-        self.paint = paint.into();
-        self
-    }
-
     /// Sugar for [`Paint::with_fill`] on this box's paint.
     pub fn with_fill(mut self, brush: impl Into<Brush>) -> Self {
         self.paint = self.paint.with_fill(brush);

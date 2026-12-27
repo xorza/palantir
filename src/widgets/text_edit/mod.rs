@@ -38,7 +38,6 @@ use crate::primitives::text::text_input::TextInput;
 use crate::text::font_family::FontFamily;
 use crate::text::font_slant::FontSlant;
 use crate::text::font_weight::FontWeight;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 use crate::ui::commands::UiCommands;
@@ -263,6 +262,14 @@ impl<'a> TextEdit<'a> {
         self
     }
 
+    /// Take over the placement of `from` in its parent, not its contents or behavior, for a widget
+    /// handing its slot to its editor mid-gesture. Size, padding and transform stay the editor's; a
+    /// `None` margin keeps its themed default.
+    pub(crate) fn adopt_placement(mut self, from: &Widget) -> Self {
+        self.field.widget.node.adopt_placement(from.node);
+        self
+    }
+
     /// Record the editor.
     pub fn show(self, ui: &mut Recorder) -> Response<TextEvent> {
         let Self { value, mut field } = self;
@@ -379,7 +386,7 @@ impl Field<'_> {
         let caret_width = slot.caret_width;
         let selection_color = slot.selection;
         let placeholder_color = slot.placeholder;
-        let plan = slot.plan(&response, (), theme.text);
+        let plan = slot.plan(&response, theme.text);
         let mut look = self.widget.wear(ui, plan);
         // After the look animates, so a per-axis override outranks the theme in every state.
         look.text = self.overrides.apply(&look.text);

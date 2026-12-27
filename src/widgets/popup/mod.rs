@@ -124,7 +124,7 @@ impl<'a> Popup<'a> {
     ///
     /// For [`Layer::Main`], which is no overlay ([`Recorder::layer`]).
     #[track_caller]
-    pub const fn layer(mut self, layer: Layer) -> Self {
+    pub(crate) const fn layer(mut self, layer: Layer) -> Self {
         assert!(
             !matches!(layer, Layer::Main),
             "{}",

@@ -11,7 +11,6 @@ use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
 use crate::shape::Shape;
 use crate::theme::color_picker::ColorPickerTheme;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::selection::Selection;
 use crate::ui::recorder::Recorder;
 use crate::widget_core::activation::Activation;

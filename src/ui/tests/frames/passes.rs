@@ -797,9 +797,9 @@ impl App for CountingApp {
         let pass = ui.running_pass();
         self.passes.borrow_mut().push(pass);
         match pass {
-            RecordPass::Warmup => assert_eq!(ui.peek_pointer_pos(), self.expected_pointer),
+            RecordPass::Warmup => assert_eq!(ui.input().peek_pointer_pos(), self.expected_pointer),
             RecordPass::First => {
-                assert_eq!(ui.peek_pointer_pos(), self.expected_pointer);
+                assert_eq!(ui.input().peek_pointer_pos(), self.expected_pointer);
                 let begun = self.frames_begun.get();
                 assert_eq!(ui.record_frame_idx(), begun, "one id per frame");
                 self.frames_begun.set(begun + 1);

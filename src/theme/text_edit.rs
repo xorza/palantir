@@ -11,11 +11,12 @@ use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::look::WidgetLook;
 use crate::theme::look::engagement::Engagement;
+use crate::theme::look::look_plan::LookPlan;
 use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::theme::look::stateful_look::StatefulLook;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
+use crate::theme::text_style::TextStyle;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 use glam::Vec2;
 
@@ -130,19 +131,18 @@ impl TextEditTheme {
         }
         flat
     }
-}
-
-impl ThemeSlot for TextEditTheme {
-    type Pick = ();
 
     /// `active` = focused. Disabled beats focused, focused beats hovered.
     #[inline(always)]
-    fn look(&self, response: &Response, _pick: ()) -> &WidgetLook {
+    pub(crate) const fn look(&self, response: &Response) -> &WidgetLook {
         self.looks.pick(response, Engagement::Focused)
     }
 
-    fn defaults(&self) -> SlotDefaults {
-        self.defaults
+    /// What [`Widget::wear`](crate::widget::Widget::wear) takes to dress a field that answers as
+    /// `response`, over the ambient `text`.
+    #[inline(always)]
+    pub fn plan(&self, response: &Response, text: TextStyle) -> LookPlan {
+        LookPlan::new(self.look(response), (), self.defaults, response, text)
     }
 }
 

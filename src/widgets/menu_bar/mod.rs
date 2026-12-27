@@ -17,7 +17,6 @@ use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
 use crate::theme::Theme;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::menu::MenuTheme;
 use crate::theme::menu_bar::MenuBarTheme;
 use crate::theme::selection::Selection;

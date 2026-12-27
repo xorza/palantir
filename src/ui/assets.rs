@@ -1,5 +1,6 @@
 //! [`Assets`]: what an app loads, shared by every window of its host.
 
+use std::borrow::Cow;
 use std::num::NonZeroU32;
 use std::rc::Rc;
 
@@ -15,7 +16,6 @@ use crate::primitives::effect::effect_params::EffectParams;
 use crate::primitives::paint::image::Image;
 use crate::text::error::FontLoadError;
 use crate::text::font_family::FontFamily;
-use crate::text::font_source::FontSource;
 use crate::theme::Theme;
 use crate::theme::error::ThemeEffectError;
 use crate::theme::loaded_theme::LoadedTheme;
@@ -126,9 +126,9 @@ impl Assets {
     /// [`FontFamily`] holds.
     pub fn load_font(
         &mut self,
-        source: impl Into<FontSource>,
+        bytes: impl Into<Cow<'static, [u8]>>,
     ) -> Result<FontFamily, FontLoadError> {
-        self.0.text().load_font(source)
+        self.0.text().load_font(bytes)
     }
 
     /// Whether a face answers to `family`. Without one, shaping falls back to

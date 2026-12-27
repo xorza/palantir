@@ -220,7 +220,7 @@ impl<E> Response<E> {
 
     /// How a **runtime** `button` stands; for a known button read its field.
     #[inline]
-    pub const fn button(&self, button: PointerButton) -> PressState {
+    pub(crate) const fn button(&self, button: PointerButton) -> PressState {
         match button {
             PointerButton::Left => self.left,
             PointerButton::Right => self.right,

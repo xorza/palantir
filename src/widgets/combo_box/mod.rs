@@ -20,7 +20,6 @@ use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
 use crate::theme::button::ButtonTheme;
 use crate::theme::combo_box::ComboBoxTheme;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::menu::MenuTheme;
 use crate::theme::selection::Selection;
 use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
@@ -58,8 +57,8 @@ use crate::widgets::text::Text;
 /// The option itself, not its index, which an app would look up in a list that may have changed. It
 /// owns what it names: over names the app borrows, make the option an id and read the name in
 /// the label's closure. A click outside or Esc dismisses. Open state lives in the state map
-/// keyed off the combo's id; [`ComboBoxList::open`], [`ComboBoxList::close`] and
-/// [`ComboBoxList::is_open`] drive it from outside.
+/// keyed off the combo's id; [`ComboBox::open`], [`ComboBox::close`] and [`ComboBox::is_open`]
+/// drive it from outside.
 ///
 /// A `selected` no option equals shows its own label and marks no row.
 ///
@@ -138,7 +137,7 @@ where
     pub fn show(mut self, ui: &mut Recorder) -> Response<Edit<T>> {
         let response = self.widget.activation_response(ui, Activation::Button);
         let id = response.id;
-        let list = ComboBoxList::menu_id(id);
+        let list = ComboBox::menu_id(id);
         let shown = self
             .options
             .clone()
@@ -282,13 +281,9 @@ impl Behavior for OpensByKey {
     }
 }
 
-/// The list of a [`ComboBox`], driven from outside by the combo's id. Not generic over the
-/// combo's options, so a call names no option type. The list records under [`Self::menu_id`] of
-/// the combo's.
-#[derive(Debug)]
-pub struct ComboBoxList;
-
-impl ComboBoxList {
+/// The list, driven from outside by the combo's id. On the one type the parameters of a combo are
+/// all `()`, as a call names no option type: `ComboBox::open(commands, id)` finds it alone.
+impl ComboBox<'_, (), (), ()> {
     /// The list of the combo box `combo`. Its own derivation, not [`Menu::menu_id`] of the combo's,
     /// which a context menu an app puts on the combo takes: the two overlays open together and
     /// record under two ids.
