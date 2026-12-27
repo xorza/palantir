@@ -4,7 +4,7 @@ use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::widget::Recorder;
 use palantir::{
-    Align, Block, Border, Chrome, Configure, Corners, CursorIcon, Drag, Panel, RgbaF32, Sense,
+    Align, Block, Border, Chrome, Configure, Corners, CursorIcon, DragState, Panel, RgbaF32, Sense,
     Sizing, Text, WidgetId, fmt,
 };
 
@@ -62,7 +62,7 @@ impl Demo for DragDemo {
             seen_in: &[Page::Develop, Page::Patchbay],
             apis: &[
                 api!(Sense::DRAG),
-                api!(Drag::Stopped),
+                api!(DragState::Stopped),
                 api!(Recorder::drop_target),
                 api!(Recorder::response_for),
                 api!(Recorder::request_cursor),
@@ -135,7 +135,7 @@ impl Demo for DragDemo {
             for (idx, shot) in self.shots.iter_mut().enumerate() {
                 let picture = picture(ui, k, idx, shot);
                 match picture.left.drag {
-                    Drag::Started { delta } | Drag::Active { delta } => {
+                    DragState::Started { delta } | DragState::Active { delta } => {
                         let delta = match self.along {
                             Along::Both => delta,
                             Along::X => Vec2::new(delta.x, 0.0),
@@ -143,13 +143,13 @@ impl Demo for DragDemo {
                         };
                         shot.carried = Some(snapped(shot.at + delta, self.snap));
                     }
-                    Drag::Stopped => {
+                    DragState::Stopped => {
                         let to = shot.carried.take();
                         if let Some(to) = to.filter(|_| over.is_some() || !self.returns) {
                             (shot.at, shot.tray) = (to, over);
                         }
                     }
-                    Drag::Cut | Drag::None => shot.carried = None,
+                    DragState::Cut | DragState::None => shot.carried = None,
                 }
                 if self.cursor && picture.is_pressed() {
                     ui.request_cursor(CursorIcon::Grabbing);

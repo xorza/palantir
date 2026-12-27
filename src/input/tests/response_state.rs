@@ -8,7 +8,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_policy::InputPolicy;
-use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
 use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
 use crate::primitives::input::interaction::response::Response;
@@ -89,7 +89,7 @@ fn folding_disabled_in_drops_the_interaction_half_at_every_fold() {
         pointer_local: Some(Vec2::new(9.0, 10.0)),
         pointer_over: true,
         focused: true,
-        left: PointerButtonState::new(PointerButtonPhase::Up { click: Some(1) }, Drag::None),
+        left: PointerButtonState::new(PointerButtonPhase::Up { click: Some(1) }, DragState::None),
         scroll: ScrollDelta {
             wheel: WheelDelta::pixels(Vec2::new(11.0, 12.0)),
             ..ScrollDelta::default()
@@ -620,7 +620,7 @@ fn a_click_by_key_has_no_press_point() {
     assert!(!keyed.by_key);
 
     let mut released = Response {
-        left: PointerButtonState::new(PointerButtonPhase::Up { click: Some(1) }, Drag::None),
+        left: PointerButtonState::new(PointerButtonPhase::Up { click: Some(1) }, DragState::None),
         ..resting
     };
     assert_eq!(released.press_fraction(0.0), Some(Vec2::new(0.8, 0.5)));

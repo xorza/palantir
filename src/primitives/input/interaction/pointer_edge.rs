@@ -2,7 +2,7 @@
 
 /// What happened, as an *edge*: something that became true this frame.
 ///
-/// The edges [`PointerButtonPhase`](crate::PointerButtonPhase) and [`Drag`](crate::Drag) show on
+/// The edges [`PointerButtonPhase`](crate::PointerButtonPhase) and [`DragState`](crate::DragState) show on
 /// one widget, for whoever asks about them all.
 ///
 /// **Edges only.** A drag's travel is a level, read off that widget's `Response`.
@@ -22,6 +22,6 @@ pub enum PointerEdge {
     DragStarted,
     /// A latched drag was released: the commit edge for drag gestures.
     DragStopped,
-    /// A latched drag was cut off with no release, as [`Drag::Cut`](crate::Drag::Cut) is.
+    /// A latched drag was cut off with no release, as [`DragState::Cut`](crate::DragState::Cut) is.
     DragCut,
 }

@@ -9,7 +9,7 @@ use crate::input::capture::{Capture, DOUBLE_CLICK_INTERVAL, PressMotion};
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
-use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
 use crate::ui::internals::Ui;
@@ -54,7 +54,7 @@ fn a_still_press_over_a_scale_change_is_a_click() {
     let still = InputEvent::PointerMoved(Vec2::new(40.0, 10.0));
     h.on_input(still);
     let held = h.frame_passes(button);
-    assert_eq!(held.a().drag, Drag::None);
+    assert_eq!(held.a().drag, DragState::None);
     h.release(PointerButton::Left);
     assert!(h.frame_passes(button).a().clicked());
 

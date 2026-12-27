@@ -2,7 +2,7 @@
 
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
@@ -258,7 +258,7 @@ fn a_press_outside_that_slips_still_dismisses() {
                         .show(ui, body)
                         .close
                 };
-                let heard = edge.held() || edge.clicked() || edge.drag != Drag::None;
+                let heard = edge.held() || edge.clicked() || edge.drag != DragState::None;
                 (close, heard)
             };
             let mut h = Harness::mono(SURFACE);

@@ -3,7 +3,7 @@
 use crate::host::harness::Harness;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::Sizing;
@@ -110,13 +110,13 @@ fn thumb_drag_anchor_dies_with_its_geometry() {
 
     state.apply_thumb_drag(
         Axis::Y,
-        Drag::Started { delta: Vec2::ZERO },
+        DragState::Started { delta: Vec2::ZERO },
         geometry,
         SCALE,
     );
     state.apply_thumb_drag(
         Axis::Y,
-        Drag::Active {
+        DragState::Active {
             delta: Vec2::new(0.0, 5.0),
         },
         geometry,
@@ -127,7 +127,7 @@ fn thumb_drag_anchor_dies_with_its_geometry() {
 
     state.apply_thumb_drag(
         Axis::Y,
-        Drag::Active {
+        DragState::Active {
             delta: Vec2::new(0.0, 40.0),
         },
         None,
@@ -142,7 +142,7 @@ fn thumb_drag_anchor_dies_with_its_geometry() {
     // Geometry returns under the same press: a surviving anchor would jump 10 + 60 * 2 = 130, clamped to 100.
     state.apply_thumb_drag(
         Axis::Y,
-        Drag::Active {
+        DragState::Active {
             delta: Vec2::new(0.0, 60.0),
         },
         geometry,
@@ -153,13 +153,13 @@ fn thumb_drag_anchor_dies_with_its_geometry() {
     // A fresh press re-anchors against the current offset: 20 + 3 * 2 = 26.
     state.apply_thumb_drag(
         Axis::Y,
-        Drag::Started { delta: Vec2::ZERO },
+        DragState::Started { delta: Vec2::ZERO },
         geometry,
         SCALE,
     );
     state.apply_thumb_drag(
         Axis::Y,
-        Drag::Active {
+        DragState::Active {
             delta: Vec2::new(0.0, 3.0),
         },
         geometry,
@@ -366,14 +366,14 @@ fn thumb_drag_anchors_in_the_bar_domain_not_the_offset_domain() {
 
     state.apply_thumb_drag(
         Axis::Y,
-        Drag::Started { delta: Vec2::ZERO },
+        DragState::Started { delta: Vec2::ZERO },
         geometry,
         SCALE,
     );
     // One pixel of thumb travel buys `factor` px of offset from the clamped anchor 0, not from -30.
     state.apply_thumb_drag(
         Axis::Y,
-        Drag::Active {
+        DragState::Active {
             delta: Vec2::new(0.0, 1.0),
         },
         geometry,

@@ -3,7 +3,7 @@
 use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
-    BarMode, Border, Configure, CubicBezier, Drag, Key, LineCap, LineJoin, Menu, MenuItem,
+    BarMode, Border, Configure, CubicBezier, DragState, Key, LineCap, LineJoin, Menu, MenuItem,
     MenuSeparator, Panel, Rect, Response, RgbaF32, Scroll, Sense, Shape, Shortcut, Size, SizeSpec,
     Sizing, Stroke, TextStyle, WidgetId, ZoomConfig, fmt,
 };
@@ -207,21 +207,21 @@ impl Board {
         let drag = ui.response_for(id).left.drag;
         let at = ui.response_for(board_id()).pointer_local;
         match drag {
-            Drag::Started { .. } => {
+            DragState::Started { .. } => {
                 self.loose = at.map(|at| Loose { end: end(), at });
             }
-            Drag::Active { .. } => {
+            DragState::Active { .. } => {
                 if let (Some(loose), Some(at)) = (&mut self.loose, at) {
                     loose.at = at;
                 }
             }
-            Drag::Stopped => {
+            DragState::Stopped => {
                 if let (Some(loose), Some(over)) = (self.loose.take(), ui.drop_target()) {
                     self.land(loose.end, over);
                 }
             }
-            Drag::Cut => self.loose = None,
-            Drag::None => {}
+            DragState::Cut => self.loose = None,
+            DragState::None => {}
         }
     }
 

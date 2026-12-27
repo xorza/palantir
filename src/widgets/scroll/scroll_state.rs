@@ -4,7 +4,7 @@
 use crate::display::Display;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::interaction::scroll_delta::page_step;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::axis::Axis;
@@ -277,7 +277,7 @@ impl ScrollState {
     pub(super) fn apply_thumb_drag(
         &mut self,
         axis: Axis,
-        drag: Drag,
+        drag: DragState,
         travel: Option<ThumbTravel>,
         scale: Option<f32>,
     ) {

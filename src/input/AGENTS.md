@@ -66,7 +66,7 @@ command key its only substitution.
   click bounded by distance, as egui's `max_click_dist`.
 - **A drag cut off is not a release.** The surface losing focus, the widget leaving the tree, a lost
   release and a touch the system takes back (`InputEvent::PointerCanceled`) end a drag as
-  `Drag::Cut` and `PointerEdge::DragCut`. A widget whose value moved with
+  `DragState::Cut` and `PointerEdge::DragCut`. A widget whose value moved with
   the drag commits where it got to; a gesture that acts on the release alone, as a carried tab,
   drops, as a web page drops one at
   [`pointercancel`](https://www.w3.org/TR/pointerevents3/#the-pointercancel-event). Refused: one end

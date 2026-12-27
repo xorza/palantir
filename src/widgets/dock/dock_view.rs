@@ -3,7 +3,7 @@
 use crate::common::content_hash::ContentHash;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::math::domain;
@@ -354,7 +354,7 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
             .map(|at| at.group.strip_id(dock));
         carry.cancel(ui, strip);
         let released = carry.follow(|tab| {
-            state.find_tab(tab).map_or(Drag::None, |at| {
+            state.find_tab(tab).map_or(DragState::None, |at| {
                 TabStrip::chip_drag(ui, at.group.strip_id(dock), TabKey::of(tab))
             })
         });

@@ -6,7 +6,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::{KeyClass, KeyFilter};
 use crate::primitives::input::keyboard::key::Key;
@@ -558,7 +558,8 @@ impl DragValue<'_> {
                 scale,
             });
             // With no drag left it ended while the chip was disabled, which drops it.
-            let Some(mut scrub) = begun.or(scrub).filter(|_| !live || drag != Drag::None) else {
+            let Some(mut scrub) = begun.or(scrub).filter(|_| !live || drag != DragState::None)
+            else {
                 return;
             };
             if live && let Some(delta) = drag.delta() {

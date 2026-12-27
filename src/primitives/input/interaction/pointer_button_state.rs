@@ -1,6 +1,6 @@
 //! One pointer button's slice of a widget's interaction snapshot.
 
-use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
 
 /// A widget's interaction snapshot for one pointer button, so middle-click is as queryable as left.
@@ -8,30 +8,31 @@ use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPh
 pub struct PointerButtonState {
     /// Press phase.
     pub phase: PointerButtonPhase,
-    /// Drag lifecycle of this button's press (see [`Drag`]); each latched button reports its own.
-    pub drag: Drag,
+    /// Drag lifecycle of this button's press (see [`DragState`]); each latched button reports its own.
+    pub drag: DragState,
 }
 
 impl PointerButtonState {
     /// Not down on the widget, and no drag: what a button reports with nothing happening.
     pub const IDLE: Self = Self {
         phase: PointerButtonPhase::Idle,
-        drag: Drag::None,
+        drag: DragState::None,
     };
 
     /// Pairs a phase with its drag, the one place the pairing rule lives: a live drag implies a live
     /// press, an ended one the click-less end of it. Every router value is built here, so impossible
     /// combinations are caught where introduced.
     #[inline]
-    pub(crate) fn new(phase: PointerButtonPhase, drag: Drag) -> Self {
+    pub(crate) fn new(phase: PointerButtonPhase, drag: DragState) -> Self {
         debug_assert!(
             match drag {
-                Drag::None => true,
-                Drag::Started { .. } | Drag::Active { .. } => matches!(
+                DragState::None => true,
+                DragState::Started { .. } | DragState::Active { .. } => matches!(
                     phase,
                     PointerButtonPhase::Down { .. } | PointerButtonPhase::Held
                 ),
-                Drag::Stopped | Drag::Cut => phase == PointerButtonPhase::Up { click: None },
+                DragState::Stopped | DragState::Cut =>
+                    phase == PointerButtonPhase::Up { click: None },
             },
             "{phase:?} cannot be driving {drag:?}",
         );
@@ -61,7 +62,7 @@ impl PointerButtonState {
     }
 
     /// One-frame edge: the press ended this frame, whatever ended it: a click, a release off the
-    /// widget, or a drag's end, cut off among them. [`Drag::ended`](crate::Drag::ended) tells a drag's end alone.
+    /// widget, or a drag's end, cut off among them. [`Drag::ended`](crate::DragState::ended) tells a drag's end alone.
     #[inline]
     pub const fn released(self) -> bool {
         matches!(self.phase, PointerButtonPhase::Up { .. })
@@ -101,7 +102,7 @@ impl Default for PointerButtonState {
 
 #[cfg(test)]
 mod tests {
-    use crate::primitives::input::interaction::drag::Drag;
+    use crate::primitives::input::interaction::drag_state::DragState;
     use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
     use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
 
@@ -121,7 +122,7 @@ mod tests {
             (Up { click: Some(2) }, false, false, true, true, 0, 2, true),
         ];
         for (phase, held, pressed, released, clicked, presses, clicks, double) in cases {
-            let state = PointerButtonState::new(phase, Drag::None);
+            let state = PointerButtonState::new(phase, DragState::None);
             assert_eq!(
                 (
                     state.held(),
@@ -138,6 +139,6 @@ mod tests {
         }
         assert_eq!(PointerButtonState::default(), PointerButtonState::IDLE);
         assert_eq!(PointerButtonState::IDLE.phase, Idle);
-        assert_eq!(PointerButtonState::IDLE.drag, Drag::None);
+        assert_eq!(PointerButtonState::IDLE.drag, DragState::None);
     }
 }

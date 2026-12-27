@@ -2,7 +2,7 @@ use crate::host::harness::Harness;
 use crate::input::capture::DRAG_THRESHOLD;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
-use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
 use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
 use crate::primitives::input::interaction::pointer_edge::PointerEdge;
@@ -488,17 +488,17 @@ fn the_pointer_edges_tell_a_release_from_a_cut() {
     for (end, drag, edge) in [
         (
             InputEvent::PointerReleased(PointerButton::Left),
-            Drag::Stopped,
+            DragState::Stopped,
             PointerEdge::DragStopped,
         ),
         (
             InputEvent::SurfaceFocusLost,
-            Drag::Cut,
+            DragState::Cut,
             PointerEdge::DragCut,
         ),
         (
             InputEvent::PointerCanceled(PointerButton::Left),
-            Drag::Cut,
+            DragState::Cut,
             PointerEdge::DragCut,
         ),
     ] {
@@ -519,7 +519,7 @@ fn the_pointer_edges_tell_a_release_from_a_cut() {
             passes.a().clone()
         };
         assert_eq!(read(), (vec![(id(), edge)], drag));
-        assert_eq!(read(), (vec![], Drag::None));
+        assert_eq!(read(), (vec![], DragState::None));
     }
 }
 
@@ -541,7 +541,7 @@ fn a_canceled_press_clicks_nothing() {
     h.press(Vec2::new(40.0, 40.0), PointerButton::Left);
     h.frame(build_draggable);
     assert!(h.on_input(cancel).repaint_requested);
-    let missed = PointerButtonState::new(PointerButtonPhase::Up { click: None }, Drag::None);
+    let missed = PointerButtonState::new(PointerButtonPhase::Up { click: None }, DragState::None);
     assert_eq!(read(&mut h), (0, missed));
     h.press(Vec2::new(40.0, 40.0), PointerButton::Left);
     assert!(read(&mut h).1.held(), "the harness forgot the press too");
@@ -552,16 +552,16 @@ fn a_canceled_press_clicks_nothing() {
 #[test]
 fn only_a_widget_that_senses_a_drag_drags() {
     let (click, both) = (Sense::CLICK, Sense::CLICK | Sense::DRAG);
-    let started = |x: f32| Drag::Started {
+    let started = |x: f32| DragState::Started {
         delta: Vec2::new(x, 0.0),
     };
     for (sense, travel, drag, click, stopped) in [
-        (click, 4.0, Drag::None, Some(1), Drag::None),
-        (click, 150.0, Drag::None, None, Drag::None),
-        (both, 4.0, started(4.0), None, Drag::Stopped),
-        (both, 3.99, Drag::None, Some(1), Drag::None),
-        (Sense::DRAG, 0.0, Drag::None, Some(1), Drag::None),
-        (Sense::DRAG, 4.0, started(4.0), None, Drag::Stopped),
+        (click, 4.0, DragState::None, Some(1), DragState::None),
+        (click, 150.0, DragState::None, None, DragState::None),
+        (both, 4.0, started(4.0), None, DragState::Stopped),
+        (both, 3.99, DragState::None, Some(1), DragState::None),
+        (Sense::DRAG, 0.0, DragState::None, Some(1), DragState::None),
+        (Sense::DRAG, 4.0, started(4.0), None, DragState::Stopped),
     ] {
         let label = format!("{sense:?} moved {travel}");
         let target = |ui: &mut Ui| {
@@ -631,7 +631,7 @@ fn a_capture_evicted_mid_drag_ends_cut() {
     h.frame(|_| {});
 
     let r = h.response_in(id(), build_draggable);
-    assert_eq!(r.left.drag, Drag::Cut, "eviction owes the end edge");
+    assert_eq!(r.left.drag, DragState::Cut, "eviction owes the end edge");
     assert_eq!(
         r.left.click_count(),
         0,
@@ -648,7 +648,7 @@ fn a_capture_evicted_before_the_drag_threshold_reports_no_click() {
 
     let r = h.response_in(id(), build_draggable);
     assert_eq!(r.left.click_count(), 0, "no click without a release on it");
-    assert_eq!(r.left.drag, Drag::None, "and no drag to end");
+    assert_eq!(r.left.drag, DragState::None, "and no drag to end");
     assert!(!r.left.held(), "the capture is gone");
 }
 
@@ -668,7 +668,7 @@ fn surface_focus_loss_ends_every_capture_and_clears_modifiers() {
     let r = h.response_in(id(), build_draggable);
     assert_eq!(
         r.left.drag,
-        Drag::Cut,
+        DragState::Cut,
         "the drag ends, and nobody released it"
     );
     assert!(!r.left.held(), "and the press is no longer latched");

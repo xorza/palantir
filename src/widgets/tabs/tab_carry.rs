@@ -1,7 +1,7 @@
 //! [`TabCarry`]: the tab a pointer drag carries, from the chip's drag start to its release.
 
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::keyboard::key::Key;
 use crate::ui::recorder::Recorder;
 
@@ -44,18 +44,18 @@ impl<K: Copy + PartialEq> TabCarry<K> {
         }
     }
 
-    /// Follow the drag of the chip carried, which `drag` reads by its tab: [`Drag::None`] where the
+    /// Follow the drag of the chip carried, which `drag` reads by its tab: [`DragState::None`] where the
     /// chip is gone, disabled or no longer dragged, as no chip is then left to report the release,
     /// ends the carry. Returns the tab released.
-    pub(crate) fn follow(&mut self, drag: impl FnOnce(K) -> Drag) -> Option<K> {
+    pub(crate) fn follow(&mut self, drag: impl FnOnce(K) -> DragState) -> Option<K> {
         let tab = self.0?;
         match drag(tab) {
-            Drag::Started { .. } | Drag::Active { .. } => None,
-            Drag::Cut | Drag::None => {
+            DragState::Started { .. } | DragState::Active { .. } => None,
+            DragState::Cut | DragState::None => {
                 self.0 = None;
                 None
             }
-            Drag::Stopped => {
+            DragState::Stopped => {
                 self.0 = None;
                 Some(tab)
             }
@@ -71,7 +71,7 @@ impl<K> Default for TabCarry<K> {
 
 #[cfg(test)]
 mod tests {
-    use crate::primitives::input::interaction::drag::Drag;
+    use crate::primitives::input::interaction::drag_state::DragState;
     use crate::widgets::tabs::tab_carry::TabCarry;
     use glam::Vec2;
 
@@ -84,11 +84,11 @@ mod tests {
         assert!(!carry.begin(None), "no drag started");
         assert_eq!(carry.follow(|_: i32| panic!("nothing to follow")), None);
         for (drag, released, carried) in [
-            (Drag::Started { delta }, None, Some(1)),
-            (Drag::Active { delta }, None, Some(1)),
-            (Drag::Stopped, Some(1), None),
-            (Drag::Cut, None, None),
-            (Drag::None, None, None),
+            (DragState::Started { delta }, None, Some(1)),
+            (DragState::Active { delta }, None, Some(1)),
+            (DragState::Stopped, Some(1), None),
+            (DragState::Cut, None, None),
+            (DragState::None, None, None),
         ] {
             carry.begin(Some(1));
             assert_eq!(carry.carried(), Some(1));

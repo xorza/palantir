@@ -6,7 +6,7 @@ use crate::input::input_queue::MAX_HELD;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::input_policy::InputPolicy;
-use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
 use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
 use crate::primitives::input::interaction::pointer_edge::PointerEdge;
@@ -71,11 +71,14 @@ fn step_until_idle(h: &mut Harness) -> Vec<PointerButtonState> {
 }
 
 fn down(count: u8) -> PointerButtonState {
-    PointerButtonState::new(PointerButtonPhase::Down { count }, Drag::None)
+    PointerButtonState::new(PointerButtonPhase::Down { count }, DragState::None)
 }
 
 fn up_click(count: u8) -> PointerButtonState {
-    PointerButtonState::new(PointerButtonPhase::Up { click: Some(count) }, Drag::None)
+    PointerButtonState::new(
+        PointerButtonPhase::Up { click: Some(count) },
+        DragState::None,
+    )
 }
 
 /// Each batch fed between two frames against the frames it lands in: a press frame shows `Down`, a release frame `Up{click}` (carrying its run number), never both.
@@ -118,10 +121,10 @@ fn a_drag_inside_one_frame_shows_its_press_its_start_and_its_stop() {
         (ui.response_for(target()).left, ui.peek_pointer_pos())
     });
     let end = TARGET + Vec2::new(10.0, 0.0);
-    let started = Drag::Started {
+    let started = DragState::Started {
         delta: Vec2::new(10.0, 0.0),
     };
-    let idle = PointerButtonState::new(PointerButtonPhase::Idle, Drag::None);
+    let idle = PointerButtonState::new(PointerButtonPhase::Idle, DragState::None);
     assert_eq!(
         frames,
         [
@@ -131,7 +134,7 @@ fn a_drag_inside_one_frame_shows_its_press_its_start_and_its_stop() {
                 Some(end)
             ),
             (
-                PointerButtonState::new(PointerButtonPhase::Up { click: None }, Drag::Stopped),
+                PointerButtonState::new(PointerButtonPhase::Up { click: None }, DragState::Stopped),
                 Some(end)
             ),
             (idle, None),
@@ -155,7 +158,7 @@ fn a_drag_out_and_back_inside_one_frame_is_no_click() {
             h.on_input(InputEvent::PointerMoved(TARGET + Vec2::new(x, 0.0)));
         }
         h.release(PointerButton::Left);
-        let idle = PointerButtonState::new(PointerButtonPhase::Idle, Drag::None);
+        let idle = PointerButtonState::new(PointerButtonPhase::Idle, DragState::None);
         let frames = step_until_idle(&mut h);
         let frames: Vec<_> = frames.into_iter().filter(|&left| left != idle).collect();
         let delta = |x| Vec2::new(x, 0.0);
@@ -163,20 +166,20 @@ fn a_drag_out_and_back_inside_one_frame_is_no_click() {
             frames,
             [
                 down(1),
-                held(Drag::Started { delta: delta(30.0) }),
-                held(Drag::Active { delta: delta(1.0) }),
-                up(Drag::Stopped),
+                held(DragState::Started { delta: delta(30.0) }),
+                held(DragState::Active { delta: delta(1.0) }),
+                up(DragState::Stopped),
             ],
             "behind a click: {behind_a_click}"
         );
     }
 }
 
-fn held(drag: Drag) -> PointerButtonState {
+fn held(drag: DragState) -> PointerButtonState {
     PointerButtonState::new(PointerButtonPhase::Held, drag)
 }
 
-fn up(drag: Drag) -> PointerButtonState {
+fn up(drag: DragState) -> PointerButtonState {
     PointerButtonState::new(PointerButtonPhase::Up { click: None }, drag)
 }
 
@@ -191,11 +194,11 @@ fn a_drags_end_waits_for_the_travel_it_shares_a_frame_with() {
         kind: PointerKind::Mouse,
     };
     for (end, stop, after) in [
-        (InputEvent::PointerReleased(left), Drag::Stopped, None),
-        (InputEvent::PointerCanceled(left), Drag::Cut, None),
-        (InputEvent::SurfaceFocusLost, Drag::Cut, None),
+        (InputEvent::PointerReleased(left), DragState::Stopped, None),
+        (InputEvent::PointerCanceled(left), DragState::Cut, None),
+        (InputEvent::SurfaceFocusLost, DragState::Cut, None),
         // Off the target, at +280, so no press lands on it.
-        (lost, Drag::Cut, Some(PointerButtonState::default())),
+        (lost, DragState::Cut, Some(PointerButtonState::default())),
     ] {
         let mut h = Harness::mono(UVec2::new(400, 200));
         h.prime(2, scene);
@@ -206,7 +209,11 @@ fn a_drags_end_waits_for_the_travel_it_shares_a_frame_with() {
         h.drag_to(TARGET + Vec2::new(280.0, 0.0));
         h.frames_mut().on_input(end, Duration::ZERO);
         let delta = Vec2::new(280.0, 0.0);
-        let frames = [Some(held(Drag::Active { delta })), Some(up(stop)), after];
+        let frames = [
+            Some(held(DragState::Active { delta })),
+            Some(up(stop)),
+            after,
+        ];
         let want: Vec<_> = frames.into_iter().flatten().collect();
         let got = step_until_idle(&mut h);
         assert_eq!(got[..2], want[..2], "{end:?}");
@@ -226,7 +233,7 @@ fn a_move_that_carries_nothing_holds_no_end() {
     step_until_idle(&mut h);
     h.drag_to(at);
     h.release(PointerButton::Left);
-    assert_eq!(step_until_idle(&mut h), [up(Drag::Stopped)]);
+    assert_eq!(step_until_idle(&mut h), [up(DragState::Stopped)]);
 }
 
 /// A drag stop and a fresh press fed together would break `PointerButtonState::new`'s invariant in one frame; spread, each state is a legal pair.
@@ -594,7 +601,7 @@ fn a_press_of_a_held_button_ends_the_lost_capture_without_a_click() {
     assert_eq!(
         states,
         [
-            PointerButtonState::new(PointerButtonPhase::Up { click: None }, Drag::None),
+            PointerButtonState::new(PointerButtonPhase::Up { click: None }, DragState::None),
             down(2),
         ],
     );
@@ -624,7 +631,7 @@ fn a_press_of_a_held_button_cuts_the_lost_drag() {
     assert_eq!(
         step_until_idle(&mut h),
         [
-            PointerButtonState::new(PointerButtonPhase::Up { click: None }, Drag::Cut),
+            PointerButtonState::new(PointerButtonPhase::Up { click: None }, DragState::Cut),
             down(1),
         ],
     );
@@ -642,7 +649,7 @@ fn focus_loss_after_a_press_ends_it_the_frame_after() {
         step_until_idle(&mut h),
         [
             down(1),
-            PointerButtonState::new(PointerButtonPhase::Up { click: None }, Drag::None),
+            PointerButtonState::new(PointerButtonPhase::Up { click: None }, DragState::None),
         ],
     );
 }

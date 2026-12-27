@@ -8,7 +8,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
@@ -217,7 +217,7 @@ impl<'a> TabStrip<'a> {
     }
 
     /// The drag of the chip keyed `key`, for the [`TabCarry`] that follows it.
-    pub(crate) fn chip_drag(ui: &Recorder, strip: WidgetId, key: TabKey) -> Drag {
+    pub(crate) fn chip_drag(ui: &Recorder, strip: WidgetId, key: TabKey) -> DragState {
         ui.response_for(Self::chip_id(strip, key)).left.drag
     }
 
@@ -281,7 +281,7 @@ impl<'a> TabStrip<'a> {
         // A strip disabled this frame says so before its chips do.
         let released = carry.follow(|key| {
             if response.disabled || slot_of(key).is_none() {
-                return Drag::None;
+                return DragState::None;
             }
             Self::chip_drag(ui.recorder(), id, key)
         });

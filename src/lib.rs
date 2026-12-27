@@ -316,7 +316,7 @@ pub use primitives::input::focus_policy::FocusPolicy;
 pub use primitives::input::ime_preedit::ImePreedit;
 pub use primitives::input::input_event::InputEvent;
 pub use primitives::input::input_policy::InputPolicy;
-pub use primitives::input::interaction::drag::Drag;
+pub use primitives::input::interaction::drag_state::DragState;
 pub use primitives::input::interaction::input_delta::InputDelta;
 pub use primitives::input::interaction::pointer_action::PointerAction;
 pub use primitives::input::interaction::pointer_button_phase::PointerButtonPhase;

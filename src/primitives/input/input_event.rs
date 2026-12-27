@@ -31,7 +31,7 @@ pub enum InputEvent<'a> {
     /// A button came back up.
     PointerReleased(PointerButton),
     /// The system took the press back, as it cancels a touch: the gesture is cut, not released
-    /// ([`Drag::Cut`](crate::Drag::Cut)), and nothing is clicked.
+    /// ([`DragState::Cut`](crate::DragState::Cut)), and nothing is clicked.
     PointerCanceled(PointerButton),
     /// A wheel or touchpad turn: pixel-precise (`MouseScrollDelta::PixelDelta`) or notched
     /// (`MouseScrollDelta::LineDelta`), negated so positive `y` scrolls content *down*; the

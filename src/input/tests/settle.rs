@@ -11,7 +11,7 @@ use crate::input::input_queue::MAX_HELD;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
-use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
@@ -235,6 +235,6 @@ fn a_drag_cut_by_a_flush_settles() {
     h.frames_mut().on_input(press, Duration::ZERO);
     assert!(!h.ui().input().has_held_input(), "the full queue flushed");
     let left = h.ui().response_for(button_id()).left;
-    assert_eq!(left.drag, Drag::Cut);
+    assert_eq!(left.drag, DragState::Cut);
     assert_eq!(passes(&mut h, button), 2);
 }

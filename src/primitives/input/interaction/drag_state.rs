@@ -21,7 +21,7 @@ use glam::Vec2;
 /// Only a widget that senses [`Sense::DRAG`](crate::Sense::DRAG) drags; on another, a press that
 /// slips is a click where it is released on the widget.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum Drag {
+pub enum DragState {
     /// No drag on this button: nothing pressed, or a press that hasn't passed the latch threshold
     /// or whose widget senses no drag.
     #[default]
@@ -44,7 +44,7 @@ pub enum Drag {
     Cut,
 }
 
-impl Drag {
+impl DragState {
     /// Cumulative travel of a live drag (`Started` / `Active`).
     #[inline]
     pub const fn delta(self) -> Option<Vec2> {
@@ -82,7 +82,7 @@ impl Drag {
 
 #[cfg(test)]
 mod tests {
-    use crate::primitives::input::interaction::drag::Drag;
+    use crate::primitives::input::interaction::drag_state::DragState;
     use glam::Vec2;
 
     /// Each phase answers to its own reads: a live one has a delta, and an end is a release or a
@@ -92,11 +92,11 @@ mod tests {
         let delta = Vec2::new(3.0, 4.0);
         // The phase, then `is_live`, `started`, `stopped` and `ended`.
         for (drag, reads) in [
-            (Drag::None, [false; 4]),
-            (Drag::Started { delta }, [true, true, false, false]),
-            (Drag::Active { delta }, [true, false, false, false]),
-            (Drag::Stopped, [false, false, true, true]),
-            (Drag::Cut, [false, false, false, true]),
+            (DragState::None, [false; 4]),
+            (DragState::Started { delta }, [true, true, false, false]),
+            (DragState::Active { delta }, [true, false, false, false]),
+            (DragState::Stopped, [false, false, true, true]),
+            (DragState::Cut, [false, false, false, true]),
         ] {
             let got = [drag.is_live(), drag.started(), drag.stopped(), drag.ended()];
             assert_eq!(got, reads, "{drag:?}");

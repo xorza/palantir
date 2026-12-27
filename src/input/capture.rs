@@ -8,7 +8,7 @@
 use crate::cascade::PressTarget;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::interaction::pointer_action::PointerAction;
 use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
 use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
@@ -272,18 +272,18 @@ impl Capture {
             (Some(press), _) if press.drag.is_latched() => {
                 let delta = transform.inverse_vector(press.travel);
                 if press.drag == PressDrag::Started {
-                    Drag::Started { delta }
+                    DragState::Started { delta }
                 } else {
-                    Drag::Active { delta }
+                    DragState::Active { delta }
                 }
             }
-            (Some(_), _) => Drag::None,
+            (Some(_), _) => DragState::None,
             (None, Some(release)) => match release.kind {
-                ReleaseKind::DragStopped => Drag::Stopped,
-                ReleaseKind::DragCut => Drag::Cut,
-                ReleaseKind::Click { .. } | ReleaseKind::Miss => Drag::None,
+                ReleaseKind::DragStopped => DragState::Stopped,
+                ReleaseKind::DragCut => DragState::Cut,
+                ReleaseKind::Click { .. } | ReleaseKind::Miss => DragState::None,
             },
-            (None, None) => Drag::None,
+            (None, None) => DragState::None,
         };
         PointerButtonState::new(phase, drag)
     }

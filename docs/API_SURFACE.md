@@ -692,8 +692,8 @@ DockView
         impl<'a, T: Debug, M: Debug> Debug for DockView<'a, T, M>
         impl<T, M> Configure for DockView<'_, T, M>
 
-Drag
-    enum Drag: Clone, Copy, Debug, Default, PartialEq
+DragState
+    enum DragState: Clone, Copy, Debug, Default, PartialEq
         None
         Started { delta: Vec2 }
         Active { delta: Vec2 }
@@ -2117,7 +2117,7 @@ PointerButtonPhase
 PointerButtonState
     struct PointerButtonState: Clone, Copy, Debug, Default, PartialEq
         pub phase: PointerButtonPhase
-        pub drag: Drag
+        pub drag: DragState
         pub const IDLE: Self
         pub const fn held(self) -> bool
         pub const fn pressed(self) -> bool

@@ -267,7 +267,7 @@ fn a_label_truncates_to_one_line_in_a_narrow_button() {
 #[test]
 fn an_activation_key_under_a_held_press_keeps_the_gesture() {
     use crate::primitives::identity::widget_id::WidgetId;
-    use crate::primitives::input::interaction::drag::Drag;
+    use crate::primitives::input::interaction::drag_state::DragState;
     use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
     use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
     use crate::primitives::input::keyboard::key::Key;
@@ -296,7 +296,7 @@ fn an_activation_key_under_a_held_press_keeps_the_gesture() {
     assert_eq!(held.phase, PointerButtonPhase::Held, "the press holds");
     assert_eq!(
         held.drag,
-        Drag::Active {
+        DragState::Active {
             delta: Vec2::new(10.0, 0.0)
         },
         "its drag runs on"
@@ -306,7 +306,7 @@ fn an_activation_key_under_a_held_press_keeps_the_gesture() {
     h.release(PointerButton::Left);
     assert_eq!(
         h.frame_value(record),
-        PointerButtonState::new(PointerButtonPhase::Up { click: None }, Drag::Stopped),
+        PointerButtonState::new(PointerButtonPhase::Up { click: None }, DragState::Stopped),
         "the release ends the drag with no click"
     );
 }

@@ -3,7 +3,7 @@
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
 use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
 use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
@@ -121,11 +121,13 @@ impl Response {
     /// release, a click already counts, and a drag that stopped keeps its edge.
     #[inline]
     pub(crate) fn activate(&mut self) {
-        if let (PointerButtonPhase::Idle | PointerButtonPhase::Up { click: None }, Drag::None) =
-            (self.left.phase, self.left.drag)
+        if let (
+            PointerButtonPhase::Idle | PointerButtonPhase::Up { click: None },
+            DragState::None,
+        ) = (self.left.phase, self.left.drag)
         {
             self.left =
-                PointerButtonState::new(PointerButtonPhase::Up { click: Some(1) }, Drag::None);
+                PointerButtonState::new(PointerButtonPhase::Up { click: Some(1) }, DragState::None);
             self.by_key = true;
         }
     }
