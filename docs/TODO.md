@@ -53,3 +53,8 @@ fn is_busy(&self) -> bool {
         false
     }
 second record
+
+
+move 
+impl<F: Fn(&mut Ui<Infallible>)> App for F {
+pub(crate) struct Recorded<F, A> {
