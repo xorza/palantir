@@ -26,6 +26,7 @@ use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
 use crate::ui::app::App;
 use crate::ui::assets::Assets;
+use crate::ui::commands::UiCommands;
 use crate::ui::frame_report::FrameReport;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::ui::window_settings::WindowSettings;
@@ -114,6 +115,11 @@ impl<A: 'static> OffscreenHost<A> {
     /// The window's `Ui`, for what no method here reads.
     pub const fn ui(&self) -> &Ui<A> {
         self.window.frames.ui()
+    }
+
+    /// Carry out what `ask` asks for at once, as an [`App::update`] does ahead of its frame.
+    pub fn command(&mut self, ask: impl FnOnce(&mut UiCommands)) {
+        self.window.frames.command(ask);
     }
 
     /// The window's `Ui`, to change what no method here changes.

@@ -17,19 +17,23 @@ use crate::theme::combo_box::ComboBoxTheme;
 use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::menu::MenuTheme;
 use crate::theme::selection::Selection;
+use crate::ui::behavior::{Behavior, WidgetInput};
+use crate::ui::commands::UiCommands;
 use crate::ui::recorder::Recorder;
 use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::menu_landing::MenuLanding;
+use crate::widget_core::menu_pick::MenuPick;
 use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
-use crate::widgets::popup::trigger_state::{Opening, TriggerRow};
+use crate::widgets::popup::trigger_row::{Opening, TriggerRow};
 use crate::widgets::scroll::Scroll;
 use crate::widgets::text::Text;
+use std::convert::Infallible;
 use std::rc::Rc;
 
 /// A dropdown selector: a button-styled trigger showing the current choice, opening a [`Menu`]
@@ -128,42 +132,25 @@ where
     /// ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/)).
     #[track_caller]
     pub fn show(mut self, ui: &mut Recorder) -> ValueResponse {
-        let mut response = self.widget.activation_response(ui, Activation::Button);
+        let response = self.widget.activation_response(ui, Activation::Button);
         let id = response.id;
         let list = ComboBoxList::menu_id(id);
+        let picked = MenuPick::<usize>::take(ui, id)
+            .and_then(|idx| self.options.clone().into_iter().nth(idx))
+            .filter(|option| *option != *self.selected);
+        let changed = picked.is_some();
+        if let Some(option) = picked {
+            *self.selected = option;
+        }
         let shown = self
             .options
             .clone()
             .into_iter()
             .position(|option| option == *self.selected);
-        let mut landing = shown.map_or(MenuLanding::First, |pick| {
+        let landing = shown.map_or(MenuLanding::First, |pick| {
             MenuLanding::Row(option_id(list, pick))
         });
-        if !response.disabled && ui.holds_keys(id) {
-            // Every chord is sampled: `shortcut_pressed` also keeps it subscribed for the wake gate.
-            let mut key = |shortcut| self.widget.shortcut_pressed(ui, shortcut);
-            let opens_pick = [
-                Shortcut::new(ShortcutMods::ALT, Key::ArrowDown),
-                Shortcut::key(Key::ArrowDown),
-            ]
-            .map(&mut key)
-            .contains(&true);
-            let opens_first = [Shortcut::key(Key::ArrowUp), Shortcut::key(Key::Home)]
-                .map(&mut key)
-                .contains(&true);
-            let opens_last = key(Shortcut::key(Key::End));
-            if opens_first {
-                landing = MenuLanding::First;
-            } else if opens_last {
-                landing = MenuLanding::Last;
-            }
-            if (opens_pick || opens_first || opens_last)
-                && !response.clicked()
-                && !TriggerRow::<ComboBoxList>::is_open(ui, id)
-            {
-                ui.activate_by_key(&mut response);
-            }
-        }
+        ui.behave(id, id, OpensByKey);
 
         // Trigger chrome from the button theme, as in `Button`; one handle, as `record` owns `ui`.
         let theme = Rc::clone(ui.theme());
@@ -205,7 +192,6 @@ where
 
         let options = self.options;
         let label = self.label;
-        let selected = self.selected;
         let menu_gap = self.menu_style.unwrap_or(&theme.menu).gap;
         let row_style = self.menu_style.map(|menu| &menu.item);
         let pick = shown.map(|pick| option_id(list, pick));
@@ -215,13 +201,12 @@ where
             .layout_rect
             .map_or(0.0, |rect| rect.size.w * response.transform.scale())
             .min(ui.display().logical_rect().size.w);
-        let menu = Menu::below(&response)
+        Menu::below(&response)
             .id(list)
             .style(self.menu_style)
             .landing(landing)
             .min_size((trigger_w, 0.0))
             .show_as::<_, ComboBoxList, _>(ui, |ui| {
-                let mut picked = false;
                 Scroll::vertical()
                     .id(list.with("rows"))
                     .size((Sizing::FILL, Sizing::HUG))
@@ -231,21 +216,56 @@ where
                     .show(ui, |ui| {
                         for (idx, option) in options.into_iter().enumerate() {
                             let label = ui.intern(label(&option));
-                            let row = MenuItem::new(label)
-                                .id(option_id(list, idx))
+                            let row = option_id(list, idx);
+                            MenuPick::offer(ui, row, id, idx);
+                            MenuItem::new(label)
+                                .id(row)
                                 .style(row_style)
-                                .selected(shown == Some(idx));
-                            if row.show(ui).clicked() && *selected != option {
-                                *selected = option;
-                                picked = true;
-                            }
+                                .selected(shown == Some(idx))
+                                .show(ui);
                         }
                     });
-                picked
             });
-        let changed = menu.is_some_and(|menu| menu.inner);
 
         ValueResponse::pick(response, changed)
+    }
+}
+
+/// Opens the list on the key of a closed combo box, each on its row.
+#[derive(Debug)]
+struct OpensByKey;
+
+impl Behavior for OpensByKey {
+    type State = TriggerRow<ComboBoxList>;
+    type Event = Infallible;
+
+    fn update(
+        &mut self,
+        row: &mut TriggerRow<ComboBoxList>,
+        input: WidgetInput<'_>,
+        _: &Window,
+        commands: &mut UiCommands,
+        _: &mut Vec<Infallible>,
+    ) {
+        let WidgetInput::Key(&press) = input else {
+            return;
+        };
+        let struck = |shortcut: Shortcut| shortcut.matches(press);
+        let landing = if struck(Shortcut::key(Key::ArrowDown))
+            || struck(Shortcut::new(ShortcutMods::ALT, Key::ArrowDown))
+        {
+            None
+        } else if struck(Shortcut::key(Key::ArrowUp)) || struck(Shortcut::key(Key::Home)) {
+            Some(MenuLanding::First)
+        } else if struck(Shortcut::key(Key::End)) {
+            Some(MenuLanding::Last)
+        } else {
+            return;
+        };
+        if !row.is_shown() {
+            commands.acted_by_key();
+            row.put(Opening::Below, landing);
+        }
     }
 }
 
@@ -263,14 +283,14 @@ impl ComboBoxList {
         combo.with("combo-list")
     }
 
-    /// Open the list of the combo box `id`; it records on the combo's next `show`.
-    pub fn open(ui: &mut Recorder, id: WidgetId) {
-        TriggerRow::<Self>::open(ui, id, Opening::Below);
+    /// Open the list of the combo box `id`.
+    pub fn open(commands: &mut UiCommands, id: WidgetId) {
+        TriggerRow::<Self>::open(commands, id, Opening::Below);
     }
 
-    /// Close the list of the combo box `id`, giving back the input it held at once.
-    pub fn close(ui: &mut Recorder, id: WidgetId) {
-        TriggerRow::<Self>::close(ui, id);
+    /// Close the list of the combo box `id`.
+    pub fn close(commands: &mut UiCommands, id: WidgetId) {
+        TriggerRow::<Self>::close(commands, id);
     }
 
     /// `true` while the list of the combo box `id` is open.

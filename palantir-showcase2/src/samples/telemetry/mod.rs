@@ -519,7 +519,7 @@ mod tests {
     #[test]
     fn only_a_playing_night_asks_for_frames() {
         for size in [UVec2::new(1440, 900), UVec2::new(1000, 680)] {
-            let mut h = Harness::builder(size).mono().build();
+            let mut h = Harness::builder(size).mono().actions().build();
             let mut shell = Shell::open(Page::Telemetry, h.assets());
             h.session(&mut shell).settle().unwrap();
             assert!(!h.frame_app(&mut shell).repaint_requested, "{size}");

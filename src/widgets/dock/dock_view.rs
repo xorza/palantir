@@ -5,6 +5,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::interaction::response::Response;
+use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::math::domain;
 use crate::scene::layer::Layer;
@@ -12,8 +13,11 @@ use crate::theme::dock::DockTheme;
 use crate::theme::menu::MenuTheme;
 use crate::theme::tabs::TabsTheme;
 use crate::ui::Ui;
+use crate::ui::behavior::{Behavior, WidgetInput};
+use crate::ui::commands::UiCommands;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::window::Window;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -40,6 +44,7 @@ use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::tabs::tab_strip::{ChipDrag, TabOverflow, TabStrip};
 use crate::widgets::text::Text;
 use crate::window::cursor_icon::CursorIcon;
+use std::convert::Infallible;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
@@ -551,7 +556,43 @@ impl<T> Default for DockOpBuf<T> {
     }
 }
 
-/// The chip whose menu is open, kept on the dock's own id: one menu at a time, since it is modal.
+/// The chip whose menu a right-click last opened, kept on the dock's own id: one menu at a time,
+/// since it is modal.
+#[derive(Clone, Copy, Debug)]
+struct TabMenu<T>(Option<TabMenuTarget<T>>);
+
+impl<T> Default for TabMenu<T> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
+/// Opens the menu of a tab on a right-click of its chip.
+#[derive(Debug)]
+struct OpensTabMenu<T> {
+    chip: WidgetId,
+    target: TabMenuTarget<T>,
+}
+
+impl<T: DockTab> Behavior for OpensTabMenu<T> {
+    type State = TabMenu<T>;
+    type Event = Infallible;
+
+    fn update(
+        &mut self,
+        menu: &mut TabMenu<T>,
+        input: WidgetInput<'_>,
+        _: &Window,
+        commands: &mut UiCommands,
+        _: &mut Vec<Infallible>,
+    ) {
+        if let WidgetInput::Click(PointerButton::Right, click) = input {
+            menu.0 = Some(self.target);
+            Menu::open_at(commands, self.chip, click.at);
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct TabMenuTarget<T> {
     tab: T,
@@ -690,27 +731,22 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
         {
             self.operations.push(DockOperation::ActivateTab { tab });
         }
-        // A right-click opens the tab's menu only where the app declares one, as an empty menu
-        // would still eat the next click.
+        // Only where the app declares a menu, as an empty one would still eat the next click.
         for &tab in &group.tabs {
-            let chip = TabStrip::chip_id(strip_id, TabKey::of(tab));
-            if ui.response_for(chip).right.clicked()
-                && self.tabs.has_tab_menu(tab)
-                && let Some(p) = ui.pointer_pos()
-            {
+            if self.tabs.has_tab_menu(tab) {
                 let target = TabMenuTarget {
                     tab,
                     group: group.id,
                 };
-                ui.set_state(self.dock, target);
-                Menu::open_at(ui, chip, p);
+                let chip = target.chip(self.dock);
+                ui.behave(chip, self.dock, OpensTabMenu { chip, target });
             }
         }
     }
 
     /// The open tab menu, if any: one per dock, recorded once the panes are.
     fn tab_menu(&mut self, ui: &mut Ui<D::Action>) {
-        let Some(target) = ui.state::<TabMenuTarget<T>>(self.dock).copied() else {
+        let Some(TabMenu(Some(target))) = ui.state::<TabMenu<T>>(self.dock).copied() else {
             return;
         };
         let chip = target.chip(self.dock);
@@ -721,11 +757,10 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
             .find_tab(target.tab)
             .is_none_or(|at| at.group != target.group)
         {
-            Menu::close(ui, chip);
-            ui.remove_state::<TabMenuTarget<T>>(self.dock);
+            Menu::close_now(ui, chip);
+            ui.remove_state::<TabMenu<T>>(self.dock);
             return;
         }
-        let operations = &mut *self.operations;
         let tabs = &mut *self.tabs;
         Menu::for_id(chip)
             .style(self.menu_style)
@@ -736,13 +771,9 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                     DockTabMenu {
                         tab: target.tab,
                         group: target.group,
-                        operations,
                     },
                 );
             });
-        if !Menu::is_open(ui, chip) {
-            ui.remove_state::<TabMenuTarget<T>>(self.dock);
-        }
     }
 
     /// The drag's tooltip-layer feedback: a wash over the drop region and a ghost chip; a strip

@@ -391,6 +391,7 @@ mod tests {
         let k = Kits::default().kit(ColorScheme::Dark, &Palette::DARK);
         let mut h = Harness::builder(UVec2::new(1000, 600))
             .depth(HarnessDepth::gpu(gpu.handles()))
+            .actions()
             .build();
         let mut assets = h.assets();
         let sources = Sources::load(&mut assets);

@@ -200,6 +200,7 @@ fn focused(ui: &mut Ui, k: Kit, sent: u32) {
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Action;
     use palantir::glam::UVec2;
     use palantir::{Harness, Key, Shortcut, ShortcutMods};
 
@@ -209,11 +210,14 @@ mod tests {
     use crate::shell::Shell;
     use crate::stage::test_internals::{demo, set_preset};
 
-    fn open(preset: &str) -> (Harness, Shell) {
-        let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+    fn open(preset: &str) -> (Harness<Action>, Shell) {
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Focus, h.assets());
         shell.frame(&mut h, |shell, ui| {
-            set_preset::<Focus>(ui, preset);
+            set_preset::<Focus>(shell, preset);
             shell.show(MAIN_WINDOW, ui);
         });
         h.frame_app(&mut shell);
@@ -252,7 +256,7 @@ mod tests {
         h.frame_app(&mut shell);
         h.key(Shortcut::new(ShortcutMods::CTRL, Key::Enter));
         h.frame_app(&mut shell);
-        assert_eq!(demo::<Focus, _>(h.ui_mut(), |focus| focus.sent), 1);
+        assert_eq!(demo::<Focus, _>(&mut shell, |focus| focus.sent), 1);
         assert_eq!(Stop::of(h.ui().focused()), Some(Stop::To));
     }
 }

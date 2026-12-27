@@ -220,6 +220,7 @@ impl Display for Shown {
 
 #[cfg(test)]
 mod tests {
+    use crate::Action;
     use crate::action::Ui;
     use palantir::Recording;
     use palantir::glam::UVec2;
@@ -236,9 +237,12 @@ mod tests {
         assert_eq!(Metrics::DEFAULT.space.xs, 4.0);
         let k = Kits::default().kit(ColorScheme::Dark, &Palette::DARK);
         let mut record = |ui: &mut Ui| build(ui, k);
-        let mut h = Harness::builder(UVec2::new(1000, 480)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1000, 480))
+            .mono()
+            .actions()
+            .build();
         h.frame(&mut record);
-        let offset = |h: &mut Harness| Scroll::offset(h.ui(), list_id()).y;
+        let offset = |h: &mut Harness<Action>| Scroll::offset(h.ui(), list_id()).y;
         assert_eq!(offset(&mut h), 0.0);
         let view = h.ui().response_for(list_id()).layout_rect.unwrap().size.h;
         h.click("Reveal");

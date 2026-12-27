@@ -77,7 +77,7 @@ impl<W: Write> Report<W> {
         }
     }
 
-    fn visit(&mut self, group: &'static str, name: &str, host: &OffscreenHost) {
+    fn visit<A: 'static>(&mut self, group: &'static str, name: &str, host: &OffscreenHost<A>) {
         let memory = host.atlas_memory();
         let continues = self
             .run

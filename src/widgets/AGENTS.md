@@ -15,7 +15,8 @@ API", hold here too.
   default methods, which takes `const` off each setter and adds a trait each caller imports.
 - **Node values a widget supplies** go through `default_*` in `show`, so a caller's setter wins.
 - **State between frames** lives in the state map under the widget's id, driven from outside by
-  associated functions that take `ui` and the id (`open`, `close`, `is_open`).
+  associated functions that take the id: a read the `Window` (`Menu::is_open`), a write the commands
+  (`Menu::open`).
 - **Responses**: `show` returns `Response`, or a `*Response` that holds `response` beside the
   frame's edges, none derefing to `Response`; a bound value returns `ValueResponse`, and a
   discrete pick commits at once.
@@ -74,9 +75,9 @@ API", hold here too.
   ([`button.rs`](https://github.com/linebender/xilem/blob/main/masonry/src/widgets/button.rs)).
   Refused: a closure beside a rule for values, two mechanisms for one moment.
 - **A behavior names its state and its event as types**, so it is handed its own state and no other.
-  Another widget's is `change_state`, which needs that state's type, private to its widget. While it
-  is lent, a read of the same state by id panics. Refused: a context with `with_state`, through which
-  a behavior reaches any widget.
+  Another widget's is `change_state`, which needs that state's type, private to its widget: `Menu`
+  opens a menu by `Menu::open`. While it is lent, a read of the same state by id panics. Refused: a
+  context with `with_state`, through which a behavior reaches any widget.
 - **A behavior runs once for each edge that reaches it**, in the order of the edges: `WidgetInput`
   is an enum, in the types the rows hand over, as iced and Masonry hand a widget one event. Moves
   and scrolls are one sum already. Refused: one run a frame with all its input, a struct whose
@@ -85,6 +86,15 @@ API", hold here too.
   [`XKeyEvent`](https://www.x.org/releases/current/doc/libX11/libX11/libX11.html) does, for a chord
   that acts there, a paste or a palette. Refused: `Window::pointer_pos`, which reads as the frame
   ends.
+
+## Overlays
+
+- **`Response::closes_overlay(ui)` makes a click close the overlay recording now**. The overlay's
+  own `on_close` tells the app. As egui's `Ui::close` closes the innermost closable container
+  ([docs](https://docs.rs/egui/latest/egui/struct.Ui.html#method.close)). Refused: a handle passed
+  into each body, a second route to the same close.
+- **An overlay a modal cancels is gone in the modal's frame**, and its `on_close` runs as that frame
+  ends, for the next `update`: only the record says that a modal opened.
 
 ## Behavior
 

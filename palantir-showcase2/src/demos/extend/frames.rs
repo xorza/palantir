@@ -313,11 +313,14 @@ mod tests {
             ("Each second", false, true),
             ("Recorded each frame", true, false),
         ] {
-            let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+            let mut h = Harness::builder(UVec2::new(1000, 680))
+                .mono()
+                .actions()
+                .build();
             let mut shell = Shell::open(Page::Frames, h.assets());
             h.session(&mut shell).settle().unwrap();
             shell.frame(&mut h, |shell, ui| {
-                set_preset::<Frames>(ui, preset);
+                set_preset::<Frames>(shell, preset);
                 shell.show(MAIN_WINDOW, ui);
             });
             h.frame_app(&mut shell);

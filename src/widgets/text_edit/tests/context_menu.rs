@@ -44,7 +44,7 @@ fn context_menu_cut_copy_paste_clear() {
     }
 
     fn open_menu_and_record(h: &mut Harness, buf: &mut String) {
-        Menu::open_at(h.ui_mut(), editor_id(), Vec2::new(20.0, 10.0));
+        h.command(|commands| Menu::open_at(commands, editor_id(), Vec2::new(20.0, 10.0)));
         h.frame(|ui| body(ui, buf));
     }
 
@@ -334,7 +334,7 @@ fn open_menu_exclusively_owns_edit_shortcuts() {
                 state.edit.selection = Some(0);
             });
         }
-        Menu::open_at(h.ui_mut(), b_id, Vec2::new(200.0, 20.0));
+        h.command(|commands| Menu::open_at(commands, b_id, Vec2::new(200.0, 20.0)));
         h.frame(|ui| {
             body(ui, &mut a, &mut b);
         });

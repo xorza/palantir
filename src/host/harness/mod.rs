@@ -88,6 +88,7 @@ use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
 use crate::ui::app::{App, Recorded};
 use crate::ui::assets::Assets;
+use crate::ui::commands::UiCommands;
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::{FrameReport, RecordedFrame};
 use crate::ui::inspected_widget::InspectedWidget;
@@ -979,6 +980,11 @@ impl<A: 'static> Harness<A> {
         Assets::new(self.window.cpu.resources.clone())
     }
 
+    /// Carry out what `ask` asks for at once, as an [`App::update`] does ahead of its frame.
+    pub fn command(&mut self, ask: impl FnOnce(&mut UiCommands)) {
+        self.window.frames.command(ask);
+    }
+
     /// The window's `Ui`, for what no method here reads.
     pub const fn ui(&self) -> &Ui<A> {
         self.window.frames.ui()
@@ -1208,8 +1214,6 @@ pub(crate) mod internals {
     use crate::theme::Theme;
     use crate::theme::color_scheme::ColorScheme;
     use crate::theme::error::ThemeEffectError;
-    use crate::ui::Ui;
-    use crate::ui::frame_report::RecordedFrame;
     use crate::ui::window_frames::WindowFrames;
     use std::rc::Rc;
 
@@ -1242,10 +1246,6 @@ pub(crate) mod internals {
             theme: impl Into<Rc<Theme>>,
         ) -> Result<(), ThemeEffectError> {
             self.window.frames.set_scheme_theme(scheme, theme)
-        }
-
-        pub(crate) fn frame_recorded(&mut self, record: impl FnMut(&mut Ui<A>)) -> RecordedFrame {
-            self.with_recorded(record, Self::frame_app_recorded)
         }
 
         pub(crate) const fn render_buffer(&self) -> &RenderBuffer {
@@ -1361,7 +1361,16 @@ pub(crate) mod test_internals {
         /// A window of `size` that shapes with the mono fallback at [`FIXTURE_FONT_SIZE`], whose
         /// metrics this crate's tests compute by hand.
         pub(crate) fn mono(size: UVec2) -> Self {
-            Self::builder(size).mono().build().with_fixture_font_size()
+            Self::acting(size)
+        }
+
+        /// [`Self::mono`], whose records give `A`.
+        pub(crate) fn acting<A: 'static>(size: UVec2) -> Harness<A> {
+            Self::builder(size)
+                .actions()
+                .mono()
+                .build()
+                .with_fixture_font_size()
         }
 
         /// [`Self::mono`] with a cold recorder: frame 1 runs the warmup pass.
@@ -1394,6 +1403,10 @@ pub(crate) mod test_internals {
             let recorded = self.with_recorded(record, |h, app| h.window.frames.record(spec, app));
             self.window.frames.finish_unpainted();
             recorded.report()
+        }
+
+        pub(crate) fn frame_recorded(&mut self, record: impl FnMut(&mut Ui<A>)) -> RecordedFrame {
+            self.with_recorded(record, Self::frame_app_recorded)
         }
 
         pub(crate) fn set_pixel_snap(&mut self, pixel_snap: bool) -> &mut Self {

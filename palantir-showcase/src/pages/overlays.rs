@@ -1,11 +1,11 @@
 //! Side-layer widgets: popups (above the main tree, escaping clip), a modal dialog, tooltips
 //! (delay with warmup), context menus (secondary-click) and a menu bar.
 
-use palantir::Recording;
 use palantir::widget::Recorder;
 use std::time::Duration;
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::appearance::Appearance;
 use crate::scaffold;
 use crate::scaffold::api;
@@ -15,8 +15,8 @@ use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
 use palantir::{
     Align, Anchor, AnchorAlign, Block, Button, Checkbox, Configure, Justify, Key, Menu, MenuBar,
-    MenuItem, MenuSeparator, MenuTheme, Modal, Panel, Popup, Response, Sense, Shortcut, SizeSpec,
-    Sizing, Slider, Spacing, Text, Theme, Tooltip, fmt,
+    MenuItem, MenuSeparator, MenuTheme, Modal, OverlayClose, Panel, Popup, Response, Sense,
+    Shortcut, SizeSpec, Sizing, Slider, Spacing, Text, Theme, Tooltip, fmt,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -56,12 +56,12 @@ impl Default for State {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, look: &mut Appearance) {
-    ui.with_singleton::<State, _>(|ui, s| {
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+    app.with_page::<State, _>(|app, s| {
         dropped_menu_section(ui, k, s);
         material_section(ui, k);
         anchor_section(ui, k, s);
-        modal_section(ui, k, s, look);
+        modal_section(ui, k, s, &app.appearance);
         tooltip_section(ui, k, s);
         context_menu_section(ui, k, s);
         menu_bar_section(ui, k, s);
@@ -85,9 +85,9 @@ fn material_section(ui: &mut Ui, k: Kit) {
         });
 }
 
-fn dropped_menu_section(ui: &mut Ui, k: Kit, s: &mut State) {
+fn dropped_menu_section(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Dropped menu")
-        .apis(&[api!(Menu::below)])
+        .apis(&[api!(Menu::below as fn(&'static Response) -> Menu<'static>)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -100,9 +100,12 @@ fn dropped_menu_section(ui: &mut Ui, k: Kit, s: &mut State) {
                     let trigger = Button::new().label("Edit ▾").show(ui);
                     Menu::below(&trigger).show(ui, |ui| {
                         for label in ["Copy", "Paste", "Delete"] {
-                            if MenuItem::new(label).id_salt(label).show(ui).clicked() {
-                                s.choice = Some(label);
-                            }
+                            MenuItem::new(label)
+                                .id_salt(label)
+                                .show(ui)
+                                .on_click(ui, move |_| {
+                                    Action::page(move |s: &mut State| s.choice = Some(label))
+                                });
                         }
                     });
                     scaffold::readout(ui, k, "picked", s.choice.unwrap_or("—"));
@@ -182,9 +185,13 @@ fn anchor_section(ui: &mut Ui, k: Kit, s: &mut State) {
         });
 }
 
-fn modal_section(ui: &mut Ui, k: Kit, s: &mut State, look: &Appearance) {
+fn modal_section(ui: &mut Ui, k: Kit, s: &State, look: &Appearance) {
     Section::new("Modal")
-        .apis(&[api!(Modal::new), api!(Recorder::close_overlay)])
+        .apis(&[
+            api!(Modal::new),
+            api!(type OverlayClose),
+            api!(Response::closes_overlay as fn(Response, &'static mut Recorder) -> Response),
+        ])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -195,9 +202,10 @@ fn modal_section(ui: &mut Ui, k: Kit, s: &mut State, look: &Appearance) {
             );
             scaffold::well(ui, k, |ui| {
                 scaffold::row(ui, |ui| {
-                    if Button::new().label("Delete all…").show(ui).clicked() {
-                        s.asking = true;
-                    }
+                    Button::new()
+                        .label("Delete all…")
+                        .show(ui)
+                        .on_click(ui, |_| Action::page(|s: &mut State| s.asking = true));
                     scaffold::readout(ui, k, "last answer", s.answer.unwrap_or("—"));
                 });
             });
@@ -206,27 +214,25 @@ fn modal_section(ui: &mut Ui, k: Kit, s: &mut State, look: &Appearance) {
         return;
     }
     let accent = look.accent_button(ui.color_scheme());
-    let response = Dialog {
+    Dialog {
         title: "Delete all the things?",
         body: "Every thing goes, and nothing brings it back.",
     }
     .show(ui, k, |ui| {
         for (label, style) in [("Cancel", None), ("Delete", Some(&accent))] {
-            if Button::new()
+            Button::new()
                 .id_salt(label)
                 .label(label)
                 .style(style)
                 .show(ui)
-                .clicked()
-            {
-                s.answer = Some(label);
-                ui.close_overlay();
-            }
+                .on_click(ui, move |_| {
+                    Action::page(move |s: &mut State| s.answer = Some(label))
+                })
+                .closes_overlay(ui);
         }
-    });
-    if response.closed() {
-        s.asking = false;
-    }
+    })
+    .response
+    .on_close(ui, |_| Action::page(|s: &mut State| s.asking = false));
 }
 
 fn tooltip_section(ui: &mut Ui, k: Kit, s: &mut State) {
@@ -301,9 +307,12 @@ fn tooltip_section(ui: &mut Ui, k: Kit, s: &mut State) {
         });
 }
 
-fn context_menu_section(ui: &mut Ui, k: Kit, s: &mut State) {
+fn context_menu_section(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Context menu")
-        .apis(&[api!(Menu::context), api!(MenuItem::shortcut)])
+        .apis(&[
+            api!(Menu::context as fn(&'static Response) -> Menu<'static>),
+            api!(MenuItem::shortcut),
+        ])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -318,7 +327,7 @@ fn context_menu_section(ui: &mut Ui, k: Kit, s: &mut State) {
                     trigger: &trigger,
                     style: None,
                 }
-                .show(ui, &mut s.action);
+                .show(ui);
                 scaffold::readout(ui, k, "last action", s.action.unwrap_or("—"));
             });
             let roomy = roomy_menu_theme(ui);
@@ -338,13 +347,13 @@ fn context_menu_section(ui: &mut Ui, k: Kit, s: &mut State) {
                         trigger: &surface,
                         style: roomy,
                     }
-                    .show(ui, &mut s.action);
+                    .show(ui);
                 }
             });
         });
 }
 
-fn menu_bar_section(ui: &mut Ui, k: Kit, s: &mut State) {
+fn menu_bar_section(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Menu bar")
         .apis(&[api!(MenuBar::new)])
         .show(ui, k, |ui| {
@@ -364,9 +373,7 @@ fn menu_bar_section(ui: &mut Ui, k: Kit, s: &mut State) {
                         ] {
                             bar.menu(title, |ui| {
                                 for row in rows {
-                                    if MenuItem::new(row).id_salt(row).show(ui).clicked() {
-                                        s.action = Some(row);
-                                    }
+                                    menu_item(ui, MenuItem::new(row).id_salt(row), row);
                                 }
                             });
                         }
@@ -396,9 +403,15 @@ struct DemoMenu<'a> {
     style: Option<&'a MenuTheme>,
 }
 
+/// Records `row`, whose pick is `label`.
+fn menu_item(ui: &mut Ui, row: MenuItem<'_>, label: &'static str) {
+    row.show(ui).on_click(ui, move |_| {
+        Action::page(move |s: &mut State| s.action = Some(label))
+    });
+}
+
 impl DemoMenu<'_> {
-    /// Records the menu, writing the clicked item's label to `action`.
-    fn show(self, ui: &mut Ui, action: &mut Option<&'static str>) {
+    fn show(self, ui: &mut Ui) {
         let Self { trigger, style } = self;
         let mut menu = Menu::context(trigger).size(SizeSpec::HUG).style(style);
         if style.is_some() {
@@ -412,15 +425,8 @@ impl DemoMenu<'_> {
                 ("Cut", Shortcut::ctrl('X')),
                 ("Paste", Shortcut::ctrl('V')),
             ] {
-                if MenuItem::new(label)
-                    .id_salt(label)
-                    .shortcut(shortcut)
-                    .style(item)
-                    .show(ui)
-                    .clicked()
-                {
-                    *action = Some(label);
-                }
+                let row = MenuItem::new(label).id_salt(label);
+                menu_item(ui, row.shortcut(shortcut).style(item), label);
             }
             MenuSeparator::new().style(rule).show(ui);
             MenuItem::new("Disabled")
@@ -428,14 +434,8 @@ impl DemoMenu<'_> {
                 .style(item)
                 .show(ui);
             MenuSeparator::new().style(rule).show(ui);
-            if MenuItem::new("Delete")
-                .shortcut(Shortcut::key(Key::Backspace))
-                .style(item)
-                .show(ui)
-                .clicked()
-            {
-                *action = Some("Delete");
-            }
+            let row = MenuItem::new("Delete").shortcut(Shortcut::key(Key::Backspace));
+            menu_item(ui, row.style(item), "Delete");
         });
     }
 }

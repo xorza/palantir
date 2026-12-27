@@ -1,6 +1,7 @@
 //! Dock: an editor's panes, which split, join, resize and close.
 
 use crate::action::{Action, Ui};
+use crate::stage::change;
 use palantir::widget::Recorder;
 use palantir::{
     Align, AllowedSplits, Block, Button, Chrome, ColorPicker, Configure, Corners, DockDrop,
@@ -8,6 +9,7 @@ use palantir::{
     RgbaF32, Size, SizeSpec, SplitHalf, SplitSide, SplitSize, TabChip, TabOverflow, Text, TextWrap,
     WidgetId, fmt,
 };
+use std::mem;
 
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
@@ -190,10 +192,14 @@ fn dock_id() -> WidgetId {
 
 impl DockDemo {
     fn apply_operations(&mut self) {
-        for operation in self.operations.drain(..) {
-            self.last = Some(operation);
-            self.dock.apply(operation);
+        for operation in mem::take(&mut self.operations) {
+            self.operate(operation);
         }
+    }
+
+    fn operate(&mut self, operation: DockOperation<Tab>) {
+        self.last = Some(operation);
+        self.dock.apply(operation);
     }
 
     /// A button for each closed tab, which opens it in the pane in focus.
@@ -283,20 +289,21 @@ impl DockTabs for Panes<'_> {
         self.menus
     }
 
-    fn tab_menu(&mut self, ui: &mut Ui, menu: DockTabMenu<'_, Tab>) {
+    fn tab_menu(&mut self, ui: &mut Ui, menu: DockTabMenu<Tab>) {
         for (label, side) in [
             ("Split right", SplitSide::Right),
             ("Split down", SplitSide::Bottom),
         ] {
-            if MenuItem::new(label).id_salt(label).show(ui).clicked() {
-                let to = DockDrop::Split {
-                    group: menu.group,
-                    side,
-                    size: SplitSize::HALF,
-                };
-                let tab = menu.tab;
-                menu.operations.push(DockOperation::MoveTab { tab, to });
-            }
+            let to = DockDrop::Split {
+                group: menu.group,
+                side,
+                size: SplitSize::HALF,
+            };
+            let split = DockOperation::MoveTab { tab: menu.tab, to };
+            let item = MenuItem::new(label).id_salt(label).show(ui);
+            item.on_click(ui, move |_| {
+                change(move |d: &mut DockDemo| d.operate(split))
+            });
         }
     }
 }

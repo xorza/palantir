@@ -1,7 +1,6 @@
 //! A feature's page: one large stage, an inspector at its side, presets under it, and its own code
 //! with the values in it.
 
-use palantir::Recording;
 pub(crate) mod inspector;
 pub(crate) mod lexer;
 pub(crate) mod listing;
@@ -10,7 +9,7 @@ pub(crate) mod ruler;
 use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroU16;
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use palantir::{
     Align, Button, Chrome, Configure, Corners, Grid, GridCell, Panel, Scroll, SizeSpec, Track,
     WidgetId,
@@ -71,7 +70,7 @@ impl Marked {
     }
 }
 
-/// One demo's state in its window's `Ui`.
+/// One demo's page.
 #[derive(Debug)]
 struct StageState<D> {
     demo: D,
@@ -200,15 +199,17 @@ fn surface(k: Kit) -> Chrome {
     Chrome::rounded(k.t.surround, Corners::all(M.radius.card))
 }
 
-/// Demo `D`'s page, its state kept in the window's `Ui`.
 pub(crate) fn show<D: Demo>(ui: &mut Ui, app: &mut AppState, k: Kit) {
-    ui.with_singleton::<StageState<D>, _>(|ui, state| state.show(ui, app, k));
+    app.with_page::<StageState<D>, _>(|app, state| state.show(ui, app, k));
+}
+
+/// A change of demo `D` as it stands on its page.
+pub(crate) fn change<D: Demo>(change: impl FnOnce(&mut D) + 'static) -> Action {
+    Action::page(|state: &mut StageState<D>| change(&mut state.demo))
 }
 
 #[cfg(test)]
 pub(crate) mod test_internals {
-    use crate::action::Ui;
-    use palantir::Recording;
     use palantir::glam::UVec2;
     use palantir::{Harness, WidgetId};
 
@@ -236,17 +237,17 @@ pub(crate) mod test_internals {
     }
 
     /// What `read` finds in the open page's demo.
-    pub(crate) fn demo<D: Demo, R>(ui: &mut Ui, read: impl FnOnce(&mut D) -> R) -> R {
-        ui.with_singleton::<StageState<D>, _>(|_, state| read(&mut state.demo))
+    pub(crate) fn demo<D: Demo, R>(shell: &mut Shell, read: impl FnOnce(&mut D) -> R) -> R {
+        read(&mut shell.app.pages.state::<StageState<D>>().demo)
     }
 
     /// Set demo `D` as its preset `name` does.
-    pub(crate) fn set_preset<D: Demo>(ui: &mut Ui, name: &str) {
+    pub(crate) fn set_preset<D: Demo>(shell: &mut Shell, name: &str) {
         let preset = D::PRESETS
             .iter()
             .find(|preset| preset.name == name)
             .expect("the demo has the preset");
-        demo(ui, preset.set);
+        demo(shell, preset.set);
     }
 
     /// The code uses each API the entry lists, and in every preset it names every knob drawn.
@@ -266,26 +267,25 @@ pub(crate) mod test_internals {
             assert!(used, "{label} lists {api} and never uses it");
         }
         // The window's least size.
-        let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(page, h.assets());
-        let state = |ui: &mut Ui, read: &mut dyn FnMut(&mut StageState<D>)| {
-            ui.with_singleton::<StageState<D>, _>(|_, state| read(state));
-        };
         for preset in D::PRESETS {
+            demo(&mut shell, preset.set);
             shell.frame(&mut h, |shell, ui| {
-                state(ui, &mut |state| (preset.set)(&mut state.demo));
                 shell.show(MAIN_WINDOW, ui);
-                state(ui, &mut |state| {
-                    assert!(!state.values.is_empty(), "{label} has no knob");
-                    for shown in &state.values {
-                        assert!(
-                            state.listing.fields().any(|field| field == shown.field),
-                            "{label}: {}'s knob {} is not in the code",
-                            preset.name,
-                            shown.field
-                        );
-                    }
-                });
+                let state = shell.app.pages.state::<StageState<D>>();
+                assert!(!state.values.is_empty(), "{label} has no knob");
+                for shown in &state.values {
+                    assert!(
+                        state.listing.fields().any(|field| field == shown.field),
+                        "{label}: {}'s knob {} is not in the code",
+                        preset.name,
+                        shown.field
+                    );
+                }
             });
             let code = h.ui().response_for(WidgetId::from_hash(CODE));
             let code = code.layout_rect.expect("the page laid out");
@@ -294,12 +294,9 @@ pub(crate) mod test_internals {
         }
         // Any setting a person can reach draws: 64 of them, each knob at an end or its middle.
         for _ in 0..64 {
-            shell.frame(&mut h, |shell, ui| {
-                state(ui, &mut |state| {
-                    state.shake.get_or_insert_default();
-                });
-                shell.show(MAIN_WINDOW, ui);
-            });
+            let state = shell.app.pages.state::<StageState<D>>();
+            state.shake.get_or_insert_default();
+            h.frame_app(&mut shell);
         }
     }
 }

@@ -422,12 +422,12 @@ impl TextEdit<'static> {
         if ui.focused() == Some(id) || ui.is_focus_within(Menu::menu_id(id)) {
             ui.clear_focus();
         }
-        Menu::close(ui, id);
+        Menu::close_now(ui, id);
     }
 
     /// Drop the session of the field `id`, whose next pass starts one of its own. Mints no row.
     pub(crate) fn forget_session(ui: &mut Recorder, id: WidgetId) {
-        Menu::close(ui, id);
+        Menu::close_now(ui, id);
         if ui.state::<TextEditState>(id).is_some() {
             ui.with_state::<TextEditState, _>(id, |_, state| {
                 state.session.forget();
@@ -527,7 +527,7 @@ impl EditField<'_> {
         // so the layout below must not run.
         if !look.text.metrics_valid() {
             // It records no menu, so none may stay open.
-            Menu::close(ui, id);
+            Menu::close_now(ui, id);
             let session = Self::roll_session(ui, state, &mut response, false, None);
             let sense = self.widget.authored().sense();
             self.widget

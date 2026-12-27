@@ -1,12 +1,17 @@
 //! One frame's semantic editing session over the host-owned buffer.
 
+use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::watch::KeyboardWake;
 use crate::text::text_pos::{TextAffinity, TextPos};
+use crate::ui::behavior::{Behavior, WidgetInput};
+use crate::ui::commands::UiCommands;
 use crate::ui::recorder::Recorder;
+use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::menu_pick::MenuPick;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::menu::menu_separator::MenuSeparator;
@@ -20,6 +25,7 @@ use crate::widgets::text_edit::unicode::{
     prev_grapheme_boundary, prev_word_boundary, sanitize_single_line, word_range_at,
 };
 use std::borrow::Cow;
+use std::convert::Infallible;
 use std::mem;
 use std::ops;
 use std::time::Duration;
@@ -67,6 +73,34 @@ impl Toward {
     }
 }
 
+/// The context menu of a field, which gives the session back to it as it closes, ahead of the record
+/// that would read a blur. Focus the app moved elsewhere stays there.
+#[derive(Debug)]
+struct EditMenu {
+    menu: WidgetId,
+    field: WidgetId,
+}
+
+impl Behavior for EditMenu {
+    type State = ();
+    type Event = Infallible;
+
+    fn update(
+        &mut self,
+        (): &mut (),
+        input: WidgetInput<'_>,
+        window: &Window,
+        commands: &mut UiCommands,
+        _: &mut Vec<Infallible>,
+    ) {
+        if let WidgetInput::Close(_) = input
+            && (window.focused().is_none() || window.is_focus_within(self.menu))
+        {
+            commands.focus(self.field);
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct Editor<'a> {
     text: &'a mut String,
@@ -106,22 +140,20 @@ impl<'a> Editor<'a> {
         field: &Response,
         filter: KeyFilter,
     ) -> bool {
-        let mut clicked_action = None;
+        if let Some(action) = MenuPick::<EditAction>::take(ui, field.id) {
+            action.exec(self, &ui.clipboard());
+        }
+        let mut closes = false;
         let menu = Menu::context(field).show(ui, |ui| {
             // Runs only while the menu is open, so a closed menu takes no handle.
             let clipboard = ui.clipboard();
-            let mut closes = false;
             for &keypress in ui.keyboard_events(KeyboardWake::NONE) {
-                if !filter.takes(keypress.class()) {
-                    continue;
-                }
-                if let Some(action) = EditAction::from_keypress(keypress) {
+                if filter.takes(keypress.class())
+                    && let Some(action) = EditAction::from_keypress(keypress)
+                {
                     action.exec(self, &clipboard);
                     closes |= EditAction::MENU.iter().any(|item| item.action == action);
                 }
-            }
-            if closes {
-                ui.close_overlay();
             }
 
             let has_selection = self.has_selection();
@@ -139,21 +171,21 @@ impl<'a> Editor<'a> {
                 if let Some(shortcut) = item.action.shortcut() {
                     row = row.shortcut_hint(shortcut);
                 }
-                if row.show(ui).clicked() {
-                    clicked_action = Some(item.action);
-                }
+                let row = row.show(ui);
+                MenuPick::offer(ui, row.id, field.id, item.action);
             }
         });
-        if let Some(action) = clicked_action {
-            action.exec(self, &ui.clipboard());
-        }
-        // In this pass, as focus returns from a closed overlay only once the frame settles, and
-        // the pass before that would read a blur. Focus the app moved elsewhere stays there.
-        if let Some(menu) = menu
-            && menu.closed()
-            && (ui.focused().is_none() || ui.is_focus_within(menu.id))
-        {
-            ui.set_focus(field.id);
+        if let Some(menu) = menu {
+            let menu = menu.response.id;
+            let field = field.id;
+            ui.behave(menu, field, EditMenu { menu, field });
+            if closes {
+                Menu::close_now(ui, field);
+                ui.request_relayout();
+                if ui.focused().is_none() || ui.is_focus_within(menu) {
+                    ui.set_focus(field);
+                }
+            }
         }
         self.edited
     }

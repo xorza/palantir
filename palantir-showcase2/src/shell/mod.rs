@@ -156,9 +156,12 @@ impl App for Shell {
     fn update(
         &mut self,
         _: &Window,
-        _: vec::Drain<'_, Self::Action>,
-        _: &mut Commands<Self::Action>,
+        actions: vec::Drain<'_, Action>,
+        commands: &mut Commands<Action>,
     ) {
+        for action in actions {
+            action.run(&mut self.app, commands);
+        }
     }
 
     fn record(&mut self, frame: Frame<'_, Action>) {
@@ -282,10 +285,11 @@ pub(crate) mod test_internals {
 
         fn update(
             &mut self,
-            _: &Window,
-            _: vec::Drain<'_, Self::Action>,
-            _: &mut Commands<Self::Action>,
+            window: &Window,
+            actions: vec::Drain<'_, Action>,
+            commands: &mut Commands<Action>,
         ) {
+            self.shell.update(window, actions, commands);
         }
 
         fn record(&mut self, frame: Frame<'_, Action>) {
@@ -298,7 +302,11 @@ pub(crate) mod test_internals {
     impl Shell {
         /// One frame under the shell's settings that `record` fills, which calls
         /// [`Shell::show`] among what it does.
-        pub(crate) fn frame(&mut self, h: &mut Harness, record: impl FnMut(&mut Self, &mut Ui)) {
+        pub(crate) fn frame(
+            &mut self,
+            h: &mut Harness<Action>,
+            record: impl FnMut(&mut Self, &mut Ui),
+        ) {
             h.frame_app(&mut Driven {
                 shell: self,
                 record,
@@ -309,6 +317,7 @@ pub(crate) mod test_internals {
 
 #[cfg(test)]
 mod tests {
+    use crate::shell::Action;
     use crate::shell::AppState;
     use palantir::glam::UVec2;
     use palantir::{
@@ -323,7 +332,7 @@ mod tests {
     use crate::shell::rail::{self, LIST, SEARCH};
     use crate::shell::{Shell, appearance_panel};
 
-    fn open_appearance(h: &mut Harness, shell: &mut Shell) {
+    fn open_appearance(h: &mut Harness<Action>, shell: &mut Shell) {
         h.click(appearance_panel::row_id());
         h.session(shell).settle().expect("the frames settle");
     }
@@ -332,9 +341,12 @@ mod tests {
     /// at either end; Enter opens the first found; Escape empties the search.
     #[test]
     fn the_keyboard_searches_and_steps_through_the_pages() {
-        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1280, 800))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::ALL[0], h.assets());
-        let settle = |h: &mut Harness, shell: &mut Shell| {
+        let settle = |h: &mut Harness<Action>, shell: &mut Shell| {
             h.session(shell).settle().expect("the frames settle");
         };
         settle(&mut h, &mut shell);
@@ -390,7 +402,10 @@ mod tests {
     /// step within one track.
     #[test]
     fn a_pressed_segment_sets_its_rows_preference() {
-        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1280, 800))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Settings, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         let preferences = |shell: &Shell| shell.app.settings.preferences;
@@ -439,7 +454,10 @@ mod tests {
     /// to wake one: the ring the theme draws takes the seed as the shown scheme solves it.
     #[test]
     fn a_picked_accent_reaches_the_theme() {
-        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1280, 800))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Settings, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         open_appearance(&mut h, &mut shell);
@@ -462,11 +480,14 @@ mod tests {
     /// the frame that adopts the scheme does not yet show its theme, and the frames settle on it.
     #[test]
     fn a_scheme_pick_blends_after_an_edit() {
-        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1280, 800))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Settings, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         open_appearance(&mut h, &mut shell);
-        let pick_the_other_scheme = |h: &mut Harness, shell: &mut Shell| {
+        let pick_the_other_scheme = |h: &mut Harness<Action>, shell: &mut Shell| {
             let (target, label) = match h.ui().color_scheme() {
                 ColorScheme::Light => (ColorScheme::Dark, "Dark"),
                 ColorScheme::Dark => (ColorScheme::Light, "Light"),
@@ -497,13 +518,17 @@ mod tests {
     /// so the whole 28 px item shows.
     #[test]
     fn a_page_opened_from_the_keyboard_scrolls_into_view() {
-        let mut h = Harness::builder(UVec2::new(1280, 480)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1280, 480))
+            .mono()
+            .actions()
+            .build();
         let [.., before_last, last] = Page::ALL;
         let mut shell = Shell::open(before_last, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         let item = rail::item_id(last);
         let list = WidgetId::from_hash(LIST);
-        let shown = |h: &mut Harness| h.ui().response_for(item).rect.map(|rect| rect.size.h);
+        let shown =
+            |h: &mut Harness<Action>| h.ui().response_for(item).rect.map(|rect| rect.size.h);
         assert_ne!(
             shown(&mut h),
             Some(28.0),

@@ -228,12 +228,15 @@ mod tests {
     /// The hut's button takes a click where the card shows it, and none where the clip cut it.
     #[test]
     fn a_clip_cuts_clicks_as_it_cuts_paint() {
-        let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Clip, h.assets());
         let mut visits_at = |x: f32| {
             for _ in 0..2 {
                 shell.frame(&mut h, |shell, ui| {
-                    demo::<Clip, _>(ui, |clip| {
+                    demo::<Clip, _>(shell, |clip| {
                         *clip = Clip {
                             x,
                             y: -40.0,
@@ -248,7 +251,7 @@ mod tests {
             let center = hut.transform.apply_rect(laid).center();
             h.click(center);
             h.frame_app(&mut shell);
-            demo::<Clip, _>(h.ui_mut(), |clip| clip.visits)
+            demo::<Clip, _>(&mut shell, |clip| clip.visits)
         };
         assert_eq!(visits_at(-50.0), 1);
         assert_eq!(visits_at(-400.0), 0, "left of the card's edge");

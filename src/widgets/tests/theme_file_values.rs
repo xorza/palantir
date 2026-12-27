@@ -286,7 +286,7 @@ fn render(theme: Theme, shaper: &TextShaper) -> Harness {
         .build();
     h.set_scheme_theme(ColorScheme::Dark, theme).unwrap();
     h.frame(probe_modal);
-    Menu::open_at(h.ui_mut(), menu_id(), Vec2::new(20.0, 20.0));
+    h.command(|commands| Menu::open_at(commands, menu_id(), Vec2::new(20.0, 20.0)));
     let mut scene = Scene {
         color: RgbaF32::srgb(0.2, 0.4, 0.6).with_alpha(0.5),
         ..Scene::default()

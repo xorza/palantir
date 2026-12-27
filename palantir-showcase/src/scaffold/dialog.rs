@@ -2,7 +2,7 @@
 
 use crate::action::Ui;
 use palantir::{
-    Configure, Justify, Modal, OverlayResponse, Panel, SizeSpec, Sizing, Text, TextWrap,
+    Configure, InnerResponse, Justify, Modal, OverlayClose, Panel, SizeSpec, Sizing, Text, TextWrap,
 };
 
 use crate::scaffold::kit::Kit;
@@ -18,14 +18,14 @@ pub(crate) struct Dialog {
 }
 
 impl Dialog {
-    /// `answers` records the buttons and closes through the handle.
+    /// `answers` records the buttons and says which of them close it.
     #[track_caller]
     pub(crate) fn show(
         self,
         ui: &mut Ui,
         k: Kit,
         answers: impl FnOnce(&mut Ui),
-    ) -> OverlayResponse<()> {
+    ) -> InnerResponse<(), OverlayClose> {
         Modal::new().auto_id().show(ui, |ui| {
             Panel::vstack()
                 .size((Sizing::fixed(DIALOG_W), Sizing::HUG))

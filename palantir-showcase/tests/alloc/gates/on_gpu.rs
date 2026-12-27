@@ -10,9 +10,8 @@
 
 use palantir::bench::scene::BENCH_DPR;
 use palantir::glam::UVec2;
-use palantir::internals::Ui;
 use palantir::internals::{TEXT_SCALE_STEP, TestGpu, isolated_headless_test_gpu};
-use palantir::{Configure, Grid, IconPaint, Panel, Shape, SizeSpec, Track, TranslateScale};
+use palantir::{Configure, Grid, IconPaint, Panel, Shape, SizeSpec, Track, TranslateScale, Ui};
 use palantir_showcase2::{MAIN_WINDOW, Page, Shell};
 
 use crate::fixtures::parked_icons::ParkedIcons;
@@ -25,10 +24,10 @@ use crate::harness::{Audit, Report};
 const RENDER_SURFACE: UVec2 = UVec2::new(1280, 800);
 
 /// Offscreen frames of `scene` on `target`, warmed and measured with no ceiling.
-fn device_frames(
+fn device_frames<A: 'static>(
     gpu: &TestGpu,
-    target: &mut OffscreenTarget,
-    mut scene: impl FnMut(&mut Ui),
+    target: &mut OffscreenTarget<A>,
+    mut scene: impl FnMut(&mut Ui<A>),
 ) -> Report {
     Audit::new()
         .warmup(WARMUP_FRAMES)
@@ -49,7 +48,7 @@ fn device_frames(
 /// The floor holds for `target` alone: the copy's texture tracker grows to each texture's index,
 /// so the count depends on where the device placed the backbuffer and target among live textures
 /// (an Apple laptop read 25 or 28). Compare only against frames drawn through the same target.
-fn empty_floor(gpu: &TestGpu, target: &mut OffscreenTarget) -> u64 {
+fn empty_floor<A: 'static>(gpu: &TestGpu, target: &mut OffscreenTarget<A>) -> u64 {
     let floor = device_frames(gpu, target, |_| {}).mode;
     // A floor of zero means the gate has stopped measuring.
     assert!(

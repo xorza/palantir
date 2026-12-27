@@ -239,7 +239,7 @@ impl Widget {
     /// what the response's [rows](Response::on_event) hand the app.
     pub fn respond<B: Behavior>(&mut self, ui: &mut Recorder, behavior: B) -> Response<B::Event> {
         let response = self.response(ui);
-        ui.behave(response.id, behavior);
+        ui.behave(response.id, response.id, behavior);
         response.making()
     }
 

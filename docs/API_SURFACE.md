@@ -311,8 +311,8 @@ ColorButton
         pub fn new(picker: ColorPicker<'a>) -> Self
         pub fn style(self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self
         pub fn show(self, ui: &mut Recorder) -> ValueResponse
-        pub fn open(ui: &mut Recorder, id: WidgetId)
-        pub fn close(ui: &mut Recorder, id: WidgetId)
+        pub fn open(commands: &mut UiCommands, id: WidgetId)
+        pub fn close(commands: &mut UiCommands, id: WidgetId)
         pub fn is_open(window: &Window, id: WidgetId) -> bool
 
 ColorCoords
@@ -426,8 +426,8 @@ ComboBox
 ComboBoxList
     struct ComboBoxList: Debug
         pub fn menu_id(combo: WidgetId) -> WidgetId
-        pub fn open(ui: &mut Recorder, id: WidgetId)
-        pub fn close(ui: &mut Recorder, id: WidgetId)
+        pub fn open(commands: &mut UiCommands, id: WidgetId)
+        pub fn close(commands: &mut UiCommands, id: WidgetId)
         pub fn is_open(window: &Window, id: WidgetId) -> bool
 
 ComboBoxTheme
@@ -663,11 +663,12 @@ DockTab
         impl<T: Copy + Eq + Hash + Debug + 'static> DockTab for T
 
 DockTabMenu
-    struct DockTabMenu<'a, T>
+    struct DockTabMenu<T>
         pub tab: T
         pub group: TabGroupId
-        pub operations: &'a mut Vec<DockOperation<T>>
-        impl<'a, T: Debug> Debug for DockTabMenu<'a, T>
+        impl<T: Clone> Clone for DockTabMenu<T>
+        impl<T: Copy> Copy for DockTabMenu<T>
+        impl<T: Debug> Debug for DockTabMenu<T>
 
 DockTabs
     trait DockTabs
@@ -679,7 +680,7 @@ DockTabs
         fn draggable(&mut self, _tab: Self::Tab) -> bool { .. }
         fn chip(&mut self, ui: &mut Ui<Self::Action>, _tab: Self::Tab, chip: &TabChip) { .. }
         fn has_tab_menu(&mut self, _tab: Self::Tab) -> bool { .. }
-        fn tab_menu(&mut self, _ui: &mut Ui<Self::Action>, _menu: DockTabMenu<'_, Self::Tab>) { .. }
+        fn tab_menu(&mut self, _ui: &mut Ui<Self::Action>, _menu: DockTabMenu<Self::Tab>) { .. }
 
 DockTheme
     struct DockTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -1245,6 +1246,7 @@ Harness
             pub fn capture(&mut self, app: &mut impl App<Action = A>, pixels: &mut Vec<u8>) -> Result<(), PlayError>
             pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self
             pub fn assets(&self) -> Assets
+            pub fn command(&mut self, ask: impl FnOnce(&mut UiCommands))
             pub const fn ui(&self) -> &Ui<A>
             pub const fn ui_mut(&mut self) -> &mut Ui<A>
         impl<A: Debug> Debug for Harness<A>
@@ -1690,17 +1692,17 @@ Menu
     struct Menu<'a, O = TriggerOwned>: ConfigureDefaults (blanket)
         impl Menu<'_, TriggerOwned>
             pub fn for_id(trigger: WidgetId) -> Self
-            pub fn context(trigger: &Response) -> Self
-            pub fn below(trigger: &Response) -> Self
-            pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> Option<OverlayResponse<R>>
-            pub fn open(ui: &mut Recorder, trigger: WidgetId)
-            pub fn open_at(ui: &mut Recorder, trigger: WidgetId, point: Vec2)
+            pub fn context<E>(trigger: &Response<E>) -> Self
+            pub fn below<E>(trigger: &Response<E>) -> Self
+            pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> Option<InnerResponse<R, OverlayClose>>
+            pub fn open(commands: &mut UiCommands, trigger: WidgetId)
+            pub fn open_at(commands: &mut UiCommands, trigger: WidgetId, point: Vec2)
             pub fn menu_id(trigger: WidgetId) -> WidgetId
-            pub fn close(ui: &mut Recorder, trigger: WidgetId)
+            pub fn close(commands: &mut UiCommands, trigger: WidgetId)
             pub fn is_open(window: &Window, trigger: WidgetId) -> bool
         impl Menu<'_, CallerOwned>
             pub fn at(point: Vec2) -> Self
-            pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> OverlayResponse<R>
+            pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R, OverlayClose>
         impl<'a, O> Menu<'a, O>
             pub fn style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
             pub const fn landing(self, landing: MenuLanding) -> Self
@@ -1714,15 +1716,15 @@ MenuBar
         pub fn style(self, s: impl Into<Option<&'a MenuBarTheme>>) -> Self
         pub fn menu_style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
         pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut MenuBarMenus<'_, U>) -> R) -> InnerResponse<R>
-        pub fn open(ui: &mut Recorder, bar: WidgetId, label: &str)
-        pub fn close(ui: &mut Recorder, bar: WidgetId)
+        pub fn open(commands: &mut UiCommands, bar: WidgetId, label: &str)
+        pub fn close(commands: &mut UiCommands, bar: WidgetId)
         pub fn is_open(window: &Window, bar: WidgetId) -> bool
         pub fn title_id(bar: WidgetId, label: &str) -> WidgetId
 
 MenuBarMenus
     struct MenuBarMenus<'u, U>
         impl<U: Recording> MenuBarMenus<'_, U>
-            pub fn menu<'l, R>(&mut self, label: impl Into<TextInput<'l>>, body: impl FnOnce(&mut U) -> R) -> Option<OverlayResponse<R>>
+            pub fn menu<'l, R>(&mut self, label: impl Into<TextInput<'l>>, body: impl FnOnce(&mut U) -> R) -> Option<InnerResponse<R, OverlayClose>>
         impl<'u, U: Debug> Debug for MenuBarMenus<'u, U>
 
 MenuBarTheme
@@ -1814,7 +1816,7 @@ Modal
         pub fn style(self, s: impl Into<Option<&'a ModalTheme>>) -> Self
         pub const fn scrim(self, scrim: Chrome) -> Self
         pub const fn click_outside(self, click_outside: ClickOutside) -> Self
-        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> OverlayResponse<R>
+        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R, OverlayClose>
         pub const fn chrome(self, chrome: Chrome) -> Self
 
 ModalTheme
@@ -1864,6 +1866,7 @@ OffscreenHost
             pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self
             pub fn assets(&self) -> Assets
             pub const fn ui(&self) -> &Ui<A>
+            pub fn command(&mut self, ask: impl FnOnce(&mut UiCommands))
             pub const fn ui_mut(&mut self) -> &mut Ui<A>
             pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta
             pub fn advance(&mut self, dt: Duration) -> &mut Self
@@ -1913,17 +1916,6 @@ OverlayClose
     enum OverlayClose: Clone, Copy, Debug, Eq, PartialEq
         Dismissed
         Requested
-
-OverlayResponse
-    struct OverlayResponse<R>
-        pub id: WidgetId
-        pub opened: bool
-        pub close: Option<OverlayClose>
-        pub inner: R
-        pub const fn closed(&self) -> bool
-        impl<R: Clone> Clone for OverlayResponse<R>
-        impl<R: Copy> Copy for OverlayResponse<R>
-        impl<R: Debug> Debug for OverlayResponse<R>
 
 PLATFORM
     const PLATFORM: Platform
@@ -2220,7 +2212,7 @@ Popup
         pub fn click_outside(self, click_outside: impl Into<Option<ClickOutside>>) -> Self
         pub const fn anchor(self, anchor: Anchor) -> Self
         pub const fn anchor_widget(self, widget: WidgetId) -> Self
-        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> OverlayResponse<R>
+        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R, OverlayClose>
         pub const fn chrome(self, chrome: Chrome) -> Self
 
 PopupTheme
@@ -2232,13 +2224,13 @@ PopupTheme
 
 PopupTrigger
     struct PopupTrigger<'a>: Configure, ConfigureDefaults (blanket), Debug
-        pub fn on(trigger: &Response) -> Self
+        pub fn on<E>(trigger: &Response<E>) -> Self
         pub fn style(self, s: impl Into<Option<&'a PopupTheme>>) -> Self
         pub const fn chrome(self, chrome: Chrome) -> Self
-        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> Option<OverlayResponse<R>>
+        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> Option<InnerResponse<R, OverlayClose>>
         pub fn popup_id(trigger: WidgetId) -> WidgetId
-        pub fn open(ui: &mut Recorder, trigger: WidgetId)
-        pub fn close(ui: &mut Recorder, trigger: WidgetId)
+        pub fn open(commands: &mut UiCommands, trigger: WidgetId)
+        pub fn close(commands: &mut UiCommands, trigger: WidgetId)
         pub fn is_open(window: &Window, trigger: WidgetId) -> bool
 
 PowerPreference
@@ -2458,7 +2450,6 @@ Response
             pub const fn hovered(&self) -> bool
             pub const fn clicked(&self) -> bool
             pub const fn double_clicked(&self) -> bool
-            pub const fn any_clicked(&self) -> bool
             pub const fn button(&self, button: PointerButton) -> &PointerButtonState
             pub const fn is_pressed(&self) -> bool
             pub fn press_fraction(&self, band: f32) -> Option<Vec2>
@@ -2470,7 +2461,10 @@ Response
             pub fn on_scroll<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(ScrollInput) -> A + 'static) -> Self
             pub fn on_hover<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(bool) -> A + 'static) -> Self
             pub fn on_focus<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(bool) -> A + 'static) -> Self
+            pub fn closes_overlay(self, ui: &mut Recorder) -> Self
             pub fn on_event<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(&E) -> A + 'static) -> Self where E: 'static
+        impl Response<OverlayClose>
+            pub fn on_close<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(OverlayClose) -> A + 'static) -> Self
         impl<E> Clone for Response<E>
         impl<E> Copy for Response<E>
         impl<E> Debug for Response<E>
@@ -3823,7 +3817,7 @@ widget::LookPlan
 widget::OverlayScope
     struct OverlayScope: Debug
         pub fn claim(ui: &mut Recorder, spec: OverlaySpec, root: &mut Widget) -> Self
-        pub fn record<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> OverlayResponse<R>
+        pub fn record<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R, OverlayClose>
 
 widget::OverlaySpec
     struct OverlaySpec: Clone, Copy, Debug
@@ -3854,8 +3848,6 @@ widget::Recorder
         pub fn fmt(&mut self, args: Arguments<'_>) -> InternedStr
         pub fn intern<'a>(&mut self, text: impl Into<TextInput<'a>>) -> InternedStr
         pub fn text(&self, text: InternedStr) -> &str
-        pub fn close_overlay(&mut self)
-        pub fn withdraw_input_scope(&mut self, id: WidgetId)
         pub fn response_for(&self, id: WidgetId) -> Response
         pub fn tracked_size(&mut self, id: WidgetId) -> Option<Size>
         pub fn expect_center(&mut self, id: WidgetId, within: WidgetId, center: Option<Vec2>)
@@ -3932,6 +3924,8 @@ widget::WidgetInput
         Key(&'a KeyPress)
         Pasted(&'a str)
         Commit
+        Pointer(PointerEvent)
+        Close(OverlayClose)
 
 widget::domain
     mod

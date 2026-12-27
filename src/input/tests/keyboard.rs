@@ -219,17 +219,15 @@ fn the_layer_fallback_grant_is_the_outermost_scope() {
 }
 
 /// One overlay closing must not unblock a layer another still holds, and the survivor must keep
-/// *reading*. Both orders run, since only one catches a scan reading the stale cascade raw:
-/// closing `first` leaves the grant on `second`, which passes by luck; closing `second` leaves
-/// the grant on the gone scope and `first` reads nothing.
+/// *reading*, whichever of the two closed.
 #[test]
 fn closing_one_of_two_scopes_on_a_layer_leaves_it_blocked() {
     for closed in ["first", "second"] {
         let survivor = if closed == "first" { "second" } else { "first" };
         let mut h = Harness::mono(glam::UVec2::new(200, 200));
-        let two = |ui: &mut Ui| {
+        let claims = |ui: &mut Ui, ids: &[&'static str]| {
             let mut read_by_survivor = false;
-            for id in ["first", "second"] {
+            for &id in ids {
                 popup_claim(ui, id, |ui| {
                     if id == survivor {
                         read_by_survivor = ui.shortcut_pressed(Key::Escape);
@@ -239,19 +237,17 @@ fn closing_one_of_two_scopes_on_a_layer_leaves_it_blocked() {
             read_by_survivor
         };
         h.frame(|ui| {
-            two(ui);
+            claims(ui, &["first", "second"]);
         });
-        press_escape(&mut h);
         h.frame(|ui| {
-            two(ui);
-            ui.withdraw_input_scope(WidgetId::from_hash(closed));
+            claims(ui, &[survivor]);
         });
 
         press_escape(&mut h);
         let Sample {
             layers: seen,
             value: read_by_survivor,
-        } = sample_layers(&mut h, Stream::Keyboard, two);
+        } = sample_layers(&mut h, Stream::Keyboard, |ui| claims(ui, &[survivor]));
         assert_eq!(
             seen[Layer::Main.idx()],
             0,
@@ -264,79 +260,11 @@ fn closing_one_of_two_scopes_on_a_layer_leaves_it_blocked() {
     }
 }
 
-/// A `withdraw_input_scope` takes effect at the next resolution, like a focus move: reads after
-/// it in the same pass get the answer reads before it got. Nested scopes `root` around `inner`,
-/// with a read at `root` and two inside `inner` either side of the release. With no focus anchor
-/// the grant falls to `root`; with focus inside `inner` it is `inner`. After the release `inner`
-/// is withdrawn, `root` holds the grant and every read lands.
-#[test]
-fn a_close_takes_effect_at_the_next_resolution() {
-    #[derive(Debug, Default)]
-    struct Reads {
-        at_root: bool,
-        inner_before: bool,
-        inner_after: bool,
-    }
-    let nested = |ui: &mut Ui, focus_inside: bool, closes: bool| {
-        let mut reads = Reads::default();
-        Panel::vstack()
-            .id(WidgetId::from_hash("root"))
-            .input_scope(KeyFilter::ALL)
-            .size((Sizing::fixed(60.0), Sizing::fixed(60.0)))
-            .show(ui, |ui| {
-                reads.at_root = ui.shortcut_pressed(Key::Escape);
-                Panel::vstack()
-                    .id(WidgetId::from_hash("inner"))
-                    .input_scope(KeyFilter::ALL)
-                    .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
-                    .show(ui, |ui| {
-                        if focus_inside {
-                            Block::new()
-                                .id(WidgetId::from_hash("editor"))
-                                .size(10.0)
-                                .show(ui);
-                        }
-                        reads.inner_before = ui.shortcut_pressed(Key::Escape);
-                        if closes {
-                            ui.withdraw_input_scope(WidgetId::from_hash("inner"));
-                        }
-                        reads.inner_after = ui.shortcut_pressed(Key::Escape);
-                    });
-            });
-        reads
-    };
-    for focus_inside in [false, true] {
-        let mut h = Harness::mono(glam::UVec2::new(200, 200));
-        h.frame(|ui| {
-            nested(ui, focus_inside, false);
-        });
-        press_escape(&mut h);
-        let closing = h.frame_value(|ui| nested(ui, focus_inside, true));
-        assert_eq!(
-            (closing.inner_before, closing.at_root),
-            (focus_inside, !focus_inside),
-            "focus inside inner = {focus_inside}: the grant goes to inner only when focus anchors it",
-        );
-        assert_eq!(
-            closing.inner_after, closing.inner_before,
-            "focus inside inner = {focus_inside}: a read after the release in the same pass \
-             must get the answer the read before it got",
-        );
-        press_escape(&mut h);
-        let next = h.frame_value(|ui| nested(ui, focus_inside, false));
-        assert!(
-            next.at_root && next.inner_before && next.inner_after,
-            "focus inside inner = {focus_inside}: on the next frame inner is withdrawn, \
-             so root holds the grant and every read lands",
-        );
-    }
-}
-
-/// A steady frame keeps last frame's routing; a focus move, a new scope or a withdrawal each
-/// resolve again once, a frame that only moves rects does not.
+/// A steady frame keeps last frame's routing; a focus move and a new scope each resolve again
+/// once, a frame that only moves rects does not.
 #[test]
 fn scopes_resolve_again_only_when_their_inputs_change() {
-    let scene = |ui: &mut Ui, extra: bool, width: f32, closes: bool| {
+    let scene = |ui: &mut Ui, extra: bool, width: f32| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
             .input_scope(KeyFilter::ALL)
@@ -358,32 +286,27 @@ fn scopes_resolve_again_only_when_their_inputs_change() {
                         .size(10.0)
                         .show(ui, |_| {});
                 }
-                if closes {
-                    ui.withdraw_input_scope(WidgetId::from_hash("root"));
-                }
             });
     };
     let mut h = Harness::mono(glam::UVec2::new(200, 200));
     for _ in 0..3 {
-        h.frame(|ui| scene(ui, false, 60.0, false));
+        h.frame(|ui| scene(ui, false, 60.0));
     }
     let rebuilds = |h: &Harness| h.ui().input().scopes.rebuilds();
     let mut last = rebuilds(&h);
-    let mut step = |h: &mut Harness, label: &str, want: u32, extra: bool, closes: bool| {
-        h.frame(|ui| scene(ui, extra, 80.0, closes));
+    let mut step = |h: &mut Harness, label: &str, want: u32, extra: bool| {
+        h.frame(|ui| scene(ui, extra, 80.0));
         let now = rebuilds(h);
         assert_eq!(now - last, want, "{label}");
         last = now;
     };
-    step(&mut h, "rects only", 0, false, false);
-    step(&mut h, "steady", 0, false, false);
+    step(&mut h, "rects only", 0, false);
+    step(&mut h, "steady", 0, false);
     h.ui_mut().set_focus(WidgetId::from_hash("editor"));
-    step(&mut h, "focus moved", 1, false, false);
-    step(&mut h, "steady after the move", 0, false, false);
-    step(&mut h, "a scope recorded, read next frame", 0, true, false);
-    step(&mut h, "the cascade holds the new scope", 1, true, false);
-    step(&mut h, "a withdrawal, read next frame", 0, true, true);
-    step(&mut h, "the withdrawal resolved", 1, true, false);
+    step(&mut h, "focus moved", 1, false);
+    step(&mut h, "steady after the move", 0, false);
+    step(&mut h, "a scope recorded, read next frame", 0, true);
+    step(&mut h, "the cascade holds the new scope", 1, true);
 }
 
 /// Feed an Escape the keyboard wake-gate will deliver, focused on the fixture's `editor` block:

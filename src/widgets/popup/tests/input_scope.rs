@@ -10,14 +10,17 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::ui::Ui as Acting;
 use crate::ui::internals::Ui;
+use crate::ui::overlay_close::OverlayClose;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::overlay_response::OverlayClose;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
-use crate::widgets::popup::tests::support::{ANCHOR, BODY_H, BODY_W, SURFACE, frame_body};
+use crate::widgets::popup::tests::support::{
+    ANCHOR, BODY_H, BODY_W, DISMISSED, Heard, SURFACE, heard,
+};
 use glam::Vec2;
 
 /// Pointer gestures outside the popup body must be absorbed by the barrier, not leak to a `Main`
@@ -76,42 +79,18 @@ fn outside_pointer_gestures_do_not_leak_to_main() {
     }
 }
 
-#[test]
-fn click_outside_blocks_main_without_signaling_with_block_mode() {
-    let mut h = Harness::mono(SURFACE);
-    frame_body(&mut h, ClickOutside::Block);
-    h.click(Vec2::new(300.0, 300.0));
-
-    let pass = frame_body(&mut h, ClickOutside::Block);
-    assert!(!pass.dismissed, "`Block` mode must not signal dismissal");
-    assert!(
-        !pass.main_clicked,
-        "`Block` mode must still eat the click — no leak to Main",
-    );
-}
-
-/// The whole outside-press contract in one table; `signals` is `dismissed`, which only `Dismiss`
-/// reports.
+/// The whole outside-press contract in one table.
 #[test]
 fn each_click_outside_mode_decides_whether_main_sees_the_press() {
-    for (mode, reaches_main, signals) in [
-        (Some(ClickOutside::Block), false, false),
-        (Some(ClickOutside::Dismiss), false, true),
-        (None, true, false),
+    for (mode, want) in [
+        (Some(ClickOutside::Block), &[][..]),
+        (Some(ClickOutside::Dismiss), &DISMISSED),
+        (None, &[Heard::Main]),
     ] {
-        let mut h = Harness::mono(SURFACE);
-        frame_body(&mut h, mode);
-        h.click(Vec2::new(300.0, 300.0));
-
-        let pass = frame_body(&mut h, mode);
-        assert_eq!(
-            pass.main_clicked, reaches_main,
-            "{mode:?}: whether an outside click reaches Main",
-        );
-        assert_eq!(
-            pass.dismissed, signals,
-            "{mode:?}: whether it signals dismissal"
-        );
+        let got = heard(mode, |h| {
+            h.click(Vec2::new(300.0, 300.0));
+        });
+        assert_eq!(got, want, "{mode:?}");
     }
 }
 
@@ -217,7 +196,7 @@ fn a_field_decides_whether_escape_closes_the_popup_around_it() {
     fn open(falls_through: bool) -> Escaped {
         let field = WidgetId::from_hash("filter-field");
         let mut buf = String::new();
-        let scene = |ui: &mut Ui, buf: &mut String| {
+        let scene = |ui: &mut Acting<OverlayClose>, buf: &mut String| {
             Panel::vstack()
                 .id(WidgetId::from_hash("main-bg"))
                 .size(SizeSpec::FILL)
@@ -232,13 +211,12 @@ fn a_field_decides_whether_escape_closes_the_popup_around_it() {
                                 .escape_falls_through(falls_through)
                                 .show(ui);
                         })
-                        .close
-                        == Some(OverlayClose::Dismissed)
-                })
-                .inner
+                        .response
+                        .on_close(ui, |how| how);
+                });
         };
 
-        let mut h = Harness::mono(SURFACE);
+        let mut h = Harness::acting(SURFACE);
         h.frame(|ui| {
             scene(ui, &mut buf);
         });
@@ -253,9 +231,9 @@ fn a_field_decides_whether_escape_closes_the_popup_around_it() {
         assert_eq!(h.ui().focused(), Some(field), "the field holds focus");
 
         h.key(Key::Escape);
-        let dismissed = h.frame_value(|ui| scene(ui, &mut buf));
+        h.frame(|ui| scene(ui, &mut buf));
         Escaped {
-            dismissed,
+            dismissed: h.take_actions() == [OverlayClose::Dismissed],
             focus: h.ui().focused(),
         }
     }

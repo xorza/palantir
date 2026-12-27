@@ -3,9 +3,8 @@
 //! counters are one value. A close request the app can veto (`Window::close_requested` /
 //! `Recorder::keep_open`) sits behind an unsaved-changes toggle.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
-use crate::appearance::Appearance;
 use crate::job::Job;
 use crate::scaffold;
 use crate::scaffold::api;
@@ -13,7 +12,6 @@ use crate::scaffold::dialog::Dialog;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use crate::shell;
-use palantir::Recording;
 use palantir::widget::Recorder;
 use palantir::{
     Align, App, Button, Checkbox, ColorButton, ColorPicker, Configure, ProgressBar, SizeSpec, Text,
@@ -105,11 +103,10 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
                  vetoes the request and asks first.",
             );
             scaffold::well(ui, k, |ui| {
-                ui.with_singleton::<ExitState, _>(|ui, exit| {
-                    Checkbox::new(&mut exit.pretend_dirty)
-                        .label("simulate unsaved changes")
-                        .show(ui);
-                });
+                let exit = app.pages.state::<ExitState>();
+                Checkbox::new(&mut exit.pretend_dirty)
+                    .label("simulate unsaved changes")
+                    .show(ui);
                 // The OS close button needs a real window, which no harness drives.
                 scaffold::checklist(
                     ui,
@@ -131,8 +128,8 @@ pub(crate) fn quit(ui: &mut Ui) {
 
 /// Wire into the main window's frame after the page content: with changes pending the OS close
 /// is vetoed and a dialog asks; the window closes for real on Discard or Save & Close.
-pub(crate) fn intercept(ui: &mut Ui, k: Kit, look: &Appearance) {
-    ui.with_singleton::<ExitState, _>(|ui, exit| {
+pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &mut AppState) {
+    app.with_page::<ExitState, _>(|app, exit| {
         if ui.close_requested() && exit.pretend_dirty {
             ui.keep_open();
             exit.show_dialog = true;
@@ -140,33 +137,35 @@ pub(crate) fn intercept(ui: &mut Ui, k: Kit, look: &Appearance) {
         if !exit.show_dialog {
             return;
         }
-        let accent = look.accent_button(ui.color_scheme());
-        let response = Dialog {
+        let accent = app.appearance.accent_button(ui.color_scheme());
+        let shown = Dialog {
             title: "Close with unsaved changes?",
             body: "Save them first, or discard them and close.",
         }
         .show(ui, k, |ui| {
-            if Button::new().label("Cancel").show(ui).clicked() {
-                ui.close_overlay();
-            }
-            if Button::new().label("Discard").show(ui).clicked() {
-                ui.close_overlay();
-                ui.close_window(shell::MAIN_WINDOW);
-            }
-            if Button::new()
+            Button::new().label("Cancel").show(ui).closes_overlay(ui);
+            Button::new()
+                .label("Discard")
+                .show(ui)
+                .on_click(ui, |_| {
+                    Action::asking(|_, commands| commands.close_window(shell::MAIN_WINDOW))
+                })
+                .closes_overlay(ui);
+            Button::new()
                 .label("Save & Close")
                 .style(&accent)
                 .show(ui)
-                .clicked()
-            {
-                exit.pretend_dirty = false;
-                ui.close_overlay();
-                ui.close_window(shell::MAIN_WINDOW);
-            }
+                .on_click(ui, |_| {
+                    Action::asking(|app, commands| {
+                        app.pages.state::<ExitState>().pretend_dirty = false;
+                        commands.close_window(shell::MAIN_WINDOW);
+                    })
+                })
+                .closes_overlay(ui);
         });
-        if response.closed() {
-            exit.show_dialog = false;
-        }
+        shown.response.on_close(ui, |_| {
+            Action::page(|exit: &mut ExitState| exit.show_dialog = false)
+        });
     });
 }
 
@@ -213,7 +212,6 @@ fn counter(ui: &mut Ui, k: Kit, app: &mut AppState) {
 
 #[cfg(test)]
 mod tests {
-    use palantir::Recording;
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, Harness, PlayStep, Shortcut, WindowCommand};
 
@@ -230,10 +228,12 @@ mod tests {
             (true, Some("Cancel"), false),
             (true, Some("Discard"), true),
         ] {
-            let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+            let mut h = Harness::builder(UVec2::new(1000, 680))
+                .mono()
+                .actions()
+                .build();
             let mut shell = Shell::open(0, h.assets());
-            h.ui_mut()
-                .with_singleton::<ExitState, _>(|_, exit| exit.pretend_dirty = dirty);
+            shell.app.pages.state::<ExitState>().pretend_dirty = dirty;
             h.session(&mut shell).settle().unwrap();
             let quit: PlayStep = PlayStep::Key(Shortcut::ctrl('Q'));
             h.session(&mut shell).play(&[quit]).unwrap();
@@ -252,7 +252,10 @@ mod tests {
             }
         }
 
-        let mut h = Harness::builder(UVec2::new(400, 300)).mono().build();
+        let mut h = Harness::builder(UVec2::new(400, 300))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(0, h.assets());
         h.frame(|ui| shell.show(INSPECTOR_WINDOW, ui));
         h.key(Shortcut::ctrl('Q'));

@@ -252,7 +252,7 @@ fn a_face_too_small_to_draw_records_no_text_or_shaping_state() {
                 .with_font_size(font_size)
                 .with_line_height_factor(line_height_factor);
         }
-        Menu::open_at(h.ui_mut(), editor_id, Vec2::ZERO);
+        h.command(|commands| Menu::open_at(commands, editor_id, Vec2::ZERO));
         let edited = h.frame_value(|ui| TextEdit::new(&mut buf).id(editor_id).show(ui));
         assert!(!edited.response.focused, "{label}");
         assert!(!Menu::is_open(h.ui(), editor_id), "{label}");

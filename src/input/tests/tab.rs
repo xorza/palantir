@@ -1,6 +1,7 @@
 //! Keyboard focus: where Tab and Shift+Tab land and in which domain, scopes that keep the press, the focus ring, overlays.
 
 use crate::host::harness::Harness;
+use crate::internals::bound::Bound;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
@@ -8,6 +9,7 @@ use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::scene::layer::Layer;
+use crate::ui;
 use crate::ui::internals::Ui;
 use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
@@ -21,7 +23,7 @@ fn id(name: &str) -> WidgetId {
     WidgetId::from_hash(name)
 }
 
-fn stop(ui: &mut Ui, name: &str) {
+fn stop<A>(ui: &mut ui::Ui<A>, name: &str) {
     Block::new().id(id(name)).focusable(true).show(ui);
 }
 
@@ -88,13 +90,17 @@ enum Press {
 
 /// One Tab (or Shift+Tab) press and a recorded frame; the trickle queue admits one command key per frame.
 fn press(h: &mut Harness, back: bool, record: &mut impl FnMut(&mut Ui)) {
+    tab(h, back);
+    h.frame(&mut *record);
+}
+
+fn tab<A: 'static>(h: &mut Harness<A>, back: bool) {
     h.hold_modifiers(if back {
         Modifiers::SHIFT
     } else {
         Modifiers::NONE
     });
     h.key(Key::Tab);
-    h.frame(&mut *record);
 }
 
 #[derive(Debug)]
@@ -231,37 +237,38 @@ fn tab_enters_the_popup_that_blocks_and_escape_gives_focus_back() {
         (false, Some("c"), &[(false, "d"), (false, "a")], Some("a")),
     ] {
         let label = format!("blocks {blocks}, from {from:?}");
-        let mut open = true;
-        let mut record = |ui: &mut Ui| {
+        let mut app = Bound::new(true, move |ui, &open| {
             Panel::vstack().auto_id().show(ui, |ui| {
                 for name in ["a", "c", "d"] {
                     stop(ui, name);
                 }
             });
             if open {
-                open = !Popup::new()
+                Popup::new()
                     .id(id("popup"))
                     .click_outside(blocks.then_some(ClickOutside::Dismiss))
                     .show(ui, |ui| {
                         stop(ui, "p1");
                         stop(ui, "p2");
                     })
-                    .closed();
+                    .response
+                    .on_close(ui, |_| false);
             }
-        };
-        let mut h = Harness::mono(SURFACE);
-        h.frame(&mut record);
+        });
+        let mut h = Harness::acting(SURFACE);
+        h.frame_app(&mut app);
         if let Some(from) = from {
             h.ui_mut().set_focus(id(from));
         }
-        h.frame(&mut record);
+        h.frame_app(&mut app);
         for (step, &(back, want)) in presses.iter().enumerate() {
-            press(&mut h, back, &mut record);
+            tab(&mut h, back);
+            h.frame_app(&mut app);
             assert_eq!(h.ui().focused(), Some(id(want)), "{label}: press {step}");
         }
         h.hold_modifiers(Modifiers::NONE);
         h.key(Key::Escape);
-        h.prime(2, &mut record);
+        h.frame_app(&mut app);
         assert_eq!(h.ui().focused(), after.map(id), "{label}: after Escape");
     }
 }

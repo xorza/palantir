@@ -506,14 +506,6 @@ impl Input {
         self.focus.move_to(id, FocusCause::Program);
     }
 
-    pub(crate) fn withdraw_input_scope(&mut self, owner: WidgetId) {
-        self.scopes.close(owner);
-    }
-
-    pub(crate) fn reclaim_input_scope(&mut self, owner: WidgetId) {
-        self.scopes.reclaim(owner);
-    }
-
     pub(crate) const fn watch_pointer(&mut self, flags: PointerWake) {
         self.watches.pointer_mask.insert(flags);
     }
@@ -580,15 +572,6 @@ impl Input {
             .sum()
     }
 
-    /// Whether `shortcut` was pressed and granted to `owner` itself ([`Scopes::grants`]).
-    pub(crate) fn shortcut_granted_to(&mut self, owner: WidgetId, shortcut: Shortcut) -> bool {
-        self.watches.watch_shortcut(shortcut);
-        self.edges
-            .presses()
-            .iter()
-            .any(|press| shortcut.matches(*press) && self.scopes.grants(press.class(), owner))
-    }
-
     /// Whether `key` was pressed, whatever the modifiers, and granted to the scope `reader`'s
     /// parent sits in.
     pub(crate) fn key_pressed_at(&mut self, reader: KeyReader, key: Key) -> bool {
@@ -630,6 +613,13 @@ impl Input {
     pub(crate) fn key_held(&mut self, key: Key) -> bool {
         self.watches.watch_key(key);
         self.keyboard.is_held(key)
+    }
+
+    /// Whether a button that went down on `id` is held.
+    pub(crate) fn is_pressed(&self, id: WidgetId) -> bool {
+        PointerButton::ALL
+            .iter()
+            .any(|&button| self.pointer.capture(button).pressed_on() == Some(id))
     }
 
     /// Whether a key is down, or a button pressed on a widget.
@@ -1232,7 +1222,6 @@ impl Input {
     #[must_use]
     pub(crate) fn settle(&mut self) -> bool {
         self.clear_edges();
-        self.scopes.end_frame();
         // `modifiers` persists: a held shift must stay `true` across frames.
         //
         // The cut ends a capture through the same call a release does; dropping the press alone

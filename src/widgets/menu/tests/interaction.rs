@@ -1,6 +1,7 @@
 //! What opens the menu, what dismisses it, and what an item reports.
 
 use crate::host::harness::Harness;
+use crate::internals::bound::Bound;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -12,82 +13,56 @@ use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::scene::layer::Layer;
+use crate::ui;
 use crate::ui::internals::Ui;
+use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::button::Button;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::menu::menu_separator::MenuSeparator;
-use crate::widgets::menu::tests::support::{SURFACE, menu_body, menu_rows, trigger_id};
+use crate::widgets::menu::tests::support::{SURFACE, menu_body, trigger_id};
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
-use crate::widgets::popup::trigger_state::TriggerRow;
-use glam::UVec2;
 use glam::Vec2;
 
 #[test]
-fn close_before_open_does_not_create_state() {
-    let mut h = Harness::mono(UVec2::ONE);
-    Menu::close(h.ui_mut(), trigger_id());
-    assert!(
-        h.ui()
-            .state::<TriggerRow<Menu<'static>>>(trigger_id())
-            .is_none()
-    );
-}
-
-#[test]
 fn secondary_click_opens_menu_at_pointer() {
-    let mut h = Harness::mono(SURFACE);
-    h.frame(|ui| {
-        build(ui);
-    });
+    let mut h = Harness::acting(SURFACE);
+    h.frame(build);
     assert!(!menu_open(h.ui()), "menu starts closed");
 
     h.right_click(Vec2::new(60.0, 20.0));
-    h.frame(|ui| {
-        build(ui);
-    });
+    h.frame(build);
     assert!(menu_open(h.ui()), "secondary click on trigger opens menu");
 }
 
 #[test]
 fn outside_click_dismisses_menu() {
-    let mut h = Harness::mono(SURFACE);
-    h.frame(|ui| {
-        build(ui);
-    });
+    let mut h = Harness::acting(SURFACE);
+    h.frame(build);
     h.right_click(Vec2::new(60.0, 20.0));
-    h.frame(|ui| {
-        build(ui);
-    });
+    h.frame(build);
     assert!(menu_open(h.ui()));
 
     // Click far from both trigger and any plausible menu body location.
     h.click(Vec2::new(380.0, 380.0));
-    h.frame(|ui| {
-        build(ui);
-    });
+    h.frame(build);
     assert!(!menu_open(h.ui()), "outside click closes the menu");
 }
 
 #[test]
-fn item_click_dismisses_and_reports_clicked() {
-    let mut h = Harness::mono(SURFACE);
-    h.frame(|ui| {
-        build(ui);
-    });
-    Menu::open_at(h.ui_mut(), trigger_id(), Vec2::new(60.0, 60.0));
-    h.frame(|ui| {
-        build(ui);
-    });
+fn item_click_dismisses_and_gives_its_action() {
+    let mut h = Harness::acting(SURFACE);
+    h.frame(build);
+    h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(60.0, 60.0)));
+    h.frame(build);
     assert!(menu_open(h.ui()));
 
-    let copy_row = menu_rows(&h, trigger_id())[0].id;
-    h.click(copy_row);
-    let copied = h.frame_value(build);
-    assert!(copied, "clicking the Copy row reports clicked()");
+    h.click(copy_row());
+    h.frame(build);
+    assert_eq!(h.take_actions(), ["Copy"]);
     assert!(!menu_open(h.ui()), "item click auto-closes the menu");
 }
 
@@ -96,43 +71,37 @@ fn item_click_dismisses_and_reports_clicked() {
 #[test]
 fn shortcut_press_fires_item_and_dismisses_unless_only_hinted() {
     for hint in [false, true] {
-        let mut h = Harness::mono(SURFACE);
-        h.frame(|ui| {
-            build_copy(ui, hint);
-        });
-        Menu::open_at(h.ui_mut(), trigger_id(), Vec2::new(60.0, 60.0));
-        let row = h.frame_value(|ui| build_copy(ui, hint));
+        let mut h = Harness::acting(SURFACE);
+        h.frame(|ui| build_copy(ui, hint));
+        h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(60.0, 60.0)));
+        h.frame(|ui| build_copy(ui, hint));
         assert!(menu_open(h.ui()));
         assert!(
-            h.node_of(row.id.with("shortcut")).is_some(),
+            h.node_of(copy_row().with("shortcut")).is_some(),
             "hint {hint}: the chord shows on the row",
         );
 
         // `Modifiers::CTRL` is platform-normalized (Cmd on macOS, Ctrl elsewhere).
         h.hold_modifiers(Modifiers::CTRL);
         h.key(Key::Char('C'));
-        let row = h.frame_value(|ui| build_copy(ui, hint));
-        assert_eq!(row.clicked, !hint, "hint {hint}: the press clicks the row");
+        h.frame(|ui| build_copy(ui, hint));
+        let want: &[&str] = if hint { &[] } else { &["Copy"] };
+        let got = h.take_actions();
+        assert_eq!(got, want, "hint {hint}: the press clicks the row");
         assert_eq!(menu_open(h.ui()), hint, "hint {hint}: the menu stays open");
     }
 }
 
 #[test]
 fn escape_dismisses_menu() {
-    let mut h = Harness::mono(SURFACE);
-    h.frame(|ui| {
-        build(ui);
-    });
-    Menu::open_at(h.ui_mut(), trigger_id(), Vec2::new(60.0, 60.0));
-    h.frame(|ui| {
-        build(ui);
-    });
+    let mut h = Harness::acting(SURFACE);
+    h.frame(build);
+    h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(60.0, 60.0)));
+    h.frame(build);
     assert!(menu_open(h.ui()));
 
     h.key(Key::Escape);
-    h.frame(|ui| {
-        build(ui);
-    });
+    h.frame(build);
     assert!(!menu_open(h.ui()), "Esc closes the menu");
 }
 
@@ -140,14 +109,10 @@ fn escape_dismisses_menu() {
 /// surface; guards `Fill` cross-axis on inner cells leaking `INF` up through the Hug container.
 #[test]
 fn menu_body_width_does_not_span_surface() {
-    let mut h = Harness::mono(SURFACE);
-    h.frame(|ui| {
-        build(ui);
-    });
-    Menu::open_at(h.ui_mut(), trigger_id(), Vec2::new(60.0, 60.0));
-    h.frame(|ui| {
-        build(ui);
-    });
+    let mut h = Harness::acting(SURFACE);
+    h.frame(build);
+    h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(60.0, 60.0)));
+    h.frame(build);
 
     let body_id = Menu::menu_id(trigger_id());
     let rect = h
@@ -162,21 +127,15 @@ fn menu_body_width_does_not_span_surface() {
     assert_eq!(rect.size.w, 208.0);
 }
 
-fn build(ui: &mut Ui) -> bool {
-    build_copy(ui, false).clicked
+fn copy_row() -> WidgetId {
+    WidgetId::from_hash("copy-row")
 }
 
-#[derive(Debug)]
-struct CopyRow {
-    clicked: bool,
-    id: WidgetId,
+fn build(ui: &mut ui::Ui<&'static str>) {
+    build_copy(ui, false);
 }
 
-fn build_copy(ui: &mut Ui, hint: bool) -> CopyRow {
-    let mut copy = CopyRow {
-        clicked: false,
-        id: WidgetId::from_hash("unrecorded"),
-    };
+fn build_copy(ui: &mut ui::Ui<&'static str>, hint: bool) {
     Panel::vstack()
         .id(WidgetId::from_hash("root"))
         .size(SizeSpec::FILL)
@@ -188,26 +147,21 @@ fn build_copy(ui: &mut Ui, hint: bool) -> CopyRow {
                 .size((Sizing::fixed(120.0), Sizing::fixed(40.0)))
                 .show(ui);
             Menu::context(&trigger).show(ui, |ui| {
-                let item = MenuItem::new("Copy");
+                let item = MenuItem::new("Copy").id(copy_row());
                 let item = if hint {
                     item.shortcut_hint(Shortcut::ctrl('C'))
                 } else {
                     item.shortcut(Shortcut::ctrl('C'))
                 };
-                let row = item.show(ui);
-                copy = CopyRow {
-                    clicked: row.left.clicked(),
-                    id: row.id,
-                };
+                item.show(ui).on_click(ui, |_| "Copy");
                 MenuSeparator::new().show(ui);
                 MenuItem::new("Paste").show(ui);
             });
         });
-    copy
 }
 
-fn menu_open(ui: &Ui) -> bool {
-    Menu::is_open(ui, trigger_id())
+fn menu_open(window: &Window) -> bool {
+    Menu::is_open(window, trigger_id())
 }
 
 /// A menu raised from inside a popup records above it rather than panicking: the composition of
@@ -220,7 +174,7 @@ fn menu_open(ui: &Ui) -> bool {
 fn a_menu_raised_inside_a_popup_lands_above_it() {
     let mut h = Harness::mono(SURFACE);
     h.frame(nested);
-    Menu::open_at(h.ui_mut(), trigger_id(), Vec2::new(60.0, 60.0));
+    h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(60.0, 60.0)));
     h.frame(nested);
 
     assert!(menu_open(h.ui()), "the menu did not open inside the popup");
@@ -286,7 +240,7 @@ fn a_keyboard_open_focuses_the_first_row_and_a_disabled_trigger_closes() {
         "premise: Tab focuses the trigger"
     );
 
-    Menu::open_at(h.ui_mut(), trigger_id(), Vec2::new(60.0, 60.0));
+    h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(60.0, 60.0)));
     assert!(h.frame_value(|ui| scene(ui, false)));
     assert_eq!(
         h.ui().focused(),
@@ -307,7 +261,7 @@ fn a_keyboard_open_focuses_the_first_row_and_a_disabled_trigger_closes() {
         "closing gives focus back"
     );
 
-    Menu::open_at(h.ui_mut(), trigger_id(), Vec2::new(60.0, 60.0));
+    h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(60.0, 60.0)));
     assert!(
         !h.frame_value(|ui| scene(ui, true)),
         "the body does not run under a disabled trigger"
@@ -381,28 +335,27 @@ fn a_menu_below_toggles_on_a_click_and_hangs_from_its_trigger() {
 fn a_menu_at_a_point_shows_while_its_caller_keeps_it_open() {
     let id = WidgetId::from_hash("canvas-menu");
     let row = WidgetId::from_hash("row");
-    let mut open = false;
-    let scene = |ui: &mut Ui, open: &mut bool| {
+    let mut app = Bound::new(false, move |ui, &open| {
         Button::new().id(trigger_id()).label("focus").show(ui);
-        if *open {
-            let response = Menu::at(Vec2::new(60.0, 70.0)).id(id).show(ui, |ui| {
+        if open {
+            let menu = Menu::at(Vec2::new(60.0, 70.0)).id(id).show(ui, |ui| {
                 MenuItem::new("Copy").id(row).show(ui);
             });
-            *open = !response.closed();
+            menu.response.on_close(ui, |_| false);
         }
-    };
-    let mut h = Harness::mono(SURFACE);
-    h.frame(|ui| scene(ui, &mut open));
+    });
+    let mut h = Harness::acting(SURFACE);
+    h.frame_app(&mut app);
     h.key(Key::Tab);
-    h.frame(|ui| scene(ui, &mut open));
+    h.frame_app(&mut app);
     assert_eq!(
         h.ui().focused(),
         Some(trigger_id()),
         "premise: the keyboard holds focus"
     );
-    open = true;
-    h.frame(|ui| scene(ui, &mut open));
-    h.frame(|ui| scene(ui, &mut open));
+    app.value = true;
+    h.frame_app(&mut app);
+    h.frame_app(&mut app);
     assert_eq!(h.node_of(id).map(|at| at.plane.layer), Some(Layer::Menu));
     assert_eq!(h.rect(id).map(|rect| rect.min), Some(Vec2::new(60.0, 70.0)));
     assert_eq!(
@@ -412,8 +365,8 @@ fn a_menu_at_a_point_shows_while_its_caller_keeps_it_open() {
     );
     let at = h.center_of(row);
     h.click(at);
-    h.frame(|ui| scene(ui, &mut open));
-    assert!(!open, "a clicked row closes it");
+    h.frame_app(&mut app);
+    assert!(!app.value, "a clicked row closes it");
 }
 
 /// The ids `menu`'s body recorded, its direct children in order.
@@ -596,7 +549,7 @@ fn an_outside_open_drops_the_menu_from_its_trigger_whoever_shows_it() {
         };
         let mut h = Harness::mono(SURFACE);
         h.prime(2, |ui| record(ui, false));
-        Menu::open(h.ui_mut(), trigger_id());
+        h.command(|commands| Menu::open(commands, trigger_id()));
         h.frame(|ui| record(ui, false));
         let menu = Menu::menu_id(trigger_id());
         assert_eq!(

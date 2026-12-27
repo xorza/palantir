@@ -4,20 +4,21 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::popup::PopupTheme;
-use crate::ui::recorder::Recorder;
+use crate::ui::commands::UiCommands;
+use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recording;
 use crate::ui::window::Window;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
+use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::menu_landing::MenuLanding;
-use crate::widget_core::overlay_response::OverlayResponse;
 use crate::widgets::popup::Popup;
-use crate::widgets::popup::trigger_state::{Opening, TriggerFrame, TriggerRow};
+use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerRow};
 
 /// A [`Popup`] dropped below a trigger: a click opens it; a second click, an outside press,
-/// Escape or a [`Recorder::close_overlay`] in the body closes it. The whole protocol of a dropdown
-/// control ([`ComboBox`](crate::ComboBox), [`ColorButton`](crate::ColorButton), or an app's own
+/// Escape or a widget in the body that [closes it](Response::closes_overlay) closes it. The whole
+/// protocol of a dropdown control ([`ComboBox`](crate::ComboBox), [`ColorButton`](crate::ColorButton), or an app's own
 /// panel):
 ///
 /// ```
@@ -39,18 +40,18 @@ use crate::widgets::popup::trigger_state::{Opening, TriggerFrame, TriggerRow};
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct PopupTrigger<'a> {
-    /// What the trigger did as it showed: its click toggles the popup, its rect anchors it, its
-    /// disabled flag closes it.
-    frame: TriggerFrame,
+    trigger: Trigger,
     popup: Popup<'a>,
 }
 
 impl<'a> PopupTrigger<'a> {
     /// Attach a popup to the trigger whose response is `trigger`.
-    pub fn on(trigger: &Response) -> Self {
+    pub fn on<E>(trigger: &Response<E>) -> Self {
         Self {
-            frame: TriggerFrame::below(trigger),
-            popup: Popup::new().default_id(PopupTrigger::popup_id(trigger.id)),
+            trigger: Trigger::of(trigger),
+            popup: Popup::new()
+                .default_id(PopupTrigger::popup_id(trigger.id))
+                .landing(MenuLanding::First),
         }
     }
 
@@ -71,11 +72,8 @@ impl<'a> PopupTrigger<'a> {
         self
     }
 
-    /// Toggle the open flag on a trigger click, close it on a disabled trigger, and record the
-    /// popup below the trigger while open.
-    ///
-    /// Returns the popup's [`OverlayResponse`] as [`Menu::show`](crate::Menu::show) does, `None`
-    /// while closed.
+    /// Have a click of the trigger open the popup, and record it below the trigger while it is open;
+    /// `None` while it is closed.
     ///
     /// A popup opened from the keyboard (Space or Enter on the focused trigger, or
     /// [`Self::open`] with keyboard focus) takes focus on its first stop, as WAI-ARIA's menu
@@ -84,7 +82,7 @@ impl<'a> PopupTrigger<'a> {
         self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
-    ) -> Option<OverlayResponse<R>> {
+    ) -> Option<InnerResponse<R, OverlayClose>> {
         self.show_as::<_, PopupTrigger<'static>, R>(ui, body)
     }
 
@@ -94,10 +92,9 @@ impl<'a> PopupTrigger<'a> {
         self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
-    ) -> Option<OverlayResponse<R>> {
-        let response = self.frame.show::<_, K, R>(ui, |_| self.popup, body);
-        MenuLanding::First.land(ui.recorder(), response.as_ref());
-        response
+    ) -> Option<InnerResponse<R, OverlayClose>> {
+        self.trigger
+            .show::<_, K, R>(ui, Some(OpensOn::Click), |_| self.popup, body)
     }
 }
 
@@ -108,16 +105,14 @@ impl PopupTrigger<'_> {
         trigger.with("popup")
     }
 
-    /// Open the popup of the trigger `trigger`, e.g. from a keyboard shortcut; it records on that
-    /// trigger's next `show`.
-    pub fn open(ui: &mut Recorder, trigger: WidgetId) {
-        TriggerRow::<PopupTrigger<'static>>::open(ui, trigger, Opening::Below);
+    /// Open the popup of the trigger `trigger`, e.g. from a keyboard shortcut.
+    pub fn open(commands: &mut UiCommands, trigger: WidgetId) {
+        TriggerRow::<PopupTrigger<'static>>::open(commands, trigger, Opening::Below);
     }
 
-    /// Close the popup of the trigger `trigger`, giving back the input it held at once. No-op if
-    /// already closed.
-    pub fn close(ui: &mut Recorder, trigger: WidgetId) {
-        TriggerRow::<PopupTrigger<'static>>::close(ui, trigger);
+    /// Close the popup of the trigger `trigger`.
+    pub fn close(commands: &mut UiCommands, trigger: WidgetId) {
+        TriggerRow::<PopupTrigger<'static>>::close(commands, trigger);
     }
 
     /// `true` while the popup of the trigger `trigger` is open; allocates no row.

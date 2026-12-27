@@ -203,7 +203,7 @@ const PAGES: &[Page] = &[
         keys: &["drag chip", "drag divider", "right-click"],
         flow: Flow::Fill,
         source: source!(dock),
-        build: |ui, _, k| pages::dock::build(ui, k),
+        build: |ui, app, k| pages::dock::build(ui, k, app),
     },
     Page {
         group: Group::Widgets,
@@ -221,7 +221,7 @@ const PAGES: &[Page] = &[
         keys: &["click", "hover", "right-click", "Esc"],
         flow: Flow::Scroll,
         source: source!(overlays),
-        build: |ui, app, k| pages::overlays::build(ui, k, &mut app.appearance),
+        build: |ui, app, k| pages::overlays::build(ui, k, app),
     },
     Page {
         group: Group::Input,
@@ -405,7 +405,7 @@ enum Step {
 #[derive(Debug)]
 pub struct Shell {
     active: usize,
-    app: AppState,
+    pub(crate) app: AppState,
     kits: Kits,
     /// The rail's search: the pages it finds are the ones the rail lists.
     query: String,
@@ -449,7 +449,7 @@ impl Shell {
             self.card(ui, k);
         });
 
-        pages::windows::intercept(ui, k, &self.app.appearance);
+        pages::windows::intercept(ui, k, &mut self.app);
     }
 
     /// The kit of the shown scheme, over the palette the appearance built its theme from.
@@ -674,9 +674,12 @@ impl App for Shell {
     fn update(
         &mut self,
         _: &Window,
-        _: vec::Drain<'_, Self::Action>,
-        _: &mut Commands<Self::Action>,
+        actions: vec::Drain<'_, Action>,
+        commands: &mut Commands<Action>,
     ) {
+        for action in actions {
+            action.run(&mut self.app, commands);
+        }
     }
 
     fn record(&mut self, frame: Frame<'_, Action>) {
@@ -848,6 +851,7 @@ fn handle_shortcuts(ui: &mut Ui, settings: &mut WindowSettings) {
 
 #[cfg(test)]
 mod tests {
+    use crate::Action;
     use crate::shell::AppState;
     use std::path::Path;
 
@@ -899,9 +903,12 @@ mod tests {
     /// at either end; Enter opens the first found; Escape empties the search.
     #[test]
     fn the_keyboard_searches_and_steps_through_the_pages() {
-        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1280, 800))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(0, h.assets());
-        let settle = |h: &mut Harness, shell: &mut Shell| {
+        let settle = |h: &mut Harness<Action>, shell: &mut Shell| {
             h.session(shell).settle().expect("the frames settle");
         };
         settle(&mut h, &mut shell);
@@ -953,7 +960,10 @@ mod tests {
     /// step within one track.
     #[test]
     fn a_pressed_segment_sets_its_rows_preference() {
-        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1280, 800))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(0, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         let preferences = |shell: &Shell| shell.app.settings.preferences;
@@ -1001,7 +1011,10 @@ mod tests {
     /// to wake one: the ring the theme draws takes the seed as the shown scheme solves it.
     #[test]
     fn a_picked_accent_reaches_the_theme() {
-        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1280, 800))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(0, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         h.click(accent_id(1));
@@ -1023,10 +1036,13 @@ mod tests {
     /// the frame that adopts the scheme does not yet show its theme, and the frames settle on it.
     #[test]
     fn a_scheme_pick_blends_after_an_edit() {
-        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1280, 800))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(0, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
-        let pick_the_other_scheme = |h: &mut Harness, shell: &mut Shell| {
+        let pick_the_other_scheme = |h: &mut Harness<Action>, shell: &mut Shell| {
             let (target, label) = match h.ui().color_scheme() {
                 ColorScheme::Light => (ColorScheme::Dark, "Dark"),
                 ColorScheme::Dark => (ColorScheme::Light, "Light"),
@@ -1057,13 +1073,17 @@ mod tests {
     /// so the whole 28 px item shows.
     #[test]
     fn a_page_opened_from_the_keyboard_scrolls_into_view() {
-        let mut h = Harness::builder(UVec2::new(1280, 480)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1280, 480))
+            .mono()
+            .actions()
+            .build();
         let last = PAGES.len() - 1;
         let mut shell = Shell::open(last - 1, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         let item = PAGES[last].item_id();
         let list = WidgetId::from_hash(LIST);
-        let shown = |h: &mut Harness| h.ui().response_for(item).rect.map(|rect| rect.size.h);
+        let shown =
+            |h: &mut Harness<Action>| h.ui().response_for(item).rect.map(|rect| rect.size.h);
         assert_ne!(
             shown(&mut h),
             Some(28.0),

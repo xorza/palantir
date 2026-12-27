@@ -270,18 +270,22 @@ mod tests {
     use palantir::glam::{UVec2, Vec2};
     use palantir::{Harness, Metrics, Scroll};
 
+    use crate::action::Action;
     use crate::app_state::MAIN_WINDOW;
     use crate::demos::arrange::scroll::{ScrollDemo, object_id, scroll_id};
     use crate::page::Page;
     use crate::shell::Shell;
     use crate::stage::test_internals::{demo, set_preset};
 
-    fn opened(preset: &str) -> (Harness, Shell) {
-        let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+    fn opened(preset: &str) -> (Harness<Action>, Shell) {
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Scroll, h.assets());
         for _ in 0..2 {
             shell.frame(&mut h, |shell, ui| {
-                set_preset::<ScrollDemo>(ui, preset);
+                set_preset::<ScrollDemo>(shell, preset);
                 shell.show(MAIN_WINDOW, ui);
             });
         }
@@ -295,13 +299,13 @@ mod tests {
     fn reveal_brings_the_object_into_view() {
         assert_eq!(Metrics::DEFAULT.space.md, 12.0);
         let (mut h, mut shell) = opened("List");
-        let offset = |h: &Harness| Scroll::offset(h.ui(), scroll_id()).y;
+        let offset = |h: &Harness<Action>| Scroll::offset(h.ui(), scroll_id()).y;
         assert_eq!(offset(&h), 0.0);
         let view = h.ui().response_for(scroll_id()).layout_rect.unwrap().size.h;
         h.click("Reveal");
         h.frame_app(&mut shell);
         assert_eq!(offset(&h), 2060.0 - view);
-        demo::<ScrollDemo, _>(h.ui_mut(), |scroll| scroll.object = 1);
+        demo::<ScrollDemo, _>(&mut shell, |scroll| scroll.object = 1);
         h.click("Reveal");
         h.frame_app(&mut shell);
         assert_eq!(offset(&h), 12.0);
@@ -320,7 +324,7 @@ mod tests {
         assert_eq!(shown.size.w, 72.0 * 1.25);
         h.click(shown.center());
         h.frame_app(&mut shell);
-        let picked = demo::<ScrollDemo, _>(h.ui_mut(), |scroll| scroll.picked);
+        let picked = demo::<ScrollDemo, _>(&mut shell, |scroll| scroll.picked);
         assert_eq!(picked, Some(2));
         h.click("Reset");
         h.frame_app(&mut shell);

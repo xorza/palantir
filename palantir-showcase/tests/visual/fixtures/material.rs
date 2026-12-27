@@ -210,30 +210,31 @@ fn glass_matches_golden() {
 #[test]
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn showcase_materials_page_matches_golden() {
-    let mut page = None;
-    let open =
-        |ui: &Ui| PageScene::new("Materials", ColorScheme::Dark, FIXTURE_PALETTE, ui.assets());
-    GoldenName::ShowcaseMaterialsPage.assert_settled_scene(UVec2::new(760, 760), 2, |ui| {
-        PopupTrigger::open(ui, internals::materials_popup_button());
-        page.get_or_insert_with(|| open(ui)).record(ui);
-    });
+    let size = UVec2::new(760, 760);
+    GoldenName::ShowcaseMaterialsPage.assert_page(
+        size,
+        2,
+        |commands| PopupTrigger::open(commands, internals::materials_popup_button()),
+        |assets| {
+            let mut page = PageScene::new("Materials", ColorScheme::Dark, FIXTURE_PALETTE, assets);
+            move |ui| page.record(ui)
+        },
+    );
 }
 
 /// The second tour's materials page, its popup open over the stage.
 #[test]
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn showcase2_materials_page_matches_golden() {
-    let mut page = None;
-    let open = |ui: &Ui| {
-        TourScene::new(
-            Page::Materials,
-            ColorScheme::Dark,
-            FIXTURE_PALETTE,
-            ui.assets(),
-        )
-    };
-    GoldenName::Showcase2MaterialsPage.assert_settled_scene(UVec2::new(900, 720), 2, |ui| {
-        PopupTrigger::open(ui, tour::materials_popup_button());
-        page.get_or_insert_with(|| open(ui)).record(ui);
-    });
+    let size = UVec2::new(900, 720);
+    GoldenName::Showcase2MaterialsPage.assert_page(
+        size,
+        2,
+        |commands| PopupTrigger::open(commands, tour::materials_popup_button()),
+        |assets| {
+            let mut page =
+                TourScene::new(Page::Materials, ColorScheme::Dark, FIXTURE_PALETTE, assets);
+            move |ui| page.record(ui)
+        },
+    );
 }

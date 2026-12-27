@@ -330,6 +330,7 @@ impl RowLook {
 
 #[cfg(test)]
 mod tests {
+    use crate::shell::Action;
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, Harness, Key, Shortcut};
 
@@ -338,11 +339,11 @@ mod tests {
     use crate::shell::Shell;
     use crate::shell::rail::{group_id, item_id};
 
-    fn settle(h: &mut Harness, shell: &mut Shell) {
+    fn settle(h: &mut Harness<Action>, shell: &mut Shell) {
         h.session(shell).settle().expect("the frames settle");
     }
 
-    fn listed(h: &Harness, page: Page) -> bool {
+    fn listed(h: &Harness<Action>, page: Page) -> bool {
         h.ui().response_for(item_id(page)).layout_rect.is_some()
     }
 
@@ -351,7 +352,10 @@ mod tests {
     /// closes none.
     #[test]
     fn a_group_opens_by_a_click_and_by_a_jump() {
-        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1280, 800))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Sizing, h.assets());
         settle(&mut h, &mut shell);
         assert!(listed(&h, Page::Sizing));
@@ -375,7 +379,10 @@ mod tests {
     /// A search lists what it finds in a closed group, and the group is closed again after it.
     #[test]
     fn a_search_looks_into_closed_groups() {
-        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1280, 800))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Sizing, h.assets());
         settle(&mut h, &mut shell);
         h.key(Shortcut::ctrl('K'));

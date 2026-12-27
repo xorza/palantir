@@ -459,7 +459,10 @@ mod tests {
     /// The page asks for one record, as the trails end, and for no frame after it.
     #[test]
     fn no_frame_follows_the_trails() {
-        let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1440, 900))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Home, h.assets());
         h.frame_app(&mut shell);
         let report = h.frame_app(&mut shell);
@@ -475,7 +478,10 @@ mod tests {
     /// Under reduced motion the trails stand from the start: no frame is asked for at all.
     #[test]
     fn reduced_motion_draws_the_trails_at_once() {
-        let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1440, 900))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Home, h.assets());
         h.frame_app(&mut shell);
         shell.app.settings.preferences.motion = Preference::Fixed(Reduction::Reduced);

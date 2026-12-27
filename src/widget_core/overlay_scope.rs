@@ -2,16 +2,19 @@
 
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_class::KeyFilter;
-use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::scene::layer::Layer;
+use crate::ui::behavior::{Behavior, WidgetInput};
+use crate::ui::commands::UiCommands;
+use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::window::Window;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::overlay_response::{OverlayClose, OverlayResponse};
+use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
 
 /// What stands between an overlay's body and the layers below it, and what a press on it and
@@ -64,7 +67,7 @@ pub struct OverlaySpec {
 /// keeps the keyboard.
 ///
 /// A custom overlay follows the same order: [`Self::claim`] with the root before recording,
-/// then [`Self::record`] the body, which withdraws the scope on the frame it closes.
+/// then [`Self::record`] the body.
 #[derive(Debug)]
 pub struct OverlayScope {
     owner: WidgetId,
@@ -83,7 +86,7 @@ impl OverlayScope {
     /// Tab walks the overlay's own stops.
     ///
     /// A light-dismiss overlay a modal cancels this pass records collapsed, with no barrier and
-    /// no claim, and reports [`OverlayClose::Dismissed`].
+    /// no claim, and closes as [`OverlayClose::Dismissed`].
     ///
     /// # Panics
     ///
@@ -131,28 +134,21 @@ impl OverlayScope {
         self.opened
     }
 
-    /// Lay the barrier down, record `body` into the claimed layer, and report whether the
-    /// overlay opened and how it closed. A [`Recorder::close_overlay`] in the body closes it as
-    /// [`OverlayClose::Requested`], which wins; else a press on the barrier or Escape under
-    /// [`ClickOutside::Dismiss`] closes it as [`OverlayClose::Dismissed`], and so does a
-    /// [`Modal`](crate::Modal) that opened after a light-dismiss overlay and not inside it
-    /// (`OverlayStack`).
+    /// Lay the barrier down and record `body` into the claimed layer. The response's
+    /// [`on_close`](crate::Response::on_close) says how the overlay closes: from a widget of the body that
+    /// [closes it](crate::Response::closes_overlay), a press on the barrier or Escape under
+    /// [`ClickOutside::Dismiss`], or a [`Modal`](crate::Modal) that opened after a light-dismiss
+    /// overlay and not inside it (`OverlayStack`). It is told ahead of the record, so whoever keeps
+    /// the overlay open leaves it out of the same frame.
     ///
-    /// Escape is read as the overlay's own scope, so the one that opened it, with no scope to be
-    /// granted to yet, does not close it, nor any while its owner is hidden. Only a
-    /// [`ClickOutside::Dismiss`] turn asks, as a read that closes nothing would re-arm a wake
-    /// every frame. The barrier goes down first so it paints *under* the body (hit-testing runs
-    /// in reverse, so the body still wins).
-    ///
-    /// An overlay that closed gives its scope back here. **The current pass is unaffected**:
-    /// scope paths resolve against a cascade a frame old, so merely ceasing to record would keep
-    /// owning input one more frame and swallow the click where it was. Takes `self`, so the
-    /// claim is spent. Refused: a separate `finish` call, which a caller could forget.
+    /// Escape is the overlay's own scope's, so the one that opened it, with no scope to be granted to
+    /// yet, does not close it, nor any while its owner is hidden. The barrier goes down first so it
+    /// paints *under* the body (hit-testing runs in reverse, so the body still wins).
     pub fn record<U: Recording, R>(
         self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
-    ) -> OverlayResponse<R> {
+    ) -> InnerResponse<R, OverlayClose> {
         let OverlaySpec {
             layer,
             anchor,
@@ -169,7 +165,6 @@ impl OverlayScope {
                     .record(ui, None, |_| {});
             });
         }
-        let dismisses = barrier.click_outside() == Some(ClickOutside::Dismiss);
         ui.recorder().overlays().enter(self.owner, self.opened);
         let scope = ui.layer(layer);
         let scope = match anchor {
@@ -177,149 +172,154 @@ impl OverlayScope {
             None => scope,
         };
         let inner = scope.show(body);
-        let escape_pressed =
-            dismisses && ui.recorder().shortcut_granted_to(self.owner, Key::Escape);
-        let requested = ui.recorder().overlays().leave();
-        let dismissed = self.cancelled
-            || (dismisses && (escape_pressed || self.barrier_clicked(ui.recorder())));
-        let close = OverlayClose::of(requested, dismissed);
-        if close.is_some() && barrier.click_outside().is_some() {
-            ui.recorder().withdraw_input_scope(self.owner);
+        let ui = ui.recorder();
+        ui.overlays().leave();
+        if self.cancelled {
+            ui.overlays().note_cancelled(self.owner);
+        } else {
+            match barrier {
+                Barrier::Root(ClickOutside::Dismiss) => ui.dismiss_by(self.owner, self.owner),
+                Barrier::Surface(id, ClickOutside::Dismiss) => ui.dismiss_by(id, self.owner),
+                _ => {}
+            }
         }
-        OverlayResponse {
-            id: self.owner,
-            opened: self.opened,
-            close,
+        ui.behave(self.owner, self.owner, Closes);
+        InnerResponse {
+            response: ui.response_for(self.owner).making(),
             inner,
         }
     }
+}
 
-    /// Whether a press of any button landed on the barrier and lifted there, a disabled overlay's
-    /// too, as Escape does.
-    fn barrier_clicked(&self, ui: &Recorder) -> bool {
-        let id = match self.spec.barrier {
-            Barrier::None => return false,
-            Barrier::Root(_) => self.owner,
-            Barrier::Surface(id, _) => id,
-        };
-        ui.barrier_response(id).any_clicked()
+/// Hands the app how its overlay closes.
+#[derive(Debug)]
+struct Closes;
+
+impl Behavior for Closes {
+    type State = ();
+    type Event = OverlayClose;
+
+    fn update(
+        &mut self,
+        (): &mut (),
+        input: WidgetInput<'_>,
+        _: &Window,
+        _: &mut UiCommands,
+        events: &mut Vec<OverlayClose>,
+    ) {
+        if let WidgetInput::Close(how) = input {
+            events.push(how);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::host::harness::Harness;
+    use crate::internals::bound::Bound;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::sense::Sense;
     use crate::primitives::layout::sizing::SizeSpec;
     use crate::scene::layer::Layer;
-    use crate::ui::internals::Ui;
+    use crate::ui::Ui;
+    use crate::ui::overlay_close::OverlayClose;
     use crate::widget_core::click_outside::ClickOutside;
     use crate::widget_core::configure::Configure;
-    use crate::widget_core::overlay_response::{OverlayClose, OverlayResponse};
     use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
     use crate::widget_core::widget::Widget;
+    use crate::widgets::button::Button;
     use crate::widgets::modal::Modal;
     use crate::widgets::panel::Panel;
     use crate::widgets::popup::Popup;
     use glam::{UVec2, Vec2};
 
-    fn overlay(ui: &mut Ui, click_outside: ClickOutside, close: bool) -> OverlayResponse<()> {
+    /// An overlay of `click_outside` whose button closes it; whether it opens in this record.
+    fn overlay(ui: &mut Ui<OverlayClose>, click_outside: ClickOutside) -> bool {
         let mut root = Widget::zstack()
             .id(WidgetId::from_hash("test.overlay"))
-            .size(SizeSpec::FILL);
+            .size(SizeSpec::FILL)
+            .sense(Sense::CLICK);
         let spec = OverlaySpec {
             layer: Layer::Modal,
             anchor: None,
             barrier: Barrier::Root(click_outside),
         };
         let scope = OverlayScope::claim(ui, spec, &mut root);
-        scope.record(ui, |ui| {
-            root.record(ui, None, |_| {});
-            if close {
-                ui.close_overlay();
-            }
-        })
+        let opened = scope.opened();
+        scope
+            .record(ui, |ui| {
+                root.record(ui, None, |ui| {
+                    let button = Button::new().id(WidgetId::from_hash("close")).size(20.0);
+                    button.show(ui).closes_overlay(ui);
+                });
+            })
+            .response
+            .on_close(ui, |how| how);
+        opened
     }
 
-    /// The turn's close folds the body's request and the dismissal edges under the spec's policy:
-    /// a request wins, Escape dismisses under `Dismiss` alone, and nothing closes a quiet turn.
-    /// Only the first frame the overlay shows reads `opened`.
+    /// A widget of the body closes the overlay whatever its policy, Escape and a press on its barrier
+    /// under `Dismiss` alone, and nothing else. Only the first frame the overlay shows reads `opened`.
     #[test]
-    fn a_turn_closes_by_request_then_by_dismissal_under_its_policy() {
-        let cases = [
-            (ClickOutside::Dismiss, false, false, None),
-            (
-                ClickOutside::Dismiss,
-                true,
-                false,
-                Some(OverlayClose::Dismissed),
-            ),
-            (ClickOutside::Block, true, false, None),
-            (
-                ClickOutside::Block,
-                false,
-                true,
-                Some(OverlayClose::Requested),
-            ),
-            (
-                ClickOutside::Dismiss,
-                true,
-                true,
-                Some(OverlayClose::Requested),
-            ),
-        ];
-        for (click_outside, escape, close, want) in cases {
-            let mut h = Harness::builder(UVec2::new(200, 100)).mono().build();
-            let first = h.frame_value(|ui| overlay(ui, click_outside, false));
-            assert!(first.opened, "{click_outside:?}: the first frame opens");
+    fn an_overlay_closes_from_its_body_and_by_dismissal_under_its_policy() {
+        type Do = fn(&mut Harness<OverlayClose>);
+        let rest: Do = |_| {};
+        let escape: Do = |h| {
+            h.key(Key::Escape);
+        };
+        let press: Do = |h| {
+            h.click(Vec2::new(150.0, 50.0));
+        };
+        let button: Do = |h| {
+            h.click(WidgetId::from_hash("close"));
+        };
+        let [dismissed, requested] = [OverlayClose::Dismissed, OverlayClose::Requested];
+        for (click_outside, input, act, want) in [
+            (ClickOutside::Dismiss, "rest", rest, None),
+            (ClickOutside::Dismiss, "Escape", escape, Some(dismissed)),
+            (ClickOutside::Dismiss, "press", press, Some(dismissed)),
+            (ClickOutside::Dismiss, "button", button, Some(requested)),
+            (ClickOutside::Block, "Escape", escape, None),
+            (ClickOutside::Block, "press", press, None),
+            (ClickOutside::Block, "button", button, Some(requested)),
+        ] {
+            let mut h = Harness::acting(UVec2::new(200, 100));
+            assert!(h.frame_value(|ui| overlay(ui, click_outside)), "opens");
+            assert!(!h.frame_value(|ui| overlay(ui, click_outside)), "stays");
+            act(&mut h);
             h.frame(|ui| {
-                overlay(ui, click_outside, false);
+                overlay(ui, click_outside);
             });
-            if escape {
-                h.key(Key::Escape);
-            }
-            let got = h.frame_value(|ui| overlay(ui, click_outside, close));
-            assert!(!got.opened, "{click_outside:?}: shown the frame before");
-            assert_eq!(
-                got.close, want,
-                "{click_outside:?}, Escape {escape}, close {close}"
-            );
+            let got = h.take_actions();
+            assert_eq!(got, Vec::from_iter(want), "{click_outside:?} by {input}");
         }
     }
 
-    /// The Escape that opens an overlay does not close it, in whichever pass it lands: the overlay
-    /// has no scope to be granted it yet. The next one does.
+    /// The Escape that opens an overlay does not close it: the overlay has no scope to be granted it
+    /// yet. The next one does.
     #[test]
     fn the_escape_that_opens_an_overlay_does_not_close_it() {
         for popup in [false, true] {
             let id = WidgetId::from_hash("test.escaped");
-            let mut open = false;
-            let mut record = |ui: &mut Ui| {
-                Panel::vstack().auto_id().show(ui, |ui| {
-                    if !open {
-                        open = ui.shortcut_pressed(Key::Escape);
-                    }
-                    if open {
-                        let close = if popup {
-                            Popup::new().id(id).show(ui, |_| {}).close
-                        } else {
-                            Modal::new().id(id).show(ui, |_| {}).close
-                        };
-                        open = close.is_none();
-                    }
-                });
-                open
-            };
-            let mut h = Harness::mono(UVec2::new(200, 100));
-            h.prime(2, |ui| {
-                record(ui);
+            let mut app = Bound::new(false, move |ui, &open| {
+                ui.on_shortcut(Key::Escape, |_| true);
+                if open {
+                    let shown = if popup {
+                        Popup::new().id(id).show(ui, |_| {})
+                    } else {
+                        Modal::new().id(id).show(ui, |_| {})
+                    };
+                    shown.response.on_close(ui, |_| false);
+                }
             });
+            let mut h = Harness::acting(UVec2::new(200, 100));
+            h.frame_app(&mut app);
+            h.frame_app(&mut app);
             for want in [true, false, true] {
                 h.key(Key::Escape);
-                let read = h.frame_value(&mut record);
-                assert_eq!(read, want, "popup {popup}: open after Escape");
+                h.frame_app(&mut app);
+                assert_eq!(app.value, want, "popup {popup}: open after Escape");
                 assert_eq!(h.rect(id).is_some(), want, "popup {popup}: shown");
             }
         }
@@ -338,36 +338,35 @@ mod tests {
         for policy in [ClickOutside::Dismiss, ClickOutside::Block] {
             for barrier in [Barrier::Root(policy), Barrier::Surface(barrier_id, policy)] {
                 for way in [Way::Escape, Way::Press] {
-                    let record = |ui: &mut Ui| {
-                        Panel::vstack()
-                            .auto_id()
-                            .disabled(true)
-                            .show(ui, |ui| {
-                                let root = Widget::zstack().id(root_id).sense(Sense::CLICK);
-                                let mut root = match barrier {
-                                    Barrier::Root(_) => root.size(SizeSpec::FILL),
-                                    _ => root.size(10.0),
-                                };
-                                let spec = OverlaySpec {
-                                    layer: Layer::Modal,
-                                    anchor: None,
-                                    barrier,
-                                };
-                                OverlayScope::claim(ui, spec, &mut root)
-                                    .record(ui, |ui| root.record(ui, None, |_| {}))
-                                    .close
-                            })
-                            .inner
+                    let record = |ui: &mut Ui<OverlayClose>| {
+                        Panel::vstack().auto_id().disabled(true).show(ui, |ui| {
+                            let root = Widget::zstack().id(root_id).sense(Sense::CLICK);
+                            let mut root = match barrier {
+                                Barrier::Root(_) => root.size(SizeSpec::FILL),
+                                _ => root.size(10.0),
+                            };
+                            let spec = OverlaySpec {
+                                layer: Layer::Modal,
+                                anchor: None,
+                                barrier,
+                            };
+                            OverlayScope::claim(ui, spec, &mut root)
+                                .record(ui, |ui| root.record(ui, None, |_| {}))
+                                .response
+                                .on_close(ui, |how| how);
+                        });
                     };
-                    let mut h = Harness::mono(UVec2::new(200, 100));
-                    h.frame_value(record);
-                    assert_eq!(h.frame_value(record), None, "{barrier:?}: at rest");
+                    let mut h = Harness::acting(UVec2::new(200, 100));
+                    h.prime(2, record);
+                    assert_eq!(h.take_actions(), [], "{barrier:?}: at rest");
                     match way {
                         Way::Escape => h.key(Key::Escape),
                         Way::Press => h.click(Vec2::new(100.0, 50.0)),
                     };
+                    h.frame(record);
                     let want = (policy == ClickOutside::Dismiss).then_some(OverlayClose::Dismissed);
-                    assert_eq!(h.frame_value(record), want, "{barrier:?} by {way:?}");
+                    let got = h.take_actions();
+                    assert_eq!(got, Vec::from_iter(want), "{barrier:?} by {way:?}");
                 }
             }
         }

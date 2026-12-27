@@ -1,7 +1,6 @@
 //! The rule in `Response`'s doc, held over every widget's response: no wrapper derefs to it.
 
 use crate::widget_core::inner_response::InnerResponse;
-use crate::widget_core::overlay_response::OverlayResponse;
 use crate::widget_core::value_response::ValueResponse;
 use crate::widgets::editable_label::EditableLabelResponse;
 use crate::widgets::expander::ExpanderResponse;
@@ -19,5 +18,4 @@ assert_not_impl_any!(ExpanderResponse<()>: Deref);
 assert_not_impl_any!(EditableLabelResponse: Deref);
 assert_not_impl_any!(TabStripResponse: Deref);
 assert_not_impl_any!(TabbedViewResponse<()>: Deref);
-assert_not_impl_any!(OverlayResponse<()>: Deref);
 assert_not_impl_any!(TooltipResponse: Deref);

@@ -261,6 +261,7 @@ fn field_id() -> WidgetId {
 
 #[cfg(test)]
 mod tests {
+
     use palantir::glam::UVec2;
     use palantir::{Harness, Key};
 
@@ -275,25 +276,28 @@ mod tests {
     #[test]
     fn a_buffered_field_keeps_its_text_until_enter() {
         for (preset, while_typing) in [("Bound", "Ring NebulaX"), ("Buffered", "Ring Nebula")] {
-            let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+            let mut h = Harness::builder(UVec2::new(1000, 680))
+                .mono()
+                .actions()
+                .build();
             let mut shell = Shell::open(Page::TextField, h.assets());
             shell.frame(&mut h, |shell, ui| {
-                set_preset::<TextFields>(ui, preset);
+                set_preset::<TextFields>(shell, preset);
                 shell.show(MAIN_WINDOW, ui);
             });
             h.frame_app(&mut shell);
             let name =
-                |h: &mut Harness| demo::<TextFields, _>(h.ui_mut(), |fields| fields.name.clone());
+                |shell: &mut Shell| demo::<TextFields, _>(shell, |fields| fields.name.clone());
             let field = h.ui().response_for(field_id()).layout_rect.unwrap();
             h.click(field.center());
             h.frame_app(&mut shell);
             h.key(Key::End);
             h.type_text("X");
             h.frame_app(&mut shell);
-            assert_eq!(name(&mut h), while_typing, "{preset}");
+            assert_eq!(name(&mut shell), while_typing, "{preset}");
             h.key(Key::Enter);
             h.frame_app(&mut shell);
-            assert_eq!(name(&mut h), "Ring NebulaX", "{preset}");
+            assert_eq!(name(&mut shell), "Ring NebulaX", "{preset}");
         }
     }
 }

@@ -1,7 +1,7 @@
 //! What a screen damages when a person uses it: a scripted session, each frame's raw rects kept,
 //! the frequent ones run as scenarios, so a mean regret weighs what happens by how often.
 
-use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE, Scene};
+use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE, Bare, Scene};
 use crate::damage::bench::sweep::scenario::{Scenario, Scope};
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
@@ -54,8 +54,8 @@ pub(super) fn note(seen: &mut SeenFrames, rects: RectBits) {
 
 /// Runs a scripted session and counts its frames' rect lists.
 #[derive(Debug)]
-struct Session<'a, S> {
-    h: Harness,
+struct Session<'a, S: Scene> {
+    h: Harness<S::Action>,
     scene: &'a mut S,
     seen: SeenFrames,
 }
@@ -63,8 +63,7 @@ struct Session<'a, S> {
 impl<S: Scene> Session<'_, S> {
     fn step(&mut self) {
         self.h.advance(FRAME_DT);
-        let scene = &mut *self.scene;
-        let report = self.h.frame(|ui| scene.record(ui));
+        let report = self.h.frame_app(&mut Bare(self.scene));
         if report.paint == FramePaint::Skip {
             return;
         }
@@ -140,7 +139,7 @@ impl<S: Scene> Session<'_, S> {
 
 /// The frames a scripted session of `scene` on `h` damages. Its first frames, which paint whole for
 /// a new window, are not counted.
-pub(super) fn session<S: Scene>(h: Harness, scene: &mut S) -> Captured {
+pub(super) fn session<S: Scene>(h: Harness<S::Action>, scene: &mut S) -> Captured {
     let mut session = Session {
         h,
         scene,
@@ -159,6 +158,7 @@ pub(super) fn session<S: Scene>(h: Harness, scene: &mut S) -> Captured {
 pub(super) fn capture<S: Scene>() -> Captured {
     let mut harness = Harness::builder(BENCH_SURFACE)
         .system_scale(BENCH_DPR)
+        .actions()
         .build();
     settle_look(harness.frames_mut());
     let mut scene = S::open(harness.assets());

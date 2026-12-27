@@ -368,6 +368,7 @@ fn sky(side: u16, count: u32, ground: fn(f32) -> SrgbaU8) -> Image {
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Action;
     use palantir::glam::UVec2;
     use palantir::internals::headless_test_gpu;
     use palantir::{Harness, HarnessDepth};
@@ -405,12 +406,13 @@ mod tests {
         let gpu = headless_test_gpu();
         let mut h = Harness::builder(UVec2::new(1000, 680))
             .depth(HarnessDepth::gpu(gpu.handles()))
+            .actions()
             .build();
         let mut shell = Shell::open(Page::Images, h.assets());
-        let mut land = |h: &mut Harness| {
+        let mut land = |h: &mut Harness<Action>| {
             for frame in 1..=6 {
                 shell.frame(h, |shell, ui| {
-                    set_preset::<Images>(ui, "Streamed");
+                    set_preset::<Images>(shell, "Streamed");
                     shell.show(MAIN_WINDOW, ui);
                 });
                 if shell

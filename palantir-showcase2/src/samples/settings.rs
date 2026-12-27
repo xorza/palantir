@@ -1,8 +1,7 @@
 //! Settings: a telescope mount's, checked as they are typed, saved or put back together, and reset
 //! after a question. At rest it asks for no frame, so palantir's frame benches run on it.
 
-use crate::action::Ui;
-use palantir::Recording;
+use crate::action::{Action, Ui};
 use palantir::{
     Axis, Button, Checkbox, ComboBox, Configure, DragValue, InternedStr, Key, Panel, RadioGroup,
     RadioLook, Scroll, Separator, Shortcut, SizeSpec, Sizing, Slider, Switch, Text, TextEdit,
@@ -149,7 +148,7 @@ pub(crate) fn reset_id() -> WidgetId {
 }
 
 fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
-    ui.with_singleton::<Settings, _>(|ui, settings| {
+    app.with_page::<Settings, _>(|app, settings| {
         if ui.shortcut_pressed(SAVE) && settings.can_save() {
             settings.save();
         }
@@ -375,7 +374,7 @@ fn status(ui: &mut Ui, settings: &Settings) -> InternedStr {
     }
 }
 
-fn ask(ui: &mut Ui, k: Kit, settings: &mut Settings) {
+fn ask(ui: &mut Ui, k: Kit, settings: &Settings) {
     if !settings.asks {
         return;
     }
@@ -385,22 +384,23 @@ fn ask(ui: &mut Ui, k: Kit, settings: &mut Settings) {
         body: "They go back to how the mount left the factory. Nothing is kept until you save.",
     };
     let shown = dialog.show(ui, k, |ui| {
-        if Button::new().label("Cancel").show(ui).clicked() {
-            ui.close_overlay();
-        }
+        Button::new().label("Cancel").show(ui).closes_overlay(ui);
         let reset = Button::new().label("Reset").style(&danger);
-        if reset.show(ui).clicked() {
-            settings.draft = Config::default();
-            ui.close_overlay();
-        }
+        reset
+            .show(ui)
+            .on_click(ui, |_| {
+                Action::page(|settings: &mut Settings| settings.draft = Config::default())
+            })
+            .closes_overlay(ui);
     });
-    if shown.closed() {
-        settings.asks = false;
-    }
+    shown.response.on_close(ui, |_| {
+        Action::page(|settings: &mut Settings| settings.asks = false)
+    });
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::samples::settings::Action;
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, Harness, Key, Shortcut};
 
@@ -428,11 +428,14 @@ mod tests {
     /// changes the draft alone.
     #[test]
     fn changes_wait_and_a_nameless_mount_is_not_saved() {
-        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1280, 800))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Settings, h.assets());
-        let settle = |h: &mut Harness, shell: &mut Shell| {
+        let settle = |h: &mut Harness<Action>, shell: &mut Shell| {
             h.session(shell).settle().unwrap();
-            let held = h.ui().singleton::<Settings>().unwrap();
+            let held = shell.app.pages.state::<Settings>();
             (held.draft.clone(), held.saved.clone())
         };
         let stock = Config::default();

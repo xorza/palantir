@@ -24,12 +24,13 @@ pub(crate) fn atomic<S: Scene>(c: &mut Criterion) {
         group.bench_function(Backend::Cpu.case(label), |b| {
             let mut h = Harness::builder(BENCH_SURFACE)
                 .system_scale(BENCH_DPR)
+                .actions()
                 .build();
             let mut state = SceneFrame::<S>::open(h.assets());
-            h.frame(|ui| state.record(ui));
+            h.frame_app(&mut state);
             let surface = h.ui().display().logical_rect();
             let mut out = Layout::default();
-            let run = |h: &mut Harness, out: &mut Layout| {
+            let run = |h: &mut Harness<S::Action>, out: &mut Layout| {
                 if miss {
                     h.frames_mut().layout_mut().cache.forget_all();
                 } else {

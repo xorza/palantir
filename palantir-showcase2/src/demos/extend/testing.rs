@@ -1,5 +1,6 @@
 //! Testing: a counter, and a test that clicks it in a window of its own, run on the spot.
 
+use crate::action::Action;
 use palantir::InspectedWidget;
 use std::time::{Duration, Instant};
 
@@ -37,6 +38,9 @@ impl Default for Testing {
     }
 }
 
+/// [`Harness::frame`] of the tour's action.
+type Frame = fn(&mut Harness<Action>, fn(&mut Ui)) -> FrameReport;
+
 impl Demo for Testing {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
@@ -44,9 +48,11 @@ impl Demo for Testing {
             seen_in: &[],
             apis: &[
                 api!(Harness::new),
-                api!(Harness::frame as fn(&mut Harness, fn(&mut Ui)) -> FrameReport),
-                api!(Harness::click as fn(&mut Harness, WidgetId) -> InputDelta),
-                api!(Harness::widgets as fn(&Harness, Option<&str>) -> Vec<InspectedWidget>),
+                api!(Harness::frame as Frame),
+                api!(Harness::click as fn(&mut Harness<Action>, WidgetId) -> InputDelta),
+                api!(
+                    Harness::widgets as fn(&Harness<Action>, Option<&str>) -> Vec<InspectedWidget>
+                ),
             ],
         }),
         label: "Testing",
@@ -111,7 +117,7 @@ impl Demo for Testing {
 
 /// The app under test, on the stage and in the test alike: a button that says how often it was
 /// clicked.
-fn counter(ui: &mut Ui, count: &mut i32, adds: i32) {
+fn counter<A: 'static>(ui: &mut palantir::Ui<A>, count: &mut i32, adds: i32) {
     if ui.response_for(counter_id()).clicked() {
         *count += adds;
     }
@@ -186,16 +192,19 @@ mod tests {
             ("A counter that counts", "clicked 3"),
             ("One with a bug", "clicked 6"),
         ] {
-            let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+            let mut h = Harness::builder(UVec2::new(1000, 680))
+                .mono()
+                .actions()
+                .build();
             let mut shell = Shell::open(Page::Testing, h.assets());
             shell.frame(&mut h, |shell, ui| {
-                set_preset::<Testing>(ui, preset);
+                set_preset::<Testing>(shell, preset);
                 shell.show(MAIN_WINDOW, ui);
             });
             h.session(&mut shell).settle().unwrap();
             h.click("Run the test");
             h.session(&mut shell).settle().unwrap();
-            let ran = demo::<Testing, _>(h.ui_mut(), |testing| testing.ran.clone()).unwrap();
+            let ran = demo::<Testing, _>(&mut shell, |testing| testing.ran.clone()).unwrap();
             assert_eq!(
                 (ran.shown.as_str(), ran.expected.as_str()),
                 (shown, "clicked 3")

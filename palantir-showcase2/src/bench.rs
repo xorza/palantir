@@ -1,8 +1,9 @@
 //! The Settings sample as the scene palantir's frame-level benches run.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use palantir::bench::scene::Scene;
-use palantir::{Assets, WidgetId};
+use palantir::{App, Assets, Commands, WidgetId, Window};
+use std::vec;
 
 use crate::app_state::MAIN_WINDOW;
 use crate::page::Page;
@@ -16,10 +17,21 @@ pub struct Showcase {
 }
 
 impl Scene for Showcase {
+    type Action = Action;
+
     fn open(assets: Assets) -> Self {
         Self {
             shell: Shell::open(Page::Settings, assets),
         }
+    }
+
+    fn update(
+        &mut self,
+        window: &Window,
+        actions: vec::Drain<'_, Action>,
+        commands: &mut Commands<Action>,
+    ) {
+        self.shell.update(window, actions, commands);
     }
 
     fn record(&mut self, ui: &mut Ui) {
@@ -37,6 +49,7 @@ impl Scene for Showcase {
 
 #[cfg(test)]
 mod tests {
+    use crate::bench::Action;
     use palantir::Locator;
     use palantir::bench::scene::{BENCH_DPR, BENCH_SURFACE, Scene};
     use palantir::{Harness, Key};
@@ -51,6 +64,7 @@ mod tests {
     fn the_targets_answer_on_the_bench_surface() {
         let mut h = Harness::builder(BENCH_SURFACE)
             .system_scale(BENCH_DPR)
+            .actions()
             .build();
         let mut scene = Showcase::open(h.assets());
         h.frame(|ui| scene.record(ui));
@@ -66,7 +80,7 @@ mod tests {
         h.click(field);
         h.frame(|ui| scene.record(ui));
         assert_eq!(h.ui().focused(), Some(field), "the click focuses it");
-        let field_text = |h: &Harness| {
+        let field_text = |h: &Harness<Action>| {
             let mut widgets = Vec::new();
             h.ui().inspect(&mut widgets);
             widgets

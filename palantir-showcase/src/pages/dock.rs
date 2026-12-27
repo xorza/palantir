@@ -2,16 +2,17 @@
 //! divider to resize.
 
 use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::tokens::M;
-use palantir::Recording;
 use palantir::widget::Recorder;
 use palantir::{
     Block, Button, Chrome, ColorPicker, Configure, Corners, DockDrop, DockOperation, DockState,
     DockTabMenu, DockTabs, DockView, InternedStr, MenuItem, Panel, RgbaF32, Size, SizeSpec, Sizing,
     SplitHalf, SplitSide, SplitSize, TabChip, Text, WidgetId, fmt,
 };
+use std::mem;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Tab {
@@ -57,10 +58,14 @@ struct State {
 }
 
 impl State {
+    fn operate(&mut self, operation: DockOperation<Tab>) {
+        self.last = Some(operation);
+        self.dock.apply(operation);
+    }
+
     fn apply_operations(&mut self) {
-        for operation in self.operations.drain(..) {
-            self.last = Some(operation);
-            self.dock.apply(operation);
+        for operation in mem::take(&mut self.operations) {
+            self.operate(operation);
         }
     }
 }
@@ -160,29 +165,31 @@ impl DockTabs for Panes<'_> {
         true
     }
 
-    fn tab_menu(&mut self, ui: &mut Ui, menu: DockTabMenu<'_, Tab>) {
-        let right = MenuItem::new("Split right").show(ui).clicked();
-        let down = MenuItem::new("Split down").show(ui).clicked();
-        let side = if down {
-            Some(SplitSide::Bottom)
-        } else {
-            right.then_some(SplitSide::Right)
-        };
-        if let Some(side) = side {
-            menu.operations.push(DockOperation::MoveTab {
+    fn tab_menu(&mut self, ui: &mut Ui, menu: DockTabMenu<Tab>) {
+        for (label, side) in [
+            ("Split right", SplitSide::Right),
+            ("Split down", SplitSide::Bottom),
+        ] {
+            let operation = DockOperation::MoveTab {
                 tab: menu.tab,
                 to: DockDrop::Split {
                     group: menu.group,
                     side,
                     size: SplitSize::HALF,
                 },
-            });
+            };
+            MenuItem::new(label)
+                .id_salt(label)
+                .show(ui)
+                .on_click(ui, move |_| {
+                    Action::page(move |s: &mut State| s.operate(operation))
+                });
         }
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    ui.with_singleton::<State, _>(|ui, s| {
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+    app.with_page::<State, _>(|_, s| {
         reopen_row(ui, k, s);
         Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
             // The scan settles the arrangement before the record walks it, so a click draws on

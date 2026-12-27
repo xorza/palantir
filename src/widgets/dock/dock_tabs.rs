@@ -4,7 +4,6 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::text::interned_str::InternedStr;
 use crate::ui::Ui;
 use crate::ui::recorder::Recorder;
-use crate::widgets::dock::dock_operation::DockOperation;
 use crate::widgets::dock::dock_tab::DockTab;
 use crate::widgets::dock::tab_group::TabGroupId;
 use crate::widgets::tabs::tab_chip::TabChip;
@@ -48,16 +47,16 @@ pub trait DockTabs {
 
     /// The chip's right-click menu: records [`MenuItem`](crate::MenuItem)s into the open menu.
     /// Opens only for a tab [`Self::has_tab_menu`] answers `true` for.
-    fn tab_menu(&mut self, _ui: &mut Ui<Self::Action>, _menu: DockTabMenu<'_, Self::Tab>) {}
+    fn tab_menu(&mut self, _ui: &mut Ui<Self::Action>, _menu: DockTabMenu<Self::Tab>) {}
 }
 
-/// What [`DockTabs::tab_menu`] is handed: the right-clicked chip, its pane and the operation sink.
-#[derive(Debug)]
-pub struct DockTabMenu<'a, T> {
+/// What [`DockTabs::tab_menu`] is handed: the right-clicked chip and its pane. An item's row gives the
+/// app an action of its own, which applies a [`DockOperation`](crate::DockOperation) to the
+/// [`DockState`](crate::DockState).
+#[derive(Clone, Copy, Debug)]
+pub struct DockTabMenu<T> {
     /// The right-clicked tab.
     pub tab: T,
     /// Its pane.
     pub group: TabGroupId,
-    /// Where an item's operation goes; drained by the application's queue or an applying [`DockView`](crate::DockView).
-    pub operations: &'a mut Vec<DockOperation<T>>,
 }

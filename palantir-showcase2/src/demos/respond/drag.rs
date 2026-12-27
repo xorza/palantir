@@ -290,6 +290,7 @@ fn face(k: Kit, idx: usize, alpha: f32) -> Chrome {
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Action;
     use palantir::glam::{UVec2, Vec2};
     use palantir::{AgentWindow, Harness, PointerButton};
 
@@ -298,40 +299,44 @@ mod tests {
     use crate::shell::Shell;
     use crate::stage::test_internals::demo;
 
-    fn first(h: &mut Harness) -> Shot {
-        demo::<DragDemo, _>(h.ui_mut(), |drag| drag.shots[0])
+    fn first(shell: &mut Shell) -> Shot {
+        demo::<DragDemo, _>(shell, |drag| drag.shots[0])
     }
 
     /// Dropped on a tray a picture stays there, also on one that lies in it; dropped on the open
     /// board it goes back.
     #[test]
     fn a_picture_stays_where_a_tray_takes_it() {
-        let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Drag, h.assets());
         h.session(&mut shell).settle().unwrap();
-        let center = |h: &Harness, id| h.ui().response_for(id).layout_rect.unwrap().center();
+        let center =
+            |h: &Harness<Action>, id| h.ui().response_for(id).layout_rect.unwrap().center();
         let open = center(&h, Tray::Keep.id()) - Vec2::new(125.0, 0.0);
         for (from, to, tray) in [
             (0, open, None),
             (0, center(&h, Tray::Reject.id()), Some(Tray::Reject)),
             (0, center(&h, Tray::Keep.id()), Some(Tray::Keep)),
         ] {
-            let before = first(&mut h);
+            let before = first(&mut shell);
             let start = center(&h, shot_id(from));
             h.press(start, PointerButton::Left);
             h.frame_app(&mut shell);
             h.hover(to);
             h.frame_app(&mut shell);
-            assert!(first(&mut h).carried.is_some(), "{tray:?}: on its way");
+            assert!(first(&mut shell).carried.is_some(), "{tray:?}: on its way");
             h.release(PointerButton::Left);
             h.session(&mut shell).settle().unwrap();
-            let after = first(&mut h);
+            let after = first(&mut shell);
             assert_eq!((after.tray, after.carried), (tray, None));
             if tray.is_none() {
                 assert_eq!(after.at, before.at, "it goes back");
             }
         }
-        let shots = demo::<DragDemo, _>(h.ui_mut(), |drag| drag.shots);
+        let shots = demo::<DragDemo, _>(&mut shell, |drag| drag.shots);
         assert_eq!(Tray::of(Some(shot_id(0)), &shots), Some(Tray::Keep));
         assert_eq!(Tray::of(Some(shot_id(1)), &shots), None);
         assert_eq!(Tray::of(None, &shots), None);

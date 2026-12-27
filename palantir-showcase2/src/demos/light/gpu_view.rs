@@ -139,6 +139,7 @@ fn view_id() -> WidgetId {
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Action;
     use palantir::glam::{UVec2, Vec2};
     use palantir::{Harness, InputEvent, PointerButton, PointerKind};
     use std::time::Duration;
@@ -153,15 +154,18 @@ mod tests {
     /// 0.9, and after a minute at rest it goes on from there, at 1.2 another 500 ms in.
     #[test]
     fn a_rest_counts_for_no_turn() {
-        let mut h = Harness::builder(UVec2::new(1000, 800)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1000, 800))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::GpuView, h.assets());
-        let mut turned = |h: &mut Harness, preset: &str, after: Duration| {
+        let mut turned = |h: &mut Harness<Action>, preset: &str, after: Duration| {
             h.advance(after);
             shell.frame(h, |shell, ui| {
-                set_preset::<Cubes>(ui, preset);
+                set_preset::<Cubes>(shell, preset);
                 shell.show(MAIN_WINDOW, ui);
             });
-            demo::<Cubes, _>(h.ui_mut(), |cubes| cubes.cube.borrow().turn.yaw)
+            demo::<Cubes, _>(&mut shell, |cubes| cubes.cube.borrow().turn.yaw)
         };
         let half = Duration::from_millis(500);
         for (preset, after, yaw) in [
@@ -182,11 +186,14 @@ mod tests {
     #[test]
     fn a_drag_turns_the_cube_by_its_travel_whatever_the_frames() {
         for moves in [1_u8, 10] {
-            let mut h = Harness::builder(UVec2::new(1000, 800)).mono().build();
+            let mut h = Harness::builder(UVec2::new(1000, 800))
+                .mono()
+                .actions()
+                .build();
             let mut shell = Shell::open(Page::GpuView, h.assets());
             h.frame_app(&mut shell);
             h.frame_app(&mut shell);
-            let mut drag = |h: &mut Harness| {
+            let mut drag = |h: &mut Harness<Action>| {
                 let start = h.ui().response_for(view_id()).layout_rect.unwrap().center();
                 h.on_input(InputEvent::PointerMoved(start));
                 h.on_input(InputEvent::PointerPressed {
@@ -205,7 +212,7 @@ mod tests {
                 }
                 h.on_input(InputEvent::PointerReleased(PointerButton::Left));
                 h.frame_app(&mut shell);
-                demo::<Cubes, _>(h.ui_mut(), |cubes| cubes.cube.borrow().turn)
+                demo::<Cubes, _>(&mut shell, |cubes| cubes.cube.borrow().turn)
             };
             let near = |turn: Turn, yaw: f32, pitch: f32| {
                 assert!((turn.yaw - yaw).abs() < 1e-5, "{moves} moves: {turn:?}");

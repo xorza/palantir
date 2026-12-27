@@ -2,9 +2,9 @@
 
 How what a person does reaches the app: as a list of its own enum, ahead of the record.
 
-A frame hands each edge, in order, to its widget's behavior, then to the rows of the edge and of
-each event; then `App::update` takes the list and its commands run; then the record, layout and
-cascade.
+A frame hands each edge, in order, to the edge's rows, then to its widget's behavior and the rows of
+each event that makes; then `App::update` takes the list and its commands run; then the record,
+layout and cascade.
 
 - **What `update` wants done to the window is a command**, carried out in order after it returns. A
   focus, a menu opened from a shortcut, a scroll to a row, a window: each is a widget's or the

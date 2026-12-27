@@ -3,6 +3,7 @@
 use crate::harness;
 use crate::harness::Audit;
 use palantir::Recording;
+use palantir::UiCommands;
 use std::convert::Infallible;
 use std::rc::Rc;
 use std::time::Duration;
@@ -153,13 +154,11 @@ fn text_edit_alloc_free() {
 #[test]
 fn open_context_menu_shortcuts_alloc_free() {
     let trigger_id = WidgetId::from_hash("alloc-context-menu-trigger");
-    let mut needs_open = true;
-    Audit::new().run(move |ui| {
+    let open = |commands: &mut UiCommands| {
+        Menu::open_at(commands, trigger_id, Vec2::new(40.0, 40.0));
+    };
+    Audit::new().run_after(open, move |ui| {
         let trigger = Button::new().id(trigger_id).label("Actions").show(ui);
-        if needs_open {
-            Menu::open_at(ui, trigger_id, Vec2::new(40.0, 40.0));
-            needs_open = false;
-        }
         Menu::context(&trigger).show(ui, |ui| {
             MenuItem::new("Copy").shortcut(Shortcut::ctrl('C')).show(ui);
             MenuItem::new("Select all")

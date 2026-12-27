@@ -145,13 +145,14 @@ pub(crate) fn atomic<S: Scene>(c: &mut Criterion) {
             let mut h = Harness::builder(BENCH_SURFACE)
                 .system_scale(BENCH_DPR)
                 .depth(HarnessDepth::Compose)
+                .actions()
                 .build();
             let mut state = SceneFrame::<S>::open(h.assets());
             for _ in 0..SETTLE_FRAMES {
-                h.frame(|ui| state.record(ui));
+                h.frame_app(&mut state);
             }
             state.tick += 1;
-            let recorded = h.frame_recorded(|ui| state.record(ui));
+            let recorded = h.frame_app_recorded(&mut state);
             let plan = if partial {
                 recorded.plan.expect("a tick paints")
             } else {

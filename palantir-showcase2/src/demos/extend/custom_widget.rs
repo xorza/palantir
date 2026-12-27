@@ -162,6 +162,7 @@ fn beside(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Action;
     use palantir::glam::{UVec2, Vec2};
     use palantir::{Harness, Key, PointerButton};
 
@@ -173,28 +174,31 @@ mod tests {
     /// From 40: a drag of 30 px up adds 15, an arrow its step of 5, and a drag far down stops at 0.
     #[test]
     fn the_dial_turns_by_drag_and_by_arrow() {
-        let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::CustomWidget, h.assets());
         h.frame_app(&mut shell);
         h.frame_app(&mut shell);
-        let value = |h: &mut Harness| demo::<CustomWidget, _>(h.ui_mut(), |dial| dial.value);
+        let value = |shell: &mut Shell| demo::<CustomWidget, _>(shell, |dial| dial.value);
         let center = h.ui().response_for(dial_id()).layout_rect.unwrap().center();
-        let mut pull = |h: &mut Harness, by: f32| {
+        let pull = |h: &mut Harness<Action>, shell: &mut Shell, by: f32| {
             h.press(center, PointerButton::Left);
-            h.frame_app(&mut shell);
+            h.frame_app(shell);
             h.hover(center + Vec2::new(0.0, by));
-            h.frame_app(&mut shell);
+            h.frame_app(shell);
             h.release(PointerButton::Left);
-            h.frame_app(&mut shell);
+            h.frame_app(shell);
         };
-        pull(&mut h, -30.0);
-        assert_eq!(value(&mut h), 55);
-        pull(&mut h, 300.0);
-        assert_eq!(value(&mut h), 0);
+        pull(&mut h, &mut shell, -30.0);
+        assert_eq!(value(&mut shell), 55);
+        pull(&mut h, &mut shell, 300.0);
+        assert_eq!(value(&mut shell), 0);
         h.ui_mut().set_focus(dial_id());
         h.frame_app(&mut shell);
         h.key(Key::ArrowUp);
         h.frame_app(&mut shell);
-        assert_eq!(value(&mut h), 5);
+        assert_eq!(value(&mut shell), 5);
     }
 }

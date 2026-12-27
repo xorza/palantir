@@ -1,6 +1,7 @@
 //! What closes a popup, and how long it takes to settle.
 
 use crate::host::harness::Harness;
+use crate::internals::bound::Bound;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::keyboard::key::Key;
@@ -9,32 +10,25 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::scene::layer::Layer;
-use crate::ui::internals::Ui;
+use crate::ui::Ui;
+use crate::ui::overlay_close::OverlayClose;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::overlay_response::OverlayClose;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
-use crate::widgets::popup::tests::support::{ANCHOR, BODY_H, BODY_W, SURFACE, frame_body};
+use crate::widgets::popup::tests::support::{
+    ANCHOR, BODY_H, BODY_W, DISMISSED, Heard, SURFACE, heard,
+};
 use glam::Vec2;
 
 #[test]
 fn click_inside_popup_does_not_dismiss() {
-    let mut h = Harness::mono(SURFACE);
-    frame_body(&mut h, ClickOutside::Dismiss);
     let inside = Vec2::new(ANCHOR.x + BODY_W * 0.5, ANCHOR.y + BODY_H * 0.5);
-    h.click(inside);
-
-    let pass = frame_body(&mut h, ClickOutside::Dismiss);
-    assert!(
-        !pass.dismissed,
-        "click inside body must not signal dismissal"
-    );
-    assert!(
-        !pass.main_clicked,
-        "click inside body must not leak to Main"
-    );
+    let got = heard(ClickOutside::Dismiss, |h| {
+        h.click(inside);
+    });
+    assert_eq!(got, [], "neither a dismissal nor a click of Main");
 }
 
 /// Every pointer button dismisses, not just the primary: a right-click elsewhere must drop a
@@ -42,135 +36,144 @@ fn click_inside_popup_does_not_dismiss() {
 /// the panel under the popup hears no click.
 #[test]
 fn an_outside_click_dismisses_on_any_button_unless_blocked() {
-    for (click_outside, dismisses) in [(ClickOutside::Dismiss, true), (ClickOutside::Block, false)]
-    {
+    for (click_outside, want) in [
+        (ClickOutside::Dismiss, &DISMISSED[..]),
+        (ClickOutside::Block, &[]),
+    ] {
         for button in PointerButton::ALL {
-            let mut h = Harness::mono(SURFACE);
-            frame_body(&mut h, click_outside);
-            h.press(Vec2::new(300.0, 300.0), button);
-            h.release(button);
-
-            let pass = frame_body(&mut h, click_outside);
-            let case = format!("{click_outside:?}, {button:?}");
-            assert_eq!(pass.dismissed, dismisses, "{case}");
-            assert!(!pass.main_clicked, "{case}: the barrier eats the click");
+            let got = heard(click_outside, |h| {
+                h.press(Vec2::new(300.0, 300.0), button);
+                h.release(button);
+            });
+            assert_eq!(got, want, "{click_outside:?}, {button:?}");
         }
     }
 }
 
 #[test]
 fn escape_dismisses_dismiss_popup_but_not_block() {
-    // `Dismiss`: Esc folds into `dismissed`.
-    let mut h = Harness::mono(SURFACE);
-    frame_body(&mut h, ClickOutside::Dismiss);
-    h.key(Key::Escape);
-    assert!(
-        frame_body(&mut h, ClickOutside::Dismiss).dismissed,
-        "Esc dismisses a `Dismiss` popup",
-    );
-
-    // `Block`: Esc is ignored.
-    let mut h = Harness::mono(SURFACE);
-    frame_body(&mut h, ClickOutside::Block);
-    h.key(Key::Escape);
-    assert!(
-        !frame_body(&mut h, ClickOutside::Block).dismissed,
-        "Esc does not dismiss a `Block` popup",
-    );
-}
-
-/// `WindowFrames::record` settles dismissal in one host call: pass 1 sees the barrier click and
-/// sets `dismissed`, the host flips `open`, pass 2 records no popup, so no stale frame reaches
-/// submit.
-#[test]
-fn run_frame_settles_popup_dismissal_in_one_call() {
-    let mut h = Harness::mono(SURFACE);
-    let mut open = true;
-    let scene = |ui: &mut Ui, open: &mut bool| {
-        Panel::vstack()
-            .id(WidgetId::from_hash("main-bg"))
-            .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                if *open {
-                    let r = Popup::new()
-                        .anchor(Anchor::at_point(ANCHOR))
-                        .id(WidgetId::from_hash("test-popup"))
-                        .click_outside(ClickOutside::Dismiss)
-                        .show(ui, |ui| {
-                            Panel::vstack()
-                                .id(WidgetId::from_hash("popup-content"))
-                                .size((Sizing::fixed(100.0), Sizing::fixed(60.0)))
-                                .show(ui, |_| {});
-                        });
-                    if r.close == Some(OverlayClose::Dismissed) {
-                        *open = false;
-                    }
-                }
-            });
+    let escape = |h: &mut Harness<Heard>| {
+        h.key(Key::Escape);
     };
-    h.frame(|ui| scene(ui, &mut open));
-    h.click(Vec2::new(300.0, 300.0));
-    h.frame(|ui| scene(ui, &mut open));
-    assert!(!open, "host flag must flip to false in pass 1");
-    assert_eq!(
-        h.ui().tree(Layer::Popup).records.len(),
-        0,
-        "painted tree (pass 2) must contain no Popup-layer widgets",
-    );
+    assert_eq!(heard(ClickOutside::Dismiss, escape), DISMISSED);
+    assert_eq!(heard(ClickOutside::Block, escape), []);
 }
 
-/// A dismissed popup hands input back the very next frame. A dismissal is action input, so its
-/// frame records twice; pass B must not wipe pass A's close (the edge is drained between
-/// passes), or `Main` stays cut off and swallows the next keystroke or scroll.
+/// A click closes the popup ahead of the record of its own frame, which shows none, and the next
+/// Escape and the next click reach what was under it.
 #[test]
-fn a_dismissed_popup_stops_owning_input_the_next_frame() {
-    let content = WidgetId::from_hash("popup-content");
-    let mut h = Harness::mono(SURFACE);
-    let build = |ui: &mut Ui, open: bool| {
+fn a_dismissed_popup_is_gone_in_its_frame_and_gives_the_input_back() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct Scene {
+        open: bool,
+        main_clicks: u32,
+        main_escapes: u32,
+    }
+    let main = WidgetId::from_hash("main-bg");
+    let mut app = Bound::new(
+        Scene {
+            open: true,
+            main_clicks: 0,
+            main_escapes: 0,
+        },
+        move |ui, &scene| {
+            Panel::vstack()
+                .id(main)
+                .size(SizeSpec::FILL)
+                .sense(Sense::CLICK)
+                .show(ui, |ui| {
+                    ui.on_shortcut(Key::Escape, move |_| Scene {
+                        main_escapes: scene.main_escapes + 1,
+                        ..scene
+                    });
+                    if scene.open {
+                        Popup::new()
+                            .anchor(Anchor::at_point(ANCHOR))
+                            .id(WidgetId::from_hash("test-popup"))
+                            .show(ui, |ui| {
+                                Panel::vstack()
+                                    .id(WidgetId::from_hash("popup-content"))
+                                    .size((Sizing::fixed(BODY_W), Sizing::fixed(BODY_H)))
+                                    .show(ui, |_| {});
+                            })
+                            .response
+                            .on_close(ui, move |_| Scene {
+                                open: false,
+                                ..scene
+                            });
+                    }
+                })
+                .response
+                .on_click(ui, move |_| Scene {
+                    main_clicks: scene.main_clicks + 1,
+                    ..scene
+                });
+        },
+    );
+    let outside = Vec2::new(300.0, 300.0);
+    for escape in [false, true] {
+        let mut h = Harness::acting(SURFACE);
+        app.value = Scene {
+            open: true,
+            main_clicks: 0,
+            main_escapes: 0,
+        };
+        h.frame_app(&mut app);
+        h.frame_app(&mut app);
+        if escape {
+            h.key(Key::Escape);
+        } else {
+            h.click(outside);
+        }
+        h.frame_app(&mut app);
+        let closed = Scene {
+            open: false,
+            main_clicks: 0,
+            main_escapes: 0,
+        };
+        assert_eq!(app.value, closed, "escape {escape}");
+        let records = h.ui().tree(Layer::Popup).records.len();
+        assert_eq!(records, 0, "escape {escape}: gone in the same frame");
+
+        h.key(Key::Escape);
+        h.click(outside);
+        h.frame_app(&mut app);
+        let under = Scene {
+            open: false,
+            main_clicks: 1,
+            main_escapes: 1,
+        };
+        assert_eq!(app.value, under, "escape {escape}: the next go to Main");
+    }
+}
+
+/// A click that closes a popup and one on what was beneath it, both within one frame, both land.
+#[test]
+fn a_click_that_closes_and_the_one_after_it_both_land() {
+    let at = Vec2::new(300.0, 300.0);
+    let mut app = Bound::new((true, false), |ui, &(open, clicked)| {
         Panel::vstack()
-            .id(WidgetId::from_hash("main-bg"))
+            .auto_id()
             .size(SizeSpec::FILL)
             .sense(Sense::CLICK)
             .show(ui, |ui| {
-                open && Popup::new()
-                    .anchor(Anchor::at_point(ANCHOR))
-                    .id(WidgetId::from_hash("test-popup"))
-                    .click_outside(ClickOutside::Dismiss)
-                    .show(ui, |ui| {
-                        Panel::vstack()
-                            .id(content)
-                            .size((Sizing::fixed(BODY_W), Sizing::fixed(BODY_H)))
-                            .show(ui, |_| {});
-                    })
-                    .close
-                    == Some(OverlayClose::Dismissed)
+                if open {
+                    Popup::new()
+                        .id(WidgetId::from_hash("test-popup"))
+                        .show(ui, |_| {})
+                        .response
+                        .on_close(ui, move |_| (false, clicked));
+                }
             })
-            .inner
-    };
-
-    h.prime(2, |ui| {
-        build(ui, true);
+            .response
+            .on_click(ui, move |_| (open, true));
     });
-
-    // Escape dismisses it; focus makes the wake-gate deliver the chord.
-    h.ui_mut().input_mut().set_focus(content);
-    h.key(Key::Escape);
-    assert!(
-        h.frame_value(|ui| build(ui, true)),
-        "escape must dismiss a ClickOutside::Dismiss popup"
-    );
-
-    // Host stops showing it. `Main` must read again at once, though the popup is still in last
-    // frame's cascade; counted inside the record, the only place the queue is live.
-    h.ui_mut()
-        .input_mut()
-        .set_focus(WidgetId::from_hash("main-bg"));
-    h.key(Key::Escape);
-    let seen = h.frame_value(|ui| {
-        build(ui, false);
-        ui.input().keyboard_events_at(Layer::Main.into()).len()
-    });
-    assert_eq!(seen, 1, "the frame after dismissal must reach Main");
+    let mut h = Harness::acting(SURFACE);
+    h.frame_app(&mut app);
+    h.click(at);
+    h.click(at);
+    h.frame_app(&mut app);
+    assert_eq!(app.value, (false, true));
 }
 
 /// A row closes the overlay it sits in through the scope, with no handle: a clicked row in a bare
@@ -178,8 +181,9 @@ fn a_dismissed_popup_stops_owning_input_the_next_frame() {
 #[test]
 fn a_clicked_row_closes_the_overlay_it_sits_in() {
     let row = WidgetId::from_hash("row");
-    let mut record = |ui: &mut Ui| {
-        let outer = Popup::new()
+    let mut h = Harness::acting(SURFACE);
+    let mut record = |ui: &mut Ui<&'static str>| {
+        Popup::new()
             .anchor(Anchor::at_point(Vec2::new(10.0, 10.0)))
             .id(WidgetId::from_hash("outer"))
             .show(ui, |ui| {
@@ -189,16 +193,17 @@ fn a_clicked_row_closes_the_overlay_it_sits_in() {
                     .show(ui, |ui| {
                         MenuItem::new("Row").id(row).show(ui);
                     })
-                    .close
-                    == Some(OverlayClose::Requested)
-            });
-        [outer.close == Some(OverlayClose::Requested), outer.inner]
+                    .response
+                    .on_close(ui, |_| "inner");
+            })
+            .response
+            .on_close(ui, |_| "outer");
     };
-    let mut h = Harness::mono(SURFACE);
-    assert_eq!(h.frame_value(&mut record), [false, false]);
+    h.frame(&mut record);
     let at = h.center_of(row);
     h.click(at);
-    assert_eq!(h.frame_value(&mut record), [false, true]);
+    h.frame(&mut record);
+    assert_eq!(h.take_actions(), ["inner"]);
 }
 
 /// Where a press that slips lifts, and how it ends.
@@ -240,42 +245,43 @@ fn a_press_outside_that_slips_still_dismisses() {
             case("canceled", corner, slipped, true, false),
         ] {
             let what = format!("modal {modal}, {}", slip.label);
-            let record = |ui: &mut Ui| {
+            let record = |ui: &mut Ui<OverlayClose>| {
                 let edge = Block::new()
                     .id(under)
                     .size(SizeSpec::FILL)
                     .sense(Sense::CLICK.union(Sense::DRAG))
                     .show(ui)
                     .left;
-                let body = |ui: &mut Ui| {
+                let body = |ui: &mut Ui<OverlayClose>| {
                     Block::new().id(content).size(100.0).show(ui);
                 };
-                let close = if modal {
-                    Modal::new().show(ui, body).close
+                let shown = if modal {
+                    Modal::new().show(ui, body)
                 } else {
                     Popup::new()
                         .anchor(Anchor::at_point(Vec2::new(150.0, 150.0)))
                         .show(ui, body)
-                        .close
                 };
-                let heard = edge.held() || edge.clicked() || edge.drag != DragState::None;
-                (close, heard)
+                shown.response.on_close(ui, |how| how);
+                edge.held() || edge.clicked() || edge.drag != DragState::None
             };
-            let mut h = Harness::mono(SURFACE);
+            let mut h = Harness::acting(SURFACE);
             h.prime(2, |ui| {
                 record(ui);
             });
             h.press(slip.from, PointerButton::Left);
-            assert_eq!(h.frame_value(record), (None, false), "{what}: the press");
+            assert!(!h.frame_value(record), "{what}: the press");
             h.hover(slip.to);
-            assert_eq!(h.frame_value(record), (None, false), "{what}: the slip");
+            assert!(!h.frame_value(record), "{what}: the slip");
+            assert_eq!(h.take_actions(), [], "{what}: before it lifts");
             if slip.canceled {
                 h.on_input(InputEvent::PointerCanceled(PointerButton::Left));
             } else {
                 h.release(PointerButton::Left);
             }
             let want = slip.dismisses.then_some(OverlayClose::Dismissed);
-            assert_eq!(h.frame_value(record), (want, false), "{what}: the end");
+            assert!(!h.frame_value(record), "{what}: the end");
+            assert_eq!(h.take_actions(), Vec::from_iter(want), "{what}");
         }
     }
 }

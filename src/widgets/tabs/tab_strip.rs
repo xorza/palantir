@@ -35,6 +35,7 @@ use crate::ui::recorder::Recording;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::menu_landing::MenuLanding;
+use crate::widget_core::menu_pick::MenuPick;
 use crate::widget_core::widget::Widget;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
@@ -360,7 +361,6 @@ impl<'a> TabStrip<'a> {
             },
             chips: ChipHits::default(),
             keyed: None,
-            menu_picked: None,
         };
         widget.record(ui, Some(&strip_chrome), |ui| {
             let row = Widget::hstack()
@@ -406,7 +406,6 @@ impl<'a> TabStrip<'a> {
                 clicked, closed, ..
             },
             keyed,
-            menu_picked,
             ..
         } = pass;
         let reordered = if matches!(drag, ChipDrag::Reorder)
@@ -428,6 +427,7 @@ impl<'a> TabStrip<'a> {
         if state != last {
             ui.recorder().set_state(id, state);
         }
+        let menu_picked = MenuPick::take(ui.recorder(), id).and_then(slot_of);
         let unscanned = keyed.or(menu_picked);
         let dragging = carry.carried().and_then(slot_of);
         TabStripResponse {
@@ -516,7 +516,6 @@ struct StripPass<'a> {
     cap: RgbaF32,
     chips: ChipHits,
     keyed: Option<usize>,
-    menu_picked: Option<usize>,
 }
 
 impl StripPass<'_> {
@@ -690,7 +689,7 @@ impl StripPass<'_> {
     /// The trailing chevron and its menu, recorded only while the chips overflow ([`RowFit`]). The
     /// menu lists every chip: visibility comes from the last pass's rects, so listing only hidden
     /// ones would add and drop rows under the open menu.
-    fn overflow_menu(&mut self, ui: &mut Recorder) {
+    fn overflow_menu(&self, ui: &mut Recorder) {
         let strip = self.strip;
         let items = self.items;
         let button_id = strip.with("overflow");
@@ -714,29 +713,21 @@ impl StripPass<'_> {
             MenuLanding::Row(button_id.with(items[slot].key))
         });
         let row_style = self.menu_style.map(|menu| &menu.item);
-        let picked = Menu::below(&chevron.response)
+        Menu::below(&chevron.response)
             .style(self.menu_style)
             .landing(landing)
             .size(SizeSpec::HUG)
             .show(ui, |ui| {
-                let mut picked = None;
                 for (i, item) in items.iter().enumerate() {
-                    if MenuItem::new(item.label)
-                        .id(button_id.with(item.key))
+                    let row = button_id.with(item.key);
+                    MenuPick::offer(ui, row, strip, item.key);
+                    MenuItem::new(item.label)
+                        .id(row)
                         .style(row_style)
                         .selected(selected == Some(i))
-                        .show(ui)
-                        .left
-                        .clicked()
-                    {
-                        picked = Some(i);
-                    }
+                        .show(ui);
                 }
-                picked
             });
-        if let Some(slot) = picked.and_then(|picked| picked.inner) {
-            self.menu_picked = Some(slot);
-        }
     }
 
     /// Keyboard travel on the WAI-ARIA tab pattern: arrows step, `Home`/`End` jump, `Ctrl+Tab`

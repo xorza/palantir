@@ -102,7 +102,7 @@ impl<'a> MenuItem<'a> {
     pub fn show(mut self, ui: &mut Recorder) -> Response {
         // Single `response_for` probe: the body is decorative, so the response is identical
         // before and after the node records.
-        let mut response = self.widget.activation_response(ui, Activation::Button);
+        let response = self.widget.activation_response(ui, Activation::Button);
         let id = response.id;
         let disabled = response.disabled;
         // A lit row, under the pointer or pressed, sits on a fill its resting hint ink may not
@@ -133,7 +133,6 @@ impl<'a> MenuItem<'a> {
 
         let label = ui.intern(self.label);
         // Passive hints watch for wake-up while their parent owns dispatch.
-        let mut shortcut_fired = false;
         let shortcut = match self.shortcut {
             MenuShortcut::None => None,
             MenuShortcut::Hint(shortcut) => {
@@ -141,7 +140,6 @@ impl<'a> MenuItem<'a> {
                 Some(shortcut)
             }
             MenuShortcut::Activate(shortcut) => {
-                shortcut_fired = !disabled && ui.shortcut_pressed(shortcut);
                 ui.click_on(shortcut, id);
                 Some(shortcut)
             }
@@ -190,14 +188,7 @@ impl<'a> MenuItem<'a> {
         };
         self.widget.record(ui, Some(&look.chrome), body);
 
-        if shortcut_fired {
-            response.activate();
-        }
-        // `response` folds in the synthesized shortcut click, which a probe of the id would not.
-        if response.clicked() {
-            ui.close_overlay();
-        }
-        response
+        response.closes_overlay(ui)
     }
 }
 

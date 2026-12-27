@@ -539,6 +539,7 @@ pub(super) fn trace(
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Action;
     use palantir::Recording;
     use palantir::glam::{UVec2, Vec2};
     use palantir::{AgentWindow, Harness, Key, PointerButton, WidgetId};
@@ -548,26 +549,29 @@ mod tests {
     use crate::samples::patchbay::board::{Input, Kind, Node, input_id, node_id, output_id};
     use crate::shell::Shell;
 
-    fn opened() -> (Harness, Shell) {
-        let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
+    fn opened() -> (Harness<Action>, Shell) {
+        let mut h = Harness::builder(UVec2::new(1440, 900))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Patchbay, h.assets());
         h.session(&mut shell).settle().unwrap();
         (h, shell)
     }
 
     /// The first node of `kind`, as the patch has it now.
-    fn node(h: &mut Harness, kind: Kind) -> Node {
+    fn node(h: &mut Harness<Action>, kind: Kind) -> Node {
         h.ui_mut().with_singleton::<Patchbay, _>(|_, state| {
             let nodes = state.board.patch.nodes();
             nodes.iter().find(|node| node.kind == kind).unwrap().clone()
         })
     }
 
-    fn center(h: &Harness, id: WidgetId) -> Vec2 {
+    fn center(h: &Harness<Action>, id: WidgetId) -> Vec2 {
         h.ui().response_for(id).rect.unwrap().center()
     }
 
-    fn drag(h: &mut Harness, shell: &mut Shell, from: Vec2, to: Vec2) {
+    fn drag(h: &mut Harness<Action>, shell: &mut Shell, from: Vec2, to: Vec2) {
         h.press(from, PointerButton::Left);
         h.frame_app(shell);
         for at in [from.midpoint(to), to] {

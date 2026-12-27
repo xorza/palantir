@@ -129,12 +129,12 @@ const fn pin<T>(name: &'static str, want_size: usize, want_align: usize) -> Pin 
 
 /// Expected `size_of::<Ui>()` under `cfg(test)`, one value for both profiles: the scene's
 /// `cfg(debug_assertions)` check fields sit on each plane's `Tree`, which `Forest` heap-allocates.
-const UI_SIZE: usize = 3496;
+const UI_SIZE: usize = 3448;
 
 /// Expected `size_of::<WindowFrames>()` under `cfg(test)`, the only build this module compiles
 /// in. Test-only and bench-only cells are zero-sized in release, so read it as a drift tripwire,
 /// not the shipped footprint.
-const WINDOW_FRAMES_SIZE: usize = 7328;
+const WINDOW_FRAMES_SIZE: usize = 7280;
 
 /// The per-frame hot-struct inventory, one `pin::<Type>(name, size, align)` per row, driving
 /// [`print_hot_struct_sizes`] (`#[ignore]`; prints the live table) and
@@ -236,7 +236,7 @@ const PINS: &[Pin] = &[
     pin::<Modal<'static>>("widgets::Modal", 400, 8),
     pin::<Tooltip<'static>>("widgets::Tooltip", 472, 8),
     pin::<GpuView>("widgets::GpuView", 152, 8),
-    pin::<Menu<'static>>("widgets::Menu", 552, 8),
+    pin::<Menu<'static>>("widgets::Menu", 536, 8),
     pin::<MenuItem<'static>>("widgets::MenuItem", 176, 8),
     pin::<ShapedText>("layout::ShapedText", 40, 8),
     pin::<TextShapeKey>("text::TextShapeKey", 24, 8),

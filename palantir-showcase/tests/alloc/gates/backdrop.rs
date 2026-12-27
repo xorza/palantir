@@ -1,10 +1,9 @@
 //! Backdrops over the Settings sample add no allocation to a steady frame.
 
-use palantir::internals::Ui;
 use palantir::{
-    Configure, Lens, Material, MaterialPaint, Paint, Panel, Rect, RgbaF32, Shape, SizeSpec,
+    Configure, Lens, Material, MaterialPaint, Paint, Panel, Rect, RgbaF32, Shape, SizeSpec, Ui,
 };
-use palantir_showcase2::{MAIN_WINDOW, Page, Shell};
+use palantir_showcase2::{Action, MAIN_WINDOW, Page, Shell};
 
 use crate::gates::audit_compose_frames;
 
@@ -17,7 +16,7 @@ enum Look {
 
 /// A toolbar, a sidebar and a popup as backdrops over the tree in `look`, and a square under the
 /// toolbar's backdrop in `under`.
-fn backdrops(ui: &mut Ui, shell: &mut Shell, look: Look, under: RgbaF32) {
+fn backdrops(ui: &mut Ui<Action>, shell: &mut Shell, look: Look, under: RgbaF32) {
     Panel::zstack()
         .id_salt("alloc-backdrop")
         .size(SizeSpec::FILL)

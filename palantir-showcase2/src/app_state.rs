@@ -12,6 +12,7 @@ use crate::home;
 use crate::job::Job;
 use crate::look::appearance::Appearance;
 use crate::page::Page;
+use crate::page_states::PageStates;
 use crate::shell::appearance_panel::SchemeIcons;
 
 pub const MAIN_WINDOW: WindowToken = WindowToken(0);
@@ -30,6 +31,7 @@ pub(crate) struct AppState {
     pub(crate) note: String,
     pub(crate) color: RgbaF32,
     pub(crate) appearance: Appearance,
+    pub(crate) pages: PageStates,
     /// The background work's job, while one runs or since it finished.
     pub(crate) job: Option<Job>,
     /// Whether the main window asks before it closes, and whether it is asking.
@@ -73,12 +75,25 @@ impl AppState {
             note: String::from("shared between both windows"),
             color: RgbaF32::hex(0x3b82f6),
             appearance: Appearance::new(),
+            pages: PageStates::default(),
             job: None,
             unsaved: false,
             asks_to_close: false,
             shows_parts: false,
             goto: None,
         }
+    }
+
+    /// Run `body` over a page's own state beside the rest, as a page that still changes both as it
+    /// records needs.
+    pub(crate) fn with_page<S: Default + 'static, R>(
+        &mut self,
+        body: impl FnOnce(&mut Self, &mut S) -> R,
+    ) -> R {
+        let mut state = self.pages.lend::<S>();
+        let result = body(self, &mut state);
+        self.pages.take_back(state);
+        result
     }
 
     /// Ready the state for a record: the themes stand for the look's edits, and a picture a new

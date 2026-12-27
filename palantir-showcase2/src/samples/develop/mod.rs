@@ -492,6 +492,7 @@ fn toolbar(ui: &mut Ui, k: Kit, viewport: Option<Size>, fitted: &mut Option<f32>
 
 #[cfg(test)]
 mod tests {
+    use crate::samples::develop::Action;
     use palantir::Recording;
     use palantir::glam::{UVec2, Vec2};
     use palantir::{AgentWindow, Harness, PointerButton};
@@ -501,7 +502,7 @@ mod tests {
     use crate::samples::develop::{Develop, tone_view};
     use crate::shell::Shell;
 
-    fn recipe(h: &mut Harness) -> Recipe {
+    fn recipe(h: &mut Harness<Action>) -> Recipe {
         h.ui_mut()
             .with_singleton::<Develop, _>(|_, state| state.recipe)
     }
@@ -510,7 +511,10 @@ mod tests {
     /// takes it away again.
     #[test]
     fn the_curve_bends_under_the_pointer() {
-        let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1440, 900))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Develop, h.assets());
         h.session(&mut shell).settle().unwrap();
         let area = h.layout_rect(tone_view::curve_id()).unwrap();
@@ -534,7 +538,10 @@ mod tests {
     /// A look sets every setting at once, and the picture as shot is one of them.
     #[test]
     fn a_look_sets_the_recipe() {
-        let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1440, 900))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Develop, h.assets());
         h.session(&mut shell).settle().unwrap();
         for (label, saturation) in [("Looks", 1.0), ("Silver", 0.0), ("As shot", 1.0)] {

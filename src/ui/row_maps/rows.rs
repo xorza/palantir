@@ -12,6 +12,8 @@ use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::input::watch::{KeyboardWake, PointerWake};
 use crate::ui::Ui;
 use crate::ui::behavior::WidgetInput;
+use crate::ui::overlay_close::OverlayClose;
+use crate::ui::recorder::Recorder;
 use crate::ui::routes::{KeyMatch, On, OpenEdit, Then, WidgetEdge};
 use crate::ui::row_maps::{RowInput, RowMap};
 use std::marker::PhantomData;
@@ -177,6 +179,18 @@ impl<E> Response<E> {
         self.row(ui, WidgetEdge::Focus, ByLevel(map))
     }
 
+    /// Have a left click, or a key that acts on the widget, close the innermost overlay recording now:
+    /// the [`Popup`](crate::Popup), [`Modal`](crate::Modal) or [`Menu`](crate::Menu) whose body this
+    /// call runs in, as egui's `Ui::close` closes the innermost closable container
+    /// (<https://docs.rs/egui/latest/egui/struct.Ui.html#method.close>). The overlay closes after the
+    /// widget's own rows ran. A dialog's button and a [`MenuItem`](crate::MenuItem) close theirs so.
+    /// Outside every overlay it does nothing, as a row shown in the main tree has nothing to close.
+    /// Refused: a close handle passed into each body, a second route to the same close.
+    pub fn closes_overlay(self, ui: &mut Recorder) -> Self {
+        ui.close_on_click(self.id);
+        self
+    }
+
     /// What a widget of your own makes, as its [`Behavior`](crate::widget::Behavior) hands it over.
     pub fn on_event<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(&E) -> A + 'static) -> Self
     where
@@ -190,6 +204,22 @@ impl<E> Response<E> {
                 event: PhantomData,
             },
         )
+    }
+}
+
+#[expect(
+    clippy::return_self_not_must_use,
+    reason = "the call makes the row, whatever becomes of the response"
+)]
+impl Response<OverlayClose> {
+    /// The overlay closes: whoever shows it while a flag of its own is up lowers the flag. One a
+    /// trigger opens closes by itself.
+    pub fn on_close<A: 'static>(
+        self,
+        ui: &mut Ui<A>,
+        map: impl Fn(OverlayClose) -> A + 'static,
+    ) -> Self {
+        self.on_event(ui, move |&how| map(how))
     }
 }
 

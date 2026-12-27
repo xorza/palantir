@@ -2,6 +2,7 @@
 //! the frame on the screen, the actions to the app's `update`, and what that asks for.
 
 use crate::common::tracy;
+use crate::common::type_slots::Slot;
 use crate::input::Input;
 use crate::input::frame_edges::{Edge, PointerAround, PointerStep, ScrollStep, StepKind};
 use crate::primitives::identity::widget_id::WidgetId;
@@ -11,10 +12,13 @@ use crate::primitives::input::interaction::scroll_input::ScrollInput;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent};
+use crate::primitives::input::shortcut::Shortcut;
 use crate::ui::Ui;
 use crate::ui::app::App;
 use crate::ui::behavior::WidgetInput;
 use crate::ui::commands::{Answer, Ask, Command, Commands, UiCommands};
+use crate::ui::overlay_close::OverlayClose;
+use crate::ui::overlay_stack::OverlayStack;
 use crate::ui::routes::{KeyMatch, On, OpenEdit, Then, WidgetEdge};
 use crate::ui::row_maps::{RowInput, Rows};
 use crate::ui::window::Window;
@@ -168,8 +172,13 @@ impl<A: 'static> Dispatcher<A> {
             // A press routes by what the edges ahead of it left.
             window.input.resolve_scopes();
             // A drag cut off with its widget is delivered already.
-            if !window.input.is_met(idx) && self.deliver_edge(window, edge) {
-                window.input.meet_edge(idx);
+            if !window.input.is_met(idx) {
+                let behaved = mem::take(&mut self.behaved);
+                // A widget with a behavior may read the edge in its record too.
+                if self.deliver_edge(window, edge) && !self.behaved {
+                    window.input.meet_edge(idx);
+                }
+                self.behaved |= behaved;
             }
             self.answer(window);
             idx += 1;
@@ -179,10 +188,29 @@ impl<A: 'static> Dispatcher<A> {
         }
     }
 
+    /// Tell the widgets what the record ended: what it left out, and that a modal closed an overlay it
+    /// cancelled. Whether the actions that gave wait for the next frame.
+    pub(super) fn end_record(&mut self, window: &mut Window, overlays: &mut OverlayStack) -> bool {
+        let ended = self.deliver_ends(window);
+        let cancelled = self.deliver_cancels(window, overlays);
+        (ended || cancelled) && self.has_actions()
+    }
+
+    /// Tell each overlay the frame recorded cancelled that a modal closed it. Whether there was any.
+    fn deliver_cancels(&mut self, window: &mut Window, overlays: &mut OverlayStack) -> bool {
+        let mut any = false;
+        while let Some(overlay) = overlays.next_cancelled() {
+            any = true;
+            self.deliver(window, overlay, WidgetInput::Close(OverlayClose::Dismissed));
+            self.answer(window);
+        }
+        any
+    }
+
     /// Have what a widget had begun as the record left it out end at the rows and the behavior it
-    /// had: a drag, the focus, the hover. This frame's record has none for it. Whether the actions
-    /// that gave wait for the next frame.
-    pub(super) fn deliver_ends(&mut self, window: &mut Window) -> bool {
+    /// had: a drag, the focus, the hover. This frame's record has none for it. Whether anything
+    /// ended.
+    fn deliver_ends(&mut self, window: &mut Window) -> bool {
         let input = &mut window.input;
         let unfocused = input.take_gone_focus();
         let left = input.take_gone_hover();
@@ -206,7 +234,7 @@ impl<A: 'static> Dispatcher<A> {
         }
         self.answer(window);
         mem::swap(&mut self.shown, &mut self.before);
-        self.has_actions()
+        true
     }
 
     /// Whether anything took `edge`.
@@ -214,7 +242,11 @@ impl<A: 'static> Dispatcher<A> {
         match edge {
             Edge::Pointer(step) => {
                 let input = step_input(&window.input, step);
-                self.deliver(window, step.id, input)
+                let met = self.deliver(window, step.id, input);
+                match step.kind {
+                    StepKind::Clicked { .. } => self.deliver_outside(step.id) || met,
+                    _ => met,
+                }
             }
             Edge::Scroll(step) => {
                 let input = scroll_input(&window.input, step);
@@ -226,44 +258,82 @@ impl<A: 'static> Dispatcher<A> {
         }
     }
 
-    /// Run the behavior of the widget `id` over `input`, then the rows of `input` and of each event
-    /// it made, in record order. Whether there were any.
+    /// Run the rows of `input` on the widget `id`, then each behavior that takes it, in record order.
+    /// Whether there were any.
     fn deliver(&mut self, window: &mut Window, id: WidgetId, input: WidgetInput<'_>) -> bool {
         if !input.ends() && window.input.is_disabled(id) {
             return false;
         }
-        let behavior = self.shown.routes.behavior_of(id);
-        let events = behavior.map_or(0, |slot| {
-            self.behaved = true;
-            self.shown
-                .routes
-                .run(slot, id, input, window, &mut self.widget_commands)
-        });
-        let mut met = behavior.is_some();
+        let mut met = false;
         for route in self.shown.routes.iter() {
-            if let (On::Widget(of, edge), Then::Map(slot)) = (route.on, route.then)
+            if let On::Widget(of, edge) = route.on
                 && of == id
                 && edge.meets(&input)
             {
-                self.shown
-                    .maps
-                    .give(slot, RowInput::Widget(input), &mut self.actions);
+                match route.then {
+                    Then::Map(slot) => {
+                        self.shown
+                            .maps
+                            .give(slot, RowInput::Widget(input), &mut self.actions);
+                    }
+                    Then::Close(overlay, how) => self.widget_commands.close_overlay(overlay, how),
+                    Then::Behave(..) | Then::Click(_) => {
+                        unreachable!("an edge gives an action or closes an overlay")
+                    }
+                }
                 met = true;
             }
         }
+        let mut idx = 0;
+        while let Some(route) = self.shown.routes.get(idx) {
+            idx += 1;
+            if let (On::Widget(of, WidgetEdge::Any), Then::Behave(slot, whole)) =
+                (route.on, route.then)
+                && of == id
+            {
+                self.behave(window, slot, whole, input);
+                met = true;
+            }
+        }
+        met
+    }
+
+    /// Run the behavior at `slot` over `input`, with the state of the widget `whole`, then the rows of
+    /// each event it made.
+    fn behave(&mut self, window: &mut Window, slot: Slot, whole: WidgetId, input: WidgetInput<'_>) {
+        self.behaved = true;
+        let events = self
+            .shown
+            .routes
+            .run(slot, whole, input, window, &mut self.widget_commands);
         for idx in 0..events {
-            let event = self
-                .shown
-                .routes
-                .event(behavior.expect("a behavior made the events"), idx);
+            let event = self.shown.routes.event(slot, idx);
             for route in self.shown.routes.iter() {
-                if let (On::Widget(of, WidgetEdge::Event), Then::Map(slot)) = (route.on, route.then)
-                    && of == id
+                if let (On::Widget(of, WidgetEdge::Event), Then::Map(map)) = (route.on, route.then)
+                    && of == whole
                 {
                     self.shown
                         .maps
-                        .give(slot, RowInput::Event(event), &mut self.actions);
+                        .give(map, RowInput::Event(event), &mut self.actions);
                 }
+            }
+        }
+    }
+
+    /// Close the overlay whose barrier `id` is.
+    fn deliver_outside(&mut self, id: WidgetId) -> bool {
+        self.close_where(|on| matches!(on, On::Outside(barrier) if barrier == id))
+    }
+
+    /// Ask each overlay to close whose route `meets` finds.
+    fn close_where(&mut self, meets: impl Fn(On) -> bool) -> bool {
+        let mut met = false;
+        for route in self.shown.routes.iter() {
+            if meets(route.on)
+                && let Then::Close(overlay, how) = route.then
+            {
+                self.widget_commands.close_overlay(overlay, how);
+                met = true;
             }
         }
         met
@@ -308,11 +378,28 @@ impl<A: 'static> Dispatcher<A> {
                             let click = WidgetInput::Click(PointerButton::Left, click);
                             met |= self.deliver(window, id, click);
                         }
-                        Then::Behave(_) => unreachable!("a behavior is of a widget, not of a key"),
+                        Then::Behave(slot, whole) => {
+                            self.behave(window, slot, whole, WidgetInput::Key(&press));
+                            met = true;
+                        }
+                        Then::Close(..) => unreachable!("Escape closes through its own route"),
                     }
                 }
-                On::Widget(id, WidgetEdge::Any) if input.is_granted_to(press, id) => {
-                    met |= self.deliver(window, id, WidgetInput::Key(&press));
+                On::Escape(overlay)
+                    if Shortcut::key(Key::Escape).matches(press)
+                        && input.is_granted_to(press, overlay) =>
+                {
+                    self.widget_commands
+                        .close_overlay(overlay, OverlayClose::Dismissed);
+                    met = true;
+                }
+                On::Widget(id, WidgetEdge::Any)
+                    if input.is_granted_to(press, id) && !input.is_disabled(id) =>
+                {
+                    if let Then::Behave(slot, whole) = route.then {
+                        self.behave(window, slot, whole, WidgetInput::Key(&press));
+                        met = true;
+                    }
                 }
                 _ => {}
             }
@@ -340,18 +427,31 @@ impl<A: 'static> Dispatcher<A> {
         met
     }
 
-    fn deliver_watched(&mut self, window: &Window, event: PointerEvent) -> bool {
+    fn deliver_watched(&mut self, window: &mut Window, event: PointerEvent) -> bool {
         let mut met = false;
-        for route in self.shown.routes.iter() {
-            if let (On::Pointer(wake, plane), Then::Map(slot)) = (route.on, route.then)
-                && wake.takes(event)
-                && window.input.hears(plane)
-            {
-                self.shown
-                    .maps
-                    .give(slot, RowInput::Pointer(event), &mut self.actions);
-                met = true;
+        let mut idx = 0;
+        while let Some(route) = self.shown.routes.get(idx) {
+            idx += 1;
+            let On::Pointer(wake, plane) = route.on else {
+                continue;
+            };
+            if !wake.takes(event) || !window.input.hears(plane) {
+                continue;
             }
+            match route.then {
+                Then::Map(slot) => {
+                    self.shown
+                        .maps
+                        .give(slot, RowInput::Pointer(event), &mut self.actions);
+                }
+                Then::Behave(slot, whole) => {
+                    self.behave(window, slot, whole, WidgetInput::Pointer(event));
+                }
+                Then::Click(_) | Then::Close(..) => {
+                    unreachable!("a watched event gives an action or goes to a behavior")
+                }
+            }
+            met = true;
         }
         met
     }
@@ -461,17 +561,14 @@ impl<A: 'static> Dispatcher<A> {
 
     fn run_command(&mut self, window: &mut Window, command: Command) {
         match command {
-            Command::Focus(id) => {
-                window.input.set_focus(id);
-                self.tell_focus(window);
-            }
-            Command::ClearFocus => {
-                window.input.clear_focus();
-                self.tell_focus(window);
-            }
-            Command::FocusWithin(ancestor, end) => window.input.set_focus_within(ancestor, end),
             Command::CommitEdit => self.commit_edit(window),
-            Command::ChangeState(change) => change(window),
+            Command::Change(change) => {
+                change(window);
+                self.tell_focus(window);
+            }
+            Command::CloseOverlay(id, how) => {
+                self.deliver(window, id, WidgetInput::Close(how));
+            }
             Command::OpenWindow(token, config) => {
                 window.host.window_requests.commands.open(token, *config);
             }

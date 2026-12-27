@@ -12,6 +12,7 @@ use crate::primitives::input::watch::PointerWake;
 use crate::scene::plane::Plane;
 use crate::ui::behavior::{Behavior, WidgetInput};
 use crate::ui::commands::UiCommands;
+use crate::ui::overlay_close::OverlayClose;
 use crate::ui::window::Window;
 use std::any::Any;
 use std::fmt;
@@ -48,13 +49,17 @@ pub(super) enum On {
     Key(KeyMatch, KeyReader),
     KeyUp(Key),
     Pointer(PointerWake, Plane),
+    /// A press of any button that began and ended on this barrier, also a disabled overlay's.
+    Outside(WidgetId),
+    /// Escape, where it is granted to this overlay itself, also a disabled one.
+    Escape(WidgetId),
     CloseRequest,
 }
 
 /// An edge of one widget.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum WidgetEdge {
-    /// Whatever reaches it, for its behavior.
+    /// Whatever reaches it, for a behavior.
     Any,
     Press(PointerButton),
     Click(PointerButton),
@@ -85,9 +90,12 @@ pub(super) enum KeyMatch {
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Then {
     Map(Slot),
-    Behave(Slot),
+    /// The behavior, with the state and the events of the widget.
+    Behave(Slot, WidgetId),
     /// A left click of the widget.
     Click(WidgetId),
+    /// The overlay closes.
+    Close(WidgetId, OverlayClose),
 }
 
 /// What becomes of an edit in progress as a chord's row acts.
@@ -144,7 +152,8 @@ impl Routes {
         self.list.push(Route { on, then });
     }
 
-    pub(super) fn behave<B: Behavior>(&mut self, id: WidgetId, behavior: B) {
+    /// Have `behavior` take what `on` waits for, with the state and the events of the widget `id`.
+    pub(super) fn behave<B: Behavior>(&mut self, on: On, id: WidgetId, behavior: B) {
         let store = self
             .behaviors
             .store_of::<Behaviors<B>>(|| Box::<Behaviors<B>>::default());
@@ -154,7 +163,7 @@ impl Routes {
         let idx = u32::try_from(behaviors.list.len()).expect("fewer behaviors than nodes");
         behaviors.list.push(behavior);
         let slot = Slot { store, idx };
-        self.push(On::Widget(id, WidgetEdge::Any), Then::Behave(slot));
+        self.push(on, Then::Behave(slot, id));
     }
 
     pub(super) fn get(&self, idx: usize) -> Option<Route> {
@@ -163,16 +172,6 @@ impl Routes {
 
     pub(super) fn iter(&self) -> impl Iterator<Item = Route> + '_ {
         self.list.iter().copied()
-    }
-
-    /// The behavior the widget `id` was recorded with.
-    pub(super) fn behavior_of(&self, id: WidgetId) -> Option<Slot> {
-        self.list
-            .iter()
-            .find_map(|route| match (route.on, route.then) {
-                (On::Widget(of, WidgetEdge::Any), Then::Behave(slot)) if of == id => Some(slot),
-                _ => None,
-            })
     }
 
     /// Run the behavior at `slot` of the widget `id`; its events stay in the store until the next

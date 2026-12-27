@@ -4,8 +4,9 @@ use crate::primitives::input::interaction::click::Click;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::scroll_input::ScrollInput;
 use crate::primitives::input::keyboard::key_press::KeyPress;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerEvent};
 use crate::ui::commands::UiCommands;
+use crate::ui::overlay_close::OverlayClose;
 use crate::ui::window::Window;
 
 /// What a widget does with its input, ahead of the record that shows it. It holds what the widget
@@ -14,8 +15,8 @@ use crate::ui::window::Window;
 /// record.
 ///
 /// A window runs it once for each edge that reaches the widget, in the order they came, each as one
-/// [`WidgetInput`]; then the app's rows, for the edge and for each event it made. As iced's
-/// `Widget::update`, with the widget's state in the tree and its messages in the shell
+/// [`WidgetInput`], after the app's rows for the edge and ahead of those for each event it made. As
+/// iced's `Widget::update`, with the widget's state in the tree and its messages in the shell
 /// ([`button.rs`](https://github.com/iced-rs/iced/blob/master/widget/src/button.rs)). Refused: one
 /// run a frame with all its input, a struct whose fields mostly hold nothing and say no order.
 pub trait Behavior: 'static {
@@ -39,7 +40,8 @@ pub trait Behavior: 'static {
 }
 
 /// One edge that reached a widget. A disabled widget gets none but the end of what it had begun:
-/// [`Hover`](Self::Hover) and [`Focus`](Self::Focus) of `false` and a cut [`Drag`](Self::Drag).
+/// [`Hover`](Self::Hover) and [`Focus`](Self::Focus) of `false`, a cut [`Drag`](Self::Drag) and the
+/// [`Close`](Self::Close) of an overlay.
 #[derive(Clone, Copy, Debug)]
 pub enum WidgetInput<'a> {
     /// A button went down on it.
@@ -62,6 +64,10 @@ pub enum WidgetInput<'a> {
     Pasted(&'a str),
     /// Hand over what is being typed; the edit goes on.
     Commit,
+    /// A pointer event the widget watches, wherever it lands.
+    Pointer(PointerEvent),
+    /// The overlay the widget is closes, unless whoever keeps it open shows it on.
+    Close(OverlayClose),
 }
 
 impl WidgetInput<'_> {
@@ -70,6 +76,7 @@ impl WidgetInput<'_> {
         match self {
             Self::Hover(on) | Self::Focus(on) => !*on,
             Self::Drag(_, drag) => drag.ended(),
+            Self::Close(_) => true,
             _ => false,
         }
     }

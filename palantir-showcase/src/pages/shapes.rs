@@ -223,7 +223,7 @@ mod tests {
         let kits = Kits::default();
         let dark = kits.kit(ColorScheme::Dark, &Palette::DARK);
         let light = kits.kit(ColorScheme::Light, &Palette::LIGHT);
-        let mut h = Harness::builder(UVec2::new(200, 200)).build();
+        let mut h = Harness::builder(UVec2::new(200, 200)).actions().build();
         let mut builds = 0;
         for (k, want) in [(dark, 1), (light, 2), (light, 2), (dark, 3)] {
             h.frame(|ui| retained_mesh(ui, k, "test", |_| builds += 1));

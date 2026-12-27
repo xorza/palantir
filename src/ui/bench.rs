@@ -32,7 +32,6 @@
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::assets::Assets;
 use crate::ui::window_frames::WindowFrames;
-use std::convert::Infallible;
 
 use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::easing::Easing;
@@ -55,8 +54,9 @@ use crate::primitives::reduction::Reduction;
 use crate::theme::Theme;
 use crate::theme::metrics::{Metrics, SpaceSteps, TextSteps};
 use crate::theme::palette::Palette;
+use crate::ui::Ui;
+use crate::ui::app::App;
 use crate::ui::frame_report::FramePaint;
-use crate::ui::internals::Ui;
 use crate::ui::ui_preferences::UiPreferences;
 use criterion::Criterion;
 use glam::UVec2;
@@ -86,7 +86,7 @@ fn bench_theme() -> Theme {
 
 /// Put `frames` under the bench's look: motion, transparency and power whole, whatever the host's
 /// settings say, and [`bench_theme`].
-pub(crate) fn settle_look(frames: &mut WindowFrames<Infallible>) {
+pub(crate) fn settle_look<A: 'static>(frames: &mut WindowFrames<A>) {
     frames.edit_settings(|settings| {
         settings.preferences = UiPreferences {
             motion: Preference::Fixed(Reduction::Unreduced),
@@ -150,11 +150,12 @@ pub(crate) const TIMING: Timing = Timing::PassOnly;
 /// A host on the desktop's present strategy (`DirectAdaptive`, as the winit host runs). The
 /// default would measure the screenshot path, which copies the backbuffer out on skip and full
 /// frames, and a retained target paints a partial frame where the desktop cannot.
-pub(crate) fn bench_host(g: &BenchGpu, time: OffscreenTime) -> OffscreenHost {
+pub(crate) fn bench_host<A: 'static>(g: &BenchGpu, time: OffscreenTime) -> OffscreenHost<A> {
     let mut host = OffscreenHost::builder(g.handles())
         .collect_gpu_stats(false)
         .swapchain_present()
         .time(time)
+        .actions()
         .build();
     settle_look(host.frames_mut());
     host
@@ -164,8 +165,8 @@ pub(crate) fn bench_host(g: &BenchGpu, time: OffscreenTime) -> OffscreenHost {
 /// GPU submit. Time comes from [`CpuClock`]: a real `Instant` unless the arm steps its own, since
 /// a frozen clock could classify frames `PaintOnly` and skip the record closure.
 #[derive(Debug)]
-struct CpuHarness {
-    h: Harness,
+struct CpuHarness<A> {
+    h: Harness<A>,
     clock: CpuClock,
 }
 
@@ -176,11 +177,12 @@ enum CpuClock {
     Stepped(u32),
 }
 
-impl CpuHarness {
+impl<A: 'static> CpuHarness<A> {
     fn new(time: OffscreenTime) -> Self {
         let mut h = Harness::builder(BENCH_SURFACE)
             .system_scale(BENCH_DPR)
             .depth(HarnessDepth::Compose)
+            .actions()
             .build();
         settle_look(h.frames_mut());
         Self {
@@ -192,7 +194,7 @@ impl CpuHarness {
         }
     }
 
-    fn frame(&mut self, record: impl FnMut(&mut Ui)) -> FramePaint {
+    fn frame(&mut self, app: &mut impl App<Action = A>) -> FramePaint {
         let time = match &mut self.clock {
             CpuClock::Realtime(start) => start.elapsed(),
             CpuClock::Stepped(frames) => {
@@ -201,7 +203,7 @@ impl CpuHarness {
             }
         };
         self.h.set_time(time);
-        self.h.frame(record).paint
+        self.h.frame_app(app).paint
     }
 }
 
@@ -292,7 +294,7 @@ impl Arm {
     fn input<S: Scene>(
         self,
         state: &SceneFrame<S>,
-        ui: &mut Ui,
+        ui: &mut Ui<S::Action>,
         n: u32,
     ) -> Option<InputEvent<'static>> {
         match self {
@@ -324,7 +326,7 @@ impl Arm {
 
     /// Ready `frames` for frame `n`: the theming arm starts a transition to the theme it does not
     /// show whenever none runs, from the third frame on and after a rare landing.
-    fn prepare(self, frames: &mut WindowFrames<Infallible>, n: u32) {
+    fn prepare<A: 'static>(self, frames: &mut WindowFrames<A>, n: u32) {
         let ui = frames.ui();
         if self != Self::Theming
             || n < 2
@@ -427,6 +429,7 @@ fn main_pass_batch<S: Scene>(c: &mut Criterion, backends: &Backends) {
             let mut host = OffscreenHost::builder(g.handles())
                 .collect_gpu_stats(true)
                 .swapchain_present()
+                .actions()
                 .build();
             settle_look(host.frames_mut());
             let mut state = SceneFrame::<S>::open(host.assets());
@@ -474,24 +477,23 @@ fn scroll<S>(state: &mut SceneFrame<S>) {
 const SETTLE_FRAMES: u32 = 4;
 
 fn gpu_frame<S: Scene>(
-    host: &mut OffscreenHost,
+    host: &mut OffscreenHost<S::Action>,
     target: &OwnedTarget,
     state: &mut SceneFrame<S>,
 ) -> FramePaint {
-    let mut app = |ui: &mut Ui| state.record(ui);
     host.set_system_scale(BENCH_DPR)
-        .frame(target.as_target(), &mut app)
+        .frame(target.as_target(), state)
         .paint
 }
 
 #[derive(Debug)]
-struct GpuArm {
+struct GpuArm<A> {
     arm: Arm,
-    host: OffscreenHost,
+    host: OffscreenHost<A>,
     targets: Vec<OwnedTarget>,
 }
 
-impl GpuArm {
+impl<A: 'static> GpuArm<A> {
     fn new(arm: Arm, g: &BenchGpu) -> Self {
         Self {
             arm,
@@ -500,7 +502,12 @@ impl GpuArm {
         }
     }
 
-    fn frame<S: Scene>(&mut self, g: &BenchGpu, state: &mut SceneFrame<S>, n: u32) -> FramePaint {
+    fn frame<S: Scene<Action = A>>(
+        &mut self,
+        g: &BenchGpu,
+        state: &mut SceneFrame<S>,
+        n: u32,
+    ) -> FramePaint {
         let Self { arm, host, targets } = self;
         let target = &targets[n as usize % targets.len()];
         if arm.clock() == OffscreenTime::Manual {
@@ -524,7 +531,7 @@ impl GpuArm {
 pub(crate) fn drive_arms<S: Scene>(
     g: &BenchGpu,
     frames: u32,
-    mut visit: impl FnMut(&str, &OffscreenHost),
+    mut visit: impl FnMut(&str, &OffscreenHost<S::Action>),
 ) {
     for arm in Arm::ALL {
         let mut run = GpuArm::new(arm, g);
@@ -558,7 +565,7 @@ pub(crate) fn integration<S: Scene>(c: &mut Criterion, backends: &Backends) {
                                 harness.on_input(up);
                             });
                         }
-                        h.frame(|ui| state.record(ui))
+                        h.frame(state)
                     };
                     (frame, assets)
                 }),
@@ -590,12 +597,12 @@ fn record<S: Scene>(c: &mut Criterion) {
     group.bench_function(Backend::Cpu.case("frame"), |b| {
         let mut h = Harness::builder(BENCH_SURFACE)
             .system_scale(BENCH_DPR)
+            .actions()
             .build();
         let mut state = SceneFrame::<S>::open(h.assets());
-        h.frame(|ui| state.record(ui));
-        let mut app = |ui: &mut Ui| state.record(ui);
+        h.frame_app(&mut state);
         let mut pass = || {
-            h.frames_mut().record_alone(&mut app);
+            h.frames_mut().record_alone(&mut state);
         };
         pass();
         b.iter(&mut pass);
@@ -618,6 +625,7 @@ fn main_pass<S: Scene>(c: &mut Criterion, backends: &Backends) {
             let mut host = OffscreenHost::builder(g.handles())
                 .collect_gpu_stats(true)
                 .swapchain_present()
+                .actions()
                 .build();
             settle_look(host.frames_mut());
             let mut state = SceneFrame::<S>::open(host.assets());

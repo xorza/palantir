@@ -30,7 +30,6 @@ pub(super) fn menu_body(h: &Harness, for_id: WidgetId) -> NodeId {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct MenuRow {
     pub(super) node: NodeId,
-    pub(super) id: WidgetId,
     pub(super) rect: Rect,
 }
 
@@ -41,14 +40,12 @@ pub(super) fn menu_rows(h: &Harness, for_id: WidgetId) -> Vec<MenuRow> {
     let tree = h.ui().tree(Layer::Menu);
     let ends = tree.records.subtree_end();
     let body_end = ends[body].end() as usize;
-    let ids = tree.records.widget_id();
     let rects = &h.ui().plane_layout(Layer::Menu).rect;
     let mut rows = Vec::new();
     let mut i = body + 1;
     while i < body_end {
         rows.push(MenuRow {
             node: NodeId(i as u32),
-            id: ids[i],
             rect: rects[i],
         });
         i = ends[i].end() as usize;

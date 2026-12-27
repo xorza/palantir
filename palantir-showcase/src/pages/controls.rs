@@ -423,6 +423,7 @@ fn danger_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
 
 #[cfg(test)]
 mod tests {
+    use crate::Action;
     use std::time::Duration;
 
     use crate::action::Ui;
@@ -443,7 +444,10 @@ mod tests {
         let look = Appearance::new();
         for motion in [Reduction::Unreduced, Reduction::Reduced] {
             let mut record = |ui: &mut Ui| build(ui, k, &look);
-            let mut h = Harness::builder(UVec2::new(1000, 1600)).mono().build();
+            let mut h = Harness::builder(UVec2::new(1000, 1600))
+                .mono()
+                .actions()
+                .build();
             h.edit_settings(|settings| {
                 settings.preferences = UiPreferences {
                     motion: Preference::Fixed(motion),
@@ -451,7 +455,8 @@ mod tests {
                 }
             });
             h.prime(2, &mut record);
-            let shown = |h: &Harness| h.ui().singleton::<State>().unwrap().syncing.is_some();
+            let shown =
+                |h: &Harness<Action>| h.ui().singleton::<State>().unwrap().syncing.is_some();
             for _ in 0..2 {
                 h.click("Apply");
                 h.frame(&mut record);

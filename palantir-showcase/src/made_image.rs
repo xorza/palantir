@@ -56,6 +56,7 @@ mod tests {
         let gpu = headless_test_gpu();
         let mut h = Harness::builder(UVec2::new(8, 4))
             .depth(HarnessDepth::gpu(gpu.handles()))
+            .actions()
             .build();
         let mut assets = h.assets();
         let made = MadeImage::new(&mut assets, two_texels);

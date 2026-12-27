@@ -437,6 +437,11 @@ impl<A: 'static> WindowFrames<A> {
         made
     }
 
+    /// [`Self::between`] for what reads nothing.
+    pub(crate) fn command(&mut self, ask: impl FnOnce(&mut UiCommands)) {
+        self.between(|_, commands| ask(commands));
+    }
+
     /// Edit the settings the window holds, for a host whose app says none of its own, and ask for a
     /// frame where what it shows moved.
     pub(crate) fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) {
@@ -556,7 +561,7 @@ impl<A: 'static> WindowFrames<A> {
         // next frame applies it.
         let cancelled = double_layout && overlays.needs_pass();
         let hover_moved = window.input.settle();
-        let ended = self.dispatcher.deliver_ends(window);
+        let ended = self.dispatcher.end_record(window, overlays);
         let removed = forest.ids.rollover();
         self.engines.sweep(removed);
         window.memory.sweep(removed, window.clock.pass_stamp());

@@ -633,6 +633,7 @@ fn draws_every_page(scheme: ColorScheme) {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(480, 320))
         .depth(HarnessDepth::gpu(gpu.handles()))
+        .actions()
         .build();
     h.set_system_color_scheme(Some(scheme));
     let palette = Palette::stock(scheme);
@@ -698,6 +699,7 @@ fn every_page_records_its_census() {
     let size = UVec2::new(1280, 720);
     let mut h = Harness::builder(size)
         .depth(HarnessDepth::gpu(gpu.handles()))
+        .actions()
         .build();
     let mut census = Vec::new();
     for (page, label) in Shell::page_labels().enumerate() {

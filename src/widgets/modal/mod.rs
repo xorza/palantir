@@ -7,36 +7,35 @@ use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
 use crate::theme::modal::ModalTheme;
+use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recording;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
-use crate::widget_core::overlay_response::OverlayResponse;
+use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
 use crate::widget_core::widget::{MaterialBox, Widget};
 use std::rc::Rc;
 
 /// A centered dialog over a dimming, input-blocking barrier in [`Layer::Modal`].
-/// The barrier or Esc closes it as [`OverlayClose::Dismissed`](crate::OverlayClose::Dismissed)
-/// unless [`Self::click_outside`] blocks them; a [`Recorder::close_overlay`](crate::widget::Recorder::close_overlay) in the body closes it
-/// from inside.
+/// The barrier or Esc closes it as [`OverlayClose::Dismissed`]
+/// unless [`Self::click_outside`] blocks them; a widget in the body that
+/// [closes it](crate::Response::closes_overlay) does so from inside.
 ///
 /// On the frame it opens, focus moves to its first Tab stop, however it was opened, as
 /// WAI-ARIA's dialog pattern asks (<https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/>),
 /// and returns to the widget that held it when the modal closes.
 ///
 /// In the frame it opens, every light-dismiss overlay open before it closes as
-/// [`OverlayClose::Dismissed`](crate::OverlayClose::Dismissed), except those it records inside:
+/// [`OverlayClose::Dismissed`], except those it records inside:
 /// such an overlay records collapsed, so the frame paints it gone. A menu on [`Layer::Menu`]
 /// would otherwise sit above the scrim and take the first press; Windows ends a menu's mode as
 /// a dialog activates. Record a modal before the overlays it may open over: one that already
 /// recorded in the pass costs the frame a second pass.
 ///
-/// A modal is open while it records. Stop recording it only on the frame its response reads
-/// [`closed`](OverlayResponse::closed), or after
-/// [`Recorder::withdraw_input_scope`](crate::widget::Recorder::withdraw_input_scope) of its id: a modal that merely
-/// stops recording keeps every key and press one more frame, so the next key goes nowhere.
+/// A modal is open while it records: its [`on_close`](crate::Response::on_close) tells the app, which
+/// then leaves it out of the same frame's record.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Modal<'a> {
@@ -82,7 +81,7 @@ impl<'a> Modal<'a> {
     }
 
     /// What a press on the barrier and Esc do: [`ClickOutside::Dismiss`], the default, closes it
-    /// as [`OverlayClose::Dismissed`](crate::OverlayClose::Dismissed); [`ClickOutside::Block`]
+    /// as [`OverlayClose::Dismissed`]; [`ClickOutside::Block`]
     /// swallows both and stays open, for a dialog the user must answer. A modal always blocks the
     /// layers below it; a [`Popup`](crate::Popup) is the overlay presses pass through.
     pub const fn click_outside(mut self, click_outside: ClickOutside) -> Self {
@@ -95,7 +94,7 @@ impl<'a> Modal<'a> {
         mut self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
-    ) -> OverlayResponse<R> {
+    ) -> InnerResponse<R, OverlayClose> {
         let root_id = self.widget.resolve(ui.recorder());
 
         // `theme.panel` is still borrowed at `scope.record`, which owns `ui` mutably.

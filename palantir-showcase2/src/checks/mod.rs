@@ -205,7 +205,10 @@ mod tests {
     /// A click ticks its own box, whichever list it is in, and a second one clears it.
     #[test]
     fn each_box_holds_its_own_tick() {
-        let mut h = Harness::builder(UVec2::new(1400, 1000)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1400, 1000))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Checks, h.assets());
         h.session(&mut shell).settle().unwrap();
         for (label, ticks) in [

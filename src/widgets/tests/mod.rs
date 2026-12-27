@@ -269,11 +269,10 @@ fn widget_setters_check_their_kinds() {
         },
         || {
             let mut h = Harness::mono(SURFACE);
-            Menu::open_at(
-                h.ui_mut(),
-                WidgetId::from_hash("m"),
-                Vec2::new(f32::NAN, 0.0),
-            );
+            h.command(|commands| {
+                let at = Vec2::new(f32::NAN, 0.0);
+                Menu::open_at(commands, WidgetId::from_hash("m"), at);
+            });
         },
     ];
     for set in offset {

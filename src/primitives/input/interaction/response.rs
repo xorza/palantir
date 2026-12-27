@@ -269,21 +269,6 @@ impl<E> Response<E> {
         self.left.double_clicked()
     }
 
-    /// One-frame edge: a press+release landed on the widget on **any** button without latching a
-    /// drag. The dismissal question for overlay backdrops, where `clicked` would leave a menu
-    /// opened by a secondary button un-closable by it.
-    #[inline]
-    pub const fn any_clicked(&self) -> bool {
-        let mut i = 0;
-        while i < PointerButton::COUNT {
-            if self.button(PointerButton::ALL[i]).clicked() {
-                return true;
-            }
-            i += 1;
-        }
-        false
-    }
-
     /// The per-button slice for a **runtime** `button`; for a known button read its field.
     #[inline]
     pub const fn button(&self, button: PointerButton) -> &PointerButtonState {

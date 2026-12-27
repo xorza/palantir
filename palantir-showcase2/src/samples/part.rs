@@ -135,6 +135,7 @@ fn label_theme(k: Kit, base: &ButtonTheme) -> ButtonTheme {
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Action;
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, Harness};
 
@@ -152,10 +153,13 @@ mod tests {
             if !matches!(catalog::entry(sample).kind, PageKind::Sample) {
                 continue;
             }
-            let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
+            let mut h = Harness::builder(UVec2::new(1440, 900))
+                .mono()
+                .actions()
+                .build();
             let mut shell = Shell::open(sample, h.assets());
             h.session(&mut shell).settle().unwrap();
-            let named = |h: &Harness| -> Vec<Page> {
+            let named = |h: &Harness<Action>| -> Vec<Page> {
                 Page::ALL
                     .into_iter()
                     .filter(|&page| h.layout_rect(part::label_id(page)).is_some())

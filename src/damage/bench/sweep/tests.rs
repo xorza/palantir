@@ -25,14 +25,18 @@ use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
 use crate::shape::Shape;
 use crate::ui::assets::Assets;
+use crate::ui::commands::Commands;
 use crate::ui::internals::Ui;
+use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
 use std::collections::HashSet;
+use std::convert::Infallible;
 use std::time::Duration;
+use std::vec;
 
 const SURFACE: Rect = Rect::new(0.0, 0.0, 1280.0, 720.0);
 
@@ -795,9 +799,13 @@ struct SmallScene {
 }
 
 impl Scene for SmallScene {
+    type Action = Infallible;
+
     fn open(_: Assets) -> Self {
         Self::default()
     }
+
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
 
     fn record(&mut self, ui: &mut Ui) {
         Panel::vstack()

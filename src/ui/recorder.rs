@@ -21,7 +21,7 @@ use crate::primitives::input::key_class::{KeyClass, KeyFilter};
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
-use crate::primitives::input::pointer::PointerEvent;
+use crate::primitives::input::pointer::{PointerButton, PointerEvent};
 use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::input::tab_end::TabEnd;
 use crate::primitives::input::watch::{KeyboardWake, PointerWake};
@@ -52,9 +52,10 @@ use crate::ui::frame_cause::FrameCause;
 use crate::ui::inspected_widget::InspectedWidget;
 use crate::ui::layer_scope::LayerScope;
 use crate::ui::layout_reads::{LayoutReads, RowFit, ScrollHold};
+use crate::ui::overlay_close::OverlayClose;
 use crate::ui::overlay_stack::OverlayStack;
 use crate::ui::record_pass::RecordPass;
-use crate::ui::routes::{KeyMatch, On, OpenEdit, Routes, Then};
+use crate::ui::routes::{KeyMatch, On, OpenEdit, Routes, Then, WidgetEdge};
 use crate::ui::window;
 use crate::ui::window::Window;
 use crate::window::cursor_icon::CursorIcon;
@@ -271,23 +272,61 @@ impl Recorder {
             .shortcut_presses_at(reader, shortcut.into())
     }
 
-    /// Whether a press this frame matches `shortcut` and was granted to the scope `owner` itself:
-    /// for an overlay that acts on the key, which one with no scope yet, as on the frame it opens,
-    /// must not read as the content around it. Watches the chord, as [`Self::shortcut_pressed`]
-    /// does.
-    pub(crate) fn shortcut_granted_to(
-        &mut self,
-        owner: WidgetId,
-        shortcut: impl Into<Shortcut>,
-    ) -> bool {
-        self.window
-            .input
-            .shortcut_granted_to(owner, shortcut.into())
+    /// Wake for a press of `key`, whatever the modifiers.
+    pub(crate) fn watch_key(&mut self, key: Key) {
+        self.window.input.watch_key(key);
     }
 
-    /// Have `behavior` take the input of the widget `id` until the next record.
-    pub(crate) fn behave<B: Behavior>(&mut self, id: WidgetId, behavior: B) {
-        self.routes.behave(id, behavior);
+    /// Have `behavior` take the input of the widget `part` until the next record, with the state and
+    /// the events of the widget `whole` it is a part of, as a bar's title is.
+    pub(crate) fn behave<B: Behavior>(&mut self, part: WidgetId, whole: WidgetId, behavior: B) {
+        self.routes
+            .behave(On::Widget(part, WidgetEdge::Any), whole, behavior);
+    }
+
+    /// Have `behavior` take the pointer events of `wake` for the widget `whole`, wherever they land,
+    /// but one an overlay cuts off from the layer recording now.
+    pub(crate) fn behave_on_pointer<B: Behavior>(
+        &mut self,
+        wake: PointerWake,
+        whole: WidgetId,
+        behavior: B,
+    ) {
+        self.window.input.watch_pointer(wake);
+        let on = On::Pointer(wake, self.forest.cur_plane());
+        self.routes.behave(on, whole, behavior);
+    }
+
+    /// Have `behavior` take a press of `shortcut` for the widget `whole`, heard where the record
+    /// stands: for one with no scope of its own to be granted the key.
+    pub(crate) fn behave_on_shortcut<B: Behavior>(
+        &mut self,
+        shortcut: Shortcut,
+        whole: WidgetId,
+        behavior: B,
+    ) {
+        self.watch_shortcut(shortcut);
+        let on = KeyMatch::Shortcut(shortcut, OpenEdit::Keep);
+        let on = On::Key(on, self.key_reader());
+        self.routes.behave(on, whole, behavior);
+    }
+
+    /// Close the overlay `overlay` on Escape and on a press on its barrier.
+    pub(crate) fn dismiss_by(&mut self, barrier: WidgetId, overlay: WidgetId) {
+        self.watch_shortcut(Key::Escape);
+        let close = Then::Close(overlay, OverlayClose::Dismissed);
+        self.routes.push(On::Outside(barrier), close);
+        self.routes.push(On::Escape(overlay), close);
+    }
+
+    /// Have a click of the widget `id` close the innermost overlay recording now, if there is one.
+    pub(crate) fn close_on_click(&mut self, id: WidgetId) {
+        if let Some(overlay) = self.overlays.innermost() {
+            self.routes.push(
+                On::Widget(id, WidgetEdge::Click(PointerButton::Left)),
+                Then::Close(overlay, OverlayClose::Requested),
+            );
+        }
     }
 
     /// Have a strike of `keys` click the widget `id` while the focus is in it, where its scope is
@@ -615,38 +654,6 @@ impl Recorder {
         &mut self.overlays
     }
 
-    /// Close the innermost overlay recording now: the [`Popup`](crate::Popup),
-    /// [`Modal`](crate::Modal) or menu whose body this call runs in, which reports
-    /// [`OverlayClose::Requested`](crate::OverlayClose::Requested) this frame. A dialog's button
-    /// and an activated [`MenuItem`](crate::MenuItem) close their overlay so, as egui's
-    /// `Ui::close` closes the innermost closable container
-    /// (<https://docs.rs/egui/latest/egui/struct.Ui.html#method.close>). A no-op outside every
-    /// overlay, where a row shown in the main tree has nothing to close. Refused: a close handle
-    /// passed into each body, a second route to the same close.
-    #[inline]
-    #[track_caller]
-    pub fn close_overlay(&mut self) {
-        self.overlays.close_innermost();
-        // Its click may have met a row, which asks for no second pass; this one drops the overlay.
-        self.request_relayout();
-    }
-
-    /// Withdraw an [`input_scope`](crate::Configure::input_scope) this pass recorded.
-    /// Holds through the end of the next frame; the current pass is unaffected, since
-    /// scope paths resolve at pass start against a one-frame-old cascade.
-    #[inline]
-    pub fn withdraw_input_scope(&mut self, id: WidgetId) {
-        self.window.input.withdraw_input_scope(id);
-    }
-
-    /// Take back a [`Self::withdraw_input_scope`] of `id` this frame, for an overlay that closed and
-    /// opened again in it. Refused: every claim taking it back, as an app that settles a close after
-    /// its record shows the overlay in the frame's second pass too, and the claim it left would
-    /// swallow the next frame's input.
-    pub(crate) fn reclaim_input_scope(&mut self, id: WidgetId) {
-        self.window.input.reclaim_input_scope(id);
-    }
-
     /// Resolve a widget's identity recipe against the open parent into its record
     /// id. [`Widget::resolve`] is the one caller.
     ///
@@ -738,12 +745,6 @@ impl Recorder {
         let size = self.window.input.arranged.size(id);
         self.layout_reads.size(id, size);
         size
-    }
-
-    /// [`Self::response_for`] of an overlay's barrier, whose interaction a disabled overlay keeps:
-    /// disabling takes what the body does, not the way out of it.
-    pub(crate) fn barrier_response(&self, id: WidgetId) -> Response {
-        self.window.input.response(id, self.newest_pos())
     }
 
     /// Say that this pass drew something to the center of the widget `id`, taken to stand `center` from
@@ -1020,16 +1021,6 @@ impl Recorder {
     /// [`Self::focus_first_within`] does, or the last, as a list End opens lands on its last row.
     pub const fn set_focus_within(&mut self, ancestor: WidgetId, end: TabEnd) {
         self.window.input.set_focus_within(ancestor, end);
-    }
-
-    /// [`Self::set_focus_within`] for a key a widget read as a move of focus: the ring shows.
-    pub(crate) const fn enter_focus_by_key(&mut self, ancestor: WidgetId, end: TabEnd) {
-        self.window.input.enter_focus_by_key(ancestor, end);
-    }
-
-    /// [`Self::set_focus`] for a key a widget read as a move of focus: the ring shows.
-    pub(crate) const fn move_focus_by_key(&mut self, id: WidgetId) {
-        self.window.input.move_focus_by_key(id);
     }
 
     /// Pointer position in logical pixels (surface space), or `None` off-surface. `&mut` because

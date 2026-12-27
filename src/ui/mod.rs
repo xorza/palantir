@@ -20,6 +20,7 @@ pub(crate) mod inspected_widget;
 pub(crate) mod layer_scope;
 pub(crate) mod layout_reads;
 pub(crate) mod loop_policy;
+pub(crate) mod overlay_close;
 mod overlay_stack;
 pub(crate) mod record_pass;
 pub(crate) mod recorder;

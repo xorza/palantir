@@ -1,13 +1,14 @@
 //! Headless wgpu device, one-frame render and texture readback into an `Image`.
 
 use palantir::glam::UVec2;
-use palantir::internals::Ui;
+use palantir::internals;
 use palantir::internals::{OwnedTarget, TargetSpec, TestGpu, headless_test_gpu};
 use palantir::wgpu;
 use palantir::{
     ColorScheme, DebugOverlayConfig, FramePaint, Image, OffscreenHost, OffscreenTime, Palette,
-    Preference, RgbaF32, SystemScale, TextShaper,
+    Preference, RgbaF32, SystemScale, TextShaper, Ui,
 };
+use std::convert::Infallible;
 
 use crate::fixtures::DARK_BG;
 use crate::theme;
@@ -57,8 +58,8 @@ pub(crate) struct Capture {
 
 /// A headless host plus the surface every frame renders at; settings persist until changed.
 #[derive(Debug)]
-pub(crate) struct VisualRig {
-    pub(crate) host: OffscreenHost,
+pub(crate) struct VisualRig<A = Infallible> {
+    pub(crate) host: OffscreenHost<A>,
     gpu: TestGpu,
     target_usages: wgpu::TextureUsages,
     /// The surface, in physical px, which each fixture names: none is right for every one.
@@ -78,6 +79,13 @@ impl VisualRig {
     pub(crate) fn unsnapped(physical: UVec2) -> Self {
         Self::raise(physical, false)
     }
+}
+
+impl<A: 'static> VisualRig<A> {
+    /// [`VisualRig::new`], for a scene whose rows give an `A`.
+    pub(crate) fn acting(physical: UVec2) -> Self {
+        Self::raise(physical, true)
+    }
 
     fn raise(physical: UVec2, pixel_snap: bool) -> Self {
         let gpu = headless_test_gpu();
@@ -86,6 +94,7 @@ impl VisualRig {
             .shaper(TextShaper::new())
             .pixel_snap(pixel_snap)
             .time(OffscreenTime::Manual)
+            .actions()
             .build();
         // Pinned, so neither the system's report nor `ColorScheme::FALLBACK` picks the scheme.
         host.edit_settings(|settings| {
@@ -149,7 +158,7 @@ impl VisualRig {
     }
 
     /// Render one frame of `scene` into a fresh target and read it back.
-    pub(crate) fn frame(&mut self, mut scene: impl FnMut(&mut Ui)) -> Capture {
+    pub(crate) fn frame(&mut self, mut scene: impl FnMut(&mut Ui<A>)) -> Capture {
         let physical = self.physical;
         let target = OwnedTarget::new(
             &self.gpu,
@@ -165,7 +174,7 @@ impl VisualRig {
         let report = self
             .host
             .set_system_scale(self.scale)
-            .frame(target.as_target(), &mut scene);
+            .frame(target.as_target(), &mut internals::recorded_app(&mut scene));
 
         let image = target.read_back();
         Capture {
@@ -175,14 +184,14 @@ impl VisualRig {
     }
 
     /// `n` discarded frames of `scene`, for state that builds over several.
-    pub(crate) fn prime(&mut self, n: u32, mut scene: impl FnMut(&mut Ui)) -> &mut Self {
+    pub(crate) fn prime(&mut self, n: u32, mut scene: impl FnMut(&mut Ui<A>)) -> &mut Self {
         for _ in 0..n {
             self.frame(&mut scene);
         }
         self
     }
 
-    pub(crate) fn settled_frame(&mut self, n: u32, mut scene: impl FnMut(&mut Ui)) -> Capture {
+    pub(crate) fn settled_frame(&mut self, n: u32, mut scene: impl FnMut(&mut Ui<A>)) -> Capture {
         self.prime(n, &mut scene);
         self.frame(scene)
     }

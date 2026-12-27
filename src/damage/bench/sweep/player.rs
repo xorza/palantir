@@ -12,7 +12,6 @@ use crate::host::offscreen::{OffscreenHost, OffscreenTime};
 use crate::primitives::geometry::rect::Rect;
 use crate::ui::bench::bench_host;
 use crate::ui::frame_report::FramePaint;
-use crate::ui::internals::Ui;
 use std::time::{Duration, Instant};
 
 /// Frames a new stage runs first: the first whole repaint fills its atlases.
@@ -82,10 +81,10 @@ pub(super) const fn played_frames(frames: u32, cycle_len: usize) -> usize {
 
 /// A stage's host, holding one screen still while arms take turns painting over it.
 #[derive(Debug)]
-pub(crate) struct Player<'a, S> {
+pub(crate) struct Player<'a, S: Scene> {
     gpu: &'a BenchGpu,
     stage: Stage,
-    host: OffscreenHost,
+    host: OffscreenHost<S::Action>,
     target: OwnedTarget,
     scene: SceneFrame<S>,
     /// Whether the last forced frame was whole: painted direct, it leaves the backbuffer stale, so a
@@ -134,7 +133,7 @@ impl<'a, S: Scene> Player<'a, S> {
             scene,
             ..
         } = self;
-        let mut app = |ui: &mut Ui| stage.record(scene, ui);
+        let mut app = scene.drawn(|scene, ui| stage.record(scene, ui));
         host.set_system_scale(stage.scale)
             .frame(target.as_target(), &mut app)
             .paint

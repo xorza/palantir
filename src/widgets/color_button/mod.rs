@@ -5,6 +5,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::theme::color_picker::ColorPickerTheme;
+use crate::ui::commands::UiCommands;
 use crate::ui::recorder::Recorder;
 use crate::ui::window::Window;
 use crate::widget_core::configurator::Configurator;
@@ -14,7 +15,7 @@ use crate::widget_core::value_response::ValueResponse;
 use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
-use crate::widgets::popup::trigger_state::{Opening, TriggerRow};
+use crate::widgets::popup::trigger_row::{Opening, TriggerRow};
 use std::rc::Rc;
 
 /// The color the open panel left on its last pass, over the bound one it was given. A caller that
@@ -113,16 +114,14 @@ impl<'a> ColorButton<'a> {
 
 /// Driving a color button's panel from outside, by the button's id.
 impl ColorButton<'static> {
-    /// Open the panel of the color button `id`, e.g. from a keyboard shortcut; it records on the
-    /// button's next `show`.
-    pub fn open(ui: &mut Recorder, id: WidgetId) {
-        TriggerRow::<Self>::open(ui, id, Opening::Below);
+    /// Open the panel of the color button `id`, e.g. from a keyboard shortcut.
+    pub fn open(commands: &mut UiCommands, id: WidgetId) {
+        TriggerRow::<Self>::open(commands, id, Opening::Below);
     }
 
-    /// Close the panel of the color button `id`, giving back the input it held at once; a no-op
-    /// if closed.
-    pub fn close(ui: &mut Recorder, id: WidgetId) {
-        TriggerRow::<Self>::close(ui, id);
+    /// Close the panel of the color button `id`.
+    pub fn close(commands: &mut UiCommands, id: WidgetId) {
+        TriggerRow::<Self>::close(commands, id);
     }
 
     /// Whether the panel of the color button `id` is open. Allocates no row.

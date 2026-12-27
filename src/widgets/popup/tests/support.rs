@@ -5,10 +5,10 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
-use crate::ui::internals::Ui;
+use crate::ui::Ui;
+use crate::ui::overlay_close::OverlayClose;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::overlay_response::OverlayClose;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
 use glam::{UVec2, Vec2};
@@ -21,26 +21,23 @@ pub(super) const BODY_W: f32 = 100.0;
 
 pub(super) const BODY_H: f32 = 60.0;
 
-/// What one record pass of [`record_body`] observed.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct BodyPass {
-    /// The popup reported dismissal.
-    pub(super) dismissed: bool,
-    /// The `Main` panel under the popup saw a click.
-    pub(super) main_clicked: bool,
+/// What a scene here gives: a press on the panel under the popup, or the popup closing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Heard {
+    Main,
+    Closed(OverlayClose),
 }
 
-/// A clickable `Main` panel with a popup over it; read inside the record pass, where one-frame
-/// edges are live.
-pub(super) fn record_body(ui: &mut Ui, config: Option<ClickOutside>) -> BodyPass {
-    let main_id = WidgetId::from_hash("main-bg");
-    let mut dismissed = false;
+pub(super) const DISMISSED: [Heard; 1] = [Heard::Closed(OverlayClose::Dismissed)];
+
+/// A clickable `Main` panel with a popup over it.
+pub(super) fn record_body(ui: &mut Ui<Heard>, config: Option<ClickOutside>) {
     Panel::vstack()
-        .id(main_id)
+        .id(WidgetId::from_hash("main-bg"))
         .size(SizeSpec::FILL)
         .sense(Sense::CLICK)
         .show(ui, |ui| {
-            dismissed = Popup::new()
+            Popup::new()
                 .anchor(Anchor::at_point(ANCHOR))
                 .id(WidgetId::from_hash("test-popup"))
                 .click_outside(config)
@@ -51,17 +48,22 @@ pub(super) fn record_body(ui: &mut Ui, config: Option<ClickOutside>) -> BodyPass
                         .size((Sizing::fixed(BODY_W), Sizing::fixed(BODY_H)))
                         .show(ui, |_| {});
                 })
-                .close
-                == Some(OverlayClose::Dismissed);
-        });
-    BodyPass {
-        dismissed,
-        main_clicked: ui.response_for(main_id).left.clicked(),
-    }
+                .response
+                .on_close(ui, Heard::Closed);
+        })
+        .response
+        .on_click(ui, |_| Heard::Main);
 }
 
-/// One frame of [`record_body`], pass A's observation.
-pub(super) fn frame_body(h: &mut Harness, config: impl Into<Option<ClickOutside>>) -> BodyPass {
+/// What `act` on a popup of `config`, open for a frame, gave.
+pub(super) fn heard(
+    config: impl Into<Option<ClickOutside>>,
+    act: impl FnOnce(&mut Harness<Heard>),
+) -> Vec<Heard> {
     let config = config.into();
-    *h.frame_passes(|ui| record_body(ui, config)).a()
+    let mut h = Harness::acting(SURFACE);
+    h.frame(|ui| record_body(ui, config));
+    act(&mut h);
+    h.frame(|ui| record_body(ui, config));
+    h.take_actions()
 }

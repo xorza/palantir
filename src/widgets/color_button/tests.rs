@@ -73,13 +73,13 @@ fn the_chip_toggles_its_panel() {
     assert_eq!(panel_nodes(&h), 0, "the second click closed it");
     assert!(!ColorButton::is_open(h.ui(), id));
 
-    ColorButton::open(h.ui_mut(), id);
+    h.command(|commands| ColorButton::open(commands, id));
     frame(&mut h, &mut color);
     assert!(
         h.rect(PopupTrigger::popup_id(id)).is_some(),
         "open shows the panel"
     );
-    ColorButton::close(h.ui_mut(), id);
+    h.command(|commands| ColorButton::close(commands, id));
     frame(&mut h, &mut color);
     assert_eq!(panel_nodes(&h), 0, "close hides it");
 }
@@ -323,7 +323,7 @@ fn the_chip_shows_what_the_panel_picks() {
         assert_ne!(pressed, start, "{deferred}: premise");
         assert_eq!(chip(&h), pressed.to_f16(), "{deferred}");
 
-        ColorButton::close(h.ui_mut(), id);
+        h.command(|commands| ColorButton::close(commands, id));
         let _ = frame(&mut h);
         let _ = frame(&mut h);
         let bound = if deferred { start } else { pressed };

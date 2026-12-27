@@ -4,6 +4,7 @@ use palantir::{Assets, Preference, Reduction, RgbaF32, UiPreferences, WindowSett
 
 use crate::appearance::Appearance;
 use crate::job::Job;
+use crate::page_states::PageStates;
 use crate::pages::effects;
 use crate::pages::icons::Icons;
 use crate::pages::images::Sources;
@@ -22,6 +23,7 @@ pub(crate) struct AppState {
     pub(crate) note: String,
     pub(crate) color: RgbaF32,
     pub(crate) appearance: Appearance,
+    pub(crate) pages: PageStates,
     /// The windows page's background job, while one runs or since it finished.
     pub(crate) job: Option<Job>,
     pub(crate) scheme_icons: SchemeIcons,
@@ -57,8 +59,21 @@ impl AppState {
             note: String::from("shared between both windows"),
             color: RgbaF32::hex(0x3b82f6),
             appearance: Appearance::new(),
+            pages: PageStates::default(),
             job: None,
         }
+    }
+
+    /// Run `body` over a page's own state beside the rest, as a page that still changes both as it
+    /// records needs.
+    pub(crate) fn with_page<S: Default + 'static, R>(
+        &mut self,
+        body: impl FnOnce(&mut Self, &mut S) -> R,
+    ) -> R {
+        let mut state = self.pages.lend::<S>();
+        let result = body(self, &mut state);
+        self.pages.take_back(state);
+        result
     }
 
     /// Ready the state for a record: the themes stand for the look's edits, and an image a new

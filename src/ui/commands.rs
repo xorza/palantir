@@ -5,6 +5,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::tab_end::TabEnd;
 use crate::primitives::paint::image::Image;
+use crate::ui::overlay_close::OverlayClose;
 use crate::ui::window::Window;
 use crate::window::error::ScreenshotError;
 use crate::window::screenshot::Screenshot;
@@ -146,7 +147,8 @@ impl<A> Commands<A> {
     }
 }
 
-/// The commands that name no action: all that a [`Behavior`](crate::widget::Behavior) needs.
+/// The commands that name no action: all that a [`Behavior`](crate::widget::Behavior) and a call
+/// such as [`Menu::open`](crate::Menu::open) need.
 #[derive(Debug, Default)]
 pub struct UiCommands {
     list: VecDeque<Command>,
@@ -154,11 +156,10 @@ pub struct UiCommands {
 
 /// One thing asked for.
 pub(super) enum Command {
-    Focus(WidgetId),
-    ClearFocus,
-    FocusWithin(WidgetId, TabEnd),
+    /// A change of the focus or of what a widget keeps.
+    Change(Box<dyn FnOnce(&mut Window)>),
     CommitEdit,
-    ChangeState(Box<dyn FnOnce(&mut Window)>),
+    CloseOverlay(WidgetId, OverlayClose),
     OpenWindow(WindowToken, Box<WindowConfig>),
     CloseWindow(WindowToken),
     CopyText(String),
@@ -171,11 +172,9 @@ pub(super) enum Command {
 impl fmt::Debug for Command {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::Focus(_) => "Focus",
-            Self::ClearFocus => "ClearFocus",
-            Self::FocusWithin(..) => "FocusWithin",
+            Self::Change(_) => "Change",
             Self::CommitEdit => "CommitEdit",
-            Self::ChangeState(_) => "ChangeState",
+            Self::CloseOverlay(..) => "CloseOverlay",
             Self::OpenWindow(..) => "OpenWindow",
             Self::CloseWindow(_) => "CloseWindow",
             Self::CopyText(_) => "CopyText",
@@ -198,17 +197,50 @@ impl UiCommands {
     /// Move the keyboard focus to `id`, whatever the [`FocusPolicy`](crate::FocusPolicy). A widget
     /// that cannot take it, one not focusable, disabled or hidden, loses it as the frame ends.
     pub fn focus(&mut self, id: WidgetId) {
-        self.push(Command::Focus(id));
+        self.change(move |window| window.input.set_focus(id));
     }
 
     /// Leave nothing focused.
     pub fn clear_focus(&mut self) {
-        self.push(Command::ClearFocus);
+        self.change(|window| window.input.clear_focus());
     }
 
     /// Move the focus to the Tab stop at `end` under `ancestor`, as the frame's record leaves them.
     pub fn focus_within(&mut self, ancestor: WidgetId, end: TabEnd) {
-        self.push(Command::FocusWithin(ancestor, end));
+        self.change(move |window| window.input.set_focus_within(ancestor, end));
+    }
+
+    /// [`Self::focus`] for a key a widget read as a move of focus: the ring shows.
+    pub(crate) fn focus_by_key(&mut self, id: WidgetId) {
+        self.change(move |window| window.input.move_focus_by_key(id));
+    }
+
+    /// [`Self::focus_within`] for a key a widget read as a move of focus: the ring shows.
+    pub(crate) fn focus_within_by_key(&mut self, ancestor: WidgetId, end: TabEnd) {
+        self.change(move |window| window.input.enter_focus_by_key(ancestor, end));
+    }
+
+    /// [`Self::focus`] on what `find` finds in the window as it stands then.
+    pub(crate) fn focus_where(&mut self, find: impl FnOnce(&Window) -> Option<WidgetId> + 'static) {
+        self.change(move |window| {
+            if let Some(id) = find(window) {
+                window.input.set_focus(id);
+            }
+        });
+    }
+
+    /// A key acted on the focused widget: its ring shows.
+    pub(crate) fn acted_by_key(&mut self) {
+        self.change(|window| window.input.acted_by_key());
+    }
+
+    /// Tell the overlay `id` to close, as `how` says.
+    pub(crate) fn close_overlay(&mut self, id: WidgetId, how: OverlayClose) {
+        self.push(Command::CloseOverlay(id, how));
+    }
+
+    fn change(&mut self, change: impl FnOnce(&mut Window) + 'static) {
+        self.push(Command::Change(Box::new(change)));
     }
 
     /// Have the open field hand over what is typed in it; the edit goes on. A shortcut's row does so
@@ -219,15 +251,22 @@ impl UiCommands {
     }
 
     /// Change what the widget `id` keeps as an `S`, which starts from its default. For a widget of
-    /// your own, in the call that opens it or moves it from outside.
+    /// your own, in the call that opens it or moves it from outside, as [`Menu::open`](crate::Menu::open).
     pub fn change_state<S: Default + 'static>(
         &mut self,
         id: WidgetId,
         change: impl FnOnce(&mut S) + 'static,
     ) {
-        self.push(Command::ChangeState(Box::new(move |window| {
-            window.lend_state(id, |_, state| change(state));
-        })));
+        self.change_state_in(id, |_, state| change(state));
+    }
+
+    /// [`Self::change_state`], which reads the window as it stands then.
+    pub(crate) fn change_state_in<S: Default + 'static>(
+        &mut self,
+        id: WidgetId,
+        change: impl FnOnce(&Window, &mut S) + 'static,
+    ) {
+        self.change(move |window| window.lend_state(id, change));
     }
 
     /// Open a window addressed by `token`, unique among live windows. The host applies every

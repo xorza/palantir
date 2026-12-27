@@ -74,12 +74,10 @@ fn a_dropdown_opens_and_picks_inside_every_overlay() {
     ] {
         let mut selected = OPTIONS[0];
         let mut h = Harness::mono(UVec2::new(400, 300));
-        h.frame(|ui| {
-            if matches!(opener, Opener::Menu) {
-                Menu::open_at(ui, menu_trigger(), Vec2::new(20.0, 20.0));
-            }
-            record(ui, opener, &mut selected);
-        });
+        if matches!(opener, Opener::Menu) {
+            h.command(|commands| Menu::open_at(commands, menu_trigger(), Vec2::new(20.0, 20.0)));
+        }
+        h.frame(|ui| record(ui, opener, &mut selected));
         h.frame(|ui| record(ui, opener, &mut selected));
         h.click(combo());
         h.frame(|ui| record(ui, opener, &mut selected));

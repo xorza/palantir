@@ -271,7 +271,10 @@ mod tests {
 
     #[test]
     fn a_click_opens_the_popup() {
-        let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
         let mut shell = Shell::open(Page::Materials, h.assets());
         h.frame_app(&mut shell);
         h.frame_app(&mut shell);

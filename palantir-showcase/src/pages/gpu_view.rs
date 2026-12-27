@@ -169,6 +169,7 @@ fn view(ui: &mut Ui, k: Kit, cube: &Rc<RefCell<Cube>>) {
 
 #[cfg(test)]
 mod tests {
+    use crate::Action;
     use std::cell::RefCell;
     use std::rc::Rc;
     use std::time::Duration;
@@ -215,9 +216,12 @@ mod tests {
                     .size(SizeSpec::FILL)
                     .show(ui, |ui| view(ui, k, &cube));
             };
-            let mut h = Harness::builder(UVec2::new(1000, 800)).mono().build();
+            let mut h = Harness::builder(UVec2::new(1000, 800))
+                .mono()
+                .actions()
+                .build();
             h.prime(2, &mut record);
-            let mut drag = |h: &mut Harness| {
+            let mut drag = |h: &mut Harness<Action>| {
                 let start = h.ui().response_for(view_id()).layout_rect.unwrap().center();
                 h.on_input(InputEvent::PointerMoved(start));
                 h.on_input(InputEvent::PointerPressed {

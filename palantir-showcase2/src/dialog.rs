@@ -2,7 +2,7 @@
 
 use crate::action::Ui;
 use palantir::{
-    Configure, Justify, Modal, OverlayResponse, Panel, SizeSpec, Sizing, Text, TextWrap,
+    Configure, InnerResponse, Justify, Modal, OverlayClose, Panel, SizeSpec, Sizing, Text, TextWrap,
 };
 
 use crate::look::kit::Kit;
@@ -24,7 +24,7 @@ impl Dialog {
         ui: &mut Ui,
         k: Kit,
         answers: impl FnOnce(&mut Ui),
-    ) -> OverlayResponse<()> {
+    ) -> InnerResponse<(), OverlayClose> {
         Modal::new().auto_id().show(ui, |ui| {
             Panel::vstack()
                 .size((Sizing::fixed(DIALOG_W), Sizing::HUG))

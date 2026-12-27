@@ -1,7 +1,7 @@
 //! Keyboard focus end to end. Palantir's harness tests hold each behavior a section shows, so the
 //! page carries no list to check by hand.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::appearance::Appearance;
 use crate::scaffold;
@@ -9,12 +9,11 @@ use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::Recording;
 use palantir::widget::Recorder;
 use palantir::{
     Axis, Button, Checkbox, ColorButton, ColorPicker, ComboBox, Configure, DragValue, FocusPolicy,
-    FocusRingTheme, Grid, Modal, Panel, PopupTrigger, RadioGroup, SizeSpec, Sizing, Slider, Switch,
-    Text, TextEdit, Track, WidgetId, Window, WindowSettings,
+    FocusRingTheme, Grid, Modal, Panel, PopupTrigger, RadioGroup, Response, SizeSpec, Sizing,
+    Slider, Switch, Text, TextEdit, Track, WidgetId, Window, WindowSettings,
 };
 
 static PLANS: [&str; 3] = ["Free", "Pro", "Team"];
@@ -84,7 +83,7 @@ fn form_id() -> WidgetId {
 }
 
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
-    ui.with_singleton::<State, _>(|ui, s| page(ui, k, s, app));
+    app.with_page::<State, _>(|app, s| page(ui, k, s, app));
 }
 
 fn page(ui: &mut Ui, k: Kit, s: &mut State, app: &mut AppState) {
@@ -313,7 +312,7 @@ fn containment(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
     Section::new("Focus inside overlays")
         .apis(&[
             api!(Modal::new),
-            api!(PopupTrigger::on),
+            api!(PopupTrigger::on as fn(&'static Response) -> PopupTrigger<'static>),
             api!(Recorder::focus_first_within),
         ])
         .show(ui, k, |ui| {
@@ -328,9 +327,7 @@ fn containment(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
             scaffold::row(ui, |ui| {
                 let r = Button::new().label("Open dialog").show(ui);
                 seen.note("Open dialog", r.focused);
-                if r.clicked() {
-                    s.dialog_open = true;
-                }
+                r.on_click(ui, |_| Action::page(|s: &mut State| s.dialog_open = true));
                 let trigger = Button::new().label("Filters ▾").show(ui);
                 seen.note("Filters ▾", trigger.focused);
                 PopupTrigger::on(&trigger)
@@ -344,9 +341,7 @@ fn containment(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
                                 .label(label)
                                 .show(ui);
                         }
-                        if Button::new().label("Done").show(ui).clicked() {
-                            ui.close_overlay();
-                        }
+                        Button::new().label("Done").show(ui).closes_overlay(ui);
                     });
             });
             if s.dialog_open {
@@ -356,7 +351,7 @@ fn containment(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
 }
 
 fn dialog(ui: &mut Ui, k: Kit, s: &mut State) {
-    let response = Modal::new().show(ui, |ui| {
+    let shown = Modal::new().show(ui, |ui| {
         Panel::vstack()
             .gap(M.space.md)
             .size((Sizing::fixed(300.0), Sizing::HUG))
@@ -367,18 +362,14 @@ fn dialog(ui: &mut Ui, k: Kit, s: &mut State) {
                     .size(SizeSpec::FILL_W)
                     .show(ui);
                 scaffold::row(ui, |ui| {
-                    if Button::new().label("Cancel").show(ui).clicked() {
-                        ui.close_overlay();
-                    }
-                    if Button::new().label("Rename").show(ui).clicked() {
-                        ui.close_overlay();
-                    }
+                    Button::new().label("Cancel").show(ui).closes_overlay(ui);
+                    Button::new().label("Rename").show(ui).closes_overlay(ui);
                 });
             });
     });
-    if response.closed() {
-        s.dialog_open = false;
-    }
+    shown
+        .response
+        .on_close(ui, |_| Action::page(|s: &mut State| s.dialog_open = false));
 }
 
 fn programmatic(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {

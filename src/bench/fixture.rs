@@ -5,7 +5,7 @@ use crate::gpu::bench_gpu::BenchGpu;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
 use crate::primitives::color::RgbaF32;
-use crate::ui::internals::Ui;
+use crate::widget::Recorder;
 use glam::UVec2;
 use std::time::Duration;
 
@@ -29,7 +29,7 @@ pub(crate) struct AlternatingClear {
 
 impl AlternatingClear {
     /// Give `ui` the next frame's color.
-    pub(crate) fn turn(&mut self, ui: &mut Ui) {
+    pub(crate) fn turn(&mut self, ui: &mut Recorder) {
         self.odd = !self.odd;
         ui.theme_mut().window_bg = if self.odd {
             RgbaF32::BLACK

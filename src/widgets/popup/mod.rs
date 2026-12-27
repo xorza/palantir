@@ -1,7 +1,7 @@
 //! The anchored floating body: the widget and the press-outside policy.
 
 pub(crate) mod popup_trigger;
-pub(crate) mod trigger_state;
+pub(crate) mod trigger_row;
 
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -11,13 +11,14 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
 use crate::scene::layer::Layer;
 use crate::theme::popup::PopupTheme;
+use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::menu_landing::MenuLanding;
-use crate::widget_core::overlay_response::OverlayResponse;
 use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
 use crate::widget_core::widget::{MaterialBox, Widget};
 use glam::Vec2;
@@ -34,10 +35,25 @@ use std::rc::Rc;
 /// barrier sits under the body and the popup owns keyboard and pointer watches for everything
 /// below it. Focus is unchanged. `click_outside(None)` takes neither.
 ///
-/// A popup the caller shows is open while it records. Stop recording it only on the frame its
-/// response reads [`closed`](OverlayResponse::closed), or after
-/// [`Recorder::withdraw_input_scope`](crate::widget::Recorder::withdraw_input_scope) of its id: a popup that merely
-/// stops recording keeps the keys and the pointer of the layers below one more frame.
+/// A popup the caller shows is open while it records: its [`on_close`](crate::Response::on_close) tells the
+/// app, which then leaves it out of the same frame's record.
+///
+/// ```
+/// # use palantir::{Block, Button, Popup, Ui};
+/// enum Action { Close, Pick }
+///
+/// fn panel(ui: &mut Ui<Action>, open: bool) {
+///     if open {
+///         Popup::new()
+///             .show(ui, |ui| {
+///                 let pick = Button::new().label("Pick").show(ui);
+///                 pick.on_click(ui, |_| Action::Pick).closes_overlay(ui);
+///             })
+///             .response
+///             .on_close(ui, |_| Action::Close);
+///     }
+/// }
+/// ```
 ///
 /// Implements [`Configure`].
 #[derive(Debug)]
@@ -48,9 +64,10 @@ pub struct Popup<'a> {
     anchor_widget: Option<WidgetId>,
     click_outside: Option<ClickOutside>,
     layer: Layer,
-    /// Where the first Up or Down moves focus in a menu the pointer opened; `None` for a popup
-    /// whose body the arrows do not walk.
-    arrow_entry: Option<MenuLanding>,
+    /// Where focus goes as the keyboard opens it; `None` leaves it where it is.
+    landing: Option<MenuLanding>,
+    /// Whether the first Up or Down moves the focus to [`Self::landing`] where the pointer opened it.
+    arrow_entry: bool,
     widget: Widget,
     panel: Option<OwnPanel>,
     style: Option<&'a PopupTheme>,
@@ -74,7 +91,8 @@ impl<'a> Popup<'a> {
             anchor_widget: None,
             click_outside: Some(ClickOutside::Dismiss),
             layer: Layer::Popup,
-            arrow_entry: None,
+            landing: None,
+            arrow_entry: false,
             widget: Widget::vstack().sense(Sense::CLICK),
             panel: None,
             style: None,
@@ -143,17 +161,18 @@ impl<'a> Popup<'a> {
         self
     }
 
-    /// Record the overlay and its `body`; a [`Recorder::close_overlay`] in it closes the popup.
+    /// Record the overlay and its `body`.
     pub fn show<U: Recording, R>(
         self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
-    ) -> OverlayResponse<R> {
+    ) -> InnerResponse<R, OverlayClose> {
         let Self {
             anchor,
             anchor_widget,
             click_outside,
             layer,
+            landing,
             arrow_entry,
             mut widget,
             panel,
@@ -194,13 +213,17 @@ impl<'a> Popup<'a> {
                 material: slot.material.as_ref(),
             },
         };
-        scope.record(ui, |ui| {
-            let inner = widget.record_box(ui, panel, body);
-            if let Some(landing) = arrow_entry {
+        let opened = scope.opened();
+        let shown = scope.record(ui, |ui| widget.record_box(ui, panel, body));
+        if let Some(landing) = landing {
+            if arrow_entry {
                 landing.enter_by_arrow(ui.recorder(), id);
             }
-            inner
-        })
+            if opened {
+                landing.land(ui.recorder(), id);
+            }
+        }
+        shown
     }
 }
 
@@ -246,8 +269,13 @@ impl Popup<'_> {
         landed.map_or(asked, |point| asked.held_at(point))
     }
 
-    pub(crate) const fn arrow_entry(mut self, landing: MenuLanding) -> Self {
-        self.arrow_entry = Some(landing);
+    pub(crate) const fn landing(mut self, landing: MenuLanding) -> Self {
+        self.landing = Some(landing);
+        self
+    }
+
+    pub(crate) const fn arrow_entry(mut self) -> Self {
+        self.arrow_entry = true;
         self
     }
 

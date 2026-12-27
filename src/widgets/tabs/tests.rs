@@ -29,6 +29,7 @@ use crate::theme::close_shown::CloseShown;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::palette::Palette;
 use crate::ui::internals::Ui;
+use crate::ui::overlay_close::OverlayClose;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::menu::Menu;
@@ -1290,10 +1291,10 @@ fn an_escape_cancels_a_view_drag_and_its_caret() {
 fn an_escape_that_ends_a_drag_leaves_the_dialog_open() {
     let view = WidgetId::from_hash("test.dialog-view");
     let mut page = 0usize;
-    let mut h = Harness::mono(SURFACE);
-    let mut frame = |h: &mut Harness| {
+    let mut h = Harness::acting(SURFACE);
+    let mut frame = |h: &mut Harness<OverlayClose>| {
         let mut dragging = None;
-        let passes = h.frame_passes(|ui| {
+        h.frame(|ui| {
             Modal::new()
                 .id(WidgetId::from_hash("dialog"))
                 .show(ui, |ui| {
@@ -1304,9 +1305,10 @@ fn an_escape_that_ends_a_drag_leaves_the_dialog_open() {
                         .show(ui, |_, _| {})
                         .dragging;
                 })
-                .closed()
+                .response
+                .on_close(ui, |how| how);
         });
-        (dragging, passes.count_where(|&closed| closed) > 0)
+        (dragging, !h.take_actions().is_empty())
     };
     for _ in 0..2 {
         frame(&mut h);
@@ -1693,7 +1695,7 @@ fn the_overflow_menu_opens_on_the_selected_chip_in_its_menu_style() {
         h.prime(2, &mut build);
         h.key(Key::Tab);
         h.frame(&mut build);
-        Menu::open(h.ui_mut(), chevron);
+        h.command(|commands| Menu::open(commands, chevron));
         h.frame(&mut build);
         h.frame(&mut build);
         let height = h
@@ -1734,7 +1736,7 @@ fn a_tabbed_view_restyles_its_overflow_menu() {
         };
         let mut h = Harness::mono(SURFACE);
         h.prime(2, &mut build);
-        Menu::open(h.ui_mut(), chevron);
+        h.command(|commands| Menu::open(commands, chevron));
         h.frame(&mut build);
         h.rect(Menu::menu_id(chevron))
             .expect("the menu is open")

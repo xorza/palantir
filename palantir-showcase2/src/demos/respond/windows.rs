@@ -1,6 +1,6 @@
 //! Windows: a second window over the same state, and one that asks before it closes.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use palantir::widget::Recorder;
 use palantir::{
     Align, App, Button, ColorButton, ColorPicker, Configure, Panel, Size, SizeSpec, Sizing, Text,
@@ -174,22 +174,19 @@ pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &mut AppState) {
         body: "It is only pretend: the page's knob says so.",
     };
     let shown = dialog.show(ui, k, |ui| {
-        if Button::new().label("Cancel").show(ui).clicked() {
-            ui.close_overlay();
-        }
-        if Button::new()
+        Button::new().label("Cancel").show(ui).closes_overlay(ui);
+        Button::new()
             .label("Close")
             .style(&accent)
             .show(ui)
-            .clicked()
-        {
-            ui.close_overlay();
-            ui.close_window(MAIN_WINDOW);
-        }
+            .on_click(ui, |_| {
+                Action::asking(|_, commands| commands.close_window(MAIN_WINDOW))
+            })
+            .closes_overlay(ui);
     });
-    if shown.closed() {
-        app.asks_to_close = false;
-    }
+    shown
+        .response
+        .on_close(ui, |_| Action::app(|app| app.asks_to_close = false));
 }
 
 #[cfg(test)]
@@ -213,10 +210,13 @@ mod tests {
             (true, "Cancel", false),
             (true, "Close", true),
         ] {
-            let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+            let mut h = Harness::builder(UVec2::new(1000, 680))
+                .mono()
+                .actions()
+                .build();
             let mut shell = Shell::open(Page::Windows, h.assets());
             shell.frame(&mut h, |shell, ui| {
-                set_preset::<Windows>(ui, "Asks before it closes");
+                set_preset::<Windows>(shell, "Asks before it closes");
                 shell.show(MAIN_WINDOW, ui);
             });
             h.session(&mut shell).settle().unwrap();

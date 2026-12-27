@@ -21,7 +21,9 @@ use crate::primitives::text::interned_str::InternedStr;
 use crate::theme::Theme;
 use crate::theme::close_shown::CloseShown;
 use crate::theme::color_scheme::ColorScheme;
+use crate::ui;
 use crate::ui::internals::Ui;
+use crate::ui::overlay_close::OverlayClose;
 use crate::ui::record_pass::RecordPass;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
@@ -1513,29 +1515,22 @@ impl MenuOn {
 impl DockTabs for MenuOn {
     type Tab = Tab;
 
-    type Action = Infallible;
+    type Action = DockOperation<Tab>;
 
     fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         Labels.label(ui, tab)
     }
 
-    fn body(&mut self, ui: &mut Ui, tab: Tab, size: Option<Size>) {
-        Labels.body(ui, tab, size);
-    }
+    fn body(&mut self, _: &mut ui::Ui<DockOperation<Tab>>, _: Tab, _: Option<Size>) {}
 
     fn has_tab_menu(&mut self, tab: Tab) -> bool {
         tab == self.0
     }
 
-    fn tab_menu(&mut self, ui: &mut Ui, menu: DockTabMenu<'_, Tab>) {
-        if MenuItem::new("Close")
-            .id(Self::item_id())
-            .show(ui)
-            .clicked()
-        {
-            menu.operations
-                .push(DockOperation::CloseTab { tab: menu.tab });
-        }
+    fn tab_menu(&mut self, ui: &mut ui::Ui<DockOperation<Tab>>, menu: DockTabMenu<Tab>) {
+        let tab = menu.tab;
+        let item = MenuItem::new("Close").id(Self::item_id()).show(ui);
+        item.on_click(ui, move |_| DockOperation::CloseTab { tab });
     }
 }
 
@@ -1547,7 +1542,7 @@ impl DockTabs for MenuOn {
 fn a_right_click_opens_the_tab_menu_only_where_one_is_declared() {
     let mut d = seeded();
     let mut tabs = MenuOn(Tab::Preferences);
-    let mut h = Harness::mono(SURFACE);
+    let mut h = Harness::acting(SURFACE);
     h.prime(3, |ui| {
         DockView::new(dock(), &mut d).show(ui, &mut tabs);
     });
@@ -1583,6 +1578,9 @@ fn a_right_click_opens_the_tab_menu_only_where_one_is_declared() {
     h.frame(|ui| {
         DockView::new(dock(), &mut d).show(ui, &mut tabs);
     });
+    for operation in h.take_actions() {
+        d.apply(operation);
+    }
     h.frame(|ui| {
         DockView::new(dock(), &mut d).show(ui, &mut tabs);
     });
@@ -1669,6 +1667,22 @@ fn a_layout_deeper_than_the_default_cap_loads() {
     assert_eq!(deepen(), DockError::SplitNesting);
 }
 
+/// [`Labels`] in a dialog, which tells how it closes.
+#[derive(Debug)]
+struct InDialog;
+
+impl DockTabs for InDialog {
+    type Tab = Tab;
+
+    type Action = OverlayClose;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
+        Labels.label(ui, tab)
+    }
+
+    fn body(&mut self, _: &mut ui::Ui<OverlayClose>, _: Tab, _: Option<Size>) {}
+}
+
 /// Esc ends a chip drag where the dock records, at the window's root and inside a dialog, and is
 /// the strip's own: the dialog stays, from the frame after the drag started on, and the next Esc
 /// closes it. It also ends a drag the focus has moved away from.
@@ -1678,30 +1692,32 @@ fn escape_ends_a_chip_drag_at_the_root_and_inside_a_dialog() {
     use crate::widgets::dock::tab_drag::TabDrag;
     use crate::widgets::modal::Modal;
 
-    fn frame(h: &mut Harness, d: &mut DockState<Tab>, dialog: bool) -> bool {
-        h.frame_passes(|ui| {
-            let mut tabs = Labels;
-            if dialog {
-                let modal = Modal::new().id(WidgetId::from_hash("dialog"));
-                return modal
-                    .show(ui, |ui| {
-                        Panel::zstack()
-                            .auto_id()
-                            .size((600.0, 300.0))
-                            .show(ui, |ui| DockView::new(dock(), d).show(ui, &mut tabs));
-                    })
-                    .closed();
+    /// Whether the dialog closed.
+    fn frame(h: &mut Harness<OverlayClose>, d: &mut DockState<Tab>, dialog: bool) -> bool {
+        h.frame(|ui| {
+            if !dialog {
+                DockView::new(dock(), d).show(ui, &mut InDialog);
+                return;
             }
-            DockView::new(dock(), d).show(ui, &mut tabs);
-            false
-        })
-        .count_where(|&closed| closed)
-            > 0
+            Modal::new()
+                .id(WidgetId::from_hash("dialog"))
+                .show(ui, |ui| {
+                    Panel::zstack()
+                        .auto_id()
+                        .size((600.0, 300.0))
+                        .show(ui, |ui| {
+                            DockView::new(dock(), d).show(ui, &mut InDialog);
+                        });
+                })
+                .response
+                .on_close(ui, |how| how);
+        });
+        !h.take_actions().is_empty()
     }
 
     for (dialog, moved) in [(false, false), (false, true), (true, false)] {
         let mut d = seeded();
-        let mut h = Harness::mono(UVec2::new(800, 400));
+        let mut h = Harness::acting(UVec2::new(800, 400));
         for _ in 0..3 {
             frame(&mut h, &mut d, dialog);
         }
@@ -1712,7 +1728,8 @@ fn escape_ends_a_chip_drag_at_the_root_and_inside_a_dialog() {
         frame(&mut h, &mut d, dialog);
         h.drag_to(at + Vec2::new(0.0, 60.0));
         frame(&mut h, &mut d, dialog);
-        let carried = |h: &Harness| h.ui().state::<TabDrag<Tab>>(dock()).map(|drag| drag.tab);
+        let carried =
+            |h: &Harness<OverlayClose>| h.ui().state::<TabDrag<Tab>>(dock()).map(|drag| drag.tab);
         assert_eq!(
             carried(&h),
             Some(Tab::Preferences),
@@ -1869,8 +1886,8 @@ fn the_dock_restyles_its_strips_and_tab_menus() {
         menu.padding = menu.padding + Spacing::all(9.0);
         let strip = d.primary().id.strip_id(dock());
         let chip = TabStrip::chip_id(strip, TabKey::of(Tab::Preferences));
-        let mut h = Harness::mono(SURFACE);
-        let mut scene = |ui: &mut Ui| {
+        let mut h = Harness::acting(SURFACE);
+        let mut scene = |ui: &mut ui::Ui<DockOperation<Tab>>| {
             DockView::emitting(dock(), &d, &mut ops)
                 .id(dock())
                 .tabs_style(styled.then_some(&strips))
