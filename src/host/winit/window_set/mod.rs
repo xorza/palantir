@@ -74,7 +74,7 @@ impl<A> WindowSet<NativeWindow<A>> {
     }
 
     pub(super) fn slot_of_token(&self, token: WindowToken) -> Option<WindowSlot> {
-        self.slot_where(|win| win.frames.token() == token)
+        self.slot_where(|win| win.frames.window().token() == token)
     }
 
     fn slot_where(&self, matches: impl Fn(&NativeWindow<A>) -> bool) -> Option<WindowSlot> {

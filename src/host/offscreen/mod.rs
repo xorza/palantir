@@ -169,7 +169,7 @@ impl<A: 'static> OffscreenHost<A> {
     /// then lands in the next frame, so one wait and one frame read it in
     /// [`Window::screenshot_taken`](crate::Window::screenshot_taken). Returns how the wait ended.
     pub fn wait_for_gpu(&self) -> GpuWait {
-        self.device.wait_for_gpu(&self.window.frames)
+        self.window.wait_for_gpu(&self.device)
     }
 
     /// Block until a [`Waker`](crate::Waker) of this window wakes it, or `timeout` passes, in real
@@ -310,38 +310,38 @@ pub(crate) mod internals {
 
         /// Draws every shadow as one quad instead of its template; the visual suite's reference.
         pub fn disable_shadow_template(&mut self) {
-            self.device.backend_mut().disable_shadow_template();
+            self.device.backend.disable_shadow_template();
         }
 
         /// Draws every box, circle and triangle as one quad instead of its template; the visual
         /// suite's reference.
         pub fn disable_shape_template(&mut self) {
-            self.device.backend_mut().disable_shape_template();
+            self.device.backend.disable_shape_template();
         }
 
         /// Whether the shared backend has built a pipeline set for `format`.
         pub fn has_format_pipelines(&self, format: TargetFormat) -> bool {
-            self.device.backend().has_format_pipelines(format)
+            self.device.backend.has_format_pipelines(format)
         }
 
         /// Every atlas's memory on the host's device.
         pub(crate) fn atlas_memory(&self) -> AtlasMemory {
-            self.device.backend().atlas_memory()
+            self.device.backend.atlas_memory()
         }
 
         /// Images resident in the GPU texture cache.
         pub fn gpu_image_cache_len(&self) -> usize {
-            self.device.backend().gpu_image_cache_len()
+            self.device.backend.gpu_image_cache_len()
         }
 
         /// Texel writes into image textures so far, a band of a streamed image each one.
         pub fn gpu_image_uploads(&self) -> u32 {
-            self.device.backend().gpu_image_uploads()
+            self.device.backend.gpu_image_uploads()
         }
 
         /// The blurs the last frame ran, one per backdrop whose cached result went stale.
         pub(crate) const fn backdrop_blurs(&self) -> usize {
-            self.device.backend().backdrop_blurs()
+            self.device.backend.backdrop_blurs()
         }
 
         /// Paints the next frame in full, as after a swapchain reconfigure.
@@ -359,7 +359,7 @@ pub(crate) mod test_internals {
     impl<A: 'static> OffscreenHost<A> {
         /// The store the host's effects build in.
         pub(crate) const fn effect_store(&self) -> &WgpuEffectStore {
-            self.device.backend().effect_store()
+            self.device.backend.effect_store()
         }
     }
 }

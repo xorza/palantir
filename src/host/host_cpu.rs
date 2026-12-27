@@ -2,6 +2,7 @@
 
 use crate::effect::effect_registry::EffectRegistry;
 use crate::gpu::render_owner_id::RenderOwners;
+use crate::host::host_device::HostDevice;
 use crate::host::host_options::HostOptions;
 use crate::host::system_preferences::SystemPreferences;
 use crate::image_registry::ImageRegistry;
@@ -11,13 +12,13 @@ use crate::text::shaper::TextShaper;
 use crate::ui::resources::UiResources;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::frame_spec::FrameSpec;
+use crate::ui::window_frames::presenter::paint_ctx::PaintCtx;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::ui::window_frames::window_spec::WindowSpec;
 use crate::window::window_token::WindowToken;
 
 /// The [`UiResources`] every window of a host shares, and the one CPU [`Frontend`] each frame
-/// composes through. A host that paints pairs it with a
-/// [`HostDevice`](crate::host::host_device::HostDevice) in a
+/// composes through. A host that paints pairs it with a [`HostDevice`] in a
 /// [`HostCore`](crate::host::host_core::HostCore); a harness below
 /// [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu) holds it alone. Refused: one core with an
 /// optional device half, which every host that always paints would unwrap.
@@ -72,6 +73,17 @@ impl HostCpu {
     pub(super) fn attach_device(&mut self, texture_limit: TextureLimit) {
         self.resources.attach_device(texture_limit);
         self.frontend.attach_device(texture_limit);
+    }
+
+    /// What a frame that paints on `device` borrows of the host.
+    pub(super) const fn paint_ctx<'f, 'b>(
+        &'f mut self,
+        device: &'b mut HostDevice,
+    ) -> PaintCtx<'f, 'b> {
+        PaintCtx {
+            frontend: &mut self.frontend,
+            backend: &mut device.backend,
+        }
     }
 
     /// The frames of the window `token`, presenting by `strategy` and opening at `opens_at`

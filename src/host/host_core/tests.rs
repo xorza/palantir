@@ -70,17 +70,17 @@ fn each_window_reads_its_own_gpu_sample() {
     let size = UVec2::splat(16);
     let target = OwnedTarget::window(&gpu, "palantir.test.core", size, TargetFormat::RGBA8_SRGB);
     let spec = FrameSpec::at_rest(TargetKey::of(target.as_target()));
-    let CpuFrame { built, .. } =
-        core.device
-            .frame(&mut core.cpu, &mut drawn, spec, &mut |_: &mut Ui| {});
+    let CpuFrame { built, .. } = drawn.paint(
+        core.cpu.paint_ctx(&mut core.device),
+        spec,
+        &mut |_: &mut Ui| {},
+    );
     assert!(
-        core.device
-            .backend()
-            .has_format_pipelines(spec.target.format),
+        core.device.backend.has_format_pipelines(spec.target.format),
         "the record built the target format's pipelines, so the submit compiles none"
     );
-    let _ = core.device.submit(
-        &mut drawn,
+    let _ = drawn.submit(
+        &mut core.device.backend,
         target.as_target(),
         built.expect("a first frame paints"),
     );
@@ -118,32 +118,28 @@ fn a_frame_submits_what_draws_on_a_device_that_lives() {
         ),
     ] {
         let mut window = core.open(token, strategy, None);
-        let CpuFrame { built, .. } = core
-            .device
-            .frame(&mut core.cpu, &mut window, spec, &mut app);
+        let CpuFrame { built, .. } =
+            window.paint(core.cpu.paint_ctx(&mut core.device), spec, &mut app);
         let built = core.device.to_submit(built).expect("a first frame paints");
         assert_eq!(
-            core.device.submit(&mut window, target.as_target(), built),
+            window.submit(&mut core.device.backend, target.as_target(), built),
             PresentDamage::Whole,
             "{strategy:?}: first"
         );
-        let CpuFrame { built, .. } = core
-            .device
-            .frame(&mut core.cpu, &mut window, spec, &mut app);
+        let CpuFrame { built, .. } =
+            window.paint(core.cpu.paint_ctx(&mut core.device), spec, &mut app);
         let built = core.device.to_submit(built);
         assert_eq!(
-            built.map(|built| core.device.submit(&mut window, target.as_target(), built)),
+            built.map(|built| window.submit(&mut core.device.backend, target.as_target(), built)),
             still_damage,
             "{strategy:?}: still"
         );
-        core.device.close(window);
+        window.close(&mut core.device.backend);
     }
 
     gpu.lose();
     let mut window = core.open(WindowToken(2), PresentStrategy::DirectAdaptive, None);
-    let CpuFrame { built, .. } = core
-        .device
-        .frame(&mut core.cpu, &mut window, spec, &mut app);
+    let CpuFrame { built, .. } = window.paint(core.cpu.paint_ctx(&mut core.device), spec, &mut app);
     assert!(built.is_some(), "a first frame builds whole");
     assert!(core.device.to_submit(built).is_none(), "the device is lost");
 }
@@ -207,12 +203,11 @@ fn a_painted_frame_answers_the_pixels_it_changed() {
                         .show(ui);
                 });
         };
-        let CpuFrame { built, .. } = core
-            .device
-            .frame(&mut core.cpu, &mut window, spec, &mut app);
+        let CpuFrame { built, .. } =
+            window.paint(core.cpu.paint_ctx(&mut core.device), spec, &mut app);
         assert_eq!(
-            core.device.submit(
-                &mut window,
+            window.submit(
+                &mut core.device.backend,
                 target.as_target(),
                 built.expect("a change paints")
             ),
@@ -286,10 +281,10 @@ fn a_debug_mark_goes_with_its_flag() {
                 record,
             };
             let CpuFrame { recorded, built } =
-                core.device.frame(&mut core.cpu, window, spec, &mut app);
+                window.paint(core.cpu.paint_ctx(&mut core.device), spec, &mut app);
             let paint = recorded.report().paint;
             if let Some(built) = built {
-                let _ = core.device.submit(window, target.as_target(), built);
+                let _ = window.submit(&mut core.device.backend, target.as_target(), built);
             }
             paint
         };
@@ -386,12 +381,12 @@ fn a_closing_window_gives_back_its_cutout_tables() {
         core.open(WindowToken(1), PresentStrategy::BackbufferCopy, None),
     ];
     for window in &mut windows {
-        let _ = core.device.frame(&mut core.cpu, window, spec, &mut app);
+        let _ = window.paint(core.cpu.paint_ctx(&mut core.device), spec, &mut app);
     }
-    let uses = |core: &mut HostCore| core.device.backend_mut().cutout_placing().uses();
+    let uses = |core: &mut HostCore| core.device.backend.cutout_placing().uses();
     assert_eq!(uses(&mut core), 2, "a use of the one key a window");
     let [first, _second] = windows;
-    core.device.close(first);
+    first.close(&mut core.device.backend);
     assert_eq!(uses(&mut core), 1, "the second window's use alone");
 }
 
@@ -409,15 +404,14 @@ fn an_attach_keeps_the_timing_and_the_image_store() {
             TextShaper::test_mono(),
             SystemPreferences::NONE,
         );
-        let store = Rc::clone(core.device.backend().image_store());
+        let store = Rc::clone(core.device.backend.image_store());
         first.lose();
 
         let second = isolated_headless_test_gpu();
-        core.device
-            .attach::<Infallible>(second.handles(), &mut core.cpu, []);
+        core.device.reopen(second.handles(), &mut core.cpu);
 
-        assert_eq!(core.device.backend().frame_timing(), timing);
-        assert!(Rc::ptr_eq(&store, core.device.backend().image_store()));
+        assert_eq!(core.device.backend.frame_timing(), timing);
+        assert!(Rc::ptr_eq(&store, core.device.backend.image_store()));
     }
 }
 
@@ -442,15 +436,16 @@ fn attaching_a_new_device_reaches_every_window() {
                     .chrome(Chrome::new(RgbaF32::hex(fill)))
                     .show(ui);
             };
-            let CpuFrame { built, .. } = core.device.frame(
-                &mut core.cpu,
-                frames,
+            let CpuFrame { built, .. } = frames.paint(
+                core.cpu.paint_ctx(&mut core.device),
                 FrameSpec::at_rest(TargetKey::of(target.as_target())),
                 &mut app,
             );
-            let _ = core
-                .device
-                .submit(frames, target.as_target(), built.expect("the fill paints"));
+            let _ = frames.submit(
+                &mut core.device.backend,
+                target.as_target(),
+                built.expect("the fill paints"),
+            );
             let SrgbaU8 { r, g, b, .. } = target.read_back().texel(UVec2::new(4, 4));
             u32::from_be_bytes([0, r, g, b])
         };
@@ -472,8 +467,10 @@ fn attaching_a_new_device_reaches_every_window() {
     first.lose();
 
     let second = isolated_headless_test_gpu();
-    core.device
-        .attach(second.handles(), &mut core.cpu, windows.iter_mut());
+    core.device.reopen(second.handles(), &mut core.cpu);
+    for window in &mut windows {
+        window.attach(&core.device.backend);
+    }
     for (window, fill) in windows.iter_mut().zip(FILLS) {
         assert_eq!(paint(&mut core, window, &second, fill), fill);
     }
@@ -530,7 +527,8 @@ fn two_windows_take_turns_on_one_backend() {
                     });
             };
             let spec = FrameSpec::at_rest(TargetKey::of(target.as_target()));
-            let CpuFrame { built, .. } = core.device.frame(&mut core.cpu, window, spec, &mut app);
+            let CpuFrame { built, .. } =
+                window.paint(core.cpu.paint_ctx(&mut core.device), spec, &mut app);
             let built = built.expect("a copy or a paint");
             if round == 2 {
                 let path = built.path().expect("a new block paints");
@@ -540,7 +538,7 @@ fn two_windows_take_turns_on_one_backend() {
                     "window {i} repaints its block alone: {path:?}"
                 );
             }
-            let _ = core.device.submit(window, target.as_target(), built);
+            let _ = window.submit(&mut core.device.backend, target.as_target(), built);
             assert_eq!(
                 rgb(target, 20, 20),
                 FILLS[i],
@@ -605,11 +603,9 @@ impl Pair {
         };
         let frames = &mut self.windows[window];
         let CpuFrame { recorded, built } =
-            self.core
-                .device
-                .frame(&mut self.core.cpu, frames, spec, app);
+            frames.paint(self.core.cpu.paint_ctx(&mut self.core.device), spec, app);
         if let Some(built) = built {
-            let _ = self.core.device.submit(frames, target, built);
+            let _ = frames.submit(&mut self.core.device.backend, target, built);
         }
         recorded.processing
     }

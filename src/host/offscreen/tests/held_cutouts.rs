@@ -66,7 +66,7 @@ fn a_held_table_paints_what_a_fresh_bake_paints() {
         across.frame(held.as_target(), &mut |ui: &mut Ui| scene(ui, x));
     }
     assert_eq!(
-        across.device.backend().baked_cutout_tables(),
+        across.device.backend.baked_cutout_tables(),
         2,
         "a table for each key the blocks' corners share"
     );
@@ -93,8 +93,7 @@ fn a_build_places_its_tables_on_its_submits_frame() {
     host.frame(target.as_target(), &mut |ui: &mut Ui| {
         blocks_at(ui, 0.0, first.clone());
     });
-    let last_uses =
-        |host: &mut OffscreenHost| host.device.backend_mut().cutout_placing().last_uses();
+    let last_uses = |host: &mut OffscreenHost| host.device.backend.cutout_placing().last_uses();
     assert_eq!(last_uses(&mut host), [0]);
     let second = (30..33).map(|i| (i, 10.0, 6.0, 260.0, 20.0 + 70.0 * (i - 30) as f32));
     host.frame(target.as_target(), &mut |ui: &mut Ui| {

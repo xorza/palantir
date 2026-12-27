@@ -480,7 +480,7 @@ fn a_recovery_onto_a_smaller_device_takes_its_limit() {
     assert_eq!(host.gpu_image_cache_len(), 1);
     assert!(host.assets().load_image(&wide).is_err());
     assert!(host.assets().stream_image(wide).is_err());
-    assert_eq!(host.device.backend().rows().max_rows(), 2048);
+    assert_eq!(host.device.backend.rows().max_rows(), 2048);
 }
 
 /// The images that stream share 8 MiB a frame: at 2048 texels wide a row is 8 KiB, so 1024 rows.

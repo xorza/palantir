@@ -456,7 +456,7 @@ fn text_shape_carries_source_without_reconstructing_buffer() {
 
     h.ui().shaper().drop_cosmic_buffers();
     let measure_calls = h.ui().shaper().measure_calls();
-    h.ui_mut().request_repaint();
+    h.frames_mut().request_frame();
     h.frame(body);
     let replayed_key = h.ui().plane_layout(Layer::Main).text_shapes[0].buffer_key();
     assert_eq!(replayed_key, key);

@@ -87,7 +87,7 @@ pub(super) struct ShapedBufferCache {
     ///
     /// It can jump or stall, as record advances it while the backend sweeps on submit: fine for
     /// an age comparison, never a `frame % INTERVAL == 0` gate. It counts host frames: N windows
-    /// painting together tick it once per round (`FrameRuntime::tick_text_clock`).
+    /// painting together tick it once per round (`Engines::open_frame`).
     frame: u64,
     /// Which keys come due on which frame. A wheel, not an earliest-`keep_until` gate: a key
     /// changing every frame would re-pin that minimum and walk the whole map each frame.

@@ -6,7 +6,7 @@ use crate::primitives::color::RgbaF32;
 ///
 /// None of these belongs to a node, so no
 /// [`NodeSnapshot`](crate::damage::node_snapshot::NodeSnapshot) diff sees them move. The display
-/// is compared at frame entry in `FrameRuntime::take_frame_plan`; these can change mid-frame, so
+/// is compared at frame entry in `FrameSchedule::plan`; these can change mid-frame, so
 /// they are compared at frame end. Compared whole, so a new field is covered.
 ///
 /// - Clear color: pixels outside partial-frame scissors keep their old color.

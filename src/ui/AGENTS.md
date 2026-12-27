@@ -76,14 +76,34 @@ How a person's and a system's reductions reach a frame.
   app picks its rate (`CADisplayLink.preferredFrameRateRange`, `Surface.setFrameRate`). Refused: a
   cap the app cannot lift, as a browser imposes; full power as the only way to lift it.
 
+# The parts of a window
+
+What a window is made of, and which part answers for what.
+
+- **`WindowFrames` is a root over parts that own their state**, `Engines`, `FrameSchedule` and
+  `Presenter`, and phases meet only there. As Flutter keeps its `BuildOwner` apart from the
+  `PipelineOwner` that runs layout and paint
+  ([docs](https://api.flutter.dev/flutter/rendering/PipelineOwner-class.html)). Refused: `impl`
+  blocks with view structs over one wide struct, which Matsakis calls "a general, but extreme
+  solution" beside a type factored out
+  ([After NLL](https://smallcultfollowing.com/babysteps/blog/2018/11/01/after-nll-interprocedural-conflicts/));
+  the layout's `Arranged` moved out of `Input`, which threads it through most of its methods.
+- **What a record asks is a value it leaves behind** (`FrameAsks`), read once as the frame closes. A
+  warmup's is dropped, so it takes nobody else's ask with it. Refused: a reset before each pass,
+  which holds for one order of calls.
+- **Painting runs one way: host → frames → presenter → backend.** The host owns the backend, lends
+  it for a frame and calls no window from it, as iced hands its renderer into `UserInterface::draw`
+  ([docs](https://docs.rs/iced_runtime/latest/iced_runtime/user_interface/struct.UserInterface.html)).
+  The presenter reads a recorded frame through `FinishedFrame` alone, which names each read.
+
 # Frames
 
 Why a frame runs, and what may read one.
 
-- **The runtime holds why a frame runs, the host when.** `FrameRuntime` keeps each reason through
+- **The schedule holds why a frame runs, the host when.** `FrameSchedule` keeps each reason through
   every frame a hidden or held window skips, and one frame takes them all. Refused: a cause on
   `FrameSpec`, which dies with a skipped frame.
-- **The host states its own reasons, the runtime weighs them.** An event that is one window's own
+- **The host states its own reasons, the schedule weighs them.** An event that is one window's own
   asks for a record, a change every window sees asks each to follow, and a frame leads the others
   unless a follow is its one cause. Refused: letting any frame that recorded lead, with which two
   spinner windows wake each other for ever; a moved baseline as a cause, with which windows that

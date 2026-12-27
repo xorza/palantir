@@ -32,7 +32,7 @@ fn the_first_frame_builds_what_most_apps_draw() {
     let built = |host: &OffscreenHost, clipping: Clipping| -> Vec<QuadDraw> {
         let quad = &host
             .device
-            .backend()
+            .backend
             .format_pipelines(TargetFormat::RGBA8_SRGB)
             .quad;
         QuadDraw::ALL
@@ -84,6 +84,6 @@ fn the_blur_builds_with_the_theme_that_wants_it() {
         host.frame(target.as_target(), &mut |ui: &mut Ui| {
             ui.add_shape(Shape::rect(), RgbaF32::WHITE);
         });
-        assert_eq!(host.device.backend().backdrops_ready(), ready);
+        assert_eq!(host.device.backend.backdrops_ready(), ready);
     }
 }

@@ -72,7 +72,7 @@ fn frame_stats_overlay_records_partial_damage() {
             .show(ui);
     };
     h.frame(&mut body);
-    assert_eq!(h.ui().frame_runtime.fps_ema, 0.0);
+    assert_eq!(h.ui().clock.fps_ema(), 0.0);
     let debug = &h.ui().forest.trees[Plane::base(Layer::Debug)];
     assert_eq!(debug.records.len(), 3, "row, chip and text leaf");
     assert_eq!(debug.chrome_table.len(), 1, "the chip's fill alone");
@@ -92,7 +92,7 @@ fn frame_stats_overlay_records_partial_damage() {
         report.plan,
     );
     assert_eq!(
-        h.ui().frame_runtime.fps_ema,
+        h.ui().clock.fps_ema(),
         1.0 / Duration::from_millis(16).as_secs_f32(),
         "the first reading seeds fps_ema with the instantaneous rate",
     );
@@ -147,7 +147,7 @@ fn a_poll_asked_in_every_record_wakes_once_a_delay() {
     let poll = |ui: &mut Ui| ui.request_repaint_after(ms(100));
     let mut h = Harness::mono(SURFACE);
     for at in [0, 20, 40, 60, 80] {
-        h.ui_mut().request_repaint();
+        h.frames_mut().request_frame();
         assert_eq!(
             h.set_time(ms(at)).frame(poll).repaint_at,
             Some(ms(at + 100))
@@ -499,10 +499,7 @@ fn a_follow_beside_an_animation_wake_runs_the_app_once_and_leads_none() {
     let mut h = Harness::mono(SURFACE);
     let mut step = |k: u32, follow: bool| {
         if follow {
-            h.ui_mut()
-                .window
-                .frame_runtime
-                .request_follow(FrameCause::Driven);
+            h.frames_mut().request_follow(FrameCause::Driven);
         }
         let frame = h.set_time(half * k).frame_recorded(|ui| {
             Panel::hstack().auto_id().show(ui, |ui| {
@@ -531,10 +528,7 @@ fn a_followed_frame_leads_where_it_changed_an_image() {
     let held = h.assets().load_image(&image).unwrap();
     let mut spare = Some(h.assets().load_image(&image).unwrap());
     let mut follow = |app: &mut dyn FnMut()| {
-        h.ui_mut()
-            .window
-            .frame_runtime
-            .request_follow(FrameCause::Driven);
+        h.frames_mut().request_follow(FrameCause::Driven);
         h.frame_recorded(|_| app()).leads
     };
     let driven = Some(FrameCause::Driven);
@@ -636,9 +630,9 @@ fn fps_ema_reads_unclamped_frame_delta() {
     let mut noop = |_: &mut Ui| {};
     h.frame(&mut noop);
     h.set_time(Duration::from_secs(1)).frame(&mut noop);
-    assert_eq!(h.ui().frame_runtime.fps_ema, 1.0);
+    assert_eq!(h.ui().clock.fps_ema(), 1.0);
     h.set_time(Duration::from_secs(3)).frame(&mut noop);
-    assert_eq!(h.ui().frame_runtime.fps_ema, 1.0f32 * 0.9 + 0.5 * 0.1);
+    assert_eq!(h.ui().clock.fps_ema(), 1.0f32 * 0.9 + 0.5 * 0.1);
 }
 
 /// `Ui::request_relayout` outside a record pass is a caller error, not a silently dropped no-op;

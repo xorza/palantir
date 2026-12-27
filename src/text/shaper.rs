@@ -277,7 +277,7 @@ impl TextShaper {
 
     /// Advances the shared frame clock and ages out the shaped-buffer cache (see
     /// [`CosmicMeasure::tick_frame`]). Every host frame owes this exactly once, even one that
-    /// records nothing (`FrameRuntime::tick_text_clock`): a stalled clock leaves a full glyph
+    /// records nothing (`Engines::open_frame`): a stalled clock leaves a full glyph
     /// atlas unable to evict, so glyphs go missing.
     pub(crate) fn tick_frame(&self) {
         self.shared.inner.borrow_mut().cosmic.tick_frame();

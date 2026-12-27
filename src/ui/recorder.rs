@@ -6,6 +6,8 @@ use crate::animation::animation_map_typed::AnimationClock;
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationSpec;
 use crate::clipboard::Clipboard;
+use crate::common::tracy;
+use crate::display::frame_pacing;
 use crate::gpu::gpu_paint::gpu_views::RecordedView;
 use crate::input::key_reader::KeyReader;
 use crate::primitives::geometry::rect::Rect;
@@ -30,7 +32,6 @@ use crate::primitives::math::domain::vec2;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::text::interned_str::InternedStr;
 use crate::primitives::text::text_input::TextInput;
-use crate::renderer::frontend::FrameScene;
 use crate::scene::forest::Forest;
 use crate::scene::id_recipe::IdRecipe;
 use crate::scene::layer::Layer;
@@ -46,6 +47,8 @@ use crate::text::probe::TextProbe;
 use crate::text::run::TextRun;
 use crate::ui::Ui;
 use crate::ui::added_shape::AddedShape;
+use crate::ui::frame_asks::{FrameAsks, RecordWake};
+use crate::ui::frame_cause::FrameCause;
 use crate::ui::inspected_widget::InspectedWidget;
 use crate::ui::layer_scope::LayerScope;
 use crate::ui::layout_reads::{LayoutReads, RowFit, ScrollHold};
@@ -79,6 +82,8 @@ pub struct Recorder {
     pub(super) forest: Forest,
     pub(super) overlays: OverlayStack,
     pub(super) layout_reads: LayoutReads,
+    /// Of the running record; empty between two frames, but for what is asked outside one.
+    pub(super) asks: FrameAsks,
 }
 
 impl Deref for Recorder {
@@ -99,22 +104,50 @@ impl Recorder {
             window: Window::new(token, resources),
             overlays: OverlayStack::default(),
             layout_reads: LayoutReads::default(),
+            asks: FrameAsks::default(),
+        }
+    }
+
+    /// Open the pass: clear what the record is about to refill.
+    ///
+    /// Each reset is per *pass* because the record re-asserts it; a paint-only frame runs none and
+    /// must keep the previous values. State the record does not re-assert is swept once a frame.
+    pub(super) fn open_pass(&mut self, pass: RecordPass) {
+        tracy::zone!("Recorder::open_pass");
+        self.window.clock.begin_pass(pass);
+        let input = &mut self.window.input;
+        match pass {
+            RecordPass::Warmup => {}
+            RecordPass::First => input.clear_watches(),
+            // It keeps what the first asked, but for the relayout it is, and the first's watches: an
+            // app reads its input in the first alone, and what that pass watched must still wake the
+            // window. Cost: a widget gone from the second keeps its watch for one more frame, which
+            // at most asks one spare frame.
+            RecordPass::Second => self.asks.relayout = false,
+        }
+        self.forest.pre_record();
+        input.pre_record();
+        self.window.host.window_requests.begin_pass();
+        self.overlays.begin_pass();
+        self.layout_reads.clear();
+    }
+
+    /// The layout of this pass stands: say the positions kept at the scale `kept_at` in its own, and
+    /// ask a relayout where a read of the last one was stale.
+    pub(super) fn note_arranged(&mut self, kept_at: f32) {
+        let scale = self.window.display().scale_factor();
+        if scale != kept_at {
+            self.window.input.restate_scale(kept_at, scale);
+        }
+        if self.layout_reads.is_stale(&self.window.input.arranged) {
+            self.asks.relayout = true;
         }
     }
 
     /// Which pass of its frame this record is; read it before work that must not replay.
     #[inline]
     pub const fn record_pass(&self) -> RecordPass {
-        self.window.frame_runtime.record_pass
-    }
-
-    pub(crate) const fn frame_scene(&self) -> FrameScene<'_> {
-        FrameScene {
-            forest: &self.forest,
-            layout: &self.window.input.arranged.layout,
-            cascade: &self.window.input.arranged.cascade,
-            stamp: self.window.frame_runtime.stamp(),
-        }
+        self.window.clock.record_pass()
     }
 
     // `peek_*` reads without declaring a wake. Plain reads and the event streams declare "wake me
@@ -283,14 +316,13 @@ impl Recorder {
     /// Panics outside a record pass.
     #[track_caller]
     pub fn request_relayout(&mut self) {
-        // `FrameRuntime::begin_pass` clears the flag before the app runs, so a call outside a
-        // record would be dropped silently.
+        // A pass opens with no asks, so a call outside a record would be dropped silently.
         assert!(
             self.forest.is_recording(),
             "Recorder::request_relayout outside a record pass: it re-runs *this* \
              frame's record, so there is nothing for it to retry",
         );
-        self.window.frame_runtime.request_relayout();
+        self.asks.relayout = true;
     }
 
     /// Record this frame again if `hold`'s offset does not rest where it is in this frame's layout.
@@ -333,7 +365,7 @@ impl Recorder {
     /// [`LoopPolicy`](crate::LoopPolicy) says.
     #[track_caller]
     pub const fn request_repaint(&mut self) {
-        self.window.frame_runtime.ask_next(Location::caller());
+        self.asks.ask_next(FrameCause::Asked(Location::caller()));
     }
 
     /// Ask for an image of this frame, or between frames of the next that paints: the whole window
@@ -365,7 +397,7 @@ impl Recorder {
         if let Some(region) = region {
             vec2::offset(region.min);
             vec2::offset(Vec2::new(region.size.w, region.size.h));
-            let window = self.window.frame_runtime.stamp().display.logical_rect();
+            let window = self.window.display().logical_rect();
             let holds_none = if window.is_paint_empty() {
                 region.is_paint_empty()
             } else {
@@ -376,7 +408,7 @@ impl Recorder {
             }
         }
         let id = self.window.host.screenshots.ask(region)?;
-        self.window.frame_runtime.request_repaint();
+        self.asks.ask_next(FrameCause::Driven);
         Ok(id)
     }
 
@@ -387,9 +419,16 @@ impl Recorder {
     /// [`Self::request_repaint`] does.
     #[track_caller]
     pub fn request_repaint_after(&mut self, after: Duration) {
-        self.window
-            .frame_runtime
-            .ask_record_after(after, Location::caller());
+        let clock = &self.window.clock;
+        let refresh = frame_pacing::refresh_interval(clock.display().refresh_millihertz);
+        self.asks.ask_after(RecordWake {
+            at: clock.time().saturating_add(after),
+            cause: if after < refresh {
+                FrameCause::Asked(Location::caller())
+            } else {
+                FrameCause::Driven
+            },
+        });
     }
 
     /// Open a top-level OS window addressed by `token`, unique among live windows. Deferred to the
@@ -492,7 +531,7 @@ impl Recorder {
         let reads_time = draw.reads_time();
         let resolve = Resolve {
             effects: self.window.resources.effects(),
-            reductions: self.window.frame_runtime.preferences.reductions,
+            reductions: self.window.preferences.reductions,
             material_fallback: self.theme().material_fallback,
         };
         let slot = self.forest.add_draw(draw, resolve)?;
@@ -515,7 +554,7 @@ impl Recorder {
     /// Record `view`: refresh its row in the window's `GpuViews` and append an image shape
     /// carrying the row's target and `epoch` to the active node.
     pub(crate) fn gpu_view(&mut self, view: RecordedView) {
-        let frame = self.window.frame_runtime.render_frame_idx;
+        let frame = self.window.clock.render_frame_idx();
         let target = self.window.memory.gpu_views.record(view, frame);
         self.forest.add_gpu_view(target.id, target.epoch);
     }
@@ -781,12 +820,12 @@ impl Recorder {
             spec
         };
         let clock = AnimationClock {
-            dt: self.window.frame_runtime.dt,
+            dt: self.window.clock.dt(),
             stamp: self.pass_stamp(),
         };
         let settled = self.window.memory.animation.animate(request, spec, clock);
         if !settled {
-            self.window.frame_runtime.request_repaint();
+            self.asks.ask_next(FrameCause::Driven);
         }
         settled
     }
@@ -1095,6 +1134,7 @@ impl<A> Recording for Ui<A> {
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::layout::Layout;
+    use crate::renderer::frontend::FrameScene;
     use crate::scene::forest::Forest;
     use crate::text::shaper::TextShaper;
     use crate::theme::Theme;
@@ -1119,6 +1159,16 @@ pub(crate) mod internals {
 
         pub(crate) const fn layout(&self) -> &Layout {
             &self.window.input.arranged.layout
+        }
+
+        /// The scene as the presenter draws it, for a test or a bench that builds its draw list alone.
+        pub(crate) const fn frame_scene(&self) -> FrameScene<'_> {
+            FrameScene {
+                forest: &self.forest,
+                layout: &self.window.input.arranged.layout,
+                cascade: &self.window.input.arranged.cascade,
+                stamp: self.window.clock.stamp(),
+            }
         }
 
         /// The shaper the recorder measures and paints text with, for cache and measure probes.
@@ -1164,7 +1214,6 @@ pub(crate) mod test_internals {
     use crate::scene::tree::Tree;
     use crate::scene::tree::node_id::NodeId;
     use crate::shape::record_store::RecordStore;
-    use crate::ui::frame_runtime::FrameRuntime;
     use crate::ui::recorder::Recorder;
     use crate::window::window_frame_state::WindowFrameState;
     use crate::window::window_requests::WindowRequests;
@@ -1176,10 +1225,6 @@ pub(crate) mod test_internals {
 
         pub(crate) const fn input_mut(&mut self) -> &mut Input {
             &mut self.window.input
-        }
-
-        pub(crate) const fn frame_runtime(&self) -> &FrameRuntime {
-            &self.window.frame_runtime
         }
 
         pub(crate) fn tree(&self, plane: impl Into<Plane>) -> &Tree {

@@ -79,7 +79,7 @@ fn escape_dismisses_dismiss_popup_but_not_block() {
     );
 }
 
-/// `WindowFrames::frame` settles dismissal in one host call: pass 1 sees the barrier click and
+/// `WindowFrames::record` settles dismissal in one host call: pass 1 sees the barrier click and
 /// sets `dismissed`, the host flips `open`, pass 2 records no popup, so no stale frame reaches
 /// submit.
 #[test]

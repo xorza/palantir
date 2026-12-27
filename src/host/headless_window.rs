@@ -6,6 +6,7 @@
 
 use crate::display::system_scale::SystemScale;
 use crate::gpu::device::gpu::Gpu;
+use crate::gpu::device::gpu_wait::GpuWait;
 use crate::gpu::surface::render_target::RenderTarget;
 use crate::host::host_cpu::HostCpu;
 use crate::host::host_device::HostDevice;
@@ -159,9 +160,9 @@ impl<A: 'static> HeadlessWindow<A> {
         let CpuFrame {
             mut recorded,
             built,
-        } = device.frame(&mut self.cpu, &mut self.frames, spec, app);
+        } = self.frames.paint(self.cpu.paint_ctx(device), spec, app);
         if let Some(built) = device.to_submit(built) {
-            let _ = device.submit(&mut self.frames, target, built);
+            let _ = self.frames.submit(&mut device.backend, target, built);
         }
         self.follow_loads(before, &mut recorded);
         record_window_commands(&mut self.frames, &mut self.commands);
@@ -232,7 +233,16 @@ impl<A: 'static> HeadlessWindow<A> {
     /// Paint with `gpu` from now on, in place of `device`'s lost one: every GPU object is built
     /// again on it, and the UI state stays.
     pub(super) fn recover(&mut self, device: &mut HostDevice, gpu: Gpu) {
-        device.attach(gpu, &mut self.cpu, [&mut self.frames]);
+        device.reopen(gpu, &mut self.cpu);
+        self.frames.attach(&device.backend);
+    }
+
+    /// Block until `device`, the one the window paints with, finished every frame submitted so far
+    /// and the copies of the window's screenshots are back, also when other threads poll it.
+    pub(super) fn wait_for_gpu(&self, device: &HostDevice) -> GpuWait {
+        device
+            .gpu()
+            .wait_until(&|| self.frames.screenshots_landed())
     }
 }
 

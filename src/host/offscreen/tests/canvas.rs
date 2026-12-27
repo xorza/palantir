@@ -95,8 +95,8 @@ fn a_canvas_paints_what_the_backbuffer_paints() {
             .swapchain_present()
             .build();
         host.ui_mut().theme_mut().window_bg = RgbaF32::BLACK;
-        host.device.backend_mut().paint_as(traffic);
-        host.device.backend_mut().put_backbuffer_by(out);
+        host.device.backend.paint_as(traffic);
+        host.device.backend.put_backbuffer_by(out);
         host
     };
     let mut on_backbuffer = host(PassTraffic::Drawn, BackbufferOut::Copy);

@@ -7,7 +7,7 @@ use crate::ui::frame_cause::FrameCause;
 use std::panic::Location;
 use std::time::Duration;
 
-/// How `WindowFrames::frame` resolved this frame: which passes ran. Crate-private; consumers read
+/// How `WindowFrames::record` resolved this frame: which passes ran. Crate-private; consumers read
 /// [`FramePaint`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FrameProcessing {

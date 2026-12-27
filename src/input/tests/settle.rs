@@ -141,10 +141,7 @@ fn a_sustained_drag_tallies_one_settle_for_its_latch_and_none_after() {
         button: rect,
     } = warm(button);
     let origin = rect.center();
-    let (base_settles, base_records) = (
-        h.ui().frame_runtime().settle_frames(),
-        h.ui().record_frame_idx(),
-    );
+    let (base_settles, base_records) = (h.ui().settle_frames(), h.ui().record_frame_idx());
 
     h.press(origin, PointerButton::Left);
     let _ = passes(&mut h, button);
@@ -162,7 +159,7 @@ fn a_sustained_drag_tallies_one_settle_for_its_latch_and_none_after() {
         "ten full-record frames were driven",
     );
     assert_eq!(
-        h.ui().frame_runtime().settle_frames() - base_settles,
+        h.ui().settle_frames() - base_settles,
         1,
         "only the threshold-crossing frame settles; the drag body is free",
     );

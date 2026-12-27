@@ -185,7 +185,7 @@ impl<T: App + 'static> WinitRuntime<T> {
     /// Give back what the device's caches and each window's stream can, as the system warns of low
     /// memory.
     pub(super) fn purge(&mut self) {
-        self.core.device.purge_atlases();
+        self.core.device.backend.purge_atlases();
         for win in &mut self.windows {
             win.frames.purge();
         }
@@ -233,7 +233,7 @@ impl<T: App + 'static> WinitRuntime<T> {
         let win = self.windows.at(slot);
         self.handle
             .frame_log
-            .set_hidden(win.frames.token(), win.is_hidden());
+            .set_hidden(win.frames.window().token(), win.is_hidden());
     }
 
     /// Run one window's frame for `turn`, draining its commands into the pending queue. A lost
@@ -255,7 +255,7 @@ impl<T: App + 'static> WinitRuntime<T> {
             };
             self.handle
                 .frame_log
-                .record(win.frames.token(), ran.summary);
+                .record(win.frames.window().token(), ran.summary);
             ran.effect
         });
         let win = self.windows.at(slot);
@@ -327,7 +327,7 @@ impl<T: App + 'static> WinitRuntime<T> {
     /// offers only devices under `floor`.
     fn attach_new_device(&mut self, floor: DeviceFloor) -> Result<bool, WinitHostError> {
         let first = self.windows.iter_mut().next().expect("a window draws");
-        let token = first.frames.token();
+        let token = first.frames.window().token();
         let gpu = self
             .surfaces
             .reopen(&first.window, &mut first.surface, floor)
@@ -338,11 +338,10 @@ impl<T: App + 'static> WinitRuntime<T> {
         let Some(gpu) = gpu else {
             return Ok(false);
         };
-        self.core.device.attach(
-            gpu,
-            &mut self.core.cpu,
-            self.windows.iter_mut().map(|win| &mut win.frames),
-        );
+        self.core.device.reopen(gpu, &mut self.core.cpu);
+        for win in &mut self.windows {
+            win.frames.attach(&self.core.device.backend);
+        }
         for win in self.windows.iter_mut().skip(1) {
             renew_surface(&self.surfaces, win);
         }
@@ -430,7 +429,7 @@ impl<T: App + 'static> WinitRuntime<T> {
         for slot in self.windows.slots() {
             self.draw(slot, FrameTurn::Close)?;
         }
-        let open = self.windows.iter().map(|win| win.frames.token());
+        let open = self.windows.iter().map(|win| win.frames.window().token());
         Ok(if self.pending_commands.leave_none(open) {
             QuitAnswer::Quits
         } else {
@@ -567,8 +566,8 @@ impl<T: App + 'static> WinitRuntime<T> {
             frames,
             ..
         } = win;
-        self.handle.frame_log.remove(frames.token());
-        self.core.device.close(frames);
+        self.handle.frame_log.remove(frames.window().token());
+        frames.close(&mut self.core.device.backend);
         drop(surface);
         debug_assert_eq!(
             Arc::strong_count(&window),
@@ -594,7 +593,7 @@ fn renew_surface<A>(surfaces: &SurfaceManager, win: &mut NativeWindow<A>) {
     if let Err(error) = surfaces.renew(&win.window, &mut win.surface) {
         log::error!(
             "window {:?}'s surface not made again: {error}",
-            win.frames.token(),
+            win.frames.window().token(),
         );
     }
 }

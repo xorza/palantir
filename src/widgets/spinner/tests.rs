@@ -335,7 +335,7 @@ fn spinner_animation_stops_when_hidden_and_resumes_when_shown() {
     assert_eq!(visible.repaint_at, Some(Duration::ZERO));
     assert_eq!(h.ui().tree(Layer::Main).paint_animations.entries.len(), 1);
 
-    h.ui_mut().request_repaint();
+    h.frames_mut().request_frame();
     let hidden_at = Duration::from_millis(16);
     let hidden = h.set_time(hidden_at).frame(|ui| {
         show_spinner(ui, Visibility::Hidden);
@@ -351,7 +351,7 @@ fn spinner_animation_stops_when_hidden_and_resumes_when_shown() {
         "hiding must drop the active animation row",
     );
 
-    h.ui_mut().request_repaint();
+    h.frames_mut().request_frame();
     let shown_at = Duration::from_millis(32);
     let shown = h.set_time(shown_at).frame(|ui| {
         show_spinner(ui, Visibility::Visible);
@@ -392,7 +392,7 @@ fn a_spinner_out_of_view_schedules_no_frame() {
     assert_eq!(clipped.repaint_at, None, "the viewport clips the spinner");
 
     Scroll::set_offset(h.ui_mut(), scroll, Vec2::new(0.0, 200.0));
-    h.ui_mut().request_repaint();
+    h.frames_mut().request_frame();
     let shown_at = Duration::from_millis(16);
     let shown = h.set_time(shown_at).frame(in_scroll);
     assert_eq!(shown.repaint_at, Some(shown_at), "scrolled into view");

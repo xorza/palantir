@@ -231,6 +231,7 @@ impl<A> NativeWindow<A> {
     /// The live scale would misplace a click queued before a user-scale write lands.
     fn translation_scale(&self) -> f32 {
         self.frames
+            .window()
             .arranged_scale()
             .unwrap_or_else(|| self.effective_scale())
     }
@@ -238,7 +239,11 @@ impl<A> NativeWindow<A> {
     /// Physical pixels per logical pixel as the app sees them (platform times app), the
     /// app's as its last record said it.
     const fn effective_scale(&self) -> f32 {
-        self.frames.user_scale().applied_to(self.system_scale)
+        self.frames
+            .window()
+            .settings()
+            .user_scale
+            .applied_to(self.system_scale)
     }
 
     /// The scheme the window shows.
@@ -344,7 +349,7 @@ impl<A> NativeWindow<A> {
             };
             let loops = core.cpu.resources.settings().loop_policy();
             let HostCore { cpu, device } = core;
-            let frame = device.frame(cpu, &mut self.frames, spec, app);
+            let frame = self.frames.paint(cpu.paint_ctx(device), spec, app);
             let RecordedFrame {
                 leads, activity, ..
             } = frame.recorded;
@@ -463,7 +468,9 @@ impl<A> NativeWindow<A> {
         frame: SurfaceFrame,
         built: BuiltFrame<'_>,
     ) {
-        let damage = device.submit(&mut self.frames, frame.target(), built);
+        let damage = self
+            .frames
+            .submit(&mut device.backend, frame.target(), built);
         self.window.pre_present_notify();
         frame.present(device.gpu(), &damage);
     }
@@ -478,7 +485,7 @@ impl<A> NativeWindow<A> {
         if self.levels.set_cursor(cursor) {
             self.window.set_cursor(native::cursor(cursor));
         }
-        self.set_vsync(self.frames.vsync());
+        self.set_vsync(self.frames.window().settings().vsync);
         self.set_ime_area(self.frames.ui().placed_ime_area());
         let color_scheme = self.frames.ui().color_scheme();
         if self.levels.set_color_scheme(color_scheme) {

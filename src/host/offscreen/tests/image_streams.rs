@@ -72,7 +72,7 @@ fn an_image_updated_out_of_sight_waits_for_one_frame() {
             host.frame(target.as_target(), &mut |_: &mut Ui| {
                 hidden.update(&image).unwrap();
             });
-            host.device.backend().image_store().unsubmitted_bytes()
+            host.device.backend.image_store().unsubmitted_bytes()
         });
         assert_eq!(waiting, want, "presents {presents}");
     }

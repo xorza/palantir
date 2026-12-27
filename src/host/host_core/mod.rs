@@ -28,7 +28,7 @@ pub(super) struct HostCore {
 
 impl HostCore {
     /// The CPU half over `shaper`, then the device half on `gpu`, as
-    /// [`HostDevice::attach`] builds it again.
+    /// [`HostDevice::reopen`] builds it again.
     pub(super) fn new(
         gpu: Gpu,
         options: &HostOptions,
@@ -62,7 +62,7 @@ impl HostCore {
         opens_at: Option<FrameSpec>,
     ) -> WindowFrames<A> {
         let mut frames = self.cpu.open(token, strategy, opens_at);
-        self.device.attach_window(&mut frames);
+        frames.attach(&self.device.backend);
         frames
     }
 }

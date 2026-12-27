@@ -7,7 +7,7 @@ use crate::ui::frame_report::RecordedFrame;
 use crate::ui::window_frames::presenter::present_facts::PaintPath;
 
 /// What a frame's GPU half does, sealed in
-/// [`WindowFrames::build_paint`](crate::ui::window_frames::WindowFrames::build_paint). A frame
+/// [`WindowFrames::paint`](crate::ui::window_frames::WindowFrames::paint). A frame
 /// that paints holds the one frontend its draw list sits in, and `submit` consumes it, so no other
 /// window can build until this one is submitted or dropped, and no stale path survives. A frame
 /// dropped on a failed acquire or a lost device leaves the base discarded, and the next frame

@@ -1,4 +1,5 @@
-use crate::primitives::reduction::{Reduction, Reductions};
+use std::num::NonZeroU32;
+use std::panic::Location;
 use std::time::Duration;
 
 use glam::UVec2;
@@ -6,16 +7,17 @@ use glam::UVec2;
 use crate::damage::DamageBase;
 use crate::display::Display;
 use crate::display::frame_stamp::FrameStamp;
-use crate::primitives::input::input_policy::{InputPolicy, InputSignal};
+use crate::primitives::reduction::{Reduction, Reductions};
+use crate::ui::frame_asks::{FrameAsks, RecordWake};
 use crate::ui::frame_cause::FrameCause;
-use crate::ui::frame_runtime::FrameClassifyInput;
-use crate::ui::frame_runtime::FramePlan;
-use crate::ui::frame_runtime::FrameRuntime;
-use crate::ui::frame_runtime::MAX_ANIMATION_DT;
-use crate::ui::frame_runtime::RecordBaseline;
-use crate::ui::frame_runtime::wakes::{FiredWakes, Wakes};
-use crate::ui::resolved_preferences::ResolvedPreferences;
-use std::num::NonZeroU32;
+use crate::ui::frame_report::FrameProcessing;
+use crate::ui::loop_policy::LoopPolicy;
+use crate::ui::window::window_clock::WindowClock;
+use crate::ui::window_frames::schedule::carried_run::MAX_CARRIED_FRAMES;
+use crate::ui::window_frames::schedule::wakes::{FiredWakes, Wakes};
+use crate::ui::window_frames::schedule::{
+    FrameEnd, FrameOwed, FramePlan, FrameSchedule, PlanInput, RecordBaseline, RecordEnd,
+};
 
 #[derive(Clone, Copy, Debug)]
 struct Case {
@@ -26,9 +28,9 @@ struct Case {
     fired: FiredWakes,
     asked: Option<FrameCause>,
     followed: Option<FrameCause>,
-    input_policy: InputPolicy,
-    input_signal: InputSignal,
+    input_asks: bool,
     close_requested: bool,
+    image_landed: bool,
     recorded: Option<RecordBaseline>,
     /// Whether what the frame carries counts as no loop.
     driven: bool,
@@ -66,9 +68,7 @@ const BOTH: FiredWakes = FiredWakes {
 fn due(fired: FiredWakes) -> Wakes {
     let at = Duration::from_millis(10);
     let mut wakes = Wakes::default();
-    if let Some(cause) = fired.record {
-        wakes.ask_record(at, cause);
-    }
+    wakes.set_record(fired.record.map(|cause| RecordWake { at, cause }));
     wakes.set_step(fired.step.then_some(at));
     wakes
 }
@@ -82,9 +82,9 @@ const QUIET: Case = Case {
     fired: STEP,
     asked: None,
     followed: None,
-    input_policy: InputPolicy::OnDelta,
-    input_signal: InputSignal::None,
+    input_asks: false,
     close_requested: false,
+    image_landed: false,
     recorded: Some(BASELINE),
     driven: false,
     expected: FramePlan::PaintOnly,
@@ -209,7 +209,7 @@ fn frame_classification_covers_external_entry_facts() {
         Case {
             label: "input beside a follow",
             driven: true,
-            input_signal: InputSignal::Repaint,
+            input_asks: true,
             followed: Some(FrameCause::Driven),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
@@ -296,10 +296,9 @@ fn frame_classification_covers_external_entry_facts() {
             ..QUIET
         },
         Case {
-            label: "always input policy",
+            label: "input",
             driven: true,
-            input_policy: InputPolicy::Always,
-            input_signal: InputSignal::Inert,
+            input_asks: true,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
@@ -307,9 +306,21 @@ fn frame_classification_covers_external_entry_facts() {
             ..QUIET
         },
         Case {
-            label: "delta input policy",
+            label: "input beside a screenshot that landed",
             driven: true,
-            input_signal: InputSignal::Repaint,
+            input_asks: true,
+            image_landed: true,
+            expected: FramePlan::FullRecord {
+                base: DamageBase::Prev,
+                leads: Some(FrameCause::Driven),
+            },
+            ..QUIET
+        },
+        Case {
+            label: "a screenshot that landed",
+            driven: true,
+            fired: NONE,
+            image_landed: true,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
@@ -452,63 +463,51 @@ fn frame_classification_covers_external_entry_facts() {
         } else {
             base_display
         };
-        let mut runtime = FrameRuntime {
-            stamp: FrameStamp::new(Display::default(), Duration::from_millis(10)),
-            prev_stamp: case
-                .prev
-                .then_some(FrameStamp::new(base_display, Duration::ZERO)),
+        let ms = Duration::from_millis;
+        let mut clock = WindowClock::default();
+        if case.prev {
+            clock.open(FrameStamp::new(base_display, Duration::ZERO));
+            clock.close(FrameProcessing::SingleLayout);
+        }
+        clock.open(FrameStamp::new(display, ms(10)));
+        let mut schedule = FrameSchedule {
             asked: case.asked,
             followed: case.followed,
             recorded: case.recorded,
             wakes: due(case.fired),
-            ..FrameRuntime::default()
+            ..FrameSchedule::default()
         };
 
-        let actual = runtime.take_frame_plan(FrameClassifyInput {
-            display,
-            record_baseline: BASELINE,
-            damage_base: case.damage_base,
-            input_policy: case.input_policy,
-            input_signal: case.input_signal,
-            close_requested: case.close_requested,
+        let actual = schedule.plan(PlanInput {
+            clock: &clock,
+            baseline: BASELINE,
+            base: case.damage_base,
+            input_asks: case.input_asks,
+            close_asked: case.close_requested,
+            image_landed: case.image_landed,
         });
 
         assert_eq!(actual, case.expected, "{}", case.label);
-        assert_eq!(runtime.driven, case.driven, "{}: driven", case.label);
-        assert_eq!(runtime.asked, None, "{}: consumed", case.label);
-        assert_eq!(runtime.followed, None, "{}: consumed", case.label);
+        assert_eq!(
+            schedule.origin.driven, case.driven,
+            "{}: driven",
+            case.label
+        );
+        assert_eq!(schedule.asked, None, "{}: consumed", case.label);
+        assert_eq!(schedule.followed, None, "{}: consumed", case.label);
+        assert_eq!(
+            schedule.wakes.next(Duration::ZERO),
+            None,
+            "{}: none left",
+            case.label
+        );
         if actual != FramePlan::PaintOnly {
             assert_eq!(
-                runtime.recorded,
+                schedule.recorded,
                 Some(BASELINE),
                 "{}: a record adopts the baseline",
                 case.label
             );
-            assert_eq!(runtime.next_wake(), None, "{}: none left", case.label);
-        }
-    }
-}
-
-/// A frame's dt is the wall delta since the last, clamped at `MAX_ANIMATION_DT`: 1 ms is 1 ms, a
-/// 100 ms stall clamps to 100 ms, and every frame of a 240 Hz panel and of a 10 µs loop spends its
-/// own delta, where a 1/240 s accumulator spent nothing on every other one.
-#[test]
-fn a_frame_spends_its_wall_delta_inside_the_animation_bound() {
-    let mut runtime = FrameRuntime::default();
-    runtime.advance_clock(Duration::from_millis(1));
-    assert_eq!(runtime.dt, Duration::from_millis(1).as_secs_f32());
-    runtime.advance_clock(Duration::from_millis(201));
-    assert_eq!(runtime.dt, MAX_ANIMATION_DT, "a stall clamps");
-    runtime.advance_clock(Duration::from_millis(217));
-    assert_eq!(runtime.dt, Duration::from_millis(16).as_secs_f32());
-
-    for step in [Duration::from_nanos(4_166_666), Duration::from_micros(10)] {
-        let mut runtime = FrameRuntime::default();
-        let mut now = Duration::ZERO;
-        for frame in 1..=8 {
-            now += step;
-            runtime.advance_clock(now);
-            assert_eq!(runtime.dt, step.as_secs_f32(), "{step:?}: frame {frame}");
         }
     }
 }
@@ -530,17 +529,14 @@ fn a_frame_takes_its_reduced_frame_rate_slot_within_the_slack() {
     let first = Duration::from_millis(10);
     let slot = first + interval;
     let at = |held: Option<Duration>, time: Duration, frame_rate: Reduction| {
-        let mut runtime = FrameRuntime {
-            stamp: FrameStamp::new(display, time),
-            preferences: ResolvedPreferences {
-                frame_rate,
-                ..ResolvedPreferences::default()
-            },
-            earliest_repaint_at: held,
-            ..FrameRuntime::default()
+        let mut clock = WindowClock::default();
+        clock.open(FrameStamp::new(display, time));
+        let mut schedule = FrameSchedule {
+            slot: held,
+            ..FrameSchedule::default()
         };
-        runtime.take_frame_slot();
-        runtime.earliest_repaint_at
+        schedule.take_slot(&clock, frame_rate);
+        schedule.slot
     };
     for (label, held, time, want) in [
         ("first", None, first, Some(slot)),
@@ -571,4 +567,207 @@ fn a_frame_takes_its_reduced_frame_rate_slot_within_the_slack() {
         None,
         "a full frame rate"
     );
+}
+
+/// A frame at `clock` that recorded `end` and left nothing else.
+fn recorded(clock: &WindowClock, end: RecordEnd) -> FrameEnd<'_> {
+    FrameEnd {
+        clock,
+        record: Some(end),
+        drives: false,
+        step: None,
+        image_epoch: BASELINE.image_epoch,
+        frame_rate: Reduction::Unreduced,
+        policy: LoopPolicy::Log,
+    }
+}
+
+/// A record that asked nothing, under the baseline it was planned for.
+const QUIET_END: RecordEnd = RecordEnd {
+    asks: FrameAsks {
+        next: None,
+        after: None,
+        relayout: false,
+    },
+    hover_moved: false,
+    theme_epoch: BASELINE.theme_epoch,
+    reductions: BASELINE.reductions,
+};
+
+/// Plan a warm frame of `schedule` that nothing but what it holds asked for, and close it by `end`.
+fn run(
+    schedule: &mut FrameSchedule,
+    end: impl FnOnce(&WindowClock) -> FrameEnd<'_>,
+) -> (FramePlan, FrameOwed) {
+    let mut clock = WindowClock::default();
+    let stamp = FrameStamp::new(Display::default(), Duration::from_millis(10));
+    clock.open(stamp);
+    clock.close(FrameProcessing::SingleLayout);
+    clock.open(stamp);
+    let plan = schedule.plan(PlanInput {
+        clock: &clock,
+        baseline: BASELINE,
+        base: DamageBase::Prev,
+        input_asks: false,
+        close_asked: false,
+        image_landed: false,
+    });
+    (plan, schedule.close(end(&clock)))
+}
+
+/// Each of the two runs carries [`MAX_CARRIED_FRAMES`] frames after a driven one, 8, and then no
+/// more. A frame that something else brings the next after, or that was driven itself, starts the
+/// count again, and so does one that left the run nothing to carry.
+#[test]
+fn a_run_carries_eight_frames_and_starts_again_where_something_else_drives() {
+    type Leaves = fn(&WindowClock, bool) -> FrameEnd<'_>;
+    let runs: [(&str, Leaves); 2] = [
+        ("relayout", |clock, carries| {
+            let asks = FrameAsks {
+                relayout: carries,
+                ..FrameAsks::default()
+            };
+            recorded(clock, RecordEnd { asks, ..QUIET_END })
+        }),
+        ("hover", |clock, hover_moved| {
+            recorded(
+                clock,
+                RecordEnd {
+                    hover_moved,
+                    ..QUIET_END
+                },
+            )
+        }),
+    ];
+    let carried = Some(FrameCause::Carried);
+    let driven = Some(FrameCause::Driven);
+    for (label, leaves) in runs {
+        let mut schedule = FrameSchedule {
+            recorded: Some(BASELINE),
+            ..FrameSchedule::default()
+        };
+        let whole_run = |schedule: &mut FrameSchedule| {
+            for frame in 1..=MAX_CARRIED_FRAMES {
+                let (_, owed) = run(schedule, |clock| leaves(clock, true));
+                assert_eq!(owed.asked, carried, "{label}: frame {frame}");
+            }
+        };
+        schedule.ask();
+        let (_, owed) = run(&mut schedule, |clock| leaves(clock, true));
+        assert_eq!(owed.asked, carried, "{label}: the driven frame counts none");
+        whole_run(&mut schedule);
+        for frame in ["the 9th", "one past it"] {
+            let (_, owed) = run(&mut schedule, |clock| leaves(clock, true));
+            assert_eq!(owed.asked, None, "{label}: {frame}");
+        }
+
+        let (_, owed) = run(&mut schedule, |clock| FrameEnd {
+            drives: true,
+            ..leaves(clock, true)
+        });
+        assert_eq!(owed.asked, driven, "{label}: something drives the next");
+        let (_, owed) = run(&mut schedule, |clock| leaves(clock, true));
+        assert_eq!(owed.asked, carried, "{label}: which counts none itself");
+        whole_run(&mut schedule);
+        let (_, owed) = run(&mut schedule, |clock| leaves(clock, false));
+        assert_eq!(owed.asked, None, "{label}: nothing left to carry");
+        whole_run(&mut schedule);
+    }
+}
+
+/// What a frame owes, by what its record left. An ask of a record is told as the frame's own where
+/// such an ask alone brought it, and not where another cause brings the next. A frame that records
+/// nothing keeps the wake the record before asked for, and one that records takes only its own.
+#[test]
+fn a_closed_frame_owes_what_its_record_asked() {
+    let ms = Duration::from_millis;
+    let here = Location::caller();
+    let asks = FrameAsks {
+        next: Some(FrameCause::Asked(here)),
+        ..FrameAsks::default()
+    };
+    let wake = |at| RecordWake {
+        at,
+        cause: FrameCause::Driven,
+    };
+    let mut schedule = FrameSchedule {
+        recorded: Some(BASELINE),
+        ..FrameSchedule::default()
+    };
+    let asked = RecordEnd { asks, ..QUIET_END };
+
+    let (_, owed) = run(&mut schedule, |clock| recorded(clock, asked));
+    assert_eq!(owed.asked, Some(FrameCause::Asked(here)));
+    assert_eq!(owed.asks_itself, None, "no ask brought this one");
+    let (_, owed) = run(&mut schedule, |clock| recorded(clock, asked));
+    assert_eq!(owed.asks_itself, Some(here));
+    let (_, owed) = run(&mut schedule, |clock| FrameEnd {
+        drives: true,
+        ..recorded(clock, asked)
+    });
+    assert_eq!(owed.asked, Some(FrameCause::Driven));
+    assert_eq!(owed.asks_itself, None, "something else brings the next");
+
+    let after = RecordEnd {
+        asks: FrameAsks {
+            after: Some(wake(ms(90))),
+            ..FrameAsks::default()
+        },
+        ..QUIET_END
+    };
+    let (_, owed) = run(&mut schedule, |clock| FrameEnd {
+        step: Some(ms(10)),
+        ..recorded(clock, after)
+    });
+    assert_eq!(owed.repaint_at, Some(ms(10)), "the step is sooner");
+    let (plan, owed) = run(&mut schedule, |clock| FrameEnd {
+        record: None,
+        ..recorded(clock, QUIET_END)
+    });
+    assert_eq!(plan, FramePlan::PaintOnly);
+    assert!(owed.stepped);
+    assert_eq!(owed.repaint_at, Some(ms(90)), "the record's wake stays");
+    let (_, owed) = run(&mut schedule, |clock| recorded(clock, QUIET_END));
+    assert_eq!(owed.repaint_at, None, "a record asks again or has none");
+
+    let moved = |schedule: &mut FrameSchedule, image_epoch| {
+        let (_, owed) = run(schedule, |clock| FrameEnd {
+            image_epoch,
+            ..recorded(clock, QUIET_END)
+        });
+        owed.images_moved
+    };
+    assert!(!moved(&mut schedule, BASELINE.image_epoch));
+    assert!(moved(&mut schedule, BASELINE.image_epoch + 1));
+}
+
+/// The settings a record says are what it recorded under: the next frame, planned under them, finds
+/// no move, so a step of an animation paints alone.
+#[test]
+fn a_record_stands_for_the_look_its_own_settings_said() {
+    let step = Some(Duration::from_millis(10));
+    for (theme_epoch, plans) in [
+        (BASELINE.theme_epoch, FramePlan::PaintOnly),
+        (
+            BASELINE.theme_epoch + 1,
+            FramePlan::FullRecord {
+                base: DamageBase::Prev,
+                leads: Some(FrameCause::Driven),
+            },
+        ),
+    ] {
+        let mut schedule = FrameSchedule::default();
+        let _ = run(&mut schedule, |clock| FrameEnd {
+            step,
+            ..recorded(
+                clock,
+                RecordEnd {
+                    theme_epoch,
+                    ..QUIET_END
+                },
+            )
+        });
+        let (plan, _) = run(&mut schedule, |clock| recorded(clock, QUIET_END));
+        assert_eq!(plan, plans, "recorded under {theme_epoch}");
+    }
 }

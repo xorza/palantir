@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use crate::ui::frame_asks::RecordWake;
 use crate::ui::frame_cause::FrameCause;
 
 /// The two times that wake a window: `src/ui/AGENTS.md`, "What wakes a window is two times, not a
@@ -9,18 +10,11 @@ use crate::ui::frame_cause::FrameCause;
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Wakes {
     /// The soonest [`Recorder::request_repaint_after`](crate::widget::Recorder::request_repaint_after) of the last
-    /// record, which wakes a full record for its cause; that one clears it.
+    /// record, which wakes a full record for its cause; each record sets it again.
     record: Option<RecordWake>,
     /// The next step of a paint animation, which alone needs only damage and paint. Set as each
     /// frame closes.
     step: Option<Duration>,
-}
-
-/// A record asked for at a time.
-#[derive(Clone, Copy, Debug)]
-struct RecordWake {
-    at: Duration,
-    cause: FrameCause,
 }
 
 /// Which of [`Wakes`] a frame came for.
@@ -31,11 +25,15 @@ pub(super) struct FiredWakes {
 }
 
 impl Wakes {
-    /// Hold a record at `at` for `cause`; one held already at a sooner time stays, as that record
-    /// asks again.
-    pub(super) fn ask_record(&mut self, at: Duration, cause: FrameCause) {
-        if self.record.is_none_or(|held| at < held.at) {
-            self.record = Some(RecordWake { at, cause });
+    /// Hold the record a frame's record asked for, `None` for none, in place of the one held.
+    pub(super) const fn set_record(&mut self, wake: Option<RecordWake>) {
+        self.record = wake;
+    }
+
+    /// Hold `wake` too, unless a sooner one is held.
+    pub(super) fn ask_record(&mut self, wake: RecordWake) {
+        if self.record.is_none_or(|held| wake.at < held.at) {
+            self.record = Some(wake);
         }
     }
 
@@ -66,14 +64,5 @@ impl Wakes {
                 .map(|held| held.cause),
             step: self.step.take_if(|at| *at <= now).is_some(),
         }
-    }
-
-    pub(super) const fn clear_record(&mut self) {
-        self.record = None;
-    }
-
-    pub(super) const fn clear(&mut self) {
-        self.record = None;
-        self.step = None;
     }
 }

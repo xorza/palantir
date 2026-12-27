@@ -117,7 +117,7 @@ impl TextSystem {
     /// demote.
     ///
     /// Closes the `FramePlan::FullRecord` frame, the only kind with a `removed` set. Does not
-    /// advance the shared text clock (`FrameRuntime::tick_text_clock` does). Probes per removed
+    /// advance the shared text clock (`Engines::open_frame` does). Probes per removed
     /// widget instead of walking the table, whose cost is the session's peak.
     pub(crate) fn end_frame(&mut self, removed: &WidgetIdSet) {
         #[expect(

@@ -7,7 +7,7 @@ use crate::gpu::render_owner_id::RenderOwnerId;
 /// windows. What decays by frames ([`ExpiryWindow`](crate::common::expiry_window::ExpiryWindow))
 /// keeps its two seconds with two windows open. Refused: a count of submits, which N windows
 /// at one rate run N times as fast; a clock of time, which a test cannot step; one clock with the
-/// shaper's (`FrameRuntime::tick_text_clock`), as two hosts may share a shaper and not a backend.
+/// shaper's (`Engines::open_frame`), as two hosts may share a shaper and not a backend.
 #[derive(Debug, Default)]
 pub(crate) struct DisplayFrames {
     frame: u64,

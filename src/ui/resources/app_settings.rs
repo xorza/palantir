@@ -83,7 +83,7 @@ impl AppSettings {
     }
 
     /// The preferences every window runs under now, each resolved against the system's report, the
-    /// one place they are resolved. A frame fixes them at its start (`FrameRuntime::preferences`).
+    /// one place they are resolved. A frame fixes them at its start (`Window::preferences`).
     pub(crate) const fn resolve(&self, preferences: UiPreferences) -> ResolvedPreferences {
         let system = self.system_reductions();
         let power = preferences.power.resolve(system.power);

@@ -1,24 +1,27 @@
-//! How a window's built frame reaches its target: the host's facts about the target, the present
-//! decision, and the GPU half. [`Frontend`] holds the CPU scratch and `WgpuBackend` the GPU
-//! resources every window shares, so N windows share one renderer without sharing frame-local
-//! geometry.
+//! [`Presenter`]: how a window's finished frame reaches its target. [`Frontend`] holds the CPU
+//! scratch and [`WgpuBackend`] the GPU resources every window shares, so N windows share one
+//! renderer without sharing frame-local geometry.
 
-pub(crate) mod build_ctx;
+mod build_ctx;
 pub(crate) mod built_frame;
-pub(crate) mod overlay_marks;
+pub(crate) mod finished_frame;
+mod overlay_marks;
+pub(crate) mod paint_ctx;
 pub(crate) mod present_facts;
 pub(crate) mod present_strategy;
 
+use std::mem;
+
 use crate::common::tracy;
 use crate::damage::{Damage, DamageBase};
-use crate::display::Display;
-use crate::display::frame_stamp::FrameStamp;
-use crate::gpu::device::gpu::Gpu;
+use crate::diagnostics::DebugOverlayConfig;
+use crate::effect::effect_registry::EffectRegistry;
 use crate::gpu::frame::submission::{FrameOverlay, Route, Submission};
 use crate::gpu::pipeline::quad_pipeline::cutout_plan::Census;
 use crate::gpu::render_owner_id::RenderOwnerId;
 use crate::gpu::surface::present_damage::PresentDamage;
 use crate::gpu::surface::render_target::RenderTarget;
+use crate::gpu::texel::TargetFormat;
 use crate::gpu::wgpu_backend::WgpuBackend;
 use crate::gpu::wgpu_backend::render_stream::RenderStream;
 use crate::renderer::backdrop_captures::{BackdropCaptures, BackdropDamage, Settled};
@@ -27,43 +30,77 @@ use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::render_plan::RenderPlan;
 use crate::renderer::repaint_scissors::RepaintScissors;
 use crate::renderer::row_table::RowTable;
-use crate::ui::app::App;
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::RecordedFrame;
-use crate::ui::window_frames::WindowFrames;
-use crate::ui::window_frames::frame_spec::FrameSpec;
+use crate::ui::window_frames::frame_spec::TargetKey;
 use crate::ui::window_frames::presenter::build_ctx::BuildCtx;
 use crate::ui::window_frames::presenter::built_frame::{BuiltFrame, CpuFrame, Fitted, PaintJob};
+use crate::ui::window_frames::presenter::finished_frame::{FinishedFrame, PresentParts};
+use crate::ui::window_frames::presenter::overlay_marks::OverlayMarks;
+use crate::ui::window_frames::presenter::paint_ctx::PaintCtx;
 use crate::ui::window_frames::presenter::present_facts::{
     Escalation, PaintPath, PresentFacts, promote_share,
 };
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
-use std::mem;
 
-impl<A> WindowFrames<A> {
-    /// The owner the window's frames render as.
-    pub(crate) const fn render_owner(&self) -> RenderOwnerId {
-        self.stream.owner()
+/// Takes a finished frame to its target, and keeps what the next one builds on there. It reads a
+/// frame through [`FinishedFrame`] alone, so it changes nothing of the window.
+#[derive(Debug)]
+pub(super) struct Presenter {
+    /// What the window's frames keep on the device.
+    stream: RenderStream,
+    /// What the next frame's damage diffs against: the last frame, once it completed its
+    /// presentation. Discarded while a paint/copy is pending or after target invalidation.
+    damage_base: DamageBase,
+    /// The target the last [`Self::note_target`] saw.
+    target: Option<TargetKey>,
+    strategy: PresentStrategy,
+    /// The debug marks a frame that keeps the window's pixels would keep too.
+    target_marks: OverlayMarks,
+    /// The captures this window's backdrops hold, which decide what a frame captures again.
+    backdrop_captures: BackdropCaptures,
+    /// What the next frame paints in place of its own damage, for a bench that measures a decision.
+    #[cfg(feature = "internals")]
+    pub(super) forced: internals::ForcedFrame,
+}
+
+impl Presenter {
+    /// On a detached stream, until a host [attaches](Self::attach) its device's.
+    pub(super) fn new(owner: RenderOwnerId, strategy: PresentStrategy) -> Self {
+        Self {
+            stream: RenderStream::detached(owner),
+            damage_base: DamageBase::Discarded,
+            target: None,
+            strategy,
+            target_marks: OverlayMarks::default(),
+            backdrop_captures: BackdropCaptures::default(),
+            #[cfg(feature = "internals")]
+            forced: internals::ForcedFrame::default(),
+        }
     }
 
-    /// Draw through `stream`, the window's on a device the host attached, at startup and after a
-    /// loss alike. What the window kept on an earlier device is gone with it: the backdrop ledger
-    /// starts over, the target's contents read invalid, and each screenshot on its way back goes
-    /// back to the asks, ahead of those queued since.
-    pub(crate) fn attach(&mut self, stream: RenderStream) {
-        debug_assert_eq!(
-            stream.owner(),
-            self.stream.owner(),
-            "a window keeps its owner"
-        );
-        self.stream = stream;
+    /// Draw on `backend`'s device from now on, at startup and after a loss alike. What the window
+    /// kept on an earlier device is gone with it: the backdrop ledger starts over, and the target's
+    /// contents read invalid.
+    pub(super) fn attach(&mut self, backend: &WgpuBackend) {
+        self.stream = backend.open_stream(self.stream.owner());
         self.backdrop_captures = BackdropCaptures::default();
         self.invalidate_target_contents();
-        self.ui.recorder.window.host.screenshots.requeue_pending();
     }
 
-    /// Give back what the window's render stream holds and no coming frame reads, as the system runs
-    /// short of memory.
+    /// Give back what `backend` keeps for this window, as it closes on that device.
+    #[cfg_attr(
+        all(not(feature = "winit"), not(test)),
+        expect(
+            dead_code,
+            reason = "only the windowed host closes a window while it runs, and the tests"
+        )
+    )]
+    pub(super) fn retire(&mut self, backend: &mut WgpuBackend) {
+        backend.retire_stream(&mut self.stream);
+    }
+
+    /// Give back what the window's render stream holds and no coming frame reads.
     #[cfg_attr(
         not(feature = "winit"),
         expect(
@@ -71,134 +108,112 @@ impl<A> WindowFrames<A> {
             reason = "not `cfg`: the winit host is only the current caller, and an embedding host needs this entry point too"
         )
     )]
-    pub(crate) fn purge(&mut self) {
+    pub(super) fn purge(&mut self) {
         self.stream.purge();
     }
 
-    /// The stamp of the frame `spec` describes, as [`Self::record`] runs it.
-    ///
-    /// The one place the user scale and the host's pixel snapping reach a frame; the scale is
-    /// the last record's, which this frame's may move.
-    pub(crate) fn stamp(&self, spec: &FrameSpec) -> FrameStamp {
-        let display = Display {
-            physical: spec.target.physical,
-            system_scale: spec.system_scale,
-            user_scale: self.ui.recorder.window.settings.user_scale,
-            pixel_snap: self.ui.recorder.window.resources.settings().pixel_snap(),
-            refresh_millihertz: spec.refresh_millihertz,
-        };
-        FrameStamp::new(display, spec.now)
-    }
-
-    pub(crate) const fn has_pending_screenshots(&self) -> bool {
-        self.ui.recorder.window.host.screenshots.has_pending()
-    }
-
-    /// Whether the device's copy of every screenshot owed has landed, or failed, so the next frame
-    /// hands the oldest over.
-    pub(crate) fn screenshots_landed(&self) -> bool {
-        self.ui.recorder.window.host.screenshots.all_landed()
-    }
-
-    /// Declare the target of the frame `spec` describes. A change invalidates retained pixels and
-    /// the damage baseline.
-    fn note_target(&mut self, spec: &FrameSpec) {
-        let key = spec.target;
+    /// Declare the target of the frame to come. A change invalidates retained pixels and the damage
+    /// baseline.
+    pub(super) fn note_target(&mut self, key: TargetKey) {
         if self.target != Some(key) {
             self.target = Some(key);
             self.invalidate_target_contents();
         }
     }
 
+    /// What the next damage diffs against.
+    pub(super) const fn damage_base(&self) -> DamageBase {
+        self.damage_base
+    }
+
+    /// Whether the target holds debug marks that `debug` no longer shows, which only a whole
+    /// repaint wipes.
+    pub(super) const fn marks_outlive(&self, debug: DebugOverlayConfig) -> bool {
+        self.target_marks.outlives(debug)
+    }
+
     /// Declare the target's contents gone. Every swapchain rebuild owes this:
     /// [`Self::note_target`] makes it when the key moves, the winit host when its swapchain
     /// rebuilds at the same key.
-    pub(crate) const fn invalidate_target_contents(&mut self) {
+    pub(super) const fn invalidate_target_contents(&mut self) {
         self.damage_base = DamageBase::Discarded;
         self.stream.invalidate();
     }
 
-    /// The stage every host runs: the app's lifecycle under the display minted from `spec`, record
-    /// through damage. The host picks what follows: [`Self::build_paint`] for a frame that paints,
-    /// else [`Self::finish_unpainted`], as
-    /// [branches gather at the top](https://matklad.github.io/2023/11/15/push-ifs-up-and-fors-down.html).
-    /// Refused: a depth parameter, which rode the frontend and the cutout placements through calls
-    /// that read neither; a `Frame<'a>` context over the whole stack, which hides what each stage
-    /// reads.
-    pub(crate) fn record<T: App<Action = A>>(
-        &mut self,
-        spec: FrameSpec,
-        app: &mut T,
-    ) -> RecordedFrame {
-        tracy::zone!();
-        self.note_target(&spec);
-        let stamp = self.stamp(&spec);
-        self.frame(stamp, app)
-    }
-
     /// Close a frame that paints nothing, as a host with no device runs. It keeps the damage
-    /// baseline, as no target exists to lose it, and drops the screenshots asked in it; no image
-    /// lands for them.
-    pub(crate) fn finish_unpainted(&mut self) {
-        self.ui.recorder.window.host.screenshots.drop_asks();
+    /// baseline, as no target exists to lose it.
+    pub(super) const fn finish_unpainted(&mut self) {
         self.damage_base = DamageBase::Prev;
     }
 
     /// Build the draw list of `plan` under the backdrops it captures, its gradients in `rows`, as a
     /// painted frame builds it, for no target. A partial frame whose captures overflow its
     /// scissors builds whole.
-    pub(crate) fn compose(
+    pub(super) fn compose(
         &mut self,
         frontend: &mut Frontend,
         rows: &mut RowTable,
+        frame: FinishedFrame<'_>,
         plan: RenderPlan,
     ) {
         let mut plan = plan;
-        if self.decide_backdrops(plan) == Settled::Overflow {
+        if self.decide_backdrops(frame, plan) == Settled::Overflow {
             plan = plan.to_full();
-            self.decide_backdrops(plan);
+            self.decide_backdrops(frame, plan);
         }
-        self.build(frontend, rows, plan);
+        self.encode(frontend, rows, frame, plan);
         self.backdrop_captures.settle(frontend.buffer());
     }
 
-    /// Drop from the backdrop ledger the results the shared backdrop atlas evicted from this
-    /// window's backdrops, so its next frame captures them again.
-    pub(crate) fn forget_evicted_backdrops(&mut self, backend: &mut WgpuBackend) {
+    /// Ready the device ahead of a frame that paints: build the pipelines of its target's `format`,
+    /// and drop from the backdrop ledger what the shared atlas evicted, so the frame captures it
+    /// again.
+    pub(super) fn open(
+        &mut self,
+        backend: &mut WgpuBackend,
+        format: TargetFormat,
+        effects: &EffectRegistry,
+    ) {
+        backend.prepare_format(format, effects);
         let ledger = &mut self.backdrop_captures;
         backend.drain_evicted_backdrops(self.stream.owner(), |key| ledger.forget(key));
-    }
-
-    /// Hand the next frame the oldest screenshot the device has finished, or none; the image is
-    /// an edge of exactly that frame.
-    pub(crate) fn deliver_screenshot(&mut self, gpu: &Gpu) {
-        let landed = self.ui.recorder.window.host.screenshots.take_landed(gpu);
-        if landed.is_some() {
-            self.ui.recorder.window.frame_runtime.request_repaint();
-        }
-        self.ui.recorder.window.host.window_frame.screenshot = landed.map(Box::new);
     }
 
     /// Decide how the frame `recorded` reaches its target, and build its draw list. Seals the
     /// [`BuiltFrame`], `None` where the target holds the last frame and nothing changed; a promoted
     /// or resynced Partial builds a Full list, and the report says so.
-    pub(crate) fn build_paint<'f>(
+    pub(super) fn build<'f>(
+        &mut self,
+        ctx: PaintCtx<'f, '_>,
+        parts: PresentParts<'_>,
+        recorded: RecordedFrame,
+    ) -> CpuFrame<'f> {
+        let PaintCtx { frontend, backend } = ctx;
+        let display_frame = backend.next_frame(self.stream.owner());
+        let ctx = BuildCtx {
+            frontend,
+            placing: backend.cutout_placing(),
+            display_frame,
+        };
+        self.build_in(ctx, parts, recorded)
+    }
+
+    fn build_in<'f>(
         &mut self,
         ctx: BuildCtx<'f, '_>,
+        parts: PresentParts<'_>,
         mut recorded: RecordedFrame,
     ) -> CpuFrame<'f> {
         tracy::zone!();
-        #[cfg(feature = "internals")]
-        self.apply_forced(&mut recorded);
-        let capturing = self.ui.recorder.window.host.screenshots.is_capturing();
+        let PresentParts {
+            frame, screenshots, ..
+        } = parts;
+        let capturing = screenshots.is_capturing();
         if capturing {
-            recorded.plan = Some(recorded.plan.map_or_else(
-                || RenderPlan {
-                    clear: self.ui.theme().window_bg,
-                    damage: Damage::Full,
-                },
-                RenderPlan::to_full,
-            ));
+            recorded.plan = Some(RenderPlan {
+                clear: frame.clear,
+                damage: Damage::Full,
+            });
         }
         let built = if let Some(plan) = recorded.plan {
             let facts = PresentFacts {
@@ -207,14 +222,14 @@ impl<A> WindowFrames<A> {
                 backbuffer_fresh: self.stream.is_backbuffer_fresh(),
             };
             let path = facts.path(plan, || {
-                let scene = self.ui.frame_scene();
+                let scene = frame.scene;
                 promote_share(
                     scene.visible_row_count(),
                     scene.backdrop_share(),
                     scene.stamp.display.physical,
                 )
             });
-            let job = self.build_painted(ctx, path, facts);
+            let job = self.build_painted(ctx, frame, path, facts);
             recorded.plan = Some(job.fitted.path.plan);
             Some(BuiltFrame::Paint(job))
         } else if self.strategy == PresentStrategy::BackbufferCopy {
@@ -231,7 +246,7 @@ impl<A> WindowFrames<A> {
             self.damage_base = DamageBase::Discarded;
         }
         // In the report, as an offscreen caller has no other sign that the window owes a frame.
-        if self.ui.recorder.window.host.screenshots.owes_frame() {
+        if screenshots.owes_frame() {
             recorded.asked = Some(FrameCause::Driven);
         }
         CpuFrame { recorded, built }
@@ -241,19 +256,20 @@ impl<A> WindowFrames<A> {
     fn build_painted<'f>(
         &mut self,
         mut ctx: BuildCtx<'f, '_>,
+        frame: FinishedFrame<'_>,
         first: PaintPath,
         facts: PresentFacts,
     ) -> PaintJob<'f> {
-        ctx.placing.pool.advance_to(ctx.frame);
+        ctx.placing.pool.advance_to(ctx.display_frame);
         let mut fitted = if matches!(first.plan.damage, Damage::Full) {
-            self.build_whole(&mut ctx, first.plan);
+            self.build_whole(&mut ctx, frame, first.plan);
             Fitted::whole(first)
         } else {
-            match self.try_partial(&mut ctx, first, facts) {
+            match self.try_partial(&mut ctx, frame, first, facts) {
                 Ok(fitted) => fitted,
                 Err(escalation) => {
                     let whole = first.plan.to_full();
-                    self.build_whole(&mut ctx, whole);
+                    self.build_whole(&mut ctx, frame, whole);
                     Fitted::whole(facts.whole_path(whole, escalation))
                 }
             }
@@ -280,12 +296,13 @@ impl<A> WindowFrames<A> {
     fn try_partial(
         &mut self,
         ctx: &mut BuildCtx<'_, '_>,
+        frame: FinishedFrame<'_>,
         path: PaintPath,
         facts: PresentFacts,
     ) -> Result<Fitted, Escalation> {
         let plan = path.plan;
         // More backdrops capture than the repaint holds scissors for.
-        if self.decide_backdrops(plan) == Settled::Overflow {
+        if self.decide_backdrops(frame, plan) == Settled::Overflow {
             return Err(Escalation::ByStrategy);
         }
         let path = if self.loses_kept_pixels(path.route) {
@@ -297,7 +314,7 @@ impl<A> WindowFrames<A> {
             path
         };
         // The disjoint scissors outgrow their cap.
-        let display = self.ui.frame_scene().stamp.display;
+        let display = frame.scene.stamp.display;
         let Some(scissors) = RepaintScissors::new(
             plan.damage,
             &display,
@@ -305,7 +322,7 @@ impl<A> WindowFrames<A> {
         ) else {
             return Err(Escalation::ByStrategy);
         };
-        self.build(ctx.frontend, ctx.placing.pool.rows_mut(), plan);
+        self.encode(ctx.frontend, ctx.placing.pool.rows_mut(), frame, plan);
         // The pixels this partial frame keeps show a cutout form the frame no longer picks. The
         // one refusal after a build, as the census reads what the frame draws.
         let census = self
@@ -319,15 +336,20 @@ impl<A> WindowFrames<A> {
 
     /// Build the whole frame `plan` paints. A whole frame captures every backdrop and keeps no
     /// pixel, so nothing can refuse it.
-    fn build_whole(&mut self, ctx: &mut BuildCtx<'_, '_>, plan: RenderPlan) {
+    fn build_whole(
+        &mut self,
+        ctx: &mut BuildCtx<'_, '_>,
+        frame: FinishedFrame<'_>,
+        plan: RenderPlan,
+    ) {
         debug_assert!(matches!(plan.damage, Damage::Full));
-        let settled = self.decide_backdrops(plan);
+        let settled = self.decide_backdrops(frame, plan);
         debug_assert_eq!(
             settled,
             Settled::Fits,
             "a whole frame has no scissors to fit"
         );
-        self.build(ctx.frontend, ctx.placing.pool.rows_mut(), plan);
+        self.encode(ctx.frontend, ctx.placing.pool.rows_mut(), frame, plan);
         let census = self.stream.plan_cutouts(
             ctx.frontend.buffer(),
             &RepaintScissors::Full,
@@ -337,20 +359,25 @@ impl<A> WindowFrames<A> {
     }
 
     /// The ledger's tickets for a frame painted by `plan`.
-    fn decide_backdrops(&mut self, plan: RenderPlan) -> Settled {
-        let scene = self.ui.frame_scene();
+    fn decide_backdrops(&mut self, frame: FinishedFrame<'_>, plan: RenderPlan) -> Settled {
         self.backdrop_captures.decide(
-            scene.backdrops(),
-            scene.stamp.display,
-            BackdropDamage::of(plan, self.damage.dirty_backdrops()),
+            frame.scene.backdrops(),
+            frame.scene.stamp.display,
+            BackdropDamage::of(plan, frame.dirty),
         )
     }
 
     /// Encode and compose the frame `plan` paints, under the ledger's tickets, its gradients in
     /// `rows`.
-    fn build(&self, frontend: &mut Frontend, rows: &mut RowTable, plan: RenderPlan) {
+    fn encode(
+        &self,
+        frontend: &mut Frontend,
+        rows: &mut RowTable,
+        frame: FinishedFrame<'_>,
+        plan: RenderPlan,
+    ) {
         frontend.build(
-            self.ui.frame_scene(),
+            frame.scene,
             BuildPlan {
                 render: plan,
                 backdrops: self.backdrop_captures.tickets(),
@@ -398,22 +425,18 @@ impl<A> WindowFrames<A> {
         }
     }
 
-    /// Give back what `backend` keeps for this window, as it closes on that device.
-    pub(crate) fn retire(&mut self, backend: &mut WgpuBackend) {
-        backend.retire_stream(&mut self.stream);
-    }
-
     /// The GPU half: draw `built` into `target`, and answer what it changed there. The target then
     /// holds this frame, so the next frame's damage diffs against it.
-    pub(crate) fn submit(
+    pub(super) fn submit(
         &mut self,
         backend: &mut WgpuBackend,
         target: RenderTarget<'_>,
         built: BuiltFrame<'_>,
+        parts: PresentParts<'_>,
     ) -> PresentDamage {
         tracy::zone!();
         let size = target.size();
-        let display_physical = self.ui.display().physical;
+        let display_physical = parts.frame.scene.stamp.display.physical;
         debug_assert!(
             size == display_physical,
             "submit: target size {}x{} doesn't match the display physical \
@@ -444,7 +467,7 @@ impl<A> WindowFrames<A> {
                 self.target_marks.outlined = false;
                 PresentDamage::Whole
             }
-            BuiltFrame::Paint(job) => self.submit_paint(backend, target, job),
+            BuiltFrame::Paint(job) => self.submit_paint(backend, target, job, parts),
         };
         self.damage_base = DamageBase::Prev;
         damage
@@ -457,7 +480,13 @@ impl<A> WindowFrames<A> {
         backend: &mut WgpuBackend,
         target: RenderTarget<'_>,
         job: PaintJob<'_>,
+        parts: PresentParts<'_>,
     ) -> PresentDamage {
+        let PresentParts {
+            frame,
+            stats,
+            screenshots,
+        } = parts;
         let PaintJob {
             fitted:
                 Fitted {
@@ -478,23 +507,23 @@ impl<A> WindowFrames<A> {
              swapchain image holds nothing at acquire"
         );
         let buffer = frontend.buffer();
-        let debug_overlay = self.ui.recorder.window.settings.debug_overlay;
-        let was_outlined = mem::replace(&mut self.target_marks.outlined, debug_overlay.damage_rect);
+        let debug = frame.debug;
+        let was_outlined = mem::replace(&mut self.target_marks.outlined, debug.damage_rect);
         self.target_marks.dimmed = matches!(plan.damage, Damage::Partial(_))
-            && (self.target_marks.dimmed || debug_overlay.dim_undamaged);
+            && (self.target_marks.dimmed || debug.dim_undamaged);
         let overlay = FrameOverlay {
-            dim_undamaged: debug_overlay.dim_undamaged,
-            damage: debug_overlay.damage_rect.then_some(plan.damage),
+            dim_undamaged: debug.dim_undamaged,
+            damage: debug.damage_rect.then_some(plan.damage),
         };
         backend.submit(
             &mut self.stream,
             target,
             Submission {
-                stats: &mut self.ui.recorder.window.host.gpu_pass_stats,
-                store: &self.ui.recorder.forest.record_store,
-                effects: self.ui.recorder.window.resources.effects(),
+                stats,
+                store: &frame.scene.forest.record_store,
+                effects: frame.effects,
                 buffer,
-                gpu_views: &self.ui.recorder.window.memory.gpu_views,
+                gpu_views: frame.gpu_views,
                 clear: buffer.frame_clear(plan.clear),
                 scissors: &scissors,
                 route,
@@ -502,17 +531,10 @@ impl<A> WindowFrames<A> {
             },
         );
         debug_assert!(
-            route == Route::ViaBackbuffer
-                || !self.ui.recorder.window.host.screenshots.is_capturing(),
+            route == Route::ViaBackbuffer || !screenshots.is_capturing(),
             "a frame with a screenshot request paints through the backbuffer"
         );
-        let display = self.ui.display();
-        self.ui
-            .recorder
-            .window
-            .host
-            .screenshots
-            .capture_all(backend, &self.stream, display);
+        screenshots.capture_all(backend, &self.stream, frame.scene.stamp.display);
         PresentDamage::of(&scissors, overlay, was_outlined)
     }
 }
@@ -521,9 +543,7 @@ impl<A> WindowFrames<A> {
 pub(crate) mod internals {
     use crate::damage::Damage;
     use crate::primitives::geometry::rect::Rect;
-    use crate::renderer::render_plan::RenderPlan;
-    use crate::ui::frame_report::RecordedFrame;
-    use crate::ui::window_frames::WindowFrames;
+    use crate::ui::window_frames::presenter::Presenter;
 
     /// What the next frame paints in place of its own damage.
     #[derive(Debug, Default)]
@@ -534,42 +554,26 @@ pub(crate) mod internals {
         changed: Vec<Rect>,
     }
 
-    impl<A> WindowFrames<A> {
-        /// Have the next frame that paints paint `damage` over a change of `changed`, past the
-        /// damage engine's answer and the present path's promotion, so a bench can time a decision
-        /// production would not make.
-        pub(crate) fn force_next_frame(&mut self, damage: Damage, changed: &[Rect]) {
-            self.forced.damage = Some(damage);
-            self.forced.changed.clear();
-            self.forced.changed.extend_from_slice(changed);
+    impl ForcedFrame {
+        /// Paint `damage` over a change of `changed` next.
+        pub(crate) fn set(&mut self, damage: Damage, changed: &[Rect]) {
+            self.damage = Some(damage);
+            self.changed.clear();
+            self.changed.extend_from_slice(changed);
         }
 
-        /// Put the forced decision in `recorded`'s plan, and mark the backdrops its change left
-        /// stale.
-        pub(crate) fn apply_forced(&mut self, recorded: &mut RecordedFrame) {
-            let Some(damage) = self.forced.damage.take() else {
-                return;
-            };
-            recorded.plan = Some(RenderPlan {
-                clear: self.ui.theme().window_bg,
-                damage,
-            });
-            // A whole frame captures every backdrop and reports none stale.
-            if matches!(damage, Damage::Full) {
-                return;
-            }
-            for backdrop in self.ui.frame_scene().backdrops() {
-                if self
-                    .forced
-                    .changed
-                    .iter()
-                    .any(|rect| rect.intersects(backdrop.footprint))
-                {
-                    self.damage.force_stale_backdrop(backdrop.key);
-                }
-            }
+        /// The damage forced, once.
+        pub(crate) const fn take(&mut self) -> Option<Damage> {
+            self.damage.take()
         }
 
+        /// Whether what the frame's content changed touches `footprint`.
+        pub(crate) fn touches(&self, footprint: Rect) -> bool {
+            self.changed.iter().any(|rect| rect.intersects(footprint))
+        }
+    }
+
+    impl Presenter {
         /// Shade every shadow corner instead of baking tables: the visual suite's reference.
         pub(crate) fn disable_cutout_tables(&mut self) {
             self.stream.disable_cutout_tables();
@@ -580,9 +584,14 @@ pub(crate) mod internals {
 #[cfg(test)]
 pub(crate) mod test_internals {
     use crate::damage::DamageBase;
-    use crate::ui::window_frames::WindowFrames;
+    use crate::gpu::render_owner_id::RenderOwnerId;
+    use crate::ui::window_frames::presenter::Presenter;
 
-    impl<A> WindowFrames<A> {
+    impl Presenter {
+        pub(crate) const fn render_owner(&self) -> RenderOwnerId {
+            self.stream.owner()
+        }
+
         /// Whether the target holds this window's last output; read by offscreen tests.
         pub(crate) const fn output_valid(&self) -> bool {
             matches!(self.damage_base, DamageBase::Prev)

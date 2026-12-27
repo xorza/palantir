@@ -1,4 +1,4 @@
-//! [`BuildCtx`]: what a frame that paints builds with.
+//! [`BuildCtx`]: what a frame that paints builds with, of the host's device.
 
 use crate::gpu::pipeline::quad_pipeline::cutout_placements::CutoutPlacing;
 use crate::renderer::frontend::Frontend;
@@ -9,8 +9,8 @@ use crate::renderer::frontend::Frontend;
 /// paints moves the pool to first. Refused: the pool moved before every build, which a still frame
 /// left a frame ahead of the last it drew, so a purge took what that frame drew.
 #[derive(Debug)]
-pub(crate) struct BuildCtx<'f, 'p> {
-    pub(crate) frontend: &'f mut Frontend,
-    pub(crate) placing: CutoutPlacing<'p>,
-    pub(crate) frame: u64,
+pub(super) struct BuildCtx<'f, 'p> {
+    pub(super) frontend: &'f mut Frontend,
+    pub(super) placing: CutoutPlacing<'p>,
+    pub(super) display_frame: u64,
 }

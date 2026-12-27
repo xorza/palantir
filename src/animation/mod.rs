@@ -61,7 +61,7 @@ impl AnimationMap {
     /// Drop every row that `last`, the frame's last record pass, did not tick: a removed widget's, a
     /// slot its caller stopped asking for, and one that pass snapped. An earlier pass of the frame
     /// keeps none, as what it recorded was never shown. Once per recorded frame, from
-    /// `WindowFrames::finalize_frame`.
+    /// `WindowFrames::record_frame`.
     ///
     /// A typed map that drains to empty is dropped ([`Drained::Drop`]).
     pub(crate) fn sweep(&mut self, last: PassStamp) {

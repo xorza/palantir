@@ -66,7 +66,7 @@ fn a_transition_of_font_sizes_fits_one_page_and_evicts_nothing() {
         "{sizes:?}"
     );
     assert_eq!(sizes[23], 18.0);
-    let backend = host.device.backend();
+    let backend = &host.device.backend;
     let counts = backend.text_atlas_counts();
     assert_eq!((counts.evictions, counts.oversized), (0, 0), "{counts:?}");
     assert_eq!(backend.atlas_pages(AtlasFormat::R8), 1, "one mask page");

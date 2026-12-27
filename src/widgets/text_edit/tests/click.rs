@@ -244,7 +244,7 @@ fn click_lands_caret_at_pressed_position() {
 
     // A key ends the press's drag, so the held button neither selects the X, which the next key
     // would replace, nor selects as the pointer moves on.
-    h.ui_mut().request_repaint();
+    h.frames_mut().request_frame();
     h.frame(Field::PADDED.scene(&mut buf));
     h.key(Key::Char('Y'));
     h.frame(Field::PADDED.scene(&mut buf));

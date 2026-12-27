@@ -119,18 +119,18 @@ fn prev_frame_updates_on_authoring_change() {
 fn the_arranged_scale_moves_with_the_frame_not_the_write() {
     use crate::display::user_scale::UserScale;
     let h = Harness::cold(glam::UVec2::new(200, 100));
-    assert_eq!(h.frames().arranged_scale(), None, "nothing laid out yet");
+    assert_eq!(h.ui().arranged_scale(), None, "nothing laid out yet");
     let mut h = Harness::builder(glam::UVec2::new(200, 100))
         .mono()
         .system_scale(SystemScale::new(2.0).unwrap())
         .build();
     h.frame(|_| {});
-    assert_eq!(h.frames().arranged_scale(), Some(2.0));
+    assert_eq!(h.ui().arranged_scale(), Some(2.0));
 
     let bigger = UserScale::ONE.stepped_up();
     h.edit_settings(|settings| settings.user_scale = bigger);
     assert_eq!(
-        h.frames().arranged_scale(),
+        h.ui().arranged_scale(),
         Some(2.0),
         "a write between frames does not move the cascade's scale",
     );

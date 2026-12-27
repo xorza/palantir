@@ -1,5 +1,5 @@
 //! Per-frame damage detection, computed in
-//! [`WindowFrames::frame`](crate::ui::window_frames::WindowFrames::frame) after `compute_rollups`,
+//! [`WindowFrames::record`](crate::ui::window_frames::WindowFrames::record) after `compute_rollups`,
 //! rebuilding the prev-frame snapshot in the same pass. `PlaneWalk::classify` reads
 //! `DamageEngine.prev` to pick a tier and the tier's arm writes the same key back; the read repeats
 //! so a live `Entry` does not pin the map across the dispatch.

@@ -4,6 +4,7 @@ use std::convert::Infallible;
 
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::frame::Frame;
+use crate::ui::frame_cause::FrameCause;
 
 use crate::driver::agent_window::AgentWindow;
 use crate::gpu::gpu_paint::gpu_paint_ref::test_internals::NoopPaint;
@@ -26,13 +27,13 @@ use crate::shape::Shape;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::ui::app::App;
 use crate::ui::frame_report::{FrameActivity, FrameProcessing};
-use crate::ui::frame_runtime::MAX_ANIMATION_DT;
-use crate::ui::frame_runtime::carried_run::MAX_CARRIED_FRAMES;
 use crate::ui::internals::Ui;
 use crate::ui::loop_policy::LoopPolicy;
 use crate::ui::record_pass::RecordPass;
 use crate::ui::resources::UiResources;
 use crate::ui::tests::support::{self, SURFACE};
+use crate::ui::window::window_clock::MAX_ANIMATION_DT;
+use crate::ui::window_frames::schedule::carried_run::MAX_CARRIED_FRAMES;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{
     block::Block, button::Button, gpu_view::GpuView, panel::Panel, scroll::Scroll,
@@ -70,7 +71,7 @@ fn a_relayout_ask_counts_in_its_own_pass() {
     }
 }
 
-/// Cascade runs in `post_record`, not `finalize_frame`, so a `request_relayout` re-record can read
+/// Cascade runs in `post_record`, not at the frame's sweep, so a `request_relayout` re-record can read
 /// pass A's rect via `response_for(id).rect` (`Menu::show` clamps its anchor with it).
 #[test]
 fn cascade_visible_to_relayout_pass() {
@@ -116,7 +117,7 @@ fn cascade_visible_to_relayout_pass() {
     assert_eq!(b.size.h, 40.0);
 }
 
-/// `WindowFrames::frame` re-records when the frame had routed input that could drive a state
+/// `WindowFrames::record` re-records when the frame had routed input that could drive a state
 /// mutation, else runs the closure once.
 #[test]
 fn frame_pass_count_matches_action_trigger() {
@@ -199,7 +200,7 @@ fn frame_pass_count_matches_action_trigger() {
         prime(&mut h);
 
         let count = Cell::new(0u32);
-        let render_frame_before = h.ui().frame_runtime.render_frame_idx;
+        let render_frame_before = h.ui().render_frame_idx();
         let _ = h.frame(|ui| {
             count.set(count.get() + 1);
             build_target(ui);
@@ -212,7 +213,7 @@ fn frame_pass_count_matches_action_trigger() {
         );
         // The render frame id bumps once per `frame`, so pass B's anim ticks see pass A's id.
         assert_eq!(
-            h.ui().frame_runtime.render_frame_idx,
+            h.ui().render_frame_idx(),
             render_frame_before + 1,
             "{label}: render_frame_idx must bump once per frame (passes: {expected})",
         );
@@ -670,7 +671,7 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
                     handle.update(&image).unwrap();
                 }
                 if does == Does::Animates {
-                    ui.window.frame_runtime.request_repaint();
+                    ui.asks.ask_next(FrameCause::Driven);
                 }
                 let above = line!();
                 match does {
@@ -766,7 +767,7 @@ fn frame_value_records_both_relayout_passes_and_returns_the_first() {
     assert_eq!(captured, 1, "capture returns the input-observing pass");
 }
 
-/// `WindowFrames::frame` plumbs `now`, `dt` (clamped to `MAX_ANIMATION_DT`) and the
+/// `WindowFrames::record` plumbs `now`, `dt` (clamped to `MAX_ANIMATION_DT`) and the
 /// repaint-requested flag (reset every call) end-to-end to `FrameReport`.
 #[test]
 fn frame_plumbs_now_dt_and_repaint_request() {
@@ -789,11 +790,11 @@ fn frame_plumbs_now_dt_and_repaint_request() {
         !repaint,
         "no animate-not-settled flag set — must stay false"
     );
-    assert_eq!(h.ui().frame_runtime.stamp().time, Duration::from_millis(16));
+    assert_eq!(h.ui().now(), Duration::from_millis(16));
     assert_eq!(
-        h.ui().frame_runtime.dt,
+        h.ui().clock.dt(),
         Duration::from_millis(16).as_secs_f32(),
-        "FrameRuntime::dt should be (now - prev) in seconds",
+        "WindowClock::dt should be (now - prev) in seconds",
     );
 
     // Frame B: an unsettled animation tick during recording must reach `FrameReport`.
@@ -803,18 +804,18 @@ fn frame_plumbs_now_dt_and_repaint_request() {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
                 .show(ui, |_| {});
-            ui.window.frame_runtime.request_repaint();
+            ui.asks.ask_next(FrameCause::Driven);
         })
         .repaint_requested;
     assert!(
         repaint,
         "repaint_requested set during recording must surface on FrameOutput",
     );
-    assert_eq!(h.ui().frame_runtime.stamp().time, Duration::from_millis(32));
+    assert_eq!(h.ui().now(), Duration::from_millis(32));
     assert_eq!(
-        h.ui().frame_runtime.dt,
+        h.ui().clock.dt(),
         Duration::from_millis(16).as_secs_f32(),
-        "FrameRuntime::dt should be next-frame delta",
+        "WindowClock::dt should be next-frame delta",
     );
 
     // Frame C: a 5s gap clamps dt to MAX_ANIMATION_DT; `time` still tracks the true clock.
@@ -823,14 +824,11 @@ fn frame_plumbs_now_dt_and_repaint_request() {
             .id(WidgetId::from_hash("root"))
             .show(ui, |_| {});
     });
+    assert_eq!(h.ui().now(), Duration::from_millis(5_032));
     assert_eq!(
-        h.ui().frame_runtime.stamp().time,
-        Duration::from_millis(5_032)
-    );
-    assert_eq!(
-        h.ui().frame_runtime.dt,
+        h.ui().clock.dt(),
         MAX_ANIMATION_DT,
-        "FrameRuntime::dt should clamp at MAX_ANIMATION_DT",
+        "WindowClock::dt should clamp at MAX_ANIMATION_DT",
     );
 
     // Frame D: the prior frame's repaint_requested must not leak.
@@ -944,7 +942,7 @@ fn app_lifecycle_follows_frame_plan_and_each_pass_names_itself() {
 
     app.passes.clear();
     app.relayout_on_next_record = true;
-    h.ui_mut().request_repaint();
+    h.frames_mut().request_frame();
     let processing = h
         .set_time(Duration::from_millis(16))
         .frame_app_recorded(&mut app)
@@ -953,10 +951,7 @@ fn app_lifecycle_follows_frame_plan_and_each_pass_names_itself() {
     assert_eq!(app.passes, [RecordPass::First, RecordPass::Second]);
 
     app.passes.clear();
-    h.ui_mut()
-        .window
-        .frame_runtime
-        .set_animation_step(Some(Duration::from_millis(32)));
+    h.frames_mut().step_at(Duration::from_millis(32));
     let processing = h
         .set_time(Duration::from_millis(32))
         .frame_app_recorded(&mut app)
@@ -1180,7 +1175,7 @@ fn a_theme_or_font_move_records_where_an_animation_frame_would_only_paint() {
     let mut animation_frame = |h: &mut Harness| {
         ms += 16;
         let at = Duration::from_millis(ms);
-        h.ui_mut().window.frame_runtime.set_animation_step(Some(at));
+        h.frames_mut().step_at(at);
         h.set_time(at).frame_recorded(record).processing
     };
     assert_eq!(

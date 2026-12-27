@@ -1139,7 +1139,7 @@ fn an_image_update_repaints_the_effects_that_bind_it() {
     };
     h.frame(record);
     changing.update(&solid(0x00ff00)).unwrap();
-    h.ui_mut().request_repaint();
+    h.frames_mut().request_frame();
     let report = h.frame(record);
     assert_eq!(report.paint, FramePaint::Partial);
     let rects: Vec<Rect> = h.damage_region().iter_rects().collect();

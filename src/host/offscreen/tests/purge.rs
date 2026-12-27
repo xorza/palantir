@@ -7,6 +7,7 @@ use glam::UVec2;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::tenant::Tenant;
 use crate::gpu::test_gpu::{TestGpu, headless_test_gpu};
+use crate::host::host_device::HostDevice;
 use crate::host::offscreen::OffscreenHost;
 use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
@@ -46,7 +47,7 @@ fn a_purge_keeps_the_last_frames_glyphs_and_paints_as_before() {
     host.frame(target.as_target(), &mut |ui: &mut Ui| scene(ui, "Hi"));
     let before = target.read_back();
     let both = mask_live(&host);
-    host.device.backend_mut().purge_atlases();
+    host.device.backend.purge_atlases();
     let kept = mask_live(&host);
     assert!(0 < kept && kept < both, "kept {kept} of {both} bytes");
     host.frame(target.as_target(), &mut |ui: &mut Ui| scene(ui, "Hi"));
@@ -86,7 +87,7 @@ fn a_purge_takes_the_undrawn_gradient_rows() {
     assert_eq!(rows(&host), (21 * 2048, 32 * 2048));
     host.frame(target.as_target(), &mut |ui: &mut Ui| gradients(ui, 1));
     let before = target.read_back();
-    host.device.backend_mut().purge_atlases();
+    host.device.backend.purge_atlases();
     assert_eq!(rows(&host), (2 * 2048, 16 * 2048));
     host.frame(target.as_target(), &mut |ui: &mut Ui| gradients(ui, 1));
     assert!(
@@ -184,7 +185,7 @@ fn purge_and_repaint(gpu: &TestGpu, size: UVec2, glass: Rect, purge: bool) -> (u
     assert!(results(&host).0 > 0);
     assert!(blur_bytes(&host) > 0);
     if purge {
-        host.device.backend_mut().purge_atlases();
+        host.device.backend.purge_atlases();
         assert_eq!(blur_bytes(&host), 0, "the blur's own textures");
         assert_eq!(
             results(&host),
@@ -210,20 +211,23 @@ fn a_purge_after_a_window_closed_drops_the_scratch_its_glass_read() {
     host.frame(target.as_target(), &mut |ui: &mut Ui| {
         glass_scene(ui, RgbaF32::WHITE, WIDE, RgbaF32::WHITE);
     });
-    let scratch = |host: &OffscreenHost| {
-        host.device
-            .backend()
+    let scratch = |device: &HostDevice| {
+        device
+            .backend
             .atlas_list(AtlasFormat::Rgba16F)
             .scratch()
             .texels()
     };
     assert!(
-        scratch(&host) > 0,
+        scratch(&host.device) > 0,
         "the wide result holds a scratch texture"
     );
-    host.window.frames.retire(host.device.backend_mut());
-    host.device.backend_mut().purge_atlases();
-    assert_eq!(scratch(&host), 0);
+    let OffscreenHost {
+        window, mut device, ..
+    } = host;
+    window.frames.close(&mut device.backend);
+    device.backend.purge_atlases();
+    assert_eq!(scratch(&device), 0);
 }
 
 /// A purge moves the items of a page no commit made a texture for, as a build whose submit was
@@ -239,7 +243,7 @@ fn a_purge_moves_items_off_a_page_no_submit_drew() {
             .build();
         host.ui_mut().theme_mut().window_bg = RgbaF32::WHITE;
         if purge {
-            let pool = host.device.backend_mut().cutout_placing().pool;
+            let pool = host.device.backend.cutout_placing().pool;
             let mut place = |side| {
                 pool.allocate(
                     AtlasFormat::R8,
@@ -253,8 +257,8 @@ fn a_purge_moves_items_off_a_page_no_submit_drew() {
             pool.pin(kept);
             pool.release(filler);
             assert_eq!(pool.list(AtlasFormat::R8).page(0).unwrap().edge(), 512);
-            host.device.backend_mut().purge_atlases();
-            let pool = host.device.backend_mut().cutout_placing().pool;
+            host.device.backend.purge_atlases();
+            let pool = host.device.backend.cutout_placing().pool;
             assert_eq!(pool.placement(kept).unwrap().page, 1, "moved");
             assert_eq!(pool.list(AtlasFormat::R8).page(1).unwrap().edge(), 256);
         }

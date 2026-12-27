@@ -8,9 +8,9 @@ pub(crate) mod assets;
 pub(crate) mod bench;
 pub(crate) mod edit_end;
 pub(crate) mod frame;
+mod frame_asks;
 pub(crate) mod frame_cause;
 pub(crate) mod frame_report;
-pub(crate) mod frame_runtime;
 mod frame_stats_readout;
 mod host_seam;
 pub(crate) mod inspected_widget;
@@ -27,6 +27,13 @@ pub(crate) mod window;
 pub(crate) mod window_frames;
 pub(crate) mod window_settings;
 
+use crate::common::tracy;
+use crate::primitives::identity::widget_id::WidgetId;
+use crate::scene::id_recipe::IdRecipe;
+use crate::scene::node::Node;
+use crate::ui::app::App;
+use crate::ui::frame::Frame;
+use crate::ui::record_pass::RecordPass;
 use crate::ui::recorder::Recorder;
 use crate::ui::resources::UiResources;
 use crate::window::window_token::WindowToken;
@@ -56,6 +63,27 @@ impl<A> Ui<A> {
             recorder: Recorder::new(token, resources),
             actions: PhantomData,
         }
+    }
+}
+
+impl<A> Ui<A> {
+    /// One pass of `app`'s record: open it, run it under the viewport's node, and seal the tree.
+    fn run_pass<T: App<Action = A>>(&mut self, app: &mut T, pass: RecordPass) {
+        tracy::zone!("Ui::run_pass");
+        self.recorder.open_pass(pass);
+        // Synthetic viewport root for Layer::Main; else the first user node becomes the root and
+        // layout forces its rect to the surface, overriding its `Sizing` / `Sense`.
+        let viewport_id = self.resolve_ident(IdRecipe::Verbatim(WidgetId::VIEWPORT));
+        self.open_node(viewport_id, &Node::viewport(), None);
+        {
+            tracy::zone!("App::record");
+            app.record(Frame::new(self));
+        }
+        if self.recorder.window.settings.debug_overlay.frame_stats {
+            frame_stats_readout::record(self);
+        }
+        self.close_node();
+        self.recorder.forest.post_record();
     }
 }
 

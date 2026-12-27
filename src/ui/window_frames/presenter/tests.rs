@@ -1,7 +1,6 @@
 //! Present tests, grouped by the decision each pins: present-mode selection, output
 //! validity, record-store lifecycle.
 
-use crate::display::frame_stamp::FrameStamp;
 use crate::display::system_scale::SystemScale;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::pipeline::quad_pipeline::cutout_placements::{CutoutPlacements, CutoutPlacing};
@@ -15,6 +14,7 @@ use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
 use crate::ui::window_frames::presenter::build_ctx::BuildCtx;
 use crate::ui::window_frames::presenter::built_frame::CpuFrame;
+use crate::ui::window_frames::presenter::finished_frame::PresentParts;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::ui::window_frames::window_spec::WindowSpec;
 use crate::window::window_token::WindowToken;
@@ -57,7 +57,7 @@ fn new_frames(
 }
 
 impl WindowFrames<Infallible> {
-    /// [`Self::build_paint`] on placements of its own, as a test with no held cutouts builds.
+    /// [`Self::paint`]'s build on placements of its own, as a test with no held cutouts builds.
     fn build_alone<'f>(
         &mut self,
         frontend: &'f mut Frontend,
@@ -69,18 +69,24 @@ impl WindowFrames<Infallible> {
                 placements: &mut CutoutPlacements::default(),
                 pool: &mut AtlasPool::of_edge(DEVICE_EDGE),
             },
-            frame: 0,
+            display_frame: 0,
         };
-        self.build_paint(ctx, recorded)
+        self.build_with(ctx, recorded)
+    }
+
+    fn build_with<'f>(&mut self, ctx: BuildCtx<'f, '_>, recorded: RecordedFrame) -> CpuFrame<'f> {
+        let dirty = self.engines.dirty_backdrops();
+        let parts = PresentParts::new(&mut self.ui.recorder, dirty);
+        self.presenter.build_in(ctx, parts, recorded)
     }
 
     fn paint_at<'f, T: App<Action = Infallible>>(
         &mut self,
         frontend: &'f mut Frontend,
-        stamp: FrameStamp,
+        spec: FrameSpec,
         app: &mut T,
     ) -> CpuFrame<'f> {
-        let recorded = self.frame(stamp, app);
+        let recorded = self.record(spec, app);
         self.build_alone(frontend, recorded)
     }
 }
@@ -464,10 +470,13 @@ mod output_validity_tests {
             ..uncopyable
         };
         let mut clears = |spec: &FrameSpec| {
-            frames.damage_base = DamageBase::Prev;
-            frames.stream.assume_backbuffer_fresh();
-            frames.note_target(spec);
-            assert_eq!(frames.output_valid(), frames.stream.is_backbuffer_fresh());
+            frames.presenter.damage_base = DamageBase::Prev;
+            frames.presenter.stream.assume_backbuffer_fresh();
+            frames.presenter.note_target(spec.target);
+            assert_eq!(
+                frames.output_valid(),
+                frames.presenter.stream.is_backbuffer_fresh()
+            );
             !frames.output_valid()
         };
         for (label, spec, want) in [
@@ -574,7 +583,7 @@ mod output_validity_tests {
             let _ = frames.build_alone(&mut frontend, first);
             if submitted {
                 // What the GPU half does, which `offscreen::tests` runs on a device.
-                frames.damage_base = DamageBase::Prev;
+                frames.presenter.damage_base = DamageBase::Prev;
             }
             let next = frames.record(at, &mut app);
             assert_eq!(next.plan.is_some(), next_paints, "submitted: {submitted}");
@@ -598,7 +607,7 @@ mod output_validity_tests {
             "first frame has no presented output"
         );
 
-        frames.damage_base = DamageBase::Prev;
+        frames.presenter.damage_base = DamageBase::Prev;
         let paint = frames.build_alone(
             &mut frontend,
             recorded(Some(RenderPlan {
@@ -614,7 +623,7 @@ mod output_validity_tests {
 
         // The GPU half completes the paint (`offscreen::tests` runs it); a window
         // without one has no submit, so a still frame's precondition is set here.
-        frames.damage_base = DamageBase::Prev;
+        frames.presenter.damage_base = DamageBase::Prev;
 
         let skip = frames.build_alone(&mut frontend, recorded(None));
         assert!(skip.built.is_none());
@@ -654,7 +663,7 @@ mod output_validity_tests {
         let landed = frames.build_alone(&mut frontend, recorded(None));
         assert!(!landed.recorded.repaint_requested());
 
-        frames.strategy = PresentStrategy::BackbufferCopy;
+        frames.presenter.strategy = PresentStrategy::BackbufferCopy;
         let skip_copy = frames.build_alone(&mut frontend, recorded(None));
         assert!(matches!(skip_copy.built, Some(BuiltFrame::CopyBackbuffer)));
         assert!(
@@ -696,7 +705,7 @@ mod lifecycle_tests {
                 },
                 &shared,
             );
-            assert!(frames.is_first_frame());
+            assert!(frames.window().clock.is_first_frame());
             assert_eq!(frames.ui().display().logical_size(), logical);
             assert_eq!(frames.ui().geometry().inner_size, logical);
         }
@@ -729,13 +738,11 @@ mod record_store_tests {
     use crate::ui::frame::Frame;
     use crate::ui::window_frames::presenter::tests::new_frames;
     use std::convert::Infallible;
-    use std::time::Duration;
 
     use glam::{UVec2, Vec2};
 
     use crate::ui::app::App;
 
-    use crate::display::frame_stamp::FrameStamp;
     use crate::primitives::color::RgbaF32;
     use crate::primitives::color::rgba_f16::RgbaF16;
     use crate::primitives::geometry::mesh::{Mesh, MeshVertex};
@@ -743,11 +750,10 @@ mod record_store_tests {
     use crate::renderer::frontend::Frontend;
     use crate::ui::window_frames::WindowFrames;
     use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
-    use crate::ui::window_frames::presenter::tests::config;
+    use crate::ui::window_frames::presenter::tests::{config, spec};
 
     use crate::shape::Shape;
 
-    use crate::display::Display;
     use crate::primitives::paint::stroke::Stroke;
     use crate::ui::frame_report::FrameProcessing;
     use crate::ui::internals::Ui;
@@ -835,18 +841,11 @@ mod record_store_tests {
             &shared,
             config(PresentStrategy::DirectAdaptive, false),
         );
-        assert_eq!(window.strategy, PresentStrategy::DirectAdaptive);
+        assert_eq!(window.presenter.strategy, PresentStrategy::DirectAdaptive);
         assert!(!window.ui.window.resources.settings().pixel_snap());
         let mut app = LifecycleApp::default();
 
-        let _ = window.paint_at(
-            &mut frontend,
-            FrameStamp::new(
-                Display::from_physical(UVec2::new(112, 112), 1.0),
-                Duration::ZERO,
-            ),
-            &mut app,
-        );
+        let _ = window.paint_at(&mut frontend, spec(UVec2::new(112, 112), 1.0), &mut app);
 
         assert_eq!(
             app.records,
@@ -871,10 +870,7 @@ mod record_store_tests {
             &shared,
             config(PresentStrategy::DirectAdaptive, true),
         );
-        let display = FrameStamp::new(
-            Display::from_physical(UVec2::new(112, 112), 1.0),
-            Duration::ZERO,
-        );
+        let at = spec(UVec2::new(112, 112), 1.0);
 
         let mesh_a = Mesh::filled_polygon(
             &[
@@ -932,8 +928,8 @@ mod record_store_tests {
             id: "window-a",
         };
         let mut app_a = |ui: &mut Ui| scene_a.record(ui);
-        let _ = window_a.paint_at(&mut frontend, display, &mut app_a);
-        window_a.damage_base = DamageBase::Prev;
+        let _ = window_a.paint_at(&mut frontend, at, &mut app_a);
+        window_a.presenter.damage_base = DamageBase::Prev;
         let retained = snapshot(&window_a);
         assert_eq!(retained.mesh_vertices.len(), 3);
         assert_eq!(retained.polyline_points.len(), 4);
@@ -947,11 +943,11 @@ mod record_store_tests {
             id: "window-b",
         };
         let mut app_b = |ui: &mut Ui| scene_b.record(ui);
-        let _ = window_b.paint_at(&mut frontend, display, &mut app_b);
-        window_b.damage_base = DamageBase::Prev;
+        let _ = window_b.paint_at(&mut frontend, at, &mut app_b);
+        window_b.presenter.damage_base = DamageBase::Prev;
         assert_eq!(snapshot(&window_a), retained);
 
-        let paint_only = window_a.paint_at(&mut frontend, display, &mut app_a);
+        let paint_only = window_a.paint_at(&mut frontend, at, &mut app_a);
         assert_eq!(paint_only.recorded.processing, FrameProcessing::PaintOnly);
         assert_eq!(snapshot(&window_a), retained);
     }
@@ -1003,15 +999,11 @@ mod display_tests {
 
 /// A partial frame whose shadow cutout plan is stale repaints in full.
 mod cutout_census_tests {
-    use crate::gpu::wgpu_backend::render_stream::RenderStream;
     use std::cell::Cell;
-    use std::time::Duration;
 
     use glam::UVec2;
 
     use crate::damage::{Damage, DamageBase};
-    use crate::display::Display;
-    use crate::display::frame_stamp::FrameStamp;
     use crate::gpu::atlas::AtlasPool;
     use crate::gpu::frame::submission::Route;
     use crate::gpu::pipeline::quad_pipeline::cutout_placements::{CutoutPlacements, CutoutPlacing};
@@ -1028,6 +1020,7 @@ mod cutout_census_tests {
     use crate::ui::window_frames::WindowFrames;
     use crate::ui::window_frames::presenter::build_ctx::BuildCtx;
     use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
+    use crate::ui::window_frames::presenter::tests::spec;
     use crate::ui::window_frames::window_spec::WindowSpec;
     use crate::widget_core::configure::Configure;
     use crate::widgets::block::Block;
@@ -1043,18 +1036,14 @@ mod cutout_census_tests {
     fn a_partial_frame_that_moves_a_kept_table_repaints_in_full() {
         let shared = UiResources::isolated_mono();
         let mut frontend = Frontend::for_test();
-        let spec = WindowSpec {
+        let window = WindowSpec {
             token: WindowToken(1),
             owner: RenderOwners::default().reserve(),
             strategy: PresentStrategy::BackbufferCopy,
             opens_at: None,
         };
-        let mut frames = WindowFrames::new(spec, &shared);
-        frames.attach(RenderStream::detached(frames.render_owner()));
-        let display = FrameStamp::new(
-            Display::from_physical(UVec2::new(600, 200), 1.0),
-            Duration::ZERO,
-        );
+        let mut frames = WindowFrames::new(window, &shared);
+        let at = spec(UVec2::new(600, 200), 1.0);
         let cards = Cell::new(3);
         let tick = Cell::new(false);
         let mut app = |ui: &mut Ui| {
@@ -1092,17 +1081,17 @@ mod cutout_census_tests {
         let mut damage = |cards_now: usize, tick_now: bool| {
             cards.set(cards_now);
             tick.set(tick_now);
-            let report = frames.frame(display, &mut app);
+            let report = frames.record(at, &mut app);
             let ctx = BuildCtx {
                 frontend: &mut frontend,
                 placing: CutoutPlacing {
                     placements: &mut placements,
                     pool: &mut pool,
                 },
-                frame: 0,
+                display_frame: 0,
             };
-            let frame = frames.build_paint(ctx, report);
-            frames.damage_base = DamageBase::Prev;
+            let frame = frames.build_with(ctx, report);
+            frames.presenter.damage_base = DamageBase::Prev;
             let path = frame.path().expect("a painting frame");
             assert_eq!(path.route, Route::ViaBackbuffer);
             path.plan.damage
@@ -1430,6 +1419,7 @@ mod escalation_tests {
     use crate::ui::resources::UiResources;
     use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
     use crate::ui::window_frames::presenter::build_ctx::BuildCtx;
+    use crate::ui::window_frames::presenter::finished_frame::PresentParts;
     use crate::ui::window_frames::presenter::present_facts::{PaintPath, PresentFacts};
     use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
     use crate::ui::window_frames::presenter::present_strategy::PresentStrategy::{
@@ -1514,11 +1504,10 @@ mod escalation_tests {
             },
             ..base
         };
-        frames.note_target(&spec);
-        frames.target_marks.outlined = row.outlined;
+        frames.presenter.note_target(spec.target);
+        frames.presenter.target_marks.outlined = row.outlined;
         let mut app = |ui: &mut Ui| bars(ui, row.backdrops);
-        let stamp = frames.stamp(&spec);
-        let _ = frames.frame(stamp, &mut app);
+        let _ = frames.record(spec, &mut app);
         let plan = bands(row.bands);
         let facts = PresentFacts {
             strategy: row.strategy,
@@ -1531,9 +1520,14 @@ mod escalation_tests {
                 placements: &mut CutoutPlacements::default(),
                 pool: &mut AtlasPool::of_edge(super::DEVICE_EDGE),
             },
-            frame: 0,
+            display_frame: 0,
         };
-        let job = frames.build_painted(ctx, facts.path(plan, || 1.0), facts);
+        let dirty = frames.engines.dirty_backdrops();
+        let parts = PresentParts::new(&mut frames.ui.recorder, dirty);
+        let path = facts.path(plan, || 1.0);
+        let job = frames
+            .presenter
+            .build_painted(ctx, parts.frame, path, facts);
         assert_eq!(
             job.fitted.scissors.is_partial(),
             !row.whole,
@@ -1552,10 +1546,8 @@ mod escalation_tests {
         let mut frontend = Frontend::for_test();
         let mut rows = RowTable::default();
         let mut frames = new_frames(WindowToken(1), &shared, config(Retained, true));
-        frames.note_target(&spec(PHYSICAL, 1.0));
         let mut app = |ui: &mut Ui| bars(ui, 10);
-        let stamp = frames.stamp(&spec(PHYSICAL, 1.0));
-        let report = frames.frame(stamp, &mut app);
+        let report = frames.record(spec(PHYSICAL, 1.0), &mut app);
         frames.compose(
             &mut frontend,
             &mut rows,
@@ -1569,7 +1561,7 @@ mod escalation_tests {
             .collect();
         assert_eq!(keys.len(), 10);
         for &key in &keys[..9] {
-            frames.backdrop_captures.forget(key);
+            frames.presenter.backdrop_captures.forget(key);
         }
 
         frames.compose(&mut frontend, &mut rows, bands(1));
@@ -1776,7 +1768,7 @@ mod capture_path_tests {
             },
             ..base
         };
-        frames.note_target(&spec);
+        frames.presenter.note_target(spec.target);
         let mut app = |ui: &mut Ui| {
             Panel::canvas()
                 .id_salt("backdrops")
@@ -1789,9 +1781,8 @@ mod capture_path_tests {
                     ui.add_shape(Shape::rect().at(backdrop), Material::blur(2.0));
                 });
         };
-        let stamp = frames.stamp(&spec);
         frames
-            .paint_at(&mut frontend, stamp, &mut app)
+            .paint_at(&mut frontend, spec, &mut app)
             .path()
             .expect("a first frame paints")
     }

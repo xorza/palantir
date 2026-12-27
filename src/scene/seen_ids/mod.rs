@@ -12,7 +12,7 @@
 //!    into [`IdSlot::Recorded`].
 //! 3. **Removed-widget diff and rollover.** [`SeenIds::rollover`] puts ids present in the last
 //!    painted frame but absent now into `removed` (for damage, text, measure cache, state,
-//!    animation), then swaps `cur` and `prev`, once per frame from `WindowFrames::finalize_frame`.
+//!    animation), then swaps `cur` and `prev`, once per frame from `WindowFrames::record_frame`.
 //!    Ids seen only in a discarded pass go to `discarded` at the next `pre_record` and fold into
 //!    `removed`, or their rows would leak and resume stale.
 //!

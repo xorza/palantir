@@ -90,9 +90,9 @@ use crate::ui::app::{App, Recorded};
 use crate::ui::assets::Assets;
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::{FrameReport, RecordedFrame};
-use crate::ui::frame_runtime::MAX_ANIMATION_DT;
 use crate::ui::inspected_widget::InspectedWidget;
 use crate::ui::record_pass::RecordPass;
+use crate::ui::window::window_clock::MAX_ANIMATION_DT;
 use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
 use crate::ui::window_settings::WindowSettings;
 use crate::window::window_commands::WindowCommand;
@@ -844,7 +844,7 @@ impl<A: 'static> Harness<A> {
     pub fn wait_for_gpu(&self) -> GpuWait {
         match &self.paint {
             HarnessPaint::Cpu { .. } => GpuWait::Done,
-            HarnessPaint::Gpu { device, .. } => device.wait_for_gpu(&self.window.frames),
+            HarnessPaint::Gpu { device, .. } => self.window.wait_for_gpu(device),
         }
     }
 
@@ -1004,7 +1004,7 @@ impl<A: 'static> Harness<A> {
                 now,
             ),
         };
-        let own = self.window.frames.token();
+        let own = self.window.frames.window().token();
         let open = self.window.cpu.resources.windows();
         if self.windows.file(self.window.commands.drain(), open, own) {
             self.window.request_close();
@@ -1196,7 +1196,7 @@ pub(crate) mod internals {
                 Self::Cpu { rows, .. } => rows
                     .as_mut()
                     .expect("a harness at HarnessDepth::Record builds no draw list"),
-                Self::Gpu { device, .. } => device.rows_mut(),
+                Self::Gpu { device, .. } => device.backend.rows_mut(),
             }
         }
     }
@@ -1376,7 +1376,7 @@ pub(crate) mod test_internals {
 
         pub(crate) const fn backdrop_blurs(&self) -> usize {
             match &self.paint {
-                HarnessPaint::Gpu { device, .. } => device.backend().backdrop_blurs(),
+                HarnessPaint::Gpu { device, .. } => device.backend.backdrop_blurs(),
                 HarnessPaint::Cpu { .. } => {
                     panic!("a harness below HarnessDepth::Gpu runs no blur")
                 }
@@ -1385,9 +1385,7 @@ pub(crate) mod test_internals {
 
         pub(crate) fn backdrop_list(&self) -> &PageList {
             match &self.paint {
-                HarnessPaint::Gpu { device, .. } => {
-                    device.backend().atlas_list(AtlasFormat::Rgba16F)
-                }
+                HarnessPaint::Gpu { device, .. } => device.backend.atlas_list(AtlasFormat::Rgba16F),
                 HarnessPaint::Cpu { .. } => {
                     panic!("a harness below HarnessDepth::Gpu keeps no result")
                 }
@@ -1396,7 +1394,7 @@ pub(crate) mod test_internals {
 
         pub(crate) const fn atlas_decayed(&self) -> bool {
             match &self.paint {
-                HarnessPaint::Gpu { device, .. } => device.backend().atlas_decayed(),
+                HarnessPaint::Gpu { device, .. } => device.backend.atlas_decayed(),
                 HarnessPaint::Cpu { .. } => {
                     panic!("a harness below HarnessDepth::Gpu holds no pool")
                 }
@@ -1406,7 +1404,7 @@ pub(crate) mod test_internals {
         pub(crate) fn effect_image_groups(&self) -> usize {
             match &self.paint {
                 HarnessPaint::Gpu { device, .. } => {
-                    device.backend().image_store().read_effect_groups().len()
+                    device.backend.image_store().read_effect_groups().len()
                 }
                 HarnessPaint::Cpu { .. } => {
                     panic!("a harness below HarnessDepth::Gpu binds no image")

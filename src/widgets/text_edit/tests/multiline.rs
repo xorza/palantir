@@ -256,7 +256,7 @@ fn a_caret_that_changes_its_side_alone_is_followed() {
         .with_state::<TextEditState, _>(edit_id, |_, state| {
             state.edit.caret = TextPos::downstream(n);
         });
-    h.ui_mut().request_repaint();
+    h.frames_mut().request_frame();
     let second = frame_at(&mut h, 2);
     assert_eq!(second, (TextPos::downstream(n), 13.59375, 1));
     h.press(

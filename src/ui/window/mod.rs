@@ -4,6 +4,7 @@ mod memory;
 pub(super) mod state;
 mod theme_pair;
 mod theme_transition;
+pub(crate) mod window_clock;
 pub(super) mod window_theme;
 
 use crate::animation::motion_role::MotionRole;
@@ -12,6 +13,7 @@ use crate::cascade::Cascade;
 use crate::diagnostics::frame_stats::FrameStats;
 use crate::diagnostics::gpu_pass_stats::GpuPassStats;
 use crate::display::Display;
+use crate::display::frame_stamp::FrameStamp;
 use crate::input::Input;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -21,10 +23,12 @@ use crate::primitives::reduction::Reductions;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::loaded_theme::LoadedTheme;
-use crate::ui::frame_runtime::FrameRuntime;
+use crate::ui::frame_report::FrameProcessing;
 use crate::ui::host_seam::HostSeam;
+use crate::ui::resolved_preferences::ResolvedPreferences;
 use crate::ui::resources::UiResources;
 use crate::ui::window::memory::Memory;
+use crate::ui::window::window_clock::WindowClock;
 use crate::ui::window::window_theme::{Motion, WindowTheme};
 use crate::ui::window_settings::WindowSettings;
 use crate::window::cursor_icon::CursorIcon;
@@ -49,15 +53,18 @@ use std::time::Duration;
 pub struct Window {
     token: WindowToken,
     /// What the last record said of its window. Its themes reach [`Self::window_theme`], its
-    /// preferences [`FrameRuntime::preferences`], its focus policy the input and its scale the
-    /// frame's display, in [`Self::apply_settings`] alone.
+    /// preferences [`Self::preferences`], its focus policy the input and its scale the frame's
+    /// display, in [`Self::apply_settings`] alone.
     pub(crate) settings: WindowSettings,
     /// This window's theme for each scheme, the scheme it shows and the transition between them.
     pub(super) window_theme: WindowTheme,
     pub(super) memory: Memory,
     pub(super) resources: UiResources,
     pub(super) input: Input,
-    pub(super) frame_runtime: FrameRuntime,
+    pub(super) clock: WindowClock,
+    /// The preferences the frame runs under, resolved as it opens and as its record says its
+    /// settings.
+    pub(super) preferences: ResolvedPreferences,
     pub(super) host: HostSeam,
 }
 
@@ -72,7 +79,8 @@ impl Window {
             memory: Memory::default(),
             resources,
             input: Input::new(),
-            frame_runtime: FrameRuntime::new(preferences),
+            clock: WindowClock::default(),
+            preferences,
             host: HostSeam::default(),
         }
     }
@@ -81,11 +89,8 @@ impl Window {
     /// Returns whether what the window shows moved.
     pub(super) fn apply_settings(&mut self, settings: WindowSettings) -> bool {
         let preferences = self.resources.settings().resolve(settings.preferences);
-        let held = mem::replace(&mut self.frame_runtime.preferences, preferences);
-        if held.frame_rate != preferences.frame_rate {
-            self.frame_runtime.take_frame_slot();
-        }
-        let motion = self.theme_motion(self.frame_runtime.render_frame_idx);
+        let held = mem::replace(&mut self.preferences, preferences);
+        let motion = self.theme_motion(self.clock.render_frame_idx());
         let mut moved = held != preferences
             || settings.user_scale != self.settings.user_scale
             || settings.debug_overlay != self.settings.debug_overlay;
@@ -96,14 +101,8 @@ impl Window {
             moved |= self.window_theme.set(scheme, theme, motion);
         }
         self.window_theme.adopt(preferences.scheme, motion);
-        if self.window_theme.is_moving() {
-            self.frame_runtime.request_repaint();
-        }
         self.input.set_focus_policy(settings.focus_policy);
-        self.frame_runtime.set_display(Display {
-            user_scale: settings.user_scale,
-            ..self.display()
-        });
+        self.clock.set_user_scale(settings.user_scale);
         self.settings = settings;
         moved
     }
@@ -117,16 +116,32 @@ impl Window {
         }
     }
 
-    /// Move the theme on by the frame's time, and take up what the system answers now, under the
-    /// preferences the last record said.
-    pub(super) fn follow_system(&mut self) {
-        self.frame_runtime.preferences =
-            self.resources.settings().resolve(self.settings.preferences);
+    /// Open the frame `stamp` describes: the clock and the theme move on to its time, and the window
+    /// takes up what the system answers now, under the preferences the last record said.
+    pub(super) fn open_frame(&mut self, stamp: FrameStamp) {
+        self.clock.open(stamp);
+        self.preferences = self.resources.settings().resolve(self.settings.preferences);
         // The system answered after the frame before started.
-        let motion = self.theme_motion(self.frame_runtime.render_frame_idx - 1);
-        self.window_theme.advance(self.frame_runtime.dt, motion);
-        self.window_theme
-            .adopt(self.frame_runtime.preferences.scheme, motion);
+        let motion = self.theme_motion(self.clock.render_frame_idx() - 1);
+        self.window_theme.advance(self.clock.dt(), motion);
+        self.window_theme.adopt(self.preferences.scheme, motion);
+    }
+
+    /// Close the frame, which `processing` ran.
+    pub(super) const fn close_frame(&mut self, processing: FrameProcessing) {
+        self.clock.close(processing);
+    }
+
+    /// Ask for the effects and materials that the themes set since the last call name.
+    pub(super) fn want_effects(&mut self) {
+        let Some(themes) = self.window_theme.take_replaced() else {
+            return;
+        };
+        let effects = self.resources.effects();
+        for theme in themes {
+            theme.press_effects(|name| effects.want(name));
+            theme.materials(|material| effects.want_material(material.effect));
+        }
     }
 
     /// The window this records.
@@ -188,8 +203,7 @@ impl Window {
     #[inline]
     pub(super) const fn motion_snaps(&self, role: MotionRole) -> bool {
         self.host.window_frame.edges.shown_again
-            || (matches!(role, MotionRole::Decorative)
-                && self.frame_runtime.preferences.transitions.is_reduced())
+            || (matches!(role, MotionRole::Decorative) && self.preferences.transitions.is_reduced())
     }
 
     /// The scheme this frame shows: [`UiPreferences::scheme`](crate::UiPreferences::scheme) resolved against
@@ -210,7 +224,7 @@ impl Window {
     /// [`Self::system_reductions`] at the frame's start, so no frame mixes two.
     #[inline]
     pub const fn reductions(&self) -> Reductions {
-        self.frame_runtime.preferences.reductions
+        self.preferences.reductions
     }
 
     /// The reductions the system asks for, whatever the preferences; each `Unreduced` where
@@ -228,14 +242,14 @@ impl Window {
     /// loops run at that rate.
     #[inline]
     pub const fn is_frame_rate_reduced(&self) -> bool {
-        self.frame_runtime.preferences.frame_rate.is_reduced()
+        self.preferences.frame_rate.is_reduced()
     }
 
     /// Monotonic time of the current frame, accumulated from host `dt`s. Pair with
     /// [`Recorder::request_repaint`](crate::widget::Recorder::request_repaint) for continuous animation.
     #[inline]
     pub const fn now(&self) -> Duration {
-        self.frame_runtime.stamp().time
+        self.clock.time()
     }
 
     /// The cursor requested so far this record pass.
@@ -283,10 +297,10 @@ impl Window {
     /// [`frame_stats`]: crate::diagnostics::frame_stats
     pub(super) fn frame_stats(&self) -> FrameStats {
         FrameStats {
-            record_frame_idx: self.frame_runtime.record_frame_idx,
-            render_frame_idx: self.frame_runtime.render_frame_idx,
-            fps: self.frame_runtime.fps_ema,
-            settle_frames: self.frame_runtime.settle_frames(),
+            record_frame_idx: self.clock.record_frame_idx(),
+            render_frame_idx: self.clock.render_frame_idx(),
+            fps: self.clock.fps_ema(),
+            settle_frames: self.clock.settle_frames(),
             gpu: self.host.gpu_pass_stats.last_pass(),
         }
     }
@@ -350,7 +364,7 @@ impl Window {
     /// Active `Display` (physical surface size and both scale factors).
     #[inline]
     pub const fn display(&self) -> Display {
-        self.frame_runtime.stamp().display
+        self.clock.display()
     }
 
     /// The scale the arranged layout and what [`Recorder::response_for`](crate::widget::Recorder::response_for) reads are in: the display's
@@ -360,11 +374,17 @@ impl Window {
         self.input.arranged_scale()
     }
 
+    /// What the last record said of its window, for its host.
+    #[cfg(feature = "winit")]
+    pub(crate) const fn settings(&self) -> &WindowSettings {
+        &self.settings
+    }
+
     /// This frame's monotonic index over frames authoring code ran on. Retained state stamps it to
     /// notice a gap; paint-only frames advance nothing. See [`Self::render_frame_idx`].
     #[inline]
     pub const fn record_frame_idx(&self) -> u64 {
-        self.frame_runtime.record_frame_idx
+        self.clock.record_frame_idx()
     }
 
     /// How soon a second press on the same target makes a double click: what the winit host sets
@@ -379,13 +399,13 @@ impl Window {
     /// detect a skipped reader.
     #[inline]
     pub const fn render_frame_idx(&self) -> u64 {
-        self.frame_runtime.render_frame_idx
+        self.clock.render_frame_idx()
     }
 
     /// The record pass that runs, or that ran last.
     #[inline]
     pub(crate) const fn pass_stamp(&self) -> PassStamp {
-        self.frame_runtime.pass_stamp()
+        self.clock.pass_stamp()
     }
 
     /// The caret asked for so far this record pass, on the surface as the newest layout places it;
@@ -449,4 +469,15 @@ impl Window {
 /// The state-map id the one `S` of a `Ui` lives under: of its type, so no widget id meets it.
 pub(super) fn singleton_id<S: 'static>() -> WidgetId {
     WidgetId::from_hash(("palantir.singleton", TypeId::of::<S>()))
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::ui::window::Window;
+
+    impl Window {
+        pub(crate) const fn settle_frames(&self) -> u32 {
+            self.clock.settle_frames()
+        }
+    }
 }

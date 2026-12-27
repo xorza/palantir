@@ -43,8 +43,9 @@ impl OffscreenHost {
 
     /// The CPU half of a frame that paints, for a test of a frame that is never presented.
     fn record(&mut self, spec: FrameSpec, app: &mut impl App<Action = Infallible>) -> CpuFrame<'_> {
-        self.device
-            .frame(&mut self.window.cpu, &mut self.window.frames, spec, app)
+        self.window
+            .frames
+            .paint(self.window.cpu.paint_ctx(&mut self.device), spec, app)
     }
 
     /// Both halves of a frame onto `target`, with `between` run after the first.
@@ -56,11 +57,15 @@ impl OffscreenHost {
     ) -> R {
         let spec = self.spec(target);
         let CpuFrame { built, .. } =
-            self.device
-                .frame(&mut self.window.cpu, &mut self.window.frames, spec, app);
+            self.window
+                .frames
+                .paint(self.window.cpu.paint_ctx(&mut self.device), spec, app);
         let read = between(built.as_ref(), &self.window.frames);
         if let Some(built) = built {
-            let _ = self.device.submit(&mut self.window.frames, target, built);
+            let _ = self
+                .window
+                .frames
+                .submit(&mut self.device.backend, target, built);
         }
         read
     }
