@@ -6,7 +6,8 @@ use winit::keyboard::{
 use crate::common::platform::Platform;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::input::{
-    KeyDownFacts, Press, key_down, logical_key, normalize_modifiers, physical_key, wheel_lines,
+    KeyDownFacts, Press, key_down, logical_key, normalize_modifiers, physical_key, sideways,
+    wheel_lines,
 };
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
@@ -327,97 +328,45 @@ fn text_past_a_key_overflows_into_committed_text() {
     assert_eq!(overflow(facts(family), ModifiersState::SUPER), None);
 }
 
-/// Each lane of a wheel event: `notches` as the wheel turned, the others by the setting, and Shift
-/// turning all of them alike. A setting of no lines still turns `notches`, as `lines` tests nothing.
+/// Each lane of a turn of 2 notches down: `notches` as the wheel turned, the others by the setting,
+/// 2 × 3 = 6 lines or 2 pages. A setting of no lines still turns `notches`.
 #[test]
 fn a_wheel_event_carries_each_lane() {
-    let three = WheelSteps::both(3.0);
-    let none = WheelSteps::both(0.0);
     let page = WheelSteps {
         vertical_lines: None,
         horizontal_lines: 3.0,
     };
-    let empty = ModifiersState::empty();
-    let shift = ModifiersState::SHIFT;
     let down = Vec2::new(0.0, 2.0);
-    let rows = [
-        (
-            WheelSteps::both(1.0),
-            empty,
-            Platform::Linux,
-            [0.0, 2.0],
-            [0.0, 2.0],
-            [0.0, 0.0],
-        ),
-        // 2 notches × 3 lines.
-        (
-            three,
-            empty,
-            Platform::Windows,
-            [0.0, 2.0],
-            [0.0, 6.0],
-            [0.0, 0.0],
-        ),
-        (
-            three,
-            shift,
-            Platform::Windows,
-            [2.0, 0.0],
-            [6.0, 0.0],
-            [0.0, 0.0],
-        ),
-        (
-            none,
-            shift,
-            Platform::Windows,
-            [2.0, 0.0],
-            [0.0, 0.0],
-            [0.0, 0.0],
-        ),
-        (
-            page,
-            empty,
-            Platform::Windows,
-            [0.0, 2.0],
-            [0.0, 0.0],
-            [0.0, 2.0],
-        ),
-        (
-            page,
-            shift,
-            Platform::Windows,
-            [2.0, 0.0],
-            [0.0, 0.0],
-            [2.0, 0.0],
-        ),
-        (
-            three,
-            shift,
-            Platform::Mac,
-            [0.0, 2.0],
-            [0.0, 6.0],
-            [0.0, 0.0],
-        ),
-    ];
-    for (steps, modifiers, platform, want_notches, want_lines, want_pages) in rows {
-        let InputEvent::Scroll(WheelDelta {
-            notches,
-            lines,
-            pages,
-            pixels: _,
-        }) = wheel_lines(down, steps, modifiers, platform)
-        else {
-            panic!("a wheel turn is a line event");
+    for (steps, lines, pages) in [
+        (WheelSteps::both(1.0), 2.0, 0.0),
+        (WheelSteps::both(3.0), 6.0, 0.0),
+        (WheelSteps::both(0.0), 0.0, 0.0),
+        (page, 0.0, 2.0),
+    ] {
+        let want = WheelDelta {
+            pixels: Vec2::ZERO,
+            lines: Vec2::new(0.0, lines),
+            notches: down,
+            pages: Vec2::new(0.0, pages),
         };
-        let case = format!("{steps:?} {modifiers:?} on {platform:?}");
-        assert_eq!(notches, Vec2::from(want_notches), "{case}");
-        assert_eq!(lines, Vec2::from(want_lines), "{case}");
-        assert_eq!(pages, Vec2::from(want_pages), "{case}");
+        assert_eq!(wheel_lines(down, steps), want, "{steps:?}");
     }
+}
 
-    let diagonal = Vec2::new(1.0, 2.0);
-    let InputEvent::Scroll(turned) = wheel_lines(diagonal, three, shift, Platform::Linux) else {
-        panic!("a wheel turn is a line event");
+/// Every lane goes along x by the sum of its axes, a turn that did so already as it was.
+#[test]
+fn a_sideways_turn_sums_the_axes_of_each_lane() {
+    let turned = sideways(WheelDelta {
+        pixels: Vec2::new(1.0, 5.0),
+        lines: Vec2::new(0.0, 6.0),
+        notches: Vec2::new(-2.0, 0.0),
+        pages: Vec2::new(-1.0, 4.0),
+    });
+    let want = WheelDelta {
+        pixels: Vec2::new(6.0, 0.0),
+        lines: Vec2::new(6.0, 0.0),
+        notches: Vec2::new(-2.0, 0.0),
+        pages: Vec2::new(3.0, 0.0),
     };
-    assert_eq!(turned.notches, diagonal, "one that goes sideways already");
+    assert_eq!(turned, want);
 }

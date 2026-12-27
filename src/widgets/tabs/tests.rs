@@ -729,7 +729,7 @@ fn an_overflowing_strip_pans_sideways_and_chains_a_vertical_wheel() {
             20.0,
             "{label}: wheel x"
         );
-        // What a Linux host makes of Shift+wheel y.
+        // What a host makes of Shift+wheel y.
         h.on_input(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(10.0, 0.0))));
         h.frame(build);
         assert_eq!(

@@ -10,12 +10,14 @@ use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 use crate::common::platform::Platform;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::input::{
-    KeyDownFacts, Press, ime_event, key_down, logical_key, normalize_modifiers, wheel_lines,
+    KeyDownFacts, Press, ime_event, key_down, logical_key, normalize_modifiers, sideways,
+    wheel_lines,
 };
 use crate::host::winit::platform;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::zoom_factor::ZoomFactor;
 
@@ -37,6 +39,10 @@ pub(crate) struct Translator {
     /// reported: a release's own logical key can differ, as Shift pressed in between turns `a`
     /// into `A`, and `KeyUp` names its press's. A few at a time, so a scan.
     held: Vec<(PhysicalKey, Key)>,
+    /// Whether Shift was down as the touchpad's scroll began, `None` between two or where no start
+    /// was told. macOS glides on after the fingers lift, a scroll of its own to winit, and Shift let
+    /// go on the way must not turn it.
+    swiped_under_shift: Option<bool>,
 }
 
 impl Translator {
@@ -46,6 +52,7 @@ impl Translator {
             modifiers: ModifiersState::empty(),
             finger: None,
             held: Vec::new(),
+            swiped_under_shift: None,
         }
     }
 
@@ -66,6 +73,17 @@ impl Translator {
         Some(InputEvent::KeyUp {
             key: self.held.swap_remove(idx).1,
         })
+    }
+
+    /// Whether Shift counts for a touchpad's event in `phase`, with Shift `held` now.
+    fn swipe_shift(&mut self, phase: TouchPhase, held: bool) -> bool {
+        match phase {
+            TouchPhase::Started => *self.swiped_under_shift.insert(held),
+            TouchPhase::Moved => self.swiped_under_shift.unwrap_or(held),
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                self.swiped_under_shift.take().unwrap_or(held)
+            }
+        }
     }
 
     /// `scale_factor` is physical pixels per logical pixel in the current frame's layout space.
@@ -90,6 +108,8 @@ impl Translator {
                 emit(InputEvent::PointerMoved(physical / scale_factor));
             }
             WindowEvent::CursorLeft { .. } => {
+                // Wayland tells the end of a scroll to the window under the pointer alone.
+                self.swiped_under_shift = None;
                 emit(InputEvent::PointerLeft);
             }
             WindowEvent::MouseInput { state, button, .. } => {
@@ -118,18 +138,25 @@ impl Translator {
                     emit(InputEvent::Pinch(factor));
                 }
             }
-            WindowEvent::MouseWheel { delta, .. } => {
-                emit(match *delta {
-                    MouseScrollDelta::LineDelta(x, y) => wheel_lines(
-                        Vec2::new(-x, -y),
-                        wheel_steps(),
-                        self.modifiers,
-                        self.platform,
+            WindowEvent::MouseWheel { delta, phase, .. } => {
+                let modifiers = normalize_modifiers(self.modifiers, self.platform);
+                let held = modifiers.contains(Modifiers::SHIFT);
+                let (scrolled, shift) = match *delta {
+                    MouseScrollDelta::LineDelta(x, y) => {
+                        (wheel_lines(Vec2::new(-x, -y), wheel_steps()), held)
+                    }
+                    MouseScrollDelta::PixelDelta(pos) => (
+                        WheelDelta::pixels(Vec2::new(-pos.x as f32, -pos.y as f32) / scale_factor),
+                        self.swipe_shift(*phase, held),
                     ),
-                    MouseScrollDelta::PixelDelta(pos) => InputEvent::Scroll(WheelDelta::pixels(
-                        Vec2::new(-pos.x as f32, -pos.y as f32) / scale_factor,
-                    )),
-                });
+                };
+                // The command key zooms, by the vertical travel.
+                let turns = shift && !modifiers.contains(Modifiers::CTRL);
+                emit(InputEvent::Scroll(if turns {
+                    sideways(scrolled)
+                } else {
+                    scrolled
+                }));
             }
             WindowEvent::KeyboardInput {
                 event,

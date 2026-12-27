@@ -1,8 +1,8 @@
 # Input
 
-How keys, chords and wheels mean the same on every OS. The top `AGENTS.md`'s "One behavior in
-every build and on every platform" governs: a chord means the same everywhere, the command key
-its only substitution.
+How keys, chords and wheels mean the same on every OS. The top `AGENTS.md`'s "One behavior on
+every platform" is the direction; for chords it is a rule: a chord means the same everywhere, the
+command key its only substitution.
 
 - **One chord table**, Cmd standing in for Ctrl on macOS. Refused: a second chord for one action,
   as Ctrl+Y beside Ctrl+Shift+Z; each platform's own table, as
@@ -23,10 +23,18 @@ its only substitution.
   stated, a third of the travel elsewhere; GTK's step from the page's size, one more rule for a
   person who moves between systems; one lane, multiplied, which makes a wheel zoom jump
   ([GTK #1408](https://gitlab.gnome.org/GNOME/gtk/issues/1408)).
-- **Shift turns a mouse wheel sideways, never a touchpad**, whose two fingers go either way
-  already: AppKit turns the one and leaves the other, and so does Flutter
-  ([`scrollable.dart`](https://github.com/flutter/flutter/blob/master/packages/flutter/lib/src/widgets/scrollable.dart)).
-  Refused: turning both, as GTK and egui do, which overrides what a Mac decides.
+- **Shift turns every scroll sideways**, a wheel's and a touchpad's, on every system, as Firefox
+  ([`all.js`](https://github.com/mozilla-firefox/firefox/blob/main/modules/libpref/init/all.js)), GTK
+  ([`gtkscrolledwindow.c`](https://gitlab.gnome.org/GNOME/gtk/-/blob/main/gtk/gtkscrolledwindow.c))
+  and egui do. As in egui, the two axes add up, so a swipe that is not quite straight does not jump
+  between them, and a touchpad's scroll keeps the Shift it began under, so letting go turns nothing
+  on the way. With the command key held nothing turns, as that zooms by the vertical travel.
+  Refused: a wheel alone, as AppKit and Flutter do: Windows and X11 hand a touchpad's scroll over as
+  a wheel's, so there it turned all the same, and Windows 11 tells the two apart only for a thread
+  that registers for touchpad input, whose contacts winit reads as touches. Cost: it overrides what
+  a Mac does with a touchpad; there Cmd+Shift with a wheel does not zoom, as AppKit has turned the
+  wheel, and the glide after the fingers lift goes by the Shift held at the lift, as winit tells it
+  as a scroll of its own.
 - **A field takes the chords it binds and no others**, six of them, so an app's Ctrl+Shift+A
   reaches it past a focused field. Refused: every chord on an edit letter, which the field swallows
   and does nothing with.

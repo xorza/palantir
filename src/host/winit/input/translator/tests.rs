@@ -21,6 +21,15 @@ fn wheel(delta: MouseScrollDelta) -> WindowEvent {
     }
 }
 
+/// A touchpad's scroll of 7 pixels down.
+fn swipe(phase: TouchPhase) -> WindowEvent {
+    WindowEvent::MouseWheel {
+        device_id: DeviceId::dummy(),
+        delta: MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, -7.0)),
+        phase,
+    }
+}
+
 fn cursor_moved(x: f64, y: f64) -> WindowEvent {
     WindowEvent::CursorMoved {
         device_id: DeviceId::dummy(),
@@ -38,6 +47,21 @@ fn pinch(delta: f64) -> WindowEvent {
 
 const fn one_line() -> WheelSteps {
     WheelSteps::both(1.0)
+}
+
+fn hold_modifiers(translator: &mut Translator, modifiers: ModifiersState) {
+    let changed = WindowEvent::ModifiersChanged(modifiers.into());
+    translator.translate(&changed, 1.0, one_line, |_| {});
+}
+
+/// The one scroll `event` makes, at scale 1 and a line a notch.
+fn scrolled(translator: &mut Translator, event: &WindowEvent) -> WheelDelta {
+    let mut got = Vec::new();
+    translator.translate(event, 1.0, one_line, |event| got.push(event));
+    let [InputEvent::Scroll(delta)] = got.as_slice() else {
+        panic!("{got:?}");
+    };
+    *delta
 }
 
 #[test]
@@ -59,39 +83,85 @@ fn wheel_deltas_are_logical_and_point_in_scroll_direction() {
         got.as_slice(),
         [InputEvent::Scroll(delta)] if *delta == WheelDelta::pixels(Vec2::new(-30.0, 60.0))
     ));
+}
 
-    // A wheel event carries no modifiers: the translator keeps the last ones
-    // reported, so Shift turns a later (0, -3) wheel, (0, 3) as a scroll,
-    // into (3, 0) until its release arrives. It leaves a touchpad's pixels, which go either way
-    // already.
-    let mut translator = Translator::new(Platform::Linux);
-    let down = wheel(MouseScrollDelta::LineDelta(0.0, -3.0));
-    let pixels_down = wheel(MouseScrollDelta::PixelDelta(PhysicalPosition::new(
-        0.0, -7.0,
+/// Shift turns a scroll sideways, of a wheel in lines and of a touchpad in pixels, on every system
+/// alike, by the modifiers last reported, as the event carries none. The command key beside it
+/// zooms, so nothing turns; the key that commands on another system leaves it turned.
+#[test]
+fn shift_turns_every_scroll_sideways() {
+    let lines = wheel(MouseScrollDelta::LineDelta(-1.0, -3.0));
+    let pixels = wheel(MouseScrollDelta::PixelDelta(PhysicalPosition::new(
+        -2.0, -7.0,
     )));
-    for (modifiers, want) in [
-        (ModifiersState::SHIFT, Vec2::new(3.0, 0.0)),
-        (ModifiersState::empty(), Vec2::new(0.0, 3.0)),
+    let turned = (Vec2::new(4.0, 0.0), Vec2::new(9.0, 0.0));
+    let straight = (Vec2::new(1.0, 3.0), Vec2::new(2.0, 7.0));
+    let shift = ModifiersState::SHIFT;
+    let (cmd, ctrl) = (ModifiersState::SUPER, ModifiersState::CONTROL);
+    for (platform, command, other) in [
+        (Platform::Mac, cmd, ctrl),
+        (Platform::Windows, ctrl, cmd),
+        (Platform::Linux, ctrl, cmd),
     ] {
-        translator.translate(
-            &WindowEvent::ModifiersChanged(modifiers.into()),
-            1.0,
-            one_line,
-            |_| {},
-        );
-        got.clear();
-        translator.translate(&down, 1.0, one_line, |event| got.push(event));
-        assert!(
-            matches!(got.as_slice(), [InputEvent::Scroll(WheelDelta { notches, .. })] if *notches == want),
-            "{modifiers:?}: {got:?}",
-        );
-        got.clear();
-        translator.translate(&pixels_down, 1.0, one_line, |event| got.push(event));
-        assert!(
-            matches!(got.as_slice(), [InputEvent::Scroll(delta)] if *delta == WheelDelta::pixels(Vec2::new(0.0, 7.0))),
-            "{modifiers:?}: {got:?}",
-        );
+        let mut translator = Translator::new(platform);
+        for (modifiers, (notches, travel)) in [
+            (shift, turned),
+            (shift | command, straight),
+            (shift | other, turned),
+            (ModifiersState::empty(), straight),
+        ] {
+            hold_modifiers(&mut translator, modifiers);
+            let case = format!("{modifiers:?} on {platform:?}");
+            let wheeled = scrolled(&mut translator, &lines);
+            assert_eq!(wheeled, WheelDelta::notches(notches), "{case}");
+            let swiped = scrolled(&mut translator, &pixels);
+            assert_eq!(swiped, WheelDelta::pixels(travel), "{case}");
+        }
     }
+}
+
+/// A touchpad's scroll keeps the way Shift gave it as it began, through its end: Shift let go turns
+/// none of it, and neither does Shift pressed on the way. The next one starts by its own Shift, and
+/// one whose start was not told, or that the pointer left, goes by the present, as a wheel always
+/// does.
+#[test]
+fn a_touchpad_scroll_keeps_the_shift_it_began_under() {
+    use TouchPhase::{Cancelled, Ended, Moved, Started};
+    let (none, shift) = (ModifiersState::empty(), ModifiersState::SHIFT);
+    let down = WheelDelta::pixels(Vec2::new(0.0, 7.0));
+    let across = WheelDelta::pixels(Vec2::new(7.0, 0.0));
+    let mut translator = Translator::new(Platform::Mac);
+    for (step, (modifiers, phase, want)) in [
+        (shift, Started, across),
+        (shift, Moved, across),
+        (none, Moved, across),
+        (none, Ended, across),
+        (none, Started, down),
+        (shift, Moved, down),
+        (shift, Cancelled, down),
+        (shift, Moved, across),
+        (none, Moved, down),
+        (shift, Started, across),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        hold_modifiers(&mut translator, modifiers);
+        let got = scrolled(&mut translator, &swipe(phase));
+        assert_eq!(got, want, "step {step}");
+    }
+
+    hold_modifiers(&mut translator, none);
+    let notch = wheel(MouseScrollDelta::LineDelta(0.0, -1.0));
+    let wheeled = scrolled(&mut translator, &notch);
+    assert_eq!(wheeled, WheelDelta::notches(Vec2::new(0.0, 1.0)));
+    assert_eq!(scrolled(&mut translator, &swipe(Moved)), across);
+
+    let left = WindowEvent::CursorLeft {
+        device_id: DeviceId::dummy(),
+    };
+    translator.translate(&left, 1.0, one_line, |_| {});
+    assert_eq!(scrolled(&mut translator, &swipe(Moved)), down);
 }
 
 /// A pinch delta is a displacement, so the factor is `1 + delta`; a delta that makes no zoom

@@ -6,7 +6,7 @@ use winit::keyboard::{Key as WinitKey, KeyCode, ModifiersState, NamedKey, Physic
 
 use crate::common::platform::Platform;
 use crate::common::span::Span;
-use crate::host::winit::input::wheel_steps::WheelSteps;
+use crate::host::winit::input::wheel_steps::{WheelSteps, WheelTravel};
 use crate::primitives::input::ime_preedit::ImePreedit;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
@@ -122,29 +122,27 @@ fn physical_key(physical: PhysicalKey) -> Key {
         .unwrap_or(Key::Other)
 }
 
-/// The event of a wheel turn of `notches` under `steps`. Shift turns a vertical one sideways,
-/// every lane alike, as one test of `notches` decides it, whatever the setting makes of a lane.
-fn wheel_lines(
-    notches: Vec2,
-    steps: WheelSteps,
-    modifiers: ModifiersState,
-    platform: Platform,
-) -> InputEvent<'static> {
-    let travel = steps.travel(notches);
-    let sideways = !platform.turns_shift_wheel() && modifiers.shift_key() && notches.x == 0.0;
-    let turn = |lane: Vec2| {
-        if sideways {
-            Vec2::new(lane.y, 0.0)
-        } else {
-            lane
-        }
-    };
-    InputEvent::Scroll(WheelDelta {
+/// What a wheel turn of `notches` scrolls under `steps`.
+const fn wheel_lines(notches: Vec2, steps: WheelSteps) -> WheelDelta {
+    let WheelTravel { lines, pages } = steps.travel(notches);
+    WheelDelta {
         pixels: Vec2::ZERO,
-        notches: turn(notches),
-        lines: turn(travel.lines),
-        pages: turn(travel.pages),
-    })
+        lines,
+        notches,
+        pages,
+    }
+}
+
+/// `delta` all along x, each lane by the sum of its axes: AppKit has turned a wheel already, a
+/// touchpad's swipe moves both axes a little, and the turns of one swipe add up as the swipe does.
+fn sideways(delta: WheelDelta) -> WheelDelta {
+    let turn = |lane: Vec2| Vec2::new(lane.x + lane.y, 0.0);
+    WheelDelta {
+        pixels: turn(delta.pixels),
+        lines: turn(delta.lines),
+        notches: turn(delta.notches),
+        pages: turn(delta.pages),
+    }
 }
 
 /// The fields of a winit key press that translation reads; a `KeyEvent`

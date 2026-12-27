@@ -23,16 +23,6 @@ impl Platform {
         matches!(self, Self::Mac)
     }
 
-    /// Whether the system turns a vertical wheel with Shift held into a horizontal scroll itself:
-    /// macOS. Elsewhere the host swaps the axes.
-    #[cfg_attr(
-        not(feature = "winit"),
-        expect(dead_code, reason = "only the winit host translates a wheel")
-    )]
-    pub(crate) const fn turns_shift_wheel(self) -> bool {
-        matches!(self, Self::Mac)
-    }
-
     /// Whether Option composes text, so only Cmd and Control command: macOS. Elsewhere Ctrl+Alt
     /// is AltGr, which composes, and Ctrl or Alt alone commands.
     pub(crate) const fn option_composes(self) -> bool {

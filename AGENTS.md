@@ -11,12 +11,15 @@ rendering**.
 - **Per-frame allocation is a regression.** After warmup a frame allocates nothing.
 - **Micro-optimize freely**; a structural change for speed with no workload that needs it waits,
   with a note.
-- **One behavior in every build and on every platform**, unless the difference is speed alone or
-  the system decides it: a person's settings, what a device can hold. Refused: a diagnostic on in
-  debug alone.
-- **A second pass is the last resort**: settle the state before it records, or in the pass that
-  reads it. A relayout, a second record pass or another frame stays only where it is the
-  idiomatic answer, with a comment at the site.
+- **One behavior in every build.** Refused: a diagnostic on in debug alone.
+- **One behavior on every platform is the direction, not a strict rule**: of two designs, take the
+  one that behaves alike on more systems, and close a gap where that can be done well. One that
+  stays says why where it is decided: it is speed alone, the system decides it (a person's
+  settings, what a device can hold), or closing it costs more than it gives.
+- **A relayout, a redraw or a repaint asked for is the last resort**: settle the state before it
+  records, or in the pass that reads it, so the frame that brings a change shows it whole. A
+  relayout, a second record pass, another frame or a repaint past what changed stays only where it
+  is the idiomatic answer, with a comment at the site.
 - **Docs are starting positions**, this file included. When one contradicts the user's intent or
   the code, flag the conflict and ask.
 
