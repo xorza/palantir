@@ -2383,8 +2383,8 @@ Response
             pub fn on_operation<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(TabOperation) -> A + 'static) -> Self
             pub fn on_activate<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(usize) -> A + 'static) -> Self
         impl Response<TextEvent>
-            pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(&str) -> A + 'static) -> Self
-            pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(&str) -> A + 'static) -> Self
+            pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(String) -> A + 'static) -> Self
+            pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(String) -> A + 'static) -> Self
             pub fn on_end<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(EditEnd) -> A + 'static) -> Self
         impl<E> Clone for Response<E>
         impl<E> Copy for Response<E>
