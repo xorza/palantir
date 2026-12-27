@@ -157,10 +157,9 @@ impl<'a> ColorPicker<'a> {
         // As wide as the field; every row is `FILL` inside, keeping the value
         // grid's columns a fixed width.
         let Self { widget, body, .. } = self;
-        let mut widget = widget.default_gap(gap).default_size((
-            Sizing::fixed(domain::length_at_least(slot.field_width, 1.0)),
-            Sizing::HUG,
-        ));
+        let mut widget = widget
+            .default_gap(gap)
+            .default_size((domain::length_at_least(slot.field_width, 1.0), Sizing::HUG));
         let response = widget.response(ui);
         let id = response.id;
         let disabled = response.disabled;
@@ -297,7 +296,7 @@ impl PanelRecord<'_> {
                     .id(id.with("preview"))
                     .sense(Sense::NONE)
                     .focusable(false)
-                    .size((Sizing::fixed(chip), Sizing::fixed(chip)))
+                    .size(chip)
                     .show(ui);
                 Panel::vstack()
                     .id(id.with("bar-stack"))

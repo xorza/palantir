@@ -72,7 +72,7 @@ fn editing_under_a_scaled_canvas_does_not_panic() {
         Panel::zstack()
             .id(WidgetId::from_hash("dv-zoom-row"))
             .transform(TranslateScale::new(Vec2::ZERO, 0.5))
-            .size((Sizing::fixed(120.0), Sizing::fixed(60.0)))
+            .size((120.0, 60.0))
             .show(ui, |ui| {
                 DragValue::new(v)
                     .decimals(3)
@@ -179,7 +179,7 @@ fn entering_edit_mode_keeps_the_chips_box() {
                     .range(24.0..=240.0)
                     .decimals(0)
                     .suffix(" fps")
-                    .size((Sizing::fixed(110.0), Sizing::HUG))
+                    .size((110.0, Sizing::HUG))
                     .id(id)
                     .show(ui);
             });
@@ -272,9 +272,7 @@ fn text_align_places_the_value_in_the_chip() {
         let mut h = Harness::mono(UVec2::new(200, 60));
         let v = 0.5_f64;
         h.frame(|ui| {
-            let chip = DragValue::new(v)
-                .id(id)
-                .size((Sizing::fixed(100.0), Sizing::HUG));
+            let chip = DragValue::new(v).id(id).size((100.0, Sizing::HUG));
             match align {
                 Some(align) => chip.text_align(align),
                 None => chip,
@@ -327,7 +325,7 @@ fn entering_edit_mode_keeps_the_glyphs_in_place() {
                 Panel::hstack().auto_id().show(ui, |ui| {
                     let chip = DragValue::new(v)
                         .text_align(align)
-                        .size((Sizing::fixed(100.0), Sizing::HUG))
+                        .size((100.0, Sizing::HUG))
                         .id(id);
                     match padding {
                         Some(padding) => chip.padding(padding),

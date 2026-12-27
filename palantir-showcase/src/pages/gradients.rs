@@ -5,7 +5,7 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 
 use palantir::glam::Vec2;
 use palantir::{
-    Block, Brush, Chrome, ColorButton, ColorPicker, ComboBox, Configure, Corners, Gradient,
+    Block, Brush, Chrome, ColorButton, ColorPicker, ComboBox, Configure, Gradient,
     GradientGeometry, Interpolation, RadialGeometry, RgbaF32, SizeSpec, Sizing, Spread, Stop,
 };
 
@@ -143,7 +143,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                     .show(ui)
                     .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.to, v));
                 ComboBox::new(&l.space, SPACES, |space| space.0)
-                    .size((Sizing::fixed(120.0), Sizing::HUG))
+                    .size((120.0, Sizing::HUG))
                     .show(ui)
                     .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.space, v));
             });
@@ -165,9 +165,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
 }
 
 fn filled(brush: impl Into<Brush>) -> Chrome {
-    Chrome::NONE
-        .with_corners(Corners::all(scaffold::RADIUS))
-        .with_fill(brush)
+    Chrome::NONE.with_corners(scaffold::RADIUS).with_fill(brush)
 }
 
 fn gradient_frame(ui: &mut Ui, chrome: Chrome) {

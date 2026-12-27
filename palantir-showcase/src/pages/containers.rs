@@ -5,8 +5,8 @@ use std::hash::Hash;
 use std::num::NonZeroU16;
 
 use palantir::{
-    Align, Block, Border, Chrome, Configure, Corners, Grid, GridCell, Justify, Panel, RgbaF32,
-    SizeSpec, Sizing, Text, Track,
+    Align, Block, Border, Chrome, Configure, Grid, GridCell, Justify, Panel, RgbaF32, SizeSpec,
+    Sizing, Text, Track,
 };
 
 use crate::action::{Action, Ui};
@@ -102,7 +102,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
             .show(ui, k, w.line_gap)
             .on_change(ui, |v| Action::set(|s: &mut WrapKnobs| &mut s.line_gap, v));
             Panel::vstack()
-                .size((Sizing::fixed(w.width), Sizing::HUG))
+                .size((w.width, Sizing::HUG))
                 .padding(M.space.lg)
                 .chrome(k.t.card())
                 .show(ui, |ui| {
@@ -191,7 +191,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                                 GridTile::new("content", GridCell::at(1, 1), k.swatch.teal)
                                     .show(ui);
                                 GridTile::new("rail", GridCell::at(1, 2), k.swatch.violet)
-                                    .size((Sizing::fixed(56.0), Sizing::FILL))
+                                    .size((56.0, Sizing::FILL))
                                     .show(ui);
                             });
                     });
@@ -259,7 +259,7 @@ const TAGS: &[&str] = &[
 ];
 
 fn sw(w: f32, h: f32, c: RgbaF32) -> Block {
-    scaffold::swatch(c).size((Sizing::fixed(w), Sizing::fixed(h)))
+    scaffold::swatch(c).size((w, h))
 }
 
 fn positioned(x: f32, y: f32, c: RgbaF32) -> Block {
@@ -272,7 +272,7 @@ fn chip<H: Hash>(ui: &mut Ui, k: Kit, key: H, label: &'static str) {
         .id_salt(("chip-row", &key))
         .padding((10.0, 4.0))
         .chrome(
-            Chrome::rounded(a.with_alpha(0.20), Corners::all(10.0))
+            Chrome::rounded(a.with_alpha(0.20), 10.0)
                 .with_border(Border::new(a.with_alpha(0.45), 1.0)),
         )
         .show(ui, |ui| {
@@ -286,7 +286,7 @@ fn chip<H: Hash>(ui: &mut Ui, k: Kit, key: H, label: &'static str) {
 fn badge<H: Hash>(ui: &mut Ui, k: Kit, key: H, w: f32) {
     scaffold::swatch(k.swatch.teal)
         .id_salt(("badge", &key))
-        .size((Sizing::fixed(w), Sizing::fixed(24.0)))
+        .size((w, 24.0))
         .show(ui);
 }
 
@@ -295,7 +295,7 @@ fn badge<H: Hash>(ui: &mut Ui, k: Kit, key: H, w: f32) {
 struct GridTile {
     label: &'static str,
     cell: GridCell,
-    size: Option<(Sizing, Sizing)>,
+    size: Option<SizeSpec>,
     color: RgbaF32,
 }
 
@@ -310,8 +310,8 @@ impl GridTile {
     }
 
     /// A size of its own in place of the cell's.
-    const fn size(mut self, size: (Sizing, Sizing)) -> Self {
-        self.size = Some(size);
+    fn size(mut self, size: impl Into<SizeSpec>) -> Self {
+        self.size = Some(size.into());
         self
     }
 

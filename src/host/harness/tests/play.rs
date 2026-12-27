@@ -39,7 +39,7 @@ use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::reduction::Reductions;
 use crate::renderer::row_table::SOFT_ROWS;
@@ -401,7 +401,7 @@ fn button(ui: &mut Recorder, id: &str, label: &str, pos: Vec2) -> Response {
     Button::new()
         .id(WidgetId::from_hash(id))
         .label(label)
-        .size((Sizing::fixed(80.0), Sizing::fixed(24.0)))
+        .size((80.0, 24.0))
         .at(pos)
         .show(ui)
 }
@@ -443,7 +443,7 @@ impl App for Board {
                 Button::new()
                     .id(WidgetId::from_hash("off"))
                     .label("Off")
-                    .size((Sizing::fixed(80.0), Sizing::fixed(24.0)))
+                    .size((80.0, 24.0))
                     .at(Vec2::new(200.0, 40.0))
                     .disabled(true)
                     .show(ui);
@@ -451,14 +451,14 @@ impl App for Board {
                 button(ui, "twin-b", "Twin", Vec2::new(10.0, 70.0)).on_click(ui, |_| Played::TwinB);
                 TextEdit::new(self.text.as_str())
                     .id(edit())
-                    .size((Sizing::fixed(120.0), Sizing::fixed(24.0)))
+                    .size((120.0, 24.0))
                     .at(Vec2::new(10.0, 100.0))
                     .show(ui)
                     .on_change(ui, Played::Text)
                     .on_commit(ui, Played::Commit);
                 Panel::canvas()
                     .auto_id()
-                    .size((Sizing::fixed(40.0), Sizing::fixed(20.0)))
+                    .size((40.0, 20.0))
                     .at(Vec2::new(200.0, 10.0))
                     .clip(ClipMode::Rect)
                     .show(ui, |ui| {

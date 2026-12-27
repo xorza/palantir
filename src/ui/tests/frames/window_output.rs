@@ -9,7 +9,6 @@ use crate::display::user_scale::UserScale;
 use crate::host::harness::Harness;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
 use crate::ui::internals::Ui;
 use crate::ui::tests::support::SURFACE;
 use crate::widget_core::configure::Configure;
@@ -185,7 +184,7 @@ fn request_ime_is_a_per_pass_level() {
     let record = |ui: &mut Ui, id: WidgetId, y: f32| {
         Panel::zstack()
             .id(id)
-            .size(Sizing::fixed(20.0))
+            .size(20.0)
             .margin((0.0, y, 0.0, 0.0))
             .show(ui, |_| {});
     };

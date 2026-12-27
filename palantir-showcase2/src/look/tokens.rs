@@ -1,8 +1,7 @@
 //! The tour's colors and type ramp.
 
 use palantir::{
-    Border, Chrome, ColorScheme, Corners, FontFamily, FontWeight, Metrics, Palette, RgbaF32,
-    TextStyle,
+    Border, Chrome, ColorScheme, FontFamily, FontWeight, Metrics, Palette, RgbaF32, TextStyle,
 };
 
 /// The stock metrics, under the one short name the tour reads them by.
@@ -98,13 +97,13 @@ impl Tokens {
 
     /// A plain part of a stage, raised off its card.
     pub(crate) fn raised_box(self) -> Chrome {
-        Chrome::rounded(self.raised, Corners::all(M.radius.control))
+        Chrome::rounded(self.raised, M.radius.control)
             .with_border(Border::new(self.border, M.stroke.hairline))
     }
 
     /// A card's frame: the ground, the default edge, the card radius.
     pub(crate) fn card(self) -> Chrome {
-        Chrome::rounded(self.ground, Corners::all(M.radius.card))
+        Chrome::rounded(self.ground, M.radius.card)
             .with_border(Border::new(self.border, M.stroke.hairline))
     }
 }

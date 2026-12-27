@@ -10,8 +10,8 @@ use std::mem;
 use std::vec;
 
 use palantir::{
-    App, Assets, BarMode, Border, Button, Chrome, Commands, Configure, Corners, Frame, InternedStr,
-    Panel, Scroll, Shortcut, SizeSpec, Text, TextWrap, VAlign, Window, WindowToken, fmt,
+    App, Assets, BarMode, Border, Button, Chrome, Commands, Configure, Frame, InternedStr, Panel,
+    Scroll, Shortcut, SizeSpec, Text, TextWrap, VAlign, Window, WindowToken, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -233,7 +233,7 @@ fn seen_in(ui: &mut Ui, app: &AppState, k: Kit, samples: &[Page]) {
 
 /// A key or a gesture, filled and edged as a keyboard's cap.
 fn keycap(ui: &mut Ui, t: Tokens, idx: usize, text: InternedStr) {
-    let cap = Chrome::rounded(t.raised, Corners::all(M.radius.control))
+    let cap = Chrome::rounded(t.raised, M.radius.control)
         .with_border(Border::new(t.border, M.stroke.hairline));
     Panel::hstack()
         .id_salt(idx)

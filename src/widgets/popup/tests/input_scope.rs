@@ -11,7 +11,7 @@ use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::anchor::Anchor;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::ui::Ui as Acting;
 use crate::ui::internals::Ui;
 use crate::ui::overlay_close::OverlayClose;
@@ -45,7 +45,7 @@ fn outside_pointer_gestures_do_not_leak_to_main() {
                         .show(ui, |ui| {
                             Panel::vstack()
                                 .id(WidgetId::from_hash("popup-content"))
-                                .size((Sizing::fixed(BODY_W), Sizing::fixed(BODY_H)))
+                                .size((BODY_W, BODY_H))
                                 .show(ui, |_| {});
                         });
                 })
@@ -118,7 +118,7 @@ fn only_pass_through_leaves_the_keyboard_to_the_layers_below() {
                         .show(ui, |ui| {
                             Panel::vstack()
                                 .id(WidgetId::from_hash("popup-content"))
-                                .size((Sizing::fixed(BODY_W), Sizing::fixed(BODY_H)))
+                                .size((BODY_W, BODY_H))
                                 .show(ui, |ui| {
                                     Button::new()
                                         .id(WidgetId::from_hash("undo"))

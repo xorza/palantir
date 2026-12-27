@@ -35,11 +35,10 @@ use crate::gpu::device::gpu_wait::GpuWait;
 use crate::host::harness::Harness;
 use crate::image_registry::image_handle::ImageHandle;
 use crate::primitives::color::RgbaF32;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::image::Image;
 use crate::renderer::render_buffer::draw_run::Lane;
@@ -189,13 +188,10 @@ impl Scene<'_> {
                     let cell = Panel::zstack()
                         .id_salt(("record-bench-cell", i))
                         .at(cell_origin(i))
-                        .size((Sizing::fixed(CELL), Sizing::fixed(CELL)))
+                        .size(CELL)
                         .clip(workload.clip());
                     let cell = if workload.clip() == ClipMode::Rounded {
-                        cell.chrome(Chrome::rounded(
-                            RgbaF32::TRANSPARENT,
-                            Corners::all(CELL_RADIUS),
-                        ))
+                        cell.chrome(Chrome::rounded(RgbaF32::TRANSPARENT, CELL_RADIUS))
                     } else {
                         cell
                     };

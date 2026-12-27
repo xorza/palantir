@@ -45,8 +45,7 @@ fn frame(
     let mut node: Option<NodeId> = None;
     let mut record = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            let mut e = TextEdit::live(ui, edit_id(), buf)
-                .size((Sizing::fixed(EDIT_W), Sizing::fixed(EDIT_H)));
+            let mut e = TextEdit::live(ui, edit_id(), buf).size((EDIT_W, EDIT_H));
             if let Some(a) = text_align {
                 e = e.text_align(a);
             }
@@ -404,7 +403,7 @@ fn multiline_default_is_top_left() {
             node = Some(
                 TextEdit::live(ui, edit_id(), &mut buf)
                     .multiline(true)
-                    .size((Sizing::fixed(EDIT_W), Sizing::fixed(80.0)))
+                    .size((EDIT_W, 80.0))
                     .show(ui)
                     .node(ui),
             );
@@ -439,7 +438,7 @@ fn a_multiline_block_aligns_in_the_field() {
                         TextEdit::live(ui, edit_id(), &mut buf)
                             .multiline(true)
                             .text_align(align)
-                            .size((Sizing::fixed(EDIT_W), Sizing::fixed(80.0)))
+                            .size((EDIT_W, 80.0))
                             .show(ui)
                             .node(ui)
                     })
@@ -479,7 +478,7 @@ fn a_full_row_keeps_room_for_its_caret() {
                     TextEdit::live(ui, edit_id(), buf)
                         .multiline(true)
                         .style(&style)
-                        .size((Sizing::fixed(width), Sizing::fixed(80.0)))
+                        .size((width, 80.0))
                         .show(ui)
                         .node(ui)
                 })
@@ -535,7 +534,7 @@ fn text_origin_invariant_under_ancestor_transform_zoom() {
                 .show(ui, |ui| {
                     node = Some(
                         TextEdit::live(ui, WidgetId::from_hash("zoom-ed"), &mut buf)
-                            .size((Sizing::fixed(EDIT_W), Sizing::fixed(EDIT_H)))
+                            .size((EDIT_W, EDIT_H))
                             .show(ui)
                             .node(ui),
                     );

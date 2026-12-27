@@ -21,7 +21,6 @@ use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent, PointerKind};
 use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::layout::sizing::Sizing;
 use crate::ui::Ui;
 use crate::ui::commands::Commands;
 use crate::ui::edit::Edit;
@@ -292,7 +291,7 @@ fn field() -> WidgetId {
 fn record_field(ui: &mut Ui<Infallible>, buffer: &mut String) {
     Panel::hstack().auto_id().show(ui, |ui| {
         TextEdit::live(ui, field(), buffer)
-            .size((Sizing::fixed(200.0), Sizing::fixed(30.0)))
+            .size((200.0, 30.0))
             .show(ui);
     });
 }
@@ -387,11 +386,9 @@ fn field_b() -> WidgetId {
 
 fn record_two_fields(ui: &mut Ui<Infallible>, a: &mut String, b: &mut String) {
     Panel::hstack().auto_id().show(ui, |ui| {
-        TextEdit::live(ui, field(), a)
-            .size((Sizing::fixed(120.0), Sizing::fixed(30.0)))
-            .show(ui);
+        TextEdit::live(ui, field(), a).size((120.0, 30.0)).show(ui);
         TextEdit::live(ui, field_b(), b)
-            .size((Sizing::fixed(120.0), Sizing::fixed(30.0)))
+            .size((120.0, 30.0))
             .show(ui);
     });
 }

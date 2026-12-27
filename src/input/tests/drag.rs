@@ -10,7 +10,6 @@ use crate::primitives::input::interaction::press_state::PressState;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
-use crate::primitives::layout::sizing::Sizing;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
@@ -260,19 +259,17 @@ fn a_dragged_card_follows_the_pointer_in_its_frame() {
     let mut cards = vec![Card::at(20.0, 20.0), Card::at(200.0, 20.0)];
     let mut show = |h: &mut Harness<Dragged>| {
         h.frame_over(&mut cards, |ui, cards: &Vec<Card>| {
-            Panel::canvas()
-                .size((Sizing::fixed(400.0), Sizing::fixed(400.0)))
-                .show(ui, |ui| {
-                    for (idx, card) in cards.iter().enumerate() {
-                        Block::new()
-                            .id(Card::id(idx))
-                            .size(60.0)
-                            .at(card.pos)
-                            .sense(DRAGS)
-                            .show(ui)
-                            .on_drag(ui, LEFT, move |drag| Dragged(idx, drag));
-                    }
-                });
+            Panel::canvas().size(400.0).show(ui, |ui| {
+                for (idx, card) in cards.iter().enumerate() {
+                    Block::new()
+                        .id(Card::id(idx))
+                        .size(60.0)
+                        .at(card.pos)
+                        .sense(DRAGS)
+                        .show(ui)
+                        .on_drag(ui, LEFT, move |drag| Dragged(idx, drag));
+                }
+            });
         });
         [0, 1].map(|idx| h.rect(Card::id(idx)).unwrap().min)
     };

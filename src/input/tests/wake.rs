@@ -16,7 +16,6 @@ use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent, PointerKind};
 use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::zoom_factor::ZoomFactor;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
 use crate::ui::Ui;
@@ -144,7 +143,7 @@ fn modifiers_read_keeps_alt_ctrl_visual_reactive_through_release() {
         *painted = color;
         Block::new()
             .id(WidgetId::from_hash("modifier-visual"))
-            .size((Sizing::fixed(40.0), Sizing::fixed(40.0)))
+            .size(40.0)
             .chrome(Chrome::new(color))
             .show(ui);
     }
@@ -202,12 +201,7 @@ fn a_claim_silences_the_pointer_rows_strictly_below_it() {
     let all = [Layer::Main, Layer::Popup, Layer::Modal, Layer::Tooltip];
     let popup = |ui: &mut Ui<Layer>| {
         ui.layer(Layer::Popup).show(|ui| {
-            claiming(
-                Block::new()
-                    .id(WidgetId::from_hash("overlay"))
-                    .size((Sizing::fixed(20.0), Sizing::fixed(20.0))),
-            )
-            .show(ui);
+            claiming(Block::new().id(WidgetId::from_hash("overlay")).size(20.0)).show(ui);
         });
     };
     let mut h = Harness::acting(SURFACE);

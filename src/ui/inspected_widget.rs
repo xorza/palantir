@@ -114,7 +114,6 @@ mod tests {
     use crate::host::harness::Harness;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::input::sense::Sense;
-    use crate::primitives::layout::sizing::Sizing;
     use crate::primitives::layout::visibility::Visibility;
     use crate::ui::inspected_widget::InspectedWidget;
     use crate::ui::internals::Ui;
@@ -163,11 +162,11 @@ mod tests {
                 TextEdit::live(ui, edit, &mut draft).show(ui);
                 Scroll::vertical()
                     .id_salt("inspect.scroll")
-                    .size((Sizing::fixed(120.0), Sizing::fixed(40.0)))
+                    .size((120.0, 40.0))
                     .show(ui, |ui| {
                         Panel::vstack()
                             .id_salt("inspect.spacer")
-                            .size((Sizing::fixed(100.0), Sizing::fixed(200.0)))
+                            .size((100.0, 200.0))
                             .show(ui, |_| {});
                         Button::new().id(hidden).label("Hidden").show(ui);
                     });

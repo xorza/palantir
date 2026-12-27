@@ -8,10 +8,10 @@ use palantir::glam::{UVec2, Vec2};
 use palantir::widget::Recorder;
 use palantir::{
     AddedShape, Animated, AnimationRequest, AnimationSpec, Assets, Block, Border, Button, Chrome,
-    ClipMode, Configure, Corners, Drag, DragPhase, Easing, Fit, GlyphFont, IconHandle, IconPaint,
-    IconSet, IconTable, Image, ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint,
-    PaintAnimation, Panel, PointerButton, Rect, RgbaF32, Sense, Shadow, Shape, Size, SizeSpec,
-    Sizing, Spinner, Stroke, Text, TranslateScale, VAlign, WidgetId,
+    ClipMode, Configure, Drag, DragPhase, Easing, Fit, GlyphFont, IconHandle, IconPaint, IconSet,
+    IconTable, Image, ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint, PaintAnimation,
+    Panel, PointerButton, Rect, RgbaF32, Sense, Shadow, Shape, Size, SizeSpec, Sizing, Spinner,
+    Stroke, Text, TranslateScale, VAlign, WidgetId,
 };
 
 use crate::action::{Action, Ui};
@@ -203,13 +203,13 @@ fn turn(ui: &mut Ui, k: Kit, sources: &TurnSources) {
                     DemoCell::new(label).size(120.0, 120.0).show(ui, k, |ui| {
                         Panel::zstack()
                             .id_salt(label)
-                            .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+                            .size(100.0)
                             .show(ui, |ui| body(ui));
                     });
                 };
                 cell(ui, "rect", &mut |ui| {
                     if let Some(shape) = ui.add_shape(
-                        Shape::rect().at(source).corners(Corners::all(10.0)),
+                        Shape::rect().at(source).corners(10.0),
                         Paint::from(k.swatch.teal).with_border(Border::new(RgbaF32::WHITE, 2.0)),
                     ) {
                         shape.animate(spin);
@@ -217,15 +217,14 @@ fn turn(ui: &mut Ui, k: Kit, sources: &TurnSources) {
                 });
                 cell(ui, "shadow", &mut |ui| {
                     if let Some(shape) = ui.add_shape(
-                        Shape::rect().at(source).corners(Corners::all(6.0)),
+                        Shape::rect().at(source).corners(6.0),
                         Shadow::drop(RgbaF32::BLACK, Vec2::new(6.0, 6.0), 6.0),
                     ) {
                         shape.animate(spin);
                     }
-                    if let Some(shape) = ui.add_shape(
-                        Shape::rect().at(source).corners(Corners::all(6.0)),
-                        k.swatch.orange,
-                    ) {
+                    if let Some(shape) =
+                        ui.add_shape(Shape::rect().at(source).corners(6.0), k.swatch.orange)
+                    {
                         shape.animate(spin);
                     }
                 });
@@ -401,10 +400,7 @@ impl Bar {
                 Panel::zstack()
                     .id(id.with("track"))
                     .size(bar)
-                    .chrome(Chrome::rounded(
-                        RgbaF32::TRANSPARENT,
-                        Corners::all(M.radius.control),
-                    ))
+                    .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, M.radius.control))
                     .clip(ClipMode::Rounded)
                     .transform(TranslateScale::from_translation(Vec2::new(
                         width - BAR_TRACK_W,
@@ -433,7 +429,7 @@ fn drag(ui: &mut Ui, k: Kit, cards: &Cards) {
                  card in hand records last, so it paints above the others.",
         );
         Panel::canvas()
-            .size((Sizing::FILL, Sizing::fixed(CANVAS_H)))
+            .size((Sizing::FILL, CANVAS_H))
             .chrome(k.t.card())
             .clip(ClipMode::Rounded)
             .show(ui, |ui| {
@@ -495,11 +491,11 @@ impl Card {
     fn show(&self, ui: &mut Ui, k: Kit, idx: usize, at: Vec2) {
         Block::new()
             .id(WidgetId::from_hash(self.key))
-            .size((Sizing::fixed(CARD_W), Sizing::fixed(CARD_H)))
+            .size((CARD_W, CARD_H))
             .at(at)
             .sense(Sense::DRAG)
             .chrome(
-                Chrome::rounded((self.accent)(&k.swatch), Corners::all(6.0))
+                Chrome::rounded((self.accent)(&k.swatch), 6.0)
                     .with_border(Border::new(k.t.border, 1.0)),
             )
             .show(ui)
@@ -529,7 +525,7 @@ fn plot(ui: &mut Ui, k: Kit, easing: Easing, t: f32) {
     ui.add_shape(
         Shape::rect()
             .at(Rect::from_center_size(dot, Size::from(10.0)))
-            .corners(Corners::all(5.0)),
+            .corners(5.0),
         k.swatch.orange,
     );
 }

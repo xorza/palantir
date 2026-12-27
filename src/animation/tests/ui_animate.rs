@@ -16,7 +16,6 @@ use crate::host::harness::Harness;
 use crate::internals::recorded_app;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::preference::Preference;
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::Theme;
@@ -251,10 +250,7 @@ fn a_look_follows_a_theme_change_and_fades_a_state_change() {
     let id = WidgetId::from_hash("themed-leaf");
     let wear = |h: &mut Harness| -> (AnimatedLook, AnimatedLook) {
         h.frame_value(|ui| {
-            let mut leaf = Widget::leaf()
-                .id(id)
-                .sense(Sense::CLICK)
-                .size((Sizing::fixed(40.0), Sizing::fixed(40.0)));
+            let mut leaf = Widget::leaf().id(id).sense(Sense::CLICK).size(40.0);
             let response = leaf.response(ui);
             let theme = Rc::clone(ui.theme());
             let plan = theme

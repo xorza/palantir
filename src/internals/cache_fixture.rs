@@ -22,7 +22,7 @@ fn build_deep_level(ui: &mut Ui, depth: usize) {
     if depth == DEEP_DEPTH {
         Block::new()
             .id_salt("deep-leaf")
-            .size((Sizing::FILL, Sizing::fixed(1.0)))
+            .size((Sizing::FILL, 1.0))
             .show(ui);
         return;
     }
@@ -86,7 +86,7 @@ impl BroadLevel {
                     };
                     Block::new()
                         .id_salt(("broad-leaf", key))
-                        .size((Sizing::fill(weight), Sizing::fixed(height)))
+                        .size((Sizing::fill(weight), height))
                         .show(ui);
                     return;
                 }

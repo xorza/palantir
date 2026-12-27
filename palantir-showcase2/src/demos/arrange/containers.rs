@@ -3,8 +3,8 @@
 use std::num::NonZeroU16;
 
 use palantir::{
-    Align, Block, Chrome, Configure, Corners, Grid, GridCell, Justify, Panel, SizeSpec, Sizing,
-    SplitHalf, SplitSize, Splitter, Text, Track, VAlign,
+    Align, Block, Chrome, Configure, Grid, GridCell, Justify, Panel, SizeSpec, Sizing, SplitHalf,
+    SplitSize, Splitter, Text, Track, VAlign,
 };
 
 use crate::action::{Action, Ui};
@@ -287,9 +287,9 @@ fn sheets(ui: &mut Ui, k: Kit) {
         Panel::zstack()
             .id_salt(label)
             .at(at)
-            .size((Sizing::fixed(width), Sizing::fixed(height)))
+            .size((width, height))
             .padding((6.0, 3.0))
-            .chrome(Chrome::rounded(color, Corners::all(M.radius.control)))
+            .chrome(Chrome::rounded(color, M.radius.control))
             .show(ui, |ui| name(ui, label));
     }
 }
@@ -312,7 +312,7 @@ fn window(ui: &mut Ui, k: Kit) {
             .grid_cell(cell)
             .size(SizeSpec::FILL)
             .padding(M.space.md)
-            .chrome(Chrome::rounded(color, Corners::all(M.radius.control)))
+            .chrome(Chrome::rounded(color, M.radius.control))
             .show(ui, |ui| name(ui, label));
     }
 }
@@ -332,7 +332,7 @@ fn pane(ui: &mut Ui, k: Kit, half: SplitHalf) {
         .show(ui, |ui| {
             Block::new()
                 .size(12.0)
-                .chrome(Chrome::rounded(color, Corners::all(6.0)))
+                .chrome(Chrome::rounded(color, 6.0))
                 .show(ui);
             Text::new(label).style(&k.t.body()).show(ui);
         });

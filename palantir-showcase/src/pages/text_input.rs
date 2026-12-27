@@ -208,7 +208,7 @@ fn page(ui: &mut Ui, k: Kit, s: &Page) {
                     let label = WidgetId::from_hash("showcase::text_input::rename");
                     EditableLabel::new(s.layer.as_str())
                         .id(label)
-                        .size((Sizing::fixed(220.0), Sizing::HUG))
+                        .size((220.0, Sizing::HUG))
                         .show(ui)
                         .on_commit(ui, |v| Action::set(|s: &mut Page| &mut s.layer, v));
                     Button::new()
@@ -233,7 +233,7 @@ fn page(ui: &mut Ui, k: Kit, s: &Page) {
             scaffold::row(ui, |ui| {
                 let log = |edge| Action::TextInput(TextInputAction::Log(edge));
                 TextEdit::new(&s.events_field)
-                    .size((Sizing::fixed(240.0), Sizing::HUG))
+                    .size((240.0, Sizing::HUG))
                     .show(ui)
                     .on_focus(ui, move |gained| {
                         log(if gained {
@@ -282,7 +282,7 @@ fn page(ui: &mut Ui, k: Kit, s: &Page) {
             TextEdit::new(&s.multiline)
                 .multiline(true)
                 .placeholder("paste a paragraph here")
-                .size((Sizing::FILL, Sizing::fixed(110.0)))
+                .size((Sizing::FILL, 110.0))
                 .show(ui)
                 .on_change(ui, |v| Action::set(|s: &mut Page| &mut s.multiline, v));
         });
@@ -309,7 +309,7 @@ fn page(ui: &mut Ui, k: Kit, s: &Page) {
                         TextEdit::new(text)
                             .id_salt(i)
                             .text_align((h, VAlign::Center))
-                            .size((Sizing::fill(1.0), Sizing::fixed(56.0)))
+                            .size((Sizing::fill(1.0), 56.0))
                             .show(ui)
                             .on_change(ui, move |v| {
                                 Action::knob(move |s: &mut Page| s.aligned[i] = v)
@@ -370,12 +370,12 @@ fn live(ui: &mut Ui, k: Kit, l: &LiveField) {
                     Text::new("max chars").style(&k.t.caption()).show(ui);
                     DragValue::new(l.max_chars)
                         .range(1.0..=80.0)
-                        .size((Sizing::fixed(64.0), Sizing::HUG))
+                        .size((64.0, Sizing::HUG))
                         .show(ui)
                         .on_change(ui, |v| Action::set(|s: &mut Page| &mut s.live.max_chars, v));
                     Text::new("align").style(&k.t.caption()).show(ui);
                     ComboBox::new(&l.align, ALIGNS, |align| align.0)
-                        .size((Sizing::fixed(100.0), Sizing::HUG))
+                        .size((100.0, Sizing::HUG))
                         .show(ui)
                         .on_change(ui, |v| Action::set(|s: &mut Page| &mut s.live.align, v));
                 });
@@ -462,7 +462,7 @@ fn ime(ui: &mut Ui, k: Kit, s: &Page) {
         scaffold::row(ui, |ui| {
             TextEdit::new(&s.plain)
                 .placeholder("type abc")
-                .size((Sizing::fixed(240.0), Sizing::HUG))
+                .size((240.0, Sizing::HUG))
                 .show(ui)
                 .on_change(ui, |v| Action::TextInput(TextInputAction::EditPlain(v)));
         });

@@ -243,7 +243,7 @@ fn a_focused_field_asks_for_ime_at_its_caret() {
     // follows it back and asks for the area where the caret paints after the follow.
     let narrow = |ui: &mut Ui, buf: &mut String| {
         TextEdit::live(ui, field(), buf)
-            .size((Sizing::fixed(60.0), Sizing::HUG))
+            .size((60.0, Sizing::HUG))
             .show(ui);
     };
     h.frame(|ui| narrow(ui, &mut buf));
@@ -285,7 +285,7 @@ fn the_ime_area_follows_the_field_in_the_frame_that_moves_it() {
                 .transform(TranslateScale::from_scale(zoom))
                 .show(ui, |ui| {
                     TextEdit::live(ui, field(), &mut buf)
-                        .size((Sizing::fixed(100.0), Sizing::fixed(30.0)))
+                        .size((100.0, 30.0))
                         .align(Align::RIGHT)
                         .show(ui);
                 });

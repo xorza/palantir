@@ -5,7 +5,6 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
 use crate::shape::paint::lowered_brush::LoweredBrush;
@@ -22,10 +21,10 @@ fn frame_paints_a_single_rounded_rect() {
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("decoration"))
-                    .size((Sizing::fixed(80.0), Sizing::fixed(40.0)))
+                    .size((80.0, 40.0))
                     .chrome(
                         Chrome::NONE
-                            .with_corners(Corners::all(6.0))
+                            .with_corners(6.0)
                             .with_fill(RgbaF32::srgb(0.2, 0.4, 0.8)),
                     )
                     .show(ui)
@@ -71,7 +70,7 @@ fn frame_with_sense_click_is_clickable() {
         Panel::hstack().auto_id().show(ui, |ui| {
             Block::new()
                 .id(WidgetId::from_hash("hitbox"))
-                .size((Sizing::fixed(100.0), Sizing::fixed(50.0)))
+                .size((100.0, 50.0))
                 .sense(Sense::CLICK)
                 .show(ui)
                 .on_click(ui, |_| ());

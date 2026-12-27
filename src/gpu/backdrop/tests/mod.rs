@@ -11,12 +11,11 @@ use crate::host::harness::harness_builder::HarnessDepth;
 use crate::internals::srgb_reference;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::layout::anchor::Anchor;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::image::Image;
@@ -500,16 +499,13 @@ fn a_backdrop_growing_back_paints_once_under_overlapping_repaints() {
                         .size(SizeSpec::FILL)
                         .show(ui, |ui| scene(ui, None));
                     let style = PopupTheme {
-                        panel: Chrome::rounded(
-                            RgbaF32::new(0.04, 0.04, 0.04, 0.72),
-                            Corners::all(8.0),
-                        )
-                        .with_border(Border::new(RgbaF32::new(1.0, 1.0, 1.0, 0.12), 1.0))
-                        .with_shadow(Shadow::drop(
-                            RgbaF32::new(0.0, 0.0, 0.0, 0.5),
-                            Vec2::new(0.0, 8.0),
-                            16.0,
-                        )),
+                        panel: Chrome::rounded(RgbaF32::new(0.04, 0.04, 0.04, 0.72), 8.0)
+                            .with_border(Border::new(RgbaF32::new(1.0, 1.0, 1.0, 0.12), 1.0))
+                            .with_shadow(Shadow::drop(
+                                RgbaF32::new(0.0, 0.0, 0.0, 0.5),
+                                Vec2::new(0.0, 8.0),
+                                16.0,
+                            )),
                         material: Some(Material::frosted(8.0)),
                         padding: Spacing::ZERO,
                     };
@@ -518,11 +514,11 @@ fn a_backdrop_growing_back_paints_once_under_overlapping_repaints() {
                         .id_salt("backdrop-grow-backdrop")
                         .layer(Layer::Menu)
                         .style(&style)
-                        .size((Sizing::fixed(260.0), Sizing::fixed(h)))
+                        .size((260.0, h))
                         .show(ui, |ui| {
                             Panel::canvas()
                                 .id_salt("backdrop-grow-row")
-                                .size((Sizing::fixed(30.0), Sizing::fixed(10.0)))
+                                .size((30.0, 10.0))
                                 .chrome(Chrome::new(inner))
                                 .show(ui, |_| {});
                         });

@@ -9,7 +9,7 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::line_style::LineCap;
@@ -71,7 +71,7 @@ fn reordering_nodes_does_not_damage_unchanged_leaves() {
         Panel::vstack()
             .id(WidgetId::from_hash(key))
             .at(pos)
-            .size((Sizing::fixed(30.0), Sizing::fixed(30.0)))
+            .size(30.0)
             .show(ui, |ui| {
                 Block::new().size(10.0).chrome(Chrome::new(RED)).show(ui);
             });
@@ -216,7 +216,7 @@ fn reordering_a_stack_is_damaged_by_the_position_diff() {
     fn child(ui: &mut Ui, key: &str, fill: RgbaF32) {
         Block::new()
             .id(WidgetId::from_hash(key))
-            .size((Sizing::fixed(40.0), Sizing::fixed(20.0)))
+            .size((40.0, 20.0))
             .chrome(Chrome::new(fill))
             .show(ui);
     }
@@ -426,7 +426,7 @@ fn shape_removed_from_middle_evicts_trailing_ordinals() {
     let build = |include_middle: bool, ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("canvas"))
-            .size((Sizing::fixed(180.0), Sizing::fixed(60.0)))
+            .size((180.0, 60.0))
             .show(ui, |ui| {
                 ui.add_shape(
                     Shape::rect().at(Rect::new(0.0, 0.0, 20.0, 20.0)),
@@ -493,7 +493,7 @@ fn shape_added_in_middle_damages_only_new() {
     let build = |include_middle: bool, ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("canvas"))
-            .size((Sizing::fixed(180.0), Sizing::fixed(60.0)))
+            .size((180.0, 60.0))
             .show(ui, |ui| {
                 ui.add_shape(Shape::rect().at(red_rect), RgbaF32::srgb(1.0, 0.0, 0.0));
                 if include_middle {

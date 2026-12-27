@@ -19,12 +19,10 @@ use crate::widgets::text::Text;
 /// an arranged rect) re-runs it.
 #[test]
 fn cascade_skip_fires_on_unchanged_reruns_on_change() {
-    use crate::primitives::layout::sizing::Sizing;
-
     fn build(ui: &mut Ui, w: f32) {
         Block::new()
             .id(WidgetId::from_hash("f"))
-            .size((Sizing::fixed(w), Sizing::fixed(50.0)))
+            .size((w, 50.0))
             .show(ui);
     }
 

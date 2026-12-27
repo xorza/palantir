@@ -86,7 +86,7 @@ fn theme_spacing_reaches_every_toggle_row_and_explicit_wins() {
 
 fn record_spaced(ui: &mut Ui, kind: Toggle, id: WidgetId, explicit: bool) {
     fn spaced<C: Configure>(row: C, explicit: bool) -> C {
-        let row = row.size((Sizing::HUG, Sizing::fixed(120.0)));
+        let row = row.size((Sizing::HUG, 120.0));
         if explicit {
             row.padding(Spacing::ZERO)
                 .margin(Spacing::ZERO)

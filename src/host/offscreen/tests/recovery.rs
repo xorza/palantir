@@ -183,7 +183,7 @@ impl App for Scene {
                     .id_salt("rounded")
                     .at((100.0, 4.0))
                     .size(28.0)
-                    .chrome(Chrome::rounded(RgbaF32::hex(0x4cd3ff), Corners::all(10.0)))
+                    .chrome(Chrome::rounded(RgbaF32::hex(0x4cd3ff), 10.0))
                     .clip(ClipMode::Rounded)
                     .show(ui, |ui| {
                         ui.add_shape(

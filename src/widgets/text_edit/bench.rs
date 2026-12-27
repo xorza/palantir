@@ -11,7 +11,6 @@ use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
 use crate::text::text_pos::TextPos;
 use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
@@ -41,7 +40,7 @@ fn run_frame(h: &mut Harness, text: &str, case: &Case) {
         TextEdit::new(text)
             .id(editor_id())
             .multiline(case.multiline)
-            .size((Sizing::fixed(480.0), Sizing::fixed(160.0)))
+            .size((480.0, 160.0))
             .show(ui);
     }));
 }

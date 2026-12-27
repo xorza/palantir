@@ -13,7 +13,7 @@ use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::image::Image;
 use crate::primitives::paint::material::Material;
@@ -126,7 +126,7 @@ fn glass_scene(ui: &mut Ui, tile: RgbaF32, glass: Rect, chip: RgbaF32) {
         .show(ui, |ui| {
             Block::new()
                 .id_salt("purged-tile")
-                .size((Sizing::fixed(24.0), Sizing::fixed(16.0)))
+                .size((24.0, 16.0))
                 .chrome(Chrome::new(tile))
                 .show(ui);
             Panel::canvas()

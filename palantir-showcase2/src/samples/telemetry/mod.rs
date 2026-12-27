@@ -295,7 +295,7 @@ fn seeing(ui: &mut Ui, app: &AppState, k: Kit, state: &Telemetry, size: (Sizing,
                 for label in ["21:00", "23:00", "01:00", "03:00", "05:00"] {
                     Text::new(label)
                         .style(&k.t.caption())
-                        .size((Sizing::fixed(HOUR_W), Sizing::HUG))
+                        .size((HOUR_W, Sizing::HUG))
                         .text_align(Align::CENTER)
                         .show(ui);
                 }

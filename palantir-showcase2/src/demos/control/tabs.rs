@@ -2,9 +2,8 @@
 
 use palantir::Recording;
 use palantir::{
-    Align, Block, Button, Chrome, Configure, Corners, Key, Panel, Shortcut, ShortcutMods, SizeSpec,
-    Sizing, TabChip, TabItem, TabKey, TabOperation, TabOverflow, TabStrip, TabbedView, Text,
-    WidgetId,
+    Align, Block, Button, Chrome, Configure, Key, Panel, Shortcut, ShortcutMods, SizeSpec, Sizing,
+    TabChip, TabItem, TabKey, TabOperation, TabOverflow, TabStrip, TabbedView, Text, WidgetId,
 };
 
 use crate::action::{Action, Ui};
@@ -217,7 +216,7 @@ fn chip(ui: &mut Ui, chip: &TabChip) {
         Block::new()
             .id(chip.id.with("dot"))
             .size(6.0)
-            .chrome(Chrome::rounded(chip.text.color, Corners::all(3.0)))
+            .chrome(Chrome::rounded(chip.text.color, 3.0))
             .show(ui);
     }
 }

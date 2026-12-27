@@ -10,7 +10,7 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::ui::frame_report::FrameProcessing;
 use crate::ui::internals::Ui;
@@ -165,12 +165,12 @@ fn scroll_with_bars_composes_through_warm_cache() {
             .show(ui, |ui| {
                 Scroll::vertical()
                     .id(WidgetId::from_hash("scroll"))
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                    .size(200.0)
                     .show(ui, |ui| {
                         for i in 0..30u32 {
                             Block::new()
                                 .id(WidgetId::from_hash(("row", i)))
-                                .size((Sizing::fixed(180.0), Sizing::fixed(28.0)))
+                                .size((180.0, 28.0))
                                 .show(ui);
                         }
                     });
@@ -209,7 +209,7 @@ fn nested_clipped_scrolls_compose_through_warm_cache() {
                                 for i in 0..40u32 {
                                     Block::new()
                                         .id(WidgetId::from_hash((tag, "item", i)))
-                                        .size((Sizing::fixed(120.0), Sizing::fixed(28.0)))
+                                        .size((120.0, 28.0))
                                         .show(ui);
                                 }
                             });

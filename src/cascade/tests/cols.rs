@@ -6,7 +6,6 @@ use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
@@ -26,20 +25,20 @@ fn node_spans_rows_mirror_chrome_and_children() {
         Panel::hstack().auto_id().show(ui, |ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("chrome"))
-                .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+                .size(50.0)
                 .chrome(Chrome::new(RgbaF32::srgb(0.5, 0.5, 0.5)))
                 .show(ui, |_| {});
             Panel::hstack()
                 .id(WidgetId::from_hash("bare"))
-                .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+                .size(50.0)
                 .show(ui, |_| {});
             Panel::hstack()
                 .id(WidgetId::from_hash("parent"))
-                .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+                .size(50.0)
                 .show(ui, |ui| {
                     Panel::hstack()
                         .id(WidgetId::from_hash("kid"))
-                        .size((Sizing::fixed(10.0), Sizing::fixed(10.0)))
+                        .size(10.0)
                         .show(ui, |_| {});
                 });
         });
@@ -166,11 +165,11 @@ fn output_hash_tracks_geometry_and_ignores_paint() {
         move |ui: &mut Ui| {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
-                .size(Sizing::fixed(200.0))
+                .size(200.0)
                 .show(ui, |ui| {
                     Panel::vstack()
                         .id(WidgetId::from_hash("child"))
-                        .size(Sizing::fixed(size))
+                        .size(size)
                         .chrome(Chrome::new(fill))
                         .show(ui, |_| {});
                 });
@@ -225,7 +224,7 @@ fn endpoint_at_answers_as_endpoint_at_every_position() {
             for name in ["a", "b", "c"] {
                 Panel::hstack()
                     .id(WidgetId::from_hash(name))
-                    .size(Sizing::fixed(20.0))
+                    .size(20.0)
                     .show(ui, |_| {});
             }
         });

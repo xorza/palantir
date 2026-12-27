@@ -2,10 +2,9 @@
 
 use std::convert::Infallible;
 
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::text::interned_str::InternedStr;
 use crate::ui::internals::Ui;
@@ -119,8 +118,8 @@ impl DockTabs for Panes {
         if tab == Tab::Canvas {
             Block::new()
                 .id(chip.id.with("dot"))
-                .size((Sizing::fixed(6.0), Sizing::fixed(6.0)))
-                .chrome(Chrome::rounded(chip.text.color, Corners::all(3.0)))
+                .size(6.0)
+                .chrome(Chrome::rounded(chip.text.color, 3.0))
                 .show(ui);
         }
     }

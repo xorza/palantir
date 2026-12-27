@@ -2,9 +2,8 @@
 
 use palantir::widget::Recorder;
 use palantir::{
-    Align, Assets, Block, Chrome, Configure, Corners, FontFamily, FontLoadError, FontSlant,
-    FontWeight, Grid, Panel, Rect, Shape, SizeSpec, Sizing, Text, TextRun, TextStyle, TextWrap,
-    Track,
+    Align, Assets, Block, Chrome, Configure, FontFamily, FontLoadError, FontSlant, FontWeight,
+    Grid, Panel, Rect, Shape, SizeSpec, Sizing, Text, TextRun, TextStyle, TextWrap, Track,
 };
 
 use crate::action::Ui;
@@ -254,7 +253,7 @@ impl Demo for Texts {
             align: self.align,
         };
         Panel::vstack()
-            .size((Sizing::fixed(self.width), Sizing::HUG))
+            .size((self.width, Sizing::HUG))
             .padding(16.0)
             .chrome(k.t.card())
             .show(ui, |ui| match self.sample {
@@ -363,7 +362,7 @@ impl Column {
                         .show(ui, |ui| {
                             Block::new()
                                 .size(28.0)
-                                .chrome(Chrome::rounded(color, Corners::all(14.0)))
+                                .chrome(Chrome::rounded(color, 14.0))
                                 .show(ui);
                             self.text(message, style).size(SizeSpec::FILL_W).show(ui);
                         });

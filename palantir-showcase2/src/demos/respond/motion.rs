@@ -7,8 +7,8 @@ use palantir::glam::Vec2;
 use palantir::widget::Recorder;
 use palantir::{
     AddedShape, Animated, AnimationRequest, AnimationSpec, Block, Chrome, ClipMode, Configure,
-    Corners, Easing, LineJoin, MotionRole, PaintAnimation, Panel, Rect, Sense, Shape, SizeSpec,
-    Sizing, Stroke, Text, TranslateScale, WidgetId, fmt,
+    Easing, LineJoin, MotionRole, PaintAnimation, Panel, Rect, Sense, Shape, SizeSpec, Sizing,
+    Stroke, Text, TranslateScale, WidgetId, fmt,
 };
 
 use crate::action::Ui;
@@ -175,7 +175,7 @@ impl Demo for Motion {
         let along = ui.animate(request, spec);
         board(ui, |ui| {
             track(ui, k, along.value, |ui| {
-                let face = Shape::rect().at(FACE).corners(Corners::all(6.0));
+                let face = Shape::rect().at(FACE).corners(6.0);
                 let added = ui.add_shape(face, k.t.ground);
                 if self.turns
                     && let Some(face) = added
@@ -203,7 +203,7 @@ fn tile_id() -> WidgetId {
 
 fn board(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     Panel::vstack()
-        .size((Sizing::fixed(BOARD_W), Sizing::HUG))
+        .size((BOARD_W, Sizing::HUG))
         .gap(M.space.lg)
         .show(ui, body);
 }
@@ -212,34 +212,32 @@ fn board(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
 /// pixel, where a place given to layout lands on whole ones.
 fn track(ui: &mut Ui, k: Kit, along: f32, face: impl FnOnce(&mut Ui)) {
     let x = SWING + along * TRAVEL;
-    Panel::zstack()
-        .size((Sizing::FILL, Sizing::fixed(TILE)))
-        .show(ui, |ui| {
-            Block::new()
-                .size((Sizing::FILL, Sizing::fixed(M.stroke.line)))
-                .margin((SWING, 0.5 * (TILE - M.stroke.line), SWING, 0.0))
-                .chrome(Chrome::new(k.t.border))
-                .show(ui);
-            Panel::zstack()
-                .transform(TranslateScale::from_translation(Vec2::new(x, 0.0)))
-                .show(ui, |ui| {
-                    Panel::zstack()
-                        .id(tile_id())
-                        .size(TILE)
-                        .sense(Sense::CLICK)
-                        .chrome(Chrome::rounded(k.swatch.teal, Corners::all(M.radius.card)))
-                        .show(ui, face)
-                        .response
-                        .on_click(ui, |_| {
-                            stage::ask(|app, _| {
-                                let started = app.now;
-                                let demo = stage::demo::<Motion>(app);
-                                let to_end = !demo.run.is_some_and(|run| run.to_end);
-                                demo.run = Some(Run { started, to_end });
-                            })
-                        });
-                });
-        });
+    Panel::zstack().size((Sizing::FILL, TILE)).show(ui, |ui| {
+        Block::new()
+            .size((Sizing::FILL, M.stroke.line))
+            .margin((SWING, 0.5 * (TILE - M.stroke.line), SWING, 0.0))
+            .chrome(Chrome::new(k.t.border))
+            .show(ui);
+        Panel::zstack()
+            .transform(TranslateScale::from_translation(Vec2::new(x, 0.0)))
+            .show(ui, |ui| {
+                Panel::zstack()
+                    .id(tile_id())
+                    .size(TILE)
+                    .sense(Sense::CLICK)
+                    .chrome(Chrome::rounded(k.swatch.teal, M.radius.card))
+                    .show(ui, face)
+                    .response
+                    .on_click(ui, |_| {
+                        stage::ask(|app, _| {
+                            let started = app.now;
+                            let demo = stage::demo::<Motion>(app);
+                            let to_end = !demo.run.is_some_and(|run| run.to_end);
+                            demo.run = Some(Run { started, to_end });
+                        })
+                    });
+            });
+    });
 }
 
 /// The tile sent on its way: when, and whether to the track's end or back from it.
@@ -313,7 +311,7 @@ fn plot(ui: &mut Ui, k: Kit, run: Option<Run>, along: Animated<f32>) {
         course.record(run, ui.now(), along);
         Panel::canvas()
             .id(id)
-            .size((Sizing::FILL, Sizing::fixed(Course::HEIGHT)))
+            .size((Sizing::FILL, Course::HEIGHT))
             .clip(ClipMode::Rect)
             .show(ui, |ui| {
                 for level in [0.0, 1.0] {

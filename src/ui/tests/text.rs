@@ -66,7 +66,7 @@ fn text_reshape_skipped_when_unchanged() {
     let wrapped: Build = |ui| {
         Panel::vstack()
             .auto_id()
-            .size((Sizing::fixed(60.0), Sizing::HUG))
+            .size((60.0, Sizing::HUG))
             .show(ui, |ui| {
                 Text::new("the quick brown fox jumps over the lazy dog")
                     .id(WidgetId::from_hash("wrapped"))
@@ -78,7 +78,7 @@ fn text_reshape_skipped_when_unchanged() {
     let grid_intrinsic: Build = |ui| {
         Grid::new()
             .id(WidgetId::from_hash("g"))
-            .size((Sizing::fixed(200.0), Sizing::HUG))
+            .size((200.0, Sizing::HUG))
             .cols(&[Track::HUG, Track::FILL])
             .show(ui, |ui| {
                 Text::new("label")
@@ -206,7 +206,7 @@ fn text_reuse_is_window_local_while_cosmic_buffers_are_shared() {
     fn text_window(ui: &mut Ui, content: &'static str, width: f32) {
         Panel::vstack()
             .id(WidgetId::from_hash("shared-root"))
-            .size((Sizing::fixed(width), Sizing::HUG))
+            .size((width, Sizing::HUG))
             .show(ui, |ui| {
                 Text::new(content)
                     .id(WidgetId::from_hash("shared-text"))
@@ -252,7 +252,7 @@ fn text_reuse_is_window_local_while_cosmic_buffers_are_shared() {
     b.frame(|ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("shared-root"))
-            .size((Sizing::fixed(120.0), Sizing::HUG))
+            .size((120.0, Sizing::HUG))
             .show(ui, |_| {});
     });
     assert!(!b.frames().layout().has_text_entry(text_id, 0));
@@ -272,7 +272,7 @@ const HALF: Duration = Duration::from_millis(500);
 /// A leaf of `text` that blinks on a square wave, one step per [`HALF`]; its timer repaint yields
 /// paint-only frames.
 fn blinking_text(ui: &mut Ui, text: &str) {
-    let widget = Widget::leaf().size((Sizing::fixed(160.0), Sizing::fixed(30.0)));
+    let widget = Widget::leaf().size((160.0, 30.0));
     widget.record(ui, None, |ui| {
         let text = ui.intern(text);
         if let Some(shape) = ui.add_shape(
@@ -422,7 +422,7 @@ fn wrap_target_change_preserves_unbounded_cache() {
         move |ui: &mut Ui| {
             Panel::vstack()
                 .auto_id()
-                .size((Sizing::fixed(slot_w), Sizing::HUG))
+                .size((slot_w, Sizing::HUG))
                 .show(ui, |ui| {
                     Text::new("the quick brown fox jumps over the lazy dog")
                         .id(WidgetId::from_hash("p"))

@@ -10,7 +10,6 @@ use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::Sizing;
 use crate::scene::layer::Layer;
 use crate::ui::internals::Ui;
 use crate::ui::recorder::Recording;
@@ -50,11 +49,11 @@ fn explicit_no_clip_overrides_scroll_default() {
         Scroll::vertical()
             .id(unclipped_id)
             .clip(ClipMode::None)
-            .size((Sizing::fixed(100.0), Sizing::fixed(80.0)))
+            .size((100.0, 80.0))
             .show(ui, |_| {});
         Scroll::vertical()
             .id(clipped_id)
-            .size((Sizing::fixed(100.0), Sizing::fixed(80.0)))
+            .size((100.0, 80.0))
             .show(ui, |_| {});
     });
 
@@ -76,7 +75,7 @@ fn state_is_swept_when_scroll_disappears() {
         Scroll::both()
             .id(id)
             .zoom_config(ZoomConfig::default())
-            .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+            .size(100.0)
             .show(ui, |_| {});
     };
 
@@ -193,13 +192,13 @@ fn scroll_records_content_extent() {
         let scroll_node = h.under_outer(|ui| match axis {
             Axis::V => Scroll::vertical()
                 .id(WidgetId::from_hash("scroll"))
-                .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                .size(200.0)
                 .gap(4.0)
                 .show(ui, |ui| {
                     for i in 0..3u32 {
                         Block::new()
                             .id(WidgetId::from_hash(("row", i)))
-                            .size((Sizing::fixed(180.0), Sizing::fixed(28.0)))
+                            .size((180.0, 28.0))
                             .show(ui);
                     }
                 })
@@ -207,13 +206,13 @@ fn scroll_records_content_extent() {
                 .node(ui),
             Axis::H => Scroll::horizontal()
                 .id(WidgetId::from_hash("scroll"))
-                .size((Sizing::fixed(200.0), Sizing::fixed(60.0)))
+                .size((200.0, 60.0))
                 .gap(8.0)
                 .show(ui, |ui| {
                     for i in 0..2u32 {
                         Block::new()
                             .id(WidgetId::from_hash(("col", i)))
-                            .size((Sizing::fixed(60.0), Sizing::fixed(40.0)))
+                            .size((60.0, 40.0))
                             .show(ui);
                     }
                 })
@@ -221,22 +220,22 @@ fn scroll_records_content_extent() {
                 .node(ui),
             Axis::XY => Scroll::both()
                 .id(WidgetId::from_hash("scroll"))
-                .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+                .size(100.0)
                 .show(ui, |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("wide"))
-                        .size((Sizing::fixed(300.0), Sizing::fixed(60.0)))
+                        .size((300.0, 60.0))
                         .show(ui);
                     Block::new()
                         .id(WidgetId::from_hash("tall"))
-                        .size((Sizing::fixed(80.0), Sizing::fixed(250.0)))
+                        .size((80.0, 250.0))
                         .show(ui);
                 })
                 .response
                 .node(ui),
             Axis::Empty => Scroll::vertical()
                 .id(WidgetId::from_hash("empty"))
-                .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+                .size(100.0)
                 .show(ui, |_| {})
                 .response
                 .node(ui),
@@ -270,13 +269,13 @@ fn scroll_content_is_restored_on_measure_cache_hit() {
             .show(ui, |ui| {
                 Scroll::vertical()
                     .id(WidgetId::from_hash("scroll"))
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                    .size(200.0)
                     .gap(4.0)
                     .show(ui, |ui| {
                         for i in 0..3u32 {
                             Block::new()
                                 .id(WidgetId::from_hash(("row", i)))
-                                .size((Sizing::fixed(180.0), Sizing::fixed(28.0)))
+                                .size((180.0, 28.0))
                                 .show(ui);
                         }
                     });

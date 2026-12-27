@@ -19,7 +19,7 @@ use crate::primitives::geometry::mesh::Mesh;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::icon_handle::IconHandle;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::image::Image;
 use crate::primitives::paint::stroke::Stroke;
@@ -129,7 +129,7 @@ fn clipped(ui: &mut Ui, salt: &str, rect: Rect, corners: Corners, body: impl FnO
     Panel::canvas()
         .id_salt(salt)
         .at(rect.min)
-        .size((Sizing::fixed(rect.size.w), Sizing::fixed(rect.size.h)))
+        .size(rect.size)
         .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, corners))
         .clip(ClipMode::Rounded)
         .show(ui, body);

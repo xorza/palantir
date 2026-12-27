@@ -12,7 +12,6 @@ use crate::host::harness::harness_builder::HarnessDepth;
 use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::lens::Lens;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::math::libm_ext::Libm;
@@ -56,7 +55,7 @@ fn frame(under: &[(Rect, RgbaF32)], lens: Lens, blur: f32) -> Vec<[f32; 4]> {
                     ui.add_shape(Shape::rect().at(rect), color);
                 }
                 ui.add_shape(
-                    Shape::rect().at(BACKDROP).corners(Corners::all(16.0)),
+                    Shape::rect().at(BACKDROP).corners(16.0),
                     Material::glass(lens).with_backdrop_blur(blur),
                 );
             });

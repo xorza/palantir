@@ -34,7 +34,7 @@ fn hidden_scroll_skips_bar_ids_and_cold_relayout_but_keeps_pan_and_zoom() {
             .id(outer_id)
             .bar_mode(BarMode::Hidden)
             .zoom_config(ZoomConfig::default())
-            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+            .size(200.0)
             .show(ui, |ui| {
                 fixed_block(ui, WidgetId::from_hash("hidden-content"), 400.0, 400.0);
             });
@@ -100,7 +100,7 @@ fn content_that_stops_overflowing_retires_its_bar() {
         move |ui: &mut Ui| {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
-                .size((Sizing::fixed(400.0), Sizing::fixed(300.0)))
+                .size((400.0, 300.0))
                 .show(ui, |ui| {
                     Scroll::vertical()
                         .id(WidgetId::from_hash("scroll"))
@@ -109,10 +109,7 @@ fn content_that_stops_overflowing_retires_its_bar() {
                         .show(ui, |ui| {
                             Block::new()
                                 .id(WidgetId::from_hash("body"))
-                                .size((
-                                    Sizing::FILL,
-                                    Sizing::fixed(if tall { 900.0 } else { 50.0 }),
-                                ))
+                                .size((Sizing::FILL, if tall { 900.0 } else { 50.0 }))
                                 .show(ui);
                         });
                 });

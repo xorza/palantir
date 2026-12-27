@@ -202,7 +202,7 @@ fn a_label_truncates_to_one_line_in_a_narrow_button() {
     let node = h.frame_value(|ui| {
         Panel::vstack()
             .auto_id()
-            .size((Sizing::fixed(80.0), Sizing::HUG))
+            .size((80.0, Sizing::HUG))
             .show(ui, |ui| {
                 Button::new()
                     .auto_id()

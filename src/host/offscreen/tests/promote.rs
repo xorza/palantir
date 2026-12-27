@@ -12,7 +12,7 @@ use crate::host::offscreen::OffscreenHost;
 use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
@@ -39,7 +39,7 @@ fn record(ui: &mut Ui, screen: Screen, big: RgbaF32, tiny: RgbaF32) {
         Block::new()
             .id_salt(salt)
             .at(at)
-            .size((Sizing::fixed(side.x), Sizing::fixed(side.y)))
+            .size((side.x, side.y))
             .chrome(Chrome::new(fill))
             .show(ui);
     };

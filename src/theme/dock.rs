@@ -1,6 +1,5 @@
 //! What a dock paints that a tab strip does not: the drop preview and the pointer-trailing chip.
 
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
@@ -42,7 +41,7 @@ impl DockTheme {
             preview: Chrome::rounded(p.accent.with_alpha8(46), m.radius.mark)
                 .with_border(Border::new(p.accent, m.stroke.fine)),
             ghost: WidgetLook::new(
-                Chrome::rounded(p.surround, Corners::all(m.radius.card))
+                Chrome::rounded(p.surround, m.radius.card)
                     .with_border(Border::new(p.accent, m.stroke.hairline)),
             ),
             ghost_padding: m.row_padding(),

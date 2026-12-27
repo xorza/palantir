@@ -143,7 +143,7 @@ fn rendered_buffer_uses_per_line_align_even_when_content_fits() {
                 TextEdit::live(ui, WidgetId::from_hash("fits-ml"), &mut buf)
                     .multiline(true)
                     .text_align(Align::TOP_RIGHT)
-                    .size((Sizing::fixed(300.0), Sizing::fixed(120.0)))
+                    .size((300.0, 120.0))
                     .show(ui)
                     .node(ui)
             })
@@ -181,7 +181,7 @@ fn stable_multiline_holds_constant_per_frame_cost() {
             TextEdit::live(ui, WidgetId::from_hash("stable-ml"), &mut buf)
                 .multiline(true)
                 .text_align(Align::TOP_RIGHT)
-                .size((Sizing::fixed(300.0), Sizing::fixed(120.0)))
+                .size((300.0, 120.0))
                 .show(ui);
         });
     };
@@ -221,7 +221,7 @@ fn placeholder_per_line_aligns_under_wrap() {
                     .multiline(true)
                     .text_align(Align::TOP_RIGHT)
                     .placeholder("type a paragraph here — long enough to actually wrap")
-                    .size((Sizing::fixed(300.0), Sizing::fixed(120.0)))
+                    .size((300.0, 120.0))
                     .show(ui)
                     .node(ui)
             })
@@ -271,7 +271,7 @@ fn multiline_widget_right_aligns_each_line() {
             TextEdit::live(ui, WidgetId::from_hash("ml-right"), &mut buf)
                 .multiline(true)
                 .text_align(Align::TOP_RIGHT)
-                .size((Sizing::fixed(300.0), Sizing::fixed(120.0)))
+                .size((300.0, 120.0))
                 .show(ui);
         });
     };

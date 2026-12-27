@@ -132,7 +132,7 @@ fn damage_animated_rect_alloc_free() {
             Block::new()
                 .auto_id()
                 .chrome(Chrome::new(RgbaF32::WHITE))
-                .size((Sizing::fixed(w), Sizing::fixed(40.0)))
+                .size((w, 40.0))
                 .show(ui);
         });
     });
@@ -145,7 +145,7 @@ fn text_edit_alloc_free() {
     Audit::new().run(move |ui| {
         TextEdit::new(&buf)
             .id_salt("edit")
-            .size((Sizing::FILL, Sizing::fixed(28.0)))
+            .size((Sizing::FILL, 28.0))
             .show(ui);
     });
 }
@@ -197,7 +197,7 @@ fn long_multiline_selection_alloc_free() {
             .multiline(true)
             .autofocus(true)
             .select_all_on_focus(true)
-            .size((Sizing::fixed(360.0), Sizing::fixed(500.0)))
+            .size((360.0, 500.0))
             .show(ui);
     });
 }
@@ -234,7 +234,7 @@ fn scroll_alloc_free() {
                 .show(ui, |ui| {
                     Block::new()
                         .id_salt("content")
-                        .size((Sizing::fixed(180.0), Sizing::fixed(height)))
+                        .size((180.0, height))
                         .show(ui);
                 });
         });

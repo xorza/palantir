@@ -3,8 +3,8 @@
 use palantir::glam::UVec2;
 use palantir::internals::Ui;
 use palantir::{
-    Block, Chrome, ClipMode, Configure, Corners, FramePaint, Panel, RgbaF32, Scroll,
-    ScrollbarTheme, SizeSpec, Sizing,
+    Block, Chrome, ClipMode, Configure, FramePaint, Panel, RgbaF32, Scroll, ScrollbarTheme,
+    SizeSpec, Sizing,
 };
 
 use crate::golden_name::GoldenName;
@@ -40,7 +40,7 @@ fn assert_well_matches_golden(golden: GoldenName, size: UVec2, scene: impl Fn(&m
 
 /// A content block in [`ROW`], rounded by `radius`.
 fn row(radius: f32) -> Block {
-    Block::new().chrome(Chrome::rounded(ROW, Corners::all(radius)))
+    Block::new().chrome(Chrome::rounded(ROW, radius))
 }
 
 /// Tall content in a fixed-height vertical scroll.
@@ -59,7 +59,7 @@ fn scroll_vertical_overflow_matches_golden() {
                     for i in 0..30u32 {
                         row(3.0)
                             .id_salt(("row", i))
-                            .size((Sizing::FILL, Sizing::fixed(20.0)))
+                            .size((Sizing::FILL, 20.0))
                             .show(ui);
                     }
                 });
@@ -83,7 +83,7 @@ fn scroll_horizontal_overflow_matches_golden() {
                     for i in 0..30u32 {
                         row(3.0)
                             .id_salt(("col", i))
-                            .size((Sizing::fixed(40.0), Sizing::FILL))
+                            .size((40.0, Sizing::FILL))
                             .show(ui);
                     }
                 });
@@ -100,10 +100,7 @@ fn scroll_xy_overflow_matches_golden() {
             .id_salt("scroll")
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                row(6.0)
-                    .id_salt("big")
-                    .size((Sizing::fixed(400.0), Sizing::fixed(400.0)))
-                    .show(ui);
+                row(6.0).id_salt("big").size(400.0).show(ui);
             });
     });
 }
@@ -122,7 +119,7 @@ fn scroll_no_bar_when_content_fits_matches_golden() {
                 .show(ui, |ui| {
                     row(3.0)
                         .id_salt("short")
-                        .size((Sizing::FILL, Sizing::fixed(40.0)))
+                        .size((Sizing::FILL, 40.0))
                         .show(ui);
                 });
         },
@@ -146,7 +143,7 @@ fn scroll_with_user_padding_matches_golden() {
                     for i in 0..20u32 {
                         row(3.0)
                             .id_salt(("row", i))
-                            .size((Sizing::FILL, Sizing::fixed(20.0)))
+                            .size((Sizing::FILL, 20.0))
                             .show(ui);
                     }
                 });
@@ -168,7 +165,7 @@ fn scroll_warm_cache_repaint_matches_the_cold_encode() {
                     Panel::vstack()
                         .id_salt(("card", tag))
                         .padding(6.0)
-                        .chrome(Chrome::rounded(CARD, Corners::all(6.0)))
+                        .chrome(Chrome::rounded(CARD, 6.0))
                         .clip(ClipMode::Rect)
                         .size(SizeSpec::FILL)
                         .show(ui, |ui| {
@@ -180,7 +177,7 @@ fn scroll_warm_cache_repaint_matches_the_cold_encode() {
                                     for i in 0..25u32 {
                                         row(3.0)
                                             .id_salt((tag, "row", i))
-                                            .size((Sizing::FILL, Sizing::fixed(18.0)))
+                                            .size((Sizing::FILL, 18.0))
                                             .show(ui);
                                     }
                                 });

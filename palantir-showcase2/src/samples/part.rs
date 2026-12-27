@@ -1,8 +1,8 @@
 //! [`Part`]: a piece of a sample, under the name of the feature it is made with.
 
 use palantir::{
-    Align, Border, Button, ButtonTheme, Chrome, Configure, Corners, Panel, RgbaF32, SizeSpec,
-    StatefulLook, TextStyleOverrides, WidgetId, WidgetLook,
+    Align, Border, Button, ButtonTheme, Chrome, Configure, Panel, RgbaF32, SizeSpec, StatefulLook,
+    TextStyleOverrides, WidgetId, WidgetLook,
 };
 
 use crate::action::{Action, Ui};
@@ -117,8 +117,7 @@ pub(crate) fn label_id(page: Page) -> WidgetId {
 /// A pill on the ground, edged in the accent, the one mark a sample's own look does not hold.
 fn label_theme(k: Kit, base: &ButtonTheme) -> ButtonTheme {
     let look = |fill: RgbaF32| WidgetLook {
-        chrome: Chrome::rounded(fill, Corners::all(RISE))
-            .with_border(Border::new(k.t.accent, M.stroke.hairline)),
+        chrome: Chrome::rounded(fill, RISE).with_border(Border::new(k.t.accent, M.stroke.hairline)),
         text: TextStyleOverrides::NONE
             .with_color(k.t.ink)
             .with_font_size(M.text.caption),

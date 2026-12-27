@@ -12,7 +12,6 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::{HAlign, VAlign};
-use crate::primitives::layout::sizing::Sizing;
 use crate::renderer::frontend::Frontend;
 use crate::renderer::render_plan::RenderPlan;
 use crate::scene::layer::Layer;
@@ -36,10 +35,7 @@ fn records_one_gpu_view_shape_at_committed_size() {
         Panel::hstack()
             .auto_id()
             .show(ui, |ui| {
-                GpuView::new(&scene())
-                    .size((Sizing::fixed(150.0), Sizing::fixed(90.0)))
-                    .show(ui)
-                    .node(ui)
+                GpuView::new(&scene()).size((150.0, 90.0)).show(ui).node(ui)
             })
             .inner
     });
@@ -117,7 +113,7 @@ fn an_attach_moves_the_view_ceiling_in_the_next_build() {
     h.frame(|ui| {
         GpuView::new(&scene())
             .id(WidgetId::from_hash("gpu_view_ceiling"))
-            .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+            .size(100.0)
             .show(ui);
     });
     let plan = RenderPlan {
@@ -144,7 +140,7 @@ fn the_live_roster_lists_a_view_the_damage_plan_culls() {
     h.frame(|ui| {
         GpuView::new(&scene())
             .id(WidgetId::from_hash("gpu_view_retained"))
-            .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+            .size(100.0)
             .align((HAlign::Right, VAlign::Bottom))
             .show(ui);
     });
@@ -201,7 +197,7 @@ fn senses_click_when_opted_in() {
             GpuView::new(&scene)
                 .id(id)
                 .sense(Sense::CLICK)
-                .size((Sizing::fixed(100.0), Sizing::fixed(50.0)))
+                .size((100.0, 50.0))
                 .show(ui)
                 .on_click(ui, |_| ());
         });

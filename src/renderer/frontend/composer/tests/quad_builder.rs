@@ -49,8 +49,8 @@ impl QuadBuilder {
         self
     }
 
-    pub(super) fn corners(mut self, corners: Corners) -> Self {
-        self.corners = corners;
+    pub(super) fn corners(mut self, corners: impl Into<Corners>) -> Self {
+        self.corners = corners.into();
         self
     }
 

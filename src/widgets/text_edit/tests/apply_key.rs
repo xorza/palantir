@@ -291,7 +291,7 @@ fn a_run_of_typed_presses_is_inserted_at_once() {
     let record = |ui: &mut Ui, buf: &mut String, cap: usize| {
         TextEdit::live(ui, id, buf)
             .max_chars(cap)
-            .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+            .size((180.0, 40.0))
             .show(ui);
     };
     for (cap, want) in [(3, ""), (4, ""), (5, FAMILY)] {
@@ -329,7 +329,7 @@ fn max_chars_caps_typing_and_paste_through_show() {
     let record = |ui: &mut Ui, buf: &mut String| {
         TextEdit::live(ui, id, buf)
             .max_chars(5)
-            .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+            .size((180.0, 40.0))
             .show(ui);
     };
     let mut h = Harness::mono(SMALL);

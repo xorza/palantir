@@ -5,10 +5,8 @@ use std::rc::Rc;
 use glam::Vec2;
 
 use crate::animation::animation_request::AnimationRequest;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::input::interaction::response::Response;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::paint::chrome::Chrome;
@@ -67,8 +65,7 @@ impl<'a> Switch<'a> {
             theme: &slot.toggle,
             // A `Canvas`, so the knob can be absolutely positioned; the width does not depend on
             // the border, so it resolves before the body.
-            boxed: Widget::canvas()
-                .size((Sizing::fixed(track.width()), Sizing::fixed(track.height))),
+            boxed: Widget::canvas().size((track.width(), track.height)),
             pill: Some(track.height * 0.5),
         };
         let on = self.on;
@@ -131,10 +128,10 @@ impl SwitchTrack {
             &theme.knob_unchecked
         };
         let knob_color = Lerp::lerp(off, &theme.toggle.indicator, position.clamp(0.0, 1.0));
-        let knob_chrome = Chrome::rounded(knob_color, Corners::all(geometry.knob * 0.5));
+        let knob_chrome = Chrome::rounded(knob_color, geometry.knob * 0.5);
         Widget::leaf()
             .id(knob_id)
-            .size((Sizing::fixed(geometry.knob), Sizing::fixed(geometry.knob)))
+            .size(geometry.knob)
             .at(Vec2::new(knob_x, geometry.knob_y))
             .record(ui, Some(&knob_chrome), |_| {});
     }

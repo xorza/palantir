@@ -236,7 +236,7 @@ fn form(ui: &mut Ui, k: Kit, s: &State) {
                 .on_change(ui, |v| Action::set(|s: &mut State| &mut s.size, v));
             let r = ComboBox::new(&s.plan, PLANS, |text| *text)
                 .grid_cell((6, 1))
-                .size((Sizing::fixed(160.0), Sizing::HUG))
+                .size((160.0, Sizing::HUG))
                 .show(ui)
                 .on_change(ui, |v| Action::set(|s: &mut State| &mut s.plan, v));
             note(ui, "Plan", r);
@@ -244,7 +244,7 @@ fn form(ui: &mut Ui, k: Kit, s: &State) {
                 .range(1.0..=50.0)
                 .speed(0.1)
                 .grid_cell((7, 1))
-                .size((Sizing::fixed(100.0), Sizing::HUG))
+                .size((100.0, Sizing::HUG))
                 .show(ui)
                 .on_change(ui, |v| Action::set(|s: &mut State| &mut s.seats, v));
             note(ui, "Seats", r);
@@ -313,7 +313,7 @@ fn arrow_groups(ui: &mut Ui, k: Kit, s: &State) {
                     }
                     let r = TextEdit::new(&s.search)
                         .placeholder("search")
-                        .size((Sizing::fixed(160.0), Sizing::HUG))
+                        .size((160.0, Sizing::HUG))
                         .show(ui)
                         .on_change(ui, |v| Action::set(|s: &mut State| &mut s.search, v));
                     note(ui, "search", r);
@@ -325,7 +325,7 @@ fn arrow_groups(ui: &mut Ui, k: Kit, s: &State) {
             Panel::vstack()
                 .gap(M.space.xxs)
                 .padding(M.space.sm)
-                .size((Sizing::fixed(200.0), Sizing::HUG))
+                .size((200.0, Sizing::HUG))
                 .chrome(k.t.card())
                 .arrow_focus(Axis::Y)
                 .show(ui, |ui| {
@@ -393,7 +393,7 @@ fn dialog(ui: &mut Ui, k: Kit, s: &State) {
     let shown = Modal::new().show(ui, |ui| {
         Panel::vstack()
             .gap(M.space.md)
-            .size((Sizing::fixed(300.0), Sizing::HUG))
+            .size((300.0, Sizing::HUG))
             .show(ui, |ui| {
                 Text::new("Rename layer").style(&k.t.body()).show(ui);
                 TextEdit::new(&s.dialog_note)
@@ -431,7 +431,7 @@ fn programmatic(ui: &mut Ui, k: Kit, s: &State) {
             scaffold::row(ui, |ui| {
                 let field = TextEdit::new(&s.target)
                     .select_all_on_focus(true)
-                    .size((Sizing::fixed(180.0), Sizing::HUG))
+                    .size((180.0, Sizing::HUG))
                     .show(ui)
                     .on_change(ui, |v| Action::set(|s: &mut State| &mut s.target, v));
                 let id = field.id;
@@ -491,7 +491,7 @@ fn ring(ui: &mut Ui, k: Kit, look: &Appearance) {
                 Text::new("width").style(&k.t.caption()).show(ui);
                 Slider::new(ring.width, 0.0..=4.0)
                     .step(0.5)
-                    .size((Sizing::fixed(160.0), Sizing::HUG))
+                    .size((160.0, Sizing::HUG))
                     .show(ui)
                     .on_change(ui, |width| {
                         Action::Appearance(AppearanceAction::SetRingWidth(width))

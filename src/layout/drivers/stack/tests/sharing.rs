@@ -40,7 +40,7 @@ fn scroll_rows(rec: &mut NodeRecorder<'_>, name: &str, pan: Sizing, rows: u32) {
 }
 
 fn bounded(rec: &mut NodeRecorder<'_>, body: impl FnOnce(&mut NodeRecorder<'_>)) {
-    let col = Widget::vstack().size((Sizing::fixed(200.0), Sizing::fixed(100.0)));
+    let col = Widget::vstack().size((200.0, 100.0));
     rec.node("bounded", col, body);
 }
 
@@ -112,7 +112,7 @@ fn nested_stacks_share_down_the_chain() {
 fn siblings_give_way_in_proportion_to_what_they_can_give() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
-        let col = Widget::vstack().size((Sizing::fixed(200.0), Sizing::fixed(150.0)));
+        let col = Widget::vstack().size((200.0, 150.0));
         rec.node("column", col, |rec| {
             scroll_rows(rec, "short", Sizing::HUG, 2);
             scroll_rows(rec, "long", Sizing::HUG, 8);
@@ -173,7 +173,7 @@ fn an_hstack_shares_its_width_before_its_children_measure() {
     let pair = |wrap: TextWrap, chars: [usize; 2]| {
         let mut rig = LayoutRig::new();
         rig.run(SURFACE, |rec| {
-            let row = Widget::hstack().size((Sizing::fixed(300.0), Sizing::HUG));
+            let row = Widget::hstack().size((300.0, Sizing::HUG));
             rec.node("row", row, |rec| {
                 line(rec, "first", wrap, chars[0]);
                 line(rec, "second", wrap, chars[1]);
@@ -205,7 +205,7 @@ fn scroll_content_does_not_give_way_on_its_panned_axis() {
     ] {
         let mut rig = LayoutRig::new();
         rig.run(SURFACE, |rec| {
-            let col = Widget::vstack().size((Sizing::fixed(100.0), Sizing::fixed(100.0)));
+            let col = Widget::vstack().size(100.0);
             rec.node("column", col, |rec| {
                 let size = SizeSpec::new(Sizing::FILL, Sizing::FILL);
                 let viewport = Widget::scroll(axes.fit_content(size)).size(size);
@@ -235,7 +235,7 @@ fn scroll_content_does_not_give_way_on_its_panned_axis() {
 fn arrange_does_not_take_a_width_back() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
-        let col = Widget::vstack().size((Sizing::fixed(200.0), Sizing::HUG));
+        let col = Widget::vstack().size((200.0, Sizing::HUG));
         rec.node("column", col, |rec| {
             let tracks = GridTracks {
                 rows: &[Track::HUG],
@@ -264,9 +264,7 @@ fn a_row_its_children_fill_exactly_holds_at_its_offer() {
     assert!(children + gap > row_w, "premise: the sum passes the row");
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
-        let row = Widget::hstack()
-            .size((Sizing::fixed(row_w), Sizing::HUG))
-            .gap(gap);
+        let row = Widget::hstack().size((row_w, Sizing::HUG)).gap(gap);
         rec.node("row", row, |rec| {
             rec.leaf("a", Widget::leaf().size((1000.0, 10.0)));
             rec.leaf("b", Widget::leaf().size((children - 1000.0, 10.0)));
@@ -289,7 +287,7 @@ fn the_floors_of_fill_children_round_as_their_sizes_do() {
             };
             rec.node("stack", stack.size(SizeSpec::FILL), |rec| {
                 let rigid = axis.compose_size(10.2, 10.0);
-                rec.leaf("rigid", Widget::leaf().size((rigid.w, rigid.h)));
+                rec.leaf("rigid", Widget::leaf().size(rigid));
                 for (id, least) in [("a", 10.0), ("b", 47.6)] {
                     let least = axis.compose_size(least, 0.0);
                     let fill = Widget::leaf().size(SizeSpec::FILL);
@@ -323,7 +321,7 @@ fn a_child_pulled_out_past_its_size_gives_its_row_room() {
 
     rig.run(Size::new(100.0, 50.0), |rec| {
         rec.node("row", Widget::hstack(), |rec| {
-            let wide = Widget::leaf().size((Sizing::FILL, Sizing::fixed(16.0)));
+            let wide = Widget::leaf().size((Sizing::FILL, 16.0));
             rec.leaf("wide", wide.min_size((120.0, 0.0)));
             let text = Widget::leaf().margin((-18.0, 0.0, 0.0, 0.0));
             rec.text_leaf("text", text, TextRun::new("aaaa", 16.0, TextWrap::Ellipsis));
@@ -387,7 +385,7 @@ fn a_pulled_out_fill_child_gives_its_room_once() {
         rig.run(Size::new(surface, 50.0), |rec| {
             rec.node("row", Widget::hstack(), |rec| {
                 rec.leaf("box", Widget::leaf().size((40.0, 16.0)));
-                let out = Widget::leaf().size((Sizing::FILL, Sizing::fixed(16.0)));
+                let out = Widget::leaf().size((Sizing::FILL, 16.0));
                 let out = out.min_size((10.0, 0.0)).max_size((10.0, 16.0));
                 rec.leaf("out", out.margin((-20.0, 0.0, 0.0, 0.0)));
                 let fill = Widget::leaf().size((Sizing::FILL, Sizing::HUG));

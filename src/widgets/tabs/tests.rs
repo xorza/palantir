@@ -158,10 +158,7 @@ fn the_content_records_inside_the_chip_before_its_close_button() {
                 handed.push((chip.idx, chip.key, chip.selected, chip.id));
                 chip.show_label(ui);
                 if chip.key == TabKey::of(10_u64) {
-                    Block::new()
-                        .id(chip.id.with("dot"))
-                        .size((Sizing::fixed(6.0), Sizing::fixed(6.0)))
-                        .show(ui);
+                    Block::new().id(chip.id.with("dot")).size(6.0).show(ui);
                 }
             });
     });
@@ -313,7 +310,7 @@ fn a_hidden_close_keeps_its_box_until_the_pointer_shows_it() {
                     chip.show_label(ui);
                     Block::new()
                         .id(chip.id.with("pin"))
-                        .size((Sizing::fixed(8.0), Sizing::fixed(8.0)))
+                        .size(8.0)
                         .sense(Sense::HOVER)
                         .show(ui);
                 });
@@ -510,9 +507,7 @@ fn arrows_home_and_end_travel_and_wrap() {
 fn a_keyboard_move_pans_the_band_to_the_chip() {
     let record = |h: &mut Strips, selected: usize| {
         strip_gives(h, |strip| {
-            strip
-                .selected_idx(selected)
-                .size((Sizing::fixed(120.0), Sizing::HUG))
+            strip.selected_idx(selected).size((120.0, Sizing::HUG))
         })
     };
     let mut h = Harness::acting(SURFACE);
@@ -544,7 +539,7 @@ fn a_selected_chip_pans_into_sight_whoever_selected_it() {
             TabStrip::new(&items)
                 .id(strip_id())
                 .selected_idx(selected)
-                .size((Sizing::fixed(120.0), Sizing::HUG))
+                .size((120.0, Sizing::HUG))
                 .visibility(visibility)
                 .show(ui, |ui, chip| chip.show_label(ui));
         });
@@ -651,16 +646,16 @@ fn an_overflowing_strip_pans_sideways_and_chains_a_vertical_wheel() {
             let items = items(ui);
             Scroll::vertical()
                 .id(page)
-                .size((Sizing::fixed(300.0), Sizing::fixed(150.0)))
+                .size((300.0, 150.0))
                 .show(ui, |ui| {
                     TabStrip::new(&items)
                         .id(strip_id())
                         .selected_idx(0)
-                        .size((Sizing::fixed(90.0), Sizing::HUG))
+                        .size((90.0, Sizing::HUG))
                         .show(ui, |ui, chip| chip.show_label(ui));
                     Block::new()
                         .id_salt("filler")
-                        .size((Sizing::fixed(280.0), Sizing::fixed(filler_h)))
+                        .size((280.0, filler_h))
                         .show(ui);
                 });
         };
@@ -808,7 +803,7 @@ fn a_drop_slot_and_its_caret_read_uncut_chip_extents() {
                     caret: Some(slot),
                     carrying: false,
                 })
-                .size((Sizing::fixed(120.0), Sizing::HUG))
+                .size((120.0, Sizing::HUG))
                 .show(ui, |ui, chip| chip.show_label(ui));
         }
     };
@@ -1379,7 +1374,7 @@ fn a_partly_clipped_chip_raises_the_overflow_chevron() {
                 .id(strip_id())
                 .selected_idx(0)
                 .overflow(TabOverflow::Menu)
-                .size((Sizing::fixed(width), Sizing::HUG))
+                .size((width, Sizing::HUG))
                 .show(ui, |ui, chip| chip.show_label(ui));
         }
     };
@@ -1436,7 +1431,7 @@ fn a_partly_clipped_chip_raises_the_overflow_chevron() {
             strip
                 .selected_idx(0)
                 .overflow(TabOverflow::Menu)
-                .size((Sizing::fixed(half_way), Sizing::HUG))
+                .size((half_way, Sizing::HUG))
         })
     };
     picks(&mut h);
@@ -1472,7 +1467,7 @@ fn the_overflow_chevron_goes_where_the_chips_fit_without_it() {
                 .id(strip_id())
                 .selected_idx(0)
                 .overflow(TabOverflow::Menu)
-                .size((Sizing::fixed(width), Sizing::HUG))
+                .size((width, Sizing::HUG))
                 .visibility(visibility)
                 .show(ui, |ui, chip| chip.show_label(ui));
         });
@@ -1514,7 +1509,7 @@ fn the_chip_that_brings_the_chevron_is_shown_whole() {
                 .id(strip_id())
                 .selected_idx(count - 1)
                 .overflow(TabOverflow::Menu)
-                .size((Sizing::fixed(width), Sizing::HUG))
+                .size((width, Sizing::HUG))
                 .show(ui, |ui, chip| chip.show_label(ui));
         });
     };
@@ -1569,7 +1564,7 @@ fn the_overflow_menu_opens_on_the_selected_chip_in_its_menu_style() {
                 .selected_idx(1)
                 .overflow(TabOverflow::Menu)
                 .menu_style(styled.then_some(&menu))
-                .size((Sizing::fixed(60.0), Sizing::HUG))
+                .size((60.0, Sizing::HUG))
                 .show(ui, |ui, chip| chip.show_label(ui));
         };
         let mut h = Harness::mono(SURFACE);
@@ -1611,7 +1606,7 @@ fn a_tabbed_view_restyles_its_overflow_menu() {
                 .id(view)
                 .overflow(TabOverflow::Menu)
                 .menu_style(styled.then_some(&menu))
-                .size((Sizing::fixed(60.0), Sizing::fixed(80.0)))
+                .size((60.0, 80.0))
                 .show(ui, |_, _| {});
         };
         let mut h = Harness::mono(SURFACE);

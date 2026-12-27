@@ -11,7 +11,6 @@ use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::visibility::Visibility;
 use crate::scene::layer::Layer;
 use crate::ui::Ui;
@@ -107,14 +106,14 @@ fn the_layer_fallback_grant_is_the_outermost_scope() {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
             .input_scope(KeyFilter::ALL)
-            .size((Sizing::fixed(60.0), Sizing::fixed(60.0)))
+            .size(60.0)
             .show(ui, |ui| {
                 ui.on_shortcut(Key::Escape, |_| "root chord");
                 ui.on_key(Key::Escape, |_| "root key");
                 Panel::vstack()
                     .id(WidgetId::from_hash("inner"))
                     .input_scope(KeyFilter::ALL)
-                    .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
+                    .size(20.0)
                     .show(ui, |ui| {
                         ui.on_shortcut(Key::Escape, |_| "inner chord");
                         ui.on_key(Key::Escape, |_| "inner key");
@@ -154,7 +153,7 @@ fn scopes_resolve_again_only_when_their_inputs_change() {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
             .input_scope(KeyFilter::ALL)
-            .size((Sizing::fixed(width), Sizing::fixed(60.0)))
+            .size((width, 60.0))
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("editor"))
@@ -197,12 +196,7 @@ fn scopes_resolve_again_only_when_their_inputs_change() {
 
 fn popup_claim<A: 'static>(ui: &mut Ui<A>, id: &'static str, body: impl FnOnce(&mut Ui<A>)) {
     ui.layer(Layer::Popup).show(|ui| {
-        claiming(
-            Panel::vstack()
-                .id(WidgetId::from_hash(id))
-                .size((Sizing::fixed(20.0), Sizing::fixed(20.0))),
-        )
-        .show(ui, body);
+        claiming(Panel::vstack().id(WidgetId::from_hash(id)).size(20.0)).show(ui, body);
     });
 }
 
@@ -233,7 +227,7 @@ fn popup_with_widget_scope(ui: &mut Ui<Layer>) {
         Panel::vstack()
             .id(WidgetId::from_hash("toast-button"))
             .input_scope(KeyFilter::SPACE.union(KeyFilter::ENTER))
-            .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
+            .size(20.0)
             .show(ui, |_| {});
     });
 }

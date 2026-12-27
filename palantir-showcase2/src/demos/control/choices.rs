@@ -199,7 +199,7 @@ fn updates(ui: &mut Ui, options: &mut RadioOptions<'_, Updates>) {
 
 fn updates_card(ui: &mut Ui, k: Kit, disabled: bool, body: impl FnOnce(&mut Ui)) {
     Panel::vstack()
-        .size((Sizing::fixed(360.0), Sizing::HUG))
+        .size((360.0, Sizing::HUG))
         .padding(M.space.xl)
         .gap(M.space.lg)
         .chrome(k.t.card())

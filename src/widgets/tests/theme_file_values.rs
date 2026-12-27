@@ -207,16 +207,16 @@ fn forms(ui: &mut Ui, f: &Forms) {
                 });
             Scroll::vertical()
                 .id_salt("probe-scroll")
-                .size((Sizing::FILL, Sizing::fixed(40.0)))
+                .size((Sizing::FILL, 40.0))
                 .show(ui, |ui| {
                     Panel::vstack()
                         .id_salt("probe-scrolled")
-                        .size((Sizing::FILL, Sizing::fixed(120.0)))
+                        .size((Sizing::FILL, 120.0))
                         .show(ui, |_| {});
                 });
             Panel::hstack()
                 .id_salt("probe-split-row")
-                .size((Sizing::FILL, Sizing::fixed(60.0)))
+                .size((Sizing::FILL, 60.0))
                 .show(ui, |ui| {
                     Splitter::row(SplitSize::HALF)
                         .id_salt("probe-split")

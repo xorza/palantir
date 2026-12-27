@@ -68,10 +68,7 @@ fn stack_fill_sibling_yields_to_grid_fill_track_rigid_floor() {
             rec.grid("grid", grid, tracks, |rec| {
                 let cell = Widget::hstack().grid_cell((0, 0)).size(SizeSpec::FILL);
                 rec.node("cell", cell, |rec| {
-                    rec.leaf(
-                        "rigid",
-                        Widget::leaf().size((Sizing::fixed(200.0), Sizing::FILL)),
-                    );
+                    rec.leaf("rigid", Widget::leaf().size((200.0, Sizing::FILL)));
                 });
             });
             rec.leaf("shrinkable", Widget::leaf().size(SizeSpec::FILL));
@@ -241,12 +238,7 @@ fn a_fill_grid_height_capped_by_a_shorter_offer_is_measured_again() {
             };
             let grid = Widget::grid().size(SizeSpec::FILL_H);
             rec.grid("grid", grid, tracks, |rec| {
-                rec.leaf(
-                    "tall",
-                    Widget::leaf()
-                        .grid_cell((0, 0))
-                        .size((Sizing::fixed(40.0), Sizing::fixed(100.0))),
-                );
+                rec.leaf("tall", Widget::leaf().grid_cell((0, 0)).size((40.0, 100.0)));
             });
         });
     };

@@ -2,7 +2,7 @@
 
 use palantir::{
     Align, Button, ColorButton, ColorCoords, ColorField, ColorModel, ColorPicker, ColorStrip,
-    ColorSwatch, Configure, Gradient, Panel, RgbaF32, Shape, Sizing, SwatchRow, VAlign,
+    ColorSwatch, Configure, Gradient, Panel, RgbaF32, Shape, SwatchRow, VAlign,
 };
 
 use crate::action::{Action, Ui};
@@ -205,7 +205,7 @@ fn parts(ui: &mut Ui, coords: ColorCoords, texel: u32) {
     Panel::vstack().gap(M.space.sm).show(ui, |ui| {
         ColorField::new(coords)
             .texel_size(texel)
-            .size((Sizing::fixed(220.0), Sizing::fixed(160.0)))
+            .size((220.0, 160.0))
             .show(ui)
             .on_change(ui, shine);
         Panel::hstack()
@@ -213,7 +213,7 @@ fn parts(ui: &mut Ui, coords: ColorCoords, texel: u32) {
             .child_align(VAlign::Center)
             .show(ui, |ui| {
                 ColorStrip::hue(coords)
-                    .size((Sizing::fixed(180.0), Sizing::fixed(14.0)))
+                    .size((180.0, 14.0))
                     .show(ui)
                     .on_change(ui, shine);
                 ColorSwatch::new(coords.to_color()).size(32.0).show(ui);
@@ -227,21 +227,19 @@ fn lamp_beside(ui: &mut Ui, k: Kit, light: RgbaF32, controls: impl FnOnce(&mut U
         .gap(M.space.xl)
         .child_align(VAlign::Center)
         .show(ui, |ui| {
-            Panel::canvas()
-                .size((Sizing::fixed(160.0), Sizing::fixed(220.0)))
-                .show(ui, |ui| {
-                    let out = [
-                        light,
-                        light.with_alpha(light.a * 0.3),
-                        light.with_alpha(0.0),
-                    ];
-                    let glow = Gradient::centered_radial(out);
-                    let at = |x, y, w, h| palantir::Rect::new(x, y, w, h);
-                    ui.add_shape(Shape::circle().at(at(0.0, 0.0, 160.0, 160.0)), glow);
-                    ui.add_shape(Shape::circle().at(at(56.0, 56.0, 48.0, 48.0)), light);
-                    ui.add_shape(Shape::rect().at(at(77.0, 104.0, 6.0, 100.0)), k.t.ink_faint);
-                    ui.add_shape(Shape::rect().at(at(50.0, 204.0, 60.0, 6.0)), k.t.ink_faint);
-                });
+            Panel::canvas().size((160.0, 220.0)).show(ui, |ui| {
+                let out = [
+                    light,
+                    light.with_alpha(light.a * 0.3),
+                    light.with_alpha(0.0),
+                ];
+                let glow = Gradient::centered_radial(out);
+                let at = |x, y, w, h| palantir::Rect::new(x, y, w, h);
+                ui.add_shape(Shape::circle().at(at(0.0, 0.0, 160.0, 160.0)), glow);
+                ui.add_shape(Shape::circle().at(at(56.0, 56.0, 48.0, 48.0)), light);
+                ui.add_shape(Shape::rect().at(at(77.0, 104.0, 6.0, 100.0)), k.t.ink_faint);
+                ui.add_shape(Shape::rect().at(at(50.0, 204.0, 60.0, 6.0)), k.t.ink_faint);
+            });
             controls(ui);
         });
 }

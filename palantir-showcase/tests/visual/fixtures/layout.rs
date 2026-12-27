@@ -2,8 +2,8 @@
 
 use palantir::glam::UVec2;
 use palantir::{
-    Align, Block, Border, Button, Chrome, ColorScheme, Configure, Corners, Grid, GridCell, Panel,
-    RgbaF32, SizeSpec, Sizing, Text, TextStyle, TextWrap, Track,
+    Align, Block, Border, Button, Chrome, ColorScheme, Configure, Grid, GridCell, Panel, RgbaF32,
+    SizeSpec, Sizing, Text, TextStyle, TextWrap, Track,
 };
 
 use crate::golden_name::GoldenName;
@@ -60,34 +60,22 @@ fn grid_mixed_tracks_matches_golden() {
                     .grid_cell(
                         GridCell::at(0, 0).with_span(NonZeroU16::MIN, NonZeroU16::new(3).unwrap()),
                     )
-                    .chrome(Chrome::rounded(
-                        RgbaF32::srgb(0.25, 0.30, 0.45),
-                        Corners::all(4.0),
-                    ))
+                    .chrome(Chrome::rounded(RgbaF32::srgb(0.25, 0.30, 0.45), 4.0))
                     .show(ui);
                 Block::new()
                     .id_salt("side")
                     .grid_cell((1, 0))
-                    .chrome(Chrome::rounded(
-                        RgbaF32::srgb(0.35, 0.45, 0.30),
-                        Corners::all(4.0),
-                    ))
+                    .chrome(Chrome::rounded(RgbaF32::srgb(0.35, 0.45, 0.30), 4.0))
                     .show(ui);
                 Block::new()
                     .id_salt("body")
                     .grid_cell((1, 1))
-                    .chrome(Chrome::rounded(
-                        RgbaF32::srgb(0.20, 0.20, 0.28),
-                        Corners::all(4.0),
-                    ))
+                    .chrome(Chrome::rounded(RgbaF32::srgb(0.20, 0.20, 0.28), 4.0))
                     .show(ui);
                 Block::new()
                     .id_salt("aside")
                     .grid_cell((1, 2))
-                    .chrome(Chrome::rounded(
-                        RgbaF32::srgb(0.50, 0.30, 0.45),
-                        Corners::all(4.0),
-                    ))
+                    .chrome(Chrome::rounded(RgbaF32::srgb(0.50, 0.30, 0.45), 4.0))
                     .show(ui);
             });
     });
@@ -103,7 +91,7 @@ fn zstack_centered_button_matches_golden() {
             .padding(12.0)
             .size(SizeSpec::FILL)
             .chrome(
-                Chrome::rounded(RgbaF32::srgb(0.16, 0.20, 0.28), Corners::all(10.0))
+                Chrome::rounded(RgbaF32::srgb(0.16, 0.20, 0.28), 10.0)
                     .with_border(Border::new(RgbaF32::srgb(0.30, 0.36, 0.46), 1.0)),
             )
             .show(ui, |ui| {

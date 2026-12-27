@@ -27,7 +27,7 @@ impl Dialog {
     ) -> InnerResponse<(), OverlayClose> {
         Modal::new().auto_id().show(ui, |ui| {
             Panel::vstack()
-                .size((Sizing::fixed(DIALOG_W), Sizing::HUG))
+                .size((DIALOG_W, Sizing::HUG))
                 .gap(M.space.md)
                 .show(ui, |ui| {
                     Text::new(self.title).style(&k.t.subtitle()).show(ui);

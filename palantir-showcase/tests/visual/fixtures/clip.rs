@@ -4,8 +4,8 @@
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
     Block, Chrome, ClipMode, Configure, Corners, CubicBezier, Fit, IconPaint, Image, ImagePaint,
-    Mesh, Paint, PaintAnimation, PaintRepeat, Panel, Rect, RgbaF32, Shadow, Shape, Sizing, SrgbaU8,
-    Stroke, Text,
+    Mesh, Paint, PaintAnimation, PaintRepeat, Panel, Rect, RgbaF32, Shadow, Shape, SrgbaU8, Stroke,
+    Text,
 };
 
 use crate::fixtures::{self, icon};
@@ -40,7 +40,7 @@ fn draws_at_a_clip_edge() -> Image {
             Panel::canvas()
                 .id_salt("clip")
                 .at((20.0, 20.0))
-                .size((Sizing::fixed(200.0), Sizing::fixed(140.0)))
+                .size((200.0, 140.0))
                 .clip(ClipMode::Rect)
                 .show(ui, |ui| {
                     fixtures::cell(ui, Rect::new(0.0, 0.0, 40.0, 14.0), FILL);

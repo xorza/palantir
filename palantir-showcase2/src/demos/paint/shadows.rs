@@ -194,7 +194,7 @@ impl Demo for Shadows {
         let card = Chrome::rounded(PAPER.with_alpha(self.fill), self.radius).with_shadow(shadow);
         desk(ui, shadow, |ui| {
             Panel::vstack()
-                .size((Sizing::fixed(CARD_W), Sizing::HUG))
+                .size((CARD_W, Sizing::HUG))
                 .padding(24.0)
                 .gap(10.0)
                 .chrome(card)
@@ -219,7 +219,7 @@ fn desk(ui: &mut Ui, shadow: Shadow, card: impl FnOnce(&mut Ui)) {
             let below = |salt: &'static str| {
                 Panel::hstack()
                     .id_salt(salt)
-                    .size((Sizing::fixed(CARD_W + 2.0 * RULER_W), Sizing::fixed(reach)))
+                    .size((CARD_W + 2.0 * RULER_W, reach))
                     .padding((CARD_W + RULER_W + M.space.sm, 0.0, 0.0, 0.0))
                     .gap(M.space.sm)
             };

@@ -2,8 +2,8 @@
 
 use palantir::glam::Vec2;
 use palantir::{
-    Chrome, ColorRamp, Configure, ConicGeometry, Corners, Gradient, GradientGeometry,
-    Interpolation, Justify, LinearGeometry, Panel, RadialGeometry, RgbaF32, SizeSpec, Spread, Text,
+    Chrome, ColorRamp, Configure, ConicGeometry, Gradient, GradientGeometry, Interpolation,
+    Justify, LinearGeometry, Panel, RadialGeometry, RgbaF32, SizeSpec, Spread, Text,
 };
 
 use crate::action::Ui;
@@ -238,7 +238,7 @@ fn poster(ui: &mut Ui, sky: Gradient) {
         .margin(M.space.xl)
         .padding(M.space.xl)
         .justify(Justify::End)
-        .chrome(Chrome::from(sky).with_corners(Corners::all(M.radius.card)))
+        .chrome(Chrome::rounded(sky, M.radius.card))
         .show(ui, |ui| {
             Text::new("Perseids")
                 .color(RgbaF32::WHITE)

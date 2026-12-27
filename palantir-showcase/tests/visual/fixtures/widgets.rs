@@ -67,7 +67,7 @@ fn frame_filled_with_border_matches_golden() {
                 .id_salt("card")
                 .size(SizeSpec::FILL)
                 .chrome(
-                    Chrome::rounded(RgbaF32::srgb(0.20, 0.30, 0.55), Corners::all(16.0))
+                    Chrome::rounded(RgbaF32::srgb(0.20, 0.30, 0.55), 16.0)
                         .with_border(Border::new(RgbaF32::srgb(0.65, 0.80, 1.00), 2.0)),
                 )
                 .show(ui);
@@ -136,7 +136,7 @@ fn rounded_clip_partially_offscreen() -> Image {
                 let panel = Panel::zstack()
                     .id_salt("rounded")
                     .at(Vec2::new(-6.0, -6.0))
-                    .size((Sizing::fixed(200.0), Sizing::fixed(150.0)))
+                    .size((200.0, 150.0))
                     .chrome(green_rim(4.0, Corners::all(24.0)));
                 rounded_clip(ui, panel);
             });
@@ -177,10 +177,7 @@ fn rounded_clip_survives_surface_resize() {
             Panel::zstack()
                 .id_salt("rounded")
                 .size(SizeSpec::FILL)
-                .chrome(Chrome::rounded(
-                    RgbaF32::srgb(0.2, 0.2, 0.3),
-                    Corners::all(8.0),
-                ))
+                .chrome(Chrome::rounded(RgbaF32::srgb(0.2, 0.2, 0.3), 8.0))
                 .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
                     Block::new()
@@ -285,7 +282,7 @@ fn light_theme_widgets_match_golden() {
                         .axis(Axis::X)
                         .look(RadioLook::Segment(None))
                         .id_salt("segments")
-                        .size((Sizing::fixed(240.0), Sizing::HUG))
+                        .size((240.0, Sizing::HUG))
                         .show(ui, |ui, options| {
                             for (value, label) in ["Auto", "Light", "Dark"].into_iter().enumerate()
                             {
@@ -300,7 +297,7 @@ fn light_theme_widgets_match_golden() {
                     TextEdit::new("")
                         .id_salt("field")
                         .placeholder("Search")
-                        .size((Sizing::fixed(200.0), Sizing::HUG))
+                        .size((200.0, Sizing::HUG))
                         .show(ui);
                     Slider::new(0.3, 0.0..=1.0).id_salt("slider").show(ui);
                     ProgressBar::new(0.5).id_salt("progress").show(ui);
@@ -340,7 +337,7 @@ fn drag_value_matches_golden() {
             DragValue::new(42.5)
                 .decimals(1)
                 .suffix(" px")
-                .size((Sizing::fixed(100.0), Sizing::HUG))
+                .size((100.0, Sizing::HUG))
                 .id_salt("dv")
                 .show(ui);
         });
@@ -357,7 +354,7 @@ fn combo_box_closed_matches_golden() {
     GoldenName::ComboBoxClosed.assert_scene(UVec2::new(220, 70), |ui| {
         padded(ui, 16.0, |ui| {
             ComboBox::new(&selected, options, |text| *text)
-                .size((Sizing::fixed(160.0), Sizing::HUG))
+                .size((160.0, Sizing::HUG))
                 .id_salt("cb")
                 .show(ui);
         });
@@ -445,7 +442,7 @@ fn focus_ring_matches_golden() {
                     .size(SizeSpec::FILL)
                     .focusable(true)
                     .chrome(
-                        Chrome::rounded(RgbaF32::srgb(0.20, 0.30, 0.55), Corners::all(10.0))
+                        Chrome::rounded(RgbaF32::srgb(0.20, 0.30, 0.55), 10.0)
                             .with_border(Border::new(RgbaF32::srgb(0.65, 0.80, 1.00), 1.0)),
                     )
                     .show(ui);

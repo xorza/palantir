@@ -186,7 +186,7 @@ impl Demo for Values {
                         .decimals(1)
                         .suffix(" s")
                         .range_fill(self.range_fill)
-                        .size((Sizing::fixed(160.0), Sizing::HUG))
+                        .size((160.0, Sizing::HUG))
                         .show(ui)
                         .on_change(ui, Self::expose);
                 }
@@ -210,7 +210,7 @@ impl Values {
 
 fn exposure_card(ui: &mut Ui, k: Kit, disabled: bool, body: impl FnOnce(&mut Ui)) {
     Panel::vstack()
-        .size((Sizing::fixed(360.0), Sizing::HUG))
+        .size((360.0, Sizing::HUG))
         .padding(M.space.xl)
         .gap(M.space.lg)
         .chrome(k.t.card())

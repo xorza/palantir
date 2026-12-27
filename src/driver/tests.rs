@@ -24,7 +24,7 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::ui::internals::Ui;
 use crate::ui::shown_frame::ShownFrame;
 use crate::widget_core::configure::Configure;
@@ -44,7 +44,7 @@ fn scene(ui: &mut Ui) {
         Button::new()
             .id(WidgetId::from_hash(id))
             .label(label)
-            .size((Sizing::fixed(60.0), Sizing::fixed(20.0)))
+            .size((60.0, 20.0))
             .at(pos)
             .disabled(label == "Off")
             .show(ui);
@@ -71,7 +71,7 @@ fn scene(ui: &mut Ui) {
             button(ui, "off", "Off", Vec2::new(200.0, 70.0));
             Panel::canvas()
                 .auto_id()
-                .size((Sizing::fixed(40.0), Sizing::fixed(20.0)))
+                .size((40.0, 20.0))
                 .at(Vec2::new(200.0, 10.0))
                 .clip(ClipMode::Rect)
                 .show(ui, |ui| {

@@ -135,7 +135,7 @@ impl<'a, D: Demo> Inspector<'a, D> {
                                 radio
                                     .option(option.value)
                                     .label(option.label)
-                                    .size((Sizing::FILL, Sizing::fixed(SEGMENT_H)))
+                                    .size((Sizing::FILL, SEGMENT_H))
                                     .show(ui);
                             }
                         })
@@ -164,13 +164,13 @@ impl<'a, D: Demo> Inspector<'a, D> {
             RadioGroup::new(&value)
                 .look(RadioLook::Segment(Some(&quiet.segmented)))
                 .axis(Axis::X)
-                .size((Sizing::fixed(FLAG_W), Sizing::HUG))
+                .size((FLAG_W, Sizing::HUG))
                 .show(ui, |ui, radio| {
                     for (on, label) in [(false, "Off"), (true, "On")] {
                         radio
                             .option(on)
                             .label(label)
-                            .size((Sizing::FILL, Sizing::fixed(SEGMENT_H)))
+                            .size((Sizing::FILL, SEGMENT_H))
                             .show(ui);
                     }
                 })

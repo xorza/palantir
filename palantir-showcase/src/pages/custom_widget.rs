@@ -118,7 +118,7 @@ fn demo(ui: &mut Ui, k: Kit, s: &State) {
                 DragValue::new(value)
                     .id_salt(label)
                     .range(range)
-                    .size((Sizing::fixed(64.0), Sizing::HUG))
+                    .size((64.0, Sizing::HUG))
                     .show(ui)
                     .on_change(ui, move |v| Action::set(knob, v));
             }
@@ -349,7 +349,7 @@ impl Stepper {
         let label = fmt!(ui, "{}", self.value);
 
         // No fill of its own: the corners serve the framework's focus ring.
-        let chrome = Chrome::rounded(RgbaF32::TRANSPARENT, Corners::all(RADIUS + RING_ROOM));
+        let chrome = Chrome::rounded(RgbaF32::TRANSPARENT, RADIUS + RING_ROOM);
         self.widget.record(ui, Some(&chrome), |ui| {
             button(ui, "minus", Glyph::Minus, -keys.step);
             Text::new(label)
@@ -398,10 +398,7 @@ impl StepButton {
             ..look.chrome.clone()
         };
         let ink = ui.theme().text.color;
-        let widget = Widget::leaf()
-            .id(id)
-            .size((Sizing::fixed(BUTTON), Sizing::fixed(BUTTON)))
-            .sense(Sense::CLICK);
+        let widget = Widget::leaf().id(id).size(BUTTON).sense(Sense::CLICK);
         widget.record(ui, Some(&chrome), |ui| {
             let mid = BUTTON / 2.0;
             let far = BUTTON - GLYPH_INSET;

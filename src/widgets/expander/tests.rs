@@ -152,7 +152,7 @@ fn a_closed_body_is_not_recorded_and_an_open_one_is() {
     h.prime(2, |ui| {
         Expander::new("section")
             .id(root())
-            .default_size((Sizing::fixed(100.0), Sizing::HUG))
+            .default_size((100.0, Sizing::HUG))
             .show(ui, |_| {});
     });
     assert_eq!(
@@ -225,7 +225,7 @@ fn keep_body_records_a_collapsed_body_and_holds_its_state() {
             .keep_body(true)
             .show(ui, |ui| {
                 TextEdit::live(ui, label(), text)
-                    .size((Sizing::FILL, Sizing::fixed(20.0)))
+                    .size((Sizing::FILL, 20.0))
                     .show(ui);
             });
     };

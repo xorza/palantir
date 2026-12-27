@@ -199,7 +199,7 @@ fn clip_at(
 ) {
     Panel::canvas()
         .at(pos)
-        .size((Sizing::fixed(size.x), Sizing::fixed(size.y)))
+        .size((size.x, size.y))
         .chrome(Chrome::rounded(k.t.ground, corners).with_border(Border::new(k.t.border, 1.0)))
         .clip(ClipMode::Rounded)
         .show(ui, body);
@@ -383,7 +383,7 @@ fn shapes_in_circle(ui: &mut Ui, k: Kit) {
             ui.add_shape(
                 Shape::rect()
                     .at(Rect::new(95.0, 95.0, 70.0, 70.0))
-                    .corners(Corners::all(14.0)),
+                    .corners(14.0),
                 Border::new(k.swatch.teal, 5.0),
             );
         });
@@ -406,7 +406,7 @@ fn scaled_in_circle(ui: &mut Ui, k: Kit) {
                             ui.add_shape(
                                 Shape::rect()
                                     .at(Rect::new(col as f32 * 26.0, row as f32 * 26.0, 22.0, 22.0))
-                                    .corners(Corners::all(4.0)),
+                                    .corners(4.0),
                                 color,
                             );
                         }
@@ -419,11 +419,8 @@ fn scaled_in_circle(ui: &mut Ui, k: Kit) {
 fn inside_border(ui: &mut Ui, k: Kit) {
     Panel::zstack()
         .at(Vec2::splat(30.0))
-        .size((Sizing::fixed(140.0), Sizing::fixed(140.0)))
-        .chrome(
-            Chrome::rounded(k.t.ground, Corners::all(40.0))
-                .with_border(Border::new(k.swatch.violet, 6.0)),
-        )
+        .size(140.0)
+        .chrome(Chrome::rounded(k.t.ground, 40.0).with_border(Border::new(k.swatch.violet, 6.0)))
         .clip(ClipMode::Rounded)
         .show(ui, spiller_of(k.swatch.lime));
 }
@@ -457,7 +454,7 @@ impl Default for TransformKnobs {
 
 /// Card with a large corner radius so the rect scissor and rounded clip differ clearly.
 fn card_chrome(k: Kit) -> Chrome {
-    Chrome::rounded(k.t.ground, Corners::all(28.0)).with_border(Border::new(k.t.border, 1.5))
+    Chrome::rounded(k.t.ground, 28.0).with_border(Border::new(k.t.border, 1.5))
 }
 
 #[derive(Debug)]
@@ -483,7 +480,7 @@ impl ClipCard {
                     .child_align(Align::CENTER)
                     .show(ui, |ui| {
                         Panel::zstack()
-                            .size((Sizing::fixed(CARD), Sizing::fixed(CARD)))
+                            .size(CARD)
                             .padding(padding)
                             .chrome(card_chrome(k))
                             .clip(mode)
@@ -508,7 +505,7 @@ fn spiller(ui: &mut Ui, k: Kit) {
 fn tile(ui: &mut Ui, k: Kit) {
     Block::new()
         .auto_id()
-        .size((Sizing::fixed(56.0), Sizing::fixed(56.0)))
+        .size(56.0)
         .chrome(scaffold::swatch_chrome(k.swatch.teal))
         .show(ui);
 }
@@ -548,7 +545,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
             scaffold::row(ui, |ui| {
                 Text::new("clip").style(&k.t.caption()).show(ui);
                 ComboBox::new(&l.mode, MODES, |mode| mode.0)
-                    .size((Sizing::fixed(120.0), Sizing::HUG))
+                    .size((120.0, Sizing::HUG))
                     .show(ui)
                     .on_change(ui, |v| Action::set(|s: &mut LiveClip| &mut s.mode, v));
                 Knob {

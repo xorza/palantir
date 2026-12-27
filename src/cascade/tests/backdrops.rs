@@ -11,7 +11,7 @@ use crate::primitives::effect::lens::Lens;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
 use crate::primitives::paint::shadow::Shadow;
@@ -50,9 +50,7 @@ fn listed_drawn(scale: f32, clip: Option<f32>, draw: impl Fn(&mut Ui)) -> Listed
     h.frame(|ui: &mut Ui| {
         let canvas = Panel::canvas().id_salt("backdrops");
         let canvas = match clip {
-            Some(side) => canvas
-                .size((Sizing::fixed(side), Sizing::fixed(side)))
-                .clip(ClipMode::Rect),
+            Some(side) => canvas.size(side).clip(ClipMode::Rect),
             None => canvas.size(SizeSpec::FILL),
         };
         canvas.show(ui, |ui| draw(ui));

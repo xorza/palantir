@@ -3,9 +3,7 @@
 //! black-on-dark shadows don't read.
 
 use palantir::glam::Vec2;
-use palantir::{
-    Block, Chrome, Configure, Corners, Panel, Rect, RgbaF32, Shadow, Shape, SizeSpec, Sizing,
-};
+use palantir::{Block, Chrome, Configure, Corners, Panel, Rect, RgbaF32, Shadow, Shape, SizeSpec};
 
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
@@ -214,7 +212,7 @@ fn chrome_card(ui: &mut Ui, chrome: Chrome) {
     Panel::canvas().size(SizeSpec::FILL).show(ui, |ui| {
         Block::new()
             .at((CARD.min.x - CELL_PADDING, CARD.min.y - CELL_PADDING))
-            .size((Sizing::fixed(CARD.size.w), Sizing::fixed(CARD.size.h)))
+            .size(CARD.size)
             .chrome(chrome)
             .show(ui);
     });

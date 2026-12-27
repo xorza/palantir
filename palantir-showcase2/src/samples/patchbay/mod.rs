@@ -87,7 +87,7 @@ const LEVEL: f32 = 64.0;
 fn monitor(ui: &mut Ui, app: &AppState, k: Kit, board: &Board) {
     Panel::hstack()
         .id_salt("monitor")
-        .size((Sizing::FILL, Sizing::fixed(MONITOR_H)))
+        .size((Sizing::FILL, MONITOR_H))
         .padding(M.space.lg)
         .gap(M.space.xl)
         .chrome(k.t.card())

@@ -5,7 +5,7 @@ use std::time::Duration;
 use palantir::glam::Vec2;
 use palantir::widget::Recorder;
 use palantir::{
-    AddedShape, Align, BatchKind, Block, Button, Chrome, Configure, Corners, Key, MotionRole,
+    AddedShape, Align, BatchKind, Block, Button, Chrome, Configure, Key, MotionRole,
     PaintAnimation, Panel, Rect, RgbaF32, Shadow, Shape, Shortcut, Sizing, Stroke, Text, VAlign,
     Window, fmt,
 };
@@ -187,7 +187,7 @@ fn beside(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
 fn clock(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
     Panel::canvas()
         .size(CLOCK)
-        .chrome(Chrome::rounded(k.t.ground, Corners::all(0.5 * CLOCK)))
+        .chrome(Chrome::rounded(k.t.ground, 0.5 * CLOCK))
         .show(ui, body);
 }
 
@@ -206,7 +206,7 @@ fn shadows(ui: &mut Ui, count: i32, blur: f32) {
     let shadow = Shadow::drop(RgbaF32::BLACK.with_alpha(0.01), Vec2::ZERO, blur);
     let at = Rect::new(50.0, 50.0, CLOCK - 100.0, CLOCK - 100.0);
     for _ in 0..count {
-        ui.add_shape(Shape::rect().at(at).corners(Corners::all(40.0)), shadow);
+        ui.add_shape(Shape::rect().at(at).corners(40.0), shadow);
     }
 }
 
@@ -214,7 +214,7 @@ fn shadows(ui: &mut Ui, count: i32, blur: f32) {
 fn costs(ui: &mut Ui, k: Kit, counts: FrameCounts) {
     let stats = *ui.gpu_pass_stats();
     Panel::vstack()
-        .size((Sizing::fixed(260.0), Sizing::HUG))
+        .size((260.0, Sizing::HUG))
         .padding(M.space.lg)
         .gap(M.space.sm)
         .chrome(k.t.card())
@@ -277,8 +277,8 @@ fn share(ui: &mut Ui, k: Kit, took: Duration, pass: Duration) {
         took.div_duration_f32(pass).min(1.0)
     };
     Block::new()
-        .size((Sizing::fixed(1.0 + 90.0 * part), Sizing::fixed(6.0)))
-        .chrome(Chrome::rounded(k.t.ink_dim, Corners::all(2.0)))
+        .size((1.0 + 90.0 * part, 6.0))
+        .chrome(Chrome::rounded(k.t.ink_dim, 2.0))
         .show(ui);
     micros(ui, k, took);
 }

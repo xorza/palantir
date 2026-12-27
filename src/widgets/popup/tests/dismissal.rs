@@ -9,7 +9,7 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::anchor::Anchor;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::scene::layer::Layer;
 use crate::ui::Ui;
 use crate::ui::overlay_close::OverlayClose;
@@ -93,7 +93,7 @@ fn a_dismissed_popup_is_gone_in_its_frame_and_gives_the_input_back() {
                             .show(ui, |ui| {
                                 Panel::vstack()
                                     .id(WidgetId::from_hash("popup-content"))
-                                    .size((Sizing::fixed(BODY_W), Sizing::fixed(BODY_H)))
+                                    .size((BODY_W, BODY_H))
                                     .show(ui, |_| {});
                             })
                             .response

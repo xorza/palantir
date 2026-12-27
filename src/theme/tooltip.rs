@@ -1,6 +1,5 @@
 //! What a tooltip wears, and how long a hover must last before it appears.
 
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::paint::border::Border;
@@ -63,7 +62,7 @@ impl TooltipTheme {
     #[track_caller]
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let mut theme = Self {
-            panel: Chrome::rounded(p.element, Corners::all(m.radius.control))
+            panel: Chrome::rounded(p.element, m.radius.control)
                 .with_border(Border::new(p.border_mid(), m.stroke.hairline))
                 .with_shadow(p.float_shadow(m)),
             material: None,

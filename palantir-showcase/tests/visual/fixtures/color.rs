@@ -10,8 +10,8 @@
 use palantir::glam::{UVec2, Vec2};
 use palantir::internals::Ui;
 use palantir::{
-    Block, Chrome, Configure, Fit, FontFamily, IconPaint, Mesh, Panel, RgbaF32, Shape, Sizing,
-    SrgbaU8, Stroke, Text,
+    Block, Chrome, Configure, Fit, FontFamily, IconPaint, Mesh, Panel, RgbaF32, Shape, SrgbaU8,
+    Stroke, Text,
 };
 
 use crate::fixtures;
@@ -40,7 +40,7 @@ fn ramp(ui: &mut Ui) {
             Block::new()
                 .id_salt(("block", v))
                 .at(Vec2::new(x, BLOCK_Y))
-                .size((Sizing::fixed(COL), Sizing::fixed(10.0)))
+                .size((COL, 10.0))
                 .chrome(Chrome::new(gray(v)))
                 .show(ui);
             Text::new("\u{2588}")
@@ -68,7 +68,7 @@ fn ramp(ui: &mut Ui) {
             Panel::zstack()
                 .id_salt(("icon", v))
                 .at(Vec2::new(x + 5.0, ICON_Y))
-                .size((Sizing::fixed(10.0), Sizing::fixed(10.0)))
+                .size(10.0)
                 .show(ui, |ui| {
                     ui.add_shape(
                         Shape::rect(),

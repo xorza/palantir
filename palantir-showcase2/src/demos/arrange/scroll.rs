@@ -214,7 +214,7 @@ fn zoom(commands: &mut UiCommands, factor: f32) {
 fn objects(ui: &mut Ui, view: View, picked: Option<i32>) {
     let (panel, size) = match view {
         View::Map => (
-            Panel::wrap_hstack().size((Sizing::fixed(MAP_W), Sizing::HUG)),
+            Panel::wrap_hstack().size((MAP_W, Sizing::HUG)),
             (Sizing::fixed(OBJECT_W), Sizing::fixed(48.0)),
         ),
         View::List => (

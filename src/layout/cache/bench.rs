@@ -27,7 +27,6 @@ use crate::internals::cache_fixture::{
     BROAD_DEPTH, BROAD_FANOUT, BroadChange, build_broad, build_broad_variant, build_deep,
 };
 use crate::primitives::color::RgbaF32;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
@@ -52,10 +51,10 @@ const GRID_ROWS: usize = 128;
 /// real cosmic-text shaping, an extra zstack per row, and group strokes, so
 /// measure is shaping-bound rather than mono-fallback.
 fn build_list(ui: &mut Ui) {
-    let group_chrome = Chrome::rounded(RgbaF32::hex(0x1a1a1a), Corners::all(12.0))
+    let group_chrome = Chrome::rounded(RgbaF32::hex(0x1a1a1a), 12.0)
         .with_border(Border::new(RgbaF32::hex(0x4d5663), 1.5));
-    let row_bg = Chrome::rounded(RgbaF32::hex(0x252525), Corners::all(6.0));
-    let avatar_chrome = Chrome::rounded(RgbaF32::hex(0x3a4a5c), Corners::all(10.0));
+    let row_bg = Chrome::rounded(RgbaF32::hex(0x252525), 6.0);
+    let avatar_chrome = Chrome::rounded(RgbaF32::hex(0x3a4a5c), 10.0);
     Panel::vstack()
         .id_salt("heavy-root")
         .gap(6.0)
@@ -87,7 +86,7 @@ fn build_list(ui: &mut Ui) {
                                     // Adds a nesting level.
                                     Panel::zstack()
                                         .id_salt(("h-avatar-wrap", g, r))
-                                        .size((Sizing::fixed(24.0), Sizing::fixed(24.0)))
+                                        .size(24.0)
                                         .show(ui, |ui| {
                                             Block::new()
                                                 .id_salt(("h-avatar", g, r))
@@ -255,7 +254,7 @@ fn build_scroll_window(ui: &mut Ui, first: usize) {
             for row in first..first + SCROLL_ROWS {
                 Panel::hstack()
                     .id_salt(row)
-                    .size((Sizing::FILL, Sizing::fixed(18.0)))
+                    .size((Sizing::FILL, 18.0))
                     .show(ui, |_ui| {});
             }
         });

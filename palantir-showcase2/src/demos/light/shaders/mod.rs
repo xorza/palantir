@@ -4,10 +4,9 @@
 use std::time::Duration;
 
 use palantir::{
-    Align, Assets, BackdropEffect, BackdropReach, Button, Chrome, ColorEffect, Configure, Corners,
+    Align, Assets, BackdropEffect, BackdropReach, Button, Chrome, ColorEffect, Configure,
     EffectKind, EffectName, EffectPaint, EffectParams, EffectSource, Justify, PaintAnimation,
-    Panel, PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec, Sizing, Text,
-    WidgetId,
+    Panel, PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec, Text, WidgetId,
 };
 
 use crate::action::Ui;
@@ -222,7 +221,7 @@ fn loop_every<U: EffectParams, K: EffectKind>(
     radius: f32,
     paint: EffectPaint<U, K>,
 ) {
-    let shape = ui.add_shape(Shape::rect().corners(Corners::all(radius)), paint);
+    let shape = ui.add_shape(Shape::rect().corners(radius), paint);
     if let Some(shape) = shape {
         shape.animate(PaintAnimation::clock().with_period(Duration::from_secs(seconds)));
     }
@@ -250,10 +249,10 @@ const CARD_RADIUS: f32 = 20.0;
 
 fn card(ui: &mut Ui, k: Kit, halo: impl FnOnce(&mut Ui)) {
     Panel::vstack()
-        .size((Sizing::fixed(260.0), Sizing::fixed(160.0)))
+        .size((260.0, 160.0))
         .child_align(Align::CENTER)
         .justify(Justify::Center)
-        .chrome(Chrome::rounded(k.t.raised, Corners::all(CARD_RADIUS)))
+        .chrome(Chrome::rounded(k.t.raised, CARD_RADIUS))
         .show(ui, |ui| {
             halo(ui);
             Text::new("Recording").style(&k.t.title()).show(ui);
@@ -282,7 +281,7 @@ fn stones(ui: &mut Ui) {
                     break;
                 }
                 let tile = Shape::rect().at(Rect::new(x, y, TILE, TILE));
-                ui.add_shape(tile.corners(Corners::all(8.0)), *tone);
+                ui.add_shape(tile.corners(8.0), *tone);
                 x += TILE + GAP;
             }
             y += TILE + GAP;

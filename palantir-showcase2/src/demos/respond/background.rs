@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Button, Configure, Corners, Panel, ProgressBar, Rect, Shape, Sizing, Text, Waker, Window, fmt,
+    Button, Configure, Panel, ProgressBar, Rect, Shape, Sizing, Text, Waker, Window, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -119,7 +119,7 @@ const CARD_W: f32 = 400.0;
 
 fn card(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
     Panel::vstack()
-        .size((Sizing::fixed(CARD_W), Sizing::HUG))
+        .size((CARD_W, Sizing::HUG))
         .padding(M.space.xl)
         .gap(M.space.lg)
         .chrome(k.t.card())
@@ -132,13 +132,13 @@ fn stacked(ui: &mut Ui, k: Kit, done: u16, of: u16) {
     const PITCH: f32 = (CARD_W - 2.0 * M.space.xl) / COLS as f32;
     let rows = of.div_ceil(COLS);
     Panel::canvas()
-        .size((Sizing::FILL, Sizing::fixed(f32::from(rows) * PITCH)))
+        .size((Sizing::FILL, f32::from(rows) * PITCH))
         .show(ui, |ui| {
             for frame in 0..of {
                 let at = PITCH * Vec2::new(f32::from(frame % COLS), f32::from(frame / COLS));
                 let square = Rect::new(at.x, at.y, PITCH - 4.0, PITCH - 4.0);
                 let ink = if frame < done { k.t.ink } else { k.t.hairline };
-                ui.add_shape(Shape::rect().at(square).corners(Corners::all(3.0)), ink);
+                ui.add_shape(Shape::rect().at(square).corners(3.0), ink);
             }
         });
 }

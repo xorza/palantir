@@ -299,7 +299,7 @@ fn mount(ui: &mut Ui, k: Kit, draft: &Config) {
                 .speed(0.1)
                 .decimals(1)
                 .suffix("°")
-                .size((Sizing::fixed(96.0), Sizing::HUG))
+                .size((96.0, Sizing::HUG))
                 .show(ui)
                 .on_change(ui, |v| set(ConfigChange::Latitude(v)));
         });
@@ -333,7 +333,7 @@ fn motion(ui: &mut Ui, k: Kit, draft: &Config) {
                 .speed(0.25)
                 .decimals(0)
                 .suffix("″")
-                .size((Sizing::fixed(96.0), Sizing::HUG))
+                .size((96.0, Sizing::HUG))
                 .show(ui)
                 .on_change(ui, |v| set(ConfigChange::Backlash(v)));
         });

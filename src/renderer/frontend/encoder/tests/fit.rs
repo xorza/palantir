@@ -5,7 +5,7 @@ use glam::{UVec2, Vec2};
 use crate::damage::region::DamageRegion;
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::renderer::frontend::payload::draw_stroke_payload::{DrawStrokePayload, StrokePath};
 use crate::shape::image_paint::ImagePaint;
 use crate::widget_core::configure::Configure;
@@ -264,15 +264,12 @@ fn a_polyline_fits_its_owner_where_it_is_drawn() {
     let mut h = Harness::mono(UVec2::new(100, 100));
     let points = [Vec2::ZERO, Vec2::splat(10.0)];
     h.frame(|ui| {
-        Panel::canvas()
-            .auto_id()
-            .size((Sizing::fixed(40.0), Sizing::fixed(20.0)))
-            .show(ui, |ui| {
-                ui.add_shape(
-                    Shape::polyline(&points).fit(Fit::Fill),
-                    Stroke::new(RgbaF32::WHITE, 1.0),
-                );
-            });
+        Panel::canvas().auto_id().size((40.0, 20.0)).show(ui, |ui| {
+            ui.add_shape(
+                Shape::polyline(&points).fit(Fit::Fill),
+                Stroke::new(RgbaF32::WHITE, 1.0),
+            );
+        });
     });
     let cmds = h.encode_paint();
     let [
@@ -313,17 +310,14 @@ fn an_arc_of_no_sweep_paints_its_dot_in_the_ramp_start() {
     let ramp = ColorRamp::from([red, RgbaF32::new(0.0, 0.0, 1.0, 1.0)]);
     let mut h = Harness::mono(UVec2::new(100, 100));
     h.frame(|ui| {
-        Panel::canvas()
-            .auto_id()
-            .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
-            .show(ui, |ui| {
-                ui.add_shape(
-                    Shape::arc(0.0, 0.0),
-                    Stroke::new(RgbaF32::WHITE, 4.0)
-                        .with_ramp(ramp)
-                        .with_cap(LineCap::Round),
-                );
-            });
+        Panel::canvas().auto_id().size(20.0).show(ui, |ui| {
+            ui.add_shape(
+                Shape::arc(0.0, 0.0),
+                Stroke::new(RgbaF32::WHITE, 4.0)
+                    .with_ramp(ramp)
+                    .with_cap(LineCap::Round),
+            );
+        });
     });
     let cmds = h.encode_paint();
     let rects: Vec<_> = cmds.calls.iter().filter_map(support::as_rect).collect();

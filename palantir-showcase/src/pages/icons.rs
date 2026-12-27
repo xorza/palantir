@@ -7,7 +7,7 @@
 use palantir::widget::Recorder;
 use palantir::{
     Align, Assets, ColorButton, ColorPicker, Configure, CursorIcon, IconHandle, IconPaint, IconSet,
-    IconTable, Panel, RgbaF32, Sense, Shape, Sizing, Text,
+    IconTable, Panel, RgbaF32, Sense, Shape, Text,
 };
 
 use crate::action::{Action, Ui};
@@ -300,7 +300,7 @@ fn cursors(ui: &mut Ui, k: Kit) {
                 for (icon, name) in CURSORS {
                     let hovered = Panel::zstack()
                         .id_salt(name)
-                        .size((Sizing::fixed(120.0), Sizing::fixed(48.0)))
+                        .size((120.0, 48.0))
                         .child_align(Align::CENTER)
                         .sense(Sense::HOVER)
                         .chrome(k.t.card())

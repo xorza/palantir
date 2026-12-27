@@ -44,7 +44,7 @@ fn endpoint_segments_collapse_without_invalid_fill_weights() {
         let mut h = Harness::mono(UVec2::new(100, 20));
         let root = h.frame_value(|ui| {
             ProgressBar::new(fraction)
-                .size((Sizing::fixed(100.0), Sizing::fixed(10.0)))
+                .size((100.0, 10.0))
                 .show(ui)
                 .node(ui)
         });

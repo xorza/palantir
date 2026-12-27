@@ -11,7 +11,7 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
 use crate::scene::tree::node_id::NodeId;
@@ -618,7 +618,7 @@ fn a_run_keeps_the_last_output_only_while_its_inputs_hold() {
             ui.layer(Layer::Popup).at(popup_at).show(|ui| {
                 Block::new()
                     .id(WidgetId::from_hash("popup"))
-                    .size((Sizing::fixed(30.0), Sizing::fixed(10.0)))
+                    .size((30.0, 10.0))
                     .margin(5.0)
                     .show(ui);
             });

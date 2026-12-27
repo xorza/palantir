@@ -172,7 +172,7 @@ fn hstack_gap_inserts_space_between_children() {
 fn hstack_align_center_centers_child_on_cross_axis() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(200.0, 100.0), |rec| {
-        let row = Widget::hstack().size((Sizing::FILL, Sizing::fixed(100.0)));
+        let row = Widget::hstack().size((Sizing::FILL, 100.0));
         rec.node("root", row, |rec| {
             rec.leaf("c", Widget::leaf().size((40.0, 20.0)).align(Align::CENTER));
         });
@@ -287,7 +287,7 @@ fn stack_mixed_sizing_modes_have_exact_axis_symmetric_layout() {
 fn hstack_fill_max_size_caps_arranged_share() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(400.0, 100.0), |rec| {
-        let row = Widget::hstack().size((Sizing::fixed(200.0), Sizing::fixed(40.0)));
+        let row = Widget::hstack().size((200.0, 40.0));
         rec.node("root", row, |rec| {
             rec.leaf("fixed", Widget::leaf().size((20.0, 20.0)));
             rec.leaf(
@@ -310,13 +310,10 @@ fn parent_max_size_clamps_children_available() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(1000.0, 200.0), |rec| {
         let capped = Widget::vstack()
-            .size((Sizing::FILL, Sizing::fixed(40.0)))
+            .size((Sizing::FILL, 40.0))
             .max_size(Size::new(200.0, f32::INFINITY));
         rec.node("capped-parent", capped, |rec| {
-            rec.leaf(
-                "inner",
-                Widget::hstack().size((Sizing::FILL, Sizing::fixed(20.0))),
-            );
+            rec.leaf("inner", Widget::hstack().size((Sizing::FILL, 20.0)));
         });
     });
     assert_eq!(
@@ -336,13 +333,11 @@ fn fill_cross_axis_stretches_regardless_of_align() {
     for align in [Align::LEFT, Align::CENTER, Align::RIGHT] {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(400.0, 100.0), |rec| {
-            let col = Widget::vstack().size((Sizing::fixed(400.0), Sizing::fixed(100.0)));
+            let col = Widget::vstack().size((400.0, 100.0));
             rec.node("root", col, |rec| {
                 rec.leaf(
                     "child",
-                    Widget::leaf()
-                        .size((Sizing::FILL, Sizing::fixed(20.0)))
-                        .align(align),
+                    Widget::leaf().size((Sizing::FILL, 20.0)).align(align),
                 );
             });
         });
@@ -371,7 +366,7 @@ fn hstack_child_align_per_axis_with_overrides() {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(200.0, 100.0), |rec| {
             let row = Widget::hstack()
-                .size((Sizing::FILL, Sizing::fixed(100.0)))
+                .size((Sizing::FILL, 100.0))
                 .child_align(VAlign::Center);
             rec.node("root", row, |rec| {
                 rec.leaf("a", Widget::leaf().size((40.0, 20.0)));

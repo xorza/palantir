@@ -28,7 +28,6 @@ use crate::primitives::input::focus_policy::FocusPolicy;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::input_delta::InputDelta;
 use crate::primitives::input::key_class::KeyFilter;
-use crate::primitives::layout::sizing::Sizing;
 use crate::scene::layer::Layer;
 use crate::ui::Ui;
 use crate::ui::recorder::Recording;
@@ -63,9 +62,7 @@ impl Input {
 const BUTTON_SURFACE: UVec2 = UVec2::new(200, 80);
 
 fn fixed_button<'a>(id: WidgetId) -> Button<'a> {
-    Button::new()
-        .id(id)
-        .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+    Button::new().id(id).size((100.0, 40.0))
 }
 
 fn build_button(id: WidgetId) -> impl Fn(&mut Ui<Heard>) + Copy {

@@ -191,7 +191,7 @@ impl Field {
             Panel::hstack().auto_id().show(ui, |ui| {
                 let mut field = TextEdit::live(ui, WidgetId::from_hash(self.id), buf)
                     .multiline(self.multiline)
-                    .size((Sizing::fixed(self.size.x), Sizing::fixed(self.size.y)));
+                    .size((self.size.x, self.size.y));
                 if let Some(p) = self.padding {
                     field = field.padding(p);
                 }
@@ -200,7 +200,7 @@ impl Field {
                     // Not focusable: these tests press a widget a click doesn't focus.
                     Button::new()
                         .id(WidgetId::from_hash("plain"))
-                        .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                        .size((100.0, 40.0))
                         .focusable(false)
                         .show(ui);
                 }

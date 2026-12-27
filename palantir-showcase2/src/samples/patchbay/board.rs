@@ -6,7 +6,7 @@ use palantir::glam::Vec2;
 use palantir::{
     BarMode, Border, Configure, CubicBezier, Drag, DragPhase, Key, LineCap, LineJoin, Menu,
     MenuItem, MenuSeparator, Panel, PointerButton, Rect, Response, RgbaF32, Scroll, Sense, Shape,
-    Shortcut, Size, SizeSpec, Sizing, Stroke, TextStyle, UiCommands, WidgetId, ZoomConfig, fmt,
+    Shortcut, Size, SizeSpec, Stroke, TextStyle, UiCommands, WidgetId, ZoomConfig, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -359,7 +359,7 @@ impl Board {
         view.show(ui, |ui| {
             let board = Panel::canvas()
                 .id(board_id())
-                .size((Sizing::fixed(BOARD.w), Sizing::fixed(BOARD.h)))
+                .size(BOARD)
                 .sense(Sense::DRAG)
                 .show(ui, |ui| {
                     grid(ui, k);
@@ -428,7 +428,7 @@ impl Board {
         let face = Panel::canvas()
             .id(node_id(id))
             .at(node.at)
-            .size((Sizing::fixed(NODE_W), Sizing::fixed(height(kind))))
+            .size((NODE_W, height(kind)))
             .sense(Sense::DRAG)
             .chrome(card.with_border(Border::new(edge, M.stroke.fine)))
             .show(ui, |ui| {

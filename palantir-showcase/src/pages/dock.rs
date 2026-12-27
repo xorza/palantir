@@ -3,9 +3,9 @@
 
 use palantir::widget::Recorder;
 use palantir::{
-    Block, Button, Chrome, ColorPicker, Configure, Corners, DockDrop, DockOperation, DockState,
-    DockTabMenu, DockTabs, DockView, InternedStr, MenuItem, Panel, RgbaF32, Size, SizeSpec, Sizing,
-    SplitHalf, SplitSide, SplitSize, TabChip, Text, fmt,
+    Block, Button, Chrome, ColorPicker, Configure, DockDrop, DockOperation, DockState, DockTabMenu,
+    DockTabs, DockView, InternedStr, MenuItem, Panel, RgbaF32, Size, SizeSpec, SplitHalf,
+    SplitSide, SplitSize, TabChip, Text, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -144,7 +144,7 @@ impl DockTabs for Panes {
                     Tab::Canvas => {
                         Block::new()
                             .size(SizeSpec::FILL)
-                            .chrome(Chrome::rounded(self.color, Corners::all(M.radius.card)))
+                            .chrome(Chrome::rounded(self.color, M.radius.card))
                             .show(ui);
                     }
                     Tab::Layers => {
@@ -171,8 +171,8 @@ impl DockTabs for Panes {
         if tab == Tab::Canvas {
             Block::new()
                 .id(chip.id.with("dot"))
-                .size((Sizing::fixed(6.0), Sizing::fixed(6.0)))
-                .chrome(Chrome::rounded(chip.text.color, Corners::all(3.0)))
+                .size(6.0)
+                .chrome(Chrome::rounded(chip.text.color, 3.0))
                 .show(ui);
         }
     }

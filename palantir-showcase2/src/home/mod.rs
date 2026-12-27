@@ -230,7 +230,7 @@ fn example(ui: &mut Ui, k: Kit, home: &Home) {
                 .show(ui, |ui| home.counter.record(ui));
             Panel::zstack()
                 .id_salt("code")
-                .size((Sizing::FILL, Sizing::fixed(CODE_H)))
+                .size((Sizing::FILL, CODE_H))
                 .show(ui, |ui| home.code.show(ui, k, &[], None, code));
         });
 }
@@ -331,7 +331,7 @@ fn card(ui: &mut Ui, app: &AppState, k: Kit, sample: &Sample) -> Response {
     Button::new()
         .id(WidgetId::from_hash(("showcase::home", sample.page)))
         .style(look)
-        .size((Sizing::FILL, Sizing::fixed(CARD_H)))
+        .size((Sizing::FILL, CARD_H))
         .padding(0.0)
         .show_with(ui, |ui, _| {
             let pens = Pens {

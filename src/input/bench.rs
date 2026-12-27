@@ -29,7 +29,7 @@ use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::math::libm_ext::Libm;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
@@ -86,17 +86,14 @@ fn build_ui(ui: &mut Ui) {
                     Panel::vstack()
                         .auto_id()
                         .gap(0.0)
-                        .size((Sizing::fixed(4000.0), Sizing::fixed(4000.0)))
+                        .size(4000.0)
                         .show(ui, |ui| {
                             for i in 0..64 {
                                 Text::new("scroll content")
                                     .id_salt(("scrolltxt", i))
                                     .show(ui);
                             }
-                            Block::new()
-                                .auto_id()
-                                .size((Sizing::fixed(4000.0), Sizing::fixed(4000.0)))
-                                .show(ui);
+                            Block::new().auto_id().size(4000.0).show(ui);
                         });
                 });
 

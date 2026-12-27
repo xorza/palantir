@@ -429,7 +429,7 @@ fn setting(
         let shown = fmt!(ui, "{shown:.2}");
         Text::new(shown)
             .style(&k.t.mono(k.t.ink_dim))
-            .size((Sizing::fixed(40.0), Sizing::HUG))
+            .size((40.0, Sizing::HUG))
             .text_align(Align::RIGHT)
             .show(ui);
     });
@@ -444,7 +444,7 @@ fn row(ui: &mut Ui, k: Kit, label: &'static str, body: impl FnOnce(&mut Ui)) {
         .show(ui, |ui| {
             Text::new(label)
                 .style(&k.t.dim())
-                .size((Sizing::fixed(76.0), Sizing::HUG))
+                .size((76.0, Sizing::HUG))
                 .show(ui);
             body(ui);
         });
@@ -546,10 +546,7 @@ fn zoomed(ui: &mut Ui, viewport: Option<Size>, fitted: bool, handle: ImageHandle
     scroll
         .show(ui, |ui| {
             Panel::canvas()
-                .size((
-                    Sizing::fixed(room.x.max(PICTURE.x)),
-                    Sizing::fixed(room.y.max(PICTURE.y)),
-                ))
+                .size((room.x.max(PICTURE.x), room.y.max(PICTURE.y)))
                 .show(ui, |ui| {
                     let at = 0.5 * (room - PICTURE).max(Vec2::ZERO);
                     let filter = if zoom < SQUARES_FROM {

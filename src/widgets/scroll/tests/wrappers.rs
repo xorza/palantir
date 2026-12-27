@@ -42,7 +42,7 @@ fn split_routes_every_setter_to_one_wrapper() {
     let rows: [Row; 26] = [
         (
             "size",
-            |s| s.size((Sizing::fixed(120.0), Sizing::HUG)),
+            |s| s.size((120.0, Sizing::HUG)),
             Side::Outer,
             |n| n.size = Some((Sizing::fixed(120.0), Sizing::HUG).into()),
         ),
@@ -60,13 +60,13 @@ fn split_routes_every_setter_to_one_wrapper() {
         ),
         (
             "padding",
-            |s| s.padding(Spacing::all(4.0)),
+            |s| s.padding(4.0),
             Side::Inner,
             |n| n.padding = Some(Spacing::all(4.0)),
         ),
         (
             "margin",
-            |s| s.margin(Spacing::all(-2.0)),
+            |s| s.margin(-2.0),
             Side::Outer,
             |n| n.margin = Some(Spacing::all(-2.0)),
         ),
@@ -201,7 +201,7 @@ fn split_routes_every_setter_to_one_wrapper() {
         // A themed default writes the same field as the setter; one row proves it routes too.
         (
             "default_padding",
-            |s| s.default_padding(Spacing::all(6.0)),
+            |s| s.default_padding(6.0),
             Side::Inner,
             |n| n.padding = Some(Spacing::all(6.0)),
         ),

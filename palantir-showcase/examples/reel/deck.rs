@@ -206,8 +206,8 @@ impl App for Deck {
                         Panel::zstack()
                             .id(frame_id(k))
                             .at(slide_origin(k))
-                            .size((Sizing::fixed(SLIDE.x), Sizing::fixed(SLIDE.y)))
-                            .chrome(Chrome::rounded(ground, Corners::all(24.0)))
+                            .size((SLIDE.x, SLIDE.y))
+                            .chrome(Chrome::rounded(ground, 24.0))
                             .clip(ClipMode::Rounded)
                             .show(ui, |ui| self.slide(k, ui));
                     }
@@ -298,7 +298,7 @@ impl Deck {
                 code::listing(ui, flash);
                 Panel::vstack()
                     .id(id(1, "window"))
-                    .size((Sizing::fixed(320.0), Sizing::fixed(200.0)))
+                    .size((320.0, 200.0))
                     .padding(24.0)
                     .gap(16.0)
                     .chrome(window_chrome(ui))
@@ -328,7 +328,7 @@ impl Deck {
                 .show(ui);
             Panel::hstack()
                 .id(id(2, "window"))
-                .size((Sizing::fixed(width), Sizing::fixed(220.0)))
+                .size((width, 220.0))
                 .padding(16.0)
                 .gap(12.0)
                 .chrome(window_chrome(ui))
@@ -347,7 +347,7 @@ impl Deck {
             Panel::vstack()
                 .id(id(3, "column"))
                 .gap(24.0)
-                .size((Sizing::fixed(520.0), Sizing::HUG))
+                .size((520.0, Sizing::HUG))
                 .show(ui, |ui| {
                     Switch::new(switch)
                         .id(id(3, "switch"))
@@ -361,7 +361,7 @@ impl Deck {
                         .on_change(ui, Action::Slide);
                     ComboBox::new(combo, BLENDS, |text| *text)
                         .id(id(3, "combo"))
-                        .size((Sizing::fixed(220.0), Sizing::HUG))
+                        .size((220.0, Sizing::HUG))
                         .show(ui)
                         .on_change(ui, Action::Blend);
                     TextEdit::new(name)
@@ -387,7 +387,7 @@ impl Deck {
                 .id(id(4, "card"))
                 .gap(14.0)
                 .padding(24.0)
-                .size((Sizing::fixed(560.0), Sizing::HUG))
+                .size((560.0, Sizing::HUG))
                 .chrome(window_chrome(ui))
                 .show(ui, |ui| {
                     Text::new("Export").bold().show(ui);
@@ -433,7 +433,7 @@ impl Deck {
                                 .id(id_at(5, "blob", i))
                                 .at((60.0 + 210.0 * i as f32, 40.0 + 90.0 * (i % 2) as f32))
                                 .size(170.0)
-                                .chrome(Chrome::rounded(RgbaF32::hex(hex), Corners::all(85.0)))
+                                .chrome(Chrome::rounded(RgbaF32::hex(hex), 85.0))
                                 .show(ui);
                         }
                         let material = if glass {
@@ -450,7 +450,7 @@ impl Deck {
                         ui.add_shape(
                             Shape::rect()
                                 .at(Rect::new(x, 70.0, 360.0, 220.0))
-                                .corners(Corners::all(32.0)),
+                                .corners(32.0),
                             Paint::from(RgbaF32::WHITE.with_alpha(0.12))
                                 .with_border(Border::new(RgbaF32::WHITE.with_alpha(0.35), 1.0))
                                 .with_material(material),
@@ -477,7 +477,7 @@ impl Deck {
                         Block::new()
                             .id(id(6, "gradient"))
                             .at((40.0, 20.0))
-                            .size((Sizing::fixed(320.0), Sizing::fixed(200.0)))
+                            .size((320.0, 200.0))
                             .chrome(Chrome {
                                 corners: Corners::all(28.0),
                                 paint: Paint {
@@ -531,8 +531,8 @@ impl Deck {
         Self::page(ui, 8, "Raw wgpu in a widget", |ui| {
             Panel::zstack()
                 .id(id(8, "frame"))
-                .size((Sizing::fixed(720.0), Sizing::fixed(400.0)))
-                .chrome(Chrome::rounded(RgbaF32::hex(0x101320), Corners::all(40.0)))
+                .size((720.0, 400.0))
+                .chrome(Chrome::rounded(RgbaF32::hex(0x101320), 40.0))
                 .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
                     GpuView::new(&cube)
@@ -573,7 +573,7 @@ impl Deck {
                     let shown = (t - 0.8 * i as f32).clamp(0.0, 1.0);
                     Panel::vstack()
                         .id(id_at(9, "card", i))
-                        .size((Sizing::fixed(340.0), Sizing::fixed(160.0)))
+                        .size((340.0, 160.0))
                         .padding(20.0)
                         .gap(10.0)
                         .chrome(window_chrome(ui))
@@ -698,7 +698,7 @@ fn col(ui: &mut Ui, k: usize, name: &str, label: &str, sizing: Sizing, hex: u32)
         .id(id(k, name))
         .size((sizing, Sizing::FILL))
         .padding(12.0)
-        .chrome(Chrome::rounded(RgbaF32::hex(hex), Corners::all(10.0)))
+        .chrome(Chrome::rounded(RgbaF32::hex(hex), 10.0))
         .show(ui, |ui| {
             Text::new(label)
                 .font_size(20.0)

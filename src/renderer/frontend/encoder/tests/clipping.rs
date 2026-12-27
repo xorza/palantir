@@ -5,7 +5,6 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::paint::Paint;
@@ -104,11 +103,8 @@ fn clip_rounded_fits_overflowing_radii_before_the_uneven_inset() {
             Panel::zstack()
                 .id(WidgetId::from_hash("pill"))
                 .size((100.0, 30.0))
-                .padding(Spacing::xy(10.0, 2.0))
-                .chrome(Chrome::rounded(
-                    RgbaF32::srgb(0.2, 0.2, 0.2),
-                    Corners::all(20.0),
-                ))
+                .padding((10.0, 2.0))
+                .chrome(Chrome::rounded(RgbaF32::srgb(0.2, 0.2, 0.2), 20.0))
                 .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
                     Block::new()
@@ -168,12 +164,12 @@ fn nested_clips_each_emit_their_own_pair() {
         Panel::hstack().auto_id().show(ui, |ui| {
             Panel::zstack()
                 .id(WidgetId::from_hash("outer"))
-                .size(Sizing::fixed(100.0))
+                .size(100.0)
                 .clip(ClipMode::Rect)
                 .show(ui, |ui| {
                     Panel::zstack()
                         .id(WidgetId::from_hash("inner"))
-                        .size(Sizing::fixed(50.0))
+                        .size(50.0)
                         .clip(ClipMode::Rect)
                         .show(ui, |_| {});
                 });

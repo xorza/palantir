@@ -16,7 +16,6 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::effect::lens::Lens;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::identity::effect_id::EffectId;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::paint::chrome::Chrome;
@@ -213,7 +212,7 @@ fn a_want_builds_the_clipped_half_too() {
             Panel::canvas()
                 .id_salt("rounded")
                 .size(8.0)
-                .chrome(Chrome::rounded(RgbaF32::WHITE, Corners::all(3.0)))
+                .chrome(Chrome::rounded(RgbaF32::WHITE, 3.0))
                 .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
                     ui.add_shape(Shape::rect(), EffectPaint::new(BLUE, ()));

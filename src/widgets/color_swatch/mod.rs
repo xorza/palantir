@@ -6,7 +6,6 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
 use crate::shape::Shape;
@@ -74,9 +73,7 @@ impl<'a> ColorSwatch<'a> {
         let ui_theme = Rc::clone(ui.theme());
         let theme = self.style.unwrap_or(&ui_theme.color_picker);
         let side = domain::length_at_least(theme.swatch_size, 1.0);
-        let mut widget = self
-            .widget
-            .default_size((Sizing::fixed(side), Sizing::fixed(side)));
+        let mut widget = self.widget.default_size(side);
         let response = widget.activation_response(ui, Activation::Button);
         let color = if response.disabled {
             theme.disabled_veil.over(self.color)

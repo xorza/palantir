@@ -340,13 +340,13 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                 Text::new("join").style(&k.t.caption()).show(ui);
                 ComboBox::new(&l.join, JOINS, |join| join.0)
                     .id_salt("join")
-                    .size((Sizing::fixed(100.0), Sizing::HUG))
+                    .size((100.0, Sizing::HUG))
                     .show(ui)
                     .on_change(ui, |v| Action::set(|s: &mut LiveStroke| &mut s.join, v));
                 Text::new("cap").style(&k.t.caption()).show(ui);
                 ComboBox::new(&l.cap, CAPS, |cap| cap.0)
                     .id_salt("cap")
-                    .size((Sizing::fixed(100.0), Sizing::HUG))
+                    .size((100.0, Sizing::HUG))
                     .show(ui)
                     .on_change(ui, |v| Action::set(|s: &mut LiveStroke| &mut s.cap, v));
             });

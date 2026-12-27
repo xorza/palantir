@@ -10,7 +10,7 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
@@ -105,7 +105,7 @@ fn off_surface_first_seen_node_skips_prev_insert() {
             .show(ui, |ui| {
                 Panel::hstack()
                     .id(WidgetId::from_hash("off"))
-                    .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+                    .size(50.0)
                     .chrome(Chrome::new(BLUE))
                     .show(ui, |_| {});
             });
@@ -150,7 +150,7 @@ fn offscreen_node_scrolling_into_view_is_covered_and_stays_sound() {
                             let Some(fill) = fill else { continue };
                             Block::new()
                                 .id(WidgetId::from_hash(key))
-                                .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                                .size((100.0, 40.0))
                                 .chrome(Chrome::new(fill))
                                 .show(ui);
                         }

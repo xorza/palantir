@@ -65,7 +65,7 @@ fn build_grid(ui: &mut Ui, row_bg: Option<RgbaF32>, fill: impl Fn(usize) -> Rgba
                 let mut row = Panel::hstack()
                     .id_salt(("row", r))
                     .gap(2.0)
-                    .size((Sizing::FILL, Sizing::fixed(20.0)));
+                    .size((Sizing::FILL, 20.0));
                 if let Some(bg) = row_bg {
                     row = row.chrome(Chrome::new(bg));
                 }
@@ -73,7 +73,7 @@ fn build_grid(ui: &mut Ui, row_bg: Option<RgbaF32>, fill: impl Fn(usize) -> Rgba
                     for c in 0..COLS {
                         Block::new()
                             .id_salt(("cell", r, c))
-                            .size((Sizing::fixed(30.0), Sizing::FILL))
+                            .size((30.0, Sizing::FILL))
                             .chrome(Chrome::new(fill(r * COLS + c)))
                             .show(ui);
                     }
@@ -279,7 +279,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
     let canvas_body = |c: usize, count: u32, ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash(("canvas", c)))
-            .size((Sizing::fixed(40.0), Sizing::fixed(25.0)))
+            .size((40.0, 25.0))
             .chrome(Chrome::new(RgbaF32::srgb(0.1, 0.1, 0.12)))
             .show(ui, |ui| {
                 for s in 0..count {
@@ -303,7 +303,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
                 for r in 0..CANVAS_ROWS {
                     Panel::hstack()
                         .id_salt(("row", r))
-                        .size((Sizing::FILL, Sizing::fixed(25.0)))
+                        .size((Sizing::FILL, 25.0))
                         .show(ui, |ui| {
                             for col in 0..CANVAS_COLS {
                                 let c = r * CANVAS_COLS + col;
@@ -466,7 +466,7 @@ fn build_ordered_siblings(ui: &mut Ui, order: &[usize]) {
             for &i in order {
                 Block::new()
                     .id_salt(("sib", i))
-                    .size((Sizing::fixed(120.0), Sizing::fixed(60.0)))
+                    .size((120.0, 60.0))
                     .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.2, 0.25)))
                     .show(ui);
             }

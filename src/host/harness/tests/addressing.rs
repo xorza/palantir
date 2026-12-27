@@ -5,7 +5,6 @@ use crate::host::harness::*;
 use crate::input::test_internals::Heard;
 use crate::internals::panic_probe;
 use crate::primitives::geometry::size::Size;
-use crate::primitives::layout::sizing::Sizing;
 use crate::scene::layer::Layer;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
@@ -76,7 +75,7 @@ fn addressing_a_widget_refuses_to_click_through_something_on_top() {
                 Button::new()
                     .id(id)
                     .label(label)
-                    .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                    .size((100.0, 40.0))
                     .show(ui)
                     .on_click(ui, move |_| id);
             }
@@ -108,13 +107,13 @@ fn layout_rect_is_pre_transform_and_rect_is_what_the_pointer_hits() {
     let scaled = |ui: &mut Ui| {
         Panel::canvas()
             .id(WidgetId::from_hash("scaled-outer"))
-            .size((Sizing::fixed(200.0), Sizing::fixed(100.0)))
+            .size((200.0, 100.0))
             .transform(TranslateScale::from_scale(2.0))
             .show(ui, |ui| {
                 Button::new()
                     .id(inner)
                     .label("x")
-                    .size((Sizing::fixed(40.0), Sizing::fixed(20.0)))
+                    .size((40.0, 20.0))
                     .show(ui);
             });
     };

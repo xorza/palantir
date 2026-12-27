@@ -4,8 +4,8 @@ use std::f32::consts::PI;
 
 use palantir::widget::{Behavior, BehaviorCtx, Widget, WidgetInput};
 use palantir::{
-    Align, Border, Chrome, Configure, Corners, DragPhase, Key, KeyFilter, LineCap, Panel,
-    PointerButton, Rect, Sense, Shape, Stroke, WidgetId, fmt,
+    Align, Border, Chrome, Configure, DragPhase, Key, KeyFilter, LineCap, Panel, PointerButton,
+    Rect, Sense, Shape, Stroke, WidgetId, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -178,8 +178,7 @@ fn dial_id() -> WidgetId {
 
 /// The dial's face; the framework draws the focus ring on its corners.
 fn face(k: Kit, size: f32) -> Chrome {
-    Chrome::rounded(k.t.ground, Corners::all(0.5 * size))
-        .with_border(Border::new(k.t.border, M.stroke.hairline))
+    Chrome::rounded(k.t.ground, 0.5 * size).with_border(Border::new(k.t.border, M.stroke.hairline))
 }
 
 fn beside(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {

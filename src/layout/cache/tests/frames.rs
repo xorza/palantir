@@ -202,7 +202,7 @@ fn cache_hit_preserves_per_driver_rects() {
             Panel::vstack().auto_id().show(ui, |ui| {
                 Panel::vstack()
                     .id(WidgetId::from_hash("freeze"))
-                    .size((Sizing::fixed(200.0), Sizing::HUG))
+                    .size((200.0, Sizing::HUG))
                     .show(ui, |ui| {
                         for (i, label) in [
                             "needs-some-room-here",
@@ -225,7 +225,7 @@ fn cache_hit_preserves_per_driver_rects() {
             Panel::vstack().auto_id().show(ui, |ui| {
                 Panel::wrap_hstack()
                     .id(WidgetId::from_hash("wrap"))
-                    .size((Sizing::fixed(120.0), Sizing::HUG))
+                    .size((120.0, Sizing::HUG))
                     .gap(4.0)
                     .line_gap(4.0)
                     .show(ui, |ui| {
@@ -245,7 +245,7 @@ fn cache_hit_preserves_per_driver_rects() {
             Panel::vstack().auto_id().show(ui, |ui| {
                 Panel::zstack()
                     .id(WidgetId::from_hash("z"))
-                    .size((Sizing::fixed(160.0), Sizing::fixed(40.0)))
+                    .size((160.0, 40.0))
                     .show(ui, |ui| {
                         for (i, label) in ["under", "over"].iter().enumerate() {
                             Text::new(*label)
@@ -260,7 +260,7 @@ fn cache_hit_preserves_per_driver_rects() {
             Panel::vstack().auto_id().show(ui, |ui| {
                 Panel::canvas()
                     .id(WidgetId::from_hash("c"))
-                    .size((Sizing::fixed(200.0), Sizing::fixed(80.0)))
+                    .size((200.0, 80.0))
                     .show(ui, |ui| {
                         for (i, label, pos) in [
                             (0, "tl", glam::Vec2::new(4.0, 4.0)),
@@ -344,7 +344,7 @@ fn encoded_buffer_stable_across_cache_hit_boundary() {
                     });
                 Block::new()
                     .id(WidgetId::from_hash("under"))
-                    .size((Sizing::FILL, Sizing::fixed(20.0)))
+                    .size((Sizing::FILL, 20.0))
                     .chrome(Chrome::new(RgbaF32::srgb(0.4, 0.4, 0.5)))
                     .show(ui);
             });
@@ -368,10 +368,7 @@ fn cache_rects_match_cold_oracle_across_resizes() {
                               01234567890123456789";
     let rows = |ui: &mut Ui, salt: &'static str| {
         for i in 0..8u32 {
-            Block::new()
-                .id_salt((salt, i))
-                .size((Sizing::fixed(120.0), Sizing::fixed(50.0)))
-                .show(ui);
+            Block::new().id_salt((salt, i)).size((120.0, 50.0)).show(ui);
         }
     };
     let record = |ui: &mut Ui| {
@@ -415,7 +412,7 @@ fn cache_rects_match_cold_oracle_across_resizes() {
                         for i in 0..3u32 {
                             Block::new()
                                 .id_salt(("block", i))
-                                .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                                .size((100.0, 40.0))
                                 .show(ui);
                         }
                     });
@@ -428,7 +425,7 @@ fn cache_rects_match_cold_oracle_across_resizes() {
                         for i in 0..6u32 {
                             Block::new()
                                 .id_salt(("wrap-item", i))
-                                .size((Sizing::fixed(150.0), Sizing::fixed(20.0)))
+                                .size((150.0, 20.0))
                                 .show(ui);
                         }
                     });
@@ -437,11 +434,11 @@ fn cache_rects_match_cold_oracle_across_resizes() {
                     .show(ui, |ui| {
                         Block::new()
                             .id_salt("fill-share")
-                            .size((Sizing::fixed(80.0), Sizing::FILL))
+                            .size((80.0, Sizing::FILL))
                             .show(ui);
                         Block::new()
                             .id_salt("fill-fixed")
-                            .size((Sizing::fixed(80.0), Sizing::fixed(30.0)))
+                            .size((80.0, 30.0))
                             .show(ui);
                     });
                 Panel::vstack()
@@ -504,7 +501,7 @@ fn cache_rects_match_cold_oracle_across_resizes() {
                     .show(ui, |ui| {
                         Block::new()
                             .id_salt("height-share-header")
-                            .size((Sizing::fixed(80.0), Sizing::fixed(30.0)))
+                            .size((80.0, 30.0))
                             .show(ui);
                         Scroll::vertical()
                             .id(WidgetId::from_hash("height-share-scroll"))
@@ -645,7 +642,7 @@ fn measure_cache_hit_restores_the_floor_its_parent_reads() {
     let build = |ui: &mut Ui, tick: u32| {
         Panel::vstack()
             .auto_id()
-            .size((Sizing::fixed(360.0), Sizing::fixed(50.0)))
+            .size((360.0, 50.0))
             .show(ui, |ui| {
                 Panel::zstack()
                     .id(WidgetId::from_hash("mid"))
@@ -653,7 +650,7 @@ fn measure_cache_hit_restores_the_floor_its_parent_reads() {
                     .show(ui, |ui| {
                         Panel::vstack()
                             .id(WidgetId::from_hash("paragraph"))
-                            .size((Sizing::fixed(344.0), Sizing::HUG))
+                            .size((344.0, Sizing::HUG))
                             .show(ui, |ui| {
                                 Text::new(
                                     "The quick brown fox jumps over the lazy dog. \
@@ -700,7 +697,7 @@ fn moved_subtree_replays_translated_rects() {
             .show(ui, |ui| {
                 Panel::zstack()
                     .id(WidgetId::from_hash("header"))
-                    .size((Sizing::FILL, Sizing::fixed(header_h)))
+                    .size((Sizing::FILL, header_h))
                     .show(ui, |_ui| {});
                 Panel::vstack()
                     .id(WidgetId::from_hash("stable"))
@@ -709,12 +706,12 @@ fn moved_subtree_replays_translated_rects() {
                         for row in 0..ROWS {
                             let outer = Panel::hstack()
                                 .id(WidgetId::from_hash(("row", row)))
-                                .size((Sizing::FILL, Sizing::fixed(20.0)))
+                                .size((Sizing::FILL, 20.0))
                                 .show(ui, |ui| {
                                     capture.push(
                                         Panel::zstack()
                                             .id(WidgetId::from_hash(("cell", row)))
-                                            .size((Sizing::fixed(30.0), Sizing::FILL))
+                                            .size((30.0, Sizing::FILL))
                                             .show(ui, |_ui| {})
                                             .response
                                             .node(ui),
@@ -776,7 +773,7 @@ fn translated_replay_lands_where_a_cold_arrange_does() {
             .show(ui, |ui| {
                 Panel::zstack()
                     .id(WidgetId::from_hash("header"))
-                    .size((Sizing::FILL, Sizing::fixed(header_h)))
+                    .size((Sizing::FILL, header_h))
                     .show(ui, |_ui| {});
                 // No rows, so no cell: its children sit on its inner corner, whatever their
                 // margins.
@@ -817,7 +814,7 @@ fn translated_replay_lands_where_a_cold_arrange_does() {
                         for row in 0..12u32 {
                             Panel::hstack()
                                 .id(WidgetId::from_hash(("row", row)))
-                                .size((Sizing::FILL, Sizing::fixed(13.37)))
+                                .size((Sizing::FILL, 13.37))
                                 .margin((0.9, 1.3, 0.2, 0.7))
                                 .padding((0.45, 0.8, 1.1, 0.25))
                                 .gap(2.3)
@@ -830,13 +827,13 @@ fn translated_replay_lands_where_a_cold_arrange_does() {
                                         };
                                         Panel::zstack()
                                             .id(WidgetId::from_hash(("cell", row, cell)))
-                                            .size((Sizing::fixed(30.7), Sizing::FILL))
+                                            .size((30.7, Sizing::FILL))
                                             .margin((0.6, 1.9, 0.3, 0.4))
                                             .visibility(visibility)
                                             .show(ui, |ui| {
                                                 Block::new()
                                                     .id(WidgetId::from_hash(("dot", row, cell)))
-                                                    .size((Sizing::fixed(3.3), Sizing::fixed(2.1)))
+                                                    .size((3.3, 2.1))
                                                     .margin((0.15, 0.35, 0.0, 0.0))
                                                     .show(ui);
                                             });
@@ -881,7 +878,7 @@ fn a_resized_hit_root_replays_its_unchanged_descendants() {
                     .show(ui, |ui| {
                         Panel::zstack()
                             .id(WidgetId::from_hash("grower"))
-                            .size((Sizing::fixed(grower_w), Sizing::fixed(80.0)))
+                            .size((grower_w, 80.0))
                             .show(ui, |_ui| {});
                         Panel::vstack()
                             .id(WidgetId::from_hash("stable"))
@@ -890,11 +887,11 @@ fn a_resized_hit_root_replays_its_unchanged_descendants() {
                                 for row in 0..ROWS {
                                     Panel::hstack()
                                         .id(WidgetId::from_hash(("row", row)))
-                                        .size((Sizing::fixed(60.0), Sizing::fixed(20.0)))
+                                        .size((60.0, 20.0))
                                         .show(ui, |ui| {
                                             Panel::zstack()
                                                 .id(WidgetId::from_hash(("cell", row)))
-                                                .size((Sizing::fixed(30.0), Sizing::FILL))
+                                                .size((30.0, Sizing::FILL))
                                                 .show(ui, |_ui| {});
                                         });
                                 }
@@ -985,12 +982,12 @@ fn an_unbounded_row_does_not_answer_for_a_width_that_squeezes_it() {
         if bounded {
             Panel::vstack()
                 .id(WidgetId::from_hash("panel"))
-                .size((Sizing::fixed(150.0), Sizing::HUG))
+                .size((150.0, Sizing::HUG))
                 .show(ui, row);
         } else {
             Scroll::horizontal()
                 .id(WidgetId::from_hash("scroll"))
-                .size((Sizing::fixed(150.0), Sizing::HUG))
+                .size((150.0, Sizing::HUG))
                 .show(ui, row);
         }
     };

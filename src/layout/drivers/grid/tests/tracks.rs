@@ -63,7 +63,7 @@ fn grid_hug_column_takes_max_span1_child_intrinsic() {
             rows: &[Track::HUG, Track::HUG],
             cols: &[Track::HUG, Track::FILL],
         };
-        let grid = Widget::grid().size((Sizing::FILL, Sizing::fixed(100.0)));
+        let grid = Widget::grid().size((Sizing::FILL, 100.0));
         rec.grid("grid", grid, tracks, |rec| {
             for (id, text, row) in [("short", "ok", 0), ("long", "hello!!", 1)] {
                 rec.text_leaf(
@@ -323,12 +323,12 @@ fn grid_hug_rows_floor_at_their_measured_height_when_cramped() {
             rows: &[Track::HUG, Track::HUG],
             cols: &[Track::FILL],
         };
-        let grid = Widget::grid().size((Sizing::FILL, Sizing::fixed(100.0)));
+        let grid = Widget::grid().size((Sizing::FILL, 100.0));
         rec.grid("grid", grid, tracks, |rec| {
             for (id, row) in [("top", 0), ("bottom", 1)] {
                 let cell = Widget::leaf()
                     .grid_cell((row, 0))
-                    .size((Sizing::FILL, Sizing::fixed(60.0)));
+                    .size((Sizing::FILL, 60.0));
                 rec.leaf(id, cell);
             }
         });
@@ -616,7 +616,7 @@ fn a_cramped_grid_keeps_the_content_of_its_fill_rows() {
     for row in [Track::FILL, Track::HUG] {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(400.0, 400.0), |rec| {
-            let stack = Widget::vstack().size((Sizing::fixed(50.0), Sizing::fixed(100.0)));
+            let stack = Widget::vstack().size((50.0, 100.0));
             rec.node("stack", stack, |rec| {
                 let tracks = GridTracks {
                     rows: &[row],
@@ -638,10 +638,7 @@ fn a_cramped_grid_keeps_the_content_of_its_fill_rows() {
                         );
                     },
                 );
-                rec.leaf(
-                    "leaf",
-                    Widget::leaf().size((Sizing::FILL, Sizing::fixed(60.0))),
-                );
+                rec.leaf("leaf", Widget::leaf().size((Sizing::FILL, 60.0)));
             });
         });
         let text = rig.shaped_text("text").extent.size.h;
@@ -759,7 +756,7 @@ fn a_capped_track_counts_no_more_than_its_max() {
             rec.grid("grid", Widget::grid(), grid_tracks, |rec| {
                 let long = axis.compose_size(300.0, 10.0);
                 for (id, cell) in [("own", own), ("span", span)] {
-                    rec.leaf(id, Widget::leaf().grid_cell(cell).size((long.w, long.h)));
+                    rec.leaf(id, Widget::leaf().grid_cell(cell).size(long));
                 }
                 rec.leaf("last", Widget::leaf().grid_cell(last).size((10.0, 10.0)));
             });

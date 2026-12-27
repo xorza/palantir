@@ -13,7 +13,7 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::scene::layer::Layer;
 use crate::ui;
 use crate::ui::internals::Ui;
@@ -145,7 +145,7 @@ fn build_copy(ui: &mut ui::Ui<&'static str>, hint: bool) {
             let trigger = Button::new()
                 .id(WidgetId::from_hash("trigger"))
                 .label("right click me")
-                .size((Sizing::fixed(120.0), Sizing::fixed(40.0)))
+                .size((120.0, 40.0))
                 .show(ui);
             Menu::context(&trigger).show(ui, |ui| {
                 let item = MenuItem::new("Copy").id(copy_row());
@@ -200,7 +200,7 @@ fn nested(ui: &mut Ui) {
                     let trigger = Button::new()
                         .id(trigger_id())
                         .label("right click me")
-                        .size((Sizing::fixed(120.0), Sizing::fixed(40.0)))
+                        .size((120.0, 40.0))
                         .show(ui);
                     Menu::context(&trigger).show(ui, |ui| {
                         MenuItem::new("Copy").show(ui);
@@ -285,7 +285,7 @@ fn below_scene(top: f32) -> impl FnMut(&mut Ui) -> bool {
                 let trigger = Button::new()
                     .id(trigger_id())
                     .label("menu")
-                    .size((Sizing::fixed(120.0), Sizing::fixed(40.0)))
+                    .size((120.0, 40.0))
                     .show(ui);
                 open = Menu::below(&trigger)
                     .show(ui, |ui| {

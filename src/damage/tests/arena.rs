@@ -11,7 +11,6 @@ use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig, one_frame};
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::shape::Shape;
 use crate::ui::internals::Ui;
@@ -22,7 +21,7 @@ use crate::widgets::panel::Panel;
 fn canvas(ui: &mut Ui, id: &'static str, shapes: u32) {
     Panel::hstack()
         .id(WidgetId::from_hash(id))
-        .size((Sizing::fixed(180.0), Sizing::fixed(90.0)))
+        .size((180.0, 90.0))
         .chrome(Chrome::new(BLUE))
         .show(ui, |ui| {
             for s in 0..shapes {

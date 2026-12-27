@@ -6,7 +6,7 @@ use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::anchor::Anchor;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::ui::Ui;
 use crate::ui::overlay_close::OverlayClose;
 use crate::widget_core::click_outside::ClickOutside;
@@ -46,7 +46,7 @@ pub(super) fn record_body(ui: &mut Ui<Heard>, config: Option<ClickOutside>) {
                 .show(ui, |ui| {
                     Panel::vstack()
                         .id(WidgetId::from_hash("popup-content"))
-                        .size((Sizing::fixed(BODY_W), Sizing::fixed(BODY_H)))
+                        .size((BODY_W, BODY_H))
                         .show(ui, |_| {});
                 })
                 .response

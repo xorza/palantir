@@ -4,9 +4,9 @@
 //! ([Apple HIG, Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars)).
 
 use palantir::{
-    Align, Axis, BarMode, Button, ButtonTheme, Chrome, Configure, Corners, FontWeight, Panel,
-    Response, RgbaF32, Scroll, Separator, SizeSpec, Sizing, SlotDefaults, Spacing, StatefulLook,
-    Text, TextEdit, TextStyleOverrides, Theme, UiCommands, WidgetId, WidgetLook, fmt,
+    Align, Axis, BarMode, Button, ButtonTheme, Chrome, Configure, FontWeight, Panel, Response,
+    RgbaF32, Scroll, Separator, SizeSpec, Sizing, SlotDefaults, Spacing, StatefulLook, Text,
+    TextEdit, TextStyleOverrides, Theme, UiCommands, WidgetId, WidgetLook, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -45,7 +45,7 @@ pub(super) fn show(ui: &mut Ui, app: &AppState, k: Kit) {
         .arrow_focus(Axis::Y);
     Panel::vstack()
         .id_salt("rail")
-        .size((Sizing::fixed(WIDTH), Sizing::FILL))
+        .size((WIDTH, Sizing::FILL))
         // The right edge has no inset, so the list's gutter reaches it.
         .padding((INSET, M.space.lg, 0.0, INSET))
         .gap(INSET)
@@ -232,7 +232,7 @@ struct RowLook {
 impl RowLook {
     fn new(theme: &Theme, t: Tokens) -> Self {
         let pill = |fill: RgbaF32| WidgetLook {
-            chrome: Chrome::rounded(fill, Corners::all(M.radius.control)),
+            chrome: Chrome::rounded(fill, M.radius.control),
             text: TextStyleOverrides::NONE
                 .with_color(t.ink)
                 .with_weight(FontWeight::SEMI_BOLD),
@@ -264,7 +264,7 @@ impl RowLook {
             .selected(row.picked)
             .text_align(Align::LEFT)
             .padding((INSET + row.nest, 0.0, INSET, 0.0))
-            .size((Sizing::FILL, Sizing::fixed(ROW)))
+            .size((Sizing::FILL, ROW))
             .show(ui)
     }
 }

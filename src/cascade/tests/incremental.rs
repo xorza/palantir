@@ -11,7 +11,6 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::line_style::LineCap;
 use crate::primitives::paint::stroke::Stroke;
@@ -263,11 +262,11 @@ fn incremental_scroll_matches_full() {
     let build = |ui: &mut Ui| {
         Scroll::vertical()
             .id(WidgetId::from_hash("scroll"))
-            .size((Sizing::fixed(200.0), Sizing::fixed(100.0)))
+            .size((200.0, 100.0))
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("scroll-content"))
-                    .size((Sizing::fixed(200.0), Sizing::fixed(300.0)))
+                    .size((200.0, 300.0))
                     .show(ui);
             });
     };
@@ -300,7 +299,7 @@ fn adding_a_shape_skips_the_doomed_incremental_walk() {
     fn build(ui: &mut Ui, extra_shape: bool) {
         Panel::vstack()
             .id(WidgetId::from_hash("host"))
-            .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+            .size(100.0)
             .show(ui, |ui| {
                 ui.add_shape(
                     Shape::rect().at(Rect::new(0.0, 0.0, 10.0, 10.0)),
@@ -377,7 +376,7 @@ fn every_cascade_input_moves_the_key_and_takes_its_path() {
             .show(ui, |ui| {
                 Panel::vstack()
                     .id(WidgetId::from_hash("body"))
-                    .size((Sizing::fixed(s.size), Sizing::fixed(40.0)))
+                    .size((s.size, 40.0))
                     .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.4, 0.8)))
                     .focusable(true)
                     .tab_idx(s.tab_idx)
@@ -391,7 +390,7 @@ fn every_cascade_input_moves_the_key_and_takes_its_path() {
                     ui.layer(s.nested).show(|ui| {
                         Panel::vstack()
                             .id(WidgetId::from_hash("nested"))
-                            .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
+                            .size(20.0)
                             .show(ui, |_| {});
                     });
                 });
@@ -521,7 +520,7 @@ fn refresh_recomputes_only_what_moved() {
     fn scene(ui: &mut Ui, transformed: bool, a0_size: f32) {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
-            .size(Sizing::fixed(200.0))
+            .size(200.0)
             .show(ui, |ui| {
                 for name in ["a", "b"] {
                     let transform = if transformed && name == "a" {
@@ -531,7 +530,7 @@ fn refresh_recomputes_only_what_moved() {
                     };
                     Panel::canvas()
                         .id(WidgetId::from_hash(name))
-                        .size(Sizing::fixed(100.0))
+                        .size(100.0)
                         .transform(transform)
                         .show(ui, |ui| {
                             for k in 0..3u8 {

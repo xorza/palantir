@@ -52,9 +52,7 @@ fn frame_of(
 /// 401×100 at the origin, panes floored at 50; the 1 px rule leaves a 400 span, seam center at
 /// ratio · 400 + 0.5, grab bar 6 px.
 fn floored_row(size: SplitSize) -> Splitter<'static> {
-    Splitter::row(size)
-        .size((Sizing::fixed(401.0), Sizing::fixed(100.0)))
-        .min_pane(50.0)
+    Splitter::row(size).size((401.0, 100.0)).min_pane(50.0)
 }
 
 fn frame(h: &mut Splits, size: &mut SplitSize) -> Vec<Edit<SplitSize>> {
@@ -158,7 +156,7 @@ fn divider_drag_is_scale_invariant() {
                 Panel::zstack()
                     .id(WidgetId::from_hash("scaled-split-parent"))
                     .transform(TranslateScale::from_scale(scale))
-                    .size((Sizing::fixed(401.0), Sizing::fixed(100.0)))
+                    .size((401.0, 100.0))
                     .show(ui, |ui| {
                         floored_row(size)
                             .id(split_id())
@@ -267,7 +265,7 @@ fn divider_requests_the_resize_cursor() {
     // A vertical splitter's divider asks for the other axis.
     let mut h = Harness::acting(SURFACE);
     let mut size = SplitSize::HALF;
-    let column = |size| Splitter::col(size).size((Sizing::fixed(100.0), Sizing::fixed(201.0)));
+    let column = |size| Splitter::col(size).size((100.0, 201.0));
     frame_of(&mut h, &mut size, column);
     h.hover(split_id().with("divider"));
     frame_of(&mut h, &mut size, column);
@@ -283,7 +281,7 @@ fn divider_requests_the_resize_cursor() {
         h.frame(|ui| {
             Splitter::row(SplitSize::HALF)
                 .id(split_id())
-                .size((Sizing::fixed(401.0), Sizing::fixed(100.0)))
+                .size((401.0, 100.0))
                 .style(&style)
                 .show(ui, |_, _| {});
         });
@@ -397,11 +395,7 @@ fn a_seam_sizes_the_first_pane_within_the_floors() {
 /// gives the first pane all of it.
 #[test]
 fn a_padded_splitter_drags_by_the_pointers_travel() {
-    let padded = |size| {
-        Splitter::row(size)
-            .size((Sizing::fixed(421.0), Sizing::fixed(100.0)))
-            .padding(10.0)
-    };
+    let padded = |size| Splitter::row(size).size((421.0, 100.0)).padding(10.0);
     for (start, from, to, first, want) in [
         (SplitSize::HALF, 210.5, 220.5, 210.0, ratio(0.525)),
         (
@@ -440,8 +434,8 @@ fn a_padded_splitter_drags_by_the_pointers_travel() {
 /// a frame commits what it had reached, and shows the app's size after it.
 #[test]
 fn a_drag_through_a_collapsed_frame_goes_on_from_its_press() {
-    let wide = |size| Splitter::row(size).size((Sizing::fixed(401.0), Sizing::fixed(100.0)));
-    let collapsed = |size| Splitter::row(size).size((Sizing::fixed(1.0), Sizing::fixed(100.0)));
+    let wide = |size| Splitter::row(size).size((401.0, 100.0));
+    let collapsed = |size| Splitter::row(size).size((1.0, 100.0));
     let drag = |h: &mut Splits, size: &mut SplitSize| {
         frame_of(h, size, wide);
         h.press(Vec2::new(200.5, 50.0), PointerButton::Left);
@@ -505,7 +499,7 @@ fn endpoint_ratios_collapse_exactly_one_pane() {
         h.frame(|ui| {
             Splitter::row(SplitSize::Ratio(ratio))
                 .id(split_id())
-                .size((Sizing::fixed(401.0), Sizing::fixed(100.0)))
+                .size((401.0, 100.0))
                 .show(ui, |_, _| {});
         });
         let first = h.node_for_widget_id(split_id().with("first"));
@@ -526,7 +520,7 @@ fn endpoint_ratios_collapse_exactly_one_pane() {
         h.frame(|ui| {
             Splitter::along(axis, SplitSize::Ratio(1.0))
                 .id(split_id())
-                .size((Sizing::fixed(401.0), Sizing::fixed(401.0)))
+                .size(401.0)
                 .show(ui, |_, _| {});
         });
         let first = h.node_for_widget_id(split_id().with("first"));
@@ -577,7 +571,7 @@ fn a_focused_divider_moves_by_the_keys_within_the_floors() {
     assert!(!size.differs(ratio(0.425)), "{size:?}");
 
     // Stacked panes take Up and Down.
-    let column = |size| Splitter::col(size).size((Sizing::fixed(100.0), Sizing::fixed(401.0)));
+    let column = |size| Splitter::col(size).size((100.0, 401.0));
     let mut h = Harness::acting(SURFACE);
     let mut size = SplitSize::HALF;
     frame_of(&mut h, &mut size, column);
@@ -601,9 +595,7 @@ fn a_new_splitter_has_no_authored_size_or_clip() {
 /// A row splitter `width` px wide, 100 tall, its panes floored at 50, split as `size`; the
 /// two panes' arranged widths.
 fn fixed_frame(h: &mut Splits, size: &mut SplitSize, width: f32) -> [f32; 2] {
-    frame_of(h, size, |size| {
-        floored_row(size).size((Sizing::fixed(width), Sizing::fixed(100.0)))
-    });
+    frame_of(h, size, |size| floored_row(size).size((width, 100.0)));
     ["first", "second"].map(|pane| h.layout_rect(split_id().with(pane)).unwrap().size.w)
 }
 
@@ -730,12 +722,12 @@ fn a_seam_held_by_content_moves_from_where_it_is_drawn() {
             h.frame_live(size, |ui, &size| {
                 Splitter::row(size)
                     .id(split_id())
-                    .size((Sizing::fixed(width), Sizing::fixed(100.0)))
+                    .size((width, 100.0))
                     .show(ui, |ui, half| {
                         if half == SplitHalf::First {
                             Block::new()
                                 .id(split_id().with("rigid"))
-                                .size((Sizing::fixed(300.0), Sizing::FILL))
+                                .size((300.0, Sizing::FILL))
                                 .show(ui);
                         }
                     })

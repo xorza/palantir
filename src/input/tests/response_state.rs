@@ -18,7 +18,6 @@ use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::scroll_targets::ScrollTargets;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::Sizing;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
@@ -32,7 +31,7 @@ fn build_focusable_leaf(ui: &mut Ui) {
     Block::new()
         .id(WidgetId::from_hash("focusable"))
         .focusable(true)
-        .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+        .size(50.0)
         .show(ui);
 }
 
@@ -62,7 +61,7 @@ fn disabled_reflects_cascaded_ancestor_flag() {
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("child"))
-                    .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+                    .size(50.0)
                     .show(ui);
             });
     };
@@ -128,7 +127,7 @@ fn disabled_false_when_chain_clean() {
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("child"))
-                    .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+                    .size(50.0)
                     .show(ui);
             });
     };
@@ -433,7 +432,7 @@ fn pointer_and_drag_vectors_are_scale_invariant() {
             Panel::zstack()
                 .id(WidgetId::from_hash("scaled-parent"))
                 .transform(TranslateScale::from_scale(scale))
-                .size((Sizing::fixed(120.0), Sizing::fixed(60.0)))
+                .size((120.0, 60.0))
                 .show(ui, |ui| {
                     let drags = Sense::CLICK | Sense::DRAG;
                     fixed_button(id).sense(drags).show(ui);
@@ -473,12 +472,12 @@ fn pointer_local_uses_unclipped_widget_origin() {
         Panel::canvas()
             .id(WidgetId::from_hash("clipper"))
             .clip(ClipMode::Rect)
-            .size((Sizing::fixed(50.0), Sizing::fixed(40.0)))
+            .size((50.0, 40.0))
             .show(ui, |ui| {
                 Block::new()
                     .id(id)
                     .at(Vec2::new(-20.0, 0.0))
-                    .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                    .size((100.0, 40.0))
                     .show(ui);
             });
     };

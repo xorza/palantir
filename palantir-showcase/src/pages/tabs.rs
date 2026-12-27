@@ -4,8 +4,8 @@
 use std::array;
 
 use palantir::{
-    Block, Button, Chrome, Configure, Corners, Panel, Recording, SizeSpec, Sizing, TabChip,
-    TabItem, TabKey, TabOperation, TabOverflow, TabStrip, TabbedView, Text, WidgetId, fmt,
+    Block, Button, Chrome, Configure, Panel, Recording, SizeSpec, Sizing, TabChip, TabItem, TabKey,
+    TabOperation, TabOverflow, TabStrip, TabbedView, Text, WidgetId, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -129,7 +129,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                      the view names each of them, and the page applies it to its own list.",
             );
             Panel::vstack()
-                .size((Sizing::FILL, Sizing::fixed(180.0)))
+                .size((Sizing::FILL, 180.0))
                 .padding(M.space.md)
                 .chrome(k.t.card())
                 .show(ui, |ui| tabbed_view(ui, k, s));
@@ -175,7 +175,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                  every tab so one that scrolled out is still reachable.",
             );
             Panel::vstack()
-                .size((Sizing::fixed(320.0), Sizing::HUG))
+                .size((320.0, Sizing::HUG))
                 .padding(M.space.md)
                 .chrome(k.t.card())
                 .show(ui, |ui| {
@@ -223,8 +223,8 @@ fn layer_chip(ui: &mut Ui, chip: &TabChip, layer: u64) {
     if layer.is_multiple_of(2) {
         Block::new()
             .id(chip.id.with("dot"))
-            .size((Sizing::fixed(6.0), Sizing::fixed(6.0)))
-            .chrome(Chrome::rounded(chip.text.color, Corners::all(3.0)))
+            .size(6.0)
+            .chrome(Chrome::rounded(chip.text.color, 3.0))
             .show(ui);
     }
 }

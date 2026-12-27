@@ -127,7 +127,7 @@ impl App for Counter {
         let ui = frame.begin(WindowSettings::default());
         Panel::vstack()
             .gap(8.0)
-            .size((Sizing::HUG, Sizing::HUG))
+            .size(Sizing::HUG)
             .show(ui, |ui| {
                 // `fmt!` formats into the frame's text arena — no `String`.
                 Text::new(fmt!(ui, "clicks: {}", self.clicks)).show(ui);

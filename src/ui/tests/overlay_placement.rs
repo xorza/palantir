@@ -7,7 +7,7 @@ use crate::internals::panic_probe;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::anchor::Anchor;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::scene::layer::Layer;
 use crate::ui;
 use crate::ui::internals::Ui;
@@ -24,7 +24,7 @@ const BODY_H: f32 = 100.0;
 fn body(ui: &mut Ui) {
     Panel::vstack()
         .id(WidgetId::from_hash("overlay-body"))
-        .size((Sizing::fixed(BODY_W), Sizing::fixed(BODY_H)))
+        .size((BODY_W, BODY_H))
         .show(ui, |_| {});
 }
 

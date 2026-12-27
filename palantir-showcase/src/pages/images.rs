@@ -357,7 +357,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
             scaffold::row(ui, |ui| {
                 Text::new("fit").style(&k.t.caption()).show(ui);
                 ComboBox::new(&l.placement, Placement::ALL, |placement| placement.label())
-                    .size((Sizing::fixed(120.0), Sizing::HUG))
+                    .size((120.0, Sizing::HUG))
                     .show(ui)
                     .on_change(ui, |v| Action::set(|s: &mut LiveImage| &mut s.placement, v));
                 Switch::new(l.nearest)

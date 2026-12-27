@@ -114,7 +114,7 @@ impl Demo for Windows {
 
 fn card(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
     Panel::vstack()
-        .size((Sizing::fixed(380.0), Sizing::HUG))
+        .size((380.0, Sizing::HUG))
         .padding(M.space.xl)
         .gap(M.space.lg)
         .chrome(k.t.card())

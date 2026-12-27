@@ -81,7 +81,7 @@ fn content_margin_allows_negative_pan_into_left_top_band() {
     let build_m = |ui: &mut Ui| {
         Scroll::both()
             .id(WidgetId::from_hash("scroll"))
-            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+            .size(200.0)
             .bar_mode(BarMode::Hidden)
             .content_margin(m)
             .show(ui, |ui| {
@@ -157,7 +157,7 @@ fn a_wheel_pans_only_the_scrolled_axes() {
                 .show(ui, |ui| {
                     (case.scroll)()
                         .id(id)
-                        .size((Sizing::fixed(case.size.x), Sizing::fixed(case.size.y)))
+                        .size((case.size.x, case.size.y))
                         .disabled(case.disabled)
                         .show(ui, |ui| {
                             fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
@@ -191,11 +191,11 @@ fn drag_thumb_pans_proportionally() {
             Panel::zstack()
                 .id(WidgetId::from_hash("scaled-scrollbar-parent"))
                 .transform(TranslateScale::from_scale(scale))
-                .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                .size(200.0)
                 .show(ui, |ui| {
                     Scroll::vertical()
                         .id(WidgetId::from_hash("scroll"))
-                        .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                        .size(200.0)
                         .show(ui, |ui| {
                             fixed_block(ui, WidgetId::from_hash("tall"), 180.0, 800.0);
                         });
@@ -251,7 +251,7 @@ fn click_on_track_before_thumb_pages_back_after_pages_forward() {
                 Panel::zstack()
                     .id(WidgetId::from_hash("scaled-track-parent"))
                     .transform(TranslateScale::from_scale(scale))
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                    .size(200.0)
                     .show(ui, |ui| match axis {
                         AxisCase::V => build(ui, 200.0, 800.0),
                         AxisCase::H => {
@@ -260,7 +260,7 @@ fn click_on_track_before_thumb_pages_back_after_pages_forward() {
                                 .show(ui, |ui| {
                                     Scroll::horizontal()
                                         .id(WidgetId::from_hash("hscroll"))
-                                        .size((Sizing::fixed(200.0), Sizing::fixed(40.0)))
+                                        .size((200.0, 40.0))
                                         .show(ui, |ui| {
                                             fixed_block(
                                                 ui,
@@ -325,14 +325,14 @@ fn content_margin_does_not_shift_content_that_fits() {
     let build = |ui: &mut Ui| {
         Scroll::both()
             .id(WidgetId::from_hash("scroll"))
-            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+            .size(200.0)
             .bar_mode(BarMode::Hidden)
             .content_margin(m)
             .show(ui, |ui| {
                 // Smaller than the 200x200 viewport: no overflow, so rest offset must be zero.
                 Block::new()
                     .id(WidgetId::from_hash("content"))
-                    .size((Sizing::fixed(80.0), Sizing::fixed(80.0)))
+                    .size(80.0)
                     .show(ui);
             });
     };
@@ -492,12 +492,9 @@ fn a_viewport_senses_the_wheel_only_on_the_axes_it_can_pan() {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
                 .show(ui, |ui| {
-                    scroll()
-                        .id(id)
-                        .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
-                        .show(ui, |ui| {
-                            fixed_block(ui, WidgetId::from_hash("content"), w, h_content);
-                        });
+                    scroll().id(id).size(200.0).show(ui, |ui| {
+                        fixed_block(ui, WidgetId::from_hash("content"), w, h_content);
+                    });
                 });
         };
         let mut h = Harness::mono(SURFACE);
@@ -522,9 +519,7 @@ fn reveal_pans_the_least_that_shows_a_child() {
     let row = |idx: usize| WidgetId::from_hash(("row", idx));
     let scroll = WidgetId::from_hash("scroll");
     let scene = |ui: &mut Ui, heights: &[f32]| {
-        let scroll = Scroll::vertical()
-            .id(scroll)
-            .size((Sizing::fixed(200.0), Sizing::fixed(50.0)));
+        let scroll = Scroll::vertical().id(scroll).size((200.0, 50.0));
         scroll.show(ui, |ui| {
             Panel::vstack().id_salt("rows").show(ui, |ui| {
                 for (idx, h) in heights.iter().enumerate() {
@@ -587,7 +582,7 @@ fn a_held_view_takes_no_wheel() {
             .id(id)
             .zoom_config(ZoomConfig::default())
             .bar_mode(BarMode::Hidden)
-            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)));
+            .size(200.0);
         if held {
             scroll = scroll.held_at(Vec2::new(0.0, 200.0), 2.0);
         }
@@ -651,13 +646,13 @@ fn buttons_in(ui: &mut Ui, scroll: Scroll<'_>) {
         .show(ui, |ui| {
             scroll
                 .id(WidgetId::from_hash("scroll"))
-                .size((Sizing::fixed(200.0), Sizing::fixed(100.0)))
+                .size((200.0, 100.0))
                 .show(ui, |ui| {
                     Panel::vstack().id_salt("rows").show(ui, |ui| {
                         for i in 0..10 {
                             Button::new()
                                 .id(WidgetId::from_hash(("row", i)))
-                                .size((Sizing::fixed(180.0), Sizing::fixed(30.0)))
+                                .size((180.0, 30.0))
                                 .show(ui);
                         }
                     });
@@ -708,7 +703,7 @@ fn the_end_keys_reach_past_zoomed_margins() {
             .focusable(true)
             .bar_mode(BarMode::Hidden)
             .content_margin(100.0)
-            .size((Sizing::fixed(400.0), Sizing::fixed(400.0)))
+            .size(400.0)
             .show(ui, |ui| {
                 fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
             });
@@ -774,12 +769,9 @@ fn a_layout_that_leaves_less_to_scroll_is_clamped_in_its_own_frame() {
         } else {
             Scroll::vertical().content_margin((0.0, 0.0, 0.0, margin))
         };
-        scroll
-            .id(id)
-            .size((Sizing::fixed(200.0), Sizing::fixed(view)))
-            .show(ui, |ui| {
-                fixed_block(ui, WidgetId::from_hash("content"), 200.0, content);
-            });
+        scroll.id(id).size((200.0, view)).show(ui, |ui| {
+            fixed_block(ui, WidgetId::from_hash("content"), 200.0, content);
+        });
     };
     for (zoomable, margin, view, content, want, passes) in [
         (false, 0.0, 200.0, 300.0, 100.0, 2),
@@ -859,7 +851,7 @@ fn a_pan_to_the_end_outlasts_a_collapsed_scroll() {
             .show(ui, |ui| {
                 Scroll::vertical()
                     .id(WidgetId::from_hash("scroll"))
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                    .size(200.0)
                     .show(ui, |ui| {
                         fixed_block(ui, WidgetId::from_hash("content"), 100.0, 800.0);
                     });
@@ -912,7 +904,7 @@ fn the_innermost_scroll_around_focus_takes_the_keys() {
     let nested = |ui: &mut Ui| {
         Scroll::vertical()
             .id(WidgetId::from_hash("outer"))
-            .size((Sizing::fixed(220.0), Sizing::fixed(120.0)))
+            .size((220.0, 120.0))
             .show(ui, |ui| {
                 buttons(ui);
                 fixed_block(ui, WidgetId::from_hash("below"), 200.0, 300.0);
@@ -947,7 +939,7 @@ fn a_scroll_that_cannot_move_leaves_its_keys_to_the_one_behind() {
         Scroll::vertical()
             .id(outer)
             .bar_mode(BarMode::Hidden)
-            .size((Sizing::fixed(220.0), Sizing::fixed(120.0)))
+            .size((220.0, 120.0))
             .show(ui, |ui| {
                 let scroll = if wide {
                     Scroll::horizontal()
@@ -957,7 +949,7 @@ fn a_scroll_that_cannot_move_leaves_its_keys_to_the_one_behind() {
                 scroll
                     .id(inner)
                     .bar_mode(BarMode::Hidden)
-                    .size((Sizing::fixed(200.0), Sizing::fixed(40.0)))
+                    .size((200.0, 40.0))
                     .show(ui, |ui| {
                         Block::new()
                             .id(inside)
@@ -1047,9 +1039,7 @@ fn a_reveal_pans_every_scroll_around_the_widget() {
     let outer = WidgetId::from_hash("outer");
     let inner = WidgetId::from_hash("scroll");
     let scene = |ui: &mut Ui, above: f32, zoom: f32, shown: bool| {
-        let scroll = Scroll::vertical()
-            .id(outer)
-            .size((Sizing::fixed(220.0), Sizing::fixed(120.0)));
+        let scroll = Scroll::vertical().id(outer).size((220.0, 120.0));
         scroll.show(ui, |ui| {
             fixed_block(ui, WidgetId::from_hash("above"), 200.0, above);
             if shown {
@@ -1136,7 +1126,7 @@ fn a_zoomable_scroll_comes_back_from_the_farthest_offset() {
             Scroll::both()
                 .id(id)
                 .zoom_config(ZoomConfig::default())
-                .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                .size(200.0)
                 .show(ui, |ui| {
                     fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
                 });
@@ -1156,12 +1146,9 @@ fn an_axis_a_scroll_no_longer_pans_holds_no_offset() {
         } else {
             Scroll::vertical()
         };
-        scroll
-            .id(id)
-            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
-            .show(ui, |ui| {
-                fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
-            });
+        scroll.id(id).size(200.0).show(ui, |ui| {
+            fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
+        });
     };
     let mut h = Harness::mono(SURFACE);
     h.command(|commands| Scroll::set_offset(commands, id, Vec2::new(300.0, 100.0)));
@@ -1183,7 +1170,7 @@ fn a_scroll_that_hugs_its_content_leaves_the_wheel_to_the_page() {
             .show(ui, |ui| {
                 Scroll::vertical()
                     .id(id)
-                    .size((Sizing::fixed(180.0), Sizing::HUG))
+                    .size((180.0, Sizing::HUG))
                     .padding(8.0)
                     .show(ui, |ui| {
                         fixed_block(ui, WidgetId::from_hash("content"), 100.0, 60.2);

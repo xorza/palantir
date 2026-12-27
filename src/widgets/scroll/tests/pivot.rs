@@ -6,7 +6,6 @@ use crate::host::harness::Harness;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::zoom_factor::ZoomFactor;
-use crate::primitives::layout::sizing::Sizing;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
@@ -29,13 +28,13 @@ fn pointer_zoom_pivot_is_scale_invariant() {
             Panel::zstack()
                 .id(WidgetId::from_hash("scaled-scroll-parent"))
                 .transform(TranslateScale::from_scale(scale))
-                .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                .size(200.0)
                 .show(ui, |ui| {
                     Scroll::both()
                         .id(id)
                         .zoom_config(ZoomConfig::default())
                         .padding(padding)
-                        .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                        .size(200.0)
                         .show(ui, |ui| {
                             fixed_block(
                                 ui,

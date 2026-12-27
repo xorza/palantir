@@ -47,9 +47,9 @@ use std::panic::Location;
 
 use crate::action::{Action, Ui};
 use palantir::{
-    Axis, Block, Border, Checkbox, Chrome, ColorScheme, Configure, Corners, Edit, Expander,
-    FontWeight, Panel, RadioGroup, RadioOptions, Response, RgbaF32, SizeSpec, Text, TextInput,
-    TextStyle, TextWrap, UiCommands, VAlign, WidgetId, fmt,
+    Axis, Block, Border, Checkbox, Chrome, ColorScheme, Configure, Edit, Expander, FontWeight,
+    Panel, RadioGroup, RadioOptions, Response, RgbaF32, SizeSpec, Text, TextInput, TextStyle,
+    TextWrap, UiCommands, VAlign, WidgetId, fmt,
 };
 
 use crate::scaffold::tokens::M;
@@ -90,17 +90,16 @@ pub(crate) const fn on_swatch_style() -> TextStyle {
 }
 
 pub(crate) fn swatch_chrome(c: RgbaF32) -> Chrome {
-    Chrome::rounded(c, Corners::all(M.radius.control))
+    Chrome::rounded(c, M.radius.control)
 }
 
 fn light_well_chrome() -> Chrome {
-    Chrome::rounded(LIGHT_WELL, Corners::all(RADIUS))
+    Chrome::rounded(LIGHT_WELL, RADIUS)
 }
 
 /// Raised chrome: popup bodies, right-click targets, menu surfaces.
 pub(crate) fn raised_chrome(k: Kit) -> Chrome {
-    Chrome::rounded(k.t.raised, Corners::all(RADIUS))
-        .with_border(Border::new(k.t.border, M.stroke.hairline))
+    Chrome::rounded(k.t.raised, RADIUS).with_border(Border::new(k.t.border, M.stroke.hairline))
 }
 
 /// Wrapping prose for demos whose rules can't be read off them, capped at a readable measure.

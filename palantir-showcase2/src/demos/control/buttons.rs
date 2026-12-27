@@ -1,8 +1,8 @@
 //! Buttons: a recorder's one button, in each look a theme gives it.
 
 use palantir::{
-    Align, Border, Button, ButtonTheme, Chrome, Configure, Corners, InnerResponse, Key, Panel,
-    Rect, RgbaF32, Shape, Shortcut, Sizing, StatefulLook, Text, TextStyle, TextStyleOverrides,
+    Align, Border, Button, ButtonTheme, Chrome, Configure, InnerResponse, Key, Panel, Rect,
+    RgbaF32, Shape, Shortcut, Sizing, StatefulLook, Text, TextStyle, TextStyleOverrides,
     WidgetLook, fmt,
 };
 
@@ -174,7 +174,7 @@ impl Demo for Buttons {
             let button = Button::new()
                 .label("Record")
                 .style(&theme)
-                .size((self.width, Sizing::fixed(32.0)))
+                .size((self.width, 32.0))
                 .selected(self.toggles && self.on)
                 .disabled(self.disabled);
             let pressed = if self.dot {
@@ -200,7 +200,7 @@ impl Buttons {
 /// The button over the count of its presses.
 fn recorder(ui: &mut Ui, k: Kit, presses: u32, button: impl FnOnce(&mut Ui)) {
     Panel::vstack()
-        .size((Sizing::fixed(320.0), Sizing::HUG))
+        .size((320.0, Sizing::HUG))
         .gap(M.space.lg)
         .child_align(Align::CENTER)
         .show(ui, |ui| {
@@ -217,8 +217,7 @@ fn dot_before_label(ui: &mut Ui, text: &TextStyle) {
 }
 
 fn framed(fill: RgbaF32, border: RgbaF32) -> Chrome {
-    Chrome::rounded(fill, Corners::all(M.radius.control))
-        .with_border(Border::new(border, M.stroke.hairline))
+    Chrome::rounded(fill, M.radius.control).with_border(Border::new(border, M.stroke.hairline))
 }
 
 /// Transparent, its border in the accent; as wide as the stock button's, so a label sizes alike.

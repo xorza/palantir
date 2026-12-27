@@ -3,8 +3,8 @@
 use palantir::glam::Vec2;
 use palantir::widget::Recorder;
 use palantir::{
-    Align, Block, Border, Chrome, Configure, Corners, CursorIcon, Drag, DragPhase, Panel,
-    PointerButton, Response, RgbaF32, Sense, Sizing, Text, WidgetId, fmt,
+    Align, Block, Border, Chrome, Configure, CursorIcon, Drag, DragPhase, Panel, PointerButton,
+    Response, RgbaF32, Sense, Text, WidgetId, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -131,7 +131,7 @@ impl Demo for DragDemo {
             snap: self.snap,
             returns: self.returns,
         };
-        let board = Panel::canvas().size((Sizing::fixed(BOARD.x), Sizing::fixed(BOARD.y)));
+        let board = Panel::canvas().size((BOARD.x, BOARD.y));
         board.show(ui, |ui| {
             let over = self.shots.iter().find_map(|shot| shot.carried?.over);
             for tray in Tray::ALL {
@@ -243,11 +243,11 @@ impl Tray {
             Self::Reject => ("Reject", BOARD.y - TRAY.y),
         };
         let border = if lit { k.t.ink } else { k.t.border };
-        let chrome = Chrome::rounded(k.t.ground, Corners::all(M.radius.card));
+        let chrome = Chrome::rounded(k.t.ground, M.radius.card);
         Panel::zstack()
             .id(self.id())
             .at(Vec2::new(BOARD.x - TRAY.x, y))
-            .size((Sizing::fixed(TRAY.x), Sizing::fixed(TRAY.y)))
+            .size((TRAY.x, TRAY.y))
             .padding(M.space.sm)
             .child_align(Align::BOTTOM_LEFT)
             .sense(Sense::HOVER)
@@ -279,7 +279,7 @@ fn picture(ui: &mut Ui, k: Kit, idx: usize, shot: &Shot) -> Response {
     Block::new()
         .id(shot_id(idx))
         .at(shot.at)
-        .size((Sizing::fixed(PICTURE.x), Sizing::fixed(PICTURE.y)))
+        .size((PICTURE.x, PICTURE.y))
         .sense(Sense::DRAG)
         .chrome(face(k, idx, alpha))
         .show(ui)
@@ -293,7 +293,7 @@ fn ghost(ui: &mut Ui, k: Kit, shots: &[Shot]) {
             Block::new()
                 .id_salt(("ghost", idx))
                 .at(to)
-                .size((Sizing::fixed(PICTURE.x), Sizing::fixed(PICTURE.y)))
+                .size((PICTURE.x, PICTURE.y))
                 .chrome(face(k, idx, 1.0).with_border(Border::new(k.t.ink, M.stroke.line)))
                 .show(ui);
         }
@@ -308,10 +308,7 @@ fn face(k: Kit, idx: usize, alpha: f32) -> Chrome {
         k.swatch.lime,
     ];
     let hue = hues[idx % hues.len()];
-    Chrome::rounded(
-        hue.with_alpha(hue.a * alpha),
-        Corners::all(M.radius.control),
-    )
+    Chrome::rounded(hue.with_alpha(hue.a * alpha), M.radius.control)
 }
 
 #[cfg(test)]

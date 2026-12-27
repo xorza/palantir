@@ -8,7 +8,6 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::anchor::Anchor;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
@@ -30,7 +29,7 @@ fn stable_painting_subtree_triggers_skip_jump() {
             .show(ui, |ui| {
                 Panel::hstack()
                     .id(WidgetId::from_hash("painting_parent"))
-                    .size((Sizing::fixed(80.0), Sizing::fixed(60.0)))
+                    .size((80.0, 60.0))
                     .chrome(Chrome::new(BLUE))
                     .show(ui, |ui| {
                         Block::new()

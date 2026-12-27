@@ -5,8 +5,8 @@ use std::f32::consts::PI;
 use palantir::glam::Vec2;
 use palantir::widget::{Behavior, BehaviorCtx, Widget, WidgetInput};
 use palantir::{
-    Chrome, Configure, Corners, DragPhase, Key, KeyFilter, LineCap, PointerButton, Rect, Response,
-    Sense, Shape, Size, Stroke,
+    Chrome, Configure, DragPhase, Key, KeyFilter, LineCap, PointerButton, Rect, Response, Sense,
+    Shape, Size, Stroke,
 };
 
 use crate::action::Ui;
@@ -48,7 +48,7 @@ impl Dial {
         let mut dial = self.widget;
         let response = dial.respond(ui, Turn { value: self.value });
         let share = self.value;
-        let round = Chrome::rounded(k.t.raised, Corners::all(0.5 * self.size));
+        let round = Chrome::rounded(k.t.raised, 0.5 * self.size);
         dial.record(ui, Some(&round), |ui| {
             let width = 0.1 * self.size;
             let side = self.size - 2.0 * width;

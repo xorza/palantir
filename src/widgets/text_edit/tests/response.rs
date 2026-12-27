@@ -19,7 +19,7 @@ const EDITOR: &str = "response-editor";
 fn field(ui: &mut ui::Ui<Typed>, text: &str, disabled: bool) {
     TextEdit::new(text)
         .id(WidgetId::from_hash(EDITOR))
-        .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+        .size((180.0, 40.0))
         .disabled(disabled)
         .show(ui)
         .typed(ui);
@@ -232,9 +232,7 @@ fn a_focused_field_yields_the_keys_it_does_not_act_on() {
             .input_scope(KeyFilter::ACCELERATOR | KeyFilter::FOCUS)
             .show(ui, |ui| {
                 ui.on_shortcut(probe, |_| ());
-                TextEdit::live(ui, field, buf)
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
-                    .show(ui);
+                TextEdit::live(ui, field, buf).size((180.0, 40.0)).show(ui);
             });
     };
     let shift = Modifiers::SHIFT;

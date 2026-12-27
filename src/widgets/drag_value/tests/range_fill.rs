@@ -3,13 +3,11 @@
 use glam::{UVec2, Vec2};
 
 use crate::host::harness::Harness;
-use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
-use crate::primitives::layout::sizing::Sizing;
 use crate::scene::layer::Layer;
 use crate::shape::paint::lowered_brush::LoweredBrush;
 use crate::ui::Ui;
@@ -34,8 +32,8 @@ fn chip(
                 .range(range)
                 .range_fill(true)
                 .speed(0.01)
-                .size((Sizing::fixed(100.0), Sizing::fixed(30.0)))
-                .margin(Spacing::all(3.0))
+                .size((100.0, 30.0))
+                .margin(3.0)
                 .id(id)
                 .show(ui)
         })
@@ -131,7 +129,7 @@ fn a_transform_moves_the_fill_with_the_chip() {
             DragValue::new(value)
                 .range(0.0..=1.0)
                 .range_fill(true)
-                .size((Sizing::fixed(100.0), Sizing::fixed(30.0)))
+                .size((100.0, 30.0))
                 .transform(TranslateScale::new(Vec2::new(10.0, 0.0), 1.0))
                 .id(id)
                 .show(ui);

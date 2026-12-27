@@ -162,14 +162,14 @@ fn anchor_section(ui: &mut Ui, k: Kit, s: &State) {
                     .on_change(ui, |v| Action::set(|s: &mut State| &mut s.anchored, v));
             });
             Panel::hstack()
-                .size((Sizing::FILL, Sizing::fixed(150.0)))
+                .size((Sizing::FILL, 150.0))
                 .padding(M.space.sm)
                 .justify(Justify::Center)
                 .child_align(Align::CENTER)
                 .chrome(k.t.card())
                 .show(ui, |ui| {
                     let target = Block::new()
-                        .size((Sizing::fixed(140.0), Sizing::fixed(48.0)))
+                        .size((140.0, 48.0))
                         .chrome(scaffold::swatch_chrome(k.swatch.teal))
                         .show(ui);
                     if s.anchored {
@@ -270,7 +270,7 @@ fn tooltip_section(ui: &mut Ui, k: Kit, s: &State) {
                     Text::new("delay").style(&k.t.caption()).show(ui);
                     Slider::new(s.tip_delay_ms, 0.0..=1500.0)
                         .step(100.0)
-                        .size((Sizing::fixed(120.0), Sizing::HUG))
+                        .size((120.0, Sizing::HUG))
                         .show(ui)
                         .on_change(ui, |v| Action::set(|s: &mut State| &mut s.tip_delay_ms, v));
                     let delay = fmt!(ui, "{:.0} ms", s.tip_delay_ms);
@@ -278,7 +278,7 @@ fn tooltip_section(ui: &mut Ui, k: Kit, s: &State) {
                     Text::new("width").style(&k.t.caption()).show(ui);
                     Slider::new(s.tip_width, 120.0..=400.0)
                         .step(20.0)
-                        .size((Sizing::fixed(120.0), Sizing::HUG))
+                        .size((120.0, Sizing::HUG))
                         .show(ui)
                         .on_change(ui, |v| Action::set(|s: &mut State| &mut s.tip_width, v));
                     let width = fmt!(ui, "{:.0} px", s.tip_width);
@@ -343,7 +343,7 @@ fn context_menu_section(ui: &mut Ui, k: Kit, s: &State) {
                 for (label, roomy) in [("default theme", None), ("roomy theme", Some(&roomy))] {
                     let surface = Panel::zstack()
                         .id_salt(label)
-                        .size((Sizing::fixed(260.0), Sizing::fixed(90.0)))
+                        .size((260.0, 90.0))
                         .child_align(Align::CENTER)
                         .sense(Sense::CLICK)
                         .chrome(scaffold::raised_chrome(k))

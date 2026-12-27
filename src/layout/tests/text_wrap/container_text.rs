@@ -9,7 +9,7 @@ use crate::layout::tests::support::PARAGRAPH;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::align::Align;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::layout::visibility::Visibility;
 use crate::scene::layer::Layer;
 use crate::scene::tree::node_id::NodeId;
@@ -69,7 +69,7 @@ fn container_text_replays_at_its_width_and_reshapes_at_another() {
                 DirectText::PARAGRAPH.add(ui);
                 Block::new()
                     .id_salt("fill-container-child")
-                    .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
+                    .size(20.0)
                     .show(ui);
             })
             .response
@@ -128,10 +128,7 @@ fn container_text_under_a_shown_ancestor_shapes_what_it_did_not_replay() {
                             .padding(10.0)
                             .show(ui, |ui| {
                                 DirectText::PARAGRAPH.add(ui);
-                                Block::new()
-                                    .id_salt("shown-child")
-                                    .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
-                                    .show(ui);
+                                Block::new().id_salt("shown-child").size(20.0).show(ui);
                             })
                             .response
                             .node(ui),
@@ -202,7 +199,7 @@ fn container_text_visibility_distinguishes_hidden_from_collapsed() {
         let owner = h.frame_value(|ui| {
             Panel::vstack()
                 .id_salt("container-text-ancestor")
-                .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                .size(200.0)
                 .visibility(ancestor)
                 .show(ui, |ui| {
                     build_container_text_with_visibility(ui, Visibility::Visible)
@@ -306,7 +303,7 @@ fn build_wrapping_container_text(ui: &mut Ui) -> ContainerTextScene {
             child = Some(
                 Block::new()
                     .id_salt("container-size-driver")
-                    .size((Sizing::fixed(80.0), Sizing::fixed(20.0)))
+                    .size((80.0, 20.0))
                     .show(ui)
                     .node(ui),
             );
@@ -323,7 +320,7 @@ fn build_interleaved_container_text(ui: &mut Ui) -> ContainerTextScene {
     let mut child = None;
     let container = Panel::vstack()
         .id_salt("interleaved-container-text")
-        .size((Sizing::fixed(240.0), Sizing::fixed(100.0)))
+        .size((240.0, 100.0))
         .show(ui, |ui| {
             DirectText {
                 text: "parent-before",
@@ -360,7 +357,7 @@ fn build_interleaved_container_text(ui: &mut Ui) -> ContainerTextScene {
 fn build_container_text_with_visibility(ui: &mut Ui, visibility: Visibility) -> NodeId {
     Panel::vstack()
         .id_salt("container-text-visibility")
-        .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+        .size(100.0)
         .padding(10.0)
         .visibility(visibility)
         .show(ui, |ui| {

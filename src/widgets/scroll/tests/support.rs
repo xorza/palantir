@@ -6,7 +6,6 @@ use crate::host::harness::Harness;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::zoom_factor::ZoomFactor;
-use crate::primitives::layout::sizing::Sizing;
 use crate::scene::endpoint::Endpoint;
 use crate::ui::internals::Ui;
 use crate::ui::recorder::Recording;
@@ -20,10 +19,7 @@ use crate::widgets::scroll::zoom_config::ZoomConfig;
 pub(super) const SURFACE: UVec2 = UVec2::new(400, 600);
 
 pub(super) fn fixed_block(ui: &mut Ui, id: WidgetId, w: f32, h: f32) {
-    Block::new()
-        .id(id)
-        .size((Sizing::fixed(w), Sizing::fixed(h)))
-        .show(ui);
+    Block::new().id(id).size((w, h)).show(ui);
 }
 
 pub(super) fn build(ui: &mut Ui, viewport_h: f32, content_h: f32) {
@@ -39,7 +35,7 @@ pub(super) fn driven(ui: &mut Ui, viewport_h: f32, content_h: f32, pan: Vec2) {
         .show(ui, |ui| {
             Scroll::vertical()
                 .id(WidgetId::from_hash("scroll"))
-                .size((Sizing::fixed(200.0), Sizing::fixed(viewport_h)))
+                .size((200.0, viewport_h))
                 .show(ui, |ui| {
                     fixed_block(ui, WidgetId::from_hash("content"), 200.0, content_h);
                 });
@@ -56,7 +52,7 @@ pub(super) fn zoom_driven(ui: &mut Ui, factors: &[f32]) {
     Scroll::both()
         .id(WidgetId::from_hash("scroll"))
         .zoom_config(ZoomConfig::default())
-        .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+        .size(200.0)
         .show(ui, |ui| {
             fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
         });

@@ -94,7 +94,7 @@ fn endpoint_rails_collapse_without_invalid_fill_weights() {
         let mut h = Harness::mono(UVec2::new(120, 30));
         let root = h.frame_value(|ui| {
             Slider::new(value, 0.0..=1.0)
-                .size((Sizing::fixed(120.0), Sizing::fixed(18.0)))
+                .size((120.0, 18.0))
                 .show(ui)
                 .node(ui)
         });
@@ -169,11 +169,11 @@ fn pointer_mapping_is_scale_invariant() {
                 Panel::zstack()
                     .id(WidgetId::from_hash("scaled-slider-parent"))
                     .transform(TranslateScale::from_scale(scale))
-                    .size((Sizing::fixed(120.0), Sizing::fixed(18.0)))
+                    .size((120.0, 18.0))
                     .show(ui, |ui| {
                         Slider::new(*value, 0.0..=1.0)
                             .id(id)
-                            .size((Sizing::fixed(120.0), Sizing::fixed(18.0)))
+                            .size((120.0, 18.0))
                             .show(ui)
                             .on_event(ui, |edit| edit);
                     });
@@ -220,7 +220,7 @@ fn new_rejects_an_infinite_range() {
 fn an_integer_lands_on_whole_values() {
     let slider = |value: i64| {
         Slider::new(value, 0.0..=10.0)
-            .size((Sizing::fixed(118.0), Sizing::fixed(18.0)))
+            .size((118.0, 18.0))
             .id(WidgetId::from_hash("slider-int"))
     };
     let mut h = Harness::acting(UVec2::new(118, 18));
@@ -496,7 +496,7 @@ fn a_click_over_nan_commits() {
     let mut value = f64::NAN;
     let slider = |value: f64| {
         Slider::new(value, 0.0..=1.0)
-            .size((Sizing::fixed(118.0), Sizing::fixed(18.0)))
+            .size((118.0, 18.0))
             .id(WidgetId::from_hash("slider-nan"))
     };
     frame(&mut h, &mut value, slider);

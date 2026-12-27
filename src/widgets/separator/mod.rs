@@ -17,7 +17,7 @@ use crate::widget_core::widget::Widget;
 /// column. Its long axis is `Hug` plus Stretch, so it fills the cross extent without leaking an
 /// infinite size to a `Hug` ancestor. An explicit [`Configure::size`] replaces the default
 /// size, and the stretch stays while its long axis is `Hug`, so
-/// `.size((Sizing::HUG, Sizing::fixed(3.0)))` is a 3 px horizontal rule across the parent. An
+/// `.size((Sizing::HUG, 3.0))` is a 3 px horizontal rule across the parent. An
 /// explicit [`Configure::align`] replaces the stretch on its axis only. Visuals:
 /// [`crate::SeparatorTheme`].
 #[derive(Debug)]

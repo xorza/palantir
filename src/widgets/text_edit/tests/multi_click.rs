@@ -10,7 +10,7 @@ fn double_and_triple_click_select_word_and_all() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
             TextEdit::live(ui, WidgetId::from_hash("multi-ed"), buf)
-                .size((Sizing::fixed(280.0), Sizing::fixed(40.0)))
+                .size((280.0, 40.0))
                 .show(ui);
         });
     }
@@ -121,7 +121,7 @@ fn a_selection_anchors_at_its_press_when_the_move_lands_in_the_same_frame() {
     let record = |ui: &mut Ui, buf: &mut String| {
         TextEdit::live(ui, id, buf)
             .padding(0.0)
-            .size((Sizing::fixed(280.0), Sizing::fixed(40.0)))
+            .size((280.0, 40.0))
             .show(ui);
     };
     h.prime(2, |ui| record(ui, &mut buf));

@@ -141,7 +141,6 @@ mod tests {
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::pointer::PointerButton;
-    use crate::primitives::layout::sizing::Sizing;
     use crate::ui::edit::Edit;
     use crate::ui::edit::Edit::{Changed, Committed};
     use crate::widget_core::configure::Configure;
@@ -168,7 +167,7 @@ mod tests {
     fn frame(h: &mut Harness<Deferred>, value: &mut f64) -> Vec<Edit<f64>> {
         let edits = h.frame_over(value, |ui, &value| {
             Slider::new(value, 0.0..=1.0)
-                .size((Sizing::fixed(118.0), Sizing::fixed(18.0)))
+                .size((118.0, 18.0))
                 .id(slider())
                 .show(ui)
                 .on_event(ui, Deferred);
@@ -242,7 +241,7 @@ mod tests {
         assert_eq!((fill(&h), value), (70.0, 0.0), "the drag");
         h.frame(|ui| {
             Slider::new(value, 0.0..=1.0)
-                .size((Sizing::fixed(118.0), Sizing::fixed(18.0)))
+                .size((118.0, 18.0))
                 .id(slider())
                 .disabled(true)
                 .show(ui);

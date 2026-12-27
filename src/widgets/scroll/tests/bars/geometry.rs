@@ -309,7 +309,7 @@ fn a_traveling_thumb_keeps_its_snapped_length() {
     let build = |ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
-            .size((Sizing::fixed(400.0), Sizing::fixed(300.0)))
+            .size((400.0, 300.0))
             .show(ui, |ui| {
                 Scroll::vertical()
                     .id(WidgetId::from_hash("scroll"))
@@ -320,7 +320,7 @@ fn a_traveling_thumb_keeps_its_snapped_length() {
                         for i in 0..8 {
                             Block::new()
                                 .id(WidgetId::from_hash(format!("row{i}")))
-                                .size((Sizing::FILL, Sizing::fixed(90.0)))
+                                .size((Sizing::FILL, 90.0))
                                 .show(ui);
                         }
                     });

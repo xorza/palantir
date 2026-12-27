@@ -231,7 +231,7 @@ fn planet_set<T: 'static>(slot: fn(&mut Planet) -> &mut T, value: T) -> Action {
 fn controls(ui: &mut Ui, k: Kit, kept: &Kept, planet: &Planet) {
     let Kept { theme, accent, .. } = kept;
     Panel::vstack()
-        .size((Sizing::fixed(380.0), Sizing::HUG))
+        .size((380.0, Sizing::HUG))
         .padding(M.space.xl)
         .gap(M.space.lg)
         .chrome(k.t.card())

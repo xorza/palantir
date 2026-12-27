@@ -4,8 +4,7 @@
 //! live.
 
 use palantir::{
-    Block, Button, Chrome, Configure, Corners, Grid, Panel, RgbaF32, SizeSpec, Sizing, Text,
-    TextWrap, Track,
+    Block, Button, Chrome, Configure, Grid, Panel, RgbaF32, SizeSpec, Sizing, Text, TextWrap, Track,
 };
 
 use crate::action::{Action, Ui};
@@ -124,14 +123,14 @@ fn wrapping(ui: &mut Ui, k: Kit, s: &State) {
             scaffold::well(ui, k, |ui| {
                 scaffold::row(ui, |ui| {
                     Button::new()
-                        .size((Sizing::fixed(140.0), Sizing::HUG))
+                        .size((140.0, Sizing::HUG))
                         .label("Screenshot 2026-05-28 at 01.21.25.png")
                         .show(ui);
                     Button::new().label("fits its content").show(ui);
                 });
                 scaffold::row(ui, |ui| {
                     Button::new()
-                        .size((Sizing::fixed(140.0), Sizing::HUG))
+                        .size((140.0, Sizing::HUG))
                         .text_wrap(TextWrap::SingleLine)
                         .label("Screenshot 2026-05-28 at 01.21.25.png")
                         .show(ui);
@@ -152,7 +151,7 @@ impl WrapPanel {
     fn show(self, ui: &mut Ui, k: Kit) {
         Panel::vstack()
             .id_salt(self.id)
-            .size((Sizing::fixed(self.width), Sizing::HUG))
+            .size((self.width, Sizing::HUG))
             .padding(M.space.sm)
             .chrome(k.t.card())
             .show(ui, |ui| {
@@ -287,8 +286,8 @@ impl ChatRow {
             .show(ui, |ui| {
                 Block::new()
                     .id_salt(("avatar", key))
-                    .size((Sizing::fixed(36.0), Sizing::fixed(36.0)))
-                    .chrome(Chrome::rounded(avatar, Corners::all(18.0)))
+                    .size(36.0)
+                    .chrome(Chrome::rounded(avatar, 18.0))
                     .show(ui);
                 Text::new(message)
                     .id_salt(("message", key))

@@ -5,7 +5,7 @@ use palantir::glam::Vec2;
 use palantir::widget::{Behavior, BehaviorCtx, Recorder, Widget, WidgetInput};
 use palantir::{
     Align, Chrome, Configure, Corners, Engagement, Key, KeyFilter, LineCap, LineJoin, Response,
-    RgbaF32, Sense, Shape, Sizing, Stroke, Text, Ui, VAlign, WidgetId, fmt,
+    RgbaF32, Sense, Shape, Stroke, Text, Ui, VAlign, WidgetId, fmt,
 };
 
 use crate::look::tokens::M;
@@ -133,10 +133,7 @@ impl Stepper {
         let label = fmt!(ui, "{}", self.value);
 
         // No fill of its own: the corners serve the framework's focus ring.
-        let chrome = Chrome::rounded(
-            RgbaF32::TRANSPARENT,
-            Corners::all(M.radius.card + RING_ROOM),
-        );
+        let chrome = Chrome::rounded(RgbaF32::TRANSPARENT, M.radius.card + RING_ROOM);
         self.widget.record(ui, Some(&chrome), |ui| {
             button(ui, "minus", Glyph::Minus, -keys.step);
             Text::new(label)
@@ -185,10 +182,7 @@ impl StepButton {
             ..look.chrome.clone()
         };
         let ink = ui.theme().text.color;
-        let widget = Widget::leaf()
-            .id(id)
-            .size((Sizing::fixed(BUTTON), Sizing::fixed(BUTTON)))
-            .sense(Sense::CLICK);
+        let widget = Widget::leaf().id(id).size(BUTTON).sense(Sense::CLICK);
         widget.record(ui, Some(&chrome), |ui| {
             let mid = BUTTON / 2.0;
             let far = BUTTON - GLYPH_INSET;

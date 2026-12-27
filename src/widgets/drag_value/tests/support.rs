@@ -2,7 +2,6 @@
 
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
 use crate::ui::Ui;
 use crate::ui::edit::Edit;
 use crate::ui::edit::test_internals::Given;
@@ -16,7 +15,7 @@ pub(super) const TYPED: Settings = |d| d;
 pub(super) const SCRUB: Settings = |d| d.editable(false);
 
 fn chip(ui: &mut Ui<Edit<f64>>, id: WidgetId, value: f64, set: Settings) {
-    set(DragValue::new(value).size((Sizing::fixed(100.0), Sizing::fixed(40.0))))
+    set(DragValue::new(value).size((100.0, 40.0)))
         .id(id)
         .show(ui)
         .on_event(ui, |edit| edit);

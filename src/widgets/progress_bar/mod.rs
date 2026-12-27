@@ -53,9 +53,7 @@ impl<'a> ProgressBar<'a> {
         let thickness = domain::length_at_least(theme.thickness, 0.0);
         let radius = Corners::all(thickness * 0.5);
 
-        let mut widget = self
-            .widget
-            .default_size((Sizing::FILL, Sizing::fixed(thickness)));
+        let mut widget = self.widget.default_size((Sizing::FILL, thickness));
         let track = Chrome::rounded(theme.track, radius);
         let fill_chrome = Chrome::rounded(theme.fill, radius);
         // The fill records in a closure, where a panic loses the caller's line.

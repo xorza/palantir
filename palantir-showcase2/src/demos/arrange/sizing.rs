@@ -167,7 +167,7 @@ fn part(ui: &mut Ui, k: Kit, label: &'static str, width: Sizing, visibility: Vis
         .gap(M.space.sm)
         .show(ui, |ui| {
             Panel::hstack()
-                .size((Sizing::FILL, Sizing::fixed(40.0)))
+                .size((Sizing::FILL, 40.0))
                 .padding((M.space.md, 0.0))
                 .child_align(VAlign::Center)
                 .chrome(k.t.raised_box())

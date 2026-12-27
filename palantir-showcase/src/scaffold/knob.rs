@@ -33,7 +33,7 @@ impl Knob {
                     .show(ui);
                 let slider = Slider::new(value, self.range)
                     .step(self.step)
-                    .size((Sizing::fixed(KNOB_W), Sizing::HUG))
+                    .size((KNOB_W, Sizing::HUG))
                     .show(ui);
                 let text = fmt!(ui, "{:.*}{}", decimals, value, self.unit);
                 Text::new(text)

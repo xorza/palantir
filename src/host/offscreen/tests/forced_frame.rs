@@ -10,7 +10,7 @@ use crate::host::offscreen::OffscreenHost;
 use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
@@ -33,7 +33,7 @@ fn scene(ui: &mut Ui, backdrop: bool) {
         .show(ui, |ui| {
             Block::new()
                 .id_salt("forced-tile")
-                .size((Sizing::fixed(60.0), Sizing::fixed(40.0)))
+                .size((60.0, 40.0))
                 .chrome(Chrome::new(RgbaF32::srgba(1.0, 0.2, 0.0, 0.5)))
                 .show(ui);
             if backdrop {

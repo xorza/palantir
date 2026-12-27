@@ -237,7 +237,7 @@ fn a_caret_that_changes_its_side_alone_is_followed() {
         h.set_time(Duration::from_secs(secs)).frame(|ui| {
             TextEdit::live(ui, edit_id, &mut buf)
                 .multiline(true)
-                .size((Sizing::fixed(200.0), Sizing::fixed(30.0)))
+                .size((200.0, 30.0))
                 .show(ui);
         });
         let TextEditState { edit, view, .. } = h.state::<TextEditState>(edit_id).unwrap();

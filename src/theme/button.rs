@@ -127,8 +127,7 @@ impl ButtonTheme {
     ///
     /// [`Button::style`]: crate::Button::style
     pub fn subtle(p: &Palette, m: &Metrics) -> Self {
-        let flat =
-            |fill: Brush| WidgetLook::new(Chrome::rounded(fill, Corners::all(m.radius.control)));
+        let flat = |fill: Brush| WidgetLook::new(Chrome::rounded(fill, m.radius.control));
         let disabled = WidgetLook {
             text: TextStyleOverrides::NONE.with_color(p.text_disabled),
             ..flat(Brush::TRANSPARENT)

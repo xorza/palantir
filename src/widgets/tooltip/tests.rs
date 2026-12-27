@@ -175,7 +175,7 @@ fn configure_reaches_the_bubble_and_explicit_id_beats_the_derived_one() {
         Tooltip::on(&snapshot, "tip")
             .chrome(Chrome::NONE)
             .padding(Spacing::ZERO)
-            .margin(Spacing::all(7.0))
+            .margin(7.0)
             .max_size(Size::INF)
             .delay(Duration::ZERO)
             .show(ui);

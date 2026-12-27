@@ -45,7 +45,7 @@ fn caret_blinks_on_and_off_while_focused() {
             .auto_id()
             .show(ui, |ui| {
                 TextEdit::live(ui, WidgetId::from_hash("blink-ed"), buf)
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                    .size((180.0, 40.0))
                     .show(ui)
                     .node(ui)
             })
@@ -145,7 +145,7 @@ fn caret_blinks_under_reduced_motion_and_power() {
         let mut buf = String::new();
         let mut body = |ui: &mut Ui| {
             TextEdit::live(ui, WidgetId::from_hash("blink-ed"), &mut buf)
-                .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                .size((180.0, 40.0))
                 .show(ui)
                 .node(ui)
         };
@@ -176,7 +176,7 @@ fn caret_motion_alone_resets_blink() {
             .auto_id()
             .show(ui, |ui| {
                 TextEdit::live(ui, WidgetId::from_hash("caret-move-blink"), buf)
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                    .size((180.0, 40.0))
                     .show(ui)
                     .node(ui)
             })
@@ -244,7 +244,7 @@ fn caret_animation_does_not_damage_between_quantum_boundaries() {
     fn record(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
             TextEdit::live(ui, WidgetId::from_hash("anim-damage"), buf)
-                .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                .size((180.0, 40.0))
                 .show(ui);
         });
     }
@@ -292,7 +292,7 @@ fn focus_gain_resets_blink_even_without_caret_change() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
             TextEdit::live(ui, WidgetId::from_hash("refocus-blink"), buf)
-                .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                .size((180.0, 40.0))
                 .show(ui);
         });
     }
@@ -329,7 +329,7 @@ fn focused_text_edit_schedules_blink_wake() {
     let mut scene = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
             TextEdit::live(ui, WidgetId::from_hash("blink-wake"), &mut buf)
-                .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                .size((180.0, 40.0))
                 .show(ui);
         });
     };

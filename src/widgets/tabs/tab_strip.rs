@@ -345,7 +345,7 @@ impl<'a> TabStrip<'a> {
             if rule_thickness > 0.0 {
                 let rule_leaf = Widget::leaf()
                     .id(id.with("rule"))
-                    .size((Sizing::FILL, Sizing::fixed(rule_thickness)));
+                    .size((Sizing::FILL, rule_thickness));
                 rule_leaf.record(ui, Some(&rule), |_| {});
             }
             if let Some(slot) = caret {
@@ -631,7 +631,7 @@ impl StripPass<'_> {
             if selected {
                 Widget::leaf()
                     .id(chip_id.with("cap"))
-                    .size((Sizing::FILL, Sizing::fixed(cap)))
+                    .size((Sizing::FILL, cap))
                     .record(ui, Some(&Chrome::new(self.cap)), |_| {});
             }
             inner.record(ui, None, |ui| {
@@ -639,7 +639,7 @@ impl StripPass<'_> {
                 if let Some(close) = &close {
                     let button = Widget::zstack()
                         .id(close_id)
-                        .size((Sizing::fixed(t.close_size), Sizing::fixed(t.close_size)))
+                        .size(t.close_size)
                         .sense(Sense::CLICK)
                         .align(VAlign::Center)
                         .child_align(Align::CENTER);
@@ -655,7 +655,7 @@ impl StripPass<'_> {
                 if close_slot {
                     Widget::leaf()
                         .id(close_id.with("slot"))
-                        .size((Sizing::fixed(t.close_size), Sizing::fixed(t.close_size)))
+                        .size(t.close_size)
                         .record(ui, None, |_| {});
                 }
             });
@@ -719,7 +719,7 @@ impl StripPass<'_> {
         let [_, _, band_r, band_b] = t.strip_padding.to_array();
         let button = Widget::zstack()
             .id(button_id)
-            .size((Sizing::fixed(t.close_size), Sizing::fixed(t.close_size)))
+            .size(t.close_size)
             .margin(Spacing::new(0.0, 0.0, band_r, band_b))
             .sense(Sense::CLICK)
             .align(VAlign::Bottom)

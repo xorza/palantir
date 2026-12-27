@@ -22,7 +22,7 @@ use crate::host::harness::Harness;
 use crate::image_registry::image_handle::ImageHandle;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::fit::Fit;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::image::Image;
 use crate::primitives::paint::image::image_filter::{ImageDownsample, ImageFilter};
 use crate::shape::Shape;
@@ -141,10 +141,7 @@ impl Scene<'_> {
                     Panel::zstack()
                         .id_salt(("image-pipeline-bench-layer", layer))
                         .at(Vec2::ZERO)
-                        .size((
-                            Sizing::fixed(PHYSICAL.x as f32),
-                            Sizing::fixed(PHYSICAL.y as f32),
-                        ))
+                        .size((PHYSICAL.x as f32, PHYSICAL.y as f32))
                         .show(ui, |ui| {
                             ui.add_shape(
                                 Shape::rect(),

@@ -9,7 +9,6 @@ use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::zoom_factor::ZoomFactor;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::libm_ext::Libm;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::text_style::TextStyle;
@@ -34,14 +33,11 @@ fn nested_non_zoom_scroll_routes_pinch_to_zoomable_ancestor() {
         Scroll::both()
             .id(outer_id)
             .zoom_config(ZoomConfig::default())
-            .size((Sizing::fixed(300.0), Sizing::fixed(300.0)))
+            .size(300.0)
             .show(ui, |ui| {
-                Scroll::vertical()
-                    .id(inner_id)
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
-                    .show(ui, |ui| {
-                        fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
-                    });
+                Scroll::vertical().id(inner_id).size(200.0).show(ui, |ui| {
+                    fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
+                });
             });
     };
     h.frame(build);
@@ -128,12 +124,12 @@ fn pinch_zoom_keeps_point_under_cursor_fixed() {
                 .show(ui, |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("topbar"))
-                        .size((Sizing::fixed(200.0), Sizing::fixed(TEXT_GAP)))
+                        .size((200.0, TEXT_GAP))
                         .show(ui);
                     Scroll::both()
                         .id(WidgetId::from_hash("xy"))
                         .zoom_config(ZoomConfig::default())
-                        .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                        .size(200.0)
                         .show(ui, |ui| {
                             fixed_block(
                                 ui,
@@ -210,7 +206,7 @@ fn pan_after_pivot_zoom_does_not_snap_out_of_range_offset() {
                 Scroll::both()
                     .id(WidgetId::from_hash("xy"))
                     .zoom_config(ZoomConfig::default())
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                    .size(200.0)
                     .show(ui, |ui| {
                         fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
                     });
@@ -256,7 +252,7 @@ fn pivot_zoom_preserves_underflow_pan_range() {
         Scroll::both()
             .id(WidgetId::from_hash("scroll"))
             .zoom_config(ZoomConfig::default())
-            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+            .size(200.0)
             .show(ui, |ui| {
                 fixed_block(ui, WidgetId::from_hash("content"), 100.0, 100.0);
             });
@@ -293,7 +289,7 @@ fn ctrl_touchpad_pixel_scroll_zooms_at_same_rate_as_wheel_lines() {
                 Scroll::both()
                     .id(WidgetId::from_hash("zoomy"))
                     .zoom_config(ZoomConfig::default())
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                    .size(200.0)
                     .show(ui, |ui| {
                         fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
                     });
@@ -340,7 +336,7 @@ fn wheel_zoom_step_is_font_independent() {
                     Scroll::both()
                         .id(WidgetId::from_hash("fz"))
                         .zoom_config(ZoomConfig::default())
-                        .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                        .size(200.0)
                         .show(ui, |ui| {
                             fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
                         });
@@ -382,7 +378,7 @@ fn a_scroll_setting_moves_the_pan_and_not_the_zoom() {
                 Scroll::both()
                     .id(id)
                     .zoom_config(ZoomConfig::default())
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                    .size(200.0)
                     .show(ui, |ui| {
                         fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
                     });
@@ -513,7 +509,7 @@ fn zoomed_padding_keeps_both_content_ends_reachable() {
             .id(scroll_id)
             .zoom_config(ZoomConfig::default())
             .padding(10.0)
-            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+            .size(200.0)
             .show(ui, |ui| fixed_block(ui, content_id, 400.0, 400.0));
     };
     let mut h = Harness::mono(SURFACE);
@@ -556,7 +552,7 @@ fn zoom_config_clamps_to_its_own_range() {
             Scroll::both()
                 .id(id)
                 .zoom_config(config)
-                .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                .size(200.0)
                 .show(ui, |ui| {
                     fixed_block(ui, WidgetId::from_hash("ranged-content"), 100.0, 100.0);
                 });
@@ -589,7 +585,7 @@ fn zoom_modifier_picks_which_wheel_zooms() {
                 Scroll::both()
                     .id(id)
                     .zoom_config(config)
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                    .size(200.0)
                     .show(ui, |ui| {
                         fixed_block(ui, WidgetId::from_hash("modded-content"), 800.0, 800.0);
                     });
@@ -628,7 +624,7 @@ fn zoom_pivot_picks_the_point_a_step_holds() {
                 .id(id)
                 .zoom_config(config)
                 .padding(padding)
-                .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                .size(200.0)
                 .show(ui, |ui| {
                     fixed_block(ui, WidgetId::from_hash("pivoted-content"), 800.0, 800.0);
                 });
@@ -651,9 +647,7 @@ fn zoom_pivot_picks_the_point_a_step_holds() {
 fn a_narrowed_or_dropped_config_coerces_the_stored_zoom() {
     let id = WidgetId::from_hash("scroll");
     let record = |ui: &mut Ui, config: Option<ZoomConfig>| {
-        let mut scroll = Scroll::both()
-            .id(id)
-            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)));
+        let mut scroll = Scroll::both().id(id).size(200.0);
         if let Some(config) = config {
             scroll = scroll.zoom_config(config);
         }

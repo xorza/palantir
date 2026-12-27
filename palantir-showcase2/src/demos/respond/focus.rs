@@ -131,7 +131,7 @@ impl Demo for Focus {
             });
             let note = TextEdit::new(&self.note).id(Stop::Note.id());
             note.multiline(true)
-                .size((Sizing::FILL, Sizing::fixed(72.0)))
+                .size((Sizing::FILL, 72.0))
                 .show(ui)
                 .on_change(ui, Self::write);
             let send = Button::new().id(Stop::Send.id()).label("Send");
@@ -206,7 +206,7 @@ impl Stop {
 
 fn letter(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
     Panel::vstack()
-        .size((Sizing::fixed(400.0), Sizing::HUG))
+        .size((400.0, Sizing::HUG))
         .padding(M.space.xl)
         .gap(M.space.md)
         .chrome(k.t.card())

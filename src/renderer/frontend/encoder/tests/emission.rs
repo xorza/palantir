@@ -14,7 +14,7 @@ use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::packed::fill_axis::FillAxis;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
@@ -493,7 +493,7 @@ fn encoder_text_alignment_respects_leaf_padding() {
             Button::new()
                 .id(WidgetId::from_hash("padded"))
                 .label("ok")
-                .size((Sizing::fixed(200.0), Sizing::fixed(80.0)))
+                .size((200.0, 80.0))
                 .padding(20.0)
                 .show(ui);
         });

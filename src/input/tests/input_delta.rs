@@ -12,7 +12,7 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
@@ -23,7 +23,7 @@ use crate::widgets::text_edit::TextEdit;
 fn build_hover_target(ui: &mut Ui<Infallible>) {
     Panel::hstack()
         .id(WidgetId::from_hash("hot"))
-        .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+        .size(100.0)
         .sense(Sense::HOVER)
         .show(ui, |_| {});
 }
@@ -35,12 +35,12 @@ fn build_two_hover_targets(ui: &mut Ui<Infallible>) {
         .show(ui, |ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("a"))
-                .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+                .size(100.0)
                 .sense(Sense::HOVER)
                 .show(ui, |_| {});
             Panel::hstack()
                 .id(WidgetId::from_hash("b"))
-                .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+                .size(100.0)
                 .sense(Sense::HOVER)
                 .show(ui, |_| {});
         });
@@ -95,7 +95,7 @@ fn move_during_active_capture_requests_repaint() {
     let build = |ui: &mut Ui<Infallible>| {
         Panel::hstack()
             .id(WidgetId::from_hash("hot"))
-            .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+            .size(100.0)
             .sense(Sense::CLICK)
             .show(ui, |_| {});
     };

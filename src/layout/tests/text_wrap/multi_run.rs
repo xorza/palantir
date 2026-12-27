@@ -11,7 +11,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::align::Align;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::paint::Paint;
 use crate::scene::layer::Layer;
@@ -171,7 +171,7 @@ fn chat_message(ui: &mut Ui, avatar_w: f32) -> NodeId {
                 .show(ui, |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("avatar"))
-                        .size((Sizing::fixed(avatar_w), Sizing::fixed(40.0)))
+                        .size((avatar_w, 40.0))
                         .show(ui);
                     Text::new(PARAGRAPH)
                         .auto_id()

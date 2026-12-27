@@ -7,7 +7,6 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::shortcut::Shortcut;
-use crate::primitives::layout::sizing::Sizing;
 use crate::ui::edit::Edit;
 use crate::ui::edit_end::EditEnd;
 use crate::widget_core::configure::Configure;
@@ -250,7 +249,7 @@ fn click_to_edit_reports_focus_on_the_same_frame() {
     let focused_of = |h: &mut Harness| -> bool {
         h.frame_value(|ui| {
             DragValue::new(5.0_f64)
-                .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                .size((100.0, 40.0))
                 .id(id)
                 .show(ui)
                 .focused

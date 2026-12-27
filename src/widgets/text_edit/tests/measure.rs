@@ -65,11 +65,11 @@ fn sized_editor(h: &mut Harness, buf: &mut String, container_w: f32, editor_w: S
     let mut record = |ui: &mut Ui| {
         Panel::hstack()
             .auto_id()
-            .size((Sizing::fixed(container_w), Sizing::fixed(40.0)))
+            .size((container_w, 40.0))
             .show(ui, |ui| {
                 node = Some(
                     TextEdit::live(ui, WidgetId::from_hash("editor"), buf)
-                        .size((editor_w, Sizing::fixed(40.0)))
+                        .size((editor_w, 40.0))
                         .show(ui)
                         .node(ui),
                 );
@@ -117,7 +117,7 @@ fn a_line_keeps_its_height_beside_a_scroll_that_hugs() {
         h.prime(3, |ui: &mut Ui| {
             Panel::vstack()
                 .auto_id()
-                .size((Sizing::fixed(200.0), Sizing::HUG))
+                .size((200.0, Sizing::HUG))
                 .max_size((f32::INFINITY, COLUMN))
                 .show(ui, |ui| {
                     let field = TextEdit::live(ui, WidgetId::from_hash("editor"), &mut buf)
@@ -151,7 +151,7 @@ fn stable_editor_uses_one_direct_layout_probe() {
         let mut record = |ui: &mut Ui| {
             TextEdit::live(ui, id, &mut text)
                 .multiline(multiline)
-                .size((Sizing::fixed(240.0), Sizing::fixed(60.0)))
+                .size((240.0, 60.0))
                 .show(ui);
         };
         h.prime(2, &mut record);
@@ -241,7 +241,7 @@ fn field_height(h: &mut Harness, case: &HeightCase, multiline: bool) -> f32 {
                     .font_size(14.0)
                     .line_height_factor(1.4)
                     .multiline(multiline)
-                    .size((Sizing::fixed(200.0), case.height))
+                    .size((200.0, case.height))
                     .max_size((f32::INFINITY, case.max_h))
                     .show(ui)
                     .node(ui),

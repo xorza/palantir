@@ -120,18 +120,18 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                     panel(ui, k, |ui| {
                         Panel::vstack()
                             .gap(M.space.sm)
-                            .size((Sizing::fixed(180.0), Sizing::HUG))
+                            .size((180.0, Sizing::HUG))
                             .show(ui, |ui| {
                                 ColorStrip::hue(state.parts)
-                                    .size((Sizing::FILL, Sizing::fixed(14.0)))
+                                    .size((Sizing::FILL, 14.0))
                                     .show(ui)
                                     .on_change(ui, |v| Action::set(|s: &mut State| &mut s.parts, v));
                                 ColorSwatch::new(state.parts.to_color())
-                                    .size((Sizing::fixed(40.0), Sizing::fixed(40.0)))
+                                    .size(40.0)
                                     .show(ui);
                                 ColorField::new(state.parts)
                                     .texel_size(16)
-                                    .size((Sizing::FILL, Sizing::fixed(80.0)))
+                                    .size((Sizing::FILL, 80.0))
                                     .show(ui)
                                     .on_change(ui, |v| Action::set(|s: &mut State| &mut s.parts, v));
                             });

@@ -4,7 +4,7 @@ use palantir::Image;
 use palantir::glam::UVec2;
 use palantir::internals::Ui;
 use palantir::{
-    Block, Chrome, Configure, Panel, RgbaF32, SizeSpec, Sizing, SrgbaU8, SystemScale, UserScale,
+    Block, Chrome, Configure, Panel, RgbaF32, SizeSpec, SrgbaU8, SystemScale, UserScale,
 };
 
 use crate::goldens;
@@ -20,7 +20,7 @@ fn block(ui: &mut Ui) {
         .show(ui, |ui| {
             Block::new()
                 .id_salt("block")
-                .size((Sizing::fixed(40.0), Sizing::fixed(24.0)))
+                .size((40.0, 24.0))
                 .chrome(Chrome::new(RgbaF32::WHITE))
                 .show(ui);
         });

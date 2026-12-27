@@ -671,7 +671,7 @@ fn first<S: Scene>(fixture: &SceneFrame<S>, ui: &mut Ui<S::Action>) {
                 .show(ui, |ui| {
                     Panel::canvas()
                         .id_salt("backdrop-first-sidebar")
-                        .size((Sizing::fixed(240.0), Sizing::FILL))
+                        .size((240.0, Sizing::FILL))
                         .show(ui, |ui| {
                             ui.add_shape(Shape::rect(), Look::Frosted.paint(SIGMA));
                         });

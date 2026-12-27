@@ -4,7 +4,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use palantir::Recording;
 use palantir::glam::Vec2;
-use palantir::{Border, Configure, Mesh, Paint, Panel, Rect, RgbaF32, Shape, Sizing, WidgetId};
+use palantir::{Border, Configure, Mesh, Paint, Panel, Rect, RgbaF32, Shape, WidgetId};
 
 use crate::action::Ui;
 use crate::app_state::AppState;
@@ -181,9 +181,7 @@ impl Demo for Shapes {
 }
 
 fn board(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
-    Panel::canvas()
-        .size((Sizing::fixed(420.0), Sizing::fixed(180.0)))
-        .show(ui, body);
+    Panel::canvas().size((420.0, 180.0)).show(ui, body);
 }
 
 /// A star of ten triangles about its center, each vertex in a color of its own, the ones between

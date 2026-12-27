@@ -99,7 +99,7 @@ impl<S: Scene> SceneFrame<S> {
                         Text::new(fmt!(ui, "Frame {:08}", self.tick))
                             .id_salt("bench-counter-text")
                             .at(COUNTER_POS)
-                            .size((Sizing::fixed(120.0), Sizing::HUG))
+                            .size((120.0, Sizing::HUG))
                             .show(ui);
                     });
             });

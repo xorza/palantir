@@ -103,8 +103,8 @@ fn a_rounded_clip_cuts_an_effect_by_its_coverage() {
                 Panel::canvas()
                     .id_salt("clip")
                     .at((10.25, 4.0))
-                    .size((Sizing::fixed(20.0), Sizing::fixed(24.0)))
-                    .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, Corners::all(4.0)))
+                    .size((20.0, 24.0))
+                    .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, 4.0))
                     .clip(ClipMode::Rounded)
                     .show(ui, |ui| {
                         ui.add_shape(
@@ -481,31 +481,29 @@ fn an_effect_past_its_node_meets_its_ancestors_clip() {
     let ring = |clip: ClipMode| {
         move |ui: &mut Ui| {
             Panel::vstack()
-                .size((Sizing::fixed(80.0), Sizing::fixed(40.0)))
+                .size((80.0, 40.0))
                 .chrome(
                     Chrome::NONE
-                        .with_corners(Corners::all(12.0))
+                        .with_corners(12.0)
                         .with_fill(RgbaF32::TRANSPARENT),
                 )
                 .clip(clip)
                 .show(ui, |ui| {
-                    Panel::vstack()
-                        .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
-                        .show(ui, |ui| {
-                            ui.add_shape(
-                                Shape::rect().at(Rect::new(-30.0, -10.0, 140.0, 40.0)),
-                                EffectPaint::new(
-                                    BLEND,
-                                    Blend {
-                                        color: [0.0, 0.0, 1.0, 1.0],
-                                        mode: 0,
-                                        pad0: 0,
-                                        pad1: 0,
-                                        pad2: 0,
-                                    },
-                                ),
-                            );
-                        });
+                    Panel::vstack().size(20.0).show(ui, |ui| {
+                        ui.add_shape(
+                            Shape::rect().at(Rect::new(-30.0, -10.0, 140.0, 40.0)),
+                            EffectPaint::new(
+                                BLEND,
+                                Blend {
+                                    color: [0.0, 0.0, 1.0, 1.0],
+                                    mode: 0,
+                                    pad0: 0,
+                                    pad1: 0,
+                                    pad2: 0,
+                                },
+                            ),
+                        );
+                    });
                 });
         }
     };

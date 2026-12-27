@@ -5,10 +5,10 @@ use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Align, BackdropEffect, BackdropFallback, Border, Button, Chrome, Configure, Corners,
-    EffectName, EffectPaint, GlyphFont, Gradient, Lens, Material, Menu, MenuItem, MenuTheme,
-    MotionRole, Paint, PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, Response, RgbaF32,
-    Shape, SizeSpec, Sizing, Switch, Text, Theme, WidgetId, fmt,
+    Align, BackdropEffect, BackdropFallback, Border, Button, Chrome, Configure, EffectName,
+    EffectPaint, GlyphFont, Gradient, Lens, Material, Menu, MenuItem, MenuTheme, MotionRole, Paint,
+    PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, Response, RgbaF32, Shape, SizeSpec,
+    Switch, Text, Theme, WidgetId, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -226,7 +226,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                     Panel::canvas().size(SizeSpec::FILL).show(ui, |ui| {
                         page(ui, k, Vec2::splat(INNER));
                         ui.add_shape(
-                            Shape::rect().at(LIVE_BOX).corners(Corners::all(14.0)),
+                            Shape::rect().at(LIVE_BOX).corners(14.0),
                             Paint::from(fill).with_material(material),
                         );
                         ui.add_shape(
@@ -252,7 +252,7 @@ fn look(ui: &mut Ui, k: Kit, label: &'static str, material: Material, fill: Rgba
                     14.0
                 };
                 ui.add_shape(
-                    Shape::rect().at(LIVE_BOX).corners(Corners::all(corners)),
+                    Shape::rect().at(LIVE_BOX).corners(corners),
                     Paint::from(fill)
                         .with_border(Border::new(RgbaF32::new(1.0, 1.0, 1.0, 0.25), 1.0))
                         .with_material(material),
@@ -285,7 +285,7 @@ fn page(ui: &mut Ui, k: Kit, size: Vec2) {
 }
 
 fn frosted_panel() -> Chrome {
-    Chrome::rounded(RgbaF32::new(0.08, 0.09, 0.11, 0.45), Corners::all(10.0))
+    Chrome::rounded(RgbaF32::new(0.08, 0.09, 0.11, 0.45), 10.0)
         .with_border(Border::new(RgbaF32::new(1.0, 1.0, 1.0, 0.12), 1.0))
 }
 
@@ -296,7 +296,7 @@ fn chrome_demo(ui: &mut Ui, k: Kit) {
     let size = Vec2::new(360.0, 220.0);
     let page = Panel::zstack()
         .id(WidgetId::from_hash("materials-chrome-page"))
-        .size((Sizing::fixed(size.x), Sizing::fixed(size.y)))
+        .size((size.x, size.y))
         .child_align(Align::CENTER)
         .show(ui, |ui| {
             Panel::canvas()

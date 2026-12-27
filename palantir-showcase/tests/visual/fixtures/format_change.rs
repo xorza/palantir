@@ -7,8 +7,8 @@ use palantir::glam::UVec2;
 use palantir::internals::Ui;
 use palantir::wgpu::TextureFormat;
 use palantir::{
-    Block, Border, Button, Chrome, Configure, Corners, Image, ImageHandle, ImagePaint, Panel,
-    RgbaF32, Shape, SizeSpec, Sizing, TargetFormat,
+    Block, Border, Button, Chrome, Configure, Image, ImageHandle, ImagePaint, Panel, RgbaF32,
+    Shape, SizeSpec, Sizing, TargetFormat,
 };
 
 use crate::goldens;
@@ -25,14 +25,14 @@ fn scene(ui: &mut Ui) {
                 .id_salt("card")
                 .size(SizeSpec::FILL)
                 .chrome(
-                    Chrome::rounded(RgbaF32::srgb(0.20, 0.30, 0.55), Corners::all(12.0))
+                    Chrome::rounded(RgbaF32::srgb(0.20, 0.30, 0.55), 12.0)
                         .with_border(Border::new(RgbaF32::srgb(0.65, 0.80, 1.00), 2.0)),
                 )
                 .show(ui);
             Button::new()
                 .id_salt("btn")
                 .label("format")
-                .size((Sizing::FILL, Sizing::fixed(32.0)))
+                .size((Sizing::FILL, 32.0))
                 .show(ui);
         });
 }

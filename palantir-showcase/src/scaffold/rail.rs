@@ -4,11 +4,11 @@
 //! ([Apple HIG, Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars)).
 
 use palantir::{
-    Align, Assets, Axis, BarMode, Button, ButtonTheme, Chrome, ColorScheme, Configure, Corners,
-    Edit, FontWeight, Grid, GridCell, IconHandle, IconSet, IconTable, Panel, Preference,
-    RadioGroup, RadioLook, Reduction, Response, Scroll, SegmentedTheme, SizeSpec, Sizing,
-    SlotDefaults, Spacing, StatefulLook, Text, TextStyleOverrides, Theme, Tooltip, Track,
-    UiPreferences, VAlign, WidgetId, WidgetLook,
+    Align, Assets, Axis, BarMode, Button, ButtonTheme, Chrome, ColorScheme, Configure, Edit,
+    FontWeight, Grid, GridCell, IconHandle, IconSet, IconTable, Panel, Preference, RadioGroup,
+    RadioLook, Reduction, Response, Scroll, SegmentedTheme, SizeSpec, Sizing, SlotDefaults,
+    Spacing, StatefulLook, Text, TextStyleOverrides, Theme, Tooltip, Track, UiPreferences, VAlign,
+    WidgetId, WidgetLook,
 };
 
 use crate::action::{Action, Ui};
@@ -34,7 +34,7 @@ const PILL_TINT: [f32; 3] = [0.16, 0.22, 0.28];
 pub(crate) fn show(ui: &mut Ui, t: Tokens, body: impl FnOnce(&mut Ui)) {
     Panel::vstack()
         .id_salt("rail")
-        .size((Sizing::fixed(WIDTH), Sizing::FILL))
+        .size((WIDTH, Sizing::FILL))
         .padding((INSET, M.space.lg, 0.0, INSET))
         .gap(INSET)
         .chrome(Chrome::new(t.surround))
@@ -103,7 +103,7 @@ pub(crate) struct Navigation {
 impl Navigation {
     pub(crate) fn new(theme: &Theme, t: Tokens) -> Self {
         let pill = |tint: f32| WidgetLook {
-            chrome: Chrome::rounded(t.accent.with_alpha(tint), Corners::all(M.radius.control)),
+            chrome: Chrome::rounded(t.accent.with_alpha(tint), M.radius.control),
             text: TextStyleOverrides::NONE.with_color(t.ink),
         };
         let [rest, hovered, pressed] = PILL_TINT;
@@ -139,7 +139,7 @@ impl Navigation {
             .style(&self.theme)
             .selected(open)
             .text_align(Align::LEFT)
-            .size((Sizing::FILL, Sizing::fixed(ROW)))
+            .size((Sizing::FILL, ROW))
             .show(ui)
     }
 }
@@ -341,7 +341,7 @@ impl Segmented {
                     if let Some(icons) = icons {
                         option = option.icon(icons[idx]);
                     }
-                    let segment = option.size((Sizing::FILL, Sizing::fixed(SEGMENT))).show(ui);
+                    let segment = option.size((Sizing::FILL, SEGMENT)).show(ui);
                     if idx == 0 {
                         Tooltip::on(&segment, follows).show(ui);
                     }

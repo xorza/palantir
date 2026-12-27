@@ -5,7 +5,6 @@ use std::rc::Rc;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::theme::color_picker::ColorPickerTheme;
 use crate::ui::commands::UiCommands;
@@ -83,11 +82,7 @@ impl<'a> ColorButton<'a> {
             }
             _ => picker.color(),
         };
-        let response = swatch
-            .color(shown)
-            .style(slot)
-            .default_size((Sizing::fixed(side), Sizing::fixed(side)))
-            .show(ui);
+        let response = swatch.color(shown).style(slot).default_size(side).show(ui);
         PopupTrigger::on(&response).style(&slot.popup).show_as(
             ui,
             TriggerOwner::ColorButton,

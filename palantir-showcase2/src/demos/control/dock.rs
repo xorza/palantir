@@ -2,10 +2,9 @@
 
 use palantir::widget::Recorder;
 use palantir::{
-    Align, AllowedSplits, Block, Button, Chrome, ColorPicker, Configure, Corners, DockDrop,
-    DockOperation, DockState, DockTabMenu, DockTabs, DockView, InternedStr, MenuItem, Panel,
-    RgbaF32, Size, SizeSpec, SplitHalf, SplitSide, SplitSize, TabChip, TabOverflow, Text, TextWrap,
-    fmt,
+    Align, AllowedSplits, Block, Button, Chrome, ColorPicker, Configure, DockDrop, DockOperation,
+    DockState, DockTabMenu, DockTabs, DockView, InternedStr, MenuItem, Panel, RgbaF32, Size,
+    SizeSpec, SplitHalf, SplitSide, SplitSize, TabChip, TabOverflow, Text, TextWrap, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -243,7 +242,7 @@ impl DockTabs for Panes {
             .chrome(k.t.card())
             .show(ui, |ui| match tab {
                 Tab::Canvas => {
-                    let paint = Chrome::rounded(self.paint, Corners::all(M.radius.card));
+                    let paint = Chrome::rounded(self.paint, M.radius.card);
                     Block::new().size(SizeSpec::FILL).chrome(paint).show(ui);
                 }
                 Tab::Color => {
@@ -277,7 +276,7 @@ impl DockTabs for Panes {
             Block::new()
                 .id(chip.id.with("dot"))
                 .size(8.0)
-                .chrome(Chrome::rounded(self.paint, Corners::all(4.0)))
+                .chrome(Chrome::rounded(self.paint, 4.0))
                 .show(ui);
         }
     }

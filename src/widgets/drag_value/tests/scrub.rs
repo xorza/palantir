@@ -8,7 +8,6 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::layout::sizing::Sizing;
 use crate::scene::layer::Layer;
 use crate::ui::Ui;
 use crate::ui::edit::Edit;
@@ -29,12 +28,12 @@ fn scrub_distance_is_scale_invariant() {
             Panel::zstack()
                 .id(WidgetId::from_hash("scaled-drag-value-parent"))
                 .transform(TranslateScale::from_scale(scale))
-                .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                .size((100.0, 40.0))
                 .show(ui, |ui| {
                     DragValue::new(*value)
                         .editable(false)
                         .id(id)
-                        .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                        .size((100.0, 40.0))
                         .show(ui)
                         .on_event(ui, |edit| edit);
                 });
@@ -207,7 +206,7 @@ fn an_exact_integer_survives_a_scrub_that_moves_it_nowhere() {
             DragValue::new(value)
                 .speed(speed)
                 .id(id)
-                .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                .size((100.0, 40.0))
                 .show(ui)
                 .on_event(ui, |edit| edit);
         });

@@ -8,7 +8,6 @@ use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::paint::chrome::Chrome;
 use crate::renderer::frontend::encoder::tests::support::{rect_with_fill, screen_rects_by_fill};
@@ -111,7 +110,7 @@ fn disabled_ancestor_propagates_disabled_flag_to_descendants() {
             Block::new()
                 .id(id)
                 .sense(Sense::CLICK)
-                .size(Sizing::fixed(40.0))
+                .size(40.0)
                 .show(ui)
                 .on_click(ui, |_| ());
         });

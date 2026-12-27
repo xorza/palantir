@@ -4,8 +4,8 @@ use std::f32::consts::FRAC_PI_2;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Border, Button, Chrome, ClipMode, Configure, Corners, Gradient, Panel, Rect, RgbaF32, Shape,
-    SizeSpec, Sizing, TranslateScale, WidgetId, fmt,
+    Border, Button, Chrome, ClipMode, Configure, Gradient, Panel, Rect, RgbaF32, Shape, SizeSpec,
+    Sizing, TranslateScale, WidgetId, fmt,
 };
 
 use crate::action::Ui;
@@ -153,11 +153,11 @@ impl Demo for Clip {
     }
 
     fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
-        let chrome = Chrome::rounded(k.t.ground, Corners::all(self.radius))
-            .with_border(Border::new(k.t.border, 2.0));
+        let chrome =
+            Chrome::rounded(k.t.ground, self.radius).with_border(Border::new(k.t.border, 2.0));
         let moved = TranslateScale::new(Vec2::new(self.x, self.y), self.scale);
         Panel::canvas()
-            .size((Sizing::fixed(360.0), Sizing::fixed(260.0)))
+            .size((360.0, 260.0))
             .padding(self.padding)
             .chrome(chrome)
             .clip(self.clip)

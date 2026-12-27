@@ -298,7 +298,7 @@ mod tests {
 
     #[test]
     fn with_border_and_with_shadow_set_the_named_field_only() {
-        let base = Chrome::rounded(RgbaF32::WHITE, Corners::all(4.0));
+        let base = Chrome::rounded(RgbaF32::WHITE, 4.0);
         let border = Border::new(RgbaF32::BLACK, 2.0);
         let shadow = Shadow::drop(RgbaF32::BLACK, Vec2::ZERO, 4.0);
 
@@ -384,7 +384,7 @@ mod tests {
             f32::NEG_INFINITY,
         ];
         for (brush, fill_refusals) in fills {
-            let held = Chrome::rounded(ink, Corners::all(4.0))
+            let held = Chrome::rounded(ink, 4.0)
                 .with_fill(brush)
                 .with_border(Border::new(RgbaF32::BLACK, 2.0))
                 .with_shadow(Shadow::drop(RgbaF32::BLACK, Vec2::new(0.0, 4.0), 6.0));
@@ -429,7 +429,7 @@ mod tests {
     fn rounded_and_the_with_setters_set_their_field_alone() {
         let ink = RgbaF32::new(0.2, 0.4, 0.6, 1.0);
         let rounded = Chrome::rounded(ink, 6.0);
-        assert_eq!(rounded, Chrome::new(ink).with_corners(Corners::all(6.0)));
+        assert_eq!(rounded, Chrome::new(ink).with_corners(6.0));
         assert_eq!(rounded.corners, Corners::all(6.0));
 
         let bordered = rounded.with_border(Border::new(RgbaF32::BLACK, 2.0));
@@ -455,7 +455,7 @@ mod tests {
     #[test]
     fn an_absent_chrome_blends_through_none() {
         let ink = RgbaF32::new(0.2, 0.4, 0.6, 1.0);
-        let chrome = Chrome::rounded(ink, Corners::all(8.0))
+        let chrome = Chrome::rounded(ink, 8.0)
             .with_border(Border::new(RgbaF32::BLACK, 2.0))
             .with_shadow(Shadow::drop(RgbaF32::BLACK, Vec2::new(0.0, 4.0), 6.0));
         let half = |color| RgbaF32::lerp(&RgbaF32::TRANSPARENT, color, 0.5);

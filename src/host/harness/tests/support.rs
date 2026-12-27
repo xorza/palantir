@@ -3,7 +3,6 @@
 use crate::host::harness::*;
 use crate::input::test_internals::{Heard, listen};
 use crate::primitives::input::interaction::response::Response;
-use crate::primitives::layout::sizing::Sizing;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
@@ -30,7 +29,7 @@ fn place<A: 'static>(ui: &mut Ui<A>, rows: impl FnOnce(Response, &mut Ui<A>)) {
         let button = Button::new()
             .id(target())
             .label("x")
-            .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+            .size((100.0, 40.0))
             .sense(Sense::CLICK | Sense::DRAG)
             .show(ui);
         rows(button, ui);

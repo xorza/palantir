@@ -90,7 +90,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
                 .size(CELL * 2.0, CELL * 0.6)
                 .show(ui, k, |ui| {
                     if let Some(shape) = ui.add_shape(
-                        Shape::rect().corners(Corners::all(10.0)),
+                        Shape::rect().corners(10.0),
                         EffectPaint::new(AURORA, sky(k)),
                     ) {
                         shape.animate(looping(AURORA_LOOP_S));
@@ -287,7 +287,7 @@ fn water(ui: &mut Ui, k: Kit) {
     );
     let backdrop = Rect::new(size * 0.1, size * 0.1, size * 0.8, size * 0.8);
     if let Some(shape) = ui.add_shape(
-        Shape::rect().at(backdrop).corners(Corners::all(20.0)),
+        Shape::rect().at(backdrop).corners(20.0),
         EffectPaint::new(
             WATER,
             Water {

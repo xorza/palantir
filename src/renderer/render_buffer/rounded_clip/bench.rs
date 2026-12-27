@@ -31,7 +31,6 @@ use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
 use crate::image_registry::image_handle::ImageHandle;
 use crate::primitives::color::RgbaF32;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -209,7 +208,7 @@ impl ClipScene {
                         Text::new(fmt!(ui, "Frame {:08}", self.tick))
                             .id_salt("clip-bench-counter-text")
                             .at(COUNTER_AT)
-                            .size((Sizing::fixed(120.0), Sizing::HUG))
+                            .size((120.0, Sizing::HUG))
                             .show(ui);
                     });
             });
@@ -232,11 +231,8 @@ impl ClipScene {
         Panel::canvas()
             .id_salt(("clip-bench-card", card, level))
             .at(at)
-            .size((Sizing::fixed(size.x), Sizing::fixed(size.y)))
-            .chrome(Chrome::rounded(
-                RgbaF32::TRANSPARENT,
-                Corners::all(RADIUS - step),
-            ))
+            .size((size.x, size.y))
+            .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, RADIUS - step))
             .clip(self.arm.clip())
             .show(ui, |ui| {
                 if level + 1 < self.arm.depth() {
@@ -283,7 +279,7 @@ impl ClipScene {
             Text::new(label)
                 .id_salt(("clip-bench-label", r))
                 .at(row.min)
-                .size((Sizing::fixed(row.size.w - row_h), Sizing::HUG))
+                .size((row.size.w - row_h, Sizing::HUG))
                 .show(ui);
         }
     }

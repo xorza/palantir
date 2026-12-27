@@ -14,13 +14,9 @@ const SURFACE: Size = Size::new(400.0, 400.0);
 fn canvas_places_child_at_position_within_inner_rect() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
-        rec.node(
-            "panel",
-            Widget::canvas()
-                .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
-                .padding(10.0),
-            |rec| rec.leaf("a", Widget::leaf().at((30.0, 40.0)).size((20.0, 20.0))),
-        );
+        rec.node("panel", Widget::canvas().size(200.0).padding(10.0), |rec| {
+            rec.leaf("a", Widget::leaf().at((30.0, 40.0)).size((20.0, 20.0)));
+        });
     });
     assert_eq!(rig.rect("a"), Rect::new(40.0, 50.0, 20.0, 20.0));
 }
@@ -67,10 +63,7 @@ fn canvas_fill_axis_has_no_floor() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(200.0, 200.0), |rec| {
         rec.node("column", Widget::vstack().size(SizeSpec::FILL), |rec| {
-            rec.leaf(
-                "header",
-                Widget::leaf().size((Sizing::FILL, Sizing::fixed(50.0))),
-            );
+            rec.leaf("header", Widget::leaf().size((Sizing::FILL, 50.0)));
             rec.node("canvas", Widget::canvas().size(SizeSpec::FILL), |rec| {
                 rec.leaf("tall", Widget::leaf().at((10.0, 20.0)).size((50.0, 300.0)));
             });
@@ -94,7 +87,7 @@ fn a_wide_child_does_not_widen_a_fill_canvas() {
             let mut rig = LayoutRig::new();
             for row in [200.0, 400.0, 200.0] {
                 rig.run(SURFACE, |rec| {
-                    let sized = Widget::hstack().size((Sizing::fixed(row), Sizing::HUG));
+                    let sized = Widget::hstack().size((row, Sizing::HUG));
                     rec.node("row", sized, |rec| {
                         let canvas = |rec: &mut NodeRecorder<'_>| {
                             rec.node("canvas", Widget::canvas().size(SizeSpec::FILL_W), |rec| {
@@ -143,7 +136,7 @@ fn canvas_fill_child_fills_the_room_past_its_position() {
         rig.run(SURFACE, |rec| {
             let mut canvas = Widget::canvas();
             if let Some(s) = *fixed_size {
-                canvas = canvas.size((Sizing::fixed(s), Sizing::fixed(s)));
+                canvas = canvas.size(s);
             }
             rec.node("panel", canvas, |rec| {
                 rec.leaf(
@@ -170,17 +163,13 @@ fn canvas_measures_a_child_against_the_room_past_its_position() {
     let sized = |canvas_w: f32, at_x: f32| {
         let mut rig = LayoutRig::new();
         rig.run(SURFACE, |rec| {
-            rec.node(
-                "panel",
-                Widget::canvas().size((Sizing::fixed(canvas_w), Sizing::fixed(200.0))),
-                |rec| {
-                    rec.text_leaf(
-                        "wrapping",
-                        Widget::leaf().at((at_x, 0.0)),
-                        TextRun::new("aaaa bbbb cccc", 16.0, TextWrap::WrapWithOverflow),
-                    );
-                },
-            );
+            rec.node("panel", Widget::canvas().size((canvas_w, 200.0)), |rec| {
+                rec.text_leaf(
+                    "wrapping",
+                    Widget::leaf().at((at_x, 0.0)),
+                    TextRun::new("aaaa bbbb cccc", 16.0, TextWrap::WrapWithOverflow),
+                );
+            });
         });
         rig.rect("wrapping").size
     };
@@ -206,7 +195,7 @@ fn a_child_pulled_back_into_a_canvas_has_the_room_inside_it() {
     for sizing in [Sizing::HUG, Sizing::FILL] {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(40.0, 50.0), |rec| {
-            let canvas = Widget::canvas().size((sizing, Sizing::fixed(50.0)));
+            let canvas = Widget::canvas().size((sizing, 50.0));
             rec.node("canvas", canvas, |rec| {
                 rec.leaf("box", Widget::leaf().size((40.0, 16.0)));
                 let out = Widget::leaf()
@@ -239,20 +228,16 @@ fn a_child_pulled_back_into_a_canvas_has_the_room_inside_it() {
 fn canvas_ignores_child_align() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
-        rec.node(
-            "panel",
-            Widget::canvas().size((Sizing::fixed(200.0), Sizing::fixed(200.0))),
-            |rec| {
-                rec.leaf(
-                    "aligned",
-                    Widget::leaf()
-                        .at((30.0, 40.0))
-                        .size((50.0, 50.0))
-                        // Would matter on Stack/ZStack/Grid; Canvas ignores it.
-                        .align((HAlign::Right, VAlign::Bottom)),
-                );
-            },
-        );
+        rec.node("panel", Widget::canvas().size(200.0), |rec| {
+            rec.leaf(
+                "aligned",
+                Widget::leaf()
+                    .at((30.0, 40.0))
+                    .size((50.0, 50.0))
+                    // Would matter on Stack/ZStack/Grid; Canvas ignores it.
+                    .align((HAlign::Right, VAlign::Bottom)),
+            );
+        });
     });
     assert_eq!(rig.rect("aligned"), Rect::new(30.0, 40.0, 50.0, 50.0));
 }
@@ -268,9 +253,7 @@ fn a_child_above_a_canvas_holds_the_offer_it_was_measured_at() {
                 rows: &[Track::FILL],
                 cols: &[Track::FILL],
             };
-            let grid = Widget::grid()
-                .size((Sizing::fixed(20.0), Sizing::FILL))
-                .at((0.0, -841.3));
+            let grid = Widget::grid().size((20.0, Sizing::FILL)).at((0.0, -841.3));
             rec.grid("grid", grid, tracks, |_| {});
         });
     });

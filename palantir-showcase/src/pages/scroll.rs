@@ -6,8 +6,8 @@ use std::fmt::{self as std_fmt, Display, Formatter};
 
 use palantir::glam::Vec2;
 use palantir::{
-    Border, Button, Chrome, Configure, Corners, DragValue, Panel, Scroll, SizeSpec, Sizing,
-    SplitHalf, SplitSize, Splitter, Text, UiCommands, WidgetId, ZoomConfig, fmt,
+    Border, Button, Chrome, Configure, DragValue, Panel, Scroll, SizeSpec, Sizing, SplitHalf,
+    SplitSize, Splitter, Text, UiCommands, WidgetId, ZoomConfig, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -90,7 +90,7 @@ fn split_panes(ui: &mut Ui, k: Kit, s: &State) {
     scaffold::row(ui, |ui| {
         DragValue::new(s.reveal)
             .range(0.0..=f64::from(ITEMS - 1))
-            .size((Sizing::fixed(64.0), Sizing::HUG))
+            .size((64.0, Sizing::HUG))
             .show(ui)
             .on_change(ui, |v| Action::set(|s: &mut State| &mut s.reveal, v));
         let n = u32::try_from(s.reveal).expect("the field's range holds an index");
@@ -197,7 +197,7 @@ impl Item {
             .size(self.size)
             .padding((M.space.md, M.space.xs))
             .chrome(
-                Chrome::rounded(k.t.raised, Corners::all(M.radius.control))
+                Chrome::rounded(k.t.raised, M.radius.control)
                     .with_border(Border::new(k.t.hairline, M.stroke.hairline)),
             )
             .show(ui, |ui| {
@@ -221,7 +221,7 @@ fn grid(ui: &mut Ui) {
                     Button::new()
                         .id_salt(col)
                         .label(label)
-                        .size((Sizing::fixed(56.0), Sizing::fixed(32.0)))
+                        .size((56.0, 32.0))
                         .show(ui)
                         .on_click(ui, move |_| {
                             Action::set(|s: &mut State| &mut s.clicked, Some(cell))

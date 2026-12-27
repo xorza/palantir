@@ -12,7 +12,6 @@ use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::renderer::render_plan::RenderPlan;
 use crate::ui::internals::Ui;
@@ -94,7 +93,7 @@ fn small_damage_with_surface_change_forces_full_repaint() {
     let mut scene = |ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
-            .size((Sizing::fixed(60.0), Sizing::fixed(120.0)))
+            .size((60.0, 120.0))
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("big"))

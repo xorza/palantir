@@ -9,7 +9,6 @@ use crate::internals::panic_probe;
 use crate::primitives::input::interaction::drag::DragPhase;
 use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
 use crate::primitives::input::keyboard::key::Key;
-use crate::primitives::layout::sizing::Sizing;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
@@ -199,7 +198,7 @@ fn scroll_routes_to_whatever_the_pointer_moved_over() {
     let build = |ui: &mut Ui<Heard>| {
         let panel = Panel::hstack()
             .id(scroller)
-            .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+            .size((100.0, 40.0))
             .sense(Sense::SCROLL)
             .show(ui, |_| {});
         listen(panel.response, ui);
@@ -231,7 +230,7 @@ fn scroll_routes_to_whatever_the_pointer_moved_over() {
     let zoom_build = |ui: &mut Ui<Heard>| {
         let panel = Panel::hstack()
             .id(zoomer)
-            .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+            .size((100.0, 40.0))
             .sense(Sense::PINCH)
             .show(ui, |_| {});
         listen(panel.response, ui);

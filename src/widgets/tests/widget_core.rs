@@ -14,7 +14,6 @@ use crate::internals::panic_probe;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::color::color_model::ColorModel;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -197,7 +196,7 @@ fn spacings_validate_their_kinds_authored_or_themed() {
     let lane = Spacing::LANES.rule;
     let cases: &[Case] = &[
         (domain::LENGTH_RULE, || {
-            Panel::vstack().default_padding(Spacing::all(-1.0))
+            Panel::vstack().default_padding(-1.0)
         }),
         (domain::LENGTH_RULE, || {
             Panel::vstack().padding(Spacing::new(0.0, 0.0, 0.0, -2.0))
@@ -207,7 +206,7 @@ fn spacings_validate_their_kinds_authored_or_themed() {
         panic_probe::assert_panics_with(rule, build);
     }
     let unbuilt: &[fn()] = &[
-        || drop(Panel::vstack().default_padding(Spacing::all(f32::NAN))),
+        || drop(Panel::vstack().default_padding(f32::NAN)),
         || drop(Panel::vstack().padding(Spacing::new(0.0, 0.0, 0.0, f32::INFINITY))),
         || drop(Panel::vstack().margin(Spacing::new(f32::NEG_INFINITY, 0.0, 0.0, 0.0))),
         || drop(Panel::vstack().default_padding(70000.0)),
@@ -220,7 +219,7 @@ fn spacings_validate_their_kinds_authored_or_themed() {
         panic_probe::assert_panics_with(lane, build);
     }
     // A negative margin is an offset, so it is taken.
-    let _ = Panel::vstack().margin(Spacing::all(-4.0));
+    let _ = Panel::vstack().margin(-4.0);
 }
 
 /// A border wider than an f16 lane is a valid length, and the frame draws it: the padding it grows
@@ -234,7 +233,7 @@ fn a_border_past_an_f16_lane_draws() {
     h.frame(|ui| {
         Panel::vstack()
             .chrome(
-                Chrome::rounded(RgbaF32::WHITE, Corners::all(4.0))
+                Chrome::rounded(RgbaF32::WHITE, 4.0)
                     .with_border(Border::new(RgbaF32::BLACK, 70000.0)),
             )
             .show(ui, |_| {});

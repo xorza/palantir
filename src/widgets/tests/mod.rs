@@ -311,7 +311,7 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
     use crate::primitives::brush::gradient::stops::Stop;
     use crate::primitives::color::color_coords::ColorCoords;
     use crate::primitives::color::color_model::ColorModel;
-    use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+    use crate::primitives::layout::sizing::SizeSpec;
     use crate::primitives::layout::track::Track;
     use crate::scene::layer::Layer;
     use crate::shape::Shape;
@@ -344,18 +344,18 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
                 ProgressBar::new(f32::NAN).show(ui);
                 ProgressBar::new(f32::INFINITY).show(ui);
                 Splitter::row(SplitSize::Ratio(f32::NAN))
-                    .size((Sizing::fixed(200.0), Sizing::fixed(40.0)))
+                    .size((200.0, 40.0))
                     .show(ui, |_, _| {});
                 ComboBox::new(&gone, OPTIONS, |text| *text).show(ui);
                 ComboBox::new(&gone, [], |text| *text).show(ui);
                 TabbedView::new(9, &OPTIONS, |name| name)
-                    .size((Sizing::fixed(200.0), Sizing::fixed(60.0)))
+                    .size((200.0, 60.0))
                     .show(ui, |ui, i| {
                         Text::new(OPTIONS[i]).show(ui);
                     });
                 let no_tabs: [&str; 0] = [];
                 TabbedView::new(0, &no_tabs, |name| name)
-                    .size((Sizing::fixed(200.0), Sizing::fixed(60.0)))
+                    .size((200.0, 60.0))
                     .show(ui, |_, _| {});
                 let items = [TabItem::new(TabKey::of(1), ui.intern("one"))];
                 TabStrip::new(&items)
@@ -373,9 +373,7 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
                             .max_size((20.0, 5.0))
                             .show(ui);
                     });
-                Block::new()
-                    .size((Sizing::fixed(40.0), Sizing::fixed(10.0)))
-                    .show(ui);
+                Block::new().size((40.0, 10.0)).show(ui);
                 ui.add_shape(
                     Shape::rect().at(Rect::new(0.0, 0.0, 40.0, 10.0)),
                     gradient.clone(),

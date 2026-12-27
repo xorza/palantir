@@ -6,7 +6,7 @@ use palantir::widget::Recorder;
 use palantir::{
     Align, Anchor, AnchorAlign, Axis, Button, ButtonTheme, Configure, Key, Menu, MenuBar, MenuItem,
     MenuSeparator, Modal, OverlayClose, Panel, Popup, PopupTrigger, Rect, Response, Sense,
-    Shortcut, Sizing, Text, Tooltip, VAlign, fmt,
+    Shortcut, Text, Tooltip, VAlign, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -240,7 +240,7 @@ fn asks(asking: bool) -> Action {
 
 fn picture(ui: &mut Ui, k: Kit, label: &'static str) -> Response {
     Panel::zstack()
-        .size((Sizing::fixed(180.0), Sizing::fixed(110.0)))
+        .size((180.0, 110.0))
         .child_align(Align::CENTER)
         .sense(Sense::CLICK)
         .chrome(k.t.raised_box())

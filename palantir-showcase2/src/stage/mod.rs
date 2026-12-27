@@ -11,8 +11,8 @@ use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroU16;
 
 use palantir::{
-    Align, BarMode, Button, Chrome, ClipMode, Commands, Configure, Corners, Grid, GridCell, Panel,
-    Scroll, SizeSpec, Track, WidgetId,
+    Align, BarMode, Button, Chrome, ClipMode, Commands, Configure, Grid, GridCell, Panel, Scroll,
+    SizeSpec, Track, WidgetId,
 };
 
 use crate::action::{Action, Ui};
@@ -221,7 +221,7 @@ impl<D: Demo> StageState<D> {
 const BOTH: NonZeroU16 = NonZeroU16::new(2).expect("two is not zero");
 
 fn surface(k: Kit) -> Chrome {
-    Chrome::rounded(k.t.surround, Corners::all(M.radius.card))
+    Chrome::rounded(k.t.surround, M.radius.card)
 }
 
 pub(crate) fn prepare<D: Demo>(app: &mut AppState) {

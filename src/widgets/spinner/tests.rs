@@ -374,11 +374,11 @@ fn a_spinner_out_of_view_schedules_no_frame() {
     let in_scroll = |ui: &mut Ui| {
         Scroll::vertical()
             .id(scroll)
-            .size((Sizing::fixed(100.0), Sizing::fixed(50.0)))
+            .size((100.0, 50.0))
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("above"))
-                    .size((Sizing::fixed(100.0), Sizing::fixed(200.0)))
+                    .size((100.0, 200.0))
                     .show(ui);
                 Spinner::new().id(WidgetId::from_hash("spinner")).show(ui);
             });
@@ -405,7 +405,7 @@ fn a_spinner_out_of_view_schedules_no_frame() {
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("above"))
-                    .size((Sizing::fixed(100.0), Sizing::fixed(150.0)))
+                    .size((100.0, 150.0))
                     .show(ui);
                 Spinner::new().id(WidgetId::from_hash("spinner")).show(ui);
             });

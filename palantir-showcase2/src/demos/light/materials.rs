@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Align, Border, Button, Chrome, Configure, Corners, Lens, Material, MaterialPaint, MotionRole,
-    Paint, PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Sizing,
-    Text, WidgetId,
+    Align, Border, Button, Chrome, Configure, Lens, Material, MaterialPaint, MotionRole, Paint,
+    PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Sizing, Text,
+    WidgetId,
 };
 
 use crate::action::Ui;
@@ -171,11 +171,11 @@ impl Demo for Materials {
             .with_material(material);
         page(ui);
         Panel::vstack()
-            .size((Sizing::fixed(300.0), Sizing::HUG))
+            .size((300.0, Sizing::HUG))
             .padding(28.0)
             .gap(8.0)
             .show(ui, |ui| {
-                let card = Shape::rect().corners(Corners::all(self.radius));
+                let card = Shape::rect().corners(self.radius);
                 ui.add_shape(card, paint.clone());
                 playing(ui);
                 popup(ui, self.radius, paint);
@@ -245,7 +245,7 @@ fn popup(ui: &mut Ui, radius: f32, card: MaterialPaint) {
         .margin((0.0, M.space.md, 0.0, 0.0))
         .show(ui);
     let theme = PopupTheme {
-        panel: Chrome::rounded(card.paint, Corners::all(radius.min(24.0))),
+        panel: Chrome::rounded(card.paint, radius.min(24.0)),
         material: Some(card.material),
         ..ui.theme().popup.clone()
     };

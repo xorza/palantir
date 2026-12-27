@@ -11,7 +11,7 @@ use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{button::Button, panel::Panel};
@@ -63,7 +63,7 @@ fn stack_sense_routing() {
                 .show(ui, |ui| {
                     Button::new()
                         .id(WidgetId::from_hash("inside"))
-                        .size((Sizing::fixed(40.0), Sizing::fixed(40.0)))
+                        .size(40.0)
                         .show(ui)
                         .on_click(ui, |_| "inside");
                 })
@@ -103,25 +103,22 @@ fn a_disabled_cover_absorbs_the_press_it_is_painted_over() {
     ] {
         let mut h = Harness::acting(UVec2::splat(100));
         let build = |ui: &mut Ui<&'static str>| {
-            Panel::zstack()
-                .auto_id()
-                .size(Sizing::fixed(100.0))
-                .show(ui, |ui| {
-                    Block::new()
-                        .id(under)
-                        .size(SizeSpec::FILL)
-                        .sense(Sense::CLICK)
-                        .focusable(true)
-                        .show(ui)
-                        .on_click(ui, |_| "under");
-                    Block::new()
-                        .id(cover)
-                        .size(SizeSpec::FILL)
-                        .sense(sense)
-                        .disabled(disabled)
-                        .show(ui)
-                        .on_click(ui, |_| "cover");
-                });
+            Panel::zstack().auto_id().size(100.0).show(ui, |ui| {
+                Block::new()
+                    .id(under)
+                    .size(SizeSpec::FILL)
+                    .sense(Sense::CLICK)
+                    .focusable(true)
+                    .show(ui)
+                    .on_click(ui, |_| "under");
+                Block::new()
+                    .id(cover)
+                    .size(SizeSpec::FILL)
+                    .sense(sense)
+                    .disabled(disabled)
+                    .show(ui)
+                    .on_click(ui, |_| "cover");
+            });
         };
         h.frame(build);
         h.click(Vec2::splat(50.0));
@@ -152,12 +149,12 @@ fn click_on_overflow_outside_clipped_parent_is_suppressed() {
         Panel::hstack().auto_id().show(ui, |ui| {
             Panel::zstack()
                 .id(WidgetId::from_hash("clipper"))
-                .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+                .size(100.0)
                 .clip(ClipMode::Rect)
                 .show(ui, |ui| {
                     Button::new()
                         .id(inner)
-                        .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                        .size(200.0)
                         .show(ui)
                         .on_click(ui, |_| "inner");
                 });
@@ -222,17 +219,17 @@ fn transformed_panels_route_clicks_by_composed_world_rect() {
             Panel::hstack().auto_id().show(ui, |ui| {
                 Panel::zstack()
                     .id(WidgetId::from_hash("zoomer"))
-                    .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+                    .size(50.0)
                     .transform(parent_transform)
                     .show(ui, |ui| {
                         Panel::zstack()
                             .id(WidgetId::from_hash("inner_transform"))
-                            .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+                            .size(50.0)
                             .transform(child_transform)
                             .show(ui, |ui| {
                                 Button::new()
                                     .id(WidgetId::from_hash("inner"))
-                                    .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+                                    .size(50.0)
                                     .show(ui)
                                     .on_click(ui, |_| "inner");
                             });

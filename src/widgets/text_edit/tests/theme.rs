@@ -39,12 +39,12 @@ fn each_text_widget_reads_its_own_theme_path() {
                     Button::new()
                         .id(WidgetId::from_hash("btn"))
                         .label("hi")
-                        .size((Sizing::fixed(80.0), Sizing::fixed(40.0)))
+                        .size((80.0, 40.0))
                         .show(ui)
                         .node(ui),
                     Text::new("hi").auto_id().show(ui).node(ui),
                     TextEdit::live(ui, WidgetId::from_hash("ed"), &mut buf)
-                        .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                        .size((180.0, 40.0))
                         .show(ui)
                         .node(ui),
                 ]
@@ -185,7 +185,7 @@ fn a_face_too_small_to_draw_records_no_text_or_shaping_state() {
         h.frame(|ui| {
             Panel::vstack().auto_id().show(ui, |ui| {
                 TextEdit::live(ui, editor_id, &mut buf)
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                    .size((180.0, 40.0))
                     .show(ui);
             });
         });
@@ -207,7 +207,7 @@ fn a_face_too_small_to_draw_records_no_text_or_shaping_state() {
                     [
                         Text::new("label").style(&style).show(ui).node(ui),
                         TextEdit::live(ui, editor_id, &mut buf)
-                            .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                            .size((180.0, 40.0))
                             .show(ui)
                             .node(ui),
                     ]
@@ -283,7 +283,7 @@ fn textedit_style_override_replaces_default_theme() {
                 .show(ui, |ui| {
                     TextEdit::live(ui, WidgetId::from_hash("ed"), &mut buf)
                         .style(&style)
-                        .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                        .size((180.0, 40.0))
                         .show(ui)
                         .node(ui)
                 })
@@ -309,7 +309,7 @@ fn pushed_shape_carries_default_line_height_from_theme() {
             .auto_id()
             .show(ui, |ui| {
                 TextEdit::live(ui, WidgetId::from_hash("ed"), &mut buf)
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                    .size((180.0, 40.0))
                     .show(ui)
                     .node(ui)
             })
@@ -342,7 +342,7 @@ fn no_selection_paints_no_highlight_rect() {
             .auto_id()
             .show(ui, |ui| {
                 TextEdit::live(ui, WidgetId::from_hash("ed"), buf)
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                    .size((180.0, 40.0))
                     .show(ui)
                     .node(ui)
             })
@@ -379,7 +379,7 @@ fn shift_end_paints_selection_highlight() {
             .auto_id()
             .show(ui, |ui| {
                 TextEdit::live(ui, WidgetId::from_hash("ed"), buf)
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                    .size((180.0, 40.0))
                     .show(ui)
                     .node(ui)
             })
@@ -431,8 +431,8 @@ fn line_height_override_changes_caret_rect_height() {
             Panel::hstack()
                 .auto_id()
                 .show(ui, |ui| {
-                    let mut e = TextEdit::live(ui, WidgetId::from_hash("ed"), buf)
-                        .size((Sizing::fixed(180.0), Sizing::fixed(40.0)));
+                    let mut e =
+                        TextEdit::live(ui, WidgetId::from_hash("ed"), buf).size((180.0, 40.0));
                     if let Some(s) = style {
                         e = e.style(s);
                     }

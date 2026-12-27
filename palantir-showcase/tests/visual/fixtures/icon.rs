@@ -15,7 +15,7 @@ use palantir::glam::{UVec2, Vec2};
 use palantir::internals::Ui;
 use palantir::{
     ClipMode, ColorScheme, Configure, Fit, IconPaint, IconSet, IconTable, Panel, Rect, RgbaF32,
-    Sizing, SrgbaU8, SystemScale, Text, TextStyle,
+    SrgbaU8, SystemScale, Text, TextStyle,
 };
 
 use crate::fixtures;
@@ -213,7 +213,7 @@ fn an_icon_recorded_over_a_label_stays_on_top_of_it() {
         Panel::zstack()
             .id_salt(salt)
             .at(at)
-            .size((Sizing::fixed(60.0), Sizing::fixed(20.0)))
+            .size((60.0, 20.0))
             .show(ui, |ui| {
                 Text::new("AgAgAg")
                     .id_salt(salt)
@@ -238,7 +238,7 @@ fn an_icon_recorded_over_a_label_stays_on_top_of_it() {
             .id_salt("panel")
             .clip(ClipMode::Rect)
             .at(Vec2::new(0.0, 44.0))
-            .size((Sizing::fixed(96.0), Sizing::fixed(28.0)))
+            .size((96.0, 28.0))
             .show(ui, |ui| {
                 label(ui, "after", Vec2::new(6.0, 46.0));
             });

@@ -1389,7 +1389,7 @@ fn a_chip_drag_gives_the_drop_it_showed() {
             h.frame_over(d, |ui, d| {
                 DockView::new(d)
                     .id(dock())
-                    .size((Sizing::FILL, Sizing::fixed(400.0)))
+                    .size((Sizing::FILL, 400.0))
                     .show(ui, &mut Labels)
                     .on_event(ui, |operation| operation);
             })
@@ -2213,7 +2213,7 @@ fn a_closed_pane_hands_its_keyboard_focus_to_the_focused_one() {
         let content = |ui: &mut Ui<DockOperation<Tab>>, d: &DockState<Tab>| {
             Panel::vstack()
                 .auto_id()
-                .size((Sizing::fixed(500.0), Sizing::fixed(300.0)))
+                .size((500.0, 300.0))
                 .show(ui, |ui| {
                     Block::new()
                         .id(outside)

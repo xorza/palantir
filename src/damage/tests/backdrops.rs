@@ -13,7 +13,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::backdrop_key::BackdropKey;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::material::Material;
 use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
@@ -214,7 +214,7 @@ fn a_clipped_blink_before_a_backdrop_leaves_it() {
             .show(ui, |ui| {
                 Panel::canvas()
                     .id(WidgetId::from_hash("clip"))
-                    .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
+                    .size(20.0)
                     .clip(ClipMode::Rect)
                     .show(ui, |ui| {
                         if let Some(shape) = ui.add_shape(blink_shape(), RgbaF32::WHITE) {

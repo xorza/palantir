@@ -3,8 +3,8 @@
 use palantir::glam::{UVec2, Vec2};
 use palantir::internals::Ui;
 use palantir::{
-    Border, ColorScheme, Configure, Corners, Lens, Material, Paint, PaintAnimation, PaintRepeat,
-    Panel, PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Text, WidgetId,
+    Border, ColorScheme, Configure, Lens, Material, Paint, PaintAnimation, PaintRepeat, Panel,
+    PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Text, WidgetId,
 };
 use palantir_showcase::internals::{self, PageScene};
 use palantir_showcase2::Page;
@@ -57,7 +57,7 @@ fn materials_match_golden() {
                 ui.add_shape(
                     Shape::rect()
                         .at(Rect::new(210.0, 20.0, 90.0, 80.0))
-                        .corners(Corners::all(16.0)),
+                        .corners(16.0),
                     Paint::from(Border::new(RgbaF32::WHITE, 2.0))
                         .with_material(Material::blur(8.0)),
                 );
@@ -150,7 +150,7 @@ fn a_turned_material_matches_golden() {
                 if let Some(shape) = ui.add_shape(
                     Shape::rect()
                         .at(Rect::new(40.0, 40.0, 120.0, 80.0))
-                        .corners(Corners::all(12.0)),
+                        .corners(12.0),
                     Paint::from(RgbaF32::new(1.0, 1.0, 1.0, 0.15))
                         .with_border(Border::new(RgbaF32::WHITE, 2.0))
                         .with_material(Material::blur(8.0)),
@@ -179,7 +179,7 @@ fn glass_matches_golden() {
                 ui.add_shape(
                     Shape::rect()
                         .at(Rect::new(16.0, 30.0, 130.0, 60.0))
-                        .corners(Corners::all(30.0)),
+                        .corners(30.0),
                     Material::glass(Lens {
                         bezel: 30.0,
                         thickness: 18.0,
@@ -191,7 +191,7 @@ fn glass_matches_golden() {
                 ui.add_shape(
                     Shape::rect()
                         .at(Rect::new(170.0, 16.0, 130.0, 90.0))
-                        .corners(Corners::all(16.0)),
+                        .corners(16.0),
                     Material::glass(Lens {
                         bezel: 12.0,
                         thickness: 10.0,

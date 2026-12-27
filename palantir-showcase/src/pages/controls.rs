@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use palantir::{
     AnimationSpec, Axis, Border, Button, ButtonTheme, Checkbox, Chrome, ComboBox, Configure,
-    Corners, DragValue, Expander, ExpanderTheme, Panel, ProgressBar, RadioGroup, RgbaF32,
-    Separator, SizeSpec, Sizing, Slider, SlotDefaults, Spinner, StatefulLook, Switch, Text,
-    TextEdit, TextStyleOverrides, Tooltip, WidgetLook, fmt,
+    DragValue, Expander, ExpanderTheme, Panel, ProgressBar, RadioGroup, RgbaF32, Separator,
+    SizeSpec, Sizing, Slider, SlotDefaults, Spinner, StatefulLook, Switch, Text, TextEdit,
+    TextStyleOverrides, Tooltip, WidgetLook, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -207,7 +207,7 @@ struct Themes {
 
 fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
     Panel::vstack()
-        .size((Sizing::fixed(360.0), Sizing::HUG))
+        .size((360.0, Sizing::HUG))
         .padding(M.space.lg)
         .gap(M.space.md)
         .chrome(k.t.card())
@@ -244,7 +244,7 @@ fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
                     scaffold::row(ui, |ui| {
                         Text::new("Region").style(&k.t.caption()).show(ui);
                         ComboBox::new(&s.region, REGIONS, |text| *text)
-                            .size((Sizing::fixed(170.0), Sizing::HUG))
+                            .size((170.0, Sizing::HUG))
                             .show(ui)
                             .on_change(ui, |v| Action::set(|s: &mut State| &mut s.region, v));
                     });
@@ -285,7 +285,7 @@ fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
                     .range(24.0..=240.0)
                     .decimals(0)
                     .suffix(" fps")
-                    .size((Sizing::fixed(110.0), Sizing::HUG))
+                    .size((110.0, Sizing::HUG))
                     .show(ui)
                     .on_change(ui, |v| Action::set(|s: &mut State| &mut s.fps, v));
                 Text::new("drag to scrub, click to type")
@@ -410,9 +410,8 @@ fn group(ui: &mut Ui, k: Kit, label: &'static str) {
 fn outlined_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
     let accent = k.t.accent;
     let border = Border::new(accent, M.stroke.hairline);
-    let chrome = |fill: RgbaF32, border| {
-        Chrome::rounded(fill, Corners::all(M.radius.control)).with_border(border)
-    };
+    let chrome =
+        |fill: RgbaF32, border| Chrome::rounded(fill, M.radius.control).with_border(border);
     ButtonTheme {
         unselected: StatefulLook {
             normal: WidgetLook::new(chrome(RgbaF32::TRANSPARENT, border)),
@@ -444,7 +443,7 @@ fn danger_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
             1.0,
         );
         WidgetLook {
-            chrome: Chrome::rounded(fill, Corners::all(M.radius.control))
+            chrome: Chrome::rounded(fill, M.radius.control)
                 .with_border(Border::new(fill, M.stroke.hairline)),
             text: TextStyleOverrides::NONE.with_color(ink),
         }

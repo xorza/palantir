@@ -3,18 +3,9 @@
 An audit of 2026-12-27 for a result the public API gives by more than one route, and for public
 types that cost more to understand than the lines they save. A shorthand stays only where call sites
 get much shorter. Counts are call sites in the two showcases and examples / in Darkroom's crates.
-Line counts are estimates; nothing here is built or measured yet.
 
-Each batch leaves the gate green and stands alone. An item is deleted as it lands, and a decision
-that lasts moves to the `AGENTS.md` of what it governs. Batches 1, the insides, 2, the setters,
-and 3, the values and types, are done.
-
-## 4. Call sites alone
-
-- [ ] **The short form where a setter takes it**: `.size((240.0, Sizing::HUG))` for
-  `Sizing::fixed(240.0)`, `Chrome::rounded(c, 8.0)` for `Corners::all(8.0)`, `.padding((8.0, 0.0))`
-  for `Spacing::xy(..)`. The docs teach it, and about 260 sites write the long one. No lint can hold
-  it.
+Its four batches are done: the insides, the setters, the values and types, and the short form at
+each call site. What is left is the open questions, and what was kept with its reason.
 
 ## Kept
 
@@ -27,8 +18,8 @@ and 3, the values and types, are done.
   the four-tuple of `Spacing` and `Corners`, `HarnessDepth::gpu_float`**: each spares its call
   site a nested value.
 - **`Track::new`, `Panel::wrap_stack`, `Separator::along`, `From<QuadraticBezier> for
-  CubicBezier`**: each is the one route for a sizing or an axis picked at
-  run time, or for the curve.
+  CubicBezier`**: each is the one route for a sizing or an axis picked at run time, or for the
+  curve.
 - **`hexa` beside `hex`**: `0xRRGGBBAA` is a form colors are written in, and a fraction would not
   give its byte.
 - **`Chrome::rounded`, `with_border`, `with_fill`, `FILL_W`, `grid_cell((r, c))`, `settle`,

@@ -39,7 +39,6 @@ use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::input::zoom_factor::ZoomFactor;
-use crate::primitives::layout::sizing::Sizing;
 use crate::ui::app::App;
 use crate::ui::commands::Commands;
 use crate::ui::frame::Frame;
@@ -143,7 +142,7 @@ impl App for Counter {
             }
             Panel::hstack()
                 .id(pad_id())
-                .size((Sizing::fixed(200.0), Sizing::fixed(100.0)))
+                .size((200.0, 100.0))
                 .sense(Sense::DRAG | Sense::SCROLL | Sense::PINCH)
                 .show(ui, |_| {})
                 .response

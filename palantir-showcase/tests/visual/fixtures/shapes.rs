@@ -34,7 +34,7 @@ fn interleaved_shapes_paint_in_record_order() {
                 Block::new()
                     .id_salt("cyan")
                     .chrome(Chrome::new(RgbaF32::srgb(0.0, 1.0, 1.0)))
-                    .size((Sizing::fixed(60.0), Sizing::FILL))
+                    .size((60.0, Sizing::FILL))
                     .show(ui);
                 ui.add_shape(
                     Shape::rect().at(Rect::new(30.0, 0.0, 60.0, 60.0)),
@@ -43,7 +43,7 @@ fn interleaved_shapes_paint_in_record_order() {
                 Block::new()
                     .id_salt("yellow")
                     .chrome(Chrome::new(RgbaF32::srgb(1.0, 1.0, 0.0)))
-                    .size((Sizing::fixed(60.0), Sizing::FILL))
+                    .size((60.0, Sizing::FILL))
                     .show(ui);
                 ui.add_shape(
                     Shape::rect().at(Rect::new(90.0, 0.0, 60.0, 60.0)),

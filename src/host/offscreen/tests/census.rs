@@ -10,7 +10,6 @@ use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::OffscreenHost;
 use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::mesh::Mesh;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -54,7 +53,7 @@ fn census_of(scene: impl Fn(&mut Ui)) -> Census {
 }
 
 fn card() -> Chrome {
-    Chrome::rounded(RgbaF32::hex(0x30364a), Corners::all(6.0))
+    Chrome::rounded(RgbaF32::hex(0x30364a), 6.0)
         .with_border(Border::new(RgbaF32::hex(0x5a6378), 1.0))
 }
 
@@ -68,7 +67,7 @@ fn a_column_of_fields() {
             for (i, text) in texts.iter().enumerate() {
                 TextEdit::new(text.as_str())
                     .id_salt(("field", i))
-                    .size((Sizing::fixed(200.0), Sizing::fixed(24.0)))
+                    .size((200.0, 24.0))
                     .show(ui);
             }
         });
@@ -108,12 +107,12 @@ fn a_scroll_viewport_cuts_its_first_and_last_rows() {
         ui.with_state::<ScrollState, _>(list, |_, state| state.set_offset(Vec2::new(0.0, 10.0)));
         Scroll::vertical()
             .id(list)
-            .size((Sizing::fixed(200.0), Sizing::fixed(100.0)))
+            .size((200.0, 100.0))
             .show(ui, |ui| {
                 for i in 0..12 {
                     Panel::hstack()
                         .id_salt(("row", i))
-                        .size((Sizing::FILL, Sizing::fixed(20.0)))
+                        .size((Sizing::FILL, 20.0))
                         .chrome(Chrome::new(RgbaF32::hex(0x262b38)))
                         .show(ui, |ui| {
                             Text::new(format!("row {i}")).id_salt(("label", i)).show(ui);
@@ -164,7 +163,7 @@ fn a_clipped_canvas_of_cards_with_fields() {
     let census = census_of(|ui| {
         Panel::canvas()
             .id_salt("graph")
-            .size((Sizing::fixed(300.0), Sizing::fixed(200.0)))
+            .size((300.0, 200.0))
             .clip(ClipMode::Rect)
             .show(ui, |ui| {
                 ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE);
@@ -187,7 +186,7 @@ fn a_clipped_canvas_of_cards_with_fields() {
                     Panel::vstack()
                         .id_salt(("card", i))
                         .at(at[i])
-                        .size((Sizing::fixed(100.0), Sizing::fixed(56.0)))
+                        .size((100.0, 56.0))
                         .chrome(card())
                         .show(ui, |ui| {
                             Text::new(format!("node {i}"))
@@ -195,7 +194,7 @@ fn a_clipped_canvas_of_cards_with_fields() {
                                 .show(ui);
                             TextEdit::new(text.as_str())
                                 .id_salt(("value", i))
-                                .size((Sizing::FILL, Sizing::fixed(22.0)))
+                                .size((Sizing::FILL, 22.0))
                                 .show(ui);
                         });
                 }

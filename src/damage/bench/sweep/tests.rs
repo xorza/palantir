@@ -23,7 +23,7 @@ use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
@@ -589,7 +589,7 @@ fn a_scene_counts_the_rows_that_draw_on_the_surface() {
             Block::new()
                 .id_salt(("visible-rows", salt))
                 .at(at)
-                .size((Sizing::fixed(10.0), Sizing::fixed(10.0)))
+                .size(10.0)
                 .chrome(Chrome::new(RgbaF32::WHITE))
                 .show(ui);
         };
@@ -822,7 +822,7 @@ impl Scene for SmallScene {
                 let field = self.field();
                 TextEdit::new(self.text.as_str())
                     .id(field)
-                    .size((Sizing::fixed(200.0), Sizing::fixed(30.0)))
+                    .size((200.0, 30.0))
                     .show(ui)
                     .on_change(ui, |text| text);
             });

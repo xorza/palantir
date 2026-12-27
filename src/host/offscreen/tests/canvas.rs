@@ -60,7 +60,7 @@ fn scene(ui: &mut Ui, tile: RgbaF32, mesh: &Mesh) {
                 .id_salt("rounded")
                 .at((52.0, 24.0))
                 .size(24.0)
-                .chrome(Chrome::rounded(RgbaF32::hex(0x4cd3ff), Corners::all(9.0)))
+                .chrome(Chrome::rounded(RgbaF32::hex(0x4cd3ff), 9.0))
                 .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
                     ui.add_shape(

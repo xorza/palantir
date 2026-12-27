@@ -6,7 +6,7 @@ use palantir::glam::{IVec2, UVec2, Vec2};
 use palantir::internals::Ui;
 use palantir::{
     Border, Chrome, ClipMode, Configure, Corners, FramePaint, PaintAnimation, PaintRepeat, Panel,
-    Rect, RgbaF32, Shadow, ShadowKind, Shape, Sizing, SrgbaU8,
+    Rect, RgbaF32, Shadow, ShadowKind, Shape, SrgbaU8,
 };
 
 use crate::fixtures;
@@ -249,9 +249,9 @@ fn inset_chrome_shadow_paints_over_the_fill_inside_the_border() {
             Panel::zstack()
                 .id_salt("chrome")
                 .at((40.0, 40.0))
-                .size((Sizing::fixed(140.0), Sizing::fixed(100.0)))
+                .size((140.0, 100.0))
                 .chrome(
-                    Chrome::rounded(RgbaF32::srgb(0.9, 0.9, 0.9), Corners::all(16.0))
+                    Chrome::rounded(RgbaF32::srgb(0.9, 0.9, 0.9), 16.0)
                         .with_border(Border::new(RgbaF32::srgb(0.1, 0.2, 0.6), 4.0))
                         .with_shadow(if on_chrome { shadow } else { Shadow::NONE }),
                 )
@@ -290,8 +290,8 @@ fn a_drop_shadow_is_clipped_inside_a_translucent_box() {
                 Panel::zstack()
                     .id_salt("box")
                     .at(source.min)
-                    .size((Sizing::fixed(source.size.w), Sizing::fixed(source.size.h)))
-                    .chrome(Chrome::rounded(fill, Corners::all(radius)).with_shadow(shadow))
+                    .size(source.size)
+                    .chrome(Chrome::rounded(fill, radius).with_shadow(shadow))
                     .show(ui, |_| {});
             } else {
                 ui.add_shape(Shape::rect().at(source).corners(radius), shadow);
@@ -739,12 +739,12 @@ fn a_quarter_turned_shadow_takes_its_tables() {
                     Panel::canvas()
                         .id_salt(("turned", at))
                         .at(Vec2::new(10.0 + 60.0 * at as f32, 10.0))
-                        .size((Sizing::fixed(60.0), Sizing::fixed(240.0)))
+                        .size((60.0, 240.0))
                         .show(ui, |ui| {
                             if let Some(shape) = ui.add_shape(
                                 Shape::rect()
                                     .at(Rect::new(-70.0, 110.0, 200.0, 20.0))
-                                    .corners(Corners::all(8.0)),
+                                    .corners(8.0),
                                 Shadow::drop(INK, Vec2::ZERO, 4.0),
                             ) {
                                 // Held, so no damage of its own.
@@ -915,10 +915,10 @@ fn template_sweep(ui: &mut Ui) {
             Panel::canvas()
                 .id_salt(("clip", rounded))
                 .at((x + 40.0, row + 40.0))
-                .size((Sizing::fixed(170.0), Sizing::fixed(150.0)))
+                .size((170.0, 150.0))
                 .chrome(Chrome::rounded(
                     RgbaF32::TRANSPARENT,
-                    Corners::all(if rounded { 40.0 } else { 0.0 }),
+                    if rounded { 40.0 } else { 0.0 },
                 ))
                 .clip(if rounded {
                     ClipMode::Rounded

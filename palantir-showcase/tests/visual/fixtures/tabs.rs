@@ -5,8 +5,8 @@ use palantir::glam::UVec2;
 use palantir::internals::Ui;
 use palantir::internals::dock_fixture::DockFixture;
 use palantir::{
-    Block, Chrome, Configure, Corners, Panel, SizeSpec, Sizing, TabItem, TabKey, TabStrip,
-    TabbedView, Text, WidgetId,
+    Block, Chrome, Configure, Panel, SizeSpec, TabItem, TabKey, TabStrip, TabbedView, Text,
+    WidgetId,
 };
 
 use crate::golden_name::GoldenName;
@@ -37,8 +37,8 @@ fn tab_strip_matches_golden() {
                         if chip.selected {
                             Block::new()
                                 .id(chip.id.with("dot"))
-                                .size((Sizing::fixed(6.0), Sizing::fixed(6.0)))
-                                .chrome(Chrome::rounded(chip.text.color, Corners::all(3.0)))
+                                .size(6.0)
+                                .chrome(Chrome::rounded(chip.text.color, 3.0))
                                 .show(ui);
                         }
                     });

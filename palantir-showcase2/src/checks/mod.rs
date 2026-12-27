@@ -4,8 +4,7 @@
 mod clips;
 
 use palantir::{
-    Align, Checkbox, Configure, CursorIcon, Panel, Sense, SizeSpec, Sizing, Text, TextEdit,
-    TextWrap, fmt,
+    Align, Checkbox, Configure, CursorIcon, Panel, Sense, SizeSpec, Text, TextEdit, TextWrap, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -142,7 +141,7 @@ fn cursors(ui: &mut Ui, k: Kit) {
         for (icon, name) in CURSORS {
             let hovered = Panel::zstack()
                 .id_salt(name)
-                .size((Sizing::fixed(120.0), Sizing::fixed(48.0)))
+                .size((120.0, 48.0))
                 .child_align(Align::CENTER)
                 .sense(Sense::HOVER)
                 .chrome(k.t.card())
@@ -196,7 +195,7 @@ fn clip_cases(ui: &mut Ui, k: Kit) {
                 .gap(M.space.xs)
                 .show(ui, |ui| {
                     Panel::canvas()
-                        .size((Sizing::fixed(clips::BOARD), Sizing::fixed(clips::BOARD)))
+                        .size(clips::BOARD)
                         .show(ui, |ui| (case.show)(ui, k));
                     Text::new(case.label).style(&k.t.caption()).show(ui);
                 });

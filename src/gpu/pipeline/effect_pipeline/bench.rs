@@ -30,7 +30,6 @@ use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::effect_name::EffectName;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::paint::Paint;
@@ -209,7 +208,7 @@ fn record(ui: &mut Ui, arm: GlowArm) {
         .show(ui, |ui| {
             for i in 0..CARDS {
                 let card = card(i);
-                let shape = Shape::rect().at(card).corners(Corners::all(RADIUS));
+                let shape = Shape::rect().at(card).corners(RADIUS);
                 match arm {
                     GlowArm::None => {
                         ui.add_shape(shape, fill);

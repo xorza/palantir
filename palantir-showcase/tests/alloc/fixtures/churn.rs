@@ -70,7 +70,7 @@ fn width_drag(wrap: TextWrap, label: &'static str, from: f32) {
             step += 1;
             Panel::vstack()
                 .id_salt("drag-root")
-                .size((Sizing::fixed(width), Sizing::FILL))
+                .size((width, Sizing::FILL))
                 .show(ui, |ui| {
                     for row in 0..ROWS {
                         Text::new(label).id_salt(row).text_wrap(wrap).show(ui);
@@ -129,7 +129,7 @@ impl Rows {
                 for row in self.ids {
                     Panel::hstack()
                         .id_salt(row)
-                        .size((Sizing::FILL, Sizing::fixed(self.height)))
+                        .size((Sizing::FILL, self.height))
                         .show(ui, |_ui| {});
                 }
             });

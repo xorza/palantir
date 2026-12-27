@@ -6,8 +6,8 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use palantir::{
-    BarMode, Button, Chrome, ClipMode, Configure, Corners, Panel, Scroll, SizeSpec, Sizing, Text,
-    VAlign, fmt,
+    BarMode, Button, Chrome, ClipMode, Configure, Panel, Scroll, SizeSpec, Sizing, Text, VAlign,
+    fmt,
 };
 
 use crate::action::Ui;
@@ -163,7 +163,7 @@ impl Listing {
     ) {
         Panel::hstack()
             .id_salt(idx)
-            .size((Sizing::HUG, Sizing::fixed(LINE_H)))
+            .size((Sizing::HUG, LINE_H))
             .child_align(VAlign::Center)
             .show(ui, |ui| {
                 if line.indent > 0 {
@@ -201,7 +201,7 @@ impl Listing {
                             let value = fmt!(ui, "{}", shown.value);
                             Panel::hstack()
                                 .id_salt(idx)
-                                .chrome(Chrome::rounded(under, Corners::all(M.radius.mark)))
+                                .chrome(Chrome::rounded(under, M.radius.mark))
                                 .show(ui, |ui| {
                                     Text::new(value).style(&k.t.mono(ink)).show(ui);
                                 });

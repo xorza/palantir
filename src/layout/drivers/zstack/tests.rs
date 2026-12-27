@@ -2,7 +2,7 @@ use crate::internals::layout_rig::LayoutRig;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::align::{Align, HAlign, VAlign};
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 
@@ -24,16 +24,10 @@ fn zstack_hugs_to_largest_child_per_axis_independently() {
 fn zstack_lays_children_at_inner_top_left_by_default() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
-        rec.node(
-            "panel",
-            Widget::zstack()
-                .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
-                .padding(8.0),
-            |rec| {
-                rec.leaf("a", Widget::leaf().size((20.0, 20.0)));
-                rec.leaf("b", Widget::leaf().size((30.0, 30.0)));
-            },
-        );
+        rec.node("panel", Widget::zstack().size(100.0).padding(8.0), |rec| {
+            rec.leaf("a", Widget::leaf().size((20.0, 20.0)));
+            rec.leaf("b", Widget::leaf().size((30.0, 30.0)));
+        });
     });
     assert_eq!(rig.rect("a"), Rect::new(8.0, 8.0, 20.0, 20.0));
     assert_eq!(rig.rect("b"), Rect::new(8.0, 8.0, 30.0, 30.0));
@@ -70,7 +64,7 @@ fn zstack_per_axis_alignment() {
     for (label, parent_align, children) in &cases {
         let mut rig = LayoutRig::new();
         rig.run(SURFACE, |rec| {
-            let mut panel = Widget::zstack().size((Sizing::fixed(100.0), Sizing::fixed(100.0)));
+            let mut panel = Widget::zstack().size(100.0);
             if let Some(a) = *parent_align {
                 panel = panel.child_align(a);
             }
@@ -98,13 +92,9 @@ fn zstack_per_axis_alignment() {
 fn zstack_fill_child_stretches_to_inner() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
-        rec.node(
-            "panel",
-            Widget::zstack()
-                .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
-                .padding(10.0),
-            |rec| rec.leaf("filler", Widget::leaf().size(SizeSpec::FILL)),
-        );
+        rec.node("panel", Widget::zstack().size(100.0).padding(10.0), |rec| {
+            rec.leaf("filler", Widget::leaf().size(SizeSpec::FILL));
+        });
     });
     assert_eq!(rig.rect("filler"), Rect::new(10.0, 10.0, 80.0, 80.0));
 }

@@ -8,7 +8,7 @@ use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::scene::layer::Layer;
 use crate::shape::paint::lowered_brush::LoweredBrush;
 use crate::theme::Theme;
@@ -163,7 +163,7 @@ fn dropdown_aligns_to_the_full_trigger_rect_when_flipped_above() {
                 ComboBox::new(selected, OPTIONS, |text| *text)
                     .id(id)
                     .at(Vec2::new(120.0, 250.0))
-                    .size((Sizing::fixed(140.0), Sizing::fixed(30.0)))
+                    .size((140.0, 30.0))
                     .show(ui);
             });
     };
@@ -206,13 +206,13 @@ fn a_clipped_triggers_list_takes_its_whole_width() {
         let mut build = |ui: &mut Ui| {
             Panel::canvas()
                 .id(WidgetId::from_hash("clip"))
-                .size((Sizing::fixed(60.0), Sizing::fixed(60.0)))
+                .size(60.0)
                 .clip(ClipMode::Rect)
                 .transform(TranslateScale::from_scale(scale))
                 .show(ui, |ui| {
                     ComboBox::new(&selected, ["A", "B"], |text| *text)
                         .id(id)
-                        .size((Sizing::fixed(300.0), Sizing::fixed(30.0)))
+                        .size((300.0, 30.0))
                         .show(ui);
                 });
         };
@@ -383,7 +383,7 @@ fn the_dropdown_takes_the_menu_theme_it_documents() {
                         .id(id)
                         .menu_style(styled.then_some(&menu))
                         .at(Vec2::new(40.0, 40.0))
-                        .size((Sizing::fixed(140.0), Sizing::fixed(30.0)))
+                        .size((140.0, 30.0))
                         .show(ui);
                 });
         };

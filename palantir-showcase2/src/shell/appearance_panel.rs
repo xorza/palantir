@@ -3,10 +3,10 @@
 
 use palantir::{
     Align, Assets, Axis, Block, Border, Button, ButtonTheme, Checkbox, Chrome, ColorScheme,
-    Configure, Corners, Edit, FontFamily, Grid, GridCell, IconHandle, IconSet, IconTable, Justify,
-    Palette, Panel, PopupTrigger, Preference, RadioGroup, RadioLook, Reduction, Response,
-    SegmentedTheme, Sense, Separator, Shortcut, SizeSpec, Sizing, Spacing, Text, Theme, Tooltip,
-    Track, UiPreferences, UserScale, VAlign, Vsync, WidgetId, WindowSettings, fmt,
+    Configure, Edit, FontFamily, Grid, GridCell, IconHandle, IconSet, IconTable, Justify, Palette,
+    Panel, PopupTrigger, Preference, RadioGroup, RadioLook, Reduction, Response, SegmentedTheme,
+    Sense, Separator, Shortcut, SizeSpec, Sizing, Spacing, Text, Theme, Tooltip, Track,
+    UiPreferences, UserScale, VAlign, Vsync, WidgetId, WindowSettings, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -47,7 +47,7 @@ pub(super) fn show(ui: &mut Ui, app: &AppState, k: Kit, row: &ButtonTheme) {
                 .label("Appearance")
                 .style(row)
                 .text_align(Align::LEFT)
-                .size((Sizing::FILL, Sizing::fixed(28.0)))
+                .size((Sizing::FILL, 28.0))
                 .show(ui);
             Panel::hstack()
                 .id_salt("shown")
@@ -72,7 +72,7 @@ pub(super) fn show(ui: &mut Ui, app: &AppState, k: Kit, row: &ButtonTheme) {
                 .gap(M.space.md)
                 .show(ui, |ui| {
                     Panel::vstack()
-                        .size((Sizing::fixed(PANEL_W), Sizing::HUG))
+                        .size((PANEL_W, Sizing::HUG))
                         .gap(M.space.md)
                         .show(ui, |ui| {
                             preferences(ui, k.t, settings.preferences, scheme_icons);
@@ -113,10 +113,10 @@ fn accent_row(ui: &mut Ui, k: Kit, look: &Appearance) {
                 };
                 Block::new()
                     .id(accent_id(idx))
-                    .size((Sizing::fixed(SWATCH), Sizing::fixed(SWATCH)))
+                    .size(SWATCH)
                     .sense(Sense::CLICK)
                     .focusable(true)
-                    .chrome(Chrome::rounded(accent, Corners::all(SWATCH / 2.0)).with_border(ring))
+                    .chrome(Chrome::rounded(accent, SWATCH / 2.0).with_border(ring))
                     .show(ui)
                     .on_click(ui, move |_| Action::Shell(ShellAction::SetSeed(seed)));
             }
@@ -155,7 +155,7 @@ fn ui_scale_row(ui: &mut Ui, k: Kit, scale: UserScale) {
             Text::new(fmt!(ui, "{}%", scale.percent()))
                 .family(FontFamily::MONO)
                 .font_size(M.text.caption)
-                .size((Sizing::fixed(34.0), Sizing::HUG))
+                .size((34.0, Sizing::HUG))
                 .text_align(Align::CENTER)
                 .show(ui);
             let up = Button::new()
@@ -398,7 +398,7 @@ impl Segmented {
                     if let Some(icons) = icons {
                         option = option.icon(icons[idx]);
                     }
-                    let segment = option.size((Sizing::FILL, Sizing::fixed(SEGMENT))).show(ui);
+                    let segment = option.size((Sizing::FILL, SEGMENT)).show(ui);
                     if idx == 0 {
                         Tooltip::on(&segment, follows).show(ui);
                     }

@@ -186,7 +186,7 @@ impl TextFields {
 
 fn form(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
     Panel::vstack()
-        .size((Sizing::fixed(400.0), Sizing::HUG))
+        .size((400.0, Sizing::HUG))
         .padding(M.space.xl)
         .gap(M.space.md)
         .chrome(k.t.card())

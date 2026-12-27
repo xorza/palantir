@@ -242,13 +242,12 @@ fn a_label_cut_elsewhere_at_one_width_repaints() {
     for side in (150..=210).rev() {
         let report = h.frame_recorded(|ui| {
             let row = Panel::hstack().auto_id();
-            row.size((Sizing::fixed(300.0), Sizing::HUG))
-                .show(ui, |ui| {
-                    let text = Text::new("integration_300s_L.xisf").id(label);
-                    text.text_wrap(TextWrap::EllipsisMiddle).show(ui);
-                    let block = Block::new().auto_id().chrome(fill(RgbaF32::WHITE));
-                    block.size((side as f32, 10.0)).show(ui);
-                });
+            row.size((300.0, Sizing::HUG)).show(ui, |ui| {
+                let text = Text::new("integration_300s_L.xisf").id(label);
+                text.text_wrap(TextWrap::EllipsisMiddle).show(ui);
+                let block = Block::new().auto_id().chrome(fill(RgbaF32::WHITE));
+                block.size((side as f32, 10.0)).show(ui);
+            });
         });
         let rect = h.rect(label).unwrap();
         let key = h.ui().plane_layout(Layer::Main).text_shapes[0].buffer_key();

@@ -377,7 +377,7 @@ fn explicit_zero_padding_and_minimum_override_menu_theme() {
         Menu::for_id(trigger_id())
             .chrome(Chrome::NONE)
             .padding(Spacing::ZERO)
-            .margin(Spacing::all(5.0))
+            .margin(5.0)
             .min_size(Size::ZERO)
             .show(ui, |_| {});
     });

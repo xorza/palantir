@@ -5,9 +5,9 @@ use std::{mem, vec};
 
 use palantir::{
     Align, App, Assets, BarMode, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Commands,
-    Configure, Corners, FontFamily, Frame, Justify, Key, OpenEdit, Palette, Panel, PopupTrigger,
-    Scroll, Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text, TextEdit, TextWrap,
-    Tooltip, UserScale, VAlign, Vsync, WidgetId, Window, WindowSettings, WindowToken, fmt,
+    Configure, FontFamily, Frame, Justify, Key, OpenEdit, Palette, Panel, PopupTrigger, Scroll,
+    Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text, TextEdit, TextWrap, Tooltip,
+    UserScale, VAlign, Vsync, WidgetId, Window, WindowSettings, WindowToken, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -675,10 +675,10 @@ fn accent_row(ui: &mut Ui, k: Kit, look: &Appearance) {
                 };
                 Block::new()
                     .id(accent_id(idx))
-                    .size((Sizing::fixed(SWATCH), Sizing::fixed(SWATCH)))
+                    .size(SWATCH)
                     .sense(Sense::CLICK)
                     .focusable(true)
-                    .chrome(Chrome::rounded(accent, Corners::all(SWATCH / 2.0)).with_border(ring))
+                    .chrome(Chrome::rounded(accent, SWATCH / 2.0).with_border(ring))
                     .show(ui)
                     .on_click(ui, move |_| {
                         Action::Appearance(AppearanceAction::SetSeed(seed))
@@ -720,7 +720,7 @@ fn ui_scale_row(ui: &mut Ui, k: Kit, scale: UserScale) {
             Text::new(fmt!(ui, "{}%", scale.percent()))
                 .family(FontFamily::MONO)
                 .font_size(M.text.caption)
-                .size((Sizing::fixed(34.0), Sizing::HUG))
+                .size((34.0, Sizing::HUG))
                 .text_align(Align::CENTER)
                 .show(ui);
             let up = Button::new()

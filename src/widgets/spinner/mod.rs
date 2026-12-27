@@ -8,7 +8,6 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::input::interaction::response::Response;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::primitives::math::domain::is_invisible;
 use crate::primitives::paint::line_style::LineCap;
@@ -26,8 +25,8 @@ use crate::widget_core::widget::Widget;
 /// the subtree and the composer shifts the angles; the spin's wake keeps the host repainting only
 /// while recorded.
 ///
-/// Sized as any leaf: a [fixed](Sizing::fixed) [`size`](Configure::size) on both axes draws the
-/// arc across its shorter side, centered; otherwise the arc takes the theme's diameter, and so
+/// Sized as any leaf: a [fixed](crate::Sizing::fixed) [`size`](Configure::size) on both axes draws
+/// the arc across its shorter side, centered; otherwise the arc takes the theme's diameter, and so
 /// does the node unless the caller sizes it.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
@@ -103,7 +102,7 @@ impl<'a> Spinner<'a> {
         let sweep = theme.sweep;
         let period = theme.period;
         self.widget
-            .default_size((Sizing::fixed(diameter), Sizing::fixed(diameter)))
+            .default_size(diameter)
             .show(ui, None, |ui| {
                 let SpinnerCircle { center, radius } = SpinnerCircle::new(extent, diameter, width);
                 // An arc of no sweep or no radius paints only its cap dot, in the transparent tail:

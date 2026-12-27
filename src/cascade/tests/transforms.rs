@@ -12,7 +12,6 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::libm_ext::Libm;
 use crate::primitives::paint::stroke::Stroke;
 use crate::renderer::frontend::Frontend;
@@ -36,7 +35,7 @@ fn shape_rect_composes_self_transform() {
         Panel::hstack().auto_id().show(ui, |ui| {
             Panel::canvas()
                 .id(WidgetId::from_hash("xpanel"))
-                .size(Sizing::fixed(300.0))
+                .size(300.0)
                 .transform(transform)
                 .show(ui, |ui| {
                     ui.add_shape(
@@ -112,7 +111,7 @@ fn stroke_bbox_inflates_after_transform_with_physical_fringe() {
         h.frame(|ui| {
             let mut panel = Panel::canvas()
                 .id(WidgetId::from_hash("stroke"))
-                .size(Sizing::fixed(case.panel_size))
+                .size(case.panel_size)
                 .transform(TranslateScale::from_scale(case.transform_scale));
             if case.clipped {
                 panel = panel.clip(ClipMode::Rect);
@@ -150,11 +149,11 @@ fn self_transform_anchors_scale_at_panel_origin() {
         Panel::hstack().auto_id().show(ui, |ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("spacer"))
-                .size(Sizing::fixed(50.0))
+                .size(50.0)
                 .show(ui, |_| {});
             Panel::canvas()
                 .id(WidgetId::from_hash("xpanel"))
-                .size(Sizing::fixed(200.0))
+                .size(200.0)
                 .transform(transform)
                 .show(ui, |ui| {
                     ui.add_shape(
@@ -187,7 +186,7 @@ fn cascade_screen_rect_matches_composed_quad_under_transform() {
         Panel::hstack().auto_id().show(ui, |ui| {
             Panel::canvas()
                 .id(WidgetId::from_hash("xpanel"))
-                .size(Sizing::fixed(300.0))
+                .size(300.0)
                 .clip(ClipMode::Rect)
                 .transform(transform)
                 .show(ui, |ui| {

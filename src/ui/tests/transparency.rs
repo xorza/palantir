@@ -11,7 +11,6 @@ use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
 use crate::primitives::preference::Preference;
@@ -36,12 +35,9 @@ fn reduced_transparency_records_every_material_by_its_fallback() {
     let backdrop = Paint::from(panel.with_alpha8(184))
         .with_material(Material::frosted(20.0).with_fallback(panel));
     let record = |ui: &mut Ui| {
-        Panel::vstack()
-            .id(id)
-            .size((Sizing::fixed(40.0), Sizing::fixed(20.0)))
-            .show(ui, |ui| {
-                ui.add_shape(Shape::rect(), backdrop.clone());
-            });
+        Panel::vstack().id(id).size((40.0, 20.0)).show(ui, |ui| {
+            ui.add_shape(Shape::rect(), backdrop.clone());
+        });
     };
     let filtered = |h: &Harness| {
         h.node_of(id).expect("the backdrop recorded");

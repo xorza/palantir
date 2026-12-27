@@ -2,7 +2,6 @@
 //! [`crate::Theme::from_parts`]; [`Palette::DARK`] and [`Palette::LIGHT`] are the built-in looks.
 
 use crate::primitives::color::{RgbaF32, TEXT_CONTRAST};
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::shadow::Shadow;
@@ -146,7 +145,7 @@ impl Palette {
     /// panel. It rounds and casts as every floating surface does; the shadow separates it from
     /// what it opened over, since its fill matches the panels beneath.
     pub fn popup_panel(&self, m: &Metrics) -> Chrome {
-        Chrome::rounded(self.element, Corners::all(m.radius.float))
+        Chrome::rounded(self.element, m.radius.float)
             .with_border(Border::new(self.border_mid(), m.stroke.hairline))
             .with_shadow(self.float_shadow(m))
     }

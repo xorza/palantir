@@ -10,6 +10,7 @@ use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::sense::Sense;
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::image::Image;
 use crate::shape::Shape;
@@ -82,7 +83,7 @@ impl HandleAt {
                     spacer(ui, "handle-before", (before, height));
                     Widget::leaf()
                         .id(id.with("handle"))
-                        .size((Sizing::fixed(0.0), height))
+                        .size((0.0, height))
                         .record(ui, None, paint);
                     spacer(ui, "handle-after", (after, height));
                 });
@@ -93,7 +94,7 @@ impl HandleAt {
                 let [above, below] = Sizing::split(at.y);
                 Widget::vstack()
                     .id(id.with("handle-column"))
-                    .size((Sizing::FILL, Sizing::FILL))
+                    .size(SizeSpec::FILL)
                     .record(ui, None, |ui| {
                         spacer(ui, "handle-above", (Sizing::FILL, above));
                         row(ui, at.x, Sizing::fixed(0.0));
@@ -134,7 +135,7 @@ impl ValueArea<'_> {
         let themed = V::themed(theme);
         // The value space spans the whole box, so a padding insets no handle.
         let mut widget = widget
-            .default_size((Sizing::fixed(themed.w), Sizing::fixed(themed.h)))
+            .default_size((themed.w, themed.h))
             .padding(Spacing::ZERO);
         let response = widget.response(ui);
         let id = response.id;

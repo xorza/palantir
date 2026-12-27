@@ -109,11 +109,18 @@ fn the_label_and_its_editor_take_one_rect() {
         theme
     };
     let mut heights = Vec::new();
-    for (name, style, padding, font_size) in [
-        ("default", None, None, None),
-        ("flat", Some(&flat), None, None),
-        ("padded", None, Some(Spacing::new(9.0, 3.0, 5.0, 7.0)), None),
-        ("large", None, None, Some(30.0)),
+    for (name, style, padding, font_size, margin) in [
+        ("default", None, None, None, None),
+        ("flat", Some(&flat), None, None, None),
+        (
+            "padded",
+            None,
+            Some(Spacing::new(9.0, 3.0, 5.0, 7.0)),
+            None,
+            None,
+        ),
+        ("large", None, None, Some(30.0), None),
+        ("placed", None, None, None, Some(Vec2::new(11.0, 13.0))),
     ] {
         for text in ["Ab", ""] {
             let name = format!("{name} {text:?}");
@@ -127,11 +134,17 @@ fn the_label_and_its_editor_take_one_rect() {
                 if let Some(px) = font_size {
                     label = label.font_size(px);
                 }
+                if let Some(margin) = margin {
+                    label = label.margin((margin.x, margin.y));
+                }
                 label.show(ui);
             };
             h.frame(show);
             let idle = h.rect(id).expect("label arranged");
             heights.push(idle.size.h);
+            if let Some(margin) = margin {
+                assert_eq!(idle.min, margin, "{name}: inside its margin");
+            }
             if style.is_some() {
                 let text = h.rect(id.with("label")).expect("text arranged");
                 assert_eq!(text.min.x, idle.min.x, "{name}: text on the leading edge");
@@ -191,7 +204,7 @@ fn the_glyphs_hold_their_place_under_every_alignment() {
                 EditableLabel::new("Alpha")
                     .id(id)
                     .text_align(align)
-                    .size((Sizing::fixed(200.0), Sizing::fixed(60.0)))
+                    .size((200.0, 60.0))
                     .show(ui);
             });
         };

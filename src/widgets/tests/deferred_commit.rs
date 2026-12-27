@@ -90,7 +90,7 @@ fn drag_value(start: f64) -> Subject<f64> {
             DragValue::new(*value)
                 .editable(false)
                 .range(0.0..=100.0)
-                .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                .size((100.0, 40.0))
                 .id(WidgetId::from_hash(ID))
                 .show(ui)
         },
@@ -290,7 +290,7 @@ fn an_editor_commits_a_deferred_change_once() {
     let subject = Subject {
         show: |ui, value| {
             DragValue::new(*value)
-                .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                .size((100.0, 40.0))
                 .id(WidgetId::from_hash(ID))
                 .show(ui)
         },

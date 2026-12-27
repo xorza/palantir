@@ -41,7 +41,7 @@ fn context_menu_cut_copy_paste_clear() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
             TextEdit::live(ui, WidgetId::from_hash("ctx-ed"), buf)
-                .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                .size((180.0, 40.0))
                 .show(ui);
         });
     }
@@ -285,7 +285,7 @@ fn secondary_click_opens_text_edit_menu() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
             TextEdit::live(ui, WidgetId::from_hash("ctx-ed-sec"), buf)
-                .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                .size((180.0, 40.0))
                 .show(ui);
         });
     }
@@ -318,12 +318,8 @@ fn open_menu_exclusively_owns_edit_shortcuts() {
         let mut b = String::from("menu");
         let body = |ui: &mut Ui, a: &mut String, b: &mut String| {
             Panel::vstack().auto_id().show(ui, |ui| {
-                TextEdit::live(ui, a_id, a)
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
-                    .show(ui);
-                TextEdit::live(ui, b_id, b)
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
-                    .show(ui);
+                TextEdit::live(ui, a_id, a).size((180.0, 40.0)).show(ui);
+                TextEdit::live(ui, b_id, b).size((180.0, 40.0)).show(ui);
             });
         };
         h.frame(|ui| body(ui, &mut a, &mut b));

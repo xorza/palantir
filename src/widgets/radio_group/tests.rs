@@ -510,7 +510,7 @@ fn a_track_that_gains_an_option_moves_its_pill_that_frame() {
                 .id(group())
                 .axis(Axis::X)
                 .look(RadioLook::Segment(Some(&slot)))
-                .size((Sizing::fixed(300.0), Sizing::HUG))
+                .size((300.0, Sizing::HUG))
                 .show(ui, |ui, options| {
                     for pick in PICKS.into_iter().take(count) {
                         options
