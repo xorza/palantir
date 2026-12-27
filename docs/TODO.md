@@ -48,8 +48,8 @@ Steps in [hand-checks.md](hand-checks.md).
 
 audit typedid uses , type erasure stuff
 refactor showcases to use enum actions with data and not closures
- fn record(&mut self, frame: Frame<'_, Self::Action>); - remove mut
 
 fn is_busy(&self) -> bool {
         false
     }
+second record
