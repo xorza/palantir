@@ -4,7 +4,7 @@
 use crate::action::{Action, Ui};
 use palantir::{
     Align, App, Assets, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Commands, Configure,
-    Corners, DebugOverlayConfig, EditEnd, FocusPolicy, FontFamily, Frame, Justify, Key, Palette,
+    Corners, DebugOverlayConfig, EditEnd, FontFamily, Frame, Justify, Key, OpenEdit, Palette,
     Panel, PopupTrigger, Scroll, Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text,
     TextEdit, TextWrap, Tooltip, UserScale, VAlign, Vsync, WidgetId, Window, WindowConfig,
     WindowSettings, WindowToken, fmt,
@@ -15,6 +15,7 @@ use crate::app_state::AppState;
 use crate::appearance::{Appearance, SEEDS};
 use crate::job::Job;
 use crate::pages;
+use crate::route::Step;
 use crate::scaffold::PAGE_GAP;
 use crate::scaffold::chip::Chip;
 use crate::scaffold::kit::{Kit, Kits};
@@ -27,13 +28,15 @@ pub const MAIN_WINDOW: WindowToken = WindowToken(0);
 /// Optional second window mirroring the windows page's counter.
 pub(crate) const INSPECTOR_WINDOW: WindowToken = WindowToken(1);
 
-/// Open the inspector, or close it if up; the live window set decides.
-pub(crate) fn toggle_inspector(ui: &mut Ui) {
-    if ui.is_window_open(INSPECTOR_WINDOW) {
-        ui.close_window(INSPECTOR_WINDOW);
-    } else {
-        ui.open_window(INSPECTOR_WINDOW, WindowConfig::new("inspector"));
-    }
+/// Close the inspector that is up as `open` says, or open it.
+pub(crate) fn toggle_inspector(open: bool) -> Action {
+    Action::asking(move |_, commands| {
+        if open {
+            commands.close_window(INSPECTOR_WINDOW);
+        } else {
+            commands.open_window(INSPECTOR_WINDOW, WindowConfig::new("inspector"));
+        }
+    })
 }
 
 /// The rail's search field, which Ctrl+K focuses.
@@ -78,7 +81,7 @@ enum Flow {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Page {
+pub(crate) struct Page {
     group: Group,
     label: &'static str,
     blurb: &'static str,
@@ -94,7 +97,7 @@ struct Page {
 impl Page {
     /// Whether `query` finds this page: in its label or its blurb, ignoring ASCII case; an
     /// empty query finds every page.
-    fn matches(&self, query: &str) -> bool {
+    pub(crate) fn matches(&self, query: &str) -> bool {
         contains_ignoring_case(self.label, query) || contains_ignoring_case(self.blurb, query)
     }
 
@@ -168,7 +171,7 @@ macro_rules! source {
     }};
 }
 
-const PAGES: &[Page] = &[
+pub(crate) const PAGES: &[Page] = &[
     Page {
         group: Group::Widgets,
         label: "Controls",
@@ -185,7 +188,7 @@ const PAGES: &[Page] = &[
         keys: &["drag", "Esc"],
         flow: Flow::Scroll,
         source: source!(colors),
-        build: |ui, app, k| pages::colors::build(ui, k, &mut app.appearance),
+        build: |ui, app, k| pages::colors::build(ui, k, app),
     },
     Page {
         group: Group::Widgets,
@@ -395,22 +398,10 @@ const PAGES: &[Page] = &[
     },
 ];
 
-/// Which way an Alt+arrow steps through the pages.
-#[derive(Clone, Copy, Debug)]
-enum Step {
-    Back,
-    Forward,
-}
-
 #[derive(Debug)]
 pub struct Shell {
-    active: usize,
     pub(crate) app: AppState,
     kits: Kits,
-    /// The rail's search: the pages it finds are the ones the rail lists.
-    query: String,
-    /// The open page was picked from the keyboard, so the rail scrolls its item into view.
-    reveal: bool,
 }
 
 impl Shell {
@@ -421,11 +412,8 @@ impl Shell {
     pub fn open(page: usize, assets: Assets) -> Self {
         debug_assert!(page < PAGES.len(), "page {page} of {}", PAGES.len());
         Self {
-            active: page,
-            app: AppState::new(assets),
+            app: AppState::new(page, assets),
             kits: Kits::default(),
-            query: String::new(),
-            reveal: true,
         }
     }
 
@@ -440,8 +428,7 @@ impl Shell {
     }
 
     fn build(&mut self, ui: &mut Ui) {
-        handle_shortcuts(ui, &mut self.app.settings);
-        self.navigate(ui);
+        handle_shortcuts(ui);
         let k = self.kit(ui);
 
         Panel::hstack().size(SizeSpec::FILL).show(ui, |ui| {
@@ -456,44 +443,6 @@ impl Shell {
     fn kit(&self, ui: &Ui) -> Kit {
         let scheme = ui.color_scheme();
         self.kits.kit(scheme, self.app.appearance.palette(scheme))
-    }
-
-    /// Ctrl+K starts a new search, empty and focused; Alt+↑ and Alt+↓ step through the pages
-    /// the search finds, as Storybook binds them.
-    fn navigate(&mut self, ui: &mut Ui) {
-        if ui.shortcut_pressed(Shortcut::ctrl('K')) {
-            self.query.clear();
-            ui.set_focus(WidgetId::from_hash(SEARCH));
-        }
-        if ui.shortcut_pressed(Shortcut::new(ShortcutMods::ALT, Key::ArrowUp)) {
-            self.step(Step::Back);
-        }
-        if ui.shortcut_pressed(Shortcut::new(ShortcutMods::ALT, Key::ArrowDown)) {
-            self.step(Step::Forward);
-        }
-    }
-
-    /// Open the found page before or after the open one; nothing past either end.
-    fn step(&mut self, step: Step) {
-        let mut found = PAGES
-            .iter()
-            .enumerate()
-            .filter(|(_, page)| page.matches(&self.query))
-            .map(|(idx, _)| idx);
-        let next = match step {
-            Step::Back => found.rev().find(|&idx| idx < self.active),
-            Step::Forward => found.find(|&idx| idx > self.active),
-        };
-        if let Some(idx) = next {
-            self.open_page(idx);
-        }
-    }
-
-    const fn open_page(&mut self, idx: usize) {
-        self.active = idx;
-        self.reveal = true;
-        // The focus page picks one of its own.
-        self.app.settings.focus_policy = FocusPolicy::ClearOnMiss;
     }
 
     /// The navigation rail: brand, search, the grouped pages it finds, and the appearance footer.
@@ -514,38 +463,43 @@ impl Shell {
     /// The search field: Enter opens the first page it finds and hands focus to its item, so
     /// the arrows walk the found list and Alt+arrows the pages, which the field would keep;
     /// Escape empties it.
-    fn search(&mut self, ui: &mut Ui) {
-        let response = TextEdit::new(&mut self.query)
+    fn search(&self, ui: &mut Ui) {
+        TextEdit::new(&self.app.route.query)
             .id(WidgetId::from_hash(SEARCH))
             .placeholder("Search pages  Ctrl+K")
             .size(SizeSpec::FILL_W)
-            .show(ui);
-        match response.ended {
-            Some(EditEnd::Submitted) => {
-                if let Some(idx) = PAGES.iter().position(|page| page.matches(&self.query)) {
-                    self.open_page(idx);
-                    ui.set_focus(PAGES[idx].item_id());
-                }
-            }
-            Some(EditEnd::Canceled) => self.query.clear(),
-            _ => {}
-        }
+            .show(ui)
+            .on_change(ui, |query| {
+                let query = query.to_owned();
+                Action::app(|app| app.route.query = query)
+            })
+            .on_end(ui, |end| {
+                Action::asking(move |app, commands| match end {
+                    EditEnd::Submitted => {
+                        if let Some(idx) = app.route.first_found() {
+                            app.go_to_page(idx);
+                            commands.focus(PAGES[idx].item_id());
+                        }
+                    }
+                    EditEnd::Canceled => app.route.query.clear(),
+                    EditEnd::Blurred => {}
+                })
+            });
     }
 
-    fn items(&mut self, ui: &mut Ui, k: Kit, navigation: &Navigation) {
+    fn items(&self, ui: &mut Ui, k: Kit, navigation: &Navigation) {
         let mut group = None;
         for (idx, page) in PAGES.iter().enumerate() {
-            if !page.matches(&self.query) {
+            if !page.matches(&self.app.route.query) {
                 continue;
             }
             if group != Some(page.group) {
                 group_heading(ui, k, page.group, group.is_none());
                 group = Some(page.group);
             }
-            if navigation.item(ui, page.item_id(), page.label, idx == self.active) {
-                self.active = idx;
-                self.app.settings.focus_policy = FocusPolicy::ClearOnMiss;
-            }
+            navigation
+                .item(ui, page.item_id(), page.label, idx == self.app.route.active)
+                .on_click(ui, move |_| Action::app(move |app| app.open_page(idx)));
         }
         if group.is_none() {
             Text::new("No page matches")
@@ -558,19 +512,19 @@ impl Shell {
     /// The open page's item while the keyboard's pick waits to come into view. [`Scroll::reveal`]
     /// pans to it once both laid out; until then each frame asks for the next.
     fn reveal_target(&mut self, ui: &mut Ui) -> Option<WidgetId> {
-        if !self.reveal {
+        if !self.app.route.reveal {
             return None;
         }
-        let page = &PAGES[self.active];
-        if !page.matches(&self.query) {
+        let page = &PAGES[self.app.route.active];
+        if !page.matches(&self.app.route.query) {
             // The search hides the item, so there is nothing to bring into view.
-            self.reveal = false;
+            self.app.route.reveal = false;
             return None;
         }
         let item = page.item_id();
         let laid_out = |id| ui.response_for(id).layout_rect.is_some();
         if laid_out(WidgetId::from_hash(LIST)) && laid_out(item) {
-            self.reveal = false;
+            self.app.route.reveal = false;
         } else {
             ui.request_repaint();
         }
@@ -578,7 +532,7 @@ impl Shell {
     }
 
     /// The tour's preferences, the accent and the UI scale, and the diagnostics behind one button.
-    fn footer(&mut self, ui: &mut Ui, k: Kit) {
+    fn footer(&self, ui: &mut Ui, k: Kit) {
         Separator::horizontal().show(ui);
         rail::label(ui, k.t, "APPEARANCE");
         let AppState {
@@ -586,10 +540,10 @@ impl Shell {
             appearance,
             scheme_icons,
             ..
-        } = &mut self.app;
+        } = &self.app;
         rail::preferences(ui, k.t, settings.preferences, scheme_icons);
         accent_row(ui, k, appearance);
-        ui_scale_row(ui, k, &mut settings.user_scale);
+        ui_scale_row(ui, k, settings.user_scale);
         diagnostics(ui, settings);
     }
 
@@ -600,8 +554,8 @@ impl Shell {
 
     /// The page, on the window's ground: its header, a rule, then the active page's body.
     fn card(&mut self, ui: &mut Ui, k: Kit) {
-        let active = self.active;
-        let page = PAGES[self.active];
+        let active = self.app.route.active;
+        let page = PAGES[self.app.route.active];
         Panel::vstack()
             .size(SizeSpec::FILL)
             .padding((M.space.xl, M.space.xl, M.space.sm, M.space.lg))
@@ -657,13 +611,9 @@ impl Shell {
                     .padding(M.space.lg)
                     .gap(M.space.md)
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui| pages::windows::shared(ui, k, &mut self.app));
+                    .show(ui, |ui| pages::windows::shared(ui, k, &self.app));
             }
             _ => self.build(ui),
-        }
-        // The next record shows it, which no input may otherwise wake.
-        if self.app.appearance.is_edited() {
-            ui.request_repaint();
         }
     }
 }
@@ -708,10 +658,9 @@ fn group_heading(ui: &mut Ui, k: Kit, group: Group, first: bool) {
 
 /// The stock accent, then each seed of [`SEEDS`], as the shown scheme solves it; the one in use
 /// is ringed in the ink.
-fn accent_row(ui: &mut Ui, k: Kit, look: &mut Appearance) {
+fn accent_row(ui: &mut Ui, k: Kit, look: &Appearance) {
     let scheme = ui.color_scheme();
     let cur = look.seed();
-    let mut picked = cur;
     Panel::hstack()
         .id_salt("accents")
         .size(SizeSpec::FILL_W)
@@ -728,20 +677,18 @@ fn accent_row(ui: &mut Ui, k: Kit, look: &mut Appearance) {
                 } else {
                     Border::NONE
                 };
-                let clicked = Block::new()
+                Block::new()
                     .id(accent_id(idx))
                     .size((Sizing::fixed(SWATCH), Sizing::fixed(SWATCH)))
                     .sense(Sense::CLICK)
                     .focusable(true)
                     .chrome(Chrome::rounded(accent, Corners::all(SWATCH / 2.0)).with_border(ring))
                     .show(ui)
-                    .clicked();
-                if clicked {
-                    picked = seed;
-                }
+                    .on_click(ui, move |_| {
+                        Action::app(move |app| app.appearance.set_seed(seed))
+                    });
             }
         });
-    look.set_seed(picked);
 }
 
 /// The id of the accent swatch at `idx`: the stock accent, then each seed of [`SEEDS`].
@@ -751,14 +698,12 @@ fn accent_id(idx: usize) -> WidgetId {
 
 /// The UI-scale stepper: `−  100%  +`. The readout only reads: a scrubbable value would
 /// re-lay-out under the pointer mid-drag.
-fn ui_scale_row(ui: &mut Ui, k: Kit, held: &mut UserScale) {
-    let scale = *held;
+fn ui_scale_row(ui: &mut Ui, k: Kit, scale: UserScale) {
     let title = &ui.theme().menu_bar.title;
     let step = ButtonTheme {
         selected: title.unselected.clone(),
         ..title.clone()
     };
-    let mut next = scale;
     Panel::hstack()
         .id_salt("ui scale")
         .size(SizeSpec::FILL_W)
@@ -770,9 +715,11 @@ fn ui_scale_row(ui: &mut Ui, k: Kit, held: &mut UserScale) {
                 .margin((rail::INSET, 0.0, 0.0, 0.0))
                 .size(SizeSpec::FILL_W)
                 .show(ui);
-            if Button::new().style(&step).label("−").show(ui).clicked() {
-                next = scale.stepped_down();
-            }
+            Button::new()
+                .style(&step)
+                .label("−")
+                .show(ui)
+                .on_click(ui, |_| rescale(UserScale::stepped_down));
             // Fixed width, mono: the readout's width changes between 90% and 100%.
             Text::new(fmt!(ui, "{}%", scale.percent()))
                 .family(FontFamily::MONO)
@@ -780,15 +727,23 @@ fn ui_scale_row(ui: &mut Ui, k: Kit, held: &mut UserScale) {
                 .size((Sizing::fixed(34.0), Sizing::HUG))
                 .text_align(Align::CENTER)
                 .show(ui);
-            let up = Button::new().style(&step).label("+").show(ui);
-            let clicked = up.clicked();
-            if clicked {
-                next = scale.stepped_up();
-            }
+            let up = Button::new()
+                .style(&step)
+                .label("+")
+                .show(ui)
+                .on_click(ui, |_| rescale(UserScale::stepped_up));
             Tooltip::on(&up, "UI scale — Ctrl +/− · Ctrl 0 resets").show(ui);
         });
-    *held = next;
 }
+
+type DiagnosticSwitch = fn(&mut DebugOverlayConfig) -> &mut bool;
+
+/// The debug overlays: the label of each one's switch, the key it mirrors, and what both flip.
+const DIAGNOSTICS: [(&str, Key, DiagnosticSwitch); 3] = [
+    ("damage rects  F12", Key::F12, |o| &mut o.damage_rect),
+    ("dim undamaged  F10", Key::F10, |o| &mut o.dim_undamaged),
+    ("frame stats  F9", Key::F9, |o| &mut o.frame_stats),
+];
 
 /// The debug overlays and vsync, behind one button, each switch mirroring its key.
 fn diagnostics(ui: &mut Ui, settings: &WindowSettings) {
@@ -802,20 +757,9 @@ fn diagnostics(ui: &mut Ui, settings: &WindowSettings) {
         .padding(M.space.md)
         .gap(M.space.sm)
         .show(ui, |ui| {
-            type Switch = fn(&mut DebugOverlayConfig) -> &mut bool;
-            let switches: [(_, _, Switch); 3] = [
-                ("damage rects  F12", overlay.damage_rect, |o| {
-                    &mut o.damage_rect
-                }),
-                ("dim undamaged  F10", overlay.dim_undamaged, |o| {
-                    &mut o.dim_undamaged
-                }),
-                ("frame stats  F9", overlay.frame_stats, |o| {
-                    &mut o.frame_stats
-                }),
-            ];
-            for (label, on, switch) in switches {
-                Checkbox::new(on)
+            for (label, _, switch) in DIAGNOSTICS {
+                let mut overlay = overlay;
+                Checkbox::new(*switch(&mut overlay))
                     .id_salt(label)
                     .label(label)
                     .show(ui)
@@ -834,35 +778,53 @@ fn diagnostics(ui: &mut Ui, settings: &WindowSettings) {
         });
 }
 
-/// F8 mirrors the inspector button; F9 / F10 / F12 the diagnostics switches; Ctrl+`-` / `=` / `0`
-/// the UI-scale stepper.
-fn handle_shortcuts(ui: &mut Ui, settings: &mut WindowSettings) {
-    if ui.shortcut_pressed(Key::F8) {
-        toggle_inspector(ui);
+/// Take the UI scale to what `step` makes of it.
+fn rescale(step: impl FnOnce(UserScale) -> UserScale + 'static) -> Action {
+    Action::app(|app| app.settings.user_scale = step(app.settings.user_scale))
+}
+
+/// The main window's chords: Ctrl+K starts a new search, empty and focused; Alt+↑ and Alt+↓ step
+/// through the pages the search finds, as Storybook binds them; F8 mirrors the inspector button,
+/// F9, F10 and F12 the diagnostics switches, and Ctrl+`-`, `=` and `0` the UI-scale stepper.
+fn handle_shortcuts(ui: &mut Ui) {
+    type Rescale = fn(UserScale) -> UserScale;
+
+    ui.on_shortcut(Shortcut::ctrl('K'), |_| {
+        Action::asking(|app, commands| {
+            app.route.query.clear();
+            commands.focus(WidgetId::from_hash(SEARCH));
+        })
+    });
+    for (key, step) in [(Key::ArrowUp, Step::Back), (Key::ArrowDown, Step::Forward)] {
+        ui.on_shortcut(Shortcut::new(ShortcutMods::ALT, key), move |_| {
+            Action::app(move |app| {
+                if let Some(idx) = app.route.beside(step) {
+                    app.go_to_page(idx);
+                }
+            })
+        });
     }
-    let overlay = &mut settings.debug_overlay;
-    overlay.damage_rect ^= ui.shortcut_pressed(Key::F12);
-    overlay.dim_undamaged ^= ui.shortcut_pressed(Key::F10);
-    overlay.frame_stats ^= ui.shortcut_pressed(Key::F9);
+    let inspecting = ui.is_window_open(INSPECTOR_WINDOW);
+    ui.on_shortcut(Key::F8, move |_| toggle_inspector(inspecting));
+    for (_, key, switch) in DIAGNOSTICS {
+        ui.on_shortcut_with(key, OpenEdit::Keep, move |_| {
+            Action::app(move |app| *switch(&mut app.settings.debug_overlay) ^= true)
+        });
+    }
 
     // Browser bindings. Ctrl+plus is three presses by layout (`=` on US, `+` on
     // German, shifted `+`), and `Shortcut::matches` compares modifiers exactly,
     // so each needs its own binding.
-    let scale = &mut settings.user_scale;
-    let up = ui.shortcut_pressed(Shortcut::ctrl('='))
-        || ui.shortcut_pressed(Shortcut::ctrl('+'))
-        || ui.shortcut_pressed(Shortcut::new(
-            ShortcutMods::CTRL | ShortcutMods::SHIFT,
-            Key::Char('+'),
-        ));
-    if up {
-        *scale = scale.stepped_up();
-    }
-    if ui.shortcut_pressed(Shortcut::ctrl('-')) {
-        *scale = scale.stepped_down();
-    }
-    if ui.shortcut_pressed(Shortcut::ctrl('0')) {
-        *scale = UserScale::ONE;
+    let shifted = Shortcut::new(ShortcutMods::CTRL | ShortcutMods::SHIFT, Key::Char('+'));
+    let scales: [(Shortcut, Rescale); 5] = [
+        (Shortcut::ctrl('='), UserScale::stepped_up),
+        (Shortcut::ctrl('+'), UserScale::stepped_up),
+        (shifted, UserScale::stepped_up),
+        (Shortcut::ctrl('-'), UserScale::stepped_down),
+        (Shortcut::ctrl('0'), |_| UserScale::ONE),
+    ];
+    for (shortcut, step) in scales {
+        ui.on_shortcut_with(shortcut, OpenEdit::Keep, move |_| rescale(step));
     }
 }
 
@@ -913,7 +875,7 @@ mod tests {
     }
 
     fn label(shell: &Shell) -> &'static str {
-        PAGES[shell.active].label
+        PAGES[shell.app.route.active].label
     }
 
     /// Ctrl+K starts a search; typing narrows the pages Alt+↑ and Alt+↓ step through, which stop
@@ -965,12 +927,12 @@ mod tests {
             Some(WidgetId::from_hash(SEARCH)),
             "Ctrl+K from the list"
         );
-        assert_eq!(shell.query, "", "a new search");
+        assert_eq!(shell.app.route.query, "", "a new search");
         h.type_text("grad");
         settle(&mut h, &mut shell);
         h.key(Key::Escape);
         settle(&mut h, &mut shell);
-        assert_eq!(shell.query, "");
+        assert_eq!(shell.app.route.query, "");
     }
 
     /// The tour opens on its own picks, each preference row sets only its own, and the arrows
@@ -1024,8 +986,8 @@ mod tests {
         );
     }
 
-    /// A click on an accent swatch asks for the frame that builds the theme, with no other input
-    /// to wake one: the ring the theme draws takes the seed as the shown scheme solves it.
+    /// A click on an accent swatch builds the theme with no other input: the ring the theme draws
+    /// takes the seed as the shown scheme solves it.
     #[test]
     fn a_picked_accent_reaches_the_theme() {
         let mut h = Harness::builder(UVec2::new(1280, 800))
@@ -1035,11 +997,6 @@ mod tests {
         let mut shell = Shell::open(0, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         h.click(accent_id(1));
-        let report = h.frame_app(&mut shell);
-        assert!(
-            report.repaint_requested,
-            "the edit asks for the frame that builds its theme"
-        );
         h.session(&mut shell).settle().expect("the frames settle");
         let scheme = h.ui().color_scheme();
         assert_eq!(shell.app.appearance.seed(), Some(SEEDS[0]));

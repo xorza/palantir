@@ -1,7 +1,8 @@
 //! What the whole tour shares, threaded into every page beside the `Ui`.
 
 use palantir::{
-    Assets, FontFamily, Preference, Reduction, RgbaF32, UiPreferences, WindowSettings, WindowToken,
+    Assets, FocusPolicy, FontFamily, Preference, Reduction, RgbaF32, UiPreferences, WindowSettings,
+    WindowToken,
 };
 
 use crate::demos::arrange::text;
@@ -13,6 +14,7 @@ use crate::job::Job;
 use crate::look::appearance::Appearance;
 use crate::page::Page;
 use crate::page_states::PageStates;
+use crate::route::Route;
 use crate::shell::appearance_panel::SchemeIcons;
 
 pub const MAIN_WINDOW: WindowToken = WindowToken(0);
@@ -43,8 +45,7 @@ pub(crate) struct AppState {
     pub(crate) demo_icons: DemoIcons,
     pub(crate) pictures: Pictures,
     pub(crate) hebrew: FontFamily,
-    /// The page asked for, until the shell opens it.
-    goto: Option<Page>,
+    pub(crate) route: Route,
 }
 
 impl AppState {
@@ -58,7 +59,7 @@ impl AppState {
         frame_rate: Preference::System,
     };
 
-    pub(crate) fn new(mut assets: Assets) -> Self {
+    pub(crate) fn new(page: Page, mut assets: Assets) -> Self {
         home::load(&mut assets);
         shaders::load(&mut assets);
         Self {
@@ -80,7 +81,7 @@ impl AppState {
             unsaved: false,
             asks_to_close: false,
             shows_parts: false,
-            goto: None,
+            route: Route::new(page),
         }
     }
 
@@ -103,17 +104,10 @@ impl AppState {
         self.pictures.refill(&mut self.assets);
     }
 
-    /// Ask for `page`; the shell opens it between two pages' records, never under one.
+    /// Open `page`.
     pub(crate) const fn goto(&mut self, page: Page) {
-        self.goto = Some(page);
-    }
-
-    /// Whether a page asked for waits to be opened.
-    pub(crate) const fn wants_page(&self) -> bool {
-        self.goto.is_some()
-    }
-
-    pub(crate) const fn take_goto(&mut self) -> Option<Page> {
-        self.goto.take()
+        self.route.goto(page);
+        // The focus page picks one of its own.
+        self.settings.focus_policy = FocusPolicy::ClearOnMiss;
     }
 }

@@ -59,7 +59,7 @@ fn a_column_of_fields() {
     let census = census_of(|ui| {
         Panel::vstack().id_salt("fields").show(ui, |ui| {
             for (i, text) in texts.iter_mut().enumerate() {
-                TextEdit::new(text)
+                TextEdit::new(text.as_str())
                     .id_salt(("field", i))
                     .size((Sizing::fixed(200.0), Sizing::fixed(24.0)))
                     .show(ui);
@@ -186,7 +186,7 @@ fn a_clipped_canvas_of_cards_with_fields() {
                             Text::new(format!("node {i}"))
                                 .id_salt(("title", i))
                                 .show(ui);
-                            TextEdit::new(text)
+                            TextEdit::new(text.as_str())
                                 .id_salt(("value", i))
                                 .size((Sizing::FILL, Sizing::fixed(22.0)))
                                 .show(ui);

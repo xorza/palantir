@@ -296,7 +296,7 @@ fn light_theme_widgets_match_golden() {
                             Switch::new(on).id_salt(salt).label(salt).show(ui);
                         }
                     });
-                    TextEdit::new(&mut String::new())
+                    TextEdit::new("")
                         .id_salt("field")
                         .placeholder("Search")
                         .size((Sizing::fixed(200.0), Sizing::HUG))
@@ -336,7 +336,7 @@ fn slider_thirty_percent_matches_golden() {
 fn drag_value_matches_golden() {
     GoldenName::DragValue.assert_scene(UVec2::new(140, 64), |ui| {
         padded(ui, 16.0, |ui| {
-            DragValue::new(&mut 42.5)
+            DragValue::new(42.5)
                 .decimals(1)
                 .suffix(" px")
                 .size((Sizing::fixed(100.0), Sizing::HUG))
@@ -392,18 +392,16 @@ fn color_field_and_bars_match_golden() {
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
                 for model in ColorModel::ALL {
-                    let mut coords = ColorCoords::from_color(RgbaF32::hex(0x2b7fd4), model, 0.0);
+                    let coords = ColorCoords::from_color(RgbaF32::hex(0x2b7fd4), model, 0.0);
                     Panel::vstack()
                         .id_salt(model)
                         .gap(8.0)
                         .size(SizeSpec::HUG)
                         .show(ui, |ui| {
-                            ColorField::new(&mut coords).id_salt("field").show(ui);
-                            ColorStrip::hue(&mut coords).id_salt("hue").show(ui);
-                            let mut translucent = coords.to_color().with_alpha(0.6);
-                            ColorStrip::alpha(&mut translucent)
-                                .id_salt("alpha")
-                                .show(ui);
+                            ColorField::new(coords).id_salt("field").show(ui);
+                            ColorStrip::hue(coords).id_salt("hue").show(ui);
+                            let translucent = coords.to_color().with_alpha(0.6);
+                            ColorStrip::alpha(translucent).id_salt("alpha").show(ui);
                         });
                 }
             });
@@ -416,9 +414,9 @@ fn color_field_and_bars_match_golden() {
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn color_picker_panel_matches_golden() {
     GoldenName::ColorPickerPanel.assert_scene(UVec2::new(280, 500), |ui| {
-        let mut color = RgbaF32::hex(0x4cd3ff).with_alpha(0.75);
+        let color = RgbaF32::hex(0x4cd3ff).with_alpha(0.75);
         padded(ui, 12.0, |ui| {
-            ColorPicker::new(&mut color)
+            ColorPicker::new(color)
                 .alpha(true)
                 .swatches(SwatchRow::History)
                 .id_salt("picker")

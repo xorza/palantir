@@ -23,6 +23,7 @@ mod look;
 mod made_image;
 mod page;
 mod page_states;
+mod route;
 mod samples;
 mod shell;
 mod shot;
@@ -104,7 +105,6 @@ pub mod internals {
     /// One page of the tour, its body recorded as [`Shell`](crate::Shell)'s card records it.
     #[derive(Debug)]
     pub struct PageScene {
-        page: Page,
         app: AppState,
         kits: Kits,
         scheme: ColorScheme,
@@ -114,8 +114,7 @@ pub mod internals {
     impl PageScene {
         pub fn new(page: Page, scheme: ColorScheme, palette: Palette, assets: Assets) -> Self {
             Self {
-                page,
-                app: AppState::new(assets),
+                app: AppState::new(page, assets),
                 kits: Kits::default(),
                 scheme,
                 palette,
@@ -130,7 +129,7 @@ pub mod internals {
                 .padding(M.space.xl)
                 .gap(PAGE_GAP)
                 .show(ui, |ui| {
-                    (catalog::entry(self.page).show)(ui, &mut self.app, k);
+                    (catalog::entry(self.app.route.page()).show)(ui, &mut self.app, k);
                 });
         }
     }

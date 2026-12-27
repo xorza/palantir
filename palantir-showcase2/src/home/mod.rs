@@ -2,13 +2,13 @@
 
 use std::time::Duration;
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use palantir::glam::Vec2;
 use palantir::{
     Assets, Axis, Border, Button, Chrome, ColorEffect, Configure, CubicBezier, EffectName,
     EffectPaint, EffectParams, EffectSource, Justify, LineCap, LineJoin, PaintAnimation,
-    PaintRepeat, Panel, Rect, Reduction, RgbaF32, Scroll, Shape, Size, SizeSpec, Sizing, Stroke,
-    Text, TextStyle, TextWrap, VAlign, WidgetId, fmt,
+    PaintRepeat, Panel, Rect, Reduction, Response, RgbaF32, Scroll, Shape, Size, SizeSpec, Sizing,
+    Stroke, Text, TextStyle, TextWrap, VAlign, WidgetId, fmt,
 };
 
 use crate::app_state::AppState;
@@ -125,7 +125,7 @@ fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
 const NARROW: f32 = 900.0;
 
 /// The pitch and the example over the sky, side by side along x or one under the other along y.
-fn hero(ui: &mut Ui, app: &mut AppState, k: Kit, home: &mut Home, opened: Opened, axis: Axis) {
+fn hero(ui: &mut Ui, app: &AppState, k: Kit, home: &mut Home, opened: Opened, axis: Axis) {
     let (stack, height, words) = match axis {
         Axis::X => (Panel::hstack(), Sizing::FILL, 0.5),
         Axis::Y => (Panel::vstack(), Sizing::HUG, 0.66),
@@ -165,7 +165,7 @@ fn hero(ui: &mut Ui, app: &mut AppState, k: Kit, home: &mut Home, opened: Opened
         });
 }
 
-fn pitch(ui: &mut Ui, app: &mut AppState, k: Kit) {
+fn pitch(ui: &mut Ui, app: &AppState, k: Kit) {
     Panel::vstack()
         .id_salt("pitch")
         .size(SizeSpec::FILL_W)
@@ -187,13 +187,15 @@ fn pitch(ui: &mut Ui, app: &mut AppState, k: Kit) {
                 .show(ui);
             Panel::hstack().gap(M.space.md).show(ui, |ui| {
                 let accent = app.appearance.accent_button(ui.color_scheme());
-                let sample = Button::new().label("Open a sample").style(&accent);
-                if sample.show(ui).clicked() {
-                    app.goto(Page::Telemetry);
-                }
-                if Button::new().label("Try a feature").show(ui).clicked() {
-                    app.goto(Page::Shadows);
-                }
+                Button::new()
+                    .label("Open a sample")
+                    .style(&accent)
+                    .show(ui)
+                    .on_click(ui, |_| Action::goto(Page::Telemetry));
+                Button::new()
+                    .label("Try a feature")
+                    .show(ui)
+                    .on_click(ui, |_| Action::goto(Page::Shadows));
             });
             Text::new("cargo add palantir")
                 .style(&k.t.mono(k.t.ink_dim))
@@ -258,7 +260,7 @@ struct Sample {
     picture: fn(&mut Ui, Pens),
 }
 
-fn samples(ui: &mut Ui, app: &mut AppState, k: Kit, opened: Opened) {
+fn samples(ui: &mut Ui, app: &AppState, k: Kit, opened: Opened) {
     Panel::vstack()
         .id_salt("samples")
         .size(SizeSpec::FILL_W)
@@ -282,9 +284,7 @@ fn samples(ui: &mut Ui, app: &mut AppState, k: Kit, opened: Opened) {
                 .gap(M.space.lg)
                 .show(ui, |ui| {
                     for sample in &SAMPLES {
-                        if card(ui, app, k, sample) {
-                            app.goto(sample.page);
-                        }
+                        card(ui, app, k, sample).on_click(ui, move |_| Action::goto(sample.page));
                     }
                 });
         });
@@ -312,8 +312,8 @@ const CARD_H: f32 = 136.0;
 /// Where a card's picture lies.
 const PICTURE: Rect = Rect::new(16.0, 16.0, 132.0, 60.0);
 
-/// A sample's card, one button; whether it was clicked.
-fn card(ui: &mut Ui, app: &AppState, k: Kit, sample: &Sample) -> bool {
+/// A sample's card, one button.
+fn card(ui: &mut Ui, app: &AppState, k: Kit, sample: &Sample) -> Response {
     let entry = catalog::entry(sample.page);
     let look = &app.appearance.quiet(ui.color_scheme()).preset;
     Button::new()
@@ -336,7 +336,6 @@ fn card(ui: &mut Ui, app: &AppState, k: Kit, sample: &Sample) -> bool {
             say(sample.line, k.t.caption(), 110.0);
         })
         .response
-        .clicked()
 }
 
 /// What a picture is drawn with: its subject, and what stands around it.

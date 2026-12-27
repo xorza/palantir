@@ -955,8 +955,7 @@ impl Recorder {
                   holds the shaper's exclusive lease"
     )]
     pub fn probe_text<'a>(&'a mut self, run: TextRun<'a>) -> TextProbe<'a> {
-        run.font.validate();
-        self.window.resources.text().layout(&run)
+        self.window.probe_text(run)
     }
 
     /// Every edge the pointer produced this frame, widget by widget: the collation counterpart to

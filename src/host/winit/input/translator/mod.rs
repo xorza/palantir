@@ -171,7 +171,7 @@ impl Translator {
                 .flatten();
                 if let Some(Press {
                     key_down: press,
-                    overflow,
+                    committed,
                 }) = key_down(
                     KeyDownFacts {
                         logical: &event.logical_key,
@@ -193,7 +193,7 @@ impl Translator {
                         emit(lost);
                     }
                     emit(press);
-                    if let Some(text) = overflow {
+                    if let Some(text) = committed {
                         emit(InputEvent::ImeCommit(text));
                     }
                 }

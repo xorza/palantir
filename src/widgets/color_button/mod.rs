@@ -2,28 +2,47 @@
 
 use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::response::Response;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::theme::color_picker::ColorPickerTheme;
+use crate::ui::behavior::Hears;
 use crate::ui::commands::UiCommands;
+use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::ui::window::Window;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
-use crate::widget_core::value_response::ValueResponse;
 use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
 use crate::widgets::popup::trigger_row::{Opening, TriggerRow};
 use std::rc::Rc;
 
-/// The color the open panel left on its last pass, over the bound one it was given. A caller that
-/// adopts a color only on the commit gives that one again, and the chip shows what the panel does.
+/// The picker the panel of a button last showed.
 #[derive(Clone, Copy, Debug)]
-struct Picked {
-    bound: RgbaF32,
-    color: RgbaF32,
+struct OpenPanel(WidgetId);
+
+/// Hands on what the panel makes as the button's own.
+#[derive(Debug)]
+struct PassesOn;
+
+impl Hears for PassesOn {
+    type Heard = Edit<RgbaF32>;
+    type State = ();
+    type Event = Edit<RgbaF32>;
+
+    fn hear(
+        &mut self,
+        (): &mut (),
+        edit: &Edit<RgbaF32>,
+        _: &Window,
+        _: &mut UiCommands,
+        edits: &mut Vec<Edit<RgbaF32>>,
+    ) {
+        edits.push(*edit);
+    }
 }
 
 /// A color chip that opens a [`ColorPicker`] popup when clicked.
@@ -34,8 +53,10 @@ struct Picked {
 ///
 /// ```
 /// # use palantir::{ColorButton, ColorPicker, RgbaF32, SwatchRow, Ui};
-/// # fn f<A>(ui: &mut Ui<A>, color: &mut RgbaF32) {
-/// ColorButton::new(ColorPicker::new(color).alpha(true).swatches(SwatchRow::History)).show(ui);
+/// # enum Action { Tint(RgbaF32) }
+/// # fn f(ui: &mut Ui<Action>, color: RgbaF32) {
+/// let picker = ColorPicker::new(color).alpha(true).swatches(SwatchRow::History);
+/// ColorButton::new(picker).show(ui).on_change(ui, Action::Tint);
 /// # }
 /// ```
 #[derive(Debug)]
@@ -68,47 +89,34 @@ impl<'a> ColorButton<'a> {
 
     /// Records the button.
     #[track_caller]
-    pub fn show(self, ui: &mut Recorder) -> ValueResponse {
+    pub fn show(self, ui: &mut Recorder) -> Response<Edit<RgbaF32>> {
         // `Rc` bump so the popup can borrow chrome across the `&mut Recorder` the chip's record takes.
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.color_picker);
         let side = domain::length_at_least(slot.chip_size, 1.0);
-        let bound = self.picker.color();
         let mut swatch = self.swatch;
         let id = swatch.resolve(ui);
-        let chip = ui
-            .state::<Picked>(id)
-            .filter(|picked| picked.bound == bound)
-            .map_or(bound, |picked| picked.color);
+        let picker = self.picker.default_id(id.with("picker"));
+        // An open panel may be ahead of an app that takes a color only on its commit.
+        let shown = match ui.state(id) {
+            Some(&OpenPanel(panel)) if ColorButton::is_open(ui, id) => {
+                ColorPicker::shown_color(ui, panel, picker.color())
+            }
+            _ => picker.color(),
+        };
         let response = swatch
-            .color(chip)
+            .color(shown)
             .style(slot)
             .default_size((Sizing::fixed(side), Sizing::fixed(side)))
             .show(ui);
-
-        let picker = self.picker.default_id(response.id.with("picker"));
-        let opened = PopupTrigger::on(&response)
+        PopupTrigger::on(&response)
             .style(&slot.popup)
-            .show_as::<_, ColorButton<'static>, _>(ui, |ui| picker.show_panel(ui));
-        let Some(panel) = opened.map(|opened| opened.inner) else {
-            ui.remove_state::<Picked>(id);
-            return ValueResponse {
-                response,
-                changed: false,
-                committed: false,
-            };
-        };
-        let color = panel.color;
-        ui.set_state(id, Picked { bound, color });
-        if color != chip {
-            // The chip records before the panel that moves its color.
-            ui.request_relayout();
-        }
-        ValueResponse {
-            response,
-            changed: panel.edit.changed,
-            committed: panel.edit.committed,
-        }
+            .show_as::<_, ColorButton<'static>, _>(ui, |ui| {
+                let panel = picker.show(ui).id;
+                ui.set_state(id, OpenPanel(panel));
+                ui.hear(panel, id, PassesOn);
+            });
+        response.making()
     }
 }
 

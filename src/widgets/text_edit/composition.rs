@@ -18,17 +18,6 @@ pub(super) struct Composition {
     active: bool,
 }
 
-/// What [`Composition::roll`] found this pass.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct CompositionPass {
-    /// A composition starts this pass. It types nothing until it commits, but deletes the
-    /// selection first, as browsers do.
-    pub(super) started: bool,
-    /// The input method's cursor in the preedit as shown, as a byte offset; `None` when not
-    /// composing.
-    pub(super) cursor: Option<usize>,
-}
-
 /// The run a field shows, the caret in it, and the range it washes.
 #[derive(Clone, Debug)]
 pub(super) struct Shown<'a> {
@@ -38,12 +27,13 @@ pub(super) struct Shown<'a> {
 }
 
 impl Composition {
-    /// Roll onto this pass's `preedit`, `None` when the field is not composing.
+    /// Roll onto this record's `preedit`, `None` when the field is not composing. Returns the input
+    /// method's cursor in the preedit as shown, as a byte offset.
     pub(super) fn roll(
         &mut self,
         preedit: Option<ImePreedit<'_>>,
         multiline: bool,
-    ) -> CompositionPass {
+    ) -> Option<usize> {
         let cursor = preedit.map(|preedit| {
             let end = preedit
                 .cursor
@@ -58,10 +48,8 @@ impl Composition {
                 unicode::sanitize_single_line(&preedit.text[..end]).len()
             }
         });
-        let composing = cursor.is_some();
-        let started = composing && !self.active;
-        self.active = composing;
-        CompositionPass { started, cursor }
+        self.active = cursor.is_some();
+        cursor
     }
 
     /// Whether the last pass composed.

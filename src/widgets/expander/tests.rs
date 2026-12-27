@@ -223,8 +223,7 @@ fn keep_body_records_a_collapsed_body_and_holds_its_state() {
             .start_open(open)
             .keep_body(true)
             .show(ui, |ui| {
-                TextEdit::new(text)
-                    .id(label())
+                TextEdit::live(ui, label(), text)
                     .size((Sizing::FILL, Sizing::fixed(20.0)))
                     .show(ui);
             });

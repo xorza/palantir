@@ -695,7 +695,7 @@ const CENSUS: [(Page, [u32; 7]); 37] = [
     (Page::GpuView,      [    7,     7,      4,        1,         3,      7,     1]),
     (Page::Motion,       [   14,    14,      2,        6,         1,     14,     5]),
     (Page::Drag,         [    4,     4,      2,        1,         1,      4,     1]),
-    (Page::Focus,        [    6,     6,      2,        3,         1,      6,     1]),
+    (Page::Focus,        [    4,     4,      2,        1,         1,      4,     1]),
     (Page::Windows,      [    6,     6,      2,        1,         1,      6,     1]),
     (Page::Background,   [   10,    10,      2,        5,         1,     10,     1]),
     (Page::CustomWidget, [    7,     7,      2,        1,         1,      7,     5]),

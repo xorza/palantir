@@ -12,7 +12,7 @@ use crate::scaffold::section::Section;
 use palantir::widget::Recorder;
 use palantir::{
     Align, Button, ComboBox, Configure, DragValue, EditEnd, EditableLabel, HAlign, SizeSpec,
-    Sizing, Span, Switch, Text, TextEdit, TextEditResponse, VAlign, WidgetId, fmt,
+    Sizing, Switch, Text, TextEdit, UiCommands, VAlign, WidgetId, fmt,
 };
 
 #[derive(Debug)]
@@ -26,9 +26,6 @@ struct Page {
     multiline: String,
     aligned: [String; 3],
     ime: String,
-    /// A copy of the live composition for the readout, refilled to avoid reallocating.
-    preedit: String,
-    preedit_cursor: Option<Span>,
     plain: String,
     plain_edits: u32,
 }
@@ -45,8 +42,6 @@ impl Default for Page {
             multiline: String::new(),
             aligned: ["left".into(), "center".into(), "right".into()],
             ime: String::new(),
-            preedit: String::new(),
-            preedit_cursor: None,
             plain: String::new(),
             plain_edits: 0,
         }
@@ -57,9 +52,10 @@ impl Default for Page {
 enum Edge {
     FocusGained,
     Changed,
+    Committed,
     Submitted,
     Canceled,
-    Committed,
+    Blurred,
     FocusLost,
 }
 
@@ -68,9 +64,10 @@ impl Edge {
         match self {
             Self::FocusGained => "focus_gained",
             Self::Changed => "changed",
-            Self::Submitted => "submitted",
-            Self::Canceled => "canceled",
             Self::Committed => "committed",
+            Self::Submitted => "ended: submitted",
+            Self::Canceled => "ended: canceled",
+            Self::Blurred => "ended: blurred",
             Self::FocusLost => "focus_lost",
         }
     }
@@ -86,20 +83,9 @@ struct EventLog {
 impl EventLog {
     const LEN: usize = 8;
 
-    fn record(&mut self, r: &TextEditResponse) {
-        for (fired, edge) in [
-            (r.focus_gained, Edge::FocusGained),
-            (r.changed, Edge::Changed),
-            (r.ended == Some(EditEnd::Submitted), Edge::Submitted),
-            (r.ended == Some(EditEnd::Canceled), Edge::Canceled),
-            (r.committed, Edge::Committed),
-            (r.focus_lost, Edge::FocusLost),
-        ] {
-            if fired {
-                self.entries[self.next as usize % Self::LEN] = Some((self.next, edge));
-                self.next += 1;
-            }
-        }
+    const fn push(&mut self, edge: Edge) {
+        self.entries[self.next as usize % Self::LEN] = Some((self.next, edge));
+        self.next += 1;
     }
 
     /// Newest first.
@@ -115,9 +101,12 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
     app.with_page::<Page, _>(|_, s| page(ui, k, s));
 }
 
-fn page(ui: &mut Ui, k: Kit, s: &mut Page) {
+fn page(ui: &mut Ui, k: Kit, s: &Page) {
     Section::new("Single line")
-        .apis(&[api!(TextEdit::new), api!(Recorder::clipboard)])
+        .apis(&[
+            api!(TextEdit::new as fn(&'static str) -> TextEdit<'static>),
+            api!(UiCommands::paste_into),
+        ])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -127,27 +116,38 @@ fn page(ui: &mut Ui, k: Kit, s: &mut Page) {
             );
             scaffold::well(ui, k, |ui| {
                 scaffold::row(ui, |ui| {
-                    for (buf, hint) in [(&mut s.a, "first field"), (&mut s.b, "second field")] {
-                        TextEdit::new(buf)
+                    type Field = fn(&mut Page) -> &mut String;
+                    let fields: [(_, _, Field); 2] = [
+                        (&s.a, "first field", |s| &mut s.a),
+                        (&s.b, "second field", |s| &mut s.b),
+                    ];
+                    for (text, hint, field) in fields {
+                        TextEdit::new(text)
                             .id_salt(hint)
                             .placeholder(hint)
                             .size(SizeSpec::FILL_W)
                             .max_size((320.0, f32::INFINITY))
-                            .show(ui);
+                            .show(ui)
+                            .on_change(ui, move |v| Action::set(field, v.to_owned()));
                     }
                 });
                 scaffold::row(ui, |ui| {
-                    if Button::new().label("Copy the first").show(ui).clicked() {
-                        ui.clipboard().set_text(&s.a);
-                    }
-                    if Button::new()
+                    Button::new()
+                        .label("Copy the first")
+                        .show(ui)
+                        .on_click(ui, |_| {
+                            Action::asking(|app, commands| {
+                                commands.copy_text(&*app.pages.state::<Page>().a);
+                            })
+                        });
+                    Button::new()
                         .label("Paste into the second")
                         .show(ui)
-                        .clicked()
-                        && let Ok(Some(text)) = ui.clipboard().text()
-                    {
-                        s.b = text;
-                    }
+                        .on_click(ui, |_| {
+                            Action::asking(|_, commands| {
+                                commands.paste_text(|v| Action::set(|s: &mut Page| &mut s.b, v));
+                            })
+                        });
                 });
                 let a = fmt!(ui, "{:?} ({} bytes)", s.a, s.a.len());
                 scaffold::readout(ui, k, "first", a);
@@ -168,17 +168,21 @@ fn page(ui: &mut Ui, k: Kit, s: &mut Page) {
             scaffold::well(ui, k, |ui| {
                 scaffold::row(ui, |ui| {
                     let label = WidgetId::from_hash("showcase::text_input::rename");
-                    let renamed = EditableLabel::new(s.layer.as_str())
+                    EditableLabel::new(s.layer.as_str())
                         .id(label)
                         .size((Sizing::fixed(220.0), Sizing::HUG))
                         .show(ui)
-                        .committed_text;
-                    if let Some(name) = renamed {
-                        s.layer = name;
-                    }
-                    if Button::new().label("Rename").show(ui).clicked() {
-                        EditableLabel::start_editing(ui, label);
-                    }
+                        .on_commit(ui, |v| {
+                            Action::set(|s: &mut Page| &mut s.layer, v.to_owned())
+                        });
+                    Button::new()
+                        .label("Rename")
+                        .show(ui)
+                        .on_click(ui, move |_| {
+                            Action::asking(move |_, commands| {
+                                EditableLabel::start_editing(commands, label);
+                            })
+                        });
                 });
             });
         });
@@ -189,14 +193,36 @@ fn page(ui: &mut Ui, k: Kit, s: &mut Page) {
             scaffold::note(
                 ui,
                 k,
-                "The edges one focus session reports. Enter submits and commits, Escape \
-                 cancels and blurs without a commit, and a blur after an edit commits.",
+                "What one focus session gives. Enter commits and submits, Escape puts the text \
+                 back and ends without a commit, and a blur after an edit commits.",
             );
             scaffold::row(ui, |ui| {
-                let r = TextEdit::new(&mut s.events_field)
+                let log = |edge| Action::page(move |s: &mut Page| s.events.push(edge));
+                TextEdit::new(&s.events_field)
                     .size((Sizing::fixed(240.0), Sizing::HUG))
-                    .show(ui);
-                s.events.record(&r);
+                    .show(ui)
+                    .on_focus(ui, move |gained| {
+                        log(if gained {
+                            Edge::FocusGained
+                        } else {
+                            Edge::FocusLost
+                        })
+                    })
+                    .on_change(ui, |v| {
+                        let v = v.to_owned();
+                        Action::page(|s: &mut Page| {
+                            s.events_field = v;
+                            s.events.push(Edge::Changed);
+                        })
+                    })
+                    .on_commit(ui, move |_| log(Edge::Committed))
+                    .on_end(ui, move |end| {
+                        log(match end {
+                            EditEnd::Submitted => Edge::Submitted,
+                            EditEnd::Canceled => Edge::Canceled,
+                            EditEnd::Blurred => Edge::Blurred,
+                        })
+                    });
             });
             scaffold::well(ui, k, |ui| {
                 let mut any = false;
@@ -225,11 +251,14 @@ fn page(ui: &mut Ui, k: Kit, s: &mut Page) {
                 "Enter inserts a newline, ↑ and ↓ move by visual line, and a selection spans \
                  lines. A multi-line clipboard pastes as it is.",
             );
-            TextEdit::new(&mut s.multiline)
+            TextEdit::new(&s.multiline)
                 .multiline(true)
                 .placeholder("paste a paragraph here")
                 .size((Sizing::FILL, Sizing::fixed(110.0)))
-                .show(ui);
+                .show(ui)
+                .on_change(ui, |v| {
+                    Action::set(|s: &mut Page| &mut s.multiline, v.to_owned())
+                });
         });
 
     Section::new("Alignment")
@@ -245,23 +274,27 @@ fn page(ui: &mut Ui, k: Kit, s: &mut Page) {
             );
             scaffold::well(ui, k, |ui| {
                 scaffold::row(ui, |ui| {
-                    for (i, (buf, h)) in s
+                    for (i, (text, h)) in s
                         .aligned
-                        .iter_mut()
+                        .iter()
                         .zip([HAlign::Left, HAlign::Center, HAlign::Right])
                         .enumerate()
                     {
-                        TextEdit::new(buf)
+                        TextEdit::new(text)
                             .id_salt(i)
                             .text_align((h, VAlign::Center))
                             .size((Sizing::fill(1.0), Sizing::fixed(56.0)))
-                            .show(ui);
+                            .show(ui)
+                            .on_change(ui, move |v| {
+                                let v = v.to_owned();
+                                Action::page(move |s: &mut Page| s.aligned[i] = v)
+                            });
                     }
                 });
             });
         });
 
-    live(ui, k, &mut s.live);
+    live(ui, k, &s.live);
     ime(ui, k, s);
 }
 
@@ -293,7 +326,7 @@ impl Default for LiveField {
 }
 
 /// One field whose limits and modes the knobs set.
-fn live(ui: &mut Ui, k: Kit, l: &mut LiveField) {
+fn live(ui: &mut Ui, k: Kit, l: &LiveField) {
     Section::new("Live field")
         .apis(&[
             api!(TextEdit::max_chars),
@@ -310,10 +343,11 @@ fn live(ui: &mut Ui, k: Kit, l: &mut LiveField) {
             scaffold::well(ui, k, |ui| {
                 scaffold::row(ui, |ui| {
                     Text::new("max chars").style(&k.t.caption()).show(ui);
-                    DragValue::new(&mut l.max_chars)
+                    DragValue::new(l.max_chars)
                         .range(1.0..=80.0)
                         .size((Sizing::fixed(64.0), Sizing::HUG))
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|s: &mut Page| &mut s.live.max_chars, v));
                     Text::new("align").style(&k.t.caption()).show(ui);
                     ComboBox::labeled(&l.align, ALIGNS, |align| align.0)
                         .size((Sizing::fixed(100.0), Sizing::HUG))
@@ -339,21 +373,24 @@ fn live(ui: &mut Ui, k: Kit, l: &mut LiveField) {
                 } else {
                     Sizing::HUG
                 };
-                TextEdit::new(&mut l.text)
+                TextEdit::new(&l.text)
                     .max_chars(max)
                     .multiline(l.multiline)
                     .text_align((align, VAlign::Top))
                     .select_all_on_focus(l.select_all)
                     .size((Sizing::FILL, height))
                     .max_size((420.0, f32::INFINITY))
-                    .show(ui);
+                    .show(ui)
+                    .on_change(ui, |v| {
+                        Action::set(|s: &mut Page| &mut s.live.text, v.to_owned())
+                    });
                 let count = fmt!(ui, "{} of {max}", l.text.chars().count());
                 scaffold::readout(ui, k, "characters", count);
             });
         });
 }
 
-fn ime(ui: &mut Ui, k: Kit, s: &mut Page) {
+fn ime(ui: &mut Ui, k: Kit, s: &Page) {
     Section::new("IME composition")
         .apis(&[
             api!(Recorder::request_ime_area),
@@ -369,25 +406,20 @@ fn ime(ui: &mut Ui, k: Kit, s: &mut Page) {
                  Japanese – Romaji input source, switch to it, type nihon, then Space to \
                  pick a candidate and Enter to commit.",
             );
-            TextEdit::new(&mut s.ime)
+            TextEdit::new(&s.ime)
                 .placeholder("type with an input method")
                 .size(SizeSpec::FILL_W)
                 .max_size((420.0, f32::INFINITY))
-                .show(ui);
-            s.preedit.clear();
-            s.preedit_cursor = None;
-            if let Some(p) = ui.ime_preedit() {
-                s.preedit.push_str(p.text);
-                s.preedit_cursor = p.cursor;
-            }
+                .show(ui)
+                .on_change(ui, |v| Action::set(|s: &mut Page| &mut s.ime, v.to_owned()));
             scaffold::well(ui, k, |ui| {
-                let preedit = if s.preedit.is_empty() {
-                    ui.intern("none")
-                } else {
-                    fmt!(ui, "{:?}", s.preedit)
+                let composing = ui.ime_preedit().map(|p| (p.text.to_owned(), p.cursor));
+                let (preedit, cursor) = match composing {
+                    Some((text, cursor)) => (fmt!(ui, "{text:?}"), cursor),
+                    None => (ui.intern("none"), None),
                 };
                 scaffold::readout(ui, k, "preedit", preedit);
-                let cursor = match s.preedit_cursor {
+                let cursor = match cursor {
                     Some(cursor) => fmt!(ui, "bytes {:?}", cursor.range()),
                     None => ui.intern("none"),
                 };
@@ -405,13 +437,17 @@ fn ime(ui: &mut Ui, k: Kit, s: &mut Page) {
                  commit and as a key press both. Each key must type one character.",
         );
         scaffold::row(ui, |ui| {
-            let r = TextEdit::new(&mut s.plain)
+            TextEdit::new(&s.plain)
                 .placeholder("type abc")
                 .size((Sizing::fixed(240.0), Sizing::HUG))
-                .show(ui);
-            if r.changed {
-                s.plain_edits += 1;
-            }
+                .show(ui)
+                .on_change(ui, |v| {
+                    let v = v.to_owned();
+                    Action::page(|s: &mut Page| {
+                        s.plain = v;
+                        s.plain_edits += 1;
+                    })
+                });
         });
         let count = fmt!(
             ui,

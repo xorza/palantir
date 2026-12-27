@@ -4,7 +4,7 @@
 //! The showcase names only what `palantir` exports; its tests turn on `internals`, so the listing
 //! beside the demo is what shows it reaches no further.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::api;
@@ -96,17 +96,20 @@ fn demo(ui: &mut Ui, k: Kit, s: &mut State) {
              site below follow it.",
         );
         scaffold::row(ui, |ui| {
-            for (label, value, range) in [
-                ("from", &mut s.lo, -100.0..=0.0),
-                ("to", &mut s.hi, 1.0..=200.0),
-                ("step", &mut s.step, 1.0..=25.0),
-            ] {
+            type Knob = fn(&mut State) -> &mut i64;
+            let knobs: [(_, _, _, Knob); 3] = [
+                ("from", s.lo, -100.0..=0.0, |s| &mut s.lo),
+                ("to", s.hi, 1.0..=200.0, |s| &mut s.hi),
+                ("step", s.step, 1.0..=25.0, |s| &mut s.step),
+            ];
+            for (label, value, range, knob) in knobs {
                 Text::new(label).style(&k.t.caption()).show(ui);
                 DragValue::new(value)
                     .id_salt(label)
                     .range(range)
                     .size((Sizing::fixed(64.0), Sizing::HUG))
-                    .show(ui);
+                    .show(ui)
+                    .on_change(ui, move |v| Action::set(knob, v));
             }
         });
         scaffold::well(ui, k, |ui| {

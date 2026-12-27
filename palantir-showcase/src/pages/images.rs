@@ -398,7 +398,7 @@ mod tests {
             .depth(HarnessDepth::gpu(gpu.handles()))
             .actions()
             .build();
-        let mut app = AppState::new(h.assets());
+        let mut app = AppState::new(0, h.assets());
         h.frame(|ui| build(ui, k, &mut app));
         let before = h.read_back();
 

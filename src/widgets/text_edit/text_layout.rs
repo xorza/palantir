@@ -13,7 +13,7 @@ use glam::Vec2;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct LayoutInput {
-    pub(super) response_rect: Option<Rect>,
+    pub(super) rect: Option<Rect>,
     pub(super) padding: Spacing,
     pub(super) caret_width: f32,
     pub(super) font: GlyphFont,
@@ -98,9 +98,7 @@ impl TextLayout {
         let caret_room = caret_room(input.caret_width);
         // One deflation, so the wrap width and measured box agree; a raw subtraction would give
         // an over-constrained field a negative wrap width.
-        let inner = input
-            .response_rect
-            .map(|rect| rect.deflated_by(input.padding));
+        let inner = input.rect.map(|rect| rect.deflated_by(input.padding));
         let text_align = input.text_align.unwrap_or(if input.multiline {
             Align::TOP_LEFT
         } else {

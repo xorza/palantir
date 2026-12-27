@@ -55,10 +55,10 @@ struct ByEvent<E, F> {
 
 impl<A, E: 'static, F: Fn(&E) -> A + 'static> RowMap<A> for ByEvent<E, F> {
     fn map(&self, input: RowInput<'_>) -> Option<A> {
-        let RowInput::Event(event) = input else {
+        let RowInput::Event(made) = input else {
             unreachable!("a row runs for the edge it was made for");
         };
-        event.downcast_ref::<E>().map(&self.map)
+        made.event.downcast_ref::<E>().map(&self.map)
     }
 }
 
@@ -75,10 +75,10 @@ where
     F: Fn(T) -> A + 'static,
 {
     fn map(&self, input: RowInput<'_>) -> Option<A> {
-        let RowInput::Event(event) = input else {
+        let RowInput::Event(made) = input else {
             unreachable!("a row runs for the edge it was made for");
         };
-        match event.downcast_ref::<Edit<T>>()? {
+        match made.event.downcast_ref::<Edit<T>>()? {
             Edit::Changed(value) if !COMMIT => Some((self.map)(value.clone())),
             Edit::Committed(value) if COMMIT => Some((self.map)(value.clone())),
             _ => None,
@@ -132,7 +132,12 @@ where
     reason = "the call makes the row, whatever becomes of the response"
 )]
 impl<E> Response<E> {
-    fn row<A: 'static>(self, ui: &mut Ui<A>, edge: WidgetEdge, map: impl RowMap<A>) -> Self {
+    pub(crate) fn row<A: 'static>(
+        self,
+        ui: &mut Ui<A>,
+        edge: WidgetEdge,
+        map: impl RowMap<A>,
+    ) -> Self {
         let slot = ui.maps.push(map);
         ui.recorder
             .routes

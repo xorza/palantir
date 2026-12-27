@@ -170,7 +170,6 @@ impl<D: Demo> StageState<D> {
 
     fn inspector(&mut self, ui: &mut Ui, k: Kit, quiet: &Quiet) {
         self.values.clear();
-        let mut recolored = None;
         Scroll::vertical()
             .id_salt("inspector")
             .grid_cell(GridCell::at(0, 1).with_span(BOTH, NonZeroU16::MIN))
@@ -187,15 +186,10 @@ impl<D: Demo> StageState<D> {
                     quiet,
                     values: &mut self.values,
                     marked: self.marked,
-                    recolored: &mut recolored,
                     #[cfg(test)]
                     shake: self.shake.as_mut(),
                 });
             });
-        if let Some((field, color)) = recolored {
-            *(field.slot)(&mut self.demo) = color;
-            self.marked = Marked::Knob(field.name);
-        }
     }
 }
 
@@ -209,9 +203,14 @@ pub(crate) fn show<D: Demo>(ui: &mut Ui, app: &mut AppState, k: Kit) {
     app.with_page::<StageState<D>, _>(|app, state| state.show(ui, app, k));
 }
 
+/// Demo `D` as it stands on its page.
+pub(crate) fn demo<D: Demo>(app: &mut AppState) -> &mut D {
+    &mut app.pages.state::<StageState<D>>().demo
+}
+
 /// A change of demo `D` as it stands on its page.
 pub(crate) fn change<D: Demo>(change: impl FnOnce(&mut D) + 'static) -> Action {
-    Action::page(|state: &mut StageState<D>| change(&mut state.demo))
+    Action::app(|app| change(demo(app)))
 }
 
 #[cfg(test)]
@@ -223,7 +222,7 @@ pub(crate) mod test_internals {
     use crate::entry::{Entry, PageKind};
     use crate::page::Page;
     use crate::shell::Shell;
-    use crate::stage::{CODE, Demo, StageState};
+    use crate::stage::{self, CODE, Demo, StageState};
 
     /// What every feature holds, checked on a demo of any type.
     #[derive(Clone, Copy, Debug)]
@@ -244,7 +243,7 @@ pub(crate) mod test_internals {
 
     /// What `read` finds in the open page's demo.
     pub(crate) fn demo<D: Demo, R>(shell: &mut Shell, read: impl FnOnce(&mut D) -> R) -> R {
-        read(&mut shell.app.pages.state::<StageState<D>>().demo)
+        read(stage::demo(&mut shell.app))
     }
 
     /// Set demo `D` as its preset `name` does.

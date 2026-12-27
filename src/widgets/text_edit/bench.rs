@@ -34,7 +34,7 @@ enum Selection {
     All,
 }
 
-fn run_frame(h: &mut Harness, text: &mut String, case: &Case) {
+fn run_frame(h: &mut Harness, text: &str, case: &Case) {
     black_box(h.frame(|ui| {
         TextEdit::new(text)
             .id(editor_id())
@@ -44,7 +44,7 @@ fn run_frame(h: &mut Harness, text: &mut String, case: &Case) {
     }));
 }
 
-fn settled(text: &mut String, case: &Case) -> Harness {
+fn settled(text: &str, case: &Case) -> Harness {
     let mut h = Harness::new(UVec2::new(800, 300));
     for _ in 0..3 {
         run_frame(&mut h, text, case);
@@ -91,9 +91,9 @@ pub(crate) fn atomic(c: &mut Criterion) {
     ];
     for case in &cases {
         group.bench_function(Backend::Cpu.case(case.name), |bencher| {
-            let mut text = String::from(case.text);
-            let mut h = settled(&mut text, case);
-            bencher.iter(|| run_frame(&mut h, &mut text, case));
+            let text = String::from(case.text);
+            let mut h = settled(&text, case);
+            bencher.iter(|| run_frame(&mut h, &text, case));
         });
     }
     group.finish();

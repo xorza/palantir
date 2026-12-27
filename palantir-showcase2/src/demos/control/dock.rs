@@ -173,7 +173,7 @@ impl Demo for DockDemo {
         let mut panes = Panes {
             k,
             menus: self.menus,
-            paint: &mut self.paint,
+            paint: self.paint,
             last: self.last,
         };
         DockView::emitting(dock_id(), &self.dock, &mut self.operations)
@@ -225,14 +225,14 @@ impl DockDemo {
 
 /// What the panes show.
 #[derive(Debug)]
-struct Panes<'a> {
+struct Panes {
     k: Kit,
     menus: bool,
-    paint: &'a mut RgbaF32,
+    paint: RgbaF32,
     last: Option<DockOperation<Tab>>,
 }
 
-impl DockTabs for Panes<'_> {
+impl DockTabs for Panes {
     type Tab = Tab;
 
     type Action = Action;
@@ -250,11 +250,15 @@ impl DockTabs for Panes<'_> {
             .chrome(k.t.card())
             .show(ui, |ui| match tab {
                 Tab::Canvas => {
-                    let paint = Chrome::rounded(*self.paint, Corners::all(M.radius.card));
+                    let paint = Chrome::rounded(self.paint, Corners::all(M.radius.card));
                     Block::new().size(SizeSpec::FILL).chrome(paint).show(ui);
                 }
                 Tab::Color => {
-                    ColorPicker::new(self.paint).show(ui);
+                    ColorPicker::new(self.paint)
+                        .show(ui)
+                        .on_change(ui, |paint| {
+                            change(move |demo: &mut DockDemo| demo.paint = paint)
+                        });
                 }
                 Tab::Notes => {
                     Text::new("Drag this tab to another pane's edge to split it.")
@@ -280,7 +284,7 @@ impl DockTabs for Panes<'_> {
             Block::new()
                 .id(chip.id.with("dot"))
                 .size(8.0)
-                .chrome(Chrome::rounded(*self.paint, Corners::all(4.0)))
+                .chrome(Chrome::rounded(self.paint, Corners::all(4.0)))
                 .show(ui);
         }
     }

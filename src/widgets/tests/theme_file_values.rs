@@ -147,7 +147,9 @@ fn forms(ui: &mut Ui, f: &mut Forms) {
         .show(ui, |ui| {
             EditableLabel::new("title").id_salt("probe-title").show(ui);
             Text::new("caption").id_salt("probe-caption").show(ui);
-            TextEdit::new(&mut f.name).id_salt("probe-edit").show(ui);
+            TextEdit::new(f.name.as_str())
+                .id_salt("probe-edit")
+                .show(ui);
             Checkbox::new(f.checked)
                 .id_salt("probe-check")
                 .label("check")
@@ -184,7 +186,7 @@ fn forms(ui: &mut Ui, f: &mut Forms) {
             Slider::new(f.value, 0.0..=1.0)
                 .id_salt("probe-slider")
                 .show(ui);
-            DragValue::new(&mut f.value).id_salt("probe-drag").show(ui);
+            DragValue::new(f.value).id_salt("probe-drag").show(ui);
             Button::new().id_salt("probe-button").label("go").show(ui);
             ProgressBar::new(0.5).id_salt("probe-progress").show(ui);
             Separator::horizontal().id_salt("probe-separator").show(ui);
@@ -253,7 +255,7 @@ fn probe(ui: &mut Ui, scene: &mut Scene) {
     Spinner::new()
         .id(WidgetId::from_hash("probe-spinner"))
         .show(ui);
-    ColorPicker::new(&mut scene.color)
+    ColorPicker::new(scene.color)
         .id(WidgetId::from_hash("probe-picker"))
         .alpha(true)
         .show(ui);

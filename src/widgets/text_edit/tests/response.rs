@@ -1,232 +1,176 @@
-use crate::host::harness::test_internals::Passes;
+use crate::Shortcut;
+use crate::host::harness::test_internals::Moves;
 use crate::primitives::input::keyboard::key_text::KeyText;
+use crate::ui;
 use crate::ui::edit_end::EditEnd;
-use crate::widgets::text_edit::TextEditResponse;
+use crate::ui::routes::OpenEdit;
+use crate::widgets::drag_value::DragValue;
+use crate::widgets::editable_label::EditableLabel;
+use crate::widgets::text_edit::test_internals::Typed;
+use crate::widgets::text_edit::test_internals::Typed::{Changed, Committed, Ended};
 use crate::widgets::text_edit::tests::*;
+use std::fmt::Display;
 
 const EDITOR: &str = "response-editor";
 
-/// Drives one frame and keeps each record pass's edges: `WindowFrames::record` re-records on
-/// relayout, so a per-frame edge shows only in pass A.
-fn frame(h: &mut Harness, buf: &mut String) -> Passes<TextEditResponse> {
-    h.frame_passes(|ui| {
-        Panel::hstack()
-            .auto_id()
-            .show(ui, |ui| {
-                TextEdit::new(buf)
-                    .id(WidgetId::from_hash(EDITOR))
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
-                    .show(ui)
-            })
-            .inner
-    })
+fn field(ui: &mut ui::Ui<Typed>, text: &str, disabled: bool) {
+    TextEdit::new(text)
+        .id(WidgetId::from_hash(EDITOR))
+        .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+        .disabled(disabled)
+        .show(ui)
+        .typed(ui);
 }
 
-#[test]
-fn reports_focus_gained_as_a_one_frame_edge() {
-    let mut h = Harness::new(SMALL);
-    let id = WidgetId::from_hash(EDITOR);
-    let mut buf = String::new();
-
-    assert!(
-        !frame(&mut h, &mut buf).a().focus_gained,
-        "unfocused: no gain"
-    );
-    h.ui_mut().set_focus(id);
-    assert!(
-        frame(&mut h, &mut buf).a().focus_gained,
-        "took focus this frame"
-    );
-    assert!(
-        !frame(&mut h, &mut buf).a().focus_gained,
-        "gain clears after one frame"
-    );
+/// One frame of an app that takes each change, with what the field gave it.
+fn frame(h: &mut Harness<Typed>, text: &mut String) -> Vec<Typed> {
+    h.frame_over(text, |ui, text| field(ui, text, false))
 }
 
-#[test]
-fn reports_changed_on_edit_but_not_submit() {
-    let mut h = Harness::new(SMALL);
-    let id = WidgetId::from_hash(EDITOR);
-    let mut buf = String::new();
-
-    h.ui_mut().set_focus(id);
-    let _ = frame(&mut h, &mut buf); // settle focus
-    h.key(Key::Char('x'));
-    let s = frame(&mut h, &mut buf);
-    assert_eq!(buf, "x");
-    assert!(
-        s.a().changed && s.a().ended.is_none(),
-        "an edit is not a submit"
-    );
+fn changed(text: &str) -> Typed {
+    Changed(text.to_owned())
 }
 
-#[test]
-fn reports_submitted_on_single_line_enter() {
-    let mut h = Harness::new(SMALL);
-    let id = WidgetId::from_hash(EDITOR);
-    let mut buf = String::from("hi");
-
-    h.ui_mut().set_focus(id);
-    let _ = frame(&mut h, &mut buf); // settle focus
-    h.key(Key::Enter);
-    let s = frame(&mut h, &mut buf);
-    assert_eq!(
-        s.a().ended,
-        Some(EditEnd::Submitted),
-        "single-line Enter submits"
-    );
-    assert!(!s.a().changed, "Enter inserts nothing in single-line");
-    assert_eq!(buf, "hi", "buffer untouched by the submit");
+fn committed(text: &str) -> Typed {
+    Committed(text.to_owned())
 }
 
-/// `committed` fires once per finished edit; each step is one frame.
+/// What a field gives for each step, one frame a step, from `"a"` with the caret at the start: each
+/// edit once, also one that leaves the length; a commit for an edit that ends, or is let go of by
+/// Enter, with the text left other than the last commit; and one end for each session, and for each
+/// Enter, after which the session goes on.
 #[test]
-fn committed_fires_once_per_finished_edit() {
+fn a_field_gives_each_edit_commit_and_end_once() {
     #[derive(Clone, Copy, Debug)]
     enum Step {
         Type(char),
         Press(Key),
+        SelectAll,
         Blur,
     }
-    use Step::{Blur, Press, Type};
-    let cases: [(&str, &[Step], &[bool]); 6] = [
+    use Step::{Blur, Press, SelectAll, Type};
+    /// A name, the steps, and what each gives.
+    type Case<'a> = (&'a str, &'a [Step], &'a [&'a [Typed]]);
+    let submitted = || Ended(EditEnd::Submitted);
+    let blurred = || Ended(EditEnd::Blurred);
+    let canceled = || Ended(EditEnd::Canceled);
+    let cases: [Case<'_>; 8] = [
         (
             "an edit commits on the blur",
             &[Type('x'), Blur, Type('y')],
-            &[false, true, false],
+            &[&[changed("xa")], &[committed("xa"), blurred()], &[]],
         ),
-        ("focus and blur with no edit commit", &[Blur], &[true]),
-        ("Enter commits at once", &[Press(Key::Enter)], &[true]),
+        ("a blur with no edit", &[Blur], &[&[blurred()]]),
+        (
+            "Enter with no edit",
+            &[Press(Key::Enter)],
+            &[&[submitted()]],
+        ),
         (
             "a blur after Enter does not commit again",
-            &[Press(Key::Enter), Blur],
-            &[true, false],
+            &[Type('x'), Press(Key::Enter), Blur],
+            &[
+                &[changed("xa")],
+                &[committed("xa"), submitted()],
+                &[blurred()],
+            ],
         ),
         (
             "an edit after Enter commits again on the blur",
             &[Press(Key::Enter), Type('y'), Blur],
-            &[true, false, true],
+            &[
+                &[submitted()],
+                &[changed("ya")],
+                &[committed("ya"), blurred()],
+            ],
         ),
         (
             "Escape blurs and commits nothing",
             &[Type('x'), Press(Key::Escape), Blur],
-            &[false, false, false],
+            &[&[changed("xa")], &[canceled()], &[]],
+        ),
+        (
+            "an edit taken back commits nothing",
+            &[Type('x'), Press(Key::Backspace), Blur],
+            &[&[changed("xa")], &[changed("a")], &[blurred()]],
+        ),
+        (
+            "an overwrite of one length",
+            &[SelectAll, Type('b'), Blur],
+            &[&[], &[changed("b")], &[committed("b"), blurred()]],
         ),
     ];
+    let id = WidgetId::from_hash(EDITOR);
     for (label, steps, want) in cases {
-        let mut h = Harness::new(SMALL);
-        let mut buf = String::new();
-        h.ui_mut().set_focus(WidgetId::from_hash(EDITOR));
-        assert!(
-            !frame(&mut h, &mut buf).a().committed,
-            "{label}: focus frame"
-        );
-        let got: Vec<bool> = steps
-            .iter()
-            .map(|step| {
-                match *step {
-                    Type(c) => {
-                        h.key(Key::Char(c));
-                    }
-                    Press(key) => {
-                        h.key(key);
-                    }
-                    Blur => h.ui_mut().clear_focus(),
+        let mut h = Harness::acting(SMALL);
+        let mut text = String::from("a");
+        assert_eq!(frame(&mut h, &mut text), [], "{label}: idle");
+        h.ui_mut().set_focus(id);
+        assert_eq!(frame(&mut h, &mut text), [], "{label}: the focus");
+        for (step, want) in steps.iter().zip(want) {
+            match *step {
+                Type(c) => {
+                    h.key(Key::Char(c));
                 }
-                frame(&mut h, &mut buf).a().committed
-            })
-            .collect();
-        assert_eq!(got, want, "{label}");
+                Press(key) => {
+                    h.key(key);
+                }
+                SelectAll => {
+                    h.key(Shortcut::ctrl('a'));
+                }
+                Blur => h.ui_mut().clear_focus(),
+            }
+            assert_eq!(frame(&mut h, &mut text), *want, "{label}: {step:?}");
+        }
     }
 }
 
+/// Every edge of one frame acts, in the order it came: a field typed into, submitted, typed into
+/// again and left hands over both texts, and the app that takes them shows the last.
 #[test]
-fn reports_focus_lost_on_blur() {
-    let mut h = Harness::new(SMALL);
-    let id = WidgetId::from_hash(EDITOR);
-    let mut buf = String::new();
-
-    h.ui_mut().set_focus(id);
-    let _ = frame(&mut h, &mut buf); // settle focus
-    h.ui_mut().clear_focus();
-    assert!(
-        frame(&mut h, &mut buf).a().focus_lost,
-        "lost focus this frame"
-    );
-}
-
-#[test]
-fn escape_reports_focus_lost_on_the_blur_frame() {
-    let mut h = Harness::new(SMALL);
-    let id = WidgetId::from_hash(EDITOR);
-    let mut buf = String::new();
-
-    h.ui_mut().set_focus(id);
-    let _ = frame(&mut h, &mut buf);
-    h.key(Key::Escape);
-    let escaped = frame(&mut h, &mut buf);
-    assert!(
-        escaped.a().focus_lost,
-        "Escape reports the focus edge immediately"
-    );
-    assert!(h.ui().focused().is_none());
-    assert!(
-        !frame(&mut h, &mut buf).a().focus_lost,
-        "the edge is not repeated next frame",
-    );
-}
-
-/// A same-length overwrite must still report `changed`: the signal comes from the mutation
-/// choke points, not a length delta.
-#[test]
-fn reports_changed_on_same_length_overwrite() {
-    let mut h = Harness::new(SMALL);
-    let id = WidgetId::from_hash(EDITOR);
-    let mut buf = String::from("a");
-
-    h.ui_mut().set_focus(id);
-    let _ = frame(&mut h, &mut buf); // settle focus
-    h.hold_modifiers(Modifiers::CTRL);
-    h.key(Key::Char('a'));
-    h.hold_modifiers(Modifiers::NONE);
-    let _ = frame(&mut h, &mut buf);
-    h.key(Key::Char('b'));
-    let passes = frame(&mut h, &mut buf);
-    assert_eq!(buf, "b", "overwrite replaced the selection");
-    assert!(passes.a().changed, "same-length overwrite reports changed");
-}
-
-/// Disabling a focused editor kicks focus out on the disable frame and drops that frame's keystrokes.
-#[test]
-fn disabling_a_focused_editor_blurs_and_drops_input() {
-    fn disabled_frame(h: &mut Harness, buf: &mut String) -> Passes<TextEditResponse> {
-        h.frame_passes(|ui| {
-            Panel::hstack()
-                .auto_id()
-                .show(ui, |ui| {
-                    TextEdit::new(buf)
-                        .id(WidgetId::from_hash(EDITOR))
-                        .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
-                        .disabled(true)
-                        .show(ui)
-                })
-                .inner
-        })
-    }
-
-    let mut h = Harness::new(SMALL);
-    let id = WidgetId::from_hash(EDITOR);
-    let mut buf = String::new();
-
-    h.ui_mut().set_focus(id);
-    let _ = frame(&mut h, &mut buf); // settle focus on the enabled editor
+fn the_edges_of_one_frame_act_in_order() {
+    let mut h = Harness::acting(SMALL);
+    let mut text = String::from("a");
+    frame(&mut h, &mut text);
+    h.ui_mut().set_focus(WidgetId::from_hash(EDITOR));
+    frame(&mut h, &mut text);
     h.key(Key::Char('x'));
-    let passes = disabled_frame(&mut h, &mut buf);
-    assert_eq!(buf, "", "typing into a disabled editor is dropped");
-    assert!(!passes.a().changed, "no change reported");
-    assert!(passes.a().focus_lost, "disable frame reports focus_lost");
-    assert!(!passes.a().committed, "a blur by disabling commits nothing");
-    assert!(h.ui().focused().is_none(), "focus was kicked out");
+    h.key(Key::Enter);
+    h.key(Key::Char('y'));
+    h.key(Key::Escape);
+    let mut got = Vec::new();
+    for _ in 0..4 {
+        got.extend(frame(&mut h, &mut text));
+    }
+    let want = [
+        changed("xa"),
+        committed("xa"),
+        Ended(EditEnd::Submitted),
+        changed("xya"),
+        Ended(EditEnd::Canceled),
+    ];
+    assert_eq!(got, want);
+    assert_eq!(h.ui().focused(), None);
+}
+
+/// Disabling a focused editor takes the focus out on the disabling frame, and what was typed for it
+/// after that goes nowhere: the session drops with no event.
+#[test]
+fn disabling_a_focused_editor_drops_its_session() {
+    let mut h = Harness::acting(SMALL);
+    let id = WidgetId::from_hash(EDITOR);
+    let mut text = String::new();
+    frame(&mut h, &mut text);
+    h.ui_mut().set_focus(id);
+    h.key(Key::Char('x'));
+    assert_eq!(frame(&mut h, &mut text), [changed("x")]);
+    let got = h.frame_over(&mut text, |ui, text| field(ui, text, true));
+    assert_eq!(got, []);
+    assert!(h.ui().focused().is_none(), "the focus went out");
+    h.key(Key::Char('y'));
+    let got = h.frame_over(&mut text, |ui, text| field(ui, text, true));
+    assert_eq!(got, []);
+    assert_eq!(text, "x");
 }
 
 /// Every chord `TextEdit` binds as an editing action must classify as [`KeyClass::Edit`], or a focused editor
@@ -285,8 +229,7 @@ fn a_focused_field_yields_the_keys_it_does_not_act_on() {
             .input_scope(KeyFilter::ACCELERATOR | KeyFilter::FOCUS)
             .show(ui, |ui| {
                 let at_root = ui.shortcut_pressed(probe);
-                TextEdit::new(buf)
-                    .id(field)
+                TextEdit::live(ui, field, buf)
                     .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
                     .show(ui);
                 at_root
@@ -326,13 +269,13 @@ fn a_focused_field_yields_the_keys_it_does_not_act_on() {
     }
 }
 
-/// A buffered field fills its draft from the current value while idle, keeps it through an edit
-/// and the blur that ends it, hands it over when a commit changes it, and takes the current value
-/// back on Escape. Each case starts at the current value `a`; `Value` changes it before the
-/// frame. The first focus puts the caret at the start, so a typed key goes before the value. The
-/// want is the frame's `committed_text`, from pass A.
+/// An app that takes only commits: the field fills its draft from the current value while idle,
+/// keeps it through an edit and the blur that ends it, hands it over when a commit changes it, and
+/// takes the current value back on Escape. Each case starts at the current value `a`; `Value`
+/// changes it before the frame. The first focus puts the caret at the start, so a typed key goes
+/// before the value. The want is the text the frame commits.
 #[test]
-fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
+fn a_field_holds_its_draft_from_an_app_that_takes_commits() {
     #[derive(Clone, Copy, Debug)]
     enum Step {
         Focus,
@@ -451,20 +394,13 @@ fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
     ];
     let id = WidgetId::from_hash(EDITOR);
     for (label, steps, want) in cases {
-        let mut h = Harness::new(SMALL);
+        let mut h = Harness::acting(SMALL);
         let mut cur = "a";
-        let frame = |h: &mut Harness, cur: &str| {
-            h.frame_passes(|ui| {
-                TextEdit::buffered(cur)
-                    .id(id)
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
-                    .show(ui)
-            })
-            .a()
-            .clone()
+        let frame = |h: &mut Harness<Typed>, cur: &str| {
+            h.frame(|ui| field(ui, cur, false));
+            h.take_actions()
         };
-        let first = frame(&mut h, cur).committed_text;
-        assert_eq!(first, None, "{label}: first frame");
+        assert_eq!(frame(&mut h, cur), [], "{label}: first frame");
         let got: Vec<Option<String>> = steps
             .iter()
             .map(|step| {
@@ -487,13 +423,16 @@ fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
                     Blur => h.ui_mut().clear_focus(),
                     Value(value) => cur = value,
                 }
-                let edited = frame(&mut h, cur);
+                let given = frame(&mut h, cur);
                 assert_eq!(
-                    edited.changed,
+                    given.iter().any(|event| matches!(event, Changed(_))),
                     matches!(step, Type(_) | Erase),
                     "{label}: {step:?} edits only by typing"
                 );
-                edited.committed_text
+                given.into_iter().find_map(|event| match event {
+                    Committed(text) => Some(text),
+                    Changed(_) | Ended(_) => None,
+                })
             })
             .collect();
         let want: Vec<Option<String>> = want.iter().map(|w| w.map(str::to_owned)).collect();
@@ -513,29 +452,124 @@ fn the_key_that_moved_focus_to_a_field_is_not_the_fields() {
             for key in [Key::Char(' '), Key::Enter] {
                 let label = format!("multiline {multiline}, field first {field_first}, {key:?}");
                 let mut text = String::from("x");
-                let mut commits = 0;
-                let mut h = Harness::mono(UVec2::new(200, 200));
-                let mut record = |ui: &mut Ui| {
+                let mut h = Harness::acting(UVec2::new(200, 200));
+                let mut record = |ui: &mut ui::Ui<Typed>, text: &String| {
                     Panel::vstack().auto_id().show(ui, |ui| {
                         for show_field in [field_first, !field_first] {
                             if show_field {
-                                let edit = TextEdit::new(&mut text).id(field);
-                                let response = edit.multiline(multiline).show(ui);
-                                commits += u32::from(response.committed);
+                                let edit = TextEdit::new(text.as_str()).id(field);
+                                edit.multiline(multiline).show(ui).typed(ui);
                             } else if Button::new().id(button).show(ui).clicked() {
                                 ui.set_focus(field);
                             }
                         }
                     });
                 };
-                h.frame(&mut record);
+                h.frame_over(&mut text, &mut record);
                 h.ui_mut().set_focus(button);
-                h.frame(&mut record);
+                h.frame_over(&mut text, &mut record);
                 h.key(key);
-                h.prime(3, &mut record);
+                for _ in 0..3 {
+                    assert_eq!(h.frame_over(&mut text, &mut record), [], "{label}");
+                }
                 assert_eq!(h.ui().focused(), Some(field), "{label}");
-                assert_eq!((text.as_str(), commits), ("x", 0), "{label}");
+                assert_eq!(text, "x", "{label}");
             }
         }
+    }
+}
+
+/// A save chord over an open field, label or number saves what was typed: the commit comes ahead of
+/// it. A zoom chord, which leaves the edit, gives itself alone. The edit goes on past both, and a
+/// letter behind a paste lands behind it.
+#[test]
+fn a_chord_takes_what_was_typed_and_the_edit_goes_on() {
+    /// What the app was told, in its words.
+    #[derive(Debug, PartialEq)]
+    struct Told(String);
+
+    impl Moves<String> for Told {
+        fn apply(&self, text: &mut String) {
+            if let Some(changed) = self.0.strip_prefix("change ") {
+                changed.clone_into(text);
+            }
+        }
+    }
+
+    fn told(what: &str, value: impl Display) -> Told {
+        Told(format!("{what} {value}"))
+    }
+
+    type Show = fn(&mut ui::Ui<Told>, WidgetId, &str);
+    type Open = fn(&mut Harness<Told>, WidgetId);
+
+    let shows: [(&str, Show, Open); 3] = [
+        (
+            "field",
+            |ui, id, text| {
+                let field = TextEdit::new(text)
+                    .id(id)
+                    .select_all_on_focus(true)
+                    .show(ui);
+                field
+                    .on_change(ui, |text| told("change", text))
+                    .on_commit(ui, |text| told("commit", text));
+            },
+            |h, id| h.command(|commands| commands.focus(id)),
+        ),
+        (
+            "label",
+            |ui, id, text| {
+                let label = EditableLabel::new(text).id(id).show(ui);
+                label
+                    .on_change(ui, |text| told("change", text))
+                    .on_commit(ui, |text| told("commit", text));
+            },
+            |h, id| h.command(|commands| EditableLabel::start_editing(commands, id)),
+        ),
+        (
+            "number",
+            |ui, id, text| {
+                let number = DragValue::new(text.parse::<i64>().unwrap()).id(id).show(ui);
+                number
+                    .on_change(ui, |number| told("change", number))
+                    .on_commit(ui, |number| told("commit", number));
+            },
+            |h, id| h.command(|commands| DragValue::start_editing(commands, id)),
+        ),
+    ];
+    let id = WidgetId::from_hash(EDITOR);
+    for (label, show, open) in shows {
+        let mut h = Harness::acting::<Told>(SMALL);
+        h.set_clipboard_text("12");
+        let mut text = "5".to_owned();
+        let mut frame = |h: &mut Harness<Told>| {
+            let given = h.frame_over(&mut text, |ui, text| {
+                Panel::vstack().auto_id().show(ui, |ui| show(ui, id, text));
+                let save = Shortcut::ctrl('S');
+                ui.on_shortcut(save, |_| Told("save".to_owned()));
+                let zoom = Shortcut::ctrl('P');
+                ui.on_shortcut_with(zoom, OpenEdit::Keep, |_| Told("zoom".to_owned()));
+            });
+            given.into_iter().map(|told| told.0).collect::<Vec<_>>()
+        };
+        frame(&mut h);
+        open(&mut h, id);
+        frame(&mut h);
+
+        h.key(Key::Char('7'));
+        h.key(Shortcut::ctrl('P'));
+        assert_eq!(frame(&mut h), ["change 7", "zoom"], "{label}");
+        h.key(Shortcut::ctrl('S'));
+        assert_eq!(frame(&mut h), ["commit 7", "save"], "{label}");
+        h.key(Shortcut::ctrl('S'));
+        assert_eq!(frame(&mut h), ["save"], "{label}: nothing typed since");
+
+        assert!(TextEdit::in_session(h.ui(), id), "{label}: still open");
+        h.key(Shortcut::ctrl('V'));
+        h.key(Key::Char('3'));
+        let given = [frame(&mut h), frame(&mut h)].concat();
+        assert_eq!(TextEdit::draft(h.ui(), id), Some("7123"), "{label}");
+        assert_eq!(given.last().unwrap(), "change 7123", "{label}");
     }
 }

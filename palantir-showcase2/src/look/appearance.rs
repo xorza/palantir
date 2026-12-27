@@ -54,11 +54,6 @@ impl Appearance {
         }
     }
 
-    /// Whether an edit waits for the next record.
-    pub(crate) const fn is_edited(&self) -> bool {
-        self.is_edited
-    }
-
     pub(crate) const fn palette(&self, scheme: ColorScheme) -> &Palette {
         self.palettes.get(scheme)
     }
@@ -243,9 +238,9 @@ mod tests {
         let mut look = Appearance::new();
         let scheme = h.ui().color_scheme();
         let mut apply = |look: &mut Appearance| {
-            assert!(look.is_edited());
+            assert!(look.is_edited);
             h.edit_settings(|settings| look.apply(&mut assets, settings));
-            assert!(!look.is_edited());
+            assert!(!look.is_edited);
             h.frame(|_| {});
             Rc::clone(h.ui().scheme_theme(scheme))
         };

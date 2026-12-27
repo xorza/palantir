@@ -816,8 +816,7 @@ impl Scene for SmallScene {
                     Button::new().id(id).label("target").show(ui);
                 }
                 let field = self.field();
-                TextEdit::new(&mut self.text)
-                    .id(field)
+                TextEdit::live(ui, field, &mut self.text)
                     .size((Sizing::fixed(200.0), Sizing::fixed(30.0)))
                     .show(ui);
             });

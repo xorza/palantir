@@ -176,9 +176,10 @@ impl Demo for Choices {
                 Control::Expander => {
                     // A closed body forgets its caret and selection unless it is kept.
                     let network = Expander::new("Network").keep_body(self.keep_body);
-                    let proxy = &mut self.proxy;
+                    let proxy = &*self.proxy;
                     network.show(ui, |ui| {
-                        TextEdit::new(proxy).size(SizeSpec::FILL_W).show(ui)
+                        let proxy = TextEdit::new(proxy).size(SizeSpec::FILL_W).show(ui);
+                        proxy.on_change(ui, Self::proxy_through);
                     });
                 }
             }
@@ -221,6 +222,11 @@ impl Choices {
     /// The app takes what a group or a list hands it.
     fn update_by(updates: Updates) -> Action {
         stage::change(move |app: &mut Self| app.updates = updates)
+    }
+
+    fn proxy_through(proxy: &str) -> Action {
+        let proxy = proxy.to_owned();
+        stage::change(|app: &mut Self| app.proxy = proxy)
     }
 
     fn meter(metered: bool) -> Action {

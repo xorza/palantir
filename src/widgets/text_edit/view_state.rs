@@ -29,13 +29,22 @@ pub(super) struct ViewState {
     pub(super) block_offset: Vec2,
     pub(super) last_caret_change: Duration,
     followed: Option<Followed>,
+    seen: Option<SeenEdit>,
+}
+
+/// The edit as a record saw it: another one restarts the caret's blink.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct SeenEdit {
+    pub(super) caret: TextPos,
+    pub(super) selection: Option<usize>,
+    pub(super) revision: u64,
+    pub(super) in_session: bool,
 }
 
 /// Where the view last brought the caret into sight.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Followed {
-    /// Its side too, as one byte can sit on two rows. Compared against the current one, not the
-    /// pass's `caret_moved`, which misses a caller shortening the bound `String`.
+    /// Its side too, as one byte can sit on two rows.
     caret: TextPos,
     viewport: Size,
     /// The offset it left, after the clamp: another one now is the wheel's, which stands.
@@ -85,8 +94,11 @@ impl ViewState {
             band: PanBand::Natural,
         });
         let offset = self.scroll.offset();
-        let follow_caret = input.changed
-            || input.session_gained
+        let begun = input.edit.in_session && self.seen.is_none_or(|seen| !seen.in_session);
+        let follow_caret = begun
+            || self
+                .seen
+                .is_some_and(|seen| seen.revision != input.edit.revision)
             || self.followed.is_none_or(|last| {
                 last.caret != input.caret || (last.viewport != viewport && last.offset == offset)
             });
@@ -115,13 +127,14 @@ impl ViewState {
 
     pub(super) fn update(&mut self, input: ViewUpdateInput) -> ViewUpdate {
         let wheel_axes = self.update_scroll(input);
-        if input.in_session && (input.caret_moved || input.changed || input.session_gained) {
+        if input.edit.in_session && self.seen != Some(input.edit) {
             self.last_caret_change = input.now;
         }
+        self.seen = Some(input.edit);
         self.block_offset = input.geometry.block_offset;
         // The idle cutoff is the anim's to apply: blink wakes paint without recording, so this
         // line would stop running long before it.
-        let caret_animation = input.in_session.then_some(
+        let caret_animation = input.edit.in_session.then_some(
             PaintAnimation::alpha(0.0, 1.0)
                 .with_period(BLINK_HALF * 2)
                 .with_steps(NonZeroU32::new(2).unwrap())
@@ -158,12 +171,8 @@ pub(super) struct ViewUpdateInput {
     pub(super) geometry: TextGeometry,
     /// This frame's wheel delta in logical px; sign matches the offset.
     pub(super) wheel: Vec2,
+    /// The caret as shown, inside a composition while there is one.
     pub(super) caret: TextPos,
-    pub(super) in_session: bool,
-    pub(super) caret_moved: bool,
-    /// The buffer changed from any source (keys, paste, context menu); wider than the input
-    /// pass's `edited`.
-    pub(super) changed: bool,
-    pub(super) session_gained: bool,
+    pub(super) edit: SeenEdit,
     pub(super) now: Duration,
 }

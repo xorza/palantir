@@ -158,7 +158,7 @@ mod tests {
                         .visibility(Visibility::Collapsed)
                         .show(ui);
                 });
-                TextEdit::new(&mut draft).id(edit).show(ui);
+                TextEdit::live(ui, edit, &mut draft).show(ui);
                 Scroll::vertical()
                     .id_salt("inspect.scroll")
                     .size((Sizing::fixed(120.0), Sizing::fixed(40.0)))

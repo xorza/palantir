@@ -4,7 +4,7 @@ use crate::action::{Action, Ui};
 use palantir::widget::Recorder;
 use palantir::{
     Align, App, Button, ColorButton, ColorPicker, Configure, Panel, Size, SizeSpec, Sizing, Text,
-    TextEdit, VAlign, Window, WindowConfig, fmt,
+    TextEdit, UiCommands, VAlign, Window, WindowConfig, fmt,
 };
 
 use crate::app_state::{AppState, MAIN_WINDOW, SECOND_WINDOW};
@@ -39,9 +39,9 @@ impl Demo for Windows {
             seen_in: &[],
             apis: &[
                 api!(type App),
-                api!(Recorder::open_window),
+                api!(UiCommands::open_window),
                 api!(Window::is_window_open),
-                api!(Recorder::close_window),
+                api!(UiCommands::close_window),
                 api!(Window::close_requested),
                 api!(Recorder::keep_open),
                 api!(WindowConfig::with_inner_size),
@@ -94,15 +94,17 @@ impl Demo for Windows {
             } else {
                 "Open a second"
             };
-            if Button::new().label(label).show(ui).clicked() {
-                if open {
-                    ui.close_window(SECOND_WINDOW);
-                } else {
-                    let size = Size::new(self.width, self.height);
-                    let config = WindowConfig::new("second window").with_inner_size(size);
-                    ui.open_window(SECOND_WINDOW, config);
-                }
-            }
+            let size = Size::new(self.width, self.height);
+            Button::new().label(label).show(ui).on_click(ui, move |_| {
+                Action::asking(move |_, commands| {
+                    if open {
+                        commands.close_window(SECOND_WINDOW);
+                    } else {
+                        let config = WindowConfig::new("second window").with_inner_size(size);
+                        commands.open_window(SECOND_WINDOW, config);
+                    }
+                })
+            });
             if self.unsaved {
                 let hint = "Close this window: it asks first.";
                 Text::new(hint).style(&k.t.caption()).show(ui);
@@ -121,7 +123,7 @@ fn card(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
 }
 
 /// What both windows show and set.
-pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &mut AppState) {
+pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &AppState) {
     Panel::hstack()
         .id_salt("counter")
         .gap(M.space.sm)
@@ -129,9 +131,8 @@ pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &mut AppState) {
         .show(ui, |ui| {
             for (sign, by) in [("−", -1), ("+", 1)] {
                 let step = Button::new().id_salt(sign).label(sign);
-                if step.min_size((44.0, 0.0)).show(ui).clicked() {
-                    app.counter += by;
-                }
+                let step = step.min_size((44.0, 0.0)).show(ui);
+                step.on_click(ui, move |_| Action::app(move |app| app.counter += by));
                 if by < 0 {
                     let count = fmt!(ui, "{}", app.counter);
                     Text::new(count)
@@ -148,8 +149,13 @@ pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &mut AppState) {
         .gap(M.space.sm)
         .child_align(VAlign::Center)
         .show(ui, |ui| {
-            TextEdit::new(&mut app.note).size(SizeSpec::FILL_W).show(ui);
-            ColorButton::new(ColorPicker::new(&mut app.color)).show(ui);
+            let note = TextEdit::new(&app.note).size(SizeSpec::FILL_W).show(ui);
+            note.on_change(ui, |note| {
+                let note = note.to_owned();
+                Action::app(|app| app.note = note)
+            });
+            let color = ColorButton::new(ColorPicker::new(app.color)).show(ui);
+            color.on_change(ui, |color| Action::app(move |app| app.color = color));
         });
 }
 

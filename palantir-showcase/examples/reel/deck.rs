@@ -162,12 +162,13 @@ impl Deck {
 }
 
 /// What the widgets slide and the morph's checkbox hand over.
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 pub(crate) enum Action {
     Switch(bool),
     Slide(f64),
     Blend(&'static str),
     Check(bool),
+    Rename(String),
 }
 
 impl App for Deck {
@@ -180,6 +181,7 @@ impl App for Deck {
                 Action::Slide(value) => self.slider = value,
                 Action::Blend(name) => self.combo = name,
                 Action::Check(on) => self.check = on,
+                Action::Rename(name) => self.name = name,
             }
         }
     }
@@ -338,8 +340,8 @@ impl Deck {
         });
     }
 
-    fn widgets(&mut self, ui: &mut Ui) {
-        let (switch, slider, combo, name) = (self.switch, self.slider, &self.combo, &mut self.name);
+    fn widgets(&self, ui: &mut Ui) {
+        let (switch, slider, combo, name) = (self.switch, self.slider, &self.combo, &*self.name);
         Self::page(ui, 3, "Widgets", |ui| {
             Panel::vstack()
                 .id(id(3, "column"))
@@ -364,7 +366,8 @@ impl Deck {
                     TextEdit::new(name)
                         .id(id(3, "edit"))
                         .size(SizeSpec::FILL_W)
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |name| Action::Rename(name.to_owned()));
                 });
         });
     }

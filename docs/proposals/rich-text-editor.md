@@ -195,22 +195,24 @@ name here is a proposal: the public API waits for a go-ahead.
 ### Widgets, crates and API
 
 - **A view and an editor are two widgets over one display.** `TextView` shows a `&TextDocument`
-  with selection, copy and links; `TextEditor` edits a `&mut TextDocument`. As a field's
-  read-only twin was refused (`src/widgets/AGENTS.md`), so is a read-only switch here.
+  with selection, copy and links; `TextEditor` shows one too and gives each edit as a transaction,
+  which the app applies in `App::update`. As a field's read-only twin was refused
+  (`src/widgets/AGENTS.md`), so is a read-only switch here.
 - **The core is modules of `palantir`; each language is a crate over the public API (D5).**
   `common::sum_tree`, a `document` module beside `text`, the widgets in `widgets`.
   `palantir-markdown` holds pulldown-cmark and `palantir-syntax` tree-sitter. As the showcase is
   a crate: a feature inside `src` would reach privates, and a C toolchain stays off an app that
   edits plain text.
-- **The app owns the document; a widget borrows it for a frame.**
+- **The app owns the document and applies its edits; a widget borrows it for a frame.**
 
   ```rust
   let mut doc = TextDocument::from(source);            // kept by the app
-  TextEditor::new(&mut doc)
+  TextEditor::new(&doc)
       .line_numbers(true)
       .wrap(TextWrap::Wrap)
       .layer(&highlights)                              // a decoration layer; any count
-      .show(ui);
+      .show(ui)
+      .on_event(ui, Action::Edit);                     // a transaction
 
   TextView::new(&doc).show(ui);                        // read-only: select, copy
   Markdown::new(&doc).show(ui);                        // palantir-markdown's view

@@ -1,6 +1,6 @@
 //! Values: a camera's exposure, slid, dragged or typed, and shown as it runs.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use palantir::{
     Configure, DragValue, Panel, ProgressBar, SizeSpec, Sizing, Slider, Spinner, Text, fmt,
 };
@@ -61,8 +61,13 @@ impl Demo for Values {
                 api!(type Slider),
                 api!(Slider::step as fn(Slider<'static, f32>, f64) -> Slider<'static, f32>),
                 api!(type DragValue),
-                api!(DragValue::speed),
-                api!(DragValue::range_fill),
+                api!(
+                    DragValue::speed as fn(DragValue<'static, f32>, f64) -> DragValue<'static, f32>
+                ),
+                api!(
+                    DragValue::range_fill
+                        as fn(DragValue<'static, f32>, bool) -> DragValue<'static, f32>
+                ),
                 api!(ProgressBar::new),
                 api!(Spinner::new),
             ],
@@ -170,12 +175,10 @@ impl Demo for Values {
                         .step(f64::from(self.step))
                         .size(SizeSpec::FILL_W)
                         .show(ui)
-                        .on_change(ui, |seconds| {
-                            stage::change(move |app: &mut Self| app.seconds = seconds)
-                        });
+                        .on_change(ui, Self::expose);
                 }
                 Control::DragValue => {
-                    DragValue::new(&mut self.seconds)
+                    DragValue::new(self.seconds)
                         .range(range)
                         .step(f64::from(self.step))
                         .speed(f64::from(self.speed))
@@ -183,7 +186,8 @@ impl Demo for Values {
                         .suffix(" s")
                         .range_fill(self.range_fill)
                         .size((Sizing::fixed(160.0), Sizing::HUG))
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, Self::expose);
                 }
                 Control::Progress => {
                     ProgressBar::new(share).show(ui);
@@ -194,6 +198,12 @@ impl Demo for Values {
             }
             Text::new(reading).style(&k.t.mono(k.t.ink_dim)).show(ui);
         });
+    }
+}
+
+impl Values {
+    fn expose(seconds: f32) -> Action {
+        stage::change(move |app: &mut Self| app.seconds = seconds)
     }
 }
 

@@ -195,17 +195,17 @@ fn bound_num_read_keeps_precision_and_anchors_a_non_finite_float_at_zero() {
 }
 
 #[test]
-fn bound_num_edit_string_and_parse_round_trip() {
+fn bound_num_edit_text_and_parse_round_trip() {
     // Float keeps a trailing `.0` so it re-reads as a float; a fractional value survives verbatim.
     let mut f = 3.0_f64;
-    assert_eq!(BoundNum::from(&mut f).edit_string(), "3.0");
+    assert_eq!(BoundNum::from(&mut f).edit_text().to_string(), "3.0");
     let mut f = 2.5_f64;
-    let s = BoundNum::from(&mut f).edit_string();
+    let s = BoundNum::from(&mut f).edit_text().to_string();
     assert!(!parse_into(&mut f, &s, StoreRule::new(-INF, INF, 2)));
     assert_eq!(f, 2.5);
 
     let mut i = -42_i64;
-    assert_eq!(BoundNum::from(&mut i).edit_string(), "-42");
+    assert_eq!(BoundNum::from(&mut i).edit_text().to_string(), "-42");
 
     // Unparseable text leaves the value untouched.
     let mut i = 9_i64;
@@ -265,7 +265,7 @@ fn the_32_bit_targets_store_into_their_own_width() {
     assert!(BoundNum::from(&mut f).commit_value(2.0, unbounded));
     assert!(BoundNum::from(&mut f).store(snapped));
     assert_eq!(f.to_bits(), 0.1_f32.to_bits());
-    assert_eq!(BoundNum::from(&mut f).edit_string(), "0.1");
+    assert_eq!(BoundNum::from(&mut f).edit_text().to_string(), "0.1");
 }
 
 /// A step grid runs from `min`, or from zero while `min` is unbounded, and stays inside the

@@ -177,12 +177,12 @@ fn ime_event(ime: &Ime) -> Option<InputEvent<'_>> {
     }
 }
 
-/// What one key press becomes: its `KeyDown`, and the text past what the `KeyDown` carries,
-/// which follows it as committed text.
+/// What one key press becomes: its `KeyDown`, and the text the `KeyDown` cannot carry, which follows
+/// it as committed text.
 #[derive(Clone, Copy, Debug)]
 struct Press<'a> {
     key_down: InputEvent<'static>,
-    overflow: Option<&'a str>,
+    committed: Option<&'a str>,
 }
 
 /// The [`Press`] a key press becomes, or `None` for one that is not input.
@@ -199,8 +199,9 @@ struct Press<'a> {
 /// - Text typed with Super held is cleared: Super is a command modifier
 ///   everywhere (Cmd on macOS reaches `Modifiers::CTRL`), and `Modifiers` has
 ///   no Super bit on Windows and Linux.
-/// - Text past [`KeyText::CAPACITY`], as an emoji joined of several, overflows between two
-///   characters into an [`InputEvent::ImeCommit`], which types it in place after the press.
+/// - Text past [`KeyText::CAPACITY`], as an emoji joined of several, goes whole into an
+///   [`InputEvent::ImeCommit`], which types it in place after a press with none. Refused: the press
+///   carrying what fits, which hands a field half an emoji to judge.
 fn key_down(
     facts: KeyDownFacts<'_>,
     modifiers: ModifiersState,
@@ -220,18 +221,17 @@ fn key_down(
     };
     // The platform's resolution of layout, dead keys and modifiers; `logical_key`
     // holds one character where a dead-key fallback produces two.
+    let typed = facts
+        .text
+        .filter(|_| !modifiers.super_key())
+        .unwrap_or_default();
     let mut text = KeyText::EMPTY;
-    let mut overflow = None;
-    if let Some(typed) = facts.text
-        && !modifiers.super_key()
-    {
-        for (at, c) in typed.char_indices() {
-            if !text.push(c) {
-                overflow = Some(&typed[at..]);
-                break;
-            }
-        }
-    }
+    let fits = typed.chars().all(|c| text.push(c));
+    let (text, committed) = if fits {
+        (text, None)
+    } else {
+        (KeyText::EMPTY, Some(typed))
+    };
     Some(Press {
         key_down: InputEvent::KeyDown {
             key,
@@ -239,7 +239,7 @@ fn key_down(
             physical: physical_key(*facts.physical),
             text,
         },
-        overflow,
+        committed,
     })
 }
 

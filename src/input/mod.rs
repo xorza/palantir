@@ -244,12 +244,28 @@ impl Input {
         self.scopes.reaches(press.class(), scope)
     }
 
-    /// Whether `press` is for `owner` itself: its scope is granted it, and the focus is in it or it is
-    /// an overlay, which hears keys wherever the focus is. Refused: the grant alone, which the
-    /// outermost scope has while nothing is focused, so a field no one entered would type.
-    pub(crate) fn is_granted_to(&self, press: KeyPress, owner: WidgetId) -> bool {
-        self.scopes.grants(press.class(), owner)
+    /// Whether a press of `class` is for `owner` itself: its scope is granted it, and the focus is
+    /// in it or it is an overlay, which hears keys wherever the focus is. Refused: the grant alone,
+    /// which the outermost scope has while nothing is focused, so a field no one entered would
+    /// type.
+    pub(crate) fn is_granted_to(&self, class: KeyClass, owner: WidgetId) -> bool {
+        self.scopes.grants(class, owner)
             && (self.focus_is_in(owner) || self.scopes.is_overlay(owner))
+    }
+
+    /// The topmost overlay that takes the keys from what lies under it.
+    pub(crate) fn blocking_root(&self) -> Option<WidgetId> {
+        self.scopes.blocking_root(&self.arranged.cascade)
+    }
+
+    /// The committed text the frame's [`Edge::Text`]s span,
+    /// lent out until [`Self::put_typed`].
+    pub(crate) fn take_typed(&mut self) -> String {
+        self.edges.take_text()
+    }
+
+    pub(crate) fn put_typed(&mut self, text: String) {
+        self.edges.put_text(text);
     }
 
     /// Whether the focus is on `id` or in its subtree.
@@ -908,7 +924,12 @@ impl Input {
             }),
             InputEvent::ImeCommit(text) => self.on_ime_commit(text),
             InputEvent::ImePreedit(preedit) => {
+                let idle = self.ime_preedit().is_none();
                 self.ime.compose(preedit, self.focus.focused());
+                if idle && self.ime_preedit().is_some() {
+                    self.edges.push_compose();
+                    self.queue.note_text();
+                }
                 self.ime.owner.is_some()
             }
             InputEvent::KeyUp { key } => {

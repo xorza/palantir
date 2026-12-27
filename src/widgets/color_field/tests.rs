@@ -15,16 +15,17 @@ use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::paint::image::Image;
 use crate::renderer::render_plan::RenderPlan;
+use crate::ui::edit::Edit;
+use crate::ui::edit::test_internals::Given;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::value_response::ValueResponse;
 use crate::widgets::color_field::{ColorField, fill};
 use glam::{UVec2, Vec2};
 use std::array;
 
 const FIELD: UVec2 = UVec2::new(208, 160);
 
-fn harness() -> Harness {
-    Harness::mono(FIELD)
+fn harness() -> Harness<Edit<ColorCoords>> {
+    Harness::acting(FIELD)
 }
 
 fn coords(hue: f32, saturation: f32, value: f32) -> ColorCoords {
@@ -34,8 +35,16 @@ fn coords(hue: f32, saturation: f32, value: f32) -> ColorCoords {
         .with_value(value)
 }
 
-fn frame(h: &mut Harness, id: WidgetId, state: &mut ColorCoords) -> ValueResponse {
-    h.frame_value(|ui| ColorField::new(state).id(id).show(ui))
+/// A frame of an app that takes each point the field gives.
+fn frame(
+    h: &mut Harness<Edit<ColorCoords>>,
+    id: WidgetId,
+    state: &mut ColorCoords,
+) -> Given<ColorCoords> {
+    h.frame_live(state, |ui, &state| {
+        let field = ColorField::new(state).id(id).show(ui);
+        field.on_event(ui, |edit| *edit);
+    })
 }
 
 #[test]
@@ -73,34 +82,21 @@ fn a_drag_past_the_edge_clamps_to_it() {
     assert_eq!(state.value(), 0.0, "dragged past the bottom edge");
 }
 
+/// A press gives the point under it, a pointer held still nothing more, and the release one commit
+/// of that point.
 #[test]
-fn changed_and_committed_are_edges() {
+fn a_click_gives_one_change_and_one_commit() {
     let id = WidgetId::from_hash("field-edges");
     let mut h = harness();
     let mut state = coords(0.3, 0.2, 0.2);
     frame(&mut h, id, &mut state);
-
+    let middle = coords(0.3, 0.5, 0.5);
     h.press(Vec2::new(104.0, 80.0), PointerButton::Left);
-    let ValueResponse {
-        changed, committed, ..
-    } = frame(&mut h, id, &mut state);
-    assert!(changed, "the press moved the value");
-    assert!(!committed, "a press is not the end of a gesture");
-
-    let ValueResponse {
-        changed, committed, ..
-    } = frame(&mut h, id, &mut state);
-    assert!(!changed, "a held pointer that has not moved writes nothing");
-    assert!(!committed);
-
+    assert_eq!(frame(&mut h, id, &mut state).0, [Edit::Changed(middle)]);
+    assert_eq!(frame(&mut h, id, &mut state).0, [], "held still");
     h.release(PointerButton::Left);
-    let ValueResponse { committed, .. } = frame(&mut h, id, &mut state);
-    assert!(committed, "the release frame is the one edit");
-
-    let ValueResponse {
-        changed, committed, ..
-    } = frame(&mut h, id, &mut state);
-    assert!(!changed && !committed, "no residual signals");
+    assert_eq!(frame(&mut h, id, &mut state).0, [Edit::Committed(middle)]);
+    assert_eq!(frame(&mut h, id, &mut state).0, [], "once");
 }
 
 /// Arrows step 0.005 (Shift: ten), PageUp/PageDown page the value axis by 0.1, Home/End jump saturation.
@@ -127,15 +123,13 @@ fn keys_walk_both_axes() {
         h.ui_mut().set_focus(id);
         h.hold_modifiers(mods);
         h.key(key);
-        let ValueResponse {
-            changed, committed, ..
-        } = frame(&mut h, id, &mut state);
+        let given = frame(&mut h, id, &mut state);
         assert_eq!(
             (state.saturation(), state.value()),
             (saturation, value),
             "{mods:?} {key:?}"
         );
-        assert!(changed && committed, "{key:?} is a whole edit");
+        given.assert_signals(true, true, &format!("{key:?} is a whole edit"));
     }
 }
 
@@ -178,13 +172,13 @@ fn the_fill_matches_the_color_of_every_texel() {
 #[test]
 fn a_hue_change_repaints_the_whole_field() {
     let id = WidgetId::from_hash("field-repaint");
-    let mut h = Harness::mono(UVec2::new(800, 600));
+    let mut h = Harness::acting(UVec2::new(800, 600));
     let mut state = coords(0.3, 0.5, 0.5);
     frame(&mut h, id, &mut state);
     frame(&mut h, id, &mut state);
     state = state.with_hue(0.9);
     let report = h.frame_recorded(|ui| {
-        ColorField::new(&mut state).id(id).show(ui);
+        ColorField::new(state).id(id).show(ui);
     });
     let field = h.rect(id).expect("the field was laid out");
     let Some(RenderPlan {
@@ -351,10 +345,10 @@ fn the_surface_leaves_with_the_field() {
     use crate::widgets::color_surface::ColorSurface;
 
     let id = WidgetId::from_hash("leaving-field");
-    let mut coords = ColorCoords::default();
+    let coords = ColorCoords::default();
     let mut h = Harness::mono(UVec2::new(300, 300));
     h.frame(|ui| {
-        ColorField::new(&mut coords).id(id).show(ui);
+        ColorField::new(coords).id(id).show(ui);
     });
     let surface = |h: &Harness| {
         h.ui()

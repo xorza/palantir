@@ -94,6 +94,8 @@ fn chrome_setters_check_the_chrome() {
 /// value outside it, and takes the boundary value.
 #[test]
 fn widget_setters_check_their_kinds() {
+    type Set = for<'a> fn(DragValue<'a, f64>, f64) -> DragValue<'a, f64>;
+
     use crate::internals::panic_probe;
     use crate::primitives::color::color_coords::ColorCoords;
     use crate::primitives::geometry::spacing::Spacing;
@@ -119,8 +121,8 @@ fn widget_setters_check_their_kinds() {
         |v| drop(Spinner::new().stroke_width(v)),
         |v| drop(Text::new("t").font_size(v)),
         |v| {
-            let mut buf = String::new();
-            drop(TextEdit::new(&mut buf).font_size(v));
+            let buf = String::new();
+            drop(TextEdit::new(buf.as_str()).font_size(v));
         },
     ];
     for set in length_cases {
@@ -132,8 +134,8 @@ fn widget_setters_check_their_kinds() {
     let positive_cases: [fn(f32); 2] = [
         |v| drop(Text::new("t").line_height_factor(v)),
         |v| {
-            let mut buf = String::new();
-            drop(TextEdit::new(&mut buf).line_height_factor(v));
+            let buf = String::new();
+            drop(TextEdit::new(buf.as_str()).line_height_factor(v));
         },
     ];
     for set in positive_cases {
@@ -148,8 +150,8 @@ fn widget_setters_check_their_kinds() {
         |c| drop(Text::new("t").color(c)),
         |c| drop(Modal::new().scrim(Chrome::new(c))),
         |c| {
-            let mut buf = String::new();
-            drop(TextEdit::new(&mut buf).color(c));
+            let buf = String::new();
+            drop(TextEdit::new(buf.as_str()).color(c));
         },
     ];
     for set in color_cases {
@@ -158,7 +160,7 @@ fn widget_setters_check_their_kinds() {
     }
     let shown_colors: [(u32, fn(RgbaF32)); 2] = [
         (line!(), |c| drop(ColorSwatch::new(c))),
-        (line!(), |mut c| drop(ColorStrip::alpha(&mut c))),
+        (line!(), |c| drop(ColorStrip::alpha(c))),
     ];
     for (line, show) in shown_colors {
         show(RgbaF32::new(2.0, 0.0, 0.0, 1.0));
@@ -167,12 +169,12 @@ fn widget_setters_check_their_kinds() {
     }
     let texel_cases: [fn(u32); 2] = [
         |n| {
-            let mut coords = ColorCoords::default();
-            drop(ColorField::new(&mut coords).texel_size(n));
+            let coords = ColorCoords::default();
+            drop(ColorField::new(coords).texel_size(n));
         },
         |n| {
-            let mut coords = ColorCoords::default();
-            drop(ColorStrip::hue(&mut coords).texel_size(n));
+            let coords = ColorCoords::default();
+            drop(ColorStrip::hue(coords).texel_size(n));
         },
     ];
     for set in texel_cases {
@@ -182,23 +184,22 @@ fn widget_setters_check_their_kinds() {
         }
     }
 
-    let mut value = 0.0_f64;
-    let _ = DragValue::new(&mut value)
+    let value = 0.0_f64;
+    let _ = DragValue::new(value)
         .speed(f64::MIN_POSITIVE)
         .range(f64::NEG_INFINITY..=0.0);
-    let positive: [for<'a> fn(DragValue<'a>, f64) -> DragValue<'a>; 2] =
-        [|d, v| d.speed(v), |d, v| d.step(v)];
+    let positive: [Set; 2] = [|d, v| d.speed(v), |d, v| d.step(v)];
     for set in positive {
         for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
             panic_probe::assert_panics_with(domain::POSITIVE_RULE, || {
-                let mut value = 0.0_f64;
-                drop(set(DragValue::new(&mut value), bad));
+                let value = 0.0_f64;
+                drop(set(DragValue::new(value), bad));
             });
         }
     }
     panic_probe::assert_panics_with(domain::BOUNDS_RULE, || {
-        let mut value = 0.0_f64;
-        drop(DragValue::new(&mut value).range(f64::NAN..=1.0));
+        let value = 0.0_f64;
+        drop(DragValue::new(value).range(f64::NAN..=1.0));
     });
 
     let mut ratio = SplitSize::HALF;
@@ -337,8 +338,8 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
     let mut ratio = SplitSize::Ratio(f32::NAN);
     let gone = "gone";
     let (mut page, mut no_page) = (9_usize, 0_usize);
-    let mut dragged = f64::NAN;
-    let mut coords = ColorCoords::new(ColorModel::Okhsv, f32::NAN, f32::INFINITY, f32::NAN);
+    let dragged = f64::NAN;
+    let coords = ColorCoords::new(ColorModel::Okhsv, f32::NAN, f32::INFINITY, f32::NAN);
     let gradient = Gradient::horizontal([
         Stop::new(f32::NAN, RgbaF32::WHITE),
         Stop::new(f32::INFINITY, RgbaF32::BLACK),
@@ -369,8 +370,8 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
                     .selected_idx(5)
                     .show(ui, |ui, chip| chip.show_label(ui));
                 Slider::new(f64::NAN, 10.0..=0.0).show(ui);
-                DragValue::new(&mut dragged).range(5.0..=-5.0).show(ui);
-                ColorField::new(&mut coords).show(ui);
+                DragValue::new(dragged).range(5.0..=-5.0).show(ui);
+                ColorField::new(coords).show(ui);
                 Grid::new()
                     .cols([Track::fixed(10.0).with_min(30.0).with_max(20.0)])
                     .rows([Track::HUG])
@@ -503,13 +504,11 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     assert!(listed, "ComboBox: Down opens the list");
     assert_eq!(picked, [""; 0], "and picks nothing");
 
-    let mut color = RgbaF32::WHITE;
+    let color = RgbaF32::WHITE;
     let mut opened = false;
     press(id, Key::Enter, |ui: &mut Ui| {
         under_root(ui, |ui| {
-            ColorButton::new(ColorPicker::new(&mut color))
-                .id(id)
-                .show(ui);
+            ColorButton::new(ColorPicker::new(color)).id(id).show(ui);
         });
         opened |= ColorButton::is_open(ui, id);
     });
@@ -536,20 +535,21 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     });
     assert_eq!(stepped, [51.0], "Slider: a hundredth of the range");
 
-    let mut coords = ColorCoords::from_color(RgbaF32::srgb(0.5, 0.25, 0.25), ColorModel::Hsv, 0.0);
-    let before = coords.saturation();
-    press(id, Key::ArrowRight, |ui: &mut Ui| {
+    let coords = ColorCoords::from_color(RgbaF32::srgb(0.5, 0.25, 0.25), ColorModel::Hsv, 0.0);
+    let stepped = press(id, Key::ArrowRight, |ui| {
         under_arrows(ui, |ui| {
-            ColorField::new(&mut coords).id(id).show(ui);
+            let field = ColorField::new(coords).id(id).show(ui);
+            field.on_commit(ui, ColorCoords::saturation);
         });
     });
-    assert_eq!(coords.saturation(), before + UNIT_STEP, "ColorField");
+    assert_eq!(stepped, [coords.saturation() + UNIT_STEP], "ColorField");
 
-    let mut color = RgbaF32::WHITE;
-    press(id, Key::ArrowLeft, |ui: &mut Ui| {
+    let color = RgbaF32::WHITE;
+    let stepped = press(id, Key::ArrowLeft, |ui| {
         under_arrows(ui, |ui| {
-            ColorStrip::alpha(&mut color).id(id).show(ui);
+            let strip = ColorStrip::alpha(color).id(id).show(ui);
+            strip.on_commit(ui, |color| color.a);
         });
     });
-    assert_eq!(color.a, 1.0 - UNIT_STEP, "ColorStrip");
+    assert_eq!(stepped, [1.0 - UNIT_STEP], "ColorStrip");
 }

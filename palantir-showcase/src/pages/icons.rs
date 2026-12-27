@@ -241,7 +241,7 @@ fn live(ui: &mut Ui, k: Kit, app: &mut AppState) {
                  copy, and a single-color icon takes the whole tint.",
             );
             app.with_page::<LiveIcon, _>(|app, l| {
-                let mut tint = l.tint.unwrap_or(k.t.ink);
+                let tint = l.tint.unwrap_or(k.t.ink);
                 scaffold::row(ui, |ui| {
                     Knob {
                         label: "size",
@@ -252,11 +252,12 @@ fn live(ui: &mut Ui, k: Kit, app: &mut AppState) {
                     .show(ui, k, l.size)
                     .on_change(ui, |v| Action::set(|s: &mut LiveIcon| &mut s.size, v));
                     Text::new("tint").style(&k.t.caption()).show(ui);
-                    ColorButton::new(ColorPicker::new(&mut tint)).show(ui);
+                    ColorButton::new(ColorPicker::new(tint))
+                        .show(ui)
+                        .on_change(ui, |tint| {
+                            Action::page(move |s: &mut LiveIcon| s.tint = Some(tint))
+                        });
                 });
-                if tint != l.tint.unwrap_or(k.t.ink) {
-                    l.tint = Some(tint);
-                }
                 let px = l.size;
                 DemoCell::new("the knobs' icon")
                     .size(px.max(96.0) + 24.0, px + 24.0)

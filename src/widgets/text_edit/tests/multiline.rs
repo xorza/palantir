@@ -51,19 +51,17 @@ fn a_typed_line_separator_is_a_space_in_one_line() {
     assert_eq!((text.as_str(), state.caret.byte), ("abcd e", 6));
 }
 
+/// A single-line field shows a value's line breaks as spaces, which is no edit of it.
 #[test]
-fn single_line_widget_normalizes_host_newlines() {
-    let mut h = Harness::new(UVec2::new(300, 80));
+fn a_single_line_field_shows_a_value_on_one_line() {
+    let id = WidgetId::from_hash("single-line");
+    let mut h = Harness::acting(UVec2::new(300, 80));
     let mut text = String::from("first\r\nsecond\nthird");
-    let changed = h.frame_value(|ui| {
-        TextEdit::new(&mut text)
-            .id(WidgetId::from_hash("single-line"))
-            .size((Sizing::fixed(240.0), Sizing::fixed(40.0)))
-            .show(ui)
-            .changed
+    let given = h.frame_over(&mut text, |ui, text| {
+        TextEdit::new(text.as_str()).id(id).show(ui).typed(ui);
     });
-    assert_eq!(text, "first second third");
-    assert!(changed, "normalizing host content is an observable edit");
+    assert_eq!(given, []);
+    assert_eq!(TextEdit::draft(h.ui(), id), Some("first second third"));
 }
 
 /// Paste in multi-line mode preserves clipboard newlines.
@@ -237,8 +235,7 @@ fn a_caret_that_changes_its_side_alone_is_followed() {
     let mut buf = text;
     let mut frame_at = |h: &mut Harness, secs| {
         h.set_time(Duration::from_secs(secs)).frame(|ui| {
-            TextEdit::new(&mut buf)
-                .id(edit_id)
+            TextEdit::live(ui, edit_id, &mut buf)
                 .multiline(true)
                 .size((Sizing::fixed(200.0), Sizing::fixed(30.0)))
                 .show(ui);
@@ -258,7 +255,7 @@ fn a_caret_that_changes_its_side_alone_is_followed() {
         });
     h.frames_mut().request_frame();
     let second = frame_at(&mut h, 2);
-    assert_eq!(second, (TextPos::downstream(n), 13.59375, 1));
+    assert_eq!(second, (TextPos::downstream(n), 13.59375, 2));
     h.press(
         h.point_in(edit_id, Vec2::new(190.0, 6.0)),
         PointerButton::Left,
@@ -273,8 +270,7 @@ fn a_field_wraps_for_the_width_of_its_own_frame() {
     let id = WidgetId::from_hash("wraps");
     let height = |h: &mut Harness| {
         h.step(|ui| {
-            TextEdit::new(&mut "aaaa ".repeat(8))
-                .id(id)
+            TextEdit::live(ui, id, &mut "aaaa ".repeat(8))
                 .multiline(true)
                 .size((Sizing::FILL, Sizing::HUG))
                 .show(ui);

@@ -18,12 +18,10 @@ fn frame(h: &mut Harness, buf: &mut String) -> NodeId {
             .size(SizeSpec::HUG)
             .show(ui, |ui| {
                 node = Some(
-                    TextEdit::new(buf)
-                        .id(WidgetId::from_hash("editor"))
+                    TextEdit::live(ui, WidgetId::from_hash("editor"), buf)
                         .placeholder(PLACEHOLDER)
                         .size(SizeSpec::HUG)
                         .show(ui)
-                        .response
                         .node(ui),
                 );
             });
@@ -70,11 +68,9 @@ fn sized_editor(h: &mut Harness, buf: &mut String, container_w: f32, editor_w: S
             .size((Sizing::fixed(container_w), Sizing::fixed(40.0)))
             .show(ui, |ui| {
                 node = Some(
-                    TextEdit::new(buf)
-                        .id(WidgetId::from_hash("editor"))
+                    TextEdit::live(ui, WidgetId::from_hash("editor"), buf)
                         .size((editor_w, Sizing::fixed(40.0)))
                         .show(ui)
-                        .response
                         .node(ui),
                 );
             });
@@ -124,14 +120,12 @@ fn a_line_keeps_its_height_beside_a_scroll_that_hugs() {
                 .size((Sizing::fixed(200.0), Sizing::HUG))
                 .max_size((f32::INFINITY, COLUMN))
                 .show(ui, |ui| {
-                    let field = TextEdit::new(&mut buf)
-                        .id(WidgetId::from_hash("editor"))
+                    let field = TextEdit::live(ui, WidgetId::from_hash("editor"), &mut buf)
                         .font_size(14.0)
                         .line_height_factor(1.4)
                         .multiline(multiline)
                         .size(SizeSpec::FILL_W)
-                        .show(ui)
-                        .response;
+                        .show(ui);
                     let rows = Scroll::vertical()
                         .id(WidgetId::from_hash("rows"))
                         .size(SizeSpec::FILL_W)
@@ -139,8 +133,8 @@ fn a_line_keeps_its_height_beside_a_scroll_that_hugs() {
                             Block::new().auto_id().size((50.0, 400.0)).show(ui);
                         })
                         .response;
-                    heights =
-                        [field, rows].map(|it| it.layout_rect.map_or(0.0, |rect| rect.size.h));
+                    heights = [field.layout_rect, rows.layout_rect]
+                        .map(|rect| rect.map_or(0.0, |rect| rect.size.h));
                 });
         });
         assert_eq!(heights, want, "multiline {multiline}");
@@ -155,8 +149,7 @@ fn stable_editor_uses_one_direct_layout_probe() {
         let mut text = String::from("editable text across two lines\nwith a selection");
         let text_len = text.len();
         let mut record = |ui: &mut Ui| {
-            TextEdit::new(&mut text)
-                .id(id)
+            TextEdit::live(ui, id, &mut text)
                 .multiline(multiline)
                 .size((Sizing::fixed(240.0), Sizing::fixed(60.0)))
                 .show(ui);
@@ -207,12 +200,10 @@ fn every_text_form_measures_the_same_placeholder() {
                     .show(ui, |ui| {
                         let placeholder = form(ui);
                         node = Some(
-                            TextEdit::new(&mut buf)
-                                .id(WidgetId::from_hash("editor"))
+                            TextEdit::live(ui, WidgetId::from_hash("editor"), &mut buf)
                                 .placeholder(placeholder)
                                 .size(SizeSpec::HUG)
                                 .show(ui)
-                                .response
                                 .node(ui),
                         );
                     });
@@ -246,15 +237,13 @@ fn field_height(h: &mut Harness, case: &HeightCase, multiline: bool) -> f32 {
     h.prime(3, |ui: &mut Ui| {
         Panel::vstack().auto_id().show(ui, |ui| {
             node = Some(
-                TextEdit::new(&mut buf)
-                    .id(WidgetId::from_hash("editor"))
+                TextEdit::live(ui, WidgetId::from_hash("editor"), &mut buf)
                     .font_size(14.0)
                     .line_height_factor(1.4)
                     .multiline(multiline)
                     .size((Sizing::fixed(200.0), case.height))
                     .max_size((f32::INFINITY, case.max_h))
                     .show(ui)
-                    .response
                     .node(ui),
             );
         });

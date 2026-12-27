@@ -1,11 +1,10 @@
 //! Color: a lamp, and the panel, the parts or the chip that sets its light.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use palantir::glam::Vec2;
 use palantir::{
     Align, Button, ColorButton, ColorCoords, ColorField, ColorModel, ColorPicker, ColorStrip,
     ColorSwatch, Configure, Gradient, Panel, RgbaF32, Shape, Sizing, SwatchRow, VAlign,
-    ValueResponse,
 };
 
 use crate::app_state::AppState;
@@ -150,20 +149,16 @@ impl Demo for ColorDemo {
         inspector.choice(field!(texel), &TEXELS);
     }
 
-    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
         let swatches = match self.row {
             Row::None => SwatchRow::None,
             Row::History => SwatchRow::History,
             Row::Fixed => SwatchRow::Fixed(&LAMPS),
         };
         lamp_beside(ui, k, self.light, |ui| match self.part {
-            Part::Parts => {
-                if parts(ui, &mut self.coords, self.texel).changed {
-                    self.light = self.coords.to_color();
-                }
-            }
+            Part::Parts => parts(ui, self.coords, self.texel),
             part => {
-                let picker = ColorPicker::new(&mut self.light)
+                let picker = ColorPicker::new(self.light)
                     .alpha(self.alpha)
                     .model(self.model)
                     .swatches(swatches);
@@ -171,50 +166,54 @@ impl Demo for ColorDemo {
                     Part::Chip => ColorButton::new(picker).show(ui),
                     _ => picker.show(ui),
                 };
-                if set.changed {
-                    let hue = self.coords.hue();
-                    self.coords = ColorCoords::from_color(self.light, ColorModel::Okhsv, hue);
-                }
+                set.on_change(ui, |light| {
+                    stage::change(move |app: &mut Self| {
+                        app.light = light;
+                        let hue = app.coords.hue();
+                        app.coords = ColorCoords::from_color(light, ColorModel::Okhsv, hue);
+                    })
+                });
             }
         });
-        if Button::new()
+        let accent = self.light.with_alpha(1.0);
+        Button::new()
             .label("Use as accent")
             .align(CORNER)
             .margin(12.0)
             .show(ui)
-            .clicked()
-        {
-            app.appearance.set_seed(Some(self.light.with_alpha(1.0)));
-        }
+            .on_click(ui, move |_| {
+                Action::app(move |app| app.appearance.set_seed(Some(accent)))
+            });
     }
 }
 
 const CORNER: Align = Align::BOTTOM_RIGHT;
 
 /// The field, its hue and a swatch, laid out by the app.
-fn parts(ui: &mut Ui, coords: &mut ColorCoords, texel: u32) -> ValueResponse {
-    Panel::vstack()
-        .gap(M.space.sm)
-        .show(ui, |ui| {
-            let mut set = ColorField::new(coords)
-                .texel_size(texel)
-                .size((Sizing::fixed(220.0), Sizing::fixed(160.0)))
-                .show(ui);
-            let bar = Panel::hstack()
-                .gap(M.space.sm)
-                .child_align(VAlign::Center)
-                .show(ui, |ui| {
-                    let hue = ColorStrip::hue(coords)
-                        .size((Sizing::fixed(180.0), Sizing::fixed(14.0)))
-                        .show(ui);
-                    ColorSwatch::new(coords.to_color()).size(32.0).show(ui);
-                    hue
-                })
-                .inner;
-            set.changed |= bar.changed;
-            set
+fn parts(ui: &mut Ui, coords: ColorCoords, texel: u32) {
+    let shine = |coords: ColorCoords| {
+        stage::change(move |app: &mut ColorDemo| {
+            app.coords = coords;
+            app.light = coords.to_color();
         })
-        .inner
+    };
+    Panel::vstack().gap(M.space.sm).show(ui, |ui| {
+        ColorField::new(coords)
+            .texel_size(texel)
+            .size((Sizing::fixed(220.0), Sizing::fixed(160.0)))
+            .show(ui)
+            .on_change(ui, shine);
+        Panel::hstack()
+            .gap(M.space.sm)
+            .child_align(VAlign::Center)
+            .show(ui, |ui| {
+                ColorStrip::hue(coords)
+                    .size((Sizing::fixed(180.0), Sizing::fixed(14.0)))
+                    .show(ui)
+                    .on_change(ui, shine);
+                ColorSwatch::new(coords.to_color()).size(32.0).show(ui);
+            });
+    });
 }
 
 /// The lamp, its light fading out to nothing, beside what sets it.

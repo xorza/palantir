@@ -1,6 +1,6 @@
 //! [`Part`]: a piece of a sample, under the name of the feature it is made with.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use palantir::{
     Align, Border, Button, ButtonTheme, Chrome, Configure, Corners, Panel, RgbaF32, SizeSpec,
     StatefulLook, TextStyleOverrides, WidgetId, WidgetLook,
@@ -79,13 +79,13 @@ impl Part {
             .size(self.size)
             .show(ui, |ui| {
                 body(ui, app);
-                if app.shows_parts && self.label(ui, k) {
-                    app.goto(self.page);
+                if app.shows_parts {
+                    self.label(ui, k);
                 }
             });
     }
 
-    fn label(&self, ui: &mut Ui, k: Kit) -> bool {
+    fn label(&self, ui: &mut Ui, k: Kit) {
         let theme = label_theme(k, &ui.theme().button);
         let inset = M.space.sm;
         let (align, right, top, bottom) = match self.place {
@@ -94,15 +94,16 @@ impl Part {
             Place::Corner => (Align::TOP_RIGHT, inset, inset, 0.0),
             Place::Foot => (Align::BOTTOM_RIGHT, inset, 0.0, inset),
         };
+        let page = self.page;
         Button::new()
-            .id(label_id(self.page))
+            .id(label_id(page))
             .label(catalog::entry(self.page).label)
             .style(&theme)
             .align(align)
             // Taken out of its own width, so the label never widens a part that hugs.
             .margin((-LABEL_W_MAX, top, right, bottom))
             .show(ui)
-            .clicked()
+            .on_click(ui, move |_| Action::goto(page));
     }
 }
 

@@ -4,19 +4,28 @@ use crate::host::harness::Harness;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::sizing::Sizing;
 use crate::scene::layer::Layer;
 use crate::shape::paint::lowered_brush::LoweredBrush;
-use crate::ui::internals::Ui;
+use crate::ui::Ui;
+use crate::ui::edit::Edit;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
-use crate::widgets::drag_value::{DragValue, DragValueState};
+use crate::widgets::drag_value::DragValue;
+use crate::widgets::drag_value::number_edit::DragValueState;
 use crate::widgets::panel::Panel;
 use glam::{UVec2, Vec2};
 
 /// A chip 100 px wide in the stock theme with 3 px of margin, with a range fill.
-fn chip(ui: &mut Ui, id: WidgetId, value: &mut f64, range: std::ops::RangeInclusive<f64>) {
+fn chip(
+    ui: &mut Recorder,
+    id: WidgetId,
+    value: f64,
+    range: std::ops::RangeInclusive<f64>,
+) -> Response<Edit<f64>> {
     Panel::hstack()
         .id(WidgetId::from_hash("range-fill-row"))
         .show(ui, |ui| {
@@ -27,8 +36,9 @@ fn chip(ui: &mut Ui, id: WidgetId, value: &mut f64, range: std::ops::RangeInclus
                 .size((Sizing::fixed(100.0), Sizing::fixed(30.0)))
                 .margin(Spacing::all(3.0))
                 .id(id)
-                .show(ui);
-        });
+                .show(ui)
+        })
+        .inner
 }
 
 /// 0.25 of [0, 1] fills a quarter of the chip, 25 px of its 100 from the left edge, the rest 75
@@ -38,9 +48,13 @@ fn chip(ui: &mut Ui, id: WidgetId, value: &mut f64, range: std::ops::RangeInclus
 fn a_range_fill_covers_the_values_share() {
     let id = WidgetId::from_hash("range-fill");
     let mut h = Harness::mono(UVec2::new(300, 60));
-    let mut value = 0.25;
-    h.frame(|ui| chip(ui, id, &mut value, 0.0..=1.0));
-    h.frame(|ui| chip(ui, id, &mut value, 0.0..=1.0));
+    let value = 0.25;
+    h.frame(|ui| {
+        chip(ui, id, value, 0.0..=1.0);
+    });
+    h.frame(|ui| {
+        chip(ui, id, value, 0.0..=1.0);
+    });
     let chip_rect = h.rect(id).expect("the chip");
     let fill = h.rect(id.with("fill")).expect("the fill");
     let rest = h.rect(id.with("rest")).expect("the rest");
@@ -58,7 +72,9 @@ fn a_range_fill_covers_the_values_share() {
 
     h.ui_mut().set_focus(id);
     h.key(Key::Enter);
-    h.frame(|ui| chip(ui, id, &mut value, 0.0..=1.0));
+    h.frame(|ui| {
+        chip(ui, id, value, 0.0..=1.0);
+    });
     assert!(
         matches!(
             h.state::<DragValueState>(id),
@@ -69,31 +85,37 @@ fn a_range_fill_covers_the_values_share() {
     assert_eq!(h.rect(id), Some(chip_rect), "the editor keeps the box");
 }
 
-/// The fill follows a scrub as it is held, before any commit: a caller that applies only on the
-/// commit re-seeds 0.25 each frame, and 25 px right at 0.01 a pixel reads 0.5, half the chip's
-/// 100 px.
+/// The fill follows a scrub as it is held, for an app that takes each number and for one that takes
+/// the commit: 25 px right at 0.01 a pixel takes 0.25 to 0.5, half the chip's 100 px.
 #[test]
 fn the_fill_follows_a_held_scrub() {
     let id = WidgetId::from_hash("range-fill-scrub");
-    let mut h = Harness::mono(UVec2::new(300, 60));
-    let canonical = 0.25;
-    let frame = |h: &mut Harness| {
-        h.frame(|ui| {
-            let mut draft = canonical;
-            chip(ui, id, &mut draft, 0.0..=1.0);
-        });
-    };
-    frame(&mut h);
-    frame(&mut h);
-    let center = h.rect(id).expect("the chip").center();
-    h.press(center, PointerButton::Left);
-    frame(&mut h);
-    h.drag_to(center + Vec2::new(25.0, 0.0));
-    frame(&mut h);
-    frame(&mut h);
-    assert_eq!(h.rect(id.with("fill")).map(|r| r.size.w), Some(50.0));
-    h.release(PointerButton::Left);
-    frame(&mut h);
+    for deferred in [false, true] {
+        let mut h = Harness::acting(UVec2::new(300, 60));
+        let mut value = 0.25;
+        let frame = |h: &mut Harness<Edit<f64>>, value: &mut f64| {
+            let show = |ui: &mut Ui<Edit<f64>>, &value: &f64| {
+                chip(ui, id, value, 0.0..=1.0).on_event(ui, |edit| *edit);
+            };
+            if deferred {
+                h.frame_deferred(value, show);
+            } else {
+                h.frame_live(value, show);
+            }
+            h.rect(id.with("fill")).unwrap().size.w
+        };
+        frame(&mut h, &mut value);
+        assert_eq!(frame(&mut h, &mut value), 25.0);
+        let center = h.rect(id).expect("the chip").center();
+        h.press(center, PointerButton::Left);
+        frame(&mut h, &mut value);
+        h.drag_to(center + Vec2::new(25.0, 0.0));
+        assert_eq!(frame(&mut h, &mut value), 50.0, "deferred: {deferred}");
+        assert_eq!(value, if deferred { 0.25 } else { 0.5 });
+        h.release(PointerButton::Left);
+        assert_eq!(frame(&mut h, &mut value), 50.0, "deferred: {deferred}");
+        assert_eq!(value, 0.5);
+    }
 }
 
 /// A transform the caller gives the chip moves its box and its fill with it: translated 10 px
@@ -102,10 +124,10 @@ fn the_fill_follows_a_held_scrub() {
 fn a_transform_moves_the_fill_with_the_chip() {
     let id = WidgetId::from_hash("range-fill-moved");
     let mut h = Harness::mono(UVec2::new(300, 60));
-    let mut value = 0.25;
-    let mut show = |h: &mut Harness| {
+    let value = 0.25;
+    let show = |h: &mut Harness| {
         h.frame(|ui| {
-            DragValue::new(&mut value)
+            DragValue::new(value)
                 .range(0.0..=1.0)
                 .range_fill(true)
                 .size((Sizing::fixed(100.0), Sizing::fixed(30.0)))
@@ -129,17 +151,17 @@ fn a_transform_moves_the_fill_with_the_chip() {
 fn no_fill_shows_unbounded_off_or_typing() {
     let id = WidgetId::from_hash("range-fill-off");
     let mut h = Harness::mono(UVec2::new(300, 60));
-    let mut value = 0.25;
-    let mut show = |h: &mut Harness, fill: bool, max: f64| {
+    let value = 0.25;
+    let show = |h: &mut Harness, fill: bool, max: f64| {
         h.frame(|ui| {
-            DragValue::new(&mut value)
+            DragValue::new(value)
                 .range(0.0..=max)
                 .range_fill(fill)
                 .id(id)
                 .show(ui);
         });
         h.frame(|ui| {
-            DragValue::new(&mut value)
+            DragValue::new(value)
                 .range(0.0..=max)
                 .range_fill(fill)
                 .id(id)
@@ -163,9 +185,9 @@ fn a_disabled_chip_wears_the_disabled_fill() {
     let id = WidgetId::from_hash("range-fill-disabled");
     for disabled in [false, true] {
         let mut h = Harness::mono(UVec2::new(300, 60));
-        let mut value = 0.5;
+        let value = 0.5;
         h.frame(|ui| {
-            DragValue::new(&mut value)
+            DragValue::new(value)
                 .range(0.0..=1.0)
                 .range_fill(true)
                 .disabled(disabled)

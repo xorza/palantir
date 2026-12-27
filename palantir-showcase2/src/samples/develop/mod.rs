@@ -233,7 +233,7 @@ impl Panes<'_> {
 
     fn adjust(&mut self, ui: &mut Ui) {
         let k = self.k;
-        let recipe = &mut *self.recipe;
+        let recipe = &*self.recipe;
         setting(
             ui,
             k,
@@ -282,10 +282,14 @@ impl Panes<'_> {
             |r| &mut r.saturation,
             0.0..=2.0,
         );
-        let tint = &mut recipe.tint;
+        let tint = recipe.tint;
         Part::of(Page::Color, SizeSpec::FILL_W).show(ui, self.app, k, |ui, _| {
             row(ui, k, "Tint", |ui| {
-                ColorButton::new(ColorPicker::new(tint).alpha(true)).show(ui);
+                ColorButton::new(ColorPicker::new(tint).alpha(true))
+                    .show(ui)
+                    .on_change(ui, |tint| {
+                        Action::page(move |develop: &mut Develop| develop.recipe.tint = tint)
+                    });
             });
         });
     }

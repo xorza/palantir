@@ -127,12 +127,14 @@ fn live(ui: &mut Ui, k: Kit, app: &mut AppState) {
             );
             app.with_page::<LiveGradient, _>(|_, l| {
                 scaffold::row(ui, |ui| {
-                    ColorButton::new(ColorPicker::new(&mut l.from))
+                    ColorButton::new(ColorPicker::new(l.from))
                         .id_salt("from")
-                        .show(ui);
-                    ColorButton::new(ColorPicker::new(&mut l.to))
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.from, v));
+                    ColorButton::new(ColorPicker::new(l.to))
                         .id_salt("to")
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.to, v));
                     ComboBox::labeled(&l.space, SPACES, |space| space.0)
                         .size((Sizing::fixed(120.0), Sizing::HUG))
                         .show(ui)

@@ -1,10 +1,9 @@
 //! Text field: a target's name, typed on one line or several, bound live or kept until Enter.
 
-use crate::action::Ui;
-use palantir::widget::Recorder;
+use crate::action::{Action, Ui};
 use palantir::{
-    Align, Button, Configure, EditEnd, EditableLabel, Key, Panel, Shortcut, SizeSpec, Sizing, Text,
-    TextEdit, TextEditResponse, TextWrap, WidgetId, fmt,
+    Align, Button, Configure, EditEnd, EditableLabel, Key, Panel, Response, Shortcut, SizeSpec,
+    Sizing, Text, TextEdit, TextEvent, TextWrap, UiCommands, WidgetId, fmt,
 };
 
 use crate::app_state::AppState;
@@ -63,14 +62,13 @@ impl Demo for TextFields {
             group: Group::Control,
             seen_in: &[Page::Settings],
             apis: &[
-                api!(TextEdit::new),
-                api!(TextEdit::buffered as fn(&'static str) -> TextEdit<'static>),
+                api!(TextEdit::new as fn(&'static str) -> TextEdit<'static>),
                 api!(TextEdit::multiline),
                 api!(TextEdit::max_chars),
                 api!(TextEdit::select_all_on_focus),
                 api!(type EditableLabel),
-                api!(type TextEditResponse),
-                api!(Recorder::clipboard),
+                api!(type EditEnd),
+                api!(UiCommands::copy_text as fn(&mut UiCommands, String)),
             ],
         }),
         label: "Text field",
@@ -149,35 +147,40 @@ impl Demo for TextFields {
         };
         let most = usize::try_from(self.most_chars).expect("the knob holds a count");
         form(ui, k, |ui| {
-            let committed = match self.field {
+            let edited = match self.field {
                 Field::Rename => {
-                    let label = EditableLabel::new(self.name.as_str()).max_chars(most);
-                    label.id(field_id()).show(ui).committed_text
+                    let label = EditableLabel::new(&self.name).max_chars(most);
+                    label.id(field_id()).show(ui)
                 }
-                field => {
-                    let edit = match field {
-                        Field::Buffered => TextEdit::buffered(self.name.as_str()),
-                        _ => TextEdit::new(&mut self.name),
-                    };
-                    let edited = edit
-                        .id(field_id())
+                Field::Bound | Field::Buffered => {
+                    let edit = TextEdit::new(&self.name);
+                    edit.id(field_id())
                         .placeholder("a name")
                         .max_chars(most)
                         .multiline(self.multiline)
                         .text_align(self.align)
                         .select_all_on_focus(self.select_all)
                         .size((Sizing::FILL, height))
-                        .show(ui);
-                    self.edges.record(&edited);
-                    edited.committed_text
+                        .show(ui)
                 }
             };
-            if let Some(name) = committed {
-                self.name = name;
+            // Each edit is the app's as it is typed, or the text once Enter or a blur ends it.
+            if self.field == Field::Bound {
+                edited.on_change(ui, Self::rename);
+            } else {
+                edited.on_commit(ui, Self::rename);
             }
-            held(ui, k, &mut self.name);
+            Edges::follow(ui, edited);
+            held(ui, k, &self.name);
             self.edges.show(ui, k);
         });
+    }
+}
+
+impl TextFields {
+    fn rename(name: &str) -> Action {
+        let name = name.to_owned();
+        stage::change(|app: &mut Self| app.name = name)
     }
 }
 
@@ -194,7 +197,7 @@ fn form(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
 }
 
 /// What the app holds, with the clipboard beside it.
-fn held(ui: &mut Ui, k: Kit, name: &mut String) {
+fn held(ui: &mut Ui, k: Kit, name: &str) {
     let line = fmt!(ui, "{name:?}, {} chars", name.chars().count());
     Text::new(line)
         .style(&k.t.mono(k.t.ink_dim))
@@ -202,14 +205,16 @@ fn held(ui: &mut Ui, k: Kit, name: &mut String) {
         .text_wrap(TextWrap::Ellipsis)
         .show(ui);
     Panel::hstack().gap(M.space.sm).show(ui, |ui| {
-        if Button::new().label("Copy it").show(ui).clicked() {
-            ui.clipboard().set_text(name);
-        }
-        if Button::new().label("Paste over it").show(ui).clicked()
-            && let Ok(Some(text)) = ui.clipboard().text()
-        {
-            *name = text;
-        }
+        let copy = Button::new().label("Copy it").show(ui);
+        copy.on_click(ui, |_| {
+            Action::asking(|app, commands| {
+                commands.copy_text(&*stage::demo::<TextFields>(app).name);
+            })
+        });
+        let paste = Button::new().label("Paste over it").show(ui);
+        paste.on_click(ui, |_| {
+            Action::asking(|_, commands| commands.paste_text(|text| TextFields::rename(&text)))
+        });
     });
 }
 
@@ -218,20 +223,29 @@ fn held(ui: &mut Ui, k: Kit, name: &mut String) {
 struct Edges([Option<&'static str>; 5]);
 
 impl Edges {
-    fn record(&mut self, edited: &TextEditResponse) {
-        for (fired, edge) in [
-            (edited.focus_gained, "focus gained"),
-            (edited.changed, "changed"),
-            (edited.ended == Some(EditEnd::Submitted), "submitted"),
-            (edited.ended == Some(EditEnd::Canceled), "canceled"),
-            (edited.committed, "committed"),
-            (edited.focus_lost, "focus lost"),
-        ] {
-            // Typing changes the text at each key, which one line says as well as ten.
-            if fired && self.0[0] != Some(edge) {
-                self.0.rotate_right(1);
-                self.0[0] = Some(edge);
-            }
+    /// Note what `edited` gives.
+    fn follow(ui: &mut Ui, edited: Response<TextEvent>) {
+        let note = |edge| stage::change(move |app: &mut TextFields| app.edges.push(edge));
+        edited
+            .on_focus(ui, move |on| {
+                note(if on { "focus gained" } else { "focus lost" })
+            })
+            .on_change(ui, move |_| note("changed"))
+            .on_commit(ui, move |_| note("committed"))
+            .on_end(ui, move |end| {
+                note(match end {
+                    EditEnd::Submitted => "submitted",
+                    EditEnd::Canceled => "canceled",
+                    EditEnd::Blurred => "blurred",
+                })
+            });
+    }
+
+    fn push(&mut self, edge: &'static str) {
+        // Typing changes the text at each key, which one line says as well as ten.
+        if self.0[0] != Some(edge) {
+            self.0.rotate_right(1);
+            self.0[0] = Some(edge);
         }
     }
 

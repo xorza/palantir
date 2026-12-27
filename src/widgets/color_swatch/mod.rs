@@ -26,7 +26,7 @@ use std::rc::Rc;
 /// [`ColorPickerTheme::disabled_veil`] over it while disabled. Sized from
 /// [`ColorPickerTheme::swatch_size`].
 ///
-/// It writes nothing. It senses a click, read through [`clicked()`](crate::Response::clicked), and
+/// It writes nothing. It senses a click, taken by [`on_click()`](crate::Response::on_click), and
 /// takes focus, where Space and Enter click it. Without the click sense it is display only, for the
 /// keys too, and `focusable(false)` removes its Tab stop.
 #[derive(Debug)]
@@ -126,7 +126,7 @@ pub(crate) mod test_internals {
     use crate::shape::record::ShapeRecord;
 
     /// The color the chip `id` shows, its last shape.
-    pub(crate) fn color_of(h: &Harness, id: WidgetId) -> RgbaF16 {
+    pub(crate) fn color_of<A: 'static>(h: &Harness<A>, id: WidgetId) -> RgbaF16 {
         let chip = h.node_of(id).expect("the chip recorded");
         let tree = h.ui().tree(chip.plane.layer);
         let Some(ShapeRecord::Closed {

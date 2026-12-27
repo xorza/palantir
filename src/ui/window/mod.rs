@@ -25,6 +25,8 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_policy::InputPolicy;
 use crate::primitives::reduction::Reductions;
+use crate::text::probe::TextProbe;
+use crate::text::run::TextRun;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::frame_report::FrameProcessing;
@@ -341,6 +343,15 @@ impl Window {
     #[inline]
     pub fn is_within(&self, id: WidgetId, ancestor: WidgetId) -> bool {
         self.input.arranged.cascade.is_within(id, ancestor)
+    }
+
+    /// Shape `run` and return its geometry. The probe holds the shaper's exclusive lease, so a second
+    /// one while it lives panics; a record's
+    /// [`Recorder::probe_text`](crate::widget::Recorder::probe_text) makes that a compile error.
+    #[track_caller]
+    pub(crate) fn probe_text<'a>(&'a self, run: TextRun<'a>) -> TextProbe<'a> {
+        run.font.validate();
+        self.resources.text().layout(&run)
     }
 
     /// Whether the last frame held `id` disabled, itself or by an ancestor.

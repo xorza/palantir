@@ -121,8 +121,11 @@ impl Settings {
         self.draft != self.saved && self.draft.is_named()
     }
 
+    /// Keep the draft, if it [can be](Self::can_save).
     fn save(&mut self) {
-        self.saved.clone_from(&self.draft);
+        if self.can_save() {
+            self.saved.clone_from(&self.draft);
+        }
     }
 }
 
@@ -149,16 +152,14 @@ pub(crate) fn reset_id() -> WidgetId {
 
 fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
     app.with_page::<Settings, _>(|app, settings| {
-        if ui.shortcut_pressed(SAVE) && settings.can_save() {
-            settings.save();
-        }
+        ui.on_shortcut(SAVE, |_| Action::page(Settings::save));
         Scroll::vertical()
             .id_salt("cards")
             .size(SizeSpec::FILL)
             .overlay_bars()
             // Keeps the overlay bar off the cards.
             .padding((0.0, 0.0, M.space.lg, 0.0))
-            .show(ui, |ui| cards(ui, app, k, &mut settings.draft));
+            .show(ui, |ui| cards(ui, app, k, &settings.draft));
         Separator::horizontal().show(ui);
         footer(ui, app, k, settings);
         ask(ui, k, settings);
@@ -176,7 +177,7 @@ fn set<T: 'static>(slot: Slot<T>, value: T) -> Action {
 /// The widest the cards run, so a wide window does not stretch a slider across it.
 const CARDS_W: f32 = 1040.0;
 
-fn cards(ui: &mut Ui, app: &mut AppState, k: Kit, draft: &mut Config) {
+fn cards(ui: &mut Ui, app: &mut AppState, k: Kit, draft: &Config) {
     let column = |salt: &'static str| {
         Panel::vstack()
             .id_salt(salt)
@@ -204,7 +205,7 @@ fn cards(ui: &mut Ui, app: &mut AppState, k: Kit, draft: &mut Config) {
         });
 }
 
-fn mount(ui: &mut Ui, k: Kit, draft: &mut Config) {
+fn mount(ui: &mut Ui, k: Kit, draft: &Config) {
     card(ui, k, "Mount", Sizing::HUG, |ui| {
         let (hint, ink) = if draft.is_named() {
             ("Others on the network see this name.", k.t.ink_dim)
@@ -216,36 +217,39 @@ fn mount(ui: &mut Ui, k: Kit, draft: &mut Config) {
                 .size(SizeSpec::FILL_W)
                 .gap(M.space.xs)
                 .show(ui, |ui| {
-                    TextEdit::new(&mut draft.name)
+                    TextEdit::new(&draft.name)
                         .id(name_id())
                         .max_chars(NAME_CHARS_MAX)
                         .size(SizeSpec::FILL_W)
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| set(|d| &mut d.name, v.to_owned()));
                     Text::new(hint)
                         .style(&k.t.caption().with_color(ink))
                         .show(ui);
                 });
         });
         labeled(ui, k, "Owner", |ui| {
-            TextEdit::new(&mut draft.owner)
+            TextEdit::new(&draft.owner)
                 .id(owner_id())
                 .placeholder("optional")
                 .size(SizeSpec::FILL_W)
-                .show(ui);
+                .show(ui)
+                .on_change(ui, |v| set(|d| &mut d.owner, v.to_owned()));
         });
         labeled(ui, k, "Latitude", |ui| {
-            DragValue::new(&mut draft.latitude)
+            DragValue::new(draft.latitude)
                 .range(-90.0..=90.0)
                 .speed(0.1)
                 .decimals(1)
                 .suffix("°")
                 .size((Sizing::fixed(96.0), Sizing::HUG))
-                .show(ui);
+                .show(ui)
+                .on_change(ui, |v| set(|d| &mut d.latitude, v));
         });
     });
 }
 
-fn motion(ui: &mut Ui, k: Kit, draft: &mut Config) {
+fn motion(ui: &mut Ui, k: Kit, draft: &Config) {
     let slider = |ui: &mut Ui, value: f32, slot: Slot<f32>, range, unit: &'static str| {
         Slider::new(value, range)
             .step(0.5)
@@ -266,13 +270,14 @@ fn motion(ui: &mut Ui, k: Kit, draft: &mut Config) {
             slider(ui, draft.horizon, |d| &mut d.horizon, 0.0..=45.0, "°");
         });
         labeled(ui, k, "Backlash", |ui| {
-            DragValue::new(&mut draft.backlash)
+            DragValue::new(draft.backlash)
                 .range(0.0..=120.0)
                 .speed(0.25)
                 .decimals(0)
                 .suffix("″")
                 .size((Sizing::fixed(96.0), Sizing::HUG))
-                .show(ui);
+                .show(ui)
+                .on_change(ui, |v| set(|d| &mut d.backlash, v));
         });
     });
 }
@@ -337,7 +342,7 @@ fn upkeep(ui: &mut Ui, k: Kit, draft: &Config) {
         .on_change(ui, |v| set(|d| &mut d.parks, v));
 }
 
-fn footer(ui: &mut Ui, app: &mut AppState, k: Kit, settings: &mut Settings) {
+fn footer(ui: &mut Ui, app: &mut AppState, k: Kit, settings: &Settings) {
     Panel::hstack()
         .id_salt("footer")
         .size(SizeSpec::FILL_W)
@@ -347,8 +352,13 @@ fn footer(ui: &mut Ui, app: &mut AppState, k: Kit, settings: &mut Settings) {
             Part::of(Page::Overlays, SizeSpec::HUG)
                 .small()
                 .show(ui, app, k, |ui, _| {
-                    let reset = Button::new().id(reset_id()).label("Reset…").show(ui);
-                    settings.asks |= reset.clicked();
+                    let reset = Button::new()
+                        .id(reset_id())
+                        .label("Reset…")
+                        .show(ui)
+                        .on_click(ui, |_| {
+                            Action::page(|settings: &mut Settings| settings.asks = true)
+                        });
                     Tooltip::on(
                         &reset,
                         "Every setting as it left the factory. It asks first.",
@@ -368,16 +378,16 @@ fn footer(ui: &mut Ui, app: &mut AppState, k: Kit, settings: &mut Settings) {
                         let discard = Button::new()
                             .label("Discard")
                             .disabled(settings.draft == settings.saved);
-                        if discard.show(ui).clicked() {
-                            settings.draft.clone_from(&settings.saved);
-                        }
+                        discard.show(ui).on_click(ui, |_| {
+                            Action::page(|settings: &mut Settings| {
+                                settings.draft.clone_from(&settings.saved);
+                            })
+                        });
                         let save = Button::new()
                             .label("Save")
                             .style(&accent)
                             .disabled(!settings.can_save());
-                        if save.show(ui).clicked() {
-                            settings.save();
-                        }
+                        save.show(ui).on_click(ui, |_| Action::page(Settings::save));
                     });
                 });
         });

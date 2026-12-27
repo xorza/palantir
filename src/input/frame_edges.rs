@@ -1,5 +1,6 @@
 //! [`FrameEdges`]: what the person did this frame, in the order it came.
 
+use crate::common::span::Span;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag::DragPhase;
 use crate::primitives::input::interaction::pointer_action::PointerAction;
@@ -11,11 +12,13 @@ use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent};
 use glam::Vec2;
+use std::mem;
+use unicode_segmentation::UnicodeSegmentation as _;
 
 /// The frame's edges, each kept in the order the [`InputQueue`] admitted it, so a chord ahead of a
 /// click reads ahead of it, and a queue that flushes into one frame hides none behind another.
 /// Bounded by the events of a frame, at most [`MAX_HELD`] and the one that flushes them, and by the
-/// pieces of a committed text; what a frame sums, a drag's moves, a scroll and a watched pointer's
+/// length of a committed text; what a frame sums, a drag's moves, a scroll and a watched pointer's
 /// moves, is one edge for each at the place of the last.
 ///
 /// [`InputQueue`]: crate::input::input_queue::InputQueue
@@ -23,8 +26,10 @@ use glam::Vec2;
 #[derive(Debug, Default)]
 pub(super) struct FrameEdges {
     order: Vec<Entry>,
-    /// The presses of [`Edge::Key`], apart, as a widget reads them as one slice.
+    /// The presses of [`Edge::Key`] and [`Edge::Piece`], apart, as a widget reads them as one slice.
     presses: Vec<KeyPress>,
+    /// The committed text of the frame, end to end; each [`Edge::Text`] holds its span.
+    text: String,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -40,6 +45,12 @@ pub(crate) enum Edge {
     Pointer(PointerStep),
     Scroll(ScrollStep),
     Key(KeyPress),
+    /// Text an input method committed, whole, for a behavior; its [`Piece`](Self::Piece)s follow.
+    Text(Span),
+    /// What one press can carry of the committed text ahead of it, for a reader of presses.
+    Piece(KeyPress),
+    /// An input method began to compose.
+    Compose,
     KeyUp(Key),
     /// A pointer event of a class someone watches, wherever it lands.
     Watched(PointerEvent),
@@ -129,12 +140,12 @@ impl Edge {
                 StepKind::Clicked { .. } => true,
                 StepKind::Dragged { phase, .. } => !matches!(phase, DragPhase::Moved),
             },
-            Self::Key(_) => true,
+            Self::Key(_) | Self::Piece(_) => true,
             Self::Watched(event) => matches!(
                 event,
                 PointerEvent::Pressed { .. } | PointerEvent::Released { .. }
             ),
-            Self::Scroll(_) | Self::KeyUp(_) => false,
+            Self::Scroll(_) | Self::KeyUp(_) | Self::Text(_) | Self::Compose => false,
         }
     }
 }
@@ -188,29 +199,109 @@ impl FrameEdges {
         self.push(Edge::Watched(event));
     }
 
+    /// Keep `press`. One that types on the grapheme cluster the frame's last text ends with is one text
+    /// with it, for a field that caps its characters to judge the cluster whole: a system may type an
+    /// emoji joined of several characters as a press for each.
     pub(super) fn push_press(&mut self, press: KeyPress) {
+        if press.types_text()
+            && let text = press.text.as_str()
+            && !text.is_ascii()
+            && let Some(at) = self.last_typed()
+        {
+            let mut joined = match self.order[at].edge {
+                Edge::Text(span) => self.text[span.range()].to_owned(),
+                Edge::Key(typed) => typed.text.as_str().to_owned(),
+                _ => unreachable!("typed text is a press or a text"),
+            };
+            let end = joined.len();
+            joined.push_str(text);
+            let last = joined.grapheme_indices(true).next_back();
+            if last.is_some_and(|(start, _)| start < end) {
+                self.retract(at);
+                self.type_text(&joined);
+                return;
+            }
+        }
         self.push(Edge::Key(press));
         self.presses.push(press);
+    }
+
+    /// Where the text begins that the frame's last edge, but for keys let go, typed.
+    fn last_typed(&self) -> Option<usize> {
+        let mut behind = self.order.iter().enumerate().rev();
+        behind
+            .find(|(_, entry)| !matches!(entry.edge, Edge::KeyUp(_) | Edge::Piece(_)))
+            .filter(|(_, entry)| match entry.edge {
+                Edge::Text(_) => true,
+                Edge::Key(press) => press.types_text(),
+                _ => false,
+            })
+            .map(|(at, _)| at)
+    }
+
+    /// Take back the typed text at `at`, the frame's last, with its pieces.
+    fn retract(&mut self, at: usize) {
+        if let Edge::Text(span) = self.order[at].edge {
+            self.text.truncate(span.range().start);
+        }
+        let mut from = 0;
+        self.order.retain(|entry| {
+            from += 1;
+            let typed = from > at && matches!(entry.edge, Edge::Key(_) | Edge::Piece(_));
+            if typed {
+                self.presses.pop();
+            }
+            from != at + 1 && !typed
+        });
     }
 
     pub(super) fn push_key_up(&mut self, key: Key) {
         self.push(Edge::KeyUp(key));
     }
 
-    /// Type `text` in place among the presses as if each character had its own key, a piece of
-    /// a key's text at a time; no modifiers.
+    pub(super) fn push_compose(&mut self) {
+        self.push(Edge::Compose);
+    }
+
+    /// Type `text`, less its control characters, in place among the presses: whole, and in the
+    /// pieces a press can carry, with no modifiers. An emoji joined of several characters is longer
+    /// than a piece, and a field has to judge it as one.
     pub(super) fn type_text(&mut self, text: &str) {
+        let start = self.text.len();
+        self.text
+            .extend(text.chars().filter(|&c| KeyText::takes(c)));
+        if self.text.len() == start {
+            return;
+        }
+        let span = Span::try_from(start..self.text.len()).expect("a frame's text fits its u32");
+        self.push(Edge::Text(span));
         let mut piece = KeyText::EMPTY;
         for c in text.chars() {
             if !piece.push(c) {
-                self.push_press(KeyPress::typed(piece));
+                self.push_piece(piece);
                 piece = KeyText::EMPTY;
                 piece.push(c);
             }
         }
         if !piece.is_empty() {
-            self.push_press(KeyPress::typed(piece));
+            self.push_piece(piece);
         }
+    }
+
+    fn push_piece(&mut self, piece: KeyText) {
+        let press = KeyPress::typed(piece);
+        self.push(Edge::Piece(press));
+        self.presses.push(press);
+    }
+
+    /// Take the frame's committed text out, for a delivery that borrows the rest; [`Self::put_text`]
+    /// gives it back.
+    pub(super) fn take_text(&mut self) -> String {
+        mem::take(&mut self.text)
+    }
+
+    pub(super) fn put_text(&mut self, text: String) {
+        self.text = text;
     }
 
     pub(super) fn presses(&self) -> &[KeyPress] {
@@ -224,7 +315,7 @@ impl FrameEdges {
             .order
             .iter()
             .enumerate()
-            .filter(|(_, entry)| matches!(entry.edge, Edge::Key(_)))
+            .filter(|(_, entry)| matches!(entry.edge, Edge::Key(_) | Edge::Piece(_)))
             .nth(idx)
             .map(|(at, _)| at)
             .expect("each press has its place in the order");
@@ -267,6 +358,7 @@ impl FrameEdges {
     pub(super) fn clear(&mut self) {
         self.order.clear();
         self.presses.clear();
+        self.text.clear();
     }
 }
 
@@ -281,6 +373,72 @@ pub(super) mod test_internals {
 
         pub(crate) const fn press_capacity(&self) -> usize {
             self.presses.capacity()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::input::frame_edges::{Edge, FrameEdges};
+    use crate::primitives::input::keyboard::key::Key;
+    use crate::primitives::input::keyboard::key_press::KeyPress;
+    use crate::primitives::input::keyboard::key_text::KeyText;
+
+    /// A press that types on the cluster ahead of it is one text with it, a key let go between them
+    /// or not; one that starts a cluster of its own, or stands behind another edge, stays a press.
+    /// `|` lets a key go and `.` begins a composition, which stands between two texts.
+    #[test]
+    fn presses_that_type_one_cluster_are_one_text() {
+        let family = "\u{1F469}\u{200D}\u{1F467}";
+        let cases: [(&[&str], &[&str], &[&str]); 7] = [
+            (&["a", "b"], &["a", "b"], &[]),
+            (
+                &["\u{1F469}", "\u{1F467}"],
+                &["\u{1F469}", "\u{1F467}"],
+                &[],
+            ),
+            (&["e", "\u{301}"], &[], &["e\u{301}"]),
+            (&["\u{1F469}", "\u{200D}", "\u{1F467}"], &[], &[family]),
+            (&["\u{1F469}", "|", "\u{200D}", "\u{1F467}"], &[], &[family]),
+            (
+                &["x", "\u{1F469}", "\u{200D}", "y"],
+                &["x", "y"],
+                &["\u{1F469}\u{200D}"],
+            ),
+            (&["e", ".", "\u{301}"], &["e", "\u{301}"], &[]),
+        ];
+        for (typed, keys, texts) in cases {
+            let mut edges = FrameEdges::default();
+            for &step in typed {
+                match step {
+                    "|" => edges.push_key_up(Key::Escape),
+                    "." => edges.push_compose(),
+                    text => edges.push_press(KeyPress::typed(KeyText::new(text))),
+                }
+            }
+            let mut pressed = Vec::new();
+            let mut whole = Vec::new();
+            for edge in edges.order() {
+                match edge {
+                    Edge::Key(press) => pressed.push(press.text.as_str().to_owned()),
+                    Edge::Text(span) => whole.push(edges.text[span.range()].to_owned()),
+                    _ => {}
+                }
+            }
+            assert_eq!(pressed, keys, "{typed:?}");
+            assert_eq!(whole, texts, "{typed:?}");
+            let presses: String = edges.presses().iter().map(|p| p.text.as_str()).collect();
+            let all: String = typed
+                .iter()
+                .filter(|s| !["|", "."].contains(s))
+                .copied()
+                .collect();
+            assert_eq!(presses, all, "{typed:?}");
+            let lets_go = typed.contains(&"|");
+            assert_eq!(
+                edges.order().any(|edge| matches!(edge, Edge::KeyUp(_))),
+                lets_go
+            );
         }
     }
 }

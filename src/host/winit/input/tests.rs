@@ -171,7 +171,7 @@ fn a_synthetic_press_is_dropped() {
                 key: Key::Enter,
                 ..
             },
-            overflow: None,
+            committed: None,
         })
     ));
 }
@@ -290,19 +290,17 @@ fn typed(facts: KeyDownFacts<'_>, modifiers: ModifiersState) -> KeyText {
     }
 }
 
-fn overflow(facts: KeyDownFacts<'_>, modifiers: ModifiersState) -> Option<&str> {
+fn committed(facts: KeyDownFacts<'_>, modifiers: ModifiersState) -> Option<&str> {
     key_down(facts, modifiers, Platform::Linux)
         .expect("a press is input")
-        .overflow
+        .committed
 }
 
-/// Text past what a `KeyDown` carries overflows whole characters into committed text, so none is
-/// lost. 20 bytes, a family emoji of three people joined by two zero-width joiners (18) and
-/// "ab": the press carries the first person and joiner twice, 14 bytes, and the rest, the last
-/// person and "ab", follows. Exactly 14 bytes overflow nothing, and Super clears the overflow
-/// with the text.
+/// Text past what a `KeyDown` carries goes whole into committed text, so none is lost and no emoji
+/// is cut in two: 20 bytes, a family emoji of three people joined by two zero-width joiners (18) and
+/// "ab", leave the press with none. Exactly 14 bytes stay in the press, and Super clears either.
 #[test]
-fn text_past_a_key_overflows_into_committed_text() {
+fn text_a_key_cannot_carry_is_committed_whole() {
     let logical = WinitKey::Character("a".into());
     let physical = PhysicalKey::Code(KeyCode::KeyA);
     let facts = |text| KeyDownFacts {
@@ -316,17 +314,14 @@ fn text_past_a_key_overflows_into_committed_text() {
     let family = "\u{1F469}\u{200D}\u{1F469}\u{200D}\u{1F466}ab";
     assert_eq!(family.len(), 20);
     let none = ModifiersState::empty();
-    let head = typed(facts(family), none);
-    let tail = overflow(facts(family), none);
-    assert_eq!(head.as_str(), "\u{1F469}\u{200D}\u{1F469}\u{200D}");
-    assert_eq!(tail, Some("\u{1F466}ab"));
-    assert_eq!(format!("{}{}", head.as_str(), tail.unwrap()), family);
+    assert!(typed(facts(family), none).is_empty());
+    assert_eq!(committed(facts(family), none), Some(family));
 
     let fourteen = "abcdefghijklmn";
     assert_eq!(typed(facts(fourteen), none).as_str(), fourteen);
-    assert_eq!(overflow(facts(fourteen), none), None);
+    assert_eq!(committed(facts(fourteen), none), None);
     assert!(typed(facts(family), ModifiersState::SUPER).is_empty());
-    assert_eq!(overflow(facts(family), ModifiersState::SUPER), None);
+    assert_eq!(committed(facts(family), ModifiersState::SUPER), None);
 }
 
 /// Each lane of a turn of 2 notches down: `notches` as the wheel turned, the others by the setting,

@@ -17,8 +17,7 @@ use std::fmt::Write;
 fn scroll_keeps_caret_inside_visible_inner_rect() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::new(buf)
-                .id(WidgetId::from_hash("scroll-ed"))
+            TextEdit::live(ui, WidgetId::from_hash("scroll-ed"), buf)
                 .size((Sizing::fixed(280.0), Sizing::fixed(40.0)))
                 .show(ui);
         });
@@ -78,8 +77,7 @@ fn scroll_keeps_caret_inside_visible_inner_rect() {
 fn hug_width_editor_shows_full_text_after_growth() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::new(buf)
-                .id(WidgetId::from_hash("hug-ed"))
+            TextEdit::live(ui, WidgetId::from_hash("hug-ed"), buf)
                 .size((Sizing::HUG, Sizing::fixed(40.0)))
                 .show(ui);
         });
@@ -124,8 +122,7 @@ fn hug_width_editor_shows_full_text_after_growth() {
 fn click_hit_test_compensates_for_scroll() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::new(buf)
-                .id(WidgetId::from_hash("hit-ed"))
+            TextEdit::live(ui, WidgetId::from_hash("hit-ed"), buf)
                 .size((Sizing::fixed(280.0), Sizing::fixed(40.0)))
                 .show(ui);
         });
@@ -171,8 +168,7 @@ fn click_hit_test_compensates_for_scroll() {
 fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::new(buf)
-                .id(WidgetId::from_hash("wheel-ed"))
+            TextEdit::live(ui, WidgetId::from_hash("wheel-ed"), buf)
                 .multiline(true)
                 .padding(10.0)
                 .size((Sizing::fixed(280.0), Sizing::fixed(100.0)))
@@ -281,8 +277,7 @@ fn a_vertical_wheel_over_a_field_scrolls_the_page_behind_it() {
                 .id(page)
                 .size((Sizing::fixed(300.0), Sizing::fixed(200.0)))
                 .show(ui, |ui| {
-                    TextEdit::new(buf)
-                        .id(edit_id)
+                    TextEdit::live(ui, edit_id, buf)
                         .size((Sizing::fixed(280.0), Sizing::fixed(40.0)))
                         .show(ui);
                     Block::new()
@@ -345,8 +340,7 @@ fn a_lone_field_with_overflowing_text_pans_on_a_vertical_wheel() {
     let edit_id = WidgetId::from_hash("lone-ed");
     let body = |ui: &mut Ui, buf: &mut String| {
         Panel::vstack().auto_id().show(ui, |ui| {
-            TextEdit::new(buf)
-                .id(edit_id)
+            TextEdit::live(ui, edit_id, buf)
                 .size((Sizing::fixed(280.0), Sizing::fixed(40.0)))
                 .show(ui);
         });
@@ -395,8 +389,7 @@ fn a_caret_stays_in_sight_as_the_box_narrows() {
             .auto_id()
             .size((Sizing::fixed(280.0), Sizing::HUG))
             .show(ui, |ui| {
-                TextEdit::new(buf)
-                    .id(id)
+                TextEdit::live(ui, id, buf)
                     .size((Sizing::FILL, Sizing::fixed(40.0)))
                     .show(ui);
                 if !wide {

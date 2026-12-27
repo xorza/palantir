@@ -1,10 +1,11 @@
-//! Host-backed editing actions shared by keyboard and menu dispatch.
+//! The editing actions a chord and a row of the field's menu share.
 
-use crate::clipboard::Clipboard;
+use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::input::shortcut::ShortcutMods;
+use crate::ui::commands::UiCommands;
 use crate::widgets::text_edit::editor::Editor;
 use crate::widgets::text_edit::history::HistoryStep;
 
@@ -103,27 +104,24 @@ impl EditAction {
         })
     }
 
-    pub(super) fn exec(self, editor: &mut Editor<'_>, clipboard: &Clipboard) {
+    /// Run the action on the draft of the field `id`: the clipboard is written and read by command.
+    pub(super) fn exec(self, editor: &mut Editor<'_>, commands: &mut UiCommands, id: WidgetId) {
         match self {
             Self::Undo => editor.step_history(HistoryStep::Undo),
             Self::Redo => editor.step_history(HistoryStep::Redo),
             Self::SelectAll => editor.select_all(),
             Self::Cut => {
                 if let Some(selected) = editor.selected_text() {
-                    clipboard.set_text(selected);
+                    commands.copy_text(selected);
                     editor.cut_selection();
                 }
             }
             Self::Copy => {
                 if let Some(selected) = editor.selected_text() {
-                    clipboard.set_text(selected);
+                    commands.copy_text(selected);
                 }
             }
-            Self::Paste => {
-                if let Ok(Some(text)) = clipboard.text() {
-                    editor.paste(&text);
-                }
-            }
+            Self::Paste => commands.paste_into(id),
             Self::Clear => editor.clear(),
         }
     }

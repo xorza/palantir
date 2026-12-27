@@ -4,6 +4,7 @@ use palantir::Commands;
 use std::fmt::{self, Debug, Formatter};
 
 use crate::app_state::AppState;
+use crate::page::Page;
 
 /// A change of the tour's state, made ahead of the record. A closure where an app of its own names
 /// its actions in an enum: each knob of the tour's pages sets a field and means nothing more, so a
@@ -27,6 +28,11 @@ impl Action {
     /// A change of a page's own state, an `S`.
     pub(crate) fn page<S: Default + 'static>(change: impl FnOnce(&mut S) + 'static) -> Self {
         Self::app(|app| change(app.pages.state()))
+    }
+
+    /// Open `page`.
+    pub(crate) fn goto(page: Page) -> Self {
+        Self::app(move |app| app.goto(page))
     }
 
     /// A change that also asks something of the window.

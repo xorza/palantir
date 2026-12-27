@@ -180,9 +180,8 @@ fn per_axis_setters_outrank_the_style_bundle() {
             .style(&bundle)
             .font_size(PER_AXIS)
             .show(ui);
-        TextEdit::new(&mut plain_buf).id(edit_plain).show(ui);
-        TextEdit::new(&mut axes_buf)
-            .id(edit_axes)
+        TextEdit::live(ui, edit_plain, &mut plain_buf).show(ui);
+        TextEdit::live(ui, edit_axes, &mut axes_buf)
             .font_size(PER_AXIS)
             .color(axis_color)
             .show(ui);

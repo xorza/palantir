@@ -28,16 +28,16 @@ fn color_field_hue_drag_alloc_free() {
     let mut coords = ColorCoords::default();
     Audit::new().warmup(4).run(|ui| {
         coords = coords.with_hue(coords.hue() + 0.01);
-        ColorField::new(&mut coords).auto_id().show(ui);
+        ColorField::new(coords).auto_id().show(ui);
     });
 }
 
 /// The whole panel: field, both strips, swatch row and hex field.
 #[test]
 fn color_picker_alloc_free() {
-    let mut color = RgbaF32::hex(0x4cd3ff);
+    let color = RgbaF32::hex(0x4cd3ff);
     Audit::new().text().run(|ui| {
-        ColorPicker::new(&mut color)
+        ColorPicker::new(color)
             .alpha(true)
             .swatches(SwatchRow::History)
             .auto_id()
@@ -140,9 +140,9 @@ fn damage_animated_rect_alloc_free() {
 /// A `TextEdit` with a stable buffer records alloc-free: display text goes through `Ui::intern`, not a fresh `String`.
 #[test]
 fn text_edit_alloc_free() {
-    let mut buf = String::from("the quick brown fox jumps over the lazy dog");
+    let buf = String::from("the quick brown fox jumps over the lazy dog");
     Audit::new().run(move |ui| {
-        TextEdit::new(&mut buf)
+        TextEdit::new(&buf)
             .id_salt("edit")
             .size((Sizing::FILL, Sizing::fixed(28.0)))
             .show(ui);
@@ -189,10 +189,10 @@ fn rows_alloc_free() {
 #[test]
 fn long_multiline_selection_alloc_free() {
     let editor_id = WidgetId::from_hash("alloc-long-selection");
-    let mut document = "selected line\n".repeat(32);
+    let document = "selected line\n".repeat(32);
     Audit::new().text().run(move |ui| {
         ui.set_focus(editor_id);
-        TextEdit::new(&mut document)
+        TextEdit::new(&document)
             .id(editor_id)
             .multiline(true)
             .select_all_on_focus(true)

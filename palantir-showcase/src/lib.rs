@@ -15,6 +15,7 @@ mod job;
 mod made_image;
 mod page_states;
 mod pages;
+mod route;
 mod scaffold;
 mod shell;
 mod shot;
@@ -85,7 +86,6 @@ pub mod internals {
     /// One page of the tour, its body recorded as [`Shell`]'s card records it.
     #[derive(Debug)]
     pub struct PageScene {
-        page: usize,
         app: AppState,
         kits: Kits,
         scheme: ColorScheme,
@@ -100,8 +100,10 @@ pub mod internals {
         /// When no page has the label.
         pub fn new(label: &str, scheme: ColorScheme, palette: Palette, assets: Assets) -> Self {
             Self {
-                page: Shell::page_idx(label).expect("the tour has the page"),
-                app: AppState::new(assets),
+                app: AppState::new(
+                    Shell::page_idx(label).expect("the tour has the page"),
+                    assets,
+                ),
                 kits: Kits::default(),
                 scheme,
                 palette,
@@ -110,10 +112,9 @@ pub mod internals {
 
         pub fn record(&mut self, ui: &mut Ui) {
             let k = self.kits.kit(self.scheme, &self.palette);
-            Panel::vstack()
-                .auto_id()
-                .gap(PAGE_GAP)
-                .show(ui, |ui| Shell::page_body(self.page, ui, &mut self.app, k));
+            Panel::vstack().auto_id().gap(PAGE_GAP).show(ui, |ui| {
+                Shell::page_body(self.app.route.active, ui, &mut self.app, k);
+            });
         }
     }
 

@@ -30,8 +30,6 @@ pub(crate) struct Inspector<'a, D> {
     pub(super) quiet: &'a Quiet,
     pub(super) values: &'a mut Vec<Shown>,
     pub(super) marked: Marked,
-    /// The color field a person picked for in this record.
-    pub(super) recolored: &'a mut Option<(Field<D, RgbaF32>, RgbaF32)>,
     /// Moves each knob in place of a person, to find a setting the stage cannot take.
     #[cfg(test)]
     pub(super) shake: Option<&'a mut test_internals::Shake<D>>,
@@ -166,19 +164,11 @@ impl<D: Demo> Inspector<'_, D> {
             shake.set(field, value);
         }
         let value = (field.get)(self.demo);
-        let mut recolored = None;
         self.row(field.name, |ui, _| {
-            let mut picked = value;
-            if ColorButton::new(ColorPicker::new(&mut picked))
+            ColorButton::new(ColorPicker::new(value))
                 .show(ui)
-                .changed
-            {
-                recolored = Some((field, picked));
-            }
+                .on_change(ui, move |color| field.change(color));
         });
-        if recolored.is_some() {
-            *self.recolored = recolored;
-        }
         self.note(field.name, ShownValue::Color(value));
     }
 

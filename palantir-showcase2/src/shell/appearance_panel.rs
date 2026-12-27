@@ -15,7 +15,7 @@ use crate::look::appearance::{Appearance, SEEDS};
 use crate::look::kit::Kit;
 use crate::look::tokens::{M, Tokens};
 use crate::shell::shortcuts::{
-    DAMAGE_RECTS, DIM_UNDAMAGED, FRAME_STATS, SCALE_DOWN, SCALE_RESET, SCALE_UP,
+    self, DAMAGE_RECTS, DIM_UNDAMAGED, FRAME_STATS, SCALE_DOWN, SCALE_RESET, SCALE_UP,
 };
 
 /// The edge of an accent swatch.
@@ -29,7 +29,7 @@ const PANEL_W: f32 = 300.0;
 
 /// The rail's last row: the scheme that shows and the accent, and behind it everything a person sets
 /// for the whole tour.
-pub(super) fn show(ui: &mut Ui, app: &mut AppState, k: Kit, row: &ButtonTheme) {
+pub(super) fn show(ui: &mut Ui, app: &AppState, k: Kit, row: &ButtonTheme) {
     let AppState {
         settings,
         appearance,
@@ -76,7 +76,7 @@ pub(super) fn show(ui: &mut Ui, app: &mut AppState, k: Kit, row: &ButtonTheme) {
                         .show(ui, |ui| {
                             preferences(ui, k.t, settings.preferences, scheme_icons);
                             accent_row(ui, k, appearance);
-                            ui_scale_row(ui, k, &mut settings.user_scale);
+                            ui_scale_row(ui, k, settings.user_scale);
                             Separator::horizontal().show(ui);
                             diagnostics(ui, settings);
                         });
@@ -91,10 +91,9 @@ pub(super) fn row_id() -> WidgetId {
 
 /// The stock accent, then each seed of [`SEEDS`], as the shown scheme solves it; the one in use
 /// is ringed in the ink.
-fn accent_row(ui: &mut Ui, k: Kit, look: &mut Appearance) {
+fn accent_row(ui: &mut Ui, k: Kit, look: &Appearance) {
     let scheme = ui.color_scheme();
     let cur = look.seed();
-    let mut picked = cur;
     Panel::hstack()
         .id_salt("accents")
         .size(SizeSpec::FILL_W)
@@ -111,20 +110,18 @@ fn accent_row(ui: &mut Ui, k: Kit, look: &mut Appearance) {
                 } else {
                     Border::NONE
                 };
-                let clicked = Block::new()
+                Block::new()
                     .id(accent_id(idx))
                     .size((Sizing::fixed(SWATCH), Sizing::fixed(SWATCH)))
                     .sense(Sense::CLICK)
                     .focusable(true)
                     .chrome(Chrome::rounded(accent, Corners::all(SWATCH / 2.0)).with_border(ring))
                     .show(ui)
-                    .clicked();
-                if clicked {
-                    picked = seed;
-                }
+                    .on_click(ui, move |_| {
+                        Action::app(move |app| app.appearance.set_seed(seed))
+                    });
             }
         });
-    look.set_seed(picked);
 }
 
 /// The id of the accent swatch at `idx`: the stock accent, then each seed of [`SEEDS`].
@@ -134,14 +131,12 @@ pub(super) fn accent_id(idx: usize) -> WidgetId {
 
 /// The UI-scale stepper: `−  100%  +`. The readout only reads: a scrubbable value would
 /// re-lay-out under the pointer mid-drag.
-fn ui_scale_row(ui: &mut Ui, k: Kit, held: &mut UserScale) {
-    let scale = *held;
+fn ui_scale_row(ui: &mut Ui, k: Kit, scale: UserScale) {
     let title = &ui.theme().menu_bar.title;
     let step = ButtonTheme {
         selected: title.unselected.clone(),
         ..title.clone()
     };
-    let mut next = scale;
     Panel::hstack()
         .id_salt("ui scale")
         .size(SizeSpec::FILL_W)
@@ -152,9 +147,11 @@ fn ui_scale_row(ui: &mut Ui, k: Kit, held: &mut UserScale) {
                 .style(&k.t.caption())
                 .size(SizeSpec::FILL_W)
                 .show(ui);
-            if Button::new().style(&step).label("−").show(ui).clicked() {
-                next = scale.stepped_down();
-            }
+            Button::new()
+                .style(&step)
+                .label("−")
+                .show(ui)
+                .on_click(ui, |_| shortcuts::rescale(UserScale::stepped_down));
             // Fixed width, mono: the readout's width changes between 90% and 100%.
             Text::new(fmt!(ui, "{}%", scale.percent()))
                 .family(FontFamily::MONO)
@@ -162,11 +159,11 @@ fn ui_scale_row(ui: &mut Ui, k: Kit, held: &mut UserScale) {
                 .size((Sizing::fixed(34.0), Sizing::HUG))
                 .text_align(Align::CENTER)
                 .show(ui);
-            let up = Button::new().style(&step).label("+").show(ui);
-            let clicked = up.clicked();
-            if clicked {
-                next = scale.stepped_up();
-            }
+            let up = Button::new()
+                .style(&step)
+                .label("+")
+                .show(ui)
+                .on_click(ui, |_| shortcuts::rescale(UserScale::stepped_up));
             Tooltip::on(
                 &up,
                 fmt!(
@@ -179,7 +176,6 @@ fn ui_scale_row(ui: &mut Ui, k: Kit, held: &mut UserScale) {
             )
             .show(ui);
         });
-    *held = next;
 }
 
 /// The debug overlays and vsync, each overlay with its key.

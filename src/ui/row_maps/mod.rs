@@ -3,11 +3,13 @@
 pub(crate) mod rows;
 
 use crate::common::type_slots::{Slot, TypeSlots};
+use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerEvent;
 use crate::ui::Ui;
 use crate::ui::behavior::WidgetInput;
 use crate::ui::routes::Routes;
+use crate::ui::window::Window;
 use std::any::Any;
 use std::fmt;
 use std::mem;
@@ -25,18 +27,25 @@ pub(super) struct RowMaps<A>(TypeSlots<dyn Mapping<A>>);
 
 /// What a row's closure is made from.
 #[derive(Clone, Copy)]
-pub(super) enum RowInput<'a> {
+pub(crate) enum RowInput<'a> {
     Widget(WidgetInput<'a>),
-    /// What the widget's behavior made.
-    Event(&'a dyn Any),
+    Event(Made<'a>),
     Key(KeyPress),
     Pointer(PointerEvent),
     /// An edge that says no more than that it came.
     Bare,
 }
 
+/// What a widget's behavior made.
+#[derive(Clone, Copy)]
+pub(crate) struct Made<'a> {
+    pub(crate) event: &'a dyn Any,
+    pub(crate) by: WidgetId,
+    pub(crate) window: &'a Window,
+}
+
 /// A closure of a row, as the kind of its edge calls it.
-pub(super) trait RowMap<A>: 'static {
+pub(crate) trait RowMap<A>: 'static {
     /// The action; `None` where the row waits for another of its widget's events.
     fn map(&self, input: RowInput<'_>) -> Option<A>;
 }

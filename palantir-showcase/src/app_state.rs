@@ -10,6 +10,7 @@ use crate::pages::effects;
 use crate::pages::icons::Icons;
 use crate::pages::images::Sources;
 use crate::pages::motion::TurnSources;
+use crate::route::Route;
 use crate::scaffold::rail::SchemeIcons;
 
 /// The app's state: the host threads `&mut AppState` into the record call beside `&mut Ui`, so
@@ -17,6 +18,7 @@ use crate::scaffold::rail::SchemeIcons;
 #[derive(Debug)]
 pub(crate) struct AppState {
     pub(crate) assets: Assets,
+    pub(crate) route: Route,
     /// What each window's record says of it.
     pub(crate) settings: WindowSettings,
     /// The values the windows page and the inspector share.
@@ -46,7 +48,7 @@ impl AppState {
         frame_rate: Preference::System,
     };
 
-    pub(crate) fn new(mut assets: Assets) -> Self {
+    pub(crate) fn new(page: usize, mut assets: Assets) -> Self {
         effects::load(&mut assets);
         Self {
             scheme_icons: SchemeIcons::load(&mut assets),
@@ -54,6 +56,7 @@ impl AppState {
             images: Sources::load(&mut assets),
             turn: TurnSources::load(&mut assets),
             assets,
+            route: Route::new(page),
             settings: WindowSettings {
                 preferences: Self::PREFERENCES,
                 ..WindowSettings::default()

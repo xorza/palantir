@@ -1,13 +1,13 @@
-//! [`Rail`]: the list the tour picks its pages from, on one inset grid: the band keeps every block
+//! The list the tour picks its pages from, on one inset grid: the band keeps every block
 //! [`INSET`] from its edges, and an item's text sits [`INSET`] inside its pill, so every text of the
 //! rail starts at twice the inset. The list's scrollbar paints in a gutter outside the pills
 //! ([Apple HIG, Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars)).
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use palantir::{
     Align, Axis, Button, ButtonTheme, Chrome, Configure, Corners, EditEnd, FontWeight, Panel,
-    RgbaF32, Scroll, Separator, SizeSpec, Sizing, SlotDefaults, Spacing, StatefulLook, Text,
-    TextEdit, TextStyleOverrides, Theme, WidgetId, WidgetLook, fmt,
+    Response, RgbaF32, Scroll, Separator, SizeSpec, Sizing, SlotDefaults, Spacing, StatefulLook,
+    Text, TextEdit, TextStyleOverrides, Theme, WidgetId, WidgetLook, fmt,
 };
 
 use crate::app_state::AppState;
@@ -16,6 +16,7 @@ use crate::entry::{Group, PageKind};
 use crate::look::kit::Kit;
 use crate::look::tokens::{M, Tokens};
 use crate::page::Page;
+use crate::route::Route;
 use crate::shell::{appearance_panel, shortcuts};
 
 const WIDTH: f32 = 232.0;
@@ -31,157 +32,133 @@ pub(super) const SEARCH: &str = "showcase::rail::search";
 /// The rail's scrolling list, which an item scrolls into view in.
 pub(super) const LIST: &str = "showcase::rail::list";
 
-#[derive(Debug, Default)]
-pub(super) struct Rail {
-    /// The search: the pages it finds are the ones the rail lists.
-    pub(super) query: String,
-    /// The open page waits to be scrolled into view.
-    reveal: bool,
-    /// The groups a person has open, by `Group as usize`; a search lists its finds and leaves it.
-    open: [bool; Group::COUNT],
-}
-
-impl Rail {
-    pub(super) fn show(&mut self, ui: &mut Ui, page: Page, app: &mut AppState, k: Kit) {
-        let look = RowLook::new(ui.theme(), k.t);
-        let mut list = Scroll::vertical()
-            .id(WidgetId::from_hash(LIST))
-            .size(SizeSpec::FILL)
-            .overlay_bars()
-            // The gutter the scrollbar paints in, outside the pills.
-            .padding((0.0, 0.0, INSET, 0.0))
-            .gap(M.space.xxs)
-            .arrow_focus(Axis::Y);
-        if let Some(item) = self.reveal_target(ui, page) {
-            list = list.reveal(item);
-        }
-        Panel::vstack()
-            .id_salt("rail")
-            .size((Sizing::fixed(WIDTH), Sizing::FILL))
-            // The right edge has no inset, so the list's gutter reaches it.
-            .padding((INSET, M.space.lg, 0.0, INSET))
-            .gap(INSET)
-            .chrome(Chrome::new(k.t.surround))
-            .show(ui, |ui| {
-                Text::new("palantir")
-                    .style(
-                        &k.t.body()
-                            .with_font_size(M.text.title)
-                            .with_weight(FontWeight::BOLD),
-                    )
-                    .margin((INSET, 0.0, 0.0, 0.0))
-                    .show(ui);
-                block("search", ui, |ui| self.search(ui, app));
-                list.show(ui, |ui| self.items(ui, page, app, k, &look));
-                block("foot", ui, |ui| {
-                    Separator::horizontal().show(ui);
-                    appearance_panel::show(ui, app, k, &look.theme);
-                });
-            });
+pub(super) fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
+    let look = RowLook::new(ui.theme(), k.t);
+    let mut list = Scroll::vertical()
+        .id(WidgetId::from_hash(LIST))
+        .size(SizeSpec::FILL)
+        .overlay_bars()
+        // The gutter the scrollbar paints in, outside the pills.
+        .padding((0.0, 0.0, INSET, 0.0))
+        .gap(M.space.xxs)
+        .arrow_focus(Axis::Y);
+    if let Some(item) = reveal_target(ui, &mut app.route) {
+        list = list.reveal(item);
     }
-
-    /// Open the group of `page` and scroll its row into view.
-    pub(super) const fn reveal(&mut self, page: Page) {
-        self.reveal = true;
-        if let PageKind::Feature(feature) = catalog::entry(page).kind {
-            self.open[feature.group as usize] = true;
-        }
-    }
-
-    /// Start a new search, empty and focused.
-    pub(super) fn start_search(&mut self, ui: &mut Ui) {
-        self.query.clear();
-        ui.set_focus(WidgetId::from_hash(SEARCH));
-    }
-
-    /// The search field: Enter opens the first page it finds and hands focus to its item, so
-    /// the arrows walk the found list and Alt+arrows the pages, which the field would keep;
-    /// Escape empties it.
-    fn search(&mut self, ui: &mut Ui, app: &mut AppState) {
-        let hint = fmt!(ui, "Find a page or an API  {}", shortcuts::SEARCH);
-        let response = TextEdit::new(&mut self.query)
-            .id(WidgetId::from_hash(SEARCH))
-            .placeholder(hint)
-            .size(SizeSpec::FILL_W)
-            .show(ui);
-        match response.ended {
-            Some(EditEnd::Submitted) => {
-                if let Some(page) = catalog::matching(&self.query).next() {
-                    app.goto(page);
-                    ui.set_focus(item_id(page));
-                }
-            }
-            Some(EditEnd::Canceled) => self.query.clear(),
-            _ => {}
-        }
-    }
-
-    fn items(&mut self, ui: &mut Ui, page: Page, app: &mut AppState, k: Kit, look: &RowLook) {
-        let searching = !self.query.is_empty();
-        let mut above = None;
-        for found in catalog::matching(&self.query) {
-            let entry = catalog::entry(found);
-            let row = Row {
-                label: entry.label,
-                nest: 0.0,
-                picked: found == page,
-            };
-            let section = Section::of(entry.kind);
-            if above != Some(section) {
-                if let Some(title) = section.title()
-                    && above.and_then(Section::title) != Some(title)
-                {
-                    heading(ui, k.t, title);
-                }
-                if let Section::Features(group) = section {
-                    let open = searching || self.open[group as usize];
-                    if group_row(ui, k, look, group, open, &self.query) && !searching {
-                        self.open[group as usize] = !open;
-                    }
-                }
-                above = Some(section);
-            }
-            let row = match section {
-                Section::Features(group) => {
-                    if !searching && !self.open[group as usize] {
-                        continue;
-                    }
-                    Row { nest: NEST, ..row }
-                }
-                Section::Home | Section::Samples | Section::Checks => row,
-            };
-            if look.row(ui, item_id(found), row) {
-                app.goto(found);
-            }
-        }
-        if above.is_none() {
-            Text::new("No page matches")
-                .style(&k.t.caption())
+    Panel::vstack()
+        .id_salt("rail")
+        .size((Sizing::fixed(WIDTH), Sizing::FILL))
+        // The right edge has no inset, so the list's gutter reaches it.
+        .padding((INSET, M.space.lg, 0.0, INSET))
+        .gap(INSET)
+        .chrome(Chrome::new(k.t.surround))
+        .show(ui, |ui| {
+            Text::new("palantir")
+                .style(
+                    &k.t.body()
+                        .with_font_size(M.text.title)
+                        .with_weight(FontWeight::BOLD),
+                )
                 .margin((INSET, 0.0, 0.0, 0.0))
                 .show(ui);
-        }
-    }
+            block("search", ui, |ui| search(ui, &app.route.query));
+            list.show(ui, |ui| items(ui, &app.route, k, &look));
+            block("foot", ui, |ui| {
+                Separator::horizontal().show(ui);
+                appearance_panel::show(ui, app, k, &look.theme);
+            });
+        });
+}
 
-    /// The open page's item while it waits to come into view. [`Scroll::reveal`] pans to it once
-    /// both laid out; until then each frame asks for the next.
-    fn reveal_target(&mut self, ui: &mut Ui, page: Page) -> Option<WidgetId> {
-        if !self.reveal {
-            return None;
+/// The search field: Enter opens the first page it finds and hands focus to its item, so
+/// the arrows walk the found list and Alt+arrows the pages, which the field would keep;
+/// Escape empties it.
+fn search(ui: &mut Ui, query: &str) {
+    let hint = fmt!(ui, "Find a page or an API  {}", shortcuts::SEARCH);
+    TextEdit::new(query)
+        .id(WidgetId::from_hash(SEARCH))
+        .placeholder(hint)
+        .size(SizeSpec::FILL_W)
+        .show(ui)
+        .on_change(ui, |query| {
+            let query = query.to_owned();
+            Action::app(|app| app.route.query = query)
+        })
+        .on_end(ui, |end| {
+            Action::asking(move |app, commands| match end {
+                EditEnd::Submitted => {
+                    let first = catalog::matching(&app.route.query).next();
+                    if let Some(page) = first {
+                        app.goto(page);
+                        commands.focus(item_id(page));
+                    }
+                }
+                EditEnd::Canceled => app.route.query.clear(),
+                EditEnd::Blurred => {}
+            })
+        });
+}
+
+fn items(ui: &mut Ui, route: &Route, k: Kit, look: &RowLook) {
+    let mut above = None;
+    for found in catalog::matching(&route.query) {
+        let entry = catalog::entry(found);
+        let row = Row {
+            label: entry.label,
+            nest: 0.0,
+            picked: found == route.page(),
+        };
+        let section = Section::of(entry.kind);
+        if above != Some(section) {
+            if let Some(title) = section.title()
+                && above.and_then(Section::title) != Some(title)
+            {
+                heading(ui, k.t, title);
+            }
+            if let Section::Features(group) = section {
+                group_row(ui, k, look, group, route);
+            }
+            above = Some(section);
         }
-        if !catalog::matching(&self.query).any(|found| found == page) {
-            // The search hides the item, so there is nothing to bring into view.
-            self.reveal = false;
-            return None;
-        }
-        let item = item_id(page);
-        let laid_out = |id| ui.response_for(id).layout_rect.is_some();
-        if laid_out(WidgetId::from_hash(LIST)) && laid_out(item) {
-            self.reveal = false;
-        } else {
-            ui.request_repaint();
-        }
-        Some(item)
+        let row = match section {
+            Section::Features(group) => {
+                if !route.is_open(group) {
+                    continue;
+                }
+                Row { nest: NEST, ..row }
+            }
+            Section::Home | Section::Samples | Section::Checks => row,
+        };
+        look.row(ui, item_id(found), row)
+            .on_click(ui, move |_| Action::goto(found));
     }
+    if above.is_none() {
+        Text::new("No page matches")
+            .style(&k.t.caption())
+            .margin((INSET, 0.0, 0.0, 0.0))
+            .show(ui);
+    }
+}
+
+/// The open page's item while it waits to come into view. [`Scroll::reveal`] pans to it once
+/// both laid out; until then each frame asks for the next.
+fn reveal_target(ui: &mut Ui, route: &mut Route) -> Option<WidgetId> {
+    if !route.reveal {
+        return None;
+    }
+    if !catalog::matching(&route.query).any(|found| found == route.page()) {
+        // The search hides the item, so there is nothing to bring into view.
+        route.reveal = false;
+        return None;
+    }
+    let item = item_id(route.page());
+    let laid_out = |id| ui.response_for(id).layout_rect.is_some();
+    if laid_out(WidgetId::from_hash(LIST)) && laid_out(item) {
+        route.reveal = false;
+    } else {
+        ui.request_repaint();
+    }
+    Some(item)
 }
 
 /// The run of the list a page stands in.
@@ -242,9 +219,8 @@ fn heading(ui: &mut Ui, t: Tokens, title: &'static str) {
         .show(ui);
 }
 
-/// `group`'s row, with the count of its pages that `query` finds while it is closed; whether it was
-/// clicked.
-fn group_row(ui: &mut Ui, k: Kit, look: &RowLook, group: Group, open: bool, query: &str) -> bool {
+/// `group`'s row, which opens and closes it, with the count of its pages while it is closed.
+fn group_row(ui: &mut Ui, k: Kit, look: &RowLook, group: Group, route: &Route) {
     Panel::zstack()
         .id_salt(("group", group as u8))
         .size(SizeSpec::FILL_W)
@@ -254,9 +230,10 @@ fn group_row(ui: &mut Ui, k: Kit, look: &RowLook, group: Group, open: bool, quer
                 nest: 0.0,
                 picked: false,
             };
-            let clicked = look.row(ui, group_id(group), row);
-            if !open {
-                let count = catalog::matching(query)
+            look.row(ui, group_id(group), row)
+                .on_click(ui, move |_| Action::app(move |app| app.route.toggle(group)));
+            if !route.is_open(group) {
+                let count = catalog::matching(&route.query)
                     .filter(|&page| {
                         Section::of(catalog::entry(page).kind) == Section::Features(group)
                     })
@@ -268,9 +245,7 @@ fn group_row(ui: &mut Ui, k: Kit, look: &RowLook, group: Group, open: bool, quer
                     .margin((0.0, 0.0, INSET, 0.0))
                     .show(ui);
             }
-            clicked
-        })
-        .inner
+        });
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -313,8 +288,8 @@ impl RowLook {
         }
     }
 
-    /// `row` under `id`; whether it was clicked.
-    fn row(&self, ui: &mut Ui, id: WidgetId, row: Row) -> bool {
+    /// `row` under `id`.
+    fn row(&self, ui: &mut Ui, id: WidgetId, row: Row) -> Response {
         Button::new()
             .id(id)
             .label(row.label)
@@ -324,7 +299,6 @@ impl RowLook {
             .padding((INSET + row.nest, 0.0, INSET, 0.0))
             .size((Sizing::FILL, Sizing::fixed(ROW)))
             .show(ui)
-            .clicked()
     }
 }
 
@@ -364,14 +338,14 @@ mod tests {
         h.click(group_id(Group::Paint));
         settle(&mut h, &mut shell);
         assert!(listed(&h, Page::Shadows));
-        assert_eq!(shell.page, Page::Sizing);
+        assert_eq!(shell.app.route.page(), Page::Sizing);
         h.click(group_id(Group::Paint));
         settle(&mut h, &mut shell);
         assert!(!listed(&h, Page::Shadows));
 
         shell.app.goto(Page::Shadows);
         settle(&mut h, &mut shell);
-        assert_eq!(shell.page, Page::Shadows);
+        assert_eq!(shell.app.route.page(), Page::Shadows);
         assert!(listed(&h, Page::Shadows));
         assert!(listed(&h, Page::Sizing));
     }

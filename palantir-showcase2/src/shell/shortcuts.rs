@@ -1,12 +1,11 @@
 //! The keys that work on every page.
 
-use crate::action::Ui;
-use palantir::{Key, Shortcut, ShortcutMods, UserScale};
+use crate::action::{Action, Ui};
+use palantir::{DebugOverlayConfig, Key, OpenEdit, Shortcut, ShortcutMods, UserScale, WidgetId};
 
-use crate::app_state::AppState;
 use crate::catalog;
 use crate::page::Page;
-use crate::shell::rail::Rail;
+use crate::shell::rail;
 
 pub(super) const SEARCH: Shortcut = Shortcut::ctrl('K');
 pub(super) const DAMAGE_RECTS: Key = Key::F12;
@@ -23,43 +22,57 @@ enum Step {
     Forward,
 }
 
-/// Ctrl+K starts a new search; Alt+↑ and Alt+↓ step through the pages it finds, as Storybook binds
-/// them.
-/// F9 / F10 / F12 are the diagnostics switches; Ctrl+`-` / `=` / `0` the UI-scale stepper.
-pub(super) fn handle(ui: &mut Ui, page: Page, rail: &mut Rail, app: &mut AppState) {
-    if ui.shortcut_pressed(SEARCH) {
-        rail.start_search(ui);
-    }
+/// Take the UI scale to what `step` makes of it.
+pub(super) fn rescale(step: impl FnOnce(UserScale) -> UserScale + 'static) -> Action {
+    Action::app(|app| app.settings.user_scale = step(app.settings.user_scale))
+}
+
+/// Ctrl+K starts a new search, empty and focused; Alt+↑ and Alt+↓ step through the pages it finds,
+/// as Storybook binds them; F9, F10 and F12 are the diagnostics switches; and Ctrl+`-`, `=` and `0`
+/// the UI-scale stepper.
+pub(super) fn handle(ui: &mut Ui) {
+    type Overlay = fn(&mut DebugOverlayConfig) -> &mut bool;
+    type Rescale = fn(UserScale) -> UserScale;
+
+    ui.on_shortcut(SEARCH, |_| {
+        Action::asking(|app, commands| {
+            app.route.query.clear();
+            commands.focus(WidgetId::from_hash(rail::SEARCH));
+        })
+    });
     for (arrow, step) in [(Key::ArrowUp, Step::Back), (Key::ArrowDown, Step::Forward)] {
-        if ui.shortcut_pressed(Shortcut::new(ShortcutMods::ALT, arrow))
-            && let Some(page) = neighbor(page, &rail.query, step)
-        {
-            app.goto(page);
-        }
+        ui.on_shortcut(Shortcut::new(ShortcutMods::ALT, arrow), move |_| {
+            Action::app(move |app| {
+                if let Some(page) = neighbor(app.route.page(), &app.route.query, step) {
+                    app.goto(page);
+                }
+            })
+        });
     }
-    let overlay = &mut app.settings.debug_overlay;
-    overlay.damage_rect ^= ui.shortcut_pressed(DAMAGE_RECTS);
-    overlay.dim_undamaged ^= ui.shortcut_pressed(DIM_UNDAMAGED);
-    overlay.frame_stats ^= ui.shortcut_pressed(FRAME_STATS);
+    let overlays: [(Key, Overlay); 3] = [
+        (DAMAGE_RECTS, |o| &mut o.damage_rect),
+        (DIM_UNDAMAGED, |o| &mut o.dim_undamaged),
+        (FRAME_STATS, |o| &mut o.frame_stats),
+    ];
+    for (key, overlay) in overlays {
+        ui.on_shortcut_with(key, OpenEdit::Keep, move |_| {
+            Action::app(move |app| *overlay(&mut app.settings.debug_overlay) ^= true)
+        });
+    }
 
     // Browser bindings. Ctrl+plus is three presses by layout (`=` on US, `+` on
     // German, shifted `+`), and `Shortcut::matches` compares modifiers exactly,
     // so each needs its own binding.
-    let scale = &mut app.settings.user_scale;
-    let up = ui.shortcut_pressed(Shortcut::ctrl('='))
-        || ui.shortcut_pressed(SCALE_UP)
-        || ui.shortcut_pressed(Shortcut::new(
-            ShortcutMods::CTRL | ShortcutMods::SHIFT,
-            Key::Char('+'),
-        ));
-    if up {
-        *scale = scale.stepped_up();
-    }
-    if ui.shortcut_pressed(SCALE_DOWN) {
-        *scale = scale.stepped_down();
-    }
-    if ui.shortcut_pressed(SCALE_RESET) {
-        *scale = UserScale::ONE;
+    let shifted = Shortcut::new(ShortcutMods::CTRL | ShortcutMods::SHIFT, Key::Char('+'));
+    let scales: [(Shortcut, Rescale); 5] = [
+        (Shortcut::ctrl('='), UserScale::stepped_up),
+        (SCALE_UP, UserScale::stepped_up),
+        (shifted, UserScale::stepped_up),
+        (SCALE_DOWN, UserScale::stepped_down),
+        (SCALE_RESET, |_| UserScale::ONE),
+    ];
+    for (shortcut, step) in scales {
+        ui.on_shortcut_with(shortcut, OpenEdit::Keep, move |_| rescale(step));
     }
 }
 

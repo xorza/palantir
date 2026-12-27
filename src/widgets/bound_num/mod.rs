@@ -1,21 +1,24 @@
-//! The numeric target a value widget writes through.
+//! [`Numeric`]: the numbers a value widget takes, and the target it reads and writes one through.
 
 use crate::primitives::math::libm_ext::Libm;
 use crate::primitives::text::interned_str::InternedStr;
 use crate::ui::recorder::Recorder;
 use crate::widgets::axis_keys::{AxisEnd, Travel};
+use std::fmt;
 use std::num::IntErrorKind;
 use std::ops::{Range, RangeInclusive};
 
-/// The numeric target a value widget writes through: an `f32`, `f64`, `i32` or `i64`, borrowed
-/// mutably, so a caller binds its own field with no cast. Built through `From`, e.g.
-/// `DragValue::new(&mut my_i64)`. A closed set of the crate's scalars, as egui's `Numeric`
-/// trait covers its own. Opaque, so `From` is the one way in.
+/// The numeric target a value widget's one body reads and writes, whatever the number's type: an
+/// `f32`, `f64`, `i32` or `i64`, borrowed. Opaque, so `From` is the one way in.
+#[expect(
+    unnameable_types,
+    reason = "sealed: `sealed::Bind` names it, code outside the crate never does"
+)]
 #[derive(Debug)]
 pub struct BoundNum<'a>(Repr<'a>);
 
-/// A number a [`Slider`](crate::Slider) takes and hands back: `f32`, `f64`, `i32` or `i64`, as
-/// egui's `Numeric` covers its own. Sealed.
+/// A number a [`Slider`](crate::Slider) or a [`DragValue`](crate::DragValue) takes and hands back:
+/// `f32`, `f64`, `i32` or `i64`, as egui's `Numeric` covers its own. Sealed.
 pub trait Numeric: sealed::Bind + Copy + 'static {}
 
 impl<T: sealed::Bind + Copy + 'static> Numeric for T {}
@@ -413,12 +416,13 @@ impl BoundNum<'_> {
         }
     }
 
-    pub(crate) fn edit_string(&self) -> String {
+    /// The value with every digit it holds, as its editor shows it.
+    pub(crate) fn edit_text(&self) -> impl fmt::Display {
         match &self.0 {
-            Repr::I32(v) => v.to_string(),
-            Repr::I64(v) => v.to_string(),
-            Repr::F32(v) => format!("{:?}", **v),
-            Repr::F64(v) => format!("{:?}", **v),
+            Repr::I32(v) => EditText::Whole(i64::from(**v)),
+            Repr::I64(v) => EditText::Whole(**v),
+            Repr::F32(v) => EditText::Single(**v),
+            Repr::F64(v) => EditText::Double(**v),
         }
     }
 
@@ -455,6 +459,23 @@ impl BoundNum<'_> {
             None => self.held(typed, rule),
         };
         self.store(value)
+    }
+}
+
+/// What [`BoundNum::edit_text`] writes, a float the shortest way that reads back exactly.
+enum EditText {
+    Whole(i64),
+    Single(f32),
+    Double(f64),
+}
+
+impl fmt::Display for EditText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Whole(v) => write!(f, "{v}"),
+            Self::Single(v) => write!(f, "{v:?}"),
+            Self::Double(v) => write!(f, "{v:?}"),
+        }
     }
 }
 

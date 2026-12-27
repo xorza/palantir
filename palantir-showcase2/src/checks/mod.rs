@@ -59,8 +59,6 @@ struct Checks {
     ticks: u32,
     typed: String,
     edits: u32,
-    /// The composition so far, copied out of the `Ui` for the line that shows it.
-    preedit: String,
 }
 
 fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
@@ -139,21 +137,25 @@ fn cursors(ui: &mut Ui, k: Kit) {
     });
 }
 
-fn input_method(ui: &mut Ui, k: Kit, checks: &mut Checks) {
-    let field = TextEdit::new(&mut checks.typed)
+fn input_method(ui: &mut Ui, k: Kit, checks: &Checks) {
+    TextEdit::new(&checks.typed)
         .placeholder("type with an input method")
         .size(SizeSpec::FILL_W)
         .max_size((420.0, f32::INFINITY))
-        .show(ui);
-    checks.edits += u32::from(field.changed);
-    checks.preedit.clear();
-    if let Some(preedit) = ui.ime_preedit() {
-        checks.preedit.push_str(preedit.text);
-    }
+        .show(ui)
+        .on_change(ui, |text| {
+            let text = text.to_owned();
+            Action::page(|checks: &mut Checks| {
+                checks.typed = text;
+                checks.edits += 1;
+            })
+        });
+    let composing = ui
+        .ime_preedit()
+        .map_or_else(String::new, |preedit| preedit.text.to_owned());
     let line = fmt!(
         ui,
-        "composing {:?}\nbound {:?}, {} edits",
-        checks.preedit,
+        "composing {composing:?}\nbound {:?}, {} edits",
         checks.typed,
         checks.edits
     );

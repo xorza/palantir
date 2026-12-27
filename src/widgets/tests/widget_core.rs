@@ -106,10 +106,10 @@ fn every_constructor_takes_its_call_site_for_an_id() {
         };
         at
     }
-    let mut color = RgbaF32::WHITE;
-    let mut coords = ColorCoords::new(ColorModel::Hsv, 0.0, 0.0, 1.0);
-    let (mut number, mut page) = (0.5_f64, 0_usize);
-    let (mut text, mut split) = (String::new(), SplitSize::HALF);
+    let color = RgbaF32::WHITE;
+    let coords = ColorCoords::new(ColorModel::Hsv, 0.0, 0.0, 1.0);
+    let (number, mut page) = (0.5_f64, 0_usize);
+    let (text, mut split) = (String::new(), SplitSize::HALF);
     let paint = Rc::new(RefCell::new(NoopPaint));
     let rows = [
         ("Block", site(Block::new())),
@@ -117,19 +117,19 @@ fn every_constructor_takes_its_call_site_for_an_id() {
         ("Checkbox", site(Checkbox::new(false))),
         (
             "ColorButton",
-            site(ColorButton::new(ColorPicker::new(&mut color))),
+            site(ColorButton::new(ColorPicker::new(color))),
         ),
-        ("ColorField", site(ColorField::new(&mut coords))),
-        ("ColorPicker", site(ColorPicker::new(&mut color))),
-        ("ColorStrip::hue", site(ColorStrip::hue(&mut coords))),
-        ("ColorStrip::alpha", site(ColorStrip::alpha(&mut color))),
+        ("ColorField", site(ColorField::new(coords))),
+        ("ColorPicker", site(ColorPicker::new(color))),
+        ("ColorStrip::hue", site(ColorStrip::hue(coords))),
+        ("ColorStrip::alpha", site(ColorStrip::alpha(color))),
         ("ColorSwatch", site(ColorSwatch::new(RgbaF32::WHITE))),
         ("ComboBox::new", site(ComboBox::new(&"a", ["a"]))),
         (
             "ComboBox::labeled",
             site(ComboBox::labeled(&"a", ["a"], |_| "a")),
         ),
-        ("DragValue", site(DragValue::new(&mut number))),
+        ("DragValue", site(DragValue::new(number))),
         ("EditableLabel", site(EditableLabel::new("a"))),
         ("Expander", site(Expander::new("a"))),
         ("GpuView", site(GpuView::new(&paint))),
@@ -172,8 +172,7 @@ fn every_constructor_takes_its_call_site_for_an_id() {
             site(TabbedView::labeled(&mut page, &["a"], |_| "a")),
         ),
         ("Text", site(Text::new("a"))),
-        ("TextEdit::new", site(TextEdit::new(&mut text))),
-        ("TextEdit::buffered", site(TextEdit::buffered("a"))),
+        ("TextEdit::new", site(TextEdit::new(text.as_str()))),
     ];
     for (constructor, at) in rows {
         assert_eq!(at.file(), file!(), "{constructor} takes {at}");

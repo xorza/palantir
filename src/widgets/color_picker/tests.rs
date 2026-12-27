@@ -11,9 +11,11 @@ use crate::primitives::math::domain::test_internals::assert_close;
 use crate::theme::Theme;
 use crate::theme::color_picker::ColorPickerTheme;
 use crate::theme::color_scheme::ColorScheme;
+use crate::ui::Ui;
+use crate::ui::edit::Edit;
+use crate::ui::edit::test_internals::Given;
 use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::value_response::ValueResponse;
 use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_picker::picker_state::PickerState;
 use crate::widgets::color_picker::swatch_row::SwatchRow;
@@ -24,21 +26,43 @@ use crate::widgets::radio_group::option_id;
 use crate::widgets::text_edit::TextEdit;
 use glam::{UVec2, Vec2};
 
-fn harness() -> Harness {
-    Harness::new(UVec2::new(320, 460))
+type PickerHarness = Harness<Edit<RgbaF32>>;
+
+fn harness() -> PickerHarness {
+    Harness::builder(UVec2::new(320, 460)).actions().build()
 }
 
-fn frame(h: &mut Harness, id: WidgetId, color: &mut RgbaF32) -> ValueResponse {
-    h.frame_value(|ui| ColorPicker::new(color).alpha(true).id(id).show(ui))
+/// A frame of an app that takes each color of a picker with an alpha bar.
+fn frame(h: &mut PickerHarness, id: WidgetId, color: &mut RgbaF32) -> Given<RgbaF32> {
+    frame_set(h, id, color, |picker| picker.alpha(true))
+}
+
+fn frame_set<'s>(
+    h: &mut PickerHarness,
+    id: WidgetId,
+    color: &mut RgbaF32,
+    set: impl Fn(ColorPicker<'s>) -> ColorPicker<'s>,
+) -> Given<RgbaF32> {
+    h.frame_live(color, |ui, &color| record(ui, id, color, &set))
+}
+
+fn record<'s>(
+    ui: &mut Ui<Edit<RgbaF32>>,
+    id: WidgetId,
+    color: RgbaF32,
+    set: impl Fn(ColorPicker<'s>) -> ColorPicker<'s>,
+) {
+    let picker = set(ColorPicker::new(color)).id(id);
+    picker.show(ui).on_event(ui, |edit| *edit);
 }
 
 /// A bound color that is not finite is refused where the app passes it.
 #[test]
 fn a_bound_color_that_is_not_finite_is_refused() {
-    let mut color = RgbaF32::new(f32::NAN, 0.0, 0.0, 1.0);
+    let color = RgbaF32::new(f32::NAN, 0.0, 0.0, 1.0);
     let rule = color::CHANNEL_RULE;
     let line = line!() + 1;
-    let site = panic_probe::panic_site(rule, || drop(ColorPicker::new(&mut color)));
+    let site = panic_probe::panic_site(rule, || drop(ColorPicker::new(color)));
     assert_eq!(site, format!("{}:{line}", file!()));
 }
 
@@ -80,9 +104,10 @@ fn an_outside_edit_re_seeds_the_axes() {
     frame(&mut h, id, &mut color);
 
     color = RgbaF32::hex(0xff8800);
-    let edges = frame(&mut h, id, &mut color);
-    assert!(
-        !edges.changed,
+    let given = frame(&mut h, id, &mut color);
+    assert_eq!(
+        given.0,
+        [],
         "the picker does not rewrite what it was handed"
     );
     assert_eq!(color.to_srgba8().r, 0xff, "and it keeps the color intact");
@@ -123,20 +148,10 @@ fn the_model_switch_keeps_the_color() {
     let id = WidgetId::from_hash("picker-model-switch");
     let mut h = harness();
     let mut color = RgbaF32::hex(0x4cd3ff);
-    h.frame(|ui| {
-        ColorPicker::new(&mut color)
-            .model(ColorModel::Hsv)
-            .id(id)
-            .show(ui);
-    });
-    let pinned = color;
-    h.frame(|ui| {
-        ColorPicker::new(&mut color)
-            .model(ColorModel::Okhsv)
-            .id(id)
-            .show(ui);
-    });
-    assert_eq!(color, pinned, "a pinned model change is not an edit");
+    for model in [ColorModel::Hsv, ColorModel::Okhsv] {
+        let given = frame_set(&mut h, id, &mut color, |picker| picker.model(model));
+        assert_eq!(given.0, [], "a pinned model change is not an edit");
+    }
 }
 
 /// The other model reads its axes from the color, not from the axes the first one clamped it to:
@@ -153,19 +168,18 @@ fn the_model_switch_reads_the_color_itself() {
         let mut h = harness();
         let mut color = wide;
         frame(&mut h, id, &mut color);
-        assert_eq!(h.state::<PickerState>(id).unwrap().coords, okhsv);
+        assert_eq!(h.state::<PickerState>(id).unwrap().shown.coords, okhsv);
         if pinned {
-            h.frame(|ui| {
-                let picker = ColorPicker::new(&mut color).alpha(true).id(id);
-                picker.model(ColorModel::Hsv).show(ui);
+            frame_set(&mut h, id, &mut color, |picker| {
+                picker.alpha(true).model(ColorModel::Hsv)
             });
         } else {
             h.click(option_id(id.with("models"), 1));
             frame(&mut h, id, &mut color);
         }
         let state = h.state::<PickerState>(id).unwrap();
-        assert_eq!(state.coords, want, "pinned {pinned}");
-        assert_eq!(state.settled_coords(), want, "pinned {pinned}");
+        assert_eq!(state.shown.coords, want, "pinned {pinned}");
+        assert_eq!(state.settled.coords, want, "pinned {pinned}");
         assert_eq!(color, wide, "pinned {pinned}");
     }
 }
@@ -176,21 +190,15 @@ fn the_channel_boxes_are_one_fixed_width() {
     let id = WidgetId::from_hash("picker-fixed-values");
     let mut h = harness();
     let mut color = RgbaF32::from_srgba8(SrgbaU8::rgb(9, 9, 9));
-    let widths = |h: &mut Harness, color: &mut RgbaF32| {
-        h.frame_value(|ui| {
-            ColorPicker::new(color).alpha(true).id(id).show(ui);
-            ["R", "G", "B", "S"].map(|name| {
-                ui.response_for(id.with(name).with("value"))
-                    .layout_rect
-                    .expect("the value box laid out")
-                    .size
-                    .w
-            })
+    let widths = |h: &PickerHarness| {
+        ["R", "G", "B", "S"].map(|name| {
+            let value = h.layout_rect(id.with(name).with("value"));
+            value.expect("the value box laid out").size.w
         })
     };
     frame(&mut h, id, &mut color);
     frame(&mut h, id, &mut color);
-    let narrow = widths(&mut h, &mut color);
+    let narrow = widths(&h);
     assert!(narrow[0] > 0.0, "the boxes have a width at all");
     for (name, width) in ["R", "G", "B", "S"].iter().zip(narrow) {
         assert_eq!(width, narrow[0], "{name} is a different width");
@@ -198,7 +206,7 @@ fn the_channel_boxes_are_one_fixed_width() {
 
     color = RgbaF32::from_srgba8(SrgbaU8::rgb(200, 211, 255));
     frame(&mut h, id, &mut color);
-    let wide = widths(&mut h, &mut color);
+    let wide = widths(&h);
     assert_eq!(wide, narrow, "the boxes followed their digits");
 }
 
@@ -222,10 +230,10 @@ fn the_style_reaches_the_panel_and_a_caller_gap_wins() {
     let measure = |style: Option<&ColorPickerTheme>, caller_gap: Option<f32>| {
         let id = WidgetId::from_hash("picker-style");
         let mut h = harness();
-        let mut color = RgbaF32::hex(0x4cd3ff);
+        let color = RgbaF32::hex(0x4cd3ff);
         let given = [color];
         h.frame(|ui| {
-            let mut picker = ColorPicker::new(&mut color)
+            let mut picker = ColorPicker::new(color)
                 .swatches(SwatchRow::Fixed(&given))
                 .style(style)
                 .id(id);
@@ -301,9 +309,9 @@ fn the_swatch_row_shows_only_when_asked() {
         ("fixed", Some(SwatchRow::Fixed(&OWN)), Some(2)),
     ] {
         let mut h = harness();
-        let mut color = RgbaF32::hex(0x4cd3ff);
+        let color = RgbaF32::hex(0x4cd3ff);
         h.frame(|ui| {
-            let mut picker = ColorPicker::new(&mut color).id(id);
+            let mut picker = ColorPicker::new(color).id(id);
             if let Some(row) = row {
                 picker = picker.swatches(row);
             }
@@ -322,14 +330,9 @@ fn keyboard_nudges_leave_the_history_alone() {
     let id = WidgetId::from_hash("picker-nudges");
     let mut h = harness();
     let mut color = RgbaF32::hex(0x4cd3ff);
-    let frame = |h: &mut Harness, color: &mut RgbaF32| {
-        h.frame_value(|ui| {
-            ColorPicker::new(color)
-                .swatches(SwatchRow::History)
-                .id(id)
-                .show(ui)
-                .committed
-        })
+    let frame = |h: &mut PickerHarness, color: &mut RgbaF32| {
+        let history = |picker: ColorPicker<'static>| picker.swatches(SwatchRow::History);
+        frame_set(h, id, color, history).commits()
     };
     frame(&mut h, &mut color);
     frame(&mut h, &mut color);
@@ -341,7 +344,7 @@ fn keyboard_nudges_leave_the_history_alone() {
     let mut committed = 0;
     for _ in 0..16 {
         h.key(Key::ArrowRight);
-        committed += usize::from(frame(&mut h, &mut color));
+        committed += frame(&mut h, &mut color);
     }
     assert!(committed > 0, "premise: a nudge commits");
     assert_eq!(h.state::<PickerState>(id).unwrap().history.peek(), &*row);
@@ -354,7 +357,7 @@ fn keyboard_nudges_leave_the_history_alone() {
     let mut committed = 0;
     for _ in 0..16 {
         h.key(Key::ArrowUp);
-        committed += usize::from(frame(&mut h, &mut color));
+        committed += frame(&mut h, &mut color);
     }
     assert_eq!(committed, 16, "premise: each nudge of the R value commits");
     assert_ne!(color, before, "premise: the nudges moved red");
@@ -364,7 +367,7 @@ fn keyboard_nudges_leave_the_history_alone() {
     h.key(Key::Char('9'));
     frame(&mut h, &mut color);
     h.key(Key::Enter);
-    assert!(frame(&mut h, &mut color), "the typed value commits");
+    assert_eq!(frame(&mut h, &mut color), 1, "the typed value commits");
     assert_eq!(color.to_srgba8().r, 9);
     let history = h.state::<PickerState>(id).unwrap().history.peek().to_vec();
     assert_eq!(history[0], color, "a typed value is a pick");
@@ -386,7 +389,7 @@ fn the_hex_field_commits_a_typed_color_and_nothing_else() {
     h.ui_mut().clear_focus();
     frame(&mut h, id, &mut color).assert_signals(false, false, "an unchanged blur");
 
-    let retype = |h: &mut Harness, color: &mut RgbaF32, text: &str, end: Key| {
+    let retype = |h: &mut PickerHarness, color: &mut RgbaF32, text: &str, end: Key| {
         h.ui_mut().set_focus(hex);
         frame(h, id, color);
         h.key(Key::End);
@@ -411,20 +414,19 @@ fn the_hex_field_commits_a_typed_color_and_nothing_else() {
     frame(&mut h, id, &mut color);
     assert_eq!(h.ui().focused(), Some(hex), "premise");
     h.click(id.with("field"));
-    let picked = h.frame_passes(|ui| ColorPicker::new(&mut color).alpha(true).id(id).show(ui));
-    assert_eq!(picked.count_where(|edit| edit.committed), 1);
+    assert_eq!(frame(&mut h, id, &mut color).commits(), 1);
     let want = ColorCoords::from_color(RgbaF32::hex(0x4cd3ff), ColorModel::Okhsv, 0.0)
         .with_saturation(0.5)
         .with_value(0.5);
     assert_eq!(color, want.to_color(), "the center of the field");
 
-    assert!(retype(&mut h, &mut color, "#ff8800", Key::Enter).committed);
+    assert!(retype(&mut h, &mut color, "#ff8800", Key::Enter).committed());
     assert_eq!(color.to_srgba8(), RgbaF32::hex(0xff8800).to_srgba8());
 
     // A paste brings the space around it, more than the seven characters a color has.
     retype(&mut h, &mut color, " #0088ff", Key::Enter);
     assert_eq!(color.to_srgba8(), RgbaF32::hex(0x0088ff).to_srgba8());
-    assert!(retype(&mut h, &mut color, "#ff8800", Key::Enter).committed);
+    assert!(retype(&mut h, &mut color, "#ff8800", Key::Enter).committed());
 
     retype(&mut h, &mut color, "#0000ff", Key::Escape).assert_signals(false, false, "Escape");
     assert_eq!(color.to_srgba8(), RgbaF32::hex(0xff8800).to_srgba8());
@@ -457,13 +459,9 @@ fn a_gesture_that_keeps_the_color_commits_nothing() {
         let id = WidgetId::from_hash("picker-keeps");
         let mut h = harness();
         let mut color = RgbaF32::hex(start);
-        let frame = |h: &mut Harness, color: &mut RgbaF32| {
-            h.frame_passes(|ui| {
-                ColorPicker::new(color)
-                    .swatches(SwatchRow::History)
-                    .id(id)
-                    .show(ui)
-            })
+        let frame = |h: &mut PickerHarness, color: &mut RgbaF32| {
+            let history = |picker: ColorPicker<'static>| picker.swatches(SwatchRow::History);
+            frame_set(h, id, color, history).0
         };
         // The color is in the row, yet not at its front, where a pick would move it.
         let mut row = vec![RgbaF32::WHITE, color];
@@ -475,39 +473,33 @@ fn a_gesture_that_keeps_the_color_commits_nothing() {
             row = state.history.peek().to_vec();
         });
         frame(&mut h, &mut color);
-        let mut passes = Vec::new();
+        let mut given = Vec::new();
         match gesture {
             Gesture::Swatch => {
                 h.click(id.with("swatch").with(1_usize));
-                passes.push(frame(&mut h, &mut color));
+                given.extend(frame(&mut h, &mut color));
             }
             Gesture::Hue => {
                 let bar = h.rect(id.with("hue")).expect("the hue bar");
                 h.press(id.with("hue"), PointerButton::Left);
-                passes.push(frame(&mut h, &mut color));
+                given.extend(frame(&mut h, &mut color));
                 h.drag_to(bar.center() + Vec2::new(40.0, 0.0));
-                passes.push(frame(&mut h, &mut color));
+                given.extend(frame(&mut h, &mut color));
                 h.release(PointerButton::Left);
-                passes.push(frame(&mut h, &mut color));
+                given.extend(frame(&mut h, &mut color));
             }
             Gesture::OpenAndLeave => {
                 let red = id.with("R").with("value");
                 h.click(red);
-                passes.push(frame(&mut h, &mut color));
-                passes.push(frame(&mut h, &mut color));
+                given.extend(frame(&mut h, &mut color));
+                given.extend(frame(&mut h, &mut color));
                 assert!(DragValue::is_editing(h.ui(), red), "{label}: premise");
                 h.ui_mut().clear_focus();
-                passes.push(frame(&mut h, &mut color));
+                given.extend(frame(&mut h, &mut color));
             }
         }
-        passes.push(frame(&mut h, &mut color));
-        for frame in &passes {
-            assert_eq!(
-                frame.count_where(|e| e.changed || e.committed),
-                0,
-                "{label}: {frame:?}"
-            );
-        }
+        given.extend(frame(&mut h, &mut color));
+        assert_eq!(given, [], "{label}");
         assert_eq!(color, RgbaF32::hex(start), "{label}: bit for bit");
         assert_eq!(
             h.state::<PickerState>(id).unwrap().history.peek(),
@@ -527,32 +519,30 @@ fn a_field_drag_commits_once_and_black_keeps_a_given_hue() {
         let mut h = harness();
         let start = RgbaF32::hex(0x4cd3ff);
         let mut color = start;
-        let frame = |h: &mut Harness, color: &mut RgbaF32| {
-            h.frame_passes(|ui| {
-                let mut draft = *color;
-                let edges = ColorPicker::new(&mut draft).id(id).show(ui);
-                if edges.committed || !deferred {
-                    *color = draft;
-                }
-                edges
-            })
+        let frame = |h: &mut PickerHarness, color: &mut RgbaF32| {
+            let show = |ui: &mut Ui<Edit<RgbaF32>>, &color: &RgbaF32| record(ui, id, color, |p| p);
+            if deferred {
+                h.frame_deferred(color, show)
+            } else {
+                h.frame_live(color, show)
+            }
         };
         frame(&mut h, &mut color);
         h.press(Vec2::new(100.0, 80.0), PointerButton::Left);
-        assert_eq!(frame(&mut h, &mut color).count_where(|e| e.committed), 0);
+        assert_eq!(frame(&mut h, &mut color).commits(), 0);
         h.drag_to(Vec2::new(150.0, 40.0));
-        assert_eq!(frame(&mut h, &mut color).count_where(|e| e.committed), 0);
+        assert_eq!(frame(&mut h, &mut color).commits(), 0);
         assert_eq!(color == start, deferred, "a live caller sees each step");
         h.release(PointerButton::Left);
         let released = frame(&mut h, &mut color);
-        assert_eq!(released.count_where(|e| e.committed), 1, "{deferred}");
+        assert_eq!(released.commits(), 1, "{deferred}");
         assert_ne!(color, start, "{deferred}");
-        let coords = h.state::<PickerState>(id).unwrap().coords;
+        let coords = h.state::<PickerState>(id).unwrap().shown.coords;
         assert_eq!(coords.to_color(), color, "{deferred}: the axes made it");
 
         let mut h = harness();
         let mut color = RgbaF32::hex(0x000000);
-        let hue_of = |h: &Harness| h.state::<PickerState>(id).unwrap().coords.hue();
+        let hue_of = |h: &PickerHarness| h.state::<PickerState>(id).unwrap().shown.coords.hue();
         frame(&mut h, &mut color);
         h.click(id.with("hue"));
         frame(&mut h, &mut color);
@@ -579,26 +569,23 @@ fn a_dropped_drag_settles_where_it_left_the_color() {
     let given = [start];
     let mut h = harness();
     let mut color = start;
-    let frame = |h: &mut Harness, color: &mut RgbaF32, disabled: bool| {
-        h.frame_value(|ui| {
-            ColorPicker::new(color)
-                .swatches(SwatchRow::Fixed(&given))
-                .id(id)
-                .disabled(disabled)
-                .show(ui)
+    let frame = |h: &mut PickerHarness, color: &mut RgbaF32, disabled: bool| {
+        frame_set(h, id, color, |picker| {
+            let picker = picker.swatches(SwatchRow::Fixed(&given));
+            picker.disabled(disabled)
         })
     };
     frame(&mut h, &mut color, false);
     h.press(Vec2::new(100.0, 80.0), PointerButton::Left);
-    assert!(!frame(&mut h, &mut color, false).committed);
-    assert!(!frame(&mut h, &mut color, true).committed);
+    assert!(!frame(&mut h, &mut color, false).committed());
+    assert!(!frame(&mut h, &mut color, true).committed());
     h.release(PointerButton::Left);
-    assert!(!frame(&mut h, &mut color, true).committed);
+    assert!(!frame(&mut h, &mut color, true).committed());
     frame(&mut h, &mut color, false);
     let left = color;
     assert_ne!(left, start, "premise: the drag moved it");
 
-    DragValue::start_editing(h.ui_mut(), id.with("R").with("value"));
+    h.command(|commands| DragValue::start_editing(commands, id.with("R").with("value")));
     frame(&mut h, &mut color, false);
     for _ in 0..2 {
         h.key(Key::Escape);
@@ -627,12 +614,12 @@ fn escape_in_a_channel_restores_the_exact_color() {
         let mut color = ColorCoords::new(ColorModel::Okhsv, 0.6214, 0.437, 0.613)
             .to_color()
             .with_alpha(0.333);
-        let frame = |h: &mut Harness, color: &mut RgbaF32| {
-            h.frame_value(|ui| ColorPicker::new(color).alpha(alpha_on).id(id).show(ui))
+        let frame = |h: &mut PickerHarness, color: &mut RgbaF32| {
+            frame_set(h, id, color, |picker| picker.alpha(alpha_on))
         };
         frame(&mut h, &mut color);
         let start = color;
-        let coords = h.state::<PickerState>(id).unwrap().coords;
+        let coords = h.state::<PickerState>(id).unwrap().shown.coords;
         h.ui_mut().set_focus(id.with(channel).with("value"));
         h.key(Key::Char('9'));
         frame(&mut h, &mut color);
@@ -641,7 +628,7 @@ fn escape_in_a_channel_restores_the_exact_color() {
         frame(&mut h, &mut color).assert_signals(true, false, channel);
         assert_eq!(color, start, "{channel}");
         assert_eq!(
-            h.state::<PickerState>(id).unwrap().coords,
+            h.state::<PickerState>(id).unwrap().shown.coords,
             coords,
             "{channel}"
         );
@@ -657,18 +644,15 @@ fn a_swatch_gives_its_opacity_only_where_it_shows() {
     for (alpha_on, want) in [(true, 1.0), (false, 0.5)] {
         let mut h = harness();
         let mut color = RgbaF32::hex(0x4cd3ff).with_alpha(0.5);
-        let mut record = |h: &mut Harness| {
-            h.frame_value(|ui| {
-                ColorPicker::new(&mut color)
-                    .alpha(alpha_on)
-                    .swatches(SwatchRow::Fixed(&given))
-                    .id(id)
-                    .show(ui)
+        let mut frame = |h: &mut PickerHarness| {
+            frame_set(h, id, &mut color, |picker| {
+                let picker = picker.alpha(alpha_on);
+                picker.swatches(SwatchRow::Fixed(&given))
             })
         };
-        record(&mut h);
+        frame(&mut h);
         h.click(id.with("swatch").with(0_usize));
-        record(&mut h).assert_signals(true, true, "the pick");
+        frame(&mut h).assert_signals(true, true, "the pick");
         assert_eq!(color, given[0].with_alpha(want), "alpha {alpha_on}");
     }
 }
@@ -712,14 +696,13 @@ fn a_chip_scrubbed_out_and_back_leaves_the_color() {
         let mut h = harness();
         let mut color = start;
         let mut commits = 0;
-        let mut frame = |h: &mut Harness| {
-            let passes =
-                h.frame_passes(|ui| ColorPicker::new(&mut color).alpha(alpha_on).id(id).show(ui));
-            commits += passes.count_where(|edges| edges.committed);
+        let mut frame = |h: &mut PickerHarness| {
+            let given = frame_set(h, id, &mut color, |picker| picker.alpha(alpha_on));
+            commits += given.commits();
             (color, commits)
         };
         assert_eq!(frame(&mut h), (start, 0), "{label}");
-        let coords = h.state::<PickerState>(id).unwrap().coords;
+        let coords = h.state::<PickerState>(id).unwrap().shown.coords;
         let at = h.center_of(id.with(chip).with("value"));
         h.press(at, PointerButton::Left);
         h.drag_to(at + Vec2::new(-12.0, 0.0));
@@ -729,7 +712,7 @@ fn a_chip_scrubbed_out_and_back_leaves_the_color() {
         h.release(PointerButton::Left);
         assert_eq!(frame(&mut h), (start, 0), "{label}: released");
         assert_eq!(
-            h.state::<PickerState>(id).unwrap().coords,
+            h.state::<PickerState>(id).unwrap().shown.coords,
             coords,
             "{label}"
         );
@@ -750,17 +733,12 @@ fn a_press_that_ends_a_value_edit_commits_after_it() {
             let mut h = harness();
             let mut color = start;
             let mut commits = Vec::new();
-            let mut frame = |h: &mut Harness| {
-                h.frame(|ui| {
-                    if ColorPicker::new(&mut color)
-                        .alpha(true)
-                        .id(id)
-                        .show(ui)
-                        .committed
-                    {
+            let mut frame = |h: &mut PickerHarness| {
+                for edit in frame(h, id, &mut color).0 {
+                    if let Edit::Committed(color) = edit {
                         commits.push(color);
                     }
-                });
+                }
             };
             frame(&mut h);
             h.ui_mut().set_focus(id.with(chip).with("value"));
@@ -797,7 +775,7 @@ fn a_press_that_ends_a_value_edit_commits_after_it() {
 /// What records before a control shows what the control wrote in the same frame: a press on the hue
 /// bar leaves the field built at the new hue and the preview in the new color, for a caller that
 /// adopts each color and one that adopts on the commit. A drag cut off by the panel's disabling
-/// gives the second one its color back, and the next frame asks for no other.
+/// shows the second one its own color again.
 #[test]
 fn a_press_shows_in_what_records_before_it() {
     let id = WidgetId::from_hash("picker-shows-press");
@@ -805,41 +783,38 @@ fn a_press_shows_in_what_records_before_it() {
     for deferred in [false, true] {
         let mut h = harness();
         let mut color = start;
-        let mut last = start;
-        let mut frame = |h: &mut Harness, disabled: bool| {
-            h.frame(|ui| {
-                let mut draft = color;
-                let edit = ColorPicker::new(&mut draft)
-                    .id(id)
-                    .disabled(disabled)
-                    .show(ui);
-                last = draft;
-                if edit.committed || !deferred {
-                    color = draft;
-                }
-            });
-            last
+        let mut frame = |h: &mut PickerHarness, disabled: bool| {
+            let show = |ui: &mut Ui<Edit<RgbaF32>>, &color: &RgbaF32| {
+                record(ui, id, color, |picker| picker.disabled(disabled));
+            };
+            if deferred {
+                h.frame_deferred(&mut color, show)
+            } else {
+                h.frame_live(&mut color, show)
+            }
         };
-        let hue_of = |h: &Harness| {
+        let hue_of = |h: &PickerHarness| {
             h.state::<ColorSurface<(ColorModel, f32)>>(id.with("field"))
                 .and_then(ColorSurface::built_key)
                 .expect("the field built its texture")
                 .1
         };
-        let _ = frame(&mut h, false);
+        let preview =
+            |h: &PickerHarness| color_swatch::test_internals::color_of(h, id.with("preview"));
+        frame(&mut h, false);
         assert_ne!(hue_of(&h), 0.5, "premise");
 
         h.press(id.with("hue"), PointerButton::Left);
-        let pressed = frame(&mut h, false);
-        let want = ColorCoords::from_color(start, ColorModel::Okhsv, 0.0).with_hue(0.5);
-        assert_eq!(pressed, want.to_color(), "{deferred}");
+        let pressed = ColorCoords::from_color(start, ColorModel::Okhsv, 0.0).with_hue(0.5);
+        let pressed = pressed.to_color();
+        assert_eq!(frame(&mut h, false).0, [Edit::Changed(pressed)]);
         assert_eq!(hue_of(&h), 0.5, "{deferred}");
-        let preview = color_swatch::test_internals::color_of(&h, id.with("preview"));
-        assert_eq!(preview, pressed.to_f16(), "{deferred}");
+        assert_eq!(preview(&h), pressed.to_f16(), "{deferred}");
 
-        let cut = frame(&mut h, true);
-        assert_eq!(cut, if deferred { start } else { pressed }, "{deferred}");
+        let cut = if deferred { start } else { pressed };
+        assert_eq!(frame(&mut h, true).0, [], "{deferred}");
         h.release(PointerButton::Left);
-        assert_eq!(frame(&mut h, false), cut, "{deferred}");
+        assert_eq!(frame(&mut h, false).0, [], "{deferred}");
+        assert_eq!(preview(&h), cut.to_f16(), "{deferred}");
     }
 }

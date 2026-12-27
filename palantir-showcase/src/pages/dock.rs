@@ -101,13 +101,13 @@ impl Default for State {
 
 /// What the panes show: the canvas's color, which the layers pane picks, and the last operation.
 #[derive(Debug)]
-struct Panes<'a> {
+struct Panes {
     k: Kit,
-    color: &'a mut RgbaF32,
+    color: RgbaF32,
     last: Option<DockOperation<Tab>>,
 }
 
-impl DockTabs for Panes<'_> {
+impl DockTabs for Panes {
     type Tab = Tab;
 
     type Action = Action;
@@ -130,11 +130,13 @@ impl DockTabs for Panes<'_> {
                     Tab::Canvas => {
                         Block::new()
                             .size(SizeSpec::FILL)
-                            .chrome(Chrome::rounded(*self.color, Corners::all(M.radius.card)))
+                            .chrome(Chrome::rounded(self.color, Corners::all(M.radius.card)))
                             .show(ui);
                     }
                     Tab::Layers => {
-                        ColorPicker::new(self.color).show(ui);
+                        ColorPicker::new(self.color)
+                            .show(ui)
+                            .on_change(ui, |v| Action::set(|s: &mut State| &mut s.color, v));
                     }
                     Tab::History => {
                         let last = describe(ui, self.last);
@@ -200,7 +202,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
             s.apply_operations();
             let mut panes = Panes {
                 k,
-                color: &mut s.color,
+                color: s.color,
                 last: s.last,
             };
             DockView::emitting(dock_id, &s.dock, &mut s.operations)

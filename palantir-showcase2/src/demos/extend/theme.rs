@@ -156,7 +156,7 @@ impl Demo for Themes {
         // An app hands its theme to `Assets::load_theme` and every widget wears it; here each
         // takes its slot by `style`, and the page around them stays as it is.
         let kept = self.kept.as_ref().expect("built above");
-        controls(ui, k, kept, &mut self.planet);
+        controls(ui, k, kept, &self.planet);
         // The framework draws the ring, from the window's theme: the tour's own.
         app.appearance.set_ring_width(self.ring);
     }
@@ -213,7 +213,7 @@ fn planet_set<T: 'static>(slot: fn(&mut Planet) -> &mut T, value: T) -> Action {
     stage::change(move |demo: &mut Themes| *slot(&mut demo.planet) = value)
 }
 
-fn controls(ui: &mut Ui, k: Kit, kept: &Kept, planet: &mut Planet) {
+fn controls(ui: &mut Ui, k: Kit, kept: &Kept, planet: &Planet) {
     let Kept { theme, accent, .. } = kept;
     Panel::vstack()
         .size((Sizing::fixed(380.0), Sizing::HUG))
@@ -222,10 +222,11 @@ fn controls(ui: &mut Ui, k: Kit, kept: &Kept, planet: &mut Planet) {
         .chrome(k.t.card())
         .show(ui, |ui| {
             Text::new("Planet session").style(&k.t.strong()).show(ui);
-            TextEdit::new(&mut planet.name)
+            TextEdit::new(&planet.name)
                 .style(&theme.text_edit)
                 .size(SizeSpec::FILL_W)
-                .show(ui);
+                .show(ui)
+                .on_change(ui, |v| planet_set(|p| &mut p.name, v.to_owned()));
             RadioGroup::new(&planet.filter)
                 .look(RadioLook::Segment(Some(&theme.segmented)))
                 .axis(Axis::X)

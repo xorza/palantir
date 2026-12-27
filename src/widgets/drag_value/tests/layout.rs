@@ -12,7 +12,8 @@ use crate::scene::layer::Layer;
 use crate::shape::record::ShapeRecord;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
-use crate::widgets::drag_value::{DragValue, DragValueState};
+use crate::widgets::drag_value::DragValue;
+use crate::widgets::drag_value::number_edit::DragValueState;
 use crate::widgets::panel::Panel;
 use glam::{UVec2, Vec2};
 
@@ -20,11 +21,11 @@ use glam::{UVec2, Vec2};
 fn editing_a_long_value_holds_the_field_width() {
     let surface = UVec2::new(400, 120);
     let id = WidgetId::from_hash("dv-width");
-    let mut v = 1.984_573_845_634_985_2_f64;
+    let v = 1.984_573_845_634_985_2_f64;
 
     // A `Hug` row lets the chip drive the width: the editor seeds the
     // full-precision value and must scroll within the chip's width.
-    let render = |ui: &mut Ui, v: &mut f64| {
+    let render = |ui: &mut Ui, v: f64| {
         Panel::hstack()
             .id(WidgetId::from_hash("dv-row"))
             .size(SizeSpec::HUG)
@@ -39,12 +40,12 @@ fn editing_a_long_value_holds_the_field_width() {
     };
 
     let mut h = Harness::mono(surface);
-    h.frame(|ui| render(ui, &mut v));
+    h.frame(|ui| render(ui, v));
     let display_w = h.layout_rect(id).unwrap().size.w;
 
     h.ui_mut().set_focus(id);
     h.key(Key::Enter);
-    h.frame(|ui| render(ui, &mut v));
+    h.frame(|ui| render(ui, v));
     let edit_w = h.layout_rect(id).unwrap().size.w;
 
     // "1.985": five 8 px chars + 2 × 1.5 caret reserve + 2 × 12 padding + 2 × 1 border, above
@@ -61,12 +62,12 @@ fn editing_a_long_value_holds_the_field_width() {
 fn editing_under_a_scaled_canvas_does_not_panic() {
     let surface = UVec2::new(400, 120);
     let id = WidgetId::from_hash("dv-zoom");
-    let mut v = 1.984_573_845_634_985_2_f64;
+    let v = 1.984_573_845_634_985_2_f64;
 
     // A 0.5× parent halves the chip's rect to ~60 while `min_size` is 100: the
     // cap must read the logical width or `AxisSlot::resolve`'s `clamp(100, 60)` panics.
     let mut h = Harness::mono(surface);
-    let draw = |ui: &mut Ui, v: &mut f64| {
+    let draw = |ui: &mut Ui, v: f64| {
         Panel::zstack()
             .id(WidgetId::from_hash("dv-zoom-row"))
             .transform(TranslateScale::new(Vec2::ZERO, 0.5))
@@ -80,10 +81,10 @@ fn editing_under_a_scaled_canvas_does_not_panic() {
                     .show(ui);
             });
     };
-    h.frame(|ui| draw(ui, &mut v));
+    h.frame(|ui| draw(ui, v));
     h.ui_mut().set_focus(id);
     h.key(Key::Enter);
-    h.frame(|ui| draw(ui, &mut v));
+    h.frame(|ui| draw(ui, v));
 }
 
 /// Entering edit mode must not move, resize or re-place the widget. Chip and editor share one
@@ -119,12 +120,12 @@ fn entering_edit_mode_preserves_the_callers_node_placement() {
 
     let id = WidgetId::from_hash("configured-drag-value");
     let scene = |ui: &mut Ui| {
-        let mut v = 1.5_f64;
+        let v = 1.5_f64;
         Panel::canvas()
             .id(WidgetId::from_hash("canvas"))
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                DragValue::new(&mut v)
+                DragValue::new(v)
                     .id(id)
                     .padding(padding)
                     .margin(margin)
@@ -167,8 +168,8 @@ fn entering_edit_mode_preserves_the_callers_node_placement() {
 #[test]
 fn entering_edit_mode_keeps_the_chips_box() {
     let id = WidgetId::from_hash("dv-box");
-    let mut fps = 120_i64;
-    let render = |ui: &mut Ui, v: &mut i64| {
+    let fps = 120_i64;
+    let render = |ui: &mut Ui, v: i64| {
         Panel::hstack()
             .id(WidgetId::from_hash("dv-box-row"))
             .gap(8.0)
@@ -184,13 +185,13 @@ fn entering_edit_mode_keeps_the_chips_box() {
     };
 
     let mut h = Harness::mono(UVec2::new(400, 120));
-    h.frame(|ui| render(ui, &mut fps));
+    h.frame(|ui| render(ui, fps));
     let chip = h.layout_rect(id).unwrap().size;
 
     h.ui_mut().set_focus(id);
 
     h.key(Key::Enter);
-    h.frame(|ui| render(ui, &mut fps));
+    h.frame(|ui| render(ui, fps));
     let editor = h.layout_rect(id).unwrap().size;
 
     assert_eq!(
@@ -218,12 +219,12 @@ fn every_text_form_labels_the_same_suffix() {
     let id = WidgetId::from_hash("dv-suffix");
     let widths = forms.map(|(label, form)| {
         let mut h = Harness::mono(UVec2::new(400, 120));
-        let mut fps = 120_i64;
+        let fps = 120_i64;
         for _ in 0..2 {
             h.frame(|ui| {
                 Panel::hstack().auto_id().show(ui, |ui| {
                     let suffix = form(ui);
-                    DragValue::new(&mut fps)
+                    DragValue::new(fps)
                         .suffix(suffix)
                         .size(SizeSpec::HUG)
                         .id(id)
@@ -245,11 +246,11 @@ fn the_suffix_copy_leaves_with_the_chip() {
     use crate::widgets::drag_value::SuffixScratch;
 
     let id = WidgetId::from_hash("dv-leaving-suffix");
-    let mut fps = 120_i64;
+    let fps = 120_i64;
     let mut h = Harness::mono(UVec2::new(400, 120));
     h.frame(|ui| {
         let suffix = ui.intern(" fps");
-        DragValue::new(&mut fps).suffix(suffix).id(id).show(ui);
+        DragValue::new(fps).suffix(suffix).id(id).show(ui);
     });
     assert!(
         h.ui().state::<SuffixScratch>(id).is_some(),
@@ -268,9 +269,9 @@ fn text_align_places_the_value_in_the_chip() {
     let id = WidgetId::from_hash("dv-align");
     let recorded = |align: Option<Align>| {
         let mut h = Harness::mono(UVec2::new(200, 60));
-        let mut v = 0.5_f64;
+        let v = 0.5_f64;
         h.frame(|ui| {
-            let chip = DragValue::new(&mut v)
+            let chip = DragValue::new(v)
                 .id(id)
                 .size((Sizing::fixed(100.0), Sizing::HUG));
             match align {
@@ -320,8 +321,8 @@ fn entering_edit_mode_keeps_the_glyphs_in_place() {
     let paddings = [(None, 13.0, 74.0), (Some(Spacing::all(6.0)), 7.0, 86.0)];
     for (padding, inset, inner) in paddings {
         for align in [Align::LEFT, Align::CENTER, Align::RIGHT] {
-            let mut v = 189_i64;
-            let render = |ui: &mut Ui, v: &mut i64| {
+            let v = 189_i64;
+            let render = |ui: &mut Ui, v: i64| {
                 Panel::hstack().auto_id().show(ui, |ui| {
                     let chip = DragValue::new(v)
                         .text_align(align)
@@ -335,11 +336,11 @@ fn entering_edit_mode_keeps_the_glyphs_in_place() {
                 });
             };
             let mut h = Harness::new(UVec2::new(200, 60));
-            h.prime(2, |ui| render(ui, &mut v));
+            h.prime(2, |ui| render(ui, v));
             let chip = glyphs(&h);
             h.ui_mut().set_focus(id);
             h.key(Key::Enter);
-            h.prime(2, |ui| render(ui, &mut v));
+            h.prime(2, |ui| render(ui, v));
             assert!(
                 matches!(
                     h.state::<DragValueState>(id),

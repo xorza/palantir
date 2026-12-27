@@ -134,6 +134,7 @@ fn caret_clamps_after_external_buffer_shrink() {
     h.frame(Field::EDITOR.scene(&mut buf));
 
     buf = String::from("hi");
+    h.frame(Field::EDITOR.scene(&mut buf));
     h.key(Key::Char('!'));
     h.frame(Field::EDITOR.scene(&mut buf));
     assert_eq!(
@@ -326,8 +327,7 @@ fn a_drag_selects_from_its_press() {
 fn drag_select_continues_past_editor_bounds() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::new(buf)
-                .id(WidgetId::from_hash("drag-ed"))
+            TextEdit::live(ui, WidgetId::from_hash("drag-ed"), buf)
                 .size((Sizing::fixed(280.0), Sizing::fixed(40.0)))
                 .show(ui);
         });
@@ -442,12 +442,10 @@ fn two_textedits_only_one_focused_at_a_time() {
 
     let body = |ui: &mut Ui, a: &mut String, b: &mut String| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::new(a)
-                .id(WidgetId::from_hash("a"))
+            TextEdit::live(ui, WidgetId::from_hash("a"), a)
                 .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
                 .show(ui);
-            TextEdit::new(b)
-                .id(WidgetId::from_hash("b"))
+            TextEdit::live(ui, WidgetId::from_hash("b"), b)
                 .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
                 .show(ui);
         });
@@ -482,13 +480,11 @@ fn select_all_on_focus_gates_on_the_flag() {
 
     let render = |ui: &mut Ui, on: &mut String, off: &mut String| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::new(on)
-                .id(on_id)
+            TextEdit::live(ui, on_id, on)
                 .select_all_on_focus(true)
                 .size((Sizing::fixed(120.0), Sizing::fixed(40.0)))
                 .show(ui);
-            TextEdit::new(off)
-                .id(off_id)
+            TextEdit::live(ui, off_id, off)
                 .size((Sizing::fixed(120.0), Sizing::fixed(40.0)))
                 .show(ui);
         });
@@ -619,8 +615,7 @@ fn caret_click_is_scale_invariant_under_zoom() {
                 .transform(TranslateScale::new(Vec2::ZERO, scale))
                 .size((Sizing::fixed(300.0), Sizing::fixed(60.0)))
                 .show(ui, |ui| {
-                    TextEdit::new(buf)
-                        .id(id)
+                    TextEdit::live(ui, id, buf)
                         .size((Sizing::fixed(200.0), Sizing::fixed(40.0)))
                         .show(ui);
                 });
@@ -657,8 +652,7 @@ fn focus_and_hover_within_follow_their_targets_ancestry() {
     let mut record = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
             Panel::hstack().id(holder).show(ui, |ui| {
-                TextEdit::new(&mut buf)
-                    .id(editor)
+                TextEdit::live(ui, editor, &mut buf)
                     .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
                     .show(ui);
             });

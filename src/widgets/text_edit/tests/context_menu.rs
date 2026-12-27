@@ -1,16 +1,19 @@
 use crate::clipboard::test_internals;
-use crate::host::harness::test_internals::Passes;
+use crate::host::harness::test_internals::Moves;
 use crate::primitives::input::pointer::PointerButton;
+use crate::ui;
+use crate::ui::edit::Edit;
 use crate::ui::recorder::Recording;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::menu::Menu;
+use crate::widgets::text_edit::test_internals::Typed;
 use crate::widgets::text_edit::tests::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
 /// The `row_idx`-th row, separators included, of the open edit menu of the field `id`.
-fn menu_row(h: &Harness, id: WidgetId, row_idx: usize) -> WidgetId {
+fn menu_row<A: 'static>(h: &Harness<A>, id: WidgetId, row_idx: usize) -> WidgetId {
     let menu = h
         .node_of(Menu::menu_id(id))
         .expect("context menu body recorded");
@@ -36,8 +39,7 @@ fn context_menu_cut_copy_paste_clear() {
 
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::new(buf)
-                .id(WidgetId::from_hash("ctx-ed"))
+            TextEdit::live(ui, WidgetId::from_hash("ctx-ed"), buf)
                 .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
                 .show(ui);
         });
@@ -281,8 +283,7 @@ fn clipboard_shortcut_does_not_insert_char() {
 fn secondary_click_opens_text_edit_menu() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::new(buf)
-                .id(WidgetId::from_hash("ctx-ed-sec"))
+            TextEdit::live(ui, WidgetId::from_hash("ctx-ed-sec"), buf)
                 .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
                 .show(ui);
         });
@@ -316,12 +317,10 @@ fn open_menu_exclusively_owns_edit_shortcuts() {
         let mut b = String::from("menu");
         let body = |ui: &mut Ui, a: &mut String, b: &mut String| {
             Panel::vstack().auto_id().show(ui, |ui| {
-                TextEdit::new(a)
-                    .id(a_id)
+                TextEdit::live(ui, a_id, a)
                     .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
                     .show(ui);
-                TextEdit::new(b)
-                    .id(b_id)
+                TextEdit::live(ui, b_id, b)
                     .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
                     .show(ui);
             });
@@ -358,42 +357,50 @@ fn open_menu_exclusively_owns_edit_shortcuts() {
 /// The widgets that hold an edit field.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Holder {
+    /// A field of an app that takes each edit.
     Live,
-    Buffered,
+    /// A field of one that takes commits alone.
+    Committed,
     Label,
     Drag,
 }
 
-/// What one pass reported of the edit, in the terms every [`Holder`] has.
-#[derive(Clone, Debug, Default)]
-struct Report {
-    committed: bool,
-    committed_text: Option<String>,
-    focus_lost: bool,
+/// The app's value as text, whatever the [`Holder`].
+#[derive(Debug)]
+struct Kept {
+    holder: Holder,
+    text: String,
+}
+
+impl Moves<Kept> for Typed {
+    fn apply(&self, kept: &mut Kept) {
+        match (self, kept.holder) {
+            (Self::Changed(text), Holder::Live | Holder::Drag)
+            | (Self::Committed(text), Holder::Committed | Holder::Label) => {
+                kept.text.clone_from(text);
+            }
+            _ => {}
+        }
+    }
 }
 
 /// A holder over `5`, beside another field a press can move the focus to.
 #[derive(Debug)]
 struct Fixture {
-    h: Harness,
-    holder: Holder,
-    text: String,
-    value: f64,
+    h: Harness<Typed>,
+    kept: Kept,
     disabled: bool,
-    other: String,
 }
 
 impl Fixture {
     fn new(holder: Holder) -> Self {
-        let mut h = Harness::mono(UVec2::new(400, 400));
+        let mut h = Harness::acting(UVec2::new(400, 400));
         h.set_clipboard_text("9");
+        let text = String::from("5");
         let mut fixture = Self {
             h,
-            holder,
-            text: String::from("5"),
-            value: 5.0,
+            kept: Kept { holder, text },
             disabled: false,
-            other: String::new(),
         };
         fixture.frame();
         fixture
@@ -407,86 +414,70 @@ impl Fixture {
         WidgetId::from_hash("menu-session-other")
     }
 
-    fn frame(&mut self) -> Passes<Report> {
-        let Self {
-            h,
-            holder,
-            text,
-            value,
-            disabled,
-            other,
-        } = self;
+    fn frame(&mut self) -> Vec<Typed> {
+        let Self { h, kept, disabled } = self;
+        let disabled = *disabled;
         let size = (Sizing::fixed(100.0), Sizing::fixed(40.0));
-        h.frame_passes(|ui| {
+        h.frame_over(kept, |ui, kept| {
             Panel::vstack()
                 .auto_id()
-                .show(ui, |ui| {
-                    TextEdit::new(other)
-                        .id(Self::other_id())
-                        .size(size)
-                        .show(ui);
-                    match holder {
-                        Holder::Live | Holder::Buffered => {
-                            let edit = if *holder == Holder::Live {
-                                TextEdit::new(text)
-                            } else {
-                                TextEdit::buffered(text.as_str())
-                            };
-                            let edited = edit
+                .show(ui, |ui: &mut ui::Ui<Typed>| {
+                    TextEdit::new("").id(Self::other_id()).size(size).show(ui);
+                    let text = kept.text.as_str();
+                    match kept.holder {
+                        Holder::Live | Holder::Committed => {
+                            TextEdit::new(text)
                                 .id(Self::id())
                                 .size(size)
-                                .disabled(*disabled)
+                                .disabled(disabled)
                                 .select_all_on_focus(true)
-                                .show(ui);
-                            Report {
-                                committed: edited.committed,
-                                committed_text: edited.committed_text,
-                                focus_lost: edited.focus_lost,
-                            }
+                                .show(ui)
+                                .typed(ui);
                         }
                         Holder::Label => {
-                            let edited = EditableLabel::new(text.as_str())
+                            EditableLabel::new(text)
                                 .id(Self::id())
                                 .size(size)
-                                .disabled(*disabled)
-                                .show(ui);
-                            Report {
-                                committed: edited.committed,
-                                committed_text: edited.committed_text,
-                                focus_lost: false,
-                            }
+                                .disabled(disabled)
+                                .show(ui)
+                                .typed(ui);
                         }
                         Holder::Drag => {
-                            let edited = DragValue::new(&mut *value)
+                            DragValue::new(text.parse::<f64>().unwrap())
                                 .id(Self::id())
                                 .size(size)
-                                .disabled(*disabled)
-                                .show(ui);
-                            Report {
-                                committed: edited.committed,
-                                ..Report::default()
-                            }
+                                .disabled(disabled)
+                                .show(ui)
+                                .on_event(ui, |edit| match edit {
+                                    Edit::Changed(value) => Typed::Changed(value.to_string()),
+                                    Edit::Committed(value) => Typed::Committed(value.to_string()),
+                                });
                         }
                     }
-                })
-                .inner
+                });
         })
     }
 
     /// Open the field's editor with its text selected, or focus the field that is always open.
     fn open(&mut self) {
-        match self.holder {
-            Holder::Live | Holder::Buffered => self.h.ui_mut().set_focus(Self::id()),
-            Holder::Label => EditableLabel::start_editing(self.h.ui_mut(), Self::id()),
-            Holder::Drag => DragValue::start_editing(self.h.ui_mut(), Self::id()),
+        match self.kept.holder {
+            Holder::Live | Holder::Committed => self.h.ui_mut().set_focus(Self::id()),
+            Holder::Label => {
+                self.h
+                    .command(|commands| EditableLabel::start_editing(commands, Self::id()));
+            }
+            Holder::Drag => {
+                self.h
+                    .command(|commands| DragValue::start_editing(commands, Self::id()));
+            }
         }
         self.frame();
         self.frame();
     }
 
     fn is_open(&self) -> bool {
-        match self.holder {
-            Holder::Live | Holder::Buffered => TextEdit::in_session(self.h.ui(), Self::id()),
+        match self.kept.holder {
+            Holder::Live | Holder::Committed => TextEdit::in_session(self.h.ui(), Self::id()),
             Holder::Label => EditableLabel::is_editing(self.h.ui(), Self::id()),
             Holder::Drag => DragValue::is_editing(self.h.ui(), Self::id()),
         }
@@ -495,15 +486,18 @@ impl Fixture {
     /// Run frames, each of which must leave the session as it is.
     fn frames_in_session(&mut self, what: &str) {
         for _ in 0..2 {
-            let passes = self.frame();
-            assert_eq!(
-                passes.count_where(|r| r.committed || r.focus_lost),
-                0,
-                "{:?}: {what}: {passes:?}",
-                self.holder
+            let given = self.frame();
+            assert!(
+                given.iter().all(|event| matches!(event, Typed::Changed(_))),
+                "{:?}: {what}: {given:?}",
+                self.kept.holder
             );
         }
-        assert!(self.is_open(), "{:?}: {what}: still editing", self.holder);
+        assert!(
+            self.is_open(),
+            "{:?}: {what}: still editing",
+            self.kept.holder
+        );
     }
 
     fn right_click(&mut self) {
@@ -512,7 +506,7 @@ impl Fixture {
         assert!(
             Menu::is_open(self.h.ui(), Self::id()),
             "{:?}: the menu opened",
-            self.holder
+            self.kept.holder
         );
     }
 
@@ -525,40 +519,24 @@ impl Fixture {
         self.frames_in_session("the release on a row");
     }
 
-    /// The commits `frames` more frames report, and the text the last one hands over.
-    fn commits(&mut self, frames: usize) -> (usize, Option<String>) {
-        let mut count = 0;
-        let mut text = None;
-        for _ in 0..frames {
-            let passes = self.frame();
-            count += passes.count_where(|r| r.committed);
-            if let Some(handed) = &passes.a().committed_text {
-                text = Some(handed.clone());
+    /// What the next frames commit.
+    fn commits(&mut self) -> Vec<String> {
+        let mut commits = Vec::new();
+        for _ in 0..3 {
+            for event in self.frame() {
+                if let Typed::Committed(text) = event {
+                    commits.push(text);
+                }
             }
         }
-        (count, text)
-    }
-
-    /// What the holder ended on: the bound text or number, or for a buffered one the text its
-    /// commit handed over.
-    fn assert_ended(&self, handed: Option<&str>, want: &str, label: &str) {
-        let holder = self.holder;
-        match holder {
-            Holder::Live => assert_eq!(self.text, want, "{holder:?}: {label}"),
-            Holder::Buffered | Holder::Label => {
-                assert_eq!(handed, Some(want), "{holder:?}: {label}");
-            }
-            Holder::Drag => {
-                assert_eq!(self.value, want.parse::<f64>().unwrap(), "{label}");
-            }
-        }
+        commits
     }
 }
 
-const HOLDERS: [Holder; 4] = [Holder::Live, Holder::Buffered, Holder::Label, Holder::Drag];
+const HOLDERS: [Holder; 4] = [Holder::Live, Holder::Committed, Holder::Label, Holder::Drag];
 
 /// A field's own edit menu is part of its session: Paste by mouse over the selected `5` leaves the
-/// editor open with `9` and the focus on the field, no pass reports a commit or a lost focus, and
+/// editor open with `9` and the focus on the field, nothing commits or ends, and
 /// Enter then commits the 9 once.
 #[test]
 fn a_mouse_pick_keeps_the_session_of_every_field() {
@@ -570,17 +548,16 @@ fn a_mouse_pick_keeps_the_session_of_every_field() {
         assert!(!Menu::is_open(f.h.ui(), Fixture::id()), "{holder:?}");
         assert_eq!(f.h.ui().focused(), Some(Fixture::id()), "{holder:?}");
         f.h.key(Key::Enter);
-        let (commits, handed) = f.commits(2);
-        assert_eq!(commits, 1, "{holder:?}: Enter commits once");
-        f.assert_ended(handed.as_deref(), "9", "the pasted 9");
+        assert_eq!(f.commits(), ["9"], "{holder:?}: Enter commits once");
+        assert_eq!(f.kept.text, "9", "{holder:?}");
     }
 }
 
 /// A right click alone starts a session, as a browser focuses a field on it: Select All, then
-/// Paste, then Enter in a buffered field nobody focused hands over `9`.
+/// Paste, then Enter in a field nobody focused commits `9`.
 #[test]
 fn a_right_click_starts_a_session_of_its_own() {
-    let mut f = Fixture::new(Holder::Buffered);
+    let mut f = Fixture::new(Holder::Committed);
     f.right_click();
     assert_eq!(
         f.h.ui().focused(),
@@ -591,7 +568,7 @@ fn a_right_click_starts_a_session_of_its_own() {
     f.right_click();
     f.pick(PASTE);
     f.h.key(Key::Enter);
-    assert_eq!(f.commits(2), (1, Some(String::from("9"))));
+    assert_eq!(f.commits(), ["9"]);
 }
 
 /// A key takes the focus from the field into its menu, and the session holds; Escape closes the menu
@@ -658,11 +635,10 @@ fn a_press_outside_the_menu_closes_the_menu_alone() {
         assert!(!Menu::is_open(f.h.ui(), Fixture::id()), "{holder:?}");
         assert_eq!(f.h.ui().focused(), Some(Fixture::id()), "{holder:?}");
         f.h.press(elsewhere, PointerButton::Left);
-        let (commits, handed) = f.commits(2);
+        assert_eq!(f.commits(), ["7"], "{holder:?}");
         f.h.release(PointerButton::Left);
-        assert_eq!(f.commits(2).0, 0, "{holder:?}: the press alone commits");
-        assert_eq!(commits, 1, "{holder:?}");
-        f.assert_ended(handed.as_deref(), "7", "the typed 7");
+        assert_eq!(f.commits(), [""; 0], "{holder:?}: the press alone commits");
+        assert_eq!(f.kept.text, "7", "{holder:?}");
         assert!(!f.is_open(), "{holder:?}: the session ended");
         assert_eq!(f.h.ui().focused(), Some(Fixture::other_id()), "{holder:?}");
     }
@@ -677,14 +653,14 @@ fn a_field_disabled_under_its_menu_closes_it_for_good() {
         f.open();
         f.right_click();
         f.disabled = true;
-        assert_eq!(f.commits(2).0, 0, "{holder:?}");
+        assert_eq!(f.commits(), [""; 0], "{holder:?}");
         assert!(
             !Menu::is_open(f.h.ui(), Fixture::id()),
             "{holder:?}: closed"
         );
         assert_eq!(f.h.ui().focused(), None, "{holder:?}");
         f.disabled = false;
-        assert_eq!(f.commits(2).0, 0, "{holder:?}");
+        assert_eq!(f.commits(), [""; 0], "{holder:?}");
         assert!(
             f.h.node_of(Menu::menu_id(Fixture::id())).is_none(),
             "{holder:?}: no menu comes back"
@@ -701,38 +677,33 @@ fn an_asked_commit_leaves_the_edit_going() {
         for menu in [false, true] {
             let label = format!("{holder:?}, menu {menu}");
             let mut f = Fixture::new(holder);
-            assert!(!TextEdit::request_commit(f.h.ui_mut()), "{label}: idle");
-            let owes = |f: &Fixture| TextEdit::open_field(f.h.ui());
-            assert_eq!(owes(&f), None, "{label}: idle");
+            f.h.command(UiCommands::commit_edit);
+            assert_eq!(f.commits(), [""; 0], "{label}: idle");
             f.open();
             f.h.key(Key::Char('3'));
-            f.frame();
             f.h.key(Key::Char('7'));
+            f.frame();
             if menu {
-                f.frame();
                 f.right_click();
             }
-            assert!(TextEdit::request_commit(f.h.ui_mut()), "{label}");
-            let (commits, handed) = f.commits(3);
-            assert_eq!(commits, 1, "{label}");
-            f.assert_ended(handed.as_deref(), "37", &label);
+            f.h.command(UiCommands::commit_edit);
+            assert_eq!(f.commits(), ["37"], "{label}");
+            assert_eq!(f.kept.text, "37", "{label}");
             assert!(f.is_open(), "{label}: still editing");
             assert_eq!(f.h.ui().focused(), Some(Fixture::id()), "{label}");
             assert_eq!(Menu::is_open(f.h.ui(), Fixture::id()), menu, "{label}");
             let edit = &f.h.state::<TextEditState>(Fixture::id()).unwrap().edit;
             assert_eq!((edit.caret.byte, edit.selection), (2, None), "{label}");
 
-            assert_eq!(owes(&f), Some(Fixture::id()), "{label}");
-            TextEdit::blur(f.h.ui_mut(), Fixture::id());
-            assert_eq!(
-                owes(&f),
-                Some(Fixture::id()),
-                "{label}: until it records the blur"
-            );
-            assert_eq!(f.commits(2).0, 0, "{label}: the blur owes nothing");
+            if menu {
+                f.h.key(Key::Escape);
+                f.frames_in_session("Escape");
+            }
+            f.h.command(UiCommands::clear_focus);
+            assert_eq!(f.commits(), [""; 0], "{label}: the blur owes nothing");
             assert!(!f.is_open(), "{label}: closed");
-            assert_eq!(owes(&f), None, "{label}: closed");
-            assert!(!TextEdit::request_commit(f.h.ui_mut()), "{label}: over");
+            f.h.command(UiCommands::commit_edit);
+            assert_eq!(f.commits(), [""; 0], "{label}: over");
         }
     }
 }
@@ -741,18 +712,21 @@ fn an_asked_commit_leaves_the_edit_going() {
 /// no number commits nothing and stays open on the value the edit began from.
 #[test]
 fn a_number_edit_goes_on_from_the_asked_commit() {
-    for (typed, value, commits) in [("7", 7.0, 1), ("abc", 5.0, 0)] {
+    for (typed, value) in [("7", "7"), ("abc", "5")] {
         let mut f = Fixture::new(Holder::Drag);
         f.open();
         f.h.type_text(typed);
         f.frame();
-        assert!(TextEdit::request_commit(f.h.ui_mut()), "{typed}");
-        assert_eq!((f.commits(2).0, f.value), (commits, value), "{typed}");
+        f.h.command(UiCommands::commit_edit);
+        let commits: &[&str] = if typed == value { &[value] } else { &[] };
+        assert_eq!(f.commits(), commits, "{typed}");
+        assert_eq!(f.kept.text, value, "{typed}");
         assert!(f.is_open(), "{typed}");
         f.h.type_text("8");
         f.frame();
         f.h.key(Key::Escape);
-        assert_eq!((f.commits(2).0, f.value), (0, value), "{typed}: Escape");
+        assert_eq!(f.commits(), [""; 0], "{typed}: Escape");
+        assert_eq!(f.kept.text, value, "{typed}: Escape");
         assert!(!f.is_open(), "{typed}");
     }
 }

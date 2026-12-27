@@ -162,7 +162,7 @@ fn text_edit_inside_a_popup_receives_typing() {
             .anchor(Anchor::at_point(Vec2::ZERO))
             .id(WidgetId::from_hash("host"))
             .show(ui, |ui| {
-                TextEdit::new(buf).id(field).show(ui);
+                TextEdit::live(ui, field, buf).show(ui);
             });
     };
 
@@ -206,8 +206,7 @@ fn a_field_decides_whether_escape_closes_the_popup_around_it() {
                         .id(WidgetId::from_hash("filter-popup"))
                         .click_outside(ClickOutside::Dismiss)
                         .show(ui, |ui| {
-                            TextEdit::new(buf)
-                                .id(field)
+                            TextEdit::live(ui, field, buf)
                                 .escape_falls_through(falls_through)
                                 .show(ui);
                         })

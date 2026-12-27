@@ -38,7 +38,7 @@ fn focused_field() -> FocusedField {
 }
 
 fn record(ui: &mut Ui, buf: &mut String) {
-    TextEdit::new(buf).id(field()).show(ui);
+    TextEdit::live(ui, field(), buf).show(ui);
 }
 
 /// While IME is on, typing arrives as commits, so a commit, Backspace and commit in one frame apply
@@ -62,7 +62,7 @@ fn a_composition_behind_tab_goes_to_the_next_field() {
     let mut record = |ui: &mut Ui| {
         Panel::vstack().auto_id().show(ui, |ui| {
             for (id, buf) in [field(), next].into_iter().zip(&mut bufs) {
-                TextEdit::new(buf).id(id).show(ui);
+                TextEdit::live(ui, id, buf).show(ui);
             }
         });
     };

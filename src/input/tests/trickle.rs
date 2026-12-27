@@ -24,6 +24,7 @@ use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
+use crate::widgets::text_edit::test_internals::Typed;
 use glam::{UVec2, Vec2};
 use std::time::Duration;
 
@@ -289,22 +290,12 @@ fn field() -> WidgetId {
     WidgetId::from_hash("field")
 }
 
-#[derive(Clone, Copy, Debug)]
-struct FieldPass {
-    ended: Option<EditEnd>,
-}
-
-fn record_field(ui: &mut Ui, buffer: &mut String) -> FieldPass {
-    Panel::hstack()
-        .auto_id()
-        .show(ui, |ui| {
-            let r = TextEdit::new(buffer)
-                .id(field())
-                .size((Sizing::fixed(200.0), Sizing::fixed(30.0)))
-                .show(ui);
-            FieldPass { ended: r.ended }
-        })
-        .inner
+fn record_field(ui: &mut Ui, buffer: &mut String) {
+    Panel::hstack().auto_id().show(ui, |ui| {
+        TextEdit::live(ui, field(), buffer)
+            .size((Sizing::fixed(200.0), Sizing::fixed(30.0)))
+            .show(ui);
+    });
 }
 
 /// `[Escape, 'a']`: Escape blurs the field in its frame, so `a` lands next frame unfocused and isn't typed in.
@@ -335,40 +326,37 @@ fn a_key_after_escape_reaches_the_next_focus_owner() {
     assert_eq!(h.ui().focused(), None);
 }
 
-/// `[Enter, 'x']`: the caller reads the submitted value in Enter's frame; `x` is typed in the next.
-/// Committed IME text is typed text, so `[Enter, ImeCommit("x")]` lands the same way.
+/// `[Enter, 'x']`: the submit hands over the text without the `x`, which is typed after it, by a key
+/// and by an input method alike.
 #[test]
 fn a_key_after_enter_is_typed_after_the_submit() {
     for commit in [false, true] {
-        let mut h = Harness::mono(UVec2::new(300, 100));
+        let mut h = Harness::acting(UVec2::new(300, 100));
         let mut buffer = String::from("hello");
-        h.prime(2, |ui| {
-            record_field(ui, &mut buffer);
-        });
+        let mut frame = |h: &mut Harness<Typed>| {
+            h.frame_over(&mut buffer, |ui, text| {
+                TextEdit::new(text.as_str()).id(field()).show(ui).typed(ui);
+            })
+        };
+        frame(&mut h);
         h.ui_mut().set_focus(field());
-        h.frame(|ui| {
-            record_field(ui, &mut buffer);
-        });
         h.key(Key::End);
-        h.frame(|ui| {
-            record_field(ui, &mut buffer);
-        });
+        h.key(Key::Char('!'));
+        assert_eq!(frame(&mut h), [Typed::Changed("hello!".to_owned())]);
         h.key(Key::Enter);
         if commit {
             h.insert_text("x");
         } else {
             h.key(Key::Char('x'));
         }
-        let enter = h.step_passes(|ui| record_field(ui, &mut buffer));
-        assert_eq!(enter.a().ended, Some(EditEnd::Submitted), "commit {commit}");
-        assert_eq!(buffer, "hello", "commit {commit}: submitted before `x`");
-        h.step(|ui| {
-            record_field(ui, &mut buffer);
-        });
-        assert_eq!(
-            buffer, "hellox",
-            "commit {commit}: `x` typed in the frame after"
-        );
+        let mut given = frame(&mut h);
+        given.extend(frame(&mut h));
+        let want = [
+            Typed::Committed("hello!".to_owned()),
+            Typed::Ended(EditEnd::Submitted),
+            Typed::Changed("hello!x".to_owned()),
+        ];
+        assert_eq!(given, want, "input method {commit}");
     }
 }
 
@@ -404,12 +392,10 @@ fn field_b() -> WidgetId {
 
 fn record_two_fields(ui: &mut Ui, a: &mut String, b: &mut String) {
     Panel::hstack().auto_id().show(ui, |ui| {
-        TextEdit::new(a)
-            .id(field())
+        TextEdit::live(ui, field(), a)
             .size((Sizing::fixed(120.0), Sizing::fixed(30.0)))
             .show(ui);
-        TextEdit::new(b)
-            .id(field_b())
+        TextEdit::live(ui, field_b(), b)
             .size((Sizing::fixed(120.0), Sizing::fixed(30.0)))
             .show(ui);
     });
@@ -475,7 +461,7 @@ fn a_space_that_acts_holds_the_keys_behind_it() {
             if Button::new().id(target()).show(ui).clicked() {
                 ui.set_focus(field());
             }
-            TextEdit::new(&mut text).id(field()).show(ui);
+            TextEdit::live(ui, field(), &mut text).show(ui);
         });
     };
     h.frame(&mut record);

@@ -1,4 +1,4 @@
-//! Semantic state for the host-owned text buffer: caret, selection, undo history, and the
+//! Semantic state for the field's draft: caret, selection, undo history, and the
 //! identity that tells a local edit from a host replacement.
 
 use crate::text::text_pos::TextPos;
@@ -22,6 +22,8 @@ pub(super) struct EditState {
     /// browser's `<textarea>`).
     pub(super) goal: Option<GoalCol>,
     pub(super) history: History,
+    /// Counts the edits made in the field, so the view sees one that left the caret in its place.
+    pub(super) revision: u64,
     /// The buffer as the history last saw it, kept equal through every local edit by the same
     /// splice, so a mismatch is exactly a host replacement. Refused: a hash of the buffer, whose
     /// collision kept an undo history across a replacement; an edit generation, which needs a
@@ -64,6 +66,19 @@ impl EditState {
     /// stay equal without a copy of the whole buffer.
     pub(super) fn saw_splice(&mut self, range: ops::Range<usize>, replacement: &str) {
         self.seen.replace_range(range, replacement);
+        self.revision += 1;
+    }
+
+    /// Select from `anchor` to `caret` (a bare caret when empty), keeping the "never
+    /// `Some(caret.byte)`" invariant and ending the edit-coalesce group.
+    pub(super) fn select_range(&mut self, anchor: usize, caret: TextPos) {
+        self.selection = (anchor != caret.byte).then_some(anchor);
+        self.caret = caret;
+        self.history.break_group();
+    }
+
+    pub(super) fn select_all(&mut self, text: &str) {
+        self.select_range(0, TextPos::downstream(text.len()));
     }
 
     pub(super) fn selection_range(&self) -> Option<ops::Range<usize>> {

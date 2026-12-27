@@ -4,27 +4,27 @@ use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::image::Image;
 use crate::shape::Shape;
 use crate::shape::image_paint::ImagePaint;
 use crate::theme::color_picker::ColorPickerTheme;
+use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
-use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::AxisKeys;
 use crate::widgets::color_surface;
 use crate::widgets::color_surface::ColorSurface;
-use crate::widgets::press_point;
-use crate::widgets::press_start;
+use crate::widgets::press_edit::{PointedValue, PressEdit};
 use glam::Vec2;
 use std::rc::Rc;
 
 /// What [`ColorField`](crate::ColorField) and [`ColorStrip`](crate::ColorStrip) share: a
-/// focusable box that a press, a drag or the arrow keys write a value through, painted with a
+/// focusable box that a press, a drag or the arrow keys move a value on, painted with a
 /// texture of its value space. Each widget owns one and finishes through [`Self::show`] with its
 /// [`AreaValue`].
 #[derive(Debug)]
@@ -35,25 +35,12 @@ pub(crate) struct ValueArea<'a> {
     pub(crate) style: Option<&'a ColorPickerTheme>,
 }
 
-/// What sets one value area apart: the value it writes, the keys that move it, the texture of
-/// its value space and its handle.
-pub(crate) trait AreaValue {
+/// What sets one value area apart: the value it moves, the texture of its value space and its
+/// handle.
+pub(crate) trait AreaValue: PointedValue {
     /// Everything the texture fill reads, compared exactly; a change refills it.
     type Surface: Copy + PartialEq + 'static;
-    /// The value the area writes, compared exactly; a release that leaves it where the press
-    /// found it commits nothing.
-    type Value: Copy + PartialEq + 'static;
-    /// What one frame's keys ask for, along each axis the area has.
-    type Keys;
     fn themed(theme: &ColorPickerTheme) -> Size;
-    /// Writes the value under a press at `at`, a fraction of the area from its top left, and
-    /// reports whether it moved.
-    fn press(&mut self, at: Vec2) -> bool;
-    /// This frame's keys, read through `widget`.
-    fn read_keys(widget: &mut Widget, ui: &mut Recorder) -> Self::Keys;
-    /// Moves the value by `keys` and reports whether it moved.
-    fn travel(&mut self, keys: Self::Keys) -> bool;
-    fn value(&self) -> Self::Value;
     fn surface(&self) -> Self::Surface;
     /// Fills the texture for `surface`, sRGB-encoded.
     fn fill(surface: Self::Surface, image: &mut Image);
@@ -128,10 +115,12 @@ impl ValueArea<'_> {
         }
     }
 
-    /// Records the area for `value`. A press writes on every gesture frame and commits on the
-    /// release that leaves the value apart from where the press found it; a key that moves it
-    /// writes and commits at once.
-    pub(crate) fn show<V: AreaValue>(self, ui: &mut Recorder, mut value: V) -> ValueResponse {
+    /// Records the area for `value`, which it moves as a [`PressEdit`] does.
+    pub(crate) fn show<V: AreaValue>(
+        self,
+        ui: &mut Recorder,
+        mut value: V,
+    ) -> Response<Edit<V::Value>> {
         let Self {
             widget,
             texel_size,
@@ -148,15 +137,9 @@ impl ValueArea<'_> {
         let response = widget.response(ui);
         let id = response.id;
         let size = ui.tracked_size(id).unwrap_or(themed);
-
-        let before = value.value();
-        let pressed = press_point::pointed(ui, &response, 0.0).is_some_and(|at| value.press(at));
-        let keyed = !response.disabled && ui.holds_keys(id) && {
-            let keys = V::read_keys(&mut widget, ui);
-            // A held press owns the value: its next frame would take the step back.
-            !response.left.held() && value.travel(keys)
-        };
-        let release_moved = press_start::moved_since_press(ui, &response, before, value.value());
+        if !response.disabled {
+            PressEdit::show_held(ui, id, &mut value);
+        }
 
         let texels = color_surface::texture_size(size, texel_size, ui);
         let surface = value.surface();
@@ -173,7 +156,8 @@ impl ValueArea<'_> {
                 ui.add_shape(Shape::rect(), theme.disabled_veil);
             }
         });
-        ValueResponse::gesture(response, pressed, keyed, release_moved)
+        ui.behave(id, id, PressEdit { id, value });
+        response.making()
     }
 }
 
@@ -186,33 +170,38 @@ mod tests {
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::geometry::size::Size;
     use crate::primitives::identity::widget_id::WidgetId;
+    use crate::primitives::input::interaction::response::Response;
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::pointer::PointerButton;
     use crate::primitives::math::domain::test_internals::assert_close;
     use crate::scene::layer::Layer;
-    use crate::ui::internals::Ui;
+    use crate::ui::Ui;
+    use crate::ui::edit::Edit;
     use crate::widget_core::configure::Configure;
-    use crate::widget_core::value_response::ValueResponse;
     use crate::widgets::color_field::ColorField;
     use crate::widgets::color_strip::ColorStrip;
     use crate::widgets::color_surface::ColorSurface;
     use glam::UVec2;
 
+    type Show<T> = fn(&mut Ui<Edit<T>>, &T, bool) -> Response<Edit<T>>;
+
     /// One area of `surface` over `value`, shown by `show` (disabled when its flag is set) and
     /// read by `read`: Home moves the value to 0 and commits in that one frame, a second Home
     /// moves nothing and reports nothing, and a disabled area takes no press at its center and
     /// lays the veil over its colors, one shape past the enabled area's.
-    fn check<T>(
+    fn check<T: Clone + 'static>(
         label: &str,
         surface: UVec2,
         mut value: T,
-        show: fn(&mut Ui, &mut T, bool) -> ValueResponse,
+        show: Show<T>,
         read: fn(&T) -> f32,
     ) {
         let id = WidgetId::from_hash("value-area");
-        let mut h = Harness::mono(surface);
-        let frame = |h: &mut Harness, value: &mut T, disabled: bool| {
-            h.frame_value(|ui| show(ui, value, disabled))
+        let mut h = Harness::acting(surface);
+        let frame = |h: &mut Harness<Edit<T>>, value: &mut T, disabled: bool| {
+            h.frame_live(value, |ui, value| {
+                show(ui, value, disabled).on_event(ui, Clone::clone);
+            })
         };
         frame(&mut h, &mut value, false);
         h.ui_mut().set_focus(id);
@@ -227,12 +216,13 @@ mod tests {
             &format!("{label}: a key that moves nothing"),
         );
 
-        let shapes = |h: &Harness| {
+        let shapes = |h: &Harness<Edit<T>>| {
             let node = h.node_of(id).expect("the area recorded").node;
             h.ui().tree(Layer::Main).shapes_of(node).count()
         };
         let enabled = shapes(&h);
         let before = read(&value);
+        frame(&mut h, &mut value, true);
         h.press(surface.as_vec2() / 2.0, PointerButton::Left);
         frame(&mut h, &mut value, true).assert_signals(false, false, &format!("{label}: disabled"));
         assert_eq!(
@@ -246,13 +236,12 @@ mod tests {
     /// Both values the color picker's areas write keep the area's protocol, each from 0.5.
     #[test]
     fn a_key_commits_at_once_and_a_disabled_area_takes_no_press() {
-        let mut coords = ColorCoords::default();
-        coords = coords.with_saturation(0.5);
+        let coords = ColorCoords::default().with_saturation(0.5);
         check(
             "field",
             UVec2::new(208, 160),
             coords,
-            |ui, coords, disabled| {
+            |ui, &coords, disabled| {
                 ColorField::new(coords)
                     .id(WidgetId::from_hash("value-area"))
                     .disabled(disabled)
@@ -264,7 +253,7 @@ mod tests {
             "alpha bar",
             UVec2::new(208, 14),
             RgbaF32::hex(0x4cd3ff).with_alpha(0.5),
-            |ui, color, disabled| {
+            |ui, &color, disabled| {
                 ColorStrip::alpha(color)
                     .id(WidgetId::from_hash("value-area"))
                     .disabled(disabled)
@@ -286,7 +275,7 @@ mod tests {
         let mut h = Harness::mono(UVec2::new(400, 200));
         for (width, x) in [(162.0, 145.8), (300.0, 270.0)] {
             h.frame(|ui| {
-                ColorStrip::hue(&mut { hue })
+                ColorStrip::hue(hue)
                     .id(id)
                     .size((width, 14.0))
                     .padding(5.0)
@@ -302,10 +291,7 @@ mod tests {
             .with_value(0.75);
         let mut h = Harness::mono(UVec2::new(400, 200));
         h.frame(|ui| {
-            ColorField::new(&mut { at })
-                .id(id)
-                .size((200.0, 100.0))
-                .show(ui);
+            ColorField::new(at).id(id).size((200.0, 100.0)).show(ui);
         });
         assert_eq!(handle(&h), Rect::new(50.0, 25.0, 0.0, 0.0));
     }
@@ -322,7 +308,7 @@ mod tests {
             ((80.0, 40.0), UVec2::new(20, 10)),
         ] {
             let report = h.step(|ui| {
-                ColorField::new(&mut ColorCoords::default())
+                ColorField::new(ColorCoords::default())
                     .id(id)
                     .size(size)
                     .show(ui);

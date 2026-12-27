@@ -1,10 +1,9 @@
 //! Focus & keys: a note to a friend, written and sent without the pointer.
 
-use crate::action::Ui;
-use palantir::widget::Recorder;
+use crate::action::{Action, Ui};
 use palantir::{
     Axis, Button, Configure, FocusPolicy, Key, Panel, Shortcut, ShortcutMods, SizeSpec, Sizing,
-    Text, TextEdit, WidgetId, Window, fmt,
+    Text, TextEdit, UiCommands, WidgetId, Window, fmt,
 };
 
 use crate::app_state::AppState;
@@ -58,9 +57,9 @@ impl Demo for Focus {
             apis: &[
                 api!(Window::focused),
                 api!(Window::is_focus_visible),
-                api!(Recorder::set_focus),
+                api!(UiCommands::focus),
                 api!(type FocusPolicy),
-                api!(Recorder::shortcut_pressed as fn(&mut Recorder, Shortcut) -> bool),
+                api!(type Shortcut),
                 api!(Panel::arrow_focus),
                 api!(Button::tab_stop),
                 api!(Button::tab_idx),
@@ -112,8 +111,12 @@ impl Demo for Focus {
     fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
         app.settings.focus_policy = self.on_miss;
         letter(ui, k, |ui| {
-            let to = TextEdit::new(&mut self.to).id(Stop::To.id());
-            to.size(SizeSpec::FILL_W).show(ui);
+            let to = TextEdit::new(&self.to).id(Stop::To.id());
+            let to = to.size(SizeSpec::FILL_W).show(ui);
+            to.on_change(ui, |text| {
+                let text = text.to_owned();
+                stage::change(|app: &mut Self| app.to = text)
+            });
             let mut tools = Panel::hstack().gap(8.0);
             if self.arrows {
                 tools = tools.arrow_focus(Axis::X);
@@ -124,19 +127,32 @@ impl Demo for Focus {
                     button.tab_stop(self.tools_stop).show(ui);
                 }
             });
-            let note = TextEdit::new(&mut self.note).id(Stop::Note.id());
+            let note = TextEdit::new(&self.note).id(Stop::Note.id());
             note.multiline(true)
                 .size((Sizing::FILL, Sizing::fixed(72.0)))
-                .show(ui);
+                .show(ui)
+                .on_change(ui, |text| {
+                    let text = text.to_owned();
+                    stage::change(|app: &mut Self| app.note = text)
+                });
             let send = Button::new().id(Stop::Send.id()).label("Send");
-            let clicked = send.tab_idx(self.send_idx).show(ui).clicked();
-            // Read by the page, so it sends from any control.
-            if clicked | ui.shortcut_pressed(Shortcut::new(ShortcutMods::CTRL, Key::Enter)) {
-                self.sent += 1;
-                ui.set_focus(Stop::To.id());
-            }
+            let send = send.tab_idx(self.send_idx).show(ui);
+            send.on_click(ui, |_| Self::send());
+            // The page's own, so it sends from any control.
+            let chord = Shortcut::new(ShortcutMods::CTRL, Key::Enter);
+            ui.on_shortcut(chord, |_| Self::send());
             focused(ui, k, self.sent);
         });
+    }
+}
+
+impl Focus {
+    /// Count the letter as sent, and start on the next.
+    fn send() -> Action {
+        Action::asking(|app, commands| {
+            stage::demo::<Self>(app).sent += 1;
+            commands.focus(Stop::To.id());
+        })
     }
 }
 

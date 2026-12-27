@@ -36,6 +36,7 @@ use crate::ui::frame::Frame;
 use crate::ui::frame_report::FramePaint;
 use crate::ui::internals::Ui;
 use crate::ui::record_pass::RecordPass;
+use crate::ui::recorder::Recorder;
 use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
@@ -421,7 +422,7 @@ fn edit() -> WidgetId {
     WidgetId::from_hash("edit")
 }
 
-fn button(ui: &mut Ui, id: &str, label: &str, pos: Vec2) -> Response {
+fn button(ui: &mut Recorder, id: &str, label: &str, pos: Vec2) -> Response {
     Button::new()
         .id(WidgetId::from_hash(id))
         .label(label)
@@ -430,24 +431,40 @@ fn button(ui: &mut Ui, id: &str, label: &str, pos: Vec2) -> Response {
         .show(ui)
 }
 
+/// What the person did on the [`Board`].
+#[derive(Clone, Debug)]
+enum Played {
+    One,
+    Double,
+    TwinB,
+    Text(String),
+    Commit(String),
+}
+
 impl App for Board {
-    type Action = Infallible;
+    type Action = Played;
 
-    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
+    fn update(&mut self, _: &Window, did: vec::Drain<'_, Played>, _: &mut Commands<Played>) {
+        for did in did {
+            match did {
+                Played::One => self.one += 1,
+                Played::Double => self.double += 1,
+                Played::TwinB => self.twin_b += 1,
+                Played::Text(text) => self.text = text,
+                Played::Commit(text) => self.committed = Some(text),
+            }
+        }
+    }
 
-    fn record(&mut self, frame: Frame<'_, Infallible>) {
+    fn record(&mut self, frame: Frame<'_, Played>) {
         let ui = frame.keep();
         Panel::canvas()
             .auto_id()
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                let one = button(ui, "one", "One", Vec2::new(10.0, 10.0));
-                if one.clicked() {
-                    self.one += 1;
-                }
-                if one.double_clicked() {
-                    self.double += 1;
-                }
+                button(ui, "one", "One", Vec2::new(10.0, 10.0))
+                    .on_click(ui, |_| Played::One)
+                    .on_double_click(ui, |_| Played::Double);
                 Button::new()
                     .id(WidgetId::from_hash("off"))
                     .label("Off")
@@ -456,17 +473,14 @@ impl App for Board {
                     .disabled(true)
                     .show(ui);
                 button(ui, "twin-a", "Twin", Vec2::new(10.0, 40.0));
-                if button(ui, "twin-b", "Twin", Vec2::new(10.0, 70.0)).clicked() {
-                    self.twin_b += 1;
-                }
-                let edit = TextEdit::new(&mut self.text)
+                button(ui, "twin-b", "Twin", Vec2::new(10.0, 70.0)).on_click(ui, |_| Played::TwinB);
+                TextEdit::new(self.text.as_str())
                     .id(edit())
                     .size((Sizing::fixed(120.0), Sizing::fixed(24.0)))
                     .at(Vec2::new(10.0, 100.0))
-                    .show(ui);
-                if edit.committed {
-                    self.committed = Some(self.text.clone());
-                }
+                    .show(ui)
+                    .on_change(ui, |text| Played::Text(text.to_owned()))
+                    .on_commit(ui, |text| Played::Commit(text.to_owned()));
                 Panel::canvas()
                     .auto_id()
                     .size((Sizing::fixed(40.0), Sizing::fixed(20.0)))
@@ -488,6 +502,7 @@ impl App for Board {
 fn play_acts_as_a_person() {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(400, 200))
+        .actions()
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     let mut app = Board::default();
@@ -672,7 +687,7 @@ fn a_long_text_after_a_tab_goes_to_the_next_field() {
     let mut app = |ui: &mut Ui| {
         Panel::vstack().auto_id().show(ui, |ui| {
             for (id, text) in ids.into_iter().zip(&mut fields) {
-                TextEdit::new(text).id(id).show(ui);
+                TextEdit::live(ui, id, text).show(ui);
             }
         });
     };
@@ -694,7 +709,7 @@ fn a_long_text_after_a_tab_goes_to_the_next_field() {
 fn a_step_waits_for_the_input_held_before_it() {
     let mut text = String::new();
     let mut app = |ui: &mut Ui| {
-        TextEdit::new(&mut text).id(edit()).show(ui);
+        TextEdit::live(ui, edit(), &mut text).show(ui);
     };
     let mut h = Harness::mono(UVec2::new(200, 100));
     h.session(&mut app).settle().unwrap();
@@ -735,7 +750,7 @@ fn a_key_down_step_holds_its_key_until_a_key_up_step() {
 /// reads as held after it.
 #[test]
 fn a_step_settles_and_lets_go() {
-    let mut h = Harness::mono(UVec2::new(400, 200));
+    let mut h = Harness::acting(UVec2::new(400, 200));
     let mut app = Board::default();
     h.session(&mut app).settle().unwrap();
     let before = h.time;
@@ -1129,6 +1144,7 @@ fn a_recovery_onto_a_device_too_small_for_the_window_panics() {
 fn a_shot_is_the_painted_window() {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(600, 300))
+        .actions()
         .system_scale(SystemScale::new(1.5).unwrap())
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
@@ -1148,7 +1164,7 @@ fn a_shot_is_the_painted_window() {
         Err(PlayError::EmptyRegion)
     );
 
-    let mut cpu = Harness::mono(UVec2::new(64, 32));
+    let mut cpu = Harness::acting(UVec2::new(64, 32));
     assert_eq!(cpu.session(&mut app).shot(None), Err(PlayError::NoPixels));
 }
 
@@ -1157,6 +1173,7 @@ fn a_shot_is_the_painted_window() {
 fn a_shot_past_the_bound_is_refused() {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(120, 80))
+        .actions()
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     let mut app = Board::default();
@@ -1176,6 +1193,7 @@ fn a_shot_past_the_bound_is_refused() {
 fn a_capture_is_one_frame_at_the_parked_clock() {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(120, 80))
+        .actions()
         .system_scale(SystemScale::new(2.0).unwrap())
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
@@ -1199,6 +1217,7 @@ fn a_capture_is_one_frame_at_the_parked_clock() {
     );
 
     let mut reduced = Harness::builder(UVec2::new(120, 80))
+        .actions()
         .system_reductions(Reductions::ALL)
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
@@ -1209,7 +1228,7 @@ fn a_capture_is_one_frame_at_the_parked_clock() {
     }
     assert!(reduced.ui().is_frame_rate_reduced());
 
-    let mut cpu = Harness::mono(UVec2::new(64, 32));
+    let mut cpu = Harness::acting(UVec2::new(64, 32));
     assert_eq!(cpu.capture(&mut app, &mut pixels), Err(PlayError::NoPixels));
 }
 
@@ -1246,7 +1265,7 @@ fn a_float_window_captures_its_linear_values() {
 /// reads, by text, ignoring case, the clipped one left out.
 #[test]
 fn input_aims_by_text_id_and_point() {
-    let mut h = Harness::new(UVec2::new(400, 200));
+    let mut h = Harness::builder(UVec2::new(400, 200)).actions().build();
     let mut app = Board::default();
     for _ in 0..2 {
         h.frame_app(&mut app);
@@ -1280,7 +1299,7 @@ fn input_aims_by_text_id_and_point() {
 #[test]
 fn a_session_reads_with_no_frame_and_queries_with_one() {
     let blink = Duration::from_secs(1);
-    let mut h = Harness::builder(UVec2::new(320, 200)).build();
+    let mut h = Harness::builder(UVec2::new(320, 200)).actions().build();
     let mut app = Board::default();
     h.session(&mut app).settle().unwrap();
     h.session(&mut app)
@@ -1329,17 +1348,19 @@ fn a_session_reads_with_no_frame_and_queries_with_one() {
         "the frame after a query records"
     );
 
-    // Its commands act as an update's do, once it returned.
-    let leave = |_: &mut Board, window: &Window, commands: &mut UiCommands| {
-        commands.clear_focus();
+    // Its commands act as an update's do: the open field hands over what is typed
+    // in it, ahead of the text the app put there.
+    let mut session = h.session(&mut app);
+    let typed: PlayStep = PlayStep::InsertText("x".to_owned());
+    session.play(&[typed]).unwrap();
+    let commit = |_: &mut Board, window: &Window, commands: &mut UiCommands| {
+        commands.commit_edit();
         window.focused()
     };
-    assert_eq!(h.session(&mut app).query(leave), Ok(Some(edit())));
-    assert_eq!(h.ui().focused(), None);
-    let enter = |_: &mut Board, _: &Window, commands: &mut UiCommands| commands.focus(edit());
-    assert_eq!(h.session(&mut app).query(enter), Ok(()));
-    assert_eq!(h.ui().focused(), Some(edit()));
-    h.session(&mut app).settle().unwrap();
+    assert_eq!(session.query(commit), Ok(Some(edit())));
+    session.settle().unwrap();
+    let committed = session.read(|app, _| app.committed.clone());
+    assert_eq!(committed, Ok(Some("xtyped".to_owned())));
 
     let rendered = h.ui().render_frame_idx();
     h.advance(blink);

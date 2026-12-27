@@ -58,7 +58,7 @@ pub(super) enum On {
 
 /// An edge of one widget.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum WidgetEdge {
+pub(crate) enum WidgetEdge {
     /// Whatever reaches it, for a behavior.
     Any,
     Press(PointerButton),
@@ -220,6 +220,10 @@ impl Routes {
         window: &mut Window,
         commands: &mut UiCommands,
     ) -> usize {
+        // A widget whose editor records under its own id would hear itself.
+        if slot.store == from.store {
+            return 0;
+        }
         let [hearer, part] = self.behaviors.get_two(slot.store, from.store);
         let heard = Reached::Event(part.event(idx));
         hearer.run(slot.idx, id, heard, window, commands)
@@ -332,7 +336,9 @@ impl<H: Hears> Behaving for Hearers<H> {
         if let Some(heard) = event.downcast_ref::<H::Heard>() {
             let hearer = &mut self.list[idx as usize];
             let events = &mut self.events;
-            window.lend_state(id, |_, state| hearer.hear(state, heard, commands, events));
+            window.lend_state(id, |window, state| {
+                hearer.hear(state, heard, window, commands, events);
+            });
         }
         self.events.len()
     }

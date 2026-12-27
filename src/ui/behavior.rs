@@ -6,6 +6,7 @@ use crate::primitives::input::interaction::scroll_input::ScrollInput;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent};
 use crate::ui::commands::UiCommands;
+use crate::ui::edit_end::EditEnd;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::window::Window;
 
@@ -54,6 +55,7 @@ pub(crate) trait Hears: 'static {
         &mut self,
         state: &mut Self::State,
         heard: &Self::Heard,
+        window: &Window,
         commands: &mut UiCommands,
         events: &mut Vec<Self::Event>,
     );
@@ -84,10 +86,19 @@ pub enum WidgetInput<'a> {
     /// A key its [input scope](crate::Configure::input_scope) is granted while the focus is in it, or
     /// while it is an open overlay.
     Key(&'a KeyPress),
+    /// Text an input method committed, whole, where a typed key would be granted. What a key types
+    /// is in its [`KeyPress::text`].
+    Typed(&'a str),
+    /// An input method began to compose, where a typed key would be granted: what it shows meanwhile
+    /// is [`Recorder::ime_preedit`](crate::widget::Recorder::ime_preedit).
+    Compose,
     /// The text [`UiCommands::paste_into`] read for it.
     Pasted(&'a str),
     /// Hand over what is being typed; the edit goes on.
     Commit,
+    /// End what is being typed, as a call such as
+    /// [`EditableLabel::stop_editing`](crate::EditableLabel::stop_editing) asked.
+    End(EditEnd),
     /// A pointer event the widget watches, wherever it lands.
     Pointer(PointerEvent),
     /// The overlay the widget is closes, unless whoever keeps it open shows it on.

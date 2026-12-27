@@ -7,9 +7,8 @@ mod shortcuts;
 
 use crate::action::{Action, Ui};
 use palantir::{
-    App, Assets, Border, Button, Chrome, Commands, Configure, Corners, FocusPolicy, Frame,
-    InternedStr, Panel, Scroll, Shortcut, SizeSpec, Text, TextWrap, VAlign, Window, WindowToken,
-    fmt,
+    App, Assets, Border, Button, Chrome, Commands, Configure, Corners, Frame, InternedStr, Panel,
+    Scroll, Shortcut, SizeSpec, Text, TextWrap, VAlign, Window, WindowToken, fmt,
 };
 use std::vec;
 
@@ -21,7 +20,6 @@ use crate::job::Job;
 use crate::look::kit::{Kit, Kits};
 use crate::look::tokens::{M, Tokens};
 use crate::page::Page;
-use crate::shell::rail::Rail;
 
 /// The widest a scrolling page's content runs, so a wide window does not strand its stages on
 /// the left and stretch its rows to the right.
@@ -29,39 +27,26 @@ const COL: f32 = 1040.0;
 
 #[derive(Debug)]
 pub struct Shell {
-    page: Page,
     pub(crate) app: AppState,
     kits: Kits,
-    rail: Rail,
 }
 
 impl Shell {
     /// The tour on `page`, its item scrolled into view, in the stock look.
     pub fn open(page: Page, assets: Assets) -> Self {
-        let mut rail = Rail::default();
-        rail.reveal(page);
         Self {
-            page,
-            app: AppState::new(assets),
+            app: AppState::new(page, assets),
             kits: Kits::default(),
-            rail,
         }
     }
 
     fn build(&mut self, ui: &mut Ui) {
-        shortcuts::handle(ui, self.page, &mut self.rail, &mut self.app);
-        self.follow_goto();
+        shortcuts::handle(ui);
         let k = self.kit(ui);
 
         Panel::hstack().size(SizeSpec::FILL).show(ui, |ui| {
-            self.rail.show(ui, self.page, &mut self.app, k);
-            // A pick in the rail opens its page now; the item it marks and its place in the list
-            // follow in the frame asked for here, as a page's own link does whole.
-            let picked = self.follow_goto();
+            rail::show(ui, &mut self.app, k);
             self.card(ui, k);
-            if picked || self.app.wants_page() {
-                ui.request_repaint();
-            }
         });
 
         windows::intercept(ui, k, &mut self.app);
@@ -84,13 +69,9 @@ impl Shell {
                     .padding(M.space.lg)
                     .gap(M.space.md)
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui| windows::shared(ui, k, &mut self.app));
+                    .show(ui, |ui| windows::shared(ui, k, &self.app));
             }
             _ => self.build(ui),
-        }
-        // The next record shows it, which no input may otherwise wake.
-        if self.app.appearance.is_edited() {
-            ui.request_repaint();
         }
     }
 
@@ -100,21 +81,9 @@ impl Shell {
         self.kits.kit(scheme, self.app.appearance.palette(scheme))
     }
 
-    /// Open the page asked for, if any; whether one was.
-    const fn follow_goto(&mut self) -> bool {
-        let Some(page) = self.app.take_goto() else {
-            return false;
-        };
-        self.page = page;
-        // The focus page picks one of its own.
-        self.app.settings.focus_policy = FocusPolicy::ClearOnMiss;
-        self.rail.reveal(page);
-        true
-    }
-
     /// The page, on the window's ground: its header, then its body.
     fn card(&mut self, ui: &mut Ui, k: Kit) {
-        let entry = catalog::entry(self.page);
+        let entry = catalog::entry(self.app.route.page());
         if matches!(entry.kind, PageKind::Home) {
             (entry.show)(ui, &mut self.app, k);
             return;
@@ -124,7 +93,7 @@ impl Shell {
             .padding(M.space.xl)
             .gap(M.space.lg)
             .show(ui, |ui| {
-                header(ui, entry, &mut self.app, k);
+                header(ui, entry, &self.app, k);
                 // Keyed by page so scroll offsets don't carry over.
                 match entry.kind {
                     PageKind::Home | PageKind::Sample | PageKind::Feature(_) => {
@@ -182,7 +151,7 @@ pub(crate) const PAGE_GAP: f32 = 2.0 * M.space.lg;
 
 /// What the page is, where else it shows, and at the right what it answers to over where its
 /// source is.
-fn header(ui: &mut Ui, entry: &Entry, app: &mut AppState, k: Kit) {
+fn header(ui: &mut Ui, entry: &Entry, app: &AppState, k: Kit) {
     let t = k.t;
     let line = |salt: &'static str| {
         Panel::hstack()
@@ -210,9 +179,10 @@ fn header(ui: &mut Ui, entry: &Entry, app: &mut AppState, k: Kit) {
                     PageKind::Sample => {
                         let look = &app.appearance.quiet(ui.color_scheme()).preset;
                         let parts = Button::new().label("Show parts").style(look);
-                        if parts.selected(app.shows_parts).show(ui).clicked() {
-                            app.shows_parts = !app.shows_parts;
-                        }
+                        parts
+                            .selected(app.shows_parts)
+                            .show(ui)
+                            .on_click(ui, |_| Action::app(|app| app.shows_parts ^= true));
                     }
                     PageKind::Home | PageKind::Checks => {}
                 }
@@ -231,7 +201,7 @@ fn header(ui: &mut Ui, entry: &Entry, app: &mut AppState, k: Kit) {
 }
 
 /// A way to each sample a feature is a part of.
-fn seen_in(ui: &mut Ui, app: &mut AppState, k: Kit, samples: &[Page]) {
+fn seen_in(ui: &mut Ui, app: &AppState, k: Kit, samples: &[Page]) {
     if samples.is_empty() {
         return;
     }
@@ -247,9 +217,7 @@ fn seen_in(ui: &mut Ui, app: &mut AppState, k: Kit, samples: &[Page]) {
                     .id_salt(sample)
                     .label(catalog::entry(sample).label)
                     .style(look);
-                if way.show(ui).clicked() {
-                    app.goto(sample);
-                }
+                way.show(ui).on_click(ui, move |_| Action::goto(sample));
             }
         });
 }
@@ -354,11 +322,15 @@ mod tests {
 
         h.key(alt(Key::ArrowDown));
         settle(&mut h, &mut shell);
-        assert_eq!(shell.page, Page::ALL[1]);
+        assert_eq!(shell.app.route.page(), Page::ALL[1]);
         h.key(alt(Key::ArrowUp));
         h.key(alt(Key::ArrowUp));
         settle(&mut h, &mut shell);
-        assert_eq!(shell.page, Page::ALL[0], "nothing before the first page");
+        assert_eq!(
+            shell.app.route.page(),
+            Page::ALL[0],
+            "nothing before the first page"
+        );
 
         let found: Vec<Page> = catalog::matching("color").collect();
         assert!(found.len() > 1);
@@ -368,7 +340,11 @@ mod tests {
         h.type_text("color");
         h.key(Key::Enter);
         settle(&mut h, &mut shell);
-        assert_eq!(shell.page, found[0], "Enter opens the first page found");
+        assert_eq!(
+            shell.app.route.page(),
+            found[0],
+            "Enter opens the first page found"
+        );
         assert_eq!(
             h.ui().focused(),
             Some(rail::item_id(found[0])),
@@ -377,11 +353,19 @@ mod tests {
         for &next in &found[1..] {
             h.key(alt(Key::ArrowDown));
             settle(&mut h, &mut shell);
-            assert_eq!(shell.page, next, "the next found, past the rest");
+            assert_eq!(
+                shell.app.route.page(),
+                next,
+                "the next found, past the rest"
+            );
         }
         h.key(alt(Key::ArrowDown));
         settle(&mut h, &mut shell);
-        assert_eq!(Some(&shell.page), found.last(), "nothing past the last");
+        assert_eq!(
+            Some(&shell.app.route.page()),
+            found.last(),
+            "nothing past the last"
+        );
 
         h.key(Shortcut::ctrl('K'));
         settle(&mut h, &mut shell);
@@ -390,12 +374,12 @@ mod tests {
             Some(WidgetId::from_hash(SEARCH)),
             "Ctrl+K from the list"
         );
-        assert_eq!(shell.rail.query, "", "a new search");
+        assert_eq!(shell.app.route.query, "", "a new search");
         h.type_text("grad");
         settle(&mut h, &mut shell);
         h.key(Key::Escape);
         settle(&mut h, &mut shell);
-        assert_eq!(shell.rail.query, "");
+        assert_eq!(shell.app.route.query, "");
     }
 
     /// The tour opens on its own picks, each preference row sets only its own, and the arrows
@@ -537,7 +521,7 @@ mod tests {
         let before = Scroll::offset(h.ui(), list).y;
         h.key(Shortcut::new(ShortcutMods::ALT, Key::ArrowDown));
         h.session(&mut shell).settle().expect("the frames settle");
-        assert_eq!(shell.page, last);
+        assert_eq!(shell.app.route.page(), last);
         assert!(Scroll::offset(h.ui(), list).y > before, "the list scrolled");
         assert_eq!(shown(&mut h), Some(28.0), "the whole item shows");
     }

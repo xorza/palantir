@@ -5,6 +5,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::tab_end::TabEnd;
 use crate::primitives::paint::image::Image;
+use crate::ui::edit_end::EditEnd;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::window::Window;
 use crate::window::error::ScreenshotError;
@@ -159,6 +160,7 @@ pub(super) enum Command {
     /// A change of the focus or of what a widget keeps.
     Change(Box<dyn FnOnce(&mut Window)>),
     CommitEdit,
+    EndEdit(WidgetId, EditEnd),
     Click(WidgetId),
     CloseOverlay(WidgetId, OverlayClose),
     OpenWindow(WindowToken, Box<WindowConfig>),
@@ -166,6 +168,7 @@ pub(super) enum Command {
     CopyText(String),
     CopyImage(Image),
     PasteInto(WidgetId),
+    TypeInto(WidgetId, String),
     /// The next [`Ask`] of the [`Commands`] around this list.
     Ask,
 }
@@ -175,6 +178,7 @@ impl fmt::Debug for Command {
         f.write_str(match self {
             Self::Change(_) => "Change",
             Self::CommitEdit => "CommitEdit",
+            Self::EndEdit(..) => "EndEdit",
             Self::Click(_) => "Click",
             Self::CloseOverlay(..) => "CloseOverlay",
             Self::OpenWindow(..) => "OpenWindow",
@@ -182,6 +186,7 @@ impl fmt::Debug for Command {
             Self::CopyText(_) => "CopyText",
             Self::CopyImage(_) => "CopyImage",
             Self::PasteInto(_) => "PasteInto",
+            Self::TypeInto(..) => "TypeInto",
             Self::Ask => "Ask",
         })
     }
@@ -257,6 +262,16 @@ impl UiCommands {
         self.push(Command::CommitEdit);
     }
 
+    /// Type `text` into the widget `id`: what a key that opened its editor typed.
+    pub(crate) fn type_into(&mut self, id: WidgetId, text: &str) {
+        self.push(Command::TypeInto(id, text.to_owned()));
+    }
+
+    /// End what is being typed in the widget `id`, as `end` says.
+    pub(crate) fn end_edit(&mut self, id: WidgetId, end: EditEnd) {
+        self.push(Command::EndEdit(id, end));
+    }
+
     /// Change what the widget `id` keeps as an `S`, which starts from its default. For a widget of
     /// your own, in the call that opens it or moves it from outside, as [`Menu::open`](crate::Menu::open).
     pub fn change_state<S: Default + 'static>(
@@ -317,5 +332,32 @@ impl UiCommands {
     /// refuses the read.
     pub fn paste_into(&mut self, id: WidgetId) {
         self.push(Command::PasteInto(id));
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::primitives::identity::widget_id::WidgetId;
+    use crate::ui::commands::{Command, UiCommands};
+
+    /// What a widget asked of the clipboard.
+    #[derive(Debug, PartialEq)]
+    pub(crate) enum ClipboardAsk {
+        Copy(String),
+        PasteInto(WidgetId),
+    }
+
+    impl UiCommands {
+        /// The one command asked, of the clipboard; `None` where nothing was.
+        #[track_caller]
+        pub(crate) fn take_clipboard_ask(&mut self) -> Option<ClipboardAsk> {
+            let ask = match self.next()? {
+                Command::CopyText(text) => ClipboardAsk::Copy(text),
+                Command::PasteInto(id) => ClipboardAsk::PasteInto(id),
+                other => panic!("{other:?} asks nothing of the clipboard"),
+            };
+            assert!(self.list.is_empty(), "one command");
+            Some(ask)
+        }
     }
 }

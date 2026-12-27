@@ -18,8 +18,7 @@ API", hold here too.
   associated functions that take the id: a read the `Window` (`Menu::is_open`), a write the commands
   (`Menu::open`).
 - **Responses**: `show` returns `Response<E>`, whose `E` is what the widget makes: `Edit<T>` for a
-  value. A color, a number field and a text still return `ValueResponse` or their own `*Response`
-  beside the bound value. A discrete pick commits at once.
+  value, `TextEvent` for a text. A discrete pick commits at once.
 - **A reveal aligns the nearest edge**, as CSSOM's `scrollIntoView` does at `nearest`
   ([CSSOM View](https://drafts.csswg.org/cssom-view/#element-scrolling-members)): a span in view
   or covering it moves nothing, else the edge it crosses aligns, or its other edge when it is
@@ -49,12 +48,12 @@ API", hold here too.
   where its content fits or lies across them.
 - **A value commits a change**, as HTML's `change` event fires: a release commits when it leaves
   the value apart from where its press found it, a key when it moved the value, so a click on the
-  spot the value holds and a key at a bound commit nothing. A text edit commits its session
-  instead, on Enter or the blur that ends it, changed or not, as a form's field submits what it
-  holds. Refused: a commit on every release, an undo step that changes nothing.
-- **A gesture shows the value it reached until it ends**, the app's from there: a slider's knob
-  stays under the pointer in an app that takes the commits alone, as a browser moves the thumb of a
-  slider whose page hears `change`, which comes as the pointer is released ([change
+  spot the value holds and a key at a bound commit nothing, nor does a text left as it was.
+  Refused: a commit on every release, an undo step that changes nothing.
+- **A gesture shows the value it reached until it ends**, the app's from there: a slider's knob, a
+  color's handle and a scrubbed number stay under the pointer in an app that takes the commits
+  alone, as a browser moves the thumb of a slider whose page hears `change`, which comes as the
+  pointer is released ([change
   event](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/change_event)), and as a text
   field shows what is typed. Refused: the app's value throughout, which stands still under such a
   drag, or has each such app keep a draft; cost: a value the app corrects as it moves reads
@@ -89,13 +88,25 @@ API", hold here too.
   is an enum, in the types the rows hand over, as iced and Masonry hand a widget one event. Moves
   and scrolls are one sum already. Refused: one run a frame with all its input, a struct whose
   fields mostly hold nothing and say no order.
+- **Each press ends in one input**: a `Click`, a drag's last step, or a `Release`, for a press let
+  go off the widget. So a slider commits exactly once however its press ends.
 - **A press of a key carries the pointer's place**, `KeyPress::pointer`, as X11's
   [`XKeyEvent`](https://www.x.org/releases/current/doc/libX11/libX11/libX11.html) does, for a chord
   that acts there, a paste or a palette. Refused: `Window::pointer_pos`, which reads as the frame
   ends.
+- **A key typed on a number opens its editor ahead of the record**, so the second key of a frame is
+  typed in it: the field stands by under the chip's id and shows from the next record on. What
+  follows Enter or F2, which open a label, waits a frame in the queue.
+- **Presses that type one grapheme cluster are one text**, as an emoji a system types as several
+  presses: the field gets it whole, so no caret stands inside it and `max_chars` drops it whole.
+- **What a cancel puts back is an edit too**: Escape gives `Changed` with the value the edit began
+  from, so an app that follows each change ends where it was. A gesture that goes from a scrub into
+  the editor commits once, as one edit.
 - **An arrow in a radio group focuses and clicks its target**, by command, so the pick runs the
   option's own rows, as a browser fires `click` on a radio an arrow picks
   ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/radio/)).
+- **A part of a widget has a behavior of its own, with the whole's state and events**, as a bar's
+  title or an overlay's barrier. Refused: one behavior that asks each time which part was hit.
 - **A whole hears its parts**: `Hears`, private to palantir, takes a part's events into the whole's
   state and events ahead of the record, as a color picker's do. Refused: the whole reading its parts
   as it records, a frame late.
@@ -127,8 +138,8 @@ API", hold here too.
   [GTK4 `EditableLabel`](https://docs.gtk.org/gtk4/class.EditableLabel.html)).
 - **A draft handed over on Enter stands until the value moves**, and follows it from there, so a
   refused edit stays on screen until then, a blur or Escape. Refused: following at the commit, as a
-  controlled input does, which flashes the old value for a frame in an app that applies a commit a
-  frame later; the draft held until the blur, whose next edit writes over a value changed from
+  controlled input does, which shows the old value to an app that applies a commit later, as one that
+  asks a server; the draft held until the blur, whose next edit writes over a value changed from
   elsewhere.
 - **Left and Right go by the direction of the line**, as cosmic-text's own editor does
   (`Motion::Left` in its
@@ -144,12 +155,14 @@ API", hold here too.
   `editingFinished` when the focus goes to its own popup
   ([source](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qlineedit.cpp)). Refused: a
   menu that takes no focus, which no key could walk.
-- **An app that reads what its fields edit asks for the edit first**, by
-  `TextEdit::request_commit`: a field leaves the app's chords to the app, so a save chord comes
-  while a draft is open. The field commits in its next pass, with the keys of that frame, and the
-  edit goes on. As AppKit's `commitEditing`, which a document sends the editors registered with it
+- **A shortcut and a close request have the open edit hand over what is typed first**, so a save
+  has the text with nothing to remember, and the edit goes on. As AppKit's `commitEditing`, which a
+  document sends the editors registered with it
   ([`NSEditorRegistration`](https://developer.apple.com/documentation/appkit/nseditorregistration)).
-  Refused: taking the focus away and giving it back, which closes a number's or a label's editor.
+  One that reads no value says `OpenEdit::Keep`: a zoom must not apply half a number. Refused: taking
+  the focus away and giving it back, which closes a number's or a label's editor.
+- **The value a field gives over is the text as it ends, and a text event holds none**: a key in a
+  long text would copy it. Its row is lent the draft.
 - **An editable label takes the focus back after Enter and Escape**, as GTK ends an edit with
   `gtk_widget_grab_focus` for both
   ([source](https://github.com/GNOME/gtk/blob/main/gtk/gtkeditablelabel.c)). An edit that a click

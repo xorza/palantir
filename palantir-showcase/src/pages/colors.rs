@@ -4,17 +4,16 @@
 //! The field and both bars are exact per texel, so the Okhsv square keeps one brightness across
 //! the hue circle where HSV does not; switch the model under the panel to compare.
 
-use crate::action::Ui;
-use crate::appearance::Appearance;
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::{Kit, Swatches};
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::Recording;
 use palantir::{
-    Button, ColorButton, ColorCoords, ColorField, ColorModel, ColorPicker, ColorStrip, ColorSwatch,
-    Configure, Panel, RgbaF32, Sizing, SwatchRow, VAlign, WidgetId,
+    Button, ColorButton, ColorCoords, ColorField, ColorModel, ColorPicker, ColorScheme, ColorStrip,
+    ColorSwatch, Configure, Panel, RgbaF32, Sizing, SwatchRow, VAlign,
 };
 
 #[derive(Debug)]
@@ -26,9 +25,10 @@ struct State {
     recent: Vec<RgbaF32>,
 }
 
-impl State {
-    /// The pickers open on the tour's specimen colors, as the scheme that first shows solves them.
-    fn new(swatch: Swatches) -> Self {
+impl Default for State {
+    /// The pickers open on the tour's specimen colors, as the dark scheme solves them.
+    fn default() -> Self {
+        let swatch = Swatches::solve(ColorScheme::Dark);
         Self {
             picked: swatch.teal,
             port: swatch.orange,
@@ -41,9 +41,16 @@ impl State {
 
 const RECENT: usize = 12;
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, look: &mut Appearance) {
-    let state_id = WidgetId::from_hash("showcase::colors::state");
-    ui.with_state_or_insert_with(state_id, |_| State::new(k.swatch), |ui, state| {
+impl State {
+    /// Put `color` first in the row the second panel shows.
+    fn keep(&mut self, color: RgbaF32) {
+        self.recent.truncate(RECENT - 1);
+        self.recent.insert(0, color);
+    }
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+    app.with_page::<State, _>(|app, state| {
         Section::new("Picker").apis(&[api!(ColorPicker::alpha), api!(ColorPicker::swatches)]).show(ui, k, |ui| {
                 scaffold::note(ui, k,
                     "The whole panel: field, hue and alpha bars, preview, channel values, the \
@@ -52,36 +59,34 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, look: &mut Appearance) {
                 );
                 panels(ui, |ui| {
                     panel(ui, k, |ui| {
-                        let picked = ColorPicker::new(&mut state.picked)
+                        ColorPicker::new(state.picked)
                             .alpha(true)
                             .swatches(SwatchRow::History)
-                            .show(ui);
-                        if picked.committed {
-                            if state.recent.len() == RECENT {
-                                state.recent.pop();
-                            }
-                            state.recent.insert(0, state.picked);
-                        }
+                            .show(ui)
+                            .on_change(ui, |v| Action::set(|s: &mut State| &mut s.picked, v))
+                            .on_commit(ui, |v| Action::page(move |s: &mut State| s.keep(v)));
                     });
                     panel(ui, k, |ui| {
-                        ColorPicker::new(&mut state.accent)
+                        ColorPicker::new(state.accent)
                             .swatches(SwatchRow::Fixed(&state.recent))
-                            .show(ui);
+                            .show(ui)
+                            .on_change(ui, |v| Action::set(|s: &mut State| &mut s.accent, v));
                     });
                 });
                 // The first panel's color as the tour's accent seed, solved per scheme.
                 scaffold::row(ui, |ui| {
-                    if Button::new().label("Use as accent").show(ui).clicked() {
-                        look.set_seed(Some(state.picked));
-                    }
-                    if Button::new()
-                        .label("Stock accent")
-                        .disabled(look.seed().is_none())
+                    let picked = state.picked;
+                    Button::new()
+                        .label("Use as accent")
                         .show(ui)
-                        .clicked()
-                    {
-                        look.set_seed(None);
-                    }
+                        .on_click(ui, move |_| {
+                            Action::app(move |app| app.appearance.set_seed(Some(picked)))
+                        });
+                    Button::new()
+                        .label("Stock accent")
+                        .disabled(app.appearance.seed().is_none())
+                        .show(ui)
+                        .on_click(ui, |_| Action::app(|app| app.appearance.set_seed(None)));
                 });
             });
 
@@ -97,23 +102,27 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, look: &mut Appearance) {
                 );
                 panels(ui, |ui| {
                     panel(ui, k, |ui| {
-                        ColorField::new(&mut state.parts).show(ui);
+                        ColorField::new(state.parts)
+                            .show(ui)
+                            .on_change(ui, |v| Action::set(|s: &mut State| &mut s.parts, v));
                     });
                     panel(ui, k, |ui| {
                         Panel::vstack()
                             .gap(M.space.sm)
                             .size((Sizing::fixed(180.0), Sizing::HUG))
                             .show(ui, |ui| {
-                                ColorStrip::hue(&mut state.parts)
+                                ColorStrip::hue(state.parts)
                                     .size((Sizing::FILL, Sizing::fixed(14.0)))
-                                    .show(ui);
+                                    .show(ui)
+                                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.parts, v));
                                 ColorSwatch::new(state.parts.to_color())
                                     .size((Sizing::fixed(40.0), Sizing::fixed(40.0)))
                                     .show(ui);
-                                ColorField::new(&mut state.parts)
+                                ColorField::new(state.parts)
                                     .texel_size(16)
                                     .size((Sizing::FILL, Sizing::fixed(80.0)))
-                                    .show(ui);
+                                    .show(ui)
+                                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.parts, v));
                             });
                     });
                 });
@@ -125,8 +134,9 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, look: &mut Appearance) {
                  holds. Click outside or press Escape to close it.",
             );
             scaffold::row(ui, |ui| {
-                ColorButton::new(ColorPicker::new(&mut state.port).alpha(true).swatches(SwatchRow::History))
-                    .show(ui);
+                ColorButton::new(ColorPicker::new(state.port).alpha(true).swatches(SwatchRow::History))
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.port, v));
                 ColorSwatch::new(state.port).show(ui);
             });
         });

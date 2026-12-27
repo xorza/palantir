@@ -59,10 +59,10 @@ fn a_broken_style_panics_where_its_widget_is_shown() {
         (line!(), |ui| _ = Switch::new(false).show(ui)),
         (line!(), |ui| _ = ColorSwatch::new(WHITE).show(ui)),
         (line!() + 1, |ui| {
-            _ = ColorButton::new(ColorPicker::new(&mut { WHITE })).show(ui);
+            _ = ColorButton::new(ColorPicker::new(WHITE)).show(ui);
         }),
         (line!(), |ui| _ = ComboBox::new(&"a", ["a"]).show(ui)),
-        (line!(), |ui| _ = DragValue::new(&mut 0.0).show(ui)),
+        (line!(), |ui| _ = DragValue::new(0.0).show(ui)),
         (line!(), |ui| _ = MenuItem::new("Copy").show(ui)),
         (line!(), |ui| _ = MenuSeparator::new().show(ui)),
         (line!(), |ui| _ = ProgressBar::new(0.5).show(ui)),

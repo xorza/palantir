@@ -289,8 +289,7 @@ fn a_run_of_typed_presses_is_inserted_at_once() {
     const FAMILY: &str = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
     let id = WidgetId::from_hash("typed-run");
     let record = |ui: &mut Ui, buf: &mut String, cap: usize| {
-        TextEdit::new(buf)
-            .id(id)
+        TextEdit::live(ui, id, buf)
             .max_chars(cap)
             .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
             .show(ui);
@@ -328,8 +327,7 @@ fn a_run_of_typed_presses_is_inserted_at_once() {
 fn max_chars_caps_typing_and_paste_through_show() {
     let id = WidgetId::from_hash("capped");
     let record = |ui: &mut Ui, buf: &mut String| {
-        TextEdit::new(buf)
-            .id(id)
+        TextEdit::live(ui, id, buf)
             .max_chars(5)
             .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
             .show(ui);
@@ -608,7 +606,7 @@ fn the_arrows_go_by_the_direction_of_the_line() {
         let mut h = Harness::new(SMALL);
         let mut buf = String::from(text);
         let mut record = |ui: &mut Ui| {
-            TextEdit::new(&mut buf).id(id).multiline(true).show(ui);
+            TextEdit::live(ui, id, &mut buf).multiline(true).show(ui);
         };
         h.frame(&mut record);
         h.ui_mut().set_focus(id);

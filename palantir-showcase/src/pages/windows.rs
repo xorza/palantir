@@ -55,9 +55,10 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
                 } else {
                     "Open inspector window"
                 };
-                if Button::new().label(label).show(ui).clicked() {
-                    shell::toggle_inspector(ui);
-                }
+                Button::new()
+                    .label(label)
+                    .show(ui)
+                    .on_click(ui, move |_| shell::toggle_inspector(open));
             });
         });
 
@@ -172,44 +173,45 @@ pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &mut AppState) {
     });
 }
 
-pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &mut AppState) {
+pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &AppState) {
     counter(ui, k, app);
     scaffold::row(ui, |ui| {
-        TextEdit::new(&mut app.note)
+        TextEdit::new(&app.note)
             .size(SizeSpec::FILL_W)
             .max_size((320.0, f32::INFINITY))
-            .show(ui);
-        ColorButton::new(ColorPicker::new(&mut app.color)).show(ui);
+            .show(ui)
+            .on_change(ui, |note| {
+                let note = note.to_owned();
+                Action::app(|app| app.note = note)
+            });
+        ColorButton::new(ColorPicker::new(app.color))
+            .show(ui)
+            .on_change(ui, |color| Action::app(move |app| app.color = color));
     });
 }
 
-fn counter(ui: &mut Ui, k: Kit, app: &mut AppState) {
-    scaffold::row(ui, |ui| {
-        if Button::new()
-            .label("−")
+fn counter(ui: &mut Ui, k: Kit, app: &AppState) {
+    let step = |ui: &mut Ui, label: &'static str, by: i32| {
+        Button::new()
+            .id_salt(label)
+            .label(label)
             .min_size((44.0, 0.0))
             .show(ui)
-            .clicked()
-        {
-            app.counter -= 1;
-        }
+            .on_click(ui, move |_| Action::app(move |app| app.counter += by));
+    };
+    scaffold::row(ui, |ui| {
+        step(ui, "−", -1);
         let value = fmt!(ui, "{}", app.counter);
         Text::new(value)
             .style(&k.t.mono(k.t.ink).with_font_size(20.0))
             .min_size((56.0, 0.0))
             .text_align(Align::CENTER)
             .show(ui);
-        if Button::new()
-            .label("+")
-            .min_size((44.0, 0.0))
+        step(ui, "+", 1);
+        Button::new()
+            .label("Reset")
             .show(ui)
-            .clicked()
-        {
-            app.counter += 1;
-        }
-        if Button::new().label("Reset").show(ui).clicked() {
-            app.counter = 0;
-        }
+            .on_click(ui, |_| Action::app(|app| app.counter = 0));
     });
 }
 

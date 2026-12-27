@@ -8,8 +8,6 @@ use crate::primitives::input::interaction::response::Response;
 ///
 /// The [`Response`] answers a different question: a radio's `clicked()` is true on the selected
 /// option, a `ComboBox`'s reports the list opening. Read `changed` for the value.
-///
-/// [`TextEditResponse`](crate::TextEditResponse) stays separate (cancel, submit, focus edges).
 #[derive(Clone, Copy, Debug)]
 pub struct ValueResponse {
     /// The widget's own [`Response`].
@@ -27,24 +25,6 @@ pub struct ValueResponse {
     /// The finishing frame re-writes the final value, so a caller re-seeding every frame sees it.
     /// Dropped if released while disabled.
     pub committed: bool,
-}
-
-impl ValueResponse {
-    /// A scrub: the pointer wrote the value this frame (`pointed`) or a key moved it (`keyed`),
-    /// and `release_moved` says the frame is the press's release and leaves the value apart from
-    /// where the press found it. A key commits at once, a pointer gesture at its release.
-    pub(crate) const fn gesture(
-        response: Response,
-        pointed: bool,
-        keyed: bool,
-        release_moved: bool,
-    ) -> Self {
-        Self {
-            response,
-            changed: pointed || keyed,
-            committed: !response.disabled && (keyed || release_moved),
-        }
-    }
 }
 
 #[cfg(test)]

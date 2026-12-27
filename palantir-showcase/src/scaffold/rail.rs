@@ -124,8 +124,14 @@ impl Navigation {
         }
     }
 
-    /// One item of `label` under `id`, on its pill while `open`; whether it was clicked.
-    pub(crate) fn item(&self, ui: &mut Ui, id: WidgetId, label: &'static str, open: bool) -> bool {
+    /// One item of `label` under `id`, on its pill while `open`.
+    pub(crate) fn item(
+        &self,
+        ui: &mut Ui,
+        id: WidgetId,
+        label: &'static str,
+        open: bool,
+    ) -> Response {
         Button::new()
             .id(id)
             .label(label)
@@ -134,7 +140,6 @@ impl Navigation {
             .text_align(Align::LEFT)
             .size((Sizing::FILL, Sizing::fixed(ROW)))
             .show(ui)
-            .clicked()
     }
 }
 

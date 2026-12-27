@@ -2,7 +2,7 @@
 //! right half splits vertically into a horizontal strip and a two-axis grid of buttons that zooms
 //! about the pointer, `Scroll::both().zoomable()`, its clicks hit-tested through the zoom.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::kit::Kit;
@@ -62,10 +62,11 @@ fn split_panes(ui: &mut Ui, k: Kit, s: &mut State) {
     // Recorded before the list, so a click reveals on the frame it lands.
     let mut reveal = None;
     scaffold::row(ui, |ui| {
-        DragValue::new(&mut s.reveal)
+        DragValue::new(s.reveal)
             .range(0.0..=f64::from(ITEMS - 1))
             .size((Sizing::fixed(64.0), Sizing::HUG))
-            .show(ui);
+            .show(ui)
+            .on_change(ui, |v| Action::set(|s: &mut State| &mut s.reveal, v));
         if Button::new().label("Reveal").show(ui).clicked() {
             let n = u32::try_from(s.reveal).expect("the field's range holds an index");
             reveal = Some(item_id(n));
@@ -239,7 +240,7 @@ mod tests {
             .mono()
             .actions()
             .build();
-        let mut app = AppState::new(h.assets());
+        let mut app = AppState::new(0, h.assets());
         let frame = |h: &mut Harness<Action>, app: &mut AppState| {
             h.frame(|ui| build(ui, k, app));
         };

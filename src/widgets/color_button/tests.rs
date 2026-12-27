@@ -18,6 +18,8 @@ use crate::theme::Theme;
 use crate::theme::color_picker::ColorPickerTheme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::popup::PopupTheme;
+use crate::ui::Ui;
+use crate::ui::edit::Edit;
 use crate::widget_core::configure::Configure;
 use crate::widgets::color_button::ColorButton;
 use crate::widgets::color_picker::ColorPicker;
@@ -26,16 +28,23 @@ use crate::widgets::color_swatch;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
 use glam::{UVec2, Vec2};
 
-fn harness() -> Harness {
-    Harness::new(UVec2::new(420, 560))
+type ButtonHarness = Harness<Edit<RgbaF32>>;
+
+fn harness() -> ButtonHarness {
+    Harness::builder(UVec2::new(420, 560)).actions().build()
 }
 
-fn panel_nodes(h: &Harness) -> usize {
+fn panel_nodes(h: &ButtonHarness) -> usize {
     h.ui().plane_layout(Layer::Popup).rect.len()
 }
 
+fn record(ui: &mut Ui<Edit<RgbaF32>>, id: WidgetId, color: RgbaF32) {
+    let button = ColorButton::new(ColorPicker::new(color)).id(id);
+    button.show(ui).on_event(ui, |edit| *edit);
+}
+
 /// One click on a chip at the surface's corner; press and release take a frame each.
-fn click_chip(h: &mut Harness, mut frame: impl FnMut(&mut Harness)) {
+fn click_chip(h: &mut ButtonHarness, mut frame: impl FnMut(&mut ButtonHarness)) {
     h.press(Vec2::new(10.0, 10.0), PointerButton::Left);
     frame(h);
     h.release(PointerButton::Left);
@@ -47,16 +56,16 @@ fn click_chip(h: &mut Harness, mut frame: impl FnMut(&mut Harness)) {
 fn the_chip_toggles_its_panel() {
     let id = WidgetId::from_hash("color-button-toggle");
     let mut h = harness();
-    let mut color = RgbaF32::hex(0x4cd3ff);
-    let frame = |h: &mut Harness, color: &mut RgbaF32| {
+    let color = RgbaF32::hex(0x4cd3ff);
+    let frame = |h: &mut ButtonHarness| {
         h.frame(|ui| {
             ColorButton::new(ColorPicker::new(color)).id(id).show(ui);
         });
     };
-    frame(&mut h, &mut color);
+    frame(&mut h);
     assert_eq!(panel_nodes(&h), 0, "a chip starts closed");
 
-    click_chip(&mut h, |h| frame(h, &mut color));
+    click_chip(&mut h, frame);
     assert!(
         h.rect(PopupTrigger::popup_id(id)).is_some(),
         "the click opened this chip's panel"
@@ -69,18 +78,18 @@ fn the_chip_toggles_its_panel() {
     );
 
     h.advance_past_double_click();
-    click_chip(&mut h, |h| frame(h, &mut color));
+    click_chip(&mut h, frame);
     assert_eq!(panel_nodes(&h), 0, "the second click closed it");
     assert!(!ColorButton::is_open(h.ui(), id));
 
     h.command(|commands| ColorButton::open(commands, id));
-    frame(&mut h, &mut color);
+    frame(&mut h);
     assert!(
         h.rect(PopupTrigger::popup_id(id)).is_some(),
         "open shows the panel"
     );
     h.command(|commands| ColorButton::close(commands, id));
-    frame(&mut h, &mut color);
+    frame(&mut h);
     assert_eq!(panel_nodes(&h), 0, "close hides it");
 }
 
@@ -129,16 +138,16 @@ fn panel_settings_reach_the_picker() {
     ];
     for (label, settings, swatch_row, texel, picker) in rows {
         let mut h = harness();
-        let mut color = RgbaF32::hex(0x4cd3ff);
-        let mut frame = |h: &mut Harness| {
+        let color = RgbaF32::hex(0x4cd3ff);
+        let frame = |h: &mut ButtonHarness| {
             h.frame(|ui| {
-                ColorButton::new(settings(ColorPicker::new(&mut color)))
+                ColorButton::new(settings(ColorPicker::new(color)))
                     .id(id)
                     .show(ui);
             });
         };
         frame(&mut h);
-        click_chip(&mut h, &mut frame);
+        click_chip(&mut h, frame);
         assert!(
             h.rect(PopupTrigger::popup_id(id)).is_some(),
             "{label}: premise"
@@ -168,21 +177,12 @@ fn opening_the_panel_is_not_an_edit() {
     let id = WidgetId::from_hash("color-button-no-edit");
     let mut h = harness();
     let mut color = RgbaF32::hex(0x4cd3ff);
-    let before = color;
     for round in 0..2 {
-        let changes = h
-            .frame_passes(|ui| {
-                ColorButton::new(ColorPicker::new(&mut color))
-                    .id(id)
-                    .show(ui)
-                    .changed
-            })
-            .count_where(|&changed| changed);
-        assert_eq!(changes, 0, "round {round}");
+        let given = h.frame_live(&mut color, |ui, &color| record(ui, id, color));
+        assert_eq!(given.0, [], "round {round}");
         h.press(Vec2::new(10.0, 10.0), PointerButton::Left);
         h.release(PointerButton::Left);
     }
-    assert_eq!(color, before);
 }
 
 #[derive(Debug)]
@@ -196,17 +196,17 @@ struct Opened {
 fn open_with(button: Option<&ColorPickerTheme>, picker: Option<&ColorPickerTheme>) -> Opened {
     let id = WidgetId::from_hash("color-button-theme");
     let mut h = harness();
-    let mut color = RgbaF32::hex(0x4cd3ff);
-    let mut frame = |h: &mut Harness| {
+    let color = RgbaF32::hex(0x4cd3ff);
+    let frame = |h: &mut ButtonHarness| {
         h.frame(|ui| {
-            ColorButton::new(ColorPicker::new(&mut color).style(picker))
+            ColorButton::new(ColorPicker::new(color).style(picker))
                 .style(button)
                 .id(id)
                 .show(ui);
         });
     };
     frame(&mut h);
-    click_chip(&mut h, &mut frame);
+    click_chip(&mut h, frame);
 
     let body_id = PopupTrigger::popup_id(id);
     let body = h.node_of(body_id).expect("popup body recorded");
@@ -297,35 +297,31 @@ fn the_chip_shows_what_the_panel_picks() {
     for deferred in [false, true] {
         let mut h = harness();
         let mut color = start;
-        let mut last = start;
-        let mut frame = |h: &mut Harness| {
-            h.frame(|ui| {
-                let mut draft = color;
-                let edit = ColorButton::new(ColorPicker::new(&mut draft))
-                    .id(id)
-                    .show(ui);
-                last = draft;
-                if edit.committed || !deferred {
-                    color = draft;
-                }
-            });
-            last
+        let mut frame = |h: &mut ButtonHarness| {
+            let show = |ui: &mut Ui<Edit<RgbaF32>>, &color: &RgbaF32| record(ui, id, color);
+            if deferred {
+                h.frame_deferred(&mut color, show)
+            } else {
+                h.frame_live(&mut color, show)
+            }
         };
-        let chip = |h: &Harness| color_swatch::test_internals::color_of(h, id);
-        let _ = frame(&mut h);
+        let chip = |h: &ButtonHarness| color_swatch::test_internals::color_of(h, id);
+        frame(&mut h);
         click_chip(&mut h, |h| {
-            let _ = frame(h);
+            frame(h);
         });
         assert_eq!(chip(&h), start.to_f16(), "{deferred}: premise");
 
         h.press(id.with("picker").with("hue"), PointerButton::Left);
-        let pressed = frame(&mut h);
+        let given = frame(&mut h);
+        let [Edit::Changed(pressed)] = given.0[..] else {
+            panic!("{deferred}: {given:?}");
+        };
         assert_ne!(pressed, start, "{deferred}: premise");
         assert_eq!(chip(&h), pressed.to_f16(), "{deferred}");
 
         h.command(|commands| ColorButton::close(commands, id));
-        let _ = frame(&mut h);
-        let _ = frame(&mut h);
+        frame(&mut h);
         let bound = if deferred { start } else { pressed };
         assert_eq!(chip(&h), bound.to_f16(), "{deferred}: closed");
     }

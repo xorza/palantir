@@ -31,10 +31,9 @@ use std::marker::PhantomData;
 ///
 /// # Reaching one out of a richer result
 ///
-/// Wrappers ([`InnerResponse`](crate::InnerResponse), [`ValueResponse`](crate::ValueResponse),
-/// [`TextEditResponse`](crate::TextEditResponse), ...) hold a `response` field and **none derefs
-/// to it**: `r.response.clicked()`, not `r.clicked()`, as deref would blur whether the body or
-/// value result or the pointer state is read. Pinned by a test.
+/// Wrappers ([`InnerResponse`](crate::InnerResponse), ...) hold a `response` field and **none
+/// derefs to it**: `r.response.hovered`, not `r.hovered`, as deref would blur whether the body's
+/// result or the pointer state is read. Pinned by a test.
 pub struct Response<E = Infallible> {
     /// Widget id of the originating widget.
     pub id: WidgetId,

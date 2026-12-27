@@ -9,6 +9,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::click::Click;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::scroll_input::ScrollInput;
+use crate::primitives::input::key_class::KeyClass;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
@@ -21,7 +22,7 @@ use crate::ui::commands::{Answer, Ask, Command, Commands, UiCommands};
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::overlay_stack::OverlayStack;
 use crate::ui::routes::{KeyMatch, On, OpenEdit, Then, WidgetEdge};
-use crate::ui::row_maps::{RowInput, Rows};
+use crate::ui::row_maps::{Made, RowInput, Rows};
 use crate::ui::window::Window;
 use crate::window::error::ScreenshotError;
 use crate::window::screenshot::{Screenshot, ScreenshotId};
@@ -46,6 +47,14 @@ pub(super) struct Updated {
     pub(super) skips: bool,
     /// The app answered its own actions past [`MAX_ROUNDS`].
     pub(super) actions_left: bool,
+}
+
+/// Who reads a press.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum KeyReaders {
+    All,
+    /// The rows alone, as the behaviors got the text it is a piece of.
+    Rows,
 }
 
 /// Hands the frame's edges to the rows on the screen and the actions they give to
@@ -253,7 +262,15 @@ impl<A: 'static> Dispatcher<A> {
                 let input = scroll_input(&window.input, step);
                 self.deliver(window, step.id, input)
             }
-            Edge::Key(press) => self.deliver_key(window, press),
+            Edge::Key(press) => self.deliver_key(window, press, KeyReaders::All),
+            Edge::Piece(press) => self.deliver_key(window, press, KeyReaders::Rows),
+            Edge::Text(span) => {
+                let text = window.input.take_typed();
+                let met = self.deliver_typed(window, WidgetInput::Typed(&text[span.range()]));
+                window.input.put_typed(text);
+                met
+            }
+            Edge::Compose => self.deliver_typed(window, WidgetInput::Compose),
             Edge::KeyUp(key) => self.deliver_key_up(key),
             Edge::Watched(event) => self.deliver_watched(window, event),
         }
@@ -326,9 +343,14 @@ impl<A: 'static> Dispatcher<A> {
                 match route.then {
                     Then::Map(map) => {
                         let event = self.shown.routes.event(slot, idx);
+                        let made = Made {
+                            event,
+                            by: whole,
+                            window,
+                        };
                         self.shown
                             .maps
-                            .give(map, RowInput::Event(event), &mut self.actions);
+                            .give(map, RowInput::Event(made), &mut self.actions);
                     }
                     Then::Behave(hearer, outer) => {
                         let made = self.shown.routes.run_hearer(
@@ -367,7 +389,7 @@ impl<A: 'static> Dispatcher<A> {
         met
     }
 
-    fn deliver_key(&mut self, window: &mut Window, press: KeyPress) -> bool {
+    fn deliver_key(&mut self, window: &mut Window, press: KeyPress, to: KeyReaders) -> bool {
         let mut met = false;
         let mut idx = 0;
         while let Some(route) = self.shown.routes.get(idx) {
@@ -418,14 +440,16 @@ impl<A: 'static> Dispatcher<A> {
                 }
                 On::Escape(overlay)
                     if Shortcut::key(Key::Escape).matches(press)
-                        && input.is_granted_to(press, overlay) =>
+                        && input.is_granted_to(press.class(), overlay) =>
                 {
                     self.widget_commands
                         .close_overlay(overlay, OverlayClose::Dismissed);
                     met = true;
                 }
                 On::Widget(id, WidgetEdge::Any)
-                    if input.is_granted_to(press, id) && !input.is_disabled(id) =>
+                    if to == KeyReaders::All
+                        && input.is_granted_to(press.class(), id)
+                        && !input.is_disabled(id) =>
                 {
                     if let Then::Behave(slot, whole) = route.then {
                         self.behave(window, slot, whole, WidgetInput::Key(&press));
@@ -433,6 +457,25 @@ impl<A: 'static> Dispatcher<A> {
                     }
                 }
                 _ => {}
+            }
+        }
+        met
+    }
+
+    /// Hand `input`, of an input method, to the behaviors a typed key would reach.
+    fn deliver_typed(&mut self, window: &mut Window, typed: WidgetInput<'_>) -> bool {
+        let mut met = false;
+        let mut idx = 0;
+        while let Some(route) = self.shown.routes.get(idx) {
+            idx += 1;
+            let input = &window.input;
+            if let (On::Widget(id, WidgetEdge::Any), Then::Behave(slot, whole)) =
+                (route.on, route.then)
+                && input.is_granted_to(KeyClass::Text, id)
+                && !input.is_disabled(id)
+            {
+                self.behave(window, slot, whole, typed);
+                met = true;
             }
         }
         met
@@ -499,9 +542,14 @@ impl<A: 'static> Dispatcher<A> {
         window.host.window_requests.close_vetoed = true;
     }
 
-    /// Have the focused field hand over what is typed in it.
+    /// Have the focused field hand over what is typed in it, or the one whose menu is open.
     fn commit_edit(&mut self, window: &mut Window) {
-        if let Some(id) = window.focused() {
+        let focused = window.focused();
+        let overlay = window.input.blocking_root();
+        for id in focused
+            .into_iter()
+            .chain(overlay.filter(|_| overlay != focused))
+        {
             self.deliver(window, id, WidgetInput::Commit);
         }
     }
@@ -593,6 +641,9 @@ impl<A: 'static> Dispatcher<A> {
     fn run_command(&mut self, window: &mut Window, command: Command) {
         match command {
             Command::CommitEdit => self.commit_edit(window),
+            Command::EndEdit(id, end) => {
+                self.deliver(window, id, WidgetInput::End(end));
+            }
             Command::Change(change) => {
                 change(window);
                 self.tell_focus(window);
@@ -618,6 +669,9 @@ impl<A: 'static> Dispatcher<A> {
                 if let Ok(Some(text)) = window.resources.clipboard().text() {
                     self.deliver(window, id, WidgetInput::Pasted(&text));
                 }
+            }
+            Command::TypeInto(id, text) => {
+                self.deliver(window, id, WidgetInput::Typed(&text));
             }
             Command::Ask => unreachable!("an ask is of the app's commands, which run it"),
         }

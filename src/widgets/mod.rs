@@ -32,8 +32,6 @@ pub(crate) mod modal;
 pub(crate) mod panel;
 pub(crate) mod popup;
 mod press_edit;
-mod press_point;
-mod press_start;
 pub(crate) mod progress_bar;
 pub(crate) mod radio_group;
 pub(crate) mod scroll;

@@ -198,9 +198,6 @@ Border
         impl From<Border> for Chrome
         impl From<Border> for Paint
 
-BoundNum
-    struct BoundNum<'a>: Debug, From<&'a mut f32>, From<&'a mut f64>, From<&'a mut i32>, From<&'a mut i64>
-
 Brush
     enum Brush: Animatable, Clone, Debug, Default, Deserialize<'de>, From<Gradient>, From<RgbaF32>, From<SrgbaU8>, Lerp, PartialEq, Serialize
         Solid(RgbaF32)
@@ -310,7 +307,7 @@ ColorButton
     struct ColorButton<'a>: Configure, ConfigureDefaults (blanket), Debug
         pub fn new(picker: ColorPicker<'a>) -> Self
         pub fn style(self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self
-        pub fn show(self, ui: &mut Recorder) -> ValueResponse
+        pub fn show(self, ui: &mut Recorder) -> Response<Edit<RgbaF32>>
         pub fn open(commands: &mut UiCommands, id: WidgetId)
         pub fn close(commands: &mut UiCommands, id: WidgetId)
         pub fn is_open(window: &Window, id: WidgetId) -> bool
@@ -334,10 +331,10 @@ ColorEffect
 
 ColorField
     struct ColorField<'a>: Configure, ConfigureDefaults (blanket), Debug
-        pub fn new(coords: &'a mut ColorCoords) -> Self
+        pub fn new(coords: ColorCoords) -> Self
         pub const fn texel_size(self, n: u32) -> Self
         pub fn style(self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self
-        pub fn show(self, ui: &mut Recorder) -> ValueResponse
+        pub fn show(self, ui: &mut Recorder) -> Response<Edit<ColorCoords>>
 
 ColorModel
     enum ColorModel: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
@@ -347,13 +344,13 @@ ColorModel
 
 ColorPicker
     struct ColorPicker<'a>: Configure, ConfigureDefaults (blanket), Debug
-        pub fn new(color: &'a mut RgbaF32) -> Self
+        pub fn new(color: RgbaF32) -> Self
         pub const fn alpha(self, alpha: bool) -> Self
         pub const fn model(self, model: ColorModel) -> Self
         pub const fn swatches(self, row: SwatchRow<'a>) -> Self
         pub const fn texel_size(self, n: u32) -> Self
         pub fn style(self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self
-        pub fn show(self, ui: &mut Recorder) -> ValueResponse
+        pub fn show(self, ui: &mut Recorder) -> Response<Edit<RgbaF32>>
 
 ColorPickerTheme
     struct ColorPickerTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -398,12 +395,16 @@ ColorScheme
         pub const ALL: [Self; 2]
 
 ColorStrip
-    struct ColorStrip<'a>: Configure, ConfigureDefaults (blanket), Debug
-        pub fn hue(coords: &'a mut ColorCoords) -> Self
-        pub fn alpha(color: &'a mut RgbaF32) -> Self
+    struct ColorStrip<'a, T>: Configure, ConfigureDefaults (blanket)
+        impl ColorStrip<'_, ColorCoords>
+            pub fn hue(coords: ColorCoords) -> Self
+            pub fn show(self, ui: &mut Recorder) -> Response<Edit<ColorCoords>>
+        impl ColorStrip<'_, RgbaF32>
+            pub fn alpha(color: RgbaF32) -> Self
+            pub fn show(self, ui: &mut Recorder) -> Response<Edit<RgbaF32>>
         pub const fn texel_size(self, n: u32) -> Self
         pub fn style(self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self
-        pub fn show(self, ui: &mut Recorder) -> ValueResponse
+        impl<'a, T: Debug> Debug for ColorStrip<'a, T>
 
 ColorSwatch
     struct ColorSwatch<'a>: Configure, ConfigureDefaults (blanket), Debug
@@ -741,21 +742,24 @@ DragState
         pub const fn ended(self) -> bool
 
 DragValue
-    struct DragValue<'a>: Configure, ConfigureDefaults (blanket), Debug
-        pub fn new(value: impl Into<BoundNum<'a>>) -> Self
-        pub fn text_align(self, a: impl Into<Align>) -> Self
-        pub const fn speed(self, speed: f64) -> Self
-        pub const fn range(self, range: RangeInclusive<f64>) -> Self
-        pub const fn step(self, step: f64) -> Self
-        pub const fn decimals(self, n: usize) -> Self
-        pub fn suffix(self, text: impl Into<TextInput<'a>>) -> Self
-        pub const fn editable(self, editable: bool) -> Self
-        pub const fn range_fill(self, range_fill: bool) -> Self
-        pub fn style(self, s: impl Into<Option<&'a DragValueTheme>>) -> Self
-        pub fn show(self, ui: &mut Recorder) -> ValueResponse
-        pub fn start_editing(ui: &mut Recorder, id: WidgetId)
-        pub fn stop_editing(ui: &mut Recorder, id: WidgetId, end: EditEnd)
-        pub fn is_editing(window: &Window, id: WidgetId) -> bool
+    struct DragValue<'a, T>: Configure, ConfigureDefaults (blanket)
+        impl<'a, T: Numeric> DragValue<'a, T>
+            pub fn new(value: T) -> Self
+            pub fn text_align(self, a: impl Into<Align>) -> Self
+            pub const fn speed(self, speed: f64) -> Self
+            pub const fn range(self, range: RangeInclusive<f64>) -> Self
+            pub const fn step(self, step: f64) -> Self
+            pub const fn decimals(self, n: usize) -> Self
+            pub fn suffix(self, text: impl Into<TextInput<'a>>) -> Self
+            pub const fn editable(self, editable: bool) -> Self
+            pub const fn range_fill(self, range_fill: bool) -> Self
+            pub fn style(self, s: impl Into<Option<&'a DragValueTheme>>) -> Self
+            pub fn show(self, ui: &mut Recorder) -> Response<Edit<T>>
+        impl DragValue<'static, f64>
+            pub fn start_editing(commands: &mut UiCommands, id: WidgetId)
+            pub fn stop_editing(commands: &mut UiCommands, id: WidgetId, end: EditEnd)
+            pub fn is_editing(window: &Window, id: WidgetId) -> bool
+        impl<'a, T: Debug> Debug for DragValue<'a, T>
 
 DragValueTheme
     struct DragValueTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlot
@@ -793,6 +797,7 @@ EditEnd
     enum EditEnd: Clone, Copy, Debug, Eq, PartialEq
         Submitted
         Canceled
+        Blurred
 
 EditableLabel
     struct EditableLabel<'a>: Configure, ConfigureDefaults (blanket), Debug
@@ -809,18 +814,10 @@ EditableLabel
         pub fn text_align(self, a: impl Into<Align>) -> Self
         pub const fn editable(self, editable: bool) -> Self
         pub const fn max_chars(self, n: usize) -> Self
-        pub fn show(self, ui: &mut Recorder) -> EditableLabelResponse
-        pub fn start_editing(ui: &mut Recorder, id: WidgetId)
-        pub fn stop_editing(ui: &mut Recorder, id: WidgetId, end: EditEnd)
+        pub fn show(self, ui: &mut Recorder) -> Response<TextEvent>
+        pub fn start_editing(commands: &mut UiCommands, id: WidgetId)
+        pub fn stop_editing(commands: &mut UiCommands, id: WidgetId, end: EditEnd)
         pub fn is_editing(window: &Window, id: WidgetId) -> bool
-
-EditableLabelResponse
-    struct EditableLabelResponse: Clone, Debug
-        pub response: Response
-        pub editing: bool
-        pub committed: bool
-        pub committed_text: Option<String>
-        pub ended: Option<EditEnd>
 
 EffectError
     enum EffectError: Debug, Display, Error
@@ -2471,6 +2468,10 @@ Response
         impl<T: Clone + 'static> Response<Edit<T>>
             pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(T) -> A + 'static) -> Self
             pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(T) -> A + 'static) -> Self
+        impl Response<TextEvent>
+            pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(&str) -> A + 'static) -> Self
+            pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(&str) -> A + 'static) -> Self
+            pub fn on_end<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(EditEnd) -> A + 'static) -> Self
         impl<E> Clone for Response<E>
         impl<E> Copy for Response<E>
         impl<E> Debug for Response<E>
@@ -3119,8 +3120,7 @@ Text
 
 TextEdit
     struct TextEdit<'a>: Configure, ConfigureDefaults (blanket), Debug
-        pub fn new(text: &'a mut String) -> Self
-        pub fn buffered(cur: impl Into<TextInput<'a>>) -> Self
+        pub fn new(value: impl Into<TextInput<'a>>) -> Self
         pub fn style(self, s: impl Into<Option<&'a TextEditTheme>>) -> Self
         pub const fn color(self, color: RgbaF32) -> Self
         pub const fn font_size(self, px: f32) -> Self
@@ -3136,19 +3136,7 @@ TextEdit
         pub fn text_align(self, a: impl Into<Align>) -> Self
         pub const fn multiline(self, multiline: bool) -> Self
         pub fn placeholder(self, text: impl Into<TextInput<'a>>) -> Self
-        pub fn show(self, ui: &mut Recorder) -> TextEditResponse
-        pub fn request_commit(ui: &mut Recorder) -> bool
-        pub fn open_field(window: &Window) -> Option<WidgetId>
-
-TextEditResponse
-    struct TextEditResponse: Clone, Debug
-        pub response: Response
-        pub changed: bool
-        pub committed: bool
-        pub committed_text: Option<String>
-        pub ended: Option<EditEnd>
-        pub focus_gained: bool
-        pub focus_lost: bool
+        pub fn show(self, ui: &mut Recorder) -> Response<TextEvent>
 
 TextEditTheme
     struct TextEditTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlot
@@ -3161,6 +3149,12 @@ TextEditTheme
         pub fn corner_centering(&self, text: Size, at: Vec2) -> Vec2
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
         pub fn flat(&self) -> Self
+
+TextEvent
+    enum TextEvent: Clone, Copy, Debug, Eq, PartialEq
+        Changed
+        Committed
+        Ended(EditEnd)
 
 TextGlyphs
     struct TextGlyphs<'a>: Debug
@@ -3931,8 +3925,11 @@ widget::WidgetInput
         Hover(bool)
         Focus(bool)
         Key(&'a KeyPress)
+        Typed(&'a str)
+        Compose
         Pasted(&'a str)
         Commit
+        End(EditEnd)
         Pointer(PointerEvent)
         Close(OverlayClose)
 
@@ -3989,5 +3986,5 @@ Items declared `pub` that no path from the crate root reaches. A caller cannot n
 them; each one is either dead surface or a type that leaks through a signature.
 
 ```text
-(none)
+struct     palantir::widgets::bound_num::BoundNum
 ```

@@ -101,7 +101,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
 /// The three things an [`Expander`] decides: whether it starts open, whether its reveal animates,
 /// and whether its body keeps recording while closed. A closed body that is not recorded loses
 /// its widgets' state, as palantir sweeps unrecorded state.
-fn disclosure(ui: &mut Ui, k: Kit, s: &mut State) {
+fn disclosure(ui: &mut Ui, k: Kit, s: &State) {
     let animated = animated_expander(&ui.theme().expander);
     scaffold::cols(ui, |ui, col| match col {
         Col::Left => {
@@ -131,17 +131,23 @@ fn disclosure(ui: &mut Ui, k: Kit, s: &mut State) {
             Expander::new("Skips its body")
                 .start_open(true)
                 .show(ui, |ui| {
-                    TextEdit::new(&mut s.skipped_note)
+                    TextEdit::new(&s.skipped_note)
                         .size(SizeSpec::FILL_W)
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| {
+                            Action::set(|s: &mut State| &mut s.skipped_note, v.to_owned())
+                        });
                 });
             Expander::new("Keeps its body")
                 .start_open(true)
                 .keep_body(true)
                 .show(ui, |ui| {
-                    TextEdit::new(&mut s.kept_note)
+                    TextEdit::new(&s.kept_note)
                         .size(SizeSpec::FILL_W)
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| {
+                            Action::set(|s: &mut State| &mut s.kept_note, v.to_owned())
+                        });
                 });
             scaffold::note(
                 ui,
@@ -178,9 +184,12 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
         .chrome(k.t.card())
         .show(ui, |ui| {
             group(ui, k, "DEVICE");
-            TextEdit::new(&mut s.device_name)
+            TextEdit::new(&s.device_name)
                 .size(SizeSpec::FILL_W)
-                .show(ui);
+                .show(ui)
+                .on_change(ui, |v| {
+                    Action::set(|s: &mut State| &mut s.device_name, v.to_owned())
+                });
 
             Separator::horizontal().show(ui);
             group(ui, k, "NETWORK");
@@ -244,13 +253,14 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
                     .show(ui);
             });
             scaffold::row(ui, |ui| {
-                DragValue::new(&mut s.fps)
+                DragValue::new(s.fps)
                     .speed(0.25)
                     .range(24.0..=240.0)
                     .decimals(0)
                     .suffix(" fps")
                     .size((Sizing::fixed(110.0), Sizing::HUG))
-                    .show(ui);
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.fps, v));
                 Text::new("drag to scrub, click to type")
                     .style(&k.t.caption())
                     .show(ui);
@@ -465,7 +475,7 @@ mod tests {
                     ..UiPreferences::default()
                 }
             });
-            let app = RefCell::new(AppState::new(h.assets()));
+            let app = RefCell::new(AppState::new(0, h.assets()));
             let mut record = |ui: &mut Ui| build(ui, k, &mut app.borrow_mut());
             h.prime(2, &mut record);
             let syncs = || app.borrow_mut().pages.state::<State>().syncing.is_some();
