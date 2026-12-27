@@ -1,6 +1,6 @@
 //! [`HostCore`]: the composition root of a host that paints: the [`HostCpu`] and the
 //! [`HostDevice`], built together to share registries and one texture-dimension cap. It does not
-//! own the [`WindowFrames`]s; each host pairs its own.
+//! own the [`WindowFrames`](crate::ui::window_frames::WindowFrames)s; each host pairs its own.
 
 use crate::effect::effect_registry::EffectRegistry;
 use crate::gpu::device::gpu::Gpu;
@@ -12,10 +12,6 @@ use crate::host::system_preferences::SystemPreferences;
 use crate::image_registry::ImageRegistry;
 use crate::text::shaper::TextShaper;
 use crate::ui::resources::UiResources;
-use crate::ui::window_frames::WindowFrames;
-use crate::ui::window_frames::frame_spec::FrameSpec;
-use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
-use crate::window::window_token::WindowToken;
 use std::rc::Rc;
 
 /// A host's two halves, each its own type, so a host that always paints holds a device by
@@ -52,18 +48,6 @@ impl HostCore {
         };
         let device = HostDevice::new(spec, gpu, &mut cpu);
         Self { cpu, device }
-    }
-
-    /// [`HostCpu::open`] over a render stream of the window's own.
-    pub(super) fn open<A>(
-        &mut self,
-        token: WindowToken,
-        strategy: PresentStrategy,
-        opens_at: Option<FrameSpec>,
-    ) -> WindowFrames<A> {
-        let mut frames = self.cpu.open(token, strategy, opens_at);
-        frames.attach(&self.device.backend);
-        frames
     }
 }
 

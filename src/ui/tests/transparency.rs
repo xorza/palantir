@@ -84,7 +84,7 @@ fn reduced_transparency_records_every_material_by_its_fallback() {
     });
     h.frame(record);
     assert_eq!(
-        h.ui().settings.preferences.transparency,
+        h.ui().settings().preferences.transparency,
         Preference::Fixed(Reduction::Reduced)
     );
     assert!(!filtered(&h), "a pick of reduced");

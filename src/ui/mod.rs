@@ -12,6 +12,7 @@ mod frame_asks;
 pub(crate) mod frame_cause;
 pub(crate) mod frame_report;
 mod frame_stats_readout;
+pub(crate) mod host_facts;
 mod host_seam;
 pub(crate) mod inspected_widget;
 pub(crate) mod layer_scope;
@@ -35,8 +36,7 @@ use crate::ui::app::App;
 use crate::ui::frame::Frame;
 use crate::ui::record_pass::RecordPass;
 use crate::ui::recorder::Recorder;
-use crate::ui::resources::UiResources;
-use crate::window::window_token::WindowToken;
+use crate::ui::window::Window;
 use std::marker::PhantomData;
 use std::ops::{Deref, DerefMut};
 
@@ -58,9 +58,9 @@ pub struct Ui<A> {
 }
 
 impl<A> Ui<A> {
-    fn new(token: WindowToken, resources: UiResources) -> Self {
+    fn new(window: Window) -> Self {
         Self {
-            recorder: Recorder::new(token, resources),
+            recorder: Recorder::new(window),
             actions: PhantomData,
         }
     }
@@ -79,7 +79,7 @@ impl<A> Ui<A> {
             tracy::zone!("App::record");
             app.record(Frame::new(self));
         }
-        if self.recorder.window.settings.debug_overlay.frame_stats {
+        if self.recorder.window.settings().debug_overlay.frame_stats {
             frame_stats_readout::record(self);
         }
         self.close_node();

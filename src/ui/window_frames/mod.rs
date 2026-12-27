@@ -33,6 +33,7 @@ use crate::ui::app::App;
 use crate::ui::frame_asks::FrameAsks;
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::{FrameActivity, FramePaint, FrameProcessing, RecordedFrame};
+use crate::ui::host_facts::HostFacts;
 use crate::ui::record_pass::RecordPass;
 use crate::ui::recorder::Recorder;
 use crate::ui::resources::UiResources;
@@ -48,10 +49,7 @@ use crate::ui::window_frames::schedule::{
 };
 use crate::ui::window_frames::window_spec::WindowSpec;
 use crate::ui::window_settings::WindowSettings;
-use crate::window::waker::Waker;
 use crate::window::window_commands::WindowCommands;
-#[cfg(feature = "winit")]
-use crate::window::window_frame_state::WindowEdges;
 #[cfg(feature = "winit")]
 use crate::window::window_place::WindowPlace;
 use std::mem;
@@ -108,10 +106,12 @@ impl<A> WindowFrames<A> {
             owner,
             strategy,
             opens_at,
+            facts,
+            waker,
         } = spec;
         resources.windows().add(token);
         let mut frames = Self {
-            ui: Ui::new(token, resources.clone()),
+            ui: Ui::new(Window::new(token, resources.clone(), facts, waker)),
             engines: Engines::new(resources.text().clone()),
             schedule: FrameSchedule::default(),
             presenter: Presenter::new(owner, strategy),
@@ -186,13 +186,13 @@ impl<A> WindowFrames<A> {
     ///
     /// The one place the user scale and the host's pixel snapping reach a frame; the scale is
     /// the last record's, which this frame's may move.
-    pub(crate) fn stamp(&self, spec: &FrameSpec) -> FrameStamp {
+    pub(crate) const fn stamp(&self, spec: &FrameSpec) -> FrameStamp {
         let window = self.window();
         let display = Display {
             physical: spec.target.physical,
             system_scale: spec.system_scale,
-            user_scale: window.settings.user_scale,
-            pixel_snap: window.resources.settings().pixel_snap(),
+            user_scale: window.settings().user_scale,
+            pixel_snap: window.facts.pixel_snap,
             refresh_millihertz: spec.refresh_millihertz,
         };
         FrameStamp::new(display, spec.now)
@@ -252,7 +252,9 @@ impl<A> WindowFrames<A> {
                 let window = self.window();
                 // The record said a scale or debug marks the frame was not planned under.
                 if window.clock.raster_moved()
-                    || self.presenter.marks_outlive(window.settings.debug_overlay)
+                    || self
+                        .presenter
+                        .marks_outlive(window.settings().debug_overlay)
                 {
                     plan = plan.restarted();
                 }
@@ -334,43 +336,39 @@ impl<A> WindowFrames<A> {
     #[inline]
     pub(crate) fn on_input(&mut self, event: InputEvent<'_>, now: Duration) -> InputDelta {
         let window = &mut self.ui.recorder.window;
-        let double_click = window.double_click_interval();
-        window.input.on_input(event, double_click, now)
+        let rules = window.press_rules();
+        window.input.on_input(event, rules, now)
     }
 
-    pub(crate) fn set_waker(&mut self, waker: Waker) {
-        self.ui.recorder.window.host.waker = waker;
+    /// Take the host's facts, which moved, and ask for the frame that shows them. Every window is
+    /// told, so none leads the others.
+    pub(crate) fn note_facts(&mut self, facts: HostFacts) {
+        self.ui.recorder.window.facts = facts;
+        self.schedule.follow(FrameCause::Driven);
     }
 
-    /// Publish the edges of the frame to come, and where the window sits. Asserts the previous
-    /// close veto did not survive; [`Self::drain_window_output`] clears it.
+    /// Take where the window sits, as the host sees it now.
     #[cfg(feature = "winit")]
-    pub(crate) fn set_window_facts(&mut self, edges: WindowEdges, place: WindowPlace) {
+    pub(crate) const fn note_place(&mut self, place: WindowPlace) {
+        self.ui.recorder.window.place = place;
+    }
+
+    /// Ask the app, in the frame to come, whether the window may close; it closes after that frame
+    /// unless the app [keeps it open](crate::widget::Recorder::keep_open).
+    pub(crate) const fn request_close(&mut self) {
         let host = &mut self.ui.recorder.window.host;
         debug_assert!(
             !host.window_requests.close_vetoed,
             "a veto outlived the frame that raised it",
         );
-        host.window_frame.edges = edges;
-        host.window_frame.place = place;
-    }
-
-    /// Set the close request alone, for a host with no desktop to publish the rest.
-    pub(crate) const fn request_close(&mut self) {
-        self.ui
-            .recorder
-            .window
-            .host
-            .window_frame
-            .edges
-            .close_requested = true;
+        host.window_frame.close_requested = true;
     }
 
     /// Edit the settings the window holds, for a host whose app says none of its own, and ask for a
     /// frame where what it shows moved.
     pub(crate) fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) {
         let window = &mut self.ui.recorder.window;
-        let mut settings = window.held_settings();
+        let mut settings = window.look.held_settings();
         edit(&mut settings);
         if window.apply_settings(settings) {
             self.request_frame();
@@ -384,9 +382,8 @@ impl<A> WindowFrames<A> {
         let window = &mut self.ui.recorder.window;
         let token = window.token();
         let host = &mut window.host;
-        let edges = mem::take(&mut host.window_frame.edges);
-        host.window_requests
-            .drain(token, edges.close_requested, commands)
+        let close_requested = mem::take(&mut host.window_frame.close_requested);
+        host.window_requests.drain(token, close_requested, commands)
     }
 
     /// Set the last frame's stamp. `Some` makes the next frame warm (skips warmup); `None` is a
@@ -406,19 +403,19 @@ impl<A> WindowFrames<A> {
         let stamp = self.stamp(spec);
         let Recorder { window, asks, .. } = &mut self.ui.recorder;
         self.schedule.adopt(mem::take(asks));
-        window.open_frame(stamp);
+        window.open_frame(stamp, spec.shown_again);
         let resources = &window.resources;
         self.engines.open_frame(resources);
         self.schedule.plan(PlanInput {
             clock: &window.clock,
             baseline: RecordBaseline {
-                theme_epoch: window.window_theme.epoch(),
+                theme_epoch: window.look.theme.epoch(),
                 font_epoch: resources.text().font_epoch(),
                 effect_epoch: resources.effects().epoch(),
                 icon_epoch: resources.icons().epoch(),
                 image_epoch: resources.images().epoch(),
                 device_epoch: resources.device().epoch(),
-                reductions: window.preferences.reductions,
+                reductions: window.look.preferences.reductions,
             },
             base: self.presenter.damage_base(),
             // The policy names a cut on `InputSignal`'s ordered scale; the gate is the comparison.
@@ -488,8 +485,8 @@ impl<A> WindowFrames<A> {
             end: RecordEnd {
                 asks: mem::take(asks),
                 hover_moved,
-                theme_epoch: window.window_theme.epoch(),
-                reductions: window.preferences.reductions,
+                theme_epoch: window.look.theme.epoch(),
+                reductions: window.look.preferences.reductions,
             },
             cancelled,
         }
@@ -588,8 +585,8 @@ impl<A> WindowFrames<A> {
         window.close_frame(processing);
         // Held events apply against this frame's cascade; what input owes the frame asks for it
         // here, since no host event will.
-        let double_click = window.double_click_interval();
-        let holds_input = window.input.admit_held(double_click);
+        let rules = window.press_rules();
+        let holds_input = window.input.admit_held(rules);
         let images = window.resources.images();
         let owed = self.schedule.close(FrameEnd {
             clock: &window.clock,
@@ -597,12 +594,12 @@ impl<A> WindowFrames<A> {
             // An image that streams takes its next band from a frame, and the app shows it from one.
             drives: holds_input
                 || images.is_streaming()
-                || window.window_theme.is_moving()
+                || window.look.theme.is_moving()
                 || ran.is_some_and(|ran| ran.cancelled),
             step,
             image_epoch: images.epoch(),
-            frame_rate: window.preferences.frame_rate,
-            policy: window.resources.settings().loop_policy(),
+            frame_rate: window.look.preferences.frame_rate,
+            policy: window.facts.loop_policy,
         });
 
         // A frame that only follows leads none, but where it changed an image another window draws.

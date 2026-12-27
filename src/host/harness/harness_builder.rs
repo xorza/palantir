@@ -15,7 +15,6 @@ use crate::renderer::row_table::RowTable;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::theme::color_scheme::ColorScheme;
-use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::frame_spec::TargetKey;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::window::window_token::WindowToken;
@@ -253,35 +252,36 @@ impl<A: 'static> HarnessBuilder<A> {
             }
             HarnessDepth::Gpu { gpu, format } => {
                 let target = OwnedTarget::window(gpu, TARGET_LABEL, self.size, *format);
-                let mut core = HostCore::new(gpu.clone(), options, shaper, preferences);
-                let opens_at = self.settings.opening(TargetKey::of(target.as_target()));
-                let frames = core.open(token, self.strategy, Some(opens_at));
-                let HostCore { cpu, device } = core;
-                self.open(cpu, frames, HarnessPaint::Gpu { target, device })
+                let HostCore { cpu, device } =
+                    HostCore::new(gpu.clone(), options, shaper, preferences);
+                let opens_at = TargetKey::of(target.as_target());
+                let mut window = self.window(cpu, token, opens_at);
+                window.frames.attach(&device.backend);
+                self.open(window, HarnessPaint::Gpu { target, device })
             }
         }
     }
 
     /// Open the window with no device, whose draw list, where it builds one, takes its gradients in
     /// `rows`.
-    fn open_cpu(self, mut cpu: HostCpu, token: WindowToken, rows: Option<RowTable>) -> Harness<A> {
+    fn open_cpu(self, cpu: HostCpu, token: WindowToken, rows: Option<RowTable>) -> Harness<A> {
         let size = self.size;
-        let opens_at = self.settings.opening(HarnessPaint::unpainted(size));
-        let frames = cpu.open(token, self.strategy, Some(opens_at));
-        self.open(cpu, frames, HarnessPaint::Cpu { size, rows })
+        let window = self.window(cpu, token, HarnessPaint::unpainted(size));
+        self.open(window, HarnessPaint::Cpu { size, rows })
     }
 
-    fn open(self, cpu: HostCpu, frames: WindowFrames<A>, paint: HarnessPaint) -> Harness<A> {
+    fn window(&self, cpu: HostCpu, token: WindowToken, target: TargetKey) -> HeadlessWindow<A> {
+        let opens_at = self.settings.opening(target);
+        HeadlessWindow::open(cpu, token, self.strategy, Some(opens_at), &self.settings)
+    }
+
+    fn open(self, window: HeadlessWindow<A>, paint: HarnessPaint) -> Harness<A> {
         Harness::<A>::assert_frame_dt(self.pace.frame_dt);
         assert!(
             self.pace.frame_dt > Duration::ZERO,
             "a frame takes some time"
         );
-        let mut harness = Harness::open(
-            HeadlessWindow::open(cpu, frames, &self.settings),
-            paint,
-            self.pace,
-        );
+        let mut harness = Harness::open(window, paint, self.pace);
         if self.warm {
             harness.mark_warm();
         }

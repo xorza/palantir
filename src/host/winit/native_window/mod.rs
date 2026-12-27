@@ -7,21 +7,26 @@ mod recall;
 mod system_facts;
 mod visibility;
 
+use std::mem;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Instant;
 
 use glam::UVec2;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
-use winit::event::WindowEvent;
-use winit::window::Window as WinitWindow;
+use winit::event::{Ime, WindowEvent};
+use winit::window::{Window as WinitWindow, WindowId};
 
 use crate::common::platform::PLATFORM;
 use crate::common::tracy::{self, FrameSet};
 use crate::display::frame_pacing;
 use crate::display::system_scale::SystemScale;
+use crate::gpu::device::device_floor::DeviceFloor;
 use crate::gpu::device::gpu::Gpu;
+use crate::gpu::error::SurfaceStartError;
+use crate::gpu::surface::surface_manager::SurfaceManager;
 use crate::gpu::surface::window_surface::{Acquired, SurfaceFrame, TargetContents, WindowSurface};
+use crate::gpu::wgpu_backend::WgpuBackend;
 use crate::host::host_core::HostCore;
 use crate::host::host_device::HostDevice;
 use crate::host::realtime_clock::RealtimeClock;
@@ -40,23 +45,26 @@ use crate::host::winit::native_window::system_facts::SystemFacts;
 use crate::host::winit::native_window::visibility::Visibility;
 use crate::host::winit::remote::remote_end::RemoteEnd;
 use crate::host::winit::user_event::{Asked, QueryTask, ShotAsk};
+use crate::host::winit::window_set::Paced;
 use crate::host::winit::{native, platform};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::input::input_event::InputEvent;
 use crate::theme::color_scheme::ColorScheme;
+use crate::ui::Ui;
 use crate::ui::app::App;
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::{FrameActivity, RecordedFrame};
+use crate::ui::host_facts::HostFacts;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
 use crate::ui::window_frames::presenter::built_frame::{BuiltFrame, CpuFrame};
 use crate::window::ime_area::ImeArea;
 use crate::window::vsync::Vsync;
 use crate::window::window_commands::WindowCommands;
-use crate::window::window_frame_state::WindowEdges;
 use crate::window::window_place::WindowPlace;
 use crate::window::window_placement::WindowPlacement;
+use crate::window::window_token::WindowToken;
 
 /// Why a window's frame runs now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,14 +103,14 @@ pub(super) fn target_key(surface: &WindowSurface) -> TargetKey {
 
 #[derive(Debug)]
 pub(super) struct NativeWindow<A> {
-    pub(super) window: Arc<WinitWindow>,
-    pub(super) surface: WindowSurface,
-    pub(super) frames: WindowFrames<A>,
-    pub(super) system_scale: SystemScale,
-    pub(super) pace: FramePace,
+    window: Arc<WinitWindow>,
+    surface: WindowSurface,
+    frames: WindowFrames<A>,
+    system_scale: SystemScale,
+    pace: FramePace,
     /// The app asked the window to close: set as the commands drain, taken by the close frame it
     /// causes, which waits as any frame the app drives.
-    pub(super) close_asked: bool,
+    close_asked: bool,
     levels: AppliedLevels,
     visibility: Visibility,
     schedule: PresentSchedule,
@@ -166,7 +174,7 @@ impl<A> NativeWindow<A> {
 
     /// Ask for a frame of the window's own that runs the app, for a reason the frame's plan cannot
     /// read, which the other windows then follow.
-    pub(super) const fn ask_frame(&mut self) {
+    const fn ask_frame(&mut self) {
         self.frames.request_frame();
         self.pace.ask_now();
     }
@@ -178,8 +186,11 @@ impl<A> NativeWindow<A> {
         self.pace.ask_for_app();
     }
 
-    pub(super) fn end_idle_run(&mut self) {
-        self.idle_run.end();
+    /// Take the host's facts, which moved, and ask for the frame that shows them, as soon as the app
+    /// may have one.
+    pub(super) fn note_facts(&mut self, facts: HostFacts) {
+        self.frames.note_facts(facts);
+        self.pace.ask_for_app();
     }
 
     pub(super) fn ask_shot(&mut self, ask: ShotAsk) {
@@ -187,13 +198,47 @@ impl<A> NativeWindow<A> {
         self.pace.ask_now();
     }
 
-    /// Translate `event` into the recorder's input, a wheel notch by `wheel_lines`, the lines the
-    /// desktop's settings scroll it; returns whether it asks for a repaint.
-    pub(super) fn on_window_event(
+    /// Take `event` whole: its input goes to the frames, a wheel notch by `wheel_lines`, the lines
+    /// the desktop's settings scroll it. Returns the turn it asks for, where it is a redraw or a
+    /// close, which needs the host's device and the app.
+    pub(super) fn on_event(
         &mut self,
         event: &WindowEvent,
         wheel_lines: Option<u16>,
-    ) -> bool {
+    ) -> Option<FrameTurn> {
+        if self.translate(event, wheel_lines) {
+            self.pace.ask_now();
+        }
+        match event {
+            WindowEvent::RedrawRequested => return Some(FrameTurn::Redraw),
+            WindowEvent::CloseRequested => return Some(FrameTurn::Close),
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                self.system_scale = SystemScale::from_platform(*scale_factor);
+                self.facts.invalidate();
+                self.ask_frame();
+            }
+            WindowEvent::Moved(_)
+            | WindowEvent::CursorEntered { .. }
+            | WindowEvent::Focused(true) => self.facts.invalidate(),
+            WindowEvent::Resized(new) => self.resize(UVec2::new(new.width, new.height)),
+            WindowEvent::Occluded(occluded) => {
+                if let Some(hidden) = self.visibility.set_occluded(*occluded, Instant::now()) {
+                    self.clock.skip(hidden);
+                }
+                if !occluded {
+                    // A window moved while hidden gets no `Moved`.
+                    self.facts.invalidate();
+                    self.ask_frame();
+                }
+            }
+            WindowEvent::Ime(Ime::Enabled) => self.on_ime_enabled(),
+            _ => {}
+        }
+        None
+    }
+
+    /// Give the frames the input in `event`; whether it asks for a repaint.
+    fn translate(&mut self, event: &WindowEvent, wheel_lines: Option<u16>) -> bool {
         let scale = self.translation_scale();
         // Stamped where the event arrived: the frame clock stands still between frames.
         let now = self.input_epoch.elapsed();
@@ -206,7 +251,7 @@ impl<A> NativeWindow<A> {
         repaint_requested
     }
 
-    /// Deliver `event`, in logical px, as [`Self::on_window_event`] does, then ask for a frame, so
+    /// Deliver `event`, in logical px, as [`Self::on_event`] does, then ask for a frame, so
     /// the sender sees one that ran after it.
     pub(super) fn on_sent_input(&mut self, event: InputEvent<'_>) {
         let now = self.input_epoch.elapsed();
@@ -215,13 +260,15 @@ impl<A> NativeWindow<A> {
         self.pace.ask_now();
     }
 
-    /// Run `task` with `&mut` `app` and this window's `Ui`, then ask for a frame that records.
+    /// Run `task` with `&mut` `app` and this window's `Ui`, then ask for a frame that records, which
+    /// counts the query as a sent event, so a settle after it waits for it.
     pub(super) fn on_query<T>(&mut self, app: &mut T, task: QueryTask<T>) {
         self.remote.run_query(app, &mut self.frames, task);
         self.pace.ask_now();
     }
 
-    /// Lose `gpu`, the host's device, then ask for a frame.
+    /// Lose `gpu`, the host's device, then ask for a frame, whose draw opens a new one. The frame
+    /// counts the loss as a sent event.
     pub(super) fn on_lose_device(&mut self, gpu: &Gpu, asked: Asked<()>) {
         self.remote.run_lose_device(gpu, asked);
         self.pace.ask_now();
@@ -251,18 +298,51 @@ impl<A> NativeWindow<A> {
         self.frames.ui().color_scheme()
     }
 
-    /// An event came that can move the window or change its monitor
-    /// ([`SystemFacts::invalidate`]).
-    pub(super) const fn invalidate_facts(&mut self) {
-        self.facts.invalidate();
+    pub(super) fn id(&self) -> WindowId {
+        self.window.id()
     }
 
-    /// The content is now `inner` physical px, not zero; whether the window is maximized may have
-    /// changed too. [`Self::frame`] rebuilds the swapchain: a paint here would block in a FIFO
-    /// acquire and lag a live resize on Wayland.
-    pub(super) fn resize(&mut self, inner: UVec2) {
+    pub(super) const fn token(&self) -> WindowToken {
+        self.frames.window().token()
+    }
+
+    /// What the window recorded last.
+    pub(super) const fn ui(&self) -> &Ui<A> {
+        self.frames.ui()
+    }
+
+    /// Have the window run a close frame, as its app asked, once it may run a frame the app drives.
+    pub(super) const fn ask_close(&mut self) {
+        self.close_asked = true;
+    }
+
+    /// Whether a close frame the app asked for may run at `now`, spending the ask where it may.
+    pub(super) fn take_asked_close(&mut self, now: Instant) -> bool {
+        self.pace.app_waits_until(now).is_none() && mem::take(&mut self.close_asked)
+    }
+
+    /// When a close frame the app asked for may run, where it waits past `now`.
+    pub(super) fn asked_close_at(&self, now: Instant) -> Option<Instant> {
+        self.close_asked
+            .then(|| self.pace.app_waits_until(now))
+            .flatten()
+    }
+
+    /// The content is now `inner` physical px, and whether the window is maximized may have changed
+    /// too. Zero is a minimize, which Windows reports so and with no `Occluded`. [`Self::frame`]
+    /// rebuilds the swapchain: a paint here would block in a FIFO acquire and lag a live resize on
+    /// Wayland.
+    fn resize(&mut self, inner: UVec2) {
+        let minimized = inner.x == 0 || inner.y == 0;
+        let restored = self.visibility.is_minimized() && !minimized;
+        if let Some(hidden) = self.visibility.set_minimized(minimized, Instant::now()) {
+            self.clock.skip(hidden);
+        }
+        if minimized {
+            return;
+        }
         self.facts.note_resized();
-        if self.surface.resize(inner) {
+        if self.surface.resize(inner) || restored {
             self.ask_frame();
         }
     }
@@ -271,25 +351,62 @@ impl<A> NativeWindow<A> {
         self.visibility.is_hidden()
     }
 
-    pub(super) fn set_occluded(&mut self, occluded: bool) {
-        if let Some(hidden) = self.visibility.set_occluded(occluded, Instant::now()) {
-            self.clock.skip(hidden);
+    /// Give back what the window's render stream can.
+    pub(super) fn purge(&mut self) {
+        self.frames.purge();
+    }
+
+    pub(super) const fn is_surface_lost(&self) -> bool {
+        self.surface.is_lost()
+    }
+
+    /// Make the window a new surface. On a failure it keeps a lost one and retries after a pause.
+    pub(super) fn renew_surface(&mut self, surfaces: &SurfaceManager) {
+        if let Err(error) = surfaces.renew(&self.window, &mut self.surface) {
+            log::error!(
+                "window {:?}'s surface not made again: {error}",
+                self.token(),
+            );
         }
     }
 
-    /// The window was resized to zero (minimized on Windows) or back; returns whether that
-    /// changed anything.
-    pub(super) fn set_minimized(&mut self, minimized: bool) -> bool {
-        let changed = self.visibility.is_minimized() != minimized;
-        if let Some(hidden) = self.visibility.set_minimized(minimized, Instant::now()) {
-            self.clock.skip(hidden);
-        }
-        changed
+    /// Make the window a new surface and open the device that presents to it, in place of a lost one
+    /// ([`SurfaceManager::reopen`]).
+    pub(super) fn reopen_surface(
+        &mut self,
+        surfaces: &mut SurfaceManager,
+        floor: DeviceFloor,
+    ) -> Result<Option<Gpu>, SurfaceStartError> {
+        surfaces.reopen(&self.window, &mut self.surface, floor)
+    }
+
+    /// Paint on `backend`'s device from now on.
+    pub(super) fn attach(&mut self, backend: &WgpuBackend) {
+        self.frames.attach(backend);
+    }
+
+    /// Tear the window down: its render stream retires before its frames drop, and its surface goes
+    /// before the native window, whose last share this must hold. A share held elsewhere keeps the
+    /// window on screen past its close; on Wayland its toplevel goes only with the last one.
+    pub(super) fn close(self, backend: &mut WgpuBackend) {
+        let Self {
+            window,
+            surface,
+            frames,
+            ..
+        } = self;
+        frames.close(backend);
+        drop(surface);
+        debug_assert_eq!(
+            Arc::strong_count(&window),
+            1,
+            "a closed window's native window is shared past its close"
+        );
     }
 
     /// Run one application/UI frame for `turn`, present it unless the turn is a close request's,
-    /// then drain window-host output into `commands`. Stores the schedule on [`Self::pace`]. Returns the frame's [`RanFrame`], or `None` for a turn
-    /// [skipped](FrameTurn::runs).
+    /// then drain window-host output into `commands`. Stores the schedule on [`Self::pace`]. Returns
+    /// the frame's [`RanFrame`], or `None` for a turn [skipped](FrameTurn::runs).
     pub(super) fn frame<T: App<Action = A>>(
         &mut self,
         turn: FrameTurn,
@@ -317,18 +434,14 @@ impl<A> NativeWindow<A> {
             self.system_scale,
             self.visibility.is_minimized(),
         );
-        // Also where the previous frame's veto is asserted spent.
+        self.frames.note_place(WindowPlace {
+            placement: facts.placement,
+            restored_size: facts.restored_size,
+        });
         // `finish` is outside the occlusion branch, so every frame reaches the drain.
-        self.frames.set_window_facts(
-            WindowEdges {
-                close_requested: turn == FrameTurn::Close,
-                shown_again: self.visibility.take_shown_again(),
-            },
-            WindowPlace {
-                placement: facts.placement,
-                restored_size: facts.restored_size,
-            },
-        );
+        if turn == FrameTurn::Close {
+            self.frames.request_close();
+        }
 
         let ran = if runs {
             // Before the record, which reads whether the target still holds the last frame.
@@ -346,8 +459,9 @@ impl<A> NativeWindow<A> {
                 system_scale: self.system_scale,
                 refresh_millihertz: facts.refresh_millihertz,
                 now: self.clock.at(now),
+                shown_again: self.visibility.take_shown_again(),
             };
-            let loops = core.cpu.resources.settings().loop_policy();
+            let loops = core.cpu.facts.loop_policy;
             let HostCore { cpu, device } = core;
             let frame = self.frames.paint(cpu.paint_ctx(device), spec, app);
             let RecordedFrame {
@@ -521,9 +635,9 @@ impl<A> NativeWindow<A> {
     }
 
     /// The input method is on in this window, which may have forgotten the area: send it again, as
-    /// winit's doc of [`Ime::Enabled`](winit::event::Ime::Enabled) asks. On Wayland each entry of
+    /// winit's doc of [`Ime::Enabled`] asks. On Wayland each entry of
     /// the keyboard enables it anew.
-    pub(super) fn on_ime_enabled(&self) {
+    fn on_ime_enabled(&self) {
         if let Some(area) = self.levels.ime_area() {
             self.place_ime(area);
         }
@@ -543,6 +657,29 @@ impl<A> NativeWindow<A> {
         if self.surface.set_vsync(vsync) {
             self.pace.ask_for_app();
         }
+    }
+}
+
+impl<A: 'static> Paced for NativeWindow<A> {
+    fn pace(&self) -> FramePace {
+        self.pace
+    }
+
+    fn pace_mut(&mut self) -> &mut FramePace {
+        &mut self.pace
+    }
+
+    fn follow(&mut self, cause: FrameCause) {
+        self.frames.request_follow(cause);
+        self.pace.ask_for_app();
+    }
+
+    fn note_change_elsewhere(&mut self) {
+        self.idle_run.end();
+    }
+
+    fn request_redraw(&self) {
+        self.window.request_redraw();
     }
 }
 

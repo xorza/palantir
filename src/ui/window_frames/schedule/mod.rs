@@ -173,7 +173,7 @@ impl FrameSchedule {
         self.asked = Some(FrameCause::Driven);
     }
 
-    #[cfg(any(test, feature = "winit"))]
+    /// Ask for a frame that shows what [`Self::followed`] says, which leads no other window.
     pub(super) fn follow(&mut self, cause: FrameCause) {
         self.followed = self.followed.max(Some(cause));
     }

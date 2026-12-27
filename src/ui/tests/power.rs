@@ -24,7 +24,7 @@ fn power_moves_with_the_record_and_follows_the_system_through_system() {
     assert!(!h.ui().reductions().power.is_reduced());
 
     let mut seen = None;
-    let mut settings = h.ui().held_settings();
+    let mut settings = h.ui().look.held_settings();
     settings.preferences.power = Preference::Fixed(Reduction::Reduced);
     let report = h.frame_app_recorded(&mut Under {
         settings,

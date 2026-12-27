@@ -1312,10 +1312,11 @@ pub(crate) mod test_internals {
     use crate::scene::tree::node_id::NodeId;
     use crate::ui::Ui;
     use crate::ui::app::{App, Recorded};
-    use crate::ui::frame_report::RecordedFrame;
+    use crate::ui::frame_report::{FrameReport, RecordedFrame};
     use crate::ui::loop_policy::LoopPolicy;
     use crate::ui::record_pass::RecordPass;
     use crate::ui::resources::UiResources;
+    use crate::ui::window_frames::frame_spec::FrameSpec;
     use crate::widget_core::configure::Configure;
     use crate::widgets::panel::Panel;
     use crate::window::window_token::WindowToken;
@@ -1355,18 +1356,32 @@ pub(crate) mod test_internals {
     }
 
     impl<A: 'static> Harness<A> {
+        /// One frame of `record` in a window that showed none since its last one.
+        pub(crate) fn frame_shown_again(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport {
+            let spec = FrameSpec {
+                shown_again: true,
+                ..self.spec()
+            };
+            let recorded = self.window.frames.record(spec, &mut Recorded::new(record));
+            self.window.frames.finish_unpainted();
+            recorded.report()
+        }
+
         pub(crate) fn set_pixel_snap(&mut self, pixel_snap: bool) -> &mut Self {
             self.window
-                .cpu
-                .resources
-                .settings()
-                .set_pixel_snap(pixel_snap);
+                .edit_facts(|facts| facts.pixel_snap = pixel_snap);
             self.sync_display();
             self
         }
 
         pub(crate) fn set_loop_policy(&mut self, policy: LoopPolicy) -> &mut Self {
-            self.window.cpu.resources.settings().set_loop_policy(policy);
+            self.window.edit_facts(|facts| facts.loop_policy = policy);
+            self
+        }
+
+        pub(crate) fn set_double_click_interval(&mut self, interval: Duration) -> &mut Self {
+            self.window
+                .edit_facts(|facts| facts.double_click = interval);
             self
         }
 

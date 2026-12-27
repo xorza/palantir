@@ -22,6 +22,7 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
 use crate::shape::Shape;
 use crate::text::shaper::TextShaper;
+use crate::ui::host_facts::HostFacts;
 use crate::ui::resources::UiResources;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::presenter::built_frame::{BuiltFrame, CpuFrame};
@@ -31,6 +32,7 @@ use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::window::cursor_icon::CursorIcon;
 use crate::window::error::ScreenshotError;
+use crate::window::waker::Waker;
 use crate::window::window_commands::WindowCommands;
 use crate::window::window_config::WindowConfig;
 use glam::UVec2;
@@ -93,6 +95,8 @@ fn frames(token: WindowToken, shared: &UiResources) -> WindowFrames<Infallible> 
         owner: RenderOwners::default().reserve(),
         strategy: PresentStrategy::BackbufferCopy,
         opens_at: None,
+        facts: HostFacts::default(),
+        waker: Waker::idle(),
     };
     WindowFrames::new(spec, shared)
 }

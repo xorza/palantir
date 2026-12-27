@@ -22,6 +22,12 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   closure has no state to say them from. An app that calls `begin` says its own over them.
 - **Vsync is said by the record alone.** Refused: a setter on the host's builder, a second route,
   for one swapchain rebuild ahead of the first frame.
+- **A host tells each window its facts as they move**, by value, in the call that asks for the frame
+  (`HostFacts`, `WindowFrames::note_facts`), so neither is missed and none of the windows leads the
+  others. Refused: the facts on each `FrameSpec`, as egui's `RawInput` carries `system_theme`
+  ([docs](https://docs.rs/egui/latest/egui/struct.RawInput.html)), with which a press between a
+  report and its frame counts by the old double-click time; cells the windows share, a second route
+  with a signal back.
 - **A new window's title bar takes the scheme of a window already open**, until its first record
   says its own.
 - **An app takes a waker from its host's handle** (`HostHandle::waker`), as it builds before any

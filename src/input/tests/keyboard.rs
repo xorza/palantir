@@ -490,7 +490,7 @@ fn focus_policy_routing() {
         assert_eq!(h.ui().focused(), expected, "{label}: after outside press");
     }
     assert_eq!(
-        Harness::mono(BUTTON_SURFACE).ui().settings.focus_policy,
+        Harness::mono(BUTTON_SURFACE).ui().settings().focus_policy,
         FocusPolicy::ClearOnMiss
     );
 }

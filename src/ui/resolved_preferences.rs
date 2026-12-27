@@ -2,10 +2,9 @@
 
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::color_scheme::ColorScheme;
-use crate::ui::resources::app_settings::AppSettings;
-use crate::ui::ui_preferences::UiPreferences;
 
-/// The person's preferences resolved against the system's report, by [`AppSettings::resolve`].
+/// The person's preferences resolved against the system's report, by
+/// [`HostFacts::resolve`](crate::ui::host_facts::HostFacts::resolve).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ResolvedPreferences {
     pub(crate) scheme: ColorScheme,
@@ -19,10 +18,4 @@ pub(crate) struct ResolvedPreferences {
     /// Whether every window starts a frame at most at 30 Hz: `System` caps it under reduced power
     /// and a pick by hand wins.
     pub(crate) frame_rate: Reduction,
-}
-
-impl Default for ResolvedPreferences {
-    fn default() -> Self {
-        AppSettings::default().resolve(UiPreferences::default())
-    }
 }

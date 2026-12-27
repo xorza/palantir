@@ -7,7 +7,6 @@ use crate::input::tests::{BUTTON_SURFACE, build_button, fixed_button};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::focus_policy::FocusPolicy;
 use crate::primitives::input::input_policy::InputPolicy;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
@@ -531,24 +530,19 @@ fn a_warmup_takes_the_arranged_frame_and_gives_it_back() {
     assert_eq!(input.arranged.cascade.endpoint(focusable_id()), placed);
 }
 
-/// A warmup reads the policies the app set before it, and those it sets hold after it.
+/// A warmup reads the input policy the app set before it, and the one it sets holds after it.
 #[test]
-fn a_warmup_reads_and_keeps_the_policies() {
+fn a_warmup_reads_and_keeps_the_input_policy() {
     let mut h = Harness::mono(UVec2::new(200, 200));
     let input = h.ui_mut().input_mut();
-    assert_eq!(input.policies.focus, FocusPolicy::ClearOnMiss);
     assert_eq!(input.input_policy(), InputPolicy::OnDelta);
-    input.set_focus_policy(FocusPolicy::PreserveOnMiss);
     input.set_input_policy(InputPolicy::Always);
 
     let mut scratch = input.warmup_scratch();
-    assert_eq!(scratch.policies.focus, FocusPolicy::PreserveOnMiss);
     assert_eq!(scratch.input_policy(), InputPolicy::Always);
 
-    scratch.set_focus_policy(FocusPolicy::ClearOnMiss);
     scratch.set_input_policy(InputPolicy::OnDelta);
     input.adopt_warmup(scratch);
-    assert_eq!(input.policies.focus, FocusPolicy::ClearOnMiss);
     assert_eq!(input.input_policy(), InputPolicy::OnDelta);
 }
 

@@ -54,7 +54,6 @@ use crate::ui::layer_scope::LayerScope;
 use crate::ui::layout_reads::{LayoutReads, RowFit, ScrollHold};
 use crate::ui::overlay_stack::OverlayStack;
 use crate::ui::record_pass::RecordPass;
-use crate::ui::resources::UiResources;
 use crate::ui::window;
 use crate::ui::window::Window;
 use crate::window::cursor_icon::CursorIcon;
@@ -98,10 +97,10 @@ impl Deref for Recorder {
 /// Widget-facing authoring API; mostly one-line delegations to sealed subsystems. The host's side
 /// is on `WindowFrames`.
 impl Recorder {
-    pub(super) fn new(token: WindowToken, resources: UiResources) -> Self {
+    pub(super) fn new(window: Window) -> Self {
         Self {
-            forest: Forest::new(resources.text().family_keys()),
-            window: Window::new(token, resources),
+            forest: Forest::new(window.resources.text().family_keys()),
+            window,
             overlays: OverlayStack::default(),
             layout_reads: LayoutReads::default(),
             asks: FrameAsks::default(),
@@ -531,7 +530,7 @@ impl Recorder {
         let reads_time = draw.reads_time();
         let resolve = Resolve {
             effects: self.window.resources.effects(),
-            reductions: self.window.preferences.reductions,
+            reductions: self.window.look.preferences.reductions,
             material_fallback: self.theme().material_fallback,
         };
         let slot = self.forest.add_draw(draw, resolve)?;
@@ -814,7 +813,11 @@ impl Recorder {
         request: &mut AnimationRequest<V>,
         spec: AnimationSpec,
     ) -> bool {
-        let spec = if self.motion_snaps(request.motion) {
+        let spec = if self
+            .window
+            .look
+            .motion_snaps(request.motion, &self.window.clock)
+        {
             AnimationSpec::SNAP
         } else {
             spec
@@ -1180,7 +1183,8 @@ pub(crate) mod internals {
         /// for a caller streaming input with no frame recorded between.
         pub(crate) fn end_input_frame(&mut self) -> bool {
             let hover_moved = self.window.input.settle();
-            self.window.input.admit_held(self.double_click_interval()) || hover_moved
+            let rules = self.window.press_rules();
+            self.window.input.admit_held(rules) || hover_moved
         }
 
         /// How many explicit-id collisions this frame outlined in magenta, for a scene's own test.
@@ -1190,14 +1194,14 @@ pub(crate) mod internals {
 
         /// This window's theme for `scheme`, shown or not.
         pub const fn scheme_theme(&self, scheme: ColorScheme) -> &Rc<Theme> {
-            self.window.window_theme.get(scheme)
+            self.window.look.theme.get(scheme)
         }
 
         /// The shown theme, for in-place edits. Gated: apps build a [`Theme`] and
         /// [load](crate::Assets::load_theme) it. Copy-on-write, so a handle from [`Window::theme`](crate::Window::theme)
         /// keeps its values.
         pub fn theme_mut(&mut self) -> &mut Theme {
-            self.window.window_theme.edit()
+            self.window.look.theme.edit()
         }
     }
 }
@@ -1215,7 +1219,6 @@ pub(crate) mod test_internals {
     use crate::scene::tree::node_id::NodeId;
     use crate::shape::record_store::RecordStore;
     use crate::ui::recorder::Recorder;
-    use crate::window::window_frame_state::WindowFrameState;
     use crate::window::window_requests::WindowRequests;
 
     impl Recorder {
@@ -1250,10 +1253,6 @@ pub(crate) mod test_internals {
 
         pub(crate) fn window_requests(&self) -> &WindowRequests {
             &self.window.host.window_requests
-        }
-
-        pub(crate) fn window_frame_mut(&mut self) -> &mut WindowFrameState {
-            &mut self.window.host.window_frame
         }
 
         pub(crate) fn captured_pointer_events(&self) -> &[PointerEvent] {

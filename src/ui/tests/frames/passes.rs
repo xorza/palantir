@@ -548,8 +548,9 @@ fn two_windows_in_one_loop_stop_each_other() {
     let mut windows: Vec<_> = (0..2)
         .map(|_| Harness::from_resources(resources.clone(), SURFACE))
         .collect();
-    // After the windows, as each sets the policy it opens with.
-    resources.settings().set_loop_policy(LoopPolicy::Log);
+    for window in &mut windows {
+        window.set_loop_policy(LoopPolicy::Log);
+    }
     let mut owed = [true; 2];
     let ((), logged) = captured(|| {
         for round in 0..ROUNDS {

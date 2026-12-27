@@ -143,9 +143,9 @@ fn a_motion_from_rest_starts_on_the_frame_of_the_change() {
 /// target on the first frame shown again, essential or not.
 #[test]
 fn reduced_motion_and_a_hidden_span_snap_every_transition() {
-    let step = |h: &mut Harness, id: WidgetId, target: f32, role: MotionRole| {
+    let show = |h: &mut Harness, id: WidgetId, target: f32, role: MotionRole, shown_again: bool| {
         let mut value = f32::NAN;
-        let report = h.frame(|ui| {
+        let record = |ui: &mut Ui| {
             value = ui
                 .animate(
                     AnimationRequest::new(id, SLOT, target).with_motion(role),
@@ -153,9 +153,15 @@ fn reduced_motion_and_a_hidden_span_snap_every_transition() {
                 )
                 .value;
             Block::new().id(id).show(ui);
-        });
+        };
+        let report = if shown_again {
+            h.frame_shown_again(record)
+        } else {
+            h.frame(record)
+        };
         (value, report.repaint_requested)
     };
+    let step = |h: &mut Harness, id: WidgetId, target: f32, role| show(h, id, target, role, false);
     let retarget =
         |system_reduced: bool, power: bool, preference: Preference<Reduction>, role: MotionRole| {
             let AnimationUi { mut h, id } = support::setup_animation_ui("reduced");
@@ -219,9 +225,8 @@ fn reduced_motion_and_a_hidden_span_snap_every_transition() {
     for role in [decorative, MotionRole::Essential] {
         let (mut h, id, moved) = retarget(false, false, Preference::System, role);
         assert_eq!(moved, (0.0, true), "in flight");
-        h.ui_mut().window_frame_mut().edges.shown_again = true;
         assert_eq!(
-            step(h.set_time(Duration::from_millis(32)), id, 1.0, role),
+            show(h.set_time(Duration::from_millis(32)), id, 1.0, role, true),
             (1.0, false)
         );
         assert_eq!(

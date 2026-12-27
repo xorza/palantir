@@ -18,7 +18,9 @@ mod zoom;
 use crate::host::harness::Harness;
 use crate::input::Input;
 use crate::input::capture::DOUBLE_CLICK_INTERVAL;
+use crate::input::press_rules::PressRules;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::focus_policy::FocusPolicy;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::input_delta::InputDelta;
 use crate::primitives::input::key_class::KeyFilter;
@@ -42,7 +44,14 @@ fn claiming<W: Configure>(mut widget: W) -> W {
 
 impl Input {
     fn feed(&mut self, event: InputEvent<'_>) -> InputDelta {
-        self.on_input(event, DOUBLE_CLICK_INTERVAL, Duration::ZERO)
+        self.on_input(
+            event,
+            PressRules {
+                double_click: DOUBLE_CLICK_INTERVAL,
+                focus_policy: FocusPolicy::default(),
+            },
+            Duration::ZERO,
+        )
     }
 }
 

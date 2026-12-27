@@ -9,6 +9,7 @@ use crate::gpu::texel::TargetFormat;
 use crate::renderer::frontend::Frontend;
 use crate::ui::app::App;
 use crate::ui::frame_report::RecordedFrame;
+use crate::ui::host_facts::HostFacts;
 use crate::ui::resources::UiResources;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
@@ -17,6 +18,7 @@ use crate::ui::window_frames::presenter::built_frame::CpuFrame;
 use crate::ui::window_frames::presenter::finished_frame::PresentParts;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::ui::window_frames::window_spec::WindowSpec;
+use crate::window::waker::Waker;
 use crate::window::window_token::WindowToken;
 use glam::UVec2;
 use std::convert::Infallible;
@@ -44,12 +46,16 @@ fn new_frames(
     shared: &UiResources,
     config: FramesConfig,
 ) -> WindowFrames<Infallible> {
-    shared.settings().set_pixel_snap(config.pixel_snap);
     let spec = WindowSpec {
         token,
         owner: RenderOwners::default().reserve(),
         strategy: config.strategy,
         opens_at: None,
+        facts: HostFacts {
+            pixel_snap: config.pixel_snap,
+            ..HostFacts::default()
+        },
+        waker: Waker::idle(),
     };
     let mut frames = WindowFrames::new(spec, shared);
     frames.disable_cutout_tables();
@@ -380,7 +386,7 @@ mod output_validity_tests {
             .ui
             .open_window(opened, WindowConfig::new("inspector"));
         frames.ui.request_cursor(CursorIcon::Pointer);
-        frames.ui.window_frame_mut().edges.close_requested = true;
+        frames.request_close();
 
         assert!(!frames.drain_window_output(&mut commands), "it closes");
         assert_eq!(frames.ui.cursor(), CursorIcon::Pointer);
@@ -400,7 +406,7 @@ mod output_validity_tests {
         let capacity = frames.ui.window_requests().commands.capacity();
         assert!(capacity > 0);
 
-        frames.ui.window_frame_mut().edges.close_requested = true;
+        frames.request_close();
         frames.ui.keep_open();
         let mut vetoed = WindowCommands::default();
         assert!(frames.drain_window_output(&mut vetoed), "it stays open");
@@ -678,6 +684,7 @@ mod output_validity_tests {
 mod lifecycle_tests {
     use crate::gpu::render_owner_id::RenderOwners;
     use crate::primitives::geometry::size::Size;
+    use crate::ui::host_facts::HostFacts;
     use crate::ui::resources::UiResources;
     use crate::ui::window_frames::WindowFrames;
     use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
@@ -685,6 +692,7 @@ mod lifecycle_tests {
     use crate::ui::window_frames::presenter::tests::new_frames;
     use crate::ui::window_frames::presenter::tests::spec;
     use crate::ui::window_frames::window_spec::WindowSpec;
+    use crate::window::waker::Waker;
     use crate::window::window_token::WindowToken;
     use glam::UVec2;
     use std::convert::Infallible;
@@ -702,6 +710,8 @@ mod lifecycle_tests {
                     owner: RenderOwners::default().reserve(),
                     strategy: PresentStrategy::DirectAdaptive,
                     opens_at,
+                    facts: HostFacts::default(),
+                    waker: Waker::idle(),
                 },
                 &shared,
             );
@@ -842,7 +852,7 @@ mod record_store_tests {
             config(PresentStrategy::DirectAdaptive, false),
         );
         assert_eq!(window.presenter.strategy, PresentStrategy::DirectAdaptive);
-        assert!(!window.ui.window.resources.settings().pixel_snap());
+        assert!(!window.ui.window.facts.pixel_snap);
         let mut app = LifecycleApp::default();
 
         let _ = window.paint_at(&mut frontend, spec(UVec2::new(112, 112), 1.0), &mut app);
@@ -1015,6 +1025,7 @@ mod cutout_census_tests {
     use crate::primitives::paint::shadow::Shadow;
     use crate::renderer::frontend::Frontend;
     use crate::shape::Shape;
+    use crate::ui::host_facts::HostFacts;
     use crate::ui::internals::Ui;
     use crate::ui::resources::UiResources;
     use crate::ui::window_frames::WindowFrames;
@@ -1025,6 +1036,7 @@ mod cutout_census_tests {
     use crate::widget_core::configure::Configure;
     use crate::widgets::block::Block;
     use crate::widgets::panel::Panel;
+    use crate::window::waker::Waker;
     use crate::window::window_token::WindowToken;
 
     /// Cards whose shadows share the `(8, 4)` key: 3 shade it and 4 pay for its
@@ -1041,6 +1053,8 @@ mod cutout_census_tests {
             owner: RenderOwners::default().reserve(),
             strategy: PresentStrategy::BackbufferCopy,
             opens_at: None,
+            facts: HostFacts::default(),
+            waker: Waker::idle(),
         };
         let mut frames = WindowFrames::new(window, &shared);
         let at = spec(UVec2::new(600, 200), 1.0);

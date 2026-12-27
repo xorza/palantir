@@ -8,13 +8,15 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 
 /// What a host knows of the frame it is about to run: the target, the platform's scale and
-/// refresh rate, and the time.
+/// refresh rate, the time, and whether the window was hidden until now.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FrameSpec {
     pub(crate) target: TargetKey,
     pub(crate) system_scale: SystemScale,
     pub(crate) refresh_millihertz: Option<NonZeroU32>,
     pub(crate) now: Duration,
+    /// The window showed no frame since its last one, hidden by occlusion or a minimize.
+    pub(crate) shown_again: bool,
 }
 
 /// Identity of the surface or texture a window renders into: the single gate on retained target
@@ -54,6 +56,7 @@ mod test_internals {
                 system_scale: SystemScale::ONE,
                 refresh_millihertz: None,
                 now: Duration::ZERO,
+                shown_again: false,
             }
         }
     }

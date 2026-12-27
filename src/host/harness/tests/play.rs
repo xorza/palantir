@@ -569,20 +569,12 @@ fn play_acts_as_a_person() {
 
     // Its two presses go in at once, so an interval shorter than one of the harness's frames, as
     // slow frames are on a live window, still finds them one run.
-    h.window
-        .cpu
-        .resources
-        .settings()
-        .set_double_click_interval(Duration::from_millis(1));
+    h.set_double_click_interval(Duration::from_millis(1));
     h.session(&mut app)
         .play(&[PlayStep::<Infallible>::DoubleClick("One".into())])
         .unwrap();
     assert_eq!(app.double, 2, "a double click over slow frames");
-    h.window
-        .cpu
-        .resources
-        .settings()
-        .set_double_click_interval(DOUBLE_CLICK_INTERVAL);
+    h.set_double_click_interval(DOUBLE_CLICK_INTERVAL);
 
     // A clock set back leaves the last press ahead of it, which a played click still waits out.
     h.advance_past_double_click();

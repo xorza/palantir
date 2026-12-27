@@ -34,3 +34,15 @@ impl fmt::Debug for Waker {
         f.debug_struct("Waker").finish_non_exhaustive()
     }
 }
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::window::waker::Waker;
+
+    impl Waker {
+        /// One no host hears.
+        pub(crate) fn idle() -> Self {
+            Self::new(|| {})
+        }
+    }
+}

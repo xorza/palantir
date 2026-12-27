@@ -1,13 +1,15 @@
 //! The live windows a running host drives, and how an event finds one.
 
+use std::slice;
+use std::time::Instant;
+
+use winit::window::WindowId;
+
 use crate::host::winit::frame_pace::FramePace;
 use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::native_window::{FrameEffect, NativeWindow};
 use crate::ui::frame_cause::FrameCause;
 use crate::window::window_token::WindowToken;
-use std::slice;
-use std::time::Instant;
-use winit::window::WindowId;
 
 /// What a window set's pacing reads and moves of each window: its pace, a follow of another
 /// window's frame, and the redraw a frame due now asks the platform for. A trait so the pacing runs
@@ -22,29 +24,6 @@ pub(super) trait Paced {
     /// Another window's frame changed something, which this one's asks may have been for.
     fn note_change_elsewhere(&mut self);
     fn request_redraw(&self);
-}
-
-impl<A> Paced for NativeWindow<A> {
-    fn pace(&self) -> FramePace {
-        self.pace
-    }
-
-    fn pace_mut(&mut self) -> &mut FramePace {
-        &mut self.pace
-    }
-
-    fn follow(&mut self, cause: FrameCause) {
-        self.frames.request_follow(cause);
-        self.pace.ask_for_app();
-    }
-
-    fn note_change_elsewhere(&mut self) {
-        self.end_idle_run();
-    }
-
-    fn request_redraw(&self) {
-        self.window.request_redraw();
-    }
 }
 
 /// The host's live windows, in registration order, addressed by winit [`WindowId`] on the event
@@ -68,13 +47,13 @@ impl<W> Default for WindowSet<W> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct WindowSlot(usize);
 
-impl<A> WindowSet<NativeWindow<A>> {
+impl<A: 'static> WindowSet<NativeWindow<A>> {
     pub(super) fn slot_of_id(&self, id: WindowId) -> Option<WindowSlot> {
-        self.slot_where(|win| win.window.id() == id)
+        self.slot_where(|win| win.id() == id)
     }
 
     pub(super) fn slot_of_token(&self, token: WindowToken) -> Option<WindowSlot> {
-        self.slot_where(|win| win.frames.window().token() == token)
+        self.slot_where(|win| win.token() == token)
     }
 
     fn slot_where(&self, matches: impl Fn(&NativeWindow<A>) -> bool) -> Option<WindowSlot> {
@@ -90,7 +69,7 @@ impl<A> WindowSet<NativeWindow<A>> {
     /// id would misroute events). A release assert: window creation is cold.
     pub(super) fn push(&mut self, window: NativeWindow<A>) {
         assert!(
-            self.slot_of_id(window.window.id()).is_none(),
+            self.slot_of_id(window.id()).is_none(),
             "a window is already registered under this id",
         );
         self.windows.push(window);
@@ -138,6 +117,8 @@ impl<W: Paced> WindowSet<W> {
         (0..self.windows.len()).map(WindowSlot)
     }
 
+    /// Every window shows a change made outside the windows' frames: the app's, a load, a new
+    /// device. Each follows it, so no window's frame for it asks the others for another.
     pub(super) fn follow_all(&mut self) {
         for win in &mut self.windows {
             win.follow(FrameCause::Driven);

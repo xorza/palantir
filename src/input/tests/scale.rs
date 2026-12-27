@@ -151,7 +151,7 @@ fn a_pointers_place_at_a_new_scale_reaches_its_readers() {
 fn held_moves_and_captures_are_restated() {
     let mut input = Input::new();
     let feed = |input: &mut Input, event| {
-        input.on_input(event, DOUBLE_CLICK_INTERVAL, Duration::ZERO);
+        input.feed(event);
     };
     feed(&mut input, InputEvent::PointerMoved(Vec2::splat(20.0)));
     input.restate_scale(1.0, 2.0);

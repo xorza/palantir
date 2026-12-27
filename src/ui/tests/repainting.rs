@@ -712,7 +712,7 @@ fn a_changed_setting_shows_in_its_own_frame_and_a_held_one_idles() {
         let mut h = Harness::mono(SURFACE);
         support::set_still_themes(&mut h);
         let mut app = Under {
-            settings: h.ui().held_settings(),
+            settings: h.ui().look.held_settings(),
             record: |ui: &mut Ui| {
                 support::blue_frame(ui, "steady");
             },

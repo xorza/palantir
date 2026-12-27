@@ -37,11 +37,16 @@ pub(crate) struct WindowClock {
     fps_ema: f32,
     /// The record pass that runs, or that ran last.
     record_pass: RecordPass,
+    /// The window showed no frame between the last one and the running one, hidden by occlusion or a
+    /// minimize.
+    shown_again: bool,
 }
 
 impl WindowClock {
-    /// Open the frame `stamp` describes: the clock advances to its time.
-    pub(crate) fn open(&mut self, stamp: FrameStamp) {
+    /// Open the frame `stamp` describes, `shown_again` where the window showed none since its last
+    /// one: the clock advances to its time.
+    pub(crate) fn open(&mut self, stamp: FrameStamp, shown_again: bool) {
+        self.shown_again = shown_again;
         let true_dt = stamp.time.saturating_sub(self.stamp.time).as_secs_f32();
         if self.render_frame_idx > 0 && true_dt > EPS {
             let instant_fps = 1.0 / true_dt;
@@ -76,6 +81,12 @@ impl WindowClock {
             }
         }
         self.prev_stamp = Some(self.stamp);
+        self.shown_again = false;
+    }
+
+    /// Whether the running frame is the first the window shows after a hidden span.
+    pub(crate) const fn is_shown_again(&self) -> bool {
+        self.shown_again
     }
 
     /// No frame has been stamped yet: no previous display and no retained pixels.
@@ -148,8 +159,23 @@ impl WindowClock {
 mod tests {
     use crate::display::Display;
     use crate::display::frame_stamp::FrameStamp;
+    use crate::ui::frame_report::FrameProcessing;
     use crate::ui::window::window_clock::{MAX_ANIMATION_DT, WindowClock};
     use std::time::Duration;
+
+    /// A window reads as shown again for the one frame that says so, whatever ran in it.
+    #[test]
+    fn a_window_is_shown_again_for_one_frame() {
+        let mut clock = WindowClock::default();
+        let open = |clock: &mut WindowClock, shown_again| {
+            clock.open(FrameStamp::default(), shown_again);
+            clock.is_shown_again()
+        };
+        assert!(open(&mut clock, true));
+        clock.close(FrameProcessing::PaintOnly);
+        assert!(!clock.is_shown_again());
+        assert!(!open(&mut clock, false));
+    }
 
     /// A frame's dt is the wall delta since the last, clamped at `MAX_ANIMATION_DT`: 1 ms is 1 ms, a
     /// 100 ms stall clamps to 100 ms, and every frame of a 240 Hz panel and of a 10 µs loop spends its
@@ -157,7 +183,7 @@ mod tests {
     #[test]
     fn a_frame_spends_its_wall_delta_inside_the_animation_bound() {
         let open = |clock: &mut WindowClock, now| {
-            clock.open(FrameStamp::new(Display::default(), now));
+            clock.open(FrameStamp::new(Display::default(), now), false);
             clock.dt()
         };
         let mut clock = WindowClock::default();

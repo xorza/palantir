@@ -140,9 +140,9 @@ fn settle_counts_the_frames_a_motion_takes() {
     assert_eq!(harness.time, tick * 4);
 }
 
-/// A host's double-click time reaches every window that shares its resources, and each press
-/// reads it: two clicks 300 ms apart are a double click under the 500 ms default and two clicks
-/// under a 200 ms platform setting, the one the winit host would set.
+/// A host's double-click time reaches every window it tells, and each press reads it: two clicks
+/// 300 ms apart are a double click under the 500 ms default and two clicks under a 200 ms platform
+/// setting, the one the winit host would set.
 #[test]
 fn every_window_reads_the_hosts_double_click_time() {
     let gap = Duration::from_millis(300);
@@ -164,15 +164,33 @@ fn every_window_reads_the_hosts_double_click_time() {
 
     let shared = UiResources::isolated_mono();
     let mut first = Harness::from_resources(shared.clone(), SURFACE);
-    let mut second = Harness::from_resources(shared.clone(), SURFACE);
-    shared
-        .settings()
-        .set_double_click_interval(Duration::from_millis(200));
+    let mut second = Harness::from_resources(shared, SURFACE);
     for harness in [&mut first, &mut second] {
+        harness.set_double_click_interval(Duration::from_millis(200));
         assert_eq!(
             harness.ui().double_click_interval(),
             Duration::from_millis(200)
         );
     }
     assert!(!double_after_gap(&mut first), "300 ms is past 200 ms");
+}
+
+/// A double-click time reported between two presses, with no frame between it and the second, is
+/// what the second goes by.
+#[test]
+fn a_press_ahead_of_the_frame_that_shows_a_report_counts_by_it() {
+    let (short, long) = (Duration::from_millis(200), Duration::from_millis(500));
+    // (the time held at the first press, the one reported, whether 300 ms chain)
+    for (held, reported, doubles) in [(long, short, false), (short, long, true)] {
+        let mut harness = Harness::mono(SURFACE);
+        harness.set_double_click_interval(held);
+        harness.prime(2, support::button);
+        harness.click(INSIDE);
+        harness.frame(support::button);
+        harness.advance(Duration::from_millis(300));
+        harness.set_double_click_interval(reported);
+        harness.click(INSIDE);
+        let button = harness.response_in(support::target(), support::button).left;
+        assert_eq!(button.double_clicked(), doubles, "{held:?} to {reported:?}");
+    }
 }

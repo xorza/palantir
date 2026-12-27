@@ -42,6 +42,7 @@ use crate::ui::window_settings::test_internals::Under;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
+use crate::window::waker::Waker;
 use crate::window::window_token::WindowToken;
 use glam::UVec2;
 use std::convert::Infallible;
@@ -51,6 +52,19 @@ use std::time::Duration;
 
 /// What every test core is built with: bundled fonts, no GPU timing.
 const OPTIONS: HostOptions = HostOptions::new(FontScope::Bundled);
+
+impl HostCore {
+    /// The frames of the window `token`, painting on the core's device, with no thread to wake it.
+    fn open<A: 'static>(
+        &mut self,
+        token: WindowToken,
+        strategy: PresentStrategy,
+    ) -> WindowFrames<A> {
+        let mut frames = self.cpu.open(token, strategy, None, Waker::idle());
+        frames.attach(&self.device.backend);
+        frames
+    }
+}
 
 /// Two windows on one host render as two owners and read their own GPU samples: a submit
 /// publishes into its own window's handle, so a window that has not drawn reads nothing. The
@@ -64,8 +78,8 @@ fn each_window_reads_its_own_gpu_sample() {
         TextShaper::test_mono(),
         SystemPreferences::NONE,
     );
-    let mut drawn = core.open(WindowToken(0), PresentStrategy::BackbufferCopy, None);
-    let idle = core.open::<Infallible>(WindowToken(1), PresentStrategy::BackbufferCopy, None);
+    let mut drawn = core.open(WindowToken(0), PresentStrategy::BackbufferCopy);
+    let idle = core.open::<Infallible>(WindowToken(1), PresentStrategy::BackbufferCopy);
     assert_ne!(drawn.render_owner(), idle.render_owner());
     let size = UVec2::splat(16);
     let target = OwnedTarget::window(&gpu, "palantir.test.core", size, TargetFormat::RGBA8_SRGB);
@@ -117,7 +131,7 @@ fn a_frame_submits_what_draws_on_a_device_that_lives() {
             Some(PresentDamage::Whole),
         ),
     ] {
-        let mut window = core.open(token, strategy, None);
+        let mut window = core.open(token, strategy);
         let CpuFrame { built, .. } =
             window.paint(core.cpu.paint_ctx(&mut core.device), spec, &mut app);
         let built = core.device.to_submit(built).expect("a first frame paints");
@@ -138,7 +152,7 @@ fn a_frame_submits_what_draws_on_a_device_that_lives() {
     }
 
     gpu.lose();
-    let mut window = core.open(WindowToken(2), PresentStrategy::DirectAdaptive, None);
+    let mut window = core.open(WindowToken(2), PresentStrategy::DirectAdaptive);
     let CpuFrame { built, .. } = window.paint(core.cpu.paint_ctx(&mut core.device), spec, &mut app);
     assert!(built.is_some(), "a first frame builds whole");
     assert!(core.device.to_submit(built).is_none(), "the device is lost");
@@ -166,7 +180,7 @@ fn a_painted_frame_answers_the_pixels_it_changed() {
         TargetFormat::RGBA8_SRGB,
     );
     let spec = FrameSpec::at_rest(TargetKey::of(target.as_target()));
-    let mut window = core.open(WindowToken(0), PresentStrategy::DirectAdaptive, None);
+    let mut window = core.open(WindowToken(0), PresentStrategy::DirectAdaptive);
     let scissor = || PresentDamage::within(&[URect::new(8, 18, 8, 8)]);
     for (frame, (lit, outline, damage)) in [
         (false, false, PresentDamage::Whole),
@@ -263,8 +277,8 @@ fn a_debug_mark_goes_with_its_flag() {
             TextShaper::test_mono(),
             SystemPreferences::NONE,
         );
-        let mut window = core.open(WindowToken(0), strategy, None);
-        let mut unmarked = core.open(WindowToken(1), strategy, None);
+        let mut window = core.open(WindowToken(0), strategy);
+        let mut unmarked = core.open(WindowToken(1), strategy);
         let [target, reference] = ["marked", "unmarked"].map(|label| {
             OwnedTarget::window(&gpu, label, UVec2::new(64, 48), TargetFormat::RGBA8_SRGB)
         });
@@ -377,8 +391,8 @@ fn a_closing_window_gives_back_its_cutout_tables() {
             });
     };
     let mut windows = [
-        core.open(WindowToken(0), PresentStrategy::BackbufferCopy, None),
-        core.open(WindowToken(1), PresentStrategy::BackbufferCopy, None),
+        core.open(WindowToken(0), PresentStrategy::BackbufferCopy),
+        core.open(WindowToken(1), PresentStrategy::BackbufferCopy),
     ];
     for window in &mut windows {
         let _ = window.paint(core.cpu.paint_ctx(&mut core.device), spec, &mut app);
@@ -458,8 +472,8 @@ fn attaching_a_new_device_reaches_every_window() {
         SystemPreferences::NONE,
     );
     let mut windows = [
-        core.open(WindowToken(0), PresentStrategy::BackbufferCopy, None),
-        core.open(WindowToken(1), PresentStrategy::BackbufferCopy, None),
+        core.open(WindowToken(0), PresentStrategy::BackbufferCopy),
+        core.open(WindowToken(1), PresentStrategy::BackbufferCopy),
     ];
     for (window, fill) in windows.iter_mut().zip(FILLS) {
         assert_eq!(paint(&mut core, window, &first, fill), fill);
@@ -492,8 +506,8 @@ fn two_windows_take_turns_on_one_backend() {
         SystemPreferences::NONE,
     );
     let mut windows = [
-        core.open(WindowToken(0), PresentStrategy::BackbufferCopy, None),
-        core.open(WindowToken(1), PresentStrategy::BackbufferCopy, None),
+        core.open(WindowToken(0), PresentStrategy::BackbufferCopy),
+        core.open(WindowToken(1), PresentStrategy::BackbufferCopy),
     ];
     let targets = [0, 1].map(|_| {
         OwnedTarget::window(
@@ -572,8 +586,8 @@ impl Pair {
             TextShaper::test_mono(),
             SystemPreferences::NONE,
         );
-        let windows = [0, 1]
-            .map(|token| core.open(WindowToken(token), PresentStrategy::BackbufferCopy, None));
+        let windows =
+            [0, 1].map(|token| core.open(WindowToken(token), PresentStrategy::BackbufferCopy));
         let targets = [0, 1].map(|_| {
             OwnedTarget::window(
                 &gpu,

@@ -8,7 +8,6 @@ use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
 use crate::text::font_scope::test_internals::INTER;
 use crate::text::shaper::TextShaper;
-use crate::theme::color_scheme::ColorScheme;
 use crate::ui::assets::Assets;
 use crate::ui::internals::Ui;
 use crate::ui::record_pass::RecordPass;
@@ -72,30 +71,6 @@ fn dimensions_above_u16_are_preserved_without_a_gpu() {
     let resources = UiResources::isolated_mono();
     let handle = resources.load_image(&image(WIDTH, 1)).unwrap();
     assert_eq!(handle.size(), UVec2::new(WIDTH, 1));
-}
-
-/// One host's settings are one value: a write through a clone reads back through the other and
-/// raises the host's one repaint signal.
-#[test]
-fn settings_are_shared_across_clones() {
-    let host = UiResources::isolated_mono();
-    let ui = host.clone();
-    assert_eq!(host.settings().system_color_scheme(), None);
-    let _ = ui
-        .settings()
-        .set_system_color_scheme(Some(ColorScheme::Light));
-    assert_eq!(
-        host.settings().system_color_scheme(),
-        Some(ColorScheme::Light)
-    );
-    assert!(
-        host.settings().take_change(),
-        "the write raises the host's repaint signal"
-    );
-    assert!(
-        !ui.settings().take_change(),
-        "and the ask lowers it for every clone"
-    );
 }
 
 /// An app that loads a font or an effect it misses as it records gets the next frame, which reads

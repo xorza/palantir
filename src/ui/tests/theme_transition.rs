@@ -204,18 +204,18 @@ fn a_scheme_change_takes_the_spec_of_the_theme_it_turns_to() {
 fn a_change_of_the_transition_alone_is_a_change() {
     let (mut h, dark) = running();
     h.set_scheme_theme(Dark, Theme::clone(&dark)).unwrap();
-    assert!(!h.ui().window_theme.is_moving(), "an equal theme");
+    assert!(!h.ui().look.theme.is_moving(), "an equal theme");
 
     let slower = under(
         Dark,
         AnimationSpec::duration(Duration::from_millis(250), Easing::Linear),
     );
     h.set_scheme_theme(Dark, Rc::clone(&slower)).unwrap();
-    assert!(h.ui().window_theme.is_moving(), "a moving spec");
+    assert!(h.ui().look.theme.is_moving(), "a moving spec");
 
     let still = under(Dark, AnimationSpec::SNAP);
     h.set_scheme_theme(Dark, Rc::clone(&still)).unwrap();
-    assert!(!h.ui().window_theme.is_moving(), "no transition");
+    assert!(!h.ui().look.theme.is_moving(), "no transition");
     assert!(shows(&h, &still));
 }
 
@@ -318,12 +318,12 @@ fn a_scheme_change_blends_from_the_next_frame() {
             ..Reductions::NONE
         });
         h.set_scheme_theme(Light, Rc::clone(&dark)).unwrap();
-        let epoch = h.ui().window_theme.epoch();
+        let epoch = h.ui().look.theme.epoch();
         h.set_system_color_scheme(Some(Light));
         let report = h.advance(QUARTER).frame(record);
         assert_eq!(h.ui().color_scheme(), Light);
         assert!(shows(&h, &dark));
-        assert_eq!(h.ui().window_theme.epoch(), epoch, "reduced {reduced}");
+        assert_eq!(h.ui().look.theme.epoch(), epoch, "reduced {reduced}");
         assert!(!report.repaint_requested, "reduced {reduced}: nothing runs");
     }
 }
@@ -338,7 +338,7 @@ fn a_scheme_picked_in_the_first_frame_lands() {
     };
     for by_system in [false, true] {
         let mut h = fresh();
-        let mut settings = h.ui().held_settings();
+        let mut settings = h.ui().look.held_settings();
         if !by_system {
             pick(&mut settings);
         }
@@ -356,7 +356,7 @@ fn a_scheme_picked_in_the_first_frame_lands() {
     let mut h = fresh();
     h.frame(record);
     let [dark, light] = [Dark, Light].map(|scheme| Rc::clone(h.ui().scheme_theme(scheme)));
-    let mut settings = h.ui().held_settings();
+    let mut settings = h.ui().look.held_settings();
     pick(&mut settings);
     let report = h
         .advance(QUARTER)
@@ -414,8 +414,7 @@ fn a_change_snaps_where_nothing_should_move() {
 
     let (mut h, _) = running();
     h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
-    h.ui_mut().window.host.window_frame.edges.shown_again = true;
-    h.advance(QUARTER).frame(record);
+    h.advance(QUARTER).frame_shown_again(record);
     assert!(shows(&h, &light), "a frame after a hidden span");
 }
 

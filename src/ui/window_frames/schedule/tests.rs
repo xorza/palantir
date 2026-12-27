@@ -466,10 +466,10 @@ fn frame_classification_covers_external_entry_facts() {
         let ms = Duration::from_millis;
         let mut clock = WindowClock::default();
         if case.prev {
-            clock.open(FrameStamp::new(base_display, Duration::ZERO));
+            clock.open(FrameStamp::new(base_display, Duration::ZERO), false);
             clock.close(FrameProcessing::SingleLayout);
         }
-        clock.open(FrameStamp::new(display, ms(10)));
+        clock.open(FrameStamp::new(display, ms(10)), false);
         let mut schedule = FrameSchedule {
             asked: case.asked,
             followed: case.followed,
@@ -530,7 +530,7 @@ fn a_frame_takes_its_reduced_frame_rate_slot_within_the_slack() {
     let slot = first + interval;
     let at = |held: Option<Duration>, time: Duration, frame_rate: Reduction| {
         let mut clock = WindowClock::default();
-        clock.open(FrameStamp::new(display, time));
+        clock.open(FrameStamp::new(display, time), false);
         let mut schedule = FrameSchedule {
             slot: held,
             ..FrameSchedule::default()
@@ -601,9 +601,9 @@ fn run(
 ) -> (FramePlan, FrameOwed) {
     let mut clock = WindowClock::default();
     let stamp = FrameStamp::new(Display::default(), Duration::from_millis(10));
-    clock.open(stamp);
+    clock.open(stamp, false);
     clock.close(FrameProcessing::SingleLayout);
-    clock.open(stamp);
+    clock.open(stamp, false);
     let plan = schedule.plan(PlanInput {
         clock: &clock,
         baseline: BASELINE,

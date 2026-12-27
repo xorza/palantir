@@ -148,11 +148,17 @@ impl<A: 'static> OffscreenHostBuilder<A> {
         let options = &self.settings.options;
         let fonts = options.fonts;
         let shaper = options.shaper_or_else(|| TextShaper::with_fonts(fonts));
-        let mut core = HostCore::new(self.gpu, options, shaper, self.settings.preferences);
+        let HostCore { cpu, device } =
+            HostCore::new(self.gpu, options, shaper, self.settings.preferences);
         // No size: the host learns its target with the first frame.
-        let frames = core.open(OffscreenHost::WINDOW, self.strategy, None);
-        let HostCore { cpu, device } = core;
-        let window = HeadlessWindow::open(cpu, frames, &self.settings);
+        let mut window = HeadlessWindow::open(
+            cpu,
+            OffscreenHost::WINDOW,
+            self.strategy,
+            None,
+            &self.settings,
+        );
+        window.frames.attach(&device.backend);
         let time = match self.time {
             OffscreenTime::Realtime => HostTime::Realtime(RealtimeClock::new()),
             OffscreenTime::Manual => HostTime::Manual(Duration::ZERO),

@@ -1,8 +1,10 @@
 //! [`WinitRuntime`]: the running windowed host.
 
-use std::sync::Arc;
+use std::fmt;
+use std::mem;
 use std::time::{Duration, Instant};
 
+use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{Window as WinitWindow, WindowId};
 
@@ -21,8 +23,8 @@ use crate::host::winit::native_window::{self, FrameEffect, FrameTurn, NativeWind
 use crate::host::winit::quit_answer::QuitAnswer;
 use crate::host::winit::recovery_backoff::RecoveryBackoff;
 use crate::host::winit::system_follow::SystemFollow;
-use crate::host::winit::system_report::SystemReport;
-use crate::host::winit::user_event::{Asked, QueryTask, ReadTask, UserEvent};
+use crate::host::winit::system_report::{SystemReport, WatchEvent};
+use crate::host::winit::user_event::UserEvent;
 use crate::host::winit::window_set::{WindowSet, WindowSlot};
 use crate::host::winit::{Bootstrap, native};
 use crate::text::font_scan::FontScan;
@@ -35,16 +37,13 @@ use crate::ui::window_frames::frame_spec::FrameSpec;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::window::window_commands::{WindowCommand, WindowCommands};
 use crate::window::window_config::WindowConfig;
-use crate::window::window_frame_state::WindowEdges;
 use crate::window::window_place::WindowPlace;
 use crate::window::window_token::WindowToken;
-use std::fmt;
-use std::mem;
 
 pub(super) struct WinitRuntime<T: App + 'static> {
-    pub(super) app: T,
-    pub(super) surfaces: SurfaceManager,
-    pub(super) core: HostCore,
+    app: T,
+    surfaces: SurfaceManager,
+    core: HostCore,
     windows: WindowSet<NativeWindow<T::Action>>,
     pending_commands: WindowCommands,
     recovery: RecoveryBackoff,
@@ -156,8 +155,8 @@ impl<T: App + 'static> WinitRuntime<T> {
         Ok(runtime)
     }
 
-    /// The frames of the window `token`, which opens now at `opens_at` in `place`: its waker set,
-    /// and the handles told. [`Self::retire`] is the other end.
+    /// The frames of the window `token`, which opens now at `opens_at` in `place`, and the
+    /// handles told. [`Self::retire`] is the other end.
     fn open_frames(
         core: &mut HostCore,
         handle: &HostHandle<T>,
@@ -165,75 +164,115 @@ impl<T: App + 'static> WinitRuntime<T> {
         opens_at: FrameSpec,
         place: WindowPlace,
     ) -> WindowFrames<T::Action> {
-        let mut frames = core.open(token, PresentStrategy::DirectAdaptive, Some(opens_at));
-        frames.set_window_facts(WindowEdges::default(), place);
-        frames.set_waker(handle.waker(token));
+        let waker = handle.waker(token);
+        let strategy = PresentStrategy::DirectAdaptive;
+        let mut frames = core.cpu.open(token, strategy, Some(opens_at), waker);
+        frames.attach(&core.device.backend);
+        frames.note_place(place);
         handle.frame_log.open(token);
         frames
     }
 
-    /// Adopt the system's settings as one of their sources reports a change;
-    /// [`Self::repaint_on_shared_change`] repaints every window if one moved.
-    pub(super) fn apply_system_report(&mut self, report: SystemReport) {
-        let _ = self.system.fold(report).apply(&self.core.cpu.resources);
+    /// Take what a handle or the watch of the system sent. What names a window that is gone is
+    /// dropped, as [`UserEvent`] says of each.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::draw`]'s, as the system asks the app to quit.
+    pub(super) fn on_user_event(&mut self, event: UserEvent<T>) -> Result<(), WinitHostError> {
+        match event {
+            UserEvent::Repaint(token, latch) => {
+                latch.lower();
+                if let Some(win) = self.windows.by_token(token) {
+                    win.on_wake();
+                }
+            }
+            UserEvent::Input(token, event) => {
+                if let Some(win) = self.windows.by_token(token) {
+                    win.on_sent_input(event.as_event());
+                }
+            }
+            UserEvent::Query(token, task) => {
+                if let Some(win) = self.windows.by_token(token) {
+                    win.on_query(&mut self.app, task);
+                }
+            }
+            UserEvent::Read(token, task) => {
+                if let Some(win) = self.windows.by_token(token) {
+                    task(&self.app, win.ui());
+                }
+            }
+            UserEvent::Shot(token, ask) => {
+                if let Some(win) = self.windows.by_token(token) {
+                    win.ask_shot(ask);
+                }
+            }
+            UserEvent::LoseDevice(token, asked) => {
+                if let Some(win) = self.windows.by_token(token) {
+                    win.on_lose_device(self.core.device.gpu(), asked);
+                }
+            }
+            UserEvent::RunOnMain(task) => {
+                task(&mut self.app);
+                self.windows.follow_all();
+            }
+            UserEvent::Watch(WatchEvent::Settings(report)) => self.apply_system_report(report),
+            UserEvent::Watch(WatchEvent::LowMemory) => self.purge(),
+            UserEvent::Watch(WatchEvent::QuitAsked(reply)) => {
+                reply.give(self.request_close_all()?);
+            }
+            UserEvent::Quit => self.close_all_windows(),
+        }
+        self.wake_due(Instant::now());
+        Ok(())
     }
 
-    pub(super) const fn wheel_lines(&self) -> Option<u16> {
-        self.system.wheel_lines()
+    /// Hand `event` to its window, run the frame it asks for, and log whether the window shows.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::draw`]'s.
+    pub(super) fn on_window_event(
+        &mut self,
+        id: WindowId,
+        event: &WindowEvent,
+    ) -> Result<(), WinitHostError> {
+        let Some(slot) = self.windows.slot_of_id(id) else {
+            return Ok(());
+        };
+        let wheel_lines = self.system.wheel_lines();
+        let win = self.windows.at(slot);
+        let was_hidden = win.is_hidden();
+        if let Some(turn) = win.on_event(event, wheel_lines) {
+            self.draw(slot, turn)?;
+        }
+        let win = self.windows.at(slot);
+        if win.is_hidden() != was_hidden {
+            self.handle
+                .frame_log
+                .set_hidden(win.token(), win.is_hidden());
+        }
+        self.wake_due(Instant::now());
+        Ok(())
+    }
+
+    /// Adopt the system's settings as one of their sources reports a change, and tell every window
+    /// where one moved.
+    fn apply_system_report(&mut self, report: SystemReport) {
+        if let Some(facts) = self.core.cpu.report(self.system.fold(report)) {
+            for win in &mut self.windows {
+                win.note_facts(facts);
+            }
+        }
     }
 
     /// Give back what the device's caches and each window's stream can, as the system warns of low
     /// memory.
-    pub(super) fn purge(&mut self) {
+    fn purge(&mut self) {
         self.core.device.backend.purge_atlases();
         for win in &mut self.windows {
-            win.frames.purge();
+            win.purge();
         }
-    }
-
-    pub(super) fn slot_of_id(&self, id: WindowId) -> Option<WindowSlot> {
-        self.windows.slot_of_id(id)
-    }
-
-    pub(super) fn window(&mut self, slot: WindowSlot) -> &mut NativeWindow<T::Action> {
-        self.windows.at(slot)
-    }
-
-    pub(super) fn by_token(&mut self, token: WindowToken) -> Option<&mut NativeWindow<T::Action>> {
-        self.windows.by_token(token)
-    }
-
-    /// Run `task` with `&mut` the app and the `Ui` of `token`'s window between two of its frames,
-    /// and ask that window for a frame that records. The frame counts the query as a sent event,
-    /// so a settle after it waits for it. A gone window drops the task unrun.
-    pub(super) fn query(&mut self, token: WindowToken, task: QueryTask<T>) {
-        if let Some(win) = self.windows.by_token(token) {
-            win.on_query(&mut self.app, task);
-        }
-    }
-
-    /// Lose the host's device between two frames of `token`'s window, and ask that window for a
-    /// frame, whose draw opens a new device ([`Self::draw`]). The frame counts the loss as a sent
-    /// event. A gone window drops `asked` unanswered.
-    pub(super) fn lose_device(&mut self, token: WindowToken, asked: Asked<()>) {
-        if let Some(win) = self.windows.by_token(token) {
-            win.on_lose_device(self.core.device.gpu(), asked);
-        }
-    }
-
-    /// Run `task` with the app and the `Ui` of `token`'s window between two of its frames, asking
-    /// no frame and counting no event. A gone window drops the task unrun.
-    pub(super) fn read(&mut self, token: WindowToken, task: ReadTask<T>) {
-        if let Some(win) = self.windows.by_token(token) {
-            task(&self.app, win.frames.ui());
-        }
-    }
-
-    pub(super) fn log_visibility(&mut self, slot: WindowSlot) {
-        let win = self.windows.at(slot);
-        self.handle
-            .frame_log
-            .set_hidden(win.frames.window().token(), win.is_hidden());
     }
 
     /// Run one window's frame for `turn`, draining its commands into the pending queue. A lost
@@ -243,7 +282,7 @@ impl<T: App + 'static> WinitRuntime<T> {
     /// # Errors
     ///
     /// [`Self::recover`]'s.
-    pub(super) fn draw(&mut self, slot: WindowSlot, turn: FrameTurn) -> Result<(), WinitHostError> {
+    fn draw(&mut self, slot: WindowSlot, turn: FrameTurn) -> Result<(), WinitHostError> {
         if self.core.device.gpu().is_lost() {
             self.recover()?;
         }
@@ -253,9 +292,7 @@ impl<T: App + 'static> WinitRuntime<T> {
             let Some(ran) = win.frame(turn, &mut self.core, &mut self.app, commands) else {
                 return FrameEffect::default();
             };
-            self.handle
-                .frame_log
-                .record(win.frames.window().token(), ran.summary);
+            self.handle.frame_log.record(win.token(), ran.summary);
             ran.effect
         });
         let win = self.windows.at(slot);
@@ -263,8 +300,8 @@ impl<T: App + 'static> WinitRuntime<T> {
             // Lost before the frame or found by its submit or present: every window shows its last
             // frame, which no wake of its own replaces.
             self.wake_for_recovery();
-        } else if win.surface.is_lost() {
-            renew_surface(&self.surfaces, win);
+        } else if win.is_surface_lost() {
+            win.renew_surface(&self.surfaces);
         }
         if single_window {
             tracy::mark_main_frame();
@@ -294,7 +331,7 @@ impl<T: App + 'static> WinitRuntime<T> {
                 if !self.core.device.gpu().is_lost() {
                     log::info!("graphics device lost: a new one is attached");
                     self.recovery.succeeded();
-                    self.follow_all();
+                    self.windows.follow_all();
                     return Ok(());
                 }
                 WinitHostError::DeviceKeptLost
@@ -327,10 +364,9 @@ impl<T: App + 'static> WinitRuntime<T> {
     /// offers only devices under `floor`.
     fn attach_new_device(&mut self, floor: DeviceFloor) -> Result<bool, WinitHostError> {
         let first = self.windows.iter_mut().next().expect("a window draws");
-        let token = first.frames.window().token();
-        let gpu = self
-            .surfaces
-            .reopen(&first.window, &mut first.surface, floor)
+        let token = first.token();
+        let gpu = first
+            .reopen_surface(&mut self.surfaces, floor)
             .map_err(|error| match error {
                 SurfaceStartError::Gpu { source } => WinitHostError::DeviceLost { source },
                 SurfaceStartError::Surface { source } => WinitHostError::Surface { token, source },
@@ -340,18 +376,12 @@ impl<T: App + 'static> WinitRuntime<T> {
         };
         self.core.device.reopen(gpu, &mut self.core.cpu);
         for win in &mut self.windows {
-            win.frames.attach(&self.core.device.backend);
+            win.attach(&self.core.device.backend);
         }
         for win in self.windows.iter_mut().skip(1) {
-            renew_surface(&self.surfaces, win);
+            win.renew_surface(&self.surfaces);
         }
         Ok(true)
-    }
-
-    /// Every window shows a change made outside the windows' frames: the app's, a setting, a new
-    /// device. Each follows it, so no window's frame for it asks the others for another.
-    pub(super) fn follow_all(&mut self) {
-        self.windows.follow_all();
     }
 
     /// Apply every window's queued commands in order; a request to close is noted on its window. A
@@ -364,7 +394,7 @@ impl<T: App + 'static> WinitRuntime<T> {
                 WindowCommand::Close(token) => self.close_window(token),
                 WindowCommand::RequestClose(token) => {
                     if let Some(win) = self.windows.by_token(token) {
-                        win.close_asked = true;
+                        win.ask_close();
                     }
                 }
                 WindowCommand::Open { token, config } => {
@@ -387,8 +417,7 @@ impl<T: App + 'static> WinitRuntime<T> {
     fn draw_asked_closes(&mut self, now: Instant) -> Result<bool, WinitHostError> {
         let mut ran = false;
         for slot in self.windows.slots() {
-            let win = self.windows.at(slot);
-            if win.pace.app_waits_until(now).is_none() && mem::take(&mut win.close_asked) {
+            if self.windows.at(slot).take_asked_close(now) {
                 self.draw(slot, FrameTurn::Close)?;
                 ran = true;
             }
@@ -425,11 +454,11 @@ impl<T: App + 'static> WinitRuntime<T> {
     /// # Errors
     ///
     /// [`Self::draw`]'s.
-    pub(super) fn request_close_all(&mut self) -> Result<QuitAnswer, WinitHostError> {
+    fn request_close_all(&mut self) -> Result<QuitAnswer, WinitHostError> {
         for slot in self.windows.slots() {
             self.draw(slot, FrameTurn::Close)?;
         }
-        let open = self.windows.iter().map(|win| win.frames.window().token());
+        let open = self.windows.iter().map(NativeWindow::token);
         Ok(if self.pending_commands.leave_none(open) {
             QuitAnswer::Quits
         } else {
@@ -474,8 +503,7 @@ impl<T: App + 'static> WinitRuntime<T> {
         let asked_closes = self
             .windows
             .iter()
-            .filter(|win| win.close_asked)
-            .filter_map(|win| win.pace.app_waits_until(now))
+            .filter_map(|win| win.asked_close_at(now))
             .min();
         Ok(self
             .windows
@@ -490,19 +518,16 @@ impl<T: App + 'static> WinitRuntime<T> {
     /// its own while a title bar is held or a window is dragged, and `about_to_wait` does not run
     /// inside it. A deadline with no event before it still waits there. Refused: a timer of the
     /// host's own, for that case alone.
-    pub(super) fn wake_due(&mut self, now: Instant) {
+    fn wake_due(&mut self, now: Instant) {
         self.windows.wake_unasked(now);
     }
 
-    /// Have every window follow a setting written, or a font or an effect loaded, since the last
-    /// call: in a frame no window follows, or outside every frame.
+    /// Have every window follow a font or an effect loaded since the last call: in a frame no window
+    /// follows, or outside every frame.
     fn repaint_on_shared_change(&mut self) {
-        let resources = &self.core.cpu.resources;
-        let settings_moved = resources.settings().take_change();
-        let loads = resources.load_epochs();
-        let loaded = mem::replace(&mut self.loads, loads) != loads;
-        if settings_moved || loaded {
-            self.follow_all();
+        let loads = self.core.cpu.resources.load_epochs();
+        if mem::replace(&mut self.loads, loads) != loads {
+            self.windows.follow_all();
         }
     }
 
@@ -556,24 +581,11 @@ impl<T: App + 'static> WinitRuntime<T> {
         }
     }
 
-    /// Tear down `win`: its render stream retires before its frames drop, and its surface goes
-    /// before the native window, whose last share this must hold. A share held elsewhere keeps the
-    /// window on screen past its close; on Wayland its toplevel goes only with the last one.
+    /// Tear down `win`, which the handles then read as closed. [`Self::open_frames`] is the other
+    /// end.
     fn retire(&mut self, win: NativeWindow<T::Action>) {
-        let NativeWindow {
-            window,
-            surface,
-            frames,
-            ..
-        } = win;
-        self.handle.frame_log.remove(frames.window().token());
-        frames.close(&mut self.core.device.backend);
-        drop(surface);
-        debug_assert_eq!(
-            Arc::strong_count(&window),
-            1,
-            "a closed window's native window is shared past its close"
-        );
+        self.handle.frame_log.remove(win.token());
+        win.close(&mut self.core.device.backend);
     }
 }
 
@@ -585,15 +597,6 @@ fn opening_spec(window: &WinitWindow, surface: &WindowSurface) -> FrameSpec {
         system_scale: SystemScale::from_platform(window.scale_factor()),
         refresh_millihertz: None,
         now: Duration::ZERO,
-    }
-}
-
-/// Make `win` a new surface. On a failure the window keeps a lost one and retries after a pause.
-fn renew_surface<A>(surfaces: &SurfaceManager, win: &mut NativeWindow<A>) {
-    if let Err(error) = surfaces.renew(&win.window, &mut win.surface) {
-        log::error!(
-            "window {:?}'s surface not made again: {error}",
-            win.frames.window().token(),
-        );
+        shown_again: false,
     }
 }

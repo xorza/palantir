@@ -24,7 +24,9 @@ use crate::ui::resources::LoadEpochs;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
 use crate::ui::window_frames::presenter::built_frame::CpuFrame;
+use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::window::window_commands::WindowCommands;
+use crate::window::window_token::WindowToken;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Duration;
@@ -41,7 +43,6 @@ pub(super) struct HeadlessWindow<A> {
     wake: Arc<WakeSignal>,
     pub(super) system_scale: SystemScale,
     pub(super) refresh_millihertz: Option<NonZeroU32>,
-    preferences: SystemPreferences,
     /// The window commands of the last frame, in the order called, which a headless host applies
     /// none of.
     pub(super) commands: WindowCommands,
@@ -74,6 +75,7 @@ impl HeadlessSettings {
             system_scale: self.system_scale,
             refresh_millihertz: self.refresh_millihertz,
             now: Duration::ZERO,
+            shown_again: false,
         }
     }
 }
@@ -95,20 +97,24 @@ pub(super) struct HeadlessCanvas<'a> {
 }
 
 impl<A: 'static> HeadlessWindow<A> {
+    /// Open the window `token` over `cpu`, presenting by `strategy` at `opens_at`
+    /// ([`WindowSpec::opens_at`](crate::ui::window_frames::window_spec::WindowSpec::opens_at)). A host
+    /// that paints [attaches](WindowFrames::attach) its device after.
     pub(super) fn open(
-        cpu: HostCpu,
-        mut frames: WindowFrames<A>,
+        mut cpu: HostCpu,
+        token: WindowToken,
+        strategy: PresentStrategy,
+        opens_at: Option<FrameSpec>,
         settings: &HeadlessSettings,
     ) -> Self {
         let wake = Arc::<WakeSignal>::default();
-        frames.set_waker(wake.waker());
+        let frames = cpu.open(token, strategy, opens_at, wake.waker());
         Self {
             cpu,
             frames,
             wake,
             system_scale: settings.system_scale,
             refresh_millihertz: settings.refresh_millihertz,
-            preferences: settings.preferences,
             commands: WindowCommands::default(),
         }
     }
@@ -190,6 +196,7 @@ impl<A: 'static> HeadlessWindow<A> {
             system_scale: self.system_scale,
             refresh_millihertz: self.refresh_millihertz,
             now,
+            shown_again: false,
         }
     }
 
@@ -214,19 +221,31 @@ impl<A: 'static> HeadlessWindow<A> {
 
     /// Report `scheme` as the system's; `None` reports none.
     pub(super) fn set_system_color_scheme(&mut self, scheme: Option<ColorScheme>) {
-        self.preferences.color_scheme = scheme;
-        self.apply_preferences();
+        self.report(SystemPreferences {
+            color_scheme: scheme,
+            ..self.reported()
+        });
     }
 
     pub(super) fn set_system_reductions(&mut self, reductions: Reductions) {
-        self.preferences.reductions = reductions;
-        self.apply_preferences();
+        self.report(SystemPreferences {
+            reductions,
+            ..self.reported()
+        });
     }
 
-    /// Write the reported settings; a change asks the window for a frame.
-    fn apply_preferences(&mut self) {
-        if self.preferences.apply(&self.cpu.resources) {
-            self.frames.request_frame();
+    /// The report that moves nothing.
+    const fn reported(&self) -> SystemPreferences {
+        SystemPreferences {
+            color_scheme: self.cpu.facts.color_scheme,
+            double_click: None,
+            reductions: self.cpu.facts.reductions,
+        }
+    }
+
+    fn report(&mut self, preferences: SystemPreferences) {
+        if let Some(facts) = self.cpu.report(preferences) {
+            self.frames.note_facts(facts);
         }
     }
 
@@ -255,4 +274,18 @@ pub(super) fn record_window_commands<A>(
 ) {
     commands.clear();
     frames.drain_window_output(commands);
+}
+
+#[cfg(test)]
+mod test_internals {
+    use crate::host::headless_window::HeadlessWindow;
+    use crate::ui::host_facts::HostFacts;
+
+    impl<A: 'static> HeadlessWindow<A> {
+        /// Move the host's facts as `edit` says and tell the window, as a report does.
+        pub(crate) fn edit_facts(&mut self, edit: impl FnOnce(&mut HostFacts)) {
+            edit(&mut self.cpu.facts);
+            self.frames.note_facts(self.cpu.facts);
+        }
+    }
 }

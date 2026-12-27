@@ -14,6 +14,7 @@ pub(crate) mod input_queue;
 pub(crate) mod key_reader;
 mod keyboard;
 mod pointer;
+pub(crate) mod press_rules;
 mod scopes;
 pub(crate) mod target_scroll_delta;
 mod watches;
@@ -28,6 +29,7 @@ use crate::input::input_queue::{HeldEvent, InputQueue, KeyRole};
 use crate::input::key_reader::KeyReader;
 use crate::input::keyboard::{HeldKey, Keyboard};
 use crate::input::pointer::Pointer;
+use crate::input::press_rules::PressRules;
 use crate::input::scopes::Scopes;
 use crate::input::watches::Watches;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -91,7 +93,8 @@ pub(crate) struct Input {
     /// Where the pointer was as the last record pass opened.
     pointer_read: Option<Vec2>,
     scopes: Scopes,
-    policies: Policies,
+    /// Which signal starts a record, kept until the app sets another.
+    input_policy: InputPolicy,
     /// Whether any event this pass wrote state an earlier-recorded widget could have
     /// read (see [`EventOutcome::settles`]); taken by [`Self::take_action_flag`].
     frame_had_action: bool,
@@ -100,13 +103,6 @@ pub(crate) struct Input {
     /// frames so a dormant popup is paged in by the next click.
     watches: Watches,
     queue: InputQueue,
-}
-
-/// What the app sets of how input acts, kept until it sets another.
-#[derive(Clone, Copy, Debug, Default)]
-struct Policies {
-    focus: FocusPolicy,
-    input: InputPolicy,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -134,7 +130,7 @@ impl Input {
             hover_read: HoverState::default(),
             pointer_read: None,
             scopes: Scopes::default(),
-            policies: Policies::default(),
+            input_policy: InputPolicy::default(),
             frame_had_action: false,
             signal_since_last_frame: InputSignal::default(),
             watches: Watches::default(),
@@ -325,18 +321,13 @@ impl Input {
     }
 
     #[inline]
-    pub(crate) const fn set_focus_policy(&mut self, policy: FocusPolicy) {
-        self.policies.focus = policy;
-    }
-
-    #[inline]
     pub(crate) const fn input_policy(&self) -> InputPolicy {
-        self.policies.input
+        self.input_policy
     }
 
     #[inline]
     pub(crate) const fn set_input_policy(&mut self, policy: InputPolicy) {
-        self.policies.input = policy;
+        self.input_policy = policy;
     }
 
     #[inline]
@@ -369,22 +360,22 @@ impl Input {
         self.scopes.reclaim(owner);
     }
 
-    /// The state a warmup pass records against: no input, but this state's focus and policies. It
+    /// The state a warmup pass records against: no input, but this state's focus and input policy. It
     /// takes the arranged frame, which the pass fills, and [`Self::adopt_warmup`] brings it back.
     pub(crate) fn warmup_scratch(&mut self) -> Self {
         Self {
             arranged: mem::take(&mut self.arranged),
             focus: self.focus.warmup_scratch(),
-            policies: self.policies,
+            input_policy: self.input_policy,
             ..Self::new()
         }
     }
 
-    /// Take back the arranged frame a warmup pass filled, and keep the policies it set and the
+    /// Take back the arranged frame a warmup pass filled, and keep the input policy it set and the
     /// focus moves and scope withdrawals it recorded.
     pub(crate) fn adopt_warmup(&mut self, warmup: Self) {
         self.arranged = warmup.arranged;
-        self.policies = warmup.policies;
+        self.input_policy = warmup.input_policy;
         self.focus.adopt_warmup(&warmup.focus);
         self.scopes.adopt_closing(&warmup.scopes);
     }
@@ -590,13 +581,11 @@ impl Input {
     }
 
     /// Feed a palantir-native input event, hit-tested against this frame's latest cascade.
-    /// `double_click` is how soon a second press on the same target chains a run; the host shares
-    /// it among its windows. Refused: a field on `Input`, which cannot read the settings. `now` is
-    /// the arrival time on the host's clock.
+    /// `now` is the arrival time on the host's clock.
     pub(crate) fn on_input(
         &mut self,
         event: InputEvent<'_>,
-        double_click: Duration,
+        rules: PressRules,
         now: Duration,
     ) -> InputDelta {
         if !event.is_valid() {
@@ -605,7 +594,7 @@ impl Input {
         let crossed = self.queue.note_arrival(&event, self.pointer.pos);
         if self.queue.is_empty() {
             if self.ready(&event) {
-                return self.apply(event, double_click, now);
+                return self.apply(event, rules, now);
             }
             self.wait_out_lost_release(&event);
         }
@@ -613,10 +602,10 @@ impl Input {
             while let Some(held) = self.queue.front() {
                 self.queue.pop_front();
                 self.cut_lost_release(&held.event);
-                self.apply_held(held, double_click);
+                self.apply_held(held, rules);
             }
             self.cut_lost_release(&event);
-            self.apply(event, double_click, now);
+            self.apply(event, rules, now);
         } else {
             self.queue.defer(event, now, crossed);
         }
@@ -678,11 +667,11 @@ impl Input {
         }
     }
 
-    fn apply_held(&mut self, held: HeldEvent, double_click: Duration) {
+    fn apply_held(&mut self, held: HeldEvent, rules: PressRules) {
         // Out for the call: `apply` holds no event, so it writes no text.
         let text = mem::take(&mut self.queue.text);
         let event = held.event.with_text(&text[held.text.range()]);
-        self.apply(event, double_click, held.at);
+        self.apply(event, rules, held.at);
         self.queue.text = text;
     }
 
@@ -694,7 +683,7 @@ impl Input {
 
     /// Admit the events the queue held for the frame starting now, a frame's worth, in order.
     /// Returns whether input owes the next frame.
-    pub(crate) fn admit_held(&mut self, double_click: Duration) -> bool {
+    pub(crate) fn admit_held(&mut self, rules: PressRules) -> bool {
         self.queue.next_frame();
         // An eviction's release edge (see `settle`) belongs to the frame starting now, so that
         // button's next change waits a frame, as after any release.
@@ -709,19 +698,14 @@ impl Input {
                 break;
             }
             self.queue.pop_front();
-            self.apply_held(held, double_click);
+            self.apply_held(held, rules);
         }
-        self.signal_since_last_frame >= self.policies.input.record_threshold()
+        self.signal_since_last_frame >= self.input_policy.record_threshold()
             || !self.queue.is_empty()
     }
 
     /// Apply `event`, which the queue admitted, and say whether it asks for a frame.
-    fn apply(
-        &mut self,
-        event: InputEvent<'_>,
-        double_click: Duration,
-        now: Duration,
-    ) -> InputDelta {
+    fn apply(&mut self, event: InputEvent<'_>, rules: PressRules, now: Duration) -> InputDelta {
         // Past the screen above the event is at least `Inert`, enough to force a record under
         // `InputPolicy::Always`.
         self.signal_since_last_frame.raise(InputSignal::Inert);
@@ -729,7 +713,7 @@ impl Input {
             InputEvent::PointerMoved(p) => self.on_pointer_moved(p),
             InputEvent::PointerLeft => self.on_pointer_left(),
             InputEvent::PointerPressed { button, kind } => {
-                self.on_pointer_pressed(button, kind, double_click, now)
+                self.on_pointer_pressed(button, kind, rules, now)
             }
             InputEvent::PointerReleased(button) => self.on_pointer_released(button),
             InputEvent::PointerCanceled(button) => self.cut_gesture(button),
@@ -804,7 +788,7 @@ impl Input {
         &mut self,
         button: PointerButton,
         kind: PointerKind,
-        double_click: Duration,
+        rules: PressRules,
         now: Duration,
     ) -> EventOutcome {
         let pointer_pos = self.pointer.pos;
@@ -825,7 +809,7 @@ impl Input {
         );
         match hit.zip(pointer_pos) {
             Some((target, pos)) => {
-                cap.begin_press(target, pos, kind, now, double_click);
+                cap.begin_press(target, pos, kind, now, rules.double_click);
                 self.queue.note_capture(button);
             }
             None => cap.break_run(),
@@ -836,7 +820,7 @@ impl Input {
         // Focus updates on the left button only, via a separate hit test (focusability is
         // independent of clickability).
         let focus_shown = if button == PointerButton::Left {
-            let next = match (targets.and_then(|t| t.focus), self.policies.focus) {
+            let next = match (targets.and_then(|t| t.focus), rules.focus_policy) {
                 (Some(id), _) => Some(id),
                 (None, FocusPolicy::ClearOnMiss) => None,
                 (None, FocusPolicy::PreserveOnMiss) => self.focus.focused(),

@@ -93,14 +93,14 @@ mod wake_latch;
 mod window_set;
 pub(crate) mod winit_host_builder;
 
-use crate::display::system_scale::SystemScale;
+use std::fmt;
 use std::marker::PhantomData;
 use std::mem;
 use std::time::Instant;
 
-use glam::UVec2;
 use winit::application::ApplicationHandler;
-use winit::event::{Ime, WindowEvent};
+use winit::error::EventLoopError;
+use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::window::WindowId;
 
@@ -109,7 +109,6 @@ use crate::host::winit::error::WinitHostError;
 use crate::host::winit::frame_log::FrameLog;
 use crate::host::winit::handle::HostHandle;
 use crate::host::winit::loop_next::LoopNext;
-use crate::host::winit::native_window::FrameTurn;
 use crate::host::winit::runtime::WinitRuntime;
 use crate::host::winit::system_report::WatchEvent;
 use crate::host::winit::user_event::{MainTask, UserEvent};
@@ -117,8 +116,6 @@ use crate::host::winit::winit_host_builder::WinitHostBuilder;
 use crate::ui::app::App;
 use crate::ui::assets::Assets;
 use crate::window::window_token::WindowToken;
-use std::fmt;
-use winit::error::EventLoopError;
 
 type AppFactory<T> = Box<dyn FnOnce(Assets, HostHandle<T>) -> T>;
 
@@ -161,6 +158,49 @@ impl<T: App + 'static> HostPhase<T> {
             result,
             runtime: None,
             turned: false,
+        }
+    }
+
+    /// End the host with `error`: its windows close now, and the app drops once the loop returned,
+    /// as at a quit.
+    fn fail(&mut self, error: WinitHostError) {
+        let failed = mem::replace(self, Self::ended(Err(error)));
+        if let Self::Running(mut running) = failed
+            && let Self::Ended { runtime, .. } = self
+        {
+            running.close_all_windows();
+            *runtime = Some(running);
+        }
+    }
+
+    /// Take `event`. A host with no window yet keeps a task for its app and ends at a quit, and one
+    /// that ended keeps its result. Both lower the latch of a wake they drop, and both let a
+    /// request to quit go unanswered, which answers it.
+    fn on_user_event(&mut self, event: UserEvent<T>) {
+        match self {
+            Self::Running(runtime) => {
+                if let Err(error) = runtime.on_user_event(event) {
+                    self.fail(error);
+                }
+            }
+            Self::Bootstrap(bootstrap) => match event {
+                UserEvent::RunOnMain(task) => bootstrap.pending_tasks.push(task),
+                UserEvent::Quit | UserEvent::Watch(WatchEvent::QuitAsked(_)) => {
+                    *self = Self::ended(Ok(()));
+                }
+                UserEvent::Repaint(_, latch) => latch.lower(),
+                UserEvent::Input(..)
+                | UserEvent::Query(..)
+                | UserEvent::Read(..)
+                | UserEvent::Shot(..)
+                | UserEvent::LoseDevice(..)
+                | UserEvent::Watch(WatchEvent::Settings(_) | WatchEvent::LowMemory) => {}
+            },
+            Self::Ended { .. } => {
+                if let UserEvent::Repaint(_, latch) = event {
+                    latch.lower();
+                }
+            }
         }
     }
 }
@@ -274,34 +314,6 @@ where
     }
 }
 
-impl<T: App + 'static> HostDriver<T> {
-    fn running(&mut self) -> Option<&mut WinitRuntime<T>> {
-        match &mut self.phase {
-            HostPhase::Running(runtime) => Some(runtime),
-            HostPhase::Bootstrap(_) | HostPhase::Ended { .. } => None,
-        }
-    }
-
-    /// End the host with `error`: its windows close now, and the app drops once the loop returned,
-    /// as at a quit.
-    fn fail(&mut self, error: WinitHostError) {
-        let running = mem::replace(&mut self.phase, HostPhase::ended(Err(error)));
-        if let HostPhase::Running(mut running) = running
-            && let HostPhase::Ended { runtime, .. } = &mut self.phase
-        {
-            running.close_all_windows();
-            *runtime = Some(running);
-        }
-    }
-
-    /// End a host whose first window has not opened. One that ended already keeps its result.
-    fn quit_before_first_window(&mut self) {
-        if matches!(self.phase, HostPhase::Bootstrap(_)) {
-            self.phase = HostPhase::ended(Ok(()));
-        }
-    }
-}
-
 /// End a run whose windows closed: the handles read no window, then `runtime` drops, the app with
 /// it, so an app that waits in its `Drop` for a thread with a [`Remote`](crate::Remote) waits for
 /// none of its frames. Answers how the host ended, then how the loop did.
@@ -322,77 +334,7 @@ where
     T: App + 'static,
 {
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent<T>) {
-        match event {
-            UserEvent::Watch(WatchEvent::Settings(report)) => {
-                if let Some(runtime) = self.running() {
-                    runtime.apply_system_report(report);
-                }
-            }
-            UserEvent::Watch(WatchEvent::LowMemory) => {
-                if let Some(runtime) = self.running() {
-                    runtime.purge();
-                }
-            }
-            UserEvent::Watch(WatchEvent::QuitAsked(reply)) => match self.running() {
-                Some(runtime) => match runtime.request_close_all() {
-                    Ok(answer) => reply.give(answer),
-                    Err(error) => self.fail(error),
-                },
-                None => self.quit_before_first_window(),
-            },
-            UserEvent::Quit => match self.running() {
-                Some(runtime) => runtime.close_all_windows(),
-                None => self.quit_before_first_window(),
-            },
-            UserEvent::Repaint(token, latch) => {
-                latch.lower();
-                if let Some(runtime) = self.running()
-                    && let Some(win) = runtime.by_token(token)
-                {
-                    win.on_wake();
-                }
-            }
-            UserEvent::Input(token, event) => {
-                if let Some(runtime) = self.running()
-                    && let Some(win) = runtime.by_token(token)
-                {
-                    win.on_sent_input(event.as_event());
-                }
-            }
-            UserEvent::Query(token, task) => {
-                if let Some(runtime) = self.running() {
-                    runtime.query(token, task);
-                }
-            }
-            UserEvent::Read(token, task) => {
-                if let Some(runtime) = self.running() {
-                    runtime.read(token, task);
-                }
-            }
-            UserEvent::Shot(token, ask) => {
-                if let Some(runtime) = self.running()
-                    && let Some(win) = runtime.by_token(token)
-                {
-                    win.ask_shot(ask);
-                }
-            }
-            UserEvent::LoseDevice(token, asked) => {
-                if let Some(runtime) = self.running() {
-                    runtime.lose_device(token, asked);
-                }
-            }
-            UserEvent::RunOnMain(task) => match &mut self.phase {
-                HostPhase::Bootstrap(bootstrap) => bootstrap.pending_tasks.push(task),
-                HostPhase::Running(runtime) => {
-                    task(&mut runtime.app);
-                    runtime.follow_all();
-                }
-                HostPhase::Ended { .. } => {}
-            },
-        }
-        if let Some(runtime) = self.running() {
-            runtime.wake_due(Instant::now());
-        }
+        self.phase.on_user_event(event);
     }
 
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
@@ -402,7 +344,7 @@ where
         };
         match WinitRuntime::new(event_loop, bootstrap, handle) {
             Ok(runtime) => self.phase = HostPhase::Running(Box::new(runtime)),
-            Err(error) => self.fail(error),
+            Err(error) => self.phase.fail(error),
         }
     }
 
@@ -420,7 +362,7 @@ where
             HostPhase::Running(runtime) => match runtime.next(event_loop, now) {
                 Ok(next) => next,
                 Err(error) => {
-                    self.fail(error);
+                    self.phase.fail(error);
                     LoopNext::Again
                 }
             },
@@ -429,69 +371,11 @@ where
     }
 
     fn window_event(&mut self, _event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
-        let Some(runtime) = self.running() else {
-            return;
-        };
-        let Some(slot) = runtime.slot_of_id(id) else {
-            return;
-        };
-        let wheel_lines = runtime.wheel_lines();
-        let win = runtime.window(slot);
-
-        if win.on_window_event(&event, wheel_lines) {
-            win.pace.ask_now();
+        if let HostPhase::Running(runtime) = &mut self.phase
+            && let Err(error) = runtime.on_window_event(id, &event)
+        {
+            self.phase.fail(error);
         }
-        let was_hidden = win.is_hidden();
-
-        match event {
-            WindowEvent::RedrawRequested | WindowEvent::CloseRequested => {
-                let turn = if event == WindowEvent::CloseRequested {
-                    FrameTurn::Close
-                } else {
-                    FrameTurn::Redraw
-                };
-                if let Err(error) = runtime.draw(slot, turn) {
-                    self.fail(error);
-                    return;
-                }
-            }
-
-            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                win.system_scale = SystemScale::from_platform(scale_factor);
-                win.invalidate_facts();
-                win.ask_frame();
-            }
-            WindowEvent::Moved(_)
-            | WindowEvent::CursorEntered { .. }
-            | WindowEvent::Focused(true) => win.invalidate_facts(),
-            // Windows reports a minimize as a zero-size resize and sends no `Occluded`.
-            WindowEvent::Resized(new) if new.width == 0 || new.height == 0 => {
-                win.set_minimized(true);
-            }
-            WindowEvent::Resized(new) => {
-                if win.set_minimized(false) {
-                    win.ask_frame();
-                }
-                win.resize(UVec2::new(new.width, new.height));
-            }
-            WindowEvent::Occluded(occluded) => {
-                win.set_occluded(occluded);
-                if !occluded {
-                    // A window moved while hidden gets no `Moved`.
-                    win.invalidate_facts();
-                    win.ask_frame();
-                }
-            }
-
-            WindowEvent::Ime(Ime::Enabled) => win.on_ime_enabled(),
-
-            _ => {}
-        }
-        // One check after every arm, so an arm that hides or shows the window cannot skip it.
-        if runtime.window(slot).is_hidden() != was_hidden {
-            runtime.log_visibility(slot);
-        }
-        runtime.wake_due(Instant::now());
     }
 }
 

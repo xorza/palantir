@@ -43,12 +43,12 @@ impl<'a> PresentParts<'a> {
                     stamp: window.clock.stamp(),
                 },
                 dirty,
-                clear: window.window_theme.shown().window_bg,
-                debug: window.settings.debug_overlay,
+                clear: window.look.theme.shown().window_bg,
+                debug: window.settings().debug_overlay,
                 effects: window.resources.effects(),
                 gpu_views: &window.memory.gpu_views,
             },
-            stats: &mut window.host.gpu_pass_stats,
+            stats: &mut window.gpu_pass_stats,
             screenshots: &mut window.host.screenshots,
         }
     }

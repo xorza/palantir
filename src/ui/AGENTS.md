@@ -95,6 +95,8 @@ What a window is made of, and which part answers for what.
   it for a frame and calls no window from it, as iced hands its renderer into `UserInterface::draw`
   ([docs](https://docs.rs/iced_runtime/latest/iced_runtime/user_interface/struct.UserInterface.html)).
   The presenter reads a recorded frame through `FinishedFrame` alone, which names each read.
+- **What a press goes by travels with it** (`PressRules`), as `Input` would keep a copy that falls
+  behind the settings and the host's facts.
 
 # Frames
 
