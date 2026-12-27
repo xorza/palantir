@@ -7,7 +7,6 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::text::font_family::FontFamily;
 use crate::theme::button::ButtonTheme;
 use crate::theme::drag_value::DragValueTheme;
-use crate::theme::float_material::{FloatMaterial, MaterialRefusal};
 use crate::theme::look::WidgetLook;
 use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::theme::look::stateful_look::StatefulLook;
@@ -183,19 +182,12 @@ impl ColorPickerTheme {
             },
         };
         if let Some(float) = m.checked_float() {
-            theme.try_dress(float, &TextStyle::from_parts(p, m)).ok();
+            // The channel names' ink, the dimmest the picker paints.
+            let ink = theme.label.apply(&TextStyle::from_parts(p, m)).color;
+            float
+                .try_dress(&mut theme.popup.panel, &mut theme.popup.material, ink)
+                .ok();
         }
         theme
-    }
-
-    /// Dress the popup in `float`, held for the channel names' ink over `ambient`, the dimmest the
-    /// picker paints.
-    pub(super) fn try_dress(
-        &mut self,
-        float: &FloatMaterial,
-        ambient: &TextStyle,
-    ) -> Result<(), MaterialRefusal> {
-        let ink = self.label.apply(ambient).color;
-        self.popup.try_dress(float, ink)
     }
 }

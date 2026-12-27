@@ -1,10 +1,8 @@
 //! What a bare popup wears: the floating surface under a body no wrapper dresses.
 
-use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
-use crate::theme::float_material::{FloatMaterial, MaterialRefusal};
 use crate::theme::menu::menu_item::MenuItemTheme;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
@@ -51,7 +49,9 @@ impl PopupTheme {
         let mut theme = Self::undressed(p, m);
         if let Some(float) = m.checked_float() {
             let ink = MenuItemTheme::from_parts(p, m).shortcut_ink(&TextStyle::from_parts(p, m));
-            theme.try_dress(float, ink).ok();
+            float
+                .try_dress(&mut theme.panel, &mut theme.material, ink)
+                .ok();
         }
         theme
     }
@@ -63,14 +63,5 @@ impl PopupTheme {
             material: None,
             padding: Spacing::all(m.space.sm),
         }
-    }
-
-    /// Dress the panel in `float`, held for `ink`, the dimmest the body paints.
-    pub(super) fn try_dress(
-        &mut self,
-        float: &FloatMaterial,
-        ink: RgbaF32,
-    ) -> Result<(), MaterialRefusal> {
-        float.try_dress(&mut self.panel, &mut self.material, ink)
     }
 }

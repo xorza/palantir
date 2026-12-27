@@ -40,7 +40,6 @@ use crate::widgets::drag_value::DragValue;
 use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::expander::Expander;
 use crate::widgets::gpu_view::GpuView;
-use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::menu::menu_separator::MenuSeparator;
 use crate::widgets::menu_bar::MenuBar;
@@ -126,7 +125,6 @@ fn every_constructor_takes_its_call_site_for_an_id() {
         ("Expander", site(Expander::new("a"))),
         ("GpuView", site(GpuView::new(&paint))),
         ("Grid", site(Grid::new())),
-        ("Menu::at", site(Menu::at(Vec2::ZERO))),
         ("MenuBar", site(MenuBar::new())),
         ("MenuItem", site(MenuItem::new("a"))),
         ("MenuSeparator", site(MenuSeparator::new())),

@@ -40,7 +40,7 @@ impl FloatMaterial {
     }
 
     /// [`Self::dress`], or why it cannot, leaving `panel` and `material` as they were.
-    pub(crate) fn try_dress(
+    pub(super) fn try_dress(
         &self,
         panel: &mut Chrome,
         material: &mut Option<Material>,
@@ -81,7 +81,7 @@ impl FloatMaterial {
 
 /// Why [`FloatMaterial::try_dress`] left a surface as it was.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum MaterialRefusal {
+pub(super) enum MaterialRefusal {
     /// The surface's fill is a gradient, with no one color to fill by.
     FillNotSolid,
     /// No luminance bound holds the ink through the frost.
@@ -91,7 +91,7 @@ pub(crate) enum MaterialRefusal {
 impl MaterialRefusal {
     /// Panic with the reason, as a caller that promised the surface takes the material.
     #[track_caller]
-    pub(crate) fn refuse(self) -> ! {
+    fn refuse(self) -> ! {
         match self {
             Self::FillNotSolid => panic!("a floating surface to dress has a solid fill"),
             Self::Ink(bound) => bound.refuse(),

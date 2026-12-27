@@ -113,7 +113,8 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   build on every backend. Cost: no Direct3D fallback for old Intel GPUs and driverless VMs.
 - **A transcendental float function goes through `primitives::math::libm_ext`**, as
   `clippy.toml` enforces, so a result has the same bits on every system, as `bevy_math::ops`
-  routes them.
+  routes them. It stays the trait Darkroom's `common::Libm` is: free functions in one alone would
+  give the two a spelling each.
 
 ## Dependencies
 
@@ -155,10 +156,11 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 
 - **Builder**, consumed by `show`, `build` or `Ui::add_shape`: setters are bare, take and return
   `Self`.
-- **Typestate builder**: a builder whose last type parameter names a mode that changes what
-  `show` returns or which constructors and methods exist, its common mode the default, as
-  `Menu<'a, O = TriggerOwned>`: the setters sit in one `impl` over every mode. Refused: a mode
-  checked at run time, whose wrong branch is an `unreachable!`.
+- **Typestate builder**: a builder whose last type parameter names a mode that changes which
+  methods exist, its common mode the default, as `EffectPaint<U, K = ColorEffect>`: the setters
+  every mode has sit in one `impl`. Refused: a mode checked at run time, whose wrong branch is an
+  `unreachable!`; a mode one constructor alone uses, as for a menu whose open state its caller
+  keeps: `Menu::open_at` opens one under an id, and a `Popup` is the float an app holds open.
 - **Value**, stored, passed or compared: a chaining setter is `with_*`, and one without `self`
   constructs, as `Vec::with_capacity`; a shorthand with no argument keeps its adjective
   (`TextStyle::bold`).
@@ -166,6 +168,8 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 - **Checked value**: private fields behind a checked constructor; a newtype unwraps through
   `get()`.
 - **Flag set**, `flag_set!`: named flags, `NONE`, `ALL`, set operations, never its bits.
+- **A macro or a derive stays where a slip by hand is silent**: a field left out of a `Lerp`, a key
+  in one of `shared_key!`'s two tables and not the other.
 - **Sealed trait**: a public marker over a crate-private supertrait.
 - **Error**, `*Error`: an enum of the cases a caller tells apart; a foreign cause as `source`,
   never also in `Display`
@@ -247,6 +251,9 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   respells an equally short call, as a `From<Chrome> for WidgetLook` beside `WidgetLook::new`, which
   leaves a reader to check whether the two differ.
 - **Required input goes in the constructor**, optional input through setters.
+- **A fact of a headless host** (system scale, refresh rate, color scheme, reductions) goes in its
+  builder, as each other fact does, and has a setter, as a test changes it mid-run. Refused: the
+  setter alone, which costs each caller its one-line build.
 - **Text** a widget reads during the frame takes `impl Into<TextInput<'a>>`.
 - **Many results** from a per-frame call go into `&mut Vec<T>` or a borrowing iterator.
 

@@ -3,7 +3,6 @@
 use glam::Vec2;
 
 use crate::host::harness::Harness;
-use crate::host::harness::test_internals::Taking;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -330,35 +329,34 @@ fn a_menu_below_toggles_on_a_click_and_hangs_from_its_trigger() {
     }
 }
 
-/// A menu at a point shows while its caller keeps it open: on the menu layer at the point, its
-/// first row focused when the keyboard holds focus, and a clicked row closes it.
+/// A menu a call opens at a point stands there on the menu layer, its first row focused when the
+/// keyboard holds focus, and a clicked row closes it.
 #[test]
-fn a_menu_at_a_point_shows_while_its_caller_keeps_it_open() {
-    let id = WidgetId::from_hash("canvas-menu");
+fn a_menu_opened_at_a_point_stands_there_until_a_row_is_clicked() {
+    let menu = Menu::menu_id(trigger_id());
     let row = WidgetId::from_hash("row");
-    let mut app = Taking::replacing(false, move |ui, &open| {
+    let record = |ui: &mut Ui| {
         Button::new().id(trigger_id()).label("focus").show(ui);
-        if open {
-            let menu = Menu::at(Vec2::new(60.0, 70.0)).id(id).show(ui, |ui| {
-                MenuItem::new("Copy").id(row).show(ui);
-            });
-            menu.response.on_close(ui, |_| false);
-        }
-    });
-    let mut h = Harness::acting(SURFACE);
-    h.frame_app(&mut app);
+        Menu::for_id(trigger_id()).show(ui, |ui| {
+            MenuItem::new("Copy").id(row).show(ui);
+        });
+    };
+    let mut h = Harness::mono(SURFACE);
+    h.frame(record);
     h.key(Key::Tab);
-    h.frame_app(&mut app);
+    h.frame(record);
     assert_eq!(
         h.ui().focused(),
         Some(trigger_id()),
         "premise: the keyboard holds focus"
     );
-    app.state = true;
-    h.frame_app(&mut app);
-    h.frame_app(&mut app);
-    assert_eq!(h.node_of(id).map(|at| at.plane.layer), Some(Layer::Menu));
-    assert_eq!(h.rect(id).map(|rect| rect.min), Some(Vec2::new(60.0, 70.0)));
+    h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(60.0, 70.0)));
+    h.prime(2, record);
+    assert_eq!(h.node_of(menu).map(|at| at.plane.layer), Some(Layer::Menu));
+    assert_eq!(
+        h.rect(menu).map(|rect| rect.min),
+        Some(Vec2::new(60.0, 70.0))
+    );
     assert_eq!(
         h.ui().focused(),
         Some(row),
@@ -366,8 +364,8 @@ fn a_menu_at_a_point_shows_while_its_caller_keeps_it_open() {
     );
     let at = h.center_of(row);
     h.click(at);
-    h.frame_app(&mut app);
-    assert!(!app.state, "a clicked row closes it");
+    h.frame(record);
+    assert!(!menu_open(h.ui()), "a clicked row closes it");
 }
 
 /// The ids `menu`'s body recorded, its direct children in order.

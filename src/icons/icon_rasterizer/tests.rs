@@ -1,16 +1,12 @@
-use crate::common::span::Span;
 use crate::icons::icon_raster_key::IconRasterKey;
 use crate::icons::icon_rasterizer::{IconRasterizer, MAX_PARSED_TREES};
-use crate::icons::icon_table::{IconDefinition, IconTable};
-use crate::icons::test_internals::BROKEN;
-use crate::primitives::geometry::size::Size;
+use crate::icons::icon_table::IconTable;
 use crate::primitives::identity::icon_id::IconId;
 use crate::primitives::identity::icon_ref::IconRef;
 use crate::primitives::identity::icon_set_id::IconSetId;
 use crate::primitives::paint::content_type::ContentType;
 use crate::primitives::paint::raster_image::RasterImage;
 use glam::{IVec2, U16Vec2, UVec2};
-use std::borrow::Cow;
 
 /// A solid black square filling its 8x8 viewBox: coverage is exactly 255 everywhere.
 const SOLID: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#000"/></svg>"##;
@@ -117,27 +113,6 @@ fn color_icon_rasterizes_to_straight_srgb_rgba() {
         (127..=128).contains(&right[3]),
         "fill-opacity 0.5 is alpha 127 or 128, got {}",
         right[3],
-    );
-}
-
-/// A hand-built set can hold an unparseable source; the rasterizer must fail once, not per frame.
-#[test]
-fn unparseable_icon_fails_once_and_is_not_retried() {
-    static BROKEN_ICONS: [IconDefinition; 1] = [IconDefinition {
-        name: Cow::Borrowed("broken"),
-        view_box: Size::new(8.0, 8.0),
-        svg: Span::new(0, BROKEN.len() as u32),
-        tintable: true,
-    }];
-    let table = IconTable::baked(&BROKEN_ICONS, BROKEN.as_bytes());
-
-    let mut r = IconRasterizer::default();
-    assert!(r.rasterize(&table, key(IconId::new(0), 8, 8)).is_none());
-    assert!(r.rasterize(&table, key(IconId::new(0), 9, 9)).is_none());
-    assert_eq!(
-        r.parsed_count(),
-        1,
-        "the failure is cached, so a broken icon costs one parse, not one per frame",
     );
 }
 

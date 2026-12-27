@@ -157,7 +157,7 @@ fn widget_setters_check_their_kinds() {
         |c| drop(Modal::new().scrim(Chrome::new(c))),
         |c| drop(Modal::new().chrome(Chrome::new(c))),
         |c| drop(Popup::new().chrome(Chrome::new(c))),
-        |c| drop(Menu::at(Vec2::ZERO).chrome(Chrome::new(c))),
+        |c| drop(Menu::for_id(WidgetId::from_hash("t")).chrome(Chrome::new(c))),
         |c| {
             let trigger = Response::idle(WidgetId::from_hash("t"));
             drop(Tooltip::on(&trigger, "t").chrome(Chrome::new(c)));

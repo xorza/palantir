@@ -192,7 +192,6 @@ pub mod widget {
     pub use crate::widget_core::configure::ConfigureDefaults;
     pub use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
     pub use crate::widget_core::widget::{Authored, Widget};
-    pub use crate::widgets::menu::{CallerOwned, TriggerOwned};
     pub use palantir_derive::{Animatable, Lerp};
 
     /// The kinds a numeric input meets, each a predicate a `# Panics` doc links. A setter given a
@@ -276,7 +275,7 @@ pub use host::winit::{
 };
 pub use icons::error::{IconTableError, SvgParseError};
 pub use icons::icon_set::IconSet;
-pub use icons::icon_table::{IconDefinition, IconTable};
+pub use icons::icon_table::IconTable;
 pub use image_registry::error::ImageSizeError;
 pub use image_registry::image_handle::ImageHandle;
 pub use palantir_derive::EffectParams;

@@ -5,7 +5,6 @@ use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
-use crate::theme::float_material::{FloatMaterial, MaterialRefusal};
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 use crate::theme::text_style::TextStyle;
@@ -76,18 +75,11 @@ impl TooltipTheme {
             gap: m.space.sm,
         };
         if let Some(float) = m.checked_float() {
-            theme.try_dress(float, &TextStyle::from_parts(p, m)).ok();
+            let ink = theme.text.apply(&TextStyle::from_parts(p, m)).color;
+            float
+                .try_dress(&mut theme.panel, &mut theme.material, ink)
+                .ok();
         }
         theme
-    }
-
-    /// Dress the panel in `float`, held for the text's ink over `ambient`.
-    pub(super) fn try_dress(
-        &mut self,
-        float: &FloatMaterial,
-        ambient: &TextStyle,
-    ) -> Result<(), MaterialRefusal> {
-        let ink = self.text.apply(ambient).color;
-        float.try_dress(&mut self.panel, &mut self.material, ink)
     }
 }

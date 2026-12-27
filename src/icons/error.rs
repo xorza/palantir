@@ -27,8 +27,7 @@ pub enum IconTableError {
         /// The shared name.
         name: Cow<'static, str>,
     },
-    /// The sources total more than `u32::MAX` bytes, past where an
-    /// [`IconDefinition::svg`](crate::IconDefinition::svg) span can end.
+    /// The sources total more than `u32::MAX` bytes, past where an icon's span in the set can end.
     TooLarge {
         /// The sources' total length; `u128` holds any total of up to 65 536 sources.
         bytes: u128,

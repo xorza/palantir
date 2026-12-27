@@ -6,9 +6,9 @@ use std::time::Duration;
 use palantir::glam::Vec2;
 use palantir::{
     Align, BackdropEffect, BackdropFallback, Border, Button, Chrome, Configure, EffectName,
-    EffectPaint, GlyphFont, Gradient, Lens, Material, Menu, MenuItem, MenuTheme, MotionRole, Paint,
-    PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, Response, RgbaF32, Shape, SizeSpec,
-    Switch, Text, Theme, WidgetId, fmt,
+    EffectPaint, FloatMaterial, GlyphFont, Gradient, Lens, Material, Menu, MenuItem, MenuTheme,
+    MotionRole, Paint, PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, Response, RgbaF32,
+    Shape, SizeSpec, Switch, Text, WidgetId, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -137,7 +137,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
 
     Section::new("On floats")
         .apis(&[
-            api!(Theme::dress_floats),
+            api!(type FloatMaterial),
             api!(PopupTrigger::on as fn(&'static Response) -> PopupTrigger<'static>),
         ])
         .show(ui, k, |ui| {

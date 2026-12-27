@@ -64,7 +64,6 @@ use crate::theme::dock::DockTheme;
 use crate::theme::drag_value::DragValueTheme;
 use crate::theme::error::ThemeEffectError;
 use crate::theme::expander::ExpanderTheme;
-use crate::theme::float_material::FloatMaterial;
 use crate::theme::focus_ring::FocusRingTheme;
 use crate::theme::menu::MenuTheme;
 use crate::theme::menu_bar::MenuBarTheme;
@@ -226,72 +225,6 @@ impl Theme {
             ThemeText::Style(style) => style.font_size = scale(style.font_size),
             ThemeText::Overrides(o) => o.font_size = o.font_size.map(scale),
         });
-    }
-
-    /// Dress every floating surface in `material`: the panels of menus and combo lists, the color
-    /// picker's popup, a bare popup's panel, tooltips and the modal's panel. Each keeps its
-    /// fill's color at the material's fill alpha, held so the weakest ink its recipe paints reads
-    /// at WCAG 4.5:1 over any backdrop, read from this theme: a menu row's shortcut ink on a menu
-    /// and on a bare popup, the picker's channel-name ink, the tooltip's text, and the ambient text
-    /// on the modal.
-    /// The stock themes dress them already in [`Metrics::float_material`]. One material for every
-    /// float, as WinUI's flyouts, menus and tooltips wear acrylic
-    /// (<https://learn.microsoft.com/windows/apps/design/style/acrylic>) and macOS's menus and
-    /// popovers vibrancy. Refused: a helper in each app, which a new floating slot would miss.
-    ///
-    /// # Panics
-    ///
-    /// Unless the material holds its kinds, as a [`Material`] checks where it enters, and each
-    /// float takes the material, as [`FloatMaterial::dress`] requires.
-    #[track_caller]
-    pub fn dress_floats(&mut self, material: &FloatMaterial) {
-        material.validate();
-        let Self {
-            menu,
-            color_picker,
-            tooltip,
-            modal,
-            popup,
-            text,
-            // Not floating.
-            button: _,
-            checkbox: _,
-            radio: _,
-            segmented: _,
-            switch: _,
-            scrollbar: _,
-            text_edit: _,
-            drag_value: _,
-            menu_bar: _,
-            combo_box: _,
-            progress_bar: _,
-            separator: _,
-            slider: _,
-            spinner: _,
-            splitter: _,
-            tabs: _,
-            dock: _,
-            expander: _,
-            focus_ring: _,
-            window_bg: _,
-            material_fallback: _,
-            transition: _,
-            panel_chrome: _,
-            panel_clip: _,
-        } = self;
-        // A bare popup is filled with rows like a menu's.
-        let shortcut = menu.item.shortcut_ink(text);
-        for dressed in [
-            menu.try_dress(material, text),
-            color_picker.try_dress(material, text),
-            popup.try_dress(material, shortcut),
-            tooltip.try_dress(material, text),
-            modal.try_dress(material, text),
-        ] {
-            if let Err(refusal) = dressed {
-                refusal.refuse();
-            }
-        }
     }
 
     /// The effect each press slot names, in field order, once per slot that names it.

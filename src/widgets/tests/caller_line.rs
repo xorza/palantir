@@ -1,6 +1,6 @@
 //! A mistake in a style, a material or an effect panics at the app's own line, not at palantir's.
 
-use glam::{UVec2, Vec2};
+use glam::UVec2;
 
 use crate::effect::effect_source::{EffectSource, ReducedEffect};
 use crate::host::harness::Harness;
@@ -105,15 +105,12 @@ fn a_broken_float_panics_where_it_is_shown() {
     }
     let popup: Slot = |t| (&mut t.popup.panel, &mut t.popup.material);
     let menu: Slot = |t| (&mut t.menu.panel, &mut t.menu.material);
-    let cases: [(&str, u32, Slot, Show); 8] = [
+    let cases: [(&str, u32, Slot, Show); 7] = [
         ("popup", line!() + 1, popup, |ui| {
             _ = Popup::new().show(ui, |_| {});
         }),
         ("popup trigger", line!() + 1, popup, |ui| {
             _ = PopupTrigger::on(&trigger(ui)).show(ui, |_| {});
-        }),
-        ("menu at a point", line!() + 1, menu, |ui| {
-            _ = Menu::at(Vec2::ZERO).show(ui, |_| {});
         }),
         ("menu", line!() + 1, menu, |ui| {
             _ = Menu::below(&trigger(ui)).show(ui, |_| {});
@@ -200,9 +197,8 @@ fn a_wrong_effect_or_material_panics_at_its_call() {
         }
     }
     let frosted = || Material::frosted(20.0);
-    let mut h = Harness::mono(UVec2::new(200, 100));
+    let h = Harness::mono(UVec2::new(200, 100));
     let mut assets = h.assets();
-    let ui = h.ui_mut();
     let site = panic_probe::panic_site("load it first", || {
         assets.load_effect(name("first"), after_missing())
     });
@@ -213,6 +209,8 @@ fn a_wrong_effect_or_material_panics_at_its_call() {
     assert_eq!(site, at(line!() - 1), "ceiling");
     let site = panic_probe::panic_site("under 1", || frosted().with_min_luminance_for(FILL, INK));
     assert_eq!(site, at(line!() - 1), "floor");
-    let site = panic_probe::panic_site("under 1", || ui.theme_mut().dress_floats(&opaque()));
-    assert_eq!(site, at(line!() - 1), "dress");
+    let site = panic_probe::panic_site("under 1", || {
+        opaque().dress(&mut Chrome::new(FILL), &mut None, INK);
+    });
+    assert_eq!(site, at(line!() - 2), "dress");
 }

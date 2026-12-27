@@ -1240,13 +1240,6 @@ HostHandle  [features: winit]
 HostHandleError  [features: winit]
     struct HostHandleError: Clone, Copy, Debug, Display, Eq, Error, PartialEq
 
-IconDefinition
-    struct IconDefinition: Clone, Debug
-        pub name: Cow<'static, str>
-        pub view_box: Size
-        pub svg: Span
-        pub tintable: bool
-
 IconHandle
     struct IconHandle: Clone, Copy, Debug, PartialEq
         pub const fn view_box(self) -> Size
@@ -1265,7 +1258,6 @@ IconSet
 
 IconTable
     struct IconTable: Debug
-        pub const fn baked(icons: &'static [IconDefinition], svg: &'static [u8]) -> Self
         pub fn from_svgs<'a, N: Into<Cow<'static, str>>>(sources: impl IntoIterator<Item = (N, &'a str)>) -> Result<Self, IconTableError>
 
 IconTableError
@@ -1613,26 +1605,19 @@ MaterialPaint
         impl PaintedBy<MaterialPaint> for TriangleShape
 
 Menu
-    struct Menu<'a, O = TriggerOwned>: ConfigureDefaults (blanket)
-        impl Menu<'_, TriggerOwned>
-            pub fn for_id(trigger: WidgetId) -> Self
-            pub fn context<E>(trigger: &Response<E>) -> Self
-            pub fn below<E>(trigger: &Response<E>) -> Self
-            pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> Option<InnerResponse<R, OverlayClose>>
-            pub fn open(commands: &mut UiCommands, trigger: WidgetId)
-            pub fn open_at(commands: &mut UiCommands, trigger: WidgetId, point: Vec2)
-            pub fn menu_id(trigger: WidgetId) -> WidgetId
-            pub fn close(commands: &mut UiCommands, trigger: WidgetId)
-            pub fn is_open(window: &Window, trigger: WidgetId) -> bool
-        impl Menu<'_, CallerOwned>
-            pub fn at(point: Vec2) -> Self
-            pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R, OverlayClose>
-        impl<'a, O> Menu<'a, O>
-            pub fn style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
-            pub const fn chrome(self, chrome: Chrome) -> Self
-            pub const fn landing(self, landing: MenuLanding) -> Self
-        impl<'a, O: Debug> Debug for Menu<'a, O>
-        impl<O> Configure for Menu<'_, O>
+    struct Menu<'a>: Configure, ConfigureDefaults (blanket), Debug
+        pub fn for_id(trigger: WidgetId) -> Self
+        pub fn context<E>(trigger: &Response<E>) -> Self
+        pub fn below<E>(trigger: &Response<E>) -> Self
+        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> Option<InnerResponse<R, OverlayClose>>
+        pub fn open(commands: &mut UiCommands, trigger: WidgetId)
+        pub fn open_at(commands: &mut UiCommands, trigger: WidgetId, point: Vec2)
+        pub fn menu_id(trigger: WidgetId) -> WidgetId
+        pub fn close(commands: &mut UiCommands, trigger: WidgetId)
+        pub fn is_open(window: &Window, trigger: WidgetId) -> bool
+        pub fn style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
+        pub const fn chrome(self, chrome: Chrome) -> Self
+        pub const fn landing(self, landing: MenuLanding) -> Self
 
 MenuBar
     struct MenuBar<'a>: Configure, ConfigureDefaults (blanket), Debug
@@ -3145,7 +3130,6 @@ Theme
         pub panel_chrome: Option<Chrome>
         pub panel_clip: ClipMode
         pub fn scale_text(&mut self, factor: f32)
-        pub fn dress_floats(&mut self, material: &FloatMaterial)
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
         pub fn stock(scheme: ColorScheme) -> Self
 
@@ -3573,9 +3557,6 @@ widget::BehaviorCtx
         pub events: &'a mut Vec<E>
         impl<'a, E: Debug> Debug for BehaviorCtx<'a, E>
 
-widget::CallerOwned
-    struct CallerOwned: Clone, Copy, Debug
-
 widget::ConfigureDefaults
     trait ConfigureDefaults: Configure
         fn default_id(self, id: WidgetId) -> Self { .. }
@@ -3644,9 +3625,6 @@ widget::Selection
     enum Selection: Clone, Copy, Debug, Default, DockTab (blanket), Eq, From<bool>, Hash, PartialEq
         Unselected
         Selected
-
-widget::TriggerOwned
-    struct TriggerOwned: Clone, Copy, Debug
 
 widget::Widget
     struct Widget: Configure, ConfigureDefaults (blanket), Debug

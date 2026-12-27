@@ -30,8 +30,9 @@ pub struct Metrics {
     pub float_shadow: ShadowGeometry,
     /// The material a surface over the others wears (menu, popup, color picker's popup, tooltip,
     /// modal). `None` keeps them opaque. A float whose ink cannot hold 4.5:1 over any backdrop
-    /// through the material stays opaque; [`Theme::dress_floats`](crate::Theme::dress_floats)
-    /// refuses one instead.
+    /// through the material stays opaque. One material for every float, as WinUI's flyouts, menus
+    /// and tooltips wear acrylic (<https://learn.microsoft.com/windows/apps/design/style/acrylic>)
+    /// and macOS's menus and popovers vibrancy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub float_material: Option<FloatMaterial>,
     /// What a control's state change runs under: a button, a menu-bar title, a menu row, a tab

@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use palantir::widget::Recorder;
 use palantir::{
-    Align, Anchor, AnchorAlign, Block, Button, Checkbox, Configure, Justify, Key, Menu, MenuBar,
-    MenuItem, MenuSeparator, MenuTheme, Modal, OverlayClose, Panel, Popup, Rect, Response, Sense,
-    Shortcut, SizeSpec, Sizing, Slider, Spacing, Text, Theme, Tooltip, fmt,
+    Align, Anchor, AnchorAlign, Block, Button, Checkbox, Configure, FloatMaterial, Justify, Key,
+    Menu, MenuBar, MenuItem, MenuSeparator, MenuTheme, Modal, OverlayClose, Panel, Popup, Rect,
+    Response, Sense, Shortcut, SizeSpec, Sizing, Slider, Spacing, Text, Tooltip, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -75,7 +75,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
 
 fn material_section(ui: &mut Ui, k: Kit) {
     Section::new("Frosted glass")
-        .apis(&[api!(Theme::dress_floats)])
+        .apis(&[api!(type FloatMaterial)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
