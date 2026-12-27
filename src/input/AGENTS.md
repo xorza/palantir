@@ -78,8 +78,10 @@ command key its only substitution.
 - **A key goes to the focus that stood as it came**, so the key that clicks a button does not type
   into the field the click focuses: the queue ends a frame at a key that may move the focus, and an
   edge is handed out by what the edges ahead of it left. Refused: the focus as the frame ends.
-- **Keys behind a Space that acts wait a frame**, as behind any command, where the scope that takes
-  Space takes no text. Refused: a wait behind every Space, which costs a typist a frame a word.
+- **Keys behind a typing key that acts wait a frame**, as behind any command: a Space where the
+  scope that takes it takes no text, and a letter that a row names with no field focused, as Shift+A
+  that opens a palette whose field the next letters go to. Refused: a wait behind every Space, which
+  costs a typist a frame a word; one behind each letter a reader of every key takes, as that one types.
 - **Tab goes on from where the focus stands**, a Tab stop or not, as from HTML's [sequential focus
   navigation starting
   point](https://html.spec.whatwg.org/multipage/interaction.html#sequential-focus-navigation-starting-point).

@@ -21,6 +21,7 @@ use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent, PointerKind};
 use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::sense::Sense;
+use crate::primitives::input::shortcut::Shortcut;
 use crate::ui::Ui;
 use crate::ui::commands::Commands;
 use crate::ui::edit::Edit;
@@ -424,10 +425,11 @@ fn keys_typed_before_a_focus_move_stay_with_their_field() {
     }
 }
 
-/// A Space that acts is a command: a second one waits a frame, so two strikes on a focused checkbox
-/// toggle it twice, and letters behind one reach the field its click focuses.
+/// A Space or a letter that acts is a command: a second one waits a frame, so two strikes on a
+/// focused checkbox toggle it twice, and letters behind a Space on a button, or behind a letter a
+/// row takes with nothing focused, reach the field it focuses.
 #[test]
-fn a_space_that_acts_holds_the_keys_behind_it() {
+fn a_typing_key_that_acts_holds_the_keys_behind_it() {
     enum Act {
         Focus,
         Text(String),
@@ -461,6 +463,8 @@ fn a_space_that_acts_holds_the_keys_behind_it() {
             Act::Text(typed) => *text.borrow_mut() = typed,
         },
         |ui, ()| {
+            ui.on_key(Key::Char('n'), |_| Act::Focus);
+            ui.on_shortcut(Shortcut::key(Key::Char('m')), |_| Act::Focus);
             Panel::vstack().auto_id().show(ui, |ui| {
                 Button::new()
                     .id(target())
@@ -473,13 +477,18 @@ fn a_space_that_acts_holds_the_keys_behind_it() {
             });
         },
     );
-    let mut h = Harness::acting(UVec2::new(200, 200));
-    h.frame_app(&mut app);
-    h.ui_mut().set_focus(target());
-    h.frame_app(&mut app);
-    h.type_text(" abc");
-    h.settled(&mut app);
-    assert_eq!(*text.borrow(), "abc");
+    for (focused, keys) in [(Some(target()), " abnm"), (None, "nabnm"), (None, "mabnm")] {
+        text.borrow_mut().clear();
+        let mut h = Harness::acting(UVec2::new(200, 200));
+        h.frame_app(&mut app);
+        if let Some(id) = focused {
+            h.ui_mut().set_focus(id);
+        }
+        h.frame_app(&mut app);
+        h.type_text(keys);
+        h.settled(&mut app);
+        assert_eq!(*text.borrow(), "abnm", "{keys:?}");
+    }
 }
 
 /// A press reads the modifiers it arrived under: Shift released in the batch that pressed waits a

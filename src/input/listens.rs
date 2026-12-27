@@ -17,6 +17,10 @@ pub(crate) trait Listens {
     /// matches counts wherever the press is granted, which the dispatch decides.
     fn hears_press(&self, press: KeyPress, input: &Input) -> bool;
 
+    /// Whether a row waits for `press` by its key, as a chord's does and a reader of every key does
+    /// not.
+    fn names_press(&self, press: KeyPress) -> bool;
+
     fn hears_release(&self, key: Key) -> bool;
 
     fn hears_pointer(&self, event: PointerEvent) -> bool;
@@ -63,6 +67,10 @@ pub(crate) mod test_internals {
 
     impl Listens for NoOne {
         fn hears_press(&self, _: KeyPress, _: &Input) -> bool {
+            false
+        }
+
+        fn names_press(&self, _: KeyPress) -> bool {
             false
         }
 

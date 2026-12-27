@@ -131,14 +131,15 @@ impl Scopes {
         self.path.iter().any(|row| row.filter.takes(class))
     }
 
-    /// Whether a Space acts on the focused widget rather than types: the innermost scope of the path
-    /// that takes Space takes no text. For a press between two passes, which the next one routes, so
-    /// [`Self::resolve`] comes first.
-    pub(super) fn space_acts(&self) -> bool {
+    /// Whether a press of `class` that has text types it where the focus is, as in a field, or
+    /// acts, as a Space on a button: whether the innermost scope of the path that takes `class` takes
+    /// text. `None` where none takes `class`. For a press between two passes, which the next one
+    /// routes, so [`Self::resolve`] comes first.
+    pub(super) fn types(&self, class: KeyClass) -> Option<bool> {
         self.path
             .iter()
-            .rfind(|row| row.filter.takes(KeyClass::Space))
-            .is_some_and(|row| !row.filter.takes(KeyClass::Text))
+            .rfind(|row| row.filter.takes(class))
+            .map(|row| row.filter.takes(KeyClass::Text))
     }
 
     /// [`Self::path_takes`] over only the scopes strictly inside `ancestor`.

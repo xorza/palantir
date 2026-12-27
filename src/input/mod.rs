@@ -981,12 +981,17 @@ impl Input {
         let heard = traverses || at.listeners.hears_press(press, self);
         if heard {
             self.edges.push_press(press);
-            let acts =
-                !press.types_text() || press.class() == KeyClass::Space && self.scopes.space_acts();
-            let role = if acts {
-                KeyRole::Commands
-            } else {
+            // Outside a field a letter types for a reader of every key, and acts for a row that
+            // names it.
+            let types = || {
+                self.scopes
+                    .types(press.class())
+                    .unwrap_or_else(|| !at.listeners.names_press(press))
+            };
+            let role = if press.types_text() && types() {
                 KeyRole::Types
+            } else {
+                KeyRole::Commands
             };
             self.queue.note_key(press, role);
         }

@@ -189,6 +189,18 @@ impl Listens for Routes {
         })
     }
 
+    fn names_press(&self, press: KeyPress) -> bool {
+        self.list.iter().any(|route| match route {
+            Route::Key(on, ..) => match on {
+                KeyMatch::Shortcut(..) | KeyMatch::Key(_) | KeyMatch::Overheard(_) => {
+                    on.matches(press)
+                }
+                KeyMatch::Every | KeyMatch::Strike(..) | KeyMatch::Within(..) => false,
+            },
+            _ => false,
+        })
+    }
+
     fn hears_release(&self, key: Key) -> bool {
         self.list
             .iter()
