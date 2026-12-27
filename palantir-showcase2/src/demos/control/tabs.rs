@@ -11,7 +11,7 @@ use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -123,17 +123,17 @@ impl Demo for Tabs {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("part", &mut self.part, &PARTS);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(part), &PARTS);
         let width = Number {
             range: 160.0..=800.0,
             step: 8.0,
             unit: " px",
         };
-        inspector.number("width", &mut self.width, width);
-        inspector.flag("closable", &mut self.closable);
-        inspector.flag("draggable", &mut self.draggable);
-        inspector.choice("overflow", &mut self.overflow, &OVERFLOWS);
+        inspector.number(field!(width), width);
+        inspector.flag(field!(closable));
+        inspector.flag(field!(draggable));
+        inspector.choice(field!(overflow), &OVERFLOWS);
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {

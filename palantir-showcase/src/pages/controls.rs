@@ -2,7 +2,6 @@
 //! cascade-disables the network group, and Apply starts a fake sync. The
 //! right column demos ButtonTheme styling and a progress bar; below, `Expander` disclosure.
 
-use crate::appearance::Appearance;
 use crate::scaffold;
 use crate::scaffold::Col;
 use crate::scaffold::api;
@@ -10,10 +9,10 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::Recording;
 use std::time::Duration;
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use palantir::{
     AnimationSpec, Axis, Border, Button, ButtonTheme, Checkbox, Chrome, ComboBox, Configure,
     Corners, DragValue, Expander, ExpanderTheme, Panel, ProgressBar, RadioGroup, RgbaF32,
@@ -79,14 +78,14 @@ impl Default for State {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, look: &Appearance) {
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
     let themes = Themes {
-        accent: look.accent_button(ui.color_scheme()),
+        accent: app.appearance.accent_button(ui.color_scheme()),
         outlined: outlined_style(k, &ui.theme().button),
         danger: danger_style(k, &ui.theme().button),
     };
 
-    ui.with_singleton::<State, _>(|ui, s| {
+    app.with_page::<State, _>(|_, s| {
         scaffold::cols(ui, |ui, col| match col {
             Col::Left => Section::new("Settings form")
                 .apis(&[api!(Panel::disabled)])
@@ -185,28 +184,39 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
 
             Separator::horizontal().show(ui);
             group(ui, k, "NETWORK");
-            Switch::new(&mut s.airplane).label("Airplane mode").show(ui);
+            Switch::new(s.airplane)
+                .label("Airplane mode")
+                .show(ui)
+                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.airplane, v));
             Panel::vstack()
                 .size(SizeSpec::FILL_W)
                 .gap(M.space.md)
                 .disabled(s.airplane)
                 .show(ui, |ui| {
-                    Switch::new(&mut s.wifi).label("Wi-Fi").show(ui);
-                    Switch::new(&mut s.bluetooth).label("Bluetooth").show(ui);
-                    Checkbox::new(&mut s.metered)
+                    Switch::new(s.wifi)
+                        .label("Wi-Fi")
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.wifi, v));
+                    Switch::new(s.bluetooth)
+                        .label("Bluetooth")
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.bluetooth, v));
+                    Checkbox::new(s.metered)
                         .label("Treat as metered")
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.metered, v));
                     scaffold::row(ui, |ui| {
                         Text::new("Region").style(&k.t.caption()).show(ui);
-                        ComboBox::new(&mut s.region, REGIONS)
+                        ComboBox::new(&s.region, REGIONS)
                             .size((Sizing::fixed(170.0), Sizing::HUG))
-                            .show(ui);
+                            .show(ui)
+                            .on_change(ui, |v| Action::set(|s: &mut State| &mut s.region, v));
                     });
                 });
 
             Separator::horizontal().show(ui);
             group(ui, k, "UPDATES");
-            RadioGroup::new(&mut s.updates)
+            RadioGroup::new(&s.updates)
                 .axis(Axis::X)
                 .gap(M.space.md)
                 .show(ui, |ui, options| {
@@ -217,14 +227,16 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
                     ] {
                         options.option(value).label(label).show(ui);
                     }
-                });
+                })
+                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.updates, v));
 
             Separator::horizontal().show(ui);
             group(ui, k, "AUDIO & VIDEO");
             scaffold::row(ui, |ui| {
-                Slider::new(&mut s.volume, 0.0..=1.0)
+                Slider::new(s.volume, 0.0..=1.0)
                     .size((Sizing::fill(1.0), Sizing::HUG))
-                    .show(ui);
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.volume, v));
                 let volume = fmt!(ui, "{:.0}%", s.volume * 100.0);
                 Text::new(volume)
                     .style(&k.t.caption())
@@ -292,7 +304,7 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
         });
 }
 
-fn side(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
+fn side(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
     Section::new("Button themes")
         .apis(&[api!(type ButtonTheme), api!(ButtonTheme::accent)])
         .show(ui, k, |ui| {
@@ -353,7 +365,8 @@ fn side(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
                     step: 0.01,
                     unit: "",
                 }
-                .show(ui, k, &mut s.progress);
+                .show(ui, k, s.progress)
+                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.progress, v));
                 ProgressBar::new(s.progress).show(ui);
             });
         });
@@ -423,7 +436,7 @@ fn danger_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
 
 #[cfg(test)]
 mod tests {
-    use crate::Action;
+    use std::cell::RefCell;
     use std::time::Duration;
 
     use crate::action::Ui;
@@ -433,7 +446,7 @@ mod tests {
         SlotDefaults, Theme, UiPreferences,
     };
 
-    use crate::appearance::Appearance;
+    use crate::app_state::AppState;
     use crate::pages::controls::{State, animated_expander, build};
     use crate::scaffold::kit::Kits;
 
@@ -441,9 +454,7 @@ mod tests {
     #[test]
     fn a_sync_takes_its_time_whatever_the_motion() {
         let k = Kits::default().kit(ColorScheme::Dark, &Palette::DARK);
-        let look = Appearance::new();
         for motion in [Reduction::Unreduced, Reduction::Reduced] {
-            let mut record = |ui: &mut Ui| build(ui, k, &look);
             let mut h = Harness::builder(UVec2::new(1000, 1600))
                 .mono()
                 .actions()
@@ -454,16 +465,17 @@ mod tests {
                     ..UiPreferences::default()
                 }
             });
+            let app = RefCell::new(AppState::new(h.assets()));
+            let mut record = |ui: &mut Ui| build(ui, k, &mut app.borrow_mut());
             h.prime(2, &mut record);
-            let shown =
-                |h: &Harness<Action>| h.ui().singleton::<State>().unwrap().syncing.is_some();
+            let syncs = || app.borrow_mut().pages.state::<State>().syncing.is_some();
             for _ in 0..2 {
                 h.click("Apply");
                 h.frame(&mut record);
                 h.advance_frames(14, Duration::from_millis(100), &mut record);
-                assert!(shown(&h), "{motion:?}");
+                assert!(syncs(), "{motion:?}");
                 h.advance_frames(1, Duration::from_millis(100), &mut record);
-                assert!(!shown(&h), "{motion:?}");
+                assert!(!syncs(), "{motion:?}");
             }
         }
     }

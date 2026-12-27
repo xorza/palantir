@@ -678,7 +678,7 @@ const CENSUS: [(Page, [u32; 7]); 37] = [
     (Page::Clip,         [   20,    20,      2,        5,         1,     16,     1]),
     (Page::Buttons,      [    5,     5,      2,        1,         1,      5,     3]),
     (Page::Choices,      [    9,     9,      2,        3,         1,      9,     3]),
-    (Page::Values,       [   17,    17,      2,        5,         1,     17,     3]),
+    (Page::Values,       [   19,    19,      2,        5,         1,     19,     3]),
     (Page::TextField,    [   11,    11,      2,        3,         1,     11,     3]),
     (Page::Color,        [   15,    12,      7,        3,         3,     10,     3]),
     (Page::Overlays,     [    5,     5,      2,        1,         1,      5,     3]),

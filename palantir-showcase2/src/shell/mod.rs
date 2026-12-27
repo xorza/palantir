@@ -317,8 +317,8 @@ pub(crate) mod test_internals {
 
 #[cfg(test)]
 mod tests {
-    use crate::shell::Action;
-    use crate::shell::AppState;
+    use crate::action::Action;
+    use crate::app_state::AppState;
     use palantir::glam::UVec2;
     use palantir::{
         AgentWindow, ColorScheme, Harness, Key, Locator, Preference, Reduction, Scroll, Shortcut,

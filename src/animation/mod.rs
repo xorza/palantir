@@ -73,6 +73,9 @@ impl AnimationMap {
 pub(crate) mod test_internals {
     use crate::animation::AnimationMap;
     use crate::animation::animation_map_typed::AnimationMapTyped;
+    use crate::animation::animation_row::AnimationRow;
+    use crate::animation::animation_slot::AnimationSlot;
+    use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::math::animatable::Animatable;
 
     impl AnimationMap {
@@ -80,6 +83,12 @@ pub(crate) mod test_internals {
             self.stores
                 .get::<AnimationMapTyped<T>>()
                 .map_or(0, AnimationMapTyped::len)
+        }
+
+        /// What the row at `slot` of `id` shows, `None` for one at rest that never moved.
+        pub(crate) fn shown<T: Animatable>(&self, id: WidgetId, slot: AnimationSlot) -> Option<T> {
+            let map = self.stores.get::<AnimationMapTyped<T>>()?;
+            map.rows.get(&(id, slot)).map(AnimationRow::cur)
         }
     }
 }

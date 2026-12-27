@@ -3,16 +3,16 @@
 use std::fmt::{self, Display, Formatter};
 use std::ops::RangeInclusive;
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use palantir::{
-    Axis, BoundNum, ColorButton, ColorPicker, ComboBox, Configure, Justify, Panel, RadioGroup,
+    Axis, ColorButton, ColorPicker, ComboBox, Configure, Justify, Numeric, Panel, RadioGroup,
     RadioLook, RgbaF32, SizeSpec, Sizing, Slider, SrgbaU8, Text, VAlign, fmt,
 };
 
 use crate::look::kit::Kit;
 use crate::look::quiet::Quiet;
 use crate::look::tokens::M;
-use crate::stage::Marked;
+use crate::stage::{Demo, Marked, StageState};
 
 /// The most characters a segmented row has room for at the inspector's width, each segment as wide as
 /// the longest label; past it the choice is a list.
@@ -23,18 +23,21 @@ const FLAG_W: f32 = 96.0;
 
 /// Draws a knob and notes its value for the code in one call, so the two cannot differ.
 #[derive(Debug)]
-pub(crate) struct Inspector<'a> {
+pub(crate) struct Inspector<'a, D> {
+    pub(super) demo: &'a D,
     pub(super) ui: &'a mut Ui,
     pub(super) k: Kit,
     pub(super) quiet: &'a Quiet,
     pub(super) values: &'a mut Vec<Shown>,
-    pub(super) marked: &'a mut Marked,
-    /// Sets each knob in place of a person, to find a setting the stage cannot take.
+    pub(super) marked: Marked,
+    /// The color field a person picked for in this record.
+    pub(super) recolored: &'a mut Option<(Field<D, RgbaF32>, RgbaF32)>,
+    /// Moves each knob in place of a person, to find a setting the stage cannot take.
     #[cfg(test)]
-    pub(super) shake: Option<&'a mut test_internals::Shake>,
+    pub(super) shake: Option<&'a mut test_internals::Shake<D>>,
 }
 
-impl Inspector<'_> {
+impl<D: Demo> Inspector<'_, D> {
     /// A title over the knobs that follow.
     pub(crate) fn group(&mut self, title: &'static str) {
         let top = if self.values.is_empty() {
@@ -49,67 +52,63 @@ impl Inspector<'_> {
             .show(self.ui);
     }
 
-    pub(crate) fn number(&mut self, field: &'static str, value: &mut f32, knob: Number) {
+    pub(crate) fn number(&mut self, field: Field<D, f32>, knob: Number) {
         #[cfg(test)]
         if let Some(shake) = &mut self.shake {
-            *value = shake.number(&knob.range);
+            let value = shake.number(&knob.range);
+            shake.set(field, value);
         }
+        let value = (field.get)(self.demo);
         let decimals = knob.decimals();
-        let text = fmt!(self.ui, "{:.*}{}", decimals, *value, knob.unit);
-        self.slider(field, text.into(), &mut *value, knob.range, knob.step);
-        self.note(
-            field,
-            ShownValue::Number {
-                value: *value,
-                decimals,
-            },
-        );
+        let text = fmt!(self.ui, "{:.*}{}", decimals, value, knob.unit);
+        self.slider(field, text.into(), value, knob.range, knob.step);
+        self.note(field.name, ShownValue::Number { value, decimals });
     }
 
-    pub(crate) fn count(
-        &mut self,
-        field: &'static str,
-        value: &mut i32,
-        range: RangeInclusive<i32>,
-    ) {
+    pub(crate) fn count(&mut self, field: Field<D, i32>, range: RangeInclusive<i32>) {
         #[cfg(test)]
         if let Some(shake) = &mut self.shake {
-            *value = shake.count(&range);
+            let value = shake.count(&range);
+            shake.set(field, value);
         }
+        let value = (field.get)(self.demo);
         let text = fmt!(self.ui, "{value}");
         let range = f64::from(*range.start())..=f64::from(*range.end());
-        self.slider(field, text.into(), &mut *value, range, 1.0);
-        self.note(field, ShownValue::Count(*value));
+        self.slider(field, text.into(), value, range, 1.0);
+        self.note(field.name, ShownValue::Count(value));
     }
 
     /// One of `options`, side by side where their labels fit and in a list where they do not.
     ///
     /// # Panics
     ///
-    /// When `value` is none of `options`.
-    pub(crate) fn choice<T: Copy + PartialEq>(
+    /// When the field holds none of `options`.
+    pub(crate) fn choice<T: Copy + PartialEq + 'static>(
         &mut self,
-        field: &'static str,
-        value: &mut T,
+        field: Field<D, T>,
         options: &[Choice<T>],
     ) {
         #[cfg(test)]
         if let Some(shake) = &mut self.shake {
-            *value = options[shake.below(options.len())].value;
+            let value = options[shake.below(options.len())].value;
+            shake.set(field, value);
         }
+        let value = (field.get)(self.demo);
         let label_chars = options.iter().map(|option| option.label.chars().count());
         let chars = options.len() * label_chars.max().unwrap_or(0);
-        let ink = self.ink(field);
+        let ink = self.ink(field.name);
         let k = self.k;
         let quiet = self.quiet;
-        let response = Panel::vstack()
-            .id_salt(field)
+        Panel::vstack()
+            .id_salt(field.name)
             .size(SizeSpec::FILL_W)
             .gap(M.space.xs)
             .show(self.ui, |ui| {
-                Text::new(field).style(&k.t.body().with_color(ink)).show(ui);
-                if chars <= SEGMENTED_CHARS_MAX {
-                    RadioGroup::new(value)
+                Text::new(field.name)
+                    .style(&k.t.body().with_color(ink))
+                    .show(ui);
+                let picked = if chars <= SEGMENTED_CHARS_MAX {
+                    RadioGroup::new(&value)
                         .look(RadioLook::Segment(Some(&quiet.segmented)))
                         .axis(Axis::X)
                         .size(SizeSpec::FILL_W)
@@ -124,26 +123,25 @@ impl Inspector<'_> {
                         })
                 } else {
                     let values = options.iter().map(|option| option.value);
-                    ComboBox::labeled(value, values, |value| option_of(options, *value).label)
+                    ComboBox::labeled(&value, values, |value| option_of(options, *value).label)
                         .size(SizeSpec::FILL_W)
                         .show(ui)
-                }
-            })
-            .inner;
-        if response.changed {
-            *self.marked = Marked::Knob(field);
-        }
-        self.note(field, ShownValue::Code(option_of(options, *value).code));
+                };
+                picked.on_change(ui, move |value| field.change(value));
+            });
+        self.note(field.name, ShownValue::Code(option_of(options, value).code));
     }
 
-    pub(crate) fn flag(&mut self, field: &'static str, value: &mut bool) {
+    pub(crate) fn flag(&mut self, field: Field<D, bool>) {
         #[cfg(test)]
         if let Some(shake) = &mut self.shake {
-            *value = shake.below(2) == 1;
+            let value = shake.below(2) == 1;
+            shake.set(field, value);
         }
+        let value = (field.get)(self.demo);
         let quiet = self.quiet;
-        let changed = self.row(field, |ui, _| {
-            RadioGroup::new(value)
+        self.row(field.name, |ui, _| {
+            RadioGroup::new(&value)
                 .look(RadioLook::Segment(Some(&quiet.segmented)))
                 .axis(Axis::X)
                 .size((Sizing::fixed(FLAG_W), Sizing::HUG))
@@ -156,26 +154,32 @@ impl Inspector<'_> {
                             .show(ui);
                     }
                 })
-                .changed
+                .on_change(ui, move |on| field.change(on));
         });
-        if changed {
-            *self.marked = Marked::Knob(field);
-        }
-        self.note(field, ShownValue::Flag(*value));
+        self.note(field.name, ShownValue::Flag(value));
     }
 
-    pub(crate) fn color(&mut self, field: &'static str, value: &mut RgbaF32) {
+    pub(crate) fn color(&mut self, field: Field<D, RgbaF32>) {
         #[cfg(test)]
         if let Some(shake) = &mut self.shake {
-            *value = shake.color();
+            let value = shake.color();
+            shake.set(field, value);
         }
-        let changed = self.row(field, |ui, _| {
-            ColorButton::new(ColorPicker::new(value)).show(ui).changed
+        let value = (field.get)(self.demo);
+        let mut recolored = None;
+        self.row(field.name, |ui, _| {
+            let mut picked = value;
+            if ColorButton::new(ColorPicker::new(&mut picked))
+                .show(ui)
+                .changed
+            {
+                recolored = Some((field, picked));
+            }
         });
-        if changed {
-            *self.marked = Marked::Knob(field);
+        if recolored.is_some() {
+            *self.recolored = recolored;
         }
-        self.note(field, ShownValue::Color(*value));
+        self.note(field.name, ShownValue::Color(value));
     }
 
     /// A name at the left, what `control` records at the right.
@@ -194,19 +198,19 @@ impl Inspector<'_> {
             .inner
     }
 
-    fn slider<'v>(
+    fn slider<T: Numeric + 'static>(
         &mut self,
-        field: &'static str,
+        field: Field<D, T>,
         text: palantir::TextInput<'_>,
-        value: impl Into<BoundNum<'v>>,
+        value: T,
         range: RangeInclusive<f64>,
         step: f64,
     ) {
         let k = self.k;
         let quiet = self.quiet;
-        let ink = self.ink(field);
-        let changed = Panel::vstack()
-            .id_salt(field)
+        let ink = self.ink(field.name);
+        Panel::vstack()
+            .id_salt(field.name)
             .size(SizeSpec::FILL_W)
             .show(self.ui, |ui| {
                 Panel::hstack()
@@ -214,7 +218,7 @@ impl Inspector<'_> {
                     .justify(Justify::SpaceBetween)
                     .child_align(VAlign::Center)
                     .show(ui, |ui| {
-                        Text::new(field).style(&k.t.body()).show(ui);
+                        Text::new(field.name).style(&k.t.body()).show(ui);
                         Text::new(text).style(&k.t.mono(ink)).show(ui);
                     });
                 Slider::new(value, range)
@@ -222,12 +226,8 @@ impl Inspector<'_> {
                     .style(&quiet.slider)
                     .size(SizeSpec::FILL_W)
                     .show(ui)
-                    .changed
-            })
-            .inner;
-        if changed {
-            *self.marked = Marked::Knob(field);
-        }
+                    .on_change(ui, move |value| field.change(value));
+            });
     }
 
     /// The ink of what a person changed last, or of the rest.
@@ -247,6 +247,44 @@ impl Inspector<'_> {
         self.values.push(Shown { field, value });
     }
 }
+
+/// A field of demo `D`, from [`field!`]: its name, how its value is read, and where it is set.
+#[derive(Debug)]
+pub(crate) struct Field<D, T> {
+    pub(crate) name: &'static str,
+    pub(crate) get: fn(&D) -> T,
+    pub(crate) slot: fn(&mut D) -> &mut T,
+}
+
+impl<D, T> Clone for Field<D, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<D, T> Copy for Field<D, T> {}
+
+impl<D: Demo, T: 'static> Field<D, T> {
+    /// A person's change of the field, which the code then marks.
+    fn change(self, value: T) -> Action {
+        Action::page(move |state: &mut StageState<D>| {
+            *(self.slot)(&mut state.demo) = value;
+            state.marked = Marked::Knob(self.name);
+        })
+    }
+}
+
+/// `field!(gap)`: the [`Field`] `gap` of the demo whose knobs these are.
+macro_rules! field {
+    ($name:ident) => {
+        $crate::stage::inspector::Field {
+            name: stringify!($name),
+            get: |demo| demo.$name,
+            slot: |demo| &mut demo.$name,
+        }
+    };
+}
+pub(crate) use field;
 
 /// A slider's range, how far one step moves it, and the unit after its value.
 #[derive(Clone, Debug)]
@@ -335,26 +373,57 @@ impl Display for ShownValue {
 
 #[cfg(test)]
 pub(super) mod test_internals {
+    use std::fmt::{self, Debug, Formatter};
     use std::ops::RangeInclusive;
 
     use palantir::{RgbaF32, SrgbaU8};
 
-    /// A run of settings that is always the same: xorshift64 from a fixed seed.
-    #[derive(Debug)]
-    pub(crate) struct Shake(u64);
+    use crate::stage::inspector::Field;
 
-    impl Default for Shake {
-        fn default() -> Self {
-            Self(0x2545_f491_4f6c_dd1d)
+    type Set<D> = Box<dyn FnOnce(&mut D)>;
+
+    /// A run of settings that is always the same: xorshift64 from a fixed seed. Each record picks
+    /// one for every knob it draws, and the next frame shows them.
+    pub(crate) struct Shake<D> {
+        random: u64,
+        picked: Vec<Set<D>>,
+    }
+
+    impl<D> Debug for Shake<D> {
+        fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+            f.debug_struct("Shake")
+                .field("random", &self.random)
+                .finish_non_exhaustive()
         }
     }
 
-    impl Shake {
+    impl<D> Default for Shake<D> {
+        fn default() -> Self {
+            Self {
+                random: 0x2545_f491_4f6c_dd1d,
+                picked: Vec::new(),
+            }
+        }
+    }
+
+    impl<D: 'static> Shake<D> {
+        /// Set what the last record picked.
+        pub(crate) fn apply(&mut self, demo: &mut D) {
+            for set in self.picked.drain(..) {
+                set(demo);
+            }
+        }
+
+        pub(super) fn set<T: 'static>(&mut self, field: Field<D, T>, value: T) {
+            self.picked
+                .push(Box::new(move |demo| *(field.slot)(demo) = value));
+        }
+
         pub(super) fn below(&mut self, count: usize) -> usize {
-            self.0 ^= self.0 << 13;
-            self.0 ^= self.0 >> 7;
-            self.0 ^= self.0 << 17;
-            usize::try_from(self.0 >> 32).expect("32 bits fit") % count
+            self.random ^= self.random << 13;
+            self.random ^= self.random >> 7;
+            self.random ^= self.random << 17;
+            usize::try_from(self.random >> 32).expect("32 bits fit") % count
         }
 
         /// Either end of the range or its middle, where a stage breaks if it does.

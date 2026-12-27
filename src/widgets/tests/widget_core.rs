@@ -108,13 +108,13 @@ fn every_constructor_takes_its_call_site_for_an_id() {
     }
     let mut color = RgbaF32::WHITE;
     let mut coords = ColorCoords::new(ColorModel::Hsv, 0.0, 0.0, 1.0);
-    let (mut on, mut number, mut page) = (false, 0.5_f64, 0_usize);
-    let (mut pick, mut text, mut split) = ("a", String::new(), SplitSize::HALF);
+    let (mut number, mut page) = (0.5_f64, 0_usize);
+    let (mut text, mut split) = (String::new(), SplitSize::HALF);
     let paint = Rc::new(RefCell::new(NoopPaint));
     let rows = [
         ("Block", site(Block::new())),
         ("Button", site(Button::new())),
-        ("Checkbox", site(Checkbox::new(&mut on))),
+        ("Checkbox", site(Checkbox::new(false))),
         (
             "ColorButton",
             site(ColorButton::new(ColorPicker::new(&mut color))),
@@ -124,10 +124,10 @@ fn every_constructor_takes_its_call_site_for_an_id() {
         ("ColorStrip::hue", site(ColorStrip::hue(&mut coords))),
         ("ColorStrip::alpha", site(ColorStrip::alpha(&mut color))),
         ("ColorSwatch", site(ColorSwatch::new(RgbaF32::WHITE))),
-        ("ComboBox::new", site(ComboBox::new(&mut pick, ["a"]))),
+        ("ComboBox::new", site(ComboBox::new(&"a", ["a"]))),
         (
             "ComboBox::labeled",
-            site(ComboBox::labeled(&mut pick, ["a"], |_| "a")),
+            site(ComboBox::labeled(&"a", ["a"], |_| "a")),
         ),
         ("DragValue", site(DragValue::new(&mut number))),
         ("EditableLabel", site(EditableLabel::new("a"))),
@@ -149,14 +149,14 @@ fn every_constructor_takes_its_call_site_for_an_id() {
         ("Panel::canvas", site(Panel::canvas())),
         ("Popup", site(Popup::new())),
         ("ProgressBar", site(ProgressBar::new(0.5))),
-        ("RadioGroup", site(RadioGroup::new(&mut page))),
+        ("RadioGroup", site(RadioGroup::new(&0))),
         ("Scroll::vertical", site(Scroll::vertical())),
         ("Scroll::horizontal", site(Scroll::horizontal())),
         ("Scroll::both", site(Scroll::both())),
         ("Separator::horizontal", site(Separator::horizontal())),
         ("Separator::vertical", site(Separator::vertical())),
         ("Separator::along", site(Separator::along(Axis::X))),
-        ("Slider", site(Slider::new(&mut number, 0.0..=1.0))),
+        ("Slider", site(Slider::new(number, 0.0..=1.0))),
         ("Spinner", site(Spinner::new())),
         ("Splitter::row", site(Splitter::row(&mut split))),
         ("Splitter::col", site(Splitter::col(&mut split))),
@@ -164,7 +164,7 @@ fn every_constructor_takes_its_call_site_for_an_id() {
             "Splitter::along",
             site(Splitter::along(Axis::X, &mut split)),
         ),
-        ("Switch", site(Switch::new(&mut on))),
+        ("Switch", site(Switch::new(false))),
         ("TabStrip", site(TabStrip::new(&[]))),
         ("TabbedView::new", site(TabbedView::new(&mut page, &["a"]))),
         (

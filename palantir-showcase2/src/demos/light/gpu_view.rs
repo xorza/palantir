@@ -12,7 +12,7 @@ use crate::app_state::AppState;
 use crate::cube_renderer::CubeRenderer;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
-use crate::stage::inspector::{Inspector, Number};
+use crate::stage::inspector::{Inspector, Number, field};
 use crate::stage::{self, Demo, Preset};
 
 /// The cube, which the framework calls to paint after the page's record returned.
@@ -98,13 +98,13 @@ impl Demo for Cubes {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let speed = Number {
             range: 0.0..=3.0,
             step: 0.1,
             unit: " rad/s",
         };
-        inspector.number("speed", &mut self.speed, speed);
+        inspector.number(field!(speed), speed);
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {

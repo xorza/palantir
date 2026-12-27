@@ -1,14 +1,14 @@
 //! TextEdit: single-line fields and focus-session edges, a multi-line editor, alignment, and IME
 //! composition.
 //!
-//! Buffers live in one [`Page`] row lent by `Recorder::with_state`, so they survive page switches.
+//! Buffers live in one [`Page`] of the app's page states, so they survive page switches.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
-use palantir::Recording;
 use palantir::widget::Recorder;
 use palantir::{
     Align, Button, ComboBox, Configure, DragValue, EditEnd, EditableLabel, HAlign, SizeSpec,
@@ -111,8 +111,8 @@ impl EventLog {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    ui.with_singleton::<Page, _>(|ui, s| page(ui, k, s));
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+    app.with_page::<Page, _>(|_, s| page(ui, k, s));
 }
 
 fn page(ui: &mut Ui, k: Kit, s: &mut Page) {
@@ -315,15 +315,22 @@ fn live(ui: &mut Ui, k: Kit, l: &mut LiveField) {
                         .size((Sizing::fixed(64.0), Sizing::HUG))
                         .show(ui);
                     Text::new("align").style(&k.t.caption()).show(ui);
-                    ComboBox::labeled(&mut l.align, ALIGNS, |align| align.0)
+                    ComboBox::labeled(&l.align, ALIGNS, |align| align.0)
                         .size((Sizing::fixed(100.0), Sizing::HUG))
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|s: &mut Page| &mut s.live.align, v));
                 });
                 scaffold::row(ui, |ui| {
-                    Switch::new(&mut l.multiline).label("Multi-line").show(ui);
-                    Switch::new(&mut l.select_all)
+                    Switch::new(l.multiline)
+                        .label("Multi-line")
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|s: &mut Page| &mut s.live.multiline, v));
+                    Switch::new(l.select_all)
                         .label("Select all on focus")
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| {
+                            Action::set(|s: &mut Page| &mut s.live.select_all, v)
+                        });
                 });
                 let max = usize::try_from(l.max_chars).expect("the drag keeps the cap positive");
                 let align = l.align.1;

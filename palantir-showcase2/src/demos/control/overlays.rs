@@ -17,7 +17,7 @@ use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -154,25 +154,25 @@ impl Demo for Overlays {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let px = |range| Number {
             range,
             step: 2.0,
             unit: " px",
         };
-        inspector.choice("overlay", &mut self.overlay, &OVERLAYS);
+        inspector.choice(field!(overlay), &OVERLAYS);
         inspector.group("Anchored popup");
-        inspector.choice("side", &mut self.side, &SIDES);
-        inspector.choice("align", &mut self.align, &ALIGNS);
-        inspector.number("gap", &mut self.gap, px(0.0..=32.0));
+        inspector.choice(field!(side), &SIDES);
+        inspector.choice(field!(align), &ALIGNS);
+        inspector.number(field!(gap), px(0.0..=32.0));
         inspector.group("Tooltip");
         let delay = Number {
             range: 0.0..=1.5,
             step: 0.1,
             unit: " s",
         };
-        inspector.number("delay", &mut self.delay, delay);
-        inspector.number("width", &mut self.width, px(120.0..=400.0));
+        inspector.number(field!(delay), delay);
+        inspector.number(field!(width), px(120.0..=400.0));
     }
 
     fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
@@ -334,7 +334,7 @@ impl Overlays {
 
 #[cfg(test)]
 mod tests {
-    use crate::demos::control::overlays::Action;
+    use crate::action::Action;
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, Harness, Key, Shortcut};
 

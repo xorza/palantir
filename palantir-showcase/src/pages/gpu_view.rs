@@ -1,12 +1,12 @@
 //! Raw-wgpu demo: a slowly auto-rotating colored cube rendered through a [`GpuView`]; drag to orbit.
 //! [`CubeRenderer`] holds the wgpu, and this page its turn and continuous repaint.
 
-use palantir::Recording;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::cube_renderer::CubeRenderer;
 use crate::scaffold;
 use crate::scaffold::api;
@@ -116,8 +116,8 @@ impl GpuPaint for Cube {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    ui.with_singleton::<Rc<RefCell<Cube>>, _>(|ui, cube| view(ui, k, cube));
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+    app.with_page::<Rc<RefCell<Cube>>, _>(|_, cube| view(ui, k, cube));
 }
 
 fn view_id() -> WidgetId {
@@ -136,12 +136,16 @@ fn view(ui: &mut Ui, k: Kit, cube: &Rc<RefCell<Cube>>) {
              partial repaint all come for free. It clears to transparent, so the page shows \
              around the cube. Drag inside the view to orbit it.",
             );
-            let mut turning = cube.borrow().spin.is_turning();
-            Switch::new(&mut turning).label("Spin").show(ui);
-            let mut cube = cube.borrow_mut();
-            cube.now = ui.now();
-            let now = cube.now;
-            cube.spin.set_turning(turning, now);
+            Switch::new(cube.borrow().spin.is_turning())
+                .label("Spin")
+                .show(ui)
+                .on_change(ui, |turning| {
+                    Action::app(move |app| {
+                        let cube = app.pages.state::<Rc<RefCell<Cube>>>();
+                        cube.borrow_mut().spin.set_turning(turning, app.now);
+                    })
+                });
+            cube.borrow_mut().now = ui.now();
         });
     let spinning = cube.borrow().spin.is_turning();
     if spinning {
@@ -169,12 +173,11 @@ fn view(ui: &mut Ui, k: Kit, cube: &Rc<RefCell<Cube>>) {
 
 #[cfg(test)]
 mod tests {
-    use crate::Action;
     use std::cell::RefCell;
     use std::rc::Rc;
     use std::time::Duration;
 
-    use crate::action::Ui;
+    use crate::action::{Action, Ui};
     use palantir::glam::{UVec2, Vec2};
     use palantir::{
         ColorScheme, Configure, Harness, InputEvent, Palette, Panel, PointerButton, PointerKind,

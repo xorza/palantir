@@ -8,6 +8,7 @@ pub(crate) mod behavior;
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
 pub(crate) mod commands;
+pub(crate) mod edit;
 pub(crate) mod edit_end;
 pub(crate) mod frame;
 mod frame_asks;
@@ -114,8 +115,8 @@ pub(crate) mod internals {
     use crate::ui;
     use std::convert::Infallible;
 
-    /// The `Ui` of the crate's own scenes and tests, which give no action.
-    pub type Ui = ui::Ui<Infallible>;
+    /// The `Ui` of the crate's own scenes and tests, most of which give no action.
+    pub type Ui<A = Infallible> = ui::Ui<A>;
 }
 
 #[cfg(test)]

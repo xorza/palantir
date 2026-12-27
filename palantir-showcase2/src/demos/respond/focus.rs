@@ -11,7 +11,7 @@ use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Choice, Inspector, choice};
+use crate::stage::inspector::{Choice, Inspector, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 const POLICIES: [Choice<FocusPolicy>; 2] = [
@@ -101,12 +101,12 @@ impl Demo for Focus {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("send_idx", &mut self.send_idx, &PLACES);
-        inspector.choice("on_miss", &mut self.on_miss, &POLICIES);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(send_idx), &PLACES);
+        inspector.choice(field!(on_miss), &POLICIES);
         inspector.group("The tools");
-        inspector.flag("arrows", &mut self.arrows);
-        inspector.flag("tools_stop", &mut self.tools_stop);
+        inspector.flag(field!(arrows));
+        inspector.flag(field!(tools_stop));
     }
 
     fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {

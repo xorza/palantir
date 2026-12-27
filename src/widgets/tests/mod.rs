@@ -302,8 +302,7 @@ fn widget_setters_check_their_kinds() {
     });
     for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         panic_probe::assert_panics_with(domain::POSITIVE_RULE, || {
-            let mut value = 0.5_f64;
-            drop(Slider::new(&mut value, 0.0..=1.0).step(bad));
+            drop(Slider::new(0.5, 0.0..=1.0).step(bad));
         });
     }
 }
@@ -337,8 +336,7 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
     let mut h = Harness::mono(UVec2::new(800, 1200));
     let mut ratio = SplitSize::Ratio(f32::NAN);
     let gone = "gone";
-    let (mut stale, mut empty, mut page, mut no_page) = (gone, gone, 9_usize, 0_usize);
-    let mut slid = f64::NAN;
+    let (mut page, mut no_page) = (9_usize, 0_usize);
     let mut dragged = f64::NAN;
     let mut coords = ColorCoords::new(ColorModel::Okhsv, f32::NAN, f32::INFINITY, f32::NAN);
     let gradient = Gradient::horizontal([
@@ -355,8 +353,8 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
                 Splitter::row(&mut ratio)
                     .size((Sizing::fixed(200.0), Sizing::fixed(40.0)))
                     .show(ui, |_, _| {});
-                ComboBox::new(&mut stale, OPTIONS).show(ui);
-                ComboBox::new(&mut empty, []).show(ui);
+                ComboBox::new(&gone, OPTIONS).show(ui);
+                ComboBox::new(&gone, []).show(ui);
                 TabbedView::new(&mut page, &OPTIONS)
                     .size((Sizing::fixed(200.0), Sizing::fixed(60.0)))
                     .show(ui, |ui, i| {
@@ -370,7 +368,7 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
                 TabStrip::new(&items)
                     .selected_idx(5)
                     .show(ui, |ui, chip| chip.show_label(ui));
-                Slider::new(&mut slid, 10.0..=0.0).show(ui);
+                Slider::new(f64::NAN, 10.0..=0.0).show(ui);
                 DragValue::new(&mut dragged).range(5.0..=-5.0).show(ui);
                 ColorField::new(&mut coords).show(ui);
                 Grid::new()
@@ -404,11 +402,7 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
     }
     let paint = format!("{:?}", h.encode_paint());
     assert!(!paint.contains("NaN"), "a NaN reached paint");
-    assert_eq!(
-        (stale, empty, page, no_page),
-        ("gone", "gone", 9, 0),
-        "no binding was written back"
-    );
+    assert_eq!((page, no_page), (9, 0), "no binding was written back");
 }
 
 /// A widget with its own input scope takes its keys under an application root's scope.
@@ -432,7 +426,7 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     use crate::widgets::slider::Slider;
     use crate::widgets::splitter::Splitter;
 
-    fn under_root<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    fn under_root<A, R>(ui: &mut Ui<A>, body: impl FnOnce(&mut Ui<A>) -> R) -> R {
         Panel::vstack()
             .id(WidgetId::from_hash("app-root"))
             .input_scope(KeyFilter::ACCELERATOR)
@@ -441,7 +435,7 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     }
     /// The axis widgets take their arrows from a parent that walks focus with them, as from the
     /// root's scope: each moves where the parent would have moved focus.
-    fn under_arrows<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    fn under_arrows<A, R>(ui: &mut Ui<A>, body: impl FnOnce(&mut Ui<A>) -> R) -> R {
         under_root(ui, |ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("arrow-row"))
@@ -451,27 +445,28 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
         })
     }
     /// Settle, focus `focus`, settle, press `key`, record two frames (a splitter's ratio lands a
-    /// frame later).
-    fn press(focus: WidgetId, key: Key, mut record: impl FnMut(&mut Ui)) {
-        let mut h = Harness::mono(SURFACE);
+    /// frame later). The actions given come back.
+    fn press<A: 'static>(focus: WidgetId, key: Key, mut record: impl FnMut(&mut Ui<A>)) -> Vec<A> {
+        let mut h = Harness::acting(SURFACE);
         h.frame(&mut record);
         h.ui_mut().set_focus(focus);
         h.frame(&mut record);
         h.key(key);
         h.frame(&mut record);
         h.frame(&mut record);
+        h.take_actions()
     }
     let id = own_id();
 
     let mut clicks = 0;
-    press(id, Key::Char(' '), |ui| {
+    press(id, Key::Char(' '), |ui: &mut Ui| {
         let clicked = under_root(ui, |ui| Button::new().id(id).size(40.0).show(ui).clicked());
         clicks += usize::from(clicked);
     });
     assert_eq!(clicks, 1, "Button");
 
     let mut clicks = 0;
-    press(id, Key::Enter, |ui| {
+    press(id, Key::Enter, |ui: &mut Ui| {
         let clicked = under_root(ui, |ui| {
             ColorSwatch::new(RgbaF32::WHITE).id(id).show(ui).clicked()
         });
@@ -479,16 +474,16 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     });
     assert_eq!(clicks, 1, "ColorSwatch");
 
-    let mut on = false;
-    press(id, Key::Char(' '), |ui| {
+    let toggled = press(id, Key::Char(' '), |ui| {
         under_root(ui, |ui| {
-            Checkbox::new(&mut on).id(id).show(ui);
+            let toggle = Checkbox::new(false).id(id).show(ui);
+            toggle.on_change(ui, |on| on);
         });
     });
-    assert!(on, "Checkbox");
+    assert_eq!(toggled, [true], "Checkbox");
 
     let mut open = false;
-    press(id.with("header"), Key::Enter, |ui| {
+    press(id.with("header"), Key::Enter, |ui: &mut Ui| {
         under_root(ui, |ui| {
             Expander::new("x").id(id).show(ui, |_| {});
         });
@@ -497,22 +492,20 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     assert!(open, "Expander");
 
     let options = ["a", "b"];
-    let mut picked = options[0];
     let mut listed = false;
-    press(id, Key::ArrowDown, |ui| {
+    let picked = press(id, Key::ArrowDown, |ui| {
         under_root(ui, |ui| {
-            ComboBox::new(&mut picked, options).id(id).show(ui);
+            let combo = ComboBox::new(&options[0], options).id(id).show(ui);
+            combo.on_change(ui, |option| option);
         });
         listed |= ComboBoxList::is_open(ui, id);
     });
-    assert!(
-        listed && picked == "a",
-        "ComboBox: Down opens the list and picks nothing"
-    );
+    assert!(listed, "ComboBox: Down opens the list");
+    assert_eq!(picked, [""; 0], "and picks nothing");
 
     let mut color = RgbaF32::WHITE;
     let mut opened = false;
-    press(id, Key::Enter, |ui| {
+    press(id, Key::Enter, |ui: &mut Ui| {
         under_root(ui, |ui| {
             ColorButton::new(ColorPicker::new(&mut color))
                 .id(id)
@@ -523,7 +516,7 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     assert!(opened, "ColorButton");
 
     let mut ratio = SplitSize::HALF;
-    press(id.with("divider"), Key::End, |ui| {
+    press(id.with("divider"), Key::End, |ui: &mut Ui| {
         under_root(ui, |ui| {
             Splitter::row(&mut ratio)
                 .id(id)
@@ -535,17 +528,17 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     // ratio read back next frame is `first / (first + 0)`.
     assert_eq!(ratio, SplitSize::Ratio(1.0), "Splitter");
 
-    let mut value = 50.0;
-    press(id, Key::ArrowRight, |ui| {
+    let stepped = press(id, Key::ArrowRight, |ui| {
         under_arrows(ui, |ui| {
-            Slider::new(&mut value, 0.0..=100.0).id(id).show(ui);
+            let slider = Slider::new(50.0, 0.0..=100.0).id(id).show(ui);
+            slider.on_commit(ui, |value| value);
         });
     });
-    assert_eq!(value, 51.0, "Slider: a hundredth of the range");
+    assert_eq!(stepped, [51.0], "Slider: a hundredth of the range");
 
     let mut coords = ColorCoords::from_color(RgbaF32::srgb(0.5, 0.25, 0.25), ColorModel::Hsv, 0.0);
     let before = coords.saturation();
-    press(id, Key::ArrowRight, |ui| {
+    press(id, Key::ArrowRight, |ui: &mut Ui| {
         under_arrows(ui, |ui| {
             ColorField::new(&mut coords).id(id).show(ui);
         });
@@ -553,7 +546,7 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     assert_eq!(coords.saturation(), before + UNIT_STEP, "ColorField");
 
     let mut color = RgbaF32::WHITE;
-    press(id, Key::ArrowLeft, |ui| {
+    press(id, Key::ArrowLeft, |ui: &mut Ui| {
         under_arrows(ui, |ui| {
             ColorStrip::alpha(&mut color).id(id).show(ui);
         });

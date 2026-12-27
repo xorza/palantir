@@ -1,7 +1,8 @@
 //! Motion over time: `Recorder::animate` value interpolation (easing bars), the drag lifecycle driving
 //! position (cards), and a paint animation's turn on every shape kind.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::made_image::MadeImage;
 use crate::scaffold;
 use crate::scaffold::api;
@@ -89,11 +90,11 @@ const CARDS: [Card; 3] = [
     },
 ];
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, sources: &TurnSources) {
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
     spinner(ui, k);
-    easing(ui, k);
+    easing(ui, k, app);
     drag(ui, k);
-    turn(ui, k, sources);
+    turn(ui, k, &app.turn);
 }
 
 const TURN_ICON_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
@@ -247,7 +248,7 @@ fn turn(ui: &mut Ui, k: Kit, sources: &TurnSources) {
         });
 }
 
-fn easing(ui: &mut Ui, k: Kit) {
+fn easing(ui: &mut Ui, k: Kit, app: &mut AppState) {
     Section::new("Easing")
         .apis(&[
             api!(
@@ -270,7 +271,7 @@ fn easing(ui: &mut Ui, k: Kit) {
                  all the other way. Each request's motion is essential, so the bars move under \
                  reduced motion too, where a decorative one snaps to its end.",
             );
-            ui.with_singleton::<Bars, _>(|ui, s| {
+            app.with_page::<Bars, _>(|_, s| {
                 scaffold::row(ui, |ui| {
                     if Button::new().label("Toggle").show(ui).clicked() {
                         s.wide = !s.wide;
@@ -285,7 +286,8 @@ fn easing(ui: &mut Ui, k: Kit) {
                         step: 50.0,
                         unit: " ms",
                     }
-                    .show(ui, k, &mut s.duration_ms);
+                    .show(ui, k, s.duration_ms)
+                    .on_change(ui, |v| Action::set(|s: &mut Bars| &mut s.duration_ms, v));
                 });
                 let target = if s.wide { 420.0 } else { 80.0 };
                 let duration = Duration::from_secs_f32(s.duration_ms / 1000.0);

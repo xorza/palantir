@@ -14,7 +14,7 @@ use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 const INK: RgbaF32 = RgbaF32::hex(0x14161a);
@@ -123,7 +123,7 @@ impl Demo for Materials {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let px = |range| Number {
             range,
             step: 1.0,
@@ -134,17 +134,17 @@ impl Demo for Materials {
             step: 0.05,
             unit: "",
         };
-        inspector.choice("look", &mut self.look, &LOOKS);
-        inspector.number("blur", &mut self.blur, px(0.0..=40.0));
-        inspector.number("fill", &mut self.fill, share(0.0..=0.95));
-        inspector.number("radius", &mut self.radius, px(0.0..=80.0));
-        inspector.flag("readable", &mut self.readable);
+        inspector.choice(field!(look), &LOOKS);
+        inspector.number(field!(blur), px(0.0..=40.0));
+        inspector.number(field!(fill), share(0.0..=0.95));
+        inspector.number(field!(radius), px(0.0..=80.0));
+        inspector.flag(field!(readable));
         inspector.group("Glass");
-        inspector.number("bezel", &mut self.bezel, px(0.0..=60.0));
-        inspector.number("thickness", &mut self.thickness, px(0.0..=60.0));
-        inspector.number("dispersion", &mut self.dispersion, share(0.0..=1.0));
+        inspector.number(field!(bezel), px(0.0..=60.0));
+        inspector.number(field!(thickness), px(0.0..=60.0));
+        inspector.number(field!(dispersion), share(0.0..=1.0));
         inspector.group("With less transparency");
-        inspector.color("fallback", &mut self.fallback);
+        inspector.color(field!(fallback));
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {

@@ -10,7 +10,7 @@ use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::input::watch::PointerWake;
 use crate::scene::plane::Plane;
-use crate::ui::behavior::{Behavior, WidgetInput};
+use crate::ui::behavior::{Behavior, Hears, WidgetInput};
 use crate::ui::commands::UiCommands;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::window::Window;
@@ -166,6 +166,23 @@ impl Routes {
         self.push(on, Then::Behave(slot, id));
     }
 
+    /// Have `hears` take what the behaviors of the widget `part` make, with the state and the events
+    /// of the widget `whole`.
+    pub(super) fn hear<H: Hears>(&mut self, part: WidgetId, whole: WidgetId, hears: H) {
+        let store = self
+            .behaviors
+            .store_of::<Hearers<H>>(|| Box::<Hearers<H>>::default());
+        let hearers = (self.behaviors.get_mut(store) as &mut dyn Any)
+            .downcast_mut::<Hearers<H>>()
+            .expect("the slot is of its type");
+        let idx = u32::try_from(hearers.list.len()).expect("fewer hearers than nodes");
+        hearers.list.push(hears);
+        self.push(
+            On::Widget(part, WidgetEdge::Event),
+            Then::Behave(Slot { store, idx }, whole),
+        );
+    }
+
     pub(super) fn get(&self, idx: usize) -> Option<Route> {
         self.list.get(idx).copied()
     }
@@ -184,9 +201,28 @@ impl Routes {
         window: &mut Window,
         commands: &mut UiCommands,
     ) -> usize {
-        self.behaviors
-            .get_mut(slot.store)
-            .run(slot.idx, id, input, window, commands)
+        self.behaviors.get_mut(slot.store).run(
+            slot.idx,
+            id,
+            Reached::Input(input),
+            window,
+            commands,
+        )
+    }
+
+    /// Run the hearer at `slot` of the widget `id` over the `idx`th event the last run at `from` made.
+    /// Returns how many events it made in turn.
+    pub(super) fn run_hearer(
+        &mut self,
+        slot: Slot,
+        id: WidgetId,
+        (from, idx): (Slot, usize),
+        window: &mut Window,
+        commands: &mut UiCommands,
+    ) -> usize {
+        let [hearer, part] = self.behaviors.get_two(slot.store, from.store);
+        let heard = Reached::Event(part.event(idx));
+        hearer.run(slot.idx, id, heard, window, commands)
     }
 
     /// The `idx`th event the last run of a behavior of `slot`'s type made.
@@ -195,14 +231,21 @@ impl Routes {
     }
 }
 
-/// The behaviors of one type a record made, with the type erased.
+/// What reached a behavior or a hearer.
+#[derive(Clone, Copy)]
+enum Reached<'a> {
+    Input(WidgetInput<'a>),
+    Event(&'a dyn Any),
+}
+
+/// The behaviors, or the hearers, of one type a record made, with the type erased.
 trait Behaving: Any {
     fn clear(&mut self);
     fn run(
         &mut self,
         idx: u32,
         id: WidgetId,
-        input: WidgetInput<'_>,
+        reached: Reached<'_>,
         window: &mut Window,
         commands: &mut UiCommands,
     ) -> usize;
@@ -233,16 +276,64 @@ impl<B: Behavior> Behaving for Behaviors<B> {
         &mut self,
         idx: u32,
         id: WidgetId,
-        input: WidgetInput<'_>,
+        reached: Reached<'_>,
         window: &mut Window,
         commands: &mut UiCommands,
     ) -> usize {
+        let Reached::Input(input) = reached else {
+            unreachable!("an event goes to a hearer");
+        };
         self.events.clear();
         let behavior = &mut self.list[idx as usize];
         let events = &mut self.events;
         window.lend_state(id, |window, state| {
             behavior.update(state, input, window, commands, events);
         });
+        self.events.len()
+    }
+
+    fn event(&self, idx: usize) -> &dyn Any {
+        &self.events[idx]
+    }
+}
+
+struct Hearers<H: Hears> {
+    list: Vec<H>,
+    events: Vec<H::Event>,
+}
+
+impl<H: Hears> Default for Hearers<H> {
+    fn default() -> Self {
+        Self {
+            list: Vec::new(),
+            events: Vec::new(),
+        }
+    }
+}
+
+impl<H: Hears> Behaving for Hearers<H> {
+    fn clear(&mut self) {
+        self.list.clear();
+        self.events.clear();
+    }
+
+    fn run(
+        &mut self,
+        idx: u32,
+        id: WidgetId,
+        reached: Reached<'_>,
+        window: &mut Window,
+        commands: &mut UiCommands,
+    ) -> usize {
+        let Reached::Event(event) = reached else {
+            unreachable!("an edge goes to a behavior");
+        };
+        self.events.clear();
+        if let Some(heard) = event.downcast_ref::<H::Heard>() {
+            let hearer = &mut self.list[idx as usize];
+            let events = &mut self.events;
+            window.lend_state(id, |_, state| hearer.hear(state, heard, commands, events));
+        }
         self.events.len()
     }
 

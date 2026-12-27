@@ -343,6 +343,12 @@ impl Window {
         self.input.arranged.cascade.is_within(id, ancestor)
     }
 
+    /// Whether the last frame held `id` disabled, itself or by an ancestor.
+    #[inline]
+    pub(crate) fn is_disabled(&self, id: WidgetId) -> bool {
+        self.input.is_disabled(id)
+    }
+
     /// Currently focused widget id, or `None`.
     #[inline]
     pub const fn focused(&self) -> Option<WidgetId> {

@@ -165,6 +165,14 @@ fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
     });
 }
 
+/// Where a setting of the draft stands.
+type Slot<T> = fn(&mut Config) -> &mut T;
+
+/// The draft's setting at `slot` takes `value`.
+fn set<T: 'static>(slot: Slot<T>, value: T) -> Action {
+    Action::page(move |settings: &mut Settings| *slot(&mut settings.draft) = value)
+}
+
 /// The widest the cards run, so a wide window does not stretch a slider across it.
 const CARDS_W: f32 = 1040.0;
 
@@ -238,11 +246,12 @@ fn mount(ui: &mut Ui, k: Kit, draft: &mut Config) {
 }
 
 fn motion(ui: &mut Ui, k: Kit, draft: &mut Config) {
-    let slider = |ui: &mut Ui, value: &mut f32, range, unit: &'static str| {
-        Slider::new(&mut *value, range)
+    let slider = |ui: &mut Ui, value: f32, slot: Slot<f32>, range, unit: &'static str| {
+        Slider::new(value, range)
             .step(0.5)
             .size(SizeSpec::FILL_W)
-            .show(ui);
+            .show(ui)
+            .on_change(ui, move |value| set(slot, value));
         let shown = fmt!(ui, "{value:.1}{unit}");
         Text::new(shown)
             .style(&k.t.mono(k.t.ink))
@@ -251,10 +260,10 @@ fn motion(ui: &mut Ui, k: Kit, draft: &mut Config) {
     };
     card(ui, k, "Motion", Sizing::HUG, |ui| {
         labeled(ui, k, "Slew rate", |ui| {
-            slider(ui, &mut draft.slew, 0.5..=9.0, " °/s");
+            slider(ui, draft.slew, |d| &mut d.slew, 0.5..=9.0, " °/s");
         });
         labeled(ui, k, "Horizon limit", |ui| {
-            slider(ui, &mut draft.horizon, 0.0..=45.0, "°");
+            slider(ui, draft.horizon, |d| &mut d.horizon, 0.0..=45.0, "°");
         });
         labeled(ui, k, "Backlash", |ui| {
             DragValue::new(&mut draft.backlash)
@@ -268,11 +277,12 @@ fn motion(ui: &mut Ui, k: Kit, draft: &mut Config) {
     });
 }
 
-fn connection(ui: &mut Ui, k: Kit, draft: &mut Config) {
+fn connection(ui: &mut Ui, k: Kit, draft: &Config) {
     card(ui, k, "Connection", Sizing::HUG, |ui| {
-        Switch::new(&mut draft.radios_off)
+        Switch::new(draft.radios_off)
             .label("All radios off")
-            .show(ui);
+            .show(ui)
+            .on_change(ui, |v| set(|d| &mut d.radios_off, v));
         Separator::horizontal().show(ui);
         Panel::vstack()
             .id_salt("radios")
@@ -280,26 +290,32 @@ fn connection(ui: &mut Ui, k: Kit, draft: &mut Config) {
             .gap(M.space.md)
             .disabled(draft.radios_off)
             .show(ui, |ui| {
-                Switch::new(&mut draft.wifi).label("Wi-Fi").show(ui);
-                Switch::new(&mut draft.bluetooth)
+                Switch::new(draft.wifi)
+                    .label("Wi-Fi")
+                    .show(ui)
+                    .on_change(ui, |v| set(|d| &mut d.wifi, v));
+                Switch::new(draft.bluetooth)
                     .label("Bluetooth")
-                    .show(ui);
-                Checkbox::new(&mut draft.remote)
+                    .show(ui)
+                    .on_change(ui, |v| set(|d| &mut d.bluetooth, v));
+                Checkbox::new(draft.remote)
                     .id(remote_id())
                     .label("Others may move the mount")
-                    .show(ui);
+                    .show(ui)
+                    .on_change(ui, |v| set(|d| &mut d.remote, v));
                 labeled(ui, k, "Band", |ui| {
-                    ComboBox::new(&mut draft.band, BANDS)
+                    ComboBox::new(&draft.band, BANDS)
                         .size(SizeSpec::FILL_W)
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| set(|d| &mut d.band, v));
                 });
             });
     });
 }
 
-fn upkeep(ui: &mut Ui, k: Kit, draft: &mut Config) {
+fn upkeep(ui: &mut Ui, k: Kit, draft: &Config) {
     labeled(ui, k, "Updates", |ui| {
-        RadioGroup::new(&mut draft.updates)
+        RadioGroup::new(&draft.updates)
             .look(RadioLook::Segment(None))
             .axis(Axis::X)
             .size(SizeSpec::FILL_W)
@@ -311,12 +327,14 @@ fn upkeep(ui: &mut Ui, k: Kit, draft: &mut Config) {
                 ] {
                     options.option(value).label(label).show(ui);
                 }
-            });
+            })
+            .on_change(ui, |v| set(|d| &mut d.updates, v));
     });
-    Switch::new(&mut draft.parks)
+    Switch::new(draft.parks)
         .id(parks_id())
         .label("Park the mount at dawn")
-        .show(ui);
+        .show(ui)
+        .on_change(ui, |v| set(|d| &mut d.parks, v));
 }
 
 fn footer(ui: &mut Ui, app: &mut AppState, k: Kit, settings: &mut Settings) {
@@ -400,7 +418,7 @@ fn ask(ui: &mut Ui, k: Kit, settings: &Settings) {
 
 #[cfg(test)]
 mod tests {
-    use crate::samples::settings::Action;
+    use crate::action::Action;
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, Harness, Key, Shortcut};
 

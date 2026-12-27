@@ -1,7 +1,8 @@
 //! Materials: palantir's stock materials over a page that keeps moving under them, and the same
 //! material under a popup's and a context menu's panel.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::CELL_PADDING;
 use crate::scaffold::api;
@@ -9,7 +10,6 @@ use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
-use palantir::Recording;
 use palantir::glam::Vec2;
 use palantir::{
     Align, BackdropEffect, BackdropFallback, Border, Button, Chrome, Configure, Corners,
@@ -29,7 +29,7 @@ pub(crate) fn popup_button() -> WidgetId {
 
 const LIVE_BOX: Rect = Rect::new(22.0, 52.0, 160.0, 100.0);
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
     Section::new("Looks")
         .apis(&[
             api!(Material::blur),
@@ -144,7 +144,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
             chrome_demo(ui, k);
         });
 
-    live(ui, k);
+    live(ui, k, app);
 }
 
 #[derive(Debug)]
@@ -166,7 +166,7 @@ impl Default for LiveBackdrop {
 }
 
 /// One frosted backdrop over the turning page, its text held to 4.5:1 by the floor.
-fn live(ui: &mut Ui, k: Kit) {
+fn live(ui: &mut Ui, k: Kit, app: &mut AppState) {
     Section::new("Live material")
         .apis(&[api!(Material::with_min_luminance_for)])
         .show(ui, k, |ui| {
@@ -177,25 +177,30 @@ fn live(ui: &mut Ui, k: Kit) {
                  lifts whatever shows through, so the label keeps 4.5:1 at any setting; switch it \
                  off to see the label sink into the dark stripes.",
             );
-            ui.with_singleton::<LiveBackdrop, _>(|ui, l| {
+            app.with_page::<LiveBackdrop, _>(|_, l| {
                 Knob {
                     label: "blur",
                     range: 0.0..=40.0,
                     step: 1.0,
                     unit: " px",
                 }
-                .show(ui, k, &mut l.blur);
+                .show(ui, k, l.blur)
+                .on_change(ui, |v| Action::set(|s: &mut LiveBackdrop| &mut s.blur, v));
                 Knob {
                     label: "fill",
                     range: 0.0..=0.9,
                     step: 0.05,
                     unit: "",
                 }
-                .show(ui, k, &mut l.fill);
+                .show(ui, k, l.fill)
+                .on_change(ui, |v| Action::set(|s: &mut LiveBackdrop| &mut s.fill, v));
                 let ink = RgbaF32::hex(0x14161a);
                 let fill = RgbaF32::WHITE.with_alpha(l.fill);
                 scaffold::row(ui, |ui| {
-                    Switch::new(&mut l.hold).label("Hold the ink").show(ui);
+                    Switch::new(l.hold)
+                        .label("Hold the ink")
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|s: &mut LiveBackdrop| &mut s.hold, v));
                 });
                 let frosted = Material::frosted(l.blur);
                 let material = if l.hold {

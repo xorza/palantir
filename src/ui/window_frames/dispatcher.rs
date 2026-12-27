@@ -11,6 +11,7 @@ use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::scroll_input::ScrollInput;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
+use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent};
 use crate::primitives::input::shortcut::Shortcut;
 use crate::ui::Ui;
@@ -261,9 +262,12 @@ impl<A: 'static> Dispatcher<A> {
     /// Run the rows of `input` on the widget `id`, then each behavior that takes it, in record order.
     /// Whether there were any.
     fn deliver(&mut self, window: &mut Window, id: WidgetId, input: WidgetInput<'_>) -> bool {
-        if !input.ends() && window.input.is_disabled(id) {
-            return false;
-        }
+        let input = match input {
+            input if !window.input.is_disabled(id) => input,
+            WidgetInput::Click(button, _) => WidgetInput::Release(button),
+            input if input.ends() => input,
+            _ => return false,
+        };
         let mut met = false;
         for route in self.shown.routes.iter() {
             if let On::Widget(of, edge) = route.on
@@ -306,15 +310,39 @@ impl<A: 'static> Dispatcher<A> {
             .shown
             .routes
             .run(slot, whole, input, window, &mut self.widget_commands);
+        self.give_events(window, slot, whole, events);
+    }
+
+    /// Hand each of the `events` the last run at `slot` made for the widget `whole` to its rows, and to
+    /// the widget it is a part of, whose own events go on so.
+    fn give_events(&mut self, window: &mut Window, slot: Slot, whole: WidgetId, events: usize) {
         for idx in 0..events {
-            let event = self.shown.routes.event(slot, idx);
-            for route in self.shown.routes.iter() {
-                if let (On::Widget(of, WidgetEdge::Event), Then::Map(map)) = (route.on, route.then)
-                    && of == whole
-                {
-                    self.shown
-                        .maps
-                        .give(map, RowInput::Event(event), &mut self.actions);
+            let mut at = 0;
+            while let Some(route) = self.shown.routes.get(at) {
+                at += 1;
+                if !matches!(route.on, On::Widget(of, WidgetEdge::Event) if of == whole) {
+                    continue;
+                }
+                match route.then {
+                    Then::Map(map) => {
+                        let event = self.shown.routes.event(slot, idx);
+                        self.shown
+                            .maps
+                            .give(map, RowInput::Event(event), &mut self.actions);
+                    }
+                    Then::Behave(hearer, outer) => {
+                        let made = self.shown.routes.run_hearer(
+                            hearer,
+                            outer,
+                            (slot, idx),
+                            window,
+                            &mut self.widget_commands,
+                        );
+                        self.give_events(window, hearer, outer, made);
+                    }
+                    Then::Click(_) | Then::Close(..) => {
+                        unreachable!("an event gives an action or goes to a hearer")
+                    }
                 }
             }
         }
@@ -371,7 +399,10 @@ impl<A: 'static> Dispatcher<A> {
                         }
                         Then::Click(id) => {
                             let input = &mut window.input;
-                            if matches!(on, KeyMatch::Strike(..)) && !input.is_disabled(id) {
+                            if input.is_disabled(id) {
+                                continue;
+                            }
+                            if matches!(on, KeyMatch::Strike(..)) {
                                 input.acted_by_key();
                             }
                             let click = input.click_by_key(id, press.mods);
@@ -566,6 +597,12 @@ impl<A: 'static> Dispatcher<A> {
                 change(window);
                 self.tell_focus(window);
             }
+            Command::Click(id) => {
+                let click = window.input.click_by_key(id, Modifiers::NONE);
+                if !window.input.is_disabled(id) {
+                    self.deliver(window, id, WidgetInput::Click(PointerButton::Left, click));
+                }
+            }
             Command::CloseOverlay(id, how) => {
                 self.deliver(window, id, WidgetInput::Close(how));
             }
@@ -615,6 +652,7 @@ fn step_input(input: &Input, step: PointerStep) -> WidgetInput<'static> {
     match kind {
         StepKind::Pressed { count } => WidgetInput::Press(button, click(count)),
         StepKind::Clicked { count } => WidgetInput::Click(button, click(count)),
+        StepKind::Released => WidgetInput::Release(button),
         StepKind::Dragged { phase, travel } => WidgetInput::Drag(
             button,
             Drag {

@@ -159,6 +159,7 @@ pub(super) enum Command {
     /// A change of the focus or of what a widget keeps.
     Change(Box<dyn FnOnce(&mut Window)>),
     CommitEdit,
+    Click(WidgetId),
     CloseOverlay(WidgetId, OverlayClose),
     OpenWindow(WindowToken, Box<WindowConfig>),
     CloseWindow(WindowToken),
@@ -174,6 +175,7 @@ impl fmt::Debug for Command {
         f.write_str(match self {
             Self::Change(_) => "Change",
             Self::CommitEdit => "CommitEdit",
+            Self::Click(_) => "Click",
             Self::CloseOverlay(..) => "CloseOverlay",
             Self::OpenWindow(..) => "OpenWindow",
             Self::CloseWindow(_) => "CloseWindow",
@@ -232,6 +234,11 @@ impl UiCommands {
     /// A key acted on the focused widget: its ring shows.
     pub(crate) fn acted_by_key(&mut self) {
         self.change(|window| window.input.acted_by_key());
+    }
+
+    /// Click the widget `id` as a key that acts on it does, whose rows and behavior take the click.
+    pub(crate) fn click(&mut self, id: WidgetId) {
+        self.push(Command::Click(id));
     }
 
     /// Tell the overlay `id` to close, as `how` says.

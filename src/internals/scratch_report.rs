@@ -29,7 +29,7 @@ struct Screen {
 }
 
 impl Screen {
-    fn render(&mut self, scale: usize, ui: &mut Ui) {
+    fn render(&self, scale: usize, ui: &mut Ui) {
         Panel::vstack()
             .id_salt("scratch-screen")
             .size(SizeSpec::FILL)
@@ -44,7 +44,7 @@ impl Screen {
                         .show(ui, |ui| {
                             Text::new("label").id_salt("label").show(ui);
                             Button::new().id_salt("button").label("go").show(ui);
-                            Checkbox::new(&mut self.checked).id_salt("check").show(ui);
+                            Checkbox::new(self.checked).id_salt("check").show(ui);
                         });
                 }
             });

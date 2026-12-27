@@ -16,7 +16,7 @@ use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Inspector, Number};
+use crate::stage::inspector::{Inspector, Number, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Debug)]
@@ -88,20 +88,20 @@ impl Demo for CustomWidget {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let size = Number {
             range: 60.0..=220.0,
             step: 4.0,
             unit: " px",
         };
-        inspector.number("size", &mut self.size, size);
+        inspector.number(field!(size), size);
         let sweep = Number {
             range: 0.5..=1.8,
             step: 0.1,
             unit: " π",
         };
-        inspector.number("sweep", &mut self.sweep, sweep);
-        inspector.count("step", &mut self.step, 1..=25);
+        inspector.number(field!(sweep), sweep);
+        inspector.count(field!(step), 1..=25);
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {

@@ -1,10 +1,9 @@
 //! What a person checks by hand, as no harness can: the platform's pointers, a real input method,
 //! a real window's close button, and rounded clips looked at closely.
 
-use palantir::Recording;
 mod clips;
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use palantir::{
     Align, Checkbox, Configure, CursorIcon, Panel, Sense, SizeSpec, Sizing, Text, TextEdit,
     TextWrap, fmt,
@@ -64,8 +63,8 @@ struct Checks {
     preedit: String,
 }
 
-fn show(ui: &mut Ui, _app: &mut AppState, k: Kit) {
-    ui.with_singleton::<Checks, _>(|ui, checks| {
+fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
+    app.with_page::<Checks, _>(|_, checks| {
         part(ui, k, "Pointers", |ui| {
             note(ui, k, "Hover each: the platform draws its own.");
             cursors(ui, k);
@@ -75,10 +74,10 @@ fn show(ui: &mut Ui, _app: &mut AppState, k: Kit) {
                        Space to pick a candidate, Enter to commit.";
             note(ui, k, how);
             input_method(ui, k, checks);
-            list(ui, &mut checks.ticks, 0, &INPUT_METHOD);
+            list(ui, checks.ticks, 0, &INPUT_METHOD);
         });
         part(ui, k, "The close button", |ui| {
-            list(ui, &mut checks.ticks, INPUT_METHOD.len(), &CLOSE);
+            list(ui, checks.ticks, INPUT_METHOD.len(), &CLOSE);
         });
         part(ui, k, "Rounded clips", |ui| {
             let what = "Each clip cuts what runs past it along its own arc, smooth and with nothing \
@@ -162,18 +161,16 @@ fn input_method(ui: &mut Ui, k: Kit, checks: &mut Checks) {
 }
 
 /// A box for each of `items`, whose ticks start at bit `from`.
-fn list(ui: &mut Ui, ticks: &mut u32, from: usize, items: &[&'static str]) {
+fn list(ui: &mut Ui, ticks: u32, from: usize, items: &[&'static str]) {
     for (idx, &item) in (from..).zip(items) {
         let bit = 1 << idx;
-        let mut done = *ticks & bit != 0;
-        if Checkbox::new(&mut done)
+        Checkbox::new(ticks & bit != 0)
             .id_salt(item)
             .label(item)
             .show(ui)
-            .changed
-        {
-            *ticks ^= bit;
-        }
+            .on_change(ui, move |_| {
+                Action::page(move |checks: &mut Checks| checks.ticks ^= bit)
+            });
     }
 }
 
@@ -195,10 +192,11 @@ fn clip_cases(ui: &mut Ui, k: Kit) {
 
 #[cfg(test)]
 mod tests {
+    use crate::checks::Checks;
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, Harness};
 
-    use crate::checks::{CLOSE, Checks, INPUT_METHOD};
+    use crate::checks::{CLOSE, INPUT_METHOD};
     use crate::page::Page;
     use crate::shell::Shell;
 
@@ -218,7 +216,7 @@ mod tests {
         ] {
             h.click(label);
             h.session(&mut shell).settle().unwrap();
-            let held = h.ui().singleton::<Checks>().unwrap().ticks;
+            let held = shell.app.pages.state::<Checks>().ticks;
             assert_eq!(held, ticks, "{label}");
         }
     }

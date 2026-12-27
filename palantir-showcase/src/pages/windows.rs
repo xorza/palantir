@@ -104,9 +104,12 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
             );
             scaffold::well(ui, k, |ui| {
                 let exit = app.pages.state::<ExitState>();
-                Checkbox::new(&mut exit.pretend_dirty)
+                Checkbox::new(exit.pretend_dirty)
                     .label("simulate unsaved changes")
-                    .show(ui);
+                    .show(ui)
+                    .on_change(ui, |v| {
+                        Action::set(|s: &mut ExitState| &mut s.pretend_dirty, v)
+                    });
                 // The OS close button needs a real window, which no harness drives.
                 scaffold::checklist(
                     ui,

@@ -14,6 +14,7 @@ use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::segmented::SegmentedTheme;
+use crate::ui::edit::Edit;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
@@ -42,91 +43,89 @@ fn option(idx: u32) -> WidgetId {
     option_id(group(), idx)
 }
 
-/// One frame of the group's options, in order: each one's rect and `changed`, and the group's.
-#[derive(Debug)]
-struct Rows {
-    rects: [Option<Rect>; 3],
-    changed: [bool; 3],
-    group_changed: bool,
-}
+type Picking = Edit<Option<Pick>>;
 
 /// A Tab stop, the group of the three picks in `look`, and another Tab stop, in record order.
-fn record(ui: &mut Ui, look: RadioLook<'_>, disabled: bool, cur: &mut Option<Pick>) -> Rows {
-    let mut rows = Rows {
-        rects: [None; 3],
-        changed: [false; 3],
-        group_changed: false,
-    };
+fn record(ui: &mut Ui<Picking>, look: RadioLook<'_>, disabled: bool, cur: Option<Pick>) {
     Panel::vstack().auto_id().show(ui, |ui| {
         Block::new()
             .id(WidgetId::from_hash("before"))
             .focusable(true)
             .show(ui);
-        rows.group_changed = RadioGroup::new(cur)
+        RadioGroup::new(&cur)
             .id(group())
             .axis(Axis::X)
             .look(look)
             .disabled(disabled)
             .show(ui, |ui, options| {
-                for (idx, pick) in PICKS.into_iter().enumerate() {
-                    let r = options
+                for pick in PICKS {
+                    options
                         .option(Some(pick))
                         .label(format!("{pick:?}"))
                         .show(ui);
-                    rows.rects[idx] = r.response.rect;
-                    rows.changed[idx] = r.changed;
                 }
             })
-            .changed;
+            .on_event(ui, |edit| *edit);
         Block::new()
             .id(WidgetId::from_hash("after"))
             .focusable(true)
             .show(ui);
     });
-    rows
 }
 
-fn settled(look: RadioLook<'_>, cur: &mut Option<Pick>) -> Harness {
-    let mut h = Harness::mono(UVec2::new(400, 200));
+/// One frame of [`record`], and the edits the group gave ahead of it.
+fn frame(h: &mut Harness<Picking>, look: RadioLook<'_>, cur: &mut Option<Pick>) -> Vec<Picking> {
+    h.frame_over(cur, |ui, cur| record(ui, look, false, *cur))
+}
+
+fn settled(look: RadioLook<'_>, cur: &mut Option<Pick>) -> Harness<Picking> {
+    let mut h = Harness::acting(UVec2::new(400, 200));
     for _ in 0..2 {
-        h.frame(|ui| {
-            record(ui, look, false, cur);
-        });
+        frame(&mut h, look, cur);
     }
     h
 }
 
-/// A click checks its option and only that option reports `changed`; a click on the checked one
-/// is `clicked()` but no pick.
+/// The edits of a pick, which commits at once.
+const fn step(pick: Pick) -> [Picking; 2] {
+    [Edit::Changed(Some(pick)), Edit::Committed(Some(pick))]
+}
+
+/// A click checks its option; a click on the checked one edits nothing.
 #[test]
 fn a_click_checks_its_option_in_each_look() {
     for look in LOOKS {
         let mut cur = Some(Pick::A);
         let mut h = settled(look, &mut cur);
-        let rows = h.frame_value(|ui| record(ui, look, false, &mut cur));
-        assert_eq!(rows.changed, [false; 3], "{look:?}: an untouched frame");
-        let center = |rect: Option<Rect>| rect.expect("arranged").center();
-        let (b, c) = (center(rows.rects[1]), center(rows.rects[2]));
-
-        h.click(b);
-        let rows = h.frame_value(|ui| record(ui, look, false, &mut cur));
-        assert_eq!(cur, Some(Pick::B), "{look:?}");
-        assert_eq!(rows.changed, [false, true, false], "{look:?}");
-        assert!(rows.group_changed, "{look:?}: the group reports the pick");
-
-        h.click(c);
-        h.frame(|ui| {
-            record(ui, look, false, &mut cur);
-        });
-        h.click(c);
-        let rows = h.frame_value(|ui| record(ui, look, false, &mut cur));
-        assert_eq!(cur, Some(Pick::C), "{look:?}");
+        assert_eq!(frame(&mut h, look, &mut cur), [], "{look:?}: untouched");
+        for pick in [Pick::B, Pick::C] {
+            h.click(option(pick as u32));
+            assert_eq!(frame(&mut h, look, &mut cur), step(pick), "{look:?}");
+            assert_eq!(cur, Some(pick), "{look:?}");
+        }
+        h.click(option(2));
         assert_eq!(
-            rows.changed, [false; 3],
+            frame(&mut h, look, &mut cur),
+            [],
             "{look:?}: the checked option latches"
         );
-        assert!(!rows.group_changed, "{look:?}");
     }
+}
+
+/// Two picks one frame holds come in order, and the option checked is the one the first left: a click
+/// on B and then on A, from A, ends on A.
+#[test]
+fn picks_of_one_frame_follow_each_other() {
+    let look = LOOKS[0];
+    let mut cur = Some(Pick::A);
+    let mut h = settled(look, &mut cur);
+    h.ui_mut().set_focus(option(0));
+    frame(&mut h, look, &mut cur);
+    h.key(Key::ArrowRight);
+    h.key(Key::ArrowLeft);
+    let edits = frame(&mut h, look, &mut cur);
+    assert_eq!(edits, [step(Pick::B), step(Pick::A)].concat());
+    assert_eq!(h.ui().focused(), Some(option(0)));
 }
 
 /// The group is one Tab stop: Tab from the stop before lands on the checked option, or the first
@@ -141,9 +140,7 @@ fn the_group_is_one_tab_stop_on_its_checked_option() {
             let mut walk = Vec::new();
             for _ in 0..2 {
                 h.key(Key::Tab);
-                h.frame(|ui| {
-                    record(ui, look, false, &mut cur);
-                });
+                frame(&mut h, look, &mut cur);
                 walk.push(h.ui().focused());
             }
             assert_eq!(
@@ -169,9 +166,7 @@ fn arrows_move_focus_and_the_pick_together() {
         let mut cur = Some(Pick::B);
         let mut h = settled(look, &mut cur);
         h.ui_mut().set_focus(option(1));
-        h.frame(|ui| {
-            record(ui, look, false, &mut cur);
-        });
+        frame(&mut h, look, &mut cur);
         for (key, want) in [
             (Key::ArrowRight, 2),
             (Key::ArrowDown, 0),
@@ -183,21 +178,14 @@ fn arrows_move_focus_and_the_pick_together() {
             (Key::End, 2),
         ] {
             h.key(key);
-            let rows = h.frame_value(|ui| record(ui, look, false, &mut cur));
             let label = format!("{look:?} {key:?} to {want}");
-            assert_eq!(cur, Some(PICKS[want]), "{label}");
-            assert!(rows.group_changed, "{label}: the pick reports");
-            h.frame(|ui| {
-                record(ui, look, false, &mut cur);
-            });
+            assert_eq!(frame(&mut h, look, &mut cur), step(PICKS[want]), "{label}");
             assert_eq!(h.ui().focused(), Some(option(want as u32)), "{label}");
         }
 
         h.hold_modifiers(Modifiers::SHIFT);
         h.key(Key::ArrowRight);
-        h.frame(|ui| {
-            record(ui, look, false, &mut cur);
-        });
+        frame(&mut h, look, &mut cur);
         assert_eq!(cur, Some(Pick::C), "{look:?}: Shift+Right picks nothing");
     }
 }
@@ -209,13 +197,9 @@ fn space_checks_the_focused_option() {
         let mut cur = None;
         let mut h = settled(look, &mut cur);
         h.ui_mut().set_focus(option(0));
-        h.frame(|ui| {
-            record(ui, look, false, &mut cur);
-        });
+        frame(&mut h, look, &mut cur);
         h.key(Key::Char(' '));
-        let rows = h.frame_value(|ui| record(ui, look, false, &mut cur));
-        assert_eq!(cur, Some(Pick::A), "{look:?}");
-        assert_eq!(rows.changed, [true, false, false], "{look:?}");
+        assert_eq!(frame(&mut h, look, &mut cur), step(Pick::A), "{look:?}");
     }
 }
 
@@ -225,17 +209,15 @@ fn a_disabled_group_moves_nothing() {
     for look in LOOKS {
         let mut cur = Some(Pick::A);
         let mut h = settled(look, &mut cur);
-        let rows = h.frame_value(|ui| record(ui, look, true, &mut cur));
+        let mut frame = |h: &mut Harness<Picking>| {
+            h.frame_over(&mut cur, |ui, cur| record(ui, look, true, *cur))
+        };
+        frame(&mut h);
         h.ui_mut().set_focus(option(0));
         h.key(Key::ArrowRight);
-        h.frame(|ui| {
-            record(ui, look, true, &mut cur);
-        });
-        h.click(rows.rects[2].expect("arranged").center());
-        h.frame(|ui| {
-            record(ui, look, true, &mut cur);
-        });
-        assert_eq!(cur, Some(Pick::A), "{look:?}");
+        assert_eq!(frame(&mut h), [], "{look:?}: an arrow");
+        h.click(h.center_of(option(2)));
+        assert_eq!(frame(&mut h), [], "{look:?}: a click");
     }
 }
 
@@ -249,8 +231,8 @@ enum Out {
 }
 
 /// The three picks, those of `off` out of reach by `out`, and a Tab stop after the group.
-fn record_out(ui: &mut Ui, out: Out, off: [bool; 3], cur: &mut Option<Pick>) {
-    RadioGroup::new(cur).id(group()).show(ui, |ui, options| {
+fn record_out(ui: &mut Ui<Picking>, out: Out, off: [bool; 3], cur: Option<Pick>) {
+    let picked = RadioGroup::new(&cur).id(group()).show(ui, |ui, options| {
         for (pick, off) in PICKS.into_iter().zip(off) {
             let panel = Panel::vstack().id_salt(format!("{pick:?}"));
             let panel = match out {
@@ -269,6 +251,7 @@ fn record_out(ui: &mut Ui, out: Out, off: [bool; 3], cur: &mut Option<Pick>) {
             });
         }
     });
+    picked.on_event(ui, |edit| *edit);
     Block::new()
         .id(WidgetId::from_hash("after"))
         .focusable(true)
@@ -286,12 +269,17 @@ fn arrows_and_tab_pass_a_disabled_option_by() {
         Out::Hidden,
         Out::InHiddenPanel,
     ] {
+        let frames = |h: &mut Harness<Picking>, off: [bool; 3], cur: &mut Option<Pick>| {
+            for _ in 0..2 {
+                h.frame_over(cur, |ui, cur| record_out(ui, out, off, *cur));
+            }
+        };
         let only_b = [false, true, false];
         let mut cur = Some(Pick::A);
-        let mut h = Harness::mono(UVec2::new(400, 200));
-        h.prime(2, |ui| record_out(ui, out, only_b, &mut cur));
+        let mut h = Harness::acting(UVec2::new(400, 200));
+        frames(&mut h, only_b, &mut cur);
         h.ui_mut().set_focus(option(0));
-        h.frame(|ui| record_out(ui, out, only_b, &mut cur));
+        frames(&mut h, only_b, &mut cur);
         for (key, want) in [
             (Key::ArrowRight, Pick::C),
             (Key::ArrowLeft, Pick::A),
@@ -299,7 +287,7 @@ fn arrows_and_tab_pass_a_disabled_option_by() {
             (Key::Home, Pick::A),
         ] {
             h.key(key);
-            h.prime(2, |ui| record_out(ui, out, only_b, &mut cur));
+            frames(&mut h, only_b, &mut cur);
             assert_eq!(cur, Some(want), "{out:?}: {key:?} passes B by");
         }
 
@@ -309,10 +297,10 @@ fn arrows_and_tab_pass_a_disabled_option_by() {
             ([false, false, true], Key::End, Pick::A, Pick::B),
         ] {
             let mut cur = Some(from);
-            h.prime(2, |ui| record_out(ui, out, off, &mut cur));
+            frames(&mut h, off, &mut cur);
             h.ui_mut().set_focus(option(from as u32));
             h.key(key);
-            h.prime(2, |ui| record_out(ui, out, off, &mut cur));
+            frames(&mut h, off, &mut cur);
             assert_eq!(cur, Some(want), "{out:?}: {key:?} with {off:?} out");
             assert_eq!(
                 h.ui().focused(),
@@ -327,10 +315,10 @@ fn arrows_and_tab_pass_a_disabled_option_by() {
         h.hold_modifiers(Modifiers::SHIFT);
         for checked in [None, Some(Pick::A)] {
             let mut cur = checked;
-            h.prime(2, |ui| record_out(ui, out, a_and_b, &mut cur));
+            frames(&mut h, a_and_b, &mut cur);
             h.ui_mut().set_focus(WidgetId::from_hash("after"));
             h.key(Key::Tab);
-            h.frame(|ui| record_out(ui, out, a_and_b, &mut cur));
+            frames(&mut h, a_and_b, &mut cur);
             assert_eq!(
                 h.ui().focused(),
                 Some(option(2)),
@@ -347,24 +335,19 @@ fn arrows_and_tab_pass_a_disabled_option_by() {
 fn a_cleared_group_keeps_a_tab_stop() {
     for look in LOOKS {
         let mut cur = Some(Pick::B);
-        let mut h = Harness::mono(UVec2::new(400, 200));
-        h.prime(3, |ui| {
-            record(ui, look, false, &mut cur);
-        });
-        let passes = |h: &mut Harness, cur: &mut Option<Pick>| {
-            h.frame_passes(|ui| {
-                record(ui, look, false, cur);
-            })
-            .len()
+        let mut h = Harness::acting(UVec2::new(400, 200));
+        h.prime(3, |ui| record(ui, look, false, cur));
+        let passes = |h: &mut Harness<Picking>, cur: Option<Pick>| {
+            h.frame_passes(|ui| record(ui, look, false, cur)).len()
         };
-        assert_eq!(passes(&mut h, &mut cur), 1, "{look:?}: a steady frame");
+        assert_eq!(passes(&mut h, cur), 1, "{look:?}: a steady frame");
         cur = None;
-        assert_eq!(passes(&mut h, &mut cur), 2, "{look:?}: the clearing one");
-        assert_eq!(passes(&mut h, &mut cur), 1, "{look:?}: steady again");
+        assert_eq!(passes(&mut h, cur), 2, "{look:?}: the clearing one");
+        assert_eq!(passes(&mut h, cur), 1, "{look:?}: steady again");
         h.key(Key::Tab);
-        passes(&mut h, &mut cur);
+        passes(&mut h, cur);
         h.key(Key::Tab);
-        passes(&mut h, &mut cur);
+        passes(&mut h, cur);
         assert_eq!(h.ui().focused(), Some(option(0)), "{look:?}");
     }
 }
@@ -373,10 +356,9 @@ fn a_cleared_group_keeps_a_tab_stop() {
 #[test]
 fn an_option_refuses_an_id_of_its_own() {
     let mut h = Harness::mono(UVec2::new(200, 100));
-    let mut value = Some(Pick::A);
     panic_probe::assert_panics_with("a radio option takes its id from its group", || {
         h.frame(|ui| {
-            RadioGroup::new(&mut value)
+            RadioGroup::new(&Some(Pick::A))
                 .id(group())
                 .show(ui, |ui, options| {
                     options
@@ -393,7 +375,7 @@ fn an_option_refuses_an_id_of_its_own() {
 /// each override hold distinct values, so no look reads the wrong slot.
 #[test]
 fn each_look_reads_its_own_slot_over_the_themes() {
-    let mut h = Harness::mono(UVec2::new(400, 200));
+    let mut h = Harness::acting(UVec2::new(400, 200));
     h.ui_mut().theme_mut().radio.toggle.gap = 5.0;
     h.ui_mut().theme_mut().segmented.track_padding = Spacing::all(3.0);
     let mut pip = h.ui().theme().radio.clone();
@@ -401,11 +383,8 @@ fn each_look_reads_its_own_slot_over_the_themes() {
     let mut segment = h.ui().theme().segmented.clone();
     segment.track_padding = Spacing::all(11.0);
 
-    let measure = |h: &mut Harness, look: RadioLook<'_>| {
-        let mut cur = Some(Pick::A);
-        h.frame(|ui| {
-            record(ui, look, false, &mut cur);
-        });
+    let measure = |h: &mut Harness<Picking>, look: RadioLook<'_>| {
+        frame(h, look, &mut Some(Pick::A));
         match look {
             RadioLook::Pip(_) => {
                 let label = h.rect(option(0).with("label")).expect("label arranged");
@@ -426,8 +405,8 @@ fn each_look_reads_its_own_slot_over_the_themes() {
 
 /// A segment track of the three picks along `axis` in `slot`, its labels of three lengths, a Hug
 /// group so the shares are the layout's to make equal.
-fn track(ui: &mut Ui, slot: &SegmentedTheme, axis: Axis, cur: &mut Option<Pick>) {
-    RadioGroup::new(cur)
+fn track(ui: &mut Ui<Picking>, slot: &SegmentedTheme, axis: Axis, cur: Option<Pick>) {
+    RadioGroup::new(&cur)
         .id(group())
         .axis(axis)
         .look(RadioLook::Segment(Some(slot)))
@@ -435,7 +414,8 @@ fn track(ui: &mut Ui, slot: &SegmentedTheme, axis: Axis, cur: &mut Option<Pick>)
             for (pick, label) in PICKS.into_iter().zip(["A", "A much longer label", "C"]) {
                 options.option(Some(pick)).label(label).show(ui);
             }
-        });
+        })
+        .on_event(ui, |edit| *edit);
 }
 
 fn pill() -> WidgetId {
@@ -447,11 +427,11 @@ fn pill() -> WidgetId {
 #[test]
 fn the_pill_lies_on_the_checked_segment_of_equal_shares() {
     for axis in [Axis::X, Axis::Y] {
-        let mut h = Harness::mono(UVec2::new(600, 300));
+        let mut h = Harness::acting(UVec2::new(600, 300));
         let slot = h.ui().theme().segmented.clone();
         let mut cur = Some(Pick::B);
         for _ in 0..2 {
-            h.frame(|ui| track(ui, &slot, axis, &mut cur));
+            h.frame_over(&mut cur, |ui, cur| track(ui, &slot, axis, *cur));
         }
         let rects = [0, 1, 2].map(|idx| h.rect(option(idx)).expect("segment arranged"));
         let extent = |r: Rect| match axis {
@@ -468,18 +448,18 @@ fn the_pill_lies_on_the_checked_segment_of_equal_shares() {
 /// after 50 ms, on the new segment after 100.
 #[test]
 fn a_pick_slides_the_pill_to_the_new_segment() {
-    let mut h = Harness::mono(UVec2::new(600, 200));
+    let mut h = Harness::acting(UVec2::new(600, 200));
     let mut slot = h.ui().theme().segmented.clone();
     slot.slide = AnimationSpec::duration(Duration::from_millis(100), Easing::Linear);
     let mut cur = Some(Pick::A);
     for _ in 0..2 {
-        h.frame(|ui| track(ui, &slot, Axis::X, &mut cur));
+        h.frame_over(&mut cur, |ui, cur| track(ui, &slot, Axis::X, *cur));
     }
     let [a, c] = [0, 2].map(|idx| h.rect(option(idx)).expect("segment arranged"));
     assert_eq!(h.rect(pill()), Some(a), "premise: the pill rests on A");
 
     h.click(c.center());
-    h.frame(|ui| track(ui, &slot, Axis::X, &mut cur));
+    h.frame_over(&mut cur, |ui, cur| track(ui, &slot, Axis::X, *cur));
     assert_eq!(cur, Some(Pick::C));
     assert_eq!(
         h.rect(pill()).map(|r| r.min.x),
@@ -487,13 +467,13 @@ fn a_pick_slides_the_pill_to_the_new_segment() {
         "it starts from A"
     );
     h.advance(Duration::from_millis(50));
-    h.frame(|ui| track(ui, &slot, Axis::X, &mut cur));
+    h.frame_over(&mut cur, |ui, cur| track(ui, &slot, Axis::X, *cur));
     let half = h.rect(pill()).expect("pill arranged").min.x;
     // Two shares of travel at half way: one share past A, where B starts.
     let b = h.rect(option(1)).expect("segment arranged");
     assert!((half - b.min.x).abs() < 1e-3, "{half} against {}", b.min.x);
     h.advance(Duration::from_millis(60));
-    h.frame(|ui| track(ui, &slot, Axis::X, &mut cur));
+    h.frame_over(&mut cur, |ui, cur| track(ui, &slot, Axis::X, *cur));
     assert_eq!(h.rect(pill()), Some(c), "it lands on C");
 }
 
@@ -501,17 +481,17 @@ fn a_pick_slides_the_pill_to_the_new_segment() {
 /// nothing is checked.
 #[test]
 fn a_track_draws_its_pill_on_its_first_frame() {
-    let mut h = Harness::mono(UVec2::new(600, 200));
+    let mut h = Harness::acting(UVec2::new(600, 200));
     let slot = h.ui().theme().segmented.clone();
     h.frame(|ui| {
         Block::new().id(WidgetId::from_hash("before")).show(ui);
     });
     let mut cur = Some(Pick::C);
-    h.frame(|ui| track(ui, &slot, Axis::X, &mut cur));
+    h.frame_over(&mut cur, |ui, cur| track(ui, &slot, Axis::X, *cur));
     assert_eq!(h.rect(pill()), h.rect(option(2)));
     let mut none = None;
-    h.frame(|ui| track(ui, &slot, Axis::X, &mut none));
-    h.frame(|ui| track(ui, &slot, Axis::X, &mut none));
+    h.frame_over(&mut none, |ui, cur| track(ui, &slot, Axis::X, *cur));
+    h.frame_over(&mut none, |ui, cur| track(ui, &slot, Axis::X, *cur));
     assert_eq!(h.rect(pill()), None, "no option is checked");
 }
 
@@ -521,10 +501,9 @@ fn a_track_draws_its_pill_on_its_first_frame() {
 fn a_track_that_gains_an_option_moves_its_pill_that_frame() {
     let mut h = Harness::mono(UVec2::new(600, 200));
     let slot = h.ui().theme().segmented.clone();
-    let mut cur = Some(Pick::B);
-    let record = |h: &mut Harness, count: usize, cur: &mut Option<Pick>| {
+    let record = |h: &mut Harness, count: usize| {
         h.frame(|ui| {
-            RadioGroup::new(cur)
+            RadioGroup::new(&Some(Pick::B))
                 .id(group())
                 .axis(Axis::X)
                 .look(RadioLook::Segment(Some(&slot)))
@@ -540,11 +519,11 @@ fn a_track_that_gains_an_option_moves_its_pill_that_frame() {
         });
     };
     for _ in 0..2 {
-        record(&mut h, 2, &mut cur);
+        record(&mut h, 2);
     }
     let two = h.rect(option(1)).expect("segment arranged");
     assert_eq!(h.rect(pill()), Some(two), "premise: on B of two");
-    record(&mut h, 3, &mut cur);
+    record(&mut h, 3);
     let three = h.rect(option(1)).expect("segment arranged");
     assert_ne!(three, two, "a third option narrows the shares");
     assert_eq!(h.rect(pill()), Some(three), "and the pill follows them");
@@ -626,10 +605,9 @@ fn an_option_shows_its_icon_before_its_label() {
             .assets()
             .load_icons(IconTable::from_svgs([("mark", ONE_COLOR)]).expect("the svg parses"));
         let mark = icons.by_name("mark").expect("registered");
-        let mut cur = Some(Pick::A);
         for _ in 0..2 {
             h.frame(|ui| {
-                RadioGroup::new(&mut cur)
+                RadioGroup::new(&Some(Pick::A))
                     .id(group())
                     .axis(Axis::X)
                     .look(look)
@@ -669,7 +647,7 @@ fn show_with_paints_a_glyph_in_the_labels_ink() {
         (RadioLook::Pip(None), false),
     ] {
         let mut h = Harness::mono(UVec2::new(600, 200));
-        let mut cur = if checked {
+        let cur = if checked {
             Some(Pick::A)
         } else {
             Some(Pick::B)
@@ -677,7 +655,7 @@ fn show_with_paints_a_glyph_in_the_labels_ink() {
         let mut handed = None;
         for _ in 0..2 {
             h.frame(|ui| {
-                RadioGroup::new(&mut cur)
+                RadioGroup::new(&cur)
                     .id(group())
                     .axis(Axis::X)
                     .look(look)
@@ -713,10 +691,9 @@ fn an_option_refuses_an_icon_and_a_painted_glyph() {
         .assets()
         .load_icons(IconTable::from_svgs([("mark", ONE_COLOR)]).expect("the svg parses"));
     let mark = icons.by_name("mark").expect("registered");
-    let mut value = Some(Pick::A);
     panic_probe::assert_panics_with("a radio option paints one glyph", || {
         h.frame(|ui| {
-            RadioGroup::new(&mut value)
+            RadioGroup::new(&Some(Pick::A))
                 .id(group())
                 .show(ui, |ui, options| {
                     options

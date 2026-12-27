@@ -2,22 +2,22 @@
 //! polyline colors, béziers and circular arcs in solid and ramped colors. Every tile pushes raw
 //! `Shape`s through `ui.add_shape` onto the GPU curve pipeline, with no CPU tessellation.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
-use palantir::Recording;
 use palantir::glam::Vec2;
 use palantir::{
     ColorRamp, ComboBox, Configure, CubicBezier, LineCap, LineJoin, QuadraticBezier, Rect, RgbaF32,
     Shape, Size, Sizing, Stroke, Text,
 };
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    live(ui, k);
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+    live(ui, k, app);
     Section::new("Width")
         .apis(&[api!(type Stroke)])
         .show(ui, k, |ui| {
@@ -316,12 +316,12 @@ impl Default for LiveStroke {
     }
 }
 
-fn live(ui: &mut Ui, k: Kit) {
+fn live(ui: &mut Ui, k: Kit, app: &mut AppState) {
     Section::new("Live stroke")
         .apis(&[api!(type LineJoin), api!(type LineCap)])
         .show(ui, k, |ui| {
             scaffold::note(ui, k, "Set the width, the join and the cap of one zigzag.");
-            ui.with_singleton::<LiveStroke, _>(|ui, l| {
+            app.with_page::<LiveStroke, _>(|_, l| {
                 scaffold::row(ui, |ui| {
                     Knob {
                         label: "width",
@@ -329,17 +329,20 @@ fn live(ui: &mut Ui, k: Kit) {
                         step: 0.5,
                         unit: " px",
                     }
-                    .show(ui, k, &mut l.width);
+                    .show(ui, k, l.width)
+                    .on_change(ui, |v| Action::set(|s: &mut LiveStroke| &mut s.width, v));
                     Text::new("join").style(&k.t.caption()).show(ui);
-                    ComboBox::labeled(&mut l.join, JOINS, |join| join.0)
+                    ComboBox::labeled(&l.join, JOINS, |join| join.0)
                         .id_salt("join")
                         .size((Sizing::fixed(100.0), Sizing::HUG))
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|s: &mut LiveStroke| &mut s.join, v));
                     Text::new("cap").style(&k.t.caption()).show(ui);
-                    ComboBox::labeled(&mut l.cap, CAPS, |cap| cap.0)
+                    ComboBox::labeled(&l.cap, CAPS, |cap| cap.0)
                         .id_salt("cap")
                         .size((Sizing::fixed(100.0), Sizing::HUG))
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|s: &mut LiveStroke| &mut s.cap, v));
                 });
                 let (join, cap) = (l.join.1, l.cap.1);
                 let width = l.width;

@@ -20,7 +20,7 @@ pub(crate) mod test_internals {
     use crate::scene::tree::node_id::NodeId;
     use crate::ui::internals::Ui;
 
-    impl Response {
+    impl<E> Response<E> {
         pub(crate) fn node(&self, ui: &Ui) -> NodeId {
             ui.forest().node_for_widget_id(Layer::Main, self.id)
         }

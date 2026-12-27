@@ -1,7 +1,8 @@
 //! Container drivers: stacks, Canvas, wrap stacks and Grid with fixed, fill, hug and clamped
 //! tracks plus spanning.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
@@ -9,7 +10,6 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::Recording;
 use palantir::{
     Align, Block, Border, Chrome, Configure, Corners, Grid, GridCell, Justify, Panel, RgbaF32,
     SizeSpec, Sizing, Text, Track,
@@ -17,7 +17,7 @@ use palantir::{
 use std::hash::Hash;
 use std::num::NonZeroU16;
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
     Section::new("Stacks")
         .apis(&[
             api!(Panel::hstack),
@@ -69,28 +69,31 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
                  Narrow the box to wrap more; the gap spaces siblings in a line, and the line \
                  gap spaces the lines.",
             );
-            ui.with_singleton::<WrapKnobs, _>(|ui, w| {
+            app.with_page::<WrapKnobs, _>(|_, w| {
                 Knob {
                     label: "width",
                     range: 120.0..=1000.0,
                     step: 10.0,
                     unit: " px",
                 }
-                .show(ui, k, &mut w.width);
+                .show(ui, k, w.width)
+                .on_change(ui, |v| Action::set(|s: &mut WrapKnobs| &mut s.width, v));
                 Knob {
                     label: "gap",
                     range: 0.0..=32.0,
                     step: 2.0,
                     unit: " px",
                 }
-                .show(ui, k, &mut w.gap);
+                .show(ui, k, w.gap)
+                .on_change(ui, |v| Action::set(|s: &mut WrapKnobs| &mut s.gap, v));
                 Knob {
                     label: "line gap",
                     range: 0.0..=32.0,
                     step: 2.0,
                     unit: " px",
                 }
-                .show(ui, k, &mut w.line_gap);
+                .show(ui, k, w.line_gap)
+                .on_change(ui, |v| Action::set(|s: &mut WrapKnobs| &mut s.line_gap, v));
                 Panel::vstack()
                     .size((Sizing::fixed(w.width), Sizing::HUG))
                     .padding(M.space.lg)

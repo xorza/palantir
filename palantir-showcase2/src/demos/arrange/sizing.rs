@@ -7,7 +7,7 @@ use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset, ruler};
 
 const FIXED: Sizing = Sizing::fixed(120.0);
@@ -126,17 +126,17 @@ impl Demo for SizingDemo {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         inspector.group("Widths");
-        inspector.choice("target", &mut self.target, &WIDTHS);
-        inspector.choice("search", &mut self.search, &WIDTHS);
-        inspector.choice("start", &mut self.start, &WIDTHS);
+        inspector.choice(field!(target), &WIDTHS);
+        inspector.choice(field!(search), &WIDTHS);
+        inspector.choice(field!(start), &WIDTHS);
         inspector.group("Row");
-        inspector.choice("justify", &mut self.justify, &JUSTIFY);
-        inspector.number("padding", &mut self.padding, SPACE);
-        inspector.number("gap", &mut self.gap, SPACE);
+        inspector.choice(field!(justify), &JUSTIFY);
+        inspector.number(field!(padding), SPACE);
+        inspector.number(field!(gap), SPACE);
         inspector.group("Search");
-        inspector.choice("visibility", &mut self.visibility, &VISIBILITY);
+        inspector.choice(field!(visibility), &VISIBILITY);
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {

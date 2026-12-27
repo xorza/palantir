@@ -1,6 +1,5 @@
 //! Home: what palantir is, in a sky the GPU draws, a counter beside its own code, and the samples.
 
-use palantir::Recording;
 use std::time::Duration;
 
 use crate::action::Ui;
@@ -95,7 +94,7 @@ pub(crate) fn load(assets: &mut Assets) {
 }
 
 fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
-    ui.with_singleton::<Home, _>(|ui, home| {
+    app.with_page::<Home, _>(|app, home| {
         let opened = *home.opened.get_or_insert_with(|| Opened {
             at: ui.now(),
             recorded: ui.record_frame_idx(),

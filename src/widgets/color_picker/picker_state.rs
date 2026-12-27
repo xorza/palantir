@@ -17,6 +17,8 @@ pub(super) struct PickerState {
     /// What a live gesture has written and no commit settled yet.
     working: Option<Settled>,
     pub(super) held: Option<SurfaceWrite>,
+    /// The model the switch picked since the last record.
+    pub(super) picked_model: Option<ColorModel>,
     pub(super) history: History,
 }
 
@@ -146,9 +148,6 @@ impl PickerState {
                 };
             }
         }
-        if let Some(model) = writes.model {
-            self.coords = ColorCoords::from_color(*bound, model, self.coords.hue());
-        }
         self.written = Some(*bound);
         let committed = writes.committed && *bound != self.settled.color;
         if committed && writes.remember {
@@ -183,8 +182,6 @@ pub(super) struct Writes {
     pub(super) alpha_moved: bool,
     /// The hex field, an RGB value or a swatch named a color outright.
     pub(super) exact: Option<RgbaF32>,
-    /// The switch picked another model.
-    pub(super) model: Option<ColorModel>,
     pub(super) committed: bool,
     /// A pick the history keeps: a released pointer gesture, a committed typed value, a swatch
     /// click. Not a keyboard nudge, which would fill the row with near-identical shades.
@@ -205,7 +202,6 @@ impl Writes {
             alpha,
             alpha_moved: false,
             exact: None,
-            model: None,
             committed: false,
             remember: false,
             reverted: false,

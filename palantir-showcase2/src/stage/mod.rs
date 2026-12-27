@@ -34,7 +34,7 @@ pub(crate) trait Demo: Default + Debug + 'static {
     /// The first is what the page opens on; one alone shows no row of presets.
     const PRESETS: &'static [Preset<Self>];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>);
 
     /// What the page shows, and the code under it, word for word.
     fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit);
@@ -79,7 +79,7 @@ struct StageState<D> {
     values: Vec<Shown>,
     marked: Marked,
     #[cfg(test)]
-    shake: Option<inspector::test_internals::Shake>,
+    shake: Option<inspector::test_internals::Shake<D>>,
 }
 
 impl<D: Demo> Default for StageState<D> {
@@ -99,8 +99,6 @@ impl<D: Demo> Default for StageState<D> {
 }
 
 impl<D: Demo> StageState<D> {
-    /// The presets and the knobs record before the stage, each in its own cell, so a change shows
-    /// in the frame that made it.
     fn show(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
         let scheme = ui.color_scheme();
         Grid::new()
@@ -142,7 +140,7 @@ impl<D: Demo> StageState<D> {
             });
     }
 
-    fn presets(&mut self, ui: &mut Ui, quiet: &Quiet) {
+    fn presets(&self, ui: &mut Ui, quiet: &Quiet) {
         if D::PRESETS.len() == 1 {
             return;
         }
@@ -154,23 +152,25 @@ impl<D: Demo> StageState<D> {
             .line_gap(M.space.sm)
             .show(ui, |ui| {
                 for (idx, preset) in D::PRESETS.iter().enumerate() {
-                    let picked = Button::new()
+                    Button::new()
                         .id_salt(preset.name)
                         .label(preset.name)
                         .style(&quiet.preset)
                         .selected(self.marked == Marked::Preset(idx))
                         .show(ui)
-                        .clicked();
-                    if picked {
-                        (preset.set)(&mut self.demo);
-                        self.marked = Marked::Preset(idx);
-                    }
+                        .on_click(ui, move |_| {
+                            Action::page(move |state: &mut Self| {
+                                (preset.set)(&mut state.demo);
+                                state.marked = Marked::Preset(idx);
+                            })
+                        });
                 }
             });
     }
 
     fn inspector(&mut self, ui: &mut Ui, k: Kit, quiet: &Quiet) {
         self.values.clear();
+        let mut recolored = None;
         Scroll::vertical()
             .id_salt("inspector")
             .grid_cell(GridCell::at(0, 1).with_span(BOTH, NonZeroU16::MIN))
@@ -181,15 +181,21 @@ impl<D: Demo> StageState<D> {
             .gap(M.space.md)
             .show(ui, |ui| {
                 self.demo.knobs(&mut Inspector {
+                    demo: &self.demo,
                     ui,
                     k,
                     quiet,
                     values: &mut self.values,
-                    marked: &mut self.marked,
+                    marked: self.marked,
+                    recolored: &mut recolored,
                     #[cfg(test)]
                     shake: self.shake.as_mut(),
                 });
             });
+        if let Some((field, color)) = recolored {
+            *(field.slot)(&mut self.demo) = color;
+            self.marked = Marked::Knob(field.name);
+        }
     }
 }
 
@@ -295,7 +301,7 @@ pub(crate) mod test_internals {
         // Any setting a person can reach draws: 64 of them, each knob at an end or its middle.
         for _ in 0..64 {
             let state = shell.app.pages.state::<StageState<D>>();
-            state.shake.get_or_insert_default();
+            state.shake.get_or_insert_default().apply(&mut state.demo);
             h.frame_app(&mut shell);
         }
     }

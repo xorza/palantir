@@ -9,7 +9,6 @@ use palantir::{
     TextSteps, Theme, UiPreferences, WidgetId, WindowSettings, ZoomConfig, fmt,
 };
 use palantir::{Commands, Recording, Window};
-use std::convert::Infallible;
 use std::rc::Rc;
 use std::time::Duration;
 use std::vec;
@@ -36,7 +35,7 @@ pub(crate) const SLIDES: usize = 13;
 /// A click's ring: it grows and fades over this long.
 const RING: Duration = Duration::from_millis(400);
 
-/// The deck's blend choices, which its combo binds by reference.
+/// The deck's blend choices.
 static BLENDS: [&str; 3] = ["Linear", "OKLab", "Okhsv"];
 
 /// The canvas scroll's id, which the recorder moves the camera through.
@@ -162,12 +161,30 @@ impl Deck {
     }
 }
 
+/// What the widgets slide and the morph's checkbox hand over.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Action {
+    Switch(bool),
+    Slide(f64),
+    Blend(&'static str),
+    Check(bool),
+}
+
 impl App for Deck {
-    type Action = Infallible;
+    type Action = Action;
 
-    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
+    fn update(&mut self, _: &Window, actions: vec::Drain<'_, Action>, _: &mut Commands<Action>) {
+        for action in actions {
+            match action {
+                Action::Switch(on) => self.switch = on,
+                Action::Slide(value) => self.slider = value,
+                Action::Blend(name) => self.combo = name,
+                Action::Check(on) => self.check = on,
+            }
+        }
+    }
 
-    fn record(&mut self, frame: Frame<'_, Infallible>) {
+    fn record(&mut self, frame: Frame<'_, Action>) {
         let ui = frame.begin(self.settings.clone());
         let ground = ui.theme().window_bg;
         Scroll::both()
@@ -322,12 +339,7 @@ impl Deck {
     }
 
     fn widgets(&mut self, ui: &mut Ui) {
-        let (switch, slider, combo, name) = (
-            &mut self.switch,
-            &mut self.slider,
-            &mut self.combo,
-            &mut self.name,
-        );
+        let (switch, slider, combo, name) = (self.switch, self.slider, &self.combo, &mut self.name);
         Self::page(ui, 3, "Widgets", |ui| {
             Panel::vstack()
                 .id(id(3, "column"))
@@ -337,15 +349,18 @@ impl Deck {
                     Switch::new(switch)
                         .id(id(3, "switch"))
                         .label("Live preview")
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, Action::Switch);
                     Slider::new(slider, 0.0..=1.0)
                         .id(id(3, "slider"))
                         .size(SizeSpec::FILL_W)
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, Action::Slide);
                     ComboBox::new(combo, BLENDS)
                         .id(id(3, "combo"))
                         .size((Sizing::fixed(220.0), Sizing::HUG))
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, Action::Blend);
                     TextEdit::new(name)
                         .id(id(3, "edit"))
                         .size(SizeSpec::FILL_W)
@@ -354,8 +369,8 @@ impl Deck {
         });
     }
 
-    fn morph(&mut self, ui: &mut Ui) {
-        let check = &mut self.check;
+    fn morph(&self, ui: &mut Ui) {
+        let check = self.check;
         let muted = muted(ui);
         Self::page(ui, 4, "Theme morph", |ui| {
             Text::new(
@@ -375,7 +390,8 @@ impl Deck {
                     Checkbox::new(check)
                         .id(id(4, "check"))
                         .label("Include metadata")
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, Action::Check);
                     Panel::hstack()
                         .id(id(4, "buttons"))
                         .gap(10.0)

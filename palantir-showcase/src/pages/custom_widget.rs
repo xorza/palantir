@@ -5,13 +5,13 @@
 //! beside the demo is what shows it reaches no further.
 
 use crate::action::Ui;
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
 use crate::scaffold::{Col, RADIUS, ROW_GAP};
-use palantir::Recording;
 use palantir::glam::Vec2;
 use palantir::widget::Recorder;
 use palantir::widget::{Configurator, Widget};
@@ -51,8 +51,8 @@ impl Default for State {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    ui.with_singleton::<State, _>(|ui, s| page(ui, k, s));
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+    app.with_page::<State, _>(|_, s| page(ui, k, s));
 }
 
 fn page(ui: &mut Ui, k: Kit, s: &mut State) {

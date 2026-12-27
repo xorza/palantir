@@ -13,7 +13,7 @@ use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 const ROUTE: [Vec2; 7] = [
@@ -224,23 +224,23 @@ impl Demo for Strokes {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let px = |range| Number {
             range,
             step: 0.5,
             unit: " px",
         };
-        inspector.choice("path", &mut self.path, &PATHS);
-        inspector.color("color", &mut self.color);
-        inspector.number("width", &mut self.width, px(0.0..=40.0));
-        inspector.choice("cap", &mut self.cap, &CAPS);
+        inspector.choice(field!(path), &PATHS);
+        inspector.color(field!(color));
+        inspector.number(field!(width), px(0.0..=40.0));
+        inspector.choice(field!(cap), &CAPS);
         inspector.group("Route");
-        inspector.choice("join", &mut self.join, &JOINS);
+        inspector.choice(field!(join), &JOINS);
         inspector.group("Curves and arcs");
-        inspector.flag("dashed", &mut self.dashed);
-        inspector.number("on", &mut self.on, px(0.0..=60.0));
-        inspector.number("off", &mut self.off, px(1.0..=60.0));
-        inspector.flag("ramp", &mut self.ramp);
+        inspector.flag(field!(dashed));
+        inspector.number(field!(on), px(0.0..=60.0));
+        inspector.number(field!(off), px(1.0..=60.0));
+        inspector.flag(field!(ramp));
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {

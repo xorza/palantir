@@ -114,7 +114,7 @@ fn dropped_menu_section(ui: &mut Ui, k: Kit, s: &State) {
         });
 }
 
-fn anchor_section(ui: &mut Ui, k: Kit, s: &mut State) {
+fn anchor_section(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Anchors")
         .apis(&[
             api!(Anchor::below),
@@ -129,7 +129,7 @@ fn anchor_section(ui: &mut Ui, k: Kit, s: &mut State) {
                  side. This one lets outside clicks pass through, so it stays open while you \
                  change the controls.",
             );
-            scaffold::radio_row(ui, &mut s.side, |ui, options| {
+            scaffold::radio_row(ui, &s.side, |ui, options| {
                 for (value, label) in [
                     (Side::Below, "below"),
                     (Side::Above, "above"),
@@ -138,9 +138,10 @@ fn anchor_section(ui: &mut Ui, k: Kit, s: &mut State) {
                 ] {
                     options.option(value).label(label).show(ui);
                 }
-            });
+            })
+            .on_change(ui, |side| Action::set(|s: &mut State| &mut s.side, side));
             scaffold::row(ui, |ui| {
-                scaffold::radio_row(ui, &mut s.align, |ui, options| {
+                scaffold::radio_row(ui, &s.align, |ui, options| {
                     for (value, label) in [
                         (AnchorAlign::Start, "Start"),
                         (AnchorAlign::Center, "Center"),
@@ -148,8 +149,12 @@ fn anchor_section(ui: &mut Ui, k: Kit, s: &mut State) {
                     ] {
                         options.option(value).label(label).show(ui);
                     }
-                });
-                Checkbox::new(&mut s.anchored).label("show").show(ui);
+                })
+                .on_change(ui, |align| Action::set(|s: &mut State| &mut s.align, align));
+                Checkbox::new(s.anchored)
+                    .label("show")
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.anchored, v));
             });
             Panel::hstack()
                 .size((Sizing::FILL, Sizing::fixed(150.0)))
@@ -235,7 +240,7 @@ fn modal_section(ui: &mut Ui, k: Kit, s: &State, look: &Appearance) {
     .on_close(ui, |_| Action::page(|s: &mut State| s.asking = false));
 }
 
-fn tooltip_section(ui: &mut Ui, k: Kit, s: &mut State) {
+fn tooltip_section(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Tooltips")
         .apis(&[
             api!(Tooltip::on as fn(&'static Response, &'static str) -> Tooltip<'static>),
@@ -262,17 +267,19 @@ fn tooltip_section(ui: &mut Ui, k: Kit, s: &mut State) {
                     .max_size((s.tip_width, f32::INFINITY))
                     .show(ui);
                     Text::new("delay").style(&k.t.caption()).show(ui);
-                    Slider::new(&mut s.tip_delay_ms, 0.0..=1500.0)
+                    Slider::new(s.tip_delay_ms, 0.0..=1500.0)
                         .step(100.0)
                         .size((Sizing::fixed(120.0), Sizing::HUG))
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.tip_delay_ms, v));
                     let delay = fmt!(ui, "{:.0} ms", s.tip_delay_ms);
                     Text::new(delay).style(&k.t.mono(k.t.ink)).show(ui);
                     Text::new("width").style(&k.t.caption()).show(ui);
-                    Slider::new(&mut s.tip_width, 120.0..=400.0)
+                    Slider::new(s.tip_width, 120.0..=400.0)
                         .step(20.0)
                         .size((Sizing::fixed(120.0), Sizing::HUG))
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.tip_width, v));
                     let width = fmt!(ui, "{:.0} px", s.tip_width);
                     Text::new(width).style(&k.t.mono(k.t.ink)).show(ui);
                 });

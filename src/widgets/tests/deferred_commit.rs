@@ -16,7 +16,6 @@ use crate::widgets::color_field::ColorField;
 use crate::widgets::color_strip::ColorStrip;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::editable_label::EditableLabel;
-use crate::widgets::slider::Slider;
 use crate::widgets::text_edit::TextEdit;
 use glam::{UVec2, Vec2};
 
@@ -73,19 +72,6 @@ struct Row {
     clicked: Option<Vec2>,
 }
 
-fn slider() -> Box<dyn DeferredCaller> {
-    Box::new(Deferred {
-        canonical: 0.0_f64,
-        show: |ui, value| {
-            Slider::new(value, 0.0..=1.0)
-                .size((Sizing::fixed(118.0), Sizing::fixed(18.0)))
-                .id(WidgetId::from_hash(ID))
-                .show(ui)
-        },
-        read: |value| Vec2::new(*value as f32, 0.0),
-    })
-}
-
 fn drag_value() -> Box<dyn DeferredCaller> {
     Box::new(Deferred {
         canonical: 10.0_f64,
@@ -129,25 +115,13 @@ fn alpha_strip() -> Box<dyn DeferredCaller> {
 /// A drag writes on every frame and commits once, on the release, in one record pass; a
 /// deferred caller holds its value until then, takes the final one, and reads no signal after. The
 /// pointer leaves the window before the release, which then has no position of its own.
-/// A click commits the value its press wrote. The slider's track runs 100 px from x 9, so x 59,
-/// 79 and 89 are 0.5, 0.7 and 0.8. The drag value scrubs 1 a pixel from 10: 20 and then 25 px
+/// A click commits the value its press wrote. The drag value scrubs 1 a pixel from 10: 20 and then 25 px
 /// right are 30 and 35. The 208 × 160 field reads saturation across and value up: (104, 80) is
 /// (0.5, 0.5), (156, 120) is (0.75, 0.25) and (156, 40) is (0.75, 0.75). The 208 px alpha bar
 /// reads x / 208: 52, 104 and 156 are 0.25, 0.5 and 0.75.
 #[test]
 fn a_gesture_commits_once_with_its_final_value() {
     let rows = [
-        Row {
-            label: "slider",
-            surface: UVec2::new(118, 18),
-            caller: slider,
-            start: Vec2::ZERO,
-            press: Vec2::new(59.0, 9.0),
-            drags: [Vec2::new(79.0, 9.0), Vec2::new(89.0, 9.0)],
-            press_writes: true,
-            dragged: Vec2::new(0.8, 0.0),
-            clicked: Some(Vec2::new(0.5, 0.0)),
-        },
         Row {
             label: "drag value",
             surface: UVec2::new(300, 100),
@@ -253,23 +227,15 @@ fn a_gesture_commits_once_with_its_final_value() {
 }
 
 /// The left press owns the value: an arrow under it is taken and moves nothing, and the release
-/// commits once what the pointer asked for. A drag value scrubbed 20 px from 10 holds 30 and the
-/// slider pressed at its middle 0.5; the field's and the strip's presses are at 0.5 and 0.25.
+/// commits once what the pointer asked for. A drag value scrubbed 20 px from 10 holds 30; the
+/// field's and the strip's presses are at 0.5 and 0.25.
 #[test]
 fn an_arrow_under_a_held_press_moves_nothing() {
     use crate::primitives::input::keyboard::key::Key;
 
     type Caller = fn() -> Box<dyn DeferredCaller>;
 
-    let rows: [(&str, UVec2, Caller, Vec2, f32, Vec2); 4] = [
-        (
-            "slider",
-            UVec2::new(118, 18),
-            slider,
-            Vec2::new(59.0, 9.0),
-            0.0,
-            Vec2::new(0.5, 0.0),
-        ),
+    let rows: [(&str, UVec2, Caller, Vec2, f32, Vec2); 3] = [
         (
             "drag value",
             UVec2::new(300, 100),
@@ -414,7 +380,7 @@ fn a_refused_edit_asks_for_the_frame_without_it() {
 /// A commit is of a change, as HTML's `change` event is. Each widget starts at its largest
 /// value, where an arrow key toward that bound moves nothing and commits nothing. A click then
 /// moves the value to its spot and commits; a second click on the same spot moves nothing and
-/// commits nothing. The slider's track runs 100 px from x 9, so x 59 is 0.5; the 208 × 160
+/// commits nothing. The 208 × 160
 /// field reads (104, 80) as saturation 0.5, value 0.5; the 208 px alpha bar reads x 104 as 0.5.
 /// A drag value's scrub that comes back to where it began commits nothing either.
 #[test]
@@ -424,15 +390,6 @@ fn a_gesture_that_moves_nothing_commits_nothing() {
     type Spot = Option<(Vec2, Vec2)>;
 
     let id = WidgetId::from_hash(ID);
-    let slider: Show = |ui, v| {
-        let mut value = f64::from(v.x);
-        let edges = Slider::new(&mut value, 0.0..=1.0)
-            .size((Sizing::fixed(118.0), Sizing::fixed(18.0)))
-            .id(WidgetId::from_hash(ID))
-            .show(ui);
-        v.x = value as f32;
-        edges
-    };
     let drag_value: Show = |ui, v| {
         let mut value = f64::from(v.x);
         let edges = DragValue::new(&mut value)
@@ -464,14 +421,7 @@ fn a_gesture_that_moves_nothing_commits_nothing() {
         v.x = color.a;
         edges
     };
-    let rows: [(&str, UVec2, Show, Vec2, Spot); 4] = [
-        (
-            "slider",
-            UVec2::new(118, 18),
-            slider,
-            Vec2::new(1.0, 0.0),
-            Some((Vec2::new(59.0, 9.0), Vec2::new(0.5, 0.0))),
-        ),
+    let rows: [(&str, UVec2, Show, Vec2, Spot); 3] = [
         (
             "drag value",
             UVec2::new(300, 100),

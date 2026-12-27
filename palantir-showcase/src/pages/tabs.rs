@@ -2,12 +2,12 @@
 //! the app's, close buttons and overflow.
 
 use crate::action::Ui;
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::Recording;
 use palantir::{
     Block, Button, Chrome, Configure, Corners, Panel, SizeSpec, Sizing, TabChip, TabItem, TabKey,
     TabMove, TabOverflow, TabStrip, TabbedView, Text, fmt,
@@ -90,8 +90,8 @@ impl Default for State {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    ui.with_singleton::<State, _>(|ui, s| {
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+    app.with_page::<State, _>(|_, s| {
         Section::new("Tabbed view")
             .apis(&[api!(type TabbedView)])
             .show(ui, k, |ui| {

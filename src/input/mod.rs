@@ -785,19 +785,16 @@ impl Input {
     }
 
     fn push_release(&mut self, button: PointerButton, release: Release) {
-        if let Some(kind) = release.step() {
-            let around = PointerAround {
+        self.edges.push_step(PointerStep {
+            id: release.target,
+            button,
+            kind: release.step(),
+            around: PointerAround {
                 at: release.at,
                 over: self.pointer.drop_target(),
                 mods: self.keyboard.modifiers,
-            };
-            self.edges.push_step(PointerStep {
-                id: release.target,
-                button,
-                kind,
-                around,
-            });
-        }
+            },
+        });
     }
 
     /// The input around the pointer now; `None` off the surface.

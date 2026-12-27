@@ -223,7 +223,7 @@ const PINS: &[Pin] = &[
     pin::<RadioGroup<'static, u8>>("widgets::RadioGroup<u8>", 160, 8),
     pin::<TextEdit<'static>>("widgets::TextEdit", 320, 8),
     pin::<Text<'static>>("widgets::Text", 272, 8),
-    pin::<Slider<'static>>("widgets::Slider", 192, 8),
+    pin::<Slider<'static, f64>>("widgets::Slider", 184, 8),
     pin::<ProgressBar<'static>>("widgets::ProgressBar", 144, 8),
     pin::<Splitter<'static>>("widgets::Splitter", 176, 8),
     pin::<Panel>("widgets::Panel", 256, 8),

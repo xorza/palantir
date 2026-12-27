@@ -239,10 +239,10 @@ Caret
 
 Checkbox
     struct Checkbox<'a>: Configure, ConfigureDefaults (blanket), Debug
-        pub fn new(value: &'a mut bool) -> Self
+        pub fn new(on: bool) -> Self
         pub fn label(self, label: impl Into<TextInput<'a>>) -> Self
         pub fn style(self, s: impl Into<Option<&'a CheckboxTheme>>) -> Self
-        pub fn show(self, ui: &mut Recorder) -> ValueResponse
+        pub fn show(self, ui: &mut Recorder) -> Response<Edit<bool>>
 
 CheckboxTheme
     struct CheckboxTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -413,14 +413,14 @@ ColorSwatch
 
 ComboBox
     struct ComboBox<'a, T, I, L>: Configure, ConfigureDefaults (blanket)
-        impl<'a, T, I> ComboBox<'a, T, I, fn(&T) -> &str> where T: PartialEq + AsRef<str>, I: IntoIterator<Item = T> + Clone
-            pub fn new(selected: &'a mut T, options: I) -> Self
-        impl<'a, T, I, L> ComboBox<'a, T, I, L> where T: PartialEq, I: IntoIterator<Item = T> + Clone, L: Fn(&T) -> &str
-            pub fn labeled(selected: &'a mut T, options: I, label: L) -> Self
+        impl<'a, T, I> ComboBox<'a, T, I, fn(&T) -> T> where T: PartialEq + Clone + 'static, I: IntoIterator<Item = T> + Clone
+            pub fn new<'t>(selected: &'a T, options: I) -> Self where T: Into<TextInput<'t>>
+        impl<'a, 't, T, I, L, S> ComboBox<'a, T, I, L> where T: PartialEq + Clone + 'static, I: IntoIterator<Item = T> + Clone, L: Fn(&T) -> S, S: Into<TextInput<'t>>
+            pub fn labeled(selected: &'a T, options: I, label: L) -> Self
             pub fn style(self, s: impl Into<Option<&'a ComboBoxTheme>>) -> Self
             pub fn button_style(self, s: impl Into<Option<&'a ButtonTheme>>) -> Self
             pub fn menu_style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
-            pub fn show(self, ui: &mut Recorder) -> ValueResponse
+            pub fn show(self, ui: &mut Recorder) -> Response<Edit<T>>
         impl<'a, T: Debug, I: Debug, L: Debug> Debug for ComboBox<'a, T, I, L>
 
 ComboBoxList
@@ -779,6 +779,16 @@ Easing
         pub const fn apply(self, t: f32) -> f32
         impl From<Easing> for PaintCurve
 
+Edit
+    enum Edit<T>
+        Changed(T)
+        Committed(T)
+        impl<T: Clone> Clone for Edit<T>
+        impl<T: Copy> Copy for Edit<T>
+        impl<T: Debug> Debug for Edit<T>
+        impl<T: Eq> Eq for Edit<T>
+        impl<T: PartialEq> PartialEq for Edit<T>
+
 EditEnd
     enum EditEnd: Clone, Copy, Debug, Eq, PartialEq
         Submitted
@@ -912,20 +922,10 @@ Expander
         pub const fn start_open(self, start_open: bool) -> Self
         pub const fn keep_body(self, keep_body: bool) -> Self
         pub fn style(self, s: impl Into<Option<&'a ExpanderTheme>>) -> Self
-        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> ExpanderResponse<R>
-        pub fn open(ui: &mut Recorder, id: WidgetId)
-        pub fn close(ui: &mut Recorder, id: WidgetId)
+        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<Option<R>, Edit<bool>>
+        pub fn open(commands: &mut UiCommands, id: WidgetId)
+        pub fn close(commands: &mut UiCommands, id: WidgetId)
         pub fn is_open(window: &Window, id: WidgetId) -> bool
-
-ExpanderResponse
-    struct ExpanderResponse<R>
-        pub response: Response
-        pub inner: Option<R>
-        pub changed: bool
-        pub openness: f32
-        impl<R: Clone> Clone for ExpanderResponse<R>
-        impl<R: Copy> Copy for ExpanderResponse<R>
-        impl<R: Debug> Debug for ExpanderResponse<R>
 
 ExpanderTheme
     struct ExpanderTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlot
@@ -1857,6 +1857,10 @@ Number
     trait Number: Scalar
         impl<T: Scalar> Number for T
 
+Numeric
+    trait Numeric: Bind + Copy + 'static
+        impl<T: Bind + Copy + 'static> Numeric for T
+
 OffscreenHost
     struct OffscreenHost<A = Infallible>
         impl OffscreenHost
@@ -2298,11 +2302,11 @@ RadialGeometry
 
 RadioGroup
     struct RadioGroup<'a, T>: Configure, ConfigureDefaults (blanket)
-        pub fn new(selected: &'a mut T) -> Self
+        pub fn new(selected: &'a T) -> Self
         pub const fn axis(self, axis: Axis) -> Self
         pub const fn look(self, look: RadioLook<'a>) -> Self
-        impl<T: PartialEq> RadioGroup<'_, T>
-            pub fn show<U: Recording>(self, ui: &mut U, body: impl FnOnce(&mut U, &mut RadioOptions<'_, T>)) -> ValueResponse
+        impl<T: PartialEq + Clone + 'static> RadioGroup<'_, T>
+            pub fn show<U: Recording>(self, ui: &mut U, body: impl FnOnce(&mut U, &mut RadioOptions<'_, T>)) -> Response<Edit<T>>
         impl<'a, T: Debug> Debug for RadioGroup<'a, T>
 
 RadioLook
@@ -2312,17 +2316,16 @@ RadioLook
 
 RadioOption
     struct RadioOption<'o, 'g, T>: Configure, ConfigureDefaults (blanket)
-        impl<'o, T: PartialEq> RadioOption<'o, '_, T>
+        impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T>
             pub fn label(self, label: impl Into<TextInput<'o>>) -> Self
             pub const fn icon(self, icon: IconHandle) -> Self
-            pub fn show(self, ui: &mut Recorder) -> ValueResponse
-            pub fn show_with(self, ui: &mut Recorder, paint: impl FnOnce(&mut Recorder, &TextStyle)) -> ValueResponse
+            pub fn show(self, ui: &mut Recorder) -> Response
+            pub fn show_with(self, ui: &mut Recorder, paint: impl FnOnce(&mut Recorder, &TextStyle)) -> Response
         impl<'o, 'g, T: Debug> Debug for RadioOption<'o, 'g, T>
 
 RadioOptions
     struct RadioOptions<'g, T>
-        impl<'g, T: PartialEq> RadioOptions<'g, T>
-            pub fn option(&mut self, value: T) -> RadioOption<'_, 'g, T>
+        pub fn option(&mut self, value: T) -> RadioOption<'_, 'g, T>
         impl<'g, T: Debug> Debug for RadioOptions<'g, T>
 
 RadioTheme
@@ -2465,6 +2468,9 @@ Response
             pub fn on_event<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(&E) -> A + 'static) -> Self where E: 'static
         impl Response<OverlayClose>
             pub fn on_close<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(OverlayClose) -> A + 'static) -> Self
+        impl<T: Clone + 'static> Response<Edit<T>>
+            pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(T) -> A + 'static) -> Self
+            pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(T) -> A + 'static) -> Self
         impl<E> Clone for Response<E>
         impl<E> Copy for Response<E>
         impl<E> Debug for Response<E>
@@ -2717,12 +2723,14 @@ Sizing
         impl<T: Number> From<T> for Sizing
 
 Slider
-    struct Slider<'a>: Configure, ConfigureDefaults (blanket), Debug
-        pub fn new(value: impl Into<BoundNum<'a>>, range: RangeInclusive<f64>) -> Self
-        pub const fn step(self, step: f64) -> Self
-        pub const fn decimals(self, n: usize) -> Self
-        pub fn style(self, s: impl Into<Option<&'a SliderTheme>>) -> Self
-        pub fn show(self, ui: &mut Recorder) -> ValueResponse
+    struct Slider<'a, T>: Configure, ConfigureDefaults (blanket)
+        impl<'a, T: Numeric> Slider<'a, T>
+            pub fn new(value: T, range: RangeInclusive<f64>) -> Self
+            pub const fn step(self, step: f64) -> Self
+            pub const fn decimals(self, n: usize) -> Self
+            pub fn style(self, s: impl Into<Option<&'a SliderTheme>>) -> Self
+            pub fn show(self, ui: &mut Recorder) -> Response<Edit<T>>
+        impl<'a, T: Debug> Debug for Slider<'a, T>
 
 SliderColors
     struct SliderColors: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -2924,10 +2932,10 @@ SwatchRow
 
 Switch
     struct Switch<'a>: Configure, ConfigureDefaults (blanket), Debug
-        pub fn new(value: &'a mut bool) -> Self
+        pub fn new(on: bool) -> Self
         pub fn label(self, label: impl Into<TextInput<'a>>) -> Self
         pub fn style(self, s: impl Into<Option<&'a SwitchTheme>>) -> Self
-        pub fn show(self, ui: &mut Recorder) -> ValueResponse
+        pub fn show(self, ui: &mut Recorder) -> Response<Edit<bool>>
 
 SwitchTheme
     struct SwitchTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -3314,7 +3322,7 @@ ToggleTheme
 
 Tooltip
     struct Tooltip<'a>: Configure, ConfigureDefaults (blanket), Debug
-        pub fn on(trigger: &Response, text: impl Into<TextInput<'a>>) -> Self
+        pub fn on<E>(trigger: &Response<E>, text: impl Into<TextInput<'a>>) -> Self
         pub fn style(self, s: impl Into<Option<&'a TooltipTheme>>) -> Self
         pub const fn delay(self, delay: Duration) -> Self
         pub const fn when_disabled(self, when_disabled: bool) -> Self
@@ -3917,6 +3925,7 @@ widget::WidgetInput
     enum WidgetInput<'a>: Clone, Copy, Debug
         Press(PointerButton, Click)
         Click(PointerButton, Click)
+        Release(PointerButton)
         Drag(PointerButton, Drag)
         Scroll(ScrollInput)
         Hover(bool)

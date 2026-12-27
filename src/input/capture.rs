@@ -345,18 +345,18 @@ pub(super) struct Release {
 }
 
 impl Release {
-    /// What its widget sees; `None` for a miss, which ends the press and does nothing.
-    pub(super) const fn step(self) -> Option<StepKind> {
+    /// What its widget sees.
+    pub(super) const fn step(self) -> StepKind {
         let phase = match self.kind {
-            ReleaseKind::Click { count } => return Some(StepKind::Clicked { count }),
+            ReleaseKind::Click { count } => return StepKind::Clicked { count },
             ReleaseKind::DragStopped => DragPhase::Stopped,
             ReleaseKind::DragCut => DragPhase::Cut,
-            ReleaseKind::Miss => return None,
+            ReleaseKind::Miss => return StepKind::Released,
         };
-        Some(StepKind::Dragged {
+        StepKind::Dragged {
             phase,
             travel: self.travel,
-        })
+        }
     }
 }
 

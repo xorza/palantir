@@ -16,7 +16,7 @@ use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 const SPLITS: [Choice<AllowedSplits>; 4] = [
@@ -154,16 +154,16 @@ impl Demo for DockDemo {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let min_pane = Number {
             range: 40.0..=240.0,
             step: 10.0,
             unit: " px",
         };
-        inspector.number("min_pane", &mut self.min_pane, min_pane);
-        inspector.choice("splits", &mut self.splits, &SPLITS);
-        inspector.choice("overflow", &mut self.overflow, &OVERFLOWS);
-        inspector.flag("menus", &mut self.menus);
+        inspector.number(field!(min_pane), min_pane);
+        inspector.choice(field!(splits), &SPLITS);
+        inspector.choice(field!(overflow), &OVERFLOWS);
+        inspector.flag(field!(menus));
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {

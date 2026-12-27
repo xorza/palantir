@@ -1,6 +1,6 @@
 //! Choices: how an app asks when its updates come, one control at a time.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use palantir::{
     Axis, Checkbox, ComboBox, Configure, Expander, Key, Panel, RadioGroup, RadioLook, RadioOptions,
     Shortcut, SizeSpec, Sizing, Switch, Text, TextEdit, fmt,
@@ -11,7 +11,7 @@ use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, choice};
+use crate::stage::inspector::{Choice, Inspector, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -136,37 +136,42 @@ impl Demo for Choices {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("control", &mut self.control, &CONTROLS);
-        inspector.flag("disabled", &mut self.disabled);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(control), &CONTROLS);
+        inspector.flag(field!(disabled));
         inspector.group("Radio group");
-        inspector.choice("axis", &mut self.axis, &AXES);
+        inspector.choice(field!(axis), &AXES);
         inspector.group("Expander");
-        inspector.flag("keep_body", &mut self.keep_body);
+        inspector.flag(field!(keep_body));
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
         updates_card(ui, k, self.disabled, |ui| {
             match self.control {
                 Control::Radio => {
-                    let group = RadioGroup::new(&mut self.updates);
-                    group.axis(self.axis).gap(12.0).show(ui, updates);
+                    let group = RadioGroup::new(&self.updates);
+                    let group = group.axis(self.axis).gap(12.0).show(ui, updates);
+                    group.on_change(ui, Self::update_by);
                 }
                 Control::Segmented => {
-                    let group = RadioGroup::new(&mut self.updates);
+                    let group = RadioGroup::new(&self.updates);
                     let group = group.look(RadioLook::Segment(None)).axis(Axis::X);
-                    group.size(SizeSpec::FILL_W).show(ui, updates);
+                    let group = group.size(SizeSpec::FILL_W).show(ui, updates);
+                    group.on_change(ui, Self::update_by);
                 }
                 Control::ComboBox => {
-                    let updates = &mut self.updates;
+                    let updates = &self.updates;
                     let combo = ComboBox::labeled(updates, Updates::ALL, |one| one.label());
-                    combo.size(SizeSpec::FILL_W).show(ui);
+                    let combo = combo.size(SizeSpec::FILL_W).show(ui);
+                    combo.on_change(ui, Self::update_by);
                 }
                 Control::Switch => {
-                    Switch::new(&mut self.metered).label(METERED).show(ui);
+                    let switch = Switch::new(self.metered).label(METERED).show(ui);
+                    switch.on_change(ui, Self::meter);
                 }
                 Control::Checkbox => {
-                    Checkbox::new(&mut self.metered).label(METERED).show(ui);
+                    let checkbox = Checkbox::new(self.metered).label(METERED).show(ui);
+                    checkbox.on_change(ui, Self::meter);
                 }
                 Control::Expander => {
                     // A closed body forgets its caret and selection unless it is kept.
@@ -213,6 +218,15 @@ fn value(ui: &mut Ui, k: Kit, updates: Updates, metered: bool) {
 }
 
 impl Choices {
+    /// The app takes what a group or a list hands it.
+    fn update_by(updates: Updates) -> Action {
+        stage::change(move |app: &mut Self| app.updates = updates)
+    }
+
+    fn meter(metered: bool) -> Action {
+        stage::change(move |app: &mut Self| app.metered = metered)
+    }
+
     /// `control` alone, on what a new page holds.
     fn pick(&mut self, control: Control) {
         *self = Self {

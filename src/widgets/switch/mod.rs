@@ -3,7 +3,7 @@
 use crate::animation::animation_request::AnimationRequest;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
-use crate::primitives::identity::icon_handle::IconHandle;
+use crate::primitives::input::interaction::response::Response;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::primitives::math::lerp::Lerp;
@@ -11,17 +11,17 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::text::text_input::TextInput;
 use crate::theme::switch::SwitchTheme;
 use crate::theme::toggle::ToggleTheme;
+use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
-use crate::widgets::toggle_row::{Settled, ToggleBox, ToggleFace, ToggleRow};
+use crate::widgets::toggle_row::{ToggleBox, ToggleFace, ToggleRow};
 use glam::Vec2;
 use std::rc::Rc;
 
-/// Boolean toggle drawn as a pill track with a sliding knob; takes a `&mut bool` and a click flips
-/// it. Visuals come from `theme.switch` ([`crate::SwitchTheme`]). Layout and parts mirror
+/// Boolean toggle of a bool the app keeps, drawn as a pill track with a sliding knob, which a click
+/// or Space flips. Visuals come from `theme.switch` ([`crate::SwitchTheme`]). Layout and parts mirror
 /// [`crate::Checkbox`] (`HStack [track, label]`, one `Sense::CLICK` target), and the knob is
 /// `id.with("knob")`; the track is a `Canvas`, and one [`Recorder::animate`] row from off to on
 /// places the knob and blends its ink.
@@ -29,17 +29,17 @@ use std::rc::Rc;
 #[must_use = "a widget records nothing until `show`"]
 pub struct Switch<'a> {
     row: ToggleRow<'a>,
-    value: &'a mut bool,
+    on: bool,
     style: Option<&'a SwitchTheme>,
 }
 
 impl<'a> Switch<'a> {
-    /// A switch bound to `value`, which a click flips.
+    /// A switch, on while `on`.
     #[track_caller]
-    pub fn new(value: &'a mut bool) -> Self {
+    pub fn new(on: bool) -> Self {
         Self {
             row: ToggleRow::new(),
-            value,
+            on,
             style: None,
         }
     }
@@ -56,14 +56,13 @@ impl<'a> Switch<'a> {
         self
     }
 
-    /// Record the row and report whether this frame flipped the bound `bool` (`committed == changed`).
+    /// Record the row. A flip changes and commits at once.
     #[track_caller]
-    pub fn show(self, ui: &mut Recorder) -> ValueResponse {
+    pub fn show(self, ui: &mut Recorder) -> Response<Edit<bool>> {
         // An `Rc` bump, so the slot outlives the `&mut Recorder`.
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.switch);
-        self.row
-            .show(ui, slot, Knob(self.value), None::<IconHandle>)
+        self.row.show_flip::<Knob>(ui, slot, self.on)
     }
 }
 
@@ -75,17 +74,13 @@ impl Configure for Switch<'_> {
 }
 
 #[derive(Debug)]
-struct Knob<'a>(&'a mut bool);
+struct Knob;
 
-impl ToggleFace for Knob<'_> {
+impl ToggleFace for Knob {
     type Theme = SwitchTheme;
 
     fn shared(theme: &SwitchTheme) -> &ToggleTheme {
         &theme.toggle
-    }
-
-    fn settle(self, activated: bool) -> Settled {
-        Settled::flip(self.0, activated)
     }
 
     /// A `Canvas`, so the knob can be absolutely positioned; the width does not depend on the

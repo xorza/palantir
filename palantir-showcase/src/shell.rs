@@ -4,10 +4,10 @@
 use crate::action::{Action, Ui};
 use palantir::{
     Align, App, Assets, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Commands, Configure,
-    Corners, EditEnd, FocusPolicy, FontFamily, Frame, Justify, Key, Palette, Panel, PopupTrigger,
-    Scroll, Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text, TextEdit, TextWrap,
-    Tooltip, UserScale, VAlign, Vsync, WidgetId, Window, WindowConfig, WindowSettings, WindowToken,
-    fmt,
+    Corners, DebugOverlayConfig, EditEnd, FocusPolicy, FontFamily, Frame, Justify, Key, Palette,
+    Panel, PopupTrigger, Scroll, Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text,
+    TextEdit, TextWrap, Tooltip, UserScale, VAlign, Vsync, WidgetId, Window, WindowConfig,
+    WindowSettings, WindowToken, fmt,
 };
 use std::vec;
 
@@ -176,7 +176,7 @@ const PAGES: &[Page] = &[
         keys: &["click", "drag", "Space", "←→"],
         flow: Flow::Scroll,
         source: source!(controls),
-        build: |ui, app, k| pages::controls::build(ui, k, &app.appearance),
+        build: |ui, app, k| pages::controls::build(ui, k, app),
     },
     Page {
         group: Group::Widgets,
@@ -194,7 +194,7 @@ const PAGES: &[Page] = &[
         keys: &["←→", "Home", "End", "Ctrl+Tab", "wheel"],
         flow: Flow::Scroll,
         source: source!(tabs),
-        build: |ui, _, k| pages::tabs::build(ui, k),
+        build: |ui, app, k| pages::tabs::build(ui, k, app),
     },
     Page {
         group: Group::Widgets,
@@ -212,7 +212,7 @@ const PAGES: &[Page] = &[
         keys: &["click", "Tab", "↑↓"],
         flow: Flow::Scroll,
         source: source!(custom_widget),
-        build: |ui, _, k| pages::custom_widget::build(ui, k),
+        build: |ui, app, k| pages::custom_widget::build(ui, k, app),
     },
     Page {
         group: Group::Widgets,
@@ -230,7 +230,7 @@ const PAGES: &[Page] = &[
         keys: &["type", "Enter", "Esc", "Shift+arrows", "IME"],
         flow: Flow::Scroll,
         source: source!(text_input),
-        build: |ui, _, k| pages::text_input::build(ui, k),
+        build: |ui, app, k| pages::text_input::build(ui, k, app),
     },
     Page {
         group: Group::Input,
@@ -248,7 +248,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(sizing),
-        build: |ui, _, k| pages::sizing::build(ui, k),
+        build: |ui, app, k| pages::sizing::build(ui, k, app),
     },
     Page {
         group: Group::Layout,
@@ -257,7 +257,7 @@ const PAGES: &[Page] = &[
         keys: &["drag", "resize window"],
         flow: Flow::Scroll,
         source: source!(containers),
-        build: |ui, _, k| pages::containers::build(ui, k),
+        build: |ui, app, k| pages::containers::build(ui, k, app),
     },
     Page {
         group: Group::Layout,
@@ -266,7 +266,7 @@ const PAGES: &[Page] = &[
         keys: &["drag"],
         flow: Flow::Scroll,
         source: source!(text),
-        build: |ui, _, k| pages::text::build(ui, k),
+        build: |ui, app, k| pages::text::build(ui, k, app),
     },
     Page {
         group: Group::Layout,
@@ -275,7 +275,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(clip),
-        build: |ui, _, k| pages::clip::build(ui, k),
+        build: |ui, app, k| pages::clip::build(ui, k, app),
     },
     Page {
         group: Group::Layout,
@@ -291,7 +291,7 @@ const PAGES: &[Page] = &[
         ],
         flow: Flow::Fill,
         source: source!(scroll),
-        build: |ui, _, k| pages::scroll::build(ui, k),
+        build: |ui, app, k| pages::scroll::build(ui, k, app),
     },
     Page {
         group: Group::Paint,
@@ -300,7 +300,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(shapes),
-        build: |ui, _, k| pages::shapes::build(ui, k),
+        build: |ui, app, k| pages::shapes::build(ui, k, app),
     },
     Page {
         group: Group::Paint,
@@ -309,7 +309,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(strokes),
-        build: |ui, _, k| pages::strokes::build(ui, k),
+        build: |ui, app, k| pages::strokes::build(ui, k, app),
     },
     Page {
         group: Group::Paint,
@@ -318,7 +318,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(gradients),
-        build: |ui, _, k| pages::gradients::build(ui, k),
+        build: |ui, app, k| pages::gradients::build(ui, k, app),
     },
     Page {
         group: Group::Paint,
@@ -327,7 +327,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(shadows),
-        build: |ui, _, k| pages::shadows::build(ui, k),
+        build: |ui, app, k| pages::shadows::build(ui, k, app),
     },
     Page {
         group: Group::Paint,
@@ -336,7 +336,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(materials),
-        build: |ui, _, k| pages::materials::build(ui, k),
+        build: |ui, app, k| pages::materials::build(ui, k, app),
     },
     Page {
         group: Group::Paint,
@@ -354,7 +354,7 @@ const PAGES: &[Page] = &[
         keys: &["Ctrl +", "Ctrl −"],
         flow: Flow::Scroll,
         source: source!(icons),
-        build: |ui, app, k| pages::icons::build(ui, k, &app.icons),
+        build: |ui, app, k| pages::icons::build(ui, k, app),
     },
     Page {
         group: Group::Paint,
@@ -363,7 +363,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(images),
-        build: |ui, app, k| pages::images::build(ui, k, &app.images),
+        build: |ui, app, k| pages::images::build(ui, k, app),
     },
     Page {
         group: Group::Runtime,
@@ -372,7 +372,7 @@ const PAGES: &[Page] = &[
         keys: &["click", "drag"],
         flow: Flow::Scroll,
         source: source!(motion),
-        build: |ui, app, k| pages::motion::build(ui, k, &app.turn),
+        build: |ui, app, k| pages::motion::build(ui, k, app),
     },
     Page {
         group: Group::Runtime,
@@ -381,7 +381,7 @@ const PAGES: &[Page] = &[
         keys: &["drag"],
         flow: Flow::Fill,
         source: source!(gpu_view),
-        build: |ui, _, k| pages::gpu_view::build(ui, k),
+        build: |ui, app, k| pages::gpu_view::build(ui, k, app),
     },
     Page {
         group: Group::Runtime,
@@ -587,7 +587,7 @@ impl Shell {
             scheme_icons,
             ..
         } = &mut self.app;
-        rail::preferences(ui, k.t, &mut settings.preferences, scheme_icons);
+        rail::preferences(ui, k.t, settings.preferences, scheme_icons);
         accent_row(ui, k, appearance);
         ui_scale_row(ui, k, &mut settings.user_scale);
         diagnostics(ui, settings);
@@ -673,10 +673,11 @@ impl App for Shell {
 
     fn update(
         &mut self,
-        _: &Window,
+        window: &Window,
         actions: vec::Drain<'_, Action>,
         commands: &mut Commands<Action>,
     ) {
+        self.app.now = window.now();
         for action in actions {
             action.run(&mut self.app, commands);
         }
@@ -790,31 +791,47 @@ fn ui_scale_row(ui: &mut Ui, k: Kit, held: &mut UserScale) {
 }
 
 /// The debug overlays and vsync, behind one button, each switch mirroring its key.
-fn diagnostics(ui: &mut Ui, settings: &mut WindowSettings) {
+fn diagnostics(ui: &mut Ui, settings: &WindowSettings) {
     let trigger = Button::new()
         .id_salt("diagnostics")
         .label("Diagnostics ▾")
         .size(SizeSpec::FILL_W)
         .show(ui);
-    let overlay = &mut settings.debug_overlay;
-    let mut vsync_on = settings.vsync == Vsync::On;
+    let overlay = settings.debug_overlay;
     PopupTrigger::on(&trigger)
         .padding(M.space.md)
         .gap(M.space.sm)
         .show(ui, |ui| {
-            Checkbox::new(&mut overlay.damage_rect)
-                .label("damage rects  F12")
-                .show(ui);
-            Checkbox::new(&mut overlay.dim_undamaged)
-                .label("dim undamaged  F10")
-                .show(ui);
-            Checkbox::new(&mut overlay.frame_stats)
-                .label("frame stats  F9")
-                .show(ui);
+            type Switch = fn(&mut DebugOverlayConfig) -> &mut bool;
+            let switches: [(_, _, Switch); 3] = [
+                ("damage rects  F12", overlay.damage_rect, |o| {
+                    &mut o.damage_rect
+                }),
+                ("dim undamaged  F10", overlay.dim_undamaged, |o| {
+                    &mut o.dim_undamaged
+                }),
+                ("frame stats  F9", overlay.frame_stats, |o| {
+                    &mut o.frame_stats
+                }),
+            ];
+            for (label, on, switch) in switches {
+                Checkbox::new(on)
+                    .id_salt(label)
+                    .label(label)
+                    .show(ui)
+                    .on_change(ui, move |on| {
+                        Action::app(move |app| *switch(&mut app.settings.debug_overlay) = on)
+                    });
+            }
             // Turning vsync off shows in `frame stats` as the rate leaving the refresh cap.
-            Checkbox::new(&mut vsync_on).label("vsync").show(ui);
+            Checkbox::new(settings.vsync == Vsync::On)
+                .label("vsync")
+                .show(ui)
+                .on_change(ui, |on| {
+                    let vsync = if on { Vsync::On } else { Vsync::Off };
+                    Action::app(move |app| app.settings.vsync = vsync)
+                });
         });
-    settings.vsync = if vsync_on { Vsync::On } else { Vsync::Off };
 }
 
 /// F8 mirrors the inspector button; F9 / F10 / F12 the diagnostics switches; Ctrl+`-` / `=` / `0`
@@ -851,8 +868,8 @@ fn handle_shortcuts(ui: &mut Ui, settings: &mut WindowSettings) {
 
 #[cfg(test)]
 mod tests {
-    use crate::Action;
-    use crate::shell::AppState;
+    use crate::action::Action;
+    use crate::app_state::AppState;
     use std::path::Path;
 
     use palantir::glam::UVec2;

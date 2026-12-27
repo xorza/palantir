@@ -13,7 +13,7 @@ use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::job::Job;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Inspector, Number};
+use crate::stage::inspector::{Inspector, Number, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Debug)]
@@ -73,14 +73,14 @@ impl Demo for Background {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.count("frames", &mut self.frames, 1..=200);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.count(field!(frames), 1..=200);
         let step = Number {
             range: 10.0..=500.0,
             step: 10.0,
             unit: " ms",
         };
-        inspector.number("step_ms", &mut self.step_ms, step);
+        inspector.number(field!(step_ms), step);
     }
 
     fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {

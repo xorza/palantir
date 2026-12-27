@@ -11,7 +11,7 @@ use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 const NIGHT: RgbaF32 = RgbaF32::hex(0x0b1026);
@@ -185,29 +185,29 @@ impl Demo for Gradients {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let share = |range| Number {
             range,
             step: 0.01,
             unit: "",
         };
         inspector.group("Shape");
-        inspector.choice("run", &mut self.run, &RUNS);
+        inspector.choice(field!(run), &RUNS);
         let angle = Number {
             range: 0.0..=360.0,
             step: 5.0,
             unit: "°",
         };
-        inspector.number("angle", &mut self.angle, angle);
-        inspector.number("x", &mut self.x, share(0.0..=1.0));
-        inspector.number("y", &mut self.y, share(0.0..=1.0));
-        inspector.number("radius", &mut self.radius, share(0.02..=1.5));
-        inspector.choice("spread", &mut self.spread, &SPREADS);
+        inspector.number(field!(angle), angle);
+        inspector.number(field!(x), share(0.0..=1.0));
+        inspector.number(field!(y), share(0.0..=1.0));
+        inspector.number(field!(radius), share(0.02..=1.5));
+        inspector.choice(field!(spread), &SPREADS);
         inspector.group("Colors");
-        inspector.color("from", &mut self.from);
-        inspector.color("middle", &mut self.middle);
-        inspector.color("to", &mut self.to);
-        inspector.choice("blend", &mut self.blend, &BLENDS);
+        inspector.color(field!(from));
+        inspector.color(field!(middle));
+        inspector.color(field!(to));
+        inspector.choice(field!(blend), &BLENDS);
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {

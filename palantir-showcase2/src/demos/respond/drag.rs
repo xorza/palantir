@@ -13,7 +13,7 @@ use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 /// Which way a picture moves.
@@ -110,16 +110,16 @@ impl Demo for DragDemo {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("along", &mut self.along, &ALONGS);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(along), &ALONGS);
         let snap = Number {
             range: 0.0..=48.0,
             step: 8.0,
             unit: " px",
         };
-        inspector.number("snap", &mut self.snap, snap);
-        inspector.flag("returns", &mut self.returns);
-        inspector.flag("cursor", &mut self.cursor);
+        inspector.number(field!(snap), snap);
+        inspector.flag(field!(returns));
+        inspector.flag(field!(cursor));
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {

@@ -18,6 +18,7 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::input::watch::KeyboardWake;
 use crate::primitives::input::watch::PointerWake;
 use crate::primitives::layout::sizing::Sizing;
+use crate::ui::edit::Edit;
 use crate::ui::edit_end::EditEnd;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
@@ -453,18 +454,19 @@ fn a_space_that_acts_holds_the_keys_behind_it() {
     use crate::widgets::checkbox::Checkbox;
 
     let mut checked = false;
-    let mut changes = 0;
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    let mut record = |ui: &mut Ui| {
-        let response = Checkbox::new(&mut checked).id(target()).show(ui);
-        changes += u32::from(response.changed);
+    let mut h = Harness::acting(UVec2::new(200, 200));
+    let mut frame = |h: &mut Harness<Edit<bool>>| {
+        h.frame_over(&mut checked, |ui, &checked| {
+            let toggle = Checkbox::new(checked).id(target()).show(ui);
+            toggle.on_event(ui, |edit| *edit);
+        })
     };
-    h.frame(&mut record);
+    frame(&mut h);
     h.ui_mut().set_focus(target());
-    h.frame(&mut record);
+    frame(&mut h);
     h.type_text("  ");
-    while h.step(&mut record).repaint_requested {}
-    assert_eq!((checked, changes), (false, 2));
+    let step = |on: bool| [Edit::Changed(on), Edit::Committed(on)];
+    assert_eq!(frame(&mut h), [step(true), step(false)].concat());
 
     let mut text = String::new();
     let mut h = Harness::mono(UVec2::new(200, 200));

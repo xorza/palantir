@@ -179,9 +179,11 @@ impl Response {
             event: PhantomData,
         }
     }
+}
 
-    /// This response as one of a widget that makes `E`s.
-    pub(crate) const fn making<E>(self) -> Response<E> {
+impl<E> Response<E> {
+    /// This response as one of a widget that makes `F`s.
+    pub(crate) const fn making<F>(self) -> Response<F> {
         Response {
             id: self.id,
             rect: self.rect,
@@ -199,9 +201,7 @@ impl Response {
             event: PhantomData,
         }
     }
-}
 
-impl<E> Response<E> {
     /// Folds one source of "disabled" in, dropping the interaction half once any says so.
     ///
     /// Three sources arrive at different times (cascade flag, this frame's ancestor scratch, the

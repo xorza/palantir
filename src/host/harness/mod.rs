@@ -1341,16 +1341,21 @@ pub(crate) mod test_internals {
     use crate::scene::tree::node_id::NodeId;
     use crate::ui::Ui;
     use crate::ui::app::App;
+    use crate::ui::commands::Commands;
+    use crate::ui::edit::Edit;
+    use crate::ui::frame::Frame;
     use crate::ui::frame_report::{FrameReport, RecordedFrame};
     use crate::ui::loop_policy::LoopPolicy;
     use crate::ui::record_pass::RecordPass;
     use crate::ui::resources::UiResources;
+    use crate::ui::window::Window;
     use crate::ui::window_frames::frame_spec::FrameSpec;
     use crate::widget_core::configure::Configure;
     use crate::widgets::panel::Panel;
     use crate::window::window_token::WindowToken;
     use glam::{UVec2, Vec2};
     use std::time::Duration;
+    use std::vec;
 
     /// The ambient font size this crate's unit tests frame at, pinned so the default text size
     /// can move without their hand-computed text metrics moving with it, as the visual suite pins
@@ -1595,6 +1600,60 @@ pub(crate) mod test_internals {
                 damage,
             };
             Encoder::default().capture(self.ui().frame_scene(), plan, &mut RowTable::default())
+        }
+    }
+
+    /// An action of a test's app, which moves its state `S` ahead of the record.
+    pub(crate) trait Moves<S> {
+        fn apply(&self, state: &mut S);
+    }
+
+    impl<T: Clone> Moves<T> for Edit<T> {
+        fn apply(&self, state: &mut T) {
+            let (Self::Changed(value) | Self::Committed(value)) = self;
+            state.clone_from(value);
+        }
+    }
+
+    struct Over<'s, A, S, R> {
+        state: &'s mut S,
+        record: R,
+        taken: Vec<A>,
+    }
+
+    impl<A: Moves<S> + 'static, S, R: FnMut(&mut Ui<A>, &S)> App for Over<'_, A, S, R> {
+        type Action = A;
+
+        fn update(&mut self, _: &Window, actions: vec::Drain<'_, A>, _: &mut Commands<A>) {
+            for action in actions {
+                action.apply(self.state);
+                self.taken.push(action);
+            }
+        }
+
+        fn record(&mut self, frame: Frame<'_, A>) {
+            (self.record)(frame.keep(), self.state);
+        }
+    }
+
+    impl<A: 'static> Harness<A> {
+        /// Run a frame of an app that shows `state` and moves it by its actions, which are handed
+        /// back in the order they came.
+        pub(crate) fn frame_over<S>(
+            &mut self,
+            state: &mut S,
+            record: impl FnMut(&mut Ui<A>, &S),
+        ) -> Vec<A>
+        where
+            A: Moves<S>,
+        {
+            let mut app = Over {
+                state,
+                record,
+                taken: Vec::new(),
+            };
+            self.frame_app(&mut app);
+            app.taken
         }
     }
 

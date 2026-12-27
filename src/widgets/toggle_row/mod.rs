@@ -1,7 +1,10 @@
 //! The shared `HStack [box, label]` behind the toggle widgets.
 
 use crate::primitives::geometry::corners::Corners;
+use crate::primitives::identity::icon_handle::IconHandle;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::response::Response;
+use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::VAlign;
 use crate::primitives::layout::sizing::Sizing;
@@ -10,10 +13,13 @@ use crate::primitives::text::text_input::TextInput;
 use crate::theme::check_state::CheckState;
 use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::toggle::ToggleTheme;
+use crate::ui::behavior::{Behavior, WidgetInput};
+use crate::ui::commands::UiCommands;
+use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
+use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::glyph::Glyph;
 use crate::widgets::text::Text;
@@ -28,13 +34,11 @@ pub(crate) struct ToggleRow<'a> {
     pub(crate) label: TextInput<'a>,
 }
 
-/// What sets one toggle apart from its siblings: how an activation moves its bound value, its box
-/// and what paints inside the box.
+/// What sets one toggle apart from its siblings: its box and what paints inside the box.
 pub(crate) trait ToggleFace {
     type Theme;
     /// The part of `theme` every toggle has.
     fn shared(theme: &Self::Theme) -> &ToggleTheme;
-    fn settle(self, activated: bool) -> Settled;
     /// The box child; [`ToggleRow::show`] stamps its id and chrome onto it. A square of the
     /// [box's side](ToggleTheme::box_side) unless the toggle draws another shape.
     fn boxed(theme: &Self::Theme) -> Widget {
@@ -58,21 +62,25 @@ pub(crate) struct ToggleBox<'a, T> {
     pub(crate) disabled: bool,
 }
 
-/// What an activation did to a toggle's bound value.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Settled {
-    pub(crate) checked: bool,
-    pub(crate) changed: bool,
-}
+/// Flips the bool it holds: each activation is a whole edit.
+#[derive(Debug)]
+struct Flips(bool);
 
-impl Settled {
-    pub(crate) const fn flip(value: &mut bool, activated: bool) -> Self {
-        if activated {
-            *value = !*value;
-        }
-        Self {
-            checked: *value,
-            changed: activated,
+impl Behavior for Flips {
+    type State = ();
+    type Event = Edit<bool>;
+
+    fn update(
+        &mut self,
+        (): &mut (),
+        input: WidgetInput<'_>,
+        _: &Window,
+        _: &mut UiCommands,
+        edits: &mut Vec<Edit<bool>>,
+    ) {
+        if let WidgetInput::Click(PointerButton::Left, _) = input {
+            self.0 = !self.0;
+            Edit::step(self.0, edits);
         }
     }
 }
@@ -86,21 +94,19 @@ impl ToggleRow<'_> {
         }
     }
 
-    /// Records the row for `face` in the look of `theme`, with `glyph` between the box and the label
-    /// (a radio option shows one). A click or Space activates it, and a move commits at once
-    /// (`committed == changed`).
+    /// Records the row of the toggle `F` in the look of `theme`, with `glyph` between the box and the
+    /// label (a radio option shows one). A click or Space activates it.
     #[track_caller]
     pub(crate) fn show<F: ToggleFace>(
         self,
         ui: &mut Recorder,
         theme: &F::Theme,
-        face: F,
+        checked: bool,
         glyph: impl Glyph,
-    ) -> ValueResponse {
+    ) -> Response {
         let Self { mut widget, label } = self;
         let response = widget.activation_response(ui, Activation::Toggle);
         let id = response.id;
-        let Settled { checked, changed } = face.settle(response.clicked());
 
         let ambient = ui.theme().text;
         let slot = F::shared(theme);
@@ -140,7 +146,20 @@ impl ToggleRow<'_> {
                     .show(ui);
             }
         });
-        ValueResponse::pick(response, changed)
+        response
+    }
+
+    /// [`Self::show`] for a toggle of a bool that is `on`, which an activation flips.
+    #[track_caller]
+    pub(crate) fn show_flip<F: ToggleFace>(
+        self,
+        ui: &mut Recorder,
+        theme: &F::Theme,
+        on: bool,
+    ) -> Response<Edit<bool>> {
+        let response = self.show::<F>(ui, theme, on, None::<IconHandle>);
+        ui.behave(response.id, response.id, Flips(on));
+        response.making()
     }
 }
 

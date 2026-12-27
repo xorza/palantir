@@ -8,7 +8,6 @@
 //! stock look in either scheme. Pages never paint their own root or header; they emit `Section`s,
 //! with fixed `TILE`-square `DemoCell`s for paint demos.
 
-use palantir::Recording;
 pub(crate) mod chip;
 pub(crate) mod demo_cell;
 pub(crate) mod dialog;
@@ -46,11 +45,11 @@ pub(crate) use api;
 
 use std::panic::Location;
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use palantir::{
-    Axis, Block, Border, Checkbox, Chrome, ColorScheme, Configure, Corners, Expander, FontWeight,
-    Panel, RadioGroup, RadioOptions, RgbaF32, SizeSpec, Text, TextInput, TextStyle, TextWrap,
-    VAlign, WidgetId, fmt,
+    Axis, Block, Border, Checkbox, Chrome, ColorScheme, Configure, Corners, Edit, Expander,
+    FontWeight, Panel, RadioGroup, RadioOptions, Response, RgbaF32, SizeSpec, Text, TextInput,
+    TextStyle, TextWrap, VAlign, WidgetId, fmt,
 };
 
 use crate::scaffold::tokens::M;
@@ -128,17 +127,17 @@ pub(crate) fn row(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
 
 /// A [`RadioGroup`] laid out as a [`row`]: its options left to right, spaced alike.
 #[track_caller]
-pub(crate) fn radio_row<T: PartialEq>(
+pub(crate) fn radio_row<T: PartialEq + Clone + 'static>(
     ui: &mut Ui,
-    cur: &mut T,
+    cur: &T,
     body: impl FnOnce(&mut Ui, &mut RadioOptions<'_, T>),
-) {
+) -> Response<Edit<T>> {
     RadioGroup::new(cur)
         .auto_id()
         .axis(Axis::X)
         .gap(ROW_GAP)
         .child_align(VAlign::Center)
-        .show(ui, body);
+        .show(ui, body)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -210,14 +209,19 @@ pub(crate) fn checklist(ui: &mut Ui, items: &[&'static str]) {
         .id(WidgetId::from_hash(("showcase::checklist", at)))
         .show(ui, |ui| {
             let ticks = WidgetId::from_hash(("showcase::checklist::ticks", at));
-            ui.with_state::<Ticks, _>(ticks, |ui, ticks| {
-                for (i, &item) in items.iter().enumerate() {
-                    let bit = 1 << i;
-                    let mut done = ticks.0 & bit != 0;
-                    Checkbox::new(&mut done).id_salt(i).label(item).show(ui);
-                    ticks.0 = if done { ticks.0 | bit } else { ticks.0 & !bit };
-                }
-            });
+            let ticked = ui.state::<Ticks>(ticks).map_or(0, |ticks| ticks.0);
+            for (i, &item) in items.iter().enumerate() {
+                let bit = 1 << i;
+                Checkbox::new(ticked & bit != 0)
+                    .id_salt(i)
+                    .label(item)
+                    .show(ui)
+                    .on_change(ui, move |_| {
+                        Action::asking(move |_, commands| {
+                            commands.change_state(ticks, move |ticks: &mut Ticks| ticks.0 ^= bit);
+                        })
+                    });
+            }
         });
 }
 

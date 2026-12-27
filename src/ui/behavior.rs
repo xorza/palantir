@@ -39,9 +39,29 @@ pub trait Behavior: 'static {
     );
 }
 
+/// What a widget made of other widgets does with what one of them made, as a color picker with a
+/// move of its hue bar, ahead of the record too: its part's behavior ran, this runs for each event it
+/// gave.
+pub(crate) trait Hears: 'static {
+    /// What the part makes.
+    type Heard: 'static;
+    /// The whole's, as a [`Behavior::State`].
+    type State: Default + 'static;
+    /// What the whole makes.
+    type Event: 'static;
+
+    fn hear(
+        &mut self,
+        state: &mut Self::State,
+        heard: &Self::Heard,
+        commands: &mut UiCommands,
+        events: &mut Vec<Self::Event>,
+    );
+}
+
 /// One edge that reached a widget. A disabled widget gets none but the end of what it had begun:
-/// [`Hover`](Self::Hover) and [`Focus`](Self::Focus) of `false`, a cut [`Drag`](Self::Drag) and the
-/// [`Close`](Self::Close) of an overlay.
+/// [`Hover`](Self::Hover) and [`Focus`](Self::Focus) of `false`, the end of a [`Drag`](Self::Drag),
+/// a [`Release`](Self::Release) and the [`Close`](Self::Close) of an overlay.
 #[derive(Clone, Copy, Debug)]
 pub enum WidgetInput<'a> {
     /// A button went down on it.
@@ -49,6 +69,10 @@ pub enum WidgetInput<'a> {
     /// A press ended on it with no drag, or a key of its
     /// [`Activation`](crate::widget::Activation) acted on it.
     Click(PointerButton, Click),
+    /// A press on it ended with no click and no drag: let go off it, taken back, or let go on a
+    /// widget disabled since, which takes no click. So each press ends in exactly one of this,
+    /// [`Click`](Self::Click) and a drag's last step.
+    Release(PointerButton),
     /// A step of a drag that began on it.
     Drag(PointerButton, Drag),
     /// The frame's scroll and pinch over it.
@@ -72,11 +96,11 @@ pub enum WidgetInput<'a> {
 
 impl WidgetInput<'_> {
     /// Whether a disabled widget still gets it, as it ends what the widget began while it was not.
-    pub(super) const fn ends(&self) -> bool {
+    pub(crate) const fn ends(&self) -> bool {
         match self {
             Self::Hover(on) | Self::Focus(on) => !*on,
             Self::Drag(_, drag) => drag.ended(),
-            Self::Close(_) => true,
+            Self::Release(_) | Self::Close(_) => true,
             _ => false,
         }
     }

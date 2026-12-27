@@ -15,7 +15,7 @@ use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::Inspector;
+use crate::stage::inspector::{Inspector, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Debug)]
@@ -77,16 +77,11 @@ impl Demo for Testing {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        let before = (self.clicks, self.adds);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         inspector.group("The test");
-        inspector.count("clicks", &mut self.clicks, 1..=20);
+        inspector.count(field!(clicks), 1..=20);
         inspector.group("The counter");
-        inspector.count("adds", &mut self.adds, 1..=3);
-        // A verdict stands only for the test it was given to.
-        if (self.clicks, self.adds) != before {
-            self.ran = None;
-        }
+        inspector.count(field!(adds), 1..=3);
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
@@ -102,6 +97,7 @@ impl Demo for Testing {
             // What stands on its screen, not what the app's variable holds.
             let shown = h.widgets(Some("clicked"));
             self.ran = Some(Ran {
+                test: (self.clicks, self.adds),
                 shown: shown[0].text.clone(),
                 expected: format!("clicked {}", self.clicks),
                 took: started.elapsed(),
@@ -110,7 +106,10 @@ impl Demo for Testing {
         card(ui, k, |ui| {
             counter(ui, &mut self.live, self.adds);
             Button::new().id(run_id()).label("Run the test").show(ui);
-            verdict(ui, k, self.ran.as_ref());
+            // A verdict stands only for the test it was given to.
+            let ran = self.ran.as_ref();
+            let ran = ran.filter(|ran| ran.test == (self.clicks, self.adds));
+            verdict(ui, k, ran);
         });
     }
 }
@@ -132,6 +131,8 @@ fn counter_id() -> WidgetId {
 /// What a run found.
 #[derive(Clone, Debug)]
 struct Ran {
+    /// The clicks and what each adds.
+    test: (i32, i32),
     shown: String,
     expected: String,
     took: Duration,
@@ -159,6 +160,7 @@ fn verdict(ui: &mut Ui, k: Kit, ran: Option<&Ran>) {
         shown,
         expected,
         took,
+        ..
     } = ran;
     let (word, ink): (_, RgbaF32) = if shown == expected {
         ("passed", k.swatch.teal)

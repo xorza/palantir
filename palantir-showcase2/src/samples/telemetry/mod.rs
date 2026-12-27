@@ -1,14 +1,13 @@
 //! Telemetry: a night at the telescope, in charts that follow one clock. Playing it asks for each
 //! frame; stopped, it asks for none.
 
-use palantir::Recording;
 mod chart;
 mod night;
 
 use std::f32::consts::PI;
 use std::time::Duration;
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use palantir::glam::Vec2;
 use palantir::{
     Align, Button, Configure, Grid, GridCell, InternedStr, Justify, LineCap, LineJoin, Panel,
@@ -94,7 +93,7 @@ const PAIRED_W: f32 = 900.0;
 const STACKED_H: f32 = 280.0;
 
 fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
-    ui.with_singleton::<Telemetry, _>(|ui, state| {
+    app.with_page::<Telemetry, _>(|app, state| {
         state.advance(ui.now());
         if state.plays.is_some() {
             ui.request_repaint();
@@ -176,14 +175,12 @@ fn transport(ui: &mut Ui, k: Kit, state: &mut Telemetry) {
             if play.clicked() {
                 state.toggle(ui.now());
             }
-            let mut at = state.at;
-            let moved = Slider::new(&mut at, 0.0..=f64::from(HOURS))
+            Slider::new(state.at, 0.0..=f64::from(HOURS))
                 .size(SizeSpec::FILL_W)
                 .show(ui)
-                .changed;
-            if moved {
-                state.seek(at);
-            }
+                .on_change(ui, |at| {
+                    Action::page(move |state: &mut Telemetry| state.seek(at))
+                });
             let Clock { hour, minute } = Clock::at(state.at);
             let clock = fmt!(ui, "{hour:02}:{minute:02}");
             Text::new(clock)

@@ -148,22 +148,22 @@ fn forms(ui: &mut Ui, f: &mut Forms) {
             EditableLabel::new("title").id_salt("probe-title").show(ui);
             Text::new("caption").id_salt("probe-caption").show(ui);
             TextEdit::new(&mut f.name).id_salt("probe-edit").show(ui);
-            Checkbox::new(&mut f.checked)
+            Checkbox::new(f.checked)
                 .id_salt("probe-check")
                 .label("check")
                 .show(ui);
-            Switch::new(&mut f.on)
+            Switch::new(f.on)
                 .id_salt("probe-switch")
                 .label("switch")
                 .show(ui);
-            RadioGroup::new(&mut f.pick)
+            RadioGroup::new(&f.pick)
                 .id_salt("probe-radio")
                 .show(ui, |ui, options| {
                     for pick in 0..2 {
                         options.option(pick).label("radio").show(ui);
                     }
                 });
-            RadioGroup::new(&mut f.pick)
+            RadioGroup::new(&f.pick)
                 .id_salt("probe-segments")
                 .look(RadioLook::Segment(None))
                 .show(ui, |ui, options| {
@@ -178,10 +178,10 @@ fn forms(ui: &mut Ui, f: &mut Forms) {
                 .id_salt("probe-swatch")
                 .disabled(true)
                 .show(ui);
-            ComboBox::new(&mut f.quality, QUALITIES)
+            ComboBox::new(&f.quality, QUALITIES)
                 .id_salt("probe-combo")
                 .show(ui);
-            Slider::new(&mut f.value, 0.0..=1.0)
+            Slider::new(f.value, 0.0..=1.0)
                 .id_salt("probe-slider")
                 .show(ui);
             DragValue::new(&mut f.value).id_salt("probe-drag").show(ui);

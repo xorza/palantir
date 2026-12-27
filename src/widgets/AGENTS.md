@@ -17,9 +17,9 @@ API", hold here too.
 - **State between frames** lives in the state map under the widget's id, driven from outside by
   associated functions that take the id: a read the `Window` (`Menu::is_open`), a write the commands
   (`Menu::open`).
-- **Responses**: `show` returns `Response`, or a `*Response` that holds `response` beside the
-  frame's edges, none derefing to `Response`; a bound value returns `ValueResponse`, and a
-  discrete pick commits at once.
+- **Responses**: `show` returns `Response<E>`, whose `E` is what the widget makes: `Edit<T>` for a
+  value. A color, a number field and a text still return `ValueResponse` or their own `*Response`
+  beside the bound value. A discrete pick commits at once.
 - **A reveal aligns the nearest edge**, as CSSOM's `scrollIntoView` does at `nearest`
   ([CSSOM View](https://drafts.csswg.org/cssom-view/#element-scrolling-members)): a span in view
   or covering it moves nothing, else the edge it crosses aligns, or its other edge when it is
@@ -52,6 +52,13 @@ API", hold here too.
   spot the value holds and a key at a bound commit nothing. A text edit commits its session
   instead, on Enter or the blur that ends it, changed or not, as a form's field submits what it
   holds. Refused: a commit on every release, an undo step that changes nothing.
+- **A gesture shows the value it reached until it ends**, the app's from there: a slider's knob
+  stays under the pointer in an app that takes the commits alone, as a browser moves the thumb of a
+  slider whose page hears `change`, which comes as the pointer is released ([change
+  event](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/change_event)), and as a text
+  field shows what is typed. Refused: the app's value throughout, which stands still under such a
+  drag, or has each such app keep a draft; cost: a value the app corrects as it moves reads
+  corrected only at the end, so a grid is the widget's `step`.
 - **A `Response` is owned**: `show` probes the widget's state once, with no borrow of the `Ui`, so
   one type serves a read, an overlay's anchor and a composite's gathering. Refused: a lazy
   `Response` over `&Ui`, which needs an owned twin of each response and a lifetime on each;
@@ -86,6 +93,19 @@ API", hold here too.
   [`XKeyEvent`](https://www.x.org/releases/current/doc/libX11/libX11/libX11.html) does, for a chord
   that acts there, a paste or a palette. Refused: `Window::pointer_pos`, which reads as the frame
   ends.
+- **An arrow in a radio group focuses and clicks its target**, by command, so the pick runs the
+  option's own rows, as a browser fires `click` on a radio an arrow picks
+  ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/radio/)).
+- **A whole hears its parts**: `Hears`, private to palantir, takes a part's events into the whole's
+  state and events ahead of the record, as a color picker's do. Refused: the whole reading its parts
+  as it records, a frame late.
+- **A number widget is generic over its value**, `Slider<T>` over a sealed trait for `f32`, `f64`,
+  `i32` and `i64`, as egui's `Numeric`, converted at the edge so one body compiles; an `f32` is
+  snapped in `f64`, then rounded once. Refused: one float type, which leaves each caller of an
+  integer to round.
+- **A list's label is a function beside its options**, `ComboBox::labeled(&cur, options, |id| ..)`,
+  which may borrow from the app; so an option is an id or a value, never a borrow.
+- **An expander gives `Edit<bool>`**, the event of a toggle, and holds whether it is open.
 
 ## Overlays
 

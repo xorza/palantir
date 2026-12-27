@@ -12,7 +12,7 @@ use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 const OBJECTS: i32 = 110;
@@ -132,17 +132,17 @@ impl Demo for ScrollDemo {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("view", &mut self.view, &VIEWS);
-        inspector.choice("bars", &mut self.bars, &BARS);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(view), &VIEWS);
+        inspector.choice(field!(bars), &BARS);
         let margin = Number {
             range: 0.0..=240.0,
             step: 8.0,
             unit: " px",
         };
-        inspector.number("margin", &mut self.margin, margin);
+        inspector.number(field!(margin), margin);
         inspector.group("Reveal");
-        inspector.count("object", &mut self.object, 1..=OBJECTS);
+        inspector.count(field!(object), 1..=OBJECTS);
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {

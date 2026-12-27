@@ -1,6 +1,5 @@
 //! Develop: a raw picture and the panes that develop it, each setting shown in the frame it moves.
 
-use palantir::Recording;
 use palantir::widget::Recorder;
 mod curve;
 mod print;
@@ -143,7 +142,7 @@ fn before_id() -> WidgetId {
 }
 
 fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
-    ui.with_singleton::<Develop, _>(|ui, state| {
+    app.with_page::<Develop, _>(|app, state| {
         DockView::scan(ui, dock_id(), &state.dock, &mut state.operations);
         for operation in state.operations.drain(..) {
             state.dock.apply(operation);
@@ -235,12 +234,54 @@ impl Panes<'_> {
     fn adjust(&mut self, ui: &mut Ui) {
         let k = self.k;
         let recipe = &mut *self.recipe;
-        setting(ui, k, "Exposure", &mut recipe.exposure, STOPS);
-        setting(ui, k, "Contrast", &mut recipe.contrast, EITHER_WAY);
-        setting(ui, k, "Highlights", &mut recipe.highlights, EITHER_WAY);
-        setting(ui, k, "Shadows", &mut recipe.shadows, EITHER_WAY);
-        setting(ui, k, "Warmth", &mut recipe.warmth, EITHER_WAY);
-        setting(ui, k, "Saturation", &mut recipe.saturation, 0.0..=2.0);
+        setting(
+            ui,
+            k,
+            "Exposure",
+            recipe.exposure,
+            |r| &mut r.exposure,
+            STOPS,
+        );
+        setting(
+            ui,
+            k,
+            "Contrast",
+            recipe.contrast,
+            |r| &mut r.contrast,
+            EITHER_WAY,
+        );
+        setting(
+            ui,
+            k,
+            "Highlights",
+            recipe.highlights,
+            |r| &mut r.highlights,
+            EITHER_WAY,
+        );
+        setting(
+            ui,
+            k,
+            "Shadows",
+            recipe.shadows,
+            |r| &mut r.shadows,
+            EITHER_WAY,
+        );
+        setting(
+            ui,
+            k,
+            "Warmth",
+            recipe.warmth,
+            |r| &mut r.warmth,
+            EITHER_WAY,
+        );
+        setting(
+            ui,
+            k,
+            "Saturation",
+            recipe.saturation,
+            |r| &mut r.saturation,
+            0.0..=2.0,
+        );
         let tint = &mut recipe.tint;
         Part::of(Page::Color, SizeSpec::FILL_W).show(ui, self.app, k, |ui, _| {
             row(ui, k, "Tint", |ui| {
@@ -302,14 +343,24 @@ const STOPS: RangeInclusive<f64> = -3.0..=3.0;
 const EITHER_WAY: RangeInclusive<f64> = -1.0..=1.0;
 
 /// A slider between its name and its value, both of one width in every row.
-fn setting(ui: &mut Ui, k: Kit, label: &'static str, value: &mut f32, range: RangeInclusive<f64>) {
+fn setting(
+    ui: &mut Ui,
+    k: Kit,
+    label: &'static str,
+    value: f32,
+    slot: fn(&mut Recipe) -> &mut f32,
+    range: RangeInclusive<f64>,
+) {
     row(ui, k, label, |ui| {
-        Slider::new(&mut *value, range)
+        Slider::new(value, range)
             .step(0.01)
             .size(SizeSpec::FILL_W)
-            .show(ui);
+            .show(ui)
+            .on_change(ui, move |value| {
+                Action::page(move |develop: &mut Develop| *slot(&mut develop.recipe) = value)
+            });
         // No sign on a zero that is one.
-        let shown = if value.abs() < 0.005 { 0.0 } else { *value };
+        let shown = if value.abs() < 0.005 { 0.0 } else { value };
         let shown = fmt!(ui, "{shown:.2}");
         Text::new(shown)
             .style(&k.t.mono(k.t.ink_dim))
@@ -492,8 +543,7 @@ fn toolbar(ui: &mut Ui, k: Kit, viewport: Option<Size>, fitted: &mut Option<f32>
 
 #[cfg(test)]
 mod tests {
-    use crate::samples::develop::Action;
-    use palantir::Recording;
+
     use palantir::glam::{UVec2, Vec2};
     use palantir::{AgentWindow, Harness, PointerButton};
 
@@ -502,9 +552,8 @@ mod tests {
     use crate::samples::develop::{Develop, tone_view};
     use crate::shell::Shell;
 
-    fn recipe(h: &mut Harness<Action>) -> Recipe {
-        h.ui_mut()
-            .with_singleton::<Develop, _>(|_, state| state.recipe)
+    fn recipe(shell: &mut Shell) -> Recipe {
+        shell.app.pages.state::<Develop>().recipe
     }
 
     /// A press on the curve puts a point there, which follows the pointer; a double click on it
@@ -525,14 +574,14 @@ mod tests {
         h.frame_app(&mut shell);
         h.release(PointerButton::Left);
         h.session(&mut shell).settle().unwrap();
-        let bent = recipe(&mut h).curves[0];
+        let bent = recipe(&mut shell).curves[0];
         assert_eq!(bent.points().len(), 3);
         // 30 px up of a plane that leaves 8 px at each edge.
         let rise = 0.5 + 30.0 / (area.size.h - 16.0);
         assert!((bent.points()[1] - Vec2::new(0.5, rise)).length() < 1e-4);
         h.double_click(up);
         h.session(&mut shell).settle().unwrap();
-        assert_eq!(recipe(&mut h), Recipe::default());
+        assert_eq!(recipe(&mut shell), Recipe::default());
     }
 
     /// A look sets every setting at once, and the picture as shot is one of them.
@@ -547,8 +596,8 @@ mod tests {
         for (label, saturation) in [("Looks", 1.0), ("Silver", 0.0), ("As shot", 1.0)] {
             h.click(label);
             h.session(&mut shell).settle().unwrap();
-            assert_eq!(recipe(&mut h).saturation, saturation, "{label}");
+            assert_eq!(recipe(&mut shell).saturation, saturation, "{label}");
         }
-        assert_eq!(recipe(&mut h), Recipe::default());
+        assert_eq!(recipe(&mut shell), Recipe::default());
     }
 }

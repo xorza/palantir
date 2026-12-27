@@ -6,7 +6,8 @@
     reason = "the showcase casts non-negative sizes, ids and color channels"
 )]
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::Col;
 use crate::scaffold::api;
@@ -14,14 +15,13 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::Recording;
 use palantir::{
     Align, Block, ComboBox, Configure, HAlign, Justify, Panel, RgbaF32, SizeSpec, Sizing, Spacing,
     Text, VAlign, Visibility,
 };
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    playground(ui, k);
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+    playground(ui, k, app);
     scaffold::cols(ui, |ui, col| match col {
         Col::Left => {
             sizing(ui, k);
@@ -324,7 +324,7 @@ impl Default for Playground {
 
 /// Three children in one row, each with its own sizing, under the row's padding, gap and
 /// justification.
-fn playground(ui: &mut Ui, k: Kit) {
+fn playground(ui: &mut Ui, k: Kit, app: &mut AppState) {
     Section::new("Playground")
         .apis(&[api!(type Sizing), api!(Panel::justify)])
         .show(ui, k, |ui| {
@@ -334,21 +334,24 @@ fn playground(ui: &mut Ui, k: Kit) {
                 "Pick each child's sizing and the row's padding, gap and justification. Fill \
                  children share what is left, so Justify moves only what Fill leaves unclaimed.",
             );
-            ui.with_singleton::<Playground, _>(|ui, p| {
+            app.with_page::<Playground, _>(|_, p| {
                 scaffold::row(ui, |ui| {
-                    for (i, (sizing, name)) in p.sizing.iter_mut().zip(["A", "B", "C"]).enumerate()
-                    {
+                    for (i, (sizing, name)) in p.sizing.iter().zip(["A", "B", "C"]).enumerate() {
                         Text::new(name).style(&k.t.caption()).show(ui);
                         ComboBox::labeled(sizing, SIZINGS, |sizing| sizing.0)
                             .id_salt(("sizing", i))
                             .size((Sizing::fixed(110.0), Sizing::HUG))
-                            .show(ui);
+                            .show(ui)
+                            .on_change(ui, move |sizing| {
+                                Action::page(move |p: &mut Playground| p.sizing[i] = sizing)
+                            });
                     }
                     Text::new("justify").style(&k.t.caption()).show(ui);
-                    ComboBox::labeled(&mut p.justify, JUSTIFIES, |justify| justify.0)
+                    ComboBox::labeled(&p.justify, JUSTIFIES, |justify| justify.0)
                         .id_salt("justify")
                         .size((Sizing::fixed(140.0), Sizing::HUG))
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|s: &mut Playground| &mut s.justify, v));
                 });
                 scaffold::row(ui, |ui| {
                     Knob {
@@ -357,14 +360,16 @@ fn playground(ui: &mut Ui, k: Kit) {
                         step: 2.0,
                         unit: " px",
                     }
-                    .show(ui, k, &mut p.padding);
+                    .show(ui, k, p.padding)
+                    .on_change(ui, |v| Action::set(|s: &mut Playground| &mut s.padding, v));
                     Knob {
                         label: "gap",
                         range: 0.0..=40.0,
                         step: 2.0,
                         unit: " px",
                     }
-                    .show(ui, k, &mut p.gap);
+                    .show(ui, k, p.gap)
+                    .on_change(ui, |v| Action::set(|s: &mut Playground| &mut s.gap, v));
                 });
                 let justify = p.justify.1;
                 Panel::hstack()

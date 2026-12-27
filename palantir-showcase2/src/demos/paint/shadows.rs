@@ -11,7 +11,7 @@ use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset, ruler};
 
 /// A bright desk in either scheme, as a dark shadow does not read on a dark ground.
@@ -159,7 +159,7 @@ impl Demo for Shadows {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let px = |range| Number {
             range,
             step: 1.0,
@@ -171,15 +171,15 @@ impl Demo for Shadows {
             unit: "",
         };
         inspector.group("Shadow");
-        inspector.number("offset", &mut self.offset, px(0.0..=40.0));
-        inspector.number("blur", &mut self.blur, px(0.0..=40.0));
-        inspector.number("spread", &mut self.spread, px(-20.0..=20.0));
-        inspector.number("alpha", &mut self.alpha, share.clone());
-        inspector.color("color", &mut self.color);
-        inspector.choice("kind", &mut self.kind, &KINDS);
+        inspector.number(field!(offset), px(0.0..=40.0));
+        inspector.number(field!(blur), px(0.0..=40.0));
+        inspector.number(field!(spread), px(-20.0..=20.0));
+        inspector.number(field!(alpha), share.clone());
+        inspector.color(field!(color));
+        inspector.choice(field!(kind), &KINDS);
         inspector.group("Card");
-        inspector.number("radius", &mut self.radius, px(0.0..=40.0));
-        inspector.number("fill", &mut self.fill, share);
+        inspector.number(field!(radius), px(0.0..=40.0));
+        inspector.number(field!(fill), share);
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {

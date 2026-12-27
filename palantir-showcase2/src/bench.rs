@@ -49,7 +49,7 @@ impl Scene for Showcase {
 
 #[cfg(test)]
 mod tests {
-    use crate::bench::Action;
+    use crate::action::Action;
     use palantir::Locator;
     use palantir::bench::scene::{BENCH_DPR, BENCH_SURFACE, Scene};
     use palantir::{Harness, Key};

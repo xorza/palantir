@@ -4,9 +4,9 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::align::VAlign;
 use crate::primitives::layout::sizing::Sizing;
 use crate::scene::layer::Layer;
+use crate::ui::edit::Edit;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::value_response::ValueResponse;
 use crate::widgets::checkbox::Checkbox;
 use crate::widgets::radio_group::{self, RadioGroup};
 use crate::widgets::switch::Switch;
@@ -44,9 +44,8 @@ fn theme_spacing_reaches_every_toggle_row_and_explicit_wins() {
     for (kind, padding, margin, gap) in kinds {
         for explicit in [false, true] {
             let id = WidgetId::from_hash(("row", explicit));
-            let mut value = false;
             h.frame(|ui| {
-                record_spaced(ui, kind, id, &mut value, explicit);
+                record_spaced(ui, kind, id, explicit);
             });
             let (padding, margin, gap, center) = if explicit {
                 (Spacing::ZERO, Spacing::ZERO, 0.0, false)
@@ -84,7 +83,7 @@ fn theme_spacing_reaches_every_toggle_row_and_explicit_wins() {
     }
 }
 
-fn record_spaced(ui: &mut Ui, kind: Toggle, id: WidgetId, value: &mut bool, explicit: bool) {
+fn record_spaced(ui: &mut Ui, kind: Toggle, id: WidgetId, explicit: bool) {
     fn spaced<C: Configure>(row: C, explicit: bool) -> C {
         let row = row.size((Sizing::HUG, Sizing::fixed(120.0)));
         if explicit {
@@ -98,17 +97,17 @@ fn record_spaced(ui: &mut Ui, kind: Toggle, id: WidgetId, value: &mut bool, expl
     }
     match kind {
         Toggle::Checkbox => {
-            spaced(Checkbox::new(value).label("t"), explicit)
+            spaced(Checkbox::new(false).label("t"), explicit)
                 .id(id)
                 .show(ui);
         }
         Toggle::Radio => {
-            RadioGroup::new(value).id(id).show(ui, |ui, options| {
+            RadioGroup::new(&false).id(id).show(ui, |ui, options| {
                 spaced(options.option(true).label("t"), explicit).show(ui);
             });
         }
         Toggle::Switch => {
-            spaced(Switch::new(value).label("t"), explicit)
+            spaced(Switch::new(false).label("t"), explicit)
                 .id(id)
                 .show(ui);
         }
@@ -129,86 +128,79 @@ enum Toggle {
     Switch,
 }
 
-fn record_toggle(ui: &mut Ui, kind: Toggle, value: &mut bool, disabled: bool) -> [bool; 2] {
+fn record_toggle(ui: &mut Ui<Edit<bool>>, kind: Toggle, value: bool, disabled: bool) {
     let id = WidgetId::from_hash("toggle");
-    let before = *value;
-    let edges = |r: ValueResponse| (r.response.left.clicked(), r.changed, r.committed);
-    let (clicked, changed, committed) = match kind {
-        Toggle::Checkbox => edges(
-            Checkbox::new(value)
-                .id(id)
-                .label("t")
-                .disabled(disabled)
-                .show(ui),
-        ),
-        Toggle::Switch => edges(
-            Switch::new(value)
-                .id(id)
-                .label("t")
-                .disabled(disabled)
-                .show(ui),
-        ),
+    let toggle = match kind {
+        Toggle::Checkbox => Checkbox::new(value)
+            .id(id)
+            .label("t")
+            .disabled(disabled)
+            .show(ui),
+        Toggle::Switch => Switch::new(value)
+            .id(id)
+            .label("t")
+            .disabled(disabled)
+            .show(ui),
         Toggle::Radio => {
-            let mut got = None;
-            RadioGroup::new(value)
+            RadioGroup::new(&value)
                 .id(id)
                 .disabled(disabled)
                 .show(ui, |ui, options| {
-                    got = Some(edges(options.option(true).label("t").show(ui)));
-                });
-            got.expect("the group records its option")
+                    options.option(true).label("t").show(ui);
+                })
         }
     };
-    assert_eq!(changed, *value != before, "{kind:?}: changed is the move");
-    assert_eq!(committed, changed, "{kind:?}: a pick commits at once");
-    [clicked, changed]
+    toggle.on_event(ui, |edit| *edit);
+}
+
+/// The edits of a click that makes the value `on`: a pick commits at once.
+const fn step(on: bool) -> [Edit<bool>; 2] {
+    [Edit::Changed(on), Edit::Committed(on)]
 }
 
 /// Two clicks per toggle, enabled and disabled. Checkbox and switch flip every click; radio
-/// latches, so its second click is `clicked()` without `changed`. A disabled toggle moves nothing.
+/// latches, so its second click edits nothing. A disabled toggle moves nothing.
 #[test]
 fn toggles_answer_clicks_and_ignore_them_disabled() {
     let at = Vec2::new(8.0, 8.0);
     for kind in [Toggle::Checkbox, Toggle::Switch, Toggle::Radio] {
         for disabled in [false, true] {
-            let mut h = Harness::mono(UVec2::new(300, 100));
+            let mut h = Harness::acting(UVec2::new(300, 100));
             let mut value = false;
-            h.frame(|ui| {
-                record_toggle(ui, kind, &mut value, disabled);
-            });
+            let mut frame = |h: &mut Harness<Edit<bool>>| {
+                h.frame_over(&mut value, |ui, &value| {
+                    record_toggle(ui, kind, value, disabled);
+                })
+            };
+            frame(&mut h);
             assert_eq!(
                 h.hit_at(at),
                 Some(row_id(kind, WidgetId::from_hash("toggle"))),
                 "{kind:?} disabled {disabled}: the click lands",
             );
-
-            let second_changes = !matches!(kind, Toggle::Radio);
-            let want = if disabled {
-                [([false, false], false), ([false, false], false)]
-            } else {
-                [
-                    ([true, true], true),
-                    ([true, second_changes], !second_changes),
-                ]
+            let want = match (disabled, kind) {
+                (true, _) => [vec![], vec![]],
+                (false, Toggle::Radio) => [step(true).to_vec(), vec![]],
+                (false, Toggle::Checkbox | Toggle::Switch) => {
+                    [step(true).to_vec(), step(false).to_vec()]
+                }
             };
-            for (n, (edges, after)) in want.into_iter().enumerate() {
+            for (n, edits) in want.into_iter().enumerate() {
                 h.click(at);
-                let got = h.frame_value(|ui| record_toggle(ui, kind, &mut value, disabled));
-                assert_eq!(got, edges, "{kind:?} disabled {disabled}: click {n} edges");
                 assert_eq!(
-                    value, after,
-                    "{kind:?} disabled {disabled}: value after click {n}"
+                    frame(&mut h),
+                    edits,
+                    "{kind:?} disabled {disabled}: click {n}"
                 );
             }
-            let quiet = h.frame_value(|ui| record_toggle(ui, kind, &mut value, disabled));
-            assert_eq!(quiet, [false, false], "{kind:?}: the edges are one-shot");
+            assert_eq!(frame(&mut h), [], "{kind:?}: the edits are one-shot");
         }
     }
 }
 
-/// Space activates a focused toggle as a click, which its response reports, and commits; an
-/// unfocused one ignores it. A focused toggle takes Space alone from the app's scope around it:
-/// Enter, which WAI-ARIA leaves to the form, and a letter move none and reach the app.
+/// Space activates a focused toggle as a click and commits; an unfocused one ignores it. A focused
+/// toggle takes Space alone from the app's scope around it: Enter, which WAI-ARIA leaves to the
+/// form, and a letter move none and reach the app.
 #[test]
 fn space_activates_a_focused_toggle() {
     use crate::primitives::input::key_class::KeyFilter;
@@ -222,35 +214,32 @@ fn space_activates_a_focused_toggle() {
             (Key::Enter, true, false),
             (Key::Char('f'), true, false),
         ] {
-            let mut h = Harness::mono(UVec2::new(300, 100));
+            let mut h = Harness::acting(UVec2::new(300, 100));
             let mut value = false;
-            let mut record = |ui: &mut Ui| {
-                Panel::vstack()
-                    .id(WidgetId::from_hash("app"))
-                    .input_scope(KeyFilter::ALL)
-                    .show(ui, |ui| {
-                        let edges = record_toggle(ui, kind, &mut value, false);
-                        (edges, ui.key_pressed(key))
-                    })
-                    .inner
+            let mut frame = |h: &mut Harness<Edit<bool>>| {
+                let mut app_got = false;
+                let edits = h.frame_over(&mut value, |ui, &value| {
+                    Panel::vstack()
+                        .id(WidgetId::from_hash("app"))
+                        .input_scope(KeyFilter::ALL)
+                        .show(ui, |ui| {
+                            record_toggle(ui, kind, value, false);
+                            app_got |= ui.key_pressed(key);
+                        });
+                });
+                (edits, app_got)
             };
-            h.frame(|ui| {
-                record(ui);
-            });
+            frame(&mut h);
             if focused {
                 h.ui_mut()
                     .set_focus(row_id(kind, WidgetId::from_hash("toggle")));
             }
             h.key(key);
-            let (edges, app_got) = h.frame_value(&mut record);
+            let edits = if acts { step(true).to_vec() } else { vec![] };
             assert_eq!(
-                (value, edges),
-                (acts, [acts, acts]),
-                "{kind:?} {key:?} focused {focused}"
-            );
-            assert_eq!(
-                app_got, !acts,
-                "{kind:?} {key:?} focused {focused}: the app"
+                frame(&mut h),
+                (edits, !acts),
+                "{kind:?} {key:?} focused {focused}: the edits, and the app's key"
             );
         }
     }
@@ -264,21 +253,23 @@ fn a_held_space_flips_a_toggle_once() {
     use crate::primitives::input::keyboard::key_text::KeyText;
 
     let kind = Toggle::Checkbox;
-    let mut h = Harness::mono(UVec2::new(300, 100));
+    let mut h = Harness::acting(UVec2::new(300, 100));
     let mut value = false;
-    h.frame_value(|ui| record_toggle(ui, kind, &mut value, false));
+    let mut frame = |h: &mut Harness<Edit<bool>>| {
+        h.frame_over(&mut value, |ui, &value| {
+            record_toggle(ui, kind, value, false);
+        })
+    };
+    frame(&mut h);
     h.ui_mut()
         .set_focus(row_id(kind, WidgetId::from_hash("toggle")));
-    let mut edges = Vec::new();
-    for repeat in [false, true, true] {
+    for (repeat, want) in [(false, &step(true)[..]), (true, &[]), (true, &[])] {
         h.on_input(InputEvent::KeyDown {
             key: Key::Char(' '),
             repeat,
             physical: Key::Char(' '),
             text: KeyText::from_char(' '),
         });
-        edges.push(h.frame_value(|ui| record_toggle(ui, kind, &mut value, false)));
-        assert!(value, "repeat {repeat}");
+        assert_eq!(frame(&mut h), want, "repeat {repeat}");
     }
-    assert_eq!(edges, [[true, true], [false, false], [false, false]]);
 }

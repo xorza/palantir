@@ -647,16 +647,12 @@ fn a_held_trigger_shows_no_tooltip() {
     let id = WidgetId::from_hash("held-slider");
     let [on, off] = [Vec2::new(60.0, 9.0), Vec2::new(60.0, 200.0)];
     let frame = |h: &mut Harness, delay: Duration| {
-        let mut value = 0.5;
         h.frame_value(|ui| {
-            let slider = Slider::new(&mut value, 0.0..=1.0)
+            let slider = Slider::new(0.5, 0.0..=1.0)
                 .id(id)
                 .size((200.0, 18.0))
                 .show(ui);
-            Tooltip::on(&slider.response, "tip")
-                .delay(delay)
-                .show(ui)
-                .visible
+            Tooltip::on(&slider, "tip").delay(delay).show(ui).visible
         })
     };
     let zero = Duration::ZERO;

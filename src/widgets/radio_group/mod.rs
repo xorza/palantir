@@ -7,8 +7,11 @@ mod segment_track;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::icon_handle::IconHandle;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::primitives::layout::track::Track;
@@ -20,16 +23,20 @@ use crate::theme::radio::RadioTheme;
 use crate::theme::segmented::SegmentedTheme;
 use crate::theme::text_style::TextStyle;
 use crate::theme::toggle::ToggleTheme;
+use crate::ui::behavior::{Behavior, WidgetInput};
+use crate::ui::commands::UiCommands;
+use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::window::Window;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::glyph::{Glyph, Painted};
 use crate::widgets::radio_group::segment_option::{SegmentOption, SegmentPlace};
 use crate::widgets::radio_group::segment_track::SegmentTrack;
-use crate::widgets::toggle_row::{Settled, ToggleBox, ToggleFace, ToggleRow};
+use crate::widgets::toggle_row::{ToggleBox, ToggleFace, ToggleRow};
+use std::convert::Infallible;
 use std::rc::Rc;
 
 /// How a [`RadioGroup`]'s options draw, each with the theme slot it reads: `None` for the
@@ -47,8 +54,26 @@ pub enum RadioLook<'a> {
     Segment(Option<&'a SegmentedTheme>),
 }
 
-/// One pick from a set: each option checks while `*selected` equals its value, and picking it
-/// writes the value into `selected`. The keys follow WAI-ARIA's radio group
+/// One pick from a set: an option is checked while the value the app keeps equals its own, and a pick
+/// hands its value over, as a change and a commit of the group:
+///
+/// ```
+/// # use palantir::{RadioGroup, Ui};
+/// #[derive(Clone, Copy, PartialEq)]
+/// enum Fit { Whole, Width }
+/// enum Action { Fit(Fit) }
+///
+/// fn fits(ui: &mut Ui<Action>, fit: &Fit) {
+///     RadioGroup::new(fit)
+///         .show(ui, |ui, options| {
+///             options.option(Fit::Whole).label("Whole").show(ui);
+///             options.option(Fit::Width).label("Width").show(ui);
+///         })
+///         .on_change(ui, Action::Fit);
+/// }
+/// ```
+///
+/// The keys follow WAI-ARIA's radio group
 /// (<https://www.w3.org/WAI/ARIA/apg/patterns/radio/>): the group is one Tab stop, which lands
 /// on the checked option, or the first while none is; an arrow moves focus to the next option
 /// (Right, Down) or the previous (Left, Up) and checks it, wrapping at the ends; Home and End do
@@ -71,14 +96,14 @@ pub enum RadioLook<'a> {
 pub struct RadioGroup<'a, T> {
     widget: Widget,
     axis: Axis,
-    selected: &'a mut T,
+    selected: &'a T,
     look: RadioLook<'a>,
 }
 
 impl<'a, T> RadioGroup<'a, T> {
-    /// A group writing the picked option's value into `selected`.
+    /// A group whose checked option is the one of the value `selected`.
     #[track_caller]
-    pub fn new(selected: &'a mut T) -> Self {
+    pub fn new(selected: &'a T) -> Self {
         Self {
             widget: Widget::vstack().input_scope(KeyFilter::CARET),
             axis: Axis::Y,
@@ -100,16 +125,16 @@ impl<'a, T> RadioGroup<'a, T> {
     }
 }
 
-impl<T: PartialEq> RadioGroup<'_, T> {
-    /// Records the group and the options `body` records. `changed` and `committed` report a pick
-    /// this frame by click, Space, arrow, Home or End; a pick commits at once.
+impl<T: PartialEq + Clone + 'static> RadioGroup<'_, T> {
+    /// Records the group and the options `body` records.
     pub fn show<U: Recording>(
         mut self,
         ui: &mut U,
         body: impl FnOnce(&mut U, &mut RadioOptions<'_, T>),
-    ) -> ValueResponse {
+    ) -> Response<Edit<T>> {
         let response = self.widget.response(ui.recorder());
         let id = response.id;
+        ui.recorder().behave(id, id, WalksByKey { group: id });
         // An `Rc` bump, so the slots outlive the `&mut Recorder` the record takes.
         let theme = Rc::clone(ui.recorder().theme());
         let Self {
@@ -118,95 +143,80 @@ impl<T: PartialEq> RadioGroup<'_, T> {
             selected,
             look,
         } = self;
-        let changed = ui.with_state::<GroupMemory, _>(id, |ui, memory| match look {
+        ui.with_state::<GroupMemory, _>(id, |ui, memory| match look {
             RadioLook::Pip(slot) => {
                 widget.node.mode = NodeMode::Resolved(LayoutMode::Stack(axis));
                 let run = OptionsRun {
                     group: id,
-                    group_disabled: response.disabled,
                     selected,
                     look: OptionLook::Pip(slot.unwrap_or(&theme.radio)),
                 };
-                widget.record(ui, None, |ui| run.record(ui, memory, body))
+                widget.record(ui, None, |ui| run.record(ui, memory, body));
             }
             RadioLook::Segment(slot) => {
                 let slot = slot.unwrap_or(&theme.segmented);
-                SegmentTrack { id, slot, axis }.record(ui, widget, memory, |ui, memory, pill_at| {
-                    OptionsRun {
-                        group: id,
-                        group_disabled: response.disabled,
-                        selected,
-                        look: OptionLook::Segment {
-                            slot,
-                            pill_at,
-                            axis,
-                        },
-                    }
-                    .record(ui, memory, body)
-                })
+                SegmentTrack { id, slot, axis }.record(
+                    ui,
+                    widget,
+                    memory,
+                    |ui, memory, pill_at| {
+                        OptionsRun {
+                            group: id,
+                            selected,
+                            look: OptionLook::Segment {
+                                slot,
+                                pill_at,
+                                axis,
+                            },
+                        }
+                        .record(ui, memory, body);
+                    },
+                );
             }
         });
-        ValueResponse::pick(response, changed)
+        response.making()
     }
 }
 
-/// One record of a group's options: the group, whether it is disabled, the value its options
-/// write and the look they take.
+/// One record of a group's options: the group, the value it shows and the look they take.
 #[derive(Debug)]
 struct OptionsRun<'r, T> {
     group: WidgetId,
-    group_disabled: bool,
-    selected: &'r mut T,
+    selected: &'r T,
     look: OptionLook<'r>,
 }
 
-impl<T: PartialEq> OptionsRun<'_, T> {
-    /// Records the options `body` records against last frame's `memory`, refills it with this
-    /// frame's, and returns whether a pick changed the value.
+impl<T> OptionsRun<'_, T> {
+    /// Records the options `body` records against last frame's `memory` and refills it with this
+    /// frame's.
     fn record<U: Recording>(
         self,
         ui: &mut U,
         memory: &mut GroupMemory,
         body: impl FnOnce(&mut U, &mut RadioOptions<'_, T>),
-    ) -> bool {
+    ) {
         let Self {
             group,
-            group_disabled,
             selected,
             look,
         } = self;
-        let target = if group_disabled || !ui.recorder().holds_keys(group) {
-            None
-        } else {
-            key_target(ui.recorder(), group, memory)
-        };
         let entry = memory.entry();
         memory.skipped.clear();
         let mut options = RadioOptions {
             selected,
             group,
             look,
-            target,
             entry,
             checked: None,
-            changed: false,
             skipped: &mut memory.skipped,
         };
         body(ui, &mut options);
-        let RadioOptions {
-            checked, changed, ..
-        } = options;
-        if let Some(target) = target
-            && checked == Some(target)
-        {
-            ui.recorder().set_focus(option_id(group, target));
-        }
+        let checked = options.checked;
         memory.checked = checked;
         // The Tab stop is known only once the body has recorded its options.
         if memory.entry() != entry {
             ui.recorder().request_relayout();
         }
-        changed
     }
 }
 
@@ -217,33 +227,67 @@ impl<T> Configure for RadioGroup<'_, T> {
     }
 }
 
-/// The option a key pressed this frame moves to, from last frame's options: the last reachable one
-/// for End, else the first for Home, else the next after the focused one for Right or Down, the
-/// previous for Left or Up, wrapping, as APG's radio group skips a disabled radio. `None` without
-/// such a key, while focus sits on no option, or where an arrow reaches no other option.
-fn key_target(ui: &mut Recorder, group: WidgetId, memory: &GroupMemory) -> Option<u32> {
-    // Every key is read, not short-circuited, so each stays watched for the wake gate.
-    let next = [Key::ArrowRight, Key::ArrowDown].map(|key| ui.shortcut_pressed(key));
-    let prev = [Key::ArrowLeft, Key::ArrowUp].map(|key| ui.shortcut_pressed(key));
-    let [home, end] = [Key::Home, Key::End].map(|key| ui.shortcut_pressed(key));
-    let count = memory.skipped.len();
-    let focused = (0..count).find(|&idx| ui.is_focus_within(option_id(group, idx as u32)))?;
-    let reached = |idx: &usize| !memory.skipped[*idx];
-    let target = if end {
-        (0..count).rfind(reached)
-    } else if home {
-        (0..count).find(reached)
-    } else {
-        let step = match (next.contains(&true), prev.contains(&true)) {
-            (true, false) => 1,
-            (false, true) => count - 1,
-            _ => return None,
+/// The group's keys: an arrow, Home or End moves the focus to an option and clicks it, as a browser
+/// clicks the radio an arrow lands on, so a pick has one way in.
+#[derive(Debug)]
+struct WalksByKey {
+    group: WidgetId,
+}
+
+impl Behavior for WalksByKey {
+    type State = GroupMemory;
+    type Event = Infallible;
+
+    fn update(
+        &mut self,
+        memory: &mut GroupMemory,
+        input: WidgetInput<'_>,
+        window: &Window,
+        commands: &mut UiCommands,
+        _: &mut Vec<Infallible>,
+    ) {
+        let WidgetInput::Key(&press) = input else {
+            return;
         };
-        (1..count)
-            .map(|hop| (focused + hop * step) % count)
-            .find(reached)
-    };
-    target.map(|idx| idx as u32)
+        if !Shortcut::key(press.key).matches(press) {
+            return;
+        }
+        let focused = (0..memory.skipped.len())
+            .find(|&idx| window.is_focus_within(option_id(self.group, idx as u32)));
+        if let Some(target) = focused.and_then(|at| memory.reached_by(press.key, at)) {
+            let option = option_id(self.group, target);
+            commands.focus_by_key(option);
+            commands.click(option);
+        }
+    }
+}
+
+/// Picks the option it is of; the checked one stays.
+#[derive(Debug)]
+struct Picks<T> {
+    idx: u32,
+    value: T,
+}
+
+impl<T: Clone + 'static> Behavior for Picks<T> {
+    type State = GroupMemory;
+    type Event = Edit<T>;
+
+    fn update(
+        &mut self,
+        memory: &mut GroupMemory,
+        input: WidgetInput<'_>,
+        _: &Window,
+        _: &mut UiCommands,
+        edits: &mut Vec<Edit<T>>,
+    ) {
+        if let WidgetInput::Click(PointerButton::Left, _) = input
+            && memory.checked != Some(self.idx)
+        {
+            memory.checked = Some(self.idx);
+            Edit::step(self.value.clone(), edits);
+        }
+    }
 }
 
 pub(crate) fn option_id(group: WidgetId, idx: u32) -> WidgetId {
@@ -272,6 +316,26 @@ struct PillMemory {
 }
 
 impl GroupMemory {
+    /// The option `key` moves to from the one at `focused`: the last reachable one for End, the
+    /// first for Home, the next for Right or Down, the previous for Left or Up, wrapping, as APG's
+    /// radio group skips a disabled radio. `None` for another key, or where an arrow reaches no
+    /// other option.
+    fn reached_by(&self, key: Key, focused: usize) -> Option<u32> {
+        let count = self.skipped.len();
+        let reached = |idx: &usize| !self.skipped[*idx];
+        let step = match key {
+            Key::End => return (0..count).rfind(reached).map(|idx| idx as u32),
+            Key::Home => return (0..count).find(reached).map(|idx| idx as u32),
+            Key::ArrowRight | Key::ArrowDown => 1,
+            Key::ArrowLeft | Key::ArrowUp => count - 1,
+            _ => return None,
+        };
+        (1..count)
+            .map(|hop| (focused + hop * step) % count)
+            .find(reached)
+            .map(|idx| idx as u32)
+    }
+
     /// The Tab stop while no reachable option is checked: the first reachable one.
     fn entry(&self) -> Option<u32> {
         match self.checked {
@@ -300,21 +364,17 @@ enum OptionLook<'s> {
 /// The options of a [`RadioGroup`], as its body records them through [`Self::option`].
 #[derive(Debug)]
 pub struct RadioOptions<'g, T> {
-    selected: &'g mut T,
+    selected: &'g T,
     group: WidgetId,
     look: OptionLook<'g>,
-    /// The option a key moves to and checks this frame ([`key_target`]); while set, a click checks
-    /// nothing, so one option shows checked.
-    target: Option<u32>,
     /// The Tab stop while last frame checked no reachable option ([`GroupMemory::entry`]).
     entry: Option<u32>,
     checked: Option<u32>,
-    changed: bool,
     /// Whether no key reaches each recorded option ([`GroupMemory`]), in record order.
     skipped: &'g mut Vec<bool>,
 }
 
-impl<'g, T: PartialEq> RadioOptions<'g, T> {
+impl<'g, T> RadioOptions<'g, T> {
     /// The next option, checked while the group's value equals `value`.
     #[track_caller]
     pub fn option(&mut self, value: T) -> RadioOption<'_, 'g, T> {
@@ -363,7 +423,7 @@ enum OptionWidget<'o> {
     Segment(SegmentOption<'o>),
 }
 
-impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
+impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
     /// Label text.
     pub fn label(mut self, label: impl Into<TextInput<'o>>) -> Self {
         match &mut self.widget {
@@ -380,14 +440,14 @@ impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
         self
     }
 
-    /// Records the option, with its [icon](Self::icon) before the label. An option latches:
-    /// `response.clicked()` is true on the checked one but `changed` is not.
+    /// Records the option, with its [icon](Self::icon) before the label. An option latches: a click
+    /// on the checked one changes nothing. A pick is the [group](RadioGroup::show)'s to tell.
     ///
     /// # Panics
     ///
     /// When the caller set the option's id, which its group sets.
     #[track_caller]
-    pub fn show(self, ui: &mut Recorder) -> ValueResponse {
+    pub fn show(self, ui: &mut Recorder) -> Response {
         let icon = self.icon;
         self.record(ui, icon)
     }
@@ -407,7 +467,7 @@ impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
         self,
         ui: &mut Recorder,
         paint: impl FnOnce(&mut Recorder, &TextStyle),
-    ) -> ValueResponse {
+    ) -> Response {
         assert!(
             self.icon.is_none(),
             "a radio option paints one glyph: its icon or `show_with`'s"
@@ -416,7 +476,7 @@ impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
     }
 
     #[track_caller]
-    fn record(mut self, ui: &mut Recorder, glyph: impl Glyph) -> ValueResponse {
+    fn record(mut self, ui: &mut Recorder, glyph: impl Glyph) -> Response {
         let node = self.configure();
         let auto_id = node.has_auto_id();
         let own = node.widget.authored();
@@ -434,28 +494,23 @@ impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
         } = self;
         let idx = u32::try_from(options.skipped.len()).expect("a group holds under 2^32 options");
         options.skipped.push(skipped);
-        let pick = Pick {
-            selected: &mut *options.selected,
-            value,
-            keyed: options.target.map(|target| target == idx && !skipped),
-        };
         let id = option_id(options.group, idx);
-        let checked = pick.shows_checked();
+        let checked = *options.selected == value;
         let tab_stop = (checked && !skipped) || options.entry == Some(idx);
         let shown = match widget {
             OptionWidget::Pip { mut row, slot } => {
                 row.widget.configure().id(id).tab_stop(tab_stop);
-                row.show(ui, slot, pick, glyph)
+                row.show::<Pip>(ui, slot, checked, glyph)
             }
             OptionWidget::Segment(mut segment) => {
                 segment.widget.configure().id(id).tab_stop(tab_stop);
-                segment.show(ui, pick, glyph)
+                segment.show(ui, checked, glyph)
             }
         };
-        if checked || shown.changed {
+        ui.behave(id, options.group, Picks { idx, value });
+        if checked {
             options.checked = Some(idx);
         }
-        options.changed |= shown.changed;
         shown
     }
 }
@@ -470,43 +525,15 @@ impl<T> Configure for RadioOption<'_, '_, T> {
     }
 }
 
-/// What one option does with this frame's activation: under a key that moves the pick, the key's
-/// target is picked and no click counts; else a click or Space picks.
+/// A round pip, its dot shown while checked.
 #[derive(Debug)]
-struct Pick<'c, T> {
-    selected: &'c mut T,
-    value: T,
-    /// Whether this is the key's target; `None` without such a key.
-    keyed: Option<bool>,
-}
+struct Pip;
 
-impl<T: PartialEq> Pick<'_, T> {
-    /// Checked before this frame's activation: the key's target, or the option holding the
-    /// value.
-    fn shows_checked(&self) -> bool {
-        self.keyed.unwrap_or_else(|| *self.selected == self.value)
-    }
-}
-
-impl<T: PartialEq> ToggleFace for Pick<'_, T> {
+impl ToggleFace for Pip {
     type Theme = RadioTheme;
 
     fn shared(theme: &RadioTheme) -> &ToggleTheme {
         &theme.toggle
-    }
-
-    /// An option latches: picking the checked one moves nothing.
-    fn settle(self, activated: bool) -> Settled {
-        let checked = self.shows_checked();
-        let picked = self.keyed.unwrap_or(activated);
-        let changed = picked && *self.selected != self.value;
-        if changed {
-            *self.selected = self.value;
-        }
-        Settled {
-            checked: checked || changed,
-            changed,
-        }
     }
 
     fn pill(theme: &RadioTheme) -> Option<f32> {

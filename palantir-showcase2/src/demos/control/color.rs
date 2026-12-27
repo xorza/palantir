@@ -13,7 +13,7 @@ use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, choice};
+use crate::stage::inspector::{Choice, Inspector, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -140,14 +140,14 @@ impl Demo for ColorDemo {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("part", &mut self.part, &PARTS);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(part), &PARTS);
         inspector.group("Panel and chip");
-        inspector.flag("alpha", &mut self.alpha);
-        inspector.choice("model", &mut self.model, &MODELS);
-        inspector.choice("row", &mut self.row, &ROWS);
+        inspector.flag(field!(alpha));
+        inspector.choice(field!(model), &MODELS);
+        inspector.choice(field!(row), &ROWS);
         inspector.group("Parts");
-        inspector.choice("texel", &mut self.texel, &TEXELS);
+        inspector.choice(field!(texel), &TEXELS);
     }
 
     fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {

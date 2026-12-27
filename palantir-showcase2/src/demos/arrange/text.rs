@@ -12,7 +12,7 @@ use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 /// Under the SIL Open Font License 1.1, beside it.
@@ -212,32 +212,32 @@ impl Demo for Texts {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("sample", &mut self.sample, &SAMPLES);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(sample), &SAMPLES);
         let width = Number {
             range: 60.0..=720.0,
             step: 4.0,
             unit: " px",
         };
-        inspector.number("width", &mut self.width, width);
-        inspector.choice("wrap", &mut self.wrap, &WRAPS);
-        inspector.choice("align", &mut self.align, &ALIGNS);
+        inspector.number(field!(width), width);
+        inspector.choice(field!(wrap), &WRAPS);
+        inspector.choice(field!(align), &ALIGNS);
         inspector.group("Style");
-        inspector.choice("family", &mut self.family, &FAMILIES);
-        inspector.choice("weight", &mut self.weight, &WEIGHTS);
-        inspector.choice("slant", &mut self.slant, &SLANTS);
+        inspector.choice(field!(family), &FAMILIES);
+        inspector.choice(field!(weight), &WEIGHTS);
+        inspector.choice(field!(slant), &SLANTS);
         let size = Number {
             range: 8.0..=48.0,
             step: 1.0,
             unit: " px",
         };
-        inspector.number("size", &mut self.size, size);
+        inspector.number(field!(size), size);
         let leading = Number {
             range: 1.0..=2.0,
             step: 0.05,
             unit: "×",
         };
-        inspector.number("leading", &mut self.leading, leading);
+        inspector.number(field!(leading), leading);
     }
 
     fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {

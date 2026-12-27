@@ -12,7 +12,7 @@ use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::{Kit, on_swatch_style};
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, choice};
+use crate::stage::inspector::{Choice, Inspector, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 /// A button's own body, as a plain function.
@@ -152,12 +152,12 @@ impl Demo for Buttons {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("look", &mut self.look, &LOOKS);
-        inspector.choice("width", &mut self.width, &WIDTHS);
-        inspector.flag("toggles", &mut self.toggles);
-        inspector.flag("dot", &mut self.dot);
-        inspector.flag("disabled", &mut self.disabled);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(look), &LOOKS);
+        inspector.choice(field!(width), &WIDTHS);
+        inspector.flag(field!(toggles));
+        inspector.flag(field!(dot));
+        inspector.flag(field!(disabled));
     }
 
     fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {

@@ -14,7 +14,7 @@ use palantir::{
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable, EffectParams)]
@@ -162,21 +162,21 @@ impl Demo for Shaders {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let px = |range| Number {
             range,
             step: 1.0,
             unit: " px",
         };
-        inspector.choice("effect", &mut self.effect, &EFFECTS);
-        inspector.color("low", &mut self.low);
-        inspector.color("high", &mut self.high);
+        inspector.choice(field!(effect), &EFFECTS);
+        inspector.color(field!(low));
+        inspector.color(field!(high));
         inspector.group("Halo");
-        inspector.number("reach", &mut self.reach, px(8.0..=80.0));
-        inspector.number("glow", &mut self.glow, px(1.0..=40.0));
+        inspector.number(field!(reach), px(8.0..=80.0));
+        inspector.number(field!(glow), px(1.0..=40.0));
         inspector.group("Water");
-        inspector.number("amplitude", &mut self.amplitude, px(0.0..=20.0));
-        inspector.number("wavelength", &mut self.wavelength, px(12.0..=120.0));
+        inspector.number(field!(amplitude), px(0.0..=20.0));
+        inspector.number(field!(wavelength), px(12.0..=120.0));
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {

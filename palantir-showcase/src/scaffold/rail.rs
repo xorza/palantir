@@ -3,12 +3,13 @@
 //! the rail starts at twice the inset. The list's scrollbar paints in a gutter outside the pills
 //! ([Apple HIG, Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars)).
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use palantir::{
-    Align, Assets, Axis, Button, ButtonTheme, Chrome, ColorScheme, Configure, Corners, FontWeight,
-    Grid, GridCell, IconHandle, IconSet, IconTable, Panel, Preference, RadioGroup, RadioLook,
-    Reduction, Scroll, SegmentedTheme, SizeSpec, Sizing, SlotDefaults, Spacing, StatefulLook, Text,
-    TextStyleOverrides, Theme, Tooltip, Track, UiPreferences, VAlign, WidgetId, WidgetLook,
+    Align, Assets, Axis, Button, ButtonTheme, Chrome, ColorScheme, Configure, Corners, Edit,
+    FontWeight, Grid, GridCell, IconHandle, IconSet, IconTable, Panel, Preference, RadioGroup,
+    RadioLook, Reduction, Response, Scroll, SegmentedTheme, SizeSpec, Sizing, SlotDefaults,
+    Spacing, StatefulLook, Text, TextStyleOverrides, Theme, Tooltip, Track, UiPreferences, VAlign,
+    WidgetId, WidgetLook,
 };
 
 use crate::scaffold::tokens::M;
@@ -141,7 +142,7 @@ impl Navigation {
 /// of its name beside a [`Segmented`] track. The names' column hugs the longest, so the tracks
 /// share both edges. A press sets one for every window. Kept apart from the pages, so no demo
 /// reads as one of them.
-pub(crate) fn preferences(ui: &mut Ui, t: Tokens, held: &mut UiPreferences, icons: &SchemeIcons) {
+pub(crate) fn preferences(ui: &mut Ui, t: Tokens, held: UiPreferences, icons: &SchemeIcons) {
     Grid::new()
         .id_salt("preferences")
         .cols([Track::HUG, Track::FILL])
@@ -154,91 +155,104 @@ pub(crate) fn preferences(ui: &mut Ui, t: Tokens, held: &mut UiPreferences, icon
         });
 }
 
-/// The rows of [`preferences`], each set from the segment pressed this frame.
-fn preference_rows(ui: &mut Ui, track: &Segmented, held: &mut UiPreferences, icons: &SchemeIcons) {
+/// The rows of [`preferences`], each setting its preference.
+fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &SchemeIcons) {
     let follows_scheme = match ui.system_color_scheme() {
         Some(ColorScheme::Light) => "Follows the system, light now",
         Some(ColorScheme::Dark) => "Follows the system, dark now",
         None => "Follows the system, which reports no scheme: dark until it does",
     };
-    let scheme = track.row(
-        ui,
-        PreferenceRow {
-            row: 0,
-            label: "Theme",
-            choices: [
-                (Preference::System, "Auto"),
-                (Preference::Fixed(ColorScheme::Light), "Light"),
-                (Preference::Fixed(ColorScheme::Dark), "Dark"),
-            ],
-            icons: Some([icons.auto, icons.light, icons.dark]),
-            cur: held.scheme,
-            follows: follows_scheme,
-        },
-    );
-    let motion = track.row(
-        ui,
-        PreferenceRow {
-            row: 1,
-            label: "Motion",
-            choices: REDUCE,
-            icons: None,
-            cur: held.motion,
-            follows: if ui.reductions().power.is_reduced() {
-                "Follows the system, transitions snap under reduced power"
-            } else {
-                follows_reduction(ui.system_reductions().motion.is_reduced())
+    track
+        .row(
+            ui,
+            PreferenceRow {
+                row: 0,
+                label: "Theme",
+                choices: [
+                    (Preference::System, "Auto"),
+                    (Preference::Fixed(ColorScheme::Light), "Light"),
+                    (Preference::Fixed(ColorScheme::Dark), "Dark"),
+                ],
+                icons: Some([icons.auto, icons.light, icons.dark]),
+                cur: held.scheme,
+                follows: follows_scheme,
             },
-        },
-    );
-    let transparency = track.row(
-        ui,
-        PreferenceRow {
-            row: 2,
-            label: "Transparency",
-            choices: REDUCE,
-            icons: None,
-            cur: held.transparency,
-            follows: if ui.reductions().power.is_reduced() {
-                "Follows the system, less now under reduced power"
-            } else {
-                follows_reduction(ui.system_reductions().transparency.is_reduced())
+        )
+        .on_change(ui, |v| {
+            Action::app(move |app| app.settings.preferences.scheme = v)
+        });
+    track
+        .row(
+            ui,
+            PreferenceRow {
+                row: 1,
+                label: "Motion",
+                choices: REDUCE,
+                icons: None,
+                cur: held.motion,
+                follows: if ui.reductions().power.is_reduced() {
+                    "Follows the system, transitions snap under reduced power"
+                } else {
+                    follows_reduction(ui.system_reductions().motion.is_reduced())
+                },
             },
-        },
-    );
-    let power = track.row(
-        ui,
-        PreferenceRow {
-            row: 3,
-            label: "Power",
-            choices: REDUCE,
-            icons: None,
-            cur: held.power,
-            follows: follows_reduction(ui.system_reductions().power.is_reduced()),
-        },
-    );
-    let frame_rate = track.row(
-        ui,
-        PreferenceRow {
-            row: 4,
-            label: "Frame rate",
-            choices: REDUCE,
-            icons: None,
-            cur: held.frame_rate,
-            follows: if ui.reductions().power.is_reduced() {
-                "Follows the power, 30 Hz now"
-            } else {
-                "Follows the power, full now"
+        )
+        .on_change(ui, |v| {
+            Action::app(move |app| app.settings.preferences.motion = v)
+        });
+    track
+        .row(
+            ui,
+            PreferenceRow {
+                row: 2,
+                label: "Transparency",
+                choices: REDUCE,
+                icons: None,
+                cur: held.transparency,
+                follows: if ui.reductions().power.is_reduced() {
+                    "Follows the system, less now under reduced power"
+                } else {
+                    follows_reduction(ui.system_reductions().transparency.is_reduced())
+                },
             },
-        },
-    );
-    *held = UiPreferences {
-        scheme,
-        motion,
-        transparency,
-        power,
-        frame_rate,
-    };
+        )
+        .on_change(ui, |v| {
+            Action::app(move |app| app.settings.preferences.transparency = v)
+        });
+    track
+        .row(
+            ui,
+            PreferenceRow {
+                row: 3,
+                label: "Power",
+                choices: REDUCE,
+                icons: None,
+                cur: held.power,
+                follows: follows_reduction(ui.system_reductions().power.is_reduced()),
+            },
+        )
+        .on_change(ui, |v| {
+            Action::app(move |app| app.settings.preferences.power = v)
+        });
+    track
+        .row(
+            ui,
+            PreferenceRow {
+                row: 4,
+                label: "Frame rate",
+                choices: REDUCE,
+                icons: None,
+                cur: held.frame_rate,
+                follows: if ui.reductions().power.is_reduced() {
+                    "Follows the power, 30 Hz now"
+                } else {
+                    "Follows the power, full now"
+                },
+            },
+        )
+        .on_change(ui, |v| {
+            Action::app(move |app| app.settings.preferences.frame_rate = v)
+        });
 }
 
 /// The choices of a [`Preference<Reduction>`] under the name of what it reduces: "Less", not "On"
@@ -296,11 +310,14 @@ impl Segmented {
         Self { style, t }
     }
 
-    /// `spec`'s row: its label beside a segment per choice, its current one checked. Returns the
-    /// choice picked this frame, else the current one. The track is a radio group, so one Tab lands
-    /// in it and an arrow picks (WAI-ARIA APG, Radio Group). The first segment follows the system,
-    /// and its tooltip says what that shows now.
-    fn row<T: Copy + PartialEq>(&self, ui: &mut Ui, spec: PreferenceRow<T>) -> T {
+    /// `spec`'s row: its label beside a segment per choice, its current one checked. The track is a
+    /// radio group, so one Tab lands in it and an arrow picks (WAI-ARIA APG, Radio Group). The first
+    /// segment follows the system, and its tooltip says what that shows now.
+    fn row<T: Copy + PartialEq + 'static>(
+        &self,
+        ui: &mut Ui,
+        spec: PreferenceRow<T>,
+    ) -> Response<Edit<T>> {
         let PreferenceRow {
             row,
             label,
@@ -309,7 +326,6 @@ impl Segmented {
             cur,
             follows,
         } = spec;
-        let mut next = cur;
         Text::new(label)
             .id_salt(label)
             .style(&self.t.caption())
@@ -317,7 +333,7 @@ impl Segmented {
             .grid_cell(GridCell::at(row, 0))
             .align(VAlign::Center)
             .show(ui);
-        RadioGroup::new(&mut next)
+        RadioGroup::new(&cur)
             .look(RadioLook::Segment(Some(&self.style)))
             .axis(Axis::X)
             .id_salt((label, "track"))
@@ -329,16 +345,12 @@ impl Segmented {
                     if let Some(icons) = icons {
                         option = option.icon(icons[idx]);
                     }
-                    let segment = option
-                        .size((Sizing::FILL, Sizing::fixed(SEGMENT)))
-                        .show(ui)
-                        .response;
+                    let segment = option.size((Sizing::FILL, Sizing::fixed(SEGMENT))).show(ui);
                     if idx == 0 {
                         Tooltip::on(&segment, follows).show(ui);
                     }
                 }
-            });
-        next
+            })
     }
 }
 

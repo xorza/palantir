@@ -330,7 +330,7 @@ impl RowLook {
 
 #[cfg(test)]
 mod tests {
-    use crate::shell::Action;
+    use crate::action::Action;
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, Harness, Key, Shortcut};
 

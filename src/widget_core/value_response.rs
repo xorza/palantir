@@ -30,15 +30,6 @@ pub struct ValueResponse {
 }
 
 impl ValueResponse {
-    /// A pick, which writes and commits at once: a toggle, a radio, a list's choice.
-    pub(crate) const fn pick(response: Response, changed: bool) -> Self {
-        Self {
-            response,
-            changed,
-            committed: changed,
-        }
-    }
-
     /// A scrub: the pointer wrote the value this frame (`pointed`) or a key moved it (`keyed`),
     /// and `release_moved` says the frame is the press's release and leaves the value apart from
     /// where the press found it. A key commits at once, a pointer gesture at its release.

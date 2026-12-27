@@ -12,7 +12,7 @@ use palantir::{
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 const CLIPS: [Choice<ClipMode>; 3] = [
@@ -130,25 +130,25 @@ impl Demo for Clip {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let px = |range| Number {
             range,
             step: 2.0,
             unit: " px",
         };
         inspector.group("Card");
-        inspector.choice("clip", &mut self.clip, &CLIPS);
-        inspector.number("radius", &mut self.radius, px(0.0..=130.0));
-        inspector.number("padding", &mut self.padding, px(0.0..=48.0));
+        inspector.choice(field!(clip), &CLIPS);
+        inspector.number(field!(radius), px(0.0..=130.0));
+        inspector.number(field!(padding), px(0.0..=48.0));
         inspector.group("Landscape");
-        inspector.number("x", &mut self.x, px(-400.0..=200.0));
-        inspector.number("y", &mut self.y, px(-400.0..=200.0));
+        inspector.number(field!(x), px(-400.0..=200.0));
+        inspector.number(field!(y), px(-400.0..=200.0));
         let times = Number {
             range: 0.25..=3.0,
             step: 0.05,
             unit: "×",
         };
-        inspector.number("scale", &mut self.scale, times);
+        inspector.number(field!(scale), times);
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {

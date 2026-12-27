@@ -12,7 +12,7 @@ use crate::dialog::Dialog;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Inspector, Number};
+use crate::stage::inspector::{Inspector, Number, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Debug)]
@@ -69,16 +69,16 @@ impl Demo for Windows {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.flag("unsaved", &mut self.unsaved);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.flag(field!(unsaved));
         inspector.group("Second window, as it opens");
         let px = |range| Number {
             range,
             step: 20.0,
             unit: " px",
         };
-        inspector.number("width", &mut self.width, px(320.0..=800.0));
-        inspector.number("height", &mut self.height, px(200.0..=600.0));
+        inspector.number(field!(width), px(320.0..=800.0));
+        inspector.number(field!(height), px(200.0..=600.0));
     }
 
     fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {

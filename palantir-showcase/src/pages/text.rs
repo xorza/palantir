@@ -3,7 +3,8 @@
 //! Grid Auto under constraint, a property grid, and a chat row whose Fill message column reflows
 //! live.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::Col;
 use crate::scaffold::api;
@@ -11,7 +12,6 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::Recording;
 use palantir::{
     Block, Button, Chrome, Configure, Corners, Grid, Panel, RgbaF32, SizeSpec, Sizing, Text,
     TextWrap, Track,
@@ -36,8 +36,8 @@ impl Default for State {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    ui.with_singleton::<State, _>(|ui, s| {
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+    app.with_page::<State, _>(|_, s| {
         scaffold::cols(ui, |ui, col| match col {
             Col::Left => wrapping(ui, k, s),
             Col::Right => compositions(ui, k),
@@ -45,7 +45,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
     });
 }
 
-fn wrapping(ui: &mut Ui, k: Kit, s: &mut State) {
+fn wrapping(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Single line")
         .apis(&[api!(type Text)])
         .show(ui, k, |ui| {
@@ -70,14 +70,16 @@ fn wrapping(ui: &mut Ui, k: Kit, s: &mut State) {
                 step: 10.0,
                 unit: " px",
             }
-            .show(ui, k, &mut s.width);
+            .show(ui, k, s.width)
+            .on_change(ui, |v| Action::set(|s: &mut State| &mut s.width, v));
             Knob {
                 label: "font size",
                 range: 10.0..=24.0,
                 step: 1.0,
                 unit: " px",
             }
-            .show(ui, k, &mut s.font_size);
+            .show(ui, k, s.font_size)
+            .on_change(ui, |v| Action::set(|s: &mut State| &mut s.font_size, v));
             WrapPanel {
                 id: "live",
                 width: s.width,

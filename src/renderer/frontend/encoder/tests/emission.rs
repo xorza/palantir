@@ -579,13 +579,10 @@ fn the_focus_ring_paints_last_in_two_bands() {
         placed(Rect::new(2.0, 2.0, 56.0, 36.0), 6.0)
     );
 
-    let mut checked = true;
     let mut h = Harness::mono(UVec2::new(200, 100));
-    let mut frame = |h: &mut Harness| {
+    let frame = |h: &mut Harness| {
         h.frame(|ui| {
-            Checkbox::new(&mut checked)
-                .id(WidgetId::from_hash("box"))
-                .show(ui);
+            Checkbox::new(true).id(WidgetId::from_hash("box")).show(ui);
         });
     };
     frame(&mut h);

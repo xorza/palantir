@@ -3,6 +3,7 @@
 
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_slot::AnimationSlot;
+use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::VAlign;
 use crate::primitives::layout::axis::Axis;
@@ -19,12 +20,9 @@ use crate::theme::selection::Selection;
 use crate::ui::recorder::Recorder;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::glyph::Glyph;
-use crate::widgets::radio_group::Pick;
 use crate::widgets::text::Text;
-use crate::widgets::toggle_row::{Settled, ToggleFace};
 use std::rc::Rc;
 
 const REST_INK: AnimationSlot = AnimationSlot::new("rest_ink");
@@ -66,12 +64,7 @@ impl<'o> SegmentOption<'o> {
         }
     }
 
-    pub(super) fn show<T: PartialEq>(
-        self,
-        ui: &mut Recorder,
-        pick: Pick<'_, T>,
-        glyph: impl Glyph,
-    ) -> ValueResponse {
+    pub(super) fn show(self, ui: &mut Recorder, checked: bool, glyph: impl Glyph) -> Response {
         let Self {
             mut widget,
             label,
@@ -80,7 +73,6 @@ impl<'o> SegmentOption<'o> {
         } = self;
         let response = widget.activation_response(ui, Activation::Toggle);
         let id = response.id;
-        let Settled { checked, changed } = pick.settle(response.clicked());
         // An `Rc` bump, so the slot's ambient text outlives the `&mut Recorder` the record takes.
         let theme = Rc::clone(ui.theme());
         let selection = Selection::from(checked);
@@ -114,7 +106,7 @@ impl<'o> SegmentOption<'o> {
                     .show(ui);
             }
         });
-        ValueResponse::pick(response, changed)
+        response
     }
 }
 

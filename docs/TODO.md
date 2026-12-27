@@ -48,3 +48,4 @@ Steps in [hand-checks.md](hand-checks.md).
 
 
 audit typedid uses , type erasure stuff
+refactor showcases to use enum actions with data and not closures

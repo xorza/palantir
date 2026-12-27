@@ -5,7 +5,7 @@ use palantir::glam::Vec2;
 use palantir::widget::{DOUBLE_CLICK_INTERVAL, DOUBLE_CLICK_RADIUS};
 use palantir::{Harness, PointerButton, WidgetId};
 
-use crate::deck::Deck;
+use crate::deck::{Action, Deck};
 use crate::motion::{self, Glide, View};
 
 /// One thing that happens, in order: each step starts when the one before ends.
@@ -137,7 +137,7 @@ impl Runner {
     }
 
     /// Feed `h` what happens up to `now`.
-    pub(crate) fn feed(&mut self, now: Duration, h: &mut Harness, deck: &mut Deck) {
+    pub(crate) fn feed(&mut self, now: Duration, h: &mut Harness<Action>, deck: &mut Deck) {
         loop {
             if let Some(at) = self.release_at
                 && at <= now
@@ -204,7 +204,7 @@ impl Runner {
             && self.camera_run.is_none()
     }
 
-    fn begin(&mut self, step: Step, start: Duration, h: &mut Harness, deck: &mut Deck) {
+    fn begin(&mut self, step: Step, start: Duration, h: &mut Harness<Action>, deck: &mut Deck) {
         match step {
             Step::Glide { to, length } => {
                 self.camera_run = Some(CameraRun {
@@ -237,7 +237,7 @@ impl Runner {
         }
     }
 
-    fn reach_for(&mut self, target: Target, start: Duration, h: &Harness) {
+    fn reach_for(&mut self, target: Target, start: Duration, h: &Harness<Action>) {
         let (to, width) = match target {
             Target::Widget(id) => {
                 let rect = h.rect(id).unwrap_or_else(|| panic!("{id:?} is laid out"));
@@ -260,7 +260,7 @@ impl Runner {
 
     /// Press where the cursor is, refusing a second press near the last one inside the
     /// double-click interval, which would show a selection the reel never meant.
-    fn press(&mut self, at: Duration, h: &mut Harness) {
+    fn press(&mut self, at: Duration, h: &mut Harness<Action>) {
         if let Some(Click {
             at: last,
             pos: place,

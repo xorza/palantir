@@ -13,7 +13,7 @@ use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::made_image::MadeImage;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -197,28 +197,28 @@ impl Demo for Images {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("picture", &mut self.picture, &PICTURES);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(picture), &PICTURES);
         inspector.group("Placed");
-        inspector.choice("fit", &mut self.fit, &FITS);
-        inspector.flag("tiled", &mut self.tiled);
+        inspector.choice(field!(fit), &FITS);
+        inspector.flag(field!(tiled));
         let times = Number {
             range: 1.0..=12.0,
             step: 0.5,
             unit: "×",
         };
-        inspector.number("tiles", &mut self.tiles, times);
+        inspector.number(field!(tiles), times);
         let share = Number {
             range: 0.0..=1.0,
             step: 0.05,
             unit: "",
         };
-        inspector.number("shift", &mut self.shift, share);
+        inspector.number(field!(shift), share);
         inspector.group("Sampled");
-        inspector.color("tint", &mut self.tint);
-        inspector.choice("enlarged", &mut self.enlarged, &FILTERS);
-        inspector.choice("shrunk", &mut self.shrunk, &FILTERS);
-        inspector.choice("taps", &mut self.taps, &DOWNSAMPLES);
+        inspector.color(field!(tint));
+        inspector.choice(field!(enlarged), &FILTERS);
+        inspector.choice(field!(shrunk), &FILTERS);
+        inspector.choice(field!(taps), &DOWNSAMPLES);
     }
 
     fn stage(&mut self, ui: &mut Ui, app: &mut AppState, _k: Kit) {

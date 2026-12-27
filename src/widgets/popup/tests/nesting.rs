@@ -5,6 +5,7 @@ use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::SizeSpec;
+use crate::ui::edit::Edit;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::combo_box::{ComboBox, ComboBoxList};
@@ -32,11 +33,14 @@ enum Opener {
     ModalInModal,
 }
 
-fn dropdown(ui: &mut Ui, selected: &mut &'static str) {
-    ComboBox::new(selected, OPTIONS).id(combo()).show(ui);
+type Picking = Edit<&'static str>;
+
+fn dropdown(ui: &mut Ui<Picking>, selected: &&'static str) {
+    let picked = ComboBox::new(selected, OPTIONS).id(combo()).show(ui);
+    picked.on_event(ui, |edit| *edit);
 }
 
-fn record(ui: &mut Ui, opener: Opener, selected: &mut &'static str) {
+fn record(ui: &mut Ui<Picking>, opener: Opener, selected: &&'static str) {
     Panel::vstack()
         .id(menu_trigger())
         .size(SizeSpec::FILL)
@@ -73,14 +77,14 @@ fn a_dropdown_opens_and_picks_inside_every_overlay() {
         Opener::ModalInModal,
     ] {
         let mut selected = OPTIONS[0];
-        let mut h = Harness::mono(UVec2::new(400, 300));
+        let mut h = Harness::acting(UVec2::new(400, 300));
         if matches!(opener, Opener::Menu) {
             h.command(|commands| Menu::open_at(commands, menu_trigger(), Vec2::new(20.0, 20.0)));
         }
-        h.frame(|ui| record(ui, opener, &mut selected));
-        h.frame(|ui| record(ui, opener, &mut selected));
+        h.frame_over(&mut selected, |ui, selected| record(ui, opener, selected));
+        h.frame_over(&mut selected, |ui, selected| record(ui, opener, selected));
         h.click(combo());
-        h.frame(|ui| record(ui, opener, &mut selected));
+        h.frame_over(&mut selected, |ui, selected| record(ui, opener, selected));
 
         let list = ComboBoxList::menu_id(combo());
         let rows = h
@@ -103,7 +107,7 @@ fn a_dropdown_opens_and_picks_inside_every_overlay() {
             rows.min.y + rows.size.h * 0.8,
         );
         h.click(last_row);
-        h.frame(|ui| record(ui, opener, &mut selected));
+        h.frame_over(&mut selected, |ui, selected| record(ui, opener, selected));
         assert_eq!(selected, "Three", "{opener:?}: the last row was picked");
         assert!(
             h.rect(list).is_none(),

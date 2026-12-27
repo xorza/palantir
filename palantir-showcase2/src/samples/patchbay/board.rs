@@ -540,7 +540,7 @@ pub(super) fn trace(
 #[cfg(test)]
 mod tests {
     use crate::action::Action;
-    use palantir::Recording;
+
     use palantir::glam::{UVec2, Vec2};
     use palantir::{AgentWindow, Harness, Key, PointerButton, WidgetId};
 
@@ -560,11 +560,9 @@ mod tests {
     }
 
     /// The first node of `kind`, as the patch has it now.
-    fn node(h: &mut Harness<Action>, kind: Kind) -> Node {
-        h.ui_mut().with_singleton::<Patchbay, _>(|_, state| {
-            let nodes = state.board.patch.nodes();
-            nodes.iter().find(|node| node.kind == kind).unwrap().clone()
-        })
+    fn node(shell: &mut Shell, kind: Kind) -> Node {
+        let nodes = shell.app.pages.state::<Patchbay>().board.patch.nodes();
+        nodes.iter().find(|node| node.kind == kind).unwrap().clone()
     }
 
     fn center(h: &Harness<Action>, id: WidgetId) -> Vec2 {
@@ -587,7 +585,10 @@ mod tests {
     #[test]
     fn a_wire_is_pulled_off_and_on() {
         let (mut h, mut shell) = opened();
-        let (mix, fold) = (node(&mut h, Kind::Mix).id, node(&mut h, Kind::Fold).id);
+        let (mix, fold) = (
+            node(&mut shell, Kind::Mix).id,
+            node(&mut shell, Kind::Fold).id,
+        );
         let input = input_id(Input {
             node: fold,
             slot: 0,
@@ -607,7 +608,7 @@ mod tests {
             ),
         ] {
             drag(&mut h, &mut shell, start, end);
-            let reads = node(&mut h, Kind::Fold).inputs[0];
+            let reads = node(&mut shell, Kind::Fold).inputs[0];
             assert_eq!(reads, read, "{start} to {end}");
         }
     }
@@ -616,18 +617,18 @@ mod tests {
     #[test]
     fn a_node_moves_and_goes() {
         let (mut h, mut shell) = opened();
-        let before = node(&mut h, Kind::Mix);
+        let before = node(&mut shell, Kind::Mix);
         let title = h.ui().response_for(node_id(before.id));
         let at = title.rect.unwrap().min + Vec2::new(60.0, 12.0);
         let zoom = title.transform.scale();
         drag(&mut h, &mut shell, at, at + Vec2::new(20.0, -30.0));
-        let moved = node(&mut h, Kind::Mix).at - before.at;
+        let moved = node(&mut shell, Kind::Mix).at - before.at;
         assert!(
             (moved - Vec2::new(20.0, -30.0) / zoom).length() < 0.01,
             "{moved}"
         );
         h.key(Key::Delete);
         h.session(&mut shell).settle().unwrap();
-        assert_eq!(node(&mut h, Kind::Fold).inputs[0], None);
+        assert_eq!(node(&mut shell, Kind::Fold).inputs[0], None);
     }
 }

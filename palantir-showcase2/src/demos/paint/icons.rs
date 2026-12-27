@@ -10,7 +10,7 @@ use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Inspector, Number};
+use crate::stage::inspector::{Inspector, Number, field};
 use crate::stage::{self, Demo, Preset};
 
 /// A diskette: flat fills over a vertical gradient, inside a clip path.
@@ -156,7 +156,7 @@ impl Demo for Icons {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let size = Number {
             range: 12.0..=160.0,
             step: 1.0,
@@ -167,10 +167,10 @@ impl Demo for Icons {
             step: 0.05,
             unit: "",
         };
-        inspector.number("size", &mut self.size, size);
-        inspector.color("tint", &mut self.tint);
-        inspector.number("alpha", &mut self.alpha, share);
-        inspector.flag("gray", &mut self.gray);
+        inspector.number(field!(size), size);
+        inspector.color(field!(tint));
+        inspector.number(field!(alpha), share);
+        inspector.flag(field!(gray));
     }
 
     fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {

@@ -16,7 +16,7 @@ use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 /// What moves on the stage.
@@ -124,16 +124,16 @@ impl Demo for Frames {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("moves", &mut self.moves, &MOVES);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(moves), &MOVES);
         inspector.group("Work for the GPU");
-        inspector.count("shadows", &mut self.shadows, 0..=300);
+        inspector.count(field!(shadows), 0..=300);
         let blur = Number {
             range: 0.0..=80.0,
             step: 2.0,
             unit: " px",
         };
-        inspector.number("blur", &mut self.blur, blur);
+        inspector.number(field!(blur), blur);
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {

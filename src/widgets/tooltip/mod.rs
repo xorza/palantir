@@ -93,11 +93,11 @@ pub struct Tooltip<'a> {
 impl<'a> Tooltip<'a> {
     /// Attach a tooltip showing `text` to `trigger`. An empty `text` records no bubble.
     #[track_caller]
-    pub fn on(trigger: &Response, text: impl Into<TextInput<'a>>) -> Self {
+    pub fn on<E>(trigger: &Response<E>, text: impl Into<TextInput<'a>>) -> Self {
         // The bubble must never claim hover, or it would shadow its trigger.
         let widget = Widget::vstack().sense(Sense::NONE);
         Self {
-            trigger: *trigger,
+            trigger: trigger.making(),
             label: text.into(),
             delay: None,
             when_disabled: false,

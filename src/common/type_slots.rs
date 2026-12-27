@@ -49,6 +49,18 @@ impl<S: ?Sized> TypeSlots<S> {
         &mut self.stores[store as usize]
     }
 
+    /// Two stores at once.
+    ///
+    /// # Panics
+    ///
+    /// Where they are one.
+    pub(crate) fn get_two(&mut self, a: u32, b: u32) -> [&mut S; 2] {
+        self.stores
+            .get_disjoint_mut([a as usize, b as usize])
+            .expect("two stores of different types")
+            .map(Box::as_mut)
+    }
+
     pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = &mut S> {
         self.stores.iter_mut().map(Box::as_mut)
     }

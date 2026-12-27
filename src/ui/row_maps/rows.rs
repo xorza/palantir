@@ -12,6 +12,7 @@ use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::input::watch::{KeyboardWake, PointerWake};
 use crate::ui::Ui;
 use crate::ui::behavior::WidgetInput;
+use crate::ui::edit::Edit;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
 use crate::ui::routes::{KeyMatch, On, OpenEdit, Then, WidgetEdge};
@@ -58,6 +59,30 @@ impl<A, E: 'static, F: Fn(&E) -> A + 'static> RowMap<A> for ByEvent<E, F> {
             unreachable!("a row runs for the edge it was made for");
         };
         event.downcast_ref::<E>().map(&self.map)
+    }
+}
+
+/// [`Response::on_change`]'s closure, and with `COMMIT` [`Response::on_commit`]'s: over one kind of
+/// [`Edit`].
+struct ByEdit<const COMMIT: bool, T, F> {
+    map: F,
+    value: PhantomData<fn(&T)>,
+}
+
+impl<const COMMIT: bool, A, T, F> RowMap<A> for ByEdit<COMMIT, T, F>
+where
+    T: Clone + 'static,
+    F: Fn(T) -> A + 'static,
+{
+    fn map(&self, input: RowInput<'_>) -> Option<A> {
+        let RowInput::Event(event) = input else {
+            unreachable!("a row runs for the edge it was made for");
+        };
+        match event.downcast_ref::<Edit<T>>()? {
+            Edit::Changed(value) if !COMMIT => Some((self.map)(value.clone())),
+            Edit::Committed(value) if COMMIT => Some((self.map)(value.clone())),
+            _ => None,
+        }
     }
 }
 
@@ -220,6 +245,41 @@ impl Response<OverlayClose> {
         map: impl Fn(OverlayClose) -> A + 'static,
     ) -> Self {
         self.on_event(ui, move |&how| map(how))
+    }
+}
+
+/// The rows of a widget over a value, a [`Checkbox`](crate::Checkbox) or a
+/// [`Slider`](crate::Slider). It shows what a gesture reached until the gesture ends, and the app's
+/// value from there. Only such a widget has them:
+///
+/// ```compile_fail,E0599
+/// # use palantir::{Button, Ui};
+/// fn save(ui: &mut Ui<bool>) {
+///     Button::new().show(ui).on_change(ui, |on| on);
+/// }
+/// ```
+#[expect(
+    clippy::return_self_not_must_use,
+    reason = "the call makes the row, whatever becomes of the response"
+)]
+impl<T: Clone + 'static> Response<Edit<T>> {
+    fn edit_row<const COMMIT: bool, A: 'static>(
+        self,
+        ui: &mut Ui<A>,
+        map: impl Fn(T) -> A + 'static,
+    ) -> Self {
+        let value = PhantomData;
+        self.row(ui, WidgetEdge::Event, ByEdit::<COMMIT, T, _> { map, value })
+    }
+
+    /// The value moved, at each step of a gesture ([`Edit::Changed`]).
+    pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(T) -> A + 'static) -> Self {
+        self.edit_row::<false, A>(ui, map)
+    }
+
+    /// A gesture ended with the value moved: one undoable edit ([`Edit::Committed`]).
+    pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(T) -> A + 'static) -> Self {
+        self.edit_row::<true, A>(ui, map)
     }
 }
 

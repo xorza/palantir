@@ -1,6 +1,7 @@
 //! What the whole tour shares, threaded into every page beside the `Ui`.
 
 use palantir::{Assets, Preference, Reduction, RgbaF32, UiPreferences, WindowSettings};
+use std::time::Duration;
 
 use crate::appearance::Appearance;
 use crate::job::Job;
@@ -24,6 +25,8 @@ pub(crate) struct AppState {
     pub(crate) color: RgbaF32,
     pub(crate) appearance: Appearance,
     pub(crate) pages: PageStates,
+    /// The window's time as its actions come, for those that start something.
+    pub(crate) now: Duration,
     /// The windows page's background job, while one runs or since it finished.
     pub(crate) job: Option<Job>,
     pub(crate) scheme_icons: SchemeIcons,
@@ -60,6 +63,7 @@ impl AppState {
             color: RgbaF32::hex(0x3b82f6),
             appearance: Appearance::new(),
             pages: PageStates::default(),
+            now: Duration::ZERO,
             job: None,
         }
     }

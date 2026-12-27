@@ -42,26 +42,26 @@ pub(super) struct SegmentTrack<'s> {
 
 impl SegmentTrack<'_> {
     /// Records the track over `widget`, the group's node, with the options `options` records;
-    /// `options` gets where the pill is, and returns whether a pick changed the value.
+    /// `options` gets where the pill is.
     ///
     /// The pill heads for the option last frame showed checked, as the options record after it,
-    /// to paint over it. When this frame's options differ, by a pick or by a count, the frame
-    /// records once more, the idiomatic answer for a parent that draws from what its children
-    /// report.
+    /// to paint over it. A pick by a click or a key has moved that ahead of the record; when the
+    /// options differ else, by the app's own value or by a count, the frame records once
+    /// more, the idiomatic answer for a parent that draws from what its children report.
     pub(super) fn record<U: Recording>(
         self,
         ui: &mut U,
         mut widget: Widget,
         memory: &mut GroupMemory,
-        options: impl FnOnce(&mut U, &mut GroupMemory, Option<f32>) -> bool,
-    ) -> bool {
+        options: impl FnOnce(&mut U, &mut GroupMemory, Option<f32>),
+    ) {
         let Self { id, slot, axis } = self;
         let count = memory.skipped.len();
         let headed = memory.checked;
         let pill = headed.map(|target| self.pill(ui.recorder(), &mut memory.pill, target, count));
         widget.node.mode = NodeMode::Resolved(LayoutMode::ZStack);
         widget.configure().default_padding(slot.track_padding);
-        let changed = widget.record(ui, Some(&slot.track), |ui| {
+        widget.record(ui, Some(&slot.track), |ui| {
             if let Some(Pill { at, chrome }) = &pill {
                 let rest = (count - 1) as f32;
                 let along = |weight: f32| axis.compose_sizing(Sizing::fill(weight), Sizing::FILL);
@@ -97,13 +97,12 @@ impl SegmentTrack<'_> {
                 .size(axis.compose_sizing(Sizing::FILL, Sizing::FILL));
             row.grid_tracks(ui.recorder(), rows, cols);
             row.record(ui, None, |ui| {
-                options(ui, memory, pill.as_ref().map(|pill| pill.at))
-            })
+                options(ui, memory, pill.as_ref().map(|pill| pill.at));
+            });
         });
         if memory.checked != headed || memory.skipped.len() != count {
             ui.recorder().request_relayout();
         }
-        changed
     }
 
     /// The pill heading for segment `target` of `count`: its place and its chrome, faded in after

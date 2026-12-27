@@ -14,6 +14,39 @@ use std::ops::{Range, RangeInclusive};
 #[derive(Debug)]
 pub struct BoundNum<'a>(Repr<'a>);
 
+/// A number a [`Slider`](crate::Slider) takes and hands back: `f32`, `f64`, `i32` or `i64`, as
+/// egui's `Numeric` covers its own. Sealed.
+pub trait Numeric: sealed::Bind + Copy + 'static {}
+
+impl<T: sealed::Bind + Copy + 'static> Numeric for T {}
+
+pub(crate) mod sealed {
+    use crate::widgets::bound_num::BoundNum;
+
+    #[expect(
+        unnameable_types,
+        reason = "sealed: code outside the crate may use it, never name or implement it"
+    )]
+    pub trait Bind {
+        /// This number as the target a widget's one body, whatever the type, reads and writes.
+        fn bind(&mut self) -> BoundNum<'_>;
+    }
+
+    macro_rules! impl_bind {
+        ($($t:ty),*) => {
+            $(
+                impl Bind for $t {
+                    fn bind(&mut self) -> BoundNum<'_> {
+                        BoundNum::from(self)
+                    }
+                }
+            )*
+        };
+    }
+
+    impl_bind!(i32, i64, f32, f64);
+}
+
 /// The four targets a [`BoundNum`] binds.
 #[derive(Debug)]
 enum Repr<'a> {

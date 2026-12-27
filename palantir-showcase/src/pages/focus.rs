@@ -94,7 +94,7 @@ fn page(ui: &mut Ui, k: Kit, s: &mut State, app: &mut AppState) {
     arrow_groups(ui, k, s, &mut seen);
     containment(ui, k, s, &mut seen);
     programmatic(ui, k, s, &mut seen);
-    policy(ui, k, &mut app.settings.focus_policy);
+    policy(ui, k, app.settings.focus_policy);
     ring(ui, k, &mut app.appearance);
 
     // Responses read last frame's focus, so a change shows one frame late.
@@ -171,21 +171,24 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
                 .size(SizeSpec::FILL_W)
                 .show(ui);
             seen.note("Email", r.response.focused);
-            let r = Checkbox::new(&mut s.subscribe)
+            let r = Checkbox::new(s.subscribe)
                 .label("Send me the newsletter")
                 .grid_cell((2, 1))
-                .show(ui);
-            seen.note("Newsletter", r.response.focused);
-            let r = Switch::new(&mut s.dark)
+                .show(ui)
+                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.subscribe, v));
+            seen.note("Newsletter", r.focused);
+            let r = Switch::new(s.dark)
                 .label("Dark")
                 .grid_cell((3, 1))
-                .show(ui);
-            seen.note("Theme", r.response.focused);
-            let r = Slider::new(&mut s.volume, 0.0..=1.0)
+                .show(ui)
+                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.dark, v));
+            seen.note("Theme", r.focused);
+            let r = Slider::new(s.volume, 0.0..=1.0)
                 .grid_cell((4, 1))
-                .show(ui);
-            seen.note("Volume", r.response.focused);
-            RadioGroup::new(&mut s.size)
+                .show(ui)
+                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.volume, v));
+            seen.note("Volume", r.focused);
+            RadioGroup::new(&s.size)
                 .axis(Axis::X)
                 .gap(M.space.md)
                 .grid_cell((5, 1))
@@ -196,14 +199,16 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
                         (Size::Large, "Large"),
                     ] {
                         let r = options.option(value).label(label).show(ui);
-                        seen.note(label, r.response.focused);
+                        seen.note(label, r.focused);
                     }
-                });
-            let r = ComboBox::new(&mut s.plan, PLANS)
+                })
+                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.size, v));
+            let r = ComboBox::new(&s.plan, PLANS)
                 .grid_cell((6, 1))
                 .size((Sizing::fixed(160.0), Sizing::HUG))
-                .show(ui);
-            seen.note("Plan", r.response.focused);
+                .show(ui)
+                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.plan, v));
+            seen.note("Plan", r.focused);
             let r = DragValue::new(&mut s.seats)
                 .range(1.0..=50.0)
                 .speed(0.1)
@@ -336,10 +341,13 @@ fn containment(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
                     .show(ui, |ui| {
                         for (i, label) in ["Unread", "Starred", "Has files"].into_iter().enumerate()
                         {
-                            Checkbox::new(&mut s.filters[i])
+                            Checkbox::new(s.filters[i])
                                 .id_salt(i)
                                 .label(label)
-                                .show(ui);
+                                .show(ui)
+                                .on_change(ui, move |on| {
+                                    Action::page(move |s: &mut State| s.filters[i] = on)
+                                });
                         }
                         Button::new().label("Done").show(ui).closes_overlay(ui);
                     });
@@ -408,7 +416,7 @@ fn programmatic(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
         });
 }
 
-fn policy(ui: &mut Ui, k: Kit, policy: &mut FocusPolicy) {
+fn policy(ui: &mut Ui, k: Kit, policy: FocusPolicy) {
     Section::new("Focus policy")
         .apis(&[api!(type WindowSettings), api!(FocusPolicy::PreserveOnMiss)])
         .show(ui, k, |ui| {
@@ -418,13 +426,16 @@ fn policy(ui: &mut Ui, k: Kit, policy: &mut FocusPolicy) {
                 "What a press on nothing focusable does to focus. The shell puts the default \
                  back on every other page, so the choice here stays on this page.",
             );
-            scaffold::radio_row(ui, policy, |ui, options| {
+            scaffold::radio_row(ui, &policy, |ui, options| {
                 for (value, label) in [
                     (FocusPolicy::ClearOnMiss, "ClearOnMiss — drop focus"),
                     (FocusPolicy::PreserveOnMiss, "PreserveOnMiss — keep it"),
                 ] {
                     options.option(value).label(label).show(ui);
                 }
+            })
+            .on_change(ui, |policy| {
+                Action::app(move |app| app.settings.focus_policy = policy)
             });
         });
 }
@@ -442,15 +453,17 @@ fn ring(ui: &mut Ui, k: Kit, look: &mut Appearance) {
                  one is picked here.",
             );
             let ring = look.ring(ui.color_scheme());
-            let mut width = ring.width;
             let mut color = ring.color;
             let mut reset = false;
             scaffold::row(ui, |ui| {
                 Text::new("width").style(&k.t.caption()).show(ui);
-                Slider::new(&mut width, 0.0..=4.0)
+                Slider::new(ring.width, 0.0..=4.0)
                     .step(0.5)
                     .size((Sizing::fixed(160.0), Sizing::HUG))
-                    .show(ui);
+                    .show(ui)
+                    .on_change(ui, |width| {
+                        Action::app(move |app| app.appearance.set_ring_width(width))
+                    });
                 Text::new("color").style(&k.t.caption()).show(ui);
                 ColorButton::new(ColorPicker::new(&mut color)).show(ui);
                 reset = Button::new().label("Reset").show(ui).clicked();
@@ -459,7 +472,6 @@ fn ring(ui: &mut Ui, k: Kit, look: &mut Appearance) {
                 look.reset_ring();
                 return;
             }
-            look.set_ring_width(width);
             if color != ring.color {
                 look.set_ring_color(color);
             }

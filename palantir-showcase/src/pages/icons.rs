@@ -4,14 +4,14 @@
 //! The set is built at startup from the sources below: `IconTable::from_svgs` derives each icon's
 //! viewBox and tintability from the artwork, so a demo page states only its SVGs.
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
-use palantir::Recording;
 use palantir::widget::Recorder;
 use palantir::{
     Align, Assets, ColorButton, ColorPicker, Configure, CursorIcon, IconHandle, IconPaint, IconSet,
@@ -103,8 +103,9 @@ impl Icons {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, icons: &Icons) {
-    live(ui, k, icons);
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+    live(ui, k, app);
+    let icons = &app.icons;
     cursors(ui, k);
 
     Section::new("Sizes")
@@ -229,7 +230,7 @@ impl Default for LiveIcon {
 }
 
 /// The tintable outline at the size and in the tint the knobs set, rasterized anew at each size.
-fn live(ui: &mut Ui, k: Kit, icons: &Icons) {
+fn live(ui: &mut Ui, k: Kit, app: &mut AppState) {
     Section::new("Live icon")
         .apis(&[api!(type IconSet)])
         .show(ui, k, |ui| {
@@ -239,7 +240,7 @@ fn live(ui: &mut Ui, k: Kit, icons: &Icons) {
                 "Size the outline and tint it: each size is a raster of its own, never a scaled \
                  copy, and a single-color icon takes the whole tint.",
             );
-            ui.with_singleton::<LiveIcon, _>(|ui, l| {
+            app.with_page::<LiveIcon, _>(|app, l| {
                 let mut tint = l.tint.unwrap_or(k.t.ink);
                 scaffold::row(ui, |ui| {
                     Knob {
@@ -248,7 +249,8 @@ fn live(ui: &mut Ui, k: Kit, icons: &Icons) {
                         step: 1.0,
                         unit: " px",
                     }
-                    .show(ui, k, &mut l.size);
+                    .show(ui, k, l.size)
+                    .on_change(ui, |v| Action::set(|s: &mut LiveIcon| &mut s.size, v));
                     Text::new("tint").style(&k.t.caption()).show(ui);
                     ColorButton::new(ColorPicker::new(&mut tint)).show(ui);
                 });
@@ -259,7 +261,7 @@ fn live(ui: &mut Ui, k: Kit, icons: &Icons) {
                 DemoCell::new("the knobs' icon")
                     .size(px.max(96.0) + 24.0, px + 24.0)
                     .show(ui, k, |ui| {
-                        Icons::draw(ui, icons.new_file, tint);
+                        Icons::draw(ui, app.icons.new_file, tint);
                     });
             });
         });

@@ -2,8 +2,8 @@
 
 use crate::harness;
 use crate::harness::Audit;
-use palantir::Recording;
 use palantir::UiCommands;
+use palantir::{Harness, Recording};
 use std::convert::Infallible;
 use std::rc::Rc;
 use std::time::Duration;
@@ -100,25 +100,23 @@ fn expander_mid_reveal_alloc_free() {
             .style(&theme)
             .show(ui, |ui| {
                 Text::new("body").auto_id().show(ui);
-            })
-            .openness
+            });
     };
+    let height = |h: &Harness| h.ui().response_for(id).layout_rect.unwrap().size.h;
     for _ in 0..4 {
-        h.frame(|ui| {
-            section(ui);
-        });
+        h.frame(section);
     }
-    h.frame(|ui| {
-        Expander::close(ui, id);
-        section(ui);
-    });
+    let open = height(&h);
+    h.command(|commands| Expander::close(commands, id));
+    h.frame(section);
     Audit::new().warmup(32).run_frames(|| {
         h.advance(Duration::from_millis(16));
-        let mut openness = 0.0;
-        h.frame(|ui| openness = section(ui));
+        let before = height(&h);
+        h.frame(section);
+        let after = height(&h);
         assert!(
-            openness > 0.0 && openness < 1.0,
-            "the frame lands mid-reveal, got openness {openness}",
+            after < before && before <= open,
+            "each frame reveals less of the body: {before} px, then {after}",
         );
     });
 }
@@ -246,9 +244,6 @@ fn scroll_alloc_free() {
 /// repaints paint-only, so the scene requests a repaint to keep frames recorded.
 #[test]
 fn value_and_toggle_widgets_alloc_free() {
-    let mut on = true;
-    let mut choice = 1u8;
-    let mut amount = 0.5f64;
     Audit::new().text().run(|ui| {
         ui.request_repaint();
         Panel::vstack()
@@ -258,12 +253,10 @@ fn value_and_toggle_widgets_alloc_free() {
                 Spinner::new().id_salt("spin").show(ui);
                 Separator::horizontal().id_salt("sep").show(ui);
                 ProgressBar::new(0.42).id_salt("bar").show(ui);
-                Slider::new(&mut amount, 0.0..=1.0)
-                    .id_salt("slide")
-                    .show(ui);
-                Switch::new(&mut on).id_salt("switch").show(ui);
-                Checkbox::new(&mut on).id_salt("check").show(ui);
-                RadioGroup::new(&mut choice)
+                Slider::new(0.5, 0.0..=1.0).id_salt("slide").show(ui);
+                Switch::new(true).id_salt("switch").show(ui);
+                Checkbox::new(true).id_salt("check").show(ui);
+                RadioGroup::new(&1u8)
                     .id_salt("radio")
                     .show(ui, |ui, options| {
                         options.option(1u8).show(ui);
@@ -312,10 +305,7 @@ fn theme_transition_alloc_free() {
         .unwrap();
     let mut scene = |ui: &mut Ui| {
         Button::new().id_salt("apply").label("Apply").show(ui);
-        Checkbox::new(&mut true)
-            .label("Check")
-            .id_salt("check")
-            .show(ui);
+        Checkbox::new(true).label("Check").id_salt("check").show(ui);
         Text::new("label").id_salt("label").show(ui);
     };
     h.prime(2, &mut scene);

@@ -29,6 +29,14 @@ impl Action {
         Self::app(|app| change(app.pages.state()))
     }
 
+    /// A page's own field takes `value`, as a widget over it hands it.
+    pub(crate) fn set<S: Default + 'static, T: 'static>(
+        field: fn(&mut S) -> &mut T,
+        value: T,
+    ) -> Self {
+        Self::page(move |state| *field(state) = value)
+    }
+
     /// A change that also asks something of the window.
     pub(crate) fn asking(
         change: impl FnOnce(&mut AppState, &mut Commands<Self>) + 'static,

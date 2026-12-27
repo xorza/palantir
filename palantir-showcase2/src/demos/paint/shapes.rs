@@ -11,7 +11,7 @@ use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 const DISC: Rect = Rect::new(120.0, 0.0, 180.0, 180.0);
@@ -138,21 +138,21 @@ impl Demo for Shapes {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let px = |range| Number {
             range,
             step: 0.5,
             unit: " px",
         };
         inspector.group("Button");
-        inspector.choice("sign", &mut self.sign, &SIGNS);
-        inspector.color("fill", &mut self.fill);
-        inspector.number("radius", &mut self.radius, px(0.0..=24.0));
-        inspector.number("border", &mut self.border, px(0.0..=12.0));
-        inspector.color("edge", &mut self.edge);
+        inspector.choice(field!(sign), &SIGNS);
+        inspector.color(field!(fill));
+        inspector.number(field!(radius), px(0.0..=24.0));
+        inspector.number(field!(border), px(0.0..=12.0));
+        inspector.color(field!(edge));
         inspector.group("Star");
-        inspector.color("center", &mut self.center);
-        inspector.color("points", &mut self.points);
+        inspector.color(field!(center));
+        inspector.color(field!(points));
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {

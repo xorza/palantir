@@ -3,10 +3,10 @@
 //! about the pointer, `Scroll::both().zoomable()`, its clicks hit-tested through the zoom.
 
 use crate::action::Ui;
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::tokens::M;
-use palantir::Recording;
 use palantir::glam::Vec2;
 use palantir::{
     Border, Button, Chrome, Configure, Corners, DragValue, Panel, Scroll, SizeSpec, Sizing,
@@ -54,8 +54,8 @@ struct Cell {
     col: u32,
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    ui.with_singleton::<State, _>(|ui, s| split_panes(ui, k, s));
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+    app.with_page::<State, _>(|_, s| split_panes(ui, k, s));
 }
 
 fn split_panes(ui: &mut Ui, k: Kit, s: &mut State) {
@@ -220,9 +220,8 @@ impl Display for Shown {
 
 #[cfg(test)]
 mod tests {
-    use crate::Action;
-    use crate::action::Ui;
-    use palantir::Recording;
+    use crate::action::Action;
+    use crate::app_state::AppState;
     use palantir::glam::UVec2;
     use palantir::{ColorScheme, Harness, Metrics, Palette, Scroll};
 
@@ -236,22 +235,25 @@ mod tests {
     fn reveal_brings_the_item_into_view() {
         assert_eq!(Metrics::DEFAULT.space.xs, 4.0);
         let k = Kits::default().kit(ColorScheme::Dark, &Palette::DARK);
-        let mut record = |ui: &mut Ui| build(ui, k);
         let mut h = Harness::builder(UVec2::new(1000, 480))
             .mono()
             .actions()
             .build();
-        h.frame(&mut record);
+        let mut app = AppState::new(h.assets());
+        let frame = |h: &mut Harness<Action>, app: &mut AppState| {
+            h.frame(|ui| build(ui, k, app));
+        };
+        frame(&mut h, &mut app);
         let offset = |h: &mut Harness<Action>| Scroll::offset(h.ui(), list_id()).y;
         assert_eq!(offset(&mut h), 0.0);
         let view = h.ui().response_for(list_id()).layout_rect.unwrap().size.h;
         h.click("Reveal");
-        h.frame(&mut record);
+        frame(&mut h, &mut app);
         assert_eq!(offset(&mut h), 668.0 - view);
 
-        h.ui_mut().with_singleton::<State, _>(|_, s| s.reveal = 0);
+        app.pages.state::<State>().reveal = 0;
         h.click("Reveal");
-        h.frame(&mut record);
+        frame(&mut h, &mut app);
         assert_eq!(offset(&mut h), 0.0);
     }
 }

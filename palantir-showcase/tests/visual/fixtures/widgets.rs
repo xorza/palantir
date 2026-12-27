@@ -236,8 +236,8 @@ fn toggle_switch_states_matches_golden() {
             .gap(16.0)
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                for (salt, mut on) in [("on", true), ("off", false)] {
-                    Switch::new(&mut on)
+                for (salt, on) in [("on", true), ("off", false)] {
+                    Switch::new(on)
                         .id_salt(salt)
                         .label(salt)
                         .style(&style)
@@ -271,18 +271,16 @@ fn light_theme_widgets_match_golden() {
                             .show(ui);
                     });
                     Panel::hstack().auto_id().gap(12.0).show(ui, |ui| {
-                        for (salt, mut on) in [("check on", true), ("check off", false)] {
-                            Checkbox::new(&mut on).id_salt(salt).label(salt).show(ui);
+                        for (salt, on) in [("check on", true), ("check off", false)] {
+                            Checkbox::new(on).id_salt(salt).label(salt).show(ui);
                         }
-                        let mut pick = 0;
-                        RadioGroup::new(&mut pick)
+                        RadioGroup::new(&0)
                             .id_salt("radio")
                             .show(ui, |ui, options| {
                                 options.option(0).label("radio").show(ui);
                             });
                     });
-                    let mut segment = 1;
-                    RadioGroup::new(&mut segment)
+                    RadioGroup::new(&1)
                         .axis(Axis::X)
                         .look(RadioLook::Segment(None))
                         .id_salt("segments")
@@ -294,8 +292,8 @@ fn light_theme_widgets_match_golden() {
                             }
                         });
                     Panel::hstack().auto_id().gap(12.0).show(ui, |ui| {
-                        for (salt, mut on) in [("on", true), ("off", false)] {
-                            Switch::new(&mut on).id_salt(salt).label(salt).show(ui);
+                        for (salt, on) in [("on", true), ("off", false)] {
+                            Switch::new(on).id_salt(salt).label(salt).show(ui);
                         }
                     });
                     TextEdit::new(&mut String::new())
@@ -303,7 +301,7 @@ fn light_theme_widgets_match_golden() {
                         .placeholder("Search")
                         .size((Sizing::fixed(200.0), Sizing::HUG))
                         .show(ui);
-                    Slider::new(&mut 0.3, 0.0..=1.0).id_salt("slider").show(ui);
+                    Slider::new(0.3, 0.0..=1.0).id_salt("slider").show(ui);
                     ProgressBar::new(0.5).id_salt("progress").show(ui);
                 });
         })
@@ -328,7 +326,7 @@ fn spinner_matches_golden() {
 fn slider_thirty_percent_matches_golden() {
     GoldenName::SliderThirtyPercent.assert_scene(UVec2::new(240, 60), |ui| {
         padded(ui, 20.0, |ui| {
-            Slider::new(&mut 0.3, 0.0..=1.0).id_salt("sl").show(ui);
+            Slider::new(0.3, 0.0..=1.0).id_salt("sl").show(ui);
         });
     });
 }
@@ -354,10 +352,10 @@ fn drag_value_matches_golden() {
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn combo_box_closed_matches_golden() {
     let options = ["Apple", "Banana", "Cherry"];
-    let mut selected = options[1];
+    let selected = options[1];
     GoldenName::ComboBoxClosed.assert_scene(UVec2::new(220, 70), |ui| {
         padded(ui, 16.0, |ui| {
-            ComboBox::new(&mut selected, options)
+            ComboBox::new(&selected, options)
                 .size((Sizing::fixed(160.0), Sizing::HUG))
                 .id_salt("cb")
                 .show(ui);
@@ -477,9 +475,8 @@ fn focus_ring_matches_golden() {
 fn focus_ring_over_content_matches_golden() {
     let mut h = VisualRig::new(UVec2::new(48, 48));
     let scene = |ui: &mut Ui| {
-        let mut checked = true;
         Panel::zstack().auto_id().padding(16.0).show(ui, |ui| {
-            Checkbox::new(&mut checked).id_salt("bare").show(ui);
+            Checkbox::new(true).id_salt("bare").show(ui);
         });
     };
     h.frame(scene);

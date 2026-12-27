@@ -15,7 +15,7 @@ use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -133,26 +133,26 @@ impl Demo for Motion {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("drive", &mut self.drive, &DRIVES);
-        inspector.flag("essential", &mut self.essential);
-        inspector.flag("turns", &mut self.turns);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(drive), &DRIVES);
+        inspector.flag(field!(essential));
+        inspector.flag(field!(turns));
         inspector.group("Duration");
         let seconds = Number {
             range: 0.1..=2.0,
             step: 0.1,
             unit: " s",
         };
-        inspector.number("seconds", &mut self.seconds, seconds);
-        inspector.choice("easing", &mut self.easing, &EASINGS);
+        inspector.number(field!(seconds), seconds);
+        inspector.choice(field!(easing), &EASINGS);
         inspector.group("Spring");
         let plain = |range, step| Number {
             range,
             step,
             unit: "",
         };
-        inspector.number("stiffness", &mut self.stiffness, plain(60.0..=600.0, 10.0));
-        inspector.number("damping", &mut self.damping, plain(4.0..=40.0, 1.0));
+        inspector.number(field!(stiffness), plain(60.0..=600.0, 10.0));
+        inspector.number(field!(damping), plain(4.0..=40.0, 1.0));
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {

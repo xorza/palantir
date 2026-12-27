@@ -1,6 +1,5 @@
 //! Patchbay: a patch of small signal nodes, wired by hand, and a monitor of what comes out.
 
-use palantir::Recording;
 mod board;
 mod dial;
 mod patch;
@@ -41,7 +40,7 @@ struct Patchbay {
 }
 
 fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
-    ui.with_singleton::<Patchbay, _>(|ui, state| {
+    app.with_page::<Patchbay, _>(|app, state| {
         state.board.edit(ui);
         Panel::vstack()
             .size(SizeSpec::FILL)

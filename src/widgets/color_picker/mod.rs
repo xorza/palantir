@@ -11,6 +11,9 @@ use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::primitives::math::domain;
 use crate::theme::color_picker::ColorPickerTheme;
+use crate::ui::behavior::Hears;
+use crate::ui::commands::UiCommands;
+use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::widget_core::configurator::Configurator;
@@ -30,6 +33,7 @@ use crate::widgets::panel::Panel;
 use crate::widgets::radio_group::RadioGroup;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
+use std::convert::Infallible;
 use std::num::NonZeroU16;
 use std::rc::Rc;
 
@@ -345,7 +349,8 @@ impl PickerBody<'_> {
         let bar = domain::length_at_least(theme.bar_thickness, 1.0);
         let chip = domain::length_at_least(theme.chip_size, 1.0);
 
-        let model = pinned.unwrap_or_else(|| state.coords.model());
+        let picked = state.picked_model.take();
+        let model = pinned.or(picked).unwrap_or_else(|| state.coords.model());
         let given = *color;
         let mut writes = state.begin(color, model);
         let ends = editor_ends(ui, id);
@@ -591,12 +596,11 @@ impl Rows<'_> {
         }
     }
 
-    fn model_switch(&mut self, ui: &mut Recorder) {
+    fn model_switch(&self, ui: &mut Recorder) {
         let id = self.id;
         let gap = self.gap;
         let shown = self.state.coords.model();
-        let mut model = shown;
-        RadioGroup::new(&mut model)
+        let switch = RadioGroup::new(&shown)
             .axis(Axis::X)
             .id(id.with("models"))
             .gap(gap)
@@ -606,7 +610,7 @@ impl Rows<'_> {
                     options.option(choice).label(model_label(choice)).show(ui);
                 }
             });
-        self.writes.model = (model != shown).then_some(model);
+        ui.hear(switch.id, id, SwitchesModel);
     }
 
     /// The preset or history row. Clicking a swatch picks it outright, its opacity too where the
@@ -647,6 +651,28 @@ impl Rows<'_> {
             self.writes.alpha = color.a;
             self.writes.committed = true;
             self.writes.remember = true;
+        }
+    }
+}
+
+/// Takes a pick of the model switch.
+#[derive(Debug)]
+struct SwitchesModel;
+
+impl Hears for SwitchesModel {
+    type Heard = Edit<ColorModel>;
+    type State = PickerState;
+    type Event = Infallible;
+
+    fn hear(
+        &mut self,
+        state: &mut PickerState,
+        edit: &Edit<ColorModel>,
+        _: &mut UiCommands,
+        _: &mut Vec<Infallible>,
+    ) {
+        if let Edit::Committed(model) = *edit {
+            state.picked_model = Some(model);
         }
     }
 }

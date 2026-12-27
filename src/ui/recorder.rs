@@ -46,7 +46,7 @@ use crate::text::probe::TextProbe;
 use crate::text::run::TextRun;
 use crate::ui::Ui;
 use crate::ui::added_shape::AddedShape;
-use crate::ui::behavior::Behavior;
+use crate::ui::behavior::{Behavior, Hears};
 use crate::ui::frame_asks::{FrameAsks, RecordWake};
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::inspected_widget::InspectedWidget;
@@ -282,6 +282,12 @@ impl Recorder {
     pub(crate) fn behave<B: Behavior>(&mut self, part: WidgetId, whole: WidgetId, behavior: B) {
         self.routes
             .behave(On::Widget(part, WidgetEdge::Any), whole, behavior);
+    }
+
+    /// Have `hears` take what the widget `part` makes, with the state and the events of the widget
+    /// `whole` it is a part of.
+    pub(crate) fn hear<H: Hears>(&mut self, part: WidgetId, whole: WidgetId, hears: H) {
+        self.routes.hear(part, whole, hears);
     }
 
     /// Have `behavior` take the pointer events of `wake` for the widget `whole`, wherever they land,

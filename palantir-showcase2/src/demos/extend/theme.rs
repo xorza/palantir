@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::action::Ui;
+use crate::action::{Action, Ui};
 use palantir::{
     AnimationSpec, Assets, Axis, Button, ButtonTheme, Checkbox, ColorScheme, Configure, Easing,
     FocusRingTheme, LoadedTheme, Metrics, Palette, Panel, ProgressBar, RadioGroup, RadioLook,
@@ -15,7 +15,7 @@ use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::appearance;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Inspector, Number};
+use crate::stage::inspector::{Inspector, Number, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Debug)]
@@ -108,23 +108,23 @@ impl Demo for Themes {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let px = |range| Number {
             range,
             step: 0.5,
             unit: " px",
         };
-        inspector.color("accent", &mut self.accent);
-        inspector.number("radius", &mut self.radius, px(0.0..=16.0));
-        inspector.number("border", &mut self.border, px(0.0..=3.0));
+        inspector.color(field!(accent));
+        inspector.number(field!(radius), px(0.0..=16.0));
+        inspector.number(field!(border), px(0.0..=3.0));
         let fade = Number {
             range: 0.0..=600.0,
             step: 20.0,
             unit: " ms",
         };
-        inspector.number("fade_ms", &mut self.fade_ms, fade);
+        inspector.number(field!(fade_ms), fade);
         inspector.group("The whole window");
-        inspector.number("ring", &mut self.ring, px(0.0..=4.0));
+        inspector.number(field!(ring), px(0.0..=4.0));
     }
 
     fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
@@ -208,6 +208,11 @@ impl Default for Planet {
     }
 }
 
+/// The planet's field at `slot` takes `value`.
+fn planet_set<T: 'static>(slot: fn(&mut Planet) -> &mut T, value: T) -> Action {
+    stage::change(move |demo: &mut Themes| *slot(&mut demo.planet) = value)
+}
+
 fn controls(ui: &mut Ui, k: Kit, kept: &Kept, planet: &mut Planet) {
     let Kept { theme, accent, .. } = kept;
     Panel::vstack()
@@ -221,7 +226,7 @@ fn controls(ui: &mut Ui, k: Kit, kept: &Kept, planet: &mut Planet) {
                 .style(&theme.text_edit)
                 .size(SizeSpec::FILL_W)
                 .show(ui);
-            RadioGroup::new(&mut planet.filter)
+            RadioGroup::new(&planet.filter)
                 .look(RadioLook::Segment(Some(&theme.segmented)))
                 .axis(Axis::X)
                 .size(SizeSpec::FILL_W)
@@ -233,23 +238,27 @@ fn controls(ui: &mut Ui, k: Kit, kept: &Kept, planet: &mut Planet) {
                     ] {
                         options.option(filter).label(label).show(ui);
                     }
-                });
-            Slider::new(&mut planet.gain, 0.0..=1.0)
+                })
+                .on_change(ui, |v| planet_set(|p| &mut p.filter, v));
+            Slider::new(planet.gain, 0.0..=1.0)
                 .style(&theme.slider)
                 .size(SizeSpec::FILL_W)
-                .show(ui);
+                .show(ui)
+                .on_change(ui, |v| planet_set(|p| &mut p.gain, v));
             ProgressBar::new(planet.gain)
                 .style(&theme.progress_bar)
                 .show(ui);
             row(ui, "marks", |ui| {
-                Switch::new(&mut planet.tracks)
+                Switch::new(planet.tracks)
                     .style(&theme.switch)
                     .label("Track it")
-                    .show(ui);
-                Checkbox::new(&mut planet.darks)
+                    .show(ui)
+                    .on_change(ui, |v| planet_set(|p| &mut p.tracks, v));
+                Checkbox::new(planet.darks)
                     .style(&theme.checkbox)
                     .label("Take darks")
-                    .show(ui);
+                    .show(ui)
+                    .on_change(ui, |v| planet_set(|p| &mut p.darks, v));
             });
             row(ui, "answers", |ui| {
                 Button::new().label("Start").style(accent).show(ui);

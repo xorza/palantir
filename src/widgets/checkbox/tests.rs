@@ -21,10 +21,9 @@ fn checkmark_polyline_is_themed_and_scales_with_box_size() {
     fn drawn(theme: CheckboxTheme) -> Vec<Vec2> {
         let mut h = Harness::mono(UVec2::new(200, 100));
         h.ui_mut().theme_mut().checkbox = theme;
-        let mut v = true;
         h.frame(|ui| {
             Panel::hstack().auto_id().show(ui, |ui| {
-                Checkbox::new(&mut v)
+                Checkbox::new(true)
                     .id(WidgetId::from_hash("themed-cb"))
                     .show(ui);
             });

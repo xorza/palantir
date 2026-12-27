@@ -12,7 +12,7 @@ use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, choice};
+use crate::stage::inspector::{Choice, Inspector, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -132,13 +132,13 @@ impl Demo for TextFields {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("field", &mut self.field, &FIELDS);
-        inspector.count("most_chars", &mut self.most_chars, 1..=400);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(field), &FIELDS);
+        inspector.count(field!(most_chars), 1..=400);
         inspector.group("Bound and buffered");
-        inspector.flag("multiline", &mut self.multiline);
-        inspector.choice("align", &mut self.align, &ALIGNS);
-        inspector.flag("select_all", &mut self.select_all);
+        inspector.flag(field!(multiline));
+        inspector.choice(field!(align), &ALIGNS);
+        inspector.flag(field!(select_all));
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {

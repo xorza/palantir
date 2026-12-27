@@ -2,6 +2,7 @@
 
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::ui::recorder::Recorder;
 use crate::widget_core::widget::Widget;
@@ -197,6 +198,35 @@ impl AxisKeys {
 }
 
 impl Travel {
+    /// What `press` asks of the axis `keys` move: nothing for a key that is none of them.
+    pub(crate) fn of(press: KeyPress, keys: AxisKeys) -> Self {
+        let plain = Shortcut::key(press.key).matches(press);
+        let coarse = Shortcut::new(ShortcutMods::SHIFT, press.key).matches(press);
+        let mut travel = Self::default();
+        if !plain && !coarse {
+            return travel;
+        }
+        for (key, sign) in keys.steps.iter().flat_map(|pair| pair.signed()) {
+            if press.key == key {
+                travel.steps = sign * if coarse { COARSE } else { 1 };
+            }
+        }
+        if !plain {
+            return travel;
+        }
+        for (key, sign) in keys.page.iter().flat_map(|pair| pair.signed()) {
+            if press.key == key {
+                travel.pages = sign;
+            }
+        }
+        travel.end = keys.ends.and_then(|ends| match press.key {
+            key if key == ends.back => Some(AxisEnd::Start),
+            key if key == ends.forward => Some(AxisEnd::End),
+            _ => None,
+        });
+        travel
+    }
+
     pub(crate) const fn is_still(self) -> bool {
         self.steps == 0 && self.pages == 0 && self.end.is_none()
     }

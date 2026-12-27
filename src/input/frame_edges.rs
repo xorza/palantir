@@ -67,6 +67,8 @@ pub(crate) enum StepKind {
         phase: DragPhase,
         travel: Vec2,
     },
+    /// The press ended with no click and no drag.
+    Released,
 }
 
 /// What the pointer turned over one widget.
@@ -97,6 +99,7 @@ impl PointerStep {
                 DragPhase::Stopped => PointerEdge::DragStopped,
                 DragPhase::Cut => PointerEdge::DragCut,
             },
+            StepKind::Released => return None,
         };
         Some(PointerAction {
             id: self.id,
@@ -122,7 +125,7 @@ impl Edge {
     const fn settles(&self) -> bool {
         match self {
             Self::Pointer(step) => match step.kind {
-                StepKind::Pressed { .. } => false,
+                StepKind::Pressed { .. } | StepKind::Released => false,
                 StepKind::Clicked { .. } => true,
                 StepKind::Dragged { phase, .. } => !matches!(phase, DragPhase::Moved),
             },

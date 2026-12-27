@@ -14,7 +14,7 @@ use crate::look::kit::Kit;
 use crate::look::kit::on_swatch_style;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -194,22 +194,22 @@ impl Demo for Containers {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let px = |range| Number {
             range,
             step: 4.0,
             unit: " px",
         };
-        inspector.choice("layout", &mut self.layout, &LAYOUTS);
-        inspector.number("width", &mut self.width, px(120.0..=800.0));
-        inspector.number("height", &mut self.height, px(80.0..=480.0));
-        inspector.number("gap", &mut self.gap, px(0.0..=32.0));
-        inspector.number("line_gap", &mut self.line_gap, px(0.0..=32.0));
+        inspector.choice(field!(layout), &LAYOUTS);
+        inspector.number(field!(width), px(120.0..=800.0));
+        inspector.number(field!(height), px(80.0..=480.0));
+        inspector.number(field!(gap), px(0.0..=32.0));
+        inspector.number(field!(line_gap), px(0.0..=32.0));
         inspector.group("Stacks");
-        inspector.choice("justify", &mut self.justify, &JUSTIFY);
-        inspector.choice("align", &mut self.align, &ALIGNS);
+        inspector.choice(field!(justify), &JUSTIFY);
+        inspector.choice(field!(align), &ALIGNS);
         inspector.group("Grid");
-        inspector.choice("nav", &mut self.nav, &TRACKS);
+        inspector.choice(field!(nav), &TRACKS);
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
