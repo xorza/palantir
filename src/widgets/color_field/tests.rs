@@ -3,6 +3,10 @@
     reason = "test fixtures cast non-negative sizes, coordinates, indices and color channels"
 )]
 
+use std::array;
+
+use glam::{UVec2, Vec2};
+
 use crate::common::thread as threads;
 use crate::damage::Damage;
 use crate::host::harness::Harness;
@@ -19,8 +23,6 @@ use crate::ui::edit::Edit;
 use crate::ui::edit::test_internals::Given;
 use crate::widget_core::configure::Configure;
 use crate::widgets::color_field::{ColorField, fill};
-use glam::{UVec2, Vec2};
-use std::array;
 
 const FIELD: UVec2 = UVec2::new(208, 160);
 

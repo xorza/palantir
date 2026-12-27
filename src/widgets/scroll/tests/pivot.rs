@@ -1,5 +1,7 @@
 //! One sweep: the point under the cursor stays under it at every scale.
 
+use glam::Vec2;
+
 use crate::host::harness::Harness;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -11,7 +13,6 @@ use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::scroll::tests::support::{SURFACE, fixed_block};
-use glam::Vec2;
 
 /// The content point under the pointer holds still. The pointer sits `pointer - padding` past the
 /// content origin, so a 1.5× step from offset 0 gives `(pointer - padding) × 1.5 - (pointer -

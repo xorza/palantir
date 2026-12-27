@@ -1,3 +1,5 @@
+use glam::{UVec2, Vec2};
+
 use crate::display::system_scale::SystemScale;
 use crate::host::harness::Harness;
 use crate::internals::panic_probe;
@@ -15,7 +17,6 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::bound_num::Numeric;
 use crate::widgets::panel::Panel;
 use crate::widgets::slider::{Slider, SliderRange};
-use glam::{UVec2, Vec2};
 
 /// The edits of a move that ends where it is.
 const fn step<T: Copy>(value: T) -> [Edit<T>; 2] {

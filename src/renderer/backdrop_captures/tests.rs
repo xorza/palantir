@@ -1,3 +1,5 @@
+use glam::UVec2;
+
 use crate::cascade::blur_plan::BlurPlan;
 use crate::cascade::plane_backdrop::PlaneBackdrop;
 use crate::damage::dirty_backdrops::DirtyBackdrops;
@@ -23,7 +25,6 @@ use crate::shape::Shape;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::UVec2;
 
 const SURFACE: UVec2 = UVec2::new(400, 300);
 

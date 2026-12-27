@@ -1,6 +1,8 @@
 //! What a cache hit is allowed to reuse: keys, arena snapshots, and
 //! the invalidations that must miss.
 
+use glam::{UVec2, Vec2};
+
 use crate::common::span::Span;
 use crate::host::harness::Harness;
 use crate::layout::cache::measure_snapshot::SubtreeDesc;
@@ -18,7 +20,6 @@ use crate::ui::internals::Ui;
 use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel, text::Text};
-use glam::{UVec2, Vec2};
 
 fn run_frame(h: &mut Harness, record: impl FnMut(&mut Ui)) {
     run_frame_at(h, UVec2::new(200, 200), record);

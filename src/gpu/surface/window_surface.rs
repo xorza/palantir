@@ -1,7 +1,8 @@
 //! One window's swapchain: the surface, its configuration, and the frames it hands out.
 
-use glam::UVec2;
 use std::num::NonZeroU32;
+
+use glam::UVec2;
 
 use crate::common::tracy;
 use crate::gpu::device::gpu::Gpu;

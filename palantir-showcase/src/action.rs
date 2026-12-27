@@ -1,7 +1,8 @@
 //! [`Action`], what a row of the tour gives, and the [`Ui`] that names it.
 
-use palantir::Commands;
 use std::fmt::{self, Debug, Formatter};
+
+use palantir::Commands;
 
 use crate::app_state::AppState;
 

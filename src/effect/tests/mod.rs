@@ -1,14 +1,13 @@
 //! The effects' tests and shared fixtures: [`loading`] covers what a load checks and what a name
 //! resolves to, [`painting`] what an effect paints on a device.
 
-use crate::shape::effect_paint::EffectPaint;
 use std::error;
 use std::ptr;
 use std::rc::Rc;
+use std::time::Duration;
 
 use glam::{UVec2, Vec2};
 use half::f16;
-use std::time::Duration;
 
 use crate::animation::motion_role::MotionRole;
 use crate::effect::contract::{self, ContractSpec, ParamsLayout};
@@ -54,6 +53,7 @@ use crate::renderer::frontend::payload::draw_closed_payload::closed_effect::{
     EffectCaptureDraw, EffectRead,
 };
 use crate::shape::Shape;
+use crate::shape::effect_paint::EffectPaint;
 use crate::shape::paint::capture_params::CaptureReach;
 use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
 use crate::theme::Theme;

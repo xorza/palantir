@@ -1,12 +1,13 @@
 //! [`HostFacts`]: what a host tells every window of it.
 
+use std::time::Duration;
+
 use crate::input::capture::DOUBLE_CLICK_INTERVAL;
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::loop_policy::LoopPolicy;
 use crate::ui::resolved_preferences::ResolvedPreferences;
 use crate::ui::ui_preferences::UiPreferences;
-use std::time::Duration;
 
 /// What the system reports and the host's builder sets for every window. A host owns one and each
 /// window holds the copy it was last told, in the call that asks for the frame that shows it, so

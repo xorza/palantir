@@ -3,6 +3,10 @@
 pub(crate) mod menu_item;
 pub(crate) mod menu_separator;
 
+use std::rc::Rc;
+
+use glam::Vec2;
+
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
@@ -24,9 +28,6 @@ use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::menu_landing::MenuLanding;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerRow};
-
-use glam::Vec2;
-use std::rc::Rc;
 
 /// A menu: a popup of [`MenuItem`](crate::MenuItem) rows on [`Layer::Menu`], in the menu
 /// look, whose rows the arrow keys walk. One type with two placements, as egui's

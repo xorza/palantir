@@ -1,6 +1,7 @@
 //! Device startup and the retained authority that creates native-window surfaces and picks
 //! their configuration.
 
+use std::fmt;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
@@ -17,7 +18,6 @@ use crate::gpu::error::{GpuRequestError, SurfaceError, SurfaceStartError};
 use crate::gpu::frame::gpu_timings::FrameTiming;
 use crate::gpu::surface::window_surface::{WindowSurface, swapchain_mode};
 use crate::window::vsync::Vsync;
-use std::fmt;
 
 /// The compositor renders into the surface texture.
 const REQUIRED_SURFACE_USAGES: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMENT;

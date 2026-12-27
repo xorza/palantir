@@ -1,5 +1,7 @@
 //! Click-to-edit: the draft buffer, and every way it can end.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
@@ -13,7 +15,6 @@ use crate::widgets::drag_value::DragValue;
 use crate::widgets::drag_value::number_edit::DragValueState;
 use crate::widgets::drag_value::tests::support::{SCRUB, TYPED, deferred_frame, live_frame};
 use crate::widgets::text_edit::TextEdit;
-use glam::{UVec2, Vec2};
 
 #[test]
 fn click_to_edit_types_and_commits_on_enter() {

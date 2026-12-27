@@ -1,5 +1,10 @@
 //! Which backdrops a frame's damage reaches from below.
 
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use glam::Vec2;
+
 use crate::animation::paint_curve::PaintCurve;
 use crate::cascade::blur_plan::BlurPlan;
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
@@ -18,9 +23,6 @@ use crate::ui::internals::Ui;
 use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::Vec2;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 /// σ of every backdrop here: at scale 1 it stays at full resolution, reaching its radius, 16 px.
 const SIGMA: f32 = 4.0;

@@ -1,13 +1,15 @@
 //! The editor's text layout plus everything only the shape probe answers.
 
+use std::ops::Range;
+
+use glam::Vec2;
+
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::text::probe::Caret;
 use crate::text::text_pos::TextPos;
 use crate::ui::recorder::Recorder;
 use crate::widgets::text_edit::text_layout::TextLayout;
-use glam::Vec2;
-use std::ops::Range;
 
 #[derive(Clone, Copy, Debug)]
 struct Probed {

@@ -1,5 +1,7 @@
 //! The share of its range a chip shows as a fill under its figures.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -17,7 +19,6 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::drag_value::number_edit::DragValueState;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
 /// A chip 100 px wide in the stock theme with 3 px of margin, with a range fill.
 fn chip(

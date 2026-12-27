@@ -1,3 +1,5 @@
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::shape::geometry::stroke_geometry::StrokeGeometry;
@@ -5,7 +7,6 @@ use crate::theme::Theme;
 use crate::widget_core::configure::Configure;
 use crate::widgets::checkbox::Checkbox;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
 /// The tick is themed: `CheckboxTheme::check_points` holds it in unit space and `check_polyline`
 /// scales it by the box's side, `box_size` held to a pixel, so the drawn polyline tracks both and

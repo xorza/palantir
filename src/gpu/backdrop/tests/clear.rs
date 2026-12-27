@@ -1,5 +1,7 @@
 //! A material with nothing painted before it, whose backdrop is the clear.
 
+use glam::{UVec2, Vec2};
+
 use crate::gpu::backdrop::tests::{CLEAR, Reference, SIZE, assert_within_a_step, window};
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::primitives::color::RgbaF32;
@@ -14,7 +16,6 @@ use crate::ui::frame_report::FramePaint;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
 /// σ 2 reaches 8 px, so the backdrop's footprint spans x 8..56: a speck at the window's corner
 /// lies outside it, and a veil over x 4..60 covers it without covering the window.

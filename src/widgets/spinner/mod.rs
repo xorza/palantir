@@ -1,5 +1,7 @@
 //! The indeterminate activity spinner, rotating on the paint clock.
 
+use glam::Vec2;
+
 use crate::animation::motion_role::MotionRole;
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::color::RgbaF32;
@@ -19,7 +21,6 @@ use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
-use glam::Vec2;
 
 /// Indeterminate activity spinner: a rounded arc rotating with the frame clock, its tail fading
 /// out. The recorded [`Shape::arc`] is identical every frame (phase 0), so measure and cascade skip

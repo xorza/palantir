@@ -1,6 +1,8 @@
 //! An overlay opened inside another overlay's body records above it and works there: the
 //! dropdown in a dialog, in a popup and in a context menu, and a dialog in a dialog.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::anchor::Anchor;
@@ -13,7 +15,6 @@ use crate::widgets::menu::Menu;
 use crate::widgets::modal::Modal;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
-use glam::{UVec2, Vec2};
 
 static OPTIONS: [&str; 3] = ["One", "Two", "Three"];
 

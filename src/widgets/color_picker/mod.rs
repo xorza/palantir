@@ -1,5 +1,9 @@
 //! The assembled color picker: the panel and its rows of controls.
 
+use std::convert::Infallible;
+use std::num::NonZeroU16;
+use std::rc::Rc;
+
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::color::color_model::ColorModel;
@@ -36,9 +40,6 @@ use crate::widgets::radio_group::RadioGroup;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::text_event::TextEvent;
-use std::convert::Infallible;
-use std::num::NonZeroU16;
-use std::rc::Rc;
 
 mod history;
 mod picker_state;

@@ -1,5 +1,7 @@
 //! The one-axis bars of a color picker: hue, and alpha over its checker.
 
+use glam::Vec2;
+
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::color::color_model::ColorModel;
@@ -22,7 +24,6 @@ use crate::widgets::checkerboard::Checkerboard;
 use crate::widgets::color_surface;
 use crate::widgets::press_edit::PointedValue;
 use crate::widgets::value_area::{AreaValue, HandleAt, ValueArea};
-use glam::Vec2;
 
 /// A one-axis bar of a color picker: the hue ramp, or one color's alpha ramp over its checker. It
 /// moves that part of the coordinates or the color it shows, and

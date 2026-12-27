@@ -1,8 +1,9 @@
 //! [`TypeSlots`]: boxed stores in the order their types first came, each found by its type once and
 //! by a plain index from then on.
 
-use rustc_hash::FxHashMap;
 use std::any::{Any, TypeId};
+
+use rustc_hash::FxHashMap;
 
 /// One boxed store for each type a frame hands in, never dropped, so a warm frame allocates none.
 /// Bounded by the types the program has. Beside [`TypedStores`], whose reader knows the type it

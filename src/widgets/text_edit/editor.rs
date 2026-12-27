@@ -1,5 +1,10 @@
 //! One frame's semantic editing session over the host-owned buffer.
 
+use std::borrow::Cow;
+use std::mem;
+use std::ops;
+use std::time::Duration;
+
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::text::text_pos::{TextAffinity, TextPos};
 use crate::widgets::text_edit::edit_state::{EditState, GoalCol};
@@ -10,10 +15,6 @@ use crate::widgets::text_edit::unicode::{
     floor_grapheme_boundary, line_range_at, next_grapheme_boundary, next_word_boundary,
     prev_grapheme_boundary, prev_word_boundary, sanitize_single_line, word_range_at,
 };
-use std::borrow::Cow;
-use std::mem;
-use std::ops;
-use std::time::Duration;
 
 /// What the builder configured about the buffer an [`Editor`] edits.
 #[derive(Clone, Copy, Debug)]

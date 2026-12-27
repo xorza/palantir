@@ -3,6 +3,10 @@
 pub(crate) mod popup_trigger;
 pub(crate) mod trigger_row;
 
+use std::rc::Rc;
+
+use glam::Vec2;
+
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
@@ -21,8 +25,6 @@ use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::menu_landing::MenuLanding;
 use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
 use crate::widget_core::widget::{MaterialBox, Widget};
-use glam::Vec2;
-use std::rc::Rc;
 
 /// A side-layer container placed relative to a screen-space anchor, drawn above `Main`, escaping
 /// ancestor clip. Placement uses the body's measured size, flipped or shifted to fit the

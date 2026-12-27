@@ -1,5 +1,9 @@
 //! Row pitch, the shortcut gutter, separators, radius, and per-instance overrides of each.
 
+use std::time::Duration;
+
+use glam::Vec2;
+
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::size::Size;
@@ -26,8 +30,6 @@ use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::menu::menu_separator::MenuSeparator;
 use crate::widgets::menu::tests::support::{MenuRow, SURFACE, menu_body, menu_rows, trigger_id};
-use glam::Vec2;
-use std::time::Duration;
 
 /// `menu.gap` is the row pitch, `menu.item.gap` the label-to-shortcut floor; each moves only its
 /// own axis.

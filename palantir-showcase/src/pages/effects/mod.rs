@@ -1,6 +1,15 @@
 //! App-written effects: a background, the two stock press ripples, a ring past a card's edge and
 //! water over a picture, each a WGSL `fn effect` the page loads once.
 
+use std::time::Duration;
+
+use palantir::glam::Vec2;
+use palantir::{
+    Assets, BackdropEffect, BackdropReach, Button, ButtonTheme, Configure, Corners, EffectError,
+    EffectName, EffectPaint, EffectParams, EffectSource, GlyphFont, PaintAnimation, Panel,
+    PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec,
+};
+
 use crate::action::Ui;
 use crate::scaffold;
 use crate::scaffold::CELL_PADDING;
@@ -8,13 +17,6 @@ use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
-use palantir::glam::Vec2;
-use palantir::{
-    Assets, BackdropEffect, BackdropReach, Button, ButtonTheme, Configure, Corners, EffectError,
-    EffectName, EffectPaint, EffectParams, EffectSource, GlyphFont, PaintAnimation, Panel,
-    PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec,
-};
-use std::time::Duration;
 
 /// [`Assets::load_effect`] for the background's parameters, which its chip names.
 type LoadSky = fn(&mut Assets, EffectName<Sky>, EffectSource<Sky>) -> Result<(), EffectError>;

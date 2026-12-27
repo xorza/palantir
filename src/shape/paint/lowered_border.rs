@@ -1,10 +1,11 @@
 //! [`LoweredBorder`]: a box's or a triangle's border, lowered.
 
+use std::hash::Hasher;
+
 use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::math::domain::is_invisible;
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::border::Border;
-use std::hash::Hasher;
 
 /// A lowered border: a straight-alpha color and a logical-px width, inside the shape's edge.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

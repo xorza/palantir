@@ -1,9 +1,10 @@
 //! The input method's live composition, as a field shows it.
 
+use std::ops::Range;
+
 use crate::primitives::input::ime_preedit::ImePreedit;
 use crate::text::text_pos::{TextAffinity, TextPos};
 use crate::widgets::text_edit::unicode;
-use std::ops::Range;
 
 /// What the input method is composing, copied out of `Ui` so the pass can show it while
 /// holding `&mut Recorder`, and the buffer shown with it.

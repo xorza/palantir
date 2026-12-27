@@ -1,5 +1,7 @@
 //! Rects that lie partly or wholly outside the surface.
 
+use glam::Vec2;
+
 use crate::cascade::paint::Paint;
 use crate::cascade::paint::PaintRows;
 use crate::damage::Damage;
@@ -14,7 +16,6 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
-use glam::Vec2;
 
 /// `DamageRegion::collapse_from` clips each rect to the surface, so a huge rect with a tiny visible part doesn't force `Full`.
 #[test]

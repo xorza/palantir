@@ -1,7 +1,8 @@
 //! The set of window identities currently live.
 
-use crate::window::window_token::WindowToken;
 use std::cell::RefCell;
+
+use crate::window::window_token::WindowToken;
 
 /// App-global set of live window identities shared by the host lifecycle and every recorder. A
 /// `Ui` can't see the host's winit window list, so this projects it to the one fact a recorder

@@ -1,14 +1,16 @@
 //! The audit driver and its report: the worst and the mode, the
 //! failures that name themselves, and the `user_frames` filter.
 
+use std::hint::black_box;
+use std::panic::catch_unwind;
+
+use palantir::internals::Ui;
+use palantir::{Block, Configure, Mesh, Panel, Spinner};
+
 use crate::allocator;
 use crate::harness;
 use crate::harness::Audit;
 use crate::harness::format;
-use palantir::internals::Ui;
-use palantir::{Block, Configure, Mesh, Panel, Spinner};
-use std::hint::black_box;
-use std::panic::catch_unwind;
 
 /// Force one heap alloc the optimizer can't hoist or elide.
 fn one_alloc() {

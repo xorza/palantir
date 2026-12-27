@@ -4,6 +4,8 @@
 //! ([`HostCore::new`](crate::host::host_core::HostCore::new)) and a recovery from a lost device
 //! ([`HostDevice::reopen`]) both run, so no code tells the two apart.
 
+use std::rc::Rc;
+
 use crate::gpu::device::device_requirements::DeviceRequirements;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::frame::gpu_timings::FrameTiming;
@@ -14,7 +16,6 @@ use crate::gpu::wgpu_backend::backend_resources::BackendResources;
 use crate::host::host_cpu::HostCpu;
 use crate::image_registry::texture_limit::TextureLimit;
 use crate::ui::window_frames::presenter::built_frame::BuiltFrame;
-use std::rc::Rc;
 
 /// The one [`WgpuBackend`] every window of a host renders through, and what each device's backend
 /// is built from.

@@ -23,12 +23,13 @@
 //! one, kept because `widget_id` is 3.8 % of the CPU frame (`docs/PERF.md` "The CPU frame"),
 //! and `tests/reference.rs` holds it to the hashed path.
 
-use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap, WidgetIdSet};
-use crate::scene::endpoint::Endpoint;
-use crate::scene::id_recipe::{IdKind, ScopedRecipe};
 use std::collections::hash_map::Entry;
 use std::mem;
 use std::ptr;
+
+use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap, WidgetIdSet};
+use crate::scene::endpoint::Endpoint;
+use crate::scene::id_recipe::{IdKind, ScopedRecipe};
 
 /// Both nodes of one explicit-id collision, returned by [`SeenIds::record_endpoint`] when an
 /// endpoint completes a pair.

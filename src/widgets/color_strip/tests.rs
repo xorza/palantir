@@ -1,3 +1,5 @@
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::color_coords::ColorCoords;
@@ -9,7 +11,6 @@ use crate::ui::edit::Edit;
 use crate::widget_core::configure::Configure;
 use crate::widgets::color_strip::{AlphaBar, ColorStrip, HueBar};
 use crate::widgets::value_area::AreaValue;
-use glam::{UVec2, Vec2};
 
 const BAR: UVec2 = UVec2::new(208, 14);
 

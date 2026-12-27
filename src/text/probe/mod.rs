@@ -4,6 +4,12 @@
 
 mod text_row;
 
+use std::cell::RefMut;
+use std::iter;
+use std::ops::Range;
+
+use glam::Vec2;
+
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::align::HAlign;
@@ -15,10 +21,6 @@ use crate::text::request::TextShapeRequest;
 use crate::text::run::TextRun;
 use crate::text::shaper::ShaperInner;
 use crate::text::text_pos::{TextAffinity, TextPos};
-use glam::Vec2;
-use std::cell::RefMut;
-use std::iter;
-use std::ops::Range;
 
 /// Geometry queries over one shaped run, minted by [`Recorder::probe_text`](crate::widget::Recorder::probe_text).
 ///

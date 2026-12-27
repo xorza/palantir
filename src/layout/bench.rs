@@ -3,6 +3,10 @@
 //! (`forced_miss`). What [`integration/frame`](crate::ui::bench) pays for layout, apart from
 //! record, cascade and paint. `grid_forced_miss` lays out a grid the scene has none of.
 
+use std::hint::black_box;
+
+use criterion::Criterion;
+
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
 use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE, Scene, SceneFrame};
@@ -15,8 +19,6 @@ use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::grid::Grid;
-use criterion::Criterion;
-use std::hint::black_box;
 
 pub(crate) fn atomic<S: Scene>(c: &mut Criterion) {
     let mut group = Kind::Atomic.group(c, "layout", Scale::Sample);

@@ -1,6 +1,8 @@
 //! Scenes driven through a mutation per frame, each retained result checked against a cold one
 //! ([`Oracle`](crate::internals::oracle::Oracle)).
 
+use glam::{UVec2, Vec2};
+
 use crate::damage::Damage;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
@@ -22,7 +24,6 @@ use crate::text::wrap::TextWrap;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, grid::Grid, panel::Panel, text::Text};
-use glam::{UVec2, Vec2};
 
 fn fill(c: RgbaF32) -> Chrome {
     Chrome::new(c)

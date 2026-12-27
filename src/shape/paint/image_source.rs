@@ -1,8 +1,9 @@
 //! Where a lowered image's texels come from.
 
+use glam::UVec2;
+
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::texture_id::TextureId;
-use glam::UVec2;
 
 /// Where a textured rect samples from. A registered image and an app-rendered GPU surface
 /// composite through the one image pipeline; only the `TextureId` source and the damage hash

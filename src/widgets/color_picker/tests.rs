@@ -1,3 +1,5 @@
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::internals::panic_probe;
 use crate::primitives::color::color_coords::ColorCoords;
@@ -24,7 +26,6 @@ use crate::widgets::color_swatch;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::radio_group::option_id;
 use crate::widgets::text_edit::TextEdit;
-use glam::{UVec2, Vec2};
 
 type PickerHarness = Harness<Edit<RgbaF32>>;
 

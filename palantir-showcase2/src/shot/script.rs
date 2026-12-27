@@ -2,6 +2,8 @@
 
 use std::error;
 use std::fmt::{self, Display, Formatter};
+use std::num::NonZeroU32;
+use std::str::FromStr;
 use std::time::Duration;
 
 use palantir::glam::{UVec2, Vec2};
@@ -9,8 +11,6 @@ use palantir::{
     ColorScheme, Locator, PlayStep, PointerButton, Rect, Shortcut, ShortcutMods, SystemScale,
     WheelDelta, ZoomFactor,
 };
-use std::num::NonZeroU32;
-use std::str::FromStr;
 
 use crate::shot::shot_name::ShotName;
 

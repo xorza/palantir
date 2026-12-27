@@ -14,13 +14,15 @@ pub(crate) mod frame_stamp;
 pub(crate) mod system_scale;
 pub(crate) mod user_scale;
 
+use std::num::NonZeroU32;
+
+use glam::{UVec2, Vec2};
+
 use crate::display::system_scale::SystemScale;
 use crate::display::user_scale::UserScale;
 use crate::primitives::geometry::rect::{EdgeRounding, Rect};
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::num::Vec2Ext;
-use glam::{UVec2, Vec2};
-use std::num::NonZeroU32;
 
 /// Display state for the current output, read by the renderer at submit, by hosts computing the
 /// logical surface rect, and by the repaint scheduler.

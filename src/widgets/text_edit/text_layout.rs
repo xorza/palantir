@@ -1,5 +1,7 @@
 //! What is known about an editor's text box before the shape probe runs.
 
+use glam::Vec2;
+
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
@@ -9,7 +11,6 @@ use crate::text::extent;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::run::TextRun;
 use crate::text::wrap::TextWrap;
-use glam::Vec2;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct LayoutInput {

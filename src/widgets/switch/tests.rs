@@ -1,22 +1,22 @@
+use std::time;
+
+use glam::UVec2;
+
 use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::easing::Easing;
 use crate::host::harness::Harness;
+use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::math::domain::test_internals::assert_close;
 use crate::primitives::math::lerp::Lerp;
-use crate::theme::Theme;
-
-use crate::primitives::identity::widget_id::WidgetId;
 use crate::scene::layer::Layer;
 use crate::shape::paint::lowered_brush::LoweredBrush;
+use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::palette::Palette;
 use crate::ui::edit::Edit;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::switch::{Switch, SwitchTrack};
-
-use glam::UVec2;
-use std::time;
 
 /// The aspect the stock switch ships; expected numbers derive from it.
 const ASPECT: f32 = 1.75;

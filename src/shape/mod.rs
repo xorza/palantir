@@ -27,6 +27,8 @@ pub(crate) mod stroke_bounds;
 pub(crate) mod text;
 pub(crate) mod triangle;
 
+use glam::Vec2;
+
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::mesh::Mesh;
 use crate::primitives::geometry::quadratic_bezier::QuadraticBezier;
@@ -42,7 +44,6 @@ use crate::shape::rect::RectShape;
 use crate::shape::text::TextShape;
 use crate::shape::triangle::TriangleShape;
 use crate::text::glyph_font::GlyphFont;
-use glam::Vec2;
 
 /// A shape that `P` covers, as [`Recorder::add_shape`](crate::widget::Recorder::add_shape) joins them. Sealed.
 ///

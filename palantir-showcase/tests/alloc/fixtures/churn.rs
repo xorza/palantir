@@ -12,12 +12,14 @@
 //! costs that grow with gesture length. Tighten it when a change lowers it; a
 //! required increase is a regression.
 
-use crate::harness::Audit;
-use palantir::internals::Ui;
-use palantir::{Configure, Panel, SizeSpec, Sizing, Text, TextWrap};
 use std::fmt::Write as _;
 use std::hint;
 use std::ops::Range;
+
+use palantir::internals::Ui;
+use palantir::{Configure, Panel, SizeSpec, Sizing, Text, TextWrap};
+
+use crate::harness::Audit;
 
 /// Labels per churning fixture.
 const ROWS: u32 = 8;

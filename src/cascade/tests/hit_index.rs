@@ -1,5 +1,7 @@
 //! Which rows reach the hit index, in what order, carrying which rect.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -11,7 +13,6 @@ use crate::scene::plane::Plane;
 use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
 /// Focus rows: a focusable node that is neither disabled nor hidden, in record order with its root,
 /// its index and whether it is a Tab stop; plus one root row per tree root, the popup's included.

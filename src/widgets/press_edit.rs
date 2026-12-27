@@ -1,5 +1,7 @@
 //! [`PressEdit`]: the update of a widget whose value a press on it names and the arrow keys move.
 
+use glam::Vec2;
+
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerButton;
@@ -8,7 +10,6 @@ use crate::ui::behavior::{Behavior, WidgetInput};
 use crate::ui::commands::UiCommands;
 use crate::ui::edit::Edit;
 use crate::ui::window::Window;
-use glam::Vec2;
 
 /// A value a place on its widget stands for, with what decides which: a slider's range and step.
 pub(crate) trait PointedValue: 'static {

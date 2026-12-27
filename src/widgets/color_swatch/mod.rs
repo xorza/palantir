@@ -1,5 +1,7 @@
 //! A color chip over a checker for translucent colors.
 
+use std::rc::Rc;
+
 use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
@@ -18,7 +20,6 @@ use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 use crate::widgets::checkerboard::Checkerboard;
-use std::rc::Rc;
 
 /// A chip painting one color, over a checkerboard when it is translucent.
 ///

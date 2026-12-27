@@ -1,5 +1,7 @@
 //! The text-run builder; lowers to `ShapeRecord::Text`.
 
+use glam::Vec2;
+
 use crate::primitives::color::RgbaF32;
 use crate::primitives::layout::align::Align;
 use crate::primitives::math::domain::vec2;
@@ -9,7 +11,6 @@ use crate::shape::draw::Draw;
 use crate::shape::sealed;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::wrap::TextWrap;
-use glam::Vec2;
 
 /// A shaped text run: its glyphs, font and layout in the owner's rect. Its ink color, straight
 /// alpha linear, is its paint ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)).

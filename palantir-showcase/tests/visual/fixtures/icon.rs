@@ -8,6 +8,8 @@
     reason = "test fixtures cast non-negative sizes, coordinates, indices and color channels"
 )]
 
+use std::ops;
+
 use palantir::Image;
 use palantir::glam::{UVec2, Vec2};
 use palantir::internals::Ui;
@@ -15,7 +17,6 @@ use palantir::{
     ColorScheme, Configure, Fit, IconPaint, IconSet, IconTable, Panel, Rect, RgbaF32, Sizing,
     SrgbaU8, SystemScale, Text, TextStyle,
 };
-use std::ops;
 
 use crate::fixtures;
 use crate::visual_rig::VisualRig;

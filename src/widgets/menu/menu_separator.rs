@@ -1,12 +1,13 @@
 //! The rule a context menu draws between groups of rows.
 
+use std::rc::Rc;
+
 use crate::primitives::input::interaction::response::Response;
 use crate::theme::separator::SeparatorTheme;
 use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widgets::separator::Separator;
-use std::rc::Rc;
 
 /// The rule between menu groups: a [`crate::Separator`] wearing [`crate::Theme::menu`]'s
 /// `separator` slot.

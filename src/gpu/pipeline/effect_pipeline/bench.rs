@@ -15,6 +15,9 @@
 //!   timestamps; only where the adapter writes them, and on a tiler each timestamp splits the
 //!   pass, so these do not sum to `effect_pass`.
 
+use criterion::Criterion;
+use glam::Vec2;
+
 use crate::bench::backends::Backends;
 use crate::bench::fixture;
 use crate::bench::fixture::AlternatingClear;
@@ -39,8 +42,6 @@ use crate::ui::frame_report::FramePaint;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use criterion::Criterion;
-use glam::Vec2;
 
 const COLS: usize = 7;
 const ROWS: usize = 4;

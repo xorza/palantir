@@ -1,5 +1,7 @@
 //! What moves a single node's hash, and what deliberately does not.
 
+use glam::Vec2;
+
 use crate::common::content_hash::ContentHash;
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
@@ -16,7 +18,6 @@ use crate::shape::Shape;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
-use glam::Vec2;
 
 #[test]
 fn empty_tree_has_no_hashes() {

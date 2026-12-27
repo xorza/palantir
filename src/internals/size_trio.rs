@@ -1,5 +1,7 @@
 //! The arranged sizes a widget's "explicit size beats the default" test reads.
 
+use glam::UVec2;
+
 use crate::host::harness::Harness;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
@@ -8,7 +10,6 @@ use crate::scene::tree::node_id::NodeId;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::UVec2;
 
 /// Three copies of one widget in a 400×300 `FILL` column: one sized by
 /// the caller, one sized `HUG × HUG`, and one left at its default.

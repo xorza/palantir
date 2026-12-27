@@ -1,5 +1,11 @@
 //! `Ui::animate` end to end: the repaint it requests and the rows it drops.
 
+use std::cell;
+use std::rc::Rc;
+use std::time::Duration;
+
+use glam::UVec2;
+
 use crate::animation::animated::Animated;
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationSpec;
@@ -22,10 +28,6 @@ use crate::ui::ui_preferences::UiPreferences;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::block::Block;
-use glam::UVec2;
-use std::cell;
-use std::rc::Rc;
-use std::time::Duration;
 
 /// First-touch settled: no repaint; in-flight retarget: repaint; repeated frames settle and stop requesting.
 #[test]

@@ -11,6 +11,10 @@ pub(crate) mod recorded_gradient;
 pub(crate) mod recorded_gradients;
 mod text_store;
 
+use std::hash::{Hash as _, Hasher as _};
+
+use glam::Vec2;
+
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::span::Span;
@@ -69,8 +73,6 @@ use crate::shape::record_store::text_store::TextStore;
 use crate::shape::text::TextShape;
 use crate::text::family_keys::FamilyKeys;
 use crate::text::shaping_font::ShapingFont;
-use glam::Vec2;
-use std::hash::{Hash as _, Hasher as _};
 
 /// The payload columns and the only API that appends to them.
 #[derive(Default, Debug)]

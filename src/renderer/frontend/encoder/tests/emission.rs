@@ -1,5 +1,7 @@
 //! The commands one recorded frame lowers to.
 
+use glam::{UVec2, Vec2};
+
 use crate::common::content_hash::ContentHash;
 use crate::host::harness::Harness;
 use crate::primitives::brush::fill_kind::FillKind;
@@ -35,7 +37,6 @@ use crate::shape::record_store::recorded_gradients::GradientId;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, checkbox::Checkbox, panel::Panel};
-use glam::{UVec2, Vec2};
 
 #[test]
 fn gradient_resolution_runs_once_per_id_and_restarts_each_encode() {

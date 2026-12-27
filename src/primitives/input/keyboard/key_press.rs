@@ -1,11 +1,12 @@
 //! One key-down as the input queue carries it: key, modifiers, repeat.
 
+use glam::Vec2;
+
 use crate::common::platform::PLATFORM;
 use crate::primitives::input::key_class::KeyClass;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
-use glam::Vec2;
 
 /// One entry of the per-frame keyboard queue. `mods` is captured when the event was pushed: key
 /// and modifier events arrive interleaved, so snapshotting at drain time mis-attributes mods on

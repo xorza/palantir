@@ -1,3 +1,7 @@
+use std::time::Duration;
+
+use glam::Vec2;
+
 use crate::input::input_queue::{InputQueue, KeyRole};
 use crate::primitives::input::ime_preedit::ImePreedit;
 use crate::primitives::input::input_event::InputEvent;
@@ -8,8 +12,6 @@ use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::zoom_factor::ZoomFactor;
-use glam::Vec2;
-use std::time::Duration;
 
 fn key(key: Key, text: KeyText) -> InputEvent<'static> {
     InputEvent::KeyDown {

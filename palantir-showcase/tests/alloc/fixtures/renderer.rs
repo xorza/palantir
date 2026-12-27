@@ -5,15 +5,16 @@
 //! four use a compose-depth `Harness`, running the deviceless frontend on every painting frame,
 //! from `add_shape` to the render buffer. No device, so the budget is strict zero; real-adapter
 //! cost is `gates::on_gpu`'s.
-use crate::fixtures::parked_icons::ParkedIcons;
-use crate::harness;
-use crate::harness::Audit;
 use palantir::glam::Vec2;
 use palantir::internals::Ui;
 use palantir::{
     Block, Chrome, Configure, FramePaint, Grid, IconPaint, Mesh, Panel, RgbaF32, Shape, SizeSpec,
     Stroke, Track, TranslateScale,
 };
+
+use crate::fixtures::parked_icons::ParkedIcons;
+use crate::harness;
+use crate::harness::Audit;
 
 /// Distinct nudge positions: more than one so damage is full every frame, few
 /// enough that the tree isn't culled off the surface.

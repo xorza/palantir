@@ -1,5 +1,7 @@
 //! [`Paint`]: what covers a box, a rect shape's, a circle's, a triangle's or a node's.
 
+use palantir_derive::{Animatable, Lerp};
+
 use crate::primitives::brush::Brush;
 use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
@@ -10,7 +12,6 @@ use crate::primitives::paint::border::Border;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::material_paint::MaterialPaint;
 use crate::primitives::paint::shadow::Shadow;
-use palantir_derive::{Animatable, Lerp};
 
 /// What covers a box: its fill, its border and its shadow, as CSS pairs `background-color` with
 /// `border` and `box-shadow`. A rect, a circle and a triangle take it

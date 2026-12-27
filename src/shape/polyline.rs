@@ -1,5 +1,7 @@
 //! The polyline builder and its per-vertex or per-segment color source.
 
+use glam::Vec2;
+
 use crate::primitives::color::{self, RgbaF32};
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::rect::Rect;
@@ -9,7 +11,6 @@ use crate::shape::PaintedBy;
 use crate::shape::draw::Draw;
 use crate::shape::geometry::point_placement::PointPlacement;
 use crate::shape::sealed;
-use glam::Vec2;
 
 /// A polyline through its points, logical px from its rect's top-left: the owner's arranged rect
 /// or [`Self::at`] a rect of its own, its points fit into it by [`Self::fit`]. Its colors multiply

@@ -1,9 +1,10 @@
 //! [`Frame`]: a frame about to be recorded, whose settings open its `Ui`.
 
+use std::ops::Deref;
+
 use crate::ui::Ui;
 use crate::ui::window::Window;
 use crate::ui::window_settings::WindowSettings;
-use std::ops::Deref;
 
 /// A frame about to be recorded. Derefs to the [`Window`] as its last frame left it, whose
 /// [token](Window::token) says which one the frame is for. Its [settings](WindowSettings) are the

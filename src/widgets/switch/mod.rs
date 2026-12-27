@@ -1,5 +1,9 @@
 //! The pill-and-knob boolean toggle, with the checkbox's contract.
 
+use std::rc::Rc;
+
+use glam::Vec2;
+
 use crate::animation::animation_request::AnimationRequest;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
@@ -17,8 +21,6 @@ use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::toggle_row::{ToggleBox, ToggleFace, ToggleRow};
-use glam::Vec2;
-use std::rc::Rc;
 
 /// Boolean toggle of a bool the app keeps, drawn as a pill track with a sliding knob, which a click
 /// or Space flips. Visuals come from `theme.switch` ([`crate::SwitchTheme`]). Layout and parts mirror

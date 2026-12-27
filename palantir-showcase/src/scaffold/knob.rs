@@ -2,9 +2,9 @@
 
 use std::ops::RangeInclusive;
 
-use crate::action::Ui;
 use palantir::{Configure, Edit, Panel, Response, Sizing, Slider, Text, VAlign, fmt};
 
+use crate::action::Ui;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::tokens::M;
 

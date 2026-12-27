@@ -2,6 +2,10 @@
 //! ([`crate::internals::oracle`]) checks that the damage holds each changed row; the showcase's
 //! visual suite that a partial repaint gives the pixels of a whole one.
 
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
+
 use crate::image_registry::image_handle::ImageHandle;
 use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
@@ -27,8 +31,6 @@ use crate::ui::internals::Ui;
 use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel, text::Text};
-use glam::{UVec2, Vec2};
-use std::time::Duration;
 
 /// The window the scene is laid out for.
 pub const SURFACE: UVec2 = UVec2::new(320, 300);

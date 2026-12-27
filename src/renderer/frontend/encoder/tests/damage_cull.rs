@@ -1,5 +1,9 @@
 //! Which draws survive a partial frame's damage filter.
 
+use std::num::NonZeroU32;
+
+use glam::{UVec2, Vec2};
+
 use crate::damage::region::DamageRegion;
 use crate::host::harness::Harness;
 use crate::internals::paint_capture::{PaintCall, PaintCapture};
@@ -17,8 +21,6 @@ use crate::text::glyph_font::GlyphFont;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
-use glam::{UVec2, Vec2};
-use std::num::NonZeroU32;
 
 #[test]
 fn damage_filter_partitions_drawrects_by_dirty_region() {

@@ -1,10 +1,11 @@
 //! Keyboard focus: who holds it, whether the keyboard put it there, and where it returns as an
 //! overlay closes.
 
+use std::mem;
+
 use crate::cascade::{Cascade, TabDomain};
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::tab_end::TabEnd;
-use std::mem;
 
 /// What moved focus, which decides whether the focus ring shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

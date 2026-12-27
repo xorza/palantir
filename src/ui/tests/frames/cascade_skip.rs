@@ -1,5 +1,7 @@
 //! The `CascadeKey` that lets a frame reuse the previous cascade, and what moves it.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -12,7 +14,6 @@ use crate::ui::tests::support::SURFACE;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::text::Text;
-use glam::{UVec2, Vec2};
 
 /// An unchanged frame skips the cascade; any input change (authoring, or a surface change moving
 /// an arranged rect) re-runs it.

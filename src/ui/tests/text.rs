@@ -1,5 +1,10 @@
 //! What a frame reshapes, what it reuses, and what the shared caches keep.
 
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use glam::UVec2;
+
 use crate::animation::paint_curve::PaintCurve;
 use crate::clipboard::Clipboard;
 use crate::effect::effect_registry::EffectRegistry;
@@ -40,9 +45,6 @@ use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::grid::Grid;
 use crate::widgets::{panel::Panel, text::Text};
-use glam::UVec2;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 /// An unchanged Text hits the per-`WidgetId` reuse cache and skips shaping (single-line, wrapped,
 /// grid-intrinsic paths).

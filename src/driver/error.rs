@@ -1,14 +1,16 @@
 //! Why a [`Locator`](crate::Locator) names no one place, and why a [`PlayStep`](crate::PlayStep)
 //! could not be played.
 
-use crate::driver::locator::Found;
-use crate::primitives::input::pointer::PointerKind;
-use crate::window::error::ScreenshotError;
-use glam::Vec2;
 use std::error;
 use std::fmt::{self, Display, Formatter};
 use std::panic::Location;
 use std::time::Duration;
+
+use glam::Vec2;
+
+use crate::driver::locator::Found;
+use crate::primitives::input::pointer::PointerKind;
+use crate::window::error::ScreenshotError;
 
 /// Why a [`Locator`](crate::Locator) found no one place in the last frame. Each case says what
 /// corrects the locator, as an agent or a script reads it; an `assert!` instead would end the host

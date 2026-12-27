@@ -1,10 +1,10 @@
 //! [`Dialog`]: a modal dialog with a row of answers.
 
-use crate::action::Ui;
 use palantir::{
     Configure, InnerResponse, Justify, Modal, OverlayClose, Panel, SizeSpec, Sizing, Text, TextWrap,
 };
 
+use crate::action::Ui;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 

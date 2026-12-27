@@ -1,5 +1,7 @@
 //! What a clip and an overhang do to the region that comes out.
 
+use glam::{UVec2, Vec2};
+
 use crate::damage::Damage;
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
 use crate::primitives::color::RgbaF32;
@@ -19,7 +21,6 @@ use crate::text::wrap::TextWrap;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel, text::Text};
-use glam::{UVec2, Vec2};
 
 /// A child whose layout rect overflows a clipped panel (e.g. a scrolled-away row in a `Scroll`)
 /// contributes only its visible portion to damage, else panning a long list would trip

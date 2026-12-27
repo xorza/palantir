@@ -1,33 +1,33 @@
 //! Cache × full-frame integration: a frame on the measure cache lays out as a cold engine does,
 //! every column the layout oracle compares.
 
-use crate::display::system_scale::SystemScale;
-use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::paint::paint::Paint;
-use crate::text::font_scope::test_internals::INTER;
-use crate::text::wrap::TextWrap;
-use crate::theme::color_scheme::ColorScheme;
+use glam::UVec2;
 
+use crate::display::system_scale::SystemScale;
 use crate::host::harness::Harness;
 use crate::internals::oracle;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::translate_scale::TranslateScale;
+use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
+use crate::primitives::paint::paint::Paint;
 use crate::primitives::paint::shadow::Shadow;
 use crate::scene::layer::Layer;
 use crate::scene::tree::node_id::NodeId;
+use crate::text::font_scope::test_internals::INTER;
+use crate::text::wrap::TextWrap;
+use crate::theme::color_scheme::ColorScheme;
 use crate::theme::text_style::TextStyle;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{
     block::Block, button::Button, grid::Grid, panel::Panel, scroll::Scroll, text::Text,
 };
-use glam::UVec2;
 
 /// Run `record` cold, then warm on the measure cache with the last run forgotten, and assert the
 /// warm frame hit the cache, else a match with a cold layout passes vacuously, and that it

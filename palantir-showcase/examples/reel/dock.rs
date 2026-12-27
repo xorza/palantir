@@ -1,12 +1,13 @@
 //! Slide 7's dock: three tabs in one pane, which a drag splits.
 
-use crate::Ui;
-use crate::deck::Action;
 use palantir::widget::Recorder;
 use palantir::{
     Configure, DockOperation, DockState, DockTabs, InternedStr, Panel, RgbaF32, Size, SizeSpec,
     Text,
 };
+
+use crate::Ui;
+use crate::deck::Action;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Tab {

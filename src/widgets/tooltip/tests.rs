@@ -1,7 +1,8 @@
 //! `Tooltip` tests: fake pointer hover and the `Ui` frame clock over several frames.
 
-use crate::primitives::layout::anchor::Anchor;
-use crate::ui::frame_report::FrameProcessing;
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
 
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
@@ -12,17 +13,17 @@ use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
+use crate::ui::frame_report::FrameProcessing;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::slider::Slider;
 use crate::widgets::tooltip::{LastTooltip, Tooltip, TooltipState};
-use glam::{UVec2, Vec2};
-use std::time::Duration;
 
 impl TooltipState {
     const fn is_visible(&self) -> bool {

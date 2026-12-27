@@ -1,5 +1,7 @@
 //! The box the field keeps while editing, under scale and inside a caller's node.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
@@ -15,7 +17,6 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::drag_value::number_edit::DragValueState;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
 #[test]
 fn editing_a_long_value_holds_the_field_width() {

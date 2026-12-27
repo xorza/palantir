@@ -1,5 +1,7 @@
 //! One stage on the GPU: a host that paints a decision on a still screen, and the turns arms take.
 
+use std::time::{Duration, Instant};
+
 use crate::bench::scene::{Scene, SceneFrame};
 use crate::damage::Damage;
 use crate::damage::bench::sweep::arms::Arm;
@@ -12,7 +14,6 @@ use crate::host::offscreen::{OffscreenHost, OffscreenTime};
 use crate::primitives::geometry::rect::Rect;
 use crate::ui::bench::bench_host;
 use crate::ui::frame_report::FramePaint;
-use std::time::{Duration, Instant};
 
 /// Frames a new stage runs first: the first whole repaint fills its atlases.
 const FIRST_FRAMES: u32 = 4;

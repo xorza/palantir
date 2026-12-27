@@ -1,5 +1,7 @@
 //! [`TextEditState`]: the draft a field edits, and the session it does so in.
 
+use std::time::Duration;
+
 use crate::primitives::geometry::rect::Rect;
 use crate::text::text_pos::TextPos;
 use crate::ui::edit_end::EditEnd;
@@ -9,7 +11,6 @@ use crate::widgets::text_edit::editor::{EditRules, Editor};
 use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::unicode;
 use crate::widgets::text_edit::view_state::ViewState;
-use std::time::Duration;
 
 #[derive(Clone, Default, Debug)]
 pub(super) struct TextEditState {

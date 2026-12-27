@@ -1,5 +1,7 @@
 //! The per-node rows the walk fills, and what each covers.
 
+use glam::UVec2;
+
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
@@ -11,7 +13,6 @@ use crate::scene::plane::Plane;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::UVec2;
 
 /// A chrome panel emits a Paint row at the start of its `node_spans` span; a chromeless childless
 /// panel an empty span; a chromeless parent one zero-screen marker row per child, hash = the

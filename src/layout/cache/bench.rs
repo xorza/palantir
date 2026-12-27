@@ -14,6 +14,10 @@
 //!
 //! `cached / forced_miss` is what the cache buys on a comparable workload.
 
+use std::hint::black_box;
+
+use criterion::Criterion;
+
 use crate::bench::backends::Backend;
 use crate::bench::case_group::CaseGroup;
 use crate::bench::kind::{Kind, Scale};
@@ -37,8 +41,6 @@ use crate::widgets::block::Block;
 use crate::widgets::grid::Grid;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
-use criterion::Criterion;
-use std::hint::black_box;
 
 const LIST_GROUPS: usize = 50;
 const LIST_ROWS_PER_GROUP: usize = 8;

@@ -23,6 +23,11 @@
 
 pub(crate) mod paint_mod;
 
+use std::f32::consts::TAU;
+use std::hash;
+use std::num::{NonZeroU32, NonZeroU128};
+use std::time::Duration;
+
 use crate::animation::motion_role::MotionRole;
 use crate::animation::paint_curve::PaintCurve;
 use crate::common::hash::word::Word;
@@ -30,10 +35,6 @@ use crate::primitives::math::domain;
 use crate::primitives::math::float_hash;
 use crate::primitives::math::lerp::Lerp;
 use crate::shape::paint_animation::paint_mod::PaintMod;
-use std::f32::consts::TAU;
-use std::hash;
-use std::num::{NonZeroU32, NonZeroU128};
-use std::time::Duration;
 
 const NANOS_PER_SEC: u128 = 1_000_000_000;
 

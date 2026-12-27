@@ -1,11 +1,12 @@
 //! [`FrameReport`]: what one frame tells its host, and [`RecordedFrame`], the crate's own record
 //! of the frame it is read from.
 
+use std::panic::Location;
+use std::time::Duration;
+
 use crate::damage::Damage;
 use crate::renderer::render_plan::RenderPlan;
 use crate::ui::frame_cause::FrameCause;
-use std::panic::Location;
-use std::time::Duration;
 
 /// How `WindowFrames::record` resolved this frame: which passes ran. Crate-private; consumers read
 /// [`FramePaint`].

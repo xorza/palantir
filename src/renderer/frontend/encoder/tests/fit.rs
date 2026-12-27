@@ -1,5 +1,7 @@
 //! How an image or icon resolves its destination rect and UVs.
 
+use glam::{UVec2, Vec2};
+
 use crate::damage::region::DamageRegion;
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
@@ -8,7 +10,6 @@ use crate::renderer::frontend::payload::draw_stroke_payload::{DrawStrokePayload,
 use crate::shape::image_paint::ImagePaint;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
 /// Each [`ImageDownsample`] mode reaches the shader as its own flag bit, `Single` as none. The
 /// record is gone by the fragment stage, so a zero encoding would draw as the default and a shared

@@ -2,6 +2,10 @@
 
 mod number_edit;
 
+use std::ops::RangeInclusive;
+
+use glam::Vec2;
+
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -41,8 +45,6 @@ use crate::widgets::drag_value::number_edit::{
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::field_edit::Face;
 use crate::widgets::text_edit::text_layout;
-use glam::Vec2;
-use std::ops::RangeInclusive;
 
 /// A numeric field over a number the app keeps, which you scrub by dragging horizontally: each pixel of
 /// left-button travel changes the value by `speed`, optionally clamped. An integer moves by whole

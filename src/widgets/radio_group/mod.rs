@@ -4,6 +4,9 @@
 mod segment_option;
 mod segment_track;
 
+use std::convert::Infallible;
+use std::rc::Rc;
+
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::icon_handle::IconHandle;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -36,8 +39,6 @@ use crate::widgets::glyph::{Glyph, Painted};
 use crate::widgets::radio_group::segment_option::{SegmentOption, SegmentPlace};
 use crate::widgets::radio_group::segment_track::SegmentTrack;
 use crate::widgets::toggle_row::{ToggleBox, ToggleFace, ToggleRow};
-use std::convert::Infallible;
-use std::rc::Rc;
 
 /// How a [`RadioGroup`]'s options draw, each with the theme slot it reads: `None` for the
 /// theme's own, `Some` for a per-instance override. The keys work alike in each, so the look

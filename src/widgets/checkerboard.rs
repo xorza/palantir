@@ -1,5 +1,7 @@
 //! The checkerboard a translucent color is read against.
 
+use glam::{UVec2, Vec2};
+
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::math::domain;
@@ -10,7 +12,6 @@ use crate::theme::color_picker::ColorPickerTheme;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::widgets::color_surface::ColorSurface;
-use glam::{UVec2, Vec2};
 
 /// The light ground with dark squares drawn over it, behind translucent color.
 ///

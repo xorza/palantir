@@ -1,8 +1,8 @@
 //! [`DemoCell`]: a captioned square a paint demo sits in.
 
-use crate::action::Ui;
 use palantir::{Configure, Panel, Sizing, Text, TextWrap};
 
+use crate::action::Ui;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::tokens::M;
 use crate::scaffold::{CAPTION_H, CELL_PADDING, TILE, light_well_chrome};

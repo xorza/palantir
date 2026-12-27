@@ -1,5 +1,7 @@
 //! [`TriangleShape`]: a triangle with rounded corners; lowers to a `ShapeRecord::Closed` triangle.
 
+use glam::Vec2;
+
 use crate::primitives::effect::effect_kind::{ColorRead, ErasedRead};
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::rect::Rect;
@@ -12,7 +14,6 @@ use crate::shape::closed_shape::ClosedShape;
 use crate::shape::geometry::closed_geometry::ClosedGeometry;
 use crate::shape::geometry::point_placement::PointPlacement;
 use crate::shape::geometry::triangle_geometry::TriangleGeometry;
-use glam::Vec2;
 
 /// A triangle with optional uniform corner rounding, its corners in logical px from its rect's
 /// top-left. The rect is the owner's arranged rect or [`Self::at`]; [`Self::fit`] fits the corners

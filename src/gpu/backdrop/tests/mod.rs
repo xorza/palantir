@@ -1,6 +1,8 @@
 //! Backdrops painted end to end on a headless window, against reference arithmetic and
 //! against whole repaints.
 
+use glam::{UVec2, Vec2};
+
 use crate::cascade::blur_plan::BlurPlan;
 use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::gpu::test_gpu::{TestGpu, headless_test_gpu};
@@ -29,7 +31,6 @@ use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
-use glam::{UVec2, Vec2};
 
 mod clear;
 mod dispersion;

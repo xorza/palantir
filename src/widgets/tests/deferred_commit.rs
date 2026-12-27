@@ -1,6 +1,8 @@
 //! The contract every gesture-driven value widget keeps, for an app that takes a value only on its
 //! commit: one commit a gesture, with the final value.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::color_coords::ColorCoords;
@@ -18,7 +20,6 @@ use crate::widgets::color_strip::ColorStrip;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::text_edit::TextEdit;
-use glam::{UVec2, Vec2};
 
 const ID: &str = "deferred-commit";
 

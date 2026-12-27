@@ -1,5 +1,7 @@
 //! The WPF-style grid: explicit row and column tracks, children placed into named cells.
 
+use std::rc::Rc;
+
 use crate::primitives::layout::track::Track;
 use crate::primitives::paint::chrome::Chrome;
 use crate::ui::recorder::Recording;
@@ -7,7 +9,6 @@ use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
-use std::rc::Rc;
 
 /// WPF-style grid: row + column tracks with `Pixel`/`Auto`/`Star` sizing
 /// (`Fixed`/`Hug`/`Fill(weight)`) and optional `[min, max]` clamps, children placed by `(row, col)`

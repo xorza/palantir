@@ -1,7 +1,8 @@
 //! [`InnerResponse`]: a widget's response beside what its body returned.
 
-use crate::primitives::input::interaction::response::Response;
 use std::convert::Infallible;
+
+use crate::primitives::input::interaction::response::Response;
 
 /// [`Response`] plus the value returned by the body closure of widgets that
 /// take one (`Panel`/`Grid`/`Scroll`).

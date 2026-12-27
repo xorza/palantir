@@ -1,11 +1,13 @@
 //! A CPU-built texture a color widget paints with, and when to rebuild it.
 
+use std::num::NonZeroU32;
+
+use glam::UVec2;
+
 use crate::image_registry::image_handle::ImageHandle;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::paint::image::Image;
 use crate::ui::recorder::Recorder;
-use glam::UVec2;
-use std::num::NonZeroU32;
 
 /// One CPU-filled texture a color widget owns and rewrites in place.
 ///

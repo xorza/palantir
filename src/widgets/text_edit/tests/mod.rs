@@ -1,14 +1,7 @@
-use crate::widgets::text_edit::edit_action::EditAction;
-use crate::widgets::text_edit::edit_state::EditState;
-use crate::widgets::text_edit::editor::{CaretMove, EditRules, Editor};
-use crate::widgets::text_edit::field_edit::{
-    KeyOutcome, ProbeMotion, ProbeTarget, apply_key as apply_editor_key, types,
-};
-use crate::widgets::text_edit::field_state::TextEditState;
-use crate::widgets::text_edit::unicode::{
-    line_range_at, next_grapheme_boundary, next_word_boundary, prev_grapheme_boundary,
-    prev_word_boundary, word_range_at,
-};
+use std::iter;
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
 
 use crate::clipboard::Clipboard;
 use crate::common::platform::{PLATFORM, Platform};
@@ -29,9 +22,17 @@ use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
-use glam::{UVec2, Vec2};
-use std::iter;
-use std::time::Duration;
+use crate::widgets::text_edit::edit_action::EditAction;
+use crate::widgets::text_edit::edit_state::EditState;
+use crate::widgets::text_edit::editor::{CaretMove, EditRules, Editor};
+use crate::widgets::text_edit::field_edit::{
+    KeyOutcome, ProbeMotion, ProbeTarget, apply_key as apply_editor_key, types,
+};
+use crate::widgets::text_edit::field_state::TextEditState;
+use crate::widgets::text_edit::unicode::{
+    line_range_at, next_grapheme_boundary, next_word_boundary, prev_grapheme_boundary,
+    prev_word_boundary, word_range_at,
+};
 
 fn apply_key(text: &mut String, state: &mut EditState, press: KeyPress) -> bool {
     FieldKeys::new(Clipboard::memory()).apply(text, state, press)

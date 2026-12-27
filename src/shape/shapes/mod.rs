@@ -1,12 +1,13 @@
 //! Recorded shapes for one tree: the [`Shapes`] buffer and its parallel hash
 //! column over the [`ShapeRecord`] variants it holds.
 
+use std::hash::Hash as _;
+
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::primitives::math::nan::NanCheck;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::shape::record::ShapeRecord;
-use std::hash::Hash as _;
 
 /// Per-frame shape records; each node owns a span interleaved with its children's spans.
 /// Variable-length payloads live in the record store.

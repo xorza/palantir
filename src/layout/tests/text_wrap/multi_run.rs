@@ -1,5 +1,7 @@
 //! Several runs on one leaf: shaped apart, emitted apart, and cached apart.
 
+use glam::UVec2;
+
 use crate::host::harness::Harness;
 use crate::internals::paint_capture::PaintCall;
 use crate::layout::tests::support::PARAGRAPH;
@@ -22,7 +24,6 @@ use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::{block::Block, panel::Panel, text::Text};
-use glam::UVec2;
 
 /// Pin: two `ShapeRecord::Text` on one node are both shaped (`text_spans[node].len == 2`) at distinct `TextShapeKey`s.
 #[test]

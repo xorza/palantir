@@ -2,6 +2,11 @@
 //! change, and a forced full rebuild), and the hit test input runs per event against a disjoint
 //! grid of interactive rows.
 
+use std::hint::black_box;
+
+use criterion::Criterion;
+use glam::{UVec2, Vec2};
+
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
 use crate::bench::scene::{Scene, SceneFrame};
@@ -17,9 +22,6 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
-use criterion::Criterion;
-use glam::{UVec2, Vec2};
-use std::hint::black_box;
 
 const ENTRY_COUNT: usize = 8192;
 /// Tile pitch for the hit fixture's disjoint rects, and how many fit a row; `TILE` leaves a 2 px

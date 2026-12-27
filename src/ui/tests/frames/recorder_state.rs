@@ -1,15 +1,15 @@
 //! Theme sharing, and a subtree disabled between frames.
 
-use crate::theme::color_scheme::ColorScheme;
+use glam::Vec2;
 
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::paint::chrome::Chrome;
+use crate::theme::color_scheme::ColorScheme;
 use crate::ui::tests::support::{self, SURFACE};
 use crate::widget_core::configure::Configure;
 use crate::widgets::{button::Button, panel::Panel};
-use glam::Vec2;
 
 /// `response_for`'s interaction half routes against the one-frame-stale cascade, so on the frame a
 /// subtree becomes disabled a widget could see `hovered`/`clicked` with `disabled == true`, which

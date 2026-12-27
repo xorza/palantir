@@ -1,6 +1,9 @@
 //! The escape hatch to raw `wgpu`: a widget whose rect an app paints itself,
 //! into a texture the encoder composites like any image.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use crate::gpu::gpu_paint::GpuPaint;
 use crate::gpu::gpu_paint::gpu_paint_ref::GpuPaintRef;
 use crate::gpu::gpu_paint::gpu_views::{RecordedView, ViewContent};
@@ -10,8 +13,6 @@ use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 /// A widget that renders raw `wgpu` content into its rect. App code implements [`GpuPaint`] on its
 /// own renderer, keeps it in `Rc<RefCell<...>>`, and lends that handle to [`GpuView::new`] each

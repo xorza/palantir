@@ -6,10 +6,11 @@ pub(crate) mod image_filter;
 pub(crate) mod image_placement;
 pub(crate) mod png_rgba;
 
+use glam::UVec2;
+
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::paint::image::error::ImageDataError;
-use glam::UVec2;
 #[cfg(feature = "png")]
 use std::io;
 use std::num::NonZeroU32;

@@ -1,6 +1,8 @@
 //! Text owned by a container rather than a leaf: paint-only, ordered, and
 //! cached alongside its children.
 
+use glam::UVec2;
+
 use crate::host::harness::Harness;
 use crate::internals::paint_capture::PaintCall;
 use crate::layout::tests::support::PARAGRAPH;
@@ -18,7 +20,6 @@ use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::text::Text;
 use crate::widgets::{block::Block, panel::Panel};
-use glam::UVec2;
 
 #[test]
 fn container_text_is_paint_only_and_wraps_to_final_inner_width() {

@@ -1,5 +1,7 @@
 //! [`LayoutReads`]: what a record pass took from the layout before it, checked against its own.
 
+use glam::Vec2;
+
 use crate::input::arranged::Arranged;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -7,7 +9,6 @@ use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::math::domain::EPS;
 use crate::scene::scrollbars_def::{PanBand, ScrollbarsDef};
-use glam::Vec2;
 
 /// How far, in logical px, a widget may stand from where a pass took it to be with nothing to record
 /// again: a center is a difference of two places on the surface, which an `f32` holds to 1/128 px at

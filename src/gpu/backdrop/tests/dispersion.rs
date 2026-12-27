@@ -1,6 +1,9 @@
 //! Glass at its rim: the spectrum it spreads, read back in linear `f16` with no dither, and the
 //! shader's lens functions probed against their closed forms.
 
+use glam::UVec2;
+use half::f16;
+
 use crate::effect::stock;
 use crate::gpu::resource::shader_body::ShaderBody;
 use crate::gpu::test_gpu::headless_test_gpu;
@@ -19,8 +22,6 @@ use crate::shape::Shape;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::UVec2;
-use half::f16;
 
 const SIZE: UVec2 = UVec2::new(96, 48);
 const BACKDROP: Rect = Rect::new(16.0, 8.0, 64.0, 32.0);

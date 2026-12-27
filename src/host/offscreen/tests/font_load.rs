@@ -1,5 +1,7 @@
 //! A font loaded between two frames reaches what the device holds of a text.
 
+use glam::UVec2;
+
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::OffscreenHost;
 use crate::primitives::paint::image::Image;
@@ -11,7 +13,6 @@ use crate::theme::text_style::TextStyle;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::text::Text;
-use glam::UVec2;
 
 /// A text in a family no font has yet paints in the one loaded, and once its own loads, as on a
 /// host that had both from the start: the encoded glyphs of the first face go with the load.

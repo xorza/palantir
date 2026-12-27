@@ -1,8 +1,8 @@
 //! The chips a page's header and a section's title row wear.
 
-use crate::action::Ui;
 use palantir::{Border, Chrome, Configure, Corners, Panel, RgbaF32, Text};
 
+use crate::action::Ui;
 use crate::scaffold::tokens::M;
 use crate::scaffold::tokens::Tokens;
 

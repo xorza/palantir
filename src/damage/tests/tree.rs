@@ -1,5 +1,7 @@
 //! What moving, adding and removing nodes damages.
 
+use glam::Vec2;
+
 use crate::common::content_hash::ContentHash;
 use crate::damage::Damage;
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
@@ -18,7 +20,6 @@ use crate::ui::internals::Ui;
 use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel};
-use glam::Vec2;
 
 /// Removing a child of a fixed-size canvas must not re-damage the canvas's own direct shapes (child markers flip `node_hash`, but `cascade_input` and every own `Paint` are unchanged); only the vacated child's footprint is damage.
 #[test]

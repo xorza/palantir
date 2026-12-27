@@ -3,6 +3,8 @@
     reason = "test fixtures cast non-negative sizes, coordinates, indices and color channels"
 )]
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
@@ -26,7 +28,6 @@ use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_picker::swatch_row::SwatchRow;
 use crate::widgets::color_swatch;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
-use glam::{UVec2, Vec2};
 
 type ButtonHarness = Harness<Edit<RgbaF32>>;
 

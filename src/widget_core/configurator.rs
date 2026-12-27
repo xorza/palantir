@@ -1,6 +1,11 @@
 //! [`Configurator`]: the borrowing form of every [`Configure`](crate::widget_core::configure::Configure) setter
 //! (`widget.configure().gap(0.0)`).
 
+use std::hash::Hash;
+use std::panic::Location;
+
+use glam::Vec2;
+
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -18,9 +23,6 @@ use crate::primitives::math::domain::vec2;
 use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
 use crate::widget_core::widget::Ident;
 use crate::widget_core::widget::Widget;
-use glam::Vec2;
-use std::hash::Hash;
-use std::panic::Location;
 
 /// A widget borrowed for configuration. Opaque on purpose: it exposes configuration, not the
 /// widget's structural layout mode.

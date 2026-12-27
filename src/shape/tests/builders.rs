@@ -1,3 +1,5 @@
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::internals::panic_probe;
 use crate::primitives::brush::gradient::Gradient;
@@ -27,7 +29,6 @@ use crate::shape::polyline::COLOR_PRODUCT_RULE;
 use crate::shape::sealed::DrawWith;
 use crate::shape::test_internals;
 use crate::text::glyph_font::GlyphFont;
-use glam::{UVec2, Vec2};
 
 /// Inputs a builder checks never reach the record gate: each panics with its
 /// kind's rule on entry. Gradient geometry most of all, as it interns behind a

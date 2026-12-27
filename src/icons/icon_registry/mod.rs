@@ -1,12 +1,13 @@
 //! The table of loaded icon sets, and the generational ids that stop a released slot from
 //! aliasing the next set loaded into it.
 
-use crate::icons::icon_set::IconSet;
-use crate::icons::icon_table::IconTable;
-use crate::primitives::identity::icon_set_id::IconSetId;
 use std::cell::RefCell;
 use std::fmt;
 use std::rc::Rc;
+
+use crate::icons::icon_set::IconSet;
+use crate::icons::icon_table::IconTable;
+use crate::primitives::identity::icon_set_id::IconSetId;
 
 /// RAII core of an [`IconSet`]: its [`Drop`] is the whole unload path. When the last clone goes
 /// the id is queued, and the next [`IconRegistry::drain_released`] frees the slot and tells the

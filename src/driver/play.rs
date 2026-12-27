@@ -1,6 +1,12 @@
 //! The rules a player plays a [`PlayStep`] by, written once over a [`Stage`]: a harness on a
 //! stepped clock and a live window on real time play the same steps.
 
+use std::fmt::Debug;
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use glam::Vec2;
+
 use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Locator, Reach};
 use crate::driver::play_step::PlayStep;
@@ -10,10 +16,6 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
-use glam::Vec2;
-use std::fmt::Debug;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 /// How many of its waits for a wake a settle gives a busy app that keeps waking the window, past
 /// which it ends with [`PlayError::StillBusy`]: ten minutes at a remote's default 30 s wait, as

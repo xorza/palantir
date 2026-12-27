@@ -2,6 +2,8 @@
 //! rounded clip around one, more stale backdrops than a partial frame holds, and results past the
 //! atlas.
 
+use glam::{UVec2, Vec2};
+
 use crate::cascade::blur_plan::BlurPlan;
 use crate::gpu::backdrop::tests::{
     Expect, Reference, SIZE, assert_blurred, assert_within_a_step, window,
@@ -20,7 +22,6 @@ use crate::ui::frame_report::FramePaint;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
 /// Stripes of three colors and widths, one every 4 px, across a window `width` px wide, 48 high.
 fn stripes(ui: &mut Ui, width: u32) {

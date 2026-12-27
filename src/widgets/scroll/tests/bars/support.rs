@@ -1,5 +1,7 @@
 //! Recording a scroll twice and reading its bar rects back.
 
+use glam::UVec2;
+
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -14,7 +16,6 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::tests::support::fixed_block;
-use glam::UVec2;
 
 pub(super) fn theme() -> ScrollbarTheme {
     Theme::stock(ColorScheme::Dark).scrollbar

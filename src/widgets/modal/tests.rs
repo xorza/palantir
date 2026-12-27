@@ -1,3 +1,5 @@
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
@@ -21,7 +23,6 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::modal::Modal;
 use crate::widgets::popup::Popup;
-use glam::{UVec2, Vec2};
 
 #[test]
 fn explicit_zero_padding_and_minimum_override_card_theme() {

@@ -1,5 +1,8 @@
 //! The record pass's text arena.
 
+use std::fmt;
+use std::fmt::Write as _;
+
 use crate::common::hash;
 use crate::common::span::Span;
 use crate::primitives::text::interned_str::InternedStr;
@@ -7,8 +10,6 @@ use crate::primitives::text::interned_text::InternedText;
 use crate::primitives::text::recorded_text::RecordedText;
 use crate::primitives::text::text_epoch::TextEpoch;
 use crate::primitives::text::text_input::TextInput;
-use std::fmt;
-use std::fmt::Write as _;
 
 /// One window's record-pass text: an arena cleared every pass and stamped with a fresh
 /// [`TextEpoch`], so a stale handle cannot be resolved. Writers go through `&mut`

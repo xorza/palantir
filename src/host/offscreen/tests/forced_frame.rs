@@ -1,5 +1,7 @@
 //! A forced frame paints a decision on a still screen, as a damage sweep times it.
 
+use glam::UVec2;
+
 use crate::damage::Damage;
 use crate::damage::dirty_backdrops::DirtyBackdrops;
 use crate::damage::region::DamageRegion;
@@ -18,7 +20,6 @@ use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
-use glam::UVec2;
 
 const SIZE: UVec2 = UVec2::new(160, 120);
 const BACKDROP: Rect = Rect::new(100.0, 70.0, 40.0, 30.0);

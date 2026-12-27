@@ -1,6 +1,11 @@
 //! [`Commands`], what an app's `update` asks to have done, and [`UiCommands`], those of them that
 //! name no action.
 
+use std::collections::VecDeque;
+use std::fmt;
+use std::mem;
+use std::ops::{Deref, DerefMut};
+
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::tab_end::TabEnd;
@@ -12,10 +17,6 @@ use crate::window::error::ScreenshotError;
 use crate::window::screenshot::Screenshot;
 use crate::window::window_config::WindowConfig;
 use crate::window::window_token::WindowToken;
-use std::collections::VecDeque;
-use std::fmt;
-use std::mem;
-use std::ops::{Deref, DerefMut};
 
 /// What an [`App::update`](crate::App::update) asks for, carried out in the order asked once it
 /// returns, ahead of the record. What a command brings back is an action of the same frame, handed

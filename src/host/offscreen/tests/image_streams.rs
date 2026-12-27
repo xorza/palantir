@@ -1,5 +1,7 @@
 //! What an image streamed in paints: the texels a whole upload puts there.
 
+use glam::UVec2;
+
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::OffscreenHost;
 use crate::primitives::color::srgba_u8::SrgbaU8;
@@ -9,7 +11,6 @@ use crate::shape::Shape;
 use crate::shape::image_paint::ImagePaint;
 use crate::text::shaper::TextShaper;
 use crate::ui::internals::Ui;
-use glam::UVec2;
 
 /// At 2048 texels wide a frame's 8 MiB are 1024 rows. An image of 1020 ahead leaves 4 of them to one
 /// of 8 rows, whose bands are 0..4 and 4..8: each row, of a color and an alpha of its own, lands

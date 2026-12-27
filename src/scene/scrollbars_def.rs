@@ -1,6 +1,10 @@
 //! A bar overlay's definition, and the thumb arithmetic shared by the layout driver and the
 //! widget's pointer mapping.
 
+use std::hash::{Hash, Hasher};
+
+use glam::Vec2;
+
 use crate::common::hash::word::Word;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
@@ -10,8 +14,6 @@ use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::math::domain;
 use crate::primitives::math::float_hash::{self, FloatHash};
 use crate::primitives::math::num::F32Px;
-use glam::Vec2;
-use std::hash::{Hash, Hasher};
 
 /// What a scrollbars overlay places its bars from. The viewport's content extent exists only after
 /// measure, so the overlay names the viewport and layout reads the extent then; a widget reads

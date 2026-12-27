@@ -2,6 +2,9 @@
 //! checked against one computed from scratch, since a gate that misses an input paints stale pixels
 //! silently. [`Oracle::step`] runs a frame and then all of them.
 
+use std::cmp;
+use std::mem;
+
 use crate::cascade::Cascade;
 use crate::cascade::cascade_source::CascadeSource;
 use crate::cascade::engine::CascadeEngine;
@@ -18,8 +21,6 @@ use crate::renderer::repaint_scissors;
 use crate::text::shaped_text::ShapedText;
 use crate::ui::app::App;
 use crate::ui::frame_report::{FrameReport, RecordedFrame};
-use std::cmp;
-use std::mem;
 
 /// The previous frame's paint rows, and the scratch the next check fills.
 #[derive(Debug, Default)]

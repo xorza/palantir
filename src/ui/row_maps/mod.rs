@@ -2,6 +2,10 @@
 
 pub(crate) mod rows;
 
+use std::any::Any;
+use std::fmt;
+use std::mem;
+
 use crate::common::type_slots::{Slot, TypeSlots};
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key_press::KeyPress;
@@ -10,9 +14,6 @@ use crate::ui::Ui;
 use crate::ui::behavior::WidgetInput;
 use crate::ui::routes::Routes;
 use crate::ui::window::Window;
-use std::any::Any;
-use std::fmt;
-use std::mem;
 
 /// Both halves of one record's rows, never apart outside the record that writes them: when each runs,
 /// and the action it gives.

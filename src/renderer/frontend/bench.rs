@@ -1,6 +1,12 @@
 //! Record to compose over [`ROWS`] blocks of repeated chrome: what a gradient fill costs the
 //! frontend over a solid one.
 
+use std::hint::black_box;
+use std::time::Instant;
+
+use criterion::{Criterion, Throughput};
+use glam::{UVec2, Vec2};
+
 use crate::bench::backends::Backend;
 use crate::bench::case_group::CaseGroup;
 use crate::bench::kind::{Kind, Scale};
@@ -24,10 +30,6 @@ use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
-use criterion::{Criterion, Throughput};
-use glam::{UVec2, Vec2};
-use std::hint::black_box;
-use std::time::Instant;
 
 const ROWS: usize = 1_024;
 /// Blocks a row of the sheet, and a block's side: 32 × 32 blocks of 8 px, none over another, as

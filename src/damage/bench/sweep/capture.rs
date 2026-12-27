@@ -1,6 +1,11 @@
 //! What a screen damages when a person uses it: a scripted session, each frame's raw rects kept,
 //! the frequent ones run as scenarios, so a mean regret weighs what happens by how often.
 
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use glam::Vec2;
+
 use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE, Bare, Scene};
 use crate::damage::bench::sweep::scenario::{Scenario, Scope};
 use crate::host::harness::Harness;
@@ -8,9 +13,6 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
 use crate::ui::bench::settle_look;
 use crate::ui::frame_report::FramePaint;
-use glam::Vec2;
-use std::collections::BTreeMap;
-use std::time::Duration;
 
 /// One display frame at 60 Hz, which moves the screen's animations as a window's frames do.
 const FRAME_DT: Duration = Duration::from_nanos(16_666_667);

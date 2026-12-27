@@ -1,5 +1,9 @@
 //! A paint animation from the record call to the encoded draw.
 
+use std::time::Duration;
+
+use glam::Vec2;
+
 use crate::animation::paint_curve::PaintCurve;
 use crate::host::harness::Harness;
 use crate::internals::paint_capture::PaintCall;
@@ -21,8 +25,6 @@ use crate::ui::recorder::Recording;
 use crate::ui::tests::support::SURFACE;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
-use glam::Vec2;
-use std::time::Duration;
 
 /// `add_shape` hands back the shape where the pair paints and `None` where it paints nothing: a
 /// white rect and a text run paint; the same rect in a transparent fill, a rect of no width and

@@ -1,5 +1,7 @@
 //! Which pipelines wait for the frame that draws through them.
 
+use glam::{UVec2, Vec2};
+
 use crate::gpu::atlas::page_slots::PageSlots;
 use crate::gpu::pipeline::clip_variant::Clipping;
 use crate::gpu::pipeline::quad_pipeline::quad_draw::QuadDraw;
@@ -17,7 +19,6 @@ use crate::theme::color_scheme::ColorScheme;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 use crate::ui::internals::Ui;
-use glam::{UVec2, Vec2};
 
 /// A format's set starts with both halves of what most apps draw, every shadow among them, so the
 /// first menu compiles nothing. A triangle's gradient waits for the first frame that draws one,

@@ -1,6 +1,12 @@
 //! The open state an overlay trigger keeps between frames, and what moves it: one protocol under
 //! [`PopupTrigger`](crate::PopupTrigger) and [`Menu`](crate::Menu).
 
+use std::convert::Infallible;
+use std::fmt;
+use std::marker::PhantomData;
+
+use glam::Vec2;
+
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
@@ -15,10 +21,6 @@ use crate::ui::window::Window;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::menu_landing::MenuLanding;
 use crate::widgets::popup::Popup;
-use glam::Vec2;
-use std::convert::Infallible;
-use std::fmt;
-use std::marker::PhantomData;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Opening {

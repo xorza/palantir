@@ -1,10 +1,12 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
+use glam::UVec2;
+
 use crate::image_registry::ImageRegistry;
 use crate::image_registry::error::ImageSizeError;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
-use glam::UVec2;
-use std::cell::Cell;
-use std::rc::Rc;
 
 /// RAII owner of a registered image's GPU texture, from
 /// [`Assets::load_image`](crate::Assets::load_image) or [`Assets::stream_image`](crate::Assets::stream_image); the

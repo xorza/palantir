@@ -1,5 +1,7 @@
 //! The chip that opens a color picker popup.
 
+use std::rc::Rc;
+
 use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
@@ -18,7 +20,6 @@ use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
 use crate::widgets::popup::trigger_row::{Opening, TriggerRow};
-use std::rc::Rc;
 
 /// The picker the panel of a button last showed.
 #[derive(Clone, Copy, Debug)]

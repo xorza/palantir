@@ -5,6 +5,10 @@
 
 pub(crate) mod sweep;
 
+use std::hint::black_box;
+
+use criterion::Criterion;
+
 use crate::bench::backends::{Backend, Backends};
 use crate::bench::case_group::CaseGroup;
 use crate::bench::kind::{Kind, Scale};
@@ -34,8 +38,6 @@ use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
-use criterion::Criterion;
-use std::hint::black_box;
 
 const SURFACE: glam::UVec2 = glam::UVec2::new(1280, 800);
 const ROW_BG: RgbaF32 = RgbaF32::srgb(0.1, 0.1, 0.12);

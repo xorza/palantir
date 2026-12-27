@@ -1,15 +1,16 @@
 //! Where the body lands: sizing, the upward flip near an edge, and cross-frame stability.
 
-use crate::primitives::layout::anchor::Anchor;
-use crate::ui::frame_report::FrameProcessing;
+use glam::{UVec2, Vec2};
 
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
+use crate::ui::frame_report::FrameProcessing;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
@@ -17,7 +18,6 @@ use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::tests::support::SURFACE;
 use crate::widgets::scroll::Scroll;
-use glam::{UVec2, Vec2};
 
 /// Lower than [`SURFACE`], so a popup runs out of room below its anchor.
 const LOW_SURFACE: UVec2 = UVec2::new(400, 300);

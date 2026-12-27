@@ -1,5 +1,8 @@
 //! When a bar exists at all, and what retires it.
 
+use glam::UVec2;
+use glam::Vec2;
+
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -17,8 +20,6 @@ use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::scroll::tests::bars::support::{boxed, record_two_frames, theme, thumb_rects};
 use crate::widgets::scroll::tests::support::{fixed_block, scroll_viewport};
-use glam::UVec2;
-use glam::Vec2;
 
 #[test]
 fn hidden_scroll_skips_bar_ids_and_cold_relayout_but_keeps_pan_and_zoom() {

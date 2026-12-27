@@ -1,6 +1,8 @@
 //! What a [`DragValue`](crate::DragValue) does with its input, ahead of the record: [`NumberDrag`],
 //! the chip's, and [`TypesNumber`], its open editor's.
 
+use std::mem;
+
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_class::KeyClass;
 use crate::primitives::input::keyboard::key::Key;
@@ -15,7 +17,6 @@ use crate::widgets::axis_keys::{self, AxisKeys, Travel};
 use crate::widgets::bound_num::{Num, Numeric, StoreRule, TravelRule};
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::text_event::TextEvent;
-use std::mem;
 
 /// One exclusive interaction per [`DragValue`](crate::DragValue) id: a live [`Scrub`], or an open
 /// editor, which shows until its session ends, as [`EditableLabel`](crate::EditableLabel)'s does.

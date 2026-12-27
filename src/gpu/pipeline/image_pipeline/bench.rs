@@ -9,6 +9,10 @@
 //! Fragment-bound by design, so shader cost moves. Criterion records the image batch's GPU
 //! timestamp, not the frame's wall time.
 
+use criterion::{Criterion, Throughput};
+use glam::UVec2;
+use glam::Vec2;
+
 use crate::bench::backends::Backends;
 use crate::bench::fixture;
 use crate::bench::kind::{Kind, Scale};
@@ -26,9 +30,6 @@ use crate::shape::image_paint::ImagePaint;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use criterion::{Criterion, Throughput};
-use glam::UVec2;
-use glam::Vec2;
 
 const PHYSICAL: UVec2 = UVec2::new(1024, 1024);
 const TEXEL: u32 = 256;

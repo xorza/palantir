@@ -1,7 +1,8 @@
 //! [`Click`]: one press or click of a widget, as its row hands it over.
 
-use crate::primitives::input::keyboard::modifiers::Modifiers;
 use glam::Vec2;
+
+use crate::primitives::input::keyboard::modifiers::Modifiers;
 
 /// A press on a widget, or the release that completed it with no drag, with the input around it as
 /// it came. A key that acts on the focused widget makes one at its center.

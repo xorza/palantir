@@ -1,5 +1,7 @@
 //! IME composition in a field, and the field asking for IME text while focused.
 
+use glam::{UVec2, Vec2};
+
 use crate::common::span::Span;
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
@@ -25,7 +27,6 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::tests::{SMALL, block_of};
 use crate::widgets::text_edit::{TextEdit, TextEditState};
-use glam::{UVec2, Vec2};
 
 fn field() -> WidgetId {
     WidgetId::from_hash("ime-edit")

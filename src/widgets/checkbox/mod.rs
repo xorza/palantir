@@ -1,5 +1,7 @@
 //! The box-and-label boolean toggle and its pair of click responses.
 
+use std::rc::Rc;
+
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::paint::line_style::{LineCap, LineJoin};
 use crate::primitives::paint::stroke::Stroke;
@@ -12,7 +14,6 @@ use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widgets::toggle_row::{ToggleBox, ToggleFace, ToggleRow};
-use std::rc::Rc;
 
 /// Boolean toggle of a bool the app keeps. A click on the row or Space flips it, which
 /// [`on_change`](crate::Response::on_change) hands over:

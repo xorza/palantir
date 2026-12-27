@@ -1,3 +1,6 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use crate::clipboard::test_internals;
 use crate::host::harness::test_internals::Moves;
 use crate::primitives::input::pointer::PointerButton;
@@ -9,8 +12,6 @@ use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::menu::Menu;
 use crate::widgets::text_edit::test_internals::Typed;
 use crate::widgets::text_edit::tests::*;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 /// The `row_idx`-th row, separators included, of the open edit menu of the field `id`.
 fn menu_row<A: 'static>(h: &Harness<A>, id: WidgetId, row_idx: usize) -> WidgetId {

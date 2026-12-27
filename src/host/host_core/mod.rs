@@ -2,6 +2,8 @@
 //! [`HostDevice`], built together to share registries and one texture-dimension cap. It does not
 //! own the [`WindowFrames`](crate::ui::window_frames::WindowFrames)s; each host pairs its own.
 
+use std::rc::Rc;
+
 use crate::effect::effect_registry::EffectRegistry;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::resource::wgpu_image_store::WgpuImageStore;
@@ -12,7 +14,6 @@ use crate::host::system_preferences::SystemPreferences;
 use crate::image_registry::ImageRegistry;
 use crate::text::shaper::TextShaper;
 use crate::ui::resources::UiResources;
-use std::rc::Rc;
 
 /// A host's two halves, each its own type, so a host that always paints holds a device by
 /// construction and a harness that paints nothing holds the [`HostCpu`] alone.

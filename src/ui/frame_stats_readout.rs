@@ -1,6 +1,10 @@
 //! The opt-in frame-stats readout: the `Layer::Debug` subtree drawing one frame's counters. It
 //! records nodes and a text shape directly, so no widget or theme panel chrome reaches it.
 
+use std::fmt;
+use std::panic::Location;
+use std::time::Duration;
+
 use crate::diagnostics::frame_stats::FrameStats;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::spacing::Spacing;
@@ -19,9 +23,6 @@ use crate::text::font_weight::FontWeight;
 use crate::theme::text_style::TextStyle;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
-use std::fmt;
-use std::panic::Location;
-use std::time::Duration;
 
 /// The GPU-time segment: empty until timestamp readback yields a value. A `Display` shim so the
 /// readout reaches the arena through one [`Recorder::fmt`], allocation-free per pass.

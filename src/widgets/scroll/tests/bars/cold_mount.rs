@@ -1,5 +1,9 @@
 //! The first frame a scroll is recorded on: bars must be right before any settle.
 
+use std::time::Duration;
+
+use glam::UVec2;
+
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
 use crate::primitives::color::RgbaF32;
@@ -15,8 +19,6 @@ use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::tests::bars::support::{boxed, theme, thumb_rects};
 use crate::widgets::scroll::tests::support::{scroll_content, scroll_viewport};
-use glam::UVec2;
-use std::time::Duration;
 
 /// A never-recorded scroll has no arranged viewport or measured content (the thumb ratio's
 /// terms); `layout::drivers::scrollbars` resolves them after measure, so the thumb is placed on

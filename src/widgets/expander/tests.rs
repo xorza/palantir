@@ -1,7 +1,9 @@
 //! What the body costs while closed, who owns the open flag, the first-reveal snap, and the keys
 //! that toggle a header.
 
-use crate::theme::Theme;
+use std::f32::consts;
+use std::time;
+
 use glam::{UVec2, Vec2};
 
 use crate::animation::animation_spec::AnimationSpec;
@@ -15,6 +17,7 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain::test_internals::assert_close;
 use crate::scene::layer::Layer;
+use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::expander::ExpanderTheme;
 use crate::theme::look::slot_defaults::SlotDefaults;
@@ -26,8 +29,6 @@ use crate::widgets::expander::{Expander, ExpanderState, SLOT_OPEN};
 use crate::widgets::scroll::Scroll;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
-use std::f32::consts;
-use std::time;
 
 const SURFACE: UVec2 = UVec2::new(320, 240);
 

@@ -1,5 +1,9 @@
 //! What a rounded clip leaves of each draw it cuts, read back from the GPU.
 
+use std::mem::offset_of;
+
+use glam::{UVec2, Vec2};
+
 use crate::gpu::pipeline::quad_pipeline::QuadPipeline;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::harness::Harness;
@@ -25,8 +29,6 @@ use crate::shape::image_paint::ImagePaint;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
-use std::mem::offset_of;
 
 const SURFACE: UVec2 = UVec2::new(48, 32);
 

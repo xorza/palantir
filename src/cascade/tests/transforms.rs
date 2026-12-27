@@ -1,7 +1,11 @@
 //! A self-transform's effect on composed rects, stroke fringe and anchoring.
 
+use glam::UVec2;
+use glam::Vec2;
+
 use crate::damage::Damage;
 use crate::display::system_scale::SystemScale;
+use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::rect::Rect;
@@ -13,15 +17,11 @@ use crate::primitives::math::libm_ext::Libm;
 use crate::primitives::paint::stroke::Stroke;
 use crate::renderer::frontend::Frontend;
 use crate::renderer::render_plan::RenderPlan;
-
-use crate::host::harness::Harness;
 use crate::scene::plane::Plane;
 use crate::shape::Shape;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::UVec2;
-use glam::Vec2;
 
 /// A direct shape on a panel with `.transform(...)` lands in `PlaneCascade::paint_arena` at the
 /// composed transform (parent ∘ self).

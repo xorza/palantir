@@ -1,6 +1,6 @@
 //! What every widget's `style` setter is: the `Option`-taking setter naming a theme slot.
 
-use crate::theme::color_scheme::ColorScheme;
+use glam::UVec2;
 
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
@@ -14,13 +14,13 @@ use crate::text::font_weight::FontWeight;
 use crate::text::shaping_font::ShapingFont;
 use crate::theme::Theme;
 use crate::theme::button::ButtonTheme;
+use crate::theme::color_scheme::ColorScheme;
 use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::theme::text_style::TextStyle;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
-use glam::UVec2;
 
 const SURFACE: UVec2 = UVec2::new(400, 200);
 

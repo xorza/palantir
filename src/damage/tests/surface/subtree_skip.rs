@@ -1,5 +1,7 @@
 //! Subtrees the diff can jump over, and the transitions that end that.
 
+use glam::Vec2;
+
 use crate::damage::Damage;
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
 use crate::primitives::geometry::rect::Rect;
@@ -12,7 +14,6 @@ use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::popup::Popup;
 use crate::widgets::{block::Block, panel::Panel};
-use glam::Vec2;
 
 /// When a subtree's `(paint_rect, node_hash, subtree_hash, cascade_input)` all match the
 /// prev-frame snapshot at its painting root, the damage diff jumps to `subtree_end`. Correctness is

@@ -1,9 +1,11 @@
 //! What a `GpuPaint` gets on every painted frame.
 
-use crate::gpu::device::gpu::Gpu;
-use glam::UVec2;
 use std::fmt;
 use std::time::Duration;
+
+use glam::UVec2;
+
+use crate::gpu::device::gpu::Gpu;
 
 /// Handed to [`GpuPaint::paint`](crate::gpu::gpu_paint::GpuPaint::paint) each painted frame.
 #[non_exhaustive]

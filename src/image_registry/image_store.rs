@@ -1,11 +1,12 @@
 //! The seam between a registered image's CPU lifecycle and the textures behind it.
 
-use crate::image_registry::error::ImageSizeError;
-use crate::primitives::identity::texture_id::TextureId;
-use crate::primitives::paint::image::Image;
 use std::cell::Cell;
 use std::fmt::Debug;
 use std::rc::Rc;
+
+use crate::image_registry::error::ImageSizeError;
+use crate::primitives::identity::texture_id::TextureId;
+use crate::primitives::paint::image::Image;
 
 /// Where a registered image's texels go. The backend implements it over wgpu and owns every
 /// texture; a deviceless recorder has no store and discards texels. Methods take `&self` since

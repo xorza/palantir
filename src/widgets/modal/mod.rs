@@ -1,5 +1,7 @@
 //! The centered dialog and its input-blocking barrier.
 
+use std::rc::Rc;
+
 use crate::primitives::geometry::size::Size;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::Align;
@@ -16,7 +18,6 @@ use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
 use crate::widget_core::widget::{MaterialBox, Widget};
-use std::rc::Rc;
 
 /// A centered dialog over a dimming, input-blocking barrier in [`Layer::Modal`].
 /// The barrier or Esc closes it as [`OverlayClose::Dismissed`]

@@ -1,8 +1,8 @@
 //! The keys that work on every page.
 
-use crate::action::{Action, Ui};
 use palantir::{DebugOverlayConfig, Key, OpenEdit, Shortcut, ShortcutMods, UserScale, WidgetId};
 
+use crate::action::{Action, Ui};
 use crate::catalog;
 use crate::page::Page;
 use crate::shell::rail;

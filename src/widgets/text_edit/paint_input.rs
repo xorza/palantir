@@ -1,5 +1,7 @@
 //! Everything the painter needs to record one editor's frame.
 
+use glam::Vec2;
+
 use crate::display::Display;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
@@ -18,7 +20,6 @@ use crate::widget_core::widget::Widget;
 use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::text_edit::text_geometry::TextGeometry;
 use crate::widgets::text_edit::text_layout::TextLayout;
-use glam::Vec2;
 
 #[derive(Debug)]
 pub(super) struct PaintInput<'a> {

@@ -1,5 +1,11 @@
 //! The lowered form of one paint primitive, and the only shape vocabulary the encoder reads.
 
+use std::hash;
+use std::hash::{Hash, Hasher as _};
+use std::mem;
+
+use glam::Vec2;
+
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
@@ -26,10 +32,6 @@ use crate::shape::paint::image_source::ImageSource;
 use crate::shape::paint::lowered_stroke::LoweredStroke;
 use crate::text::shaping_font::ShapingFont;
 use crate::text::wrap::TextWrap;
-use glam::Vec2;
-use std::hash;
-use std::hash::{Hash, Hasher as _};
-use std::mem;
 
 /// One draw as the frame recorded it: a geometry and the paint its family draws, as Skia Graphite
 /// records a draw as its geometry and its `PaintParams`

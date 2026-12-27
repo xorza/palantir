@@ -2,6 +2,10 @@
 //!
 //! Leaves out text shaping's scratch, which the shared shaper uses both in layout and when the backend rasterizes glyphs, and the GPU backend's, as the harness opens no device.
 
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
+
 use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE};
 use crate::fmt;
 use crate::host::harness::Harness;
@@ -14,8 +18,6 @@ use crate::widgets::button::Button;
 use crate::widgets::checkbox::Checkbox;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
-use glam::{UVec2, Vec2};
-use std::time::Duration;
 
 /// Form rows the largest report records, about 1,000 nodes.
 const ROWS_MAX: usize = 256;

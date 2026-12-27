@@ -1,8 +1,10 @@
 //! The device ceiling every texture is measured against.
 
-use crate::image_registry::error::ImageSizeError;
-use glam::UVec2;
 use std::num::NonZeroU32;
+
+use glam::UVec2;
+
+use crate::image_registry::error::ImageSizeError;
 
 /// The device's `max_texture_dimension_2d`, the one ceiling for any texture palantir allocates or
 /// accepts. The gradient rows, image registration and

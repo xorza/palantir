@@ -1,5 +1,7 @@
 //! What one node redrawing damages, shape by shape.
 
+use glam::{UVec2, Vec2};
+
 use crate::animation::animation_spec::AnimationSpec;
 use crate::damage::Damage;
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig, one_frame};
@@ -21,7 +23,6 @@ use crate::text::{RASTER_SLACK_PX, TEXT_SCALE_STEP};
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel};
-use glam::{UVec2, Vec2};
 
 /// The first frame has no `prev_frame`, so every painting node is added; the non-painting root
 /// stays out of `dirty`/`region`.

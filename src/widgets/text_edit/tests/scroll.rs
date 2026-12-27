@@ -1,3 +1,5 @@
+use std::fmt::Write;
+
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::pointer::PointerButton;
@@ -7,7 +9,6 @@ use crate::widgets::block::Block;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::text_edit::tests::*;
-use std::fmt::Write;
 
 /// Fixed-size editor: scroll stays at zero while text fits, grows to keep the caret visible on
 /// overflow, and snaps back when the caret returns home. Mono fallback (8 px/char at 16 px

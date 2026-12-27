@@ -1,8 +1,9 @@
 //! [`Drag`]: one step of a widget's drag, as its row hands it over.
 
+use glam::Vec2;
+
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
-use glam::Vec2;
 
 /// One step of a drag, with the input around it as it came. A frame's moves are one step. Only a
 /// widget that senses [`Sense::DRAG`](crate::Sense::DRAG) drags.

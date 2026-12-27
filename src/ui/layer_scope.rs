@@ -1,12 +1,13 @@
 //! [`LayerScope`], the builder [`Recording::layer`] hands out.
 
+use glam::Vec2;
+
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::placement::Placement;
 use crate::primitives::math::domain::{self, vec2};
 use crate::scene::layer::Layer;
 use crate::ui::recorder::Recording;
-use glam::Vec2;
 
 /// A side layer being configured, terminated by [`Self::show`]. With neither [`Self::at`] nor
 /// [`Self::anchor`], the body sits at the surface origin with the whole surface available.

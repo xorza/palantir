@@ -1,5 +1,7 @@
 //! The surface and output changes that force a full frame.
 
+use glam::UVec2;
+
 use crate::cascade::cascade_input_hash::CascadeInputHash;
 use crate::common::hash::Hasher;
 use crate::damage::Damage;
@@ -16,7 +18,6 @@ use crate::renderer::render_plan::RenderPlan;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
-use glam::UVec2;
 
 /// A Display change between frames (resize, scale factor, snap flip) forces `Full` however few
 /// widgets are dirty: the backend recreates the backbuffer, and a partial paint over it would leave

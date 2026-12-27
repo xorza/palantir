@@ -15,6 +15,9 @@
 //! - `integration/clip_frame/<backend>/<arm>/<frame>`: whole frames: `scrolling` moves the scene a
 //!   step a frame, a whole repaint; `partial` changes a counter, one small rect.
 
+use criterion::Criterion;
+use glam::{UVec2, Vec2};
+
 use crate::bench::backends::{Backend, Backends};
 use crate::bench::case_group::CaseGroup;
 use crate::bench::fixture;
@@ -45,8 +48,6 @@ use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
-use criterion::Criterion;
-use glam::{UVec2, Vec2};
 
 const COLS: usize = 8;
 const ROWS: usize = 6;

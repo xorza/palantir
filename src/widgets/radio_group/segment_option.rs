@@ -1,6 +1,8 @@
 //! [`SegmentOption`]: one option of a segmented group, a glyph and a label centered on a click
 //! target, lit as the pill covers it.
 
+use std::rc::Rc;
+
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_slot::AnimationSlot;
 use crate::primitives::input::interaction::response::Response;
@@ -23,7 +25,6 @@ use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::glyph::Glyph;
 use crate::widgets::text::Text;
-use std::rc::Rc;
 
 const REST_INK: AnimationSlot = AnimationSlot::new("rest_ink");
 

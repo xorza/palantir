@@ -1,11 +1,12 @@
 //! The loaded icon set a caller's handles resolve against.
 
+use std::fmt;
+use std::rc::Rc;
+
 use crate::icons::icon_registry::IconSetToken;
 use crate::primitives::identity::icon_handle::IconHandle;
 use crate::primitives::identity::icon_id::IconId;
 use crate::primitives::identity::icon_ref::IconRef;
-use std::fmt;
-use std::rc::Rc;
 
 /// A loaded icon set, and an **RAII owner** of what the host caches for it: set data, SVG parses
 /// and atlas rasters.

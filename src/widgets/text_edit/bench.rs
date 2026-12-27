@@ -2,6 +2,11 @@
 //! multiline one whose whole text is selected, so the selection geometry is
 //! rebuilt every frame.
 
+use std::hint::black_box;
+
+use criterion::Criterion;
+use glam::UVec2;
+
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
 use crate::host::harness::Harness;
@@ -11,9 +16,6 @@ use crate::text::text_pos::TextPos;
 use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::text_edit::{TextEdit, TextEditState};
-use criterion::Criterion;
-use glam::UVec2;
-use std::hint::black_box;
 
 fn editor_id() -> WidgetId {
     WidgetId::from_hash("text-edit-bench")

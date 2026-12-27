@@ -1,3 +1,7 @@
+use std::time::Duration;
+
+use glam::UVec2;
+
 use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::easing::Easing;
 use crate::host::harness::Harness;
@@ -22,8 +26,6 @@ use crate::widgets::panel::Panel;
 use crate::widgets::radio_group::segment_option::coverage;
 use crate::widgets::radio_group::segment_track::SegmentTrack;
 use crate::widgets::radio_group::{PillMemory, RadioGroup, RadioLook, option_id};
-use glam::UVec2;
-use std::time::Duration;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Pick {

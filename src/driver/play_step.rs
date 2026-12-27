@@ -1,14 +1,15 @@
 //! [`PlayStep`]: one step a person takes at a window, which a harness or a live window's remote
 //! plays.
 
+use std::convert::Infallible;
+use std::num::NonZeroU32;
+use std::time::Duration;
+
 use crate::driver::locator::Locator;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::input::zoom_factor::ZoomFactor;
-use std::convert::Infallible;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 /// One step of input, as a person at the window takes it. A player runs frames until the window
 /// settles after each, so the next step reads what this one changed. A step changes the modifiers

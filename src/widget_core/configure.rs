@@ -2,6 +2,10 @@
 //! [`ConfigureDefaults`] over a borrowed view of the [`Widget`]. Each setter has a
 //! consuming form here that forwards to its borrowing form on [`Configurator`].
 
+use std::hash::Hash;
+
+use glam::Vec2;
+
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -17,8 +21,6 @@ use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::layout::visibility::Visibility;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::widget::Widget;
-use glam::Vec2;
-use std::hash::Hash;
 
 /// Mixin: a builder holding a [`Widget`] gets the setters by implementing [`Self::configure`].
 pub trait Configure: Sized {

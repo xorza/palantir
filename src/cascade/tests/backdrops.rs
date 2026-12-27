@@ -1,5 +1,7 @@
 //! The backdrops the cascade lists: each one's plan and footprint, which every later stage reads.
 
+use glam::{UVec2, Vec2};
+
 use crate::cascade::blur_plan::BlurPlan;
 use crate::cascade::plane_backdrop::PlaneBackdrop;
 use crate::display::system_scale::SystemScale;
@@ -16,7 +18,6 @@ use crate::shape::Shape;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
 /// The one backdrop a frame lists, and its footprint in physical px.
 #[derive(Debug)]

@@ -1,5 +1,7 @@
 //! What opens the menu, what dismisses it, and what an item reports.
 
+use glam::Vec2;
+
 use crate::host::harness::Harness;
 use crate::internals::bound::Bound;
 use crate::primitives::geometry::rect::Rect;
@@ -25,7 +27,6 @@ use crate::widgets::menu::menu_separator::MenuSeparator;
 use crate::widgets::menu::tests::support::{SURFACE, menu_body, trigger_id};
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
-use glam::Vec2;
 
 #[test]
 fn secondary_click_opens_menu_at_pointer() {

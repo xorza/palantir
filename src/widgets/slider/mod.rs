@@ -1,5 +1,10 @@
 //! The horizontal value slider and what a frame of it reports.
 
+use std::ops::RangeInclusive;
+use std::rc::Rc;
+
+use glam::Vec2;
+
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::keyboard::key_press::KeyPress;
@@ -17,9 +22,6 @@ use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::{AxisKeys, Travel};
 use crate::widgets::bound_num::{self, BoundNum, MAX_DECIMALS, Numeric, StoreRule, TravelRule};
 use crate::widgets::press_edit::{PointedValue, PressEdit};
-use glam::Vec2;
-use std::ops::RangeInclusive;
-use std::rc::Rc;
 
 /// Horizontal slider of a number the app keeps, over a range. Where a press or a drag points, and
 /// where an arrow takes it, is what [`on_change`](crate::Response::on_change) hands over; the

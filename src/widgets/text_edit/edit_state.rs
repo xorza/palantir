@@ -1,10 +1,11 @@
 //! Semantic state for the field's draft: caret, selection, undo history, and the
 //! identity that tells a local edit from a host replacement.
 
+use std::ops;
+
 use crate::text::text_pos::TextPos;
 use crate::widgets::text_edit::history::History;
 use crate::widgets::text_edit::unicode::floor_grapheme_boundary;
-use std::ops;
 
 #[derive(Clone, Default, Debug)]
 pub(super) struct EditState {

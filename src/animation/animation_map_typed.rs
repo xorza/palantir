@@ -1,5 +1,9 @@
 //! The per-`T` animation table, and the one tick that advances a row in it.
 
+use std::collections::hash_map::Entry;
+
+use rustc_hash::FxHashMap;
+
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_row::{self, AnimationRow, MotionRow, Retarget};
 use crate::animation::animation_slot::AnimationSlot;
@@ -8,8 +12,6 @@ use crate::animation::pass_stamp::PassStamp;
 use crate::common::typed_stores::TypedStore;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::math::animatable::Animatable;
-use rustc_hash::FxHashMap;
-use std::collections::hash_map::Entry;
 
 /// Per-`T` animation table inside [`AnimationMap`](crate::animation::AnimationMap), a boxed
 /// trait object keyed by `TypeId`, allocated on first `Recorder::animate::<T>`.

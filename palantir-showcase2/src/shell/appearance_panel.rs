@@ -1,7 +1,6 @@
 //! What a person sets for the whole tour, at the rail's foot: the preferences, the accent, the UI
 //! scale and the diagnostics.
 
-use crate::action::{Action, Ui};
 use palantir::{
     Align, Assets, Axis, Block, Border, Button, ButtonTheme, Checkbox, Chrome, ColorScheme,
     Configure, Corners, DebugOverlayConfig, Edit, FontFamily, Grid, GridCell, IconHandle, IconSet,
@@ -10,6 +9,7 @@ use palantir::{
     Tooltip, Track, UiPreferences, UserScale, VAlign, Vsync, WidgetId, WindowSettings, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::look::appearance::{Appearance, SEEDS};
 use crate::look::kit::Kit;

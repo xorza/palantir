@@ -1,5 +1,9 @@
 //! The shared scaffold behind the color picker's value areas: the field and the strips.
 
+use std::rc::Rc;
+
+use glam::Vec2;
+
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
@@ -20,8 +24,6 @@ use crate::widgets::axis_keys::AxisKeys;
 use crate::widgets::color_surface;
 use crate::widgets::color_surface::ColorSurface;
 use crate::widgets::press_edit::{PointedValue, PressEdit};
-use glam::Vec2;
-use std::rc::Rc;
 
 /// What [`ColorField`](crate::ColorField) and [`ColorStrip`](crate::ColorStrip) share: a
 /// focusable box that a press, a drag or the arrow keys move a value on, painted with a

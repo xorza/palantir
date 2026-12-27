@@ -1,8 +1,10 @@
 //! [`PresentSchedule`]: what a window does after a frame, from how its acquire went.
 
-use crate::host::winit::frame_clock::FrameOutcome;
-use glam::UVec2;
 use std::time::Duration;
+
+use glam::UVec2;
+
+use crate::host::winit::frame_clock::FrameOutcome;
 
 /// First delay after an acquire that failed: about one frame at 60 Hz.
 const ACQUIRE_RETRY_MIN: Duration = Duration::from_millis(16);

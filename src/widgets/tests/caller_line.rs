@@ -1,5 +1,7 @@
 //! A mistake in a style, a material or an effect panics at the app's own line, not at palantir's.
 
+use glam::UVec2;
+
 use crate::effect::effect_source::{EffectSource, ReducedEffect};
 use crate::host::harness::Harness;
 use crate::internals::panic_probe;
@@ -25,7 +27,6 @@ use crate::widgets::progress_bar::ProgressBar;
 use crate::widgets::separator::Separator;
 use crate::widgets::spinner::Spinner;
 use crate::widgets::switch::Switch;
-use glam::UVec2;
 
 fn at(line: u32) -> String {
     format!("{}:{line}", file!())

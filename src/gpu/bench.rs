@@ -20,6 +20,13 @@
 //! `iter_custom`. Whole-frame wall time is never reported: it moves the opposite way across the
 //! `groups` pair.
 
+use std::hint::black_box;
+use std::time::Duration;
+
+use criterion::{Criterion, Throughput};
+use glam::UVec2;
+use glam::Vec2;
+
 use crate::bench::backends::Backends;
 use crate::bench::fixture;
 use crate::bench::kind::{Kind, Scale};
@@ -45,11 +52,6 @@ use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
-use criterion::{Criterion, Throughput};
-use glam::UVec2;
-use glam::Vec2;
-use std::hint::black_box;
-use std::time::Duration;
 
 const PHYSICAL: UVec2 = UVec2::new(512, 512);
 /// Cells per axis. `GRID * GRID` items tile the viewport with no gaps, so dirty rects merge past
