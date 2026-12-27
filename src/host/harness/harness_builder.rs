@@ -16,8 +16,8 @@ use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::window_frames::WindowFrames;
-use crate::ui::window_frames::present::frame_spec::TargetKey;
-use crate::ui::window_frames::present::present_strategy::PresentStrategy;
+use crate::ui::window_frames::frame_spec::TargetKey;
+use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::window::window_token::WindowToken;
 use glam::UVec2;
 use std::num::NonZeroU32;
@@ -264,7 +264,7 @@ impl HarnessBuilder {
 pub(crate) mod internals {
     use crate::host::harness::harness_builder::HarnessBuilder;
     use crate::text::shaper::TextShaper;
-    use crate::ui::window_frames::present::present_strategy::PresentStrategy;
+    use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 
     impl HarnessBuilder {
         /// Shape with the mono fallback: deterministic metrics that tests compute by hand, wrong

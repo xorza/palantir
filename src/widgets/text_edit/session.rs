@@ -1,6 +1,6 @@
 //! [`EditSession`]: whether a field is in an edit session, and the commit the session owes.
 
-use crate::widgets::text_edit::edit_end::EditEnd;
+use crate::ui::edit_end::EditEnd;
 
 /// Whether the field is in a session, and what the session owes: the one copy.
 #[derive(Clone, Copy, Debug, Default)]
@@ -91,7 +91,7 @@ impl EditSession {
 
 #[cfg(test)]
 mod tests {
-    use crate::widgets::text_edit::edit_end::EditEnd;
+    use crate::ui::edit_end::EditEnd;
     use crate::widgets::text_edit::session::{EditSession, SessionInput, SessionOutcome};
 
     const fn pass(held: bool, frame: u64) -> SessionInput {

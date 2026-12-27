@@ -65,7 +65,7 @@ mod tests {
     use std::panic::Location;
     use std::time::Duration;
 
-    use crate::host::winit::window::idle_run::IdleRun;
+    use crate::host::winit::native_window::idle_run::IdleRun;
     use crate::internals::log_capture::captured;
     use crate::internals::panic_probe;
     use crate::ui::frame_report::FrameActivity;

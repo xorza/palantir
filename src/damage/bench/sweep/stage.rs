@@ -14,7 +14,7 @@ use crate::primitives::paint::paint::Paint;
 use crate::shape::Shape;
 use crate::ui::Ui;
 use crate::ui::bench::settle_look;
-use crate::ui::window_frames::present::present_facts::rows_per_mpx;
+use crate::ui::window_frames::presenter::present_facts::rows_per_mpx;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;

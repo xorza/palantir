@@ -15,11 +15,11 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::ui::Ui;
+use crate::ui::edit_end::EditEnd;
 use crate::widget_core::configure::Configure;
 use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
-use crate::widgets::text_edit::edit_end::EditEnd;
 
 #[derive(Debug, Default, PartialEq)]
 struct Shown {

@@ -42,7 +42,7 @@ impl TargetKey {
 #[cfg(test)]
 mod test_internals {
     use crate::display::system_scale::SystemScale;
-    use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
+    use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
     use std::time::Duration;
 
     impl FrameSpec {

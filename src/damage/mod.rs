@@ -50,7 +50,7 @@ mod row_matcher;
 /// this, per-node filter, per-pass scissor, `Load` and backbuffer-copy bookkeeping costs more than
 /// redrawing everything. Checked against the coverage `DamageRegion::collapse_from` measured. The
 /// desktop present path's promote share
-/// (`ui::window_frames::present::present_facts::promote_share`) is its own call, and reads below
+/// (`ui::window_frames::presenter::present_facts::promote_share`) is its own call, and reads below
 /// this on all but the densest screens.
 ///
 /// It can sit this high because the region keeps far rects apart, so `coverage` is the area they

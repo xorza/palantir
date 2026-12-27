@@ -20,12 +20,12 @@ use crate::text::wrap::TextWrap;
 use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 use crate::ui::Ui;
+use crate::ui::edit_end::EditEnd;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
 use crate::widget_core::widget::Widget;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
-use crate::widgets::text_edit::edit_end::EditEnd;
 use crate::widgets::text_edit::text_layout;
 use crate::widgets::text_edit::unicode;
 

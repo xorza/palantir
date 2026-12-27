@@ -234,7 +234,7 @@ mod tests {
 
     use crate::display::system_scale::SystemScale;
     use crate::host::winit::native::MonitorArea;
-    use crate::host::winit::window::system_facts::{
+    use crate::host::winit::native_window::system_facts::{
         FactsSource, FrameFacts, MonitorFacts, ScreenFill, SystemFacts,
     };
     use crate::primitives::geometry::size::Size;

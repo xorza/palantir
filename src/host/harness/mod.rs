@@ -86,12 +86,13 @@ use crate::primitives::reduction::Reductions;
 use crate::renderer::row_table::RowTable;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
-use crate::ui::app::{App, RecordPass};
+use crate::ui::app::App;
+use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::{FrameReport, RecordedFrame};
 use crate::ui::frame_runtime::MAX_ANIMATION_DT;
-use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::inspected_widget::InspectedWidget;
-use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
+use crate::ui::record_pass::RecordPass;
+use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
 use crate::window::window_commands::WindowCommand;
 use crate::window::window_directory::WindowDirectory;
 use crate::window::window_token::WindowToken;
@@ -704,7 +705,7 @@ impl Harness {
     ///
     /// When `text` holds another control character, which no key types, and when more than 512 keys
     /// wait for the next frame, as they do behind one that types nothing, such as Enter.
-    /// [`Action::Type`](crate::Action::Type) runs the frames a longer text needs.
+    /// [`PlayStep::Type`](crate::PlayStep::Type) runs the frames a longer text needs.
     #[track_caller]
     pub fn type_text(&mut self, text: &str) -> InputDelta {
         text.chars().fold(InputDelta::default(), |delta, c| {
@@ -713,7 +714,7 @@ impl Harness {
             assert!(
                 self.ui().input().held_input_room() >= 2,
                 "{c:?} finds no room behind the input that waits; run a frame between the parts, \
-                 or play an Action::Type",
+                 or play a PlayStep::Type",
             );
             either(delta, self.key(key))
         })
@@ -1260,9 +1261,10 @@ pub(crate) mod test_internals {
     use crate::scene::layer::Layer;
     use crate::scene::tree::node_id::NodeId;
     use crate::ui::Ui;
-    use crate::ui::app::{App, RecordPass};
+    use crate::ui::app::App;
     use crate::ui::frame_report::RecordedFrame;
     use crate::ui::loop_policy::LoopPolicy;
+    use crate::ui::record_pass::RecordPass;
     use crate::ui::resources::UiResources;
     use crate::widget_core::configure::Configure;
     use crate::widgets::panel::Panel;

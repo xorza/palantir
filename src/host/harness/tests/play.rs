@@ -2,10 +2,10 @@ use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationSpec;
 use crate::common::thread as threads;
 use crate::display::system_scale::SystemScale;
-use crate::driver::action::Action;
 use crate::driver::agent_window::AgentWindow;
 use crate::driver::error::{LocateError, PlayError, StepError};
 use crate::driver::locator::{Found, Locator};
+use crate::driver::play_step::PlayStep;
 use crate::gpu::device::gpu_wait::GpuWait;
 use crate::gpu::test_gpu::test_internals::isolated_headless_test_gpu_capped;
 use crate::gpu::test_gpu::{headless_test_gpu, isolated_headless_test_gpu};
@@ -30,8 +30,9 @@ use crate::primitives::reduction::Reductions;
 use crate::renderer::row_table::SOFT_ROWS;
 use crate::shape::Shape;
 use crate::ui::Ui;
-use crate::ui::app::{App, RecordPass};
+use crate::ui::app::App;
 use crate::ui::frame_report::FramePaint;
+use crate::ui::record_pass::RecordPass;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::button::Button;
@@ -241,7 +242,7 @@ fn an_app_asks_its_window_to_close() {
         let mut app = Editor { unsaved, asked: 0 };
         let mut h = Harness::mono(UVec2::new(64, 32));
         h.frame_app(&mut app);
-        let chord: Action = Action::Key(chord.parse().unwrap());
+        let chord: PlayStep = PlayStep::Key(chord.parse().unwrap());
         h.session(&mut app).play(slice::from_ref(&chord)).unwrap();
         assert_eq!(app.asked, asked, "{chord:?}, unsaved {unsaved}");
         assert_eq!(h.window_commands(), want, "{chord:?}, unsaved {unsaved}");
@@ -304,7 +305,9 @@ fn a_call_keeps_the_window_commands_of_all_its_frames() {
     assert_eq!(h.window_commands(), []);
 
     let mut app = quit;
-    h.session(&mut app).play(&[Action::click("Quit")]).unwrap();
+    h.session(&mut app)
+        .play(&[PlayStep::click("Quit")])
+        .unwrap();
     assert_eq!(h.window_commands(), close, "the settle after it runs on");
     h.session(&mut app).settle().unwrap();
     assert_eq!(h.window_commands(), []);
@@ -321,7 +324,7 @@ fn a_call_keeps_the_window_commands_of_all_its_frames() {
     };
     let mut h = Harness::mono(size);
     h.prime(2, app);
-    let clicks = [Action::click("A"), Action::click("B")];
+    let clicks = [PlayStep::click("A"), PlayStep::click("B")];
     let opened = |token, title: &str| WindowCommand::Open {
         token,
         config: WindowConfig::new(title),
@@ -369,7 +372,7 @@ fn a_timer_fires_between_two_clicks_of_a_play() {
     let mut app = Timed::default();
     let mut h = Harness::mono(UVec2::new(200, 100));
     h.frame_app(&mut app);
-    let clicks = [Action::click("A"), Action::click("B")];
+    let clicks = [PlayStep::click("A"), PlayStep::click("B")];
     h.session(&mut app).play(&clicks).unwrap();
     assert_eq!((app.b, app.panel), (0, 1));
 }
@@ -457,26 +460,26 @@ fn play_acts_as_a_person() {
     let mut app = Board::default();
     h.session(&mut app).settle().unwrap();
 
-    h.session(&mut app).play(&[Action::click("One")]).unwrap();
+    h.session(&mut app).play(&[PlayStep::click("One")]).unwrap();
     assert_eq!((app.one, app.double), (1, 0));
 
     let twin = Locator::from("Twin");
     let Err(StepError {
         step: 0,
         source: PlayError::Locate(LocateError::Ambiguous { matches, .. }),
-    }) = h.session(&mut app).play(&[Action::click(twin.clone())])
+    }) = h.session(&mut app).play(&[PlayStep::click(twin.clone())])
     else {
         panic!("two buttons show \"Twin\"");
     };
     assert_eq!(matches.len(), 2);
     h.session(&mut app)
-        .play(&[Action::click(twin.nth(1))])
+        .play(&[PlayStep::click(twin.nth(1))])
         .unwrap();
     assert_eq!(app.twin_b, 1);
 
     assert!(matches!(
         h.session(&mut app)
-            .play(&[Action::Hover("One".into()), Action::click("Hidden")]),
+            .play(&[PlayStep::Hover("One".into()), PlayStep::click("Hidden")]),
         Err(StepError {
             step: 1,
             source: PlayError::Locate(LocateError::OffScreen { .. }),
@@ -485,7 +488,7 @@ fn play_acts_as_a_person() {
 
     assert!(matches!(
         h.session(&mut app)
-            .play(&[Action::Hover("Off".into()), Action::click("Off")]),
+            .play(&[PlayStep::Hover("Off".into()), PlayStep::click("Off")]),
         Err(StepError {
             step: 1,
             source: PlayError::Locate(LocateError::Disabled { .. }),
@@ -493,22 +496,22 @@ fn play_acts_as_a_person() {
     ));
     // With the pointer already on "One", a click whose move is dropped would click it.
     let nowhere = Vec2::new(f32::NAN, 20.0);
-    let to_nowhere = Action::<Infallible>::Drag {
+    let to_nowhere = PlayStep::<Infallible>::Drag {
         from: "One".into(),
         to: Locator::point(nowhere),
         button: PointerButton::Left,
         mods: ShortcutMods::NONE,
-        steps: Action::DRAG_STEPS,
+        steps: PlayStep::DRAG_STEPS,
     };
     for step in [
-        Action::click(Locator::point(nowhere)),
-        Action::click(Locator::from("One").offset(nowhere)),
+        PlayStep::click(Locator::point(nowhere)),
+        PlayStep::click(Locator::from("One").offset(nowhere)),
         to_nowhere,
     ] {
         assert!(
             matches!(
                 h.session(&mut app)
-                    .play(&[Action::Hover("One".into()), step.clone()]),
+                    .play(&[PlayStep::Hover("One".into()), step.clone()]),
                 Err(StepError {
                     step: 1,
                     source: PlayError::Locate(LocateError::NotFinite { .. }),
@@ -518,7 +521,7 @@ fn play_acts_as_a_person() {
         );
     }
     assert_eq!(
-        h.session(&mut app).play(&[Action::<Infallible>::Scroll {
+        h.session(&mut app).play(&[PlayStep::<Infallible>::Scroll {
             at: "One".into(),
             delta: WheelDelta::pixels(nowhere),
         }]),
@@ -528,12 +531,12 @@ fn play_acts_as_a_person() {
         })
     );
     assert_eq!(app.one, 1, "no refused step clicked");
-    let short = Action::<Infallible>::Drag {
+    let short = PlayStep::<Infallible>::Drag {
         from: "One".into(),
         to: Locator::from("One").offset(Vec2::new(2.0, 0.0)),
         button: PointerButton::Left,
         mods: ShortcutMods::NONE,
-        steps: Action::DRAG_STEPS,
+        steps: PlayStep::DRAG_STEPS,
     };
     assert_eq!(
         h.session(&mut app).play(&[short]),
@@ -545,11 +548,11 @@ fn play_acts_as_a_person() {
     assert_eq!(app.one, 1, "the refused drag clicked nothing");
 
     h.session(&mut app)
-        .play(&[Action::click("One"), Action::click("One")])
+        .play(&[PlayStep::click("One"), PlayStep::click("One")])
         .unwrap();
     assert_eq!((app.one, app.double), (3, 0), "two clicks, spaced apart");
     h.session(&mut app)
-        .play(&[Action::<Infallible>::DoubleClick("One".into())])
+        .play(&[PlayStep::<Infallible>::DoubleClick("One".into())])
         .unwrap();
     assert_eq!(app.double, 1, "one double click");
 
@@ -561,7 +564,7 @@ fn play_acts_as_a_person() {
         .settings()
         .set_double_click_interval(Duration::from_millis(1));
     h.session(&mut app)
-        .play(&[Action::<Infallible>::DoubleClick("One".into())])
+        .play(&[PlayStep::<Infallible>::DoubleClick("One".into())])
         .unwrap();
     assert_eq!(app.double, 2, "a double click over slow frames");
     h.window
@@ -577,7 +580,7 @@ fn play_acts_as_a_person() {
     h.frame_app(&mut app);
     h.set_time(Duration::from_secs(5));
     let before = (app.one, app.double);
-    h.session(&mut app).play(&[Action::click("One")]).unwrap();
+    h.session(&mut app).play(&[PlayStep::click("One")]).unwrap();
     assert_eq!((app.one, app.double), (before.0 + 1, before.1));
     app.double = 1;
 
@@ -586,12 +589,14 @@ fn play_acts_as_a_person() {
     let before = app.one;
     h.click("One");
     h.frame_app(&mut app);
-    h.session(&mut app).play(&[Action::click("One")]).unwrap();
+    h.session(&mut app).play(&[PlayStep::click("One")]).unwrap();
     assert_eq!((app.one, app.double), (before + 2, 1), "two clicks again");
 
     // Input the harness holds plays before a shot asks for its picture: `b` waits a frame behind
     // Enter, and shows.
-    h.session(&mut app).play(&[Action::click(edit())]).unwrap();
+    h.session(&mut app)
+        .play(&[PlayStep::click(edit())])
+        .unwrap();
     h.type_text("a\nb");
     let shot = h.session(&mut app).shot(None).unwrap();
     assert_eq!(app.text, "ab");
@@ -602,8 +607,10 @@ fn play_acts_as_a_person() {
     // A newline types Enter, which commits; another control character refuses the whole step,
     // typing none of it.
     assert_eq!(
-        h.session(&mut app)
-            .play(&[Action::click(edit()), Action::Type("x\u{1b}".to_owned()),]),
+        h.session(&mut app).play(&[
+            PlayStep::click(edit()),
+            PlayStep::Type("x\u{1b}".to_owned()),
+        ]),
         Err(StepError {
             step: 1,
             source: PlayError::Untypable { found: '\u{1b}' },
@@ -611,9 +618,9 @@ fn play_acts_as_a_person() {
     );
     h.session(&mut app)
         .play(&[
-            Action::<Infallible>::Type("hello".to_owned()),
-            Action::InsertText(", world".to_owned()),
-            Action::Type("!\n".to_owned()),
+            PlayStep::<Infallible>::Type("hello".to_owned()),
+            PlayStep::InsertText(", world".to_owned()),
+            PlayStep::Type("!\n".to_owned()),
         ])
         .unwrap();
     assert_eq!(app.committed.as_deref(), Some("hello, world!"));
@@ -623,7 +630,10 @@ fn play_acts_as_a_person() {
     app.text.clear();
     let typed = "b".repeat(600);
     h.session(&mut app)
-        .play(&[Action::click(edit()), Action::Type(format!("a\n{typed}\n"))])
+        .play(&[
+            PlayStep::click(edit()),
+            PlayStep::Type(format!("a\n{typed}\n")),
+        ])
         .unwrap();
     assert_eq!(app.committed, Some(format!("a{typed}")));
 }
@@ -646,8 +656,8 @@ fn a_long_text_after_a_tab_goes_to_the_next_field() {
     let typed = "x".repeat(600);
     h.session(&mut app)
         .play(&[
-            Action::click(ids[0]),
-            Action::Type(format!("name\t{typed}")),
+            PlayStep::click(ids[0]),
+            PlayStep::Type(format!("name\t{typed}")),
         ])
         .unwrap();
     assert_eq!(fields, ["name".to_owned(), typed]);
@@ -663,10 +673,12 @@ fn a_step_waits_for_the_input_held_before_it() {
     };
     let mut h = Harness::mono(UVec2::new(200, 100));
     h.session(&mut app).settle().unwrap();
-    h.session(&mut app).play(&[Action::click(edit())]).unwrap();
+    h.session(&mut app)
+        .play(&[PlayStep::click(edit())])
+        .unwrap();
     h.type_text(&format!("a\n{}", "b".repeat(500)));
     h.session(&mut app)
-        .play(&[Action::<Infallible>::Type("c".repeat(100))])
+        .play(&[PlayStep::<Infallible>::Type("c".repeat(100))])
         .unwrap();
     assert_eq!(text, format!("a{}{}", "b".repeat(500), "c".repeat(100)));
 }
@@ -680,7 +692,7 @@ fn a_key_down_step_holds_its_key_until_a_key_up_step() {
     let held = Cell::new(false);
     let mut app = |ui: &mut Ui| held.set(ui.key_held(space));
     h.session(&mut app)
-        .play(&[Action::<Infallible>::KeyDown(Shortcut::new(
+        .play(&[PlayStep::<Infallible>::KeyDown(Shortcut::new(
             ShortcutMods::SHIFT,
             space,
         ))])
@@ -688,7 +700,7 @@ fn a_key_down_step_holds_its_key_until_a_key_up_step() {
     assert!(held.get());
     assert_eq!(h.ui().input().modifiers_after_held_input(), Modifiers::NONE);
     h.session(&mut app)
-        .play(&[Action::<Infallible>::KeyUp(space.into())])
+        .play(&[PlayStep::<Infallible>::KeyUp(space.into())])
         .unwrap();
     assert!(!held.get());
 }
@@ -703,19 +715,19 @@ fn a_step_settles_and_lets_go() {
     h.session(&mut app).settle().unwrap();
     let before = h.time;
     h.session(&mut app)
-        .play(&[Action::<Infallible>::Wait(Duration::from_millis(100))])
+        .play(&[PlayStep::<Infallible>::Wait(Duration::from_millis(100))])
         .unwrap();
     assert!(h.time >= before + Duration::from_millis(100));
     h.hold_modifiers(Modifiers::ALT);
     h.session(&mut app)
         .play(&[
-            Action::<Infallible>::Key(Shortcut::key(Key::Escape)),
-            Action::<Infallible>::Hover("One".into()),
+            PlayStep::<Infallible>::Key(Shortcut::key(Key::Escape)),
+            PlayStep::<Infallible>::Hover("One".into()),
         ])
         .unwrap();
     assert_eq!(h.ui().input().modifiers_after_held_input(), Modifiers::ALT);
     h.session(&mut app)
-        .play(&[Action::<Infallible>::Click {
+        .play(&[PlayStep::<Infallible>::Click {
             at: "One".into(),
             button: PointerButton::Left,
             mods: ShortcutMods::CTRL | ShortcutMods::SHIFT,
@@ -1223,7 +1235,9 @@ fn a_session_reads_with_no_frame_and_queries_with_one() {
     let mut h = Harness::builder(UVec2::new(320, 200)).build();
     let mut app = Board::default();
     h.session(&mut app).settle().unwrap();
-    h.session(&mut app).play(&[Action::click(edit())]).unwrap();
+    h.session(&mut app)
+        .play(&[PlayStep::click(edit())])
+        .unwrap();
     let recorded = h.ui().record_frame_idx();
     let (frames, time) = (h.ui().render_frame_idx(), h.time);
 
@@ -1281,7 +1295,7 @@ fn a_session_reads_with_no_frame_and_queries_with_one() {
     let (recorded, rendered) = (h.ui().record_frame_idx(), h.ui().render_frame_idx());
     let played = h
         .session(&mut app)
-        .play(&[Action::<Infallible>::Wait(Duration::from_millis(100))]);
+        .play(&[PlayStep::<Infallible>::Wait(Duration::from_millis(100))]);
     assert_eq!(h.ui().render_frame_idx(), rendered + 7);
     assert_eq!(played, Ok(7));
     assert_eq!(h.ui().record_frame_idx(), recorded + 7);

@@ -30,29 +30,32 @@ use crate::host::winit::frame_pace::FramePace;
 use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::frame_summary::FrameSummary;
 use crate::host::winit::input::translator::Translator;
+use crate::host::winit::native_window::applied_levels::{AppliedLevels, ImeChange};
+use crate::host::winit::native_window::idle_run::IdleRun;
+use crate::host::winit::native_window::present_schedule::{
+    AcquireOutcome, NextFrame, PresentSchedule,
+};
+use crate::host::winit::native_window::recall::Recall;
+use crate::host::winit::native_window::system_facts::SystemFacts;
+use crate::host::winit::native_window::visibility::Visibility;
 use crate::host::winit::remote::remote_end::RemoteEnd;
 use crate::host::winit::user_event::{Asked, QueryTask, ShotAsk};
-use crate::host::winit::window::applied_levels::{AppliedLevels, ImeChange};
-use crate::host::winit::window::idle_run::IdleRun;
-use crate::host::winit::window::present_schedule::{AcquireOutcome, NextFrame, PresentSchedule};
-use crate::host::winit::window::recall::Recall;
-use crate::host::winit::window::system_facts::SystemFacts;
-use crate::host::winit::window::visibility::Visibility;
 use crate::host::winit::{native, platform};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::input::input_event::InputEvent;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::app::App;
+use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::{FrameActivity, RecordedFrame};
-use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::window_frames::WindowFrames;
-use crate::ui::window_frames::present::built_frame::{BuiltFrame, CpuFrame};
-use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
+use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
+use crate::ui::window_frames::presenter::built_frame::{BuiltFrame, CpuFrame};
 use crate::window::ime_area::ImeArea;
 use crate::window::vsync::Vsync;
 use crate::window::window_commands::WindowCommands;
-use crate::window::window_frame_state::{WindowEdges, WindowPlace};
+use crate::window::window_frame_state::WindowEdges;
+use crate::window::window_place::WindowPlace;
 use crate::window::window_placement::WindowPlacement;
 use crate::window::window_requests::DrainedRequests;
 
@@ -92,7 +95,7 @@ pub(super) fn target_key(surface: &WindowSurface) -> TargetKey {
 }
 
 #[derive(Debug)]
-pub(super) struct Window {
+pub(super) struct NativeWindow {
     pub(super) window: Arc<WinitWindow>,
     pub(super) surface: WindowSurface,
     pub(super) frames: WindowFrames,
@@ -116,7 +119,7 @@ pub(super) struct Window {
     remote: RemoteEnd,
 }
 
-/// What a [`Window`] opens with: its native half, its surface and frames, its decorations'
+/// What a [`NativeWindow`] opens with: its native half, its surface and frames, its decorations'
 /// scheme, and the placement and the logical content size its config asked for.
 #[derive(Debug)]
 pub(super) struct OpenedWindow {
@@ -128,7 +131,7 @@ pub(super) struct OpenedWindow {
     pub(super) inner_size: Option<Size>,
 }
 
-impl Window {
+impl NativeWindow {
     pub(super) fn new(opened: OpenedWindow) -> Self {
         let OpenedWindow {
             window,
@@ -287,7 +290,7 @@ impl Window {
         app: &mut T,
         commands: &mut WindowCommands,
     ) -> Option<RanFrame> {
-        tracy::zone!("Window::frame");
+        tracy::zone!("NativeWindow::frame");
 
         if turn == FrameTurn::Redraw {
             self.pace.redraw_asked = false;

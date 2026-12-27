@@ -4,7 +4,7 @@
 use crate::renderer::frontend::Frontend;
 use crate::renderer::repaint_scissors::RepaintScissors;
 use crate::ui::frame_report::RecordedFrame;
-use crate::ui::window_frames::present::present_facts::PaintPath;
+use crate::ui::window_frames::presenter::present_facts::PaintPath;
 
 /// What a frame's GPU half does, sealed in
 /// [`WindowFrames::build_paint`](crate::ui::window_frames::WindowFrames::build_paint). A frame
@@ -59,8 +59,8 @@ pub(crate) struct CpuFrame<'f> {
 
 #[cfg(test)]
 mod test_internals {
-    use crate::ui::window_frames::present::built_frame::{BuiltFrame, CpuFrame};
-    use crate::ui::window_frames::present::present_facts::PaintPath;
+    use crate::ui::window_frames::presenter::built_frame::{BuiltFrame, CpuFrame};
+    use crate::ui::window_frames::presenter::present_facts::PaintPath;
 
     impl BuiltFrame<'_> {
         /// The path of a frame that paints, for a test that reads it.

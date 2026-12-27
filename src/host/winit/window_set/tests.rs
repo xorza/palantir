@@ -3,9 +3,9 @@
 
 use crate::host::winit::frame_pace::FramePace;
 use crate::host::winit::frame_present::FramePresent;
-use crate::host::winit::window::FrameEffect;
+use crate::host::winit::native_window::FrameEffect;
 use crate::host::winit::window_set::{Paced, WindowSet, WindowSlot};
-use crate::ui::frame_runtime::frame_cause::FrameCause;
+use crate::ui::frame_cause::FrameCause;
 use std::cell::Cell;
 use std::mem;
 use std::time::{Duration, Instant};

@@ -10,7 +10,7 @@ use crate::primitives::paint::image::Image;
 use crate::text::font_scope::test_internals::INTER;
 use crate::text::shaper::TextShaper;
 use crate::ui::Ui;
-use crate::ui::app::RecordPass;
+use crate::ui::record_pass::RecordPass;
 use crate::ui::resources::{LoadEpochs, UiResources};
 use glam::UVec2;
 use std::num::NonZeroU32;

@@ -180,7 +180,7 @@ mod tests {
     use crate::gpu::surface::capture::Capture;
     use crate::gpu::test_gpu::headless_test_gpu;
     use crate::primitives::geometry::rect::Rect;
-    use crate::ui::window_frames::present::screenshot_lane::{PendingScreenshot, ScreenshotLane};
+    use crate::ui::window_frames::screenshot_lane::{PendingScreenshot, ScreenshotLane};
     use crate::window::screenshot::{ScreenshotId, ScreenshotRequest};
 
     fn request(id: ScreenshotId) -> ScreenshotRequest {

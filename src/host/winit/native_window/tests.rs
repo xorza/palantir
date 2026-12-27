@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use crate::host::realtime_clock::RealtimeClock;
-use crate::host::winit::window::visibility::Visibility;
+use crate::host::winit::native_window::visibility::Visibility;
 
 /// A frame run 5 ms into a hidden span is stamped with the reading that restarts the span, so
 /// showing at 100 ms skips 95 ms and the clock goes on from the stamp exactly.
@@ -67,7 +67,7 @@ fn a_hidden_span_ends_when_every_reason_clears() {
 /// moves only away from the one the window opened in.
 #[test]
 fn applied_levels_report_only_changes() {
-    use crate::host::winit::window::applied_levels::{AppliedLevels, ImeChange};
+    use crate::host::winit::native_window::applied_levels::{AppliedLevels, ImeChange};
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::theme::color_scheme::ColorScheme;
@@ -131,7 +131,7 @@ fn applied_levels_report_only_changes() {
 /// in each, as skipping it would close a hidden document with no prompt, or leave it open.
 #[test]
 fn a_close_request_runs_where_a_redraw_is_skipped() {
-    use crate::host::winit::window::FrameTurn;
+    use crate::host::winit::native_window::FrameTurn;
 
     for hidden in [false, true] {
         for held in [false, true] {
@@ -160,7 +160,7 @@ fn a_close_request_runs_where_a_redraw_is_skipped() {
 /// swapchain of a size seen before suboptimal.
 #[test]
 fn the_schedule_follows_each_acquire_outcome() {
-    use crate::host::winit::window::present_schedule::{
+    use crate::host::winit::native_window::present_schedule::{
         AcquireOutcome as O, NextFrame, PresentDecision, PresentSchedule,
     };
     use glam::UVec2;

@@ -1,4 +1,4 @@
-//! Why a [`Locator`](crate::Locator) names no one place, and why an [`Action`](crate::Action)
+//! Why a [`Locator`](crate::Locator) names no one place, and why a [`PlayStep`](crate::PlayStep)
 //! could not be played.
 
 use crate::driver::locator::Found;
@@ -147,7 +147,7 @@ pub enum PlayError {
         /// `None` where something else brought it, as an animation does.
         asked_from: Option<&'static Location<'static>>,
     },
-    /// A [`Type`](crate::Action::Type) step's text holds `found`, a control character other than
+    /// A [`Type`](crate::PlayStep::Type) step's text holds `found`, a control character other than
     /// a newline or a tab, which types no key.
     Untypable {
         /// The character no key types.
@@ -159,7 +159,7 @@ pub enum PlayError {
         /// The distance from the press to the release.
         travel: f32,
     },
-    /// A [`Scroll`](crate::Action::Scroll) step whose turn is not finite.
+    /// A [`Scroll`](crate::PlayStep::Scroll) step whose turn is not finite.
     NotFinite,
     /// A picture of a region that holds no pixel of the window.
     EmptyRegion,
@@ -304,7 +304,7 @@ impl From<ScreenshotError> for PlayError {
     }
 }
 
-/// Why a list of [`Action`](crate::Action)s stopped: the step that failed, and why.
+/// Why a list of [`PlayStep`](crate::PlayStep)s stopped: the step that failed, and why.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StepError {
     /// The index of the step that failed, which is also the count of steps played before it.

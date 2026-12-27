@@ -1,8 +1,8 @@
 //! Owned theme values for a themed widget, so the theme borrow ends before its `&mut Ui` body.
 
 use crate::animation::animation_key::AnimationKey;
+use crate::primitives::input::interaction::press_edge::PressEdge;
 use crate::theme::look::animated_look::AnimatedLook;
-use crate::theme::look::press_edge::PressEdge;
 use crate::theme::look::slot_defaults::SlotDefaults;
 
 /// Everything a themed widget takes from its theme slot, owned so the

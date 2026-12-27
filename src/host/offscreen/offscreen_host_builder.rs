@@ -11,7 +11,7 @@ use crate::primitives::reduction::Reductions;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::theme::color_scheme::ColorScheme;
-use crate::ui::window_frames::present::present_strategy::PresentStrategy;
+use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
@@ -147,7 +147,7 @@ impl OffscreenHostBuilder {
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::host::offscreen::offscreen_host_builder::OffscreenHostBuilder;
-    use crate::ui::window_frames::present::present_strategy::PresentStrategy;
+    use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 
     impl OffscreenHostBuilder {
         /// Present as the winit host does, through `PresentStrategy::DirectAdaptive`.

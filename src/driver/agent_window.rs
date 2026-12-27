@@ -1,8 +1,8 @@
 //! [`AgentWindow`]: the verbs an agent drives a window with, on either host.
 
-use crate::driver::action::Action;
 use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Found, Locate, Locator};
+use crate::driver::play_step::PlayStep;
 use crate::primitives::geometry::rect::Rect;
 use crate::ui::Ui;
 use crate::ui::inspected_widget::InspectedWidget;
@@ -16,13 +16,13 @@ use std::time::Duration;
 /// window's thread. Refused: matching inherent methods on each host, which a driver still joined
 /// through an enum of its own.
 pub trait AgentWindow<A> {
-    /// Play `actions` in order, settling after each; the first that fails stops the rest. Returns
+    /// Play `steps` in order, settling after each; the first that fails stops the rest. Returns
     /// the frames recorded: a frame that only paints, as a caret's blink does, does not count.
     ///
     /// # Errors
     ///
     /// [`StepError`], naming the step it stopped at.
-    fn play<X: Locate<A>>(&mut self, actions: &[Action<X>]) -> Result<u32, StepError>;
+    fn play<X: Locate<A>>(&mut self, steps: &[PlayStep<X>]) -> Result<u32, StepError>;
 
     /// Run the window until a frame asks no repaint and the app is not [busy](crate::App::is_busy);
     /// returns the frames recorded, as [`Self::play`] counts them.

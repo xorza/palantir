@@ -1,7 +1,7 @@
 //! Retained clock and scheduling state for the `Ui` frame lifecycle, and the plan the frame's
 //! entry decision produces. A frame's output lives in [`frame_report`](crate::ui::frame_report).
 
-pub(crate) mod frame_cause;
+pub(crate) mod carried_run;
 mod wakes;
 
 use crate::animation::pass_stamp::PassStamp;
@@ -13,24 +13,19 @@ use crate::primitives::input::input_policy::{InputPolicy, InputSignal};
 use crate::primitives::math::domain::EPS;
 use crate::primitives::reduction::Reductions;
 use crate::text::shaper::TextShaper;
-use crate::ui::app::RecordPass;
+use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::FrameProcessing;
-use crate::ui::frame_runtime::frame_cause::FrameCause;
+use crate::ui::frame_runtime::carried_run::{CarriedRun, Carry, MAX_CARRIED_FRAMES};
 use crate::ui::frame_runtime::wakes::Wakes;
 use crate::ui::loop_policy::LoopPolicy;
-use crate::ui::resources::app_settings::ResolvedPreferences;
-use std::cmp::Ordering;
+use crate::ui::record_pass::RecordPass;
+use crate::ui::resolved_preferences::ResolvedPreferences;
 use std::mem;
 use std::panic::Location;
 use std::time::Duration;
 
 /// Per-frame animation delta clamp: stalled frames freeze motion instead of teleporting.
 pub(crate) const MAX_ANIMATION_DT: f32 = 0.1;
-
-/// The frames in a row that may each ask for the next, with nothing else driving them, before that
-/// counts as a loop. A real ask settles in one; the room past it is for a few such edits on
-/// consecutive frames.
-pub(crate) const MAX_CARRIED_FRAMES: u8 = 8;
 
 /// What `WindowFrames::frame` does this frame, decided at entry from the wakes that fired, input
 /// state and prior-frame validity. A paint-only frame with a discarded damage base is
@@ -81,38 +76,6 @@ pub(super) struct FrameClassifyInput {
     pub(super) input_policy: InputPolicy,
     pub(super) input_signal: InputSignal,
     pub(super) close_requested: bool,
-}
-
-/// Frames in a row that asked for the next with nothing else driving them.
-#[derive(Debug, Default)]
-struct CarriedRun {
-    frames: u8,
-}
-
-/// Whether a frame's ask brings the next one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Carry {
-    No,
-    Yes,
-    /// The run just passed [`MAX_CARRIED_FRAMES`]: a loop, which carries no more frames.
-    LoopFound,
-}
-
-impl CarriedRun {
-    /// Count a frame that `asked` for the next or not. One whose next frame `comes_anyway` starts
-    /// the count again, as frames do not come of the ask then.
-    fn step(&mut self, asked: bool, comes_anyway: bool) -> Carry {
-        if !asked || comes_anyway {
-            self.frames = 0;
-            return if asked { Carry::Yes } else { Carry::No };
-        }
-        self.frames = self.frames.saturating_add(1);
-        match self.frames.cmp(&(MAX_CARRIED_FRAMES + 1)) {
-            Ordering::Less => Carry::Yes,
-            Ordering::Equal => Carry::LoopFound,
-            Ordering::Greater => Carry::No,
-        }
-    }
 }
 
 /// Retained clock and scheduling state owned by [`Ui`](crate::Ui).

@@ -45,7 +45,7 @@ impl Recall {
 
 #[cfg(test)]
 mod tests {
-    use crate::host::winit::window::recall::Recall;
+    use crate::host::winit::native_window::recall::Recall;
 
     /// A window the person is in stays as it is; one that is minimized, or that another covers, comes
     /// to the front, and asks for attention where the platform does not say which it is.

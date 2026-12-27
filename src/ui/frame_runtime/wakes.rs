@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::ui::frame_runtime::frame_cause::FrameCause;
+use crate::ui::frame_cause::FrameCause;
 
 /// The two times that wake a window: `src/ui/AGENTS.md`, "What wakes a window is two times, not a
 /// queue".

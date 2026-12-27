@@ -14,9 +14,9 @@ use std::time::{Duration, Instant};
 
 use glam::{UVec2, Vec2};
 
-use crate::driver::action::Action;
 use crate::driver::error::{LocateError, PlayError};
 use crate::driver::locator::{Found, Locator};
+use crate::driver::play_step::PlayStep;
 use crate::gpu::test_gpu::{headless_test_gpu, isolated_headless_test_gpu};
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
@@ -249,7 +249,7 @@ fn a_remote_plays_and_reads_a_live_window() {
     assert_eq!(clicks, 0);
     assert!(frame > 0, "a frame ran before the query");
 
-    let frames = remote.play(&[Action::click("Press me")]).unwrap();
+    let frames = remote.play(&[PlayStep::click("Press me")]).unwrap();
     assert!(frames > 0);
     assert_eq!(remote.query(|app, _| app.clicks).unwrap(), 1);
     let texts: Vec<String> = remote
@@ -356,7 +356,7 @@ fn a_step_failed_by_a_held_thread_leaves_nothing_held() {
             .query(move |_, ui| (ui.key_held(chord.key), ui.peek_modifiers()))
             .unwrap()
     };
-    let steps: [Action; 2] = [Action::Key(chord), Action::KeyDown(chord)];
+    let steps: [PlayStep; 2] = [PlayStep::Key(chord), PlayStep::KeyDown(chord)];
     for action in steps {
         held.store(true, Ordering::Release);
         let failed = remote.play(std::slice::from_ref(&action)).unwrap_err();
@@ -659,14 +659,14 @@ fn gestures_of(window: &mut impl AgentWindow<Counter>) -> Gestures {
 #[test]
 fn both_players_play_each_gesture_alike() {
     let pad = || Locator::id(pad_id());
-    let steps: [(Action, Result<Gestures, PlayError>); 5] = [
+    let steps: [(PlayStep, Result<Gestures, PlayError>); 5] = [
         (
-            Action::Drag {
+            PlayStep::Drag {
                 from: pad(),
                 to: pad().offset(Vec2::new(40.0, 0.0)),
                 button: PointerButton::Left,
                 mods: ShortcutMods::NONE,
-                steps: Action::DRAG_STEPS,
+                steps: PlayStep::DRAG_STEPS,
             },
             Ok(Gestures {
                 drags: 1,
@@ -675,7 +675,7 @@ fn both_players_play_each_gesture_alike() {
             }),
         ),
         (
-            Action::Scroll {
+            PlayStep::Scroll {
                 at: pad(),
                 delta: WheelDelta::pixels(Vec2::new(0.0, 30.0)),
             },
@@ -687,7 +687,7 @@ fn both_players_play_each_gesture_alike() {
             }),
         ),
         (
-            Action::Pinch {
+            PlayStep::Pinch {
                 at: pad(),
                 factor: ZoomFactor::new(1.5).unwrap(),
             },
@@ -700,7 +700,7 @@ fn both_players_play_each_gesture_alike() {
             }),
         ),
         (
-            Action::Key(CHORD.parse().unwrap()),
+            PlayStep::Key(CHORD.parse().unwrap()),
             Ok(Gestures {
                 drags: 1,
                 travel: Vec2::new(40.0, 0.0),
@@ -710,7 +710,7 @@ fn both_players_play_each_gesture_alike() {
             }),
         ),
         (
-            Action::click("Missing"),
+            PlayStep::click("Missing"),
             Err(PlayError::Locate(LocateError::NotFound {
                 locator: "Text(\"Missing\")".to_owned(),
                 nearest: vec!["Press me".to_owned()],
@@ -765,14 +765,14 @@ fn both_players_play_each_gesture_alike() {
     let wait = Duration::from_millis(10);
     let before = h.ui().now();
     h.session(&mut app)
-        .play(&[Action::<Infallible>::Wait(wait)])
+        .play(&[PlayStep::<Infallible>::Wait(wait)])
         .unwrap();
     assert!(
         h.ui().now() >= before + wait,
         "the harness's clock ran {wait:?}"
     );
     let started = Instant::now();
-    remote.play(&[Action::<Infallible>::Wait(wait)]).unwrap();
+    remote.play(&[PlayStep::<Infallible>::Wait(wait)]).unwrap();
     assert!(
         started.elapsed() >= wait,
         "the remote waited {wait:?} of real time"

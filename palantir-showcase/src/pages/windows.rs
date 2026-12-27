@@ -211,7 +211,7 @@ fn counter(ui: &mut Ui, k: Kit, app: &mut AppState) {
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
-    use palantir::{Action, AgentWindow, App, Harness, Shortcut, WindowCommand};
+    use palantir::{AgentWindow, App, Harness, PlayStep, Shortcut, WindowCommand};
 
     use crate::pages::windows::ExitState;
     use crate::shell::{INSPECTOR_WINDOW, MAIN_WINDOW, Shell};
@@ -231,7 +231,7 @@ mod tests {
             h.ui_mut()
                 .with_singleton::<ExitState, _>(|_, exit| exit.pretend_dirty = dirty);
             h.session(&mut shell).settle().unwrap();
-            let quit: Action = Action::Key(Shortcut::ctrl('Q'));
+            let quit: PlayStep = PlayStep::Key(Shortcut::ctrl('Q'));
             h.session(&mut shell).play(&[quit]).unwrap();
             let mut asked = vec![
                 WindowCommand::RequestClose(MAIN_WINDOW),

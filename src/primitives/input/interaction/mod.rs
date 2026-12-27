@@ -8,6 +8,7 @@ pub(crate) mod pointer_action;
 pub(crate) mod pointer_button_phase;
 pub(crate) mod pointer_button_state;
 pub(crate) mod pointer_edge;
+pub(crate) mod press_edge;
 pub(crate) mod response;
 pub(crate) mod scroll_delta;
 pub(crate) mod wheel_delta;

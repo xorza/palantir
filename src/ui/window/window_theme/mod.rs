@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
-use crate::ui::theme_pair::ThemePair;
-use crate::ui::theme_transition::ThemeTransition;
+use crate::ui::window::theme_pair::ThemePair;
+use crate::ui::window::theme_transition::ThemeTransition;
 
 /// Whether a change of the shown theme may run under the new theme's spec or lands at once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,7 +145,7 @@ impl WindowTheme {
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::theme::Theme;
-    use crate::ui::window_theme::WindowTheme;
+    use crate::ui::window::window_theme::WindowTheme;
     use std::rc::Rc;
 
     impl WindowTheme {

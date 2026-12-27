@@ -4,7 +4,7 @@ use crate::animation::animation_spec::AnimationSpec;
 use crate::primitives::color::RgbaF32;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme::{Dark, Light};
-use crate::ui::window_theme::{Motion, WindowTheme};
+use crate::ui::window::window_theme::{Motion, WindowTheme};
 
 /// A theme neither stock theme equals, so a set of it is a change on either scheme.
 fn theme() -> Rc<Theme> {

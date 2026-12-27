@@ -1,8 +1,8 @@
 //! The offscreen host's frames, targets and screenshots.
 
 use crate::renderer::frontend::composer::paint_order::test_internals::GroupCloses;
-use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
-use crate::ui::window_frames::present::present_facts::PaintPath;
+use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
+use crate::ui::window_frames::presenter::present_facts::PaintPath;
 use std::cell::Cell;
 
 use super::*;
@@ -23,7 +23,7 @@ use crate::shape::Shape;
 use crate::text::shaper::TextShaper;
 use crate::ui::resources::UiResources;
 use crate::ui::window_frames::WindowFrames;
-use crate::ui::window_frames::present::built_frame::{BuiltFrame, CpuFrame};
+use crate::ui::window_frames::presenter::built_frame::{BuiltFrame, CpuFrame};
 use crate::ui::window_frames::window_spec::WindowSpec;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;

@@ -8,7 +8,9 @@
 //! `finalize_frame`; damage runs last, in `close_frame`. State the user closure re-asserts resets
 //! per pass in [`WindowFrames::pre_record`]; the rest is swept once per frame in `finalize_frame`.
 
-pub(crate) mod present;
+pub(crate) mod frame_spec;
+pub(crate) mod presenter;
+pub(crate) mod screenshot_lane;
 pub(crate) mod window_spec;
 
 use crate::cascade::cascade_key::CascadeKey;
@@ -30,15 +32,16 @@ use crate::renderer::render_plan::RenderPlan;
 use crate::scene::id_recipe::IdRecipe;
 use crate::scene::node::Node;
 use crate::ui::Ui;
-use crate::ui::app::{App, RecordPass};
+use crate::ui::app::App;
+use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::{FrameActivity, FramePaint, FrameProcessing, RecordedFrame};
-use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::frame_runtime::{FrameClassifyInput, FramePlan, RecordBaseline};
 use crate::ui::frame_stats_readout;
+use crate::ui::record_pass::RecordPass;
 use crate::ui::resources::UiResources;
-use crate::ui::window_frames::present::frame_spec::TargetKey;
-use crate::ui::window_frames::present::overlay_marks::OverlayMarks;
-use crate::ui::window_frames::present::present_strategy::PresentStrategy;
+use crate::ui::window_frames::frame_spec::TargetKey;
+use crate::ui::window_frames::presenter::overlay_marks::OverlayMarks;
+use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::ui::window_frames::window_spec::WindowSpec;
 #[cfg(feature = "winit")]
 use crate::window::vsync::Vsync;
@@ -46,7 +49,7 @@ use crate::window::waker::Waker;
 use crate::window::window_commands::WindowCommands;
 use crate::window::window_frame_state::WindowEdges;
 #[cfg(feature = "winit")]
-use crate::window::window_frame_state::WindowPlace;
+use crate::window::window_place::WindowPlace;
 use crate::window::window_requests::DrainedRequests;
 use crate::window::window_token::WindowToken;
 use std::mem;
@@ -56,7 +59,7 @@ use std::time::Duration;
 /// needs to run incrementally, and what the window keeps to reach its target. The engines sit
 /// beside the `Ui`, so a pass can hold `&ui.forest` while it writes `&mut layout`, and a widget
 /// cannot reach them. This is the shape of Masonry's `RenderRoot`. Its methods here run a frame
-/// through damage; those in [`present`] take it to a target. Refused: a frame type under a driver
+/// through damage; those in [`presenter`] take it to a target. Refused: a frame type under a driver
 /// type, always built together, which a dozen forwarding methods joined.
 /// [`FrameRuntime`](crate::ui::frame_runtime::FrameRuntime) stays on `Ui`, as a record reads its
 /// clock and writes its requests and wakes.
@@ -88,7 +91,7 @@ pub(crate) struct WindowFrames {
     backdrop_captures: BackdropCaptures,
     /// What the next frame paints in place of its own damage, for a bench that measures a decision.
     #[cfg(feature = "internals")]
-    forced: present::internals::ForcedFrame,
+    forced: presenter::internals::ForcedFrame,
 }
 
 impl Drop for WindowFrames {
@@ -123,7 +126,7 @@ impl WindowFrames {
             target: None,
             backdrop_captures: BackdropCaptures::default(),
             #[cfg(feature = "internals")]
-            forced: present::internals::ForcedFrame::default(),
+            forced: presenter::internals::ForcedFrame::default(),
         };
         if let Some(opens_at) = opens_at {
             let stamp = frames.stamp(&opens_at);
@@ -601,7 +604,8 @@ pub(crate) mod internals {
     use crate::layout::Layout;
     use crate::layout::engine::LayoutEngine;
     use crate::primitives::geometry::rect::Rect;
-    use crate::ui::app::{App, RecordPass};
+    use crate::ui::app::App;
+    use crate::ui::record_pass::RecordPass;
     use crate::ui::window_frames::WindowFrames;
 
     impl WindowFrames {

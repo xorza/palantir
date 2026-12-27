@@ -1,10 +1,10 @@
 //! The bundle a widget wears whole and the rule picking one look from a response.
 
 use crate::animation::animation_key::AnimationKey;
+use crate::primitives::input::interaction::press_edge::PressEdge;
 use crate::primitives::input::interaction::response::Response;
 use crate::theme::look::WidgetLook;
 use crate::theme::look::look_plan::LookPlan;
-use crate::theme::look::press_edge::PressEdge;
 use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::theme::text_style::TextStyle;
 use std::hash::Hash;

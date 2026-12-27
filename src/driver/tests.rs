@@ -1,9 +1,9 @@
-use crate::driver::action::Action;
 use crate::driver::agent_window::AgentWindow;
 use crate::driver::error::{LocateError, PlayError, StepError};
 use crate::driver::locate_miss::LocateMiss;
 use crate::driver::locator::{Found, Locate, Locator, Reach};
 use crate::driver::play::{self, Stage};
+use crate::driver::play_step::PlayStep;
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -339,11 +339,11 @@ fn a_scroll_under_a_dialog_is_covered() {
         h.prime(3, app);
         let found = find(&h, &locator).map(|found| found.point);
         let played = [
-            Action::Scroll {
+            PlayStep::Scroll {
                 at: locator.clone(),
                 delta: WheelDelta::pixels(Vec2::new(0.0, 10.0)),
             },
-            Action::Pinch {
+            PlayStep::Pinch {
                 at: locator.clone(),
                 factor: ZoomFactor::new(1.5).unwrap(),
             },
@@ -612,50 +612,50 @@ fn a_failed_frame_releases_what_the_step_holds() {
     let mods = chord.mods;
     let plain = Shortcut::key(chord.key);
     let at = Locator::point(Vec2::new(10.0, 0.0));
-    let drag = Action::Drag {
+    let drag = PlayStep::Drag {
         from: at.clone(),
         to: Locator::point(Vec2::new(30.0, 0.0)),
         button: PointerButton::Left,
         mods,
         steps: NonZeroU32::new(2).unwrap(),
     };
-    let plain_drag = Action::Drag {
+    let plain_drag = PlayStep::Drag {
         from: at.clone(),
         to: Locator::point(Vec2::new(30.0, 0.0)),
         button: PointerButton::Left,
         mods: ShortcutMods::NONE,
         steps: NonZeroU32::MIN,
     };
-    let click = Action::Click {
+    let click = PlayStep::Click {
         at: at.clone(),
         button: PointerButton::Left,
         mods,
     };
-    let plain_click = Action::click(at.clone());
+    let plain_click = PlayStep::click(at.clone());
     let hover = [MoveTo(10.0), Settle, Space];
     let one_click = [Press, Frame, Release, Frame];
-    let cases: [(&str, Action, Option<u64>, Vec<Seen>); 19] = [
+    let cases: [(&str, PlayStep, Option<u64>, Vec<Seen>); 19] = [
         (
             "a key up",
-            Action::KeyUp(chord),
+            PlayStep::KeyUp(chord),
             None,
             vec![ctrl, up, none, Settle],
         ),
         (
             "a key with no modifiers",
-            Action::Key(plain),
+            PlayStep::Key(plain),
             None,
             vec![down, Frame, up, Settle],
         ),
         (
             "a key down with no modifiers",
-            Action::KeyDown(plain),
+            PlayStep::KeyDown(plain),
             None,
             vec![down, Frame, Settle],
         ),
         (
             "a key up with no modifiers",
-            Action::KeyUp(plain),
+            PlayStep::KeyUp(plain),
             None,
             vec![up, Settle],
         ),
@@ -686,25 +686,25 @@ fn a_failed_frame_releases_what_the_step_holds() {
         ),
         (
             "a key",
-            Action::Key(chord),
+            PlayStep::Key(chord),
             None,
             vec![ctrl, down, Frame, up, none, Settle],
         ),
         (
             "a key's frame fails",
-            Action::Key(chord),
+            PlayStep::Key(chord),
             Some(0),
             vec![ctrl, down, Frame, up, none],
         ),
         (
             "a key down",
-            Action::KeyDown(chord),
+            PlayStep::KeyDown(chord),
             None,
             vec![ctrl, down, Frame, none, Settle],
         ),
         (
             "a key down's frame fails",
-            Action::KeyDown(chord),
+            PlayStep::KeyDown(chord),
             Some(0),
             vec![ctrl, down, Frame, up, none],
         ),
@@ -806,7 +806,7 @@ fn a_failed_frame_releases_what_the_step_holds() {
         ),
         (
             "a double click, its four edges at once",
-            Action::DoubleClick(at.clone()),
+            PlayStep::DoubleClick(at.clone()),
             None,
             [
                 &hover[..],
@@ -816,7 +816,7 @@ fn a_failed_frame_releases_what_the_step_holds() {
         ),
         (
             "a double click's frame fails",
-            Action::DoubleClick(at),
+            PlayStep::DoubleClick(at),
             Some(0),
             [&hover[..], &[Press, Release, Press, Release, Frame, Noted]].concat(),
         ),
@@ -855,7 +855,7 @@ fn a_long_text_settles_between_its_bursts() {
         ),
     ] {
         let mut stage = ScriptedStage::default();
-        play::play(&mut stage, &Action::Type("b".repeat(count))).unwrap();
+        play::play(&mut stage, &PlayStep::Type("b".repeat(count))).unwrap();
         assert_eq!(stage.seen, want, "{count}");
     }
 }

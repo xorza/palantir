@@ -17,13 +17,13 @@ use crate::host::winit::error::WinitHostError;
 use crate::host::winit::handle::HostHandle;
 use crate::host::winit::loop_next::LoopNext;
 use crate::host::winit::native::CreatedWindow;
+use crate::host::winit::native_window::{self, FrameEffect, FrameTurn, NativeWindow, OpenedWindow};
 use crate::host::winit::quit_answer::QuitAnswer;
 use crate::host::winit::recovery_backoff::RecoveryBackoff;
 use crate::host::winit::system_follow::SystemFollow;
 use crate::host::winit::system_report::SystemReport;
 use crate::host::winit::user_event::{Asked, QueryTask, ReadTask, UserEvent};
 use crate::host::winit::wake_latch::WakeLatch;
-use crate::host::winit::window::{self, FrameEffect, FrameTurn, OpenedWindow, Window};
 use crate::host::winit::window_set::{WindowSet, WindowSlot};
 use crate::host::winit::{Bootstrap, native};
 use crate::text::font_scan::FontScan;
@@ -31,12 +31,13 @@ use crate::theme::color_scheme::ColorScheme;
 use crate::ui::app::App;
 use crate::ui::resources::LoadEpochs;
 use crate::ui::window_frames::WindowFrames;
-use crate::ui::window_frames::present::frame_spec::FrameSpec;
-use crate::ui::window_frames::present::present_strategy::PresentStrategy;
+use crate::ui::window_frames::frame_spec::FrameSpec;
+use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::window::waker::Waker;
 use crate::window::window_commands::{WindowCommand, WindowCommands};
 use crate::window::window_config::WindowConfig;
-use crate::window::window_frame_state::{WindowEdges, WindowPlace};
+use crate::window::window_frame_state::WindowEdges;
+use crate::window::window_place::WindowPlace;
 use crate::window::window_token::WindowToken;
 use std::fmt;
 use std::mem;
@@ -134,7 +135,7 @@ impl<T: App + 'static> WinitRuntime<T> {
 
         let loads = core.cpu.resources.load_epochs();
         let mut windows = WindowSet::default();
-        windows.push(Window::new(OpenedWindow {
+        windows.push(NativeWindow::new(OpenedWindow {
             window,
             surface: first_surface,
             frames,
@@ -201,11 +202,11 @@ impl<T: App + 'static> WinitRuntime<T> {
         self.windows.slot_of_id(id)
     }
 
-    pub(super) fn window(&mut self, slot: WindowSlot) -> &mut Window {
+    pub(super) fn window(&mut self, slot: WindowSlot) -> &mut NativeWindow {
         self.windows.at(slot)
     }
 
-    pub(super) fn by_token(&mut self, token: WindowToken) -> Option<&mut Window> {
+    pub(super) fn by_token(&mut self, token: WindowToken) -> Option<&mut NativeWindow> {
         self.windows.by_token(token)
     }
 
@@ -541,7 +542,7 @@ impl<T: App + 'static> WinitRuntime<T> {
             opening_spec(&window, &surface),
             place,
         );
-        self.windows.push(Window::new(OpenedWindow {
+        self.windows.push(NativeWindow::new(OpenedWindow {
             window,
             surface,
             frames,
@@ -561,8 +562,8 @@ impl<T: App + 'static> WinitRuntime<T> {
     /// Tear down `win`: its render stream retires before its frames drop, and its surface goes
     /// before the native window, whose last share this must hold. A share held elsewhere keeps the
     /// window on screen past its close; on Wayland its toplevel goes only with the last one.
-    fn retire(&mut self, win: Window) {
-        let Window {
+    fn retire(&mut self, win: NativeWindow) {
+        let NativeWindow {
             window,
             surface,
             frames,
@@ -583,7 +584,7 @@ impl<T: App + 'static> WinitRuntime<T> {
 /// a window's monitor only once it shows.
 fn opening_spec(window: &WinitWindow, surface: &WindowSurface) -> FrameSpec {
     FrameSpec {
-        target: window::target_key(surface),
+        target: native_window::target_key(surface),
         system_scale: SystemScale::from_platform(window.scale_factor()),
         refresh_millihertz: None,
         now: Duration::ZERO,
@@ -591,7 +592,7 @@ fn opening_spec(window: &WinitWindow, surface: &WindowSurface) -> FrameSpec {
 }
 
 /// Make `win` a new surface. On a failure the window keeps a lost one and retries after a pause.
-fn renew_surface(surfaces: &SurfaceManager, win: &mut Window) {
+fn renew_surface(surfaces: &SurfaceManager, win: &mut NativeWindow) {
     if let Err(error) = surfaces.renew(&win.window, &mut win.surface) {
         log::error!(
             "window {:?}'s surface not made again: {error}",

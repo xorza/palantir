@@ -1,10 +1,10 @@
 //! [`HarnessSession`]: a [`Harness`] and its app, driven as an [`AgentWindow`].
 
-use crate::driver::action::Action;
 use crate::driver::agent_window::AgentWindow;
 use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Locate, Locator, Reach};
 use crate::driver::play::{self, Stage};
+use crate::driver::play_step::PlayStep;
 use crate::host::harness::{Harness, device_answered};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
@@ -24,7 +24,7 @@ pub struct HarnessSession<'h, A> {
 }
 
 impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
-    /// Play `actions` on the app in order, as a person at the window would, settling after each;
+    /// Play `steps` on the app in order, as a person at the window would, settling after each;
     /// the first that fails stops the rest. The frames held input owes run first. Every locator of
     /// a step resolves before its input goes in, and a button or a modifier it holds is always
     /// released, so a failed step leaves nothing held. Separate presses wait out the double-click
@@ -34,12 +34,12 @@ impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
     /// # Errors
     ///
     /// [`StepError`], naming the step it stopped at.
-    fn play<X: Locate<A>>(&mut self, actions: &[Action<X>]) -> Result<u32, StepError> {
+    fn play<X: Locate<A>>(&mut self, steps: &[PlayStep<X>]) -> Result<u32, StepError> {
         let first = self.harness.ui().record_frame_idx();
         self.harness.windows.begin();
         // A locator reads the last frame, and a step's own input needs the room.
         self.harness.deliver_held_input(self.app);
-        play::play_all(self, actions)?;
+        play::play_all(self, steps)?;
         Ok(play::frames_recorded(
             first,
             self.harness.ui().record_frame_idx(),

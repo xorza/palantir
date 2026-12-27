@@ -32,7 +32,7 @@ use crate::theme::look::press_effect::PressEffect;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 use crate::ui::Ui;
-use crate::ui::app::RecordPass;
+use crate::ui::record_pass::RecordPass;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 

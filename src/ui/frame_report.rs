@@ -3,7 +3,7 @@
 
 use crate::damage::Damage;
 use crate::renderer::render_plan::RenderPlan;
-use crate::ui::frame_runtime::frame_cause::FrameCause;
+use crate::ui::frame_cause::FrameCause;
 use std::panic::Location;
 use std::time::Duration;
 

@@ -12,7 +12,6 @@
 pub(crate) mod animated_look;
 pub(crate) mod engagement;
 pub(crate) mod look_plan;
-pub(crate) mod press_edge;
 pub(crate) mod press_effect;
 pub(crate) mod slot_defaults;
 pub(crate) mod stateful_look;

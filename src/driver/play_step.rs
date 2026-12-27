@@ -1,4 +1,4 @@
-//! [`Action`]: one step a person takes at a window, which a harness or a live window's remote
+//! [`PlayStep`]: one step a person takes at a window, which a harness or a live window's remote
 //! plays.
 
 use crate::driver::locator::Locator;
@@ -15,7 +15,7 @@ use std::time::Duration;
 /// only when it names some, and lets them all go at its end; one that names none leaves held what
 /// is held.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Action<X = Infallible> {
+pub enum PlayStep<X = Infallible> {
     /// Move the pointer there.
     Hover(Locator<X>),
     /// Press and release `button` there, holding `mods`.
@@ -75,9 +75,9 @@ pub enum Action<X = Infallible> {
     Wait(Duration),
 }
 
-/// Shorthands for the steps of a window an app adds no places to, so `Action::click("Open")`
+/// Shorthands for the steps of a window an app adds no places to, so `PlayStep::click("Open")`
 /// needs no type named; an app's own places build the variants.
-impl Action {
+impl PlayStep {
     /// The moves a drag takes when its caller names none: enough to cross any drag threshold in
     /// small steps.
     pub const DRAG_STEPS: NonZeroU32 = NonZeroU32::new(8).unwrap();

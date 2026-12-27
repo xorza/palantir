@@ -10,8 +10,8 @@ use crate::renderer::frontend::Frontend;
 use crate::text::shaper::TextShaper;
 use crate::ui::resources::UiResources;
 use crate::ui::window_frames::WindowFrames;
-use crate::ui::window_frames::present::frame_spec::FrameSpec;
-use crate::ui::window_frames::present::present_strategy::PresentStrategy;
+use crate::ui::window_frames::frame_spec::FrameSpec;
+use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::ui::window_frames::window_spec::WindowSpec;
 use crate::window::window_token::WindowToken;
 

@@ -26,7 +26,7 @@ use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
 use crate::ui::app::App;
 use crate::ui::frame_report::FrameReport;
-use crate::ui::window_frames::present::present_strategy::PresentStrategy;
+use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::window::window_commands::WindowCommand;
 use crate::window::window_token::WindowToken;
 use std::num::NonZeroU32;

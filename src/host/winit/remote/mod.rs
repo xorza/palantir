@@ -1,5 +1,5 @@
 //! [`Remote`]: a live window of a running [`WinitHost`](crate::WinitHost), played from another
-//! thread as a person at it would, with the actions, locators and reads a
+//! thread as a person at it would, with the steps, locators and reads a
 //! [`Harness`](crate::Harness) takes.
 
 pub(crate) mod remote_end;
@@ -13,11 +13,11 @@ use std::time::{Duration, Instant};
 
 use glam::Vec2;
 
-use crate::driver::action::Action;
 use crate::driver::agent_window::AgentWindow;
 use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Locate, Locator, Reach};
 use crate::driver::play::{self, BUSY_SETTLE_WAITS, Stage};
+use crate::driver::play_step::PlayStep;
 use crate::host::winit::frame_log::LoggedFrame;
 use crate::host::winit::handle::HostHandle;
 use crate::host::winit::owned_input_event::OwnedInputEvent;
@@ -25,7 +25,7 @@ use crate::host::winit::user_event::{Asked, QueryTask, ReadTask, ShotAsk, UserEv
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
 use crate::ui::Ui;
-use crate::ui::frame_runtime::frame_cause::FrameCause;
+use crate::ui::frame_cause::FrameCause;
 use crate::window::screenshot::Screenshot;
 use crate::window::window_token::WindowToken;
 
@@ -94,16 +94,16 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
         Ok(self.frames_since(first))
     }
 
-    /// Play `actions` in order as a person at the window would, in real time, settling after
+    /// Play `steps` in order as a person at the window would, in real time, settling after
     /// each, as a [`HarnessSession`](crate::HarnessSession) does. Returns the frames recorded
     /// meanwhile.
     ///
     /// # Errors
     ///
     /// [`StepError`], naming the step it stopped at.
-    fn play<X: Locate<T>>(&mut self, actions: &[Action<X>]) -> Result<u32, StepError> {
+    fn play<X: Locate<T>>(&mut self, steps: &[PlayStep<X>]) -> Result<u32, StepError> {
         let first = self.record_frame_idx();
-        play::play_all(self, actions)?;
+        play::play_all(self, steps)?;
         Ok(self.frames_since(first))
     }
 

@@ -6,34 +6,13 @@ no features and one build per public feature; a tag names the builds an item or 
 line needs or loses. `internals` is the crate's own test surface and is left out.
 
 ```text
-Action
-    enum Action<X = Infallible>
-        Hover(Locator<X>)
-        Click { at: Locator<X>, button: PointerButton, mods: ShortcutMods }
-        DoubleClick(Locator<X>)
-        Drag { from: Locator<X>, to: Locator<X>, button: PointerButton, mods: ShortcutMods, steps: NonZeroU32 }
-        Scroll { at: Locator<X>, delta: WheelDelta }
-        Pinch { at: Locator<X>, factor: ZoomFactor }
-        Key(Shortcut)
-        KeyDown(Shortcut)
-        KeyUp(Shortcut)
-        Type(String)
-        InsertText(String)
-        Wait(Duration)
-        impl Action
-            pub const DRAG_STEPS: NonZeroU32
-            pub fn click(at: impl Into<Locator>) -> Self
-        impl<X: Clone> Clone for Action<X>
-        impl<X: Debug> Debug for Action<X>
-        impl<X: PartialEq> PartialEq for Action<X>
-
 AddedShape
     struct AddedShape<'u>: Debug
         pub fn animate(self, animation: PaintAnimation)
 
 AgentWindow
     trait AgentWindow<A>
-        fn play<X: Locate<A>>(&mut self, actions: &[Action<X>]) -> Result<u32, StepError>
+        fn play<X: Locate<A>>(&mut self, steps: &[PlayStep<X>]) -> Result<u32, StepError>
         fn settle(&mut self) -> Result<u32, PlayError>
         fn settle_within(&mut self, limit: Duration) -> Result<u32, PlayError>
         fn shot(&mut self, region: Option<Rect>) -> Result<Screenshot, PlayError>
@@ -2051,6 +2030,27 @@ PlayError
         NoFrame { waited: Duration }
         Busy { waited: Duration }
         StillBusy { waited: Duration }
+
+PlayStep
+    enum PlayStep<X = Infallible>
+        Hover(Locator<X>)
+        Click { at: Locator<X>, button: PointerButton, mods: ShortcutMods }
+        DoubleClick(Locator<X>)
+        Drag { from: Locator<X>, to: Locator<X>, button: PointerButton, mods: ShortcutMods, steps: NonZeroU32 }
+        Scroll { at: Locator<X>, delta: WheelDelta }
+        Pinch { at: Locator<X>, factor: ZoomFactor }
+        Key(Shortcut)
+        KeyDown(Shortcut)
+        KeyUp(Shortcut)
+        Type(String)
+        InsertText(String)
+        Wait(Duration)
+        impl PlayStep
+            pub const DRAG_STEPS: NonZeroU32
+            pub fn click(at: impl Into<Locator>) -> Self
+        impl<X: Clone> Clone for PlayStep<X>
+        impl<X: Debug> Debug for PlayStep<X>
+        impl<X: PartialEq> PartialEq for PlayStep<X>
 
 PointerAction
     struct PointerAction: Clone, Copy, Debug, Eq, PartialEq

@@ -19,7 +19,7 @@ use crate::theme::Theme;
 use crate::theme::close_shown::CloseShown;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
-use crate::ui::app::RecordPass;
+use crate::ui::record_pass::RecordPass;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::dock::allowed_splits::AllowedSplits;

@@ -5,8 +5,8 @@ use std::{env, fs, process};
 use palantir::glam::{UVec2, Vec2};
 use palantir::internals::{headless_test_gpu, main_pass_counts};
 use palantir::{
-    Action, AgentWindow, Button, ColorScheme, Configure, ErrorChain, Harness, HarnessDepth, Image,
-    Key, Locator, Palette, PointerButton, Rect, Shortcut, ShortcutMods, SrgbaU8, SystemScale,
+    AgentWindow, Button, ColorScheme, Configure, ErrorChain, Harness, HarnessDepth, Image, Key,
+    Locator, Palette, PlayStep, PointerButton, Rect, Shortcut, ShortcutMods, SrgbaU8, SystemScale,
     WheelDelta, ZoomFactor,
 };
 
@@ -77,7 +77,7 @@ fn locators_read_each_form() {
     ] {
         assert_eq!(
             steps(&format!("hover {word}")),
-            [StepKind::Act(Action::Hover(want))],
+            [StepKind::Act(PlayStep::Hover(want))],
             "{word}"
         );
     }
@@ -90,7 +90,7 @@ fn locators_read_each_form() {
     ] {
         assert_eq!(
             steps(&format!("hover {label:?}")),
-            [StepKind::Act(Action::Hover(text(label)))],
+            [StepKind::Act(PlayStep::Hover(text(label)))],
             "{label:?}"
         );
     }
@@ -120,36 +120,36 @@ fn each_instruction_reads_its_words() {
     assert_eq!(
         steps(script),
         [
-            StepKind::Act(Action::click("A")),
-            StepKind::Act(Action::Click {
+            StepKind::Act(PlayStep::click("A")),
+            StepKind::Act(PlayStep::Click {
                 at: at(),
                 button: PointerButton::Right,
                 mods: ShortcutMods::CTRL | ShortcutMods::SHIFT,
             }),
-            StepKind::Act(Action::DoubleClick(at())),
-            StepKind::Act(Action::Drag {
+            StepKind::Act(PlayStep::DoubleClick(at())),
+            StepKind::Act(PlayStep::Drag {
                 from: at(),
                 to: Locator::point(Vec2::new(5.0, 6.0)),
                 button: PointerButton::Left,
                 mods: ShortcutMods::ALT,
-                steps: Action::DRAG_STEPS,
+                steps: PlayStep::DRAG_STEPS,
             }),
-            StepKind::Act(Action::Scroll {
+            StepKind::Act(PlayStep::Scroll {
                 at: at(),
                 delta: WheelDelta::pixels(Vec2::new(0.0, -40.0)),
             }),
-            StepKind::Act(Action::Scroll {
+            StepKind::Act(PlayStep::Scroll {
                 at: at(),
                 delta: WheelDelta::notches(Vec2::new(0.0, -3.0)),
             }),
-            StepKind::Act(Action::Pinch {
+            StepKind::Act(PlayStep::Pinch {
                 at: at(),
                 factor: ZoomFactor::new(1.25).unwrap(),
             }),
-            StepKind::Act(Action::Key(Shortcut::ctrl('z'))),
-            StepKind::Act(Action::Type("hello world".to_owned())),
-            StepKind::Act(Action::Wait(Duration::from_millis(300))),
-            StepKind::Act(Action::Wait(Duration::from_secs(60))),
+            StepKind::Act(PlayStep::Key(Shortcut::ctrl('z'))),
+            StepKind::Act(PlayStep::Type("hello world".to_owned())),
+            StepKind::Act(PlayStep::Wait(Duration::from_millis(300))),
+            StepKind::Act(PlayStep::Wait(Duration::from_secs(60))),
             StepKind::Shot {
                 name: ShotName::checked("whole window").unwrap(),
                 region: None,
@@ -172,7 +172,7 @@ fn each_instruction_reads_its_words() {
     );
     assert_eq!(
         steps("key enter"),
-        [StepKind::Act(Action::Key(Shortcut::key(Key::Enter)))]
+        [StepKind::Act(PlayStep::Key(Shortcut::key(Key::Enter)))]
     );
 }
 

@@ -45,6 +45,7 @@ pub(crate) mod handle;
 mod input;
 mod loop_next;
 mod native;
+mod native_window;
 mod owned_input_event;
 #[cfg_attr(target_os = "macos", path = "platform/macos.rs")]
 #[cfg_attr(target_os = "windows", path = "platform/windows.rs")]
@@ -79,7 +80,6 @@ mod system_follow;
 mod system_report;
 mod user_event;
 mod wake_latch;
-mod window;
 mod window_set;
 pub(crate) mod winit_host_builder;
 
@@ -99,10 +99,10 @@ use crate::host::winit::error::WinitHostError;
 use crate::host::winit::frame_log::FrameLog;
 use crate::host::winit::handle::HostHandle;
 use crate::host::winit::loop_next::LoopNext;
+use crate::host::winit::native_window::FrameTurn;
 use crate::host::winit::runtime::WinitRuntime;
 use crate::host::winit::system_report::WatchEvent;
 use crate::host::winit::user_event::{MainTask, UserEvent};
-use crate::host::winit::window::FrameTurn;
 use crate::host::winit::winit_host_builder::WinitHostBuilder;
 use crate::ui::Ui;
 use crate::ui::app::App;

@@ -19,10 +19,10 @@ use crate::primitives::input::watch::KeyboardWake;
 use crate::primitives::input::watch::PointerWake;
 use crate::primitives::layout::sizing::Sizing;
 use crate::ui::Ui;
+use crate::ui::edit_end::EditEnd;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
-use crate::widgets::text_edit::edit_end::EditEnd;
 use glam::{UVec2, Vec2};
 use std::time::Duration;
 

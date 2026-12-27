@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use crate::internals::panic_probe;
-use crate::ui::state::*;
+use crate::ui::window::state::*;
 
 fn widget_id(n: u64) -> WidgetId {
     WidgetId::from_hash(n)

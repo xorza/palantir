@@ -5,11 +5,9 @@
 
 pub(crate) mod build_ctx;
 pub(crate) mod built_frame;
-pub(crate) mod frame_spec;
 pub(crate) mod overlay_marks;
 pub(crate) mod present_facts;
 pub(crate) mod present_strategy;
-pub(crate) mod screenshot_lane;
 
 use crate::common::tracy;
 use crate::damage::{Damage, DamageBase};
@@ -30,16 +28,16 @@ use crate::renderer::render_plan::RenderPlan;
 use crate::renderer::repaint_scissors::RepaintScissors;
 use crate::renderer::row_table::RowTable;
 use crate::ui::app::App;
+use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::RecordedFrame;
-use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::window_frames::WindowFrames;
-use crate::ui::window_frames::present::build_ctx::BuildCtx;
-use crate::ui::window_frames::present::built_frame::{BuiltFrame, CpuFrame, Fitted, PaintJob};
-use crate::ui::window_frames::present::frame_spec::FrameSpec;
-use crate::ui::window_frames::present::present_facts::{
+use crate::ui::window_frames::frame_spec::FrameSpec;
+use crate::ui::window_frames::presenter::build_ctx::BuildCtx;
+use crate::ui::window_frames::presenter::built_frame::{BuiltFrame, CpuFrame, Fitted, PaintJob};
+use crate::ui::window_frames::presenter::present_facts::{
     Escalation, PaintPath, PresentFacts, promote_share,
 };
-use crate::ui::window_frames::present::present_strategy::PresentStrategy;
+use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use std::mem;
 
 impl WindowFrames {

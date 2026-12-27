@@ -6,10 +6,10 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::sizing::Sizing;
 use crate::ui::Ui;
+use crate::ui::edit_end::EditEnd;
 use crate::widget_core::configure::Configure;
 use crate::widgets::drag_value::tests::support::{SCRUB, TYPED, deferred_frame};
 use crate::widgets::drag_value::{DragValue, DragValueState};
-use crate::widgets::text_edit::edit_end::EditEnd;
 use glam::{UVec2, Vec2};
 
 #[test]

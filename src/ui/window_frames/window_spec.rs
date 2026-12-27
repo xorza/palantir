@@ -1,8 +1,8 @@
 //! [`WindowSpec`]: what a window's frames open as.
 
 use crate::gpu::render_owner_id::RenderOwnerId;
-use crate::ui::window_frames::present::frame_spec::FrameSpec;
-use crate::ui::window_frames::present::present_strategy::PresentStrategy;
+use crate::ui::window_frames::frame_spec::FrameSpec;
+use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::window::window_token::WindowToken;
 
 /// What a window opens as: its token, the render owner its frames draw as, how it presents, and

@@ -1,7 +1,7 @@
 //! [`HostSeam`]: what a `Ui` and its host hand each other across frames.
 
 use crate::diagnostics::gpu_pass_stats::GpuPassStats;
-use crate::ui::window_frames::present::screenshot_lane::ScreenshotLane;
+use crate::ui::window_frames::screenshot_lane::ScreenshotLane;
 use crate::window::waker::Waker;
 use crate::window::window_frame_state::WindowFrameState;
 use crate::window::window_requests::WindowRequests;

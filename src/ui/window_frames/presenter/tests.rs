@@ -12,10 +12,10 @@ use crate::ui::app::App;
 use crate::ui::frame_report::RecordedFrame;
 use crate::ui::resources::UiResources;
 use crate::ui::window_frames::WindowFrames;
-use crate::ui::window_frames::present::build_ctx::BuildCtx;
-use crate::ui::window_frames::present::built_frame::CpuFrame;
-use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
-use crate::ui::window_frames::present::present_strategy::PresentStrategy;
+use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
+use crate::ui::window_frames::presenter::build_ctx::BuildCtx;
+use crate::ui::window_frames::presenter::built_frame::CpuFrame;
+use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::ui::window_frames::window_spec::WindowSpec;
 use crate::window::window_token::WindowToken;
 use glam::UVec2;
@@ -101,11 +101,11 @@ mod present_mode_tests {
     use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::rect::Rect;
     use crate::renderer::render_plan::RenderPlan;
-    use crate::ui::window_frames::present::present_facts::{
+    use crate::ui::window_frames::presenter::present_facts::{
         PaintPath, PresentFacts, promote_share, rows_per_mpx,
     };
-    use crate::ui::window_frames::present::present_strategy::PresentStrategy;
-    use crate::ui::window_frames::present::present_strategy::PresentStrategy::{
+    use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
+    use crate::ui::window_frames::presenter::present_strategy::PresentStrategy::{
         BackbufferCopy, DirectAdaptive, Retained,
     };
     use glam::UVec2;
@@ -315,8 +315,8 @@ mod present_mode_tests {
 
 mod output_validity_tests {
     use crate::display::system_scale::SystemScale;
-    use crate::ui::window_frames::present::frame_spec::TargetKey;
-    use crate::ui::window_frames::present::tests::new_frames;
+    use crate::ui::window_frames::frame_spec::TargetKey;
+    use crate::ui::window_frames::presenter::tests::new_frames;
     use glam::UVec2;
 
     use crate::gpu::frame::submission::Route;
@@ -327,13 +327,13 @@ mod output_validity_tests {
     use crate::primitives::geometry::rect::Rect;
     use crate::renderer::frontend::Frontend;
     use crate::renderer::render_plan::RenderPlan;
-    use crate::ui::app::RecordPass;
+    use crate::ui::record_pass::RecordPass;
     use crate::ui::window_frames::WindowFrames;
-    use crate::ui::window_frames::present::built_frame::BuiltFrame;
-    use crate::ui::window_frames::present::frame_spec::FrameSpec;
-    use crate::ui::window_frames::present::present_strategy::PresentStrategy;
-    use crate::ui::window_frames::present::screenshot_lane::PendingScreenshot;
-    use crate::ui::window_frames::present::tests::{config, spec};
+    use crate::ui::window_frames::frame_spec::FrameSpec;
+    use crate::ui::window_frames::presenter::built_frame::BuiltFrame;
+    use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
+    use crate::ui::window_frames::presenter::tests::{config, spec};
+    use crate::ui::window_frames::screenshot_lane::PendingScreenshot;
     use crate::window::error::ScreenshotError;
     use crate::window::screenshot::{ScreenshotId, ScreenshotRequest};
     use std::ops::Range;
@@ -700,10 +700,10 @@ mod lifecycle_tests {
     use crate::primitives::geometry::size::Size;
     use crate::ui::resources::UiResources;
     use crate::ui::window_frames::WindowFrames;
-    use crate::ui::window_frames::present::present_strategy::PresentStrategy;
-    use crate::ui::window_frames::present::tests::config;
-    use crate::ui::window_frames::present::tests::new_frames;
-    use crate::ui::window_frames::present::tests::spec;
+    use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
+    use crate::ui::window_frames::presenter::tests::config;
+    use crate::ui::window_frames::presenter::tests::new_frames;
+    use crate::ui::window_frames::presenter::tests::spec;
     use crate::ui::window_frames::window_spec::WindowSpec;
     use crate::window::window_token::WindowToken;
     use glam::UVec2;
@@ -754,7 +754,7 @@ mod lifecycle_tests {
 
 mod record_store_tests {
     use crate::damage::DamageBase;
-    use crate::ui::window_frames::present::tests::new_frames;
+    use crate::ui::window_frames::presenter::tests::new_frames;
     use std::time::Duration;
 
     use glam::{UVec2, Vec2};
@@ -768,8 +768,8 @@ mod record_store_tests {
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::renderer::frontend::Frontend;
     use crate::ui::window_frames::WindowFrames;
-    use crate::ui::window_frames::present::present_strategy::PresentStrategy;
-    use crate::ui::window_frames::present::tests::config;
+    use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
+    use crate::ui::window_frames::presenter::tests::config;
 
     use crate::shape::Shape;
 
@@ -982,13 +982,13 @@ mod record_store_tests {
 
 mod display_tests {
     use crate::display::system_scale::SystemScale;
-    use crate::ui::window_frames::present::tests::new_frames;
+    use crate::ui::window_frames::presenter::tests::new_frames;
     use glam::UVec2;
 
     use crate::display::user_scale::UserScale;
     use crate::primitives::geometry::size::Size;
-    use crate::ui::window_frames::present::present_strategy::PresentStrategy;
-    use crate::ui::window_frames::present::tests::{config, spec};
+    use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
+    use crate::ui::window_frames::presenter::tests::{config, spec};
 
     use crate::ui::resources::UiResources;
     use crate::window::window_token::WindowToken;
@@ -1076,8 +1076,8 @@ mod cutout_census_tests {
     use crate::ui::Ui;
     use crate::ui::resources::UiResources;
     use crate::ui::window_frames::WindowFrames;
-    use crate::ui::window_frames::present::build_ctx::BuildCtx;
-    use crate::ui::window_frames::present::present_strategy::PresentStrategy;
+    use crate::ui::window_frames::presenter::build_ctx::BuildCtx;
+    use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
     use crate::ui::window_frames::window_spec::WindowSpec;
     use crate::widget_core::configure::Configure;
     use crate::widgets::block::Block;
@@ -1478,14 +1478,14 @@ mod escalation_tests {
     use crate::shape::Shape;
     use crate::ui::Ui;
     use crate::ui::resources::UiResources;
-    use crate::ui::window_frames::present::build_ctx::BuildCtx;
-    use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
-    use crate::ui::window_frames::present::present_facts::{PaintPath, PresentFacts};
-    use crate::ui::window_frames::present::present_strategy::PresentStrategy;
-    use crate::ui::window_frames::present::present_strategy::PresentStrategy::{
+    use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
+    use crate::ui::window_frames::presenter::build_ctx::BuildCtx;
+    use crate::ui::window_frames::presenter::present_facts::{PaintPath, PresentFacts};
+    use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
+    use crate::ui::window_frames::presenter::present_strategy::PresentStrategy::{
         BackbufferCopy, DirectAdaptive, Retained,
     };
-    use crate::ui::window_frames::present::tests::{config, new_frames, spec};
+    use crate::ui::window_frames::presenter::tests::{config, new_frames, spec};
     use crate::widget_core::configure::Configure;
     use crate::widgets::panel::Panel;
     use crate::window::window_token::WindowToken;
@@ -1797,12 +1797,12 @@ mod capture_path_tests {
     use crate::shape::Shape;
     use crate::ui::Ui;
     use crate::ui::resources::UiResources;
-    use crate::ui::window_frames::present::frame_spec::FrameSpec;
-    use crate::ui::window_frames::present::frame_spec::TargetKey;
-    use crate::ui::window_frames::present::present_facts::PaintPath;
-    use crate::ui::window_frames::present::present_strategy::PresentStrategy;
-    use crate::ui::window_frames::present::tests::new_frames;
-    use crate::ui::window_frames::present::tests::{config, spec};
+    use crate::ui::window_frames::frame_spec::FrameSpec;
+    use crate::ui::window_frames::frame_spec::TargetKey;
+    use crate::ui::window_frames::presenter::present_facts::PaintPath;
+    use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
+    use crate::ui::window_frames::presenter::tests::new_frames;
+    use crate::ui::window_frames::presenter::tests::{config, spec};
     use crate::widget_core::configure::Configure;
     use crate::widgets::panel::Panel;
     use crate::window::window_token::WindowToken;

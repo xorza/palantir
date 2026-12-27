@@ -28,11 +28,11 @@ impl StateMap {
     ///
     /// While the row is lent already.
     #[track_caller]
-    pub(super) fn lend<T: 'static>(&mut self, id: WidgetId) -> Option<T> {
+    pub(crate) fn lend<T: 'static>(&mut self, id: WidgetId) -> Option<T> {
         self.stores.get_or_default::<Store<T>>().lend(id)
     }
 
-    pub(super) fn put<T: 'static>(&mut self, id: WidgetId, value: T) {
+    pub(crate) fn put<T: 'static>(&mut self, id: WidgetId, value: T) {
         self.stores.get_or_default::<Store<T>>().put(id, value);
     }
 
@@ -42,7 +42,7 @@ impl StateMap {
     ///
     /// While the row is lent out: the lend's [`Self::put`] would overwrite `value`.
     #[track_caller]
-    pub(super) fn set<T: 'static>(&mut self, id: WidgetId, value: T) {
+    pub(crate) fn set<T: 'static>(&mut self, id: WidgetId, value: T) {
         self.stores.get_or_default::<Store<T>>().set(id, value);
     }
 
@@ -52,7 +52,7 @@ impl StateMap {
     ///
     /// While the row is lent out.
     #[track_caller]
-    pub(super) fn remove<T: 'static>(&mut self, id: WidgetId) -> Option<T> {
+    pub(crate) fn remove<T: 'static>(&mut self, id: WidgetId) -> Option<T> {
         self.stores.get_mut::<Store<T>>()?.remove(id)
     }
 
@@ -60,7 +60,7 @@ impl StateMap {
     ///
     /// While the row is lent out.
     #[track_caller]
-    pub(super) fn try_get<T: 'static>(&self, id: WidgetId) -> Option<&T> {
+    pub(crate) fn try_get<T: 'static>(&self, id: WidgetId) -> Option<&T> {
         self.stores.get::<Store<T>>()?.try_get(id)
     }
 
