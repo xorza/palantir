@@ -3,7 +3,7 @@
 ## Architecture
 
 - accessibility through AccessKit
-- typed actions, handled once after the record
+- typed actions, handled ahead of the record ([proposal](proposals/typed-actions.md))
 - prototype: build content once its size is known, no relayout
 - built-in widgets on the public API alone
 - split into crates: core, renderer, host, widgets
