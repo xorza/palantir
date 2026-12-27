@@ -202,7 +202,7 @@ mod tests {
         let mut h = Harness::acting(surface);
         let frame = |h: &mut Harness<Edit<T>>, value: &mut T, disabled: bool| {
             h.frame_live(value, |ui, value| {
-                show(ui, value, disabled).on_event(ui, Clone::clone);
+                show(ui, value, disabled).on_event(ui, |edit| edit);
             })
         };
         frame(&mut h, &mut value, false);

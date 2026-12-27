@@ -3,10 +3,11 @@
 use palantir::glam::{UVec2, Vec2};
 use palantir::internals::Ui;
 use palantir::{
-    AnimationSpec, Axis, Block, Border, Button, Checkbox, Chrome, ColorCoords, ColorField,
-    ColorModel, ColorPicker, ColorScheme, ColorStrip, ComboBox, Configure, Corners, DragValue,
-    Image, InputEvent, Key, KeyText, Modal, Paint, Panel, ProgressBar, RadioGroup, RadioLook, Rect,
-    RgbaF32, Shape, SizeSpec, Sizing, Slider, Spinner, SrgbaU8, SwatchRow, Switch, Text, TextEdit,
+    AnimationSpec, Axis, Block, Border, Button, Checkbox, Chrome, ClipMode, ColorCoords,
+    ColorField, ColorModel, ColorPicker, ColorScheme, ColorStrip, ComboBox, Configure, Corners,
+    DragValue, Image, InputEvent, Key, KeyText, Modal, Paint, Panel, ProgressBar, RadioGroup,
+    RadioLook, Rect, RgbaF32, Shape, SizeSpec, Sizing, Slider, Spinner, SrgbaU8, SwatchRow, Switch,
+    Text, TextEdit,
 };
 
 use crate::fixtures;
@@ -35,7 +36,7 @@ fn green_rim(width: f32, corners: Corners) -> Chrome {
 
 /// `panel` clipping a black child that fills it to its own rounded background.
 fn rounded_clip(ui: &mut Ui, panel: Panel) {
-    panel.clip_rounded().show(ui, |ui| {
+    panel.clip(ClipMode::Rounded).show(ui, |ui| {
         Block::new()
             .id_salt("inner")
             .size(SizeSpec::FILL)
@@ -180,7 +181,7 @@ fn rounded_clip_survives_surface_resize() {
                     RgbaF32::srgb(0.2, 0.2, 0.3),
                     Corners::all(8.0),
                 ))
-                .clip_rounded()
+                .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
                     Block::new()
                         .id_salt("square")
@@ -355,7 +356,7 @@ fn combo_box_closed_matches_golden() {
     let selected = options[1];
     GoldenName::ComboBoxClosed.assert_scene(UVec2::new(220, 70), |ui| {
         padded(ui, 16.0, |ui| {
-            ComboBox::new(&selected, options)
+            ComboBox::new(&selected, options, |text| *text)
                 .size((Sizing::fixed(160.0), Sizing::HUG))
                 .id_salt("cb")
                 .show(ui);

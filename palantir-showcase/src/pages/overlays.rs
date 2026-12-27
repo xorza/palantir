@@ -6,7 +6,7 @@ use std::time::Duration;
 use palantir::widget::Recorder;
 use palantir::{
     Align, Anchor, AnchorAlign, Block, Button, Checkbox, Configure, Justify, Key, Menu, MenuBar,
-    MenuItem, MenuSeparator, MenuTheme, Modal, OverlayClose, Panel, Popup, Response, Sense,
+    MenuItem, MenuSeparator, MenuTheme, Modal, OverlayClose, Panel, Popup, Rect, Response, Sense,
     Shortcut, SizeSpec, Sizing, Slider, Spacing, Text, Theme, Tooltip, fmt,
 };
 
@@ -124,7 +124,7 @@ fn anchor_section(ui: &mut Ui, k: Kit, s: &State) {
         .apis(&[
             api!(Anchor::below),
             api!(Anchor::with_align),
-            api!(Popup::anchor_widget),
+            api!(Popup::beside as fn(_, &'static Response, fn(Rect) -> Anchor) -> _),
         ])
         .show(ui, k, |ui| {
             scaffold::note(
@@ -173,18 +173,14 @@ fn anchor_section(ui: &mut Ui, k: Kit, s: &State) {
                         .chrome(scaffold::swatch_chrome(k.swatch.teal))
                         .show(ui);
                     if s.anchored {
-                        // The target has no rect in the frame that first shows it, which then
-                        // records again, as `anchor_widget` asks.
-                        let rect = target.rect.unwrap_or_default();
-                        let anchor = match s.side {
-                            Side::Below => Anchor::below(rect),
-                            Side::Above => Anchor::above(rect),
-                            Side::LeftOf => Anchor::left_of(rect),
-                            Side::RightOf => Anchor::right_of(rect),
+                        let side = match s.side {
+                            Side::Below => Anchor::below,
+                            Side::Above => Anchor::above,
+                            Side::LeftOf => Anchor::left_of,
+                            Side::RightOf => Anchor::right_of,
                         };
                         Popup::new()
-                            .anchor(anchor.with_align(s.align).with_gap(6.0))
-                            .anchor_widget(target.id)
+                            .beside(&target, |rect| side(rect).with_align(s.align).with_gap(6.0))
                             .click_outside(None)
                             .padding((10.0, 6.0))
                             .show(ui, |ui| {

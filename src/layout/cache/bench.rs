@@ -28,6 +28,7 @@ use crate::internals::cache_fixture::{
 };
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::primitives::paint::border::Border;
@@ -68,7 +69,7 @@ fn build_list(ui: &mut Ui) {
                     .padding(8.0)
                     .size(SizeSpec::FILL_W)
                     .chrome(group_chrome.clone())
-                    .clip_rounded()
+                    .clip(ClipMode::Rounded)
                     .show(ui, |ui| {
                         Text::new("Group header — interesting copy that wraps")
                             .id_salt(("h-g-hdr", g))
@@ -81,7 +82,7 @@ fn build_list(ui: &mut Ui) {
                                 .padding(6.0)
                                 .size(SizeSpec::FILL_W)
                                 .chrome(row_bg.clone())
-                                .clip_rounded()
+                                .clip(ClipMode::Rounded)
                                 .show(ui, |ui| {
                                     // Adds a nesting level.
                                     Panel::zstack()
@@ -135,8 +136,8 @@ fn shaped() -> Harness {
 fn build_grid_intrinsics(ui: &mut Ui) {
     Grid::new()
         .id_salt("grid-intrinsic-root")
-        .cols([Track::HUG, Track::HUG])
-        .rows([Track::HUG; GRID_ROWS])
+        .cols(&[Track::HUG, Track::HUG])
+        .rows(&[Track::HUG; GRID_ROWS])
         .size(SizeSpec::FILL_W)
         .show(ui, |ui| {
             for row in 0..GRID_ROWS {

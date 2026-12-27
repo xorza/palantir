@@ -446,7 +446,7 @@ fn a_space_that_acts_holds_the_keys_behind_it() {
             Checkbox::new(checked)
                 .id(target())
                 .show(ui)
-                .on_event(ui, |edit| *edit);
+                .on_event(ui, |edit| edit);
         })
     };
     frame(&mut h);

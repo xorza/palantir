@@ -1316,7 +1316,7 @@ pub(crate) mod test_internals {
         let mut response = response
             .on_click(ui, |click| Heard::Click(PointerButton::Left, click.count))
             .on_double_click(ui, |_| Heard::Double)
-            .on_secondary_click(ui, |click| Heard::Click(PointerButton::Right, click.count))
+            .on_right_click(ui, |click| Heard::Click(PointerButton::Right, click.count))
             .on_scroll(ui, |scroll| Heard::Scroll(scroll.delta));
         for button in PointerButton::ALL {
             response = response

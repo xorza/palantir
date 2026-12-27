@@ -142,7 +142,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                     .id_salt("to")
                     .show(ui)
                     .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.to, v));
-                ComboBox::labeled(&l.space, SPACES, |space| space.0)
+                ComboBox::new(&l.space, SPACES, |space| space.0)
                     .size((Sizing::fixed(120.0), Sizing::HUG))
                     .show(ui)
                     .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.space, v));

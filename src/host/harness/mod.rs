@@ -627,28 +627,16 @@ impl<A: 'static> Harness<A> {
         self.on_input(InputEvent::PointerMoved(point))
     }
 
-    /// Move the pointer to `at` and scroll by `delta` logical pixels, as a touchpad does;
-    /// positive `y` scrolls content down.
+    /// Move the pointer to `at` and scroll by `delta`: [`WheelDelta::pixels`] as a touchpad does,
+    /// [`WheelDelta::notches`] as a wheel turns, a line each. Positive `y` scrolls content down.
     ///
     /// # Panics
     ///
     /// As [`Self::hover`].
     #[track_caller]
-    pub fn scroll_pixels(&mut self, at: impl Into<Locator>, delta: Vec2) -> InputDelta {
+    pub fn scroll(&mut self, at: impl Into<Locator>, delta: WheelDelta) -> InputDelta {
         self.hover(at);
-        self.on_input(InputEvent::Scroll(WheelDelta::pixels(delta)))
-    }
-
-    /// Move the pointer to `at` and turn a wheel by `delta` notches, a line each; positive `y`
-    /// scrolls content down.
-    ///
-    /// # Panics
-    ///
-    /// As [`Self::hover`].
-    #[track_caller]
-    pub fn scroll_notches(&mut self, at: impl Into<Locator>, delta: Vec2) -> InputDelta {
-        self.hover(at);
-        self.on_input(InputEvent::Scroll(WheelDelta::notches(delta)))
+        self.on_input(InputEvent::Scroll(delta))
     }
 
     /// Move the pointer to `at` and pinch by `factor`: above 1 zooms in.

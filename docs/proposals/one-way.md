@@ -6,35 +6,8 @@ get much shorter. Counts are call sites in the two showcases and examples / in D
 Line counts are estimates; nothing here is built or measured yet.
 
 Each batch leaves the gate green and stands alone. An item is deleted as it lands, and a decision
-that lasts moves to the `AGENTS.md` of what it governs. Batch 1, the insides, is done.
-
-## 2. Public: a setter that spells another
-
-- [ ] **`Configurator` out.** Each of the 45 `Configure` setters is written twice, consuming and
-  borrowing. `configure()` returns `&mut Widget`, and the setter is written once. A widget's author
-  changes one return type (3 in the showcases), an app nothing. About −350. Cost: a caller with
-  `&mut Widget` can swap the whole widget, which `Configurator` hid.
-- [ ] **`hidden`, `collapsed`, `clip_rect`, `clip_rounded` out** for `visibility(..)` and
-  `clip(ClipMode::..)`. The first two are 0/0, the last two 21/3, beside `clip(..)` 2/2. Overturns
-  the `visibility` / `hidden` example under Names in `AGENTS.md`.
-- [ ] **Text setters of `TextEdit` and `EditableLabel` out**, eight each, 0/1 in all: one
-  `text_style(TextStyleOverrides)`. `Text` keeps its own.
-- [ ] **`.chrome()` of the five floats and `Modal::scrim` out**, 0/0: `.style(..)` holds both.
-- [ ] **`Scroll`**: `overlay_bars`, `hidden_bars` out for `bar_mode(..)`, `zoomable` for
-  `zoom_config(..)`.
-- [ ] **`on_operation` out, and `on_event` hands its event by value**: `.on_event(ui,
-  Action::Dock)`, where all 5 callers now unpack a reference. `on_close` stays, as its name says
-  what happened.
-- [ ] **`Grid<Rows, Cols>` to `Grid<'a>`** over two slices: `.rows(&[Track::HUG, Track::FILL])`.
-- [ ] **`Popup::anchor` with `anchor_widget`** to one setter of the widget and its side; no caller
-  sets one alone.
-- [ ] **`ComboBox::labeled` and `TabbedView::labeled` renamed `new`**, the form without a label fn
-  out (`ComboBox` 5/0 beside 10/3).
-- [ ] **`WindowConfig::with_desktop_pos` and `with_maximized` out** for `with_geometry`, which
-  Darkroom rebuilds by hand from the two.
-- [ ] **`on_secondary_click` renamed `on_right_click`**, as the button, `Response::right` and the
-  harness say it.
-- [ ] **`Harness::scroll_pixels` and `scroll_notches`** to `scroll(at, WheelDelta)`, as `PlayStep`.
+that lasts moves to the `AGENTS.md` of what it governs. Batches 1, the insides, and 2, the setters,
+are done.
 
 ## 3. Public: values and types
 
@@ -73,6 +46,9 @@ that lasts moves to the `AGENTS.md` of what it governs. Batch 1, the insides, is
 
 ## Kept
 
+- **The text setters of `TextEdit` and `EditableLabel`, `chrome` of the floats, `Modal::scrim`,
+  `WindowConfig::with_desktop_pos` and `with_maximized`**: one call for a one-off, where the other
+  route builds a struct.
 - **`hexa` beside `hex`**: `0xRRGGBBAA` is a form colors are written in, and a fraction would not
   give its byte.
 - **`Chrome::rounded`, `with_border`, `with_fill`, `FILL_W`, `grid_cell((r, c))`, `settle`,

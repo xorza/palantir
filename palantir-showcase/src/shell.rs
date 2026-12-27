@@ -4,10 +4,10 @@
 use std::{mem, vec};
 
 use palantir::{
-    Align, App, Assets, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Commands, Configure,
-    Corners, FontFamily, Frame, Justify, Key, OpenEdit, Palette, Panel, PopupTrigger, Scroll,
-    Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text, TextEdit, TextWrap, Tooltip,
-    UserScale, VAlign, Vsync, WidgetId, Window, WindowSettings, WindowToken, fmt,
+    Align, App, Assets, BarMode, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Commands,
+    Configure, Corners, FontFamily, Frame, Justify, Key, OpenEdit, Palette, Panel, PopupTrigger,
+    Scroll, Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text, TextEdit, TextWrap,
+    Tooltip, UserScale, VAlign, Vsync, WidgetId, Window, WindowSettings, WindowToken, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -564,7 +564,7 @@ impl Shell {
                         Scroll::vertical()
                             .id_salt(page.label)
                             .size(SizeSpec::FILL)
-                            .overlay_bars()
+                            .bar_mode(BarMode::Overlay)
                             // Keeps the overlay bar off the page's right edge.
                             .padding((0.0, 0.0, M.space.lg, 0.0))
                             .show(ui, |ui| {

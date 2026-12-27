@@ -31,7 +31,7 @@ use crate::ui::row_maps::{Made, RowInput};
 ///         .show(ui)
 ///         .on_click(ui, move |_| Action::Open(idx))
 ///         .on_double_click(ui, move |_| Action::Rename(idx))
-///         .on_secondary_click(ui, move |_| Action::Pin(idx));
+///         .on_right_click(ui, move |_| Action::Pin(idx));
 /// }
 /// ```
 ///
@@ -106,7 +106,7 @@ impl<E> Response<E> {
     }
 
     /// A right click.
-    pub fn on_secondary_click<A: 'static>(
+    pub fn on_right_click<A: 'static>(
         self,
         ui: &mut Ui<A>,
         map: impl Fn(Click) -> A + 'static,
@@ -171,12 +171,16 @@ impl<E> Response<E> {
         self
     }
 
-    /// What a widget of your own makes, as its [`Behavior`](crate::widget::Behavior) hands it over.
-    pub fn on_event<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(&E) -> A + 'static) -> Self
+    /// What the widget makes, whole: a [`DockOperation`](crate::DockOperation) of a dock, a
+    /// [`TabOperation`](crate::TabOperation) of a tab strip, or what the
+    /// [`Behavior`](crate::widget::Behavior) of a widget of your own hands over.
+    pub fn on_event<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(E) -> A + 'static) -> Self
     where
-        E: 'static,
+        E: Clone + 'static,
     {
-        self.event_row(ui, move |made| made.event.downcast_ref::<E>().map(&map))
+        self.event_row(ui, move |made| {
+            made.event.downcast_ref::<E>().cloned().map(&map)
+        })
     }
 }
 
@@ -192,7 +196,7 @@ impl Response<OverlayClose> {
         ui: &mut Ui<A>,
         map: impl Fn(OverlayClose) -> A + 'static,
     ) -> Self {
-        self.on_event(ui, move |&how| map(how))
+        self.on_event(ui, map)
     }
 }
 

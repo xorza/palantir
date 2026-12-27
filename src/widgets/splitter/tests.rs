@@ -45,7 +45,7 @@ fn frame_of(
         build(size)
             .id(split_id())
             .show(ui, |_, _| {})
-            .on_event(ui, |edit| *edit);
+            .on_event(ui, |edit| edit);
     })
 }
 
@@ -125,7 +125,7 @@ fn a_live_drag_shows_the_size_it_reached() {
                 .id(split_id())
                 .disabled(disabled)
                 .show(ui, |_, _| {})
-                .on_event(ui, |edit| *edit);
+                .on_event(ui, |edit| edit);
         });
         (size, first_width(h))
     };
@@ -163,7 +163,7 @@ fn divider_drag_is_scale_invariant() {
                         floored_row(size)
                             .id(split_id())
                             .show(ui, |_, _| {})
-                            .on_event(ui, |edit| *edit);
+                            .on_event(ui, |edit| edit);
                     });
             });
         };
@@ -214,7 +214,7 @@ fn divider_and_pane_stop_together_when_content_is_rigid() {
                                 .show(ui);
                         }
                     })
-                    .on_event(ui, |edit| *edit);
+                    .on_event(ui, |edit| edit);
             })
             .0
         };
@@ -739,7 +739,7 @@ fn a_seam_held_by_content_moves_from_where_it_is_drawn() {
                                 .show(ui);
                         }
                     })
-                    .on_event(ui, |edit| *edit);
+                    .on_event(ui, |edit| edit);
             });
             first_width(h)
         };

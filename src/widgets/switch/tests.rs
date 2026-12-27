@@ -97,7 +97,7 @@ fn knob_rests_inset_from_the_end_it_sits_against() {
             .id(id)
             .label("Wi-Fi")
             .show(ui)
-            .on_event(ui, |edit| *edit);
+            .on_event(ui, |edit| edit);
     };
     // `[left, top, right, bottom]`, the knob's margins in the track.
     let margins = |h: &Harness<Edit<bool>>| {
@@ -136,7 +136,7 @@ fn the_knob_wears_the_ink_of_its_state() {
             .id(id)
             .label("Wi-Fi")
             .show(ui)
-            .on_event(ui, |edit| *edit);
+            .on_event(ui, |edit| edit);
     };
     let knob_fill = |h: &Harness<Edit<bool>>| {
         let chrome = h
@@ -188,7 +188,7 @@ fn one_share_places_the_knob_and_blends_its_ink() {
             .id(id)
             .style(&style)
             .show(ui)
-            .on_event(ui, |edit| *edit);
+            .on_event(ui, |edit| edit);
     };
     h.frame_over(&mut on, record);
     h.click(id);

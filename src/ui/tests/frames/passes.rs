@@ -20,10 +20,12 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
+use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::sense::Sense;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::image::Image;
@@ -153,7 +155,11 @@ fn an_edge_takes_one_record() {
         ("click", &|h| _ = h.release(left), 2),
         ("press on nothing", &|h| _ = h.press(off, left), 1),
         ("release on nothing", &|h| _ = h.release(left), 1),
-        ("scroll", &|h| _ = h.scroll_pixels(on, Vec2::Y), 1),
+        (
+            "scroll",
+            &|h| _ = h.scroll(on, WheelDelta::pixels(Vec2::Y)),
+            1,
+        ),
         ("key", &|h| _ = h.key_down(Key::Enter), 1),
     ];
     for (label, input, acts) in steps {
@@ -353,7 +359,7 @@ fn a_hover_the_layout_moved_takes_the_next_frame() {
     let at = Vec2::new(50.0, 25.0);
     h.hover(at);
     assert_eq!(hovered_row(&mut h), (Some(0), false));
-    h.scroll_pixels(at, Vec2::new(0.0, 50.0));
+    h.scroll(at, WheelDelta::pixels(Vec2::new(0.0, 50.0)));
     assert_eq!(hovered_row(&mut h), (Some(0), true));
     assert_eq!(hovered_row(&mut h), (Some(1), false));
 }
@@ -556,7 +562,10 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
                     Does::Moves | Does::MovesOutOfView => f32::from(frame),
                     _ => 0.0,
                 };
-                let clip = Panel::canvas().auto_id().size((100.0, 100.0)).clip_rect();
+                let clip = Panel::canvas()
+                    .auto_id()
+                    .size((100.0, 100.0))
+                    .clip(ClipMode::Rect);
                 clip.show(ui, |ui| {
                     if does == Does::ShowsGpuOutOfView {
                         let view = GpuView::new(&paint).auto_id().size((20.0, 20.0));

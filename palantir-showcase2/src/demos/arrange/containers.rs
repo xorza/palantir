@@ -225,8 +225,8 @@ impl Demo for Containers {
             Layout::Canvas => Panel::canvas(),
             Layout::Grid => {
                 Grid::new()
-                    .cols([self.nav, Track::FILL, Track::HUG])
-                    .rows([Track::fixed(40.0), Track::FILL])
+                    .cols(&[self.nav, Track::FILL, Track::HUG])
+                    .rows(&[Track::fixed(40.0), Track::FILL])
                     .gap(self.gap)
                     .line_gap(self.line_gap)
                     .size(size)

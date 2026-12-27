@@ -6,7 +6,8 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use palantir::{
-    Button, Chrome, Configure, Corners, Panel, Scroll, SizeSpec, Sizing, Text, VAlign, fmt,
+    BarMode, Button, Chrome, ClipMode, Configure, Corners, Panel, Scroll, SizeSpec, Sizing, Text,
+    VAlign, fmt,
 };
 
 use crate::action::Ui;
@@ -132,12 +133,12 @@ impl Listing {
             .id_salt("code")
             .size(SizeSpec::FILL)
             .chrome(k.t.card())
-            .clip_rounded()
+            .clip(ClipMode::Rounded)
             .show(ui, |ui| {
                 Scroll::both()
                     .id_salt("code lines")
                     .size(SizeSpec::FILL)
-                    .overlay_bars()
+                    .bar_mode(BarMode::Overlay)
                     .padding(M.space.lg)
                     .show(ui, |ui| {
                         // A scroll along both axes stacks what it holds.

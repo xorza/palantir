@@ -182,23 +182,26 @@ fn landscape(ui: &mut Ui, visits: u32) {
     let sky = Gradient::linear(FRAC_PI_2, [RgbaF32::hex(0x1b2a4a), RgbaF32::hex(0xe8905a)]);
     let filled = SizeSpec::new(Sizing::fixed(SIZE.0), Sizing::fixed(SIZE.1));
     // Its own clip, inside the card's: the two cut as one.
-    Panel::canvas().size(filled).clip_rect().show(ui, |ui| {
-        ui.add_shape(Shape::rect(), sky);
-        let sun = Shape::circle().at(Rect::new(250.0, 60.0, 64.0, 64.0));
-        ui.add_shape(sun, RgbaF32::hex(0xffd9a0));
-        for ([left, top, right], color) in PEAKS {
-            ui.add_shape(Shape::triangle(left, top, right).radius(8.0), color);
-        }
-        let ground = Shape::rect().at(Rect::new(0.0, 270.0, SIZE.0, 70.0));
-        ui.add_shape(ground, RgbaF32::hex(0x2a2440));
-        let label = match visits {
-            0 => ui.intern("Visit the hut"),
-            visits => fmt!(ui, "Visited {visits}×"),
-        };
-        let hut = Button::new().id(hut_id()).label(label).at((160.0, 256.0));
-        hut.show(ui)
-            .on_click(ui, |_| stage::change(|demo: &mut Clip| demo.visits += 1));
-    });
+    Panel::canvas()
+        .size(filled)
+        .clip(ClipMode::Rect)
+        .show(ui, |ui| {
+            ui.add_shape(Shape::rect(), sky);
+            let sun = Shape::circle().at(Rect::new(250.0, 60.0, 64.0, 64.0));
+            ui.add_shape(sun, RgbaF32::hex(0xffd9a0));
+            for ([left, top, right], color) in PEAKS {
+                ui.add_shape(Shape::triangle(left, top, right).radius(8.0), color);
+            }
+            let ground = Shape::rect().at(Rect::new(0.0, 270.0, SIZE.0, 70.0));
+            ui.add_shape(ground, RgbaF32::hex(0x2a2440));
+            let label = match visits {
+                0 => ui.intern("Visit the hut"),
+                visits => fmt!(ui, "Visited {visits}×"),
+            };
+            let hut = Button::new().id(hut_id()).label(label).at((160.0, 256.0));
+            hut.show(ui)
+                .on_click(ui, |_| stage::change(|demo: &mut Clip| demo.visits += 1));
+        });
 }
 
 /// A mountain whose top is at `x`, `y` and whose foot, at the ground, is `width` wide.

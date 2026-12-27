@@ -4,8 +4,8 @@
 
 use palantir::glam::Vec2;
 use palantir::{
-    Align, Block, Border, Chrome, ComboBox, Configure, Corners, CubicBezier, Gradient, LineCap,
-    Paint, Panel, QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke, Text,
+    Align, Block, Border, Chrome, ClipMode, ComboBox, Configure, Corners, CubicBezier, Gradient,
+    LineCap, Paint, Panel, QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke, Text,
     TranslateScale,
 };
 
@@ -33,7 +33,7 @@ pub(crate) fn prepare(app: &mut AppState) {
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     live(ui, k, app);
     Section::new("Clip modes")
-        .apis(&[api!(Panel::clip_rect), api!(Panel::clip_rounded)])
+        .apis(&[api!(Panel::clip), api!(type ClipMode)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -42,9 +42,9 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
             );
             scaffold::tiles(ui, |ui| {
                 for (label, mode) in [
-                    ("None — the child spills", Mode::None),
-                    ("Rect — square cut at the bounds", Mode::Rect),
-                    ("Rounded — follows the radius", Mode::Rounded),
+                    ("None — the child spills", ClipMode::None),
+                    ("Rect — square cut at the bounds", ClipMode::Rect),
+                    ("Rounded — follows the radius", ClipMode::Rounded),
                 ] {
                     ClipCard {
                         label,
@@ -67,17 +67,17 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
             for card in [
                 ClipCard {
                     label: "padded, no clip",
-                    mode: Mode::None,
+                    mode: ClipMode::None,
                     padding: 28.0,
                 },
                 ClipCard {
                     label: "padded, Rect",
-                    mode: Mode::Rect,
+                    mode: ClipMode::Rect,
                     padding: 28.0,
                 },
                 ClipCard {
                     label: "padded, Rounded",
-                    mode: Mode::Rounded,
+                    mode: ClipMode::Rounded,
                     padding: 14.0,
                 },
             ] {
@@ -153,7 +153,7 @@ const BOARD: f32 = 200.0;
 /// antialiased, with nothing past it.
 fn cases(ui: &mut Ui, k: Kit) {
     Section::new("Rounded clip cases")
-        .apis(&[api!(Panel::clip_rounded), api!(Corners::new)])
+        .apis(&[api!(Panel::clip), api!(Corners::new)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -201,7 +201,7 @@ fn clip_at(
         .at(pos)
         .size((Sizing::fixed(size.x), Sizing::fixed(size.y)))
         .chrome(Chrome::rounded(k.t.ground, corners).with_border(Border::new(k.t.border, 1.0)))
-        .clip_rounded()
+        .clip(ClipMode::Rounded)
         .show(ui, body);
 }
 
@@ -424,7 +424,7 @@ fn inside_border(ui: &mut Ui, k: Kit) {
             Chrome::rounded(k.t.ground, Corners::all(40.0))
                 .with_border(Border::new(k.swatch.violet, 6.0)),
         )
-        .clip_rounded()
+        .clip(ClipMode::Rounded)
         .show(ui, spiller_of(k.swatch.lime));
 }
 
@@ -455,13 +455,6 @@ impl Default for TransformKnobs {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Mode {
-    None,
-    Rect,
-    Rounded,
-}
-
 /// Card with a large corner radius so the rect scissor and rounded clip differ clearly.
 fn card_chrome(k: Kit) -> Chrome {
     Chrome::rounded(k.t.ground, Corners::all(28.0)).with_border(Border::new(k.t.border, 1.5))
@@ -470,7 +463,7 @@ fn card_chrome(k: Kit) -> Chrome {
 #[derive(Debug)]
 struct ClipCard {
     label: &'static str,
-    mode: Mode,
+    mode: ClipMode,
     padding: f32,
 }
 
@@ -489,16 +482,12 @@ impl ClipCard {
                     .size(SizeSpec::FILL)
                     .child_align(Align::CENTER)
                     .show(ui, |ui| {
-                        let mut panel = Panel::zstack()
+                        Panel::zstack()
                             .size((Sizing::fixed(CARD), Sizing::fixed(CARD)))
                             .padding(padding)
-                            .chrome(card_chrome(k));
-                        panel = match mode {
-                            Mode::None => panel,
-                            Mode::Rect => panel.clip_rect(),
-                            Mode::Rounded => panel.clip_rounded(),
-                        };
-                        panel.show(ui, |ui| spiller(ui, k));
+                            .chrome(card_chrome(k))
+                            .clip(mode)
+                            .show(ui, |ui| spiller(ui, k));
                     });
             });
     }
@@ -524,15 +513,15 @@ fn tile(ui: &mut Ui, k: Kit) {
         .show(ui);
 }
 
-static MODES: [(&str, Mode); 3] = [
-    ("None", Mode::None),
-    ("Rect", Mode::Rect),
-    ("Rounded", Mode::Rounded),
+static MODES: [(&str, ClipMode); 3] = [
+    ("None", ClipMode::None),
+    ("Rect", ClipMode::Rect),
+    ("Rounded", ClipMode::Rounded),
 ];
 
 #[derive(Debug)]
 struct LiveClip {
-    mode: (&'static str, Mode),
+    mode: (&'static str, ClipMode),
     padding: f32,
 }
 
@@ -547,7 +536,7 @@ impl Default for LiveClip {
 
 fn live(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Live clip")
-        .apis(&[api!(Panel::clip_rounded)])
+        .apis(&[api!(Panel::clip)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -558,7 +547,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
             let l = app.pages.get::<LiveClip>();
             scaffold::row(ui, |ui| {
                 Text::new("clip").style(&k.t.caption()).show(ui);
-                ComboBox::labeled(&l.mode, MODES, |mode| mode.0)
+                ComboBox::new(&l.mode, MODES, |mode| mode.0)
                     .size((Sizing::fixed(120.0), Sizing::HUG))
                     .show(ui)
                     .on_change(ui, |v| Action::set(|s: &mut LiveClip| &mut s.mode, v));

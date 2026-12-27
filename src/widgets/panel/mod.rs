@@ -5,7 +5,6 @@ use std::rc::Rc;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::paint::chrome::Chrome;
 use crate::ui::recorder::Recording;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::inner_response::InnerResponse;
@@ -108,7 +107,7 @@ impl Panel {
 
 impl Configure for Panel {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

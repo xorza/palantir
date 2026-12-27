@@ -23,6 +23,7 @@ use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::input::zoom_factor::ZoomFactor;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::ui::internals::Ui;
 use crate::ui::shown_frame::ShownFrame;
@@ -72,7 +73,7 @@ fn scene(ui: &mut Ui) {
                 .auto_id()
                 .size((Sizing::fixed(40.0), Sizing::fixed(20.0)))
                 .at(Vec2::new(200.0, 10.0))
-                .clip_rect()
+                .clip(ClipMode::Rect)
                 .show(ui, |ui| {
                     button(ui, "hidden", "Hidden", Vec2::new(0.0, 50.0));
                 });

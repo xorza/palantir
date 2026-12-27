@@ -10,6 +10,13 @@ API", hold here too.
   a widget does not repeat one.
 - **Theme**: `style(s)` takes the slot, a second slot `<slot>_style`; an override of one axis is a
   named setter.
+- **One part of a slot has a setter where a one-off is common**: `chrome` on a float, `scrim` on a
+  modal, the text axes on `TextEdit` and `EditableLabel` as on `Text`. A chrome set so wears no
+  material. Refused: `style(s)` alone, for which one color takes a clone of the theme's slot; one
+  `text_style(TextStyleOverrides)`, a type to name for a `.bold()`.
+- **A node setting is written once**, on `Configure`, by value, and `&mut Widget` is a `Configure`
+  too, for a part set in place. Refused: a borrowing view with each setter again, which hid the
+  `Widget` a widget's author owns anyway.
 - **A setter each widget repeats is written out on each**, one name, argument and doc for one
   axis. Refused: a macro, which hides the API from a reader of the source; a mixin trait of
   default methods, which takes `const` off each setter and adds a trait each caller imports.
@@ -126,8 +133,9 @@ API", hold here too.
   `i32` and `i64`, as egui's `Numeric`, converted at the edge so one body compiles; an `f32` is
   snapped in `f64`, then rounded once. Refused: one float type, which leaves each caller of an
   integer to round.
-- **A list's label is a function beside its options**, `ComboBox::labeled(&cur, options, |id| ..)`,
-  which may borrow from the app; so an option is an id or a value, never a borrow.
+- **A list's label is a function beside its options**, `ComboBox::new(&cur, options, |id| ..)`,
+  which may borrow from the app; so an option is an id or a value, never a borrow. Refused: a second
+  constructor for options that are text, which saves a `|text| *text`.
 - **An expander gives `Edit<bool>`**, the event of a toggle, and holds whether it is open.
 - **A widget that opens with the focus says so**: `Configure::autofocus(true)`, for the frame it
   first shows, as HTML's `autofocus`

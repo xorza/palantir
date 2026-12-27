@@ -36,7 +36,7 @@ fn scrub_distance_is_scale_invariant() {
                         .id(id)
                         .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
                         .show(ui)
-                        .on_event(ui, |edit| *edit);
+                        .on_event(ui, |edit| edit);
                 });
         };
         h.frame_live(&mut value, build);
@@ -209,7 +209,7 @@ fn an_exact_integer_survives_a_scrub_that_moves_it_nowhere() {
                 .id(id)
                 .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
                 .show(ui)
-                .on_event(ui, |edit| *edit);
+                .on_event(ui, |edit| edit);
         });
     };
     frame(&mut h, &mut value, SLOW);

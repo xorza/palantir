@@ -17,7 +17,6 @@ use crate::shape::Shape;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::theme::spinner::SpinnerTheme;
 use crate::ui::recorder::Recorder;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
@@ -127,7 +126,7 @@ impl<'a> Spinner<'a> {
 
 impl Configure for Spinner<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

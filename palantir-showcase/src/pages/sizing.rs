@@ -344,7 +344,7 @@ fn playground(ui: &mut Ui, k: Kit, app: &AppState) {
             scaffold::row(ui, |ui| {
                 for (i, (sizing, name)) in p.sizing.iter().zip(["A", "B", "C"]).enumerate() {
                     Text::new(name).style(&k.t.caption()).show(ui);
-                    ComboBox::labeled(sizing, SIZINGS, |sizing| sizing.0)
+                    ComboBox::new(sizing, SIZINGS, |sizing| sizing.0)
                         .id_salt(("sizing", i))
                         .size((Sizing::fixed(110.0), Sizing::HUG))
                         .show(ui)
@@ -353,7 +353,7 @@ fn playground(ui: &mut Ui, k: Kit, app: &AppState) {
                         });
                 }
                 Text::new("justify").style(&k.t.caption()).show(ui);
-                ComboBox::labeled(&p.justify, JUSTIFIES, |justify| justify.0)
+                ComboBox::new(&p.justify, JUSTIFIES, |justify| justify.0)
                     .id_salt("justify")
                     .size((Sizing::fixed(140.0), Sizing::HUG))
                     .show(ui)

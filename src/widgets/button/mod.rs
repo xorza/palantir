@@ -13,7 +13,6 @@ use crate::theme::text_style::TextStyle;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::widget_core::activation::Activation;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
@@ -134,7 +133,7 @@ impl<'a> Button<'a> {
 
 impl Configure for Button<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

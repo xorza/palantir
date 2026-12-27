@@ -7,6 +7,7 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
@@ -126,7 +127,7 @@ fn a_panned_shape_wider_than_its_clip_damages_its_clipped_rect() {
         rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("clip"))
-                .clip_rect()
+                .clip(ClipMode::Rect)
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
                     Panel::hstack()
@@ -211,7 +212,7 @@ fn self_transform_shift_with_invariant_clipped_paint_rect_contributes_damage() {
             rig.frame(|ui| {
                 Panel::hstack()
                     .id(WidgetId::from_hash("clip"))
-                    .clip_rect()
+                    .clip(ClipMode::Rect)
                     .size(SizeSpec::FILL)
                     .show(ui, |ui| {
                         Panel::canvas()

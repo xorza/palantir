@@ -5,6 +5,7 @@ use crate::primitives::layout::align::{Align, HAlign, VAlign};
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
+use crate::primitives::layout::visibility::Visibility;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 
@@ -295,7 +296,7 @@ fn a_collapsed_child_takes_no_room() {
                     _ => {}
                 }
                 if id == "gone" {
-                    leaf = leaf.collapsed();
+                    leaf = leaf.visibility(Visibility::Collapsed);
                 }
                 rec.leaf(id, leaf);
             };
@@ -348,7 +349,10 @@ fn a_hidden_child_keeps_its_slot() {
     rig.run(Size::new(400.0, 100.0), |rec| {
         rec.node("row", Widget::hstack().gap(10.0), |rec| {
             rec.leaf("a", Widget::leaf().size(40.0));
-            rec.leaf("hid", Widget::leaf().size(40.0).hidden());
+            rec.leaf(
+                "hid",
+                Widget::leaf().size(40.0).visibility(Visibility::Hidden),
+            );
             rec.leaf("b", Widget::leaf().size(40.0));
         });
     });
@@ -365,7 +369,7 @@ fn a_collapsed_child_drops_its_fill_weight() {
         rec.node("row", Widget::hstack().size(SizeSpec::FILL_W), |rec| {
             let fill = |weight| Widget::leaf().size((Sizing::fill(weight), Sizing::HUG));
             rec.leaf("a", fill(1.0));
-            rec.leaf("gone", fill(3.0).collapsed());
+            rec.leaf("gone", fill(3.0).visibility(Visibility::Collapsed));
             rec.leaf("b", fill(1.0));
         });
     });

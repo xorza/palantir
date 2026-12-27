@@ -38,6 +38,7 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::reduction::Reductions;
@@ -459,7 +460,7 @@ impl App for Board {
                     .auto_id()
                     .size((Sizing::fixed(40.0), Sizing::fixed(20.0)))
                     .at(Vec2::new(200.0, 10.0))
-                    .clip_rect()
+                    .clip(ClipMode::Rect)
                     .show(ui, |ui| {
                         button(ui, "hidden", "Hidden", Vec2::new(0.0, 50.0));
                     });

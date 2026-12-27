@@ -175,8 +175,8 @@ fn compositions(ui: &mut Ui, k: Kit) {
                  its natural width.",
             );
             Grid::new()
-                .cols([Track::HUG, Track::HUG])
-                .rows([Track::HUG])
+                .cols(&[Track::HUG, Track::HUG])
+                .rows(&[Track::HUG])
                 .line_gap(0.0)
                 .gap(16.0)
                 .show(ui, |ui| {
@@ -202,8 +202,8 @@ fn compositions(ui: &mut Ui, k: Kit) {
             );
             Grid::new()
                 .size(SizeSpec::FILL_W)
-                .cols([Track::HUG, Track::FILL])
-                .rows([Track::HUG, Track::HUG, Track::HUG])
+                .cols(&[Track::HUG, Track::FILL])
+                .rows(&[Track::HUG, Track::HUG, Track::HUG])
                 .line_gap(6.0)
                 .gap(16.0)
                 .show(ui, |ui| {

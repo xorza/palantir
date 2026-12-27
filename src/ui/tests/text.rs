@@ -79,7 +79,7 @@ fn text_reshape_skipped_when_unchanged() {
         Grid::new()
             .id(WidgetId::from_hash("g"))
             .size((Sizing::fixed(200.0), Sizing::HUG))
-            .cols([Track::HUG, Track::FILL])
+            .cols(&[Track::HUG, Track::FILL])
             .show(ui, |ui| {
                 Text::new("label")
                     .id(WidgetId::from_hash("hug-col-text"))

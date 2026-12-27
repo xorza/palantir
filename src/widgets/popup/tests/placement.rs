@@ -398,15 +398,16 @@ fn a_popup_follows_the_widget_it_names() {
             Panel::hstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
                 Block::new().auto_id().size((Sizing::FILL, 10.0)).show(ui);
                 let target = Block::new().id(target).size((40.0, 20.0)).show(ui);
-                let mut popup = Popup::new()
-                    .anchor(Anchor::below(target.rect.unwrap_or_default()))
+                let popup = Popup::new()
                     .id(body)
                     .padding(0.0)
                     .chrome(Chrome::NONE)
                     .size((30.0, 30.0));
-                if named {
-                    popup = popup.anchor_widget(target.id);
-                }
+                let popup = if named {
+                    popup.beside(&target, Anchor::below)
+                } else {
+                    popup.anchor(Anchor::below(target.rect.unwrap_or_default()))
+                };
                 popup.show(ui, |_| ());
             });
         });

@@ -2,7 +2,7 @@
 //! crate would.
 
 use palantir::glam::Vec2;
-use palantir::widget::{Behavior, BehaviorCtx, Configurator, Recorder, Widget, WidgetInput};
+use palantir::widget::{Behavior, BehaviorCtx, Recorder, Widget, WidgetInput};
 use palantir::{
     Align, Chrome, Configure, Corners, Engagement, Key, KeyFilter, LineCap, LineJoin, Response,
     RgbaF32, Sense, Shape, Sizing, Stroke, Text, Ui, VAlign, WidgetId, fmt,
@@ -118,10 +118,7 @@ impl Stepper {
         map: impl Fn(Turn) -> A + Copy + 'static,
     ) -> Response<Turn> {
         let keys = self.keys;
-        let response = self
-            .widget
-            .respond(ui, keys)
-            .on_event(ui, move |&turn| map(turn));
+        let response = self.widget.respond(ui, keys).on_event(ui, map);
         let id = response.id;
         let button = |ui: &mut Ui<A>, name: &str, glyph: Glyph, by: i32| {
             StepButton {
@@ -155,7 +152,7 @@ impl Stepper {
 
 /// One method earns the whole chained-setter vocabulary for the builder.
 impl Configure for Stepper {
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

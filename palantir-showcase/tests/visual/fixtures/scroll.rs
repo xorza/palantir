@@ -3,8 +3,8 @@
 use palantir::glam::UVec2;
 use palantir::internals::Ui;
 use palantir::{
-    Block, Chrome, Configure, Corners, FramePaint, Panel, RgbaF32, Scroll, ScrollbarTheme,
-    SizeSpec, Sizing,
+    Block, Chrome, ClipMode, Configure, Corners, FramePaint, Panel, RgbaF32, Scroll,
+    ScrollbarTheme, SizeSpec, Sizing,
 };
 
 use crate::golden_name::GoldenName;
@@ -169,7 +169,7 @@ fn scroll_warm_cache_repaint_matches_the_cold_encode() {
                         .id_salt(("card", tag))
                         .padding(6.0)
                         .chrome(Chrome::rounded(CARD, Corners::all(6.0)))
-                        .clip_rect()
+                        .clip(ClipMode::Rect)
                         .size(SizeSpec::FILL)
                         .show(ui, |ui| {
                             Scroll::vertical()

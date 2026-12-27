@@ -88,7 +88,7 @@ fn strip_gives(h: &mut Strips, build: impl Fn(TabStrip<'_>) -> TabStrip<'_>) -> 
         let items = items(ui);
         build(TabStrip::new(&items).id(strip_id()))
             .show(ui, |ui, chip| chip.show_label(ui))
-            .on_operation(ui, |operation| operation);
+            .on_event(ui, |operation| operation);
     });
     h.take_actions()
 }
@@ -754,7 +754,7 @@ fn a_focused_strip_cycles_on_ctrl_tab_and_yields_bare_tab() {
                             .id(strip_id())
                             .selected_idx(0)
                             .show(ui, |ui, chip| chip.show_label(ui))
-                            .on_operation(ui, Heard::Strip);
+                            .on_event(ui, Heard::Strip);
                     });
             });
             h.take_actions()
@@ -912,7 +912,7 @@ fn view_gives(
     let given = h.frame_over(pages, |ui, pages| {
         let shown = show(ui, pages);
         drawn = shown.inner;
-        shown.response.on_operation(ui, |operation| operation);
+        shown.response.on_event(ui, |operation| operation);
     });
     (given, drawn)
 }
@@ -926,7 +926,7 @@ fn a_tabbed_view_shows_the_page_a_click_picks_in_its_frame() {
     let mut pages = Pages::showing(0);
     let mut frame = |h: &mut Strips| {
         view_gives(h, &mut pages, |ui, pages| {
-            TabbedView::new(pages.shown, &pages.names)
+            TabbedView::new(pages.shown, &pages.names, |name| name)
                 .id(view)
                 .show(ui, |_, idx| idx)
         })
@@ -973,7 +973,7 @@ fn two_pages_share_no_widget_state() {
     let mut h = Harness::mono(SURFACE);
     let mut frames = |page: usize, set: Option<f32>| {
         h.prime(2, |ui| {
-            TabbedView::new(page, &PAGES)
+            TabbedView::new(page, &PAGES, |name| name)
                 .id(WidgetId::from_hash("test.state"))
                 .show(ui, |ui, idx| {
                     let scroll = Scroll::vertical().id_salt("list").size(SizeSpec::FILL);
@@ -1004,7 +1004,7 @@ fn a_stale_page_shows_the_last_one_and_no_pages_show_none() {
     let view = WidgetId::from_hash("test.stale");
     for (pages, shows) in [(&PAGES[..], Some(2)), (&[], None)] {
         let drawn = h.frame_value(|ui| {
-            TabbedView::new(7, pages)
+            TabbedView::new(7, pages, |name| name)
                 .id(view)
                 .show(ui, |_, idx| idx)
                 .inner
@@ -1083,7 +1083,7 @@ fn a_draggable_view_gives_the_slot_a_drag_lets_go_over() {
         let mut pages = Pages::showing(0);
         let mut frame = |h: &mut Strips| {
             view_gives(h, &mut pages, |ui, pages| {
-                TabbedView::new(pages.shown, &pages.names)
+                TabbedView::new(pages.shown, &pages.names, |name| name)
                     .id(view)
                     .draggable(draggable)
                     .show(ui, |_, idx| idx)
@@ -1118,12 +1118,12 @@ fn a_carried_tab_that_leaves_the_strip_ends_its_carry() {
     let mut h = Harness::acting(SURFACE);
     let frame = |h: &mut Strips, pages: &[&str]| {
         h.frame(|ui| {
-            TabbedView::new(0, pages)
+            TabbedView::new(0, pages, |name| name)
                 .id(view)
                 .draggable(true)
                 .show(ui, |_, _| {})
                 .response
-                .on_operation(ui, |operation| operation);
+                .on_event(ui, |operation| operation);
         });
         (h.take_actions(), carried(h, strip, &keys))
     };
@@ -1155,7 +1155,7 @@ fn a_release_over_a_disabled_strip_moves_nothing() {
                 .selected_idx(0)
                 .disabled(disabled)
                 .show(ui, |ui, chip| chip.show_label(ui))
-                .on_operation(ui, |operation| operation);
+                .on_event(ui, |operation| operation);
         });
         (h.take_actions(), carried(h, strip_id(), &keys))
     };
@@ -1194,7 +1194,7 @@ fn an_escape_ends_a_drag_wherever_the_focus_is() {
                 TabStrip::new(&items)
                     .id(strip_id())
                     .show(ui, |ui, chip| chip.show_label(ui))
-                    .on_operation(ui, |operation| operation);
+                    .on_event(ui, |operation| operation);
                 Block::new()
                     .id(other)
                     .size((10.0, 10.0))
@@ -1235,7 +1235,7 @@ fn an_escape_that_ends_a_drag_leaves_the_dialog_open() {
             Modal::new()
                 .id(WidgetId::from_hash("dialog"))
                 .show(ui, |ui| {
-                    TabbedView::new(0, &PAGES)
+                    TabbedView::new(0, &PAGES, |name| name)
                         .id(view)
                         .size((300.0, 200.0))
                         .draggable(true)
@@ -1272,7 +1272,7 @@ fn a_close_shows_the_pages_left_in_its_frame() {
     let mut pages = Pages::showing(2);
     let mut frame = |h: &mut Strips| {
         view_gives(h, &mut pages, |ui, pages| {
-            TabbedView::new(pages.shown, &pages.names)
+            TabbedView::new(pages.shown, &pages.names, |name| name)
                 .id(view)
                 .closable(true)
                 .show(ui, |_, idx| idx)
@@ -1294,7 +1294,7 @@ fn a_keyed_view_keeps_each_chip_with_its_page() {
     let mut pages = Pages::showing(0);
     let frame = |h: &mut Strips, pages: &mut Pages| {
         view_gives(h, pages, |ui, pages| {
-            TabbedView::new(pages.shown, &pages.names)
+            TabbedView::new(pages.shown, &pages.names, |name| name)
                 .id(view)
                 .draggable(true)
                 .keyed(|name: &&str| *name)
@@ -1547,9 +1547,9 @@ fn a_new_strip_and_view_have_no_authored_size() {
     use crate::widgets::tabs::tab_strip::TabStrip;
     use crate::widgets::tabs::tabbed_view::TabbedView;
     let mut strip = TabStrip::new(&[]);
-    assert_eq!(strip.configure().widget.authored().size(), None);
-    let mut view = TabbedView::labeled(0, &["a"], |s: &&str| s);
-    assert_eq!(view.configure().widget.authored().size(), None);
+    assert_eq!(strip.configure().authored().size(), None);
+    let mut view = TabbedView::new(0, &["a"], |s: &&str| s);
+    assert_eq!(view.configure().authored().size(), None);
 }
 
 /// The overflow menu marks the selected chip and a keyboard open lands on its row; `menu_style`
@@ -1607,7 +1607,7 @@ fn a_tabbed_view_restyles_its_overflow_menu() {
         let mut menu = Theme::stock(ColorScheme::Dark).menu;
         menu.padding = menu.padding + Spacing::all(9.0);
         let mut build = |ui: &mut Ui| {
-            TabbedView::new(0, &PAGES)
+            TabbedView::new(0, &PAGES, |name| name)
                 .id(view)
                 .overflow(TabOverflow::Menu)
                 .menu_style(styled.then_some(&menu))

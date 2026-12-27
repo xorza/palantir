@@ -13,7 +13,6 @@ use crate::text::wrap::TextWrap;
 use crate::theme::text_style::TextStyle;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 use crate::ui::recorder::Recorder;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 
@@ -179,7 +178,7 @@ impl<'a> Text<'a> {
 
 impl Configure for Text<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

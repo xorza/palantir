@@ -15,7 +15,6 @@ use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::selection::Selection;
 use crate::ui::recorder::Recorder;
 use crate::widget_core::activation::Activation;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
@@ -112,7 +111,7 @@ impl<'a> ColorSwatch<'a> {
 
 impl Configure for ColorSwatch<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

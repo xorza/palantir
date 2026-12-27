@@ -15,6 +15,7 @@ use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::scroll_state::{Asked, ScrollState};
+use crate::widgets::scroll::zoom_config::ZoomConfig;
 
 pub(super) const SURFACE: UVec2 = UVec2::new(400, 600);
 
@@ -54,7 +55,7 @@ pub(super) fn zoom_driven(ui: &mut Ui, factors: &[f32]) {
     }
     Scroll::both()
         .id(WidgetId::from_hash("scroll"))
-        .zoomable()
+        .zoom_config(ZoomConfig::default())
         .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
         .show(ui, |ui| {
             fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);

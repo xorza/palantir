@@ -219,7 +219,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
         DockView::new(&s.dock)
             .min_pane(140.0)
             .show(ui, &mut panes)
-            .on_operation(ui, operate);
+            .on_event(ui, operate);
     });
 }
 

@@ -60,8 +60,8 @@ fn many_rects_compose_alloc_free() {
     frontend_audit(|ui| {
         Grid::new()
             .auto_id()
-            .cols([Track::FILL; 16])
-            .rows([Track::FILL; 16])
+            .cols(&[Track::FILL; 16])
+            .rows(&[Track::FILL; 16])
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
                 for r in 0..16u16 {
@@ -131,8 +131,8 @@ fn many_icons_compose_alloc_free() {
         let chip = icons.chip(ui);
         Grid::new()
             .auto_id()
-            .cols([Track::FILL; 20])
-            .rows([Track::FILL; 10])
+            .cols(&[Track::FILL; 20])
+            .rows(&[Track::FILL; 10])
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
                 for r in 0..10u16 {

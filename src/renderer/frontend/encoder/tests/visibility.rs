@@ -7,7 +7,9 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::Sizing;
+use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::paint::chrome::Chrome;
 use crate::renderer::frontend::encoder::tests::support::{rect_with_fill, screen_rects_by_fill};
 use crate::ui::Ui;
@@ -34,7 +36,7 @@ fn cascade_matches_hit_index_for_visible_disabled_and_hidden() {
             Panel::canvas()
                 .id(WidgetId::from_hash("mid"))
                 .size(200.0)
-                .clip_rect()
+                .clip(ClipMode::Rect)
                 .transform(transform)
                 .show(ui, |ui| {
                     for (name, x, color, disabled, hidden) in widgets {
@@ -45,7 +47,11 @@ fn cascade_matches_hit_index_for_visible_disabled_and_hidden() {
                             .chrome(Chrome::new(color))
                             .sense(Sense::CLICK)
                             .disabled(disabled);
-                        let block = if hidden { block.hidden() } else { block };
+                        let block = if hidden {
+                            block.visibility(Visibility::Hidden)
+                        } else {
+                            block
+                        };
                         block.show(ui).on_click(ui, move |_| name);
                     }
                 });

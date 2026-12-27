@@ -162,7 +162,7 @@ impl Demo for Choices {
                 }
                 Control::ComboBox => {
                     let updates = &self.updates;
-                    let combo = ComboBox::labeled(updates, Updates::ALL, |one| one.label());
+                    let combo = ComboBox::new(updates, Updates::ALL, |one| one.label());
                     let combo = combo.size(SizeSpec::FILL_W);
                     combo.show(ui).on_change(ui, Self::update_by);
                 }

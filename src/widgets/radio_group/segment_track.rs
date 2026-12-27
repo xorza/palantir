@@ -17,6 +17,7 @@ use crate::theme::segmented::SegmentedTheme;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 use crate::widgets::radio_group::{GroupMemory, PillMemory};
 

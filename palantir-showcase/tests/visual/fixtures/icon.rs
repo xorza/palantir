@@ -14,8 +14,8 @@ use palantir::Image;
 use palantir::glam::{UVec2, Vec2};
 use palantir::internals::Ui;
 use palantir::{
-    ColorScheme, Configure, Fit, IconPaint, IconSet, IconTable, Panel, Rect, RgbaF32, Sizing,
-    SrgbaU8, SystemScale, Text, TextStyle,
+    ClipMode, ColorScheme, Configure, Fit, IconPaint, IconSet, IconTable, Panel, Rect, RgbaF32,
+    Sizing, SrgbaU8, SystemScale, Text, TextStyle,
 };
 
 use crate::fixtures;
@@ -236,7 +236,7 @@ fn an_icon_recorded_over_a_label_stays_on_top_of_it() {
         // an open batch open, giving it somewhere later to drain.
         Panel::zstack()
             .id_salt("panel")
-            .clip_rect()
+            .clip(ClipMode::Rect)
             .at(Vec2::new(0.0, 44.0))
             .size((Sizing::fixed(96.0), Sizing::fixed(28.0)))
             .show(ui, |ui| {

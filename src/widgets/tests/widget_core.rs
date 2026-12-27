@@ -26,7 +26,6 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
 use crate::scene::node::Node;
 use crate::ui::internals::Ui;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widgets::checkbox::Checkbox;
@@ -51,6 +50,7 @@ use crate::widgets::popup::Popup;
 use crate::widgets::progress_bar::ProgressBar;
 use crate::widgets::radio_group::RadioGroup;
 use crate::widgets::scroll::Scroll;
+use crate::widgets::scroll::zoom_config::ZoomConfig;
 use crate::widgets::separator::Separator;
 use crate::widgets::slider::Slider;
 use crate::widgets::spinner::Spinner;
@@ -63,13 +63,12 @@ use crate::widgets::text_edit::TextEdit;
 use crate::widgets::{block::Block, button::Button, grid::Grid, panel::Panel, text::Text};
 
 fn node_of<W: Configure>(widget: &mut W) -> &mut Node {
-    let Configurator { widget } = widget.configure();
-    &mut widget.node
+    &mut widget.configure().node
 }
 
 fn id_of<W: Configure>(mut w: W) -> WidgetId {
     // No parent context: `IdRecipe::raw_id(None)` yields the bare id.
-    w.configure().widget.ident.recipe().raw_id(None)
+    w.configure().ident.recipe().raw_id(None)
 }
 
 #[test]
@@ -83,7 +82,7 @@ fn widget_specific_node_setters_reach_the_inner_node() {
     let mut item = MenuItem::new("Open").disabled(false);
     assert!(!node_of(&mut item).flags.is_disabled());
 
-    let mut scroll = Scroll::both().zoomable();
+    let mut scroll = Scroll::both().zoom_config(ZoomConfig::default());
     assert_eq!(
         node_of(&mut scroll).flags.sense(),
         Sense::SCROLL | Sense::PINCH,
@@ -97,12 +96,8 @@ fn widget_specific_node_setters_reach_the_inner_node() {
 #[test]
 fn every_constructor_takes_its_call_site_for_an_id() {
     fn site<W: Configure>(mut widget: W) -> &'static Location<'static> {
-        let IdRecipe::Scoped(ScopedRecipe::Auto(at)) = widget.configure().widget.ident.recipe()
-        else {
-            panic!(
-                "no call site: {:?}",
-                widget.configure().widget.ident.recipe()
-            );
+        let IdRecipe::Scoped(ScopedRecipe::Auto(at)) = widget.configure().ident.recipe() else {
+            panic!("no call site: {:?}", widget.configure().ident.recipe());
         };
         at
     }
@@ -126,11 +121,7 @@ fn every_constructor_takes_its_call_site_for_an_id() {
         ("ColorStrip::hue", site(ColorStrip::hue(coords))),
         ("ColorStrip::alpha", site(ColorStrip::alpha(color))),
         ("ColorSwatch", site(ColorSwatch::new(RgbaF32::WHITE))),
-        ("ComboBox::new", site(ComboBox::new(&"a", ["a"]))),
-        (
-            "ComboBox::labeled",
-            site(ComboBox::labeled(&"a", ["a"], |_| "a")),
-        ),
+        ("ComboBox::new", site(ComboBox::new(&"a", ["a"], |_| "a"))),
         ("DragValue", site(DragValue::new(number))),
         ("EditableLabel", site(EditableLabel::new("a"))),
         ("Expander", site(Expander::new("a"))),
@@ -165,11 +156,7 @@ fn every_constructor_takes_its_call_site_for_an_id() {
         ("Splitter::along", site(Splitter::along(Axis::X, split))),
         ("Switch", site(Switch::new(false))),
         ("TabStrip", site(TabStrip::new(&[]))),
-        ("TabbedView::new", site(TabbedView::new(0, &["a"]))),
-        (
-            "TabbedView::labeled",
-            site(TabbedView::labeled(0, &["a"], |_| "a")),
-        ),
+        ("TabbedView::new", site(TabbedView::new(0, &["a"], |_| "a"))),
         ("Text", site(Text::new("a"))),
         ("TextEdit::new", site(TextEdit::new(text.as_str()))),
     ];

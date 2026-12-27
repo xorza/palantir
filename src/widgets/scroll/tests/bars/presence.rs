@@ -8,6 +8,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
+use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::scene::layer::Layer;
@@ -17,9 +18,11 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
+use crate::widgets::scroll::bars::BarMode;
 use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::scroll::tests::bars::support::{boxed, record_two_frames, theme, thumb_rects};
 use crate::widgets::scroll::tests::support::{fixed_block, scroll_viewport};
+use crate::widgets::scroll::zoom_config::ZoomConfig;
 
 #[test]
 fn hidden_scroll_skips_bar_ids_and_cold_relayout_but_keeps_pan_and_zoom() {
@@ -29,8 +32,8 @@ fn hidden_scroll_skips_bar_ids_and_cold_relayout_but_keeps_pan_and_zoom() {
     let build = |ui: &mut Ui| {
         Scroll::both()
             .id(outer_id)
-            .hidden_bars()
-            .zoomable()
+            .bar_mode(BarMode::Hidden)
+            .zoom_config(ZoomConfig::default())
             .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
             .show(ui, |ui| {
                 fixed_block(ui, WidgetId::from_hash("hidden-content"), 400.0, 400.0);
@@ -56,7 +59,10 @@ fn hidden_scroll_skips_bar_ids_and_cold_relayout_but_keeps_pan_and_zoom() {
         );
     }
 
-    h.scroll_pixels(Vec2::new(50.0, 50.0), Vec2::new(40.0, 60.0));
+    h.scroll(
+        Vec2::new(50.0, 50.0),
+        WheelDelta::pixels(Vec2::new(40.0, 60.0)),
+    );
     h.on_input(InputEvent::Pinch(ZoomFactor::new(1.5).unwrap()));
     h.frame(build);
     let state = *h.state::<ScrollState>(outer_id).unwrap();
@@ -99,7 +105,7 @@ fn content_that_stops_overflowing_retires_its_bar() {
                     Scroll::vertical()
                         .id(WidgetId::from_hash("scroll"))
                         .size(SizeSpec::FILL)
-                        .overlay_bars()
+                        .bar_mode(BarMode::Overlay)
                         .show(ui, |ui| {
                             Block::new()
                                 .id(WidgetId::from_hash("body"))

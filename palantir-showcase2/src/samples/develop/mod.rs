@@ -224,7 +224,7 @@ fn show(ui: &mut Ui, app: &AppState, k: Kit) {
         DockView::new(&state.dock)
             .min_pane(110.0)
             .show(ui, &mut panes)
-            .on_operation(ui, |operation| {
+            .on_event(ui, |operation| {
                 Action::Develop(DevelopAction::Dock(operation))
             });
     });
@@ -373,7 +373,7 @@ impl Panes<'_> {
         Part::of(Page::Tabs, SizeSpec::FILL)
             .inside()
             .show(ui, self.app, k, |ui, app| {
-                TabbedView::labeled(*channel, &Channel::ALL, |channel| channel.label())
+                TabbedView::new(*channel, &Channel::ALL, |channel| channel.label())
                     .size(SizeSpec::FILL)
                     .show(ui, |ui, idx| {
                         Part::of(Page::Drag, SizeSpec::FILL).inside_foot().show(
@@ -398,7 +398,7 @@ fn settings(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     Scroll::vertical()
         .id_salt("settings")
         .size(SizeSpec::FILL)
-        .overlay_bars()
+        .bar_mode(BarMode::Overlay)
         .padding(M.space.lg)
         .gap(M.space.md)
         .show(ui, body);

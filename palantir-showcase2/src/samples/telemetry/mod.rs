@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Align, Button, Configure, Grid, GridCell, InternedStr, Justify, LineCap, LineJoin, Panel,
-    PointerButton, ProgressBar, Rect, RgbaF32, Scroll, Sense, Shape, Size, SizeSpec, Sizing,
+    Align, BarMode, Button, Configure, Grid, GridCell, InternedStr, Justify, LineCap, LineJoin,
+    Panel, PointerButton, ProgressBar, Rect, RgbaF32, Scroll, Sense, Shape, Size, SizeSpec, Sizing,
     Slider, Stroke, Text, Track, VAlign, WidgetId, fmt,
 };
 
@@ -142,7 +142,7 @@ fn show(ui: &mut Ui, app: &AppState, k: Kit) {
                 Scroll::vertical()
                     .id_salt("stack")
                     .size(SizeSpec::FILL)
-                    .overlay_bars()
+                    .bar_mode(BarMode::Overlay)
                     .padding((0.0, 0.0, M.space.lg, 0.0))
                     .gap(M.space.xl)
                     .show(ui, |ui| {
@@ -460,8 +460,8 @@ fn frames(ui: &mut Ui, app: &AppState, k: Kit, at: f32, size: (Sizing, Sizing)) 
     };
     head.show(ui, app, k, size, |ui| {
         Grid::new()
-            .cols([Track::HUG, Track::HUG, Track::FILL, Track::HUG])
-            .rows([Track::FILL; PLAN.len()])
+            .cols(&[Track::HUG, Track::HUG, Track::FILL, Track::HUG])
+            .rows(&[Track::FILL; PLAN.len()])
             .gap(M.space.lg)
             .size(SizeSpec::FILL)
             .show(ui, |ui| {

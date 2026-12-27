@@ -1,6 +1,7 @@
 //! Rules the bundled widgets keep alike, as no trait holds them in step: chrome checks here,
 //! `style` setters, and what a hostile theme file renders as.
 
+use crate::primitives::input::interaction::response::Response;
 use crate::ui::recorder::Recording;
 mod caller_line;
 mod deferred_commit;
@@ -22,8 +23,10 @@ use crate::widgets::grid::Grid;
 use crate::widgets::menu::Menu;
 use crate::widgets::modal::Modal;
 use crate::widgets::panel::Panel;
+use crate::widgets::popup::Popup;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::splitter::split_size::SplitSize;
+use crate::widgets::tooltip::Tooltip;
 use glam::{UVec2, Vec2};
 
 const SURFACE: UVec2 = UVec2::new(400, 300);
@@ -108,6 +111,7 @@ fn widget_setters_check_their_kinds() {
     use crate::widgets::dock::dock_state::DockState;
     use crate::widgets::dock::dock_view::DockView;
     use crate::widgets::drag_value::DragValue;
+    use crate::widgets::editable_label::EditableLabel;
     use crate::widgets::separator::Separator;
     use crate::widgets::slider::Slider;
     use crate::widgets::spinner::Spinner;
@@ -116,9 +120,10 @@ fn widget_setters_check_their_kinds() {
     use crate::widgets::text_edit::TextEdit;
 
     const NAN_RED: RgbaF32 = RgbaF32::new(f32::NAN, 0.0, 0.0, 1.0);
-    let length_cases: [fn(f32); 3] = [
+    let length_cases: [fn(f32); 4] = [
         |v| drop(Spinner::new().stroke_width(v)),
         |v| drop(Text::new("t").font_size(v)),
+        |v| drop(EditableLabel::new("t").font_size(v)),
         |v| {
             let buf = String::new();
             drop(TextEdit::new(buf.as_str()).font_size(v));
@@ -130,8 +135,9 @@ fn widget_setters_check_their_kinds() {
             panic_probe::assert_panics_with(domain::LENGTH_RULE, || set(bad));
         }
     }
-    let positive_cases: [fn(f32); 2] = [
+    let positive_cases: [fn(f32); 3] = [
         |v| drop(Text::new("t").line_height_factor(v)),
+        |v| drop(EditableLabel::new("t").line_height_factor(v)),
         |v| {
             let buf = String::new();
             drop(TextEdit::new(buf.as_str()).line_height_factor(v));
@@ -143,11 +149,19 @@ fn widget_setters_check_their_kinds() {
             panic_probe::assert_panics_with(domain::POSITIVE_RULE, || set(bad));
         }
     }
-    let color_cases: [fn(RgbaF32); 5] = [
+    let color_cases: [fn(RgbaF32); 10] = [
         |c| drop(Spinner::new().color(c)),
         |c| drop(Separator::horizontal().color(c)),
         |c| drop(Text::new("t").color(c)),
+        |c| drop(EditableLabel::new("t").color(c)),
         |c| drop(Modal::new().scrim(Chrome::new(c))),
+        |c| drop(Modal::new().chrome(Chrome::new(c))),
+        |c| drop(Popup::new().chrome(Chrome::new(c))),
+        |c| drop(Menu::at(Vec2::ZERO).chrome(Chrome::new(c))),
+        |c| {
+            let trigger = Response::idle(WidgetId::from_hash("t"));
+            drop(Tooltip::on(&trigger, "t").chrome(Chrome::new(c)));
+        },
         |c| {
             let buf = String::new();
             drop(TextEdit::new(buf.as_str()).color(c));
@@ -332,15 +346,15 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
                 Splitter::row(SplitSize::Ratio(f32::NAN))
                     .size((Sizing::fixed(200.0), Sizing::fixed(40.0)))
                     .show(ui, |_, _| {});
-                ComboBox::new(&gone, OPTIONS).show(ui);
-                ComboBox::new(&gone, []).show(ui);
-                TabbedView::new(9, &OPTIONS)
+                ComboBox::new(&gone, OPTIONS, |text| *text).show(ui);
+                ComboBox::new(&gone, [], |text| *text).show(ui);
+                TabbedView::new(9, &OPTIONS, |name| name)
                     .size((Sizing::fixed(200.0), Sizing::fixed(60.0)))
                     .show(ui, |ui, i| {
                         Text::new(OPTIONS[i]).show(ui);
                     });
                 let no_tabs: [&str; 0] = [];
-                TabbedView::new(0, &no_tabs)
+                TabbedView::new(0, &no_tabs, |name| name)
                     .size((Sizing::fixed(200.0), Sizing::fixed(60.0)))
                     .show(ui, |_, _| {});
                 let items = [TabItem::new(TabKey::of(1), ui.intern("one"))];
@@ -351,8 +365,8 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
                 DragValue::new(dragged).range(5.0..=-5.0).show(ui);
                 ColorField::new(coords).show(ui);
                 Grid::new()
-                    .cols([Track::fixed(10.0).with_min(30.0).with_max(20.0)])
-                    .rows([Track::HUG])
+                    .cols(&[Track::fixed(10.0).with_min(30.0).with_max(20.0)])
+                    .rows(&[Track::HUG])
                     .show(ui, |ui| {
                         Block::new()
                             .min_size((50.0, 10.0))
@@ -477,7 +491,7 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     let mut listed = false;
     let picked = press(id, Key::ArrowDown, |ui| {
         under_root(ui, |ui| {
-            ComboBox::new(&options[0], options)
+            ComboBox::new(&options[0], options, |text| *text)
                 .id(id)
                 .show(ui)
                 .on_change(ui, |option| option);

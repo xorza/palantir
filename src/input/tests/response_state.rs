@@ -17,6 +17,7 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::scroll_targets::ScrollTargets;
 use crate::primitives::input::sense::Sense;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::Sizing;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
@@ -467,7 +468,7 @@ fn pointer_local_uses_unclipped_widget_origin() {
     let build = |ui: &mut Ui| {
         Panel::canvas()
             .id(WidgetId::from_hash("clipper"))
-            .clip_rect()
+            .clip(ClipMode::Rect)
             .size((Sizing::fixed(50.0), Sizing::fixed(40.0)))
             .show(ui, |ui| {
                 Block::new()

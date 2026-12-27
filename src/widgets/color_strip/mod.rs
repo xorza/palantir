@@ -17,8 +17,8 @@ use crate::shape::Shape;
 use crate::theme::color_picker::ColorPickerTheme;
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::{AxisKeys, Travel, UNIT_PAGE, UNIT_STEP};
 use crate::widgets::checkerboard::Checkerboard;
 use crate::widgets::color_surface;
@@ -96,7 +96,7 @@ impl<'a, T> ColorStrip<'a, T> {
 
 impl<T> Configure for ColorStrip<'_, T> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.area.widget.configure()
     }
 }

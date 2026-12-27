@@ -19,6 +19,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::click::Click;
 use crate::primitives::input::interaction::drag::DragPhase;
+use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_text::KeyText;
@@ -140,7 +141,7 @@ fn every_row(ui: &mut Ui<String>) {
         .on_press(ui, PointerButton::Left, move |c| format!("press {}", at(c)))
         .on_click(ui, move |c| format!("click {}", at(c)))
         .on_double_click(ui, move |c| format!("double {}", at(c)))
-        .on_secondary_click(ui, move |c| format!("secondary {}", at(c)))
+        .on_right_click(ui, move |c| format!("secondary {}", at(c)))
         .on_drag(ui, PointerButton::Left, |d| {
             format!("{:?} {}x{}", d.phase, d.travel.x, d.travel.y)
         })
@@ -180,7 +181,7 @@ fn a_row_meets_exactly_its_edge() {
     step(&|h| _ = h.key(Key::Char('s')), &[]);
     step(&|h| _ = h.key(Key::Home), &["home false", "home up"]);
     step(
-        &|h| _ = h.scroll_pixels(INSIDE, Vec2::new(0.0, 12.0)),
+        &|h| _ = h.scroll(INSIDE, WheelDelta::pixels(Vec2::new(0.0, 12.0))),
         &["scroll 12"],
     );
     step(&|h| _ = h.hover(OUTSIDE), &["hover false"]);
@@ -359,7 +360,7 @@ fn a_disabled_widget_gives_only_what_ends() {
     h.click(INSIDE);
     h.frame(|ui| show(ui, true));
     h.click(INSIDE);
-    h.scroll_pixels(INSIDE, Vec2::new(0.0, 12.0));
+    h.scroll(INSIDE, WheelDelta::pixels(Vec2::new(0.0, 12.0)));
     h.frame(|ui| show(ui, true));
     assert_eq!(h.take_actions(), ["focus false", "hover false"]);
 }

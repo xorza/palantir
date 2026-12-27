@@ -47,8 +47,8 @@ use crate::ui::behavior::Behavior;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::widget_core::activation::Activation;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::press_list::PressList;
 
@@ -72,19 +72,28 @@ pub(crate) struct MaterialBox<'a> {
 }
 
 impl<'a> MaterialBox<'a> {
-    /// The box a themed float opens in: `own`, a chrome its caller set, which wears no material,
-    /// or else its theme slot's `chrome` over the slot's `material`.
-    pub(crate) const fn themed(
-        own: Option<&'a Chrome>,
-        chrome: &'a Chrome,
-        material: Option<&'a Material>,
-    ) -> Self {
+    /// `own`, a chrome the caller set, which wears no material, or else this box, its theme slot's.
+    pub(crate) const fn unless(self, own: Option<&'a Chrome>) -> Self {
         match own {
             Some(chrome) => Self {
                 chrome,
                 material: None,
             },
-            None => Self { chrome, material },
+            None => self,
+        }
+    }
+
+    /// [`Widget::record_box`]'s check, for a float's `show` to run at its caller: the float records
+    /// in a closure, which names no caller.
+    ///
+    /// # Panics
+    ///
+    /// Unless the chrome and the material hold their kinds.
+    #[track_caller]
+    pub(crate) const fn validate(&self) {
+        self.chrome.validate();
+        if let Some(material) = self.material {
+            material.validate();
         }
     }
 }
@@ -173,8 +182,8 @@ impl Widget {
 
     /// Scroll viewport. Children measure unbounded on the axes `axes` pans, and
     /// [`Window::scroll_content`](crate::Window::scroll_content) reads their extent back next frame. It moves nothing itself: pan
-    /// with a [`transform`](Configurator::transform) of the negated offset and clip with
-    /// [`clip_rect`](Configurator::clip_rect), as [`crate::Scroll`] does.
+    /// with a [`transform`](Configure::transform) of the negated offset and clip with
+    /// [`ClipMode::Rect`], as [`crate::Scroll`] does.
     #[track_caller]
     pub(crate) fn scroll(axes: ScrollAxes) -> Self {
         Self::new(NodeMode::Resolved(LayoutMode::Scroll(axes)))
@@ -198,6 +207,14 @@ impl Widget {
             ident: Ident::Recipe(IdRecipe::Scoped(ScopedRecipe::Auto(Location::caller()))),
             node: Node::new(mode),
         }
+    }
+
+    /// Whether the caller set no id: no [`Configure::id`], [`Configure::id_salt`] or resolve yet.
+    pub(crate) const fn has_auto_id(&self) -> bool {
+        matches!(
+            self.ident,
+            Ident::Recipe(IdRecipe::Scoped(ScopedRecipe::Auto(_)))
+        )
     }
 
     /// The id this widget records under, resolved on the first call and kept because a bump
@@ -483,8 +500,8 @@ impl Widget {
 
 impl Configure for Widget {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
-        Configurator { widget: self }
+    fn configure(&mut self) -> &mut Widget {
+        self
     }
 }
 

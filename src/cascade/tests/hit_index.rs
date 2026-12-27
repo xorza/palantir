@@ -8,6 +8,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::scroll_targets::ScrollTargets;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::visibility::Visibility;
 use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
 use crate::ui::recorder::Recording;
@@ -40,7 +41,11 @@ fn focus_rows_are_live_focusable_nodes_in_record_order() {
                 .focusable(true)
                 .disabled(true)
                 .show(ui);
-            Block::new().auto_id().focusable(true).hidden().show(ui);
+            Block::new()
+                .auto_id()
+                .focusable(true)
+                .visibility(Visibility::Hidden)
+                .show(ui);
             Block::new()
                 .id(indexed)
                 .focusable(true)

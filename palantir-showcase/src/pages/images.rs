@@ -356,7 +356,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
             let l = app.pages.get::<LiveImage>();
             scaffold::row(ui, |ui| {
                 Text::new("fit").style(&k.t.caption()).show(ui);
-                ComboBox::labeled(&l.placement, Placement::ALL, |placement| placement.label())
+                ComboBox::new(&l.placement, Placement::ALL, |placement| placement.label())
                     .size((Sizing::fixed(120.0), Sizing::HUG))
                     .show(ui)
                     .on_change(ui, |v| Action::set(|s: &mut LiveImage| &mut s.placement, v));

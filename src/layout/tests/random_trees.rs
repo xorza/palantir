@@ -14,6 +14,7 @@ use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
+use crate::primitives::layout::visibility::Visibility;
 use crate::scene::node::node_mode::NodeMode;
 use crate::text::wrap::TextWrap;
 use crate::widget_core::configure::Configure;
@@ -136,7 +137,7 @@ impl Trees<'_> {
             widget = widget.align(self.align());
         }
         if self.rng.below(12) == 0 {
-            widget = widget.collapsed();
+            widget = widget.visibility(Visibility::Collapsed);
         }
         if self.rng.below(4) == 0 {
             widget = widget.padding(self.length(9));

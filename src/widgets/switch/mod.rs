@@ -16,7 +16,6 @@ use crate::primitives::text::text_input::TextInput;
 use crate::theme::switch::SwitchTheme;
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::toggle_row::{ToggleBox, ToggleFace, ToggleRow};
@@ -81,7 +80,7 @@ impl<'a> Switch<'a> {
 
 impl Configure for Switch<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.row.widget.configure()
     }
 }

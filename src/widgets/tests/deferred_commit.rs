@@ -54,7 +54,7 @@ impl<'s, T: Clone + 'static> Bench<'s, T> {
     fn frame(&mut self) -> Given<T> {
         let show = self.subject.show;
         self.h.frame_deferred(&mut self.kept, |ui, value| {
-            show(ui, value).on_event(ui, Clone::clone);
+            show(ui, value).on_event(ui, |edit| edit);
         })
     }
 

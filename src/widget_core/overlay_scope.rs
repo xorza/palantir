@@ -5,6 +5,7 @@ use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::SizeSpec;
+use crate::primitives::layout::visibility::Visibility;
 use crate::scene::layer::Layer;
 use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::overlay_close::OverlayClose;
@@ -102,11 +103,12 @@ impl OverlayScope {
             ui.overlays().note_recorded(owner);
         }
         if cancelled {
-            root.configure().collapsed();
+            root.configure().visibility(Visibility::Collapsed);
         } else if spec.barrier.click_outside().is_some() {
             root.configure()
-                .input_scope(KeyFilter::ALL.difference(KeyFilter::FOCUS))
-                .blocks_below();
+                .input_scope(KeyFilter::ALL.difference(KeyFilter::FOCUS));
+            // The claim, which cuts the planes below off.
+            root.node.flags.set_blocks_below(true);
         }
         Self {
             owner,

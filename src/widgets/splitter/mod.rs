@@ -23,8 +23,8 @@ use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recording;
 use crate::ui::window::Window;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::{AxisEnd, AxisKeys, Travel};
 use crate::widgets::splitter::split_half::SplitHalf;
@@ -260,7 +260,7 @@ impl<'a> Splitter<'a> {
 
 impl Configure for Splitter<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }
@@ -282,7 +282,7 @@ impl Panes {
         Widget::zstack()
             .id(id)
             .size(SizeSpec::FILL)
-            .clip_rect()
+            .clip(ClipMode::Rect)
             .grid_cell(GridCell::along(self.axis, main_cell))
             .record(ui, None, body);
     }

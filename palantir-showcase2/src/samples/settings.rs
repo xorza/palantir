@@ -2,9 +2,9 @@
 //! after a question. At rest it asks for no frame, so palantir's frame benches run on it.
 
 use palantir::{
-    Axis, Button, Checkbox, ComboBox, Configure, DragValue, InternedStr, Key, Panel, RadioGroup,
-    RadioLook, Scroll, Separator, Shortcut, SizeSpec, Sizing, Slider, Switch, Text, TextEdit,
-    Tooltip, VAlign, WidgetId, fmt,
+    Axis, BarMode, Button, Checkbox, ComboBox, Configure, DragValue, InternedStr, Key, Panel,
+    RadioGroup, RadioLook, Scroll, Separator, Shortcut, SizeSpec, Sizing, Slider, Switch, Text,
+    TextEdit, Tooltip, VAlign, WidgetId, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -218,7 +218,7 @@ fn show(ui: &mut Ui, app: &AppState, k: Kit) {
     Scroll::vertical()
         .id_salt("cards")
         .size(SizeSpec::FILL)
-        .overlay_bars()
+        .bar_mode(BarMode::Overlay)
         // Keeps the overlay bar off the cards.
         .padding((0.0, 0.0, M.space.lg, 0.0))
         .show(ui, |ui| cards(ui, app, k, &settings.draft));
@@ -367,7 +367,7 @@ fn connection(ui: &mut Ui, k: Kit, draft: &Config) {
                     .show(ui)
                     .on_change(ui, |v| set(ConfigChange::Remote(v)));
                 labeled(ui, k, "Band", |ui| {
-                    ComboBox::new(&draft.band, BANDS)
+                    ComboBox::new(&draft.band, BANDS, |text| *text)
                         .size(SizeSpec::FILL_W)
                         .show(ui)
                         .on_change(ui, |v| set(ConfigChange::Band(v)));

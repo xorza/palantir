@@ -37,8 +37,8 @@ use crate::ui::layout_reads::ScrollHold;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::ui::window::Window;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::scroll::bars::{BarMode, Bars};
@@ -269,7 +269,7 @@ impl ScrollWrappers {
 /// Panned axes measure as `INF` so children report their natural extent. The wheel, the keys and
 /// the bars pan ahead of the record, in the range the last frame's layout gives. The viewport
 /// senses the wheel only on axes its content overflows, so the other axis reaches the container
-/// behind it; a [`zoomable`](Self::zoomable) one senses both. Bar placement is chosen via
+/// behind it; one with a [`zoom_config`](Self::zoom_config) senses both. Bar placement is chosen via
 /// [`BarMode`].
 ///
 /// **A scroll owns its descendants' transform**, which is its pan and zoom. An authored
@@ -306,7 +306,7 @@ impl<'a> Scroll<'a> {
         Self::with_axes(ScrollAxes::HORIZONTAL)
     }
 
-    /// Scrolls on both axes; required by [`Self::zoomable`].
+    /// Scrolls on both axes; required by [`Self::zoom_config`].
     #[track_caller]
     pub fn both() -> Self {
         Self::with_axes(ScrollAxes::BOTH)
@@ -375,16 +375,6 @@ impl<'a> Scroll<'a> {
         self
     }
 
-    /// [`BarMode::Overlay`]: bars paint over content and reserve no gutter.
-    pub const fn overlay_bars(self) -> Self {
-        self.bar_mode(BarMode::Overlay)
-    }
-
-    /// [`BarMode::Hidden`]: no bars; pan, wheel and zoom still work.
-    pub const fn hidden_bars(self) -> Self {
-        self.bar_mode(BarMode::Hidden)
-    }
-
     /// Extends the offset clamp on each side without changing the recorded `content` size:
     /// invisible overscroll, no gutter. `left`/`top` open a negative-offset band,
     /// `right`/`bottom` the positive one.
@@ -402,17 +392,8 @@ impl<'a> Scroll<'a> {
         self
     }
 
-    /// Let the viewport zoom under a default [`ZoomConfig`]; shorthand for [`Self::zoom_config`].
-    ///
-    /// # Panics
-    ///
-    /// As [`Self::zoom_config`].
-    #[track_caller]
-    pub fn zoomable(self) -> Self {
-        self.zoom_config(ZoomConfig::default())
-    }
-
-    /// Let the viewport zoom under `config`'s range, step, modifier and pivot.
+    /// Let the viewport zoom under `config`'s range, step, modifier and pivot;
+    /// [`ZoomConfig::default`] for the usual ones.
     ///
     /// # Panics
     ///
@@ -717,7 +698,7 @@ impl Scroll<'_> {
 
 impl Configure for Scroll<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

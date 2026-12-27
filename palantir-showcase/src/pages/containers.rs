@@ -174,8 +174,8 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                     .size(280.0, 200.0)
                     .show(ui, k, |ui| {
                         Grid::new()
-                            .cols([Track::fixed(80.0), Track::FILL, Track::HUG])
-                            .rows([Track::fixed(32.0), Track::FILL])
+                            .cols(&[Track::fixed(80.0), Track::FILL, Track::HUG])
+                            .rows(&[Track::fixed(32.0), Track::FILL])
                             .line_gap(8.0)
                             .gap(8.0)
                             .size(SizeSpec::FILL)
@@ -200,11 +200,11 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                     .size(280.0, 200.0)
                     .show(ui, k, |ui| {
                         Grid::new()
-                            .cols([
+                            .cols(&[
                                 Track::fill(1.0).with_min(110.0).with_max(160.0),
                                 Track::fill(2.0),
                             ])
-                            .rows([Track::FILL])
+                            .rows(&[Track::FILL])
                             .line_gap(8.0)
                             .gap(8.0)
                             .size(SizeSpec::FILL)

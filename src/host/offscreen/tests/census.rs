@@ -14,6 +14,7 @@ use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::mesh::Mesh;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
@@ -164,7 +165,7 @@ fn a_clipped_canvas_of_cards_with_fields() {
         Panel::canvas()
             .id_salt("graph")
             .size((Sizing::fixed(300.0), Sizing::fixed(200.0)))
-            .clip_rect()
+            .clip(ClipMode::Rect)
             .show(ui, |ui| {
                 ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE);
                 for (from, to) in [(0, 1), (0, 3)] {

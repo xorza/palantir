@@ -41,7 +41,7 @@ fn panel_nodes(h: &ButtonHarness) -> usize {
 
 fn record(ui: &mut Ui<Edit<RgbaF32>>, id: WidgetId, color: RgbaF32) {
     let button = ColorButton::new(ColorPicker::new(color)).id(id);
-    button.show(ui).on_event(ui, |edit| *edit);
+    button.show(ui).on_event(ui, |edit| edit);
 }
 
 /// One click on a chip at the surface's corner; press and release take a frame each.

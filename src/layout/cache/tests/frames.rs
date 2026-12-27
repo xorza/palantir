@@ -10,6 +10,7 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::primitives::layout::visibility::Visibility;
@@ -56,8 +57,8 @@ fn cache_hit_preserves_grid_cell_rects() {
                     Grid::new()
                         .id(WidgetId::from_hash("g"))
                         .size(SizeSpec::FILL_W)
-                        .cols([Track::HUG, Track::FILL])
-                        .rows([Track::HUG])
+                        .cols(&[Track::HUG, Track::FILL])
+                        .rows(&[Track::HUG])
                         .line_gap(6.0)
                         .gap(16.0)
                         .show(ui, |ui| {
@@ -83,8 +84,8 @@ fn cache_hit_preserves_grid_cell_rects() {
                     Grid::new()
                         .id(WidgetId::from_hash("outer"))
                         .size(SizeSpec::FILL_W)
-                        .cols([Track::HUG, Track::FILL])
-                        .rows([Track::HUG])
+                        .cols(&[Track::HUG, Track::FILL])
+                        .rows(&[Track::HUG])
                         .show(ui, |ui| {
                             Text::new("outer-L")
                                 .auto_id()
@@ -98,8 +99,8 @@ fn cache_hit_preserves_grid_cell_rects() {
                                     Grid::new()
                                         .id(WidgetId::from_hash("inner"))
                                         .size(SizeSpec::FILL_W)
-                                        .cols([Track::HUG, Track::HUG, Track::FILL])
-                                        .rows([Track::HUG])
+                                        .cols(&[Track::HUG, Track::HUG, Track::FILL])
+                                        .rows(&[Track::HUG])
                                         .show(ui, |ui| {
                                             for (col, label) in [(0, "a"), (1, "bb"), (2, "end")] {
                                                 Text::new(label)
@@ -124,8 +125,8 @@ fn cache_hit_preserves_grid_cell_rects() {
                     Grid::new()
                         .id(WidgetId::from_hash("g1"))
                         .size(SizeSpec::FILL_W)
-                        .cols([Track::HUG, Track::FILL])
-                        .rows([Track::HUG])
+                        .cols(&[Track::HUG, Track::FILL])
+                        .rows(&[Track::HUG])
                         .show(ui, |ui| {
                             Text::new("L1:")
                                 .auto_id()
@@ -141,8 +142,8 @@ fn cache_hit_preserves_grid_cell_rects() {
                     Grid::new()
                         .id(WidgetId::from_hash("g2"))
                         .size(SizeSpec::FILL_W)
-                        .cols([Track::HUG, Track::HUG, Track::FILL])
-                        .rows([Track::HUG])
+                        .cols(&[Track::HUG, Track::HUG, Track::FILL])
+                        .rows(&[Track::HUG])
                         .show(ui, |ui| {
                             Text::new("Description:")
                                 .auto_id()
@@ -294,7 +295,7 @@ fn encoded_buffer_stable_across_cache_hit_boundary() {
                 Panel::zstack()
                     .id(WidgetId::from_hash("transformed"))
                     .transform(TranslateScale::new(glam::Vec2::new(4.0, 2.0), 1.0))
-                    .clip_rect()
+                    .clip(ClipMode::Rect)
                     .size(SizeSpec::FILL_W)
                     .padding(6.0)
                     .chrome(Chrome {
@@ -309,8 +310,8 @@ fn encoded_buffer_stable_across_cache_hit_boundary() {
                         Grid::new()
                             .id(WidgetId::from_hash("grid"))
                             .size(SizeSpec::FILL_W)
-                            .cols([Track::HUG, Track::FILL])
-                            .rows([Track::HUG, Track::HUG])
+                            .cols(&[Track::HUG, Track::FILL])
+                            .rows(&[Track::HUG, Track::HUG])
                             .line_gap(6.0)
                             .gap(8.0)
                             .show(ui, |ui| {
@@ -386,8 +387,8 @@ fn cache_rects_match_cold_oracle_across_resizes() {
                         Grid::new()
                             .id(WidgetId::from_hash("g"))
                             .size(SizeSpec::FILL_W)
-                            .cols([Track::HUG, Track::FILL])
-                            .rows([Track::HUG])
+                            .cols(&[Track::HUG, Track::FILL])
+                            .rows(&[Track::HUG])
                             .show(ui, |ui| {
                                 Text::new("Title:")
                                     .auto_id()
@@ -474,8 +475,8 @@ fn cache_rects_match_cold_oracle_across_resizes() {
                     });
                 Grid::new()
                     .id(WidgetId::from_hash("hug-grid"))
-                    .cols([Track::HUG, Track::HUG])
-                    .rows([Track::HUG])
+                    .cols(&[Track::HUG, Track::HUG])
+                    .rows(&[Track::HUG])
                     .show(ui, |ui| {
                         for col in 0..2u16 {
                             Text::new(&LONG_LABEL[..50])
@@ -783,8 +784,8 @@ fn translated_replay_lands_where_a_cold_arrange_does() {
                     let trackless = |ui: &mut Ui| {
                         Grid::new()
                             .id(WidgetId::from_hash(id))
-                            .cols([Track::FILL])
-                            .rows([])
+                            .cols(&[Track::FILL])
+                            .rows(&[])
                             .margin(3.0)
                             .padding(5.0)
                             .show(ui, |ui| {

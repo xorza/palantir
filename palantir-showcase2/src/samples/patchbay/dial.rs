@@ -3,7 +3,7 @@
 use std::f32::consts::PI;
 
 use palantir::glam::Vec2;
-use palantir::widget::{Behavior, BehaviorCtx, Configurator, Widget, WidgetInput};
+use palantir::widget::{Behavior, BehaviorCtx, Widget, WidgetInput};
 use palantir::{
     Chrome, Configure, Corners, DragPhase, Key, KeyFilter, LineCap, PointerButton, Rect, Response,
     Sense, Shape, Size, Stroke,
@@ -95,7 +95,7 @@ impl Behavior for Turn {
 }
 
 impl Configure for Dial {
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

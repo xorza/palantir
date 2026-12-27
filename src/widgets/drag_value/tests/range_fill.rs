@@ -96,7 +96,7 @@ fn the_fill_follows_a_held_scrub() {
         let mut value = 0.25;
         let frame = |h: &mut Harness<Edit<f64>>, value: &mut f64| {
             let show = |ui: &mut Ui<Edit<f64>>, &value: &f64| {
-                chip(ui, id, value, 0.0..=1.0).on_event(ui, |edit| *edit);
+                chip(ui, id, value, 0.0..=1.0).on_event(ui, |edit| edit);
             };
             if deferred {
                 h.frame_deferred(value, show);

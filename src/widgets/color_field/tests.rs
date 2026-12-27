@@ -47,7 +47,7 @@ fn frame(
         ColorField::new(state)
             .id(id)
             .show(ui)
-            .on_event(ui, |edit| *edit);
+            .on_event(ui, |edit| edit);
     })
 }
 

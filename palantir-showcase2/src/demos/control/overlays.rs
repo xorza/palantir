@@ -104,7 +104,7 @@ impl Demo for Overlays {
             seen_in: &[Page::Settings, Page::Patchbay],
             apis: &[
                 api!(PopupTrigger::on as fn(&'static Response) -> PopupTrigger<'static>),
-                api!(Popup::anchor_widget),
+                api!(Popup::beside as fn(_, &'static Response, fn(Rect) -> Anchor) -> _),
                 api!(Anchor::with_align),
                 api!(Tooltip::on as fn(&'static Response, &'static str) -> Tooltip<'static>),
                 api!(Tooltip::when_disabled),
@@ -185,10 +185,9 @@ impl Demo for Overlays {
             }
             Overlay::Anchored => {
                 let picture = picture(ui, k, "M57");
-                let anchor = self.side.of(picture.rect.unwrap_or_default());
+                let place = |rect| self.side.of(rect).with_align(self.align).with_gap(self.gap);
                 Popup::new()
-                    .anchor(anchor.with_align(self.align).with_gap(self.gap))
-                    .anchor_widget(picture.id)
+                    .beside(&picture, place)
                     .click_outside(None)
                     .show(ui, |ui| caption(ui, k));
             }

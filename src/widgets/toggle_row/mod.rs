@@ -18,6 +18,7 @@ use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 use crate::widgets::glyph;
 use crate::widgets::text::Text;

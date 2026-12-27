@@ -237,7 +237,7 @@ records frames, feeds synthetic input, and reads the result back. A whole
 interaction test costs microseconds, so UI behavior stays a plain `cargo test`.
 
 - **Act like a user** — `click("Save")` by text, `click(id)` by id or
-  `click(point)`, `right_click`, `drag_to`, `scroll_notches`, `pinch`,
+  `click(point)`, `right_click`, `drag_to`, `scroll`, `pinch`,
   `type_text("hi")`, `key(Shortcut::ctrl('z'))`, `hold_modifiers`.
 - **Ask what happened** — the actions the input gave, a widget's arranged rect
   and response, the widget at a point, the visible widgets and their text, and

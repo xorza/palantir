@@ -9,6 +9,7 @@ use crate::host::harness::harness_builder::HarnessDepth;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::chrome::Chrome;
 use crate::ui::frame_report::FrameProcessing;
@@ -195,7 +196,7 @@ fn nested_clipped_scrolls_compose_through_warm_cache() {
                         .padding(8.0)
                         .size(SizeSpec::FILL)
                         .chrome(Chrome::new(RgbaF32::srgb(0.16, 0.20, 0.28)))
-                        .clip_rect()
+                        .clip(ClipMode::Rect)
                         .show(ui, |ui| {
                             let s = match tag {
                                 "v" => Scroll::vertical().id(WidgetId::from_hash(("scroll", tag))),

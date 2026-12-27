@@ -10,8 +10,8 @@ use crate::shape::Shape;
 use crate::theme::checkbox::CheckboxTheme;
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::widget::Widget;
 use crate::widgets::toggle_row::{ToggleFace, ToggleRow};
 
 /// Boolean toggle of a bool the app keeps. A click on the row or Space flips it, which
@@ -83,7 +83,7 @@ impl<'a> Checkbox<'a> {
 
 impl Configure for Checkbox<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.row.widget.configure()
     }
 }

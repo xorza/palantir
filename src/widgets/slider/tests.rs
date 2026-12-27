@@ -30,7 +30,7 @@ fn frame<'s, T: Numeric + Copy + 'static>(
     slider: impl Fn(T) -> Slider<'s, T>,
 ) -> Vec<Edit<T>> {
     h.frame_over(value, |ui, &value| {
-        slider(value).show(ui).on_event(ui, |edit| *edit);
+        slider(value).show(ui).on_event(ui, |edit| edit);
     })
 }
 
@@ -175,7 +175,7 @@ fn pointer_mapping_is_scale_invariant() {
                             .id(id)
                             .size((Sizing::fixed(120.0), Sizing::fixed(18.0)))
                             .show(ui)
-                            .on_event(ui, |edit| *edit);
+                            .on_event(ui, |edit| edit);
                     });
             };
             h.frame_over(&mut value, build);
@@ -550,7 +550,7 @@ fn a_move_shows_in_its_own_frame_everywhere() {
                 Slider::new(value, 0.0..=100.0)
                     .id(id)
                     .show(ui)
-                    .on_event(ui, |edit| *edit);
+                    .on_event(ui, |edit| edit);
             });
         });
         let shown = [50.0, 51.0, 52.0].map(|value| h.rect(text(value)).is_some());

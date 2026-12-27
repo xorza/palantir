@@ -3,7 +3,7 @@
 use palantir::glam::Vec2;
 use palantir::{
     BarMode, Button, Configure, Panel, Scroll, ShortcutMods, SizeSpec, Sizing, Spacing, Text,
-    UiCommands, VAlign, WidgetId, ZoomFactor, fmt,
+    UiCommands, VAlign, WidgetId, ZoomConfig, ZoomFactor, fmt,
 };
 
 use crate::action::Ui;
@@ -70,7 +70,7 @@ impl Demo for ScrollDemo {
                 api!(Scroll::vertical),
                 api!(Scroll::horizontal),
                 api!(Scroll::both),
-                api!(Scroll::zoomable),
+                api!(Scroll::zoom_config),
                 api!(Scroll::zoom_by),
                 api!(Scroll::reveal),
                 api!(Scroll::bar_mode),
@@ -149,7 +149,7 @@ impl Demo for ScrollDemo {
 
     fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let scroll = match self.view {
-            View::Map => Scroll::both().zoomable(),
+            View::Map => Scroll::both().zoom_config(ZoomConfig::default()),
             View::List => Scroll::vertical(),
             View::Strip => Scroll::horizontal(),
         };

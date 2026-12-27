@@ -22,7 +22,6 @@ use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::ui::window::Window;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
@@ -193,7 +192,7 @@ impl ColorPicker<'static> {
 
 impl Configure for ColorPicker<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }
@@ -354,8 +353,8 @@ impl PanelRecord<'_> {
         let Self { id, gap, .. } = *self;
         Grid::new()
             .id(id.with("values"))
-            .cols([Track::FILL; VALUE_COLS])
-            .rows([Track::HUG; 2])
+            .cols(&[Track::FILL; VALUE_COLS])
+            .rows(&[Track::HUG; 2])
             .gap(gap)
             .line_gap(gap)
             .size(SizeSpec::FILL_W)

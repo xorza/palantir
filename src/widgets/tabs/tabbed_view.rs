@@ -9,8 +9,8 @@ use crate::primitives::math::domain;
 use crate::theme::menu::MenuTheme;
 use crate::theme::tabs::TabsTheme;
 use crate::ui::recorder::Recording;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::panel::Panel;
@@ -19,10 +19,10 @@ use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::tabs::tab_operation::TabOperation;
 use crate::widgets::tabs::tab_strip::{TabOverflow, TabStrip};
 
-/// A tab strip over a content area, which shows the page at the index the app keeps. It takes an
-/// option slice and a [`labeled`](Self::labeled) escape as [`ComboBox`](crate::ComboBox) does, but
-/// names a page by its index, not by a reference: closing or moving a tab would leave a reference
-/// stale or naming another page. For a docked pane tree use [`DockView`](crate::DockView).
+/// A tab strip over a content area, which shows the page at the index the app keeps. It takes
+/// its options and a label for each as [`ComboBox`](crate::ComboBox) does, but names a page by its
+/// index, not by a reference: closing or moving a tab would leave a reference stale or naming another
+/// page. For a docked pane tree use [`DockView`](crate::DockView).
 ///
 /// ```
 /// # use palantir::{TabbedView, Ui};
@@ -32,7 +32,7 @@ use crate::widgets::tabs::tab_strip::{TabOverflow, TabStrip};
 /// enum Action { Page(usize) }
 ///
 /// fn inspector(ui: &mut Ui<Action>, page: usize) {
-///     TabbedView::new(page, &["Color", "Geometry", "Metadata"])
+///     TabbedView::new(page, &["Color", "Geometry", "Metadata"], |name| name)
 ///         .show(ui, |ui, page| match page {
 ///             0 => color(ui),
 ///             1 => geometry(ui),
@@ -45,7 +45,7 @@ use crate::widgets::tabs::tab_strip::{TabOverflow, TabStrip};
 ///
 /// The index is coerced for display: past the end shows the last page, an empty list none. Pages
 /// that close or move are the app's to close and move, by the [`TabOperation`] a row of
-/// [`on_operation`](crate::Response::on_operation) gives. A drag shows the strip's insertion caret,
+/// [`on_event`](crate::Response::on_event) gives. A drag shows the strip's insertion caret,
 /// and Escape cancels it. Chips are keyed by index unless [`keyed`](Self::keyed) names a key per
 /// page, which a list that closes or reorders pages needs.
 ///
@@ -66,18 +66,10 @@ pub struct TabbedView<'a, S, L, K = fn(usize, &S) -> TabKey> {
     menu_style: Option<&'a MenuTheme>,
 }
 
-impl<'a, S: AsRef<str>> TabbedView<'a, S, fn(&S) -> &str> {
-    /// A tabbed view over pages that are themselves named by text.
-    #[track_caller]
-    pub fn new(selected: usize, options: &'a [S]) -> Self {
-        Self::labeled(selected, options, S::as_ref)
-    }
-}
-
 impl<'a, S, L: Fn(&S) -> &str> TabbedView<'a, S, L> {
-    /// A tabbed view over rows that *carry* a label; `label` reads each row's text.
+    /// A tabbed view over `options`, page `selected` shown; `label` reads each page's text.
     #[track_caller]
-    pub fn labeled(selected: usize, options: &'a [S], label: L) -> Self {
+    pub fn new(selected: usize, options: &'a [S], label: L) -> Self {
         Self {
             widget: Widget::vstack(),
             selected,
@@ -233,7 +225,7 @@ impl TabbedView<'_, (), ()> {
 
 impl<S, L, K> Configure for TabbedView<'_, S, L, K> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

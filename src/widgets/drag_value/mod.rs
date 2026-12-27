@@ -34,7 +34,6 @@ use crate::ui::edit::Edit;
 use crate::ui::edit_end::EditEnd;
 use crate::ui::recorder::{Recorder, Recording};
 use crate::ui::window::Window;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::AxisKeys;
@@ -530,7 +529,7 @@ impl DragValue<'static, f64> {
 
 impl<T> Configure for DragValue<'_, T> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

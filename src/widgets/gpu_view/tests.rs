@@ -20,7 +20,6 @@ use crate::shape::paint::closed_paint::ClosedPaint;
 use crate::shape::paint::image_source::ImageSource;
 use crate::shape::record::ShapeRecord;
 use crate::ui;
-use crate::widget_core::configure::ConfigureDefaults;
 use crate::widgets::panel::Panel;
 
 /// The renderer an application keeps and lends back each frame, one handle since a fresh one is a

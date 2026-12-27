@@ -10,6 +10,7 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::lens::Lens;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::urect::URect;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
@@ -51,7 +52,7 @@ fn listed_drawn(scale: f32, clip: Option<f32>, draw: impl Fn(&mut Ui)) -> Listed
         let canvas = match clip {
             Some(side) => canvas
                 .size((Sizing::fixed(side), Sizing::fixed(side)))
-                .clip_rect(),
+                .clip(ClipMode::Rect),
             None => canvas.size(SizeSpec::FILL),
         };
         canvas.show(ui, |ui| draw(ui));

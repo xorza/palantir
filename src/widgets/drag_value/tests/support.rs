@@ -19,7 +19,7 @@ fn chip(ui: &mut Ui<Edit<f64>>, id: WidgetId, value: f64, set: Settings) {
     set(DragValue::new(value).size((Sizing::fixed(100.0), Sizing::fixed(40.0))))
         .id(id)
         .show(ui)
-        .on_event(ui, |edit| *edit);
+        .on_event(ui, |edit| edit);
 }
 
 /// One frame of a 100 x 40 chip of an app that takes a number only once it is final.

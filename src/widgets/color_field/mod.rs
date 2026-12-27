@@ -16,8 +16,8 @@ use crate::shape::Shape;
 use crate::theme::color_picker::ColorPickerTheme;
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::{AxisKeys, KeyPair, Travel, UNIT_PAGE, UNIT_STEP};
 use crate::widgets::color_surface;
 use crate::widgets::press_edit::PointedValue;
@@ -105,7 +105,7 @@ impl<'a> ColorField<'a> {
 
 impl Configure for ColorField<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.area.widget.configure()
     }
 }

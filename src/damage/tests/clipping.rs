@@ -41,7 +41,7 @@ fn child_overflowing_clipped_parent_damage_clipped_to_viewport() {
                     Panel::zstack()
                         .id(WidgetId::from_hash("clip-root"))
                         .size((Sizing::fixed(viewport_size), Sizing::fixed(viewport_size)))
-                        .clip_rect()
+                        .clip(ClipMode::Rect)
                         .show(ui, |ui| {
                             *child = Some(
                                 Block::new()
@@ -174,7 +174,7 @@ fn shadow_overhang_inside_clipped_parent_is_clamped() {
                     Panel::zstack()
                         .id(WidgetId::from_hash("viewport"))
                         .size((Sizing::fixed(viewport), Sizing::fixed(viewport)))
-                        .clip_rect()
+                        .clip(ClipMode::Rect)
                         .show(ui, |ui| {
                             Panel::hstack()
                                 .id(WidgetId::from_hash("card"))
@@ -223,7 +223,7 @@ fn direct_shape_on_clipped_node_clips_to_own_mask() {
                 .id(host_id)
                 .size((Sizing::fixed(80.0), Sizing::fixed(40.0)))
                 .chrome(Chrome::new(BLUE))
-                .clip_rect()
+                .clip(ClipMode::Rect)
                 .show(ui, |ui| {
                     ui.add_shape(
                         Shape::rect().at(Rect::new(0.0, 0.0, 400.0, 20.0)),
@@ -269,7 +269,7 @@ fn a_transparent_rounded_clip_damages_nothing_of_its_own() {
                     corners: Corners::all(12.0),
                     ..Default::default()
                 })
-                .clip_rounded()
+                .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("inner"))
@@ -427,7 +427,7 @@ fn clip_change(from: ClipHost, to: ClipHost, body: impl Fn(&mut Ui)) -> Vec<Rect
                 Panel::canvas()
                     .id(WidgetId::from_hash("window"))
                     .size((Sizing::fixed(150.0), Sizing::fixed(150.0)))
-                    .clip_rect()
+                    .clip(ClipMode::Rect)
                     .show(ui, |ui| host.show(ui, &body));
             });
         });
@@ -528,7 +528,7 @@ fn a_padding_moves_a_run_its_clip_cuts_on_both_sides() {
             Panel::canvas()
                 .id(WidgetId::from_hash("viewport"))
                 .size((100.0, 50.0))
-                .clip_rect()
+                .clip(ClipMode::Rect)
                 .show(ui, |ui| {
                     Text::new(RUN)
                         .id(WidgetId::from_hash("run"))

@@ -1096,7 +1096,7 @@ fn frames(
             DockView::new(d)
                 .id(dock())
                 .show(ui, tabs)
-                .on_operation(ui, |operation| operation);
+                .on_event(ui, |operation| operation);
         }));
     }
     given
@@ -1391,7 +1391,7 @@ fn a_chip_drag_gives_the_drop_it_showed() {
                     .id(dock())
                     .size((Sizing::FILL, Sizing::fixed(400.0)))
                     .show(ui, &mut Labels)
-                    .on_operation(ui, |operation| operation);
+                    .on_event(ui, |operation| operation);
             })
         };
         run(&mut h, &mut d);
@@ -1461,7 +1461,7 @@ fn a_pick_from_the_overflow_menu_activates_its_tab() {
                 .id(dock())
                 .overflow(TabOverflow::Menu)
                 .show(ui, &mut Labels)
-                .on_operation(ui, |operation| operation);
+                .on_event(ui, |operation| operation);
         })
     };
     run(&mut h, &mut d);
@@ -1790,7 +1790,7 @@ fn a_carried_tab_leaves_with_the_dock() {
 fn a_new_dock_view_has_no_authored_size() {
     let d = DockState::new(Tab::Main);
     let mut view = DockView::new(&d);
-    assert_eq!(view.configure().widget.authored().size(), None);
+    assert_eq!(view.configure().authored().size(), None);
 }
 
 /// `tabs_style` restyles every pane's strip and `menu_style` the tab menus: a chip padding 5 px
@@ -1891,7 +1891,7 @@ fn keyboard_focus_and_the_focused_group_move_together() {
                     DockView::new(d)
                         .id(dock())
                         .show(ui, &mut Labels)
-                        .on_operation(ui, |operation| operation);
+                        .on_event(ui, |operation| operation);
                     if overlay.get() {
                         Popup::new()
                             .id(WidgetId::from_hash("overlay"))
@@ -2029,7 +2029,7 @@ fn a_refused_focus_goes_back_to_the_focused_pane() {
             DockView::new(&d)
                 .id(dock())
                 .show(ui, &mut Labels)
-                .on_operation(ui, |operation| operation);
+                .on_event(ui, |operation| operation);
         });
         h.take_actions()
     };
@@ -2223,7 +2223,7 @@ fn a_closed_pane_hands_its_keyboard_focus_to_the_focused_one() {
                     DockView::new(d)
                         .id(dock())
                         .show(ui, &mut Labels)
-                        .on_operation(ui, |operation| operation);
+                        .on_event(ui, |operation| operation);
                 });
         };
         let run = |h: &mut Docks, d: &mut DockState<Tab>| {

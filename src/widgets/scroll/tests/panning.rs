@@ -21,10 +21,12 @@ use crate::widgets::block::Block;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
+use crate::widgets::scroll::bars::BarMode;
 use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::scroll::tests::support::{
     SURFACE, build, driven, fixed_block, read_state, scroll_viewport,
 };
+use crate::widgets::scroll::zoom_config::ZoomConfig;
 
 /// Wheel delta accumulates into the offset, clamped to `[0, content - viewport]`; content that
 /// fits stays at zero.
@@ -80,7 +82,7 @@ fn content_margin_allows_negative_pan_into_left_top_band() {
         Scroll::both()
             .id(WidgetId::from_hash("scroll"))
             .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
-            .hidden_bars()
+            .bar_mode(BarMode::Hidden)
             .content_margin(m)
             .show(ui, |ui| {
                 fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
@@ -164,7 +166,10 @@ fn a_wheel_pans_only_the_scrolled_axes() {
         };
         let mut h = Harness::mono(SURFACE);
         h.frame(build);
-        h.scroll_pixels(Vec2::new(50.0, 20.0), Vec2::new(75.0, 200.0));
+        h.scroll(
+            Vec2::new(50.0, 20.0),
+            WheelDelta::pixels(Vec2::new(75.0, 200.0)),
+        );
         h.frame(build);
         assert_eq!(
             h.state::<ScrollState>(id).unwrap().offset(),
@@ -321,7 +326,7 @@ fn content_margin_does_not_shift_content_that_fits() {
         Scroll::both()
             .id(WidgetId::from_hash("scroll"))
             .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
-            .hidden_bars()
+            .bar_mode(BarMode::Hidden)
             .content_margin(m)
             .show(ui, |ui| {
                 // Smaller than the 200x200 viewport: no overflow, so rest offset must be zero.
@@ -476,7 +481,7 @@ fn a_viewport_senses_the_wheel_only_on_the_axes_it_can_pan() {
         ("both, fitting", Scroll::both, (100.0, 100.0), both, none),
         (
             "zoomable, fitting",
-            || Scroll::both().zoomable(),
+            || Scroll::both().zoom_config(ZoomConfig::default()),
             (100.0, 100.0),
             both,
             both,
@@ -580,8 +585,8 @@ fn a_held_view_takes_no_wheel() {
     let scene = |ui: &mut Ui, held: bool| {
         let mut scroll = Scroll::both()
             .id(id)
-            .zoomable()
-            .hidden_bars()
+            .zoom_config(ZoomConfig::default())
+            .bar_mode(BarMode::Hidden)
             .size((Sizing::fixed(200.0), Sizing::fixed(200.0)));
         if held {
             scroll = scroll.held_at(Vec2::new(0.0, 200.0), 2.0);
@@ -593,12 +598,12 @@ fn a_held_view_takes_no_wheel() {
     let mut h = Harness::mono(SURFACE);
     let at = Vec2::new(50.0, 50.0);
     for _ in 0..2 {
-        h.scroll_pixels(at, Vec2::new(0.0, 50.0));
+        h.scroll(at, WheelDelta::pixels(Vec2::new(0.0, 50.0)));
         h.frame(|ui| scene(ui, true));
         assert_eq!(read_state(&h).offset(), Vec2::new(0.0, 200.0));
         assert_eq!(read_state(&h).zoom(), 2.0);
     }
-    h.scroll_pixels(at, Vec2::new(0.0, 50.0));
+    h.scroll(at, WheelDelta::pixels(Vec2::new(0.0, 50.0)));
     h.frame(|ui| scene(ui, false));
     assert_eq!(read_state(&h).offset(), Vec2::new(0.0, 250.0));
     assert_eq!(read_state(&h).zoom(), 2.0);
@@ -699,9 +704,9 @@ fn the_end_keys_reach_past_zoomed_margins() {
     let scene = |ui: &mut Ui| {
         Scroll::both()
             .id(id)
-            .zoomable()
+            .zoom_config(ZoomConfig::default())
             .focusable(true)
-            .hidden_bars()
+            .bar_mode(BarMode::Hidden)
             .content_margin(100.0)
             .size((Sizing::fixed(400.0), Sizing::fixed(400.0)))
             .show(ui, |ui| {
@@ -763,7 +768,9 @@ fn a_layout_that_leaves_less_to_scroll_is_clamped_in_its_own_frame() {
     let id = WidgetId::from_hash("scroll");
     let scene = |ui: &mut Ui, zoomable: bool, margin: f32, view: f32, content: f32| {
         let scroll = if zoomable {
-            Scroll::both().zoomable().hidden_bars()
+            Scroll::both()
+                .zoom_config(ZoomConfig::default())
+                .bar_mode(BarMode::Hidden)
         } else {
             Scroll::vertical().content_margin((0.0, 0.0, 0.0, margin))
         };
@@ -939,7 +946,7 @@ fn a_scroll_that_cannot_move_leaves_its_keys_to_the_one_behind() {
     let scene = |ui: &mut Ui, wide: bool, below: f32| {
         Scroll::vertical()
             .id(outer)
-            .hidden_bars()
+            .bar_mode(BarMode::Hidden)
             .size((Sizing::fixed(220.0), Sizing::fixed(120.0)))
             .show(ui, |ui| {
                 let scroll = if wide {
@@ -949,7 +956,7 @@ fn a_scroll_that_cannot_move_leaves_its_keys_to_the_one_behind() {
                 };
                 scroll
                     .id(inner)
-                    .hidden_bars()
+                    .bar_mode(BarMode::Hidden)
                     .size((Sizing::fixed(200.0), Sizing::fixed(40.0)))
                     .show(ui, |ui| {
                         Block::new()
@@ -1051,7 +1058,9 @@ fn a_reveal_pans_every_scroll_around_the_widget() {
                     if zoom == 1.0 {
                         Scroll::vertical()
                     } else {
-                        Scroll::both().zoomable().hidden_bars()
+                        Scroll::both()
+                            .zoom_config(ZoomConfig::default())
+                            .bar_mode(BarMode::Hidden)
                     },
                 );
             }
@@ -1126,7 +1135,7 @@ fn a_zoomable_scroll_comes_back_from_the_farthest_offset() {
         h.prime(2, |ui| {
             Scroll::both()
                 .id(id)
-                .zoomable()
+                .zoom_config(ZoomConfig::default())
                 .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
                 .show(ui, |ui| {
                     fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);

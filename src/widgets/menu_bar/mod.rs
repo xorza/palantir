@@ -27,7 +27,6 @@ use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recording;
 use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::menu_landing::MenuLanding;
@@ -406,7 +405,7 @@ impl MenuBar<'static> {
 
 impl Configure for MenuBar<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

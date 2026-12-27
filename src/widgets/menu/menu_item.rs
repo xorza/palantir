@@ -16,8 +16,8 @@ use crate::theme::selection::Selection;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 use crate::ui::recorder::Recorder;
 use crate::widget_core::activation::Activation;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 use crate::widgets::text::Text;
 
@@ -190,7 +190,7 @@ impl<'a> MenuItem<'a> {
 
 impl Configure for MenuItem<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

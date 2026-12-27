@@ -11,8 +11,8 @@ use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroU16;
 
 use palantir::{
-    Align, Button, Chrome, Commands, Configure, Corners, Grid, GridCell, Panel, Scroll, SizeSpec,
-    Track, WidgetId,
+    Align, BarMode, Button, Chrome, ClipMode, Commands, Configure, Corners, Grid, GridCell, Panel,
+    Scroll, SizeSpec, Track, WidgetId,
 };
 
 use crate::action::{Action, Ui};
@@ -127,8 +127,8 @@ impl<D: Demo> StageState<D> {
         Grid::new()
             .id_salt(D::ENTRY.label)
             .size(SizeSpec::FILL)
-            .cols([Track::FILL, Track::fixed(INSPECTOR_W)])
-            .rows([
+            .cols(&[Track::FILL, Track::fixed(INSPECTOR_W)])
+            .rows(&[
                 Track::fill(2.0),
                 Track::HUG,
                 Track::FILL.with_max(CODE_H_MAX),
@@ -146,7 +146,7 @@ impl<D: Demo> StageState<D> {
                     .grid_cell(GridCell::at(0, 0))
                     .size(SizeSpec::FILL)
                     .chrome(surface(k))
-                    .clip_rounded()
+                    .clip(ClipMode::Rounded)
                     .show(ui, |ui| {
                         Panel::zstack()
                             .size(SizeSpec::FILL)
@@ -197,7 +197,7 @@ impl<D: Demo> StageState<D> {
             .id_salt("inspector")
             .grid_cell(GridCell::at(0, 1).with_span(BOTH, NonZeroU16::MIN))
             .size(SizeSpec::FILL)
-            .overlay_bars()
+            .bar_mode(BarMode::Overlay)
             .chrome(surface(k))
             .padding(M.space.lg)
             .gap(M.space.md)

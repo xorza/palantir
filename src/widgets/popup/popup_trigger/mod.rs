@@ -8,11 +8,11 @@ use crate::ui::commands::UiCommands;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recording;
 use crate::ui::window::Window;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::menu_landing::MenuLanding;
+use crate::widget_core::widget::Widget;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerOwner};
 
@@ -78,6 +78,11 @@ impl<'a> PopupTrigger<'a> {
     /// A popup opened from the keyboard (Space or Enter on the focused trigger, or
     /// [`Self::open`] with keyboard focus) takes focus on its first stop, as WAI-ARIA's menu
     /// button does; a click leaves focus on the trigger. Focus returns to the trigger on close.
+    ///
+    /// # Panics
+    ///
+    /// As [`Popup::show`].
+    #[track_caller]
     pub fn show<U: Recording, R>(
         self,
         ui: &mut U,
@@ -88,6 +93,7 @@ impl<'a> PopupTrigger<'a> {
 
     /// [`Self::show`] with the open state kept for `owner`, the widget that wraps the trigger,
     /// reached through that widget's own `open`, `close` and `is_open` alone.
+    #[track_caller]
     pub(crate) fn show_as<U: Recording, R>(
         self,
         ui: &mut U,
@@ -95,7 +101,7 @@ impl<'a> PopupTrigger<'a> {
         body: impl FnOnce(&mut U) -> R,
     ) -> Option<InnerResponse<R, OverlayClose>> {
         self.trigger
-            .show(ui, owner, Some(OpensOn::Click), |_| self.popup, body)
+            .show(ui, owner, Some(OpensOn::Click), || self.popup, body)
     }
 }
 
@@ -125,7 +131,7 @@ impl PopupTrigger<'_> {
 /// Forwards to the popup this trigger drops.
 impl Configure for PopupTrigger<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.popup.configure()
     }
 }

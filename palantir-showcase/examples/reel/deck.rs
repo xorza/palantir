@@ -5,10 +5,10 @@ use std::vec;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Align, App, Assets, Block, Border, Button, Checkbox, Chrome, ClipMode, ColorScheme, ComboBox,
-    Configure, Corners, DockOperation, DockState, DockView, FontFamily, Frame, GpuView, Gradient,
-    Justify, Layer, Lens, Material, Metrics, Paint, Palette, Panel, Preference, Rect, RgbaF32,
-    Scroll, Shadow, Shape, Size, SizeSpec, Sizing, Slider, Stroke, Switch, Text, TextEdit,
+    Align, App, Assets, BarMode, Block, Border, Button, Checkbox, Chrome, ClipMode, ColorScheme,
+    ComboBox, Configure, Corners, DockOperation, DockState, DockView, FontFamily, Frame, GpuView,
+    Gradient, Justify, Layer, Lens, Material, Metrics, Paint, Palette, Panel, Preference, Rect,
+    RgbaF32, Scroll, Shadow, Shape, Size, SizeSpec, Sizing, Slider, Stroke, Switch, Text, TextEdit,
     TextSteps, Theme, UiPreferences, WidgetId, WindowSettings, ZoomConfig, fmt,
 };
 use palantir::{Commands, Recording, Window};
@@ -197,7 +197,7 @@ impl App for Deck {
         let ground = ui.theme().window_bg;
         Scroll::both()
             .id(canvas_id())
-            .hidden_bars()
+            .bar_mode(BarMode::Hidden)
             .zoom_config(ZoomConfig::new(0.05..=8.0, 1.1))
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
@@ -359,7 +359,7 @@ impl Deck {
                         .size(SizeSpec::FILL_W)
                         .show(ui)
                         .on_change(ui, Action::Slide);
-                    ComboBox::new(combo, BLENDS)
+                    ComboBox::new(combo, BLENDS, |text| *text)
                         .id(id(3, "combo"))
                         .size((Sizing::fixed(220.0), Sizing::HUG))
                         .show(ui)
@@ -470,7 +470,7 @@ impl Deck {
                 .id(inner)
                 .zoom_config(ZoomConfig::new(1.0..=8.0, 1.1))
                 .held_at(Vec2::new(300.0, 150.0) * (zoom - 1.0), zoom)
-                .hidden_bars()
+                .bar_mode(BarMode::Hidden)
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
                     Panel::canvas().id(id(6, "art")).show(ui, |ui| {
@@ -519,7 +519,7 @@ impl Deck {
                         .id(id(7, "dock"))
                         .min_pane(160.0)
                         .show(ui, &mut Panes)
-                        .on_operation(ui, Action::Dock);
+                        .on_event(ui, Action::Dock);
                 });
         });
     }

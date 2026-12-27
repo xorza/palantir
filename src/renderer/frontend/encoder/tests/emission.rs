@@ -13,6 +13,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::packed::fill_axis::FillAxis;
 use crate::primitives::paint::border::Border;
@@ -133,7 +134,7 @@ fn baseline_draw_rect_count_cases() {
                     Block::new()
                         .id(WidgetId::from_hash("clip_only"))
                         .size(50.0)
-                        .clip_rect()
+                        .clip(ClipMode::Rect)
                         .show(ui);
                 }
             });
@@ -530,7 +531,7 @@ fn the_focus_ring_paints_last_in_two_bands() {
                 .id(WidgetId::from_hash("ringed"))
                 .size((60.0, 40.0))
                 .focusable(true)
-                .clip_rounded()
+                .clip(ClipMode::Rounded)
                 .transform(TranslateScale::from_translation(Vec2::new(3.0, 0.0)))
                 .chrome(Chrome::rounded(RgbaF32::BLACK, 8.0))
                 .show(ui, |ui| {

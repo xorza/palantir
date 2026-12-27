@@ -12,6 +12,7 @@ use crate::gpu::test_gpu::headless_test_gpu;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
@@ -140,7 +141,7 @@ fn a_backdrop_inside_a_rounded_clip_blurs_inside_it() {
                 .at((clip.min.x, clip.min.y))
                 .size((Sizing::fixed(clip.size.w), Sizing::fixed(clip.size.h)))
                 .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, Corners::all(radius)))
-                .clip_rounded()
+                .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
                     ui.add_shape(
                         Shape::rect().at(Rect::new(0.0, 0.0, 64.0, 48.0)),

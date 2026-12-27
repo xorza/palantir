@@ -209,8 +209,8 @@ fn diagnostics(ui: &mut Ui, settings: &WindowSettings) {
 fn preferences(ui: &mut Ui, t: Tokens, held: UiPreferences, icons: &SchemeIcons) {
     Grid::new()
         .id_salt("preferences")
-        .cols([Track::HUG, Track::FILL])
-        .rows([Track::HUG; 5])
+        .cols(&[Track::HUG, Track::FILL])
+        .rows(&[Track::HUG; 5])
         .gap(NAME_GAP)
         .line_gap(M.space.sm)
         .size(SizeSpec::FILL_W)

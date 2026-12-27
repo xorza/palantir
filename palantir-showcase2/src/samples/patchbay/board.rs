@@ -450,7 +450,7 @@ impl Board {
                         .id(node_id(id).with("dial"))
                         .at(DIAL_AT)
                         .show(ui, k)
-                        .on_event(ui, move |&knob| {
+                        .on_event(ui, move |knob| {
                             Action::Patchbay(PatchbayAction::Turn(id, knob))
                         });
                     let percent = 100.0 * node.knob;

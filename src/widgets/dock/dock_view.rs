@@ -20,8 +20,8 @@ use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 use crate::widgets::dock::allowed_splits::AllowedSplits;
 use crate::widgets::dock::dock_focus::{DockFocus, FollowsFocus};
@@ -74,7 +74,7 @@ use crate::window::cursor_icon::CursorIcon;
 ///         .id(WidgetId::from_hash("app.dock"))
 ///         .min_pane(220.0)
 ///         .show(ui, tabs)
-///         .on_operation(ui, Action::Dock);
+///         .on_event(ui, Action::Dock);
 /// }
 /// ```
 ///
@@ -299,7 +299,7 @@ fn content_size(ui: &mut Recorder, dock: WidgetId, group: TabGroupId) -> Option<
 
 impl<T> Configure for DockView<'_, T> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

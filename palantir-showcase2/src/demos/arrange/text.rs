@@ -328,8 +328,8 @@ impl Column {
         ];
         Grid::new()
             .size(SizeSpec::FILL_W)
-            .cols([Track::HUG, Track::FILL])
-            .rows([Track::HUG; ROWS.len()])
+            .cols(&[Track::HUG, Track::FILL])
+            .rows(&[Track::HUG; ROWS.len()])
             .gap(M.space.lg)
             .line_gap(M.space.sm)
             .show(ui, |ui| {

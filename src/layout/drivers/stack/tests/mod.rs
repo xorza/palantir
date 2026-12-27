@@ -5,6 +5,7 @@ use crate::primitives::layout::align::{Align, VAlign};
 use crate::primitives::layout::axis::{Axis, AxisExtent};
 use crate::primitives::layout::justify::Justify;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::visibility::Visibility;
 use crate::text::wrap::TextWrap;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -251,7 +252,12 @@ fn stack_mixed_sizing_modes_have_exact_axis_symmetric_layout() {
                     );
                 });
                 let fill_size = axis.compose_sizing(Sizing::FILL, Sizing::fixed(10.0));
-                rec.leaf("collapsed-fill", Widget::leaf().size(fill_size).collapsed());
+                rec.leaf(
+                    "collapsed-fill",
+                    Widget::leaf()
+                        .size(fill_size)
+                        .visibility(Visibility::Collapsed),
+                );
                 rec.leaf("fill", Widget::leaf().size(fill_size));
             });
         });

@@ -11,6 +11,7 @@ use crate::damage::bench::sweep::scenario::{Scenario, Scope};
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
+use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::ui::bench::settle_look;
 use crate::ui::frame_report::FramePaint;
 
@@ -132,7 +133,8 @@ impl<S: Scene> Session<'_, S> {
         let middle = window.min + Vec2::new(window.size.w, window.size.h) / 2.0;
         for delta in [-24.0, 24.0] {
             for _ in 0..30 {
-                self.h.scroll_pixels(middle, Vec2::new(0.0, delta));
+                self.h
+                    .scroll(middle, WheelDelta::pixels(Vec2::new(0.0, delta)));
                 self.step();
             }
         }

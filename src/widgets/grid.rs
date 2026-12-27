@@ -5,8 +5,8 @@ use std::rc::Rc;
 use crate::primitives::layout::track::Track;
 use crate::primitives::paint::chrome::Chrome;
 use crate::ui::recorder::Recording;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
 
@@ -15,46 +15,36 @@ use crate::widget_core::widget::Widget;
 /// with optional spans. The layout driver documents the solver and its non-goals.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
-pub struct Grid<Rows = [Track; 0], Cols = [Track; 0]> {
+pub struct Grid<'a> {
     widget: Widget,
-    rows: Rows,
-    cols: Cols,
+    rows: &'a [Track],
+    cols: &'a [Track],
     chrome: Option<Chrome>,
 }
 
-impl Grid {
+impl<'a> Grid<'a> {
     /// A grid with no tracks. Give it some through [`Self::rows`] and
     /// [`Self::cols`].
     #[track_caller]
     pub fn new() -> Self {
         Self {
             widget: Widget::grid(),
-            rows: [],
-            cols: [],
+            rows: &[],
+            cols: &[],
             chrome: None,
         }
     }
-}
 
-impl<Rows, Cols> Grid<Rows, Cols> {
-    /// The row tracks, as anything that borrows a `[Track]`.
-    pub fn rows<NewRows: AsRef<[Track]>>(self, rows: NewRows) -> Grid<NewRows, Cols> {
-        Grid {
-            widget: self.widget,
-            rows,
-            cols: self.cols,
-            chrome: self.chrome,
-        }
+    /// The row tracks.
+    pub const fn rows(mut self, rows: &'a [Track]) -> Self {
+        self.rows = rows;
+        self
     }
 
-    /// The column tracks. See [`Self::rows`].
-    pub fn cols<NewCols: AsRef<[Track]>>(self, cols: NewCols) -> Grid<Rows, NewCols> {
-        Grid {
-            widget: self.widget,
-            rows: self.rows,
-            cols,
-            chrome: self.chrome,
-        }
+    /// The column tracks.
+    pub const fn cols(mut self, cols: &'a [Track]) -> Self {
+        self.cols = cols;
+        self
     }
 
     /// Paints `chrome`. Unset, the theme's `panel_chrome` fills in; [`Chrome::NONE`] suppresses
@@ -75,13 +65,9 @@ impl<Rows, Cols> Grid<Rows, Cols> {
         self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
-    ) -> InnerResponse<R>
-    where
-        Rows: AsRef<[Track]>,
-        Cols: AsRef<[Track]>,
-    {
+    ) -> InnerResponse<R> {
         let mut widget = self.widget;
-        widget.grid_tracks(ui.recorder(), self.rows.as_ref(), self.cols.as_ref());
+        widget.grid_tracks(ui.recorder(), self.rows, self.cols);
 
         // A handle, not a borrow: `show` reborrows `ui` mutably.
         let theme = Rc::clone(ui.recorder().theme());
@@ -91,9 +77,9 @@ impl<Rows, Cols> Grid<Rows, Cols> {
     }
 }
 
-impl<Rows, Cols> Configure for Grid<Rows, Cols> {
+impl Configure for Grid<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

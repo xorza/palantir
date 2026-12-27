@@ -147,10 +147,12 @@ mod tests {
                 Panel::hstack().id(row).sense(Sense::CLICK).show(ui, |ui| {
                     Text::new("Open").show(ui);
                     Button::new().id(inner).label("Inner").show(ui);
-                    Text::new("Unpainted").hidden().show(ui);
+                    Text::new("Unpainted")
+                        .visibility(Visibility::Hidden)
+                        .show(ui);
                     Panel::hstack()
                         .id_salt("inspect.hidden_panel")
-                        .hidden()
+                        .visibility(Visibility::Hidden)
                         .show(ui, |ui| {
                             Text::new("Under hidden").show(ui);
                         });

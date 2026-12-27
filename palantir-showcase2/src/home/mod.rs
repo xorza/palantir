@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Assets, Axis, Border, Button, Chrome, ColorEffect, Configure, CubicBezier, EffectName,
-    EffectPaint, EffectParams, EffectSource, Justify, LineCap, LineJoin, PaintAnimation,
-    PaintRepeat, Panel, Rect, Reduction, Response, RgbaF32, Scroll, Shape, Size, SizeSpec, Sizing,
-    Stroke, Text, TextStyle, TextWrap, VAlign, WidgetId, fmt,
+    Assets, Axis, Border, Button, Chrome, ClipMode, ColorEffect, Configure, CubicBezier,
+    EffectName, EffectPaint, EffectParams, EffectSource, Justify, LineCap, LineJoin,
+    PaintAnimation, PaintRepeat, Panel, Rect, Reduction, Response, RgbaF32, Scroll, Shape, Size,
+    SizeSpec, Sizing, Stroke, Text, TextStyle, TextWrap, VAlign, WidgetId, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -142,7 +142,7 @@ fn hero(ui: &mut Ui, app: &AppState, k: Kit, home: &Home, opened: Opened, axis: 
     Panel::zstack()
         .id_salt("hero")
         .size((Sizing::FILL, height))
-        .clip_rect()
+        .clip(ClipMode::Rect)
         .show(ui, |ui| {
             let sky = Sky {
                 pole: Vec2::new(0.66, 0.46),

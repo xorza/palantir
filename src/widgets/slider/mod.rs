@@ -16,8 +16,8 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::theme::slider::SliderTheme;
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::{AxisKeys, Travel};
 use crate::widgets::bound_num::{self, BoundNum, MAX_DECIMALS, Numeric, StoreRule, TravelRule};
@@ -216,7 +216,7 @@ impl<T: Numeric> PointedValue for SliderValue<T> {
 
 impl<T> Configure for Slider<'_, T> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

@@ -370,7 +370,7 @@ fn an_untouched_editor_leaves_the_value() {
                         None => chip,
                     }
                     .show(ui)
-                    .on_event(ui, |edit| *edit);
+                    .on_event(ui, |edit| edit);
                 });
                 assert_eq!(given.0, [], "{label}");
             };

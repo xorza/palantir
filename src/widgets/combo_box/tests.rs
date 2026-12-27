@@ -6,6 +6,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::scene::layer::Layer;
@@ -43,10 +44,14 @@ fn a_value_no_option_equals_shows_its_own_label() {
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
                 for (selected, id) in picks.iter().zip(ids) {
-                    ComboBox::new(selected, OPTIONS).id(id).show(ui);
+                    ComboBox::new(selected, OPTIONS, |text| *text)
+                        .id(id)
+                        .show(ui);
                 }
-                ComboBox::new(&missing, []).id(empty).show(ui);
-                ComboBox::new(&missing, ["Missing"]).id(literal).show(ui);
+                ComboBox::new(&missing, [], |text| *text).id(empty).show(ui);
+                ComboBox::new(&missing, ["Missing"], |text| *text)
+                    .id(literal)
+                    .show(ui);
             });
     });
     let width = |id: WidgetId| h.rect(id.with("label")).expect("label arranged").size.w;
@@ -85,13 +90,11 @@ fn a_labeled_dropdown_reads_the_projected_field() {
             .id(WidgetId::from_hash("root"))
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                ComboBox::labeled(&rows[0], rows, |r| r.display)
+                ComboBox::new(&rows[0], rows, |r| r.display)
                     .id(projected)
                     .show(ui);
-                ComboBox::labeled(&rows[0], rows, |r| r.name)
-                    .id(other)
-                    .show(ui);
-                ComboBox::new(&"Elderberry", ["Elderberry"])
+                ComboBox::new(&rows[0], rows, |r| r.name).id(other).show(ui);
+                ComboBox::new(&"Elderberry", ["Elderberry"], |text| *text)
                     .id(literal)
                     .show(ui);
             });
@@ -125,10 +128,10 @@ fn an_option_names_an_entry_of_the_apps_table() {
     let mut h = Harness::acting::<Edit<usize>>(SURFACE);
     let mut frame = |h: &mut Harness<Edit<usize>>| {
         h.frame_over(&mut picked, |ui, picked| {
-            ComboBox::labeled(picked, 0..names.len(), |idx| names[*idx].as_str())
+            ComboBox::new(picked, 0..names.len(), |idx| names[*idx].as_str())
                 .id(id)
                 .show(ui)
-                .on_event(ui, |edit| *edit);
+                .on_event(ui, |edit| edit);
         })
     };
     frame(&mut h);
@@ -157,7 +160,7 @@ fn dropdown_aligns_to_the_full_trigger_rect_when_flipped_above() {
             .id(WidgetId::from_hash("root"))
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                ComboBox::new(selected, OPTIONS)
+                ComboBox::new(selected, OPTIONS, |text| *text)
                     .id(id)
                     .at(Vec2::new(120.0, 250.0))
                     .size((Sizing::fixed(140.0), Sizing::fixed(30.0)))
@@ -209,7 +212,7 @@ fn a_clipped_triggers_list_takes_its_whole_width() {
                 .clip(ClipMode::Rect)
                 .transform(TranslateScale::from_scale(scale))
                 .show(ui, |ui| {
-                    ComboBox::new(&selected, ["A", "B"])
+                    ComboBox::new(&selected, ["A", "B"], |text| *text)
                         .id(id)
                         .size((Sizing::fixed(300.0), Sizing::fixed(30.0)))
                         .show(ui);
@@ -250,7 +253,7 @@ fn trigger_geometry_follows_the_combo_box_theme() {
             Panel::hstack()
                 .id(WidgetId::from_hash("root"))
                 .show(ui, |ui| {
-                    let mut combo = ComboBox::new(&selected, options)
+                    let mut combo = ComboBox::new(&selected, options, |text| *text)
                         .id(id)
                         .style(instance)
                         .size(SizeSpec::HUG);
@@ -324,7 +327,7 @@ fn trigger_chrome_follows_button_style() {
             .clone();
         let selected = options[0];
         h.frame(|ui| {
-            ComboBox::new(&selected, options)
+            ComboBox::new(&selected, options, |text| *text)
                 .id(id)
                 .button_style(style)
                 .show(ui);
@@ -378,7 +381,7 @@ fn the_dropdown_takes_the_menu_theme_it_documents() {
                 .id(WidgetId::from_hash("root"))
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
-                    ComboBox::new(&selected, options)
+                    ComboBox::new(&selected, options, |text| *text)
                         .id(id)
                         .menu_style(styled.then_some(&menu))
                         .at(Vec2::new(40.0, 40.0))
@@ -421,11 +424,11 @@ fn disabling_an_open_trigger_closes_its_list() {
     let mut record = |h: &mut Harness<Edit<&'static str>>, disabled: bool| {
         h.frame_over(&mut selected, |ui, selected| {
             Panel::vstack().auto_id().show(ui, |ui| {
-                ComboBox::new(selected, OPTIONS)
+                ComboBox::new(selected, OPTIONS, |text| *text)
                     .id(combo)
                     .disabled(disabled)
                     .show(ui)
-                    .on_event(ui, |edit| *edit);
+                    .on_event(ui, |edit| edit);
             });
         })
     };
@@ -459,7 +462,9 @@ fn a_click_that_closes_the_list_gives_focus_back() {
     for outside in [false, true] {
         let mut record = |ui: &mut Ui| {
             Panel::hstack().auto_id().gap(200.0).show(ui, |ui| {
-                ComboBox::new(&OPTIONS[0], OPTIONS).id(combo).show(ui);
+                ComboBox::new(&OPTIONS[0], OPTIONS, |text| *text)
+                    .id(combo)
+                    .show(ui);
                 Button::new().id(other).label("other").show(ui);
             });
         };
@@ -492,10 +497,10 @@ fn the_keys_open_a_closed_list_and_change_no_pick() {
     let mut h = Harness::acting(SURFACE);
     let frame = |h: &mut Harness<Edit<&'static str>>, selected: &mut &'static str| {
         h.frame_over(selected, |ui, selected| {
-            ComboBox::new(selected, OPTIONS)
+            ComboBox::new(selected, OPTIONS, |text| *text)
                 .id(id)
                 .show(ui)
-                .on_event(ui, |edit| *edit);
+                .on_event(ui, |edit| edit);
         })
     };
     let row = |h: &Harness<Edit<&'static str>>, label: &str| {
@@ -566,7 +571,9 @@ fn a_key_opens_a_combo_a_click_focused_on_its_row() {
     let id = WidgetId::from_hash("combo-clicked");
     let list = ComboBoxList::menu_id(id);
     let mut record = |ui: &mut Ui| {
-        ComboBox::new(&"B", ["A", "B", "C"]).id(id).show(ui);
+        ComboBox::new(&"B", ["A", "B", "C"], |text| *text)
+            .id(id)
+            .show(ui);
     };
     for (key, row) in [(Key::End, 2), (Key::Home, 0)] {
         let mut h = Harness::mono(SURFACE);
@@ -602,10 +609,10 @@ fn the_keyboard_alone_picks_from_the_dropdown() {
     let mut h = Harness::acting(SURFACE);
     let frame = |h: &mut Harness<Edit<&'static str>>, selected: &mut &'static str| {
         h.frame_over(selected, |ui, selected| {
-            ComboBox::new(selected, OPTIONS)
+            ComboBox::new(selected, OPTIONS, |text| *text)
                 .id(id)
                 .show(ui)
-                .on_event(ui, |edit| *edit);
+                .on_event(ui, |edit| edit);
         })
     };
     frame(&mut h, &mut selected);
@@ -662,8 +669,10 @@ fn a_callers_justify_wins_over_the_space_between() {
     let mut h = Harness::mono(SURFACE);
     h.frame(|ui| {
         Panel::vstack().auto_id().show(ui, |ui| {
-            ComboBox::new(&OPTIONS[0], OPTIONS).id(plain).show(ui);
-            ComboBox::new(&OPTIONS[0], OPTIONS)
+            ComboBox::new(&OPTIONS[0], OPTIONS, |text| *text)
+                .id(plain)
+                .show(ui);
+            ComboBox::new(&OPTIONS[0], OPTIONS, |text| *text)
                 .id(centered)
                 .justify(Justify::Center)
                 .show(ui);
@@ -690,7 +699,9 @@ fn the_list_and_a_context_menu_on_the_combo_do_not_collide() {
             .id(WidgetId::from_hash("root"))
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                let combo = ComboBox::new(&OPTIONS[0], OPTIONS).id(id).show(ui);
+                let combo = ComboBox::new(&OPTIONS[0], OPTIONS, |text| *text)
+                    .id(id)
+                    .show(ui);
                 Menu::context(&combo).show(ui, |ui| {
                     MenuItem::new("Reset").show(ui);
                 });
@@ -731,7 +742,7 @@ fn a_long_list_scrolls_and_opens_at_its_pick() {
     let id = WidgetId::from_hash("combo-long");
     let list = ComboBoxList::menu_id(id);
     let record = |ui: &mut Ui, pick: usize| {
-        ComboBox::labeled(&pick, 0..40, |idx| options[*idx].as_str())
+        ComboBox::new(&pick, 0..40, |idx| options[*idx].as_str())
             .id(id)
             .show(ui);
     };
@@ -761,7 +772,7 @@ fn a_long_list_scrolls_and_opens_at_its_pick() {
 
     let row = |h: &Harness, idx: usize| h.rect(option_id(list, idx)).unwrap().min.y;
     let before = row(&h, 3);
-    h.scroll_pixels(panel.center(), Vec2::new(0.0, 25.0));
+    h.scroll(panel.center(), WheelDelta::pixels(Vec2::new(0.0, 25.0)));
     frame(&mut h, 0);
     assert_eq!(row(&h, 3), before - 25.0, "the wheel moves the rows");
     frame(&mut h, 0);
@@ -798,7 +809,9 @@ fn a_long_list_scrolls_and_opens_at_its_pick() {
     // Three rows hug: each a row's height, two gaps, and the menu's padding and border.
     let mut h = Harness::mono(SURFACE);
     let mut short = |ui: &mut Ui| {
-        ComboBox::new(&"A", ["A", "B", "C"]).id(id).show(ui);
+        ComboBox::new(&"A", ["A", "B", "C"], |text| *text)
+            .id(id)
+            .show(ui);
     };
     h.prime(2, &mut short);
     h.click(id);

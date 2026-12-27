@@ -10,8 +10,8 @@ use crate::gpu::gpu_paint::gpu_views::{RecordedView, ViewContent};
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::ui::recorder::Recorder;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 
 /// A widget that renders raw `wgpu` content into its rect. App code implements [`GpuPaint`] on its
@@ -108,7 +108,7 @@ impl GpuView {
 
 impl Configure for GpuView {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

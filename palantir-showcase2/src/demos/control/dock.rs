@@ -175,7 +175,7 @@ impl Demo for DockDemo {
             .allowed_splits(self.splits)
             .overflow(self.overflow)
             .show(ui, &mut panes)
-            .on_operation(ui, operate);
+            .on_event(ui, operate);
         self.reopen_buttons(ui);
     }
 }

@@ -89,8 +89,8 @@ const GRID_SIDE: usize = 32;
 /// A grid of Hug tracks, [`GRID_SIDE`] a side, a fixed block in each cell and none spanning.
 fn grid(ui: &mut Ui) {
     Grid::new()
-        .cols([Track::HUG; GRID_SIDE])
-        .rows([Track::HUG; GRID_SIDE])
+        .cols(&[Track::HUG; GRID_SIDE])
+        .rows(&[Track::HUG; GRID_SIDE])
         .show(ui, |ui| {
             for row in 0..GRID_SIDE as u16 {
                 for col in 0..GRID_SIDE as u16 {

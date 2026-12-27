@@ -11,6 +11,7 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::chrome::Chrome;
 use crate::renderer::frontend::encoder::tests::support::{drawn_fills, screen_rects_by_fill};
@@ -92,7 +93,7 @@ fn damage_filter_culls_subtree_outside_damage() {
                     Wrap::Clipped => Panel::hstack()
                         .id(WidgetId::from_hash("clipped"))
                         .size((Sizing::fixed(40.0), Sizing::fixed(40.0)))
-                        .clip_rect()
+                        .clip(ClipMode::Rect)
                         .show(ui, inner),
                     Wrap::Transformed => Panel::hstack()
                         .id(WidgetId::from_hash("transformed"))

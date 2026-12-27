@@ -4,11 +4,11 @@
 //! ([Apple HIG, Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars)).
 
 use palantir::{
-    Align, Assets, Axis, Button, ButtonTheme, Chrome, ColorScheme, Configure, Corners, Edit,
-    FontWeight, Grid, GridCell, IconHandle, IconSet, IconTable, Panel, Preference, RadioGroup,
-    RadioLook, Reduction, Response, Scroll, SegmentedTheme, SizeSpec, Sizing, SlotDefaults,
-    Spacing, StatefulLook, Text, TextStyleOverrides, Theme, Tooltip, Track, UiPreferences, VAlign,
-    WidgetId, WidgetLook,
+    Align, Assets, Axis, BarMode, Button, ButtonTheme, Chrome, ColorScheme, Configure, Corners,
+    Edit, FontWeight, Grid, GridCell, IconHandle, IconSet, IconTable, Panel, Preference,
+    RadioGroup, RadioLook, Reduction, Response, Scroll, SegmentedTheme, SizeSpec, Sizing,
+    SlotDefaults, Spacing, StatefulLook, Text, TextStyleOverrides, Theme, Tooltip, Track,
+    UiPreferences, VAlign, WidgetId, WidgetLook,
 };
 
 use crate::action::{Action, Ui};
@@ -87,7 +87,7 @@ pub(crate) fn list(id: WidgetId) -> Scroll<'static> {
     Scroll::vertical()
         .id(id)
         .size(SizeSpec::FILL)
-        .overlay_bars()
+        .bar_mode(BarMode::Overlay)
         .padding((0.0, 0.0, INSET, 0.0))
         .gap(M.space.xxs)
         .arrow_focus(Axis::Y)
@@ -151,8 +151,8 @@ impl Navigation {
 pub(crate) fn preferences(ui: &mut Ui, t: Tokens, held: UiPreferences, icons: &SchemeIcons) {
     Grid::new()
         .id_salt("preferences")
-        .cols([Track::HUG, Track::FILL])
-        .rows([Track::HUG; 5])
+        .cols(&[Track::HUG, Track::FILL])
+        .rows(&[Track::HUG; 5])
         .gap(NAME_GAP)
         .line_gap(M.space.sm)
         .size(SizeSpec::FILL_W)

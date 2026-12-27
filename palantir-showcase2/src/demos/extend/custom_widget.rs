@@ -114,8 +114,7 @@ impl Demo for CustomWidget {
                 value: self.value,
                 step: self.step,
             };
-            dial.respond(ui, turns)
-                .on_event(ui, |&to| Self::turn_to(to));
+            dial.respond(ui, turns).on_event(ui, Self::turn_to);
             let share = self.value as f32 / 100.0;
             let label = fmt!(ui, "{}", self.value);
             dial.record(ui, Some(&face(k, self.size)), |ui| {

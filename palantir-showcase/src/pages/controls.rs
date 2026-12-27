@@ -243,7 +243,7 @@ fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
                         .on_change(ui, |v| Action::set(|s: &mut State| &mut s.metered, v));
                     scaffold::row(ui, |ui| {
                         Text::new("Region").style(&k.t.caption()).show(ui);
-                        ComboBox::new(&s.region, REGIONS)
+                        ComboBox::new(&s.region, REGIONS, |text| *text)
                             .size((Sizing::fixed(170.0), Sizing::HUG))
                             .show(ui)
                             .on_change(ui, |v| Action::set(|s: &mut State| &mut s.region, v));

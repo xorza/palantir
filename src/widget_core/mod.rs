@@ -2,7 +2,6 @@
 
 pub(crate) mod activation;
 pub(crate) mod click_outside;
-pub(crate) mod configurator;
 pub(crate) mod configure;
 pub(crate) mod inner_response;
 pub(crate) mod menu_landing;

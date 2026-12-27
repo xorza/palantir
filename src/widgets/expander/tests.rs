@@ -83,7 +83,7 @@ fn a_toggle_says_whether_the_section_is_open() {
                 .disabled(disabled)
                 .show(ui, |_| {})
                 .response
-                .on_event(ui, |edit| *edit);
+                .on_event(ui, |edit| edit);
         })
     };
     let step = |open: bool| [Edit::Changed(open), Edit::Committed(open)];

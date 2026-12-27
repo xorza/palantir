@@ -8,10 +8,10 @@ use palantir::glam::{UVec2, Vec2};
 use palantir::widget::Recorder;
 use palantir::{
     AddedShape, Animated, AnimationRequest, AnimationSpec, Assets, Block, Border, Button, Chrome,
-    Configure, Corners, Drag, DragPhase, Easing, Fit, GlyphFont, IconHandle, IconPaint, IconSet,
-    IconTable, Image, ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint, PaintAnimation,
-    Panel, PointerButton, Rect, RgbaF32, Sense, Shadow, Shape, Size, SizeSpec, Sizing, Spinner,
-    Stroke, Text, TranslateScale, VAlign, WidgetId,
+    ClipMode, Configure, Corners, Drag, DragPhase, Easing, Fit, GlyphFont, IconHandle, IconPaint,
+    IconSet, IconTable, Image, ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint,
+    PaintAnimation, Panel, PointerButton, Rect, RgbaF32, Sense, Shadow, Shape, Size, SizeSpec,
+    Sizing, Spinner, Stroke, Text, TranslateScale, VAlign, WidgetId,
 };
 
 use crate::action::{Action, Ui};
@@ -405,7 +405,7 @@ impl Bar {
                         RgbaF32::TRANSPARENT,
                         Corners::all(M.radius.control),
                     ))
-                    .clip_rounded()
+                    .clip(ClipMode::Rounded)
                     .transform(TranslateScale::from_translation(Vec2::new(
                         width - BAR_TRACK_W,
                         0.0,
@@ -435,7 +435,7 @@ fn drag(ui: &mut Ui, k: Kit, cards: &Cards) {
         Panel::canvas()
             .size((Sizing::FILL, Sizing::fixed(CANVAS_H)))
             .chrome(k.t.card())
-            .clip_rounded()
+            .clip(ClipMode::Rounded)
             .show(ui, |ui| {
                 let held = cards.held.map(|held| held.card);
                 let others = (0..CARDS.len()).filter(|&idx| Some(idx) != held);

@@ -54,15 +54,6 @@ impl TabOperation {
     reason = "the call makes the row, whatever becomes of the response"
 )]
 impl Response<TabOperation> {
-    /// A tab was picked, closed or moved.
-    pub fn on_operation<A: 'static>(
-        self,
-        ui: &mut Ui<A>,
-        map: impl Fn(TabOperation) -> A + 'static,
-    ) -> Self {
-        self.on_event(ui, move |&operation| map(operation))
-    }
-
     /// A tab was picked, by its slot: all a strip of fixed tabs gives.
     pub fn on_activate<A: 'static>(
         self,

@@ -29,14 +29,15 @@ use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::menu_landing::MenuLanding;
 use crate::widget_core::widget::Widget;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::popup::trigger_row::{Opening, TriggerOwner, TriggerRow};
 use crate::widgets::scroll::Scroll;
+use crate::widgets::scroll::bars::BarMode;
 use crate::widgets::text::Text;
 
 /// A dropdown selector: a button-styled trigger showing the current choice, opening a [`Menu`]
@@ -48,13 +49,15 @@ use crate::widgets::text::Text;
 /// enum Action { Unit(&'static str) }
 ///
 /// fn unit(ui: &mut Ui<Action>, unit: &&'static str) {
-///     ComboBox::new(unit, ["px", "mm", "in"]).show(ui).on_change(ui, Action::Unit);
+///     ComboBox::new(unit, ["px", "mm", "in"], |unit| *unit)
+///         .show(ui)
+///         .on_change(ui, Action::Unit);
 /// }
 /// ```
 ///
 /// The option itself, not its index, which an app would look up in a list that may have changed. It
 /// owns what it names: over names the app borrows, make the option an id and read the name in
-/// [`labeled`](Self::labeled). A click outside or Esc dismisses. Open state lives in the state map
+/// the label's closure. A click outside or Esc dismisses. Open state lives in the state map
 /// keyed off the combo's id; [`ComboBoxList::open`], [`ComboBoxList::close`] and
 /// [`ComboBoxList::is_open`] drive it from outside.
 ///
@@ -66,8 +69,6 @@ use crate::widgets::text::Text;
 /// `options` is any collection that yields the values again when cloned: an array of `Copy`
 /// values, `slice.iter().copied()`, a range. A closed combo walks it once to
 /// find the pick and reads exactly one label; an open one walks it once more for the rows.
-/// [`new`](Self::new) takes values that *are* text (`&str`, `&String`), [`labeled`](Self::labeled)
-/// values that carry it.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct ComboBox<'a, T, I, L> {
@@ -80,21 +81,6 @@ pub struct ComboBox<'a, T, I, L> {
     menu_style: Option<&'a MenuTheme>,
 }
 
-impl<'a, T, I> ComboBox<'a, T, I, fn(&T) -> T>
-where
-    T: PartialEq + Clone + 'static,
-    I: IntoIterator<Item = T> + Clone,
-{
-    /// A dropdown over options that are themselves text, `selected` holding one of them.
-    #[track_caller]
-    pub fn new<'t>(selected: &'a T, options: I) -> Self
-    where
-        T: Into<TextInput<'t>>,
-    {
-        Self::labeled(selected, options, T::clone)
-    }
-}
-
 impl<'a, 't, T, I, L, S> ComboBox<'a, T, I, L>
 where
     T: PartialEq + Clone + 'static,
@@ -102,10 +88,10 @@ where
     L: Fn(&T) -> S,
     S: Into<TextInput<'t>>,
 {
-    /// A dropdown over options that *carry* a label: `label` gives each one's text, from the option
-    /// or from a table of the app's.
+    /// A dropdown over `options`, `selected` one of them: `label` gives each one's text, from the
+    /// option or from a table of the app's.
     #[track_caller]
-    pub fn labeled(selected: &'a T, options: I, label: L) -> Self {
+    pub fn new(selected: &'a T, options: I, label: L) -> Self {
         Self {
             // Alt+Down, the arrows, Home and End are `CARET`; the activation keys add `SPACE` and
             // `ENTER` in `show`.
@@ -222,7 +208,7 @@ where
                     .id(list.with("rows"))
                     .size((Sizing::FILL, Sizing::HUG))
                     .gap(menu_gap)
-                    .overlay_bars()
+                    .bar_mode(BarMode::Overlay)
                     .reveal_first(pick)
                     .show(ui, |ui| {
                         for (idx, option) in options.into_iter().enumerate() {
@@ -334,7 +320,7 @@ fn option_id(list: WidgetId, idx: usize) -> WidgetId {
 
 impl<T, I, L> Configure for ComboBox<'_, T, I, L> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

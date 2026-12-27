@@ -9,7 +9,6 @@ use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::separator::SeparatorTheme;
 use crate::ui::recorder::Recorder;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
@@ -108,7 +107,7 @@ impl<'a> Separator<'a> {
 
 impl Configure for Separator<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

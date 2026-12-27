@@ -10,8 +10,8 @@ use std::mem;
 use std::vec;
 
 use palantir::{
-    App, Assets, Border, Button, Chrome, Commands, Configure, Corners, Frame, InternedStr, Panel,
-    Scroll, Shortcut, SizeSpec, Text, TextWrap, VAlign, Window, WindowToken, fmt,
+    App, Assets, BarMode, Border, Button, Chrome, Commands, Configure, Corners, Frame, InternedStr,
+    Panel, Scroll, Shortcut, SizeSpec, Text, TextWrap, VAlign, Window, WindowToken, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -107,7 +107,7 @@ impl Shell {
                         Scroll::vertical()
                             .id_salt(entry.label)
                             .size(SizeSpec::FILL)
-                            .overlay_bars()
+                            .bar_mode(BarMode::Overlay)
                             // Keeps the overlay bar off the page's right edge.
                             .padding((0.0, 0.0, M.space.lg, 0.0))
                             .show(ui, |ui| {

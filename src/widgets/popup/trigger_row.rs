@@ -180,12 +180,13 @@ impl Trigger {
 
     /// Record `popup` with `body` while `owner`'s popup of the trigger is open. `opens` says which
     /// click of the trigger opens it, `None` for one that only a call opens.
+    #[track_caller]
     pub(crate) fn show<'p, U: Recording, R>(
         self,
         ui: &mut U,
         owner: TriggerOwner,
         opens: Option<OpensOn>,
-        popup: impl FnOnce(&Recorder) -> Popup<'p>,
+        popup: impl FnOnce() -> Popup<'p>,
         body: impl FnOnce(&mut U) -> R,
     ) -> Option<InnerResponse<R, OverlayClose>> {
         let recorder = ui.recorder();
@@ -197,8 +198,8 @@ impl Trigger {
             return None;
         }
         let Opened { opening, landing } = recorder.state::<TriggerRow>(self.id)?.0[owner as usize]?;
-        let popup = |ui: &Recorder| {
-            let popup = popup(ui);
+        let popup = || {
+            let popup = popup();
             match landing {
                 Some(landing) => popup.landing(landing),
                 None => popup,
@@ -211,11 +212,12 @@ impl Trigger {
     }
 
     /// Record `popup` with `body`, open as `opening` says; `None` below a trigger with no rect.
+    #[track_caller]
     pub(crate) fn show_open<'p, U: Recording, R>(
         self,
         ui: &mut U,
         opening: Opening,
-        popup: impl FnOnce(&Recorder) -> Popup<'p>,
+        popup: impl FnOnce() -> Popup<'p>,
         body: impl FnOnce(&mut U) -> R,
     ) -> Option<InnerResponse<R, OverlayClose>> {
         let anchor = match opening {
@@ -225,6 +227,6 @@ impl Trigger {
             }
             Opening::At(point) => Anchor::at_point(point),
         };
-        Some(popup(ui.recorder()).anchor(anchor).show(ui, body))
+        Some(popup().anchor(anchor).show(ui, body))
     }
 }

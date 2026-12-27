@@ -15,17 +15,18 @@ use crate::primitives::layout::axis::Axis;
 use crate::primitives::math::domain::vec2;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
+use crate::theme::Theme;
 use crate::theme::menu::MenuTheme;
 use crate::ui::commands::UiCommands;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::ui::window::Window;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::menu_landing::MenuLanding;
+use crate::widget_core::widget::{MaterialBox, Widget};
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerOwner};
 
@@ -79,8 +80,7 @@ pub struct Menu<'a, O = TriggerOwned> {
     opener: O,
     landing: MenuLanding,
     /// The popup this menu is. Its anchor is set at `show`; a closed menu returns before
-    /// recording. It owns the chrome too, so `.chrome(..)` and the theme fallback land in one
-    /// place.
+    /// recording.
     popup: Popup<'a>,
     style: Option<&'a MenuTheme>,
 }
@@ -148,9 +148,15 @@ impl Menu<'_, TriggerOwned> {
         }
     }
 
-    /// Record the menu while it is open; `None` while it is closed, as the body did not run. A menu opened while focus shows the ring (from the keyboard) takes focus on its
+    /// Record the menu while it is open; `None` while it is closed, as the body did not run. A menu
+    /// opened while focus shows the ring (from the keyboard) takes focus on its
     /// [landing](Self::landing) row, as WAI-ARIA's menu button does. Opened by the pointer, it
     /// leaves focus where it was, and the first Up or Down enters it. Focus returns on close.
+    ///
+    /// # Panics
+    ///
+    /// As [`Popup::show`].
+    #[track_caller]
     pub fn show<U: Recording, R>(
         self,
         ui: &mut U,
@@ -161,6 +167,7 @@ impl Menu<'_, TriggerOwned> {
 
     /// [`Self::show`] with a trigger's open state kept for `owner`, the widget that wraps the menu,
     /// reached through that widget's own `open`, `close` and `is_open` alone.
+    #[track_caller]
     pub(crate) fn show_as<U: Recording, R>(
         self,
         ui: &mut U,
@@ -169,18 +176,21 @@ impl Menu<'_, TriggerOwned> {
     ) -> Option<InnerResponse<R, OverlayClose>> {
         let TriggerOwned { trigger, opens } = self.opener;
         let trigger = trigger.read(ui.recorder());
-        trigger.show(ui, owner, opens, |ui| self.dressed(ui), body)
+        let theme = Rc::clone(ui.recorder().theme());
+        trigger.show(ui, owner, opens, || self.dressed(&theme), body)
     }
 
     /// Record the menu open below its trigger, for a widget that keeps the open state elsewhere, as a
     /// menu bar does; `None` while the trigger has no rect.
+    #[track_caller]
     pub(crate) fn show_open<U: Recording, R>(
         self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
     ) -> Option<InnerResponse<R, OverlayClose>> {
         let trigger = self.opener.trigger.read(ui.recorder());
-        trigger.show_open(ui, Opening::Below, |ui| self.dressed(ui), body)
+        let theme = Rc::clone(ui.recorder().theme());
+        trigger.show_open(ui, Opening::Below, || self.dressed(&theme), body)
     }
 
     /// Open the menu of the trigger `trigger` below it, as a click does.
@@ -240,13 +250,19 @@ impl Menu<'_, CallerOwned> {
     }
 
     /// Record the menu at its point.
+    ///
+    /// # Panics
+    ///
+    /// As [`Popup::show`].
+    #[track_caller]
     pub fn show<U: Recording, R>(
         self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
     ) -> InnerResponse<R, OverlayClose> {
         let CallerOwned(point) = self.opener;
-        self.dressed(ui.recorder())
+        let theme = Rc::clone(ui.recorder().theme());
+        self.dressed(&theme)
             .anchor(Anchor::at_point(point))
             .show(ui, body)
     }
@@ -257,28 +273,6 @@ impl<'a, O> Menu<'a, O> {
     pub fn style(mut self, s: impl Into<Option<&'a MenuTheme>>) -> Self {
         self.style = s.into();
         self
-    }
-
-    /// The row focus lands on when the keyboard opens the menu; [`MenuLanding::First`] by default.
-    pub const fn landing(mut self, landing: MenuLanding) -> Self {
-        self.landing = landing;
-        self
-    }
-
-    /// The popup on [`Layer::Menu`] in the menu look: the menu theme's panel, padding, row gap and
-    /// minimum width, each unless the caller set it, and arrow keys walking the rows.
-    fn dressed(self, ui: &Recorder) -> Popup<'a> {
-        let theme = Rc::clone(ui.theme());
-        let menu = self.style.unwrap_or(&theme.menu);
-        self.popup
-            .layer(Layer::Menu)
-            .landing(self.landing)
-            .arrow_entry()
-            .default_panel(&menu.panel, menu.material.as_ref())
-            .default_padding(menu.padding)
-            .default_min_size(Size::new(menu.min_width, 0.0))
-            .default_gap(menu.gap)
-            .arrow_focus(Axis::Y)
     }
 
     /// Paint `chrome` as the menu panel's chrome, which wears no material; the theme's `panel`
@@ -292,12 +286,39 @@ impl<'a, O> Menu<'a, O> {
         self.popup = self.popup.chrome(chrome);
         self
     }
+
+    /// The row focus lands on when the keyboard opens the menu; [`MenuLanding::First`] by default.
+    pub const fn landing(mut self, landing: MenuLanding) -> Self {
+        self.landing = landing;
+        self
+    }
+
+    /// The popup on [`Layer::Menu`] in the menu look: the menu theme's panel, padding, row gap and
+    /// minimum width, each unless the caller set it, and arrow keys walking the rows.
+    fn dressed<'t>(self, theme: &'t Theme) -> Popup<'t>
+    where
+        'a: 't,
+    {
+        let menu = self.style.unwrap_or(&theme.menu);
+        self.popup
+            .layer(Layer::Menu)
+            .landing(self.landing)
+            .arrow_entry()
+            .panel(MaterialBox {
+                chrome: &menu.panel,
+                material: menu.material.as_ref(),
+            })
+            .default_padding(menu.padding)
+            .default_min_size(Size::new(menu.min_width, 0.0))
+            .default_gap(menu.gap)
+            .arrow_focus(Axis::Y)
+    }
 }
 
 /// Forwards to the popup this menu wraps; the menu keeps no node of its own.
 impl<O> Configure for Menu<'_, O> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.popup.configure()
     }
 }

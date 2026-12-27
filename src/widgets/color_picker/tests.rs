@@ -54,7 +54,7 @@ fn record<'s>(
     set: impl Fn(ColorPicker<'s>) -> ColorPicker<'s>,
 ) {
     let picker = set(ColorPicker::new(color)).id(id);
-    picker.show(ui).on_event(ui, |edit| *edit);
+    picker.show(ui).on_event(ui, |edit| edit);
 }
 
 /// A bound color that is not finite is refused where the app passes it.

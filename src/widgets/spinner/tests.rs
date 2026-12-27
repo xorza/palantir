@@ -270,19 +270,19 @@ fn show_spinner_case(ui: &mut Ui, case: InvisibleSpinnerCase) {
         InvisibleSpinnerCase::Hidden => {
             Spinner::new()
                 .id(WidgetId::from_hash("spinner"))
-                .hidden()
+                .visibility(Visibility::Hidden)
                 .show(ui);
         }
         InvisibleSpinnerCase::Collapsed => {
             Spinner::new()
                 .id(WidgetId::from_hash("spinner"))
-                .collapsed()
+                .visibility(Visibility::Collapsed)
                 .show(ui);
         }
         InvisibleSpinnerCase::HiddenAncestor => {
             Panel::hstack()
                 .id(WidgetId::from_hash("hidden-parent"))
-                .hidden()
+                .visibility(Visibility::Hidden)
                 .show(ui, |ui| {
                     Spinner::new().id(WidgetId::from_hash("spinner")).show(ui);
                 });

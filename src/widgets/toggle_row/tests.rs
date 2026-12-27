@@ -151,7 +151,7 @@ fn record_toggle(ui: &mut Ui<Edit<bool>>, kind: Toggle, value: bool, disabled: b
                 })
         }
     };
-    toggle.on_event(ui, |edit| *edit);
+    toggle.on_event(ui, |edit| edit);
 }
 
 /// The edits of a click that makes the value `on`: a pick commits at once.

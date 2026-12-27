@@ -17,6 +17,7 @@ use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::image::Image;
 use crate::primitives::paint::material::Material;
@@ -406,7 +407,7 @@ pub fn record(ui: &mut Ui, k: Knobs, picture: &ImageHandle) {
                 .size(20.0)
                 .chrome(Chrome::new(RgbaF32::srgb(0.8, 0.8, 0.3)));
             if k.hidden {
-                maybe = maybe.hidden();
+                maybe = maybe.visibility(Visibility::Hidden);
             }
             maybe.show(ui);
         });

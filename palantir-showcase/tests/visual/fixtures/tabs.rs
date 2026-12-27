@@ -53,7 +53,7 @@ fn tab_strip_matches_golden() {
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn tabbed_view_matches_golden() {
     fn scene(ui: &mut Ui) {
-        TabbedView::new(1, &["Color", "Geometry", "Metadata"])
+        TabbedView::new(1, &["Color", "Geometry", "Metadata"], |name| name)
             .id_salt("pages")
             .size(SizeSpec::FILL)
             .show(ui, |ui, idx| {

@@ -4,8 +4,8 @@
 
 use palantir::glam::Vec2;
 use palantir::{
-    Block, Border, Chrome, Configure, Corners, CubicBezier, Gradient, LineCap, Paint, Panel,
-    QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke, Text, TranslateScale,
+    Block, Border, Chrome, ClipMode, Configure, Corners, CubicBezier, Gradient, LineCap, Paint,
+    Panel, QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke, Text, TranslateScale,
 };
 
 use crate::action::Ui;
@@ -78,7 +78,7 @@ fn clip_at(
         .at(pos)
         .size((Sizing::fixed(size.x), Sizing::fixed(size.y)))
         .chrome(Chrome::rounded(k.t.ground, corners).with_border(Border::new(k.t.border, 1.0)))
-        .clip_rounded()
+        .clip(ClipMode::Rounded)
         .show(ui, body);
 }
 
@@ -301,7 +301,7 @@ fn inside_border(ui: &mut Ui, k: Kit) {
             Chrome::rounded(k.t.ground, Corners::all(40.0))
                 .with_border(Border::new(k.swatch.violet, 6.0)),
         )
-        .clip_rounded()
+        .clip(ClipMode::Rounded)
         .show(ui, spiller_of(k.swatch.lime));
 }
 

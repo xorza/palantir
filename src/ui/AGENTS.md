@@ -320,7 +320,7 @@ Why a frame runs, and what may read one.
   Refused: clamping in the cascade, which leaves the state, the bars and the hit test on another
   offset; resolving an anchor in layout, as a trigger's screen rect holds the scroll and zoom the
   cascade works out after it; a guess of the widget an app's own rect came from, which an app that
-  places a popup at one names (`Popup::anchor_widget`) and one that draws from a size asks for
+  places a popup at one names (`Popup::beside`) and one that draws from a size asks for
   (`Ui::tracked_size`), or draws to one's center says where it took it to be
   (`Recorder::expect_center`); every read of `Response::layout_rect` tracked, with which a hit test
   or a drag that reads one records twice for nothing; the frame after for it, which nothing asks for

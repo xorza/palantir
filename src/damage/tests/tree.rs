@@ -8,6 +8,7 @@ use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::paint::chrome::Chrome;
@@ -186,7 +187,7 @@ fn offscreen_text_nodes_reorder_cast_no_edge_shadow() {
     let canvas = |ui: &mut Ui, order: [(&str, f32); 2]| {
         Panel::canvas()
             .id(WidgetId::from_hash("canvas"))
-            .clip_rect()
+            .clip(ClipMode::Rect)
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
                 for (key, y) in order {
@@ -565,7 +566,7 @@ fn reparent_fixture(ui: &mut Ui, under_b: bool, hidden: bool) {
             .id(WidgetId::from_hash(id))
             .size(SizeSpec::FILL);
         if hidden {
-            panel = panel.hidden();
+            panel = panel.visibility(Visibility::Hidden);
         }
         panel.show(ui, |ui| {
             if holds_leaf {
@@ -705,13 +706,16 @@ fn a_hidden_container_takes_no_snapshot() {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
             .show(ui, |ui| {
-                Panel::hstack().id(hidden).hidden().show(ui, |ui| {
-                    Block::new()
-                        .id(hidden_child)
-                        .size(20.0)
-                        .chrome(Chrome::new(BLUE))
-                        .show(ui);
-                });
+                Panel::hstack()
+                    .id(hidden)
+                    .visibility(Visibility::Hidden)
+                    .show(ui, |ui| {
+                        Block::new()
+                            .id(hidden_child)
+                            .size(20.0)
+                            .chrome(Chrome::new(BLUE))
+                            .show(ui);
+                    });
                 Block::new()
                     .id(shown)
                     .size(20.0)

@@ -13,6 +13,7 @@ use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::scroll::tests::support::{SURFACE, fixed_block};
+use crate::widgets::scroll::zoom_config::ZoomConfig;
 
 /// The content point under the pointer holds still. The pointer sits `pointer - padding` past the
 /// content origin, so a 1.5× step from offset 0 gives `(pointer - padding) × 1.5 - (pointer -
@@ -32,7 +33,7 @@ fn pointer_zoom_pivot_is_scale_invariant() {
                 .show(ui, |ui| {
                     Scroll::both()
                         .id(id)
-                        .zoomable()
+                        .zoom_config(ZoomConfig::default())
                         .padding(padding)
                         .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
                         .show(ui, |ui| {

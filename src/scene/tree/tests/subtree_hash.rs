@@ -191,16 +191,16 @@ fn grid_per_node_hash_independent_of_arena_slot() {
                 g1 = Some(
                     Grid::new()
                         .id(WidgetId::from_hash("target"))
-                        .cols(cols)
-                        .rows(rows)
+                        .cols(&cols)
+                        .rows(&rows)
                         .show(ui, |_| {})
                         .response
                         .node(ui),
                 );
                 Grid::new()
                     .id(WidgetId::from_hash("other"))
-                    .cols(cols)
-                    .rows(rows)
+                    .cols(&cols)
+                    .rows(&rows)
                     .show(ui, |_| {});
             });
     });
@@ -212,14 +212,14 @@ fn grid_per_node_hash_independent_of_arena_slot() {
             .show(ui, |ui| {
                 Grid::new()
                     .id(WidgetId::from_hash("other"))
-                    .cols(cols)
-                    .rows(rows)
+                    .cols(&cols)
+                    .rows(&rows)
                     .show(ui, |_| {});
                 g2 = Some(
                     Grid::new()
                         .id(WidgetId::from_hash("target"))
-                        .cols(cols)
-                        .rows(rows)
+                        .cols(&cols)
+                        .rows(&rows)
                         .show(ui, |_| {})
                         .response
                         .node(ui),

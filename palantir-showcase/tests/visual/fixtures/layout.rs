@@ -48,8 +48,8 @@ fn grid_mixed_tracks_matches_golden() {
     GoldenName::GridMixedTracks.assert_scene(UVec2::new(320, 200), |ui| {
         Grid::new()
             .id_salt("g")
-            .cols([Track::fixed(80.0), Track::FILL, Track::fixed(60.0)])
-            .rows([Track::fixed(40.0), Track::FILL])
+            .cols(&[Track::fixed(80.0), Track::FILL, Track::fixed(60.0)])
+            .rows(&[Track::fixed(40.0), Track::FILL])
             .line_gap(6.0)
             .gap(6.0)
             .padding(10.0)
@@ -128,8 +128,8 @@ fn grid_two_hug_cols_label_not_clipped_matches_golden() {
             .show(ui, |ui| {
                 Grid::new()
                     .id_salt("two-hug")
-                    .cols([Track::HUG, Track::HUG])
-                    .rows([Track::HUG])
+                    .cols(&[Track::HUG, Track::HUG])
+                    .rows(&[Track::HUG])
                     .line_gap(16.0)
                     .gap(0.0)
                     .show(ui, |ui| {

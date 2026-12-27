@@ -66,7 +66,7 @@ fn a_turn_stays_with_the_widget_it_came_over() {
     ] {
         let mut h = Harness::acting(UVec2::new(200, 100));
         h.frame(two);
-        h.scroll_pixels(ON_A, first);
+        h.scroll(ON_A, WheelDelta::pixels(first));
         h.on_input(moves);
         assert_eq!(h.acts(two), want, "{moves:?}");
         h.on_input(InputEvent::PointerMoved(ON_B));
@@ -101,7 +101,7 @@ fn nested_scroll_panels_route_to_innermost_under_pointer() {
     h.frame(nested);
     let by = Vec2::new(0.0, 5.0);
     for (at, name) in [(ON_A, "inner"), (Vec2::new(150.0, 150.0), "outer")] {
-        h.scroll_pixels(at, by);
+        h.scroll(at, WheelDelta::pixels(by));
         assert_eq!(h.acts(nested), [turned(name, WheelDelta::pixels(by))]);
     }
 }
@@ -118,7 +118,7 @@ fn a_turn_over_nothing_is_gone() {
     let by = Vec2::new(0.0, 12.0);
     let mut h = Harness::acting(UVec2::new(200, 200));
     h.frame(lone);
-    let beside = h.scroll_pixels(Vec2::new(150.0, 150.0), by);
+    let beside = h.scroll(Vec2::new(150.0, 150.0), WheelDelta::pixels(by));
     assert!(!beside.repaint_requested);
     h.hover(ON_A);
     assert_eq!(h.acts(lone), []);
@@ -152,7 +152,7 @@ fn scroll_and_pinch_route_apart() {
         let lone = |ui: &mut Ui<Turned>| panel(ui, "lone", 200.0, sense, |_| {});
         let mut h = Harness::acting(UVec2::new(200, 200));
         h.frame(lone);
-        h.scroll_pixels(ON_A, by);
+        h.scroll(ON_A, WheelDelta::pixels(by));
         h.on_input(InputEvent::Pinch(ZoomFactor::new(1.5).unwrap()));
         assert_eq!(h.acts(lone), [want], "{sense:?}");
     }

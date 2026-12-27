@@ -16,6 +16,7 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::sizing::Sizing;
+use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::segmented::SegmentedTheme;
 use crate::ui::edit::Edit;
@@ -67,7 +68,7 @@ fn record(ui: &mut Ui<Picking>, look: RadioLook<'_>, disabled: bool, cur: Option
                         .show(ui);
                 }
             })
-            .on_event(ui, |edit| *edit);
+            .on_event(ui, |edit| edit);
         Block::new()
             .id(WidgetId::from_hash("after"))
             .focusable(true)
@@ -239,21 +240,21 @@ fn record_out(ui: &mut Ui<Picking>, out: Out, off: [bool; 3], cur: Option<Pick>)
             let panel = Panel::vstack().id_salt(format!("{pick:?}"));
             let panel = match out {
                 Out::InDisabledPanel => panel.disabled(off),
-                Out::InHiddenPanel if off => panel.hidden(),
+                Out::InHiddenPanel if off => panel.visibility(Visibility::Hidden),
                 Out::Disabled | Out::Hidden | Out::InHiddenPanel => panel,
             };
             panel.show(ui, |ui| {
                 let option = options.option(Some(pick)).label(format!("{pick:?}"));
                 let option = match out {
                     Out::Disabled => option.disabled(off),
-                    Out::Hidden if off => option.hidden(),
+                    Out::Hidden if off => option.visibility(Visibility::Hidden),
                     Out::Hidden | Out::InDisabledPanel | Out::InHiddenPanel => option,
                 };
                 option.show(ui);
             });
         }
     });
-    picked.on_event(ui, |edit| *edit);
+    picked.on_event(ui, |edit| edit);
     Block::new()
         .id(WidgetId::from_hash("after"))
         .focusable(true)
@@ -417,7 +418,7 @@ fn track(ui: &mut Ui<Picking>, slot: &SegmentedTheme, axis: Axis, cur: Option<Pi
                 options.option(Some(pick)).label(label).show(ui);
             }
         })
-        .on_event(ui, |edit| *edit);
+        .on_event(ui, |edit| edit);
 }
 
 fn pill() -> WidgetId {

@@ -2,10 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::primitives::input::interaction::response::Response;
-use crate::ui::Ui;
 use crate::widgets::dock::dock_path::DockPath;
-use crate::widgets::dock::dock_tab::DockTab;
 use crate::widgets::dock::split_side::SplitSide;
 use crate::widgets::dock::tab_group::TabGroupId;
 use crate::widgets::splitter::split_size::SplitSize;
@@ -80,19 +77,4 @@ pub enum DockOperation<T> {
         /// The group.
         group: TabGroupId,
     },
-}
-
-#[expect(
-    clippy::return_self_not_must_use,
-    reason = "the call makes the row, whatever becomes of the response"
-)]
-impl<T: DockTab> Response<DockOperation<T>> {
-    /// A person did this to the dock.
-    pub fn on_operation<A: 'static>(
-        self,
-        ui: &mut Ui<A>,
-        map: impl Fn(DockOperation<T>) -> A + 'static,
-    ) -> Self {
-        self.on_event(ui, move |&operation| map(operation))
-    }
 }

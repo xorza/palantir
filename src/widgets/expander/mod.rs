@@ -13,7 +13,9 @@ use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::VAlign;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::SizeSpec;
+use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
 use crate::theme::expander::ExpanderTheme;
@@ -24,8 +26,8 @@ use crate::ui::edit::Edit;
 use crate::ui::recorder::Recording;
 use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::text::Text;
@@ -87,9 +89,9 @@ impl<'a> Expander<'a> {
         self
     }
 
-    /// Record the body even while closed, under [`Visibility::Collapsed`](crate::Visibility::Collapsed),
-    /// which keeps its cross-frame state from being swept. Default `false`, since costing nothing
-    /// while closed is the point.
+    /// Record the body even while closed, under [`Visibility::Collapsed`], which keeps its
+    /// cross-frame state from being swept. Default `false`, since costing nothing while closed is the
+    /// point.
     pub const fn keep_body(mut self, keep_body: bool) -> Self {
         self.keep_body = keep_body;
         self
@@ -190,11 +192,11 @@ impl<'a> Expander<'a> {
                     .size(SizeSpec::FILL_W)
                     .padding(t.body_padding);
                 if !showing {
-                    reveal = reveal.collapsed();
+                    reveal = reveal.visibility(Visibility::Collapsed);
                 } else if let Some(full) = height.filter(|_| openness < 1.0) {
                     reveal = reveal
                         .max_size(Size::new(f32::INFINITY, openness * full))
-                        .clip_rect();
+                        .clip(ClipMode::Rect);
                     // A body that gives way, as a scroll does, would shrink to the clip and store
                     // that as its height. The cost: a body that shrank while the section was closed
                     // opens toward the height it had, and drops to its own as the tween ends.
@@ -266,7 +268,7 @@ impl Expander<'static> {
 
 impl Configure for Expander<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

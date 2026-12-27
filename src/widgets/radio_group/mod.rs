@@ -29,7 +29,6 @@ use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::glyph;
@@ -220,7 +219,7 @@ impl<T> OptionsRun<'_, T> {
 
 impl<T> Configure for RadioGroup<'_, T> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }
@@ -479,7 +478,7 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
     ) -> Response {
         let node = self.configure();
         let auto_id = node.has_auto_id();
-        let own = node.widget.authored();
+        let own = node.authored();
         let inherited = ui.recording_inherited();
         let skipped = own.disabled()
             || !own.visibility().is_visible()
@@ -533,7 +532,7 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
 
 impl<T> Configure for RadioOption<'_, '_, T> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         match &mut self.widget {
             OptionWidget::Pip { row, .. } => row.widget.configure(),
             OptionWidget::Segment(segment) => segment.widget.configure(),

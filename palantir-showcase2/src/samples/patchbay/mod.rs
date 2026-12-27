@@ -6,8 +6,8 @@ mod patch;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Align, Button, Configure, Panel, Rect, Scroll, Shape, ShortcutMods, SizeSpec, Sizing, Stroke,
-    Text, VAlign, WidgetId, fmt,
+    Align, Button, ClipMode, Configure, Panel, Rect, Scroll, Shape, ShortcutMods, SizeSpec, Sizing,
+    Stroke, Text, VAlign, WidgetId, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -76,7 +76,7 @@ fn view(ui: &mut Ui, k: Kit, board: &Board) {
     Panel::zstack()
         .size(SizeSpec::FILL)
         .chrome(k.t.card())
-        .clip_rounded()
+        .clip(ClipMode::Rounded)
         .show(ui, |ui| board.show(ui, k));
 }
 
@@ -127,7 +127,7 @@ fn level(ui: &mut Ui, k: Kit, board: &Board) {
         .show(ui, |ui| {
             Dial::new(out.knob, LEVEL)
                 .show(ui, k)
-                .on_event(ui, move |&knob| {
+                .on_event(ui, move |knob| {
                     Action::Patchbay(PatchbayAction::Turn(id, knob))
                 });
             let percent = 100.0 * out.knob;

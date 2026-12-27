@@ -179,7 +179,7 @@ fn forms(ui: &mut Ui, f: &Forms) {
                 .id_salt("probe-swatch")
                 .disabled(true)
                 .show(ui);
-            ComboBox::new(&f.quality, QUALITIES)
+            ComboBox::new(&f.quality, QUALITIES, |text| *text)
                 .id_salt("probe-combo")
                 .show(ui);
             Slider::new(f.value, 0.0..=1.0)
@@ -197,8 +197,8 @@ fn forms(ui: &mut Ui, f: &Forms) {
                 });
             Grid::new()
                 .id_salt("probe-grid")
-                .cols([Track::HUG, Track::FILL])
-                .rows([Track::HUG])
+                .cols(&[Track::HUG, Track::FILL])
+                .rows(&[Track::HUG])
                 .show(ui, |ui| {
                     Text::new("cell")
                         .id_salt("probe-cell")

@@ -5,8 +5,8 @@ use std::rc::Rc;
 use crate::primitives::input::interaction::response::Response;
 use crate::theme::separator::SeparatorTheme;
 use crate::ui::recorder::Recorder;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::widget::Widget;
 use crate::widgets::separator::Separator;
 
 /// The rule between menu groups: a [`crate::Separator`] wearing [`crate::Theme::menu`]'s
@@ -55,7 +55,7 @@ impl<'a> MenuSeparator<'a> {
 
 impl Configure for MenuSeparator<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.separator.configure()
     }
 }

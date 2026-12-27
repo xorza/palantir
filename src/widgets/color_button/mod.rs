@@ -12,9 +12,9 @@ use crate::ui::commands::UiCommands;
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::ui::window::Window;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
+use crate::widget_core::widget::Widget;
 use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
@@ -123,7 +123,7 @@ impl ColorButton<'static> {
 
 impl Configure for ColorButton<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.swatch.configure()
     }
 }

@@ -24,7 +24,7 @@ fn hue_frame(h: &mut Harness<Edit<ColorCoords>>, id: WidgetId, coords: &mut Colo
         ColorStrip::hue(coords)
             .id(id)
             .show(ui)
-            .on_event(ui, |edit| *edit);
+            .on_event(ui, |edit| edit);
     });
 }
 
@@ -34,7 +34,7 @@ fn alpha_frame(h: &mut Harness<Edit<RgbaF32>>, id: WidgetId, color: &mut RgbaF32
         ColorStrip::alpha(color)
             .id(id)
             .show(ui)
-            .on_event(ui, |edit| *edit);
+            .on_event(ui, |edit| edit);
     });
 }
 

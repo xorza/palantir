@@ -4,9 +4,9 @@
 //! ([Apple HIG, Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars)).
 
 use palantir::{
-    Align, Axis, Button, ButtonTheme, Chrome, Configure, Corners, FontWeight, Panel, Response,
-    RgbaF32, Scroll, Separator, SizeSpec, Sizing, SlotDefaults, Spacing, StatefulLook, Text,
-    TextEdit, TextStyleOverrides, Theme, UiCommands, WidgetId, WidgetLook, fmt,
+    Align, Axis, BarMode, Button, ButtonTheme, Chrome, Configure, Corners, FontWeight, Panel,
+    Response, RgbaF32, Scroll, Separator, SizeSpec, Sizing, SlotDefaults, Spacing, StatefulLook,
+    Text, TextEdit, TextStyleOverrides, Theme, UiCommands, WidgetId, WidgetLook, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -38,7 +38,7 @@ pub(super) fn show(ui: &mut Ui, app: &AppState, k: Kit) {
     let list = Scroll::vertical()
         .id(WidgetId::from_hash(LIST))
         .size(SizeSpec::FILL)
-        .overlay_bars()
+        .bar_mode(BarMode::Overlay)
         // The gutter the scrollbar paints in, outside the pills.
         .padding((0.0, 0.0, INSET, 0.0))
         .gap(M.space.xxs)

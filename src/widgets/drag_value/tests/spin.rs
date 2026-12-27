@@ -83,7 +83,7 @@ fn the_arrows_step_a_focused_chip() {
     let record = |h: &mut Harness<Edit<i64>>, count: &mut i64| {
         h.frame_live(count, |ui, &count| {
             let chip = DragValue::new(count).id(int_id).size(40.0);
-            chip.show(ui).on_event(ui, |edit| *edit);
+            chip.show(ui).on_event(ui, |edit| edit);
         });
     };
     record(&mut h, &mut count);
@@ -173,7 +173,7 @@ fn erasing_on_the_focused_chip_opens_an_empty_editor() {
                     DragValue::new(value)
                         .id(id)
                         .show(ui)
-                        .on_event(ui, |&edit| Heard::Chip(edit));
+                        .on_event(ui, Heard::Chip);
                 });
             });
             (heard, value)
@@ -240,10 +240,7 @@ fn the_key_that_focuses_the_chip_does_not_edit_it() {
             |ui, ()| {
                 Panel::vstack().auto_id().show(ui, |ui| {
                     ui.on_key(key, |_| None);
-                    DragValue::new(1.0_f64)
-                        .id(id)
-                        .show(ui)
-                        .on_event(ui, |&edit| Some(edit));
+                    DragValue::new(1.0_f64).id(id).show(ui).on_event(ui, Some);
                 });
             },
         );
@@ -347,7 +344,7 @@ fn an_arrow_moves_by_a_step_finer_than_the_decimals() {
         let mut frame = |h: &mut Harness<Edit<f64>>| {
             let given = h.frame_live(&mut value, |ui, &value| {
                 let chip = DragValue::new(value).step(step).id(id);
-                chip.size(40.0).show(ui).on_event(ui, |edit| *edit);
+                chip.size(40.0).show(ui).on_event(ui, |edit| edit);
             });
             (value, given.committed())
         };

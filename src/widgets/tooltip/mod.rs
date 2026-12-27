@@ -20,7 +20,6 @@ use crate::text::wrap::TextWrap;
 use crate::theme::tooltip::TooltipTheme;
 use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::recorder::{Recorder, Recording};
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
@@ -128,10 +127,21 @@ impl<'a> Tooltip<'a> {
     }
 
     /// Tick the hover timer and, when visible, record the bubble next to the trigger.
+    ///
+    /// # Panics
+    ///
+    /// Unless the panel holds the kinds [`Chrome`] lists, shown or not.
+    #[track_caller]
     pub fn show(self, ui: &mut Recorder) -> TooltipResponse {
         // A handle, not a borrow: recording below reborrows `ui` mutably.
         let ui_theme = Rc::clone(ui.theme());
         let theme = self.style.unwrap_or(&ui_theme.tooltip);
+        let panel = MaterialBox {
+            chrome: &theme.panel,
+            material: theme.material.as_ref(),
+        }
+        .unless(self.chrome.as_ref());
+        panel.validate();
         let delay = self.delay.unwrap_or(theme.delay);
         let warmup = theme.warmup;
         let gap = theme.gap;
@@ -195,8 +205,6 @@ impl<'a> Tooltip<'a> {
         if visible && let Some(trigger_rect) = trigger_rect {
             let anchor = Anchor::below(trigger_rect).with_gap(gap);
             let label = self.label;
-            let panel =
-                MaterialBox::themed(self.chrome.as_ref(), &theme.panel, theme.material.as_ref());
             let text = theme.text.apply(&ui_theme.text);
             let mut bubble = self
                 .widget
@@ -279,8 +287,7 @@ impl Tooltip<'_> {
     ///
     /// # Panics
     ///
-    /// Panics unless `chrome` holds the kinds [`Chrome`]
-    /// lists.
+    /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
     #[track_caller]
     pub const fn chrome(mut self, chrome: Chrome) -> Self {
         chrome.validate();
@@ -299,7 +306,7 @@ impl Tooltip<'static> {
 
 impl Configure for Tooltip<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

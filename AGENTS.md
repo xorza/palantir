@@ -141,7 +141,7 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   shapes and order.
 - **`palantir::widget` holds what only a widget's author names**: an item sits there only when no
   root-exported method takes or returns it, or only a root trait's methods name it, for the trait's
-  implementors, as `Configure`'s name `Configurator`; so the shapes and paints `Ui::add_shape` takes
+  implementors, as `Configure`'s name `Widget`; so the shapes and paints `Ui::add_shape` takes
   are at the root. A trait that only bounds a root method's parameter (`Animatable` on
   `Ui::animate`) stays in `widget`, as an app names it only to implement it, and so does what only a
   `widget` type's methods hand out. `widget::domain` exports each kind's predicate, which a
@@ -217,8 +217,9 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 - **Constructors**: `new` first; a named one names the kind (`Panel::hstack`); `from_*` converts;
   `on(&snapshot)` attaches an overlay, `for_id(id)` by id. No widget constructor takes `ui`.
 - **Setters** name the setting (`padding`, not `set_padding`). A boolean takes a `bool`; more
-  values an enum, with a shorthand for a common one (`visibility` / `hidden`). `default_*` is a
-  fallback, `start_*` a first-frame state; placement alone is a preposition (`at`, `anchor`).
+  values an enum, passed to that one setter (`visibility(Visibility::Hidden)`). Refused: a setter for
+  one of its values beside it (`hidden()`), a second route a reader must compare. `default_*` is a
+  fallback, `start_*` a first-frame state; placement alone is a preposition (`at`, `beside`).
 - **Getters** are the noun, never `get_*`; a command is a verb (`focus`, `open_window`), and a
   setting `x()` / `set_x(v)`. A read of what the pointer or the modifiers hold wakes the frame its
   change lands in, and has a `peek_*` twin that does not; no other read has one.

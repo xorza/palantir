@@ -33,7 +33,7 @@ fn nested_non_zoom_scroll_routes_pinch_to_zoomable_ancestor() {
     let build = |ui: &mut Ui| {
         Scroll::both()
             .id(outer_id)
-            .zoomable()
+            .zoom_config(ZoomConfig::default())
             .size((Sizing::fixed(300.0), Sizing::fixed(300.0)))
             .show(ui, |ui| {
                 Scroll::vertical()
@@ -132,7 +132,7 @@ fn pinch_zoom_keeps_point_under_cursor_fixed() {
                         .show(ui);
                     Scroll::both()
                         .id(WidgetId::from_hash("xy"))
-                        .zoomable()
+                        .zoom_config(ZoomConfig::default())
                         .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
                         .show(ui, |ui| {
                             fixed_block(
@@ -209,7 +209,7 @@ fn pan_after_pivot_zoom_does_not_snap_out_of_range_offset() {
             .show(ui, |ui| {
                 Scroll::both()
                     .id(WidgetId::from_hash("xy"))
-                    .zoomable()
+                    .zoom_config(ZoomConfig::default())
                     .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
                     .show(ui, |ui| {
                         fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
@@ -223,7 +223,10 @@ fn pan_after_pivot_zoom_does_not_snap_out_of_range_offset() {
         row.set_offset(Vec2::new(0.0, -50.0));
     });
 
-    h.scroll_pixels(Vec2::new(50.0, 50.0), Vec2::new(0.0, 5.0));
+    h.scroll(
+        Vec2::new(50.0, 50.0),
+        WheelDelta::pixels(Vec2::new(0.0, 5.0)),
+    );
     h.frame(build);
 
     let after = *h.state::<ScrollState>(id).unwrap();
@@ -252,7 +255,7 @@ fn pivot_zoom_preserves_underflow_pan_range() {
     let build = |ui: &mut Ui| {
         Scroll::both()
             .id(WidgetId::from_hash("scroll"))
-            .zoomable()
+            .zoom_config(ZoomConfig::default())
             .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
             .show(ui, |ui| {
                 fixed_block(ui, WidgetId::from_hash("content"), 100.0, 100.0);
@@ -289,7 +292,7 @@ fn ctrl_touchpad_pixel_scroll_zooms_at_same_rate_as_wheel_lines() {
             .show(ui, |ui| {
                 Scroll::both()
                     .id(WidgetId::from_hash("zoomy"))
-                    .zoomable()
+                    .zoom_config(ZoomConfig::default())
                     .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
                     .show(ui, |ui| {
                         fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
@@ -336,7 +339,7 @@ fn wheel_zoom_step_is_font_independent() {
                 .show(ui, |ui| {
                     Scroll::both()
                         .id(WidgetId::from_hash("fz"))
-                        .zoomable()
+                        .zoom_config(ZoomConfig::default())
                         .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
                         .show(ui, |ui| {
                             fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
@@ -378,7 +381,7 @@ fn a_scroll_setting_moves_the_pan_and_not_the_zoom() {
             .show(ui, |ui| {
                 Scroll::both()
                     .id(id)
-                    .zoomable()
+                    .zoom_config(ZoomConfig::default())
                     .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
                     .show(ui, |ui| {
                         fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
@@ -425,7 +428,10 @@ fn line_wheel_step_scales_with_theme_font_size() {
         text.line_height_factor = *line_height_factor;
         let build_v = |ui: &mut Ui| build(ui, 200.0, 800.0);
         h.frame(build_v);
-        h.scroll_notches(Vec2::new(50.0, 50.0), Vec2::new(0.0, 1.0));
+        h.scroll(
+            Vec2::new(50.0, 50.0),
+            WheelDelta::notches(Vec2::new(0.0, 1.0)),
+        );
         h.frame(build_v);
 
         let scroll_id = WidgetId::from_hash("scroll");
@@ -488,7 +494,7 @@ fn zoom_by_composes_across_calls() {
 fn zoomable_needs_both_axes() {
     for scroll in [Scroll::vertical, Scroll::horizontal] {
         panic_probe::assert_panics_with("a zoomable scroll must pan on both axes", || {
-            let _ = scroll().zoomable();
+            let _ = scroll().zoom_config(ZoomConfig::default());
         });
         panic_probe::assert_panics_with("a zoomable scroll must pan on both axes", || {
             let _ = scroll().zoom_config(ZoomConfig::default());
@@ -505,7 +511,7 @@ fn zoomed_padding_keeps_both_content_ends_reachable() {
     let show = |ui: &mut Ui| {
         Scroll::both()
             .id(scroll_id)
-            .zoomable()
+            .zoom_config(ZoomConfig::default())
             .padding(10.0)
             .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
             .show(ui, |ui| fixed_block(ui, content_id, 400.0, 400.0));

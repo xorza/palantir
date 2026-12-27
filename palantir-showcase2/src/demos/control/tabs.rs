@@ -143,7 +143,7 @@ impl Demo for Tabs {
         notebook.show(ui, |ui| {
             let tabs = match self.part {
                 Part::View => {
-                    TabbedView::new(self.shown, &self.pages)
+                    TabbedView::new(self.shown, &self.pages, |name| name)
                         .closable(self.closable)
                         .draggable(self.draggable)
                         .overflow(self.overflow)
@@ -168,7 +168,7 @@ impl Demo for Tabs {
                     strip
                 }
             };
-            tabs.on_operation(ui, operate);
+            tabs.on_event(ui, operate);
         });
         self.add_button(ui);
     }

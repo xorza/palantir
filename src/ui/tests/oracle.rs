@@ -172,7 +172,7 @@ fn random_trees_hold_under_two_offers() {
             2 => {
                 let track = [Track::HUG, Track::FILL];
                 let cols = [track[rng.below(2) as usize], track[rng.below(2) as usize]];
-                let grid = Grid::new().cols(cols).rows([Track::HUG; 2]).id(id);
+                let grid = Grid::new().cols(&cols).rows(&[Track::HUG; 2]).id(id);
                 grid.size(size).show(ui, |ui| {
                     for cell in 0..=children as u16 {
                         let panel = Panel::vstack().id(id.with(cell));

@@ -12,7 +12,6 @@ use crate::theme::modal::ModalTheme;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recording;
 use crate::widget_core::click_outside::ClickOutside;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::inner_response::InnerResponse;
@@ -67,6 +66,19 @@ impl<'a> Modal<'a> {
         self
     }
 
+    /// Paints `chrome` as the panel chrome, which wears no material, in place of the theme's panel
+    /// over its material; [`Chrome::NONE`] suppresses the themed chrome.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
+    #[track_caller]
+    pub const fn chrome(mut self, chrome: Chrome) -> Self {
+        chrome.validate();
+        self.chrome = Some(chrome);
+        self
+    }
+
     /// The box the modal lays over the window behind its panel, defaulting to
     /// [`crate::Theme::modal`]'s ([`ModalTheme::scrim`]) over its material; a scrim set here wears
     /// no material, and a color makes one that only dims.
@@ -91,6 +103,11 @@ impl<'a> Modal<'a> {
     }
 
     /// Records the barrier and the panel with `body` inside.
+    ///
+    /// # Panics
+    ///
+    /// Unless the scrim and the panel hold the kinds [`Chrome`] lists.
+    #[track_caller]
     pub fn show<U: Recording, R>(
         mut self,
         ui: &mut U,
@@ -101,16 +118,18 @@ impl<'a> Modal<'a> {
         // `theme.panel` is still borrowed at `scope.record`, which owns `ui` mutably.
         let ui_theme = Rc::clone(ui.recorder().theme());
         let theme = self.style.unwrap_or(&ui_theme.modal);
-        let dim = MaterialBox::themed(
-            self.scrim.as_ref(),
-            &theme.scrim,
-            theme.scrim_material.as_ref(),
-        );
-        let panel_box = MaterialBox::themed(
-            self.chrome.as_ref(),
-            &theme.panel,
-            theme.panel_material.as_ref(),
-        );
+        let dim = MaterialBox {
+            chrome: &theme.scrim,
+            material: theme.scrim_material.as_ref(),
+        }
+        .unless(self.scrim.as_ref());
+        let panel_box = MaterialBox {
+            chrome: &theme.panel,
+            material: theme.panel_material.as_ref(),
+        }
+        .unless(self.chrome.as_ref());
+        dim.validate();
+        panel_box.validate();
         let theme_padding = theme.padding;
         let theme_min_width = theme.min_width;
 
@@ -141,24 +160,9 @@ impl<'a> Modal<'a> {
     }
 }
 
-impl Modal<'_> {
-    /// Paints `chrome` as the panel chrome, which wears no material, in place of the theme's panel
-    /// over its material; [`Chrome::NONE`] suppresses the themed chrome.
-    ///
-    /// # Panics
-    ///
-    /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
-    #[track_caller]
-    pub const fn chrome(mut self, chrome: Chrome) -> Self {
-        chrome.validate();
-        self.chrome = Some(chrome);
-        self
-    }
-}
-
 impl Configure for Modal<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

@@ -6,6 +6,7 @@ use crate::host::harness::Harness;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag::{Drag, DragPhase};
+use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::clip_mode::ClipMode;
@@ -21,6 +22,7 @@ use crate::widgets::scroll::scroll_state::{BarDomain, ScrollState, ThumbTravel};
 use crate::widgets::scroll::tests::support::{
     SURFACE, build, read_state, scroll_content, scroll_viewport,
 };
+use crate::widgets::scroll::zoom_config::ZoomConfig;
 
 /// The arranged scale of a drag that sees no other.
 const SCALE: Option<f32> = Some(1.0);
@@ -73,7 +75,7 @@ fn state_is_swept_when_scroll_disappears() {
     let build = |ui: &mut Ui| {
         Scroll::both()
             .id(id)
-            .zoomable()
+            .zoom_config(ZoomConfig::default())
             .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
             .show(ui, |_| {});
     };
@@ -324,7 +326,10 @@ fn cascade_skip_busts_on_scroll_offset_change() {
         "unchanged scroll frame skips the cascade"
     );
 
-    h.scroll_pixels(Vec2::new(50.0, 50.0), Vec2::new(0.0, 50.0));
+    h.scroll(
+        Vec2::new(50.0, 50.0),
+        WheelDelta::pixels(Vec2::new(0.0, 50.0)),
+    );
     h.frame(|ui| build(ui, 200.0, 800.0));
     assert_eq!(read_state(&h).offset().y, 50.0, "offset advanced");
     assert!(

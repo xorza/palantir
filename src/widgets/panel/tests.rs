@@ -45,7 +45,7 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
             let n = Panel::zstack()
                 .id(WidgetId::from_hash("scissor"))
                 .size(50.0)
-                .clip_rect()
+                .clip(ClipMode::Rect)
                 .show(ui, |_| {})
                 .response
                 .node(ui);
@@ -55,7 +55,7 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
                 .id(WidgetId::from_hash("clipped"))
                 .size(50.0)
                 .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.2, 0.2)))
-                .clip_rect()
+                .clip(ClipMode::Rect)
                 .show(ui, |_| {})
                 .response
                 .node(ui);
@@ -69,7 +69,7 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
                         .with_corners(Corners::all(4.0))
                         .with_fill(RgbaF32::srgb(0.2, 0.2, 0.2)),
                 )
-                .clip_rounded()
+                .clip(ClipMode::Rounded)
                 .show(ui, |_| {})
                 .response
                 .node(ui);
@@ -80,7 +80,7 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
                 .id(WidgetId::from_hash("rounded-zero"))
                 .size(50.0)
                 .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.2, 0.2)))
-                .clip_rounded()
+                .clip(ClipMode::Rounded)
                 .show(ui, |_| {})
                 .response
                 .node(ui);

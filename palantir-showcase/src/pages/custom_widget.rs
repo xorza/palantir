@@ -5,7 +5,7 @@
 //! beside the demo is what shows it reaches no further.
 
 use palantir::glam::Vec2;
-use palantir::widget::{Behavior, BehaviorCtx, Configurator, Recorder, Widget, WidgetInput};
+use palantir::widget::{Behavior, BehaviorCtx, Recorder, Widget, WidgetInput};
 use palantir::{
     AddedShape, Align, Chrome, Configure, Corners, DragValue, Engagement, Grid, Key, KeyFilter,
     LineCap, LineJoin, Panel, PolylineShape, Response, RgbaF32, Sense, Shape, SizeSpec, Sizing,
@@ -193,8 +193,8 @@ fn surface(ui: &mut Ui, k: Kit) {
     Section::new("The authoring surface it uses").show(ui, k, |ui| {
         scaffold::well(ui, k, |ui| {
             Grid::new()
-                .cols([Track::HUG, Track::FILL])
-                .rows(surface.map(|_| Track::HUG))
+                .cols(&[Track::HUG, Track::FILL])
+                .rows(&surface.map(|_| Track::HUG))
                 .gap(ROW_GAP)
                 .line_gap(M.space.md)
                 .size(SizeSpec::FILL_W)
@@ -334,10 +334,7 @@ impl Stepper {
         map: impl Fn(Turn) -> A + Copy + 'static,
     ) -> Response<Turn> {
         let keys = self.keys;
-        let response = self
-            .widget
-            .respond(ui, keys)
-            .on_event(ui, move |&turn| map(turn));
+        let response = self.widget.respond(ui, keys).on_event(ui, map);
         let id = response.id;
         let button = |ui: &mut palantir::Ui<A>, name: &str, glyph: Glyph, by: i32| {
             StepButton {
@@ -368,7 +365,7 @@ impl Stepper {
 
 /// One method earns the whole chained-setter vocabulary for the builder.
 impl Configure for Stepper {
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

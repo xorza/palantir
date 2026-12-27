@@ -38,10 +38,8 @@ use crate::widgets::{button::Button, panel::Panel};
 /// `widget` as an overlay's claim on its layer, as `OverlayScope::claim` stamps a root: a
 /// scope taking every key, which cuts the planes below off.
 fn claiming<W: Configure>(mut widget: W) -> W {
-    widget
-        .configure()
-        .input_scope(KeyFilter::ALL)
-        .blocks_below();
+    let claim = widget.configure().input_scope(KeyFilter::ALL);
+    claim.node.flags.set_blocks_below(true);
     widget
 }
 

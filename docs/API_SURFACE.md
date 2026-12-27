@@ -403,10 +403,8 @@ ColorSwatch
 
 ComboBox
     struct ComboBox<'a, T, I, L>: Configure, ConfigureDefaults (blanket)
-        impl<'a, T, I> ComboBox<'a, T, I, fn(&T) -> T> where T: PartialEq + Clone + 'static, I: IntoIterator<Item = T> + Clone
-            pub fn new<'t>(selected: &'a T, options: I) -> Self where T: Into<TextInput<'t>>
         impl<'a, 't, T, I, L, S> ComboBox<'a, T, I, L> where T: PartialEq + Clone + 'static, I: IntoIterator<Item = T> + Clone, L: Fn(&T) -> S, S: Into<TextInput<'t>>
-            pub fn labeled(selected: &'a T, options: I, label: L) -> Self
+            pub fn new(selected: &'a T, options: I, label: L) -> Self
             pub fn style(self, s: impl Into<Option<&'a ComboBoxTheme>>) -> Self
             pub fn button_style(self, s: impl Into<Option<&'a ButtonTheme>>) -> Self
             pub fn menu_style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
@@ -437,7 +435,7 @@ Commands
 
 Configure
     trait Configure: Sized
-        fn configure(&mut self) -> Configurator<'_>
+        fn configure(&mut self) -> &mut Widget
         fn id_salt(self, key: impl Hash) -> Self { .. }
         fn id(self, id: WidgetId) -> Self { .. }
         fn auto_id(self) -> Self { .. }
@@ -465,11 +463,7 @@ Configure
         fn tab_idx(self, idx: i16) -> Self { .. }
         fn input_scope(self, takes: KeyFilter) -> Self { .. }
         fn visibility(self, v: Visibility) -> Self { .. }
-        fn hidden(self) -> Self { .. }
-        fn collapsed(self) -> Self { .. }
         fn clip(self, mode: ClipMode) -> Self { .. }
-        fn clip_rect(self) -> Self { .. }
-        fn clip_rounded(self) -> Self { .. }
 
 ConicGeometry
     struct ConicGeometry: Clone, Copy, Debug, Deserialize<'de>, PartialEq, Serialize
@@ -1124,16 +1118,12 @@ GradientStops
         impl<'a> IntoIterator for &'a GradientStops
 
 Grid
-    struct Grid<Rows = [Track; 0], Cols = [Track; 0]>: ConfigureDefaults (blanket)
-        impl Grid
-            pub fn new() -> Self
-        impl<Rows, Cols> Grid<Rows, Cols>
-            pub fn rows<NewRows: AsRef<[Track]>>(self, rows: NewRows) -> Grid<NewRows, Cols>
-            pub fn cols<NewCols: AsRef<[Track]>>(self, cols: NewCols) -> Grid<Rows, NewCols>
-            pub const fn chrome(self, chrome: Chrome) -> Self
-            pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R> where Rows: AsRef<[Track]>, Cols: AsRef<[Track]>
-        impl<Rows, Cols> Configure for Grid<Rows, Cols>
-        impl<Rows: Debug, Cols: Debug> Debug for Grid<Rows, Cols>
+    struct Grid<'a>: Configure, ConfigureDefaults (blanket), Debug
+        pub fn new() -> Self
+        pub const fn rows(self, rows: &'a [Track]) -> Self
+        pub const fn cols(self, cols: &'a [Track]) -> Self
+        pub const fn chrome(self, chrome: Chrome) -> Self
+        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R>
 
 GridCell
     struct GridCell: Clone, Copy, Debug, Default, DockTab (blanket), Eq, From<(u16, u16)>, Hash, PartialEq
@@ -1185,8 +1175,7 @@ Harness
             pub fn double_click(&mut self, at: impl Into<Locator>) -> InputDelta
             pub fn right_click(&mut self, at: impl Into<Locator>) -> InputDelta
             pub fn drag_to(&mut self, at: impl Into<Locator>) -> InputDelta
-            pub fn scroll_pixels(&mut self, at: impl Into<Locator>, delta: Vec2) -> InputDelta
-            pub fn scroll_notches(&mut self, at: impl Into<Locator>, delta: Vec2) -> InputDelta
+            pub fn scroll(&mut self, at: impl Into<Locator>, delta: WheelDelta) -> InputDelta
             pub fn pinch(&mut self, at: impl Into<Locator>, factor: ZoomFactor) -> InputDelta
             pub fn key(&mut self, key: impl Into<Shortcut>) -> InputDelta
             pub fn key_down(&mut self, key: impl Into<Shortcut>) -> InputDelta
@@ -1651,8 +1640,8 @@ Menu
             pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R, OverlayClose>
         impl<'a, O> Menu<'a, O>
             pub fn style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
-            pub const fn landing(self, landing: MenuLanding) -> Self
             pub const fn chrome(self, chrome: Chrome) -> Self
+            pub const fn landing(self, landing: MenuLanding) -> Self
         impl<'a, O: Debug> Debug for Menu<'a, O>
         impl<O> Configure for Menu<'_, O>
 
@@ -1760,10 +1749,10 @@ Modal
     struct Modal<'a>: Configure, ConfigureDefaults (blanket), Debug
         pub fn new() -> Self
         pub fn style(self, s: impl Into<Option<&'a ModalTheme>>) -> Self
+        pub const fn chrome(self, chrome: Chrome) -> Self
         pub const fn scrim(self, scrim: Chrome) -> Self
         pub const fn click_outside(self, click_outside: ClickOutside) -> Self
         pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R, OverlayClose>
-        pub const fn chrome(self, chrome: Chrome) -> Self
 
 ModalTheme
     struct ModalTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -2122,12 +2111,12 @@ Popup
     struct Popup<'a>: Configure, ConfigureDefaults (blanket), Debug
         pub fn new() -> Self
         pub fn style(self, s: impl Into<Option<&'a PopupTheme>>) -> Self
+        pub const fn chrome(self, chrome: Chrome) -> Self
         pub const fn layer(self, layer: Layer) -> Self
         pub fn click_outside(self, click_outside: impl Into<Option<ClickOutside>>) -> Self
         pub const fn anchor(self, anchor: Anchor) -> Self
-        pub const fn anchor_widget(self, widget: WidgetId) -> Self
+        pub fn beside<E>(self, target: &Response<E>, anchor: impl FnOnce(Rect) -> Anchor) -> Self
         pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R, OverlayClose>
-        pub const fn chrome(self, chrome: Chrome) -> Self
 
 PopupTheme
     struct PopupTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -2364,23 +2353,20 @@ Response
             pub const fn is_pressed(&self) -> bool
             pub fn on_click<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(Click) -> A + 'static) -> Self
             pub fn on_double_click<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(Click) -> A + 'static) -> Self
-            pub fn on_secondary_click<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(Click) -> A + 'static) -> Self
+            pub fn on_right_click<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(Click) -> A + 'static) -> Self
             pub fn on_press<A: 'static>(self, ui: &mut Ui<A>, button: PointerButton, map: impl Fn(Click) -> A + 'static) -> Self
             pub fn on_drag<A: 'static>(self, ui: &mut Ui<A>, button: PointerButton, map: impl Fn(Drag) -> A + 'static) -> Self
             pub fn on_scroll<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(ScrollInput) -> A + 'static) -> Self
             pub fn on_hover<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(bool) -> A + 'static) -> Self
             pub fn on_focus<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(bool) -> A + 'static) -> Self
             pub fn closes_overlay(self, ui: &mut Recorder) -> Self
-            pub fn on_event<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(&E) -> A + 'static) -> Self where E: 'static
+            pub fn on_event<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(E) -> A + 'static) -> Self where E: Clone + 'static
         impl Response<OverlayClose>
             pub fn on_close<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(OverlayClose) -> A + 'static) -> Self
         impl<T: Clone + 'static> Response<Edit<T>>
             pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(T) -> A + 'static) -> Self
             pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(T) -> A + 'static) -> Self
-        impl<T: DockTab> Response<DockOperation<T>>
-            pub fn on_operation<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(DockOperation<T>) -> A + 'static) -> Self
         impl Response<TabOperation>
-            pub fn on_operation<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(TabOperation) -> A + 'static) -> Self
             pub fn on_activate<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(usize) -> A + 'static) -> Self
         impl Response<TextEvent>
             pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(String) -> A + 'static) -> Self
@@ -2438,10 +2424,7 @@ Scroll
         pub const fn held_at(self, offset: Vec2, zoom: f32) -> Self
         pub fn style(self, s: impl Into<Option<&'a ScrollbarTheme>>) -> Self
         pub const fn bar_mode(self, mode: BarMode) -> Self
-        pub const fn overlay_bars(self) -> Self
-        pub const fn hidden_bars(self) -> Self
         pub fn content_margin(self, m: impl Into<Spacing>) -> Self
-        pub fn zoomable(self) -> Self
         pub fn zoom_config(self, config: ZoomConfig) -> Self
         pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R>
         pub const fn chrome(self, chrome: Chrome) -> Self
@@ -2958,10 +2941,8 @@ TabStrip
 
 TabbedView
     struct TabbedView<'a, S, L, K = fn(usize, &S) -> TabKey>: ConfigureDefaults (blanket)
-        impl<'a, S: AsRef<str>> TabbedView<'a, S, fn(&S) -> &str>
-            pub fn new(selected: usize, options: &'a [S]) -> Self
         impl<'a, S, L: Fn(&S) -> &str> TabbedView<'a, S, L>
-            pub fn labeled(selected: usize, options: &'a [S], label: L) -> Self
+            pub fn new(selected: usize, options: &'a [S], label: L) -> Self
             pub fn keyed<H: Hash>(self, key: impl Fn(&S) -> H) -> TabbedView<'a, S, L, impl Fn(usize, &S) -> TabKey>
         impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, K>
             pub const fn closable(self, closable: bool) -> Self
@@ -3635,53 +3616,6 @@ widget::CheckState
         Unchecked
         Checked
 
-widget::Configurator
-    struct Configurator<'a>: Debug
-        pub fn id_salt(&mut self, key: impl Hash) -> &mut Self
-        pub const fn id(&mut self, id: WidgetId) -> &mut Self
-        pub const fn auto_id(&mut self) -> &mut Self
-        pub fn size(&mut self, s: impl Into<SizeSpec>) -> &mut Self
-        pub fn default_size(&mut self, s: impl Into<SizeSpec>) -> &mut Self
-        pub fn min_size(&mut self, s: impl Into<Size>) -> &mut Self
-        pub fn max_size(&mut self, s: impl Into<Size>) -> &mut Self
-        pub fn padding(&mut self, p: impl Into<Spacing>) -> &mut Self
-        pub fn margin(&mut self, m: impl Into<Spacing>) -> &mut Self
-        pub const fn transform(&mut self, t: TranslateScale) -> &mut Self
-        pub fn at(&mut self, p: impl Into<Vec2>) -> &mut Self
-        pub fn grid_cell(&mut self, cell: impl Into<GridCell>) -> &mut Self
-        pub fn adopt_placement(&mut self, from: &Widget) -> &mut Self
-        pub fn gap(&mut self, g: f32) -> &mut Self
-        pub fn line_gap(&mut self, g: f32) -> &mut Self
-        pub const fn justify(&mut self, j: Justify) -> &mut Self
-        pub fn align(&mut self, a: impl Into<Align>) -> &mut Self
-        pub fn child_align(&mut self, a: impl Into<Align>) -> &mut Self
-        pub const fn sense(&mut self, s: Sense) -> &mut Self
-        pub fn add_sense(&mut self, s: Sense) -> &mut Self
-        pub const fn disabled(&mut self, disabled: bool) -> &mut Self
-        pub const fn focusable(&mut self, focusable: bool) -> &mut Self
-        pub const fn autofocus(&mut self, autofocus: bool) -> &mut Self
-        pub const fn tab_stop(&mut self, tab_stop: bool) -> &mut Self
-        pub const fn arrow_focus(&mut self, axis: Axis) -> &mut Self
-        pub const fn tab_idx(&mut self, idx: i16) -> &mut Self
-        pub const fn input_scope(&mut self, takes: KeyFilter) -> &mut Self
-        pub const fn visibility(&mut self, v: Visibility) -> &mut Self
-        pub const fn hidden(&mut self) -> &mut Self
-        pub const fn collapsed(&mut self) -> &mut Self
-        pub const fn clip(&mut self, mode: ClipMode) -> &mut Self
-        pub const fn clip_rect(&mut self) -> &mut Self
-        pub const fn clip_rounded(&mut self) -> &mut Self
-        pub const fn default_id(&mut self, id: WidgetId) -> &mut Self
-        pub fn default_padding(&mut self, p: impl Into<Spacing>) -> &mut Self
-        pub fn default_margin(&mut self, m: impl Into<Spacing>) -> &mut Self
-        pub fn default_align(&mut self, a: impl Into<Align>) -> &mut Self
-        pub fn default_child_align(&mut self, a: impl Into<Align>) -> &mut Self
-        pub const fn default_justify(&mut self, j: Justify) -> &mut Self
-        pub fn default_gap(&mut self, g: f32) -> &mut Self
-        pub fn default_line_gap(&mut self, g: f32) -> &mut Self
-        pub fn default_min_size(&mut self, s: impl Into<Size>) -> &mut Self
-        pub fn default_max_size(&mut self, s: impl Into<Size>) -> &mut Self
-        pub fn default_clip(&mut self, mode: ClipMode) -> &mut Self
-
 widget::ConfigureDefaults
     trait ConfigureDefaults: Configure
         fn default_id(self, id: WidgetId) -> Self { .. }
@@ -3784,6 +3718,7 @@ widget::Widget
         pub fn show<U: Recording, R>(self, ui: &mut U, chrome: Option<&Chrome>, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R>
         pub const fn authored(&self) -> Authored<'_>
         pub fn grid_tracks(&mut self, ui: &mut Recorder, rows: &[Track], cols: &[Track])
+        impl Configure for &mut Widget
 
 widget::WidgetInput
     enum WidgetInput<'a>: Clone, Copy, Debug

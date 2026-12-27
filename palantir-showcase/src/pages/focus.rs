@@ -175,8 +175,8 @@ fn form(ui: &mut Ui, k: Kit, s: &State) {
     ];
     Grid::new()
         .id(form_id())
-        .cols([Track::HUG.with_min(90.0), Track::FILL.with_max(320.0)])
-        .rows([Track::HUG; LABELS.len() + 1])
+        .cols(&[Track::HUG.with_min(90.0), Track::FILL.with_max(320.0)])
+        .rows(&[Track::HUG; LABELS.len() + 1])
         .gap(M.space.lg)
         .line_gap(M.space.md)
         .size(SizeSpec::FILL_W)
@@ -234,7 +234,7 @@ fn form(ui: &mut Ui, k: Kit, s: &State) {
                     }
                 })
                 .on_change(ui, |v| Action::set(|s: &mut State| &mut s.size, v));
-            let r = ComboBox::new(&s.plan, PLANS)
+            let r = ComboBox::new(&s.plan, PLANS, |text| *text)
                 .grid_cell((6, 1))
                 .size((Sizing::fixed(160.0), Sizing::HUG))
                 .show(ui)

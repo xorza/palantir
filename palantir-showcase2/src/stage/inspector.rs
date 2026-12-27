@@ -141,7 +141,7 @@ impl<'a, D: Demo> Inspector<'a, D> {
                         })
                 } else {
                     let values = options.iter().map(|option| option.value);
-                    ComboBox::labeled(&value, values, |value| option_of(options, *value).label)
+                    ComboBox::new(&value, values, |value| option_of(options, *value).label)
                         .size(SizeSpec::FILL_W)
                         .show(ui)
                 };

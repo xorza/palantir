@@ -20,8 +20,8 @@ fn dashboard_matches_golden() {
         .frame(|ui| {
             Grid::new()
                 .id_salt("shell")
-                .cols([Track::fixed(110.0), Track::FILL])
-                .rows([Track::fixed(40.0), Track::FILL, Track::fixed(24.0)])
+                .cols(&[Track::fixed(110.0), Track::FILL])
+                .rows(&[Track::fixed(40.0), Track::FILL, Track::fixed(24.0)])
                 .line_gap(8.0)
                 .gap(8.0)
                 .padding(12.0)
@@ -88,8 +88,8 @@ fn dashboard_matches_golden() {
                     Grid::new()
                         .id_salt("cards")
                         .grid_cell((1, 1))
-                        .cols([Track::FILL, Track::FILL])
-                        .rows([Track::FILL, Track::FILL])
+                        .cols(&[Track::FILL, Track::FILL])
+                        .rows(&[Track::FILL, Track::FILL])
                         .line_gap(8.0)
                         .gap(8.0)
                         .show(ui, |ui| {

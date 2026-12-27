@@ -201,7 +201,10 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
         "precondition: caret at the top holds the view at the top",
     );
 
-    h.scroll_pixels(Vec2::new(140.0, 50.0), Vec2::new(0.0, 48.0));
+    h.scroll(
+        Vec2::new(140.0, 50.0),
+        WheelDelta::pixels(Vec2::new(0.0, 48.0)),
+    );
     h.frame(|ui| body(ui, &mut buf));
     let scrolled = h
         .state::<TextEditState>(edit_id)

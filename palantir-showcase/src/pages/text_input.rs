@@ -374,7 +374,7 @@ fn live(ui: &mut Ui, k: Kit, l: &LiveField) {
                         .show(ui)
                         .on_change(ui, |v| Action::set(|s: &mut Page| &mut s.live.max_chars, v));
                     Text::new("align").style(&k.t.caption()).show(ui);
-                    ComboBox::labeled(&l.align, ALIGNS, |align| align.0)
+                    ComboBox::new(&l.align, ALIGNS, |align| align.0)
                         .size((Sizing::fixed(100.0), Sizing::HUG))
                         .show(ui)
                         .on_change(ui, |v| Action::set(|s: &mut Page| &mut s.live.align, v));

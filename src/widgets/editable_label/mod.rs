@@ -27,7 +27,6 @@ use crate::ui::commands::UiCommands;
 use crate::ui::edit_end::EditEnd;
 use crate::ui::recorder::Recorder;
 use crate::ui::window::Window;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
 use crate::widget_core::widget::Widget;
 use crate::widgets::text::Text;
@@ -365,7 +364,7 @@ impl EditableLabel<'static> {
 
 impl Configure for EditableLabel<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

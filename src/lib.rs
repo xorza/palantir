@@ -191,7 +191,6 @@ pub mod widget {
     pub use crate::ui::behavior::WidgetInput;
     pub use crate::ui::recorder::Recorder;
     pub use crate::widget_core::activation::Activation;
-    pub use crate::widget_core::configurator::Configurator;
     pub use crate::widget_core::configure::ConfigureDefaults;
     pub use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
     pub use crate::widget_core::widget::{Authored, Widget};

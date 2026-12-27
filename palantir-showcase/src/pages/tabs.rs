@@ -208,7 +208,7 @@ fn strip_demo(ui: &mut Ui, k: Kit, s: &State) {
                 TabStrip::new(items)
                     .selected_idx(s.picked)
                     .show(ui, |ui, chip| layer_chip(ui, chip, s.open[chip.idx]))
-                    .on_operation(ui, |operation| {
+                    .on_event(ui, |operation| {
                         Action::Tabs(TabsAction::OperateLayers(operation))
                     });
             },
@@ -231,7 +231,7 @@ fn layer_chip(ui: &mut Ui, chip: &TabChip, layer: u64) {
 
 /// The view over the page's own list.
 fn tabbed_view(ui: &mut Ui, k: Kit, s: &State) {
-    TabbedView::new(s.page, &s.pages)
+    TabbedView::new(s.page, &s.pages, |name| name)
         .closable(true)
         .show(ui, |ui, page| {
             Panel::vstack()
@@ -245,7 +245,7 @@ fn tabbed_view(ui: &mut Ui, k: Kit, s: &State) {
                 });
         })
         .response
-        .on_operation(ui, |operation| Action::Tabs(TabsAction::Operate(operation)));
+        .on_event(ui, |operation| Action::Tabs(TabsAction::Operate(operation)));
 }
 
 #[cfg(test)]

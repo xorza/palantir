@@ -171,7 +171,7 @@ mod tests {
                 .size((Sizing::fixed(118.0), Sizing::fixed(18.0)))
                 .id(slider())
                 .show(ui)
-                .on_event(ui, |edit| Deferred(*edit));
+                .on_event(ui, Deferred);
         });
         edits.into_iter().map(|Deferred(edit)| edit).collect()
     }

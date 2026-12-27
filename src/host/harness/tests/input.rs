@@ -213,9 +213,9 @@ fn scroll_routes_to_whatever_the_pointer_moved_over() {
     let mut harness = Harness::acting(SURFACE);
     harness.prime(2, build);
 
-    harness.scroll_notches(INSIDE, wheel.notches);
+    harness.scroll(INSIDE, WheelDelta::notches(wheel.notches));
     assert_eq!(harness.acts(build), turned);
-    harness.scroll_notches(OUTSIDE, wheel.notches);
+    harness.scroll(OUTSIDE, WheelDelta::notches(wheel.notches));
     assert_eq!(harness.acts(build), [], "bare surface");
 
     // The raw event aims at wherever the pointer was left, still OUTSIDE; only a hover re-aims it.

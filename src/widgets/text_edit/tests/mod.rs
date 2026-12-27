@@ -214,7 +214,7 @@ impl Field {
 fn a_new_field_has_no_authored_clip() {
     let text = String::new();
     let mut field = TextEdit::new(text);
-    assert_eq!(field.configure().widget.authored().clip(), None);
+    assert_eq!(field.configure().authored().clip(), None);
 }
 
 mod align;

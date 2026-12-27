@@ -7,20 +7,21 @@ use std::rc::Rc;
 
 use glam::Vec2;
 
+use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::material::Material;
 use crate::scene::layer::Layer;
 use crate::theme::popup::PopupTheme;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::widget_core::click_outside::ClickOutside;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::menu_landing::MenuLanding;
 use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
@@ -61,9 +62,7 @@ use crate::widget_core::widget::{MaterialBox, Widget};
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Popup<'a> {
-    anchor: Option<Anchor>,
-    /// The widget `anchor`'s rect was read from.
-    anchor_widget: Option<WidgetId>,
+    place: Option<Place>,
     click_outside: Option<ClickOutside>,
     layer: Layer,
     /// Where focus goes as the keyboard opens it; `None` leaves it where it is.
@@ -71,16 +70,12 @@ pub struct Popup<'a> {
     /// Whether the first Up or Down moves the focus to [`Self::landing`] where the pointer opened it.
     arrow_entry: bool,
     widget: Widget,
-    panel: Option<OwnPanel>,
+    /// The panel of the theme slot of the widget over this popup, in place of [`Theme::popup`]'s.
+    ///
+    /// [`Theme::popup`]: crate::Theme::popup
+    panel: Option<MaterialBox<'a>>,
+    chrome: Option<Chrome>,
     style: Option<&'a PopupTheme>,
-}
-
-/// A panel a popup wears in place of its theme's: a caller's chrome, or what the widget over
-/// the popup dresses it in.
-#[derive(Debug)]
-struct OwnPanel {
-    chrome: Chrome,
-    material: Option<Material>,
 }
 
 impl<'a> Popup<'a> {
@@ -89,14 +84,14 @@ impl<'a> Popup<'a> {
     #[track_caller]
     pub fn new() -> Self {
         Self {
-            anchor: None,
-            anchor_widget: None,
+            place: None,
             click_outside: Some(ClickOutside::Dismiss),
             layer: Layer::Popup,
             landing: None,
             arrow_entry: false,
             widget: Widget::vstack().sense(Sense::CLICK),
             panel: None,
+            chrome: None,
             style: None,
         }
     }
@@ -105,6 +100,20 @@ impl<'a> Popup<'a> {
     /// caller leaves unset. [`Self::chrome`] still wins.
     pub fn style(mut self, s: impl Into<Option<&'a PopupTheme>>) -> Self {
         self.style = s.into();
+        self
+    }
+
+    /// Paint `chrome` behind this widget; unset falls back to [`Theme::popup`](crate::Theme::popup)'s
+    /// panel over its material. A chrome set here wears no material: a body that wants one draws it
+    /// as a shape. [`Chrome::NONE`] suppresses the fallback.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
+    #[track_caller]
+    pub const fn chrome(mut self, chrome: Chrome) -> Self {
+        chrome.validate();
+        self.chrome = Some(chrome);
         self
     }
 
@@ -133,61 +142,86 @@ impl<'a> Popup<'a> {
         self
     }
 
-    /// Where the popup sits; the surface origin when unset. A rect read from a widget's
-    /// [`Response`](crate::Response) is the last layout's; [`Self::anchor_widget`] keeps the popup
-    /// beside a widget that moves.
-    pub const fn anchor(mut self, anchor: Anchor) -> Self {
-        self.anchor = Some(anchor);
+    pub(crate) const fn panel(mut self, panel: MaterialBox<'a>) -> Self {
+        self.panel = Some(panel);
         self
     }
 
-    /// The widget [`Self::anchor`]'s rect was read from: a frame whose layout moves it records
-    /// again, so the popup moves with it. A widget has no rect before its first layout, and any
-    /// stands in for it there, as that frame records again too:
+    /// Where the popup sits, at a point or a rect of the app's own; the surface origin when unset.
+    /// [`Self::beside`] places it at a widget.
+    pub const fn anchor(mut self, anchor: Anchor) -> Self {
+        self.place = Some(Place {
+            anchor,
+            widget: None,
+        });
+        self
+    }
+
+    /// Place the popup at the widget whose response is `target`, where `anchor` puts it by that
+    /// widget's rect. It follows the widget: a frame whose layout moves the widget records again,
+    /// as does the one that first shows it, before which it has no rect:
     ///
     /// ```
     /// # use palantir::{Anchor, Block, Configure, Popup, Text, Ui};
     /// # fn demo<A>(ui: &mut Ui<A>) {
     /// let target = Block::new().size((140.0, 48.0)).show(ui);
     /// Popup::new()
-    ///     .anchor(Anchor::above(target.rect.unwrap_or_default()))
-    ///     .anchor_widget(target.id)
+    ///     .beside(&target, |rect| Anchor::above(rect).with_gap(6.0))
     ///     .click_outside(None)
     ///     .show(ui, |ui| Text::new("…").show(ui));
     /// # }
     /// ```
     ///
     /// A [`PopupTrigger`](crate::PopupTrigger)'s popup follows its trigger by itself.
-    pub const fn anchor_widget(mut self, widget: WidgetId) -> Self {
-        self.anchor_widget = Some(widget);
+    pub fn beside<E>(mut self, target: &Response<E>, anchor: impl FnOnce(Rect) -> Anchor) -> Self {
+        self.place = Some(Place {
+            anchor: anchor(target.rect.unwrap_or_default()),
+            widget: Some(target.id),
+        });
         self
     }
 
     /// Record the overlay and its `body`.
+    ///
+    /// # Panics
+    ///
+    /// Unless the panel holds the kinds [`Chrome`] lists.
+    #[track_caller]
     pub fn show<U: Recording, R>(
         self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
     ) -> InnerResponse<R, OverlayClose> {
         let Self {
-            anchor,
-            anchor_widget,
+            place,
             click_outside,
             layer,
             landing,
             arrow_entry,
             mut widget,
             panel,
+            chrome,
             style,
         } = self;
+        let theme = Rc::clone(ui.recorder().theme());
+        let slot = style.unwrap_or(&theme.popup);
+        let panel = panel
+            .unwrap_or(MaterialBox {
+                chrome: &slot.panel,
+                material: slot.material.as_ref(),
+            })
+            .unless(chrome.as_ref());
+        panel.validate();
         // Resolved before the layer switch so the body and barrier ids are scoped to the
         // trigger's site, not the side layer's root.
         let id = widget.resolve(ui.recorder());
-        if let Some(anchor_widget) = anchor_widget {
-            ui.recorder().hold_widget(anchor_widget);
-        }
         let margin = widget.authored().margin().unwrap_or(Spacing::ZERO);
-        let anchor = anchor.map(|anchor| Self::landed(ui.recorder(), id, anchor, margin));
+        let anchor = place.map(|place| {
+            if let Some(widget) = place.widget {
+                ui.recorder().hold_widget(widget);
+            }
+            Self::landed(ui.recorder(), id, place.anchor, margin)
+        });
         let barrier_id = Self::barrier_id(id);
         // Takes the pointer and the keys from lower layers together, or neither.
         let barrier = match click_outside {
@@ -201,20 +235,10 @@ impl<'a> Popup<'a> {
         };
         let scope = OverlayScope::claim(ui.recorder(), spec, &mut widget);
 
-        let theme = Rc::clone(ui.recorder().theme());
-        widget.configure().default_clip(theme.panel_clip);
-        let slot = style.unwrap_or(&theme.popup);
-        widget.configure().default_padding(slot.padding);
-        let panel = match &panel {
-            Some(own) => MaterialBox {
-                chrome: &own.chrome,
-                material: own.material.as_ref(),
-            },
-            None => MaterialBox {
-                chrome: &slot.panel,
-                material: slot.material.as_ref(),
-            },
-        };
+        widget
+            .configure()
+            .default_clip(theme.panel_clip)
+            .default_padding(slot.padding);
         let opened = scope.opened();
         let shown = scope.record(ui, |ui| widget.record_box(ui, panel, body));
         if let Some(landing) = landing {
@@ -227,6 +251,13 @@ impl<'a> Popup<'a> {
         }
         shown
     }
+}
+
+/// Where a popup was asked to sit, and the widget it was asked to follow there.
+#[derive(Clone, Copy, Debug)]
+struct Place {
+    anchor: Anchor,
+    widget: Option<WidgetId>,
 }
 
 /// Where an open popup asked to sit, and where its first frame landed it.
@@ -284,39 +315,11 @@ impl Popup<'_> {
     pub(crate) fn barrier_id(id: WidgetId) -> WidgetId {
         id.with("barrier")
     }
-
-    /// The panel this popup wears unless the caller set one.
-    pub(crate) fn default_panel(mut self, chrome: &Chrome, material: Option<&Material>) -> Self {
-        self.panel.get_or_insert_with(|| OwnPanel {
-            chrome: chrome.clone(),
-            material: material.cloned(),
-        });
-        self
-    }
-
-    /// Paint `chrome` behind this widget; unset falls back to [`Theme::popup`]'s panel over its
-    /// material. A chrome set here wears no material: a body that wants one draws it as a shape.
-    /// [`Chrome::NONE`] suppresses the fallback.
-    ///
-    /// [`Theme::popup`]: crate::Theme::popup
-    ///
-    /// # Panics
-    ///
-    /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
-    #[track_caller]
-    pub const fn chrome(mut self, chrome: Chrome) -> Self {
-        chrome.validate();
-        self.panel = Some(OwnPanel {
-            chrome,
-            material: None,
-        });
-        self
-    }
 }
 
 impl Configure for Popup<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

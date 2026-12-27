@@ -45,8 +45,8 @@ use crate::ui::commands::UiCommands;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::ui::window::Window;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 use crate::widgets::menu::Menu;
 use crate::widgets::text_edit::composition::Shown;
@@ -526,7 +526,7 @@ impl Field<'_> {
 
 impl Configure for TextEdit<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.field.widget.configure()
     }
 }

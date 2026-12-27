@@ -1,13 +1,13 @@
 //! Scroll viewports in splitter panes. The outer horizontal splitter holds a vertical list; its
 //! right half splits vertically into a horizontal strip and a two-axis grid of buttons that zooms
-//! about the pointer, `Scroll::both().zoomable()`, its clicks hit-tested through the zoom.
+//! about the pointer, `Scroll::zoom_config`, its clicks hit-tested through the zoom.
 
 use std::fmt::{self as std_fmt, Display, Formatter};
 
 use palantir::glam::Vec2;
 use palantir::{
     Border, Button, Chrome, Configure, Corners, DragValue, Panel, Scroll, SizeSpec, Sizing,
-    SplitHalf, SplitSize, Splitter, Text, UiCommands, WidgetId, fmt,
+    SplitHalf, SplitSize, Splitter, Text, UiCommands, WidgetId, ZoomConfig, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -140,7 +140,7 @@ fn split_panes(ui: &mut Ui, k: Kit, s: &State) {
                         SplitHalf::Second => pane(ui, k, "two-axis, zoomable", |ui| {
                             Scroll::both()
                                 .id(grid_id())
-                                .zoomable()
+                                .zoom_config(ZoomConfig::default())
                                 .size(SizeSpec::FILL)
                                 .show(ui, grid);
                         }),

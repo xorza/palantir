@@ -433,7 +433,7 @@ fn the_first_arrow_enters_a_menu_the_pointer_opened() {
                         Menu::context(&trigger).show(ui, rows);
                     }
                     PointerOpened::Combo => {
-                        ComboBox::new(&"B", LABELS).id(id).show(ui);
+                        ComboBox::new(&"B", LABELS, |text| *text).id(id).show(ui);
                     }
                     PointerOpened::BarTitle => {
                         MenuBar::new().id(id).show(ui, |bar| {

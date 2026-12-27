@@ -18,6 +18,7 @@ use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::layout::align::{Align, VAlign};
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
@@ -37,13 +38,14 @@ use crate::ui::layout_reads::RowFit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::ui::window::Window;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::menu_landing::MenuLanding;
 use crate::widget_core::widget::Widget;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::scroll::Scroll;
+use crate::widgets::scroll::bars::BarMode;
 use crate::widgets::tabs::tab_carry::{GivesUp, TabCarry};
 use crate::widgets::tabs::tab_chip::TabChip;
 use crate::widgets::tabs::tab_item::TabItem;
@@ -94,7 +96,7 @@ pub(crate) enum ChipDrag {
 /// ```
 ///
 /// Tabs that close and move are the app's to close and move: it takes each [`TabOperation`] by
-/// [`on_operation`](Response::on_operation).
+/// [`on_event`](Response::on_event).
 ///
 /// **Chip ids come from [`TabItem::key`], never the slot.** Derive them outside `show` with
 /// [`Self::chip_id`] and [`Self::close_id`].
@@ -328,7 +330,7 @@ impl<'a> TabStrip<'a> {
                     .id(Self::band_id(id))
                     .revealing(reveal.map(|key| Self::chip_id(id, key)))
                     .size(SizeSpec::FILL_W)
-                    .hidden_bars()
+                    .bar_mode(BarMode::Hidden)
                     .padding(t.strip_padding)
                     .gap(t.gap)
                     .child_align(VAlign::Bottom)
@@ -385,7 +387,7 @@ fn dropped_slot(
 
 impl Configure for TabStrip<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }
@@ -580,7 +582,7 @@ impl StripPass<'_> {
             .max_size(Size::new(t.max_width, f32::INFINITY))
             .sense(sense);
         if selected {
-            widget = widget.clip_rounded();
+            widget = widget.clip(ClipMode::Rounded);
         }
         let state = widget.response(ui.recorder());
         let plan = t.plan(&state, Selection::from(selected), self.ambient);

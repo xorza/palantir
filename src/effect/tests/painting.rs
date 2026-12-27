@@ -3,6 +3,7 @@
 
 use crate::effect::tests::*;
 use crate::internals::recorded_app;
+use crate::primitives::layout::clip_mode::ClipMode;
 
 /// The pixel at `(x, y)` of a 160 × 40 window of ground linear `(0.2, 0.4, 0.6)`, which `paint`
 /// draws over, at scale 1.
@@ -104,7 +105,7 @@ fn a_rounded_clip_cuts_an_effect_by_its_coverage() {
                     .at((10.25, 4.0))
                     .size((Sizing::fixed(20.0), Sizing::fixed(24.0)))
                     .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, Corners::all(4.0)))
-                    .clip_rounded()
+                    .clip(ClipMode::Rounded)
                     .show(ui, |ui| {
                         ui.add_shape(
                             Shape::rect().at(Rect::new(-20.0, -10.0, 80.0, 60.0)),
