@@ -1,16 +1,15 @@
 //! Testing: a counter, and a test that clicks it in a window of its own, run on the spot.
 
-use crate::action::Action;
-use palantir::InspectedWidget;
 use std::time::{Duration, Instant};
+use std::vec;
 
-use crate::action::Ui;
 use palantir::glam::UVec2;
 use palantir::{
-    Button, Configure, FrameReport, Harness, InputDelta, Panel, RgbaF32, Sizing, Text, WidgetId,
-    fmt,
+    App, Button, Commands, Configure, Frame, Harness, InputDelta, InspectedWidget, Panel, RgbaF32,
+    Sizing, Text, WidgetId, Window, WindowSettings, fmt,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -38,20 +37,18 @@ impl Default for Testing {
     }
 }
 
-/// [`Harness::frame`] of the tour's action.
-type Frame = fn(&mut Harness<Action>, fn(&mut Ui)) -> FrameReport;
-
 impl Demo for Testing {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Extend,
             seen_in: &[],
             apis: &[
-                api!(Harness::new),
-                api!(Harness::frame as Frame),
-                api!(Harness::click as fn(&mut Harness<Action>, WidgetId) -> InputDelta),
+                api!(type App),
+                api!(Harness::builder),
+                api!(Harness::frame_app as fn(_, &mut Counter) -> _),
+                api!(Harness::click as fn(&mut Harness<Clicked>, WidgetId) -> InputDelta),
                 api!(
-                    Harness::widgets as fn(&Harness<Action>, Option<&str>) -> Vec<InspectedWidget>
+                    Harness::widgets as fn(&Harness<Clicked>, Option<&str>) -> Vec<InspectedWidget>
                 ),
             ],
         }),
@@ -59,6 +56,7 @@ impl Demo for Testing {
         blurb: "A window without a screen: it records, takes clicks and keys, and says what it shows.",
         gestures: &[Gesture::Act("click")],
         source: source!("src/demos/extend/testing.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -84,28 +82,31 @@ impl Demo for Testing {
         inspector.count(field!(adds), 1..=3);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
-        if ui.response_for(run_id()).clicked() {
-            let started = Instant::now();
-            let mut h = Harness::new(UVec2::new(200, 80));
-            let mut count = 0;
-            h.frame(|ui| counter(ui, &mut count, self.adds));
-            for _ in 0..self.clicks {
-                h.click(counter_id());
-                h.frame(|ui| counter(ui, &mut count, self.adds));
-            }
-            // What stands on its screen, not what the app's variable holds.
-            let shown = h.widgets(Some("clicked"));
-            self.ran = Some(Ran {
-                test: (self.clicks, self.adds),
-                shown: shown[0].text.clone(),
-                expected: format!("clicked {}", self.clicks),
-                took: started.elapsed(),
-            });
-        }
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
+        let (clicks, adds) = (self.clicks, self.adds);
         card(ui, k, |ui| {
-            counter(ui, &mut self.live, self.adds);
-            Button::new().id(run_id()).label("Run the test").show(ui);
+            let add = move || stage::change(move |demo: &mut Self| demo.live += adds);
+            counter(ui, self.live, add);
+            let run = Button::new().id(run_id()).label("Run the test").show(ui);
+            run.on_click(ui, move |_| {
+                let started = Instant::now();
+                let mut app = Counter { count: 0, adds };
+                let mut h = Harness::builder(UVec2::new(200, 80)).actions().build();
+                h.frame_app(&mut app);
+                for _ in 0..clicks {
+                    h.click(counter_id());
+                    h.frame_app(&mut app);
+                }
+                // What stands on its screen, not what the app's variable holds.
+                let shown = h.widgets(Some("clicked"));
+                let ran = Ran {
+                    test: (clicks, adds),
+                    shown: shown[0].text.clone(),
+                    expected: format!("clicked {clicks}"),
+                    took: started.elapsed(),
+                };
+                stage::change(|demo: &mut Self| demo.ran = Some(ran))
+            });
             // A verdict stands only for the test it was given to.
             let ran = self.ran.as_ref();
             let ran = ran.filter(|ran| ran.test == (self.clicks, self.adds));
@@ -114,14 +115,40 @@ impl Demo for Testing {
     }
 }
 
-/// The app under test, on the stage and in the test alike: a button that says how often it was
-/// clicked.
-fn counter<A: 'static>(ui: &mut palantir::Ui<A>, count: &mut i32, adds: i32) {
-    if ui.response_for(counter_id()).clicked() {
-        *count += adds;
+/// The app under test: a button that says how often it was clicked.
+#[derive(Debug)]
+struct Counter {
+    count: i32,
+    adds: i32,
+}
+
+/// Its button was clicked.
+#[derive(Debug)]
+struct Clicked;
+
+impl App for Counter {
+    type Action = Clicked;
+
+    fn update(&mut self, _: &Window, actions: vec::Drain<'_, Clicked>, _: &mut Commands<Clicked>) {
+        for Clicked in actions {
+            self.count += self.adds;
+        }
     }
+
+    fn record(&mut self, frame: Frame<'_, Clicked>) {
+        let ui = frame.begin(WindowSettings::default());
+        counter(ui, self.count, || Clicked);
+    }
+}
+
+/// The button, on the stage and in the test alike.
+fn counter<A: 'static>(ui: &mut palantir::Ui<A>, count: i32, clicked: impl Fn() -> A + 'static) {
     let label = fmt!(ui, "clicked {count}");
-    Button::new().id(counter_id()).label(label).show(ui);
+    Button::new()
+        .id(counter_id())
+        .label(label)
+        .show(ui)
+        .on_click(ui, move |_| clicked());
 }
 
 fn counter_id() -> WidgetId {
@@ -181,7 +208,6 @@ mod tests {
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, Harness};
 
-    use crate::app_state::MAIN_WINDOW;
     use crate::demos::extend::testing::Testing;
     use crate::page::Page;
     use crate::shell::Shell;
@@ -199,10 +225,8 @@ mod tests {
                 .actions()
                 .build();
             let mut shell = Shell::open(Page::Testing, h.assets());
-            shell.frame(&mut h, |shell, ui| {
-                set_preset::<Testing>(shell, preset);
-                shell.show(MAIN_WINDOW, ui);
-            });
+            set_preset::<Testing>(&mut shell, preset);
+            h.frame_app(&mut shell);
             h.session(&mut shell).settle().unwrap();
             h.click("Run the test");
             h.session(&mut shell).settle().unwrap();

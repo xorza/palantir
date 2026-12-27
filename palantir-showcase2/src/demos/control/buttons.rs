@@ -1,12 +1,12 @@
 //! Buttons: a recorder's one button, in each look a theme gives it.
 
-use crate::action::Ui;
 use palantir::{
     Align, Border, Button, ButtonTheme, Chrome, Configure, Corners, InnerResponse, Key, Panel,
     Rect, RgbaF32, Shape, Shortcut, Sizing, StatefulLook, Text, TextStyle, TextStyleOverrides,
     WidgetLook, fmt,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::{Kit, on_swatch_style};
@@ -87,6 +87,7 @@ impl Demo for Buttons {
             Gesture::Chord(Shortcut::key(Key::Char(' '))),
         ],
         source: source!("src/demos/control/buttons.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -160,7 +161,7 @@ impl Demo for Buttons {
         inspector.flag(field!(disabled));
     }
 
-    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, app: &AppState, k: Kit) {
         let palette = app.appearance.palette(ui.color_scheme());
         let theme = match self.look {
             Look::Stock => ui.theme().button.clone(),
@@ -182,10 +183,12 @@ impl Demo for Buttons {
             } else {
                 button.show(ui)
             };
-            if pressed.clicked() {
-                self.on = !self.on;
-                self.presses += 1;
-            }
+            pressed.on_click(ui, |_| {
+                stage::change(|demo: &mut Self| {
+                    demo.on = !demo.on;
+                    demo.presses += 1;
+                })
+            });
         });
     }
 }

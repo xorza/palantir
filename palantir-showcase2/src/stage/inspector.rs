@@ -3,12 +3,12 @@
 use std::fmt::{self, Display, Formatter};
 use std::ops::RangeInclusive;
 
-use crate::action::{Action, Ui};
 use palantir::{
-    Axis, ColorButton, ColorPicker, ComboBox, Configure, Justify, Numeric, Panel, RadioGroup,
-    RadioLook, RgbaF32, SizeSpec, Sizing, Slider, SrgbaU8, Text, VAlign, fmt,
+    Axis, ColorButton, ColorPicker, ComboBox, Configure, InternedStr, Justify, Numeric, Panel,
+    RadioGroup, RadioLook, RgbaF32, SizeSpec, Sizing, Slider, SrgbaU8, Text, VAlign, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::look::kit::Kit;
 use crate::look::quiet::Quiet;
 use crate::look::tokens::M;
@@ -21,33 +21,47 @@ const SEGMENT_H: f32 = 22.0;
 /// The width of a flag's two segments.
 const FLAG_W: f32 = 96.0;
 
-/// Draws a knob and notes its value for the code in one call, so the two cannot differ.
+/// What a demo's knobs are asked for: their values for the code, or to be drawn. One list of knobs
+/// answers both, so the two cannot differ.
 #[derive(Debug)]
 pub(crate) struct Inspector<'a, D> {
     pub(super) demo: &'a D,
-    pub(super) ui: &'a mut Ui,
-    pub(super) k: Kit,
-    pub(super) quiet: &'a Quiet,
-    pub(super) values: &'a mut Vec<Shown>,
-    pub(super) marked: Marked,
+    pub(super) pass: Pass<'a>,
     /// Moves each knob in place of a person, to find a setting the stage cannot take.
     #[cfg(test)]
     pub(super) shake: Option<&'a mut test_internals::Shake<D>>,
 }
 
-impl<D: Demo> Inspector<'_, D> {
+#[derive(Debug)]
+pub(super) enum Pass<'a> {
+    /// Ahead of the record: each knob's value goes into the list.
+    Read(&'a mut Vec<Shown>),
+    Draw(Pen<'a>),
+}
+
+/// What draws the knobs.
+#[derive(Debug)]
+pub(super) struct Pen<'a> {
+    pub(super) ui: &'a mut Ui,
+    pub(super) k: &'a Kit,
+    pub(super) quiet: &'a Quiet,
+    pub(super) marked: Marked,
+    /// A knob is drawn already, so the next group stands off it.
+    pub(super) drew: bool,
+}
+
+impl<'a, D: Demo> Inspector<'a, D> {
     /// A title over the knobs that follow.
     pub(crate) fn group(&mut self, title: &'static str) {
-        let top = if self.values.is_empty() {
-            0.0
-        } else {
-            M.space.md
+        let Pass::Draw(pen) = &mut self.pass else {
+            return;
         };
+        let top = if pen.drew { M.space.md } else { 0.0 };
         Text::new(title)
             .id_salt(("group", title))
-            .style(&self.k.t.strong())
+            .style(&pen.k.t.strong())
             .margin((0.0, top, 0.0, 0.0))
-            .show(self.ui);
+            .show(pen.ui);
     }
 
     pub(crate) fn number(&mut self, field: Field<D, f32>, knob: Number) {
@@ -58,9 +72,10 @@ impl<D: Demo> Inspector<'_, D> {
         }
         let value = (field.get)(self.demo);
         let decimals = knob.decimals();
-        let text = fmt!(self.ui, "{:.*}{}", decimals, value, knob.unit);
-        self.slider(field, text.into(), value, knob.range, knob.step);
-        self.note(field.name, ShownValue::Number { value, decimals });
+        if let Some(pen) = self.pen(field.name, ShownValue::Number { value, decimals }) {
+            let text = fmt!(pen.ui, "{:.*}{}", decimals, value, knob.unit);
+            pen.slider(field, text, value, knob.range, knob.step);
+        }
     }
 
     pub(crate) fn count(&mut self, field: Field<D, i32>, range: RangeInclusive<i32>) {
@@ -70,10 +85,11 @@ impl<D: Demo> Inspector<'_, D> {
             shake.set(field, value);
         }
         let value = (field.get)(self.demo);
-        let text = fmt!(self.ui, "{value}");
-        let range = f64::from(*range.start())..=f64::from(*range.end());
-        self.slider(field, text.into(), value, range, 1.0);
-        self.note(field.name, ShownValue::Count(value));
+        if let Some(pen) = self.pen(field.name, ShownValue::Count(value)) {
+            let text = fmt!(pen.ui, "{value}");
+            let range = f64::from(*range.start())..=f64::from(*range.end());
+            pen.slider(field, text, value, range, 1.0);
+        }
     }
 
     /// One of `options`, side by side where their labels fit and in a list where they do not.
@@ -92,16 +108,20 @@ impl<D: Demo> Inspector<'_, D> {
             shake.set(field, value);
         }
         let value = (field.get)(self.demo);
+        let code = option_of(options, value).code;
+        let Some(pen) = self.pen(field.name, ShownValue::Code(code)) else {
+            return;
+        };
         let label_chars = options.iter().map(|option| option.label.chars().count());
         let chars = options.len() * label_chars.max().unwrap_or(0);
-        let ink = self.ink(field.name);
-        let k = self.k;
-        let quiet = self.quiet;
+        let ink = pen.ink(field.name);
+        let k = pen.k;
+        let quiet = pen.quiet;
         Panel::vstack()
             .id_salt(field.name)
             .size(SizeSpec::FILL_W)
             .gap(M.space.xs)
-            .show(self.ui, |ui| {
+            .show(pen.ui, |ui| {
                 Text::new(field.name)
                     .style(&k.t.body().with_color(ink))
                     .show(ui);
@@ -127,7 +147,6 @@ impl<D: Demo> Inspector<'_, D> {
                 };
                 picked.on_change(ui, move |value| field.change(value));
             });
-        self.note(field.name, ShownValue::Code(option_of(options, value).code));
     }
 
     pub(crate) fn flag(&mut self, field: Field<D, bool>) {
@@ -137,8 +156,11 @@ impl<D: Demo> Inspector<'_, D> {
             shake.set(field, value);
         }
         let value = (field.get)(self.demo);
-        let quiet = self.quiet;
-        self.row(field.name, |ui, _| {
+        let Some(pen) = self.pen(field.name, ShownValue::Flag(value)) else {
+            return;
+        };
+        let quiet = pen.quiet;
+        pen.row(field.name, |ui| {
             RadioGroup::new(&value)
                 .look(RadioLook::Segment(Some(&quiet.segmented)))
                 .axis(Axis::X)
@@ -154,7 +176,6 @@ impl<D: Demo> Inspector<'_, D> {
                 })
                 .on_change(ui, move |on| field.change(on));
         });
-        self.note(field.name, ShownValue::Flag(value));
     }
 
     pub(crate) fn color(&mut self, field: Field<D, RgbaF32>) {
@@ -164,18 +185,36 @@ impl<D: Demo> Inspector<'_, D> {
             shake.set(field, value);
         }
         let value = (field.get)(self.demo);
-        self.row(field.name, |ui, _| {
-            ColorButton::new(ColorPicker::new(value))
-                .show(ui)
-                .on_change(ui, move |color| field.change(color));
-        });
-        self.note(field.name, ShownValue::Color(value));
+        if let Some(pen) = self.pen(field.name, ShownValue::Color(value)) {
+            pen.row(field.name, |ui| {
+                ColorButton::new(ColorPicker::new(value))
+                    .show(ui)
+                    .on_change(ui, move |color| field.change(color));
+            });
+        }
     }
 
+    /// Note `value` where the knobs are read, or give the pen that draws them.
+    fn pen(&mut self, field: &'static str, value: ShownValue) -> Option<&mut Pen<'a>> {
+        match &mut self.pass {
+            Pass::Read(values) => {
+                let new = values.iter().all(|shown| shown.field != field);
+                debug_assert!(new, "two knobs set {field}");
+                values.push(Shown { field, value });
+                None
+            }
+            Pass::Draw(pen) => {
+                pen.drew = true;
+                Some(pen)
+            }
+        }
+    }
+}
+
+impl Pen<'_> {
     /// A name at the left, what `control` records at the right.
-    fn row<R>(&mut self, field: &'static str, control: impl FnOnce(&mut Ui, RgbaF32) -> R) -> R {
-        let ink = self.ink(field);
-        let name = self.k.t.body().with_color(ink);
+    fn row(&mut self, field: &'static str, control: impl FnOnce(&mut Ui)) {
+        let name = self.k.t.body().with_color(self.ink(field));
         Panel::hstack()
             .id_salt(field)
             .size(SizeSpec::FILL_W)
@@ -183,15 +222,14 @@ impl<D: Demo> Inspector<'_, D> {
             .child_align(VAlign::Center)
             .show(self.ui, |ui| {
                 Text::new(field).style(&name).show(ui);
-                control(ui, ink)
-            })
-            .inner
+                control(ui);
+            });
     }
 
-    fn slider<T: Numeric + 'static>(
+    fn slider<D: Demo, T: Numeric + 'static>(
         &mut self,
         field: Field<D, T>,
-        text: palantir::TextInput<'_>,
+        text: InternedStr,
         value: T,
         range: RangeInclusive<f64>,
         step: f64,
@@ -227,14 +265,6 @@ impl<D: Demo> Inspector<'_, D> {
         } else {
             self.k.t.ink
         }
-    }
-
-    fn note(&mut self, field: &'static str, value: ShownValue) {
-        debug_assert!(
-            self.values.iter().all(|shown| shown.field != field),
-            "two knobs set {field}"
-        );
-        self.values.push(Shown { field, value });
     }
 }
 

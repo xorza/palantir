@@ -1,12 +1,12 @@
 //! Color: a lamp, and the panel, the parts or the chip that sets its light.
 
-use crate::action::{Action, Ui};
 use palantir::glam::Vec2;
 use palantir::{
     Align, Button, ColorButton, ColorCoords, ColorField, ColorModel, ColorPicker, ColorStrip,
     ColorSwatch, Configure, Gradient, Panel, RgbaF32, Shape, Sizing, SwatchRow, VAlign,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -101,6 +101,7 @@ impl Demo for ColorDemo {
         blurb: "A whole panel, its parts for a layout of your own, or a chip that opens the panel.",
         gestures: &[Gesture::Act("drag"), Gesture::Act("click")],
         source: source!("src/demos/control/color.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -149,7 +150,7 @@ impl Demo for ColorDemo {
         inspector.choice(field!(texel), &TEXELS);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let swatches = match self.row {
             Row::None => SwatchRow::None,
             Row::History => SwatchRow::History,

@@ -86,6 +86,7 @@ impl Demo for ScrollDemo {
             Gesture::Act("pinch"),
         ],
         source: source!("src/demos/arrange/scroll.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -146,7 +147,7 @@ impl Demo for ScrollDemo {
         inspector.count(field!(object), 1..=OBJECTS);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let scroll = match self.view {
             View::Map => Scroll::both().zoomable(),
             View::List => Scroll::vertical(),
@@ -264,7 +265,6 @@ mod tests {
     use palantir::{Harness, Metrics, Scroll};
 
     use crate::action::Action;
-    use crate::app_state::MAIN_WINDOW;
     use crate::demos::arrange::scroll::{ScrollDemo, object_id, scroll_id};
     use crate::page::Page;
     use crate::shell::Shell;
@@ -277,10 +277,8 @@ mod tests {
             .build();
         let mut shell = Shell::open(Page::Scroll, h.assets());
         for _ in 0..2 {
-            shell.frame(&mut h, |shell, ui| {
-                set_preset::<ScrollDemo>(shell, preset);
-                shell.show(MAIN_WINDOW, ui);
-            });
+            set_preset::<ScrollDemo>(&mut shell, preset);
+            h.frame_app(&mut shell);
         }
         (h, shell)
     }

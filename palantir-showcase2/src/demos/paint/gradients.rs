@@ -1,12 +1,12 @@
 //! Gradients: the sky of a poster.
 
-use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     Chrome, ColorRamp, Configure, ConicGeometry, Corners, Gradient, GradientGeometry,
     Interpolation, Justify, LinearGeometry, Panel, RadialGeometry, RgbaF32, SizeSpec, Spread, Text,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -91,6 +91,7 @@ impl Demo for Gradients {
         blurb: "Along a line, out from a point or around it, blended by eye in Oklab or as light in linear RGB.",
         gestures: &[],
         source: source!("src/demos/paint/gradients.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -210,7 +211,7 @@ impl Demo for Gradients {
         inspector.choice(field!(blend), &BLENDS);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, _k: Kit) {
         let angle = f32::to_radians(self.angle);
         let center = Vec2::new(self.x, self.y);
         let geometry = match self.run {

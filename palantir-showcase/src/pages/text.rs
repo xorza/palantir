@@ -3,6 +3,11 @@
 //! Grid Auto under constraint, a property grid, and a chat row whose Fill message column reflows
 //! live.
 
+use palantir::{
+    Block, Button, Chrome, Configure, Corners, Grid, Panel, RgbaF32, SizeSpec, Sizing, Text,
+    TextWrap, Track,
+};
+
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::scaffold;
@@ -12,10 +17,6 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::{
-    Block, Button, Chrome, Configure, Corners, Grid, Panel, RgbaF32, SizeSpec, Sizing, Text,
-    TextWrap, Track,
-};
 
 const PARAGRAPH: &str = "The quick brown fox jumps over the lazy dog. \
     Pack my box with five dozen liquor jugs. \
@@ -36,12 +37,16 @@ impl Default for State {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
-    app.with_page::<State, _>(|_, s| {
-        scaffold::cols(ui, |ui, col| match col {
-            Col::Left => wrapping(ui, k, s),
-            Col::Right => compositions(ui, k),
-        });
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<State>();
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    let s = app.pages.get::<State>();
+    scaffold::cols(ui, |ui, col| match col {
+        Col::Left => wrapping(ui, k, s),
+        Col::Right => compositions(ui, k),
     });
 }
 

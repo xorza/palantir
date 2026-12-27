@@ -1,4 +1,10 @@
 //! Filled shape primitives: triangles and meshes.
+use std::f32::consts::{FRAC_PI_2, PI};
+
+use palantir::Recording;
+use palantir::glam::Vec2;
+use palantir::{Border, Mesh, Paint, RgbaF32, Shape, WidgetId};
+
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::scaffold;
@@ -7,12 +13,13 @@ use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::{Kit, Swatches};
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
-use palantir::Recording;
-use palantir::glam::Vec2;
-use palantir::{Border, Mesh, Paint, RgbaF32, Shape, WidgetId};
-use std::f32::consts::{FRAC_PI_2, PI};
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<LiveTriangle>();
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     live(ui, k, app);
     Section::new("Triangles")
         .apis(&[api!(Shape::triangle)])
@@ -173,7 +180,7 @@ impl Default for LiveTriangle {
     }
 }
 
-fn live(ui: &mut Ui, k: Kit, app: &mut AppState) {
+fn live(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Live triangle")
         .apis(&[api!(Shape::triangle)])
         .show(ui, k, |ui| {
@@ -183,30 +190,29 @@ fn live(ui: &mut Ui, k: Kit, app: &mut AppState) {
                 "Round the corners and widen the border: the same instanced quad draws every \
                  value, its coverage from the signed distance field.",
             );
-            app.with_page::<LiveTriangle, _>(|_, l| {
-                Knob {
-                    label: "radius",
-                    range: 0.0..=40.0,
-                    step: 1.0,
-                    unit: " px",
-                }
-                .show(ui, k, l.radius)
-                .on_change(ui, |v| Action::set(|s: &mut LiveTriangle| &mut s.radius, v));
-                Knob {
-                    label: "border",
-                    range: 0.0..=12.0,
-                    step: 0.5,
-                    unit: " px",
-                }
-                .show(ui, k, l.border)
-                .on_change(ui, |v| Action::set(|s: &mut LiveTriangle| &mut s.border, v));
-                let (radius, border) = (l.radius, l.border);
-                DemoCell::new("the knobs' triangle").show(ui, k, |ui| {
-                    ui.add_shape(
-                        Shape::triangle(A, B, C).radius(radius),
-                        Paint::from(k.swatch.violet).with_border(Border::new(k.t.ink, border)),
-                    );
-                });
+            let l = app.pages.get::<LiveTriangle>();
+            Knob {
+                label: "radius",
+                range: 0.0..=40.0,
+                step: 1.0,
+                unit: " px",
+            }
+            .show(ui, k, l.radius)
+            .on_change(ui, |v| Action::set(|s: &mut LiveTriangle| &mut s.radius, v));
+            Knob {
+                label: "border",
+                range: 0.0..=12.0,
+                step: 0.5,
+                unit: " px",
+            }
+            .show(ui, k, l.border)
+            .on_change(ui, |v| Action::set(|s: &mut LiveTriangle| &mut s.border, v));
+            let (radius, border) = (l.radius, l.border);
+            DemoCell::new("the knobs' triangle").show(ui, k, |ui| {
+                ui.add_shape(
+                    Shape::triangle(A, B, C).radius(radius),
+                    Paint::from(k.swatch.violet).with_border(Border::new(k.t.ink, border)),
+                );
             });
         });
 }

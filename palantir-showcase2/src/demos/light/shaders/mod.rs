@@ -3,7 +3,6 @@
 
 use std::time::Duration;
 
-use crate::action::Ui;
 use palantir::{
     Align, Assets, BackdropEffect, BackdropReach, Button, Chrome, ColorEffect, Configure, Corners,
     EffectKind, EffectName, EffectPaint, EffectParams, EffectSource, Justify, PaintAnimation,
@@ -11,6 +10,7 @@ use palantir::{
     WidgetId,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -114,6 +114,7 @@ impl Demo for Shaders {
         blurb: "A WGSL function as a paint: inside a shape, around it, or over what lies under it.",
         gestures: &[Gesture::Act("press")],
         source: source!("src/demos/light/shaders/mod.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -179,7 +180,7 @@ impl Demo for Shaders {
         inspector.number(field!(wavelength), px(12.0..=120.0));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let pad = [0.0; 2];
         match self.effect {
             Effect::Aurora => {

@@ -1,12 +1,12 @@
 //! Shadows: a weather card lifted off a bright desk, and how far its shadow reaches.
 
-use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     Align, Axis, Chrome, Configure, FontFamily, Justify, Panel, RgbaF32, Shadow, ShadowKind,
     SizeSpec, Sizing, Text, fmt,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -69,6 +69,7 @@ impl Demo for Shadows {
         blurb: "Lift a surface off the page. A widget wears its shadow in its chrome; a shape takes one as paint.",
         gestures: &[],
         source: source!("src/demos/paint/shadows.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -182,7 +183,7 @@ impl Demo for Shadows {
         inspector.number(field!(fill), share);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, _k: Kit) {
         let shadow = Shadow {
             color: self.color.with_alpha(self.alpha),
             offset: Vec2::new(0.0, self.offset),

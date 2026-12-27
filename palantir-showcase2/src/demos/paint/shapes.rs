@@ -1,12 +1,12 @@
 //! Shapes: a player's buttons, of a square, a disc, a triangle or two bars, and a star.
 
-use palantir::Recording;
 use std::f32::consts::{FRAC_PI_2, PI};
 
-use crate::action::Ui;
+use palantir::Recording;
 use palantir::glam::Vec2;
 use palantir::{Border, Configure, Mesh, Paint, Panel, Rect, RgbaF32, Shape, Sizing, WidgetId};
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -80,6 +80,7 @@ impl Demo for Shapes {
         blurb: "Rects, circles, triangles and meshes, every corner, border and edge sharp at any size.",
         gestures: &[],
         source: source!("src/demos/paint/shapes.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -155,7 +156,7 @@ impl Demo for Shapes {
         inspector.color(field!(points));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, _k: Kit) {
         let border = Border::new(self.edge, self.border);
         let button = Paint::from(self.fill).with_border(border);
         let sign = Paint::from(INK).with_border(border);

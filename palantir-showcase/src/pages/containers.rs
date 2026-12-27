@@ -1,6 +1,14 @@
 //! Container drivers: stacks, Canvas, wrap stacks and Grid with fixed, fill, hug and clamped
 //! tracks plus spanning.
 
+use std::hash::Hash;
+use std::num::NonZeroU16;
+
+use palantir::{
+    Align, Block, Border, Chrome, Configure, Corners, Grid, GridCell, Justify, Panel, RgbaF32,
+    SizeSpec, Sizing, Text, Track,
+};
+
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::scaffold;
@@ -10,14 +18,13 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::{
-    Align, Block, Border, Chrome, Configure, Corners, Grid, GridCell, Justify, Panel, RgbaF32,
-    SizeSpec, Sizing, Text, Track,
-};
-use std::hash::Hash;
-use std::num::NonZeroU16;
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<WrapKnobs>();
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Stacks")
         .apis(&[
             api!(Panel::hstack),
@@ -69,47 +76,46 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
                  Narrow the box to wrap more; the gap spaces siblings in a line, and the line \
                  gap spaces the lines.",
             );
-            app.with_page::<WrapKnobs, _>(|_, w| {
-                Knob {
-                    label: "width",
-                    range: 120.0..=1000.0,
-                    step: 10.0,
-                    unit: " px",
-                }
-                .show(ui, k, w.width)
-                .on_change(ui, |v| Action::set(|s: &mut WrapKnobs| &mut s.width, v));
-                Knob {
-                    label: "gap",
-                    range: 0.0..=32.0,
-                    step: 2.0,
-                    unit: " px",
-                }
-                .show(ui, k, w.gap)
-                .on_change(ui, |v| Action::set(|s: &mut WrapKnobs| &mut s.gap, v));
-                Knob {
-                    label: "line gap",
-                    range: 0.0..=32.0,
-                    step: 2.0,
-                    unit: " px",
-                }
-                .show(ui, k, w.line_gap)
-                .on_change(ui, |v| Action::set(|s: &mut WrapKnobs| &mut s.line_gap, v));
-                Panel::vstack()
-                    .size((Sizing::fixed(w.width), Sizing::HUG))
-                    .padding(M.space.lg)
-                    .chrome(k.t.card())
-                    .show(ui, |ui| {
-                        Panel::wrap_hstack()
-                            .size(SizeSpec::FILL_W)
-                            .gap(w.gap)
-                            .line_gap(w.line_gap)
-                            .show(ui, |ui| {
-                                for (i, t) in TAGS.iter().enumerate() {
-                                    chip(ui, k, ("tag", i), t);
-                                }
-                            });
-                    });
-            });
+            let w = app.pages.get::<WrapKnobs>();
+            Knob {
+                label: "width",
+                range: 120.0..=1000.0,
+                step: 10.0,
+                unit: " px",
+            }
+            .show(ui, k, w.width)
+            .on_change(ui, |v| Action::set(|s: &mut WrapKnobs| &mut s.width, v));
+            Knob {
+                label: "gap",
+                range: 0.0..=32.0,
+                step: 2.0,
+                unit: " px",
+            }
+            .show(ui, k, w.gap)
+            .on_change(ui, |v| Action::set(|s: &mut WrapKnobs| &mut s.gap, v));
+            Knob {
+                label: "line gap",
+                range: 0.0..=32.0,
+                step: 2.0,
+                unit: " px",
+            }
+            .show(ui, k, w.line_gap)
+            .on_change(ui, |v| Action::set(|s: &mut WrapKnobs| &mut s.line_gap, v));
+            Panel::vstack()
+                .size((Sizing::fixed(w.width), Sizing::HUG))
+                .padding(M.space.lg)
+                .chrome(k.t.card())
+                .show(ui, |ui| {
+                    Panel::wrap_hstack()
+                        .size(SizeSpec::FILL_W)
+                        .gap(w.gap)
+                        .line_gap(w.line_gap)
+                        .show(ui, |ui| {
+                            for (i, t) in TAGS.iter().enumerate() {
+                                chip(ui, k, ("tag", i), t);
+                            }
+                        });
+                });
         });
 
     Section::new("Wrap axis")

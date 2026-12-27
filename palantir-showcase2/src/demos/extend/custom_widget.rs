@@ -1,21 +1,21 @@
 //! Custom widget: a dial, written on the stage from the parts every stock widget is made of.
 
-use palantir::widget::Recorder;
 use std::f32::consts::PI;
 
-use crate::action::Ui;
-use palantir::widget::Widget;
+use palantir::widget::{Behavior, Widget, WidgetInput};
 use palantir::{
-    Align, Border, Chrome, Configure, Corners, Key, LineCap, Panel, Rect, Sense, Shape, Stroke,
-    WidgetId, Window, fmt,
+    Align, Border, Chrome, Configure, Corners, DragPhase, Key, KeyFilter, LineCap, Panel,
+    PointerButton, Rect, Sense, Shape, Stroke, UiCommands, WidgetId, Window, fmt,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::demos::extend::stepper::Stepper;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
+use crate::stage::change;
 use crate::stage::inspector::{Inspector, Number, field};
 use crate::stage::{self, Demo, Preset};
 
@@ -25,8 +25,6 @@ pub(crate) struct CustomWidget {
     sweep: f32,
     step: i32,
     value: i32,
-    /// The value as the drag began.
-    grabbed: i32,
 }
 
 impl Default for CustomWidget {
@@ -36,7 +34,6 @@ impl Default for CustomWidget {
             sweep: 1.5,
             step: 5,
             value: 40,
-            grabbed: 0,
         }
     }
 }
@@ -48,11 +45,10 @@ impl Demo for CustomWidget {
             seen_in: &[Page::Patchbay],
             apis: &[
                 api!(Widget::leaf),
-                api!(Widget::response),
-                api!(Widget::shortcut_pressed as fn(&mut Widget, &mut Recorder, Key) -> bool),
+                api!(Widget::respond::<DialTurns>),
+                api!(type Behavior),
                 api!(type Configure),
                 api!(Widget::record as fn(_, _, _, fn(&mut Ui))),
-                api!(Window::is_focus_within),
                 api!(Sense::DRAG),
             ],
         }),
@@ -60,6 +56,7 @@ impl Demo for CustomWidget {
         blurb: "A node, what it senses and the shapes it adds: all that a stock widget is.",
         gestures: &[Gesture::Act("drag"), Gesture::Act("↑↓")],
         source: source!("src/demos/extend/custom_widget.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -104,27 +101,21 @@ impl Demo for CustomWidget {
         inspector.count(field!(step), 1..=25);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         beside(ui, |ui| {
             let mut dial = Widget::leaf()
                 .id(dial_id())
                 .size(self.size)
                 .sense(Sense::DRAG)
-                .focusable(true);
-            let drag = dial.response(ui).left.drag;
-            if drag.started() {
-                self.grabbed = self.value;
-            }
-            if let Some(delta) = drag.delta() {
-                // Up turns it up, two pixels to one.
-                self.value = self.grabbed - (0.5 * delta.y) as i32;
-            }
-            if ui.is_focus_within(dial_id()) {
-                let up = dial.shortcut_pressed(ui, Key::ArrowUp);
-                let down = dial.shortcut_pressed(ui, Key::ArrowDown);
-                self.value += self.step * (i32::from(up) - i32::from(down));
-            }
-            self.value = self.value.clamp(0, 100);
+                .focusable(true)
+                .input_scope(KeyFilter::CARET);
+            // What a drag of it and the arrow keys make of the value, ahead of the record.
+            let turns = DialTurns {
+                value: self.value,
+                step: self.step,
+            };
+            dial.respond(ui, turns)
+                .on_event(ui, |&to| change(move |demo: &mut Self| demo.value = to));
             let share = self.value as f32 / 100.0;
             let label = fmt!(ui, "{}", self.value);
             dial.record(ui, Some(&face(k, self.size)), |ui| {
@@ -137,9 +128,47 @@ impl Demo for CustomWidget {
                 ui.add_shape(text.align(Align::CENTER), k.t.ink);
             });
             // The same as a type of its own, which chains every shared setter: `stepper.rs`.
-            let stepper = Stepper::new(&mut self.value).range(0, 100).step(self.step);
-            stepper.show(ui);
+            let stepper = Stepper::new(self.value).range(0, 100).step(self.step);
+            stepper.show(ui, |turn| {
+                change(move |demo: &mut Self| turn.apply(&mut demo.value))
+            });
         });
+    }
+}
+
+/// How the dial at `value` answers: to a drag, up turns it up, two pixels to one, and to ↑ and ↓.
+#[derive(Debug)]
+struct DialTurns {
+    value: i32,
+    step: i32,
+}
+
+impl Behavior for DialTurns {
+    /// The value as the drag began.
+    type State = i32;
+    type Event = i32;
+
+    fn update(
+        &mut self,
+        held: &mut i32,
+        input: WidgetInput<'_>,
+        _: &Window,
+        _: &mut UiCommands,
+        turned: &mut Vec<i32>,
+    ) {
+        let to = match input {
+            WidgetInput::Drag(PointerButton::Left, drag) => {
+                if drag.phase == DragPhase::Started {
+                    *held = self.value;
+                }
+                *held - (0.5 * drag.travel.y) as i32
+            }
+            WidgetInput::Key(press) if press.key == Key::ArrowUp => self.value + self.step,
+            WidgetInput::Key(press) if press.key == Key::ArrowDown => self.value - self.step,
+            _ => return,
+        };
+        self.value = to.clamp(0, 100);
+        turned.push(self.value);
     }
 }
 
@@ -195,7 +224,7 @@ mod tests {
         assert_eq!(value(&mut shell), 55);
         pull(&mut h, &mut shell, 300.0);
         assert_eq!(value(&mut shell), 0);
-        h.ui_mut().set_focus(dial_id());
+        h.command(|commands| commands.focus(dial_id()));
         h.frame_app(&mut shell);
         h.key(Key::ArrowUp);
         h.frame_app(&mut shell);

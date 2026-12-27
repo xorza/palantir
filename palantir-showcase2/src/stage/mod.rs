@@ -9,18 +9,18 @@ pub(crate) mod ruler;
 use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroU16;
 
-use crate::action::{Action, Ui};
 use palantir::{
     Align, Button, Chrome, Configure, Corners, Grid, GridCell, Panel, Scroll, SizeSpec, Track,
     WidgetId,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::Entry;
 use crate::look::kit::Kit;
 use crate::look::quiet::Quiet;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Inspector, Shown};
+use crate::stage::inspector::{Inspector, Pass, Pen, Shown};
 use crate::stage::listing::Listing;
 
 /// The code box's most height: twelve lines and its padding.
@@ -36,8 +36,12 @@ pub(crate) trait Demo: Default + Debug + 'static {
 
     fn knobs(&self, inspector: &mut Inspector<'_, Self>);
 
+    /// Ahead of the records: move what moves by the clock, and tell the app what a knob sets of it.
+    /// The code under the stage starts with it.
+    fn prepare(&mut self, _app: &mut AppState) {}
+
     /// What the page shows, and the code under it, word for word.
-    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit);
+    fn stage(&self, ui: &mut Ui, app: &AppState, k: Kit);
 }
 
 /// A named setting of a demo's knobs, every one of them.
@@ -75,7 +79,7 @@ impl Marked {
 struct StageState<D> {
     demo: D,
     listing: Listing,
-    /// The knobs' values, as this frame's inspector drew them.
+    /// The knobs' values, as this frame's inspector draws them.
     values: Vec<Shown>,
     marked: Marked,
     #[cfg(test)]
@@ -89,7 +93,7 @@ impl<D: Demo> Default for StageState<D> {
         (D::PRESETS[0].set)(&mut demo);
         Self {
             demo,
-            listing: Listing::of(D::ENTRY.source, "stage"),
+            listing: Listing::of(D::ENTRY.source, Some("prepare"), "stage"),
             values: Vec::new(),
             marked: Marked::Preset(0),
             #[cfg(test)]
@@ -99,7 +103,24 @@ impl<D: Demo> Default for StageState<D> {
 }
 
 impl<D: Demo> StageState<D> {
-    fn show(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+    fn prepare(&mut self, app: &mut AppState) {
+        self.demo.prepare(app);
+        self.values.clear();
+        self.demo.knobs(&mut Inspector {
+            demo: &self.demo,
+            pass: Pass::Read(&mut self.values),
+            #[cfg(test)]
+            shake: self.shake.as_mut(),
+        });
+    }
+
+    /// The code with the knobs' values in it.
+    fn code(app: &mut AppState) -> String {
+        let state = app.pages.state::<Self>();
+        state.listing.text(&state.values)
+    }
+
+    fn show(&self, ui: &mut Ui, app: &AppState, k: Kit) {
         let scheme = ui.color_scheme();
         Grid::new()
             .id_salt(D::ENTRY.label)
@@ -135,7 +156,8 @@ impl<D: Demo> StageState<D> {
                     .grid_cell(GridCell::at(2, 0).with_span(NonZeroU16::MIN, BOTH))
                     .size(SizeSpec::FILL)
                     .show(ui, |ui| {
-                        self.listing.show(ui, k, &self.values, self.marked.knob());
+                        let marked = self.marked.knob();
+                        self.listing.show(ui, k, &self.values, marked, Self::code);
                     });
             });
     }
@@ -168,8 +190,7 @@ impl<D: Demo> StageState<D> {
             });
     }
 
-    fn inspector(&mut self, ui: &mut Ui, k: Kit, quiet: &Quiet) {
-        self.values.clear();
+    fn inspector(&self, ui: &mut Ui, k: Kit, quiet: &Quiet) {
         Scroll::vertical()
             .id_salt("inspector")
             .grid_cell(GridCell::at(0, 1).with_span(BOTH, NonZeroU16::MIN))
@@ -181,13 +202,15 @@ impl<D: Demo> StageState<D> {
             .show(ui, |ui| {
                 self.demo.knobs(&mut Inspector {
                     demo: &self.demo,
-                    ui,
-                    k,
-                    quiet,
-                    values: &mut self.values,
-                    marked: self.marked,
+                    pass: Pass::Draw(Pen {
+                        ui,
+                        k: &k,
+                        quiet,
+                        marked: self.marked,
+                        drew: false,
+                    }),
                     #[cfg(test)]
-                    shake: self.shake.as_mut(),
+                    shake: None,
                 });
             });
     }
@@ -199,8 +222,12 @@ fn surface(k: Kit) -> Chrome {
     Chrome::rounded(k.t.surround, Corners::all(M.radius.card))
 }
 
-pub(crate) fn show<D: Demo>(ui: &mut Ui, app: &mut AppState, k: Kit) {
-    app.with_page::<StageState<D>, _>(|app, state| state.show(ui, app, k));
+pub(crate) fn prepare<D: Demo>(app: &mut AppState) {
+    app.with_page::<StageState<D>, _>(|app, state| state.prepare(app));
+}
+
+pub(crate) fn show<D: Demo>(ui: &mut Ui, app: &AppState, k: Kit) {
+    app.pages.get::<StageState<D>>().show(ui, app, k);
 }
 
 /// Demo `D` as it stands on its page.
@@ -218,7 +245,6 @@ pub(crate) mod test_internals {
     use palantir::glam::UVec2;
     use palantir::{Harness, WidgetId};
 
-    use crate::app_state::MAIN_WINDOW;
     use crate::entry::{Entry, PageKind};
     use crate::page::Page;
     use crate::shell::Shell;
@@ -279,19 +305,17 @@ pub(crate) mod test_internals {
         let mut shell = Shell::open(page, h.assets());
         for preset in D::PRESETS {
             demo(&mut shell, preset.set);
-            shell.frame(&mut h, |shell, ui| {
-                shell.show(MAIN_WINDOW, ui);
-                let state = shell.app.pages.state::<StageState<D>>();
-                assert!(!state.values.is_empty(), "{label} has no knob");
-                for shown in &state.values {
-                    assert!(
-                        state.listing.fields().any(|field| field == shown.field),
-                        "{label}: {}'s knob {} is not in the code",
-                        preset.name,
-                        shown.field
-                    );
-                }
-            });
+            h.frame_app(&mut shell);
+            let state = shell.app.pages.get::<StageState<D>>();
+            assert!(!state.values.is_empty(), "{label} has no knob");
+            for shown in &state.values {
+                assert!(
+                    state.listing.fields().any(|field| field == shown.field),
+                    "{label}: {}'s knob {} is not in the code",
+                    preset.name,
+                    shown.field
+                );
+            }
             let code = h.ui().response_for(WidgetId::from_hash(CODE));
             let code = code.layout_rect.expect("the page laid out");
             // The rail's 232 px and the page's 24 px of padding at each side.

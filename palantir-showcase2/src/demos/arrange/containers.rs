@@ -110,6 +110,7 @@ impl Demo for Containers {
         blurb: "Rows, columns, wrapping lines, layers, free places, grids and splits, all sized in one pass.",
         gestures: &[],
         source: source!("src/demos/arrange/containers.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -213,7 +214,7 @@ impl Demo for Containers {
         inspector.choice(field!(nav), &TRACKS);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let size = SizeSpec::new(Sizing::fixed(self.width), Sizing::fixed(self.height));
         let panel = match self.layout {
             Layout::Row => Panel::hstack(),

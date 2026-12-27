@@ -2,7 +2,6 @@
 
 use std::time::Duration;
 
-use crate::action::{Action, Ui};
 use palantir::glam::Vec2;
 use palantir::{
     Assets, Axis, Border, Button, Chrome, ColorEffect, Configure, CubicBezier, EffectName,
@@ -11,9 +10,11 @@ use palantir::{
     Stroke, Text, TextStyle, TextWrap, VAlign, WidgetId, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::catalog;
 use crate::entry::{Entry, PageKind, source};
+use crate::frame_counts::FrameCounts;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
@@ -25,6 +26,7 @@ pub(crate) const ENTRY: &Entry = &Entry {
     blurb: "What palantir is, and small apps made with it.",
     gestures: &[],
     source: source!("src/home/mod.rs"),
+    prepare,
     show,
 };
 
@@ -56,7 +58,7 @@ impl Default for Home {
     fn default() -> Self {
         Self {
             counter: Counter::default(),
-            code: Listing::of(ENTRY.source, "record"),
+            code: Listing::of(ENTRY.source, None, "record"),
             opened: None,
         }
     }
@@ -66,8 +68,7 @@ impl Default for Home {
 #[derive(Clone, Copy, Debug)]
 struct Opened {
     at: Duration,
-    recorded: u64,
-    painted: u64,
+    frames: FrameCounts,
 }
 
 /// The app of palantir's own first example, its code shown beside it.
@@ -77,13 +78,16 @@ struct Counter {
 }
 
 impl Counter {
-    fn record(&mut self, ui: &mut Ui) {
+    fn record(&self, ui: &mut Ui) {
         let clicks = fmt!(ui, "clicks: {}", self.clicks);
         Text::new(clicks).show(ui);
-        if Button::new().label("click me").show(ui).clicked() {
-            self.clicks += 1;
-        }
+        let button = Button::new().label("click me").show(ui);
+        button.on_click(ui, |_| add(1));
     }
+}
+
+fn add(clicks: u32) -> Action {
+    Action::page(move |home: &mut Home| home.counter.clicks += clicks)
 }
 
 pub(crate) fn load(assets: &mut Assets) {
@@ -93,39 +97,40 @@ pub(crate) fn load(assets: &mut Assets) {
         .expect("the page's effect meets the contract");
 }
 
-fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
-    app.with_page::<Home, _>(|app, home| {
-        let opened = *home.opened.get_or_insert_with(|| Opened {
-            at: ui.now(),
-            recorded: ui.record_frame_idx(),
-            painted: ui.render_frame_idx(),
-        });
-        let id = WidgetId::from_hash("showcase::home::page");
-        let narrow = ui.tracked_size(id).is_some_and(|size| size.w < NARROW);
-        if narrow {
-            Scroll::vertical()
-                .id(id)
-                .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    Panel::vstack().size(SizeSpec::FILL_W).show(ui, |ui| {
-                        hero(ui, app, k, home, opened, Axis::Y);
-                        samples(ui, app, k, opened);
-                    });
+fn prepare(app: &mut AppState) {
+    let (at, frames) = (app.now, app.frames);
+    let home = app.pages.state::<Home>();
+    home.opened.get_or_insert(Opened { at, frames });
+}
+
+fn show(ui: &mut Ui, app: &AppState, k: Kit) {
+    let home = app.pages.get::<Home>();
+    let opened = home.opened.expect("prepared");
+    let id = WidgetId::from_hash("showcase::home::page");
+    let narrow = ui.tracked_size(id).is_some_and(|size| size.w < NARROW);
+    if narrow {
+        Scroll::vertical()
+            .id(id)
+            .size(SizeSpec::FILL)
+            .show(ui, |ui| {
+                Panel::vstack().size(SizeSpec::FILL_W).show(ui, |ui| {
+                    hero(ui, app, k, home, opened, Axis::Y);
+                    samples(ui, app, k, opened);
                 });
-        } else {
-            Panel::vstack().id(id).size(SizeSpec::FILL).show(ui, |ui| {
-                hero(ui, app, k, home, opened, Axis::X);
-                samples(ui, app, k, opened);
             });
-        }
-    });
+    } else {
+        Panel::vstack().id(id).size(SizeSpec::FILL).show(ui, |ui| {
+            hero(ui, app, k, home, opened, Axis::X);
+            samples(ui, app, k, opened);
+        });
+    }
 }
 
 /// The page's width under which the example goes below the pitch and the page scrolls.
 const NARROW: f32 = 900.0;
 
 /// The pitch and the example over the sky, side by side along x or one under the other along y.
-fn hero(ui: &mut Ui, app: &AppState, k: Kit, home: &mut Home, opened: Opened, axis: Axis) {
+fn hero(ui: &mut Ui, app: &AppState, k: Kit, home: &Home, opened: Opened, axis: Axis) {
     let (stack, height, words) = match axis {
         Axis::X => (Panel::hstack(), Sizing::FILL, 0.5),
         Axis::Y => (Panel::vstack(), Sizing::HUG, 0.66),
@@ -204,7 +209,7 @@ fn pitch(ui: &mut Ui, app: &AppState, k: Kit) {
 }
 
 /// The counter over the code it was recorded by.
-fn example(ui: &mut Ui, k: Kit, home: &mut Home) {
+fn example(ui: &mut Ui, k: Kit, home: &Home) {
     let card = k.t.card();
     let fill = k.t.ground.with_alpha(0.86);
     Panel::vstack()
@@ -222,11 +227,15 @@ fn example(ui: &mut Ui, k: Kit, home: &mut Home) {
             Panel::zstack()
                 .id_salt("code")
                 .size((Sizing::FILL, Sizing::fixed(CODE_H)))
-                .show(ui, |ui| home.code.show(ui, k, &[], None));
+                .show(ui, |ui| home.code.show(ui, k, &[], None, code));
         });
 }
 
-/// The counter's five lines and the listing's own padding.
+fn code(app: &mut AppState) -> String {
+    app.pages.state::<Home>().code.text(&[])
+}
+
+/// The counter's four lines and the listing's own padding.
 const CODE_H: f32 = 132.0;
 
 const SAMPLES: [Sample; 4] = [
@@ -301,8 +310,7 @@ fn count(ui: &mut Ui, k: Kit, opened: Opened) {
         ui.request_repaint_after(left);
         ui.intern("The trails are drawn as they are painted: nothing records.")
     } else {
-        let painted = ui.render_frame_idx() - opened.painted;
-        let recorded = ui.record_frame_idx() - opened.recorded;
+        let FrameCounts { recorded, painted } = FrameCounts::of(ui).since(opened.frames);
         fmt!(ui, "Frames painted: {painted}, recorded: {recorded}.")
     };
     Text::new(line).style(&k.t.caption()).show(ui);

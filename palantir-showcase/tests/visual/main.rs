@@ -36,8 +36,6 @@ fn readback_returns_clear_color_for_empty_scene() {
     let (red, green, blue) = (0.5, 0.25, 0.75);
     let clear = RgbaF32::srgb(red, green, blue);
     let scene = |ui: &mut Ui| {
-        // Vetoing a close the offscreen host never requests is a no-op; opening a window is not serviceable.
-        ui.keep_open();
         ui.request_relayout();
     };
     let first = h.clear(clear).frame(scene);

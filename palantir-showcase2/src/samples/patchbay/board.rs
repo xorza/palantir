@@ -1,5 +1,7 @@
 //! [`Board`]: the patch as a person sees and moves it.
 
+use std::array;
+
 use palantir::glam::Vec2;
 use palantir::{
     BarMode, Border, Configure, CubicBezier, Drag, DragPhase, Key, LineCap, LineJoin, Menu,
@@ -33,9 +35,8 @@ const ZOOM: ZoomConfig = ZoomConfig::new(0.25..=3.0, 1.15);
 #[derive(Debug, Default)]
 pub(super) struct Board {
     pub(super) patch: Patch,
-    /// Every node's signal this frame, in the patch's order; kept, so a frame allocates none.
+    /// Every node's signal, in the patch's order; kept, so a frame allocates none.
     signals: Vec<f32>,
-    line: Vec<Vec2>,
     selected: Option<NodeId>,
     /// Where the node under way was as its drag began.
     lifted: Vec2,
@@ -132,14 +133,23 @@ const fn hue(k: Kit, kind: Kind) -> RgbaF32 {
 }
 
 impl Board {
-    /// Out's signal of the last [`Self::show`].
-    pub(super) fn out(&self) -> &[f32] {
+    /// Work out the signals of the patch as it is now, ahead of a record.
+    pub(super) fn prepare(&mut self) {
+        self.patch.signals(&mut self.signals);
+    }
+
+    /// Out's signal, [prepared](Self::prepare).
+    pub(super) fn out(&self) -> &[f32; SAMPLES] {
         let nodes = self.patch.nodes();
         let idx = nodes.iter().position(|node| node.kind == Kind::Out);
         let idx = idx.expect("a patch keeps its Out");
-        self.signals
-            .get(idx * SAMPLES..(idx + 1) * SAMPLES)
-            .unwrap_or_default()
+        self.signal(idx)
+    }
+
+    fn signal(&self, idx: usize) -> &[f32; SAMPLES] {
+        self.signals[idx * SAMPLES..]
+            .first_chunk()
+            .expect("prepared for each node of the patch")
     }
 
     /// A step of the drag of the node `id`.
@@ -280,8 +290,7 @@ impl Board {
         (zoom * all.center() - half, zoom)
     }
 
-    pub(super) fn show(&mut self, ui: &mut Ui, k: Kit) {
-        self.patch.signals(&mut self.signals);
+    pub(super) fn show(&self, ui: &mut Ui, k: Kit) {
         if let Some(id) = self.selected {
             for key in [Key::Delete, Key::Backspace] {
                 ui.on_key(key, move |_| ask(Ask::Remove(id)));
@@ -367,17 +376,10 @@ impl Board {
     }
 
     /// The node at `idx` with its ports and its menu.
-    fn node(&mut self, ui: &mut Ui, k: Kit, idx: usize) {
-        let Self {
-            patch,
-            signals,
-            line,
-            selected,
-            ..
-        } = self;
-        let node = patch.nodes()[idx].clone();
-        let Node { id, kind, .. } = node;
-        let picked = *selected == Some(id);
+    fn node(&self, ui: &mut Ui, k: Kit, idx: usize) {
+        let node = &self.patch.nodes()[idx];
+        let Node { id, kind, .. } = *node;
+        let picked = self.selected == Some(id);
         let edge = if picked { k.t.ink } else { k.t.border };
         let card = k.t.card().with_fill(k.t.ground);
         let face = Panel::canvas()
@@ -394,12 +396,12 @@ impl Board {
                 let title = ui.intern(kind.label());
                 say(ui, title, 12.0, 8.0, k.t.strong());
                 for (slot, name) in kind.inputs().iter().enumerate() {
-                    let y = input_at(&node, slot).y - node.at.y - 8.0;
+                    let y = input_at(node, slot).y - node.at.y - 8.0;
                     let name = ui.intern(name);
                     say(ui, name, 12.0, y, k.t.caption());
                 }
-                let samples = &signals[idx * SAMPLES..][..SAMPLES];
-                trace(ui, line, samples, TRACE, Stroke::new(hue(k, kind), 1.5));
+                let stroke = Stroke::new(hue(k, kind), 1.5);
+                trace(ui, self.signal(idx), TRACE, stroke);
                 if kind != Kind::Out {
                     Dial::new(node.knob, DIAL)
                         .id(node_id(id).with("dial"))
@@ -431,7 +433,7 @@ impl Board {
             .on_drag(ui, PointerButton::Left, move |drag| {
                 change(move |board| board.carry(id, drag))
             });
-        let full = patch.nodes().len() == Patch::NODES_MAX;
+        let full = self.patch.nodes().len() == Patch::NODES_MAX;
         let kept = kind == Kind::Out;
         Menu::context(&face).show(ui, |ui| {
             MenuItem::new("Duplicate")
@@ -449,10 +451,10 @@ impl Board {
             let from = node.inputs[slot].and_then(|from| self.patch.node(from));
             let ink = from.map(|from| hue(k, from.kind));
             let input = Input { node: id, slot };
-            port(ui, k, End::Into(input), input_at(&node, slot), ink);
+            port(ui, k, End::Into(input), input_at(node, slot), ink);
         }
         if kind != Kind::Out {
-            port(ui, k, End::From(id), output_at(&node), Some(hue(k, kind)));
+            port(ui, k, End::From(id), output_at(node), Some(hue(k, kind)));
         }
     }
 }
@@ -512,26 +514,12 @@ fn port(ui: &mut Ui, k: Kit, end: End, at: Vec2, ink: Option<RgbaF32>) {
 }
 
 /// `samples` of −1 to 1 as a line across `area`.
-pub(super) fn trace(
-    ui: &mut Ui,
-    line: &mut Vec<Vec2>,
-    samples: &[f32],
-    area: Rect,
-    stroke: Stroke,
-) {
-    if samples.len() < 2 {
-        return;
-    }
-    let step = area.size.w / (samples.len() - 1) as f32;
+pub(super) fn trace(ui: &mut Ui, samples: &[f32; SAMPLES], area: Rect, stroke: Stroke) {
+    let step = area.size.w / (SAMPLES - 1) as f32;
     let half = 0.5 * area.size.h;
-    line.clear();
-    line.extend(
-        samples
-            .iter()
-            .enumerate()
-            .map(|(idx, value)| area.min + Vec2::new(step * idx as f32, half * (1.0 - value))),
-    );
-    ui.add_shape(Shape::polyline(line), stroke.with_join(LineJoin::Round));
+    let line: [Vec2; SAMPLES] =
+        array::from_fn(|idx| area.min + Vec2::new(step * idx as f32, half * (1.0 - samples[idx])));
+    ui.add_shape(Shape::polyline(&line), stroke.with_join(LineJoin::Round));
 }
 
 #[cfg(test)]

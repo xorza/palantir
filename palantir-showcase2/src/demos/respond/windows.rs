@@ -1,12 +1,11 @@
 //! Windows: a second window over the same state, and one that asks before it closes.
 
-use crate::action::{Action, Ui};
-use palantir::widget::Recorder;
 use palantir::{
     Align, App, Button, ColorButton, ColorPicker, Configure, Panel, Size, SizeSpec, Sizing, Text,
     TextEdit, UiCommands, VAlign, Window, WindowConfig, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::{AppState, MAIN_WINDOW, SECOND_WINDOW};
 use crate::dialog::Dialog;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
@@ -42,8 +41,7 @@ impl Demo for Windows {
                 api!(UiCommands::open_window),
                 api!(Window::is_window_open),
                 api!(UiCommands::close_window),
-                api!(Window::close_requested),
-                api!(Recorder::keep_open),
+                api!(Ui::on_close_request as fn(_, fn() -> Action)),
                 api!(WindowConfig::with_inner_size),
             ],
         }),
@@ -51,6 +49,7 @@ impl Demo for Windows {
         blurb: "Windows over the app's one state, and a close that can wait for an answer.",
         gestures: &[Gesture::Act("click")],
         source: source!("src/demos/respond/windows.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -81,9 +80,12 @@ impl Demo for Windows {
         inspector.number(field!(height), px(200.0..=600.0));
     }
 
-    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
-        // The app answers the close itself, on every page: see `App::record`.
+    fn prepare(&mut self, app: &mut AppState) {
+        // The app answers the close itself, on every page: see `intercept`.
         app.unsaved = self.unsaved;
+    }
+
+    fn stage(&self, ui: &mut Ui, app: &AppState, k: Kit) {
         card(ui, k, |ui| {
             // Both windows record this from the app's state, so a change here shows there.
             shared(ui, k, app);
@@ -159,18 +161,25 @@ pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &AppState) {
         });
 }
 
-/// Ask both windows to close, as their title bars do: with work unsaved the main one asks first.
-pub(crate) fn quit(ui: &mut Ui) {
-    ui.request_close(MAIN_WINDOW);
-    ui.request_close(SECOND_WINDOW);
+/// Close both windows, as their title bars do: with work unsaved the main one asks first.
+pub(crate) fn quit() -> Action {
+    Action::asking(|app, commands| {
+        close(app, commands);
+        commands.close_window(SECOND_WINDOW);
+    })
+}
+
+fn close(app: &mut AppState, commands: &mut UiCommands) {
+    if app.unsaved {
+        app.asks_to_close = true;
+    } else {
+        commands.close_window(MAIN_WINDOW);
+    }
 }
 
 /// Answer the main window's close, after the page: with work unsaved it stays, and a dialog asks.
-pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &mut AppState) {
-    if ui.close_requested() && app.unsaved {
-        ui.keep_open();
-        app.asks_to_close = true;
-    }
+pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &AppState) {
+    ui.on_close_request(|| Action::asking(|app, commands| close(app, commands)));
     if !app.asks_to_close {
         return;
     }
@@ -221,10 +230,8 @@ mod tests {
                 .actions()
                 .build();
             let mut shell = Shell::open(Page::Windows, h.assets());
-            shell.frame(&mut h, |shell, ui| {
-                set_preset::<Windows>(shell, "Asks before it closes");
-                shell.show(MAIN_WINDOW, ui);
-            });
+            set_preset::<Windows>(&mut shell, "Asks before it closes");
+            h.frame_app(&mut shell);
             h.session(&mut shell).settle().unwrap();
             if by_key {
                 h.key(Shortcut::ctrl('Q'));

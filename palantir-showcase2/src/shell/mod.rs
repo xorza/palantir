@@ -18,6 +18,7 @@ use crate::app_state::{AppState, SECOND_WINDOW};
 use crate::catalog;
 use crate::demos::respond::windows;
 use crate::entry::{Entry, PageKind};
+use crate::frame_counts::FrameCounts;
 use crate::job::Job;
 use crate::look::kit::{Kit, Kits};
 use crate::look::tokens::{M, Tokens};
@@ -36,13 +37,15 @@ pub struct Shell {
 impl Shell {
     /// The tour on `page`, its item scrolled into view, in the stock look.
     pub fn open(page: Page, assets: Assets) -> Self {
+        let mut app = AppState::new(page, assets);
+        app.prepare();
         Self {
-            app: AppState::new(page, assets),
+            app,
             kits: Kits::default(),
         }
     }
 
-    fn build(&mut self, ui: &mut Ui) {
+    fn build(&self, ui: &mut Ui) {
         shortcuts::handle(ui);
         let k = self.kit(ui);
 
@@ -51,19 +54,14 @@ impl Shell {
             self.card(ui, k);
         });
 
-        windows::intercept(ui, k, &mut self.app);
+        windows::intercept(ui, k, &self.app);
     }
 
     /// Record `window` whole under the settings it holds, for a bench or a test that draws around
     /// it.
-    pub fn show(&mut self, window: WindowToken, ui: &mut Ui) {
-        if let Some(job) = &mut self.app.job {
-            job.take();
-        }
+    pub fn show(&self, window: WindowToken, ui: &mut Ui) {
         // palantir drops winit's default macOS menu, and with it the native ⌘Q.
-        if ui.shortcut_pressed(Shortcut::ctrl('Q')) {
-            windows::quit(ui);
-        }
+        ui.on_shortcut(Shortcut::ctrl('Q'), |_| windows::quit());
         match window {
             SECOND_WINDOW => {
                 let k = self.kit(ui);
@@ -84,10 +82,10 @@ impl Shell {
     }
 
     /// The page, on the window's ground: its header, then its body.
-    fn card(&mut self, ui: &mut Ui, k: Kit) {
+    fn card(&self, ui: &mut Ui, k: Kit) {
         let entry = catalog::entry(self.app.route.page());
         if matches!(entry.kind, PageKind::Home) {
-            (entry.show)(ui, &mut self.app, k);
+            (entry.show)(ui, &self.app, k);
             return;
         }
         Panel::vstack()
@@ -99,7 +97,7 @@ impl Shell {
                 // Keyed by page so scroll offsets don't carry over.
                 match entry.kind {
                     PageKind::Home | PageKind::Sample | PageKind::Feature(_) => {
-                        (entry.show)(ui, &mut self.app, k);
+                        (entry.show)(ui, &self.app, k);
                     }
                     PageKind::Checks => {
                         Scroll::vertical()
@@ -113,7 +111,7 @@ impl Shell {
                                     .size(SizeSpec::FILL_W)
                                     .max_size((COL, f32::INFINITY))
                                     .gap(PAGE_GAP)
-                                    .show(ui, |ui| (entry.show)(ui, &mut self.app, k));
+                                    .show(ui, |ui| (entry.show)(ui, &self.app, k));
                             });
                     }
                 }
@@ -126,20 +124,22 @@ impl App for Shell {
 
     fn update(
         &mut self,
-        _: &Window,
+        window: &Window,
         actions: vec::Drain<'_, Action>,
         commands: &mut Commands<Action>,
     ) {
+        self.app.now = window.now();
+        self.app.frames = FrameCounts::before_record(window);
         for action in actions {
             action.run(&mut self.app, commands);
         }
+        self.app.prepare();
         if mem::take(&mut self.app.route.reveal) {
             rail::reveal(commands, self.app.route.page());
         }
     }
 
     fn record(&mut self, frame: Frame<'_, Action>) {
-        self.app.refresh();
         let window = frame.token();
         let ui = frame.begin(self.app.settings.clone());
         self.show(window, ui);
@@ -238,54 +238,6 @@ fn keycap(ui: &mut Ui, t: Tokens, idx: usize, text: InternedStr) {
         .show(ui, |ui| {
             Text::new(text).style(&t.mono(t.ink)).show(ui);
         });
-}
-
-#[cfg(test)]
-pub(crate) mod test_internals {
-    use crate::action::{Action, Ui};
-    use palantir::{App, Commands, Frame, Harness, Window};
-    use std::vec;
-
-    use crate::shell::Shell;
-
-    struct Driven<'a, F> {
-        shell: &'a mut Shell,
-        record: F,
-    }
-
-    impl<F: FnMut(&mut Shell, &mut Ui)> App for Driven<'_, F> {
-        type Action = Action;
-
-        fn update(
-            &mut self,
-            window: &Window,
-            actions: vec::Drain<'_, Action>,
-            commands: &mut Commands<Action>,
-        ) {
-            self.shell.update(window, actions, commands);
-        }
-
-        fn record(&mut self, frame: Frame<'_, Action>) {
-            self.shell.app.refresh();
-            let ui = frame.begin(self.shell.app.settings.clone());
-            (self.record)(self.shell, ui);
-        }
-    }
-
-    impl Shell {
-        /// One frame under the shell's settings that `record` fills, which calls
-        /// [`Shell::show`] among what it does.
-        pub(crate) fn frame(
-            &mut self,
-            h: &mut Harness<Action>,
-            record: impl FnMut(&mut Self, &mut Ui),
-        ) {
-            h.frame_app(&mut Driven {
-                shell: self,
-                record,
-            });
-        }
-    }
 }
 
 #[cfg(test)]

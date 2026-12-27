@@ -1,16 +1,17 @@
 //! Motion: a tile sent from one end of its track to the other, and the course it took.
 
-use palantir::widget::Recorder;
 use std::time::Duration;
 
-use crate::action::Ui;
+use palantir::Recording;
 use palantir::glam::Vec2;
+use palantir::widget::Recorder;
 use palantir::{
     AddedShape, Animated, AnimationRequest, AnimationSpec, Block, Chrome, Configure, Corners,
     Easing, LineJoin, MotionRole, PaintAnimation, Panel, Rect, Sense, Shape, SizeSpec, Sizing,
     Stroke, Text, TranslateScale, WidgetId, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -44,8 +45,8 @@ pub(crate) struct Motion {
     damping: f32,
     essential: bool,
     turns: bool,
-    at_end: bool,
-    course: Course,
+    /// The last run, or the one on its way; `None` until the tile is first sent.
+    run: Option<Run>,
 }
 
 impl Default for Motion {
@@ -58,8 +59,7 @@ impl Default for Motion {
             damping: 14.0,
             essential: true,
             turns: false,
-            at_end: false,
-            course: Course::default(),
+            run: None,
         }
     }
 }
@@ -86,6 +86,7 @@ impl Demo for Motion {
         blurb: "A value on its way to a target, by the clock or on a spring; midway it can turn back.",
         gestures: &[Gesture::Act("click")],
         source: source!("src/demos/respond/motion.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -155,11 +156,7 @@ impl Demo for Motion {
         inspector.number(field!(damping), plain(4.0..=40.0, 1.0));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
-        if ui.response_for(tile_id()).clicked() {
-            self.at_end = !self.at_end;
-            self.course.start(ui.now(), self.at_end);
-        }
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let spec = match self.drive {
             Drive::Timed => {
                 AnimationSpec::duration(Duration::from_secs_f32(self.seconds), self.easing)
@@ -172,10 +169,10 @@ impl Demo for Motion {
         } else {
             MotionRole::Decorative
         };
-        let target = if self.at_end { 1.0 } else { 0.0 };
+        let at_end = self.run.is_some_and(|run| run.to_end);
+        let target = if at_end { 1.0 } else { 0.0 };
         let request = AnimationRequest::new(tile_id(), "along", target).with_motion(motion);
         let along = ui.animate(request, spec);
-        self.course.record(ui.now(), along);
         board(ui, |ui| {
             track(ui, k, along.value, |ui| {
                 let face = Shape::rect().at(FACE).corners(Corners::all(6.0));
@@ -188,7 +185,7 @@ impl Demo for Motion {
                     face.animate(turn.with_period(Duration::from_secs(4)));
                 }
             });
-            self.course.plot(ui, k);
+            plot(ui, k, self.run, along);
         });
     }
 }
@@ -231,23 +228,34 @@ fn track(ui: &mut Ui, k: Kit, along: f32, face: impl FnOnce(&mut Ui)) {
                         .size(TILE)
                         .sense(Sense::CLICK)
                         .chrome(Chrome::rounded(k.swatch.teal, Corners::all(M.radius.card)))
-                        .show(ui, face);
+                        .show(ui, face)
+                        .response
+                        .on_click(ui, |_| {
+                            Action::app(|app| {
+                                let started = app.now;
+                                let demo = stage::demo::<Motion>(app);
+                                let to_end = !demo.run.is_some_and(|run| run.to_end);
+                                demo.run = Some(Run { started, to_end });
+                            })
+                        });
                 });
         });
 }
 
-/// The course of the tile's last run, a point on the plot for each frame of it.
-#[derive(Debug)]
-struct Course {
-    run: Option<Run>,
-    points: Vec<Vec2>,
-}
-
-/// A run on its way: when it started, and whether to the track's end or back from it.
+/// The tile sent on its way: when, and whether to the track's end or back from it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Run {
     started: Duration,
     to_end: bool,
+}
+
+/// The course of the tile's last run, a point on the plot for each record of it: what the window
+/// showed, so it is kept there.
+#[derive(Debug)]
+struct Course {
+    run: Option<Run>,
+    points: Vec<Vec2>,
+    settled: bool,
 }
 
 impl Default for Course {
@@ -255,6 +263,7 @@ impl Default for Course {
         Self {
             run: None,
             points: Vec::with_capacity(Self::LEN),
+            settled: false,
         }
     }
 }
@@ -266,16 +275,14 @@ impl Course {
     const SECONDS: f32 = 2.0;
     const HEIGHT: f32 = 120.0;
 
-    fn start(&mut self, now: Duration, to_end: bool) {
-        self.run = Some(Run {
-            started: now,
-            to_end,
-        });
-        self.points.clear();
-    }
-
-    fn record(&mut self, now: Duration, along: Animated<f32>) {
-        let Some(run) = self.run else {
+    /// Take in where the tile is at `now`, on `run`; another run than the last starts over.
+    fn record(&mut self, run: Option<Run>, now: Duration, along: Animated<f32>) {
+        if self.run != run {
+            self.run = run;
+            self.points.clear();
+            self.settled = false;
+        }
+        let Some(run) = run.filter(|_| !self.settled) else {
             return;
         };
         let seconds = now.saturating_sub(run.started).as_secs_f32();
@@ -287,9 +294,7 @@ impl Course {
         if seconds <= Self::SECONDS && self.points.len() < Self::LEN {
             self.points.push(Self::place(seconds, done));
         }
-        if along.settled {
-            self.run = None;
-        }
+        self.settled = along.settled;
     }
 
     /// From where a run starts up to where it goes, with room above for a swing past that.
@@ -299,32 +304,38 @@ impl Course {
             Self::HEIGHT * 0.7f32.mul_add(-done, 0.95),
         )
     }
+}
 
-    fn plot(&self, ui: &mut Ui, k: Kit) {
+/// The course of `run`, with the tile `along` it now.
+fn plot(ui: &mut Ui, k: Kit, run: Option<Run>, along: Animated<f32>) {
+    let id = WidgetId::from_hash("showcase::motion::plot");
+    ui.with_state(id, |ui, course: &mut Course| {
+        course.record(run, ui.now(), along);
         Panel::canvas()
-            .size((Sizing::FILL, Sizing::fixed(Self::HEIGHT)))
+            .id(id)
+            .size((Sizing::FILL, Sizing::fixed(Course::HEIGHT)))
             .clip_rect()
             .show(ui, |ui| {
                 for level in [0.0, 1.0] {
-                    let ends = [0.0, Self::SECONDS].map(|at| Self::place(at, level));
+                    let ends = [0.0, Course::SECONDS].map(|at| Course::place(at, level));
                     ui.add_shape(Shape::polyline(&ends), Stroke::new(k.t.hairline, 1.0));
                 }
-                if self.points.len() > 1 {
+                if course.points.len() > 1 {
                     let line = Stroke::new(k.t.ink, 2.0).with_join(LineJoin::Round);
-                    ui.add_shape(Shape::polyline(&self.points), line);
+                    ui.add_shape(Shape::polyline(&course.points), line);
                 }
             });
         Panel::hstack().size(SizeSpec::FILL_W).show(ui, |ui| {
-            let line = match self.points.last() {
+            let line = match course.points.last() {
                 None => ui.intern("click the tile"),
                 Some(last) => {
-                    let seconds = last.x / BOARD_W * Self::SECONDS;
-                    fmt!(ui, "{seconds:.2} s, {} frames", self.points.len())
+                    let seconds = last.x / BOARD_W * Course::SECONDS;
+                    fmt!(ui, "{seconds:.2} s, {} frames", course.points.len())
                 }
             };
             Text::new(line).style(&k.t.mono(k.t.ink_dim)).show(ui);
         });
-    }
+    });
 }
 
 #[cfg(test)]
@@ -333,7 +344,7 @@ mod tests {
 
     use palantir::Animated;
 
-    use crate::demos::respond::motion::Course;
+    use crate::demos::respond::motion::{Course, Run};
 
     /// A run is recorded from its start until it settles, and no longer than the plot shows.
     #[test]
@@ -345,23 +356,29 @@ mod tests {
         };
         for (to_end, up) in [(true, [0.0, 0.6]), (false, [1.0, 0.4])] {
             let mut course = Course::default();
-            course.record(at(0.5), moving(0.2));
+            course.record(None, at(0.5), moving(0.2));
             assert!(course.points.is_empty(), "nothing runs yet");
-            course.start(at(1.0), to_end);
-            course.record(at(1.0), moving(0.0));
-            course.record(at(1.5), moving(0.6));
-            course.record(at(3.5), moving(0.9));
-            course.record(
-                at(4.0),
-                Animated {
+            for started in [1.0, 6.0] {
+                let run = Some(Run {
+                    started: at(started),
+                    to_end,
+                });
+                course.record(run, at(started), moving(0.0));
+                course.record(run, at(started + 0.5), moving(0.6));
+                course.record(run, at(started + 2.5), moving(0.9));
+                let settled = Animated {
                     value: 1.0,
                     settled: true,
-                },
-            );
-            course.record(at(4.5), moving(0.3));
-            let placed = [Course::place(0.0, up[0]), Course::place(0.5, up[1])];
-            assert_eq!(course.points, placed, "to the end: {to_end}");
-            assert_eq!(course.run, None);
+                };
+                course.record(run, at(started + 3.0), settled);
+                course.record(run, at(started + 3.5), moving(0.3));
+                let placed = [Course::place(0.0, up[0]), Course::place(0.5, up[1])];
+                assert_eq!(
+                    course.points, placed,
+                    "to the end: {to_end}, from {started} s"
+                );
+                assert!(course.settled);
+            }
         }
     }
 }

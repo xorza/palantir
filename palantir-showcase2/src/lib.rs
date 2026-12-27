@@ -17,6 +17,7 @@ mod demos;
 mod dialog;
 mod entry;
 mod error;
+mod frame_counts;
 mod home;
 mod job;
 mod look;
@@ -113,15 +114,17 @@ pub mod internals {
 
     impl PageScene {
         pub fn new(page: Page, scheme: ColorScheme, palette: Palette, assets: Assets) -> Self {
+            let mut app = AppState::new(page, assets);
+            app.prepare();
             Self {
-                app: AppState::new(page, assets),
+                app,
                 kits: Kits::default(),
                 scheme,
                 palette,
             }
         }
 
-        pub fn record(&mut self, ui: &mut Ui) {
+        pub fn record(&self, ui: &mut Ui) {
             let k = self.kits.kit(self.scheme, &self.palette);
             Panel::vstack()
                 .auto_id()
@@ -129,7 +132,7 @@ pub mod internals {
                 .padding(M.space.xl)
                 .gap(PAGE_GAP)
                 .show(ui, |ui| {
-                    (catalog::entry(self.app.route.page()).show)(ui, &mut self.app, k);
+                    (catalog::entry(self.app.route.page()).show)(ui, &self.app, k);
                 });
         }
     }

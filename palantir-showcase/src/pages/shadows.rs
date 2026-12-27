@@ -2,6 +2,11 @@
 //! (`Chrome { paint: Paint { shadow } }`), side by side. Tiles sit on a bright surface;
 //! black-on-dark shadows don't read.
 
+use palantir::glam::Vec2;
+use palantir::{
+    Block, Chrome, Configure, Corners, Panel, Rect, RgbaF32, Shadow, Shape, SizeSpec, Sizing,
+};
+
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::scaffold;
@@ -11,10 +16,6 @@ use crate::scaffold::demo_cell::{DemoCell, Surface};
 use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
-use palantir::glam::Vec2;
-use palantir::{
-    Block, Chrome, Configure, Corners, Panel, Rect, RgbaF32, Shadow, Shape, SizeSpec, Sizing,
-};
 
 const CARD: Rect = Rect::new(22.0, 28.0, 124.0, 86.0);
 const CARD_INK: RgbaF32 = RgbaF32::hex(0xf2f2f7);
@@ -23,7 +24,12 @@ fn card_corners() -> Corners {
     Corners::all(12.0)
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<LiveShadow>();
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     live(ui, k, app);
     Section::new("Elevation")
         .apis(&[api!(Shadow::drop)])
@@ -246,59 +252,58 @@ impl Default for LiveShadow {
     }
 }
 
-fn live(ui: &mut Ui, k: Kit, app: &mut AppState) {
+fn live(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Live shadow")
         .apis(&[api!(Shadow::drop), api!(Shadow::with_spread)])
         .show(ui, k, |ui| {
+            type Field = fn(&mut LiveShadow) -> &mut f32;
             scaffold::note(
                 ui,
                 k,
                 "Move the light: offset, blur, spread and darkness of one card's shadow.",
             );
-            app.with_page::<LiveShadow, _>(|_, l| {
-                type Field = fn(&mut LiveShadow) -> &mut f32;
-                let knobs: [(_, Field, _, _, _, _); 4] = [
-                    (
-                        "offset",
-                        |l| &mut l.offset,
-                        l.offset,
-                        0.0..=24.0,
-                        1.0,
-                        " px",
-                    ),
-                    ("blur", |l| &mut l.blur, l.blur, 0.0..=32.0, 1.0, " px"),
-                    (
-                        "spread",
-                        |l| &mut l.spread,
-                        l.spread,
-                        -8.0..=8.0,
-                        1.0,
-                        " px",
-                    ),
-                    ("darkness", |l| &mut l.alpha, l.alpha, 0.0..=1.0, 0.05, ""),
-                ];
-                for (label, field, value, range, step, unit) in knobs {
-                    Knob {
-                        label,
-                        range,
-                        step,
-                        unit,
-                    }
-                    .show(ui, k, value)
-                    .on_change(ui, move |v| Action::set(field, v));
+            let l = app.pages.get::<LiveShadow>();
+            let knobs: [(_, Field, _, _, _, _); 4] = [
+                (
+                    "offset",
+                    |l| &mut l.offset,
+                    l.offset,
+                    0.0..=24.0,
+                    1.0,
+                    " px",
+                ),
+                ("blur", |l| &mut l.blur, l.blur, 0.0..=32.0, 1.0, " px"),
+                (
+                    "spread",
+                    |l| &mut l.spread,
+                    l.spread,
+                    -8.0..=8.0,
+                    1.0,
+                    " px",
+                ),
+                ("darkness", |l| &mut l.alpha, l.alpha, 0.0..=1.0, 0.05, ""),
+            ];
+            for (label, field, value, range, step, unit) in knobs {
+                Knob {
+                    label,
+                    range,
+                    step,
+                    unit,
                 }
-                let shadow = Shadow::drop(
-                    RgbaF32::BLACK.with_alpha(l.alpha),
-                    Vec2::new(0.0, l.offset),
-                    l.blur,
-                )
-                .with_spread(l.spread);
-                DemoCell::new("the knobs' shadow")
-                    .surface(Surface::LightWell)
-                    .show(ui, k, |ui| {
-                        card_shadow(ui, shadow);
-                        card_fill(ui);
-                    });
-            });
+                .show(ui, k, value)
+                .on_change(ui, move |v| Action::set(field, v));
+            }
+            let shadow = Shadow::drop(
+                RgbaF32::BLACK.with_alpha(l.alpha),
+                Vec2::new(0.0, l.offset),
+                l.blur,
+            )
+            .with_spread(l.spread);
+            DemoCell::new("the knobs' shadow")
+                .surface(Surface::LightWell)
+                .show(ui, k, |ui| {
+                    card_shadow(ui, shadow);
+                    card_fill(ui);
+                });
         });
 }

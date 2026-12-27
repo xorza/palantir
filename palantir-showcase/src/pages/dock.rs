@@ -179,20 +179,24 @@ impl DockTabs for Panes {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
-    app.with_page::<State, _>(|_, s| {
-        reopen_row(ui, k, s);
-        Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
-            let mut panes = Panes {
-                k,
-                color: s.color,
-                last: s.last,
-            };
-            DockView::new(&s.dock)
-                .min_pane(140.0)
-                .show(ui, &mut panes)
-                .on_operation(ui, operate);
-        });
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<State>();
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    let s = app.pages.get::<State>();
+    reopen_row(ui, k, s);
+    Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
+        let mut panes = Panes {
+            k,
+            color: s.color,
+            last: s.last,
+        };
+        DockView::new(&s.dock)
+            .min_pane(140.0)
+            .show(ui, &mut panes)
+            .on_operation(ui, operate);
     });
 }
 

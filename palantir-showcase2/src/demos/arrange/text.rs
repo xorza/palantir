@@ -1,6 +1,5 @@
 //! Text: a night's log in one column, cut, wrapped or shaped another way.
 
-use crate::action::Ui;
 use palantir::widget::Recorder;
 use palantir::{
     Align, Assets, Block, Chrome, Configure, Corners, FontFamily, FontLoadError, FontSlant,
@@ -8,6 +7,7 @@ use palantir::{
     Track,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -121,6 +121,7 @@ impl Demo for Texts {
         blurb: "Shaped, wrapped or cut to its column, in any script a font holds. Point at a letter to probe it.",
         gestures: &[Gesture::Act("hover")],
         source: source!("src/demos/arrange/text.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -240,7 +241,7 @@ impl Demo for Texts {
         inspector.number(field!(leading), leading);
     }
 
-    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, app: &AppState, k: Kit) {
         let style =
             k.t.body()
                 .with_family(self.family)

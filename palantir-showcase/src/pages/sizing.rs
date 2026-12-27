@@ -6,6 +6,11 @@
     reason = "the showcase casts non-negative sizes, ids and color channels"
 )]
 
+use palantir::{
+    Align, Block, ComboBox, Configure, HAlign, Justify, Panel, RgbaF32, SizeSpec, Sizing, Spacing,
+    Text, VAlign, Visibility,
+};
+
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::scaffold;
@@ -15,12 +20,13 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::{
-    Align, Block, ComboBox, Configure, HAlign, Justify, Panel, RgbaF32, SizeSpec, Sizing, Spacing,
-    Text, VAlign, Visibility,
-};
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<Playground>();
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     playground(ui, k, app);
     scaffold::cols(ui, |ui, col| match col {
         Col::Left => {
@@ -324,7 +330,7 @@ impl Default for Playground {
 
 /// Three children in one row, each with its own sizing, under the row's padding, gap and
 /// justification.
-fn playground(ui: &mut Ui, k: Kit, app: &mut AppState) {
+fn playground(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Playground")
         .apis(&[api!(type Sizing), api!(Panel::justify)])
         .show(ui, k, |ui| {
@@ -334,68 +340,66 @@ fn playground(ui: &mut Ui, k: Kit, app: &mut AppState) {
                 "Pick each child's sizing and the row's padding, gap and justification. Fill \
                  children share what is left, so Justify moves only what Fill leaves unclaimed.",
             );
-            app.with_page::<Playground, _>(|_, p| {
-                scaffold::row(ui, |ui| {
-                    for (i, (sizing, name)) in p.sizing.iter().zip(["A", "B", "C"]).enumerate() {
-                        Text::new(name).style(&k.t.caption()).show(ui);
-                        ComboBox::labeled(sizing, SIZINGS, |sizing| sizing.0)
-                            .id_salt(("sizing", i))
-                            .size((Sizing::fixed(110.0), Sizing::HUG))
-                            .show(ui)
-                            .on_change(ui, move |sizing| {
-                                Action::page(move |p: &mut Playground| p.sizing[i] = sizing)
+            let p = app.pages.get::<Playground>();
+            scaffold::row(ui, |ui| {
+                for (i, (sizing, name)) in p.sizing.iter().zip(["A", "B", "C"]).enumerate() {
+                    Text::new(name).style(&k.t.caption()).show(ui);
+                    ComboBox::labeled(sizing, SIZINGS, |sizing| sizing.0)
+                        .id_salt(("sizing", i))
+                        .size((Sizing::fixed(110.0), Sizing::HUG))
+                        .show(ui)
+                        .on_change(ui, move |sizing| {
+                            Action::page(move |p: &mut Playground| p.sizing[i] = sizing)
+                        });
+                }
+                Text::new("justify").style(&k.t.caption()).show(ui);
+                ComboBox::labeled(&p.justify, JUSTIFIES, |justify| justify.0)
+                    .id_salt("justify")
+                    .size((Sizing::fixed(140.0), Sizing::HUG))
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|s: &mut Playground| &mut s.justify, v));
+            });
+            scaffold::row(ui, |ui| {
+                Knob {
+                    label: "padding",
+                    range: 0.0..=40.0,
+                    step: 2.0,
+                    unit: " px",
+                }
+                .show(ui, k, p.padding)
+                .on_change(ui, |v| Action::set(|s: &mut Playground| &mut s.padding, v));
+                Knob {
+                    label: "gap",
+                    range: 0.0..=40.0,
+                    step: 2.0,
+                    unit: " px",
+                }
+                .show(ui, k, p.gap)
+                .on_change(ui, |v| Action::set(|s: &mut Playground| &mut s.gap, v));
+            });
+            let justify = p.justify.1;
+            Panel::hstack()
+                .id_salt("playground row")
+                .size(SizeSpec::FILL_W)
+                .padding(p.padding)
+                .gap(p.gap)
+                .justify(justify)
+                .chrome(k.t.card())
+                .show(ui, |ui| {
+                    let colors = [k.swatch.teal, k.swatch.orange, k.swatch.violet];
+                    for ((sizing, name), color) in p.sizing.iter().zip(["A", "B", "C"]).zip(colors)
+                    {
+                        let width = sizing.1;
+                        Panel::hstack()
+                            .id_salt(name)
+                            .size((width, Sizing::fixed(36.0)))
+                            .padding((M.space.md, M.space.sm))
+                            .child_align(VAlign::Center)
+                            .chrome(scaffold::swatch_chrome(color))
+                            .show(ui, |ui| {
+                                Text::new(name).style(&scaffold::on_swatch_style()).show(ui);
                             });
                     }
-                    Text::new("justify").style(&k.t.caption()).show(ui);
-                    ComboBox::labeled(&p.justify, JUSTIFIES, |justify| justify.0)
-                        .id_salt("justify")
-                        .size((Sizing::fixed(140.0), Sizing::HUG))
-                        .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut Playground| &mut s.justify, v));
                 });
-                scaffold::row(ui, |ui| {
-                    Knob {
-                        label: "padding",
-                        range: 0.0..=40.0,
-                        step: 2.0,
-                        unit: " px",
-                    }
-                    .show(ui, k, p.padding)
-                    .on_change(ui, |v| Action::set(|s: &mut Playground| &mut s.padding, v));
-                    Knob {
-                        label: "gap",
-                        range: 0.0..=40.0,
-                        step: 2.0,
-                        unit: " px",
-                    }
-                    .show(ui, k, p.gap)
-                    .on_change(ui, |v| Action::set(|s: &mut Playground| &mut s.gap, v));
-                });
-                let justify = p.justify.1;
-                Panel::hstack()
-                    .id_salt("playground row")
-                    .size(SizeSpec::FILL_W)
-                    .padding(p.padding)
-                    .gap(p.gap)
-                    .justify(justify)
-                    .chrome(k.t.card())
-                    .show(ui, |ui| {
-                        let colors = [k.swatch.teal, k.swatch.orange, k.swatch.violet];
-                        for ((sizing, name), color) in
-                            p.sizing.iter().zip(["A", "B", "C"]).zip(colors)
-                        {
-                            let width = sizing.1;
-                            Panel::hstack()
-                                .id_salt(name)
-                                .size((width, Sizing::fixed(36.0)))
-                                .padding((M.space.md, M.space.sm))
-                                .child_align(VAlign::Center)
-                                .chrome(scaffold::swatch_chrome(color))
-                                .show(ui, |ui| {
-                                    Text::new(name).style(&scaffold::on_swatch_style()).show(ui);
-                                });
-                        }
-                    });
-            });
         });
 }

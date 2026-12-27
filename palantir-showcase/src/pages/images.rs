@@ -7,6 +7,12 @@
     reason = "the showcase casts non-negative sizes, ids and color channels"
 )]
 
+use palantir::glam::{UVec2, Vec2};
+use palantir::{
+    Assets, ComboBox, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint,
+    RgbaF32, Shape, Sizing, Switch, Text,
+};
+
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::made_image::MadeImage;
@@ -15,11 +21,6 @@ use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
-use palantir::glam::{UVec2, Vec2};
-use palantir::{
-    Assets, ComboBox, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint,
-    RgbaF32, Shape, Sizing, Switch, Text,
-};
 
 fn checker() -> Image {
     const N: u32 = 64;
@@ -140,7 +141,12 @@ impl Sources {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<LiveImage>();
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     live(ui, k, app);
     let src = &app.images;
 
@@ -337,7 +343,7 @@ struct LiveImage {
     nearest: bool,
 }
 
-fn live(ui: &mut Ui, k: Kit, app: &mut AppState) {
+fn live(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Live image")
         .apis(&[api!(type Fit), api!(type ImageFilter)])
         .show(ui, k, |ui| {
@@ -347,35 +353,34 @@ fn live(ui: &mut Ui, k: Kit, app: &mut AppState) {
                 "Fit a 4×4 sprite to a wide rect and pick how a magnified texel samples: Linear \
                  blends its neighbors, Nearest keeps it a block.",
             );
-            app.with_page::<LiveImage, _>(|app, l| {
-                scaffold::row(ui, |ui| {
-                    Text::new("fit").style(&k.t.caption()).show(ui);
-                    ComboBox::labeled(&l.placement, Placement::ALL, |placement| placement.label())
-                        .size((Sizing::fixed(120.0), Sizing::HUG))
-                        .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut LiveImage| &mut s.placement, v));
-                    Switch::new(l.nearest)
-                        .label("Nearest")
-                        .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut LiveImage| &mut s.nearest, v));
-                });
-                let placement = l.placement;
-                let filter = if l.nearest {
-                    ImageFilter::Nearest
-                } else {
-                    ImageFilter::Linear
-                };
-                DemoCell::new("the knobs' image")
-                    .size(360.0, 160.0)
-                    .show(ui, k, |ui| {
-                        ui.add_shape(
-                            Shape::rect(),
-                            placement
-                                .paint(app.images.sprite.handle())
-                                .mag_filter(filter),
-                        );
-                    });
+            let l = app.pages.get::<LiveImage>();
+            scaffold::row(ui, |ui| {
+                Text::new("fit").style(&k.t.caption()).show(ui);
+                ComboBox::labeled(&l.placement, Placement::ALL, |placement| placement.label())
+                    .size((Sizing::fixed(120.0), Sizing::HUG))
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|s: &mut LiveImage| &mut s.placement, v));
+                Switch::new(l.nearest)
+                    .label("Nearest")
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|s: &mut LiveImage| &mut s.nearest, v));
             });
+            let placement = l.placement;
+            let filter = if l.nearest {
+                ImageFilter::Nearest
+            } else {
+                ImageFilter::Linear
+            };
+            DemoCell::new("the knobs' image")
+                .size(360.0, 160.0)
+                .show(ui, k, |ui| {
+                    ui.add_shape(
+                        Shape::rect(),
+                        placement
+                            .paint(app.images.sprite.handle())
+                            .mag_filter(filter),
+                    );
+                });
         });
 }
 
@@ -383,31 +388,29 @@ fn live(ui: &mut Ui, k: Kit, app: &mut AppState) {
 mod tests {
     use palantir::glam::UVec2;
     use palantir::internals::headless_test_gpu;
-    use palantir::{ColorScheme, Harness, HarnessDepth, Palette};
+    use palantir::{Harness, HarnessDepth};
 
     use crate::app_state::AppState;
-    use crate::pages::images::build;
-    use crate::scaffold::kit::Kits;
+    use crate::shell::Shell;
 
     /// A new device holds none of the demo images, and a refill writes each one again.
     #[test]
     fn a_new_device_gets_every_image_again() {
         let gpu = headless_test_gpu();
-        let k = Kits::default().kit(ColorScheme::Dark, &Palette::DARK);
         let mut h = Harness::builder(UVec2::new(1000, 600))
             .depth(HarnessDepth::gpu(gpu.handles()))
             .actions()
             .build();
-        let mut app = AppState::new(0, h.assets());
-        h.frame(|ui| build(ui, k, &mut app));
+        let page = Shell::page_idx("Images").expect("the tour has the page");
+        let mut shell = Shell::open(page, h.assets());
+        h.frame_app(&mut shell);
         let before = h.read_back();
 
         let resident = |app: &AppState| app.images.all().map(|image| image.handle().is_resident());
         h.recover(gpu.handles());
-        assert_eq!(resident(&app), [false; 4]);
-        app.images.refill(&mut app.assets);
-        h.frame(|ui| build(ui, k, &mut app));
-        assert_eq!(resident(&app), [true; 4]);
+        assert_eq!(resident(&shell.app), [false; 4]);
+        h.frame_app(&mut shell);
+        assert_eq!(resident(&shell.app), [true; 4]);
         assert!(
             h.read_back() == before,
             "the page paints as before the new device"

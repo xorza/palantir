@@ -2,14 +2,15 @@
 
 use std::time::Duration;
 
-use crate::action::{Action, Ui};
+use palantir::Recording;
 use palantir::{
     AnimationSpec, Assets, Axis, Button, ButtonTheme, Checkbox, ColorScheme, Configure, Easing,
     FocusRingTheme, LoadedTheme, Metrics, Palette, Panel, ProgressBar, RadioGroup, RadioLook,
     RgbaF32, SizeSpec, Sizing, Slider, Switch, Text, TextEdit, Theme, ThemeEffectError, VAlign,
-    Window, WindowSettings,
+    WidgetId, Window, WindowSettings,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::appearance;
@@ -25,7 +26,6 @@ pub(crate) struct Themes {
     border: f32,
     fade_ms: f32,
     ring: f32,
-    kept: Option<Kept>,
     planet: Planet,
 }
 
@@ -37,7 +37,6 @@ impl Default for Themes {
             border: 1.0,
             fade_ms: 120.0,
             ring: M.stroke.line,
-            kept: None,
             planet: Planet::default(),
         }
     }
@@ -66,6 +65,7 @@ impl Demo for Themes {
         blurb: "A palette and a few sizes make every widget's look; one can wear its own.",
         gestures: &[Gesture::Act("click"), Gesture::Act("Tab")],
         source: source!("src/demos/extend/theme.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -127,7 +127,12 @@ impl Demo for Themes {
         inspector.number(field!(ring), px(0.0..=4.0));
     }
 
-    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+    fn prepare(&mut self, app: &mut AppState) {
+        // The framework draws the ring, from the window's theme: the tour's own.
+        app.appearance.set_ring_width(self.ring);
+    }
+
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let made = Made {
             scheme: ui.color_scheme(),
             accent: self.accent,
@@ -135,30 +140,16 @@ impl Demo for Themes {
             border: self.border,
             fade_ms: self.fade_ms,
         };
-        // Built when a value changes and kept, not built at each record.
-        if self.kept.as_ref().is_none_or(|kept| kept.made != made) {
-            // Moved to where white or black text on it can be read.
-            let accent = appearance::accent_for(made.accent, made.scheme);
-            let mut palette = Palette::stock(made.scheme).clone();
-            palette.accent = accent;
-            palette.border_focused = accent;
-            let mut metrics = Metrics::DEFAULT;
-            metrics.radius.control = made.radius;
-            metrics.stroke.hairline = made.border;
-            let fade = Duration::from_secs_f32(made.fade_ms / 1000.0);
-            metrics.transition = AnimationSpec::duration(fade, Easing::OutCubic);
-            self.kept = Some(Kept {
-                theme: Theme::from_parts(&palette, &metrics),
-                accent: ButtonTheme::accent(&palette, &metrics),
-                made,
-            });
-        }
-        // An app hands its theme to `Assets::load_theme` and every widget wears it; here each
-        // takes its slot by `style`, and the page around them stays as it is.
-        let kept = self.kept.as_ref().expect("built above");
-        controls(ui, k, kept, &self.planet);
-        // The framework draws the ring, from the window's theme: the tour's own.
-        app.appearance.set_ring_width(self.ring);
+        // Built when a value changes and kept in the window, not built at each record.
+        ui.with_state(kept_id(), |ui, kept: &mut Option<Kept>| {
+            if kept.as_ref().is_none_or(|kept| kept.made != made) {
+                *kept = Some(Kept::of(made));
+            }
+            // An app hands its theme to `Assets::load_theme` and every widget wears it; here each
+            // takes its slot by `style`, and the page around them stays as it is.
+            let kept = kept.as_ref().expect("built above");
+            controls(ui, k, kept, &self.planet);
+        });
     }
 }
 
@@ -177,6 +168,30 @@ struct Kept {
     made: Made,
     theme: Theme,
     accent: ButtonTheme,
+}
+
+impl Kept {
+    fn of(made: Made) -> Self {
+        // Moved to where white or black text on it can be read.
+        let accent = appearance::accent_for(made.accent, made.scheme);
+        let mut palette = Palette::stock(made.scheme).clone();
+        palette.accent = accent;
+        palette.border_focused = accent;
+        let mut metrics = Metrics::DEFAULT;
+        metrics.radius.control = made.radius;
+        metrics.stroke.hairline = made.border;
+        let fade = Duration::from_secs_f32(made.fade_ms / 1000.0);
+        metrics.transition = AnimationSpec::duration(fade, Easing::OutCubic);
+        Self {
+            theme: Theme::from_parts(&palette, &metrics),
+            accent: ButtonTheme::accent(&palette, &metrics),
+            made,
+        }
+    }
+}
+
+fn kept_id() -> WidgetId {
+    WidgetId::from_hash("showcase::theme::kept")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

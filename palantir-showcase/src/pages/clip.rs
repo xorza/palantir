@@ -2,6 +2,13 @@
 //! negative margins; the clip mode decides what survives, and padding moves the boundary to the
 //! content rect. `TranslateScale` applies to whole subtrees, stroke widths included.
 
+use palantir::glam::Vec2;
+use palantir::{
+    Align, Block, Border, Chrome, ComboBox, Configure, Corners, CubicBezier, Gradient, LineCap,
+    Paint, Panel, QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke, Text,
+    TranslateScale,
+};
+
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::scaffold;
@@ -10,12 +17,6 @@ use crate::scaffold::demo_cell::{DemoCell, Surface};
 use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
-use palantir::glam::Vec2;
-use palantir::{
-    Align, Block, Border, Chrome, ComboBox, Configure, Corners, CubicBezier, Gradient, LineCap,
-    Paint, Panel, QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke, Text,
-    TranslateScale,
-};
 
 const CARD: f32 = 200.0;
 /// How far the child overhangs the card on every side; the cell adds it to all four, so "no clip"
@@ -23,7 +24,13 @@ const CARD: f32 = 200.0;
 const SPILL: f32 = 18.0;
 const CELL: f32 = CARD + 2.0 * SPILL;
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<TransformKnobs>();
+    app.pages.open::<LiveClip>();
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     live(ui, k, app);
     Section::new("Clip modes")
         .apis(&[api!(Panel::clip_rect), api!(Panel::clip_rounded)])
@@ -84,36 +91,35 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
     Section::new("Subtree transform")
         .apis(&[api!(Panel::transform), api!(TranslateScale::from_scale)])
         .show(ui, k, |ui| {
+            type Field = fn(&mut TransformKnobs) -> &mut f32;
             scaffold::note(
                 ui,
                 k,
                 "A TranslateScale on a container moves and scales everything under it, stroke \
                  widths included. Nested transforms compose.",
             );
-            app.with_page::<TransformKnobs, _>(|_, t| {
-                type Field = fn(&mut TransformKnobs) -> &mut f32;
-                let knobs: [(_, Field, _, _, _, _); 3] = [
-                    ("move x", |t| &mut t.dx, t.dx, -40.0..=80.0, 2.0, " px"),
-                    ("move y", |t| &mut t.dy, t.dy, -40.0..=80.0, 2.0, " px"),
-                    ("scale", |t| &mut t.scale, t.scale, 0.5..=2.0, 0.05, "×"),
-                ];
-                for (label, field, value, range, step, unit) in knobs {
-                    Knob {
-                        label,
-                        range,
-                        step,
-                        unit,
-                    }
-                    .show(ui, k, value)
-                    .on_change(ui, move |v| Action::set(field, v));
+            let t = app.pages.get::<TransformKnobs>();
+            let knobs: [(_, Field, _, _, _, _); 3] = [
+                ("move x", |t| &mut t.dx, t.dx, -40.0..=80.0, 2.0, " px"),
+                ("move y", |t| &mut t.dy, t.dy, -40.0..=80.0, 2.0, " px"),
+                ("scale", |t| &mut t.scale, t.scale, 0.5..=2.0, 0.05, "×"),
+            ];
+            for (label, field, value, range, step, unit) in knobs {
+                Knob {
+                    label,
+                    range,
+                    step,
+                    unit,
                 }
-                let transform = TranslateScale::new(Vec2::new(t.dx, t.dy), t.scale);
-                scaffold::tiles(ui, |ui| {
-                    DemoCell::new("the knobs' transform").show(ui, k, |ui| {
-                        Panel::zstack()
-                            .transform(transform)
-                            .show(ui, |ui| tile(ui, k));
-                    });
+                .show(ui, k, value)
+                .on_change(ui, move |v| Action::set(field, v));
+            }
+            let transform = TranslateScale::new(Vec2::new(t.dx, t.dy), t.scale);
+            scaffold::tiles(ui, |ui| {
+                DemoCell::new("the knobs' transform").show(ui, k, |ui| {
+                    Panel::zstack()
+                        .transform(transform)
+                        .show(ui, |ui| tile(ui, k));
                 });
             });
             scaffold::tiles(ui, |ui| {
@@ -539,7 +545,7 @@ impl Default for LiveClip {
     }
 }
 
-fn live(ui: &mut Ui, k: Kit, app: &mut AppState) {
+fn live(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Live clip")
         .apis(&[api!(Panel::clip_rounded)])
         .show(ui, k, |ui| {
@@ -549,28 +555,27 @@ fn live(ui: &mut Ui, k: Kit, app: &mut AppState) {
                 "Pick a clip mode and pad the card: the clip follows the content rect, and the \
                  rounded mask its corners.",
             );
-            app.with_page::<LiveClip, _>(|_, l| {
-                scaffold::row(ui, |ui| {
-                    Text::new("clip").style(&k.t.caption()).show(ui);
-                    ComboBox::labeled(&l.mode, MODES, |mode| mode.0)
-                        .size((Sizing::fixed(120.0), Sizing::HUG))
-                        .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut LiveClip| &mut s.mode, v));
-                    Knob {
-                        label: "padding",
-                        range: 0.0..=48.0,
-                        step: 2.0,
-                        unit: " px",
-                    }
-                    .show(ui, k, l.padding)
-                    .on_change(ui, |v| Action::set(|s: &mut LiveClip| &mut s.padding, v));
-                });
-                ClipCard {
-                    label: "the knobs' card",
-                    mode: l.mode.1,
-                    padding: l.padding,
+            let l = app.pages.get::<LiveClip>();
+            scaffold::row(ui, |ui| {
+                Text::new("clip").style(&k.t.caption()).show(ui);
+                ComboBox::labeled(&l.mode, MODES, |mode| mode.0)
+                    .size((Sizing::fixed(120.0), Sizing::HUG))
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|s: &mut LiveClip| &mut s.mode, v));
+                Knob {
+                    label: "padding",
+                    range: 0.0..=48.0,
+                    step: 2.0,
+                    unit: " px",
                 }
-                .show(ui, k);
+                .show(ui, k, l.padding)
+                .on_change(ui, |v| Action::set(|s: &mut LiveClip| &mut s.padding, v));
             });
+            ClipCard {
+                label: "the knobs' card",
+                mode: l.mode.1,
+                padding: l.padding,
+            }
+            .show(ui, k);
         });
 }

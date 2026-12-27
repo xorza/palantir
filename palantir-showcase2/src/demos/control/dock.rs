@@ -122,6 +122,7 @@ impl Demo for DockDemo {
             Gesture::Act("right-click"),
         ],
         source: source!("src/demos/control/dock.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -162,7 +163,7 @@ impl Demo for DockDemo {
         inspector.flag(field!(menus));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let mut panes = Panes {
             k,
             menus: self.menus,

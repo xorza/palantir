@@ -16,7 +16,7 @@ enum Look {
 
 /// A toolbar, a sidebar and a popup as backdrops over the tree in `look`, and a square under the
 /// toolbar's backdrop in `under`.
-fn backdrops(ui: &mut Ui<Action>, shell: &mut Shell, look: Look, under: RgbaF32) {
+fn backdrops(ui: &mut Ui<Action>, shell: &Shell, look: Look, under: RgbaF32) {
     Panel::zstack()
         .id_salt("alloc-backdrop")
         .size(SizeSpec::FILL)

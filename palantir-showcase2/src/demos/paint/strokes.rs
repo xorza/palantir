@@ -2,13 +2,13 @@
 
 use std::f32::consts::PI;
 
-use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     ColorRamp, Configure, CubicBezier, Dash, Fit, LineCap, LineJoin, Panel, QuadraticBezier,
     RgbaF32, Shape, SizeSpec, Stroke,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -130,6 +130,7 @@ impl Demo for Strokes {
         blurb: "Lines, Béziers and arcs: width, corners, ends, dashes, and a color that runs along the stroke.",
         gestures: &[],
         source: source!("src/demos/paint/strokes.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -243,7 +244,7 @@ impl Demo for Strokes {
         inspector.flag(field!(ramp));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, _k: Kit) {
         let route = Shape::polyline(&ROUTE).fit(Fit::Contain);
         let stroke = Stroke::new(self.color, self.width).with_cap(self.cap);
         // A polyline turns corners; a curve and an arc take dashes and a ramp.

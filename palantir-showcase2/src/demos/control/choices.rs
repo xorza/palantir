@@ -1,11 +1,11 @@
 //! Choices: how an app asks when its updates come, one control at a time.
 
-use crate::action::{Action, Ui};
 use palantir::{
     Axis, Checkbox, ComboBox, Configure, Expander, Key, Panel, RadioGroup, RadioLook, RadioOptions,
     Shortcut, SizeSpec, Sizing, Switch, Text, TextEdit, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -100,6 +100,7 @@ impl Demo for Choices {
             Gesture::Act("↑↓"),
         ],
         source: source!("src/demos/control/choices.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -145,7 +146,7 @@ impl Demo for Choices {
         inspector.flag(field!(keep_body));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         updates_card(ui, k, self.disabled, |ui| {
             match self.control {
                 Control::Radio => {

@@ -1,18 +1,19 @@
 //! Frames: what brings one, what a frame costs, and how a still window costs nothing.
 
-use palantir::widget::Recorder;
 use std::time::Duration;
 
-use crate::action::Ui;
 use palantir::glam::Vec2;
+use palantir::widget::Recorder;
 use palantir::{
     AddedShape, Align, BatchKind, Block, Button, Chrome, Configure, Corners, Key, MotionRole,
     PaintAnimation, Panel, Rect, RgbaF32, Shadow, Shape, Shortcut, Sizing, Stroke, Text, VAlign,
     Window, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
+use crate::frame_counts::FrameCounts;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
@@ -39,7 +40,7 @@ pub(crate) struct Frames {
     moves: Moves,
     shadows: i32,
     blur: f32,
-    since: Counts,
+    since: FrameCounts,
 }
 
 impl Default for Frames {
@@ -48,7 +49,7 @@ impl Default for Frames {
             moves: Moves::Nothing,
             shadows: 0,
             blur: 24.0,
-            since: Counts::default(),
+            since: FrameCounts::default(),
         }
     }
 }
@@ -77,6 +78,7 @@ impl Demo for Frames {
             Gesture::Chord(Shortcut::key(Key::F12)),
         ],
         source: source!("src/demos/extend/frames.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -136,7 +138,7 @@ impl Demo for Frames {
         inspector.number(field!(blur), blur);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let seconds = ui.now().as_secs_f32();
         beside(ui, |ui| {
             clock(ui, k, |ui| {
@@ -163,31 +165,13 @@ impl Demo for Frames {
                     hand.animate(turn.with_period(Duration::from_secs(60)));
                 }
             });
-            let now = Counts {
+            // This card is as old as the record that drew it; its button brings a new one.
+            let now = FrameCounts {
                 recorded: ui.record_frame_idx(),
                 painted: ui.render_frame_idx(),
             };
-            // This card is as old as the record that drew it; its button brings a new one.
-            if costs(ui, k, now.since(self.since)) {
-                self.since = now;
-            }
+            costs(ui, k, now.since(self.since));
         });
-    }
-}
-
-/// How many frames the window recorded, and how many it painted.
-#[derive(Clone, Copy, Debug, Default)]
-struct Counts {
-    recorded: u64,
-    painted: u64,
-}
-
-impl Counts {
-    const fn since(self, then: Self) -> Self {
-        Self {
-            recorded: self.recorded - then.recorded,
-            painted: self.painted - then.painted,
-        }
     }
 }
 
@@ -226,9 +210,8 @@ fn shadows(ui: &mut Ui, count: i32, blur: f32) {
     }
 }
 
-/// The frames there were, and what the GPU took for the last by what it drew; whether to count
-/// from here.
-fn costs(ui: &mut Ui, k: Kit, counts: Counts) -> bool {
+/// The frames there were, and what the GPU took for the last by what it drew.
+fn costs(ui: &mut Ui, k: Kit, counts: FrameCounts) {
     let stats = *ui.gpu_pass_stats();
     Panel::vstack()
         .size((Sizing::fixed(260.0), Sizing::HUG))
@@ -255,9 +238,16 @@ fn costs(ui: &mut Ui, k: Kit, counts: Counts) -> bool {
                     line(ui, k, kind.label(), |ui| share(ui, k, took, pass));
                 }
             }
-            Button::new().label("Count from here").show(ui).clicked()
-        })
-        .inner
+            Button::new()
+                .label("Count from here")
+                .show(ui)
+                .on_click(ui, |_| {
+                    Action::app(|app| {
+                        let now = app.frames;
+                        stage::demo::<Frames>(app).since = now;
+                    })
+                });
+        });
 }
 
 fn line(ui: &mut Ui, k: Kit, label: &'static str, body: impl FnOnce(&mut Ui)) {
@@ -298,11 +288,30 @@ mod tests {
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, Harness};
 
-    use crate::app_state::MAIN_WINDOW;
     use crate::demos::extend::frames::Frames;
+    use crate::frame_counts::FrameCounts;
     use crate::page::Page;
     use crate::shell::Shell;
-    use crate::stage::test_internals::set_preset;
+    use crate::stage::test_internals::{demo, set_preset};
+
+    /// The button counts from the frame its click brings: that one is the first.
+    #[test]
+    fn the_count_starts_over() {
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(Page::Frames, h.assets());
+        h.session(&mut shell).settle().unwrap();
+        h.click("Count from here");
+        h.frame_app(&mut shell);
+        let since = |shell: &mut Shell| demo::<Frames, _>(shell, |frames| frames.since);
+        let counted = FrameCounts::of(h.ui()).since(since(&mut shell));
+        assert_eq!((counted.recorded, counted.painted), (1, 1));
+        h.frame_app(&mut shell);
+        let counted = FrameCounts::of(h.ui()).since(since(&mut shell));
+        assert_eq!((counted.recorded, counted.painted), (2, 2));
+    }
 
     /// At rest no frame follows, the clock's comes by its next second, and a hand recorded each
     /// frame asks for the next at once.
@@ -319,10 +328,8 @@ mod tests {
                 .build();
             let mut shell = Shell::open(Page::Frames, h.assets());
             h.session(&mut shell).settle().unwrap();
-            shell.frame(&mut h, |shell, ui| {
-                set_preset::<Frames>(shell, preset);
-                shell.show(MAIN_WINDOW, ui);
-            });
+            set_preset::<Frames>(&mut shell, preset);
+            h.frame_app(&mut shell);
             h.frame_app(&mut shell);
             let report = h.frame_app(&mut shell);
             assert_eq!(report.repaint_requested, at_once, "{preset}");

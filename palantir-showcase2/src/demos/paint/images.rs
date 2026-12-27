@@ -1,12 +1,12 @@
 //! Images: a star field, a sprite of 16 texels and a night sky that streams to the GPU.
 
-use crate::action::Ui;
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
     Assets, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint, Panel,
     RgbaF32, Shape, SizeSpec, SrgbaU8,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -92,6 +92,7 @@ impl Demo for Images {
         blurb: "A paint of any shape: fitted, tiled, tinted. A large one streams, so no frame waits for it.",
         gestures: &[],
         source: source!("src/demos/paint/images.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -221,8 +222,13 @@ impl Demo for Images {
         inspector.choice(field!(taps), &DOWNSAMPLES);
     }
 
-    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, _k: Kit) {
-        let image = app.pictures.handle(&mut app.assets, self.picture);
+    fn prepare(&mut self, app: &mut AppState) {
+        // Loading takes `Assets`, which the app holds and a record does not.
+        app.pictures.ready(&mut app.assets, self.picture);
+    }
+
+    fn stage(&self, ui: &mut Ui, app: &AppState, _k: Kit) {
+        let image = app.pictures.handle(self.picture);
         let mut paint = ImagePaint::new(image)
             .fit(self.fit)
             .tint(self.tint)
@@ -273,18 +279,11 @@ impl Pictures {
             .take_if(|night| night.landed && !night.handle.is_resident());
     }
 
-    fn handle(&mut self, assets: &mut Assets, picture: Picture) -> ImageHandle {
-        match picture {
-            Picture::Stars => self.stars.handle().clone(),
-            Picture::Sprite => self.sprite.handle().clone(),
-            Picture::Night => self
-                .night(assets)
-                .unwrap_or_else(|| self.stars.handle().clone()),
+    /// Ask for `picture` where it streams, and see whether it landed.
+    fn ready(&mut self, assets: &mut Assets, picture: Picture) {
+        if picture != Picture::Night {
+            return;
         }
-    }
-
-    /// The night sky, once it is on the GPU.
-    fn night(&mut self, assets: &mut Assets) -> Option<ImageHandle> {
         let night = self.night.get_or_insert_with(|| Night {
             handle: assets
                 .stream_image(night())
@@ -292,7 +291,19 @@ impl Pictures {
             landed: false,
         });
         night.landed = night.handle.is_resident();
-        night.landed.then(|| night.handle.clone())
+    }
+
+    /// `picture`, [ready](Self::ready).
+    fn handle(&self, picture: Picture) -> ImageHandle {
+        match picture {
+            Picture::Stars => self.stars.handle().clone(),
+            Picture::Sprite => self.sprite.handle().clone(),
+            Picture::Night => self
+                .night
+                .as_ref()
+                .filter(|night| night.landed)
+                .map_or_else(|| self.stars.handle().clone(), |night| night.handle.clone()),
+        }
     }
 }
 
@@ -373,7 +384,6 @@ mod tests {
     use palantir::internals::headless_test_gpu;
     use palantir::{Harness, HarnessDepth};
 
-    use crate::app_state::MAIN_WINDOW;
     use crate::demos::paint::images::{Images, sprite, stars};
     use crate::page::Page;
     use crate::shell::Shell;
@@ -411,10 +421,8 @@ mod tests {
         let mut shell = Shell::open(Page::Images, h.assets());
         let mut land = |h: &mut Harness<Action>| {
             for frame in 1..=6 {
-                shell.frame(h, |shell, ui| {
-                    set_preset::<Images>(shell, "Streamed");
-                    shell.show(MAIN_WINDOW, ui);
-                });
+                set_preset::<Images>(&mut shell, "Streamed");
+                h.frame_app(&mut shell);
                 if shell
                     .app
                     .pictures

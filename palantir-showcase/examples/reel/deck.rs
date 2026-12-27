@@ -160,9 +160,10 @@ impl Deck {
     }
 }
 
-/// What the widgets slide, the morph's checkbox and the dock hand over.
+/// What the slides' widgets hand over.
 #[derive(Debug)]
 pub(crate) enum Action {
+    Count,
     Switch(bool),
     Slide(f64),
     Blend(&'static str),
@@ -177,6 +178,10 @@ impl App for Deck {
     fn update(&mut self, _: &Window, actions: vec::Drain<'_, Action>, _: &mut Commands<Action>) {
         for action in actions {
             match action {
+                Action::Count => {
+                    self.counter += 1;
+                    self.flash = Some(self.now);
+                }
                 Action::Switch(on) => self.switch = on,
                 Action::Slide(value) => self.slider = value,
                 Action::Blend(name) => self.combo = name,
@@ -224,7 +229,7 @@ fn muted(ui: &Ui) -> RgbaF32 {
 const ACCENT: RgbaF32 = RgbaF32::hex(0x6d8cff);
 
 impl Deck {
-    fn slide(&mut self, k: usize, ui: &mut Ui) {
+    fn slide(&self, k: usize, ui: &mut Ui) {
         match k {
             0 => self.title(ui),
             1 => self.code(ui),
@@ -282,13 +287,12 @@ impl Deck {
             });
     }
 
-    fn code(&mut self, ui: &mut Ui) {
+    fn code(&self, ui: &mut Ui) {
         let flash = self.flash.map_or(0.0, |at| {
             let t = self.now.saturating_sub(at).as_secs_f32() / 0.9;
             (1.0 - t).max(0.0)
         });
         let counter = self.counter;
-        let mut clicked = false;
         Self::page(ui, 1, "Code is the UI", |ui| {
             Panel::hstack().id(id(1, "row")).gap(40.0).show(ui, |ui| {
                 code::listing(ui, flash);
@@ -302,18 +306,14 @@ impl Deck {
                         Text::new(fmt!(ui, "clicks: {}", counter))
                             .font_size(24.0)
                             .show(ui);
-                        clicked = Button::new()
+                        Button::new()
                             .id(id(1, "button"))
                             .label("click me")
                             .show(ui)
-                            .clicked();
+                            .on_click(ui, |_| Action::Count);
                     });
             });
         });
-        if clicked {
-            self.counter += 1;
-            self.flash = Some(self.now);
-        }
     }
 
     fn layout(&self, ui: &mut Ui) {

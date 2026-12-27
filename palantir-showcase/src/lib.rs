@@ -99,21 +99,21 @@ pub mod internals {
         ///
         /// When no page has the label.
         pub fn new(label: &str, scheme: ColorScheme, palette: Palette, assets: Assets) -> Self {
+            let page = Shell::page_idx(label).expect("the tour has the page");
+            let mut app = AppState::new(page, assets);
+            Shell::prepare(&mut app);
             Self {
-                app: AppState::new(
-                    Shell::page_idx(label).expect("the tour has the page"),
-                    assets,
-                ),
+                app,
                 kits: Kits::default(),
                 scheme,
                 palette,
             }
         }
 
-        pub fn record(&mut self, ui: &mut Ui) {
+        pub fn record(&self, ui: &mut Ui) {
             let k = self.kits.kit(self.scheme, &self.palette);
             Panel::vstack().auto_id().gap(PAGE_GAP).show(ui, |ui| {
-                Shell::page_body(self.app.route.active, ui, &mut self.app, k);
+                Shell::page_body(self.app.route.active, ui, &self.app, k);
             });
         }
     }

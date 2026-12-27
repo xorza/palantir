@@ -1,11 +1,11 @@
 //! Focus & keys: a note to a friend, written and sent without the pointer.
 
-use crate::action::{Action, Ui};
 use palantir::{
     Axis, Button, Configure, FocusPolicy, Key, Panel, Shortcut, ShortcutMods, SizeSpec, Sizing,
     Text, TextEdit, UiCommands, WidgetId, Window, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -73,6 +73,7 @@ impl Demo for Focus {
             Gesture::Chord(Shortcut::new(ShortcutMods::CTRL, Key::Enter)),
         ],
         source: source!("src/demos/respond/focus.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -108,8 +109,11 @@ impl Demo for Focus {
         inspector.flag(field!(tools_stop));
     }
 
-    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+    fn prepare(&mut self, app: &mut AppState) {
         app.settings.focus_policy = self.on_miss;
+    }
+
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         letter(ui, k, |ui| {
             let to = TextEdit::new(&self.to).id(Stop::To.id());
             let to = to.size(SizeSpec::FILL_W).show(ui);
@@ -220,7 +224,6 @@ mod tests {
     use palantir::glam::UVec2;
     use palantir::{Harness, Key, Shortcut, ShortcutMods};
 
-    use crate::app_state::MAIN_WINDOW;
     use crate::demos::respond::focus::{Focus, Stop};
     use crate::page::Page;
     use crate::shell::Shell;
@@ -232,10 +235,8 @@ mod tests {
             .actions()
             .build();
         let mut shell = Shell::open(Page::Focus, h.assets());
-        shell.frame(&mut h, |shell, ui| {
-            set_preset::<Focus>(shell, preset);
-            shell.show(MAIN_WINDOW, ui);
-        });
+        set_preset::<Focus>(&mut shell, preset);
+        h.frame_app(&mut shell);
         h.frame_app(&mut shell);
         (h, shell)
     }
@@ -255,7 +256,7 @@ mod tests {
             ),
         ] {
             let (mut h, mut shell) = open(preset);
-            h.ui_mut().set_focus(Stop::To.id());
+            h.command(|commands| commands.focus(Stop::To.id()));
             h.frame_app(&mut shell);
             for &stop in stops {
                 h.key(Key::Tab);
@@ -268,7 +269,7 @@ mod tests {
     #[test]
     fn the_chord_sends_from_the_note_and_goes_back_to_the_start() {
         let (mut h, mut shell) = open("As recorded");
-        h.ui_mut().set_focus(Stop::Note.id());
+        h.command(|commands| commands.focus(Stop::Note.id()));
         h.frame_app(&mut shell);
         h.key(Shortcut::new(ShortcutMods::CTRL, Key::Enter));
         h.frame_app(&mut shell);

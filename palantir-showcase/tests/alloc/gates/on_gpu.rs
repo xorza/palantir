@@ -74,7 +74,7 @@ fn still_tree_frame_costs_the_empty_floor() {
         RENDER_SURFACE,
     );
     let floor = empty_floor(&gpu, &mut target);
-    let mut shell = Shell::open(Page::Settings, target.assets());
+    let shell = Shell::open(Page::Settings, target.assets());
     let tree = device_frames(&gpu, &mut target, |ui| {
         shell.show(MAIN_WINDOW, ui);
     });
@@ -126,7 +126,7 @@ fn scale_ramp_rasterizes_at_a_flat_cost_per_frame() {
     );
 
     let mut icons = ParkedIcons::new();
-    let mut shell = Shell::open(Page::Settings, target.assets());
+    let shell = Shell::open(Page::Settings, target.assets());
     let mut zoom = 1.0f32;
 
     let floor = empty_floor(&gpu, &mut target);

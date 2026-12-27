@@ -1,3 +1,4 @@
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::time::Duration;
 use std::{env, fs, process};
@@ -21,7 +22,6 @@ use crate::shot::script::{
 };
 use crate::shot::shot_name::ShotName;
 use crate::shot::{Folders, Mode, ShotError};
-use std::num::NonZeroU32;
 
 fn steps(text: &str) -> Vec<StepKind> {
     Script::parse(text)
@@ -688,20 +688,20 @@ const CENSUS: [(Page, [u32; 7]); 37] = [
     (Page::Strokes,      [   17,    17,      2,        3,         1,     17,     3]),
     (Page::Gradients,    [   18,    15,      2,        5,         1,     14,     1]),
     (Page::Shadows,      [   22,    20,      2,        5,         1,     19,     1]),
-    (Page::Images,       [   21,    20,      4,        3,         3,     20,     3]),
+    (Page::Images,       [   19,    18,      4,        3,         3,     18,     3]),
     (Page::Icons,        [    5,     4,      2,        1,         1,      5,     1]),
     (Page::Materials,    [   20,    19,      6,        4,         3,     19,     2]),
     (Page::Shaders,      [   12,    12,      3,        3,         3,     12,     3]),
-    (Page::GpuView,      [    7,     7,      4,        1,         3,      7,     1]),
-    (Page::Motion,       [   14,    14,      2,        6,         1,     14,     5]),
-    (Page::Drag,         [    4,     4,      2,        1,         1,      4,     1]),
+    (Page::GpuView,      [    9,     9,      4,        3,         3,      9,     1]),
+    (Page::Motion,       [   20,    20,      2,        6,         1,     20,     5]),
+    (Page::Drag,         [   10,    10,      2,        3,         1,     10,     1]),
     (Page::Focus,        [    4,     4,      2,        1,         1,      4,     1]),
     (Page::Windows,      [    6,     6,      2,        1,         1,      6,     1]),
     (Page::Background,   [   10,    10,      2,        5,         1,     10,     1]),
     (Page::CustomWidget, [    7,     7,      2,        1,         1,      7,     5]),
-    (Page::Theme,        [   13,    13,      2,        3,         1,     13,     3]),
+    (Page::Theme,        [   15,    15,      2,        3,         1,     15,     3]),
     (Page::Frames,       [   12,    12,      2,        3,         1,     12,     5]),
-    (Page::Testing,      [   12,    12,      2,        5,         1,     12,     1]),
+    (Page::Testing,      [   10,    10,      2,        5,         1,     10,     1]),
     (Page::Checks,       [    4,     2,      2,        3,         1,      2,     1]),
 ];
 

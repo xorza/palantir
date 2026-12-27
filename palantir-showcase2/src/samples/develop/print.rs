@@ -8,7 +8,7 @@ use crate::samples::develop::scene;
 /// The steps a histogram counts tones in.
 pub(super) const TONES: usize = 64;
 
-/// The developed picture. It is worked out again when its recipe changes, once a frame at most.
+/// The developed picture. It is worked out again when its recipe changes.
 #[derive(Debug)]
 pub(super) struct Print {
     raw: Vec<RawTexel>,
@@ -39,8 +39,8 @@ impl Print {
         print
     }
 
-    /// The picture by `recipe`, to paint with.
-    pub(super) fn by(&mut self, assets: &mut Assets, recipe: &Recipe) -> &ImageHandle {
+    /// Develop it by `recipe`, and write it again where a new device does not hold it.
+    pub(super) fn follow(&mut self, assets: &mut Assets, recipe: &Recipe) {
         if self.recipe != *recipe {
             self.recipe = *recipe;
             self.develop();
@@ -48,6 +48,9 @@ impl Print {
         } else if !self.handle.is_resident() {
             self.upload(assets);
         }
+    }
+
+    pub(super) const fn handle(&self) -> &ImageHandle {
         &self.handle
     }
 
@@ -101,7 +104,7 @@ mod tests {
             exposure: 1.5,
             ..Recipe::default()
         };
-        print.by(&mut assets, &brighter);
+        print.follow(&mut assets, &brighter);
         let after = middle(&print);
         assert!(
             before.iter().zip(after).all(|(&b, a)| b < a),

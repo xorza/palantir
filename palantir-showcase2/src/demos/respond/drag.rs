@@ -1,18 +1,19 @@
 //! Drag: a night's pictures, carried to the tray that keeps them or the one that does not.
 
-use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::widget::Recorder;
 use palantir::{
-    Align, Block, Border, Chrome, Configure, Corners, CursorIcon, DragState, Panel, RgbaF32, Sense,
-    Sizing, Text, WidgetId, fmt,
+    Align, Block, Border, Chrome, Configure, Corners, CursorIcon, Drag, DragPhase, Panel,
+    PointerButton, Response, RgbaF32, Sense, Sizing, Text, WidgetId, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
+use crate::stage::change;
 use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
@@ -55,6 +56,8 @@ impl Default for DragDemo {
     }
 }
 
+type OnDrag = fn(Response, &mut Ui, PointerButton, fn(Drag) -> Action) -> Response;
+
 impl Demo for DragDemo {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
@@ -62,9 +65,8 @@ impl Demo for DragDemo {
             seen_in: &[Page::Develop, Page::Patchbay],
             apis: &[
                 api!(Sense::DRAG),
-                api!(DragState::Stopped),
-                api!(Recorder::drop_target),
-                api!(Recorder::response_for),
+                api!(Response::on_drag as OnDrag),
+                api!(DragPhase::Stopped),
                 api!(Recorder::request_cursor),
                 api!(CursorIcon::Grabbing),
             ],
@@ -73,6 +75,7 @@ impl Demo for DragDemo {
         blurb: "What a widget is carried by since the press, and what lies under the pointer to take it.",
         gestures: &[Gesture::Act("drag")],
         source: source!("src/demos/respond/drag.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -122,40 +125,40 @@ impl Demo for DragDemo {
         inspector.flag(field!(cursor));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
-        // A hover stays with the widget that holds the press; this is what lies under the pointer.
-        let over = Tray::of(ui.drop_target(), &self.shots);
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
+        let (along, snap, returns) = (self.along, self.snap, self.returns);
         let board = Panel::canvas().size((Sizing::fixed(BOARD.x), Sizing::fixed(BOARD.y)));
         board.show(ui, |ui| {
-            let carrying = self.shots.iter().any(|shot| shot.carried.is_some());
+            let over = self.shots.iter().find_map(|shot| shot.carried?.over);
             for tray in Tray::ALL {
                 let held = self.shots.iter().filter(|shot| shot.tray == Some(tray));
-                tray.show(ui, k, held.count(), carrying && over == Some(tray));
+                tray.show(ui, k, held.count(), over == Some(tray));
             }
-            for (idx, shot) in self.shots.iter_mut().enumerate() {
+            for (idx, shot) in self.shots.iter().enumerate() {
                 let picture = picture(ui, k, idx, shot);
-                match picture.left.drag {
-                    DragState::Started { delta } | DragState::Active { delta } => {
-                        let delta = match self.along {
-                            Along::Both => delta,
-                            Along::X => Vec2::new(delta.x, 0.0),
-                            Along::Y => Vec2::new(0.0, delta.y),
-                        };
-                        shot.carried = Some(snapped(shot.at + delta, self.snap));
-                    }
-                    DragState::Stopped => {
-                        let to = shot.carried.take();
-                        if let Some(to) = to.filter(|_| over.is_some() || !self.returns) {
-                            (shot.at, shot.tray) = (to, over);
-                        }
-                    }
-                    DragState::Cut | DragState::None => shot.carried = None,
-                }
                 if self.cursor && picture.is_pressed() {
                     ui.request_cursor(CursorIcon::Grabbing);
                 } else if self.cursor && picture.hovered() {
                     ui.request_cursor(CursorIcon::Grab);
                 }
+                picture.on_drag(ui, PointerButton::Left, move |drag| {
+                    change(move |demo: &mut Self| {
+                        let travel = match along {
+                            Along::Both => drag.travel,
+                            Along::X => Vec2::new(drag.travel.x, 0.0),
+                            Along::Y => Vec2::new(0.0, drag.travel.y),
+                        };
+                        // A hover stays with the widget that holds the press; `over` is what lies
+                        // under the pointer.
+                        let over = Tray::of(drag.over, &demo.shots);
+                        let shot = &mut demo.shots[idx];
+                        let to = snapped(shot.at + travel, snap);
+                        shot.carried = (!drag.ended()).then_some(Carried { to, over });
+                        if drag.phase == DragPhase::Stopped && (over.is_some() || !returns) {
+                            (shot.at, shot.tray) = (to, over);
+                        }
+                    })
+                });
             }
             ghost(ui, k, &self.shots);
         });
@@ -170,9 +173,15 @@ const TRAY: Vec2 = Vec2::new(200.0, 122.0);
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Shot {
     at: Vec2,
-    /// Where it would land now, while it is carried.
-    carried: Option<Vec2>,
+    carried: Option<Carried>,
     tray: Option<Tray>,
+}
+
+/// Where a picture on its way would land now, and in what.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Carried {
+    to: Vec2,
+    over: Option<Tray>,
 }
 
 impl Shot {
@@ -248,7 +257,7 @@ fn snapped(to: Vec2, snap: f32) -> Vec2 {
 }
 
 /// The picture where it lies, faint while it is carried.
-fn picture(ui: &mut Ui, k: Kit, idx: usize, shot: &Shot) -> palantir::Response {
+fn picture(ui: &mut Ui, k: Kit, idx: usize, shot: &Shot) -> Response {
     let alpha = if shot.carried.is_some() { 0.25 } else { 1.0 };
     Block::new()
         .id(shot_id(idx))
@@ -263,7 +272,7 @@ fn picture(ui: &mut Ui, k: Kit, idx: usize, shot: &Shot) -> palantir::Response {
 /// carried over.
 fn ghost(ui: &mut Ui, k: Kit, shots: &[Shot]) {
     for (idx, shot) in shots.iter().enumerate() {
-        if let Some(to) = shot.carried {
+        if let Some(Carried { to, .. }) = shot.carried {
             Block::new()
                 .id_salt(("ghost", idx))
                 .at(to)

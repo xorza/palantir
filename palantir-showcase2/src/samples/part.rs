@@ -1,11 +1,11 @@
 //! [`Part`]: a piece of a sample, under the name of the feature it is made with.
 
-use crate::action::{Action, Ui};
 use palantir::{
     Align, Border, Button, ButtonTheme, Chrome, Configure, Corners, Panel, RgbaF32, SizeSpec,
     StatefulLook, TextStyleOverrides, WidgetId, WidgetLook,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::catalog;
 use crate::look::kit::Kit;
@@ -70,9 +70,9 @@ impl Part {
     pub(crate) fn show(
         self,
         ui: &mut Ui,
-        app: &mut AppState,
+        app: &AppState,
         k: Kit,
-        body: impl FnOnce(&mut Ui, &mut AppState),
+        body: impl FnOnce(&mut Ui, &AppState),
     ) {
         Panel::zstack()
             .id_salt(self.page)

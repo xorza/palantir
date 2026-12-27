@@ -1,8 +1,14 @@
 //! Side-layer widgets: popups (above the main tree, escaping clip), a modal dialog, tooltips
 //! (delay with warmup), context menus (secondary-click) and a menu bar.
 
-use palantir::widget::Recorder;
 use std::time::Duration;
+
+use palantir::widget::Recorder;
+use palantir::{
+    Align, Anchor, AnchorAlign, Block, Button, Checkbox, Configure, Justify, Key, Menu, MenuBar,
+    MenuItem, MenuSeparator, MenuTheme, Modal, OverlayClose, Panel, Popup, Response, Sense,
+    Shortcut, SizeSpec, Sizing, Slider, Spacing, Text, Theme, Tooltip, fmt,
+};
 
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
@@ -13,11 +19,6 @@ use crate::scaffold::dialog::Dialog;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::{
-    Align, Anchor, AnchorAlign, Block, Button, Checkbox, Configure, Justify, Key, Menu, MenuBar,
-    MenuItem, MenuSeparator, MenuTheme, Modal, OverlayClose, Panel, Popup, Response, Sense,
-    Shortcut, SizeSpec, Sizing, Slider, Spacing, Text, Theme, Tooltip, fmt,
-};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Side {
@@ -56,16 +57,20 @@ impl Default for State {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
-    app.with_page::<State, _>(|app, s| {
-        dropped_menu_section(ui, k, s);
-        material_section(ui, k);
-        anchor_section(ui, k, s);
-        modal_section(ui, k, s, &app.appearance);
-        tooltip_section(ui, k, s);
-        context_menu_section(ui, k, s);
-        menu_bar_section(ui, k, s);
-    });
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<State>();
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    let s = app.pages.get::<State>();
+    dropped_menu_section(ui, k, s);
+    material_section(ui, k);
+    anchor_section(ui, k, s);
+    modal_section(ui, k, s, &app.appearance);
+    tooltip_section(ui, k, s);
+    context_menu_section(ui, k, s);
+    menu_bar_section(ui, k, s);
 }
 
 fn material_section(ui: &mut Ui, k: Kit) {

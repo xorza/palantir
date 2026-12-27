@@ -1,7 +1,11 @@
-//! The app and its windows. The host threads `&mut AppState` into the builder closure beside
-//! `&mut Ui`, and the second window records a separate tree from the same `AppState`, so both
-//! counters are one value. A close request the app can veto (`Window::close_requested` /
-//! `Recorder::keep_open`) sits behind an unsaved-changes toggle.
+//! The app and its windows. The app owns its `AppState` and records it by reference, and the second
+//! window records a separate tree from the same one, so both counters are one value. A close the
+//! app answers itself (`Ui::on_close_request`) sits behind an unsaved-changes toggle.
+
+use palantir::{
+    Align, App, Button, Checkbox, ColorButton, ColorPicker, Configure, ProgressBar, SizeSpec, Text,
+    TextEdit, UiCommands, Waker, Window, fmt,
+};
 
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
@@ -12,38 +16,35 @@ use crate::scaffold::dialog::Dialog;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use crate::shell;
-use palantir::widget::Recorder;
-use palantir::{
-    Align, App, Button, Checkbox, ColorButton, ColorPicker, Configure, ProgressBar, SizeSpec, Text,
-    TextEdit, Waker, Window, fmt,
-};
 
+/// What a close of the main window meets.
 #[derive(Clone, Copy, Debug, Default)]
-struct ExitState {
-    pretend_dirty: bool,
-    show_dialog: bool,
+pub(crate) struct Exit {
+    pub(crate) pretend_dirty: bool,
+    /// The dialog is up.
+    asks: bool,
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Shared state")
         .apis(&[api!(type App)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
                 k,
-                "The app owns these values and passes &mut AppState into the record call beside \
-                 &mut Ui, so any depth of widgets can read and write them without a global.",
+                "The app owns these values. Its record passes &AppState beside &mut Ui, so any depth \
+                 of widgets reads them, and each widget says with an action what it changes.",
             );
             scaffold::well(ui, k, |ui| shared(ui, k, app));
         });
 
     Section::new("Second window")
-        .apis(&[api!(Recorder::open_window), api!(Window::is_window_open)])
+        .apis(&[api!(UiCommands::open_window), api!(Window::is_window_open)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
                 k,
-                "The inspector records its own tree from this same &mut AppState: change a \
+                "The inspector records its own tree from this same &AppState: change a \
                  value in either window and both show it. The live window set is the source of \
                  truth for whether it is open, so closing it from its title bar needs no bool \
                  kept in step. F8 toggles it too.",
@@ -75,14 +76,15 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
                 let running = app.job.as_ref().is_some_and(Job::is_running);
                 let done = app.job.as_ref().map_or(0, Job::done);
                 scaffold::row(ui, |ui| {
-                    if Button::new()
+                    let waker = ui.waker();
+                    Button::new()
                         .label("Start job")
                         .disabled(running)
                         .show(ui)
-                        .clicked()
-                    {
-                        app.job = Some(Job::start(ui.waker()));
-                    }
+                        .on_click(ui, move |_| {
+                            let waker = waker.clone();
+                            Action::app(|app| app.job = Some(Job::start(waker)))
+                        });
                     let line = match &app.job {
                         None => ui.intern("not started"),
                         Some(_) if running => fmt!(ui, "step {done} of {}", Job::STEPS),
@@ -95,7 +97,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
         });
 
     Section::new("Close interception")
-        .apis(&[api!(Window::close_requested), api!(Recorder::keep_open)])
+        .apis(&[api!(type Ui), api!(UiCommands::close_window)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -104,13 +106,10 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
                  vetoes the request and asks first.",
             );
             scaffold::well(ui, k, |ui| {
-                let exit = app.pages.state::<ExitState>();
-                Checkbox::new(exit.pretend_dirty)
+                Checkbox::new(app.exit.pretend_dirty)
                     .label("simulate unsaved changes")
                     .show(ui)
-                    .on_change(ui, |v| {
-                        Action::set(|s: &mut ExitState| &mut s.pretend_dirty, v)
-                    });
+                    .on_change(ui, |v| Action::app(move |app| app.exit.pretend_dirty = v));
                 // The OS close button needs a real window, which no harness drives.
                 scaffold::checklist(
                     ui,
@@ -124,23 +123,27 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
         });
 }
 
-/// Ask both windows to close, as their title bars do: with changes pending the main one asks first.
-pub(crate) fn quit(ui: &mut Ui) {
-    ui.request_close(shell::MAIN_WINDOW);
-    ui.request_close(shell::INSPECTOR_WINDOW);
+/// Close both windows, as their title bars do: with changes pending the main one asks first.
+pub(crate) fn quit() -> Action {
+    Action::asking(|app, commands| {
+        close(app, commands);
+        commands.close_window(shell::INSPECTOR_WINDOW);
+    })
 }
 
-/// Wire into the main window's frame after the page content: with changes pending the OS close
-/// is vetoed and a dialog asks; the window closes for real on Discard or Save & Close.
-pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &mut AppState) {
-    app.with_page::<ExitState, _>(|app, exit| {
-        if ui.close_requested() && exit.pretend_dirty {
-            ui.keep_open();
-            exit.show_dialog = true;
-        }
-        if !exit.show_dialog {
-            return;
-        }
+fn close(app: &mut AppState, commands: &mut UiCommands) {
+    if app.exit.pretend_dirty {
+        app.exit.asks = true;
+    } else {
+        commands.close_window(shell::MAIN_WINDOW);
+    }
+}
+
+/// Wire into the main window's frame after the page content: with changes pending a close of the
+/// window asks in a dialog; the window closes for real on Discard or Save & Close.
+pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &AppState) {
+    ui.on_close_request(|| Action::asking(|app, commands| close(app, commands)));
+    if app.exit.asks {
         let accent = app.appearance.accent_button(ui.color_scheme());
         let shown = Dialog {
             title: "Close with unsaved changes?",
@@ -161,16 +164,16 @@ pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &mut AppState) {
                 .show(ui)
                 .on_click(ui, |_| {
                     Action::asking(|app, commands| {
-                        app.pages.state::<ExitState>().pretend_dirty = false;
+                        app.exit.pretend_dirty = false;
                         commands.close_window(shell::MAIN_WINDOW);
                     })
                 })
                 .closes_overlay(ui);
         });
-        shown.response.on_close(ui, |_| {
-            Action::page(|exit: &mut ExitState| exit.show_dialog = false)
-        });
-    });
+        shown
+            .response
+            .on_close(ui, |_| Action::app(|app| app.exit.asks = false));
+    }
 }
 
 pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &AppState) {
@@ -218,13 +221,38 @@ fn counter(ui: &mut Ui, k: Kit, app: &AppState) {
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
-    use palantir::{AgentWindow, Harness, PlayStep, Shortcut, WindowCommand};
+    use palantir::{
+        AgentWindow, App, Commands, Frame, Harness, PlayStep, Shortcut, Window, WindowCommand,
+        WindowSettings,
+    };
+    use std::vec;
 
-    use crate::pages::windows::ExitState;
+    use crate::action::Action;
     use crate::shell::{INSPECTOR_WINDOW, MAIN_WINDOW, Shell};
 
-    /// Ctrl+Q asks both windows, whichever has the keyboard. The main one closes with nothing
-    /// unsaved, and else shows the dialog: Cancel stays and Discard closes.
+    /// The tour's second window, in the harness's one.
+    struct Inspector(Shell);
+
+    impl App for Inspector {
+        type Action = Action;
+
+        fn update(
+            &mut self,
+            window: &Window,
+            actions: vec::Drain<'_, Action>,
+            commands: &mut Commands<Action>,
+        ) {
+            self.0.update(window, actions, commands);
+        }
+
+        fn record(&mut self, frame: Frame<'_, Action>) {
+            let ui = frame.begin(WindowSettings::default());
+            self.0.show(INSPECTOR_WINDOW, ui);
+        }
+    }
+
+    /// Ctrl+Q closes both windows, whichever has the keyboard, but the main one stays with changes
+    /// unsaved and shows the dialog: Cancel stays and Discard closes.
     #[test]
     fn quitting_asks_over_unsaved_changes() {
         let main = WindowCommand::Close(MAIN_WINDOW);
@@ -238,18 +266,17 @@ mod tests {
                 .actions()
                 .build();
             let mut shell = Shell::open(0, h.assets());
-            shell.app.pages.state::<ExitState>().pretend_dirty = dirty;
+            shell.app.exit.pretend_dirty = dirty;
             h.session(&mut shell).settle().unwrap();
             let quit: PlayStep = PlayStep::Key(Shortcut::ctrl('Q'));
             h.session(&mut shell).play(&[quit]).unwrap();
-            let mut asked = vec![
-                WindowCommand::RequestClose(MAIN_WINDOW),
-                WindowCommand::RequestClose(INSPECTOR_WINDOW),
-            ];
-            if !dirty {
-                asked.push(main.clone());
-            }
-            assert_eq!(h.window_commands(), asked, "unsaved: {dirty}");
+            let inspector = WindowCommand::Close(INSPECTOR_WINDOW);
+            let closed = if dirty {
+                vec![inspector]
+            } else {
+                vec![main.clone(), inspector]
+            };
+            assert_eq!(h.window_commands(), closed, "unsaved: {dirty}");
             if let Some(answer) = answer {
                 h.click(answer);
                 h.frame_app(&mut shell);
@@ -261,10 +288,13 @@ mod tests {
             .mono()
             .actions()
             .build();
-        let mut shell = Shell::open(0, h.assets());
-        h.frame(|ui| shell.show(INSPECTOR_WINDOW, ui));
+        let mut inspector = Inspector(Shell::open(0, h.assets()));
+        h.frame_app(&mut inspector);
         h.key(Shortcut::ctrl('Q'));
-        h.frame(|ui| shell.show(INSPECTOR_WINDOW, ui));
-        assert_eq!(h.window_commands().len(), 2);
+        h.frame_app(&mut inspector);
+        assert_eq!(
+            h.window_commands(),
+            [main, WindowCommand::Close(INSPECTOR_WINDOW)]
+        );
     }
 }

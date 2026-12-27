@@ -2,7 +2,6 @@
 
 use std::time::Duration;
 
-use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     Align, Border, Button, Chrome, Configure, Corners, Lens, Material, MaterialPaint, MotionRole,
@@ -10,6 +9,7 @@ use palantir::{
     Text, WidgetId,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -80,6 +80,7 @@ impl Demo for Materials {
         blurb: "Blur, frost or bend what lies under a card or a popup; with less transparency, each paints its fallback.",
         gestures: &[],
         source: source!("src/demos/light/materials.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -147,7 +148,7 @@ impl Demo for Materials {
         inspector.color(field!(fallback));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, _k: Kit) {
         let fill = RgbaF32::WHITE.with_alpha(self.fill);
         let mut material = match self.look {
             Look::Blur => Material::blur(self.blur),
@@ -278,11 +279,11 @@ mod tests {
         let mut shell = Shell::open(Page::Materials, h.assets());
         h.frame_app(&mut shell);
         h.frame_app(&mut shell);
-        assert!(!PopupTrigger::is_open(h.ui_mut(), popup_button()));
+        assert!(!PopupTrigger::is_open(h.ui(), popup_button()));
         let button = h.ui().response_for(popup_button()).layout_rect.unwrap();
         h.click(button.center());
         h.frame_app(&mut shell);
         h.frame_app(&mut shell);
-        assert!(PopupTrigger::is_open(h.ui_mut(), popup_button()));
+        assert!(PopupTrigger::is_open(h.ui(), popup_button()));
     }
 }

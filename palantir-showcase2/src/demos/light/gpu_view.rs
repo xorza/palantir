@@ -4,10 +4,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use crate::action::Ui;
 use palantir::glam::{Mat4, Vec2};
-use palantir::{Configure, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuView, Sense, SizeSpec, WidgetId};
+use palantir::{
+    Configure, DragPhase, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuView, PointerButton, Sense,
+    SizeSpec, WidgetId,
+};
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::cube_renderer::CubeRenderer;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
@@ -20,6 +23,8 @@ use crate::stage::{self, Demo, Preset};
 struct Cube {
     renderer: CubeRenderer,
     turn: Turn,
+    /// The turn its texture shows.
+    painted: Option<Turn>,
 }
 
 /// How far the cube is turned, in radians.
@@ -57,6 +62,7 @@ impl GpuPaint for Cube {
         let Turn { yaw, pitch } = self.turn;
         let model = Mat4::from_rotation_y(yaw) * Mat4::from_rotation_x(pitch);
         self.renderer.paint(ctx, model);
+        self.painted = Some(self.turn);
     }
 }
 
@@ -85,6 +91,7 @@ impl Demo for Cubes {
         blurb: "Your own wgpu passes in a widget, clipped, stacked and repainted with the page, and idle at rest.",
         gestures: &[Gesture::Act("drag")],
         source: source!("src/demos/light/gpu_view.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -107,29 +114,40 @@ impl Demo for Cubes {
         inspector.number(field!(speed), speed);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {
-        let drag = ui.response_for(view_id()).left.drag;
-        if drag.started() {
-            self.pressed = self.cube.borrow().turn;
-        }
-        if let Some(travel) = drag.delta() {
-            self.cube.borrow_mut().turn = self.pressed.by(travel);
-        }
+    fn prepare(&mut self, app: &mut AppState) {
+        let now = app.now;
         let turning = self.speed > 0.0;
-        if turning {
-            let now = ui.now();
-            let passed = now - self.turned.replace(now).unwrap_or(now);
-            self.cube.borrow_mut().turn.yaw += self.speed * passed.as_secs_f32();
-            ui.request_repaint();
-        } else {
-            self.turned = None;
+        if let Some(last) = self.turned.filter(|_| turning) {
+            let yaw = self.speed * now.saturating_sub(last).as_secs_f32();
+            self.cube.borrow_mut().turn.yaw += yaw;
+            self.pressed.yaw += yaw;
         }
+        self.turned = turning.then_some(now);
+    }
+
+    fn stage(&self, ui: &mut Ui, _app: &AppState, _k: Kit) {
+        if self.speed > 0.0 {
+            ui.request_repaint();
+        }
+        let turned = {
+            let cube = self.cube.borrow();
+            cube.painted != Some(cube.turn)
+        };
         GpuView::new(&self.cube)
             .id(view_id())
-            .repaint(turning || drag.is_live())
+            .repaint(turned)
             .sense(Sense::DRAG)
             .size(SizeSpec::FILL)
-            .show(ui);
+            .show(ui)
+            .on_drag(ui, PointerButton::Left, |drag| {
+                stage::change(move |demo: &mut Self| {
+                    let mut cube = demo.cube.borrow_mut();
+                    if drag.phase == DragPhase::Started {
+                        demo.pressed = cube.turn;
+                    }
+                    cube.turn = demo.pressed.by(drag.travel);
+                })
+            });
     }
 }
 
@@ -144,7 +162,6 @@ mod tests {
     use palantir::{Harness, InputEvent, PointerButton, PointerKind};
     use std::time::Duration;
 
-    use crate::app_state::MAIN_WINDOW;
     use crate::demos::light::gpu_view::{Cubes, Turn, view_id};
     use crate::page::Page;
     use crate::shell::Shell;
@@ -161,10 +178,8 @@ mod tests {
         let mut shell = Shell::open(Page::GpuView, h.assets());
         let mut turned = |h: &mut Harness<Action>, preset: &str, after: Duration| {
             h.advance(after);
-            shell.frame(h, |shell, ui| {
-                set_preset::<Cubes>(shell, preset);
-                shell.show(MAIN_WINDOW, ui);
-            });
+            set_preset::<Cubes>(&mut shell, preset);
+            h.frame_app(&mut shell);
             demo::<Cubes, _>(&mut shell, |cubes| cubes.cube.borrow().turn.yaw)
         };
         let half = Duration::from_millis(500);

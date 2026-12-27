@@ -2,6 +2,17 @@
 //! cascade-disables the network group, and Apply starts a fake sync. The
 //! right column demos ButtonTheme styling and a progress bar; below, `Expander` disclosure.
 
+use std::time::Duration;
+
+use palantir::{
+    AnimationSpec, Axis, Border, Button, ButtonTheme, Checkbox, Chrome, ComboBox, Configure,
+    Corners, DragValue, Expander, ExpanderTheme, Panel, ProgressBar, RadioGroup, RgbaF32,
+    Separator, SizeSpec, Sizing, Slider, SlotDefaults, Spinner, StatefulLook, Switch, Text,
+    TextEdit, TextStyleOverrides, Tooltip, WidgetLook, fmt,
+};
+
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::Col;
 use crate::scaffold::api;
@@ -9,16 +20,6 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use std::time::Duration;
-
-use crate::action::{Action, Ui};
-use crate::app_state::AppState;
-use palantir::{
-    AnimationSpec, Axis, Border, Button, ButtonTheme, Checkbox, Chrome, ComboBox, Configure,
-    Corners, DragValue, Expander, ExpanderTheme, Panel, ProgressBar, RadioGroup, RgbaF32,
-    Separator, SizeSpec, Sizing, Slider, SlotDefaults, Spinner, StatefulLook, Switch, Text,
-    TextEdit, TextStyleOverrides, Tooltip, WidgetLook, fmt,
-};
 
 static REGIONS: [&str; 5] = [
     "Europe",
@@ -50,7 +51,7 @@ struct State {
     updates: Updates,
     volume: f64,
     fps: i64,
-    /// When the sync under way started.
+    /// When the last sync started.
     syncing: Option<Duration>,
     progress: f32,
     /// Each disclosure demo holds one, so the state a collapsed body keeps or loses is visible.
@@ -78,24 +79,37 @@ impl Default for State {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+impl State {
+    /// How far the sync under way is at `now`, by the clock and not by an animation, which reduced
+    /// motion snaps to its end.
+    fn synced(&self, now: Duration) -> Option<f32> {
+        let passed = now.saturating_sub(self.syncing?);
+        (passed < SYNC).then(|| passed.div_duration_f32(SYNC))
+    }
+}
+
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<State>();
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     let themes = Themes {
         accent: app.appearance.accent_button(ui.color_scheme()),
         outlined: outlined_style(k, &ui.theme().button),
         danger: danger_style(k, &ui.theme().button),
     };
 
-    app.with_page::<State, _>(|_, s| {
-        scaffold::cols(ui, |ui, col| match col {
-            Col::Left => Section::new("Settings form")
-                .apis(&[api!(Panel::disabled)])
-                .show(ui, k, |ui| form(ui, k, s, &themes)),
-            Col::Right => side(ui, k, s, &themes),
-        });
-        Section::new("Disclosure")
-            .apis(&[api!(Expander::start_open), api!(Expander::keep_body)])
-            .show(ui, k, |ui| disclosure(ui, k, s));
+    let s = app.pages.get::<State>();
+    scaffold::cols(ui, |ui, col| match col {
+        Col::Left => Section::new("Settings form")
+            .apis(&[api!(Panel::disabled)])
+            .show(ui, k, |ui| form(ui, k, s, &themes)),
+        Col::Right => side(ui, k, s, &themes),
     });
+    Section::new("Disclosure")
+        .apis(&[api!(Expander::start_open), api!(Expander::keep_body)])
+        .show(ui, k, |ui| disclosure(ui, k, s));
 }
 
 /// The three things an [`Expander`] decides: whether it starts open, whether its reveal animates,
@@ -176,7 +190,7 @@ struct Themes {
     danger: ButtonTheme,
 }
 
-fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
+fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
     Panel::vstack()
         .size((Sizing::fixed(360.0), Sizing::HUG))
         .padding(M.space.lg)
@@ -268,22 +282,20 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
 
             Separator::horizontal().show(ui);
             Panel::hstack().gap(M.space.sm).show(ui, |ui| {
-                if Button::new()
+                Button::new()
                     .label("Apply")
                     .style(&themes.accent)
                     .show(ui)
-                    .clicked()
-                {
-                    s.syncing = Some(ui.now());
-                }
-                if Button::new()
+                    .on_click(ui, |_| {
+                        Action::app(|app| {
+                            app.pages.state::<State>().syncing = Some(app.now);
+                        })
+                    });
+                Button::new()
                     .style(&themes.outlined)
                     .label("Reset")
                     .show(ui)
-                    .clicked()
-                {
-                    *s = State::default();
-                }
+                    .on_click(ui, |_| Action::page(|s: &mut State| *s = State::default()));
                 let delete = Button::new()
                     .style(&themes.danger)
                     .label("Delete profile")
@@ -295,16 +307,11 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
                 .show(ui);
             });
 
-            // How far the sync is, by the clock and not by an animation, which reduced motion snaps
-            // to its end. The bar shows only while a sync runs, so the form holds no empty track at
-            // rest.
-            let passed = s.syncing.map(|since| ui.now().saturating_sub(since));
-            let Some(passed) = passed.filter(|&passed| passed < SYNC) else {
-                s.syncing = None;
+            // The bar shows only while a sync runs, so the form holds no empty track at rest.
+            let Some(frac) = s.synced(ui.now()) else {
                 return;
             };
             ui.request_repaint();
-            let frac = passed.as_secs_f32() / SYNC.as_secs_f32();
             ProgressBar::new(frac).show(ui);
             scaffold::row(ui, |ui| {
                 Spinner::new().size(16.0).show(ui);
@@ -446,46 +453,43 @@ fn danger_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
     use std::time::Duration;
 
-    use crate::action::Ui;
     use palantir::glam::UVec2;
     use palantir::{
-        AnimationSpec, ColorScheme, ExpanderTheme, Harness, Palette, Preference, Reduction,
-        SlotDefaults, Theme, UiPreferences,
+        AnimationSpec, ColorScheme, ExpanderTheme, Harness, Preference, Reduction, SlotDefaults,
+        Theme,
     };
 
-    use crate::app_state::AppState;
-    use crate::pages::controls::{State, animated_expander, build};
-    use crate::scaffold::kit::Kits;
+    use crate::pages::controls::{State, animated_expander};
+    use crate::shell::Shell;
 
     /// Apply runs a sync of 1.5 s, 15 frames of 100 ms, under reduced motion too, and again after.
     #[test]
     fn a_sync_takes_its_time_whatever_the_motion() {
-        let k = Kits::default().kit(ColorScheme::Dark, &Palette::DARK);
         for motion in [Reduction::Unreduced, Reduction::Reduced] {
             let mut h = Harness::builder(UVec2::new(1000, 1600))
                 .mono()
                 .actions()
                 .build();
-            h.edit_settings(|settings| {
-                settings.preferences = UiPreferences {
-                    motion: Preference::Fixed(motion),
-                    ..UiPreferences::default()
-                }
-            });
-            let app = RefCell::new(AppState::new(0, h.assets()));
-            let mut record = |ui: &mut Ui| build(ui, k, &mut app.borrow_mut());
-            h.prime(2, &mut record);
-            let syncs = || app.borrow_mut().pages.state::<State>().syncing.is_some();
+            let page = Shell::page_idx("Controls").expect("the tour has the page");
+            let mut shell = Shell::open(page, h.assets());
+            shell.app.settings.preferences.motion = Preference::Fixed(motion);
+            h.frame_app(&mut shell);
+            h.frame_app(&mut shell);
+            let synced = |shell: &Shell| shell.app.pages.get::<State>().synced(shell.app.now);
             for _ in 0..2 {
                 h.click("Apply");
-                h.frame(&mut record);
-                h.advance_frames(14, Duration::from_millis(100), &mut record);
-                assert!(syncs(), "{motion:?}");
-                h.advance_frames(1, Duration::from_millis(100), &mut record);
-                assert!(!syncs(), "{motion:?}");
+                h.frame_app(&mut shell);
+                for _ in 0..14 {
+                    h.advance(Duration::from_millis(100));
+                    h.frame_app(&mut shell);
+                }
+                let frac = synced(&shell).expect("it runs still");
+                assert!((frac - 14.0 / 15.0).abs() < 1e-6, "{motion:?}: {frac}");
+                h.advance(Duration::from_millis(100));
+                h.frame_app(&mut shell);
+                assert_eq!(synced(&shell), None, "{motion:?}");
             }
         }
     }

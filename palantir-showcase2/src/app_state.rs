@@ -1,14 +1,18 @@
 //! What the whole tour shares, threaded into every page beside the `Ui`.
 
+use std::time::Duration;
+
 use palantir::{
     Assets, FocusPolicy, FontFamily, Preference, Reduction, RgbaF32, UiPreferences, WindowSettings,
     WindowToken,
 };
 
+use crate::catalog;
 use crate::demos::arrange::text;
 use crate::demos::light::shaders;
 use crate::demos::paint::icons::DemoIcons;
 use crate::demos::paint::images::Pictures;
+use crate::frame_counts::FrameCounts;
 use crate::home;
 use crate::job::Job;
 use crate::look::appearance::Appearance;
@@ -21,8 +25,8 @@ pub const MAIN_WINDOW: WindowToken = WindowToken(0);
 /// The windows page's second window, over the same state.
 pub(crate) const SECOND_WINDOW: WindowToken = WindowToken(1);
 
-/// The app's state: the host threads `&mut AppState` into the record call beside `&mut Ui`, so
-/// any page, and the second window, reads and writes it without a global.
+/// The app's state: its record passes `&AppState` beside `&mut Ui`, so any page, and the second
+/// window, reads it without a global, and [`Action`](crate::action::Action)s change it.
 #[derive(Debug)]
 pub(crate) struct AppState {
     pub(crate) assets: Assets,
@@ -34,6 +38,9 @@ pub(crate) struct AppState {
     pub(crate) color: RgbaF32,
     pub(crate) appearance: Appearance,
     pub(crate) pages: PageStates,
+    /// The update's time, and the frames behind it.
+    pub(crate) now: Duration,
+    pub(crate) frames: FrameCounts,
     /// The background work's job, while one runs or since it finished.
     pub(crate) job: Option<Job>,
     /// Whether the main window asks before it closes, and whether it is asking.
@@ -77,6 +84,8 @@ impl AppState {
             color: RgbaF32::hex(0x3b82f6),
             appearance: Appearance::new(),
             pages: PageStates::default(),
+            now: Duration::ZERO,
+            frames: FrameCounts::default(),
             job: None,
             unsaved: false,
             asks_to_close: false,
@@ -85,23 +94,26 @@ impl AppState {
         }
     }
 
-    /// Run `body` over a page's own state beside the rest, as a page that still changes both as it
-    /// records needs.
+    /// Run `change` over a page's own state beside the rest.
     pub(crate) fn with_page<S: Default + 'static, R>(
         &mut self,
-        body: impl FnOnce(&mut Self, &mut S) -> R,
+        change: impl FnOnce(&mut Self, &mut S) -> R,
     ) -> R {
         let mut state = self.pages.lend::<S>();
-        let result = body(self, &mut state);
+        let result = change(self, &mut state);
         self.pages.take_back(state);
         result
     }
 
-    /// Ready the state for a record: the themes stand for the look's edits, and a picture a new
-    /// device does not hold is written again.
-    pub(crate) fn refresh(&mut self) {
-        self.appearance.apply(&mut self.assets, &mut self.settings);
+    /// Ready the state for a record: a picture a new device does not hold is written again, the
+    /// job's steps are taken in, the page readies its own, and the themes follow the look.
+    pub(crate) fn prepare(&mut self) {
         self.pictures.refill(&mut self.assets);
+        if let Some(job) = &mut self.job {
+            job.take();
+        }
+        (catalog::entry(self.route.page()).prepare)(self);
+        self.appearance.apply(&mut self.assets, &mut self.settings);
     }
 
     /// Open `page`.

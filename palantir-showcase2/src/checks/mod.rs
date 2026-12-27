@@ -3,12 +3,12 @@
 
 mod clips;
 
-use crate::action::{Action, Ui};
 use palantir::{
     Align, Checkbox, Configure, CursorIcon, Panel, Sense, SizeSpec, Sizing, Text, TextEdit,
     TextWrap, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, PageKind, source};
 use crate::look::kit::Kit;
@@ -20,6 +20,7 @@ pub(crate) const ENTRY: &Entry = &Entry {
     blurb: "What no test can see: pointers, an input method, the close button, the edges of clips.",
     gestures: &[],
     source: source!("src/checks/mod.rs"),
+    prepare: |app| app.pages.open::<Checks>(),
     show,
 };
 
@@ -61,28 +62,27 @@ struct Checks {
     edits: u32,
 }
 
-fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
-    app.with_page::<Checks, _>(|_, checks| {
-        part(ui, k, "Pointers", |ui| {
-            note(ui, k, "Hover each: the platform draws its own.");
-            cursors(ui, k);
-        });
-        part(ui, k, "Input method", |ui| {
-            let how = "Turn on an input method, such as Japanese, Romaji on macOS: type nihon, \
+fn show(ui: &mut Ui, app: &AppState, k: Kit) {
+    let checks = app.pages.get::<Checks>();
+    part(ui, k, "Pointers", |ui| {
+        note(ui, k, "Hover each: the platform draws its own.");
+        cursors(ui, k);
+    });
+    part(ui, k, "Input method", |ui| {
+        let how = "Turn on an input method, such as Japanese, Romaji on macOS: type nihon, \
                        Space to pick a candidate, Enter to commit.";
-            note(ui, k, how);
-            input_method(ui, k, checks);
-            list(ui, checks.ticks, 0, &INPUT_METHOD);
-        });
-        part(ui, k, "The close button", |ui| {
-            list(ui, checks.ticks, INPUT_METHOD.len(), &CLOSE);
-        });
-        part(ui, k, "Rounded clips", |ui| {
-            let what = "Each clip cuts what runs past it along its own arc, smooth and with nothing \
+        note(ui, k, how);
+        input_method(ui, k, checks);
+        list(ui, checks.ticks, 0, &INPUT_METHOD);
+    });
+    part(ui, k, "The close button", |ui| {
+        list(ui, checks.ticks, INPUT_METHOD.len(), &CLOSE);
+    });
+    part(ui, k, "Rounded clips", |ui| {
+        let what = "Each clip cuts what runs past it along its own arc, smooth and with nothing \
                         left outside; one inside another is cut by both.";
-            note(ui, k, what);
-            clip_cases(ui, k);
-        });
+        note(ui, k, what);
+        clip_cases(ui, k);
     });
 }
 

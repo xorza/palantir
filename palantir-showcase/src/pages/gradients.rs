@@ -1,6 +1,14 @@
 //! Gradient brushes. Each tile paints a `Block` whose `Chrome.fill` carries one gradient variant.
 //! Vivid stops make spread and interpolation differences read at a glance.
 
+use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
+
+use palantir::glam::Vec2;
+use palantir::{
+    Block, Brush, Chrome, ColorButton, ColorPicker, ComboBox, Configure, Corners, Gradient,
+    GradientGeometry, Interpolation, RadialGeometry, RgbaF32, SizeSpec, Sizing, Spread, Stop,
+};
+
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::scaffold;
@@ -10,12 +18,6 @@ use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
-use palantir::glam::Vec2;
-use palantir::{
-    Block, Brush, Chrome, ColorButton, ColorPicker, ComboBox, Configure, Corners, Gradient,
-    GradientGeometry, Interpolation, RadialGeometry, RgbaF32, SizeSpec, Sizing, Spread, Stop,
-};
-use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 
 const NAVY: RgbaF32 = RgbaF32::hex(0x1a1a2e);
 const BLUE: RgbaF32 = RgbaF32::hex(0x4c5cdb);
@@ -24,7 +26,12 @@ const YELLOW: RgbaF32 = RgbaF32::hex(0xfacc15);
 const RED: RgbaF32 = RgbaF32::hex(0xff5e44);
 const GREEN: RgbaF32 = RgbaF32::hex(0x46c46c);
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<LiveGradient>();
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Linear")
         .apis(&[
             api!(type Gradient),
@@ -115,7 +122,7 @@ impl Default for LiveGradient {
     }
 }
 
-fn live(ui: &mut Ui, k: Kit, app: &mut AppState) {
+fn live(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Live gradient")
         .apis(&[api!(Gradient::with_interpolation)])
         .show(ui, k, |ui| {
@@ -125,36 +132,35 @@ fn live(ui: &mut Ui, k: Kit, app: &mut AppState) {
                 "Pick two stops, turn the axis and change the space they blend in: red to green \
                  through linear RGB passes a muddy midpoint Oklab avoids.",
             );
-            app.with_page::<LiveGradient, _>(|_, l| {
-                scaffold::row(ui, |ui| {
-                    ColorButton::new(ColorPicker::new(l.from))
-                        .id_salt("from")
-                        .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.from, v));
-                    ColorButton::new(ColorPicker::new(l.to))
-                        .id_salt("to")
-                        .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.to, v));
-                    ComboBox::labeled(&l.space, SPACES, |space| space.0)
-                        .size((Sizing::fixed(120.0), Sizing::HUG))
-                        .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.space, v));
-                });
-                Knob {
-                    label: "angle",
-                    range: 0.0..=360.0,
-                    step: 5.0,
-                    unit: "°",
-                }
-                .show(ui, k, l.angle)
-                .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.angle, v));
-                let space = l.space.1;
-                let brush = Gradient::linear((l.angle).to_radians(), [l.from, l.to])
-                    .with_interpolation(space);
-                DemoCell::new("the knobs' brush")
-                    .size(360.0, TILE)
-                    .show(ui, k, |ui| gradient_frame(ui, filled(brush)));
+            let l = app.pages.get::<LiveGradient>();
+            scaffold::row(ui, |ui| {
+                ColorButton::new(ColorPicker::new(l.from))
+                    .id_salt("from")
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.from, v));
+                ColorButton::new(ColorPicker::new(l.to))
+                    .id_salt("to")
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.to, v));
+                ComboBox::labeled(&l.space, SPACES, |space| space.0)
+                    .size((Sizing::fixed(120.0), Sizing::HUG))
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.space, v));
             });
+            Knob {
+                label: "angle",
+                range: 0.0..=360.0,
+                step: 5.0,
+                unit: "°",
+            }
+            .show(ui, k, l.angle)
+            .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.angle, v));
+            let space = l.space.1;
+            let brush =
+                Gradient::linear((l.angle).to_radians(), [l.from, l.to]).with_interpolation(space);
+            DemoCell::new("the knobs' brush")
+                .size(360.0, TILE)
+                .show(ui, k, |ui| gradient_frame(ui, filled(brush)));
         });
 }
 

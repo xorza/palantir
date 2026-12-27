@@ -21,7 +21,7 @@ pub(crate) mod tokens;
 /// The checked spelling of an API a page shows: expands to the path as text after the compiler
 /// resolves it, so a rename breaks the build.
 ///
-/// - `api!(Ui::keep_open)`: a value path (function, method, associated const or unit variant).
+/// - `api!(Recorder::request_repaint)`: a value path (function, method, associated const or unit variant).
 /// - `api!(Recorder::animate as fn(&mut Recorder, ..) -> Animated<f32>)`: a generic function; the pointer type fixes
 ///   arguments a turbofish can't.
 /// - `api!(type TabbedView)`: a type, trait or module item, for a method whose generic receiver

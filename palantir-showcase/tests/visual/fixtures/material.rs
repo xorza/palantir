@@ -216,7 +216,7 @@ fn showcase_materials_page_matches_golden() {
         2,
         |commands| PopupTrigger::open(commands, internals::materials_popup_button()),
         |assets| {
-            let mut page = PageScene::new("Materials", ColorScheme::Dark, FIXTURE_PALETTE, assets);
+            let page = PageScene::new("Materials", ColorScheme::Dark, FIXTURE_PALETTE, assets);
             move |ui| page.record(ui)
         },
     );
@@ -232,8 +232,7 @@ fn showcase2_materials_page_matches_golden() {
         2,
         |commands| PopupTrigger::open(commands, tour::materials_popup_button()),
         |assets| {
-            let mut page =
-                TourScene::new(Page::Materials, ColorScheme::Dark, FIXTURE_PALETTE, assets);
+            let page = TourScene::new(Page::Materials, ColorScheme::Dark, FIXTURE_PALETTE, assets);
             move |ui| page.record(ui)
         },
     );

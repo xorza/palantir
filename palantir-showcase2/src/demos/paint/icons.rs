@@ -1,11 +1,11 @@
 //! Icons: a toolbar of four, each an SVG drawn into the texture at the very size it shows at.
 
-use crate::action::Ui;
 use palantir::{
     Align, Assets, Configure, IconHandle, IconPaint, IconSet, IconTable, Panel, RgbaF32, Shape,
     Sizing, Text,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -101,6 +101,7 @@ impl Demo for Icons {
         blurb: "SVGs drawn anew at each size they show at, never scaled, so an edge stays exact at 16 px and at 160.",
         gestures: &[],
         source: source!("src/demos/paint/icons.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -173,7 +174,7 @@ impl Demo for Icons {
         inspector.flag(field!(gray));
     }
 
-    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, app: &AppState, k: Kit) {
         let icons = app.demo_icons.icons;
         Panel::wrap_hstack()
             .gap(24.0)

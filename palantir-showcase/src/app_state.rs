@@ -1,7 +1,8 @@
 //! What the whole tour shares, threaded into every page beside the `Ui`.
 
-use palantir::{Assets, Preference, Reduction, RgbaF32, UiPreferences, WindowSettings};
 use std::time::Duration;
+
+use palantir::{Assets, Preference, Reduction, RgbaF32, UiPreferences, WindowSettings};
 
 use crate::appearance::Appearance;
 use crate::job::Job;
@@ -10,11 +11,12 @@ use crate::pages::effects;
 use crate::pages::icons::Icons;
 use crate::pages::images::Sources;
 use crate::pages::motion::TurnSources;
+use crate::pages::windows::Exit;
 use crate::route::Route;
 use crate::scaffold::rail::SchemeIcons;
 
-/// The app's state: the host threads `&mut AppState` into the record call beside `&mut Ui`, so
-/// any page, and the inspector window, reads and writes it without a global.
+/// The app's state: its record passes `&AppState` beside `&mut Ui`, so any page, and the inspector
+/// window, reads it without a global, and [`Action`](crate::action::Action)s change it.
 #[derive(Debug)]
 pub(crate) struct AppState {
     pub(crate) assets: Assets,
@@ -31,6 +33,7 @@ pub(crate) struct AppState {
     pub(crate) now: Duration,
     /// The windows page's background job, while one runs or since it finished.
     pub(crate) job: Option<Job>,
+    pub(crate) exit: Exit,
     pub(crate) scheme_icons: SchemeIcons,
     pub(crate) icons: Icons,
     pub(crate) images: Sources,
@@ -68,26 +71,18 @@ impl AppState {
             pages: PageStates::default(),
             now: Duration::ZERO,
             job: None,
+            exit: Exit::default(),
         }
     }
 
-    /// Run `body` over a page's own state beside the rest, as a page that still changes both as it
-    /// records needs.
-    pub(crate) fn with_page<S: Default + 'static, R>(
-        &mut self,
-        body: impl FnOnce(&mut Self, &mut S) -> R,
-    ) -> R {
-        let mut state = self.pages.lend::<S>();
-        let result = body(self, &mut state);
-        self.pages.take_back(state);
-        result
-    }
-
-    /// Ready the state for a record: the themes stand for the look's edits, and an image a new
-    /// device does not hold is written again.
+    /// Ready the state for a record: the themes stand for the look's edits, an image a new device
+    /// does not hold is written again, and the job's steps are taken in.
     pub(crate) fn refresh(&mut self) {
         self.appearance.apply(&mut self.assets, &mut self.settings);
         self.images.refill(&mut self.assets);
         self.turn.refill(&mut self.assets);
+        if let Some(job) = &mut self.job {
+            job.take();
+        }
     }
 }

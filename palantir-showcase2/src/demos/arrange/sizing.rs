@@ -1,8 +1,8 @@
 //! Sizing: a toolbar whose three parts each take their width another way.
 
-use crate::action::Ui;
 use palantir::{Configure, Justify, Panel, SizeSpec, Sizing, Text, VAlign, Visibility, WidgetId};
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -78,6 +78,7 @@ impl Demo for SizingDemo {
         blurb: "Fixed takes its pixels, Hug takes its content, Fill shares what is left.",
         gestures: &[],
         source: source!("src/demos/arrange/sizing.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -139,7 +140,7 @@ impl Demo for SizingDemo {
         inspector.choice(field!(visibility), &VISIBILITY);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         Panel::hstack()
             .size(SizeSpec::FILL_W)
             .max_size((760.0, f32::INFINITY))

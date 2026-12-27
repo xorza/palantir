@@ -56,8 +56,13 @@ struct Cell {
     col: u32,
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
-    app.with_page::<State, _>(|_, s| split_panes(ui, k, s));
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<State>();
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    split_panes(ui, k, app.pages.get::<State>());
 }
 
 fn split_panes(ui: &mut Ui, k: Kit, s: &State) {

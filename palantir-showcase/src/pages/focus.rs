@@ -1,6 +1,13 @@
 //! Keyboard focus end to end. Palantir's harness tests hold each behavior a section shows, so the
 //! page carries no list to check by hand.
 
+use palantir::widget::Recorder;
+use palantir::{
+    Axis, Button, Checkbox, ColorButton, ColorPicker, ComboBox, Configure, DragValue, FocusPolicy,
+    FocusRingTheme, Grid, Modal, Panel, PopupTrigger, RadioGroup, Response, SizeSpec, Sizing,
+    Slider, Switch, TabEnd, Text, TextEdit, Track, UiCommands, WidgetId, Window, WindowSettings,
+};
+
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::appearance::Appearance;
@@ -9,12 +16,6 @@ use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::widget::Recorder;
-use palantir::{
-    Axis, Button, Checkbox, ColorButton, ColorPicker, ComboBox, Configure, DragValue, FocusPolicy,
-    FocusRingTheme, Grid, Modal, Panel, PopupTrigger, RadioGroup, Response, SizeSpec, Sizing,
-    Slider, Switch, TabEnd, Text, TextEdit, Track, UiCommands, WidgetId, Window, WindowSettings,
-};
 
 static PLANS: [&str; 3] = ["Free", "Pro", "Team"];
 const LIST: [&str; 5] = ["Inbox", "Drafts", "Sent", "Archive", "Trash"];
@@ -84,8 +85,13 @@ fn form_id() -> WidgetId {
     WidgetId::from_hash("showcase::focus::form")
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
-    app.with_page::<State, _>(|app, s| page(ui, k, s, app));
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<State>();
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    page(ui, k, app.pages.get::<State>(), app);
 }
 
 fn page(ui: &mut Ui, k: Kit, s: &State, app: &AppState) {

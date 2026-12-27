@@ -2,12 +2,12 @@
 
 use std::time::Duration;
 
-use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     Button, Configure, Corners, Panel, ProgressBar, Rect, Shape, Sizing, Text, Waker, Window, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::job::Job;
@@ -46,6 +46,7 @@ impl Demo for Background {
         blurb: "A thread wakes the window when there is news; no frame is spent asking.",
         gestures: &[Gesture::Act("click")],
         source: source!("src/demos/respond/background.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -83,16 +84,18 @@ impl Demo for Background {
         inspector.number(field!(step_ms), step);
     }
 
-    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, app: &AppState, k: Kit) {
         let running = app.job.as_ref().is_some_and(Job::is_running);
         card(ui, k, |ui| {
             let start = Button::new().label("Stack the frames").disabled(running);
-            if start.show(ui).clicked() {
-                let frames = u16::try_from(self.frames).expect("the knob holds a count");
-                let step = Duration::from_secs_f32(self.step_ms / 1000.0);
-                // The thread keeps the waker and calls `Waker::wake` after each frame it stacks.
-                app.job = Some(Job::start(ui.waker(), frames, step));
-            }
+            let frames = u16::try_from(self.frames).expect("the knob holds a count");
+            let step = Duration::from_secs_f32(self.step_ms / 1000.0);
+            // The thread keeps the waker and calls `Waker::wake` after each frame it stacks.
+            let waker = ui.waker();
+            start.show(ui).on_click(ui, move |_| {
+                let waker = waker.clone();
+                Action::app(move |app| app.job = Some(Job::start(waker, frames, step)))
+            });
             let Some(job) = &app.job else {
                 Text::new("not started").style(&k.t.caption()).show(ui);
                 return;

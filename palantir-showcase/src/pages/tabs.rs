@@ -1,9 +1,11 @@
 //! The two tab widgets: a page view bound to an index, and the strip on its own with content of
 //! the app's, close buttons and overflow.
 
+use std::array;
+
 use palantir::{
-    Block, Button, Chrome, Configure, Corners, Panel, SizeSpec, Sizing, TabChip, TabItem, TabKey,
-    TabOperation, TabOverflow, TabStrip, TabbedView, Text, fmt,
+    Block, Button, Chrome, Configure, Corners, Panel, Recording, SizeSpec, Sizing, TabChip,
+    TabItem, TabKey, TabOperation, TabOverflow, TabStrip, TabbedView, Text, WidgetId, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -40,9 +42,6 @@ struct State {
     overflowing: usize,
     /// Chips the strip demo has closed, so a close reads as a real removal.
     open: Vec<u64>,
-    /// The frame's chips, rebuilt every frame since labels are interned per frame, into this
-    /// buffer to keep its capacity.
-    items: Vec<TabItem>,
 }
 
 impl State {
@@ -79,113 +78,118 @@ impl Default for State {
             picked: 1,
             overflowing: 0,
             open: (0..4).collect(),
-            items: Vec::with_capacity(MANY.len()),
         }
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
-    app.with_page::<State, _>(|_, s| {
-        Section::new("Tabbed view")
-            .apis(&[api!(type TabbedView)])
-            .show(ui, k, |ui| {
-                scaffold::note(
-                    ui,
-                    k,
-                    "A strip over a content area. Click a chip, or focus the strip and move with the \
-                     arrow keys, Home and End. Drag a chip to reorder, close one with its button; \
-                     the view names each of them, and the page applies it to its own list.",
-                );
-                Panel::vstack()
-                    .size((Sizing::FILL, Sizing::fixed(180.0)))
-                    .padding(M.space.md)
-                    .chrome(k.t.card())
-                    .show(ui, |ui| tabbed_view(ui, k, s));
-                scaffold::row(ui, |ui| {
-                    let next = POOL.into_iter().find(|page| !s.pages.contains(page));
-                    let add = Button::new()
-                        .label("+ Add page")
-                        .disabled(next.is_none())
-                        .show(ui);
-                    if let Some(page) = next {
-                        add.on_click(ui, move |_| {
-                            Action::page(move |s: &mut State| {
-                                s.pages.push(page);
-                                s.page = s.pages.len() - 1;
-                                s.last = Some(Edit::Added(page));
-                            })
-                        });
-                    }
-                    let last = match s.last {
-                        None => ui.intern("—"),
-                        Some(Edit::Added(page)) => fmt!(ui, "added {page}"),
-                        Some(Edit::Closed(page)) => fmt!(ui, "closed {page}"),
-                        Some(Edit::Moved { page, to }) => fmt!(ui, "moved {page} to slot {to}"),
-                    };
-                    scaffold::readout(ui, k, "last edit", last);
-                });
-            });
-
-        Section::new("The strip alone")
-            .apis(&[api!(TabStrip::new), api!(TabChip::show_label)])
-            .show(ui, k, |ui| {
-                scaffold::note(
-                    ui,
-                    k,
-                    "TabStrip draws each chip's frame and close button, and the app records what \
-                     the chip shows: here the label and, on the even layers, a dot in the \
-                     chip's ink. Close a chip with its button.",
-                );
-                strip_demo(ui, k, s);
-            });
-
-        Section::new("Overflow")
-            .apis(&[api!(TabOverflow::Menu)])
-            .show(ui, k, |ui| {
-                scaffold::note(
-                    ui,
-                    k,
-                    "More chips than room. They pan under the wheel, and the trailing button lists \
-                 every tab so one that scrolled out is still reachable.",
-                );
-                Panel::vstack()
-                    .size((Sizing::fixed(320.0), Sizing::HUG))
-                    .padding(M.space.md)
-                    .chrome(k.t.card())
-                    .show(ui, |ui| {
-                        s.items.clear();
-                        for (i, label) in MANY.iter().enumerate() {
-                            s.items.push(TabItem::new(TabKey::of(i), ui.intern(*label)));
-                        }
-                        TabStrip::new(&s.items)
-                            .selected_idx(s.overflowing)
-                            .overflow(TabOverflow::Menu)
-                            .show(ui, |ui, chip| chip.show_label(ui))
-                            .on_activate(ui, |i| {
-                                Action::set(|s: &mut State| &mut s.overflowing, i)
-                            });
-                    });
-                scaffold::readout(ui, k, "showing", MANY[s.overflowing]);
-            });
-    });
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<State>();
 }
 
-fn strip_demo(ui: &mut Ui, k: Kit, s: &mut State) {
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    let s = app.pages.get::<State>();
+    Section::new("Tabbed view")
+        .apis(&[api!(type TabbedView)])
+        .show(ui, k, |ui| {
+            scaffold::note(
+                ui,
+                k,
+                "A strip over a content area. Click a chip, or focus the strip and move with the \
+                     arrow keys, Home and End. Drag a chip to reorder, close one with its button; \
+                     the view names each of them, and the page applies it to its own list.",
+            );
+            Panel::vstack()
+                .size((Sizing::FILL, Sizing::fixed(180.0)))
+                .padding(M.space.md)
+                .chrome(k.t.card())
+                .show(ui, |ui| tabbed_view(ui, k, s));
+            scaffold::row(ui, |ui| {
+                let next = POOL.into_iter().find(|page| !s.pages.contains(page));
+                let add = Button::new()
+                    .label("+ Add page")
+                    .disabled(next.is_none())
+                    .show(ui);
+                if let Some(page) = next {
+                    add.on_click(ui, move |_| {
+                        Action::page(move |s: &mut State| {
+                            s.pages.push(page);
+                            s.page = s.pages.len() - 1;
+                            s.last = Some(Edit::Added(page));
+                        })
+                    });
+                }
+                let last = match s.last {
+                    None => ui.intern("—"),
+                    Some(Edit::Added(page)) => fmt!(ui, "added {page}"),
+                    Some(Edit::Closed(page)) => fmt!(ui, "closed {page}"),
+                    Some(Edit::Moved { page, to }) => fmt!(ui, "moved {page} to slot {to}"),
+                };
+                scaffold::readout(ui, k, "last edit", last);
+            });
+        });
+
+    Section::new("The strip alone")
+        .apis(&[api!(TabStrip::new), api!(TabChip::show_label)])
+        .show(ui, k, |ui| {
+            scaffold::note(
+                ui,
+                k,
+                "TabStrip draws each chip's frame and close button, and the app records what \
+                     the chip shows: here the label and, on the even layers, a dot in the \
+                     chip's ink. Close a chip with its button.",
+            );
+            strip_demo(ui, k, s);
+        });
+
+    Section::new("Overflow")
+        .apis(&[api!(TabOverflow::Menu)])
+        .show(ui, k, |ui| {
+            scaffold::note(
+                ui,
+                k,
+                "More chips than room. They pan under the wheel, and the trailing button lists \
+                 every tab so one that scrolled out is still reachable.",
+            );
+            Panel::vstack()
+                .size((Sizing::fixed(320.0), Sizing::HUG))
+                .padding(M.space.md)
+                .chrome(k.t.card())
+                .show(ui, |ui| {
+                    let items: [TabItem; MANY.len()] =
+                        array::from_fn(|i| TabItem::new(TabKey::of(i), ui.intern(MANY[i])));
+                    TabStrip::new(&items)
+                        .selected_idx(s.overflowing)
+                        .overflow(TabOverflow::Menu)
+                        .show(ui, |ui, chip| chip.show_label(ui))
+                        .on_activate(ui, |i| Action::set(|s: &mut State| &mut s.overflowing, i));
+                });
+            scaffold::readout(ui, k, "showing", MANY[s.overflowing]);
+        });
+}
+
+fn strip_demo(ui: &mut Ui, k: Kit, s: &State) {
     scaffold::well(ui, k, |ui| {
-        s.items.clear();
-        for &key in &s.open {
-            s.items.push(TabItem {
-                closable: true,
-                ..TabItem::new(TabKey::of(key), fmt!(ui, "layer {key}"))
-            });
-        }
-        let open = &s.open;
-        TabStrip::new(&s.items)
-            .selected_idx(s.picked)
-            .show(ui, |ui, chip| layer_chip(ui, chip, open[chip.idx]))
-            .on_operation(ui, |operation| {
-                Action::page(move |s: &mut State| s.operate_layers(operation))
-            });
+        // Labels are interned per record, so the chips are built in each, into a buffer the window
+        // keeps.
+        ui.with_state::<Vec<TabItem>, _>(
+            WidgetId::from_hash("showcase::tabs::layers"),
+            |ui, items| {
+                items.clear();
+                for &key in &s.open {
+                    items.push(TabItem {
+                        closable: true,
+                        ..TabItem::new(TabKey::of(key), fmt!(ui, "layer {key}"))
+                    });
+                }
+                TabStrip::new(items)
+                    .selected_idx(s.picked)
+                    .show(ui, |ui, chip| layer_chip(ui, chip, s.open[chip.idx]))
+                    .on_operation(ui, |operation| {
+                        Action::page(move |s: &mut State| s.operate_layers(operation))
+                    });
+            },
+        );
     });
     let line = fmt!(ui, "{} open, slot {} selected", s.open.len(), s.picked);
     scaffold::readout(ui, k, "chips", line);

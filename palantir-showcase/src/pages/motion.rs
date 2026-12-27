@@ -1,6 +1,19 @@
 //! Motion over time: `Recorder::animate` value interpolation (easing bars), the drag lifecycle driving
 //! position (cards), and a paint animation's turn on every shape kind.
 
+use std::array;
+use std::time::Duration;
+
+use palantir::glam::{UVec2, Vec2};
+use palantir::widget::Recorder;
+use palantir::{
+    AddedShape, Animated, AnimationRequest, AnimationSpec, Assets, Block, Border, Button, Chrome,
+    Configure, Corners, Drag, DragPhase, Easing, Fit, GlyphFont, IconHandle, IconPaint, IconSet,
+    IconTable, Image, ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint, PaintAnimation,
+    Panel, PointerButton, Rect, RgbaF32, Sense, Shadow, Shape, Size, SizeSpec, Sizing, Spinner,
+    Stroke, Text, TranslateScale, VAlign, WidgetId,
+};
+
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::made_image::MadeImage;
@@ -11,18 +24,6 @@ use crate::scaffold::kit::{Kit, Swatches};
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::Recording;
-use palantir::glam::{UVec2, Vec2};
-use palantir::widget::Recorder;
-use palantir::{
-    AddedShape, Animated, AnimationRequest, AnimationSpec, Assets, Block, Border, Button, Chrome,
-    Configure, Corners, Easing, Fit, GlyphFont, IconHandle, IconPaint, IconSet, IconTable, Image,
-    ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint, PaintAnimation, Panel, Rect, RgbaF32,
-    Sense, Shadow, Shape, Size, SizeSpec, Sizing, Spinner, Stroke, Text, TranslateScale, VAlign,
-    WidgetId,
-};
-use std::array;
-use std::time::Duration;
 
 #[derive(Debug)]
 struct Bars {
@@ -46,6 +47,17 @@ impl Default for Bars {
             duration_ms: 300.0,
             run: None,
         }
+    }
+}
+
+impl Bars {
+    /// Send the bars the other way, from `started` on.
+    fn toggle(&mut self, started: Duration) {
+        self.wide = !self.wide;
+        self.run = Some(Run {
+            started,
+            length: Duration::from_secs_f32(self.duration_ms / 1000.0),
+        });
     }
 }
 
@@ -90,10 +102,16 @@ const CARDS: [Card; 3] = [
     },
 ];
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<Bars>();
+    app.pages.open::<Cards>();
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     spinner(ui, k);
     easing(ui, k, app);
-    drag(ui, k);
+    drag(ui, k, app.pages.get());
     turn(ui, k, &app.turn);
 }
 
@@ -248,7 +266,7 @@ fn turn(ui: &mut Ui, k: Kit, sources: &TurnSources) {
         });
 }
 
-fn easing(ui: &mut Ui, k: Kit, app: &mut AppState) {
+fn easing(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Easing")
         .apis(&[
             api!(
@@ -271,70 +289,68 @@ fn easing(ui: &mut Ui, k: Kit, app: &mut AppState) {
                  all the other way. Each request's motion is essential, so the bars move under \
                  reduced motion too, where a decorative one snaps to its end.",
             );
-            app.with_page::<Bars, _>(|_, s| {
-                scaffold::row(ui, |ui| {
-                    if Button::new().label("Toggle").show(ui).clicked() {
-                        s.wide = !s.wide;
-                        s.run = Some(Run {
-                            started: ui.now(),
-                            length: Duration::from_secs_f32(s.duration_ms / 1000.0),
-                        });
-                    }
-                    Knob {
-                        label: "duration",
-                        range: 100.0..=2000.0,
-                        step: 50.0,
-                        unit: " ms",
-                    }
-                    .show(ui, k, s.duration_ms)
-                    .on_change(ui, |v| Action::set(|s: &mut Bars| &mut s.duration_ms, v));
+            let s = app.pages.get::<Bars>();
+            scaffold::row(ui, |ui| {
+                Button::new().label("Toggle").show(ui).on_click(ui, |_| {
+                    Action::app(|app| {
+                        let started = app.now;
+                        app.pages.state::<Bars>().toggle(started);
+                    })
                 });
-                let target = if s.wide { 420.0 } else { 80.0 };
-                let duration = Duration::from_secs_f32(s.duration_ms / 1000.0);
-                let t = s.run.map_or(1.0, |run| {
-                    (ui.now().saturating_sub(run.started).as_secs_f32() / run.length.as_secs_f32())
-                        .min(1.0)
-                });
-                if t < 1.0 {
-                    ui.request_repaint();
+                Knob {
+                    label: "duration",
+                    range: 100.0..=2000.0,
+                    step: 50.0,
+                    unit: " ms",
                 }
-                scaffold::tiles(ui, |ui| {
-                    for (label, easing) in [
-                        ("linear", Easing::Linear),
-                        ("out-cubic", Easing::OutCubic),
-                        ("out-back", Easing::OutBack),
-                    ] {
-                        DemoCell::new(label).size(160.0, 120.0).show(ui, k, |ui| {
-                            plot(ui, k, easing, t);
-                        });
-                    }
-                });
-                scaffold::well(ui, k, |ui| {
-                    for bar in [
-                        Bar {
-                            key: "linear",
-                            label: "linear",
-                            spec: AnimationSpec::duration(duration, Easing::Linear),
-                        },
-                        Bar {
-                            key: "out-cubic",
-                            label: "out-cubic",
-                            spec: AnimationSpec::duration(duration, Easing::OutCubic),
-                        },
-                        Bar {
-                            key: "out-back",
-                            label: "out-back — overshoots",
-                            spec: AnimationSpec::duration(duration, Easing::OutBack),
-                        },
-                        Bar {
-                            key: "spring-soft",
-                            label: "soft spring",
-                            spec: AnimationSpec::SPRING,
-                        },
-                    ] {
-                        bar.show(ui, k, target);
-                    }
-                });
+                .show(ui, k, s.duration_ms)
+                .on_change(ui, |v| Action::set(|s: &mut Bars| &mut s.duration_ms, v));
+            });
+            let target = if s.wide { 420.0 } else { 80.0 };
+            let duration = Duration::from_secs_f32(s.duration_ms / 1000.0);
+            let t = s.run.map_or(1.0, |run| {
+                (ui.now().saturating_sub(run.started).as_secs_f32() / run.length.as_secs_f32())
+                    .min(1.0)
+            });
+            if t < 1.0 {
+                ui.request_repaint();
+            }
+            scaffold::tiles(ui, |ui| {
+                for (label, easing) in [
+                    ("linear", Easing::Linear),
+                    ("out-cubic", Easing::OutCubic),
+                    ("out-back", Easing::OutBack),
+                ] {
+                    DemoCell::new(label).size(160.0, 120.0).show(ui, k, |ui| {
+                        plot(ui, k, easing, t);
+                    });
+                }
+            });
+            scaffold::well(ui, k, |ui| {
+                for bar in [
+                    Bar {
+                        key: "linear",
+                        label: "linear",
+                        spec: AnimationSpec::duration(duration, Easing::Linear),
+                    },
+                    Bar {
+                        key: "out-cubic",
+                        label: "out-cubic",
+                        spec: AnimationSpec::duration(duration, Easing::OutCubic),
+                    },
+                    Bar {
+                        key: "out-back",
+                        label: "out-back — overshoots",
+                        spec: AnimationSpec::duration(duration, Easing::OutBack),
+                    },
+                    Bar {
+                        key: "spring-soft",
+                        label: "soft spring",
+                        spec: AnimationSpec::SPRING,
+                    },
+                ] {
+                    bar.show(ui, k, target);
+                }
             });
         });
 }
@@ -391,17 +407,12 @@ impl Bar {
 }
 
 /// Three draggable cards on a Canvas; the dragged card records last to paint on top.
-fn drag(ui: &mut Ui, k: Kit) {
-    let dragging = CARDS.iter().position(|card| {
-        ui.state::<CardState>(WidgetId::from_hash(card.key))
-            .is_some_and(|state| state.dragging)
-    });
-
+fn drag(ui: &mut Ui, k: Kit, cards: &Cards) {
     Section::new("Drag").show(ui, k, |ui| {
         scaffold::note(
             ui,
             k,
-            "Grab a card. Each card adds the drag delta to the position it had \
+            "Grab a card. Each card adds the drag's travel to the position it had \
                  when the drag started, so the page tracks no pointer of its own. The \
                  card in hand records last, so it paints above the others.",
         );
@@ -410,27 +421,54 @@ fn drag(ui: &mut Ui, k: Kit) {
             .chrome(k.t.card())
             .clip_rounded()
             .show(ui, |ui| {
-                for (i, card) in CARDS.iter().enumerate() {
-                    if Some(i) != dragging {
-                        card.show(ui, k);
-                    }
-                }
-                if let Some(i) = dragging {
-                    CARDS[i].show(ui, k);
+                let held = cards.held.map(|held| held.card);
+                let others = (0..CARDS.len()).filter(|&idx| Some(idx) != held);
+                for idx in others.chain(held) {
+                    CARDS[idx].show(ui, k, idx, cards.at[idx]);
                 }
             });
     });
 }
 
-#[derive(Default, Debug)]
-struct CardState {
-    pos: Option<Vec2>,
-    /// Position when `drag_started` fired; `pos = anchor + drag_delta`.
-    anchor: Vec2,
-    dragging: bool,
+/// Where the cards lie.
+#[derive(Debug)]
+struct Cards {
+    at: [Vec2; CARDS.len()],
+    held: Option<Held>,
 }
 
-#[derive(Debug)]
+/// The card in hand, and where it lay when its drag started.
+#[derive(Clone, Copy, Debug)]
+struct Held {
+    card: usize,
+    from: Vec2,
+}
+
+impl Default for Cards {
+    fn default() -> Self {
+        Self {
+            at: CARDS.map(|card| card.initial),
+            held: None,
+        }
+    }
+}
+
+impl Cards {
+    fn carry(&mut self, card: usize, drag: Drag) {
+        if drag.phase == DragPhase::Started {
+            let from = self.at[card];
+            self.held = Some(Held { card, from });
+        }
+        if let Some(held) = self.held {
+            self.at[held.card] = held.from + drag.travel;
+        }
+        if drag.ended() {
+            self.held = None;
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 struct Card {
     key: &'static str,
     initial: Vec2,
@@ -438,30 +476,20 @@ struct Card {
 }
 
 impl Card {
-    fn show(&self, ui: &mut Ui, k: Kit) {
-        let id = WidgetId::from_hash(self.key);
-        ui.with_state::<CardState, _>(id, |ui, state| {
-            let pos = state.pos.get_or_insert(self.initial);
-            let r = Block::new()
-                .id(id)
-                .size((Sizing::fixed(CARD_W), Sizing::fixed(CARD_H)))
-                .at(*pos)
-                .sense(Sense::DRAG)
-                .chrome(
-                    Chrome::rounded((self.accent)(&k.swatch), Corners::all(6.0))
-                        .with_border(Border::new(k.t.border, 1.0)),
-                )
-                .show(ui);
-            if r.left.drag.started() {
-                state.anchor = *pos;
-                state.dragging = true;
-            }
-            if let Some(delta) = r.left.drag.delta() {
-                *pos = state.anchor + delta;
-            } else if state.dragging {
-                state.dragging = false;
-            }
-        });
+    fn show(&self, ui: &mut Ui, k: Kit, idx: usize, at: Vec2) {
+        Block::new()
+            .id(WidgetId::from_hash(self.key))
+            .size((Sizing::fixed(CARD_W), Sizing::fixed(CARD_H)))
+            .at(at)
+            .sense(Sense::DRAG)
+            .chrome(
+                Chrome::rounded((self.accent)(&k.swatch), Corners::all(6.0))
+                    .with_border(Border::new(k.t.border, 1.0)),
+            )
+            .show(ui)
+            .on_drag(ui, PointerButton::Left, move |drag| {
+                Action::page(move |cards: &mut Cards| cards.carry(idx, drag))
+            });
     }
 }
 

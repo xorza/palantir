@@ -1,13 +1,10 @@
 //! One widget or small composition per fixture, each painting the same tree every frame on a strict-zero budget.
 
-use crate::harness;
-use crate::harness::Audit;
-use palantir::UiCommands;
-use palantir::{Harness, Recording};
 use std::convert::Infallible;
 use std::rc::Rc;
 use std::time::Duration;
 
+use palantir::UiCommands;
 use palantir::glam::Vec2;
 use palantir::internals::Ui;
 use palantir::{
@@ -16,6 +13,10 @@ use palantir::{
     ProgressBar, RadioGroup, RgbaF32, Scroll, Separator, Shortcut, SizeSpec, Sizing, Slider,
     SlotDefaults, Spinner, SwatchRow, Switch, Text, TextEdit, Theme, Tooltip, WidgetId,
 };
+use palantir::{Harness, Recording};
+
+use crate::harness;
+use crate::harness::Audit;
 
 #[test]
 fn empty_frame_alloc_free() {
@@ -191,10 +192,10 @@ fn long_multiline_selection_alloc_free() {
     let editor_id = WidgetId::from_hash("alloc-long-selection");
     let document = "selected line\n".repeat(32);
     Audit::new().text().run(move |ui| {
-        ui.set_focus(editor_id);
         TextEdit::new(&document)
             .id(editor_id)
             .multiline(true)
+            .autofocus(true)
             .select_all_on_focus(true)
             .size((Sizing::fixed(360.0), Sizing::fixed(500.0)))
             .show(ui);

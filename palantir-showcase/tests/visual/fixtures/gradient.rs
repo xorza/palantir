@@ -110,7 +110,7 @@ fn showcase_gradients_page_matches_golden() {
         0,
         |_| {},
         |assets| {
-            let mut page = PageScene::new("Gradients", ColorScheme::Dark, FIXTURE_PALETTE, assets);
+            let page = PageScene::new("Gradients", ColorScheme::Dark, FIXTURE_PALETTE, assets);
             move |ui| page.record(ui)
         },
     );
@@ -126,8 +126,7 @@ fn showcase2_gradients_page_matches_golden() {
         2,
         |_| {},
         |assets| {
-            let mut page =
-                TourScene::new(Page::Gradients, ColorScheme::Dark, FIXTURE_PALETTE, assets);
+            let page = TourScene::new(Page::Gradients, ColorScheme::Dark, FIXTURE_PALETTE, assets);
             move |ui| page.record(ui)
         },
     );

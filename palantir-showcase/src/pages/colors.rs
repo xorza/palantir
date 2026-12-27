@@ -4,6 +4,11 @@
 //! The field and both bars are exact per texel, so the Okhsv square keeps one brightness across
 //! the hue circle where HSV does not; switch the model under the panel to compare.
 
+use palantir::{
+    Button, ColorButton, ColorCoords, ColorField, ColorModel, ColorPicker, ColorScheme, ColorStrip,
+    ColorSwatch, Configure, Panel, RgbaF32, Sizing, SwatchRow, VAlign,
+};
+
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::scaffold;
@@ -11,10 +16,6 @@ use crate::scaffold::api;
 use crate::scaffold::kit::{Kit, Swatches};
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::{
-    Button, ColorButton, ColorCoords, ColorField, ColorModel, ColorPicker, ColorScheme, ColorStrip,
-    ColorSwatch, Configure, Panel, RgbaF32, Sizing, SwatchRow, VAlign,
-};
 
 #[derive(Debug)]
 struct State {
@@ -49,48 +50,57 @@ impl State {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
-    app.with_page::<State, _>(|app, state| {
-        Section::new("Picker").apis(&[api!(ColorPicker::alpha), api!(ColorPicker::swatches)]).show(ui, k, |ui| {
-                scaffold::note(ui, k,
-                    "The whole panel: field, hue and alpha bars, preview, channel values, the \
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<State>();
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    let state = app.pages.get::<State>();
+    Section::new("Picker")
+        .apis(&[api!(ColorPicker::alpha), api!(ColorPicker::swatches)])
+        .show(ui, k, |ui| {
+            scaffold::note(
+                ui,
+                k,
+                "The whole panel: field, hue and alpha bars, preview, channel values, the \
                      model switch, and a swatch row the picker keeps itself. The second panel \
                      shows an app-owned swatch row instead, filled by each commit of the first.",
-                );
-                panels(ui, |ui| {
-                    panel(ui, k, |ui| {
-                        ColorPicker::new(state.picked)
-                            .alpha(true)
-                            .swatches(SwatchRow::History)
-                            .show(ui)
-                            .on_change(ui, |v| Action::set(|s: &mut State| &mut s.picked, v))
-                            .on_commit(ui, |v| Action::page(move |s: &mut State| s.keep(v)));
-                    });
-                    panel(ui, k, |ui| {
-                        ColorPicker::new(state.accent)
-                            .swatches(SwatchRow::Fixed(&state.recent))
-                            .show(ui)
-                            .on_change(ui, |v| Action::set(|s: &mut State| &mut s.accent, v));
-                    });
+            );
+            panels(ui, |ui| {
+                panel(ui, k, |ui| {
+                    ColorPicker::new(state.picked)
+                        .alpha(true)
+                        .swatches(SwatchRow::History)
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.picked, v))
+                        .on_commit(ui, |v| Action::page(move |s: &mut State| s.keep(v)));
                 });
-                // The first panel's color as the tour's accent seed, solved per scheme.
-                scaffold::row(ui, |ui| {
-                    let picked = state.picked;
-                    Button::new()
-                        .label("Use as accent")
+                panel(ui, k, |ui| {
+                    ColorPicker::new(state.accent)
+                        .swatches(SwatchRow::Fixed(&state.recent))
                         .show(ui)
-                        .on_click(ui, move |_| {
-                            Action::app(move |app| app.appearance.set_seed(Some(picked)))
-                        });
-                    Button::new()
-                        .label("Stock accent")
-                        .disabled(app.appearance.seed().is_none())
-                        .show(ui)
-                        .on_click(ui, |_| Action::app(|app| app.appearance.set_seed(None)));
+                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.accent, v));
                 });
             });
+            // The first panel's color as the tour's accent seed, solved per scheme.
+            scaffold::row(ui, |ui| {
+                let picked = state.picked;
+                Button::new()
+                    .label("Use as accent")
+                    .show(ui)
+                    .on_click(ui, move |_| {
+                        Action::app(move |app| app.appearance.set_seed(Some(picked)))
+                    });
+                Button::new()
+                    .label("Stock accent")
+                    .disabled(app.appearance.seed().is_none())
+                    .show(ui)
+                    .on_click(ui, |_| Action::app(|app| app.appearance.set_seed(None)));
+            });
+        });
 
-        Section::new("Parts").apis(&[
+    Section::new("Parts").apis(&[
                 api!(ColorField::new),
                 api!(ColorStrip::hue),
                 api!(ColorField::texel_size),
@@ -128,19 +138,26 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
                 });
             });
 
-        Section::new("Chip").apis(&[api!(ColorButton::new)]).show(ui, k, |ui| {
-            scaffold::note(ui, k,
+    Section::new("Chip")
+        .apis(&[api!(ColorButton::new)])
+        .show(ui, k, |ui| {
+            scaffold::note(
+                ui,
+                k,
                 "A chip that opens the panel in a popup, beside a swatch that echoes what it \
                  holds. Click outside or press Escape to close it.",
             );
             scaffold::row(ui, |ui| {
-                ColorButton::new(ColorPicker::new(state.port).alpha(true).swatches(SwatchRow::History))
-                    .show(ui)
-                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.port, v));
+                ColorButton::new(
+                    ColorPicker::new(state.port)
+                        .alpha(true)
+                        .swatches(SwatchRow::History),
+                )
+                .show(ui)
+                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.port, v));
                 ColorSwatch::new(state.port).show(ui);
             });
         });
-    });
 }
 
 #[track_caller]

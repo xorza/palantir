@@ -1,11 +1,11 @@
 //! Text field: a target's name, typed on one line or several, bound live or kept until Enter.
 
-use crate::action::{Action, Ui};
 use palantir::{
     Align, Button, Configure, EditEnd, EditableLabel, Key, Panel, Response, Shortcut, SizeSpec,
     Sizing, Text, TextEdit, TextEvent, TextWrap, UiCommands, WidgetId, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -79,6 +79,7 @@ impl Demo for TextFields {
             Gesture::Chord(Shortcut::key(Key::Escape)),
         ],
         source: source!("src/demos/control/text_field.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -139,7 +140,7 @@ impl Demo for TextFields {
         inspector.flag(field!(select_all));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let height = if self.multiline {
             Sizing::fixed(96.0)
         } else {
@@ -279,7 +280,6 @@ mod tests {
     use palantir::glam::UVec2;
     use palantir::{Harness, Key};
 
-    use crate::app_state::MAIN_WINDOW;
     use crate::demos::control::text_field::{TextFields, field_id};
     use crate::page::Page;
     use crate::shell::Shell;
@@ -295,10 +295,8 @@ mod tests {
                 .actions()
                 .build();
             let mut shell = Shell::open(Page::TextField, h.assets());
-            shell.frame(&mut h, |shell, ui| {
-                set_preset::<TextFields>(shell, preset);
-                shell.show(MAIN_WINDOW, ui);
-            });
+            set_preset::<TextFields>(&mut shell, preset);
+            h.frame_app(&mut shell);
             h.frame_app(&mut shell);
             let name =
                 |shell: &mut Shell| demo::<TextFields, _>(shell, |fields| fields.name.clone());

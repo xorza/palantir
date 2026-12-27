@@ -1,22 +1,22 @@
 //! Overlays: a picture's caption, and all that can open over it.
 
-use crate::stage::change;
-use palantir::widget::Recorder;
 use std::time::Duration;
 
-use crate::action::{Action, Ui};
+use palantir::widget::Recorder;
 use palantir::{
     Align, Anchor, AnchorAlign, Axis, Button, ButtonTheme, Configure, Key, Menu, MenuBar, MenuItem,
     MenuSeparator, Modal, OverlayClose, Panel, Popup, PopupTrigger, Rect, Response, Sense,
     Shortcut, Sizing, Text, Tooltip, VAlign, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::dialog::Dialog;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
+use crate::stage::change;
 use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
@@ -125,6 +125,7 @@ impl Demo for Overlays {
             Gesture::Chord(Shortcut::key(Key::Escape)),
         ],
         source: source!("src/demos/control/overlays.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -175,7 +176,7 @@ impl Demo for Overlays {
         inspector.number(field!(width), px(120.0..=400.0));
     }
 
-    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, app: &AppState, k: Kit) {
         match self.overlay {
             Overlay::Popup => {
                 let button = Button::new().label("Edit ▾").show(ui);
@@ -338,7 +339,6 @@ mod tests {
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, Harness, Key, Shortcut};
 
-    use crate::app_state::MAIN_WINDOW;
     use crate::demos::control::overlays::Overlays;
     use crate::page::Page;
     use crate::shell::Shell;
@@ -351,10 +351,8 @@ mod tests {
             .actions()
             .build();
         let mut shell = Shell::open(Page::Overlays, h.assets());
-        shell.frame(&mut h, |shell, ui| {
-            set_preset::<Overlays>(shell, preset);
-            shell.show(MAIN_WINDOW, ui);
-        });
+        set_preset::<Overlays>(&mut shell, preset);
+        h.frame_app(&mut shell);
         h.session(&mut shell).settle().unwrap();
         (h, shell)
     }

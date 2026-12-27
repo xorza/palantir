@@ -3,17 +3,18 @@
 //!
 //! Buffers live in one [`Page`] of the app's page states, so they survive page switches.
 
+use palantir::widget::Recorder;
+use palantir::{
+    Align, Button, ComboBox, Configure, DragValue, EditEnd, EditableLabel, HAlign, SizeSpec,
+    Sizing, Switch, Text, TextEdit, UiCommands, VAlign, WidgetId, fmt,
+};
+
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
-use palantir::widget::Recorder;
-use palantir::{
-    Align, Button, ComboBox, Configure, DragValue, EditEnd, EditableLabel, HAlign, SizeSpec,
-    Sizing, Switch, Text, TextEdit, UiCommands, VAlign, WidgetId, fmt,
-};
 
 #[derive(Debug)]
 struct Page {
@@ -97,8 +98,13 @@ impl EventLog {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
-    app.with_page::<Page, _>(|_, s| page(ui, k, s));
+/// What the page keeps, ahead of its records.
+pub(crate) fn prepare(app: &mut AppState) {
+    app.pages.open::<Page>();
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    page(ui, k, app.pages.get::<Page>());
 }
 
 fn page(ui: &mut Ui, k: Kit, s: &Page) {

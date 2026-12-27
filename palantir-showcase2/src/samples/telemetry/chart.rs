@@ -2,10 +2,10 @@
 
 use std::ops::RangeInclusive;
 
-use crate::action::Ui;
 use palantir::glam::Vec2;
-use palantir::{Configure, Panel, Sense, Shape, Size, SizeSpec, Stroke, WidgetId};
+use palantir::{Configure, Panel, Response, Sense, Shape, Size, SizeSpec, Stroke, WidgetId};
 
+use crate::action::Ui;
 use crate::look::kit::Kit;
 
 /// The room at a chart's left for the names of its levels.
@@ -32,7 +32,7 @@ impl Chart {
         sense: Sense,
         span: RangeInclusive<f32>,
         draw: impl FnOnce(&mut Ui, Self),
-    ) {
+    ) -> Response {
         let size = ui.tracked_size(id);
         Panel::canvas()
             .id(id)
@@ -43,7 +43,8 @@ impl Chart {
                     let (low, high) = span.into_inner();
                     draw(ui, Self { size, low, high });
                 }
-            });
+            })
+            .response
     }
 
     pub(super) const fn size(&self) -> Size {

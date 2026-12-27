@@ -2,13 +2,13 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     Border, Button, Chrome, ClipMode, Configure, Corners, Gradient, Panel, Rect, RgbaF32, Shape,
     SizeSpec, Sizing, TranslateScale, WidgetId, fmt,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -63,6 +63,7 @@ impl Demo for Clip {
         blurb: "A panel cuts what leaves it, to its rounded corners too, and moves or scales all it holds.",
         gestures: &[Gesture::Act("click")],
         source: source!("src/demos/arrange/clip.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -151,7 +152,7 @@ impl Demo for Clip {
         inspector.number(field!(scale), times);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let chrome = Chrome::rounded(k.t.ground, Corners::all(self.radius))
             .with_border(Border::new(k.t.border, 2.0));
         let moved = TranslateScale::new(Vec2::new(self.x, self.y), self.scale);
@@ -164,13 +165,13 @@ impl Demo for Clip {
                 Panel::canvas()
                     .size(SizeSpec::FILL)
                     .transform(moved)
-                    .show(ui, |ui| landscape(ui, &mut self.visits));
+                    .show(ui, |ui| landscape(ui, self.visits));
             });
     }
 }
 
 /// A dusk of 460 × 340 with a button at its hut: what a clip hides takes no click.
-fn landscape(ui: &mut Ui, visits: &mut u32) {
+fn landscape(ui: &mut Ui, visits: u32) {
     const SIZE: (f32, f32) = (460.0, 340.0);
     const PEAKS: [([Vec2; 3], RgbaF32); 4] = [
         (peak(60.0, 160.0, 300.0), RgbaF32::hex(0x6a4a6e)),
@@ -190,14 +191,13 @@ fn landscape(ui: &mut Ui, visits: &mut u32) {
         }
         let ground = Shape::rect().at(Rect::new(0.0, 270.0, SIZE.0, 70.0));
         ui.add_shape(ground, RgbaF32::hex(0x2a2440));
-        let label = match *visits {
+        let label = match visits {
             0 => ui.intern("Visit the hut"),
             visits => fmt!(ui, "Visited {visits}×"),
         };
         let hut = Button::new().id(hut_id()).label(label).at((160.0, 256.0));
-        if hut.show(ui).clicked() {
-            *visits += 1;
-        }
+        hut.show(ui)
+            .on_click(ui, |_| stage::change(|demo: &mut Clip| demo.visits += 1));
     });
 }
 
@@ -219,7 +219,6 @@ mod tests {
     use palantir::Harness;
     use palantir::glam::UVec2;
 
-    use crate::app_state::MAIN_WINDOW;
     use crate::demos::arrange::clip::{Clip, hut_id};
     use crate::page::Page;
     use crate::shell::Shell;
@@ -234,17 +233,15 @@ mod tests {
             .build();
         let mut shell = Shell::open(Page::Clip, h.assets());
         let mut visits_at = |x: f32| {
+            demo::<Clip, _>(&mut shell, |clip| {
+                *clip = Clip {
+                    x,
+                    y: -40.0,
+                    ..Clip::default()
+                };
+            });
             for _ in 0..2 {
-                shell.frame(&mut h, |shell, ui| {
-                    demo::<Clip, _>(shell, |clip| {
-                        *clip = Clip {
-                            x,
-                            y: -40.0,
-                            ..Clip::default()
-                        };
-                    });
-                    shell.show(MAIN_WINDOW, ui);
-                });
+                h.frame_app(&mut shell);
             }
             let hut = h.ui().response_for(hut_id());
             let laid = hut.layout_rect.unwrap();

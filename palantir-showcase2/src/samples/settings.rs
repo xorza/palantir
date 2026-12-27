@@ -1,13 +1,13 @@
 //! Settings: a telescope mount's, checked as they are typed, saved or put back together, and reset
 //! after a question. At rest it asks for no frame, so palantir's frame benches run on it.
 
-use crate::action::{Action, Ui};
 use palantir::{
     Axis, Button, Checkbox, ComboBox, Configure, DragValue, InternedStr, Key, Panel, RadioGroup,
     RadioLook, Scroll, Separator, Shortcut, SizeSpec, Sizing, Slider, Switch, Text, TextEdit,
     Tooltip, VAlign, WidgetId, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::dialog::Dialog;
 use crate::entry::{Entry, Gesture, PageKind, source};
@@ -26,6 +26,7 @@ pub(crate) const ENTRY: &Entry = &Entry {
         Gesture::Chord(Shortcut::key(Key::Tab)),
     ],
     source: source!("src/samples/settings.rs"),
+    prepare: |app| app.pages.open::<Settings>(),
     show,
 };
 
@@ -150,20 +151,19 @@ pub(crate) fn reset_id() -> WidgetId {
     WidgetId::from_hash("showcase::settings::reset")
 }
 
-fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
-    app.with_page::<Settings, _>(|app, settings| {
-        ui.on_shortcut(SAVE, |_| Action::page(Settings::save));
-        Scroll::vertical()
-            .id_salt("cards")
-            .size(SizeSpec::FILL)
-            .overlay_bars()
-            // Keeps the overlay bar off the cards.
-            .padding((0.0, 0.0, M.space.lg, 0.0))
-            .show(ui, |ui| cards(ui, app, k, &settings.draft));
-        Separator::horizontal().show(ui);
-        footer(ui, app, k, settings);
-        ask(ui, k, settings);
-    });
+fn show(ui: &mut Ui, app: &AppState, k: Kit) {
+    let settings = app.pages.get::<Settings>();
+    ui.on_shortcut(SAVE, |_| Action::page(Settings::save));
+    Scroll::vertical()
+        .id_salt("cards")
+        .size(SizeSpec::FILL)
+        .overlay_bars()
+        // Keeps the overlay bar off the cards.
+        .padding((0.0, 0.0, M.space.lg, 0.0))
+        .show(ui, |ui| cards(ui, app, k, &settings.draft));
+    Separator::horizontal().show(ui);
+    footer(ui, app, k, settings);
+    ask(ui, k, settings);
 }
 
 /// Where a setting of the draft stands.
@@ -177,7 +177,7 @@ fn set<T: 'static>(slot: Slot<T>, value: T) -> Action {
 /// The widest the cards run, so a wide window does not stretch a slider across it.
 const CARDS_W: f32 = 1040.0;
 
-fn cards(ui: &mut Ui, app: &mut AppState, k: Kit, draft: &Config) {
+fn cards(ui: &mut Ui, app: &AppState, k: Kit, draft: &Config) {
     let column = |salt: &'static str| {
         Panel::vstack()
             .id_salt(salt)
@@ -342,7 +342,7 @@ fn upkeep(ui: &mut Ui, k: Kit, draft: &Config) {
         .on_change(ui, |v| set(|d| &mut d.parks, v));
 }
 
-fn footer(ui: &mut Ui, app: &mut AppState, k: Kit, settings: &Settings) {
+fn footer(ui: &mut Ui, app: &AppState, k: Kit, settings: &Settings) {
     Panel::hstack()
         .id_salt("footer")
         .size(SizeSpec::FILL_W)

@@ -30,36 +30,32 @@ pub(crate) const ENTRY: &Entry = &Entry {
         Gesture::Wheel(ShortcutMods::CTRL),
     ],
     source: source!("src/samples/patchbay/mod.rs"),
+    prepare: |app| app.pages.state::<Patchbay>().board.prepare(),
     show,
 };
 
 #[derive(Debug, Default)]
 struct Patchbay {
     board: Board,
-    line: Vec<Vec2>,
 }
 
-fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
-    app.with_page::<Patchbay, _>(|app, state| {
-        Panel::vstack()
-            .size(SizeSpec::FILL)
-            .gap(M.space.lg)
-            .show(ui, |ui| {
-                Part::of(Page::Overlays, SizeSpec::FILL_W)
-                    .show(ui, app, k, |ui, _| toolbar(ui, k, &state.board));
-                Part::of(Page::Scroll, SizeSpec::FILL)
-                    .inside()
-                    .show(ui, app, k, |ui, app| {
-                        Part::of(Page::Drag, SizeSpec::FILL).inside_foot().show(
-                            ui,
-                            app,
-                            k,
-                            |ui, _| view(ui, k, &mut state.board),
-                        );
-                    });
-                monitor(ui, app, k, state);
-            });
-    });
+fn show(ui: &mut Ui, app: &AppState, k: Kit) {
+    let state = app.pages.get::<Patchbay>();
+    Panel::vstack()
+        .size(SizeSpec::FILL)
+        .gap(M.space.lg)
+        .show(ui, |ui| {
+            Part::of(Page::Overlays, SizeSpec::FILL_W)
+                .show(ui, app, k, |ui, _| toolbar(ui, k, &state.board));
+            Part::of(Page::Scroll, SizeSpec::FILL)
+                .inside()
+                .show(ui, app, k, |ui, app| {
+                    Part::of(Page::Drag, SizeSpec::FILL)
+                        .inside_foot()
+                        .show(ui, app, k, |ui, _| view(ui, k, &state.board));
+                });
+            monitor(ui, app, k, state);
+        });
 }
 
 fn toolbar(ui: &mut Ui, k: Kit, board: &Board) {
@@ -80,7 +76,7 @@ fn toolbar(ui: &mut Ui, k: Kit, board: &Board) {
         });
 }
 
-fn view(ui: &mut Ui, k: Kit, board: &mut Board) {
+fn view(ui: &mut Ui, k: Kit, board: &Board) {
     Panel::zstack()
         .size(SizeSpec::FILL)
         .chrome(k.t.card())
@@ -92,7 +88,7 @@ const MONITOR_H: f32 = 132.0;
 const LEVEL: f32 = 64.0;
 
 /// What comes out of the patch, beside the dial of its level.
-fn monitor(ui: &mut Ui, app: &mut AppState, k: Kit, state: &mut Patchbay) {
+fn monitor(ui: &mut Ui, app: &AppState, k: Kit, state: &Patchbay) {
     Panel::hstack()
         .id_salt("monitor")
         .size((Sizing::FILL, Sizing::fixed(MONITOR_H)))
@@ -110,7 +106,7 @@ fn monitor(ui: &mut Ui, app: &mut AppState, k: Kit, state: &mut Patchbay) {
         });
 }
 
-fn screen(ui: &mut Ui, k: Kit, state: &mut Patchbay) {
+fn screen(ui: &mut Ui, k: Kit, state: &Patchbay) {
     let id = WidgetId::from_hash("showcase::patchbay::screen");
     let size = ui.tracked_size(id);
     Panel::canvas().id(id).size(SizeSpec::FILL).show(ui, |ui| {
@@ -122,7 +118,7 @@ fn screen(ui: &mut Ui, k: Kit, state: &mut Patchbay) {
         }
         let area = Rect::new(0.0, 0.0, size.w, size.h);
         let stroke = Stroke::new(k.t.accent, 2.0);
-        board::trace(ui, &mut state.line, state.board.out(), area, stroke);
+        board::trace(ui, state.board.out(), area, stroke);
     });
 }
 

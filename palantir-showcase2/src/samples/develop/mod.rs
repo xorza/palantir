@@ -1,6 +1,5 @@
 //! Develop: a raw picture and the panes that develop it, each setting shown in the frame it moves.
 
-use palantir::widget::Recorder;
 mod curve;
 mod print;
 mod recipe;
@@ -9,8 +8,8 @@ mod tone_view;
 
 use std::ops::RangeInclusive;
 
-use crate::action::{Action, Ui};
 use palantir::glam::Vec2;
+use palantir::widget::Recorder;
 use palantir::{
     Align, BarMode, Button, ColorButton, ColorPicker, Configure, DockDrop, DockOperation,
     DockState, DockTabs, DockView, ImageFilter, ImageHandle, ImagePaint, InternedStr, Modifiers,
@@ -18,6 +17,7 @@ use palantir::{
     SplitSide, SplitSize, TabbedView, Text, VAlign, WidgetId, ZoomConfig, ZoomFactor, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Gesture, PageKind, source};
 use crate::look::kit::Kit;
@@ -39,6 +39,7 @@ pub(crate) const ENTRY: &Entry = &Entry {
         Gesture::Wheel(ShortcutMods::CTRL),
     ],
     source: source!("src/samples/develop/mod.rs"),
+    prepare,
     show,
 };
 
@@ -68,7 +69,7 @@ struct Develop {
     dock: DockState<Pane>,
     recipe: Recipe,
     /// Made as the page first opens.
-    print: Option<Print>,
+    prints: Option<Prints>,
     /// The channel whose curve shows.
     channel: usize,
     tones: ToneView,
@@ -76,12 +77,20 @@ struct Develop {
     fitted: bool,
 }
 
+/// The picture as the recipe develops it, and as it was shot, for a look at it before: two, so the
+/// button that holds the first back shows the other at once.
+#[derive(Debug)]
+struct Prints {
+    developed: Print,
+    shot: Print,
+}
+
 impl Default for Develop {
     fn default() -> Self {
         Self {
             dock: arranged(),
             recipe: Recipe::default(),
-            print: None,
+            prints: None,
             channel: 0,
             tones: ToneView::default(),
             fitted: true,
@@ -134,43 +143,48 @@ fn before_id() -> WidgetId {
     WidgetId::from_hash("showcase::develop::before")
 }
 
-fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
-    app.with_page::<Develop, _>(|app, state| {
-        state
-            .tones
-            .edit(ui, &mut state.recipe.curves[state.channel]);
-        Part::of(Page::Dock, SizeSpec::FILL).show(ui, app, k, |ui, app| {
-            let print = state
-                .print
-                .get_or_insert_with(|| Print::new(&mut app.assets, &state.recipe));
-            let mut panes = Panes {
-                k,
-                app,
-                recipe: &state.recipe,
-                print,
-                channel: state.channel,
-                tones: &mut state.tones,
-                fitted: state.fitted,
-            };
-            DockView::new(&state.dock)
-                .min_pane(110.0)
-                .show(ui, &mut panes)
-                .on_operation(ui, |operation| {
-                    Action::page(move |develop: &mut Develop| develop.dock.apply(operation))
-                });
-        });
+fn prepare(app: &mut AppState) {
+    let develop = app.pages.state::<Develop>();
+    let as_shot = Recipe::default();
+    let prints = develop.prints.get_or_insert_with(|| Prints {
+        developed: Print::new(&mut app.assets, &develop.recipe),
+        shot: Print::new(&mut app.assets, &as_shot),
+    });
+    prints.developed.follow(&mut app.assets, &develop.recipe);
+    prints.shot.follow(&mut app.assets, &as_shot);
+}
+
+fn show(ui: &mut Ui, app: &AppState, k: Kit) {
+    let state = app.pages.get::<Develop>();
+    Part::of(Page::Dock, SizeSpec::FILL).show(ui, app, k, |ui, app| {
+        let prints = state.prints.as_ref().expect("prepared");
+        // Held, the button shows the picture as it was shot.
+        let before = ui.response_for(before_id()).is_pressed();
+        let mut panes = Panes {
+            k,
+            app,
+            state,
+            print: if before {
+                &prints.shot
+            } else {
+                &prints.developed
+            },
+        };
+        DockView::new(&state.dock)
+            .min_pane(110.0)
+            .show(ui, &mut panes)
+            .on_operation(ui, |operation| {
+                Action::page(move |develop: &mut Develop| develop.dock.apply(operation))
+            });
     });
 }
 
 #[derive(Debug)]
 struct Panes<'a> {
     k: Kit,
-    app: &'a mut AppState,
-    recipe: &'a Recipe,
-    print: &'a mut Print,
-    channel: usize,
-    tones: &'a mut ToneView,
-    fitted: bool,
+    app: &'a AppState,
+    state: &'a Develop,
+    print: &'a Print,
 }
 
 impl DockTabs for Panes<'_> {
@@ -189,7 +203,7 @@ impl DockTabs for Panes<'_> {
     fn body(&mut self, ui: &mut Ui, tab: Pane, _size: Option<Size>) {
         match tab {
             Pane::Picture => self.picture(ui),
-            Pane::Tones => self.tones.histogram(ui, self.k, self.print.tones()),
+            Pane::Tones => tone_view::histogram(ui, self.k, self.print.tones()),
             Pane::Adjust => settings(ui, |ui| self.adjust(ui)),
             Pane::Looks => settings(ui, |ui| self.looks(ui)),
             Pane::Curve => self.curve(ui),
@@ -198,31 +212,28 @@ impl DockTabs for Panes<'_> {
 }
 
 impl Panes<'_> {
-    fn picture(&mut self, ui: &mut Ui) {
-        // Held, the button shows the picture as it was shot.
-        let before = ui.response_for(before_id()).is_pressed();
-        let as_shot = Recipe::default();
-        let recipe = if before { &as_shot } else { self.recipe };
-        let handle = self.print.by(&mut self.app.assets, recipe).clone();
+    fn picture(&self, ui: &mut Ui) {
+        let handle = self.print.handle().clone();
+        let fitted = self.state.fitted;
         let k = self.k;
         Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
             let viewport = ui.tracked_size(picture_id());
             Part::of(Page::Images, SizeSpec::FILL)
                 .inside()
                 .show(ui, self.app, k, |ui, _| {
-                    zoomed(ui, viewport, self.fitted, handle);
+                    zoomed(ui, viewport, fitted, handle);
                 });
             Part::of(Page::Scroll, SizeSpec::FILL_W)
                 .small()
                 .show(ui, self.app, k, |ui, _| {
-                    toolbar(ui, k, self.fitted);
+                    toolbar(ui, k, fitted);
                 });
         });
     }
 
-    fn adjust(&mut self, ui: &mut Ui) {
+    fn adjust(&self, ui: &mut Ui) {
         let k = self.k;
-        let recipe = self.recipe;
+        let recipe = &self.state.recipe;
         setting(
             ui,
             k,
@@ -290,7 +301,7 @@ impl Panes<'_> {
             .line_gap(M.space.sm)
             .show(ui, |ui| {
                 for look in &LOOKS {
-                    let picked = *self.recipe == (look.recipe)();
+                    let picked = self.state.recipe == (look.recipe)();
                     let button = Button::new().label(look.name).selected(picked).show(ui);
                     button.on_click(ui, |_| {
                         Action::page(|develop: &mut Develop| develop.recipe = (look.recipe)())
@@ -299,13 +310,18 @@ impl Panes<'_> {
             });
     }
 
-    fn curve(&mut self, ui: &mut Ui) {
+    fn curve(&self, ui: &mut Ui) {
         let k = self.k;
-        let curves = &self.recipe.curves;
+        let Develop {
+            channel,
+            recipe,
+            tones,
+            ..
+        } = self.state;
         Part::of(Page::Tabs, SizeSpec::FILL)
             .inside()
             .show(ui, self.app, k, |ui, app| {
-                TabbedView::labeled(self.channel, &Channel::ALL, |channel| channel.label())
+                TabbedView::labeled(*channel, &Channel::ALL, |channel| channel.label())
                     .size(SizeSpec::FILL)
                     .show(ui, |ui, idx| {
                         Part::of(Page::Drag, SizeSpec::FILL).inside_foot().show(
@@ -313,7 +329,7 @@ impl Panes<'_> {
                             app,
                             k,
                             |ui, _| {
-                                self.tones.curve(ui, k, &curves[idx], Channel::ALL[idx]);
+                                tones.curve(ui, k, &recipe.curves[idx], Channel::ALL[idx]);
                             },
                         );
                     })
@@ -582,6 +598,31 @@ mod tests {
         h.double_click(up);
         h.session(&mut shell).settle().unwrap();
         assert_eq!(recipe(&mut shell), Recipe::default());
+    }
+
+    /// The picture follows the recipe, and the one as it was shot stays by it for the button to show.
+    #[test]
+    fn the_prints_are_the_recipe_s_and_the_shot_s() {
+        let mut h = Harness::builder(UVec2::new(1440, 900))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(Page::Develop, h.assets());
+        h.session(&mut shell).settle().unwrap();
+        let tones = |shell: &Shell| {
+            let prints = shell.app.pages.get::<Develop>().prints.as_ref().unwrap();
+            [&prints.developed, &prints.shot].map(|print| *print.tones())
+        };
+        let [developed, shot] = tones(&shell);
+        assert_eq!(developed, shot);
+        h.click("Looks");
+        h.session(&mut shell).settle().unwrap();
+        h.click("Silver");
+        h.frame_app(&mut shell);
+        let [developed, after] = tones(&shell);
+        assert_eq!(after, shot);
+        assert_eq!(developed[0], developed[2], "no color is left");
+        assert_ne!(developed, shot);
     }
 
     /// A look sets every setting at once, and the picture as shot is one of them.

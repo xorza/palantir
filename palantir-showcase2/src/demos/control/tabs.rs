@@ -1,8 +1,10 @@
 //! Tabs: a notebook's pages in a view of their own, or as a strip over the app's content.
 
+use palantir::Recording;
 use palantir::{
     Align, Block, Button, Chrome, Configure, Corners, Key, Panel, Shortcut, ShortcutMods, SizeSpec,
     Sizing, TabChip, TabItem, TabKey, TabOperation, TabOverflow, TabStrip, TabbedView, Text,
+    WidgetId,
 };
 
 use crate::action::Ui;
@@ -44,8 +46,6 @@ pub(crate) struct Tabs {
     /// The open pages, in their order, which a close, a drag and "+" change.
     pages: Vec<&'static str>,
     shown: usize,
-    /// The strip's chips, made anew each frame, as a frame's labels last as long as it.
-    chips: Vec<TabItem>,
 }
 
 impl Default for Tabs {
@@ -58,7 +58,6 @@ impl Default for Tabs {
             overflow: TabOverflow::Scroll,
             pages: PAGES[..3].to_vec(),
             shown: 0,
-            chips: Vec::with_capacity(PAGES.len()),
         }
     }
 }
@@ -85,6 +84,7 @@ impl Demo for Tabs {
             Gesture::Chord(Shortcut::new(ShortcutMods::CTRL, Key::Tab)),
         ],
         source: source!("src/demos/control/tabs.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -137,7 +137,7 @@ impl Demo for Tabs {
         inspector.choice(field!(overflow), &OVERFLOWS);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let size = (Sizing::fixed(self.width), Sizing::fixed(220.0));
         let notebook = Panel::vstack().size(size).padding(12.0).chrome(k.t.card());
         notebook.show(ui, |ui| {
@@ -151,18 +151,19 @@ impl Demo for Tabs {
                         .response
                 }
                 Part::Strip => {
-                    self.chips.clear();
-                    for page in &self.pages {
-                        self.chips.push(TabItem {
+                    // Kept in the window, so a record allocates none.
+                    let strip = ui.with_state(chips_id(), |ui, chips: &mut Vec<TabItem>| {
+                        chips.clear();
+                        chips.extend(self.pages.iter().map(|page| TabItem {
                             closable: self.closable,
                             draggable: self.draggable,
                             ..TabItem::new(TabKey::of(page), ui.intern(*page))
-                        });
-                    }
-                    let strip = TabStrip::new(&self.chips)
-                        .selected_idx(self.shown)
-                        .overflow(self.overflow)
-                        .show(ui, chip);
+                        }));
+                        TabStrip::new(chips)
+                            .selected_idx(self.shown)
+                            .overflow(self.overflow)
+                            .show(ui, chip)
+                    });
                     leaf(ui, k, self.pages[self.shown]);
                     strip
                 }
@@ -201,6 +202,10 @@ impl Tabs {
             });
         }
     }
+}
+
+fn chips_id() -> WidgetId {
+    WidgetId::from_hash("showcase::tabs::chips")
 }
 
 /// The chip's own frame and close button, with a dot after the label of the page being written.

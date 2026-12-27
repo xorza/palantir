@@ -1,10 +1,10 @@
 //! Values: a camera's exposure, slid, dragged or typed, and shown as it runs.
 
-use crate::action::{Action, Ui};
 use palantir::{
     Configure, DragValue, Panel, ProgressBar, SizeSpec, Sizing, Slider, Spinner, Text, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
@@ -80,6 +80,7 @@ impl Demo for Values {
             Gesture::Act("←→"),
         ],
         source: source!("src/demos/control/values.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -164,7 +165,7 @@ impl Demo for Values {
         inspector.flag(field!(range_fill));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let range = 0.0..=f64::from(self.most);
         let share = (self.seconds / self.most).min(1.0);
         let reading = fmt!(ui, "{:.1} s of {:.0}", self.seconds, self.most);
