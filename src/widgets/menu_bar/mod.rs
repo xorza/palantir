@@ -104,7 +104,7 @@ impl OpenMenu {
     /// the menu that takes this one's place. Left behind, it would return to this title as the menu
     /// leaves, and pull the bar back.
     fn carries_focus(self, ui: &Ui) -> bool {
-        ui.focus() == Some(self.title) || ui.is_focus_within(Menu::menu_id(self.title))
+        ui.focused() == Some(self.title) || ui.is_focus_within(Menu::menu_id(self.title))
     }
 }
 
@@ -242,7 +242,7 @@ impl<'a> MenuBar<'a> {
 
 /// The title holding focus among `titles`, if one does.
 fn focused_title(ui: &Ui, titles: &[WidgetId]) -> Option<WidgetId> {
-    let focus = ui.focus()?;
+    let focus = ui.focused()?;
     titles.iter().copied().find(|&title| title == focus)
 }
 

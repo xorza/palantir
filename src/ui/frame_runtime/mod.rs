@@ -98,7 +98,7 @@ pub(crate) struct FrameRuntime {
     pub(super) prev_stamp: Option<FrameStamp>,
     /// EMA of `1/raw_dt`; zero before a second timestamp. Uses unclamped wall time.
     pub(super) fps_ema: f32,
-    /// Full-record frames so far, published as [`crate::Ui::record_frame_idx`]. Bumped in
+    /// Full-record frames so far, published as [`crate::Window::record_frame_idx`]. Bumped in
     /// [`Self::note_processing`], so both passes of one frame see the same value.
     pub(super) record_frame_idx: u64,
     /// How many of [`Self::record_frame_idx`]'s frames needed a settling second pass; cumulative,

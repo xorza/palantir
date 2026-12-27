@@ -70,7 +70,7 @@ fn escape_reverts_the_draft_without_a_commit() {
         );
     }
     assert_eq!(canonical, 5.0);
-    assert_eq!(h.ui().focus(), Some(id), "Escape leaves the chip focused");
+    assert_eq!(h.ui().focused(), Some(id), "Escape leaves the chip focused");
 
     let live_id = WidgetId::from_hash("dv-escape-live");
     let mut h = Harness::mono(UVec2::new(300, 100));
@@ -216,7 +216,7 @@ fn disabling_mid_edit_discards_the_draft() {
     // Disabled while editing: focus is kicked and the draft discarded.
     let s = deferred_frame(&mut h, id, &mut canonical, |d| d.disabled(true));
     assert!(!s.a().committed, "locked control emits no commit");
-    assert_eq!(h.ui().focus(), None, "disable kicks the editor's focus");
+    assert_eq!(h.ui().focused(), None, "disable kicks the editor's focus");
     assert_eq!(canonical, 5.0);
     assert!(matches!(
         h.state::<DragValueState>(id).unwrap(),

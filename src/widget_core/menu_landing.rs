@@ -24,7 +24,7 @@ impl MenuLanding {
     /// Move focus onto this row of the menu `response` answers for, on the frame it opens while
     /// focus shows the ring (the keyboard opened it). Focus returns to where it was when the menu
     /// closes. A closed menu lands nothing.
-    pub(crate) const fn land<R>(self, ui: &mut Ui, response: Option<&OverlayResponse<R>>) {
+    pub(crate) fn land<R>(self, ui: &mut Ui, response: Option<&OverlayResponse<R>>) {
         let Some(response) = response else {
             return;
         };

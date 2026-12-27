@@ -146,7 +146,7 @@ impl<'a> Editor<'a> {
         // the pass before that would read a blur. Focus the app moved elsewhere stays there.
         if let Some(menu) = menu
             && menu.closed()
-            && (ui.focus().is_none() || ui.is_focus_within(menu.id))
+            && (ui.focused().is_none() || ui.is_focus_within(menu.id))
         {
             ui.set_focus(field.id);
         }

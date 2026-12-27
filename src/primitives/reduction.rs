@@ -37,8 +37,8 @@ impl Reduction {
 
 /// Whether transparency, motion and power use run whole or reduced, the three reductions palantir
 /// follows, in the order an effect's alternative for one wins over the next. The one form of the
-/// system's reports ([`Ui::system_reductions`](crate::Ui::system_reductions)), the resolved
-/// settings and each frame's ([`Ui::reductions`](crate::Ui::reductions)).
+/// system's reports ([`Window::system_reductions`](crate::Window::system_reductions)), the resolved
+/// settings and each frame's ([`Window::reductions`](crate::Window::reductions)).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Reductions {
     /// Reduced, no capture, blur or effect runs, as CSS `prefers-reduced-transparency` asks, and
@@ -57,7 +57,7 @@ pub struct Reductions {
     /// on.
     pub motion: Reduction,
     /// Reduced, as macOS Low Power Mode, Windows' Energy saver or battery saver, or Linux's
-    /// power-saver profile reports it: the [frame rate](crate::Ui::is_frame_rate_reduced) and
+    /// power-saver profile reports it: the [frame rate](crate::Window::is_frame_rate_reduced) and
     /// transparency reduce, every [`Ui::animate`](crate::Ui::animate) and theme transition snaps
     /// where its preference follows the system, paint loops run on, and a move records every
     /// window again. An app reads it to swap to cheaper paint, as Apple asks an app to reduce its

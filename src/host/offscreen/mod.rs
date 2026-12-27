@@ -153,7 +153,7 @@ impl OffscreenHost {
     }
 
     /// Report `reductions` as what the system asks to reduce, all three at once;
-    /// [`Reductions::NONE`] at the start. See [`Ui::reductions`].
+    /// [`Reductions::NONE`] at the start. See [`Window::reductions`](crate::Window::reductions).
     pub fn set_system_reductions(&mut self, reductions: Reductions) -> &mut Self {
         self.window.set_system_reductions(reductions);
         self
@@ -162,7 +162,7 @@ impl OffscreenHost {
     /// Block until the device has finished every frame submitted so far and the copies of their
     /// screenshots are back, also when other threads poll the same device. A screenshot asked for
     /// then lands in the next frame, so one wait and one frame read it in
-    /// [`Ui::screenshot_taken`](crate::Ui::screenshot_taken). Returns how the wait ended.
+    /// [`Window::screenshot_taken`](crate::Window::screenshot_taken). Returns how the wait ended.
     pub fn wait_for_gpu(&self) -> GpuWait {
         self.device.wait_for_gpu(&self.window.frames)
     }

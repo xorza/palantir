@@ -3,7 +3,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-/// Asks the window whose [`Ui::waker`](crate::Ui::waker) or
+/// Asks the window whose [`Window::waker`](crate::Window::waker) or
 /// [`HostHandle::waker`](crate::HostHandle::waker) made it for a frame, from any thread,
 /// for work done off the frame: a worker that finished, a file that loaded. Every host gives
 /// one. The window's next frame takes the wake as a repaint request, so it runs the app. A

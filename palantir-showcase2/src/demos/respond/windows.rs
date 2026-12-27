@@ -2,7 +2,7 @@
 
 use palantir::{
     Align, App, Button, ColorButton, ColorPicker, Configure, Panel, Size, SizeSpec, Sizing, Text,
-    TextEdit, Ui, VAlign, WindowConfig, fmt,
+    TextEdit, Ui, VAlign, Window, WindowConfig, fmt,
 };
 
 use crate::app_state::{AppState, MAIN_WINDOW, SECOND_WINDOW};
@@ -38,9 +38,9 @@ impl Demo for Windows {
             apis: &[
                 api!(type App),
                 api!(Ui::open_window),
-                api!(Ui::is_window_open),
+                api!(Window::is_window_open),
                 api!(Ui::close_window),
-                api!(Ui::close_requested),
+                api!(Window::close_requested),
                 api!(Ui::keep_open),
                 api!(WindowConfig::with_inner_size),
             ],

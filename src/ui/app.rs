@@ -16,9 +16,9 @@ use crate::ui::frame::Frame;
 /// records when it shows again. A frame recorded only to follow another's asks no window to
 /// follow it in turn.
 pub trait App {
-    /// Build the UI of the window `frame` is for ([`Frame::token`]), whose settings
-    /// [open](Frame::begin) it. Runs once per [`RecordPass`](crate::RecordPass); work that must not replay reads
-    /// [`Ui::record_pass`] first.
+    /// Build the UI of the window `frame` is for ([`Window::token`](crate::Window::token)), whose
+    /// settings [open](Frame::begin) it. Runs once per [`RecordPass`](crate::RecordPass); work that
+    /// must not replay reads [`Ui::record_pass`] first.
     fn record(&mut self, frame: Frame<'_>);
 
     /// Whether work the app waits on runs off the frame and will [wake](crate::Waker) the window

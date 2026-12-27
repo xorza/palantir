@@ -13,7 +13,7 @@ fn typing_inserts_text_when_focused() {
 
     h.frame(Field::EDITOR.scene(&mut buf));
     h.click(h.point_in(WidgetId::from_hash("editor"), Vec2::new(50.0, 20.0)));
-    assert_eq!(h.ui().focus(), Some(id));
+    assert_eq!(h.ui().focused(), Some(id));
 
     h.type_text("hi");
 
@@ -30,7 +30,7 @@ fn a_field_types_the_text_a_press_produced() {
 
     h.frame(Field::EDITOR.scene(&mut buf));
     h.click(h.point_in(WidgetId::from_hash("editor"), Vec2::new(50.0, 20.0)));
-    assert_eq!(h.ui().focus(), Some(id));
+    assert_eq!(h.ui().focused(), Some(id));
 
     h.on_input(InputEvent::KeyDown {
         key: Key::Char('^'),
@@ -60,7 +60,7 @@ fn a_command_chord_types_nothing_it_reports() {
 
     h.frame(Field::EDITOR.scene(&mut buf));
     h.click(h.point_in(WidgetId::from_hash("editor"), Vec2::new(50.0, 20.0)));
-    assert_eq!(h.ui().focus(), Some(id));
+    assert_eq!(h.ui().focused(), Some(id));
 
     h.hold_modifiers(Modifiers::CTRL);
     h.on_input(InputEvent::KeyDown {
@@ -82,7 +82,7 @@ fn keystrokes_ignored_when_not_focused() {
 
     h.frame(Field::EDITOR.scene(&mut buf));
     assert_eq!(buf, "", "unfocused TextEdit must not consume keystrokes");
-    assert!(h.ui().focus().is_none());
+    assert!(h.ui().focused().is_none());
 }
 
 #[test]
@@ -92,17 +92,17 @@ fn unrouted_keyboard_input_is_not_delivered_after_focus_changes() {
     let id = WidgetId::from_hash("editor");
 
     h.frame(Field::EDITOR.scene(&mut buf));
-    assert!(h.ui().focus().is_none());
+    assert!(h.ui().focused().is_none());
     assert!(!h.key_down(Key::Escape).repaint_requested);
     assert!(!h.key_down(Key::Char('s')).repaint_requested);
 
     h.click(h.point_in(WidgetId::from_hash("editor"), Vec2::new(50.0, 20.0)));
-    assert_eq!(h.ui().focus(), Some(id));
+    assert_eq!(h.ui().focused(), Some(id));
     h.frame(Field::EDITOR.scene(&mut buf));
 
     assert_eq!(buf, "seed", "unfocused text must be discarded on arrival");
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id),
         "unfocused Escape must not blur a later focus target",
     );
@@ -116,11 +116,11 @@ fn escape_blurs_focus() {
 
     h.frame(Field::EDITOR.scene(&mut buf));
     h.click(h.point_in(WidgetId::from_hash("editor"), Vec2::new(50.0, 20.0)));
-    assert_eq!(h.ui().focus(), Some(id));
+    assert_eq!(h.ui().focused(), Some(id));
 
     h.key(Key::Escape);
     h.frame(Field::EDITOR.scene(&mut buf));
-    assert_eq!(h.ui().focus(), None);
+    assert_eq!(h.ui().focused(), None);
 }
 
 #[test]
@@ -176,12 +176,12 @@ fn pressed_button_does_not_route_to_textedit_under_default_policy() {
 
     h.frame(Field::EDITOR.with_button().scene(&mut buf));
     h.click(h.point_in(WidgetId::from_hash("editor"), Vec2::new(50.0, 20.0)));
-    assert_eq!(h.ui().focus(), Some(WidgetId::from_hash("editor")));
+    assert_eq!(h.ui().focused(), Some(WidgetId::from_hash("editor")));
 
     h.frame(Field::EDITOR.with_button().scene(&mut buf));
     h.click(h.point_in(WidgetId::from_hash("plain"), Vec2::new(20.0, 20.0)));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         None,
         "default ClearOnMiss drops focus when clicking a non-focusable Button",
     );
@@ -455,7 +455,7 @@ fn two_textedits_only_one_focused_at_a_time() {
 
     h.frame(|ui| body(ui, &mut a, &mut b));
     h.click(h.point_in(id_a, Vec2::new(50.0, 20.0)));
-    assert_eq!(h.ui().focus(), Some(id_a));
+    assert_eq!(h.ui().focused(), Some(id_a));
 
     h.key(Key::Char('1'));
     h.frame(|ui| body(ui, &mut a, &mut b));
@@ -463,7 +463,7 @@ fn two_textedits_only_one_focused_at_a_time() {
     assert_eq!(b, "");
 
     h.click(h.point_in(id_b, Vec2::new(70.0, 20.0)));
-    assert_eq!(h.ui().focus(), Some(id_b));
+    assert_eq!(h.ui().focused(), Some(id_b));
 
     h.key(Key::Char('2'));
     h.frame(|ui| body(ui, &mut a, &mut b));
@@ -529,7 +529,7 @@ fn select_all_on_focus_gates_on_the_flag() {
         PointerButton::Left,
     );
     h.frame(|ui| render(ui, &mut on, &mut off));
-    assert_eq!(h.ui().focus(), Some(on_id));
+    assert_eq!(h.ui().focused(), Some(on_id));
     assert_eq!(selection(&h), (None, 5), "the press places a bare caret");
     h.release(PointerButton::Left);
     h.frame(|ui| render(ui, &mut on, &mut off));
@@ -676,7 +676,7 @@ fn focus_and_hover_within_follow_their_targets_ancestry() {
     );
 
     h.click(h.point_in(WidgetId::from_hash("editor"), Vec2::new(50.0, 20.0)));
-    assert_eq!(h.ui().focus(), Some(editor));
+    assert_eq!(h.ui().focused(), Some(editor));
     assert!(h.ui().is_focus_within(editor), "self-inclusive");
     assert!(h.ui().is_focus_within(holder));
     assert!(!h.ui().is_focus_within(bystander));

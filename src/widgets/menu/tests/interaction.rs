@@ -281,7 +281,7 @@ fn a_keyboard_open_focuses_the_first_row_and_a_disabled_trigger_closes() {
         scene(ui, false);
     });
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(trigger_id()),
         "premise: Tab focuses the trigger"
     );
@@ -289,7 +289,7 @@ fn a_keyboard_open_focuses_the_first_row_and_a_disabled_trigger_closes() {
     Menu::open_at(h.ui_mut(), trigger_id(), Vec2::new(60.0, 60.0));
     assert!(h.frame_value(|ui| scene(ui, false)));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(copy),
         "the keyboard's open focuses the first row"
     );
@@ -302,7 +302,7 @@ fn a_keyboard_open_focuses_the_first_row_and_a_disabled_trigger_closes() {
     });
     assert!(!menu_open(h.ui()));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(trigger_id()),
         "closing gives focus back"
     );
@@ -396,7 +396,7 @@ fn a_menu_at_a_point_shows_while_its_caller_keeps_it_open() {
     h.key(Key::Tab);
     h.frame(|ui| scene(ui, &mut open));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(trigger_id()),
         "premise: the keyboard holds focus"
     );
@@ -406,7 +406,7 @@ fn a_menu_at_a_point_shows_while_its_caller_keeps_it_open() {
     assert_eq!(h.node_of(id).map(|at| at.plane.layer), Some(Layer::Menu));
     assert_eq!(h.rect(id).map(|rect| rect.min), Some(Vec2::new(60.0, 70.0)));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(row),
         "the keyboard focus lands on the first row"
     );
@@ -511,7 +511,7 @@ fn the_first_arrow_enters_a_menu_the_pointer_opened() {
             h.frame(&mut record);
             h.frame(&mut record);
             assert!(h.rect(menu).is_some(), "{label}: premise: open");
-            assert_eq!(h.ui().focus(), focus_before, "{label}: a click open");
+            assert_eq!(h.ui().focused(), focus_before, "{label}: a click open");
             assert!(!h.ui().is_focus_visible(), "{label}");
 
             h.key(key);
@@ -521,14 +521,14 @@ fn the_first_arrow_enters_a_menu_the_pointer_opened() {
             } else {
                 rows_of(&h, menu)[want]
             };
-            assert_eq!(h.ui().focus(), Some(row), "{label}: the row");
+            assert_eq!(h.ui().focused(), Some(row), "{label}: the row");
             assert!(h.ui().is_focus_visible(), "{label}: the ring");
 
             h.key(Key::Escape);
             h.frame(&mut record);
             h.frame(&mut record);
             assert!(h.rect(menu).is_none(), "{label}: Escape closes it");
-            assert_eq!(h.ui().focus(), focus_before, "{label}: after Escape");
+            assert_eq!(h.ui().focused(), focus_before, "{label}: after Escape");
         }
     }
 }
@@ -562,7 +562,7 @@ fn an_open_menu_stills_the_arrow_group_under_it() {
         h.frame(|ui| record(ui, open));
         h.key(Key::ArrowDown);
         h.frame(|ui| record(ui, open));
-        assert_eq!(h.ui().focus(), Some(want), "menu open {open}");
+        assert_eq!(h.ui().focused(), Some(want), "menu open {open}");
     }
 }
 
@@ -634,15 +634,15 @@ fn a_context_menu_after_a_tab_leaves_the_focus_where_it_is() {
     h.prime(2, record);
     h.key(Key::Tab);
     h.frame(record);
-    assert_eq!(h.ui().focus(), Some(button));
+    assert_eq!(h.ui().focused(), Some(button));
     assert!(h.ui().is_focus_visible());
     h.right_click(area);
     h.prime(2, record);
     let menu = Menu::menu_id(area);
     assert!(h.rect(menu).is_some(), "open");
-    assert_eq!(h.ui().focus(), Some(button));
+    assert_eq!(h.ui().focused(), Some(button));
     assert!(!h.ui().is_focus_visible());
     h.key(Key::ArrowDown);
     h.frame(record);
-    assert_eq!(h.ui().focus(), Some(rows_of(&h, menu)[0]));
+    assert_eq!(h.ui().focused(), Some(rows_of(&h, menu)[0]));
 }

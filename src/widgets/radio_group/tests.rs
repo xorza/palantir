@@ -144,7 +144,7 @@ fn the_group_is_one_tab_stop_on_its_checked_option() {
                 h.frame(|ui| {
                     record(ui, look, false, &mut cur);
                 });
-                walk.push(h.ui().focus());
+                walk.push(h.ui().focused());
             }
             assert_eq!(
                 walk,
@@ -190,7 +190,7 @@ fn arrows_move_focus_and_the_pick_together() {
             h.frame(|ui| {
                 record(ui, look, false, &mut cur);
             });
-            assert_eq!(h.ui().focus(), Some(option(want as u32)), "{label}");
+            assert_eq!(h.ui().focused(), Some(option(want as u32)), "{label}");
         }
 
         h.hold_modifiers(Modifiers::SHIFT);
@@ -315,7 +315,7 @@ fn arrows_and_tab_pass_a_disabled_option_by() {
             h.prime(2, |ui| record_out(ui, out, off, &mut cur));
             assert_eq!(cur, Some(want), "{out:?}: {key:?} with {off:?} out");
             assert_eq!(
-                h.ui().focus(),
+                h.ui().focused(),
                 Some(option(want as u32)),
                 "{out:?}: {key:?}"
             );
@@ -332,7 +332,7 @@ fn arrows_and_tab_pass_a_disabled_option_by() {
             h.key(Key::Tab);
             h.frame(|ui| record_out(ui, out, a_and_b, &mut cur));
             assert_eq!(
-                h.ui().focus(),
+                h.ui().focused(),
                 Some(option(2)),
                 "{out:?}, checked {checked:?}: Shift+Tab enters at C"
             );
@@ -365,7 +365,7 @@ fn a_cleared_group_keeps_a_tab_stop() {
         passes(&mut h, &mut cur);
         h.key(Key::Tab);
         passes(&mut h, &mut cur);
-        assert_eq!(h.ui().focus(), Some(option(0)), "{look:?}");
+        assert_eq!(h.ui().focused(), Some(option(0)), "{look:?}");
     }
 }
 

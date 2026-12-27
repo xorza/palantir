@@ -493,7 +493,10 @@ fn a_follow_beside_an_animation_wake_runs_the_app_once_and_leads_none() {
     let mut h = Harness::mono(SURFACE);
     let mut step = |k: u32, follow: bool| {
         if follow {
-            h.ui_mut().frame_runtime.request_follow(FrameCause::Driven);
+            h.ui_mut()
+                .window
+                .frame_runtime
+                .request_follow(FrameCause::Driven);
         }
         let frame = h.set_time(half * k).frame_recorded(|ui| {
             Panel::hstack().auto_id().show(ui, |ui| {
@@ -522,7 +525,10 @@ fn a_followed_frame_leads_where_it_changed_an_image() {
     let held = h.assets().load_image(&image).unwrap();
     let mut spare = Some(h.assets().load_image(&image).unwrap());
     let mut follow = |app: &mut dyn FnMut()| {
-        h.ui_mut().frame_runtime.request_follow(FrameCause::Driven);
+        h.ui_mut()
+            .window
+            .frame_runtime
+            .request_follow(FrameCause::Driven);
         h.frame_recorded(|_| app()).leads
     };
     let driven = Some(FrameCause::Driven);
@@ -594,7 +600,10 @@ fn input_policy_routes_paint_only_gate() {
         let mut h = Harness::mono(SURFACE);
         h.ui_mut().set_input_policy(InputPolicy::OnDelta);
         let _ = h.frame(|ui| body(ui, half));
-        h.ui_mut().input.set_focus(WidgetId::from_hash("editor"));
+        h.ui_mut()
+            .window
+            .input
+            .set_focus(WidgetId::from_hash("editor"));
 
         h.key(Key::Enter);
         assert_eq!(

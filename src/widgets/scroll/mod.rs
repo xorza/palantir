@@ -629,7 +629,7 @@ impl<'a> Scroll<'a> {
         // WinUI's `BringIntoView` do, so Tab never lands on a widget out of view; a click that
         // focuses a widget half in view leaves the content where the pointer found it.
         let focus = ui
-            .focus()
+            .focused()
             .filter(|&focused| focused != id && ui.is_focus_within(id));
         let last = ui.state::<ScrollState>(id).copied().unwrap_or_default();
         if self.reveal.is_none() && focus != last.focus_seen && ui.is_focus_visible() {
@@ -716,7 +716,7 @@ impl<'a> Scroll<'a> {
         InnerResponse {
             // Eager: the caller usually reads a field, and only `focused` can change in the body.
             response: Response {
-                focused: ui.focus() == Some(id),
+                focused: ui.focused() == Some(id),
                 ..response
             },
             inner: inner_value,

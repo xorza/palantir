@@ -450,7 +450,7 @@ impl Shell {
     }
 
     /// The kit of the shown scheme, over the palette the appearance built its theme from.
-    const fn kit(&self, ui: &Ui) -> Kit {
+    fn kit(&self, ui: &Ui) -> Kit {
         let scheme = ui.color_scheme();
         self.kits.kit(scheme, self.app.appearance.palette(scheme))
     }
@@ -904,13 +904,13 @@ mod tests {
 
         h.key(Shortcut::ctrl('K'));
         settle(&mut h, &mut shell);
-        assert_eq!(h.ui().focus(), Some(WidgetId::from_hash(SEARCH)));
+        assert_eq!(h.ui().focused(), Some(WidgetId::from_hash(SEARCH)));
         h.type_text("image");
         h.key(Key::Enter);
         settle(&mut h, &mut shell);
         assert_eq!(label(&shell), "Images", "Enter opens the first page found");
         assert_eq!(
-            h.ui().focus(),
+            h.ui().focused(),
             Some(PAGES[Shell::page_idx("Images").unwrap()].item_id()),
             "and focuses its item"
         );
@@ -924,7 +924,7 @@ mod tests {
         h.key(Shortcut::ctrl('K'));
         settle(&mut h, &mut shell);
         assert_eq!(
-            h.ui().focus(),
+            h.ui().focused(),
             Some(WidgetId::from_hash(SEARCH)),
             "Ctrl+K from the list"
         );

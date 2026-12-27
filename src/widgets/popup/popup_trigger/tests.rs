@@ -112,12 +112,12 @@ fn a_keyboard_open_moves_focus_in_and_a_click_open_does_not() {
     h.frame(record);
     h.key(Key::Tab);
     h.frame(record);
-    assert_eq!(h.ui().focus(), Some(trigger_id()));
+    assert_eq!(h.ui().focused(), Some(trigger_id()));
     h.key(Key::Enter);
     h.frame(record);
     assert!(PopupTrigger::is_open(h.ui(), trigger_id()));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(item),
         "the keyboard's open moves focus in"
     );
@@ -125,7 +125,11 @@ fn a_keyboard_open_moves_focus_in_and_a_click_open_does_not() {
     h.frame(record);
     h.frame(record);
     assert!(!PopupTrigger::is_open(h.ui(), trigger_id()));
-    assert_eq!(h.ui().focus(), Some(trigger_id()), "closing gives it back");
+    assert_eq!(
+        h.ui().focused(),
+        Some(trigger_id()),
+        "closing gives it back"
+    );
 
     let mut h = Harness::mono(SURFACE);
     h.frame(record);
@@ -135,7 +139,7 @@ fn a_keyboard_open_moves_focus_in_and_a_click_open_does_not() {
     assert!(PopupTrigger::is_open(h.ui(), trigger_id()));
     h.frame(record);
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(trigger_id()),
         "a click's open leaves focus"
     );
@@ -144,11 +148,15 @@ fn a_keyboard_open_moves_focus_in_and_a_click_open_does_not() {
     h.frame(record);
     h.frame(record);
     assert!(!PopupTrigger::is_open(h.ui(), trigger_id()));
-    assert_eq!(h.ui().focus(), Some(trigger_id()));
+    assert_eq!(h.ui().focused(), Some(trigger_id()));
     assert!(!h.ui().is_focus_visible(), "a click shows no ring");
     h.key(Key::Enter);
     h.frame(record);
-    assert_eq!(h.ui().focus(), Some(item), "the key's open moves focus in");
+    assert_eq!(
+        h.ui().focused(),
+        Some(item),
+        "the key's open moves focus in"
+    );
     assert!(h.ui().is_focus_visible(), "and its ring shows");
 }
 
@@ -338,7 +346,7 @@ fn a_menu_reopened_by_its_own_row_stands() {
     h.frame(record);
     h.key(Key::Enter);
     h.prime(2, record);
-    assert_eq!(h.ui().focus(), Some(row), "premise: on its row");
+    assert_eq!(h.ui().focused(), Some(row), "premise: on its row");
     h.key(Key::Enter);
     h.frame(record);
     let menu = h.rect(Menu::menu_id(id)).map(|rect| rect.min);

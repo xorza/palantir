@@ -7,7 +7,7 @@ use crate::ui::tests::support::SURFACE;
 use crate::ui::window::state::LENT_ROW;
 use crate::widgets::{button::Button, panel::Panel, text::Text};
 
-/// Inside the body the row is lent: a `Ui::state` read of it and a second lend panic, as a
+/// Inside the body the row is lent: a `Window::state` read of it and a second lend panic, as a
 /// `RefCell` borrowed mutably does, and a singleton lent by `Ui::with_singleton` likewise. After
 /// the body the value is back, carried across frames. `palantir-showcase/tests/alloc`'s
 /// `state_map_counter_alloc_free` holds that no default is built per lend.

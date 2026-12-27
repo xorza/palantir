@@ -15,7 +15,7 @@ use palantir::widget::{Configurator, Widget};
 use palantir::{
     AddedShape, Align, Chrome, Configure, Corners, DragValue, Engagement, Grid, Key, LineCap,
     LineJoin, Panel, PolylineShape, Response, RgbaF32, Sense, Shape, SizeSpec, Sizing, Stroke,
-    Text, Track, Ui, VAlign, WidgetId, fmt,
+    Text, Track, Ui, VAlign, WidgetId, Window, fmt,
 };
 
 const BUTTON: f32 = 28.0;
@@ -167,7 +167,7 @@ fn surface(ui: &mut Ui, k: Kit) {
             api!(WidgetId::with as fn(WidgetId, &'static str) -> WidgetId),
             "key child nodes off the parent id",
         ),
-        (api!(Ui::theme), "the live theme its buttons wear"),
+        (api!(Window::theme), "the live theme its buttons wear"),
         (api!(type Response), "the value a caller chains on"),
     ];
     Section::new("The authoring surface it uses").show(ui, k, |ui| {

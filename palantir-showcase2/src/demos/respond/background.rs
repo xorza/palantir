@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Button, Configure, Corners, Panel, ProgressBar, Rect, Shape, Sizing, Text, Ui, Waker, fmt,
+    Button, Configure, Corners, Panel, ProgressBar, Rect, Shape, Sizing, Text, Ui, Waker, Window,
+    fmt,
 };
 
 use crate::app_state::AppState;
@@ -35,7 +36,11 @@ impl Demo for Background {
         kind: PageKind::Feature(Feature {
             group: Group::Respond,
             seen_in: &[],
-            apis: &[api!(Ui::waker), api!(Waker::wake), api!(ProgressBar::new)],
+            apis: &[
+                api!(Window::waker),
+                api!(Waker::wake),
+                api!(ProgressBar::new),
+            ],
         }),
         label: "Background work",
         blurb: "A thread wakes the window when there is news; no frame is spent asking.",

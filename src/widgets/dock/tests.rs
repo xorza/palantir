@@ -1978,12 +1978,12 @@ fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
     h.click(content(&h, left));
     frames(&mut h, &mut d, 1);
     assert_eq!(d.focused(), left, "a press focuses its group");
-    assert_eq!(h.ui().focus(), pane(left));
+    assert_eq!(h.ui().focused(), pane(left));
 
     d.apply(activate);
     frames(&mut h, &mut d, 3);
     assert_eq!(d.focused(), right, "an operation stands");
-    assert_eq!(h.ui().focus(), pane(right));
+    assert_eq!(h.ui().focused(), pane(right));
 
     h.click(content(&h, left));
     frames(&mut h, &mut d, 3);
@@ -2003,7 +2003,7 @@ fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
         assert_eq!(d.focused(), right, "frame {frame} after the drop");
     }
     assert!(group_of(&d, right).tabs.contains(&Tab::Preferences));
-    assert_eq!(h.ui().focus(), pane(right));
+    assert_eq!(h.ui().focused(), pane(right));
 
     // Dropped on a wedge it splits, and the pane it makes takes focus.
     h.press(
@@ -2019,7 +2019,7 @@ fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
     let split = d.find_tab(Tab::Preferences).unwrap().group;
     assert!(split != left && split != right, "premise: a new pane");
     assert_eq!(d.focused(), split);
-    assert_eq!(h.ui().focus(), pane(split));
+    assert_eq!(h.ui().focused(), pane(split));
 
     // An operation made from an overlay that holds focus, as a pick in a menu, stands when the
     // overlay closes and gives focus back to the pane it came from.
@@ -2029,14 +2029,14 @@ fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
     frames(&mut h, &mut d, 1);
     h.ui_mut().set_focus(item);
     frames(&mut h, &mut d, 2);
-    assert_eq!(h.ui().focus(), Some(item), "premise");
+    assert_eq!(h.ui().focused(), Some(item), "premise");
     assert_eq!(d.focused(), left, "premise");
     d.apply(activate);
     frames(&mut h, &mut d, 1);
     overlay.set(false);
     frames(&mut h, &mut d, 3);
     assert_eq!(d.focused(), right);
-    assert_eq!(h.ui().focus(), pane(right));
+    assert_eq!(h.ui().focused(), pane(right));
 
     // The same where the dock never sees the overlay take the focus: the item gets it in the frame
     // that first records it, or a press on a part of the overlay that takes none leaves none.
@@ -2048,11 +2048,11 @@ fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
             frames(&mut h, &mut d, 2);
             h.click(inert);
             frames(&mut h, &mut d, 1);
-            assert_eq!(h.ui().focus(), None, "premise");
+            assert_eq!(h.ui().focused(), None, "premise");
         } else {
             h.ui_mut().set_focus(item);
             frames(&mut h, &mut d, 1);
-            assert_eq!(h.ui().focus(), Some(item), "premise");
+            assert_eq!(h.ui().focused(), Some(item), "premise");
         }
         assert_eq!(d.focused(), left, "premise");
         d.apply(activate);
@@ -2060,7 +2060,7 @@ fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
         overlay.set(false);
         frames(&mut h, &mut d, 3);
         assert_eq!(d.focused(), right, "pressed {pressed}");
-        assert_eq!(h.ui().focus(), pane(right), "pressed {pressed}");
+        assert_eq!(h.ui().focused(), pane(right), "pressed {pressed}");
     }
 
     // A caller that applies the operations only after its frame: the press still moves the group,
@@ -2081,7 +2081,11 @@ fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
     for frame in 0..3 {
         late(&mut h, &mut d);
         assert_eq!(d.focused(), left, "frame {frame} after the press");
-        assert_eq!(h.ui().focus(), pane(left), "frame {frame} after the press");
+        assert_eq!(
+            h.ui().focused(),
+            pane(left),
+            "frame {frame} after the press"
+        );
     }
     frames(&mut h, &mut d, 2);
 
@@ -2091,7 +2095,7 @@ fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
     frames(&mut h, &mut d, 2);
     assert_eq!(d.focused(), right);
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(outside),
         "focus outside the dock stays"
     );
@@ -2242,13 +2246,17 @@ fn focus_in_a_body_stays_with_the_pane_or_goes_with_the_tab() {
             h.ui_mut().set_focus(Fields::field(viewer(1)));
             frame(&mut h, &mut d);
             for &operation in operations {
-                assert_eq!(h.ui().focus(), field, "premise, {operation:?}");
+                assert_eq!(h.ui().focused(), field, "premise, {operation:?}");
                 d.apply(operation);
                 for _ in 0..3 {
                     frame(&mut h, &mut d);
                 }
             }
-            assert_eq!(h.ui().focus(), want, "{operations:?}, emitting {emitting}");
+            assert_eq!(
+                h.ui().focused(),
+                want,
+                "{operations:?}, emitting {emitting}"
+            );
             assert_eq!(
                 d.focused(),
                 d.find_tab(viewer(1)).map_or(primary, |at| {
@@ -2341,7 +2349,7 @@ fn a_closed_pane_hands_its_keyboard_focus_to_the_focused_one() {
                 frames(&mut h, &mut d, 3);
                 assert!(d.group(right).is_none(), "{label}: premise");
                 let want = if held { left.pane_id(dock()) } else { outside };
-                assert_eq!(h.ui().focus(), Some(want), "{label}");
+                assert_eq!(h.ui().focused(), Some(want), "{label}");
                 assert_eq!(d.focused(), left, "{label}");
             }
         }

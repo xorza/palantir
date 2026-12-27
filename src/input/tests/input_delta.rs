@@ -219,7 +219,7 @@ fn press_on_inert_clears_focus_and_requests_repaint() {
         delta.repaint_requested,
         "press on inert with prior focus → focus clear → repaint",
     );
-    assert_eq!(h.ui().focus(), None, "focus must be cleared");
+    assert_eq!(h.ui().focused(), None, "focus must be cleared");
 }
 
 /// A bare modifier press (`Key::Other`, no text) is nothing a focused widget acts on: it neither

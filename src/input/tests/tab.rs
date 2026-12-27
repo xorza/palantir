@@ -201,7 +201,7 @@ fn tab_walks_the_stops_of_its_domain_in_order() {
             };
             press(&mut h, back, &mut record);
             assert_eq!(
-                h.ui().focus(),
+                h.ui().focused(),
                 Some(id(want)),
                 "{}: press {step}",
                 walk.label
@@ -256,12 +256,12 @@ fn tab_enters_the_popup_that_blocks_and_escape_gives_focus_back() {
         h.frame(&mut record);
         for (step, &(back, want)) in presses.iter().enumerate() {
             press(&mut h, back, &mut record);
-            assert_eq!(h.ui().focus(), Some(id(want)), "{label}: press {step}");
+            assert_eq!(h.ui().focused(), Some(id(want)), "{label}: press {step}");
         }
         h.hold_modifiers(Modifiers::NONE);
         h.key(Key::Escape);
         h.prime(2, &mut record);
-        assert_eq!(h.ui().focus(), after.map(id), "{label}: after Escape");
+        assert_eq!(h.ui().focused(), after.map(id), "{label}: after Escape");
     }
 }
 
@@ -287,13 +287,13 @@ fn a_click_focuses_a_control_out_of_the_tab_order() {
     h.ui_mut().set_focus(id("a"));
     h.frame(&mut record);
     press(&mut h, false, &mut record);
-    assert_eq!(h.ui().focus(), Some(id("b")), "Tab passes the control by");
+    assert_eq!(h.ui().focused(), Some(id("b")), "Tab passes the control by");
     let at = h.center_of(id("aside"));
     h.click(at);
     h.frame(&mut record);
-    assert_eq!(h.ui().focus(), Some(id("aside")), "a click focuses it");
+    assert_eq!(h.ui().focused(), Some(id("aside")), "a click focuses it");
     press(&mut h, false, &mut record);
-    assert_eq!(h.ui().focus(), Some(id("b")), "Tab goes on from it");
+    assert_eq!(h.ui().focused(), Some(id("b")), "Tab goes on from it");
 }
 
 /// A left press focuses its target or a focusable ancestor of it, and nothing it covers: an
@@ -346,13 +346,13 @@ fn a_press_focuses_its_target_or_an_ancestor_alone() {
         h.frame(record(cover, dialog));
         h.ui_mut().set_focus(id("holder"));
         h.frame(record(cover, dialog));
-        assert_eq!(h.ui().focus(), Some(id("holder")), "{label}: premise");
+        assert_eq!(h.ui().focused(), Some(id("holder")), "{label}: premise");
         h.click(Vec2::new(10.0, 10.0));
         h.frame(record(cover, dialog));
-        assert_eq!(h.ui().focus(), want, "{label}");
+        assert_eq!(h.ui().focused(), want, "{label}");
         if dialog {
             h.frame(record(cover, false));
-            assert_eq!(h.ui().focus(), Some(id("holder")), "{label}: closed");
+            assert_eq!(h.ui().focused(), Some(id("holder")), "{label}: closed");
         }
     }
 }
@@ -386,7 +386,7 @@ fn the_key_that_focuses_a_button_does_not_click_it() {
             Panel::vstack()
                 .auto_id()
                 .show(ui, |ui| {
-                    if ui.focus().is_none() && ui.key_pressed(key) {
+                    if ui.focused().is_none() && ui.key_pressed(key) {
                         ui.set_focus(id("button"));
                     }
                     Button::new().id(id("button")).show(ui).clicked()
@@ -403,7 +403,7 @@ fn the_key_that_focuses_a_button_does_not_click_it() {
                 clicks,
                 "{key:?} {press}"
             );
-            assert_eq!(h.ui().focus(), Some(id("button")), "{key:?} {press}");
+            assert_eq!(h.ui().focused(), Some(id("button")), "{key:?} {press}");
         }
     }
 }
@@ -439,7 +439,7 @@ fn a_scope_that_takes_focus_keeps_tab() {
         let read = h.frame_value(&mut record);
         assert_eq!(read, keeps, "{filter:?}: the root reads Tab");
         let want = if keeps { "a" } else { "b" };
-        assert_eq!(h.ui().focus(), Some(id(want)), "{filter:?}: focus");
+        assert_eq!(h.ui().focused(), Some(id(want)), "{filter:?}: focus");
     }
 }
 
@@ -500,7 +500,7 @@ fn the_focus_ring_shows_only_for_keyboard_focus() {
     let b = h.center_of(id("b"));
     h.click(b);
     h.frame(&mut record);
-    assert_eq!(h.ui().focus(), Some(id("b")));
+    assert_eq!(h.ui().focused(), Some(id("b")));
     assert_eq!(
         rings(&h),
         [false, false],
@@ -547,39 +547,39 @@ fn a_dialog_takes_focus_as_it_opens_and_gives_it_back() {
 
     h.frame(dialog_scene(true, true));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id("m1")),
         "the opening frame moves focus in"
     );
     press(&mut h, false, &mut dialog_scene(true, true));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id("m2")),
         "a later frame does not ask again"
     );
     h.frame(dialog_scene(false, true));
-    assert_eq!(h.ui().focus(), Some(id("a")), "closing gives it back");
+    assert_eq!(h.ui().focused(), Some(id("a")), "closing gives it back");
 
     h.frame(dialog_scene(true, true));
     h.ui_mut().set_focus(id("b"));
     h.frame(dialog_scene(true, true));
     press(&mut h, false, &mut dialog_scene(true, true));
-    assert_eq!(h.ui().focus(), Some(id("m1")));
+    assert_eq!(h.ui().focused(), Some(id("m1")));
     h.frame(dialog_scene(false, true));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id("a")),
         "back to the widget it opened from"
     );
 
     h.ui_mut().set_focus(id("a"));
     h.frame(dialog_scene(true, true));
-    assert_eq!(h.ui().focus(), Some(id("m1")));
+    assert_eq!(h.ui().focused(), Some(id("m1")));
     h.ui_mut().set_focus(id("b"));
     h.frame(dialog_scene(true, true));
     h.frame(dialog_scene(false, true));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id("b")),
         "a focus moved away is not overridden"
     );
@@ -587,12 +587,12 @@ fn a_dialog_takes_focus_as_it_opens_and_gives_it_back() {
     h.ui_mut().set_focus(id("a"));
     h.frame(dialog_scene(true, false));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id("a")),
         "a dialog without a stop moves nothing"
     );
     h.frame(dialog_scene(false, false));
-    assert_eq!(h.ui().focus(), Some(id("a")));
+    assert_eq!(h.ui().focused(), Some(id("a")));
 }
 
 /// A dialog that still records but is hidden or collapsed is not open: it is no topmost dialog,
@@ -621,15 +621,19 @@ fn a_hidden_dialog_is_not_open() {
         h.frame(record(hidden));
         h.frame(record(Visibility::Visible));
         assert_eq!(
-            h.ui().focus(),
+            h.ui().focused(),
             Some(id("m1")),
             "{hidden:?}: shown, it opens"
         );
         h.frame(record(hidden));
-        assert_eq!(h.ui().focus(), Some(id("a")), "{hidden:?}: given back");
+        assert_eq!(h.ui().focused(), Some(id("a")), "{hidden:?}: given back");
         assert_eq!(h.ui().cascade().modal_root(), None, "{hidden:?}");
         press(&mut h, false, &mut record(hidden));
-        assert_eq!(h.ui().focus(), Some(id("b")), "{hidden:?}: Tab walks Main");
+        assert_eq!(
+            h.ui().focused(),
+            Some(id("b")),
+            "{hidden:?}: Tab walks Main"
+        );
     }
 }
 
@@ -675,9 +679,9 @@ fn focus_entering_an_overlay_by_any_path_returns_as_it_closes() {
             Entry::Program => h.ui_mut().set_focus(id("p1")),
         }
         h.frame(popup_scene(true));
-        assert_eq!(h.ui().focus(), Some(id("p1")), "{entry:?}: focus entered");
+        assert_eq!(h.ui().focused(), Some(id("p1")), "{entry:?}: focus entered");
         h.frame(popup_scene(false));
-        assert_eq!(h.ui().focus(), Some(id("a")), "{entry:?}: and came back");
+        assert_eq!(h.ui().focused(), Some(id("a")), "{entry:?}: and came back");
     }
 }
 
@@ -730,7 +734,11 @@ fn arrows_walk_an_arrow_group() {
             (Modifiers::NONE, Key::ArrowDown, "field"),
         ] {
             arrow(&mut h, mods, key, &mut record);
-            assert_eq!(h.ui().focus(), Some(id(want)), "{own:?}: {mods:?} {key:?}");
+            assert_eq!(
+                h.ui().focused(),
+                Some(id(want)),
+                "{own:?}: {mods:?} {key:?}"
+            );
         }
         h.ui_mut().set_focus(id("a"));
         h.frame(&mut record);
@@ -739,7 +747,11 @@ fn arrows_walk_an_arrow_group() {
             (Modifiers::NONE, Key::ArrowDown, "field"),
         ] {
             arrow(&mut h, mods, key, &mut record);
-            assert_eq!(h.ui().focus(), Some(id(want)), "{own:?}: {mods:?} {key:?}");
+            assert_eq!(
+                h.ui().focused(),
+                Some(id(want)),
+                "{own:?}: {mods:?} {key:?}"
+            );
         }
     }
 }
@@ -780,7 +792,7 @@ fn a_key_that_moves_focus_behind_space_leaves_the_press_with_its_button() {
         }
         assert_eq!(clicks, want, "Space on {from}, then {key:?}");
         assert_eq!(
-            h.ui().focus(),
+            h.ui().focused(),
             Some(id(to)),
             "Space on {from}, then {key:?}"
         );
@@ -811,7 +823,7 @@ fn a_popup_nested_in_a_dialog_traps_tab() {
     h.frame(record);
     for want in ["p2", "p1"] {
         press(&mut h, false, &mut { record });
-        assert_eq!(h.ui().focus(), Some(id(want)));
+        assert_eq!(h.ui().focused(), Some(id(want)));
     }
 }
 
@@ -842,30 +854,30 @@ fn a_dialog_in_a_dialog_takes_focus_and_gives_it_back() {
     h.frame(record(false));
     h.frame(record(false));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id("m1")),
         "the outer dialog took focus"
     );
     press(&mut h, false, &mut record(false));
-    assert_eq!(h.ui().focus(), Some(id("m2")));
+    assert_eq!(h.ui().focused(), Some(id("m2")));
 
     h.frame(record(true));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id("i1")),
         "the inner dialog takes focus"
     );
     for want in ["i2", "i1"] {
         press(&mut h, false, &mut record(true));
         assert_eq!(
-            h.ui().focus(),
+            h.ui().focused(),
             Some(id(want)),
             "Tab stays in the inner dialog"
         );
     }
     h.frame(record(false));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id("m2")),
         "closing gives focus back to its opener"
     );
@@ -889,6 +901,6 @@ fn focus_within_lands_on_either_end_of_a_subtree() {
     for (end, lands) in [(TabEnd::Last, "z"), (TabEnd::First, "x")] {
         h.ui_mut().set_focus_within(id("group"), end);
         h.frame(&mut record);
-        assert_eq!(h.ui().focus(), Some(id(lands)), "{end:?}");
+        assert_eq!(h.ui().focused(), Some(id(lands)), "{end:?}");
     }
 }

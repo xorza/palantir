@@ -393,7 +393,7 @@ impl TextEdit<'static> {
     /// over](Self::is_over), ends a session through [`Self::blur`], and calls
     /// [`Self::forget_session`] wherever it stops recording the field.
     pub(crate) fn in_session(ui: &Ui, id: WidgetId) -> bool {
-        ui.focus() == Some(id) || Menu::is_open(ui, id)
+        ui.focused() == Some(id) || Menu::is_open(ui, id)
     }
 
     /// Whether the edit of a field shown only while it edits is over: `edited` says Enter or Escape
@@ -414,7 +414,7 @@ impl TextEdit<'static> {
     /// Take the focus from the field `id` and its menu, and close the menu, so the field's next
     /// pass ends the session.
     pub(crate) fn blur(ui: &mut Ui, id: WidgetId) {
-        if ui.focus() == Some(id) || ui.is_focus_within(Menu::menu_id(id)) {
+        if ui.focused() == Some(id) || ui.is_focus_within(Menu::menu_id(id)) {
             ui.clear_focus();
         }
         Menu::close(ui, id);

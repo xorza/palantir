@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-/// One frame's diagnostic counters, as `Ui::frame_stats` snapshots them; a snapshot because the
+/// One frame's diagnostic counters, as `Window::frame_stats` snapshots them; a snapshot because the
 /// readout records through `&mut Ui`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FrameStats {

@@ -12,7 +12,7 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   for what it reads. Refused: a GPU for every test; a CPU rasterizer, a second renderer to keep
   equal to the GPU one.
 - **One set of agent verbs on both hosts**, `AgentWindow`, so a driver writes a step once.
-- **A headless host takes `Reductions` whole**, in the form `Ui::system_reductions` reads, as
+- **A headless host takes `Reductions` whole**, in the form `Window::system_reductions` reads, as
   Flutter's test dispatcher takes one
   [`FakeAccessibilityFeatures`](https://api.flutter.dev/flutter/flutter_test/FakeAccessibilityFeatures-class.html).
   Refused: a `bool` setter for each, which keeps what is set and what is read in two forms

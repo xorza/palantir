@@ -64,7 +64,7 @@ mod tests {
         let field = scene.field();
         h.click(field);
         h.frame(|ui| scene.record(ui));
-        assert_eq!(h.ui().focus(), Some(field), "the click focuses it");
+        assert_eq!(h.ui().focused(), Some(field), "the click focuses it");
         let field_text = |h: &Harness| {
             let mut widgets = Vec::new();
             h.ui().inspect(&mut widgets);

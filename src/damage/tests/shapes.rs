@@ -737,7 +737,7 @@ fn a_focus_ring_damages_only_its_node() {
     rig.frame(build); // settle
     rig.h.key(Key::Tab);
     rig.frame(build);
-    assert_eq!(rig.h.ui().focus(), Some(a));
+    assert_eq!(rig.h.ui().focused(), Some(a));
     let a_rect = rig.h.frames().damage().prev_paint_rows(a)[0].screen;
     let b_rect = rig.h.ui().response_for(b).rect.expect("b arranged");
     let region = rig.h.damage_region();

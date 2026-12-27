@@ -203,7 +203,7 @@ impl ScrollbarsDef {
     }
 
     /// The bar on `axis` over content that measured `content` before zoom
-    /// ([`Ui::scroll_content`](crate::Ui::scroll_content)); `None` when the axis does not pan, the
+    /// ([`Window::scroll_content`](crate::Window::scroll_content)); `None` when the axis does not pan, the
     /// viewport is empty, or the content fits.
     ///
     /// The track runs along the viewport, short of the strip the other axis's bar takes at the

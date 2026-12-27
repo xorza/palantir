@@ -6,7 +6,7 @@ use crate::theme::look::animated_look::AnimatedLook;
 use crate::theme::look::slot_defaults::SlotDefaults;
 
 /// Everything a themed widget takes from its theme slot, owned so the
-/// [`Ui::theme`](crate::Ui::theme) borrow ends before
+/// [`Window::theme`](crate::Window::theme) borrow ends before
 /// [`Widget::wear`](crate::widget::Widget::wear) animates. Built by [`ThemeSlot::plan`], never by
 /// hand.
 ///

@@ -236,7 +236,7 @@ where
     /// [`HostHandle::is_open`] answers `false` for each, and then the app drops.
     ///
     /// Work that must land, as an export the app waits for, goes in the app's `Drop` or in the
-    /// frame that reads [`Ui::close_requested`](crate::Ui::close_requested), and not after this
+    /// frame that reads [`Window::close_requested`](crate::Window::close_requested), and not after this
     /// returns: the end of a session waits for the app's drop, and may end the process past it.
     /// Windows waits 5 s, and Linux 1 s.
     ///

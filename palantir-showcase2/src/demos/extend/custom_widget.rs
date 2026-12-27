@@ -5,7 +5,7 @@ use std::f32::consts::PI;
 use palantir::widget::Widget;
 use palantir::{
     Align, Border, Chrome, Configure, Corners, Key, LineCap, Panel, Rect, Sense, Shape, Stroke, Ui,
-    WidgetId, fmt,
+    WidgetId, Window, fmt,
 };
 
 use crate::app_state::AppState;
@@ -50,7 +50,7 @@ impl Demo for CustomWidget {
                 api!(Widget::shortcut_pressed as fn(&mut Widget, &mut Ui, Key) -> bool),
                 api!(type Configure),
                 api!(Widget::record as fn(_, _, _, fn(&mut Ui))),
-                api!(Ui::is_focus_within),
+                api!(Window::is_focus_within),
                 api!(Sense::DRAG),
             ],
         }),

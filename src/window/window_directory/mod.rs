@@ -5,7 +5,7 @@ use std::cell::RefCell;
 
 /// App-global set of live window identities shared by the host lifecycle and every recorder. A
 /// `Ui` can't see the host's winit window list, so this projects it to the one fact a recorder
-/// needs ([`Ui::is_window_open`](crate::Ui::is_window_open)).
+/// needs ([`Window::is_window_open`](crate::Window::is_window_open)).
 ///
 /// **A `WindowFrames` registers**: `new` adds its token and `Drop` removes it, so the set is "the
 /// windows whose frames exist" by construction. A [`Harness`](crate::Harness), which runs one
@@ -25,7 +25,7 @@ impl WindowDirectory {
     ///
     /// # Panics
     ///
-    /// Panics on a token already live: `Ui::is_window_open` would stay true after the first
+    /// Panics on a token already live: `Window::is_window_open` would stay true after the first
     /// closed, and commands would route to whichever window was scanned first.
     pub(crate) fn add(&self, token: WindowToken) {
         let mut tokens = self.tokens.borrow_mut();

@@ -250,13 +250,13 @@ fn a_field_decides_whether_escape_closes_the_popup_around_it() {
         h.frame(|ui| {
             scene(ui, &mut buf);
         });
-        assert_eq!(h.ui().focus(), Some(field), "the field holds focus");
+        assert_eq!(h.ui().focused(), Some(field), "the field holds focus");
 
         h.key(Key::Escape);
         let dismissed = h.frame_value(|ui| scene(ui, &mut buf));
         Escaped {
             dismissed,
-            focus: h.ui().focus(),
+            focus: h.ui().focused(),
         }
     }
 

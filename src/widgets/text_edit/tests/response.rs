@@ -169,7 +169,7 @@ fn escape_reports_focus_lost_on_the_blur_frame() {
         escaped.a().focus_lost,
         "Escape reports the focus edge immediately"
     );
-    assert!(h.ui().focus().is_none());
+    assert!(h.ui().focused().is_none());
     assert!(
         !frame(&mut h, &mut buf).a().focus_lost,
         "the edge is not repeated next frame",
@@ -226,7 +226,7 @@ fn disabling_a_focused_editor_blurs_and_drops_input() {
     assert!(!passes.a().changed, "no change reported");
     assert!(passes.a().focus_lost, "disable frame reports focus_lost");
     assert!(!passes.a().committed, "a blur by disabling commits nothing");
-    assert!(h.ui().focus().is_none(), "focus was kicked out");
+    assert!(h.ui().focused().is_none(), "focus was kicked out");
 }
 
 /// Every chord `TextEdit` binds as an editing action must classify as [`KeyClass::Edit`], or a focused editor
@@ -318,7 +318,7 @@ fn a_focused_field_yields_the_keys_it_does_not_act_on() {
         let at_root = h.frame_value(|ui| scene(ui, &mut buf, probe));
         assert_eq!(at_root, reaches_root, "{key:?} under {mods:?}");
         assert_eq!(
-            h.ui().focus(),
+            h.ui().focused(),
             Some(field),
             "{key:?}: the field keeps focus"
         );
@@ -532,7 +532,7 @@ fn the_key_that_moved_focus_to_a_field_is_not_the_fields() {
                 h.frame(&mut record);
                 h.key(key);
                 h.prime(3, &mut record);
-                assert_eq!(h.ui().focus(), Some(field), "{label}");
+                assert_eq!(h.ui().focused(), Some(field), "{label}");
                 assert_eq!((text.as_str(), commits), ("x", 0), "{label}");
             }
         }

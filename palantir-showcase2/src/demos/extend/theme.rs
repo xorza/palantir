@@ -6,7 +6,7 @@ use palantir::{
     AnimationSpec, Assets, Axis, Button, ButtonTheme, Checkbox, ColorScheme, Configure, Easing,
     FocusRingTheme, LoadedTheme, Metrics, Palette, Panel, ProgressBar, RadioGroup, RadioLook,
     RgbaF32, SizeSpec, Sizing, Slider, Switch, Text, TextEdit, Theme, ThemeEffectError, Ui, VAlign,
-    WindowSettings,
+    Window, WindowSettings,
 };
 
 use crate::app_state::AppState;
@@ -54,7 +54,7 @@ impl Demo for Themes {
                 api!(Theme::from_parts),
                 api!(ButtonTheme::accent),
                 api!(type FocusRingTheme),
-                api!(Ui::theme),
+                api!(Window::theme),
                 api!(
                     Assets::load_theme
                         as fn(&mut Assets, Theme) -> Result<LoadedTheme, ThemeEffectError>

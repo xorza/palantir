@@ -17,7 +17,7 @@ pub(crate) struct WindowRequests {
     /// default.
     pub(crate) cursor: CursorIcon,
     /// The IME level, `None` for off: kept as asked, so whoever reads it places it by the newest
-    /// layout ([`Ui::placed_ime_area`](crate::Ui::placed_ime_area)).
+    /// layout ([`Window::placed_ime_area`](crate::Window::placed_ime_area)).
     pub(crate) ime: Option<ImeRequest>,
 }
 

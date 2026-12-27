@@ -75,7 +75,7 @@ fn a_composition_behind_tab_goes_to_the_next_field() {
         cursor: None,
     }));
     h.frame(&mut record);
-    assert_eq!(h.ui().focus(), Some(next));
+    assert_eq!(h.ui().focused(), Some(next));
     assert_eq!(h.ui().ime_preedit().map(|preedit| preedit.text), Some("n"));
 }
 

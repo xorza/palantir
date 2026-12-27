@@ -976,9 +976,7 @@ Found
         pub const fn center_of(rect: Rect) -> Self
 
 Frame
-    struct Frame<'a>: Debug
-        pub const fn token(&self) -> WindowToken
-        pub const fn ui(&self) -> &Ui
+    struct Frame<'a>: Debug, Deref
         pub fn begin(self, settings: WindowSettings) -> &'a mut Ui
 
 FramePaint
@@ -3296,16 +3294,8 @@ TriangleShape
         impl<U: EffectParams, K: EffectKind> PaintedBy<EffectPaint<U, K>> for TriangleShape
 
 Ui
-    struct Ui: Debug
+    struct Ui: Debug, Deref
         pub const fn record_pass(&self) -> RecordPass
-        pub const fn token(&self) -> WindowToken
-        pub fn waker(&self) -> Waker
-        pub const fn theme(&self) -> &Rc<Theme>
-        pub const fn color_scheme(&self) -> ColorScheme
-        pub fn system_color_scheme(&self) -> Option<ColorScheme>
-        pub const fn reductions(&self) -> Reductions
-        pub fn system_reductions(&self) -> Reductions
-        pub const fn is_frame_rate_reduced(&self) -> bool
         pub fn pointer_events(&mut self, wake: PointerWake) -> &[PointerEvent]
         pub fn keyboard_events(&mut self, wake: KeyboardWake) -> &[KeyPress]
         pub fn key_pressed(&mut self, key: Key) -> bool
@@ -3313,21 +3303,14 @@ Ui
         pub fn key_released(&mut self, key: Key) -> bool
         pub fn shortcut_pressed(&mut self, shortcut: impl Into<Shortcut>) -> bool
         pub fn request_relayout(&mut self)
-        pub const fn now(&self) -> Duration
         pub const fn request_cursor(&mut self, cursor: CursorIcon)
-        pub const fn cursor(&self) -> CursorIcon
         pub const fn request_repaint(&mut self)
         pub fn request_screenshot(&mut self, region: Option<Rect>) -> Result<ScreenshotId, ScreenshotError>
-        pub fn screenshot_taken(&self, id: ScreenshotId) -> Option<&Screenshot>
         pub fn request_repaint_after(&mut self, after: Duration)
         pub fn open_window(&mut self, token: WindowToken, config: WindowConfig)
         pub fn close_window(&mut self, token: WindowToken)
         pub fn request_close(&mut self, token: WindowToken)
-        pub const fn close_requested(&self) -> bool
         pub const fn keep_open(&mut self)
-        pub fn window_geometry(&self) -> WindowGeometry
-        pub fn gpu_pass_stats(&self) -> &GpuPassStats
-        pub fn is_window_open(&self, token: WindowToken) -> bool
         pub fn add_shape<S: PaintedBy<P>, P>(&mut self, shape: S, paint: P) -> Option<AddedShape<'_>>
         pub fn clipboard(&self) -> Clipboard
         pub fn fmt(&mut self, args: Arguments<'_>) -> InternedStr
@@ -3338,41 +3321,30 @@ Ui
         pub fn withdraw_input_scope(&mut self, id: WidgetId)
         pub fn response_for(&self, id: WidgetId) -> Response
         pub fn tracked_size(&mut self, id: WidgetId) -> Option<Size>
-        pub fn state<S: 'static>(&self, id: WidgetId) -> Option<&S>
         pub fn with_state<S: Default + 'static, R>(&mut self, id: WidgetId, body: impl FnOnce(&mut Self, &mut S) -> R) -> R
         pub fn with_state_or_insert_with<S: 'static, R>(&mut self, id: WidgetId, init: impl FnOnce(&mut Self) -> S, body: impl FnOnce(&mut Self, &mut S) -> R) -> R
         pub fn set_state<S: 'static>(&mut self, id: WidgetId, value: S)
         pub fn remove_state<S: 'static>(&mut self, id: WidgetId) -> Option<S>
-        pub fn singleton<S: 'static>(&self) -> Option<&S>
         pub fn with_singleton<S: Default + 'static, R>(&mut self, body: impl FnOnce(&mut Self, &mut S) -> R) -> R
         pub fn set_singleton<S: 'static>(&mut self, value: S)
         pub fn remove_singleton<S: 'static>(&mut self) -> Option<S>
         pub fn animate<V: Animatable>(&mut self, request: AnimationRequest<V>, spec: AnimationSpec) -> Animated<V>
-        pub const fn focus(&self) -> Option<WidgetId>
-        pub fn is_focus_within(&self, ancestor: WidgetId) -> bool
         pub fn is_hover_within(&self, ancestor: WidgetId) -> bool
         pub const fn drop_target(&self) -> Option<WidgetId>
         pub fn is_drop_within(&self, ancestor: WidgetId) -> bool
-        pub const fn display(&self) -> Display
-        pub const fn record_frame_idx(&self) -> u64
         pub fn inspect(&self, out: &mut Vec<InspectedWidget>)
-        pub fn double_click_interval(&self) -> Duration
-        pub const fn render_frame_idx(&self) -> u64
         pub fn probe_text<'a>(&'a mut self, run: TextRun<'a>) -> TextProbe<'a>
         pub fn pointer_actions(&self) -> impl Iterator<Item = PointerAction> + '_
         pub const fn set_focus(&mut self, id: WidgetId)
         pub const fn clear_focus(&mut self)
         pub const fn request_ime_area(&mut self, id: WidgetId, caret: Rect)
-        pub fn ime_area(&self) -> Option<Rect>
         pub fn ime_preedit(&self) -> Option<ImePreedit<'_>>
-        pub const fn is_focus_visible(&self) -> bool
         pub const fn focus_first_within(&mut self, ancestor: WidgetId)
         pub const fn set_focus_within(&mut self, ancestor: WidgetId, end: TabEnd)
         pub const fn pointer_pos(&mut self) -> Option<Vec2>
         pub const fn modifiers(&mut self) -> Modifiers
         pub const fn peek_pointer_pos(&self) -> Option<Vec2>
         pub const fn peek_modifiers(&self) -> Modifiers
-        pub const fn input_policy(&self) -> InputPolicy
         pub const fn set_input_policy(&mut self, p: InputPolicy)
 
 UiPreferences
@@ -3456,6 +3428,35 @@ WidgetLook
         pub const fn new(chrome: Chrome) -> Self
         pub const fn with_text(self, text: TextStyleOverrides) -> Self
         pub fn to_animated(&self, ambient_text: TextStyle) -> AnimatedLook
+
+Window
+    struct Window: Debug
+        pub const fn token(&self) -> WindowToken
+        pub fn waker(&self) -> Waker
+        pub const fn theme(&self) -> &Rc<Theme>
+        pub const fn color_scheme(&self) -> ColorScheme
+        pub fn system_color_scheme(&self) -> Option<ColorScheme>
+        pub const fn reductions(&self) -> Reductions
+        pub fn system_reductions(&self) -> Reductions
+        pub const fn is_frame_rate_reduced(&self) -> bool
+        pub const fn now(&self) -> Duration
+        pub const fn cursor(&self) -> CursorIcon
+        pub fn screenshot_taken(&self, id: ScreenshotId) -> Option<&Screenshot>
+        pub fn geometry(&self) -> WindowGeometry
+        pub fn gpu_pass_stats(&self) -> &GpuPassStats
+        pub fn is_window_open(&self, token: WindowToken) -> bool
+        pub fn state<S: 'static>(&self, id: WidgetId) -> Option<&S>
+        pub fn singleton<S: 'static>(&self) -> Option<&S>
+        pub const fn focused(&self) -> Option<WidgetId>
+        pub fn is_focus_within(&self, ancestor: WidgetId) -> bool
+        pub const fn display(&self) -> Display
+        pub const fn record_frame_idx(&self) -> u64
+        pub fn double_click_interval(&self) -> Duration
+        pub const fn render_frame_idx(&self) -> u64
+        pub fn ime_area(&self) -> Option<Rect>
+        pub const fn is_focus_visible(&self) -> bool
+        pub const fn input_policy(&self) -> InputPolicy
+        pub const fn close_requested(&self) -> bool
 
 WindowCommand
     enum WindowCommand: Clone, Debug, PartialEq

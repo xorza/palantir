@@ -408,7 +408,7 @@ fn the_hex_field_commits_a_typed_color_and_nothing_else() {
     // the color, in one commit.
     h.click(hex);
     frame(&mut h, id, &mut color);
-    assert_eq!(h.ui().focus(), Some(hex), "premise");
+    assert_eq!(h.ui().focused(), Some(hex), "premise");
     h.click(id.with("field"));
     let picked = h.frame_passes(|ui| ColorPicker::new(&mut color).alpha(true).id(id).show(ui));
     assert_eq!(picked.count_where(|edit| edit.committed), 1);

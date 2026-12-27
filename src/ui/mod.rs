@@ -23,7 +23,7 @@ pub(crate) mod record_pass;
 pub(crate) mod resolved_preferences;
 pub(crate) mod resources;
 pub(crate) mod ui_preferences;
-mod window;
+pub(crate) mod window;
 pub(crate) mod window_frames;
 pub(crate) mod window_settings;
 
@@ -31,15 +31,8 @@ use crate::animation::animated::Animated;
 use crate::animation::animation_map_typed::AnimationClock;
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationSpec;
-use crate::animation::motion_role::MotionRole;
-use crate::animation::pass_stamp::PassStamp;
-use crate::cascade::Cascade;
 use crate::clipboard::Clipboard;
-use crate::diagnostics::frame_stats::FrameStats;
-use crate::diagnostics::gpu_pass_stats::GpuPassStats;
-use crate::display::Display;
 use crate::gpu::gpu_paint::gpu_views::RecordedView;
-use crate::input::Input;
 use crate::input::key_reader::KeyReader;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -61,7 +54,6 @@ use crate::primitives::layout::track::Track;
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::domain::vec2;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::reduction::Reductions;
 use crate::primitives::text::interned_str::InternedStr;
 use crate::primitives::text::text_input::TextInput;
 use crate::renderer::frontend::FrameScene;
@@ -78,252 +70,75 @@ use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::record_store::Resolve;
 use crate::text::probe::TextProbe;
 use crate::text::run::TextRun;
-use crate::theme::Theme;
-use crate::theme::color_scheme::ColorScheme;
-use crate::theme::loaded_theme::LoadedTheme;
 use crate::ui::added_shape::AddedShape;
-use crate::ui::frame_runtime::FrameRuntime;
-use crate::ui::host_seam::HostSeam;
 use crate::ui::inspected_widget::InspectedWidget;
 use crate::ui::layer_scope::LayerScope;
 use crate::ui::layout_reads::{LayoutReads, RowFit, ScrollHold};
 use crate::ui::overlay_stack::OverlayStack;
 use crate::ui::record_pass::RecordPass;
 use crate::ui::resources::UiResources;
-use crate::ui::window::memory::Memory;
-use crate::ui::window::window_theme::{Motion, WindowTheme};
-use crate::ui::window_settings::WindowSettings;
+use crate::ui::window::Window;
 use crate::window::cursor_icon::CursorIcon;
 use crate::window::error::ScreenshotError;
-use crate::window::ime_area::{ImeArea, ImeRequest};
-use crate::window::screenshot::{Screenshot, ScreenshotId};
-use crate::window::waker::Waker;
+use crate::window::ime_area::ImeRequest;
+use crate::window::screenshot::ScreenshotId;
 use crate::window::window_config::WindowConfig;
-use crate::window::window_geometry::WindowGeometry;
 use crate::window::window_token::WindowToken;
 use glam::Vec2;
 use std::fmt;
-use std::mem;
+use std::ops::Deref;
 use std::panic::Location;
-use std::rc::Rc;
 use std::time::Duration;
 
-/// Recorder and input/response broker. Coordinates are logical pixels; `Display::scale_factor`
-/// converts to physical at the wgpu boundary. Fields are private so widgets share one method
-/// surface.
+/// A record in progress: the nodes, shapes and layers widgets author a frame through, over the
+/// [`Window`] it is for. Coordinates are logical pixels; `Display::scale_factor` converts to
+/// physical at the wgpu boundary. Fields are private so widgets share one method surface.
 ///
-/// It repeats the reads of the crate's `Input`, each sugar over the one there, as call sites read
-/// better; a new read is written twice. Refused: a public `Ui::input()`, as egui's
-/// `ui.input(|i| …)` reads, which makes each call longer; a trait for the reads, which each caller
-/// imports and which takes `const fn` off them.
+/// Derefs to the [`Window`] for reading alone, with no `DerefMut`: what a record writes to it is a
+/// method here. As Makepad's `Cx2d` derefs to its `Cx`
+/// ([`cx_2d.rs`](https://github.com/makepad/makepad/blob/main/draw/src/cx_2d.rs)).
 #[derive(Debug)]
 pub struct Ui {
-    /// The window this records.
-    token: WindowToken,
-    /// What the last record said of its window. Its themes reach [`Self::window_theme`], its
-    /// preferences [`FrameRuntime::preferences`], its focus policy the input and its scale the
-    /// frame's display, in [`Self::apply_settings`] alone.
-    pub(crate) settings: WindowSettings,
+    window: Window,
     forest: Forest,
-    /// This window's theme for each scheme, the scheme it shows and the transition between them.
-    window_theme: WindowTheme,
-    memory: Memory,
-    resources: UiResources,
-    input: Input,
-    frame_runtime: FrameRuntime,
-    host: HostSeam,
     overlays: OverlayStack,
     layout_reads: LayoutReads,
+}
+
+impl Deref for Ui {
+    type Target = Window;
+
+    #[inline]
+    fn deref(&self) -> &Window {
+        &self.window
+    }
 }
 
 /// Widget-facing authoring API; mostly one-line delegations to sealed subsystems. The host's side
 /// is on `WindowFrames`.
 impl Ui {
     fn new(token: WindowToken, resources: UiResources) -> Self {
-        let settings = WindowSettings::default();
-        let preferences = resources.settings().resolve(settings.preferences);
         Self {
-            token,
-            settings,
             forest: Forest::new(resources.text().family_keys()),
-            window_theme: WindowTheme::new(preferences.scheme),
-            resources,
-            memory: Memory::default(),
-            input: Input::new(),
-            frame_runtime: FrameRuntime::new(preferences),
-            host: HostSeam::default(),
+            window: Window::new(token, resources),
             overlays: OverlayStack::default(),
             layout_reads: LayoutReads::default(),
         }
     }
 
-    /// Have the window follow `settings`, as its record says them, ahead of its widgets.
-    /// Returns whether what the window shows moved.
-    pub(super) fn apply_settings(&mut self, settings: WindowSettings) -> bool {
-        let preferences = self.resources.settings().resolve(settings.preferences);
-        let held = mem::replace(&mut self.frame_runtime.preferences, preferences);
-        if held.frame_rate != preferences.frame_rate {
-            self.frame_runtime.take_frame_slot();
-        }
-        let motion = self.theme_motion(self.frame_runtime.render_frame_idx);
-        let mut moved = held != preferences
-            || settings.user_scale != self.settings.user_scale
-            || settings.debug_overlay != self.settings.debug_overlay;
-        for (scheme, theme) in [
-            (ColorScheme::Light, &settings.light),
-            (ColorScheme::Dark, &settings.dark),
-        ] {
-            moved |= self.window_theme.set(scheme, theme, motion);
-        }
-        self.window_theme.adopt(preferences.scheme, motion);
-        if self.window_theme.is_moving() {
-            self.frame_runtime.request_repaint();
-        }
-        self.input.set_focus_policy(settings.focus_policy);
-        self.frame_runtime.set_display(Display {
-            user_scale: settings.user_scale,
-            ..self.display()
-        });
-        self.settings = settings;
-        moved
-    }
-
-    /// The settings the window holds.
-    pub(super) fn held_settings(&self) -> WindowSettings {
-        WindowSettings {
-            light: LoadedTheme::new(Rc::clone(self.window_theme.get(ColorScheme::Light))),
-            dark: LoadedTheme::new(Rc::clone(self.window_theme.get(ColorScheme::Dark))),
-            ..self.settings.clone()
-        }
-    }
-
-    /// Move the theme on by the frame's time, and take up what the system answers now, under the
-    /// preferences the last record said.
-    fn follow_system(&mut self) {
-        self.frame_runtime.preferences =
-            self.resources.settings().resolve(self.settings.preferences);
-        // The system answered after the frame before started.
-        let motion = self.theme_motion(self.frame_runtime.render_frame_idx - 1);
-        self.window_theme.advance(self.frame_runtime.dt, motion);
-        self.window_theme
-            .adopt(self.frame_runtime.preferences.scheme, motion);
-    }
-
     /// Which pass of its frame this record is; read it before work that must not replay.
     #[inline]
     pub const fn record_pass(&self) -> RecordPass {
-        self.frame_runtime.record_pass
-    }
-
-    /// The window this records.
-    #[inline]
-    pub const fn token(&self) -> WindowToken {
-        self.token
-    }
-
-    pub(crate) const fn resources(&self) -> &UiResources {
-        &self.resources
+        self.window.frame_runtime.record_pass
     }
 
     pub(crate) const fn frame_scene(&self) -> FrameScene<'_> {
         FrameScene {
             forest: &self.forest,
-            layout: &self.input.arranged.layout,
-            cascade: &self.input.arranged.cascade,
-            stamp: self.frame_runtime.stamp(),
+            layout: &self.window.input.arranged.layout,
+            cascade: &self.window.input.arranged.cascade,
+            stamp: self.window.frame_runtime.stamp(),
         }
-    }
-
-    pub(crate) const fn cascade(&self) -> &Cascade {
-        &self.input.arranged.cascade
-    }
-
-    pub(crate) const fn input(&self) -> &Input {
-        &self.input
-    }
-
-    /// A handle that asks this window for a frame from any thread: see [`Waker`].
-    pub fn waker(&self) -> Waker {
-        self.host.waker.clone()
-    }
-
-    /// The theme this frame shows: the one of the scheme it shows ([`Self::color_scheme`]), or a
-    /// blend on its way there under [`Theme::transition`]. `.clone()` is a refcount bump, so a
-    /// style can outlive the `show(ui)` reborrow; a handle kept past the frame makes the next blend
-    /// copy the theme:
-    ///
-    /// ```
-    /// # use palantir::{Button, Ui};
-    /// # fn file_button(ui: &mut Ui) {
-    /// let theme = ui.theme().clone();
-    /// Button::new().label("File").style(&theme.button).show(ui);
-    /// # }
-    /// ```
-    #[inline]
-    pub const fn theme(&self) -> &Rc<Theme> {
-        self.window_theme.shown()
-    }
-
-    /// Whether a change of the shown theme made in render frame `changed_in`, or after it and before
-    /// the next, may animate. Not before the window's second frame: a change before or during the
-    /// first lands on a window that showed nothing, and one right after it is the system's first
-    /// answer (`SystemFollow::start`'s timeout).
-    const fn theme_motion(&self, changed_in: u64) -> Motion {
-        if !self.motion_snaps(MotionRole::Decorative) && changed_in > 1 {
-            Motion::Animate
-        } else {
-            Motion::Snap
-        }
-    }
-
-    /// Whether a value transition of `role` lands on its end this frame: a decorative one while
-    /// motion is reduced, or power is and the motion preference follows the system
-    /// (`ResolvedPreferences::transitions`); any one when the window shows again after a hidden
-    /// span, where a motion that ran unseen would finish late.
-    #[inline]
-    const fn motion_snaps(&self, role: MotionRole) -> bool {
-        self.host.window_frame.edges.shown_again
-            || (matches!(role, MotionRole::Decorative)
-                && self.frame_runtime.preferences.transitions.is_reduced())
-    }
-
-    /// The scheme this frame shows: [`UiPreferences::scheme`](crate::UiPreferences::scheme) resolved against
-    /// [`Self::system_color_scheme`], or [`ColorScheme::FALLBACK`] where nothing reports one.
-    #[inline]
-    pub const fn color_scheme(&self) -> ColorScheme {
-        self.window_theme.scheme()
-    }
-
-    /// The scheme the system reports, whatever the preference; `None` where nothing reports one,
-    /// as in a [`Harness`](crate::Harness) until its test sets one.
-    #[inline]
-    pub fn system_color_scheme(&self) -> Option<ColorScheme> {
-        self.resources.settings().system_color_scheme()
-    }
-
-    /// The reductions this frame runs under: [`UiPreferences`](crate::UiPreferences)' three resolved against
-    /// [`Self::system_reductions`] at the frame's start, so no frame mixes two.
-    #[inline]
-    pub const fn reductions(&self) -> Reductions {
-        self.frame_runtime.preferences.reductions
-    }
-
-    /// The reductions the system asks for, whatever the preferences; each `Unreduced` where
-    /// nothing reports it, as transparency on Linux, and every one in a
-    /// [`Harness`](crate::Harness) until its test sets it.
-    #[inline]
-    pub fn system_reductions(&self) -> Reductions {
-        self.resources.settings().system_reductions()
-    }
-
-    /// Whether this frame runs with the frame rate reduced: [`UiPreferences::frame_rate`](crate::UiPreferences::frame_rate) resolved
-    /// against [`Reductions::power`] at the frame's start. Then every host starts a frame at most
-    /// at 30 Hz, on whole refresh periods, input frames included
-    /// ([`FrameReport::earliest_repaint_at`](crate::FrameReport::earliest_repaint_at)), and paint
-    /// loops run at that rate.
-    #[inline]
-    pub const fn is_frame_rate_reduced(&self) -> bool {
-        self.frame_runtime.preferences.frame_rate.is_reduced()
     }
 
     // `peek_*` reads without declaring a wake. Plain reads and the event streams declare "wake me
@@ -334,7 +149,7 @@ impl Ui {
     /// reads outside the record. Duplicate watchers collapse.
     #[inline]
     pub(crate) fn watch_shortcut(&mut self, shortcut: impl Into<Shortcut>) {
-        self.input.watch_shortcut(shortcut.into());
+        self.window.input.watch_shortcut(shortcut.into());
     }
 
     /// This frame's pointer events, of every class a reader watched last frame, and a watch of
@@ -344,8 +159,8 @@ impl Ui {
     /// planes strictly below, since watches bypass hit-testing.
     #[inline]
     pub fn pointer_events(&mut self, wake: PointerWake) -> &[PointerEvent] {
-        self.input.watch_pointer(wake);
-        self.input.pointer_events_at(self.forest.cur_plane())
+        self.window.input.watch_pointer(wake);
+        self.window.input.pointer_events_at(self.forest.cur_plane())
     }
 
     /// This frame's presses, in arrival order, and a watch of `wake`. A press reaches the stream
@@ -354,8 +169,10 @@ impl Ui {
     /// [`KeyboardWake::NONE`]. Gated like [`Self::pointer_events`].
     #[inline]
     pub fn keyboard_events(&mut self, wake: KeyboardWake) -> &[KeyPress] {
-        self.input.watch_keyboard(wake);
-        self.input.keyboard_events_at(self.forest.cur_plane())
+        self.window.input.watch_keyboard(wake);
+        self.window
+            .input
+            .keyboard_events_at(self.forest.cur_plane())
     }
 
     /// `true` if `key` went down this frame, OS repeats included, whatever the modifiers, and the
@@ -372,21 +189,21 @@ impl Ui {
     #[inline]
     pub fn key_pressed(&mut self, key: Key) -> bool {
         let reader = self.key_reader();
-        self.input.key_pressed_at(reader, key)
+        self.window.input.key_pressed_at(reader, key)
     }
 
     /// `true` if `key` is down now, whatever the modifiers: from its press to its release, or to
     /// the surface losing the keyboard. Not routed.
     #[inline]
     pub fn key_held(&mut self, key: Key) -> bool {
-        self.input.key_held(key)
+        self.window.input.key_held(key)
     }
 
     /// `true` if `key` came up this frame, or was held when the surface lost the keyboard. A tap
     /// whose press and release share a frame reads pressed and released, not held. Not routed.
     #[inline]
     pub fn key_released(&mut self, key: Key) -> bool {
-        self.input.key_released(key)
+        self.window.input.key_released(key)
     }
 
     /// `true` if a press this frame matches `shortcut`, its modifiers exactly, and was granted to
@@ -397,14 +214,16 @@ impl Ui {
     #[inline]
     pub fn shortcut_pressed(&mut self, shortcut: impl Into<Shortcut>) -> bool {
         let reader = self.key_reader();
-        self.input.shortcut_pressed_at(reader, shortcut.into())
+        self.window
+            .input
+            .shortcut_pressed_at(reader, shortcut.into())
     }
 
     /// [`Self::key_pressed`] read as `reader` rather than the record position.
     #[inline]
     pub(crate) fn key_pressed_as(&mut self, reader: WidgetId, key: Key) -> bool {
         let reader = self.key_reader_as(reader);
-        self.input.key_pressed_at(reader, key)
+        self.window.input.key_pressed_at(reader, key)
     }
 
     /// [`Self::shortcut_pressed`] read inside `reader`, as the scope around it, rather than at the
@@ -416,7 +235,9 @@ impl Ui {
         shortcut: impl Into<Shortcut>,
     ) -> bool {
         let reader = self.key_reader_as(reader);
-        self.input.shortcut_pressed_at(reader, shortcut.into())
+        self.window
+            .input
+            .shortcut_pressed_at(reader, shortcut.into())
     }
 
     /// How many presses this frame match `shortcut`, OS repeats among them, read as
@@ -428,7 +249,9 @@ impl Ui {
         shortcut: impl Into<Shortcut>,
     ) -> u32 {
         let reader = self.key_reader_as(reader);
-        self.input.shortcut_presses_at(reader, shortcut.into())
+        self.window
+            .input
+            .shortcut_presses_at(reader, shortcut.into())
     }
 
     /// Whether a press this frame matches `shortcut` and was granted to the scope `owner` itself:
@@ -440,21 +263,23 @@ impl Ui {
         owner: WidgetId,
         shortcut: impl Into<Shortcut>,
     ) -> bool {
-        self.input.shortcut_granted_to(owner, shortcut.into())
+        self.window
+            .input
+            .shortcut_granted_to(owner, shortcut.into())
     }
 
     /// A key activated the focused control `response` answers for: it reads as a click, and the
     /// control's focus ring shows. The one way a key activates a control.
     pub(crate) fn activate_by_key(&mut self, response: &mut Response) {
         response.activate();
-        self.input.acted_by_key();
+        self.window.input.acted_by_key();
     }
 
-    /// [`Input::class_struck_at`] read inside `reader`, as [`Self::shortcut_pressed_as`] is.
+    /// `Input::class_struck_at` read inside `reader`, as [`Self::shortcut_pressed_as`] is.
     #[inline]
     pub(crate) fn class_struck_as(&mut self, reader: WidgetId, class: KeyClass) -> bool {
         let reader = self.key_reader_as(reader);
-        self.input.class_struck_at(reader, class)
+        self.window.input.class_struck_at(reader, class)
     }
 
     fn key_reader(&self) -> KeyReader {
@@ -489,7 +314,7 @@ impl Ui {
             "Ui::request_relayout outside a record pass: it re-runs *this* \
              frame's record, so there is nothing for it to retry",
         );
-        self.frame_runtime.request_relayout();
+        self.window.frame_runtime.request_relayout();
     }
 
     /// Record this frame again if `hold`'s offset does not rest where it is in this frame's layout.
@@ -501,7 +326,7 @@ impl Ui {
     /// from. A rect that is not the one `trigger` has now came from elsewhere, and no layout makes
     /// it true.
     pub(crate) fn hold_anchor(&mut self, trigger: WidgetId, rect: Option<Rect>) {
-        if self.input.arranged.cascade.screen_rect(trigger) == rect {
+        if self.window.input.arranged.cascade.screen_rect(trigger) == rect {
             self.hold_widget(trigger);
         }
     }
@@ -509,35 +334,22 @@ impl Ui {
     /// Whether `fit`'s content overflows its room; this frame records again if its layout answers
     /// otherwise.
     pub(crate) fn hold_fit(&mut self, fit: RowFit) -> bool {
-        let overflows = fit.overflows(&self.input.arranged);
+        let overflows = fit.overflows(&self.window.input.arranged);
         self.layout_reads.fit(fit, overflows);
         overflows
     }
 
     /// Record this frame again if its layout moves `widget`, which an overlay hangs from.
     pub(crate) fn hold_widget(&mut self, widget: WidgetId) {
-        let rect = self.input.arranged.cascade.screen_rect(widget);
+        let rect = self.window.input.arranged.cascade.screen_rect(widget);
         self.layout_reads.anchor(widget, rect);
-    }
-
-    /// Monotonic time of the current frame, accumulated from host `dt`s. Pair with
-    /// [`Self::request_repaint`] for continuous animation.
-    #[inline]
-    pub const fn now(&self) -> Duration {
-        self.frame_runtime.stamp().time
     }
 
     /// Request the mouse cursor for this frame. Last writer wins; reset to
     /// [`CursorIcon::Default`] each record pass. Ignored headless.
     #[inline]
     pub const fn request_cursor(&mut self, cursor: CursorIcon) {
-        self.host.window_requests.cursor = cursor;
-    }
-
-    /// The cursor requested so far this record pass.
-    #[inline]
-    pub const fn cursor(&self) -> CursorIcon {
-        self.host.window_requests.cursor
+        self.window.host.window_requests.cursor = cursor;
     }
 
     /// Ask the host for another frame after this one. Cleared at the top of every `frame`. An app
@@ -545,12 +357,12 @@ impl Ui {
     /// [`LoopPolicy`](crate::LoopPolicy) says.
     #[track_caller]
     pub const fn request_repaint(&mut self) {
-        self.frame_runtime.ask_next(Location::caller());
+        self.window.frame_runtime.ask_next(Location::caller());
     }
 
     /// Ask for an image of this frame, or between frames of the next that paints: the whole window
     /// for `None`, else `region` in logical pixels, clamped to the window that frame paints, and
-    /// get the id to read the image by. The image arrives through [`Self::screenshot_taken`] in a
+    /// get the id to read the image by. The image arrives through [`Window::screenshot_taken`] in a
     /// frame after the device finishes the copy; on an [`OffscreenHost`](crate::OffscreenHost),
     /// [`wait_for_gpu`](crate::OffscreenHost::wait_for_gpu) and then one frame lands it. A frame
     /// paints in full when it asks. Asking a region again before a frame painted it, as a replayed
@@ -577,7 +389,7 @@ impl Ui {
         if let Some(region) = region {
             vec2::offset(region.min);
             vec2::offset(Vec2::new(region.size.w, region.size.h));
-            let window = self.frame_runtime.stamp().display.logical_rect();
+            let window = self.window.frame_runtime.stamp().display.logical_rect();
             let holds_none = if window.is_paint_empty() {
                 region.is_paint_empty()
             } else {
@@ -587,20 +399,9 @@ impl Ui {
                 return Err(ScreenshotError::EmptyRegion);
             }
         }
-        let id = self.host.screenshots.ask(region)?;
-        self.frame_runtime.request_repaint();
+        let id = self.window.host.screenshots.ask(region)?;
+        self.window.frame_runtime.request_repaint();
         Ok(id)
-    }
-
-    /// The image the ask `id` of [`Self::request_screenshot`] got, during the one frame it lands
-    /// in, as a response's `clicked` holds for the frame of the click; `None` in every other
-    /// frame. Images land in the order asked, one per frame.
-    pub fn screenshot_taken(&self, id: ScreenshotId) -> Option<&Screenshot> {
-        self.host
-            .window_frame
-            .screenshot
-            .as_deref()
-            .filter(|screenshot| screenshot.id() == id)
     }
 
     /// Ask for a frame at `now + after` that runs the app, though nothing else asks one. The
@@ -610,7 +411,8 @@ impl Ui {
     /// [`Self::request_repaint`] does.
     #[track_caller]
     pub fn request_repaint_after(&mut self, after: Duration) {
-        self.frame_runtime
+        self.window
+            .frame_runtime
             .ask_record_after(after, Location::caller());
     }
 
@@ -619,7 +421,7 @@ impl Ui {
     /// last call per token winning: a later `config` replaces an earlier one, a later
     /// [`Self::close_window`] cancels the open, and an open after a close of a live window
     /// recreates it. An open of a live `token` is ignored with a warning. A window the platform or
-    /// GPU cannot open is logged and stays closed, so [`Self::is_window_open`] answers `false`. A
+    /// GPU cannot open is logged and stays closed, so [`Window::is_window_open`] answers `false`. A
     /// [`Harness`](crate::Harness) records the command in its `window_commands` and answers `true`
     /// from the next frame on, though it runs no frame of that window; an
     /// [`OffscreenHost`](crate::OffscreenHost) records the command alone.
@@ -631,106 +433,43 @@ impl Ui {
     #[track_caller]
     pub fn open_window(&mut self, token: WindowToken, config: WindowConfig) {
         config.validate();
-        self.host.window_requests.commands.open(token, config);
+        self.window
+            .host
+            .window_requests
+            .commands
+            .open(token, config);
     }
 
     /// Request that the window addressed by `token` close, deferred and ordered like
     /// [`Self::open_window`]. No-op for an unknown `token`.
     #[inline]
     pub fn close_window(&mut self, token: WindowToken) {
-        self.host.window_requests.commands.close(token);
+        self.window.host.window_requests.commands.close(token);
     }
 
     /// Ask the window addressed by `token` to close, as its title bar's button does: its next frame
-    /// reads [`Self::close_requested`], and it closes unless its app calls [`Self::keep_open`]. For
+    /// reads [`Window::close_requested`], and it closes unless its app calls [`Self::keep_open`]. For
     /// a command of the app's own, as `Ctrl+Q`, that must not close over unsaved work; one that
     /// quits asks each window. Deferred and ordered like [`Self::open_window`]; a
     /// [`Self::close_window`] of `token` stands over it. No-op for an unknown `token`, and in the
-    /// frame where `token`'s own window reads [`Self::close_requested`], which answers it. A
+    /// frame where `token`'s own window reads [`Window::close_requested`], which answers it. A
     /// [`Harness`](crate::Harness) asks its own window, and an
     /// [`OffscreenHost`](crate::OffscreenHost) records the command alone.
     #[inline]
     pub fn request_close(&mut self, token: WindowToken) {
-        self.host.window_requests.commands.request_close(token);
+        self.window
+            .host
+            .window_requests
+            .commands
+            .request_close(token);
     }
 
-    /// `true` for the frame where the OS asked to close this window, or to quit the app, as Quit on
-    /// macOS and the end of the session do, which asks every window, or where the app asked through
-    /// [`Self::request_close`]. It auto-closes after the frame
-    /// unless you call [`Self::keep_open`]:
-    ///
-    /// ```
-    /// # use palantir::{Ui, WindowToken};
-    /// # struct App { unsaved: bool, show_quit_dialog: bool }
-    /// # impl App {
-    /// # fn demo(&mut self, ui: &mut Ui, win: WindowToken) {
-    /// if ui.close_requested() && self.unsaved {
-    ///     ui.keep_open();               // veto this frame's auto-close
-    ///     self.show_quit_dialog = true; // remember to prompt
-    /// }
-    /// // …later, on the dialog's "Discard"/"Save" button:
-    /// ui.close_window(win);             // close for real
-    /// # }
-    /// # }
-    /// ```
-    ///
-    /// An [`OffscreenHost`](crate::OffscreenHost) asks no close, so it is always `false` there; a
-    /// [`Harness`](crate::Harness) asks one through
-    /// [`request_close`](crate::Harness::request_close).
-    #[inline]
-    pub const fn close_requested(&self) -> bool {
-        self.host.window_frame.edges.close_requested
-    }
-
-    /// Veto the auto-close pending from [`Self::close_requested`]. A window the person is not in
+    /// Veto the auto-close pending from [`Window::close_requested`]. A window the person is not in
     /// comes to the front, or asks for attention under Wayland, so what the app asks in it is seen,
     /// and the end of the session waits, as far as the system lets an app hold it.
     #[inline]
     pub const fn keep_open(&mut self) {
-        self.host.window_requests.close_vetoed = true;
-    }
-
-    /// This window's geometry for persist-and-restore: the place and the size it returns to from
-    /// maximized or full screen, its live ones while it is neither. Position is `None` where the
-    /// platform reports none (Wayland). The size is in the window manager's logical pixels (see
-    /// [`Display::system_logical_size`]), since the platform never hears about
-    /// [`WindowSettings::user_scale`](crate::WindowSettings::user_scale). An [`OffscreenHost`](crate::OffscreenHost) learns its size with
-    /// its first frame, so before that the size is zero, which
-    /// [`WindowConfig::with_geometry`] refuses.
-    pub fn window_geometry(&self) -> WindowGeometry {
-        let place = self.host.window_frame.place;
-        WindowGeometry {
-            inner_size: place
-                .restored_size
-                .unwrap_or_else(|| self.display().system_logical_size()),
-            placement: place.placement,
-        }
-    }
-
-    /// This window's most recent GPU instrumentation sample, published by the backend; empty
-    /// unless the host collects GPU stats.
-    pub fn gpu_pass_stats(&self) -> &GpuPassStats {
-        &self.host.gpu_pass_stats
-    }
-
-    /// This frame's diagnostic counters, for the [`frame_stats`] overlay.
-    ///
-    /// [`frame_stats`]: crate::diagnostics::frame_stats
-    fn frame_stats(&self) -> FrameStats {
-        FrameStats {
-            record_frame_idx: self.frame_runtime.record_frame_idx,
-            render_frame_idx: self.frame_runtime.render_frame_idx,
-            fps: self.frame_runtime.fps_ema,
-            settle_frames: self.frame_runtime.settle_frames(),
-            gpu: self.host.gpu_pass_stats.last_pass(),
-        }
-    }
-
-    /// Whether the window addressed by `token` is live, as of this frame's start. In a
-    /// [`Harness`](crate::Harness), whether the app opened it and has not closed it since.
-    #[inline]
-    pub fn is_window_open(&self, token: WindowToken) -> bool {
-        self.resources.windows().contains(token)
+        self.window.host.window_requests.close_vetoed = true;
     }
 
     /// Attach `shape` to the active node, covered by `paint`: each shape takes the paints its
@@ -776,8 +515,8 @@ impl Ui {
         let draw = shape.draw(&paint);
         let reads_time = draw.reads_time();
         let resolve = Resolve {
-            effects: self.resources.effects(),
-            reductions: self.frame_runtime.preferences.reductions,
+            effects: self.window.resources.effects(),
+            reductions: self.window.frame_runtime.preferences.reductions,
             material_fallback: self.theme().material_fallback,
         };
         let slot = self.forest.add_draw(draw, resolve)?;
@@ -794,14 +533,14 @@ impl Ui {
     /// Without the `system-clipboard` feature only the in-process buffer exists.
     #[inline]
     pub fn clipboard(&self) -> Clipboard {
-        self.resources.clipboard().clone()
+        self.window.resources.clipboard().clone()
     }
 
     /// Record `view`: refresh its row in the window's `GpuViews` and append an image shape
     /// carrying the row's target and `epoch` to the active node.
     pub(crate) fn gpu_view(&mut self, view: RecordedView) {
-        let frame = self.frame_runtime.render_frame_idx;
-        let target = self.memory.gpu_views.record(view, frame);
+        let frame = self.window.frame_runtime.render_frame_idx;
+        let target = self.window.memory.gpu_views.record(view, frame);
         self.forest.add_gpu_view(target.id, target.epoch);
     }
 
@@ -881,7 +620,7 @@ impl Ui {
     /// scope paths resolve at pass start against a one-frame-old cascade.
     #[inline]
     pub fn withdraw_input_scope(&mut self, id: WidgetId) {
-        self.input.withdraw_input_scope(id);
+        self.window.input.withdraw_input_scope(id);
     }
 
     /// Take back a [`Self::withdraw_input_scope`] of `id` this frame, for an overlay that closed and
@@ -889,7 +628,7 @@ impl Ui {
     /// its record shows the overlay in the frame's second pass too, and the claim it left would
     /// swallow the next frame's input.
     pub(crate) fn reclaim_input_scope(&mut self, id: WidgetId) {
-        self.input.reclaim_input_scope(id);
+        self.window.input.reclaim_input_scope(id);
     }
 
     /// Resolve a widget's identity recipe against the open parent into its record
@@ -907,7 +646,9 @@ impl Ui {
     #[inline]
     #[track_caller]
     pub(crate) fn open_node(&mut self, resolved: ResolvedId, node: &Node, chrome: Option<&Chrome>) {
-        let ring = if self.input.focus() == Some(resolved.id()) && self.input.focus_visible() {
+        let ring = if self.window.input.focus() == Some(resolved.id())
+            && self.window.input.focus_visible()
+        {
             self.theme().focus_ring.lowered()
         } else {
             LoweredRing::NONE
@@ -938,18 +679,11 @@ impl Ui {
         self.forest.push_scrollbars_def(def)
     }
 
-    /// The content extent the scroll viewport `id` measured last frame, before zoom.
-    /// `Size::ZERO` for a non-viewport or a widget not yet laid out.
-    #[inline]
-    pub(crate) fn scroll_content(&self, id: WidgetId) -> Size {
-        self.input.arranged.scroll_content(id)
-    }
-
     /// The [`Response`] of the widget `id`, probed now. `rect` and `disabled` are last frame's;
     /// interaction fields are computed against this frame's input, so read it during record. The
     /// widget's own `NodeFlags::is_disabled` is folded in by `Widget::response`.
     pub fn response_for(&self, id: WidgetId) -> Response {
-        let mut response = self.input.response(id, self.newest_pos());
+        let mut response = self.window.input.response(id, self.newest_pos());
         // The cascade lags a frame; fold in this frame's ancestor-disabled so a newly disabled
         // subtree paints disabled at once.
         response.merge_disabled(self.forest.inherited().disabled);
@@ -985,7 +719,7 @@ impl Ui {
             self.forest.is_recording(),
             "Ui::tracked_size outside a record pass: no frame records again for it"
         );
-        let size = self.input.arranged.size(id);
+        let size = self.window.input.arranged.size(id);
         self.layout_reads.size(id, size);
         size
     }
@@ -993,7 +727,7 @@ impl Ui {
     /// [`Self::response_for`] of an overlay's barrier, whose interaction a disabled overlay keeps:
     /// disabling takes what the body does, not the way out of it.
     pub(crate) fn barrier_response(&self, id: WidgetId) -> Response {
-        self.input.response(id, self.newest_pos())
+        self.window.input.response(id, self.newest_pos())
     }
 
     /// Where this pass resolved its newest id, which a read of a widget most often follows.
@@ -1004,16 +738,6 @@ impl Ui {
     /// What the next node recorded inherits: whether the scope around it is disabled or invisible.
     pub(crate) fn recording_inherited(&self) -> Inherited {
         self.forest.inherited()
-    }
-
-    /// The cross-frame state row for `id`, or `None` if `(id, S)` was never stored.
-    ///
-    /// # Panics
-    ///
-    /// While the row is lent to a [`Self::with_state`] body, which holds it as `&mut S`.
-    #[track_caller]
-    pub fn state<S: 'static>(&self, id: WidgetId) -> Option<&S> {
-        self.memory.state.try_get::<S>(id)
     }
 
     /// Lend the cross-frame state row for `id` to `body` alongside the `Ui`, `S::default()` on
@@ -1039,7 +763,7 @@ impl Ui {
     /// # Panics
     ///
     /// While the row is lent already: inside `body`, the same `(id, S)` is `body`'s `&mut S`, and a
-    /// second lend or a [`Self::state`] read of it panics, as `RefCell::borrow_mut` does.
+    /// second lend or a [`Window::state`] read of it panics, as `RefCell::borrow_mut` does.
     #[track_caller]
     pub fn with_state<S: Default + 'static, R>(
         &mut self,
@@ -1063,13 +787,13 @@ impl Ui {
         init: impl FnOnce(&mut Self) -> S,
         body: impl FnOnce(&mut Self, &mut S) -> R,
     ) -> R {
-        let mut value = match self.memory.state.lend::<S>(id) {
+        let mut value = match self.window.memory.state.lend::<S>(id) {
             Some(value) => value,
             None => init(self),
         };
         let out = body(self, &mut value);
         // Re-probed: `body` may have inserted rows of the same `S`, reallocating the store.
-        self.memory.state.put(id, value);
+        self.window.memory.state.put(id, value);
         out
     }
 
@@ -1082,7 +806,7 @@ impl Ui {
     /// While the row is lent to a [`Self::with_state`] body.
     #[track_caller]
     pub fn set_state<S: 'static>(&mut self, id: WidgetId, value: S) {
-        self.memory.state.set(id, value);
+        self.window.memory.state.set(id, value);
     }
 
     /// Drop `id`'s row of `S`, returning its value; `None` when it has none.
@@ -1092,19 +816,7 @@ impl Ui {
     /// While the row is lent to a [`Self::with_state`] body.
     #[track_caller]
     pub fn remove_state<S: 'static>(&mut self, id: WidgetId) -> Option<S> {
-        self.memory.state.remove::<S>(id)
-    }
-
-    /// The one `S` this `Ui` holds, or `None`: the state row of `S` under an id of its type, which
-    /// no node records, so it is never swept. Sugar over [`Self::state`], as egui's `IdTypeMap`
-    /// keeps a global under `Id::NULL`.
-    ///
-    /// # Panics
-    ///
-    /// While `S` is lent to a [`Self::with_singleton`] body.
-    #[track_caller]
-    pub fn singleton<S: 'static>(&self) -> Option<&S> {
-        self.state::<S>(singleton_id::<S>())
+        self.window.memory.state.remove::<S>(id)
     }
 
     /// Lend the one `S` to `body` beside the `Ui`, `S::default()` on first use; sugar over
@@ -1118,7 +830,7 @@ impl Ui {
         &mut self,
         body: impl FnOnce(&mut Self, &mut S) -> R,
     ) -> R {
-        self.with_state::<S, R>(singleton_id::<S>(), body)
+        self.with_state::<S, R>(window::singleton_id::<S>(), body)
     }
 
     /// Store `value` as the one `S`, in place of any; sugar over [`Self::set_state`].
@@ -1128,7 +840,7 @@ impl Ui {
     /// While `S` is lent to a [`Self::with_singleton`] body.
     #[track_caller]
     pub fn set_singleton<S: 'static>(&mut self, value: S) {
-        self.set_state(singleton_id::<S>(), value);
+        self.set_state(window::singleton_id::<S>(), value);
     }
 
     /// Drop the one `S`, returning it; sugar over [`Self::remove_state`].
@@ -1138,7 +850,7 @@ impl Ui {
     /// While `S` is lent to a [`Self::with_singleton`] body.
     #[track_caller]
     pub fn remove_singleton<S: 'static>(&mut self) -> Option<S> {
-        self.remove_state::<S>(singleton_id::<S>())
+        self.remove_state::<S>(window::singleton_id::<S>())
     }
 
     /// Advance the animation row `request` names toward its target and return the current value,
@@ -1183,41 +895,21 @@ impl Ui {
             spec
         };
         let clock = AnimationClock {
-            dt: self.frame_runtime.dt,
+            dt: self.window.frame_runtime.dt,
             stamp: self.pass_stamp(),
         };
-        let settled = self.memory.animation.animate(request, spec, clock);
+        let settled = self.window.memory.animation.animate(request, spec, clock);
         if !settled {
-            self.frame_runtime.request_repaint();
+            self.window.frame_runtime.request_repaint();
         }
         settled
-    }
-
-    /// Currently focused widget id, or `None`.
-    #[inline]
-    pub const fn focus(&self) -> Option<WidgetId> {
-        self.input.focus()
-    }
-
-    /// True when focus sits on `ancestor` or in its subtree, per the most recent cascade (one
-    /// frame of lag). Layers are separate trees, so popup focus is not within its anchor.
-    #[inline]
-    pub fn is_focus_within(&self, ancestor: WidgetId) -> bool {
-        self.input.is_focus_within(ancestor)
-    }
-
-    /// Whether an overlay that closes gives focus back into `ancestor`'s subtree, if nothing holds it
-    /// by then.
-    #[inline]
-    pub(crate) fn focus_returns_into(&self, ancestor: WidgetId) -> bool {
-        self.input.focus_returns_into(ancestor)
     }
 
     /// Whether the keys of this pass are the widget `id`'s to read: focus is within it, and was as
     /// the pass opened. What gates each read of a focused widget's keys.
     #[inline]
     pub(crate) fn holds_keys(&self, id: WidgetId) -> bool {
-        self.input.holds_keys(id)
+        self.window.input.holds_keys(id)
     }
 
     /// True when the pointer's hover target is `ancestor` or in its subtree. Occlusion-aware,
@@ -1226,7 +918,7 @@ impl Ui {
     /// also one that a layout made by moving what lies under a still pointer.
     #[inline]
     pub fn is_hover_within(&self, ancestor: WidgetId) -> bool {
-        self.input.is_hover_within(ancestor)
+        self.window.input.is_hover_within(ancestor)
     }
 
     /// The topmost widget that senses the pointer where it is, a held press or not: what a carried
@@ -1236,34 +928,14 @@ impl Ui {
     /// nothing is passed through, so a carried item's own ghost senses nothing. A change of it asks for a frame, as a change of the hover does.
     #[inline]
     pub const fn drop_target(&self) -> Option<WidgetId> {
-        self.input.drop_target()
+        self.window.input.drop_target()
     }
 
     /// True when the [drop target](Self::drop_target) is `ancestor` or in its subtree: a carried
     /// item let go now drops on it or on something inside it.
     #[inline]
     pub fn is_drop_within(&self, ancestor: WidgetId) -> bool {
-        self.input.is_drop_within(ancestor)
-    }
-
-    /// Active `Display` (physical surface size and both scale factors).
-    #[inline]
-    pub const fn display(&self) -> Display {
-        self.frame_runtime.stamp().display
-    }
-
-    /// The scale the arranged layout and what [`Self::response_for`] reads are in: the display's
-    /// once a pass has laid out at it.
-    #[inline]
-    pub(crate) fn arranged_scale(&self) -> Option<f32> {
-        self.input.arranged_scale()
-    }
-
-    /// This frame's monotonic index over frames authoring code ran on. Retained state stamps it to
-    /// notice a gap; paint-only frames advance nothing. See [`Self::render_frame_idx`].
-    #[inline]
-    pub const fn record_frame_idx(&self) -> u64 {
-        self.frame_runtime.record_frame_idx
+        self.window.input.is_drop_within(ancestor)
     }
 
     /// The last frame's interactive widgets, in paint order, into `out`. Read them between frames.
@@ -1278,28 +950,7 @@ impl Ui {
             "Ui::inspect inside a record pass: the last frame's widgets are gone, read them \
              between frames",
         );
-        InspectedWidget::collect(&self.forest, &self.input.arranged.cascade, out);
-    }
-
-    /// How soon a second press on the same target makes a double click: what the winit host sets
-    /// for the platform, else 500 ms. A driver that sends separate clicks spaces them past it.
-    #[inline]
-    pub fn double_click_interval(&self) -> Duration {
-        self.resources.settings().double_click_interval()
-    }
-
-    /// This frame's monotonic index over every frame the window ran, on the screen or not: one with
-    /// nothing to present counts, and one that ran no app, so use [`Self::record_frame_idx`] to
-    /// detect a skipped reader.
-    #[inline]
-    pub const fn render_frame_idx(&self) -> u64 {
-        self.frame_runtime.render_frame_idx
-    }
-
-    /// The record pass that runs, or that ran last.
-    #[inline]
-    pub(crate) const fn pass_stamp(&self) -> PassStamp {
-        self.frame_runtime.pass_stamp()
+        InspectedWidget::collect(&self.forest, &self.window.input.arranged.cascade, out);
     }
 
     /// Shape `run` and return its geometry (caret positions, click-to-offset, selection rects).
@@ -1317,7 +968,7 @@ impl Ui {
     )]
     pub fn probe_text<'a>(&'a mut self, run: TextRun<'a>) -> TextProbe<'a> {
         run.font.validate();
-        self.resources.text().layout(&run)
+        self.window.resources.text().layout(&run)
     }
 
     /// Every edge the pointer produced this frame, widget by widget: the collation counterpart to
@@ -1327,7 +978,7 @@ impl Ui {
     /// A disabled widget, itself or by an ancestor as the last cascade holds it, has no edges.
     #[inline]
     pub fn pointer_actions(&self) -> impl Iterator<Item = PointerAction> + '_ {
-        self.input.pointer_actions()
+        self.window.input.pointer_actions()
     }
 
     /// Move keyboard focus to `id` now, bypassing [`FocusPolicy`](crate::FocusPolicy). Key-class routing moves next
@@ -1337,13 +988,13 @@ impl Ui {
     /// press.
     #[inline]
     pub const fn set_focus(&mut self, id: WidgetId) {
-        self.input.set_focus(id);
+        self.window.input.set_focus(id);
     }
 
     /// Leave nothing focused; same routing lag as [`Self::set_focus`].
     #[inline]
     pub const fn clear_focus(&mut self) {
-        self.input.clear_focus();
+        self.window.input.clear_focus();
     }
 
     /// Ask for IME text for the widget `id` this frame, with `caret` the rect beside which the
@@ -1359,37 +1010,14 @@ impl Ui {
     #[track_caller]
     pub const fn request_ime_area(&mut self, id: WidgetId, caret: Rect) {
         caret.validate();
-        self.host.window_requests.ime = Some(ImeRequest { owner: id, caret });
-    }
-
-    /// The caret asked for so far this record pass, on the surface as the newest layout places it;
-    /// `None` for off, and until a layout holds the widget. Frame-scoped, like [`Self::cursor`]: a
-    /// host that embeds the UI enables its input method while it is `Some` after a frame; the winit
-    /// host does it itself.
-    #[inline]
-    pub fn ime_area(&self) -> Option<Rect> {
-        self.placed_ime_area().map(|area| area.rect)
-    }
-
-    /// [`Self::ime_area`], with the widget that asked.
-    pub(crate) fn placed_ime_area(&self) -> Option<ImeArea> {
-        let ImeRequest { owner, caret } = self.host.window_requests.ime?;
-        let rect = self.input.arranged.on_surface(owner, caret)?;
-        Some(ImeArea { owner, rect })
+        self.window.host.window_requests.ime = Some(ImeRequest { owner: id, caret });
     }
 
     /// The input method's uncommitted text, for the focused widget to draw at its caret: what its
     /// commit types, so without control characters.
     #[inline]
     pub fn ime_preedit(&self) -> Option<ImePreedit<'_>> {
-        self.input.ime_preedit()
-    }
-
-    /// Whether focus came from the keyboard (focus ring showing) rather than a press, like CSS
-    /// `:focus-visible`.
-    #[inline]
-    pub const fn is_focus_visible(&self) -> bool {
-        self.input.focus_visible()
+        self.window.input.ime_preedit()
     }
 
     /// Move focus to the first Tab stop under `ancestor`, as a popup opened from the keyboard
@@ -1403,17 +1031,17 @@ impl Ui {
     /// Move focus at the end of this frame to the Tab stop at `end` under `ancestor`: the first, as
     /// [`Self::focus_first_within`] does, or the last, as a list End opens lands on its last row.
     pub const fn set_focus_within(&mut self, ancestor: WidgetId, end: TabEnd) {
-        self.input.set_focus_within(ancestor, end);
+        self.window.input.set_focus_within(ancestor, end);
     }
 
     /// [`Self::set_focus_within`] for a key a widget read as a move of focus: the ring shows.
     pub(crate) const fn enter_focus_by_key(&mut self, ancestor: WidgetId, end: TabEnd) {
-        self.input.enter_focus_by_key(ancestor, end);
+        self.window.input.enter_focus_by_key(ancestor, end);
     }
 
     /// [`Self::set_focus`] for a key a widget read as a move of focus: the ring shows.
     pub(crate) const fn move_focus_by_key(&mut self, id: WidgetId) {
-        self.input.move_focus_by_key(id);
+        self.window.input.move_focus_by_key(id);
     }
 
     /// Pointer position in logical pixels (surface space), or `None` off-surface. `&mut` because
@@ -1421,47 +1049,36 @@ impl Ui {
     /// repainting. For hover styling prefer [`Self::is_hover_within`].
     #[inline]
     pub const fn pointer_pos(&mut self) -> Option<Vec2> {
-        self.input.pointer_pos()
+        self.window.input.pointer_pos()
     }
 
     /// Currently held modifier keys. Auto-watches [`KeyboardWake::MODIFIER`]; when gated on
     /// something that already woke the frame, use [`Self::peek_modifiers`].
     #[inline]
     pub const fn modifiers(&mut self) -> Modifiers {
-        self.input.modifiers()
+        self.window.input.modifiers()
     }
 
     /// [`Self::pointer_pos`] without the [`PointerWake::MOVE`] watch. Right only when another
     /// event guarantees the frame; stale for continuously derived paint.
     #[inline]
     pub const fn peek_pointer_pos(&self) -> Option<Vec2> {
-        self.input.peek_pointer_pos()
+        self.window.input.peek_pointer_pos()
     }
 
     /// [`Self::modifiers`] without the [`KeyboardWake::MODIFIER`] watch. Use the watched read when
     /// a bare modifier press must repaint on its own.
     #[inline]
     pub const fn peek_modifiers(&self) -> Modifiers {
-        self.input.peek_modifiers()
-    }
-
-    /// Which input signal gates a full record pass. See [`InputPolicy`].
-    #[inline]
-    pub const fn input_policy(&self) -> InputPolicy {
-        self.input.input_policy()
+        self.window.input.peek_modifiers()
     }
 
     /// Set the record gate's input signal. [`InputPolicy::OnDelta`] skips inert
     /// pointer moves; [`InputPolicy::Always`] sees every event.
     #[inline]
     pub const fn set_input_policy(&mut self, p: InputPolicy) {
-        self.input.set_input_policy(p);
+        self.window.input.set_input_policy(p);
     }
-}
-
-/// The state-map id the one `S` of a `Ui` lives under: of its type, so no widget id meets it.
-fn singleton_id<S: 'static>() -> WidgetId {
-    WidgetId::from_hash(("palantir.singleton", std::any::TypeId::of::<S>()))
 }
 
 #[cfg(feature = "internals")]
@@ -1482,27 +1099,27 @@ pub(crate) mod internals {
 
         /// What the window's host loads, for a scene that loads as it first records.
         pub fn assets(&self) -> Assets {
-            Assets::new(self.resources.clone())
+            Assets::new(self.window.resources.clone())
         }
 
         pub(crate) fn font_epoch(&self) -> u32 {
-            self.resources.text().font_epoch()
+            self.window.resources.text().font_epoch()
         }
 
         pub(crate) const fn layout(&self) -> &Layout {
-            &self.input.arranged.layout
+            &self.window.input.arranged.layout
         }
 
         /// The shaper the recorder measures and paints text with, for cache and measure probes.
         pub(crate) fn shaper(&self) -> &TextShaper {
-            self.resources.text()
+            self.window.resources.text()
         }
 
         /// Close the input frame as the end of a frame does and return whether input owes another;
         /// for a caller streaming input with no frame recorded between.
         pub(crate) fn end_input_frame(&mut self) -> bool {
-            let hover_moved = self.input.settle();
-            self.input.admit_held(self.double_click_interval()) || hover_moved
+            let hover_moved = self.window.input.settle();
+            self.window.input.admit_held(self.double_click_interval()) || hover_moved
         }
 
         /// How many explicit-id collisions this frame outlined in magenta, for a scene's own test.
@@ -1512,14 +1129,14 @@ pub(crate) mod internals {
 
         /// This window's theme for `scheme`, shown or not.
         pub const fn scheme_theme(&self, scheme: ColorScheme) -> &Rc<Theme> {
-            self.window_theme.get(scheme)
+            self.window.window_theme.get(scheme)
         }
 
         /// The shown theme, for in-place edits. Gated: apps build a [`Theme`] and
-        /// [load](crate::Assets::load_theme) it. Copy-on-write, so a handle from [`Ui::theme`]
+        /// [load](crate::Assets::load_theme) it. Copy-on-write, so a handle from [`Window::theme`](crate::Window::theme)
         /// keeps its values.
         pub fn theme_mut(&mut self) -> &mut Theme {
-            self.window_theme.edit()
+            self.window.window_theme.edit()
         }
     }
 }
@@ -1547,11 +1164,11 @@ pub(crate) mod test_internals {
         }
 
         pub(crate) const fn input_mut(&mut self) -> &mut Input {
-            &mut self.input
+            &mut self.window.input
         }
 
         pub(crate) const fn frame_runtime(&self) -> &FrameRuntime {
-            &self.frame_runtime
+            &self.window.frame_runtime
         }
 
         pub(crate) fn tree(&self, plane: impl Into<Plane>) -> &Tree {
@@ -1561,30 +1178,30 @@ pub(crate) mod test_internals {
         /// One plane's arranged columns; a `Layer` names its base plane. For the whole table use
         /// [`Self::layout`].
         pub(crate) fn plane_layout(&self, plane: impl Into<Plane>) -> &PlaneLayout {
-            &self.input.arranged.layout[plane.into()]
+            &self.window.input.arranged.layout[plane.into()]
         }
 
         pub(crate) fn arranged_rect(&self, plane: impl Into<Plane>, node: NodeId) -> Rect {
-            self.input.arranged.layout.arranged_rect(Endpoint {
+            self.window.input.arranged.layout.arranged_rect(Endpoint {
                 plane: plane.into(),
                 node,
             })
         }
 
         pub(crate) fn animation_mut(&mut self) -> &mut AnimationMap {
-            &mut self.memory.animation
+            &mut self.window.memory.animation
         }
 
         pub(crate) fn window_requests(&self) -> &WindowRequests {
-            &self.host.window_requests
+            &self.window.host.window_requests
         }
 
         pub(crate) fn window_frame_mut(&mut self) -> &mut WindowFrameState {
-            &mut self.host.window_frame
+            &mut self.window.host.window_frame
         }
 
         pub(crate) fn captured_pointer_events(&self) -> &[PointerEvent] {
-            self.input.pointer_events_at(self.forest.cur_plane())
+            self.window.input.pointer_events_at(self.forest.cur_plane())
         }
     }
 }

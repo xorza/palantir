@@ -76,7 +76,7 @@ pub enum PaintSteps {
 }
 
 /// When the first pass of the curve begins and what follows it. A start is an absolute time of the
-/// frame clock ([`Ui::now`](crate::Ui::now)); before it the phase is zero.
+/// frame clock ([`Window::now`](crate::Window::now)); before it the phase is zero.
 ///
 /// Each repeat holds its own start, so a single pass cannot be made without one: from time zero it
 /// would have ended before most frames. As Web Animations leaves a start time "unresolved" until it

@@ -471,7 +471,11 @@ fn focus_policy_routing() {
         h.edit_settings(|settings| settings.focus_policy = *policy);
         h.frame(build);
         h.click(editable_id);
-        assert_eq!(h.ui().focus(), Some(editable_id), "{label}: initial focus");
+        assert_eq!(
+            h.ui().focused(),
+            Some(editable_id),
+            "{label}: initial focus"
+        );
 
         h.frame(build);
         let miss = glam::Vec2::new(180.0, 5.0);
@@ -479,7 +483,7 @@ fn focus_policy_routing() {
         h.press(miss, PointerButton::Left);
         h.release(PointerButton::Left);
         let expected = (*expect_focus).then_some(editable_id);
-        assert_eq!(h.ui().focus(), expected, "{label}: after outside press");
+        assert_eq!(h.ui().focused(), expected, "{label}: after outside press");
     }
     assert_eq!(
         Harness::mono(BUTTON_SURFACE).ui().settings.focus_policy,
@@ -502,14 +506,14 @@ fn a_press_that_hides_the_ring_asks_for_a_frame() {
     h.frame(build);
     h.key(Key::Tab);
     h.frame(build);
-    assert_eq!(h.ui().focus(), Some(button));
+    assert_eq!(h.ui().focused(), Some(button));
     assert!(h.ui().input().focus_visible(), "Tab shows the ring");
     for asks in [true, false] {
         let pressed = h.press(glam::Vec2::new(180.0, 5.0), PointerButton::Left);
         h.release(PointerButton::Left);
         h.frame(build);
         assert_eq!(pressed.repaint_requested, asks);
-        assert_eq!(h.ui().focus(), Some(button));
+        assert_eq!(h.ui().focused(), Some(button));
         assert!(!h.ui().input().focus_visible(), "a press hides the ring");
     }
 }
@@ -531,12 +535,12 @@ fn clicking_non_focusable_widget_preserves_focus_under_preserve_policy() {
     };
     h.frame(build);
     h.click(WidgetId::from_hash("editable"));
-    assert_eq!(h.ui().focus(), Some(WidgetId::from_hash("editable")));
+    assert_eq!(h.ui().focused(), Some(WidgetId::from_hash("editable")));
 
     h.frame(build);
     h.click(WidgetId::from_hash("plain"));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(WidgetId::from_hash("editable")),
         "click on non-focusable widget must not steal focus",
     );
@@ -553,13 +557,13 @@ fn focus_is_evicted_when_widget_disappears() {
         });
     });
     h.click(glam::Vec2::new(50.0, 20.0));
-    assert_eq!(h.ui().focus(), Some(WidgetId::from_hash("editable")));
+    assert_eq!(h.ui().focused(), Some(WidgetId::from_hash("editable")));
 
     h.frame(|ui| {
         Panel::hstack().auto_id().show(ui, |_ui| {});
     });
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         None,
         "focused widget removed from tree must drop focus",
     );
@@ -570,9 +574,9 @@ fn set_focus_bypasses_policy() {
     let mut h = Harness::mono(BUTTON_SURFACE);
     let id = WidgetId::from_hash("manual");
     h.ui_mut().set_focus(id);
-    assert_eq!(h.ui().focus(), Some(id));
+    assert_eq!(h.ui().focused(), Some(id));
     h.ui_mut().clear_focus();
-    assert_eq!(h.ui().focus(), None);
+    assert_eq!(h.ui().focused(), None);
 }
 
 #[test]
@@ -606,13 +610,13 @@ fn invisible_or_disabled_focusable_refuses_focus() {
         let mut h = Harness::mono(BUTTON_SURFACE);
         h.frame(|ui| record(ui, mode));
         h.click(glam::Vec2::new(50.0, 20.0));
-        assert_eq!(h.ui().focus(), *expected, "case {label}");
+        assert_eq!(h.ui().focused(), *expected, "case {label}");
 
         let mut h = Harness::mono(BUTTON_SURFACE);
         h.frame(|ui| record(ui, &Mode::Shown));
         h.click(glam::Vec2::new(50.0, 20.0));
         h.frame(|ui| record(ui, mode));
-        assert_eq!(h.ui().focus(), *expected, "case {label}, after focus");
+        assert_eq!(h.ui().focused(), *expected, "case {label}, after focus");
     }
 }
 
@@ -641,7 +645,7 @@ fn a_frame_shows_a_focus_its_own_record_moved() {
         h.prime(2, |ui| scene(ui, visibility, false));
         let report = h.step(|ui| scene(ui, visibility, true));
         assert_eq!(report.repaint_requested, first, "{visibility:?}");
-        assert_eq!(h.ui().focus(), held, "{visibility:?}");
+        assert_eq!(h.ui().focused(), held, "{visibility:?}");
         for frame in 1..=3 {
             let report = h.step(|ui| scene(ui, visibility, true));
             assert!(!report.repaint_requested, "{visibility:?}: frame {frame}");

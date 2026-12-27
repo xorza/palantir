@@ -478,12 +478,12 @@ fn a_click_that_closes_the_list_gives_focus_back() {
         h.click(combo);
         h.frame(&mut record);
         assert!(ComboBoxList::is_open(h.ui(), combo));
-        assert_eq!(h.ui().focus(), Some(combo), "a click focuses the trigger");
+        assert_eq!(h.ui().focused(), Some(combo), "a click focuses the trigger");
         h.click(h.center_of(if outside { other } else { combo }));
         h.frame(&mut record);
         assert!(!ComboBoxList::is_open(h.ui(), combo), "outside {outside}");
         h.frame(&mut record);
-        assert_eq!(h.ui().focus(), Some(combo), "outside {outside}");
+        assert_eq!(h.ui().focused(), Some(combo), "outside {outside}");
     }
 }
 
@@ -537,7 +537,7 @@ fn the_keys_open_a_closed_list_and_change_no_pick() {
             let what = format!("{start}: {mods:?} {key:?}");
             frame(&mut h, &mut selected);
             assert_eq!(
-                h.ui().focus(),
+                h.ui().focused(),
                 Some(id),
                 "{what}: the combo box holds focus"
             );
@@ -551,8 +551,8 @@ fn the_keys_open_a_closed_list_and_change_no_pick() {
                 "{what}: the combo's row is its own, not a menu's"
             );
             frame(&mut h, &mut selected);
-            assert_eq!(h.ui().focus(), row(&h, lands), "{what} lands on {lands}");
-            assert!(h.ui().focus().is_some(), "{what}: a row holds focus");
+            assert_eq!(h.ui().focused(), row(&h, lands), "{what} lands on {lands}");
+            assert!(h.ui().focused().is_some(), "{what}: a row holds focus");
             ComboBoxList::close(h.ui_mut(), id);
             frame(&mut h, &mut selected);
         }
@@ -587,7 +587,7 @@ fn a_key_opens_a_combo_a_click_focused_on_its_row() {
         h.prime(2, &mut record);
         assert!(ComboBoxList::is_open(h.ui(), id));
         assert_eq!(
-            h.ui().focus(),
+            h.ui().focused(),
             Some(id),
             "a click leaves focus on the combo"
         );
@@ -597,7 +597,7 @@ fn a_key_opens_a_combo_a_click_focused_on_its_row() {
         assert!(!ComboBoxList::is_open(h.ui(), id));
         h.key(key);
         h.prime(2, &mut record);
-        assert_eq!(h.ui().focus(), Some(option_id(list, row)), "{key:?}");
+        assert_eq!(h.ui().focused(), Some(option_id(list, row)), "{key:?}");
         assert!(h.ui().is_focus_visible(), "{key:?}: the ring shows");
     }
 }
@@ -618,25 +618,25 @@ fn the_keyboard_alone_picks_from_the_dropdown() {
     frame(&mut h, &mut selected);
     h.key(Key::Tab);
     frame(&mut h, &mut selected);
-    assert_eq!(h.ui().focus(), Some(id), "Tab reaches the combo box");
+    assert_eq!(h.ui().focused(), Some(id), "Tab reaches the combo box");
 
     h.key(Key::Enter);
     frame(&mut h, &mut selected);
     assert!(ComboBoxList::is_open(h.ui(), id));
-    let first = h.ui().focus().expect("focus moved into the list");
+    let first = h.ui().focused().expect("focus moved into the list");
     assert_ne!(first, id);
 
     h.key(Key::Tab);
     frame(&mut h, &mut selected);
-    let second = h.ui().focus().expect("a row holds focus");
+    let second = h.ui().focused().expect("a row holds focus");
     assert_ne!(second, first, "Tab moves to the next row");
     h.key(Key::ArrowDown);
     frame(&mut h, &mut selected);
-    let third = h.ui().focus().expect("a row holds focus");
+    let third = h.ui().focused().expect("a row holds focus");
     assert!(third != first && third != second, "Down moves to the third");
     h.key(Key::ArrowUp);
     frame(&mut h, &mut selected);
-    assert_eq!(h.ui().focus(), Some(second), "Up moves back");
+    assert_eq!(h.ui().focused(), Some(second), "Up moves back");
 
     h.key(Key::Enter);
     let changed = frame(&mut h, &mut selected);
@@ -646,7 +646,11 @@ fn the_keyboard_alone_picks_from_the_dropdown() {
         !ComboBoxList::is_open(h.ui(), id),
         "the pick closes the list"
     );
-    assert_eq!(h.ui().focus(), Some(id), "focus goes back to the combo box");
+    assert_eq!(
+        h.ui().focused(),
+        Some(id),
+        "focus goes back to the combo box"
+    );
 }
 
 /// The trigger lays its label and arrow apart with `SpaceBetween` under the caller's choice: a
@@ -783,17 +787,17 @@ fn a_long_list_scrolls_and_opens_at_its_pick() {
     h.key(Key::End);
     frame(&mut h, 0);
     frame(&mut h, 0);
-    assert_eq!(h.ui().focus(), Some(option_id(list, 39)));
+    assert_eq!(h.ui().focused(), Some(option_id(list, 39)));
     assert!(inside(&h, 39), "End brings the last row in");
     h.key(Key::ArrowUp);
     frame(&mut h, 0);
     h.key(Key::ArrowUp);
     frame(&mut h, 0);
-    assert_eq!(h.ui().focus(), Some(option_id(list, 37)));
+    assert_eq!(h.ui().focused(), Some(option_id(list, 37)));
     h.key(Key::Home);
     frame(&mut h, 0);
     frame(&mut h, 0);
-    assert_eq!(h.ui().focus(), Some(option_id(list, 0)));
+    assert_eq!(h.ui().focused(), Some(option_id(list, 0)));
     assert!(inside(&h, 0), "and Home the first");
 
     for by_call in [false, true] {

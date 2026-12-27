@@ -31,7 +31,7 @@ fn a_scrub_focuses_the_chip_and_stays_a_scrub() {
     h.release(PointerButton::Left);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
-    assert_eq!(h.ui().focus(), Some(id), "the press focused the chip");
+    assert_eq!(h.ui().focused(), Some(id), "the press focused the chip");
     assert!(
         !matches!(
             h.state::<DragValueState>(id).unwrap(),
@@ -143,7 +143,7 @@ fn typing_into_the_focused_chip_replaces_the_value() {
     h.key(Key::Enter);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     assert_eq!(canonical, 7.0);
-    assert_eq!(h.ui().focus(), Some(id), "the chip keeps focus");
+    assert_eq!(h.ui().focused(), Some(id), "the chip keeps focus");
     h.key(Key::ArrowUp);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     assert_eq!(canonical, 7.01);
@@ -188,7 +188,7 @@ fn erasing_on_the_focused_chip_opens_an_empty_editor() {
         h.key(Key::Escape);
         assert_eq!(frame(&mut h), ((false, false, false), 7.0), "{key:?}");
         assert!(!DragValue::is_editing(h.ui(), id), "{key:?}");
-        assert_eq!(h.ui().focus(), Some(id), "{key:?}");
+        assert_eq!(h.ui().focused(), Some(id), "{key:?}");
     }
 }
 
@@ -238,7 +238,7 @@ fn the_key_that_focuses_the_chip_does_not_edit_it() {
         h.frame(&mut record);
         h.key(key);
         h.prime(2, &mut record);
-        assert_eq!(h.ui().focus(), Some(id), "{key:?}");
+        assert_eq!(h.ui().focused(), Some(id), "{key:?}");
         assert!(!DragValue::is_editing(h.ui(), id), "{key:?}");
         assert_eq!(value, 1.0, "{key:?}");
     }

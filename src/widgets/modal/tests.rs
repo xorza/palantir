@@ -578,9 +578,9 @@ fn an_opening_modal_dismisses_the_popups_open_before_it() {
         h.prime(2, |ui| scene(ui, false));
         h.ui_mut().set_focus(row);
         h.frame(|ui| scene(ui, false));
-        assert_eq!(h.ui().focus(), Some(row), "modal first: {modal_first}");
+        assert_eq!(h.ui().focused(), Some(row), "modal first: {modal_first}");
         h.frame(|ui| scene(ui, true));
-        assert_eq!(h.ui().focus(), Some(button), "modal first: {modal_first}");
+        assert_eq!(h.ui().focused(), Some(button), "modal first: {modal_first}");
     }
 
     // A modal recorded inside a popup's body keeps that popup.
@@ -686,11 +686,11 @@ fn a_dialog_over_a_menu_gives_focus_back_to_the_menus_trigger() {
     h.frame(|ui| scene(ui, false));
     h.key(Key::Enter);
     h.prime(2, |ui| scene(ui, false));
-    assert_eq!(h.ui().focus(), Some(row), "premise: the menu has focus");
+    assert_eq!(h.ui().focused(), Some(row), "premise: the menu has focus");
 
     h.prime(2, |ui| scene(ui, true));
     assert!(!Menu::is_open(h.ui(), trigger));
-    assert_eq!(h.ui().focus(), Some(button), "the dialog takes focus");
+    assert_eq!(h.ui().focused(), Some(button), "the dialog takes focus");
     h.prime(2, |ui| scene(ui, false));
-    assert_eq!(h.ui().focus(), Some(trigger));
+    assert_eq!(h.ui().focused(), Some(trigger));
 }

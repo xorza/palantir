@@ -631,7 +631,7 @@ fn the_keys_scroll_a_viewport_with_focus_within() {
         h.prime(2, focusable);
         h.ui_mut().set_focus(focused);
         h.prime(2, focusable);
-        assert_eq!(h.ui().focus(), Some(focused), "premise");
+        assert_eq!(h.ui().focused(), Some(focused), "premise");
         let line = h.ui().theme().text.font().line_height;
         for (key, want) in [
             (Key::ArrowDown, line),
@@ -834,7 +834,7 @@ fn keyboard_focus_that_moves_in_reveals_its_widget_once() {
         h.key(Key::Tab);
         h.prime(2, buttons);
     }
-    assert_eq!(h.ui().focus(), Some(WidgetId::from_hash(("row", 7))));
+    assert_eq!(h.ui().focused(), Some(WidgetId::from_hash(("row", 7))));
     assert_eq!(read_state(&h).offset().y, 140.0, "revealed");
     h.key(Key::Home);
     h.prime(3, buttons);
@@ -844,7 +844,7 @@ fn keyboard_focus_that_moves_in_reveals_its_widget_once() {
     h.prime(2, buttons);
     h.click(WidgetId::from_hash(("row", 3)));
     h.prime(2, buttons);
-    assert_eq!(h.ui().focus(), Some(WidgetId::from_hash(("row", 3))));
+    assert_eq!(h.ui().focused(), Some(WidgetId::from_hash(("row", 3))));
     assert_eq!(read_state(&h).offset().y, 0.0, "a click reveals nothing");
 }
 
@@ -1059,7 +1059,7 @@ fn a_reveal_pans_every_scroll_around_the_widget() {
         Scroll::set_offset(h.ui_mut(), outer, Vec2::ZERO);
         h.key(Key::Tab);
         h.prime(2, |ui| scene(ui, above, zoom, true, false));
-        assert_eq!(h.ui().focus(), Some(row), "premise");
+        assert_eq!(h.ui().focused(), Some(row), "premise");
         assert_eq!(offsets(&h), want, "focus, {label}");
     }
 }

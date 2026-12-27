@@ -97,7 +97,7 @@ fn cold_start_blacks_out_input_during_warmup_pass() {
 
     let observed: RefCell<Vec<Option<Vec2>>> = RefCell::default();
     h.frame(|ui| {
-        observed.borrow_mut().push(ui.input.pointer_pos());
+        observed.borrow_mut().push(ui.window.input.pointer_pos());
     });
     let observed = observed.into_inner();
     assert_eq!(observed.len(), 2, "warmup + real");
@@ -275,12 +275,12 @@ fn warmup_keeps_focus_requests() {
                 }
             }
             records += 1;
-            seen.push(ui.focus());
+            seen.push(ui.focused());
             Block::new().id(target).focusable(true).size(10.0).show(ui);
         });
         assert_eq!(records, 2, "warmup + real");
         assert_eq!(seen, [request, request], "{before:?} → {request:?}");
-        assert_eq!(h.ui().focus(), request, "{before:?} → {request:?}");
+        assert_eq!(h.ui().focused(), request, "{before:?} → {request:?}");
     }
 }
 

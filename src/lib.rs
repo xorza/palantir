@@ -452,6 +452,7 @@ pub use ui::layer_scope::LayerScope;
 pub use ui::loop_policy::LoopPolicy;
 pub use ui::record_pass::RecordPass;
 pub use ui::ui_preferences::UiPreferences;
+pub use ui::window::Window;
 pub use ui::window_settings::WindowSettings;
 pub use widget_core::click_outside::ClickOutside;
 pub use widget_core::configure::Configure;

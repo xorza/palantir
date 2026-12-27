@@ -259,7 +259,7 @@ impl Input {
         self.focus.acted_by_key();
     }
 
-    /// Currently focused widget id, or `None`. See [`Ui::focus`](crate::Ui::focus).
+    /// Currently focused widget id, or `None`. See [`Window::focused`](crate::Window::focused).
     #[inline]
     pub(crate) const fn focus(&self) -> Option<WidgetId> {
         self.focus.focused()

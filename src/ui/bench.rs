@@ -302,7 +302,7 @@ impl Arm {
             }
             Self::Typing => {
                 let edit = state.scene.field();
-                if ui.focus() != Some(edit) {
+                if ui.focused() != Some(edit) {
                     ui.set_focus(edit);
                 }
                 let key = if n.is_multiple_of(2) {

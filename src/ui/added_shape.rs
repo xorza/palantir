@@ -24,7 +24,7 @@ impl<'u> AddedShape<'u> {
     }
 
     /// Animate the shape at paint time; the recorded shape is identical every frame, so the widget
-    /// never records it again. With motion reduced ([`Ui::reductions`]), a decorative animation
+    /// never records it again. With motion reduced ([`Window::reductions`](crate::Window::reductions)), a decorative animation
     /// lands at once ([`MotionRole::Decorative`](crate::MotionRole::Decorative)).
     ///
     /// # Panics

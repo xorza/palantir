@@ -39,7 +39,7 @@ pub struct GpuFrameCtx<'a> {
     pub raster_factor: f32,
     /// Wall-clock time since this view last painted (`Duration::ZERO` on its first), the frames it
     /// sat out included. So a motion that starts after a rest would jump by the whole rest: it
-    /// takes its state from [`Ui::now`](crate::Ui::now) in the record instead.
+    /// takes its state from [`Window::now`](crate::Window::now) in the record instead.
     pub dt: Duration,
 }
 

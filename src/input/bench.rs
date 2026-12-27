@@ -206,7 +206,7 @@ pub(crate) fn atomic(c: &mut Criterion) {
         let mut grid = Grid::new();
         for i in 1..=CELLS {
             grid.click(i);
-            assert_eq!(grid.h.ui().focus(), Some(cell_id(i % CELLS)), "click {i}");
+            assert_eq!(grid.h.ui().focused(), Some(cell_id(i % CELLS)), "click {i}");
         }
         let mut i = 0_usize;
         b.iter(|| {

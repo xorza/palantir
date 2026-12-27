@@ -509,7 +509,7 @@ fn a_field_focused_as_it_appears_wears_the_focused_look() {
     let mut buf = String::from("hi");
 
     let (focused, node) = h.frame_value(|ui| {
-        let focused = ui.focus() == Some(id);
+        let focused = ui.focused() == Some(id);
         let response = TextEdit::new(&mut buf).id(id).show(ui).response;
         if !focused {
             ui.set_focus(id);

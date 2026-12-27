@@ -664,7 +664,7 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
                     handle.update(&image).unwrap();
                 }
                 if does == Does::Animates {
-                    ui.frame_runtime.request_repaint();
+                    ui.window.frame_runtime.request_repaint();
                 }
                 let above = line!();
                 match does {
@@ -797,7 +797,7 @@ fn frame_plumbs_now_dt_and_repaint_request() {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
                 .show(ui, |_| {});
-            ui.frame_runtime.request_repaint();
+            ui.window.frame_runtime.request_repaint();
         })
         .repaint_requested;
     assert!(
@@ -944,6 +944,7 @@ fn app_lifecycle_follows_frame_plan_and_each_pass_names_itself() {
 
     app.passes.clear();
     h.ui_mut()
+        .window
         .frame_runtime
         .set_animation_step(Some(Duration::from_millis(32)));
     let processing = h
@@ -974,7 +975,7 @@ impl App for TopReads {
         self.clicks += u32::from(ui.response_for(self.first).left.clicked());
         self.escapes += u32::from(ui.key_pressed(Key::Escape));
         if ui.record_pass() == RecordPass::First {
-            self.last_focus = ui.focus();
+            self.last_focus = ui.focused();
         }
         let (first, second) = (self.first, self.second);
         Panel::hstack().id_salt("stage.row").show(ui, |ui| {
@@ -1106,7 +1107,7 @@ struct FocusProbe {
 impl App for FocusProbe {
     fn record(&mut self, frame: Frame<'_>) {
         let ui = frame.keep();
-        self.in_record.push(ui.focus());
+        self.in_record.push(ui.focused());
         for salt in ["stop-a", "stop-b"] {
             Block::new()
                 .id(WidgetId::from_hash(salt))
@@ -1161,7 +1162,7 @@ fn a_theme_or_font_move_records_where_an_animation_frame_would_only_paint() {
     let mut animation_frame = |h: &mut Harness| {
         ms += 16;
         let at = Duration::from_millis(ms);
-        h.ui_mut().frame_runtime.set_animation_step(Some(at));
+        h.ui_mut().window.frame_runtime.set_animation_step(Some(at));
         h.set_time(at).frame_recorded(record).processing
     };
     assert_eq!(

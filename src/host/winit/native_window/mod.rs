@@ -242,7 +242,7 @@ impl NativeWindow {
     }
 
     /// The scheme the window shows.
-    pub(super) const fn scheme(&self) -> ColorScheme {
+    pub(super) fn scheme(&self) -> ColorScheme {
         self.frames.ui().color_scheme()
     }
 

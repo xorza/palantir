@@ -1,4 +1,4 @@
-//! [`Screenshot`]: an image of a frame, as [`Ui::screenshot_taken`](crate::Ui::screenshot_taken)
+//! [`Screenshot`]: an image of a frame, as [`Window::screenshot_taken`](crate::Window::screenshot_taken)
 //! hands it over, and the [`ScreenshotId`] that names the ask it answers.
 
 use crate::primitives::geometry::rect::Rect;
@@ -16,7 +16,7 @@ pub struct Screenshot {
 }
 
 /// Names one [`Ui::request_screenshot`](crate::Ui::request_screenshot), so two asks in one window
-/// cannot take each other's image through [`Ui::screenshot_taken`](crate::Ui::screenshot_taken).
+/// cannot take each other's image through [`Window::screenshot_taken`](crate::Window::screenshot_taken).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ScreenshotId(u64);
 

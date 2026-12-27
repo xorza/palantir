@@ -567,7 +567,7 @@ fn a_mouse_pick_keeps_the_session_of_every_field() {
         f.right_click();
         f.pick(PASTE);
         assert!(!Menu::is_open(f.h.ui(), Fixture::id()), "{holder:?}");
-        assert_eq!(f.h.ui().focus(), Some(Fixture::id()), "{holder:?}");
+        assert_eq!(f.h.ui().focused(), Some(Fixture::id()), "{holder:?}");
         f.h.key(Key::Enter);
         let (commits, handed) = f.commits(2);
         assert_eq!(commits, 1, "{holder:?}: Enter commits once");
@@ -582,7 +582,7 @@ fn a_right_click_starts_a_session_of_its_own() {
     let mut f = Fixture::new(Holder::Buffered);
     f.right_click();
     assert_eq!(
-        f.h.ui().focus(),
+        f.h.ui().focused(),
         Some(Fixture::id()),
         "the click focused it"
     );
@@ -602,7 +602,7 @@ fn a_menu_that_takes_the_focus_keeps_the_session() {
         f.h.key(Key::Tab);
         f.frame();
     }
-    assert_eq!(f.h.ui().focus(), Some(Fixture::id()), "premise: Tab");
+    assert_eq!(f.h.ui().focused(), Some(Fixture::id()), "premise: Tab");
     f.h.key(Key::Enter);
     f.frames_in_session("Enter opens the editor");
     f.right_click();
@@ -615,7 +615,7 @@ fn a_menu_that_takes_the_focus_keeps_the_session() {
     f.h.key(Key::Escape);
     f.frames_in_session("Escape in the menu");
     assert!(!Menu::is_open(f.h.ui(), Fixture::id()));
-    assert_eq!(f.h.ui().focus(), Some(Fixture::id()));
+    assert_eq!(f.h.ui().focused(), Some(Fixture::id()));
 }
 
 /// A press on a row that is off, Cut with nothing selected, and an Escape that closes the menu keep
@@ -636,7 +636,7 @@ fn a_press_on_a_disabled_row_keeps_the_session() {
         f.h.key(Key::Escape);
         f.frames_in_session("Escape");
         assert!(!Menu::is_open(f.h.ui(), Fixture::id()), "{holder:?}");
-        assert_eq!(f.h.ui().focus(), Some(Fixture::id()), "{holder:?}");
+        assert_eq!(f.h.ui().focused(), Some(Fixture::id()), "{holder:?}");
     }
 }
 
@@ -655,7 +655,7 @@ fn a_press_outside_the_menu_closes_the_menu_alone() {
         f.h.click(elsewhere);
         f.frames_in_session("the press that closes the menu");
         assert!(!Menu::is_open(f.h.ui(), Fixture::id()), "{holder:?}");
-        assert_eq!(f.h.ui().focus(), Some(Fixture::id()), "{holder:?}");
+        assert_eq!(f.h.ui().focused(), Some(Fixture::id()), "{holder:?}");
         f.h.press(elsewhere, PointerButton::Left);
         let (commits, handed) = f.commits(2);
         f.h.release(PointerButton::Left);
@@ -663,7 +663,7 @@ fn a_press_outside_the_menu_closes_the_menu_alone() {
         assert_eq!(commits, 1, "{holder:?}");
         f.assert_ended(handed.as_deref(), "7", "the typed 7");
         assert!(!f.is_open(), "{holder:?}: the session ended");
-        assert_eq!(f.h.ui().focus(), Some(Fixture::other_id()), "{holder:?}");
+        assert_eq!(f.h.ui().focused(), Some(Fixture::other_id()), "{holder:?}");
     }
 }
 
@@ -681,7 +681,7 @@ fn a_field_disabled_under_its_menu_closes_it_for_good() {
             !Menu::is_open(f.h.ui(), Fixture::id()),
             "{holder:?}: closed"
         );
-        assert_eq!(f.h.ui().focus(), None, "{holder:?}");
+        assert_eq!(f.h.ui().focused(), None, "{holder:?}");
         f.disabled = false;
         assert_eq!(f.commits(2).0, 0, "{holder:?}");
         assert!(
@@ -714,7 +714,7 @@ fn an_asked_commit_leaves_the_edit_going() {
             assert_eq!(commits, 1, "{label}");
             f.assert_ended(handed.as_deref(), "37", &label);
             assert!(f.is_open(), "{label}: still editing");
-            assert_eq!(f.h.ui().focus(), Some(Fixture::id()), "{label}");
+            assert_eq!(f.h.ui().focused(), Some(Fixture::id()), "{label}");
             assert_eq!(Menu::is_open(f.h.ui(), Fixture::id()), menu, "{label}");
             let edit = &f.h.state::<TextEditState>(Fixture::id()).unwrap().edit;
             assert_eq!((edit.caret.byte, edit.selection), (2, None), "{label}");

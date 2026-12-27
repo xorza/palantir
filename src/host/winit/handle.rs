@@ -102,7 +102,7 @@ impl<T: 'static> HostHandle<T> {
     }
 
     /// A handle that asks `window` for a frame from any thread, as
-    /// [`Ui::waker`](crate::Ui::waker) gives one.
+    /// [`Window::waker`](crate::Window::waker) gives one.
     pub fn waker(&self, window: WindowToken) -> Waker {
         let handle = self.clone();
         let latch = WakeLatch::default();

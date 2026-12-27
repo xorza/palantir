@@ -493,12 +493,12 @@ mod output_validity_tests {
         let _ = frames.record(spec(UVec2::new(100, 80), 1.0), &mut app);
         assert!(asked.is_some());
         assert!(!frames.output_valid(), "a first target discards the base");
-        assert_eq!(frames.ui.host.screenshots.asks.len(), 1);
+        assert_eq!(frames.ui.window.host.screenshots.asks.len(), 1);
 
         frames.finish_unpainted();
 
         assert!(frames.output_valid());
-        assert_eq!(frames.ui.host.screenshots.asks.len(), 0);
+        assert_eq!(frames.ui.window.host.screenshots.asks.len(), 0);
     }
 
     /// A window owes at most `MAX_PENDING_SCREENSHOTS`, 8, images: asks of an earlier frame no
@@ -514,7 +514,11 @@ mod output_validity_tests {
         assert!(first[..6].iter().all(Result::is_ok), "{first:?}");
         assert_eq!(first[6], first[0]);
         let _ = frames.build_alone(&mut frontend, recorded(None));
-        assert_eq!(frames.ui.host.screenshots.asks.len(), 6, "none is painted");
+        assert_eq!(
+            frames.ui.window.host.screenshots.asks.len(),
+            6,
+            "none is painted"
+        );
 
         // 2 fit beside the 6 owed; the third is refused.
         let second = ask_regions(&mut frames, 10..13);
@@ -524,7 +528,7 @@ mod output_validity_tests {
 
         // A frame below paint drops what the window owed, which frees the room at once.
         frames.finish_unpainted();
-        assert_eq!(frames.ui.host.screenshots.asks.len(), 0);
+        assert_eq!(frames.ui.window.host.screenshots.asks.len(), 0);
         let third = ask_regions(&mut frames, 20..28);
         assert!(third.iter().all(Result::is_ok), "{third:?}");
     }
@@ -621,6 +625,7 @@ mod output_validity_tests {
         // host when it lands; a still frame asks for nothing once it has.
         frames
             .ui
+            .window
             .host
             .screenshots
             .pending
@@ -639,7 +644,7 @@ mod output_validity_tests {
             waiting.recorded.repaint_requested(),
             "a pending screenshot asks for the next frame"
         );
-        frames.ui.host.screenshots.pending.clear();
+        frames.ui.window.host.screenshots.pending.clear();
         let landed = frames.build_alone(&mut frontend, recorded(None));
         assert!(!landed.recorded.repaint_requested());
 
@@ -686,7 +691,7 @@ mod lifecycle_tests {
             );
             assert!(frames.is_first_frame());
             assert_eq!(frames.ui().display().logical_size(), logical);
-            assert_eq!(frames.ui().window_geometry().inner_size, logical);
+            assert_eq!(frames.ui().geometry().inner_size, logical);
         }
     }
 
@@ -821,7 +826,7 @@ mod record_store_tests {
             config(PresentStrategy::DirectAdaptive, false),
         );
         assert_eq!(window.strategy, PresentStrategy::DirectAdaptive);
-        assert!(!window.ui.resources.settings().pixel_snap());
+        assert!(!window.ui.window.resources.settings().pixel_snap());
         let mut app = LifecycleApp::default();
 
         let _ = window.paint_at(

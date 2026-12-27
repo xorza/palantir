@@ -2,7 +2,7 @@
 
 use palantir::{
     Axis, Button, Configure, FocusPolicy, Key, Panel, Shortcut, ShortcutMods, SizeSpec, Sizing,
-    Text, TextEdit, Ui, WidgetId, fmt,
+    Text, TextEdit, Ui, WidgetId, Window, fmt,
 };
 
 use crate::app_state::AppState;
@@ -54,8 +54,8 @@ impl Demo for Focus {
             group: Group::Respond,
             seen_in: &[],
             apis: &[
-                api!(Ui::focus),
-                api!(Ui::is_focus_visible),
+                api!(Window::focused),
+                api!(Window::is_focus_visible),
                 api!(Ui::set_focus),
                 api!(type FocusPolicy),
                 api!(Ui::shortcut_pressed as fn(&mut Ui, Shortcut) -> bool),
@@ -190,7 +190,7 @@ fn letter(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
 
 /// What has focus now, and whether its ring shows.
 fn focused(ui: &mut Ui, k: Kit, sent: u32) {
-    let stop = Stop::of(ui.focus()).map_or("none here", Stop::label);
+    let stop = Stop::of(ui.focused()).map_or("none here", Stop::label);
     let ring = if ui.is_focus_visible() { "on" } else { "off" };
     let line = fmt!(ui, "focus: {stop}, ring: {ring}, sent {sent}×");
     Text::new(line).style(&k.t.mono(k.t.ink_dim)).show(ui);
@@ -238,7 +238,7 @@ mod tests {
             for &stop in stops {
                 h.key(Key::Tab);
                 h.frame_app(&mut shell);
-                assert_eq!(Stop::of(h.ui().focus()), Some(stop), "{preset}");
+                assert_eq!(Stop::of(h.ui().focused()), Some(stop), "{preset}");
             }
         }
     }
@@ -251,6 +251,6 @@ mod tests {
         h.key(Shortcut::new(ShortcutMods::CTRL, Key::Enter));
         h.frame_app(&mut shell);
         assert_eq!(demo::<Focus, _>(h.ui_mut(), |focus| focus.sent), 1);
-        assert_eq!(Stop::of(h.ui().focus()), Some(Stop::To));
+        assert_eq!(Stop::of(h.ui().focused()), Some(Stop::To));
     }
 }

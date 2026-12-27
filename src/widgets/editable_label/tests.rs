@@ -259,7 +259,11 @@ fn a_double_click_opens_the_editor_and_enter_commits() {
         !after.editing && after.committed_text.is_none(),
         "{after:?}"
     );
-    assert_eq!(h.ui().focus(), Some(id), "Enter gives the label the focus");
+    assert_eq!(
+        h.ui().focused(),
+        Some(id),
+        "Enter gives the label the focus"
+    );
 }
 
 /// An Enter held past its commit is one strike: it commits once and does not open the editor again.
@@ -344,7 +348,7 @@ fn an_ended_edit_leaves_the_focus_on_the_label() {
         }
         assert!(!EditableLabel::is_editing(h.ui(), id), "{label}: closed");
         h.frame(show);
-        assert_eq!(h.ui().focus(), want, "{label}");
+        assert_eq!(h.ui().focused(), want, "{label}");
         h.key(Key::F2);
         h.frame(show);
         let reopened = EditableLabel::is_editing(h.ui(), id);
@@ -366,7 +370,7 @@ fn a_caller_opens_the_editor() {
     EditableLabel::start_editing(h.ui_mut(), id);
     assert!(EditableLabel::is_editing(h.ui(), id));
     assert!(h.frame_value(|ui| record(ui, id, true)).editing);
-    assert_eq!(h.ui().focus(), Some(id));
+    assert_eq!(h.ui().focused(), Some(id));
     h.key(Key::Char('Z'));
     h.frame(|ui| {
         record(ui, id, true);
@@ -394,7 +398,7 @@ fn a_caller_opens_the_editor() {
     assert!(!h.frame_value(|ui| record(ui, id, false)).editing);
     assert!(!EditableLabel::is_editing(h.ui(), id));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         None,
         "the closed editor gives its focus back"
     );
@@ -413,7 +417,7 @@ fn a_caller_opens_the_editor() {
     h.key(Key::Enter);
     assert!(!h.frame_value(disabled));
     assert!(!EditableLabel::is_editing(h.ui(), id));
-    assert_eq!(h.ui().focus(), None);
+    assert_eq!(h.ui().focused(), None);
 
     // So does one a disabled ancestor holds; the ancestor is known from the frame before.
     let in_disabled = |ui: &mut Ui| {
@@ -429,7 +433,7 @@ fn a_caller_opens_the_editor() {
     EditableLabel::start_editing(h.ui_mut(), id);
     assert!(!h.frame_value(in_disabled));
     assert!(!EditableLabel::is_editing(h.ui(), id));
-    assert_eq!(h.ui().focus(), None);
+    assert_eq!(h.ui().focused(), None);
 
     // A focused label disabled on this very frame, before the cascade knows it, takes no F2.
     let mut h = harness();
@@ -440,7 +444,7 @@ fn a_caller_opens_the_editor() {
     h.frame(|ui| {
         record(ui, id, true);
     });
-    assert_eq!(h.ui().focus(), Some(id), "premise: the label holds focus");
+    assert_eq!(h.ui().focused(), Some(id), "premise: the label holds focus");
     h.key(Key::F2);
     let opened = h.frame_passes(|ui| {
         disabled(ui);

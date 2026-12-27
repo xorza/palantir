@@ -168,7 +168,7 @@ fn a_disabled_cover_absorbs_the_press_it_is_painted_over() {
         let clicked = h.frame_value(build);
 
         assert_eq!(clicked, expect_click, "{label}: the widget underneath");
-        assert_eq!(h.ui().focus(), expect_focus, "{label}: focus");
+        assert_eq!(h.ui().focused(), expect_focus, "{label}: focus");
     }
 }
 

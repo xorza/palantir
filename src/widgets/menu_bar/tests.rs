@@ -188,7 +188,7 @@ fn focus_follows_the_open_menu() {
                 frame(&mut h);
                 assert_eq!(open(&h), Some(1), "{label}: Edit stays open");
             }
-            let focus = h.ui().focus();
+            let focus = h.ui().focused();
             // With the ring showing, the new menu takes focus from its title.
             if h.ui().is_focus_visible() {
                 assert!(h.ui().is_focus_within(Menu::menu_id(title(1))), "{label}");
@@ -199,7 +199,7 @@ fn focus_follows_the_open_menu() {
             frame(&mut h);
             frame(&mut h);
             assert_eq!(open(&h), None, "{label}: Escape");
-            assert_eq!(h.ui().focus(), Some(title(1)), "{label}: Escape");
+            assert_eq!(h.ui().focused(), Some(title(1)), "{label}: Escape");
         }
     }
 }
@@ -214,7 +214,7 @@ fn opening_a_missing_menu_moves_no_focus() {
     h.click(title(0));
     frame(&mut h);
     MenuBar::open(h.ui_mut(), bar(), "Help");
-    assert_eq!(h.ui().focus(), Some(title(0)));
+    assert_eq!(h.ui().focused(), Some(title(0)));
 }
 
 /// A menu the keyboard opens under a resting pointer stays open: only a move switches it.
@@ -253,13 +253,13 @@ fn the_arrows_move_between_menus_and_wrap() {
             // Tab reaches the first title, so the menu takes focus.
             h.key(Key::Tab);
             frame(&mut h);
-            assert_eq!(h.ui().focus(), Some(title(0)));
+            assert_eq!(h.ui().focused(), Some(title(0)));
             h.key(Key::Enter);
         }
         frame(&mut h);
         frame(&mut h);
         assert_eq!(open(&h), Some(0), "{opened_by}");
-        let in_menu = h.ui().focus().is_some_and(|focus| focus != title(0));
+        let in_menu = h.ui().focused().is_some_and(|focus| focus != title(0));
         assert_eq!(
             in_menu,
             opened_by == "keyboard",
@@ -328,14 +328,14 @@ fn down_and_up_open_a_title_on_its_first_and_last_row() {
     });
     h.key(Key::Tab);
     frame(&mut h);
-    assert_eq!(h.ui().focus(), Some(title(0)));
+    assert_eq!(h.ui().focused(), Some(title(0)));
     let mut landed = Vec::new();
     for key in [Key::ArrowDown, Key::ArrowUp] {
         h.key(key);
         frame(&mut h);
         frame(&mut h);
         assert_eq!(open(&h), Some(0), "{key:?} opens the menu");
-        let row = h.ui().focus().expect("a row takes focus");
+        let row = h.ui().focused().expect("a row takes focus");
         assert!(
             h.ui().is_focus_within(Menu::menu_id(title(0))),
             "{key:?}: focus is in the menu"
@@ -345,7 +345,7 @@ fn down_and_up_open_a_title_on_its_first_and_last_row() {
         frame(&mut h);
         frame(&mut h);
         assert_eq!(open(&h), None, "{key:?}: Escape closes");
-        assert_eq!(h.ui().focus(), Some(title(0)), "{key:?}: focus returns");
+        assert_eq!(h.ui().focused(), Some(title(0)), "{key:?}: focus returns");
     }
     assert!(landed[1] > landed[0], "Up lands below Down: {landed:?}");
 }
@@ -633,7 +633,7 @@ fn a_focus_that_rests_on_a_title_opens_no_menu() {
             frame(&mut h);
             frame(&mut h);
         }
-        assert_eq!(h.ui().focus(), Some(title(0)), "premise");
+        assert_eq!(h.ui().focused(), Some(title(0)), "premise");
         MenuBar::open(h.ui_mut(), bar(), label);
         for _ in 0..2 {
             frame(&mut h);
@@ -746,11 +746,11 @@ fn an_arrow_in_a_bar_of_one_title_keeps_focus_in_its_menu() {
         h.key(Key::Enter);
         frame(&mut h);
         frame(&mut h);
-        let row = h.ui().focus();
+        let row = h.ui().focused();
         assert!(h.ui().is_focus_within(Menu::menu_id(title(0))), "premise");
         h.key(arrow);
         frame(&mut h);
-        assert_eq!(h.ui().focus(), row, "{arrow:?}");
+        assert_eq!(h.ui().focused(), row, "{arrow:?}");
         assert_eq!(open(&h), Some(0), "{arrow:?}");
         h.key(Key::Escape);
         frame(&mut h);

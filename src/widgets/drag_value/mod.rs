@@ -310,7 +310,7 @@ impl<'a> DragValue<'a> {
         // it takes the chip's last pre-transform rect (`rect` is post-zoom) to hold its width. A
         // drag value that turns disabled or not editable mid-edit closes the editor without a
         // commit, its focus given back.
-        let focused = ui.focus() == Some(id);
+        let focused = ui.focused() == Some(id);
         let keyed = ui.holds_keys(id);
         let editing = DragValue::is_editing(ui, id);
         let edits = self.editable && !response.disabled;

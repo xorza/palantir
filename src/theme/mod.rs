@@ -89,7 +89,7 @@ use crate::theme::theme_walk::{ThemeText, ThemeTextRef, ThemeWalk};
 use crate::theme::tooltip::TooltipTheme;
 use ::serde::de::Error as _;
 
-/// Global theme, aggregating per-widget themes. Widgets read it from `Ui::theme`.
+/// Global theme, aggregating per-widget themes. Widgets read it from `Window::theme`.
 ///
 /// # Overriding a widget's look
 ///

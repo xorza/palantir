@@ -41,7 +41,7 @@ pub struct FrameReport {
     /// by [`crate::Ui::request_repaint_after`] and a paint animation's next step.
     pub repaint_at: Option<Duration>,
     /// Absolute Ui-time before which the host starts no next frame; `None` while the frame rate is
-    /// full ([`Ui::is_frame_rate_reduced`](crate::Ui::is_frame_rate_reduced)). It falls on a grid
+    /// full ([`Window::is_frame_rate_reduced`](crate::Window::is_frame_rate_reduced)). It falls on a grid
     /// of whole refresh periods, at most 30 Hz of the panel's nominal rate, so frames land on a
     /// vsync. A host on a real clock may start up to half a refresh period sooner, or 1/240 s
     /// where the rate is unknown.

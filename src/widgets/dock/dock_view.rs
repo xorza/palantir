@@ -310,7 +310,7 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
             .and_then(|last| last.held)
             .filter(|&group| held.is_none() && state.group(group).is_none());
         if let Some(closed) = closed
-            && (ui.focus().is_none() || ui.is_focus_within(closed.pane_id(dock)))
+            && (ui.focused().is_none() || ui.is_focus_within(closed.pane_id(dock)))
         {
             ui.set_focus(focused.pane_id(dock));
             now.held = Some(focused);
@@ -318,7 +318,7 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
         let overlay = |id| ui.cascade().overlay_root_of(id);
         // Focus an overlay has, or is about to: on a widget the last pass did not record, or on none
         // while a close gives it back. It says nothing yet of which pane holds the keyboard.
-        let away = match ui.focus() {
+        let away = match ui.focused() {
             Some(focus) => !ui.cascade().contains(focus) || overlay(focus) != overlay(dock),
             None => ui.focus_returns_into(dock),
         };

@@ -393,7 +393,7 @@ fn a_focused_header_at_rest_takes_a_round_ring() {
     frame(&mut h, false);
     h.key(Key::Tab);
     frame(&mut h, false);
-    assert_eq!(h.ui().focus(), Some(header()));
+    assert_eq!(h.ui().focused(), Some(header()));
     let node = h.node_of(header()).expect("the header records").node;
     let row = h.ui().tree(Layer::Main).chrome(node).expect("a ringed row");
     assert!(row.ring);

@@ -1,3 +1,16 @@
+# Window and Ui
+
+What lasts between frames, and what records one.
+
+- **The lasting half is named `Window`**, as GPUI's, which "holds the state for a specific window"
+  ([`window.rs`](https://docs.rs/crate/gpui/0.2.2/source/src/window.rs)). It carries its token, so
+  the hooks need none beside it. The winit host's own window is `NativeWindow`. Refused: `Context`,
+  which names no owner and is `std::task`'s too; `WindowCtx`, a context of what is the window
+  itself.
+- **`Ui` derefs to its `Window` for reading alone**, with no `DerefMut`: a write is a method of the
+  recorder. Makepad's `Cx2d` derefs to its `Cx` so, though mutably
+  ([`cx_2d.rs`](https://github.com/makepad/makepad/blob/main/draw/src/cx_2d.rs)).
+
 # Settings
 
 How an app sets a window's look.

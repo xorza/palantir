@@ -170,7 +170,7 @@ impl Widget {
     }
 
     /// Scroll viewport. Children measure unbounded on the axes `axes` pans, and
-    /// [`Ui::scroll_content`] reads their extent back next frame. It moves nothing itself: pan
+    /// [`Window::scroll_content`](crate::Window::scroll_content) reads their extent back next frame. It moves nothing itself: pan
     /// with a [`transform`](Configurator::transform) of the negated offset and clip with
     /// [`clip_rect`](Configurator::clip_rect), as [`crate::Scroll`] does.
     #[track_caller]

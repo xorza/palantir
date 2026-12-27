@@ -396,7 +396,7 @@ fn a_refused_edit_asks_for_the_frame_without_it() {
             h.click(id);
         }
         h.prime(2, show);
-        assert_eq!(h.ui().focus(), Some(id), "{label}: premise");
+        assert_eq!(h.ui().focused(), Some(id), "{label}: premise");
         h.key(Key::Char('7'));
         h.frame(show);
         assert_ne!(TextEdit::draft(h.ui(), id), Some("5"), "{label}: premise");

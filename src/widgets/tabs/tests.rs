@@ -1701,7 +1701,7 @@ fn the_overflow_menu_opens_on_the_selected_chip_in_its_menu_style() {
             .expect("the menu is open")
             .size
             .h;
-        (h.ui().focus(), height)
+        (h.ui().focused(), height)
     };
     let (focus, plain) = open(false);
     assert_eq!(

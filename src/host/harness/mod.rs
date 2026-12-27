@@ -46,7 +46,7 @@
 //!     press frame then a release frame. [`Harness::frame`] runs the frames held input owes first
 //!     and answers from the last; [`Harness::step`] runs one.
 //! 13. **A reduced frame rate spaces the frames.** While
-//!     [`Ui::is_frame_rate_reduced`](crate::Ui::is_frame_rate_reduced) holds, a frame starts no
+//!     [`Window::is_frame_rate_reduced`](crate::Window::is_frame_rate_reduced) holds, a frame starts no
 //!     sooner than the last one's [`earliest_repaint_at`](crate::FrameReport::earliest_repaint_at):
 //!     the clock moves to it, so input fed inside the interval paints at its end, as on the
 //!     desktop. [`Harness::capture`] alone runs its frame at the time it is given.
@@ -452,7 +452,7 @@ impl Harness {
     }
 
     /// Ask the window to close, as its close button does: the next frame reads
-    /// [`Ui::close_requested`], and the [`Self::window_commands`] of the call that runs it hold the
+    /// [`Window::close_requested`](crate::Window::close_requested), and the [`Self::window_commands`] of the call that runs it hold the
     /// close unless that frame calls [`Ui::keep_open`].
     pub const fn request_close(&mut self) -> &mut Self {
         self.window.frames.request_close();
@@ -482,7 +482,7 @@ impl Harness {
     }
 
     /// Report `reductions` as what the system asks to reduce, all three at once;
-    /// [`Reductions::NONE`] at the start. See [`Ui::reductions`].
+    /// [`Reductions::NONE`] at the start. See [`Window::reductions`](crate::Window::reductions).
     pub fn set_system_reductions(&mut self, reductions: Reductions) -> &mut Self {
         self.window.set_system_reductions(reductions);
         self
@@ -793,7 +793,7 @@ impl Harness {
         self.ui().cascade().hit_test(pos, Sense::hovers)
     }
 
-    /// `id`'s state row of type `S`, as [`Ui::state`] reads it; `None` when there is no such
+    /// `id`'s state row of type `S`, as [`Window::state`](crate::Window::state) reads it; `None` when there is no such
     /// row.
     pub fn state<S: 'static>(&self, id: WidgetId) -> Option<&S> {
         self.ui().state::<S>(id)

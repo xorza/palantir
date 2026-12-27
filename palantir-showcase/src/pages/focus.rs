@@ -11,7 +11,7 @@ use crate::scaffold::tokens::M;
 use palantir::{
     Axis, Button, Checkbox, ColorButton, ColorPicker, ComboBox, Configure, DragValue, FocusPolicy,
     FocusRingTheme, Grid, Modal, Panel, PopupTrigger, RadioGroup, SizeSpec, Sizing, Slider, Switch,
-    Text, TextEdit, Track, Ui, WidgetId, WindowSettings,
+    Text, TextEdit, Track, Ui, WidgetId, Window, WindowSettings,
 };
 
 static PLANS: [&str; 3] = ["Free", "Pro", "Team"];
@@ -104,7 +104,7 @@ fn page(ui: &mut Ui, k: Kit, s: &mut State, app: &mut AppState) {
 
 fn tab_order(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
     Section::new("Tab order")
-        .apis(&[api!(Ui::focus), api!(Ui::is_focus_visible)])
+        .apis(&[api!(Window::focused), api!(Window::is_focus_visible)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -114,13 +114,13 @@ fn tab_order(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
                  keyboard, as CSS's :focus-visible does.",
             );
             scaffold::well(ui, k, |ui| {
-                let focus = match (s.focused, ui.focus()) {
+                let focus = match (s.focused, ui.focused()) {
                     (Some(name), _) => name,
                     (None, Some(_)) => "a control outside this page's demos",
                     (None, None) => "nothing",
                 };
                 scaffold::readout(ui, k, "focused", focus);
-                let via = match (ui.focus(), ui.is_focus_visible()) {
+                let via = match (ui.focused(), ui.is_focus_visible()) {
                     (None, _) => "—",
                     (Some(_), true) => "keyboard — the ring shows",
                     (Some(_), false) => "pointer — no ring",
@@ -437,7 +437,7 @@ fn policy(ui: &mut Ui, k: Kit, policy: &mut FocusPolicy) {
 
 fn ring(ui: &mut Ui, k: Kit, look: &mut Appearance) {
     Section::new("Ring theme")
-        .apis(&[api!(Ui::theme), api!(type FocusRingTheme)])
+        .apis(&[api!(Window::theme), api!(type FocusRingTheme)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,

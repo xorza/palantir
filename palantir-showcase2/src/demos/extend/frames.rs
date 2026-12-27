@@ -6,7 +6,7 @@ use palantir::glam::Vec2;
 use palantir::{
     AddedShape, Align, BatchKind, Block, Button, Chrome, Configure, Corners, Key, MotionRole,
     PaintAnimation, Panel, Rect, RgbaF32, Shadow, Shape, Shortcut, Sizing, Stroke, Text, Ui,
-    VAlign, fmt,
+    VAlign, Window, fmt,
 };
 
 use crate::app_state::AppState;
@@ -61,9 +61,9 @@ impl Demo for Frames {
                 api!(Ui::request_repaint_after),
                 api!(AddedShape::animate),
                 api!(PaintAnimation::turn),
-                api!(Ui::record_frame_idx),
-                api!(Ui::render_frame_idx),
-                api!(Ui::gpu_pass_stats),
+                api!(Window::record_frame_idx),
+                api!(Window::render_frame_idx),
+                api!(Window::gpu_pass_stats),
                 api!(type BatchKind),
             ],
         }),
