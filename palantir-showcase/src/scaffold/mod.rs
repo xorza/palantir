@@ -49,7 +49,7 @@ use crate::action::{Action, Ui};
 use palantir::{
     Axis, Block, Border, Checkbox, Chrome, ColorScheme, Configure, Corners, Edit, Expander,
     FontWeight, Panel, RadioGroup, RadioOptions, Response, RgbaF32, SizeSpec, Text, TextInput,
-    TextStyle, TextWrap, VAlign, WidgetId, fmt,
+    TextStyle, TextWrap, UiCommands, VAlign, WidgetId, fmt,
 };
 
 use crate::scaffold::tokens::M;
@@ -216,13 +216,14 @@ pub(crate) fn checklist(ui: &mut Ui, items: &[&'static str]) {
                     .id_salt(i)
                     .label(item)
                     .show(ui)
-                    .on_change(ui, move |_| {
-                        Action::asking(move |_, commands| {
-                            commands.change_state(ticks, move |ticks: &mut Ticks| ticks.0 ^= bit);
-                        })
-                    });
+                    .on_change(ui, move |_| Action::Tick { ticks, bit });
             }
         });
+}
+
+/// Flip `bit` of the checklist whose ticks are kept under `ticks`.
+pub(crate) fn tick(commands: &mut UiCommands, ticks: WidgetId, bit: u32) {
+    commands.change_state(ticks, move |ticks: &mut Ticks| ticks.0 ^= bit);
 }
 
 #[derive(Default, Debug)]

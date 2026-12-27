@@ -19,6 +19,25 @@ use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 
+/// What a person does at the cube.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum GpuViewAction {
+    /// Let it turn on its own, or hold it.
+    Spin(bool),
+    /// A step of a drag that turns it.
+    Orbit(Drag),
+}
+
+impl GpuViewAction {
+    pub(crate) fn apply(self, app: &mut AppState) {
+        let mut cube = app.pages.state::<Rc<RefCell<Cube>>>().borrow_mut();
+        match self {
+            Self::Spin(turning) => cube.spin.set_turning(turning, app.now),
+            Self::Orbit(drag) => cube.orbit(drag),
+        }
+    }
+}
+
 /// The app's persistent renderer; `'static` so it can live behind the framework's `Rc<RefCell<…>>`.
 #[derive(Debug)]
 struct Cube {
@@ -156,12 +175,7 @@ fn view(ui: &mut Ui, k: Kit, cube: &Rc<RefCell<Cube>>) {
             Switch::new(cube.borrow().spin.is_turning())
                 .label("Spin")
                 .show(ui)
-                .on_change(ui, |turning| {
-                    Action::app(move |app| {
-                        let cube = app.pages.state::<Rc<RefCell<Cube>>>();
-                        cube.borrow_mut().spin.set_turning(turning, app.now);
-                    })
-                });
+                .on_change(ui, |turning| Action::GpuView(GpuViewAction::Spin(turning)));
         });
     let spinning = cube.borrow().spin.is_turning();
     if spinning {
@@ -181,10 +195,7 @@ fn view(ui: &mut Ui, k: Kit, cube: &Rc<RefCell<Cube>>) {
         .size(SizeSpec::FILL)
         .show(ui)
         .on_drag(ui, PointerButton::Left, |drag| {
-            Action::app(move |app| {
-                let cube = app.pages.state::<Rc<RefCell<Cube>>>();
-                cube.borrow_mut().orbit(drag);
-            })
+            Action::GpuView(GpuViewAction::Orbit(drag))
         });
 }
 

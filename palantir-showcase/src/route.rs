@@ -17,8 +17,8 @@ pub(crate) struct Route {
 }
 
 /// Which way an Alt+arrow steps through the pages.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Step {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Step {
     Back,
     Forward,
 }

@@ -5,12 +5,13 @@
 
 use palantir::widget::Recorder;
 use palantir::{
-    Align, Button, ComboBox, Configure, DragValue, EditEnd, EditableLabel, HAlign, SizeSpec,
-    Sizing, Switch, Text, TextEdit, UiCommands, VAlign, WidgetId, fmt,
+    Align, Button, ComboBox, Commands, Configure, DragValue, EditEnd, EditableLabel, HAlign,
+    SizeSpec, Sizing, Switch, Text, TextEdit, UiCommands, VAlign, WidgetId, fmt,
 };
 
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
+use crate::page_states::PageStates;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
@@ -49,8 +50,47 @@ impl Default for Page {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-enum Edge {
+/// What a person does at the page, past the fields that only hold what is typed.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum TextInputAction {
+    /// Copy the first field.
+    CopyFirst,
+    /// Paste into the second field.
+    PasteSecond,
+    /// Turn the label under this id into a field.
+    Rename(WidgetId),
+    /// An edge of the logged field.
+    Log(Edge),
+    /// The logged field says this now.
+    Edit(String),
+    /// The field that counts its edits says this now.
+    EditPlain(String),
+}
+
+impl TextInputAction {
+    pub(crate) fn apply(self, pages: &mut PageStates, commands: &mut Commands<Action>) {
+        let page = pages.state::<Page>();
+        match self {
+            Self::CopyFirst => commands.copy_text(&*page.a),
+            Self::PasteSecond => {
+                commands.paste_text(|v| Action::set(|s: &mut Page| &mut s.b, v));
+            }
+            Self::Rename(label) => EditableLabel::start_editing(commands, label),
+            Self::Log(edge) => page.events.push(edge),
+            Self::Edit(text) => {
+                page.events_field = text;
+                page.events.push(Edge::Changed);
+            }
+            Self::EditPlain(text) => {
+                page.plain = text;
+                page.plain_edits += 1;
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Edge {
     FocusGained,
     Changed,
     Committed,
@@ -141,19 +181,11 @@ fn page(ui: &mut Ui, k: Kit, s: &Page) {
                     Button::new()
                         .label("Copy the first")
                         .show(ui)
-                        .on_click(ui, |_| {
-                            Action::asking(|app, commands| {
-                                commands.copy_text(&*app.pages.state::<Page>().a);
-                            })
-                        });
+                        .on_click(ui, |_| Action::TextInput(TextInputAction::CopyFirst));
                     Button::new()
                         .label("Paste into the second")
                         .show(ui)
-                        .on_click(ui, |_| {
-                            Action::asking(|_, commands| {
-                                commands.paste_text(|v| Action::set(|s: &mut Page| &mut s.b, v));
-                            })
-                        });
+                        .on_click(ui, |_| Action::TextInput(TextInputAction::PasteSecond));
                 });
                 let a = fmt!(ui, "{:?} ({} bytes)", s.a, s.a.len());
                 scaffold::readout(ui, k, "first", a);
@@ -185,9 +217,7 @@ fn page(ui: &mut Ui, k: Kit, s: &Page) {
                         .label("Rename")
                         .show(ui)
                         .on_click(ui, move |_| {
-                            Action::asking(move |_, commands| {
-                                EditableLabel::start_editing(commands, label);
-                            })
+                            Action::TextInput(TextInputAction::Rename(label))
                         });
                 });
             });
@@ -203,7 +233,7 @@ fn page(ui: &mut Ui, k: Kit, s: &Page) {
                  back and ends without a commit, and a blur after an edit commits.",
             );
             scaffold::row(ui, |ui| {
-                let log = |edge| Action::page(move |s: &mut Page| s.events.push(edge));
+                let log = |edge| Action::TextInput(TextInputAction::Log(edge));
                 TextEdit::new(&s.events_field)
                     .size((Sizing::fixed(240.0), Sizing::HUG))
                     .show(ui)
@@ -215,11 +245,7 @@ fn page(ui: &mut Ui, k: Kit, s: &Page) {
                         })
                     })
                     .on_change(ui, |v| {
-                        let v = v.to_owned();
-                        Action::page(|s: &mut Page| {
-                            s.events_field = v;
-                            s.events.push(Edge::Changed);
-                        })
+                        Action::TextInput(TextInputAction::Edit(v.to_owned()))
                     })
                     .on_commit(ui, move |_| log(Edge::Committed))
                     .on_end(ui, move |end| {
@@ -293,7 +319,7 @@ fn page(ui: &mut Ui, k: Kit, s: &Page) {
                             .show(ui)
                             .on_change(ui, move |v| {
                                 let v = v.to_owned();
-                                Action::page(move |s: &mut Page| s.aligned[i] = v)
+                                Action::knob(move |s: &mut Page| s.aligned[i] = v)
                             });
                     }
                 });
@@ -448,11 +474,7 @@ fn ime(ui: &mut Ui, k: Kit, s: &Page) {
                 .size((Sizing::fixed(240.0), Sizing::HUG))
                 .show(ui)
                 .on_change(ui, |v| {
-                    let v = v.to_owned();
-                    Action::page(|s: &mut Page| {
-                        s.plain = v;
-                        s.plain_edits += 1;
-                    })
+                    Action::TextInput(TextInputAction::EditPlain(v.to_owned()))
                 });
         });
         let count = fmt!(

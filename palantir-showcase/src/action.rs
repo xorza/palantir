@@ -1,52 +1,57 @@
 //! [`Action`], what a row of the tour gives, and the [`Ui`] that names it.
 
-use std::fmt::{self, Debug, Formatter};
+use palantir::{RgbaF32, WidgetId};
 
-use palantir::Commands;
+use crate::appearance::AppearanceAction;
+use crate::knob_action::KnobAction;
+use crate::pages::controls::ControlsAction;
+use crate::pages::dock::DockAction;
+use crate::pages::focus::FocusAction;
+use crate::pages::gpu_view::GpuViewAction;
+use crate::pages::motion::MotionAction;
+use crate::pages::scroll::ScrollAction;
+use crate::pages::tabs::TabsAction;
+use crate::pages::text_input::TextInputAction;
+use crate::pages::windows::WindowsAction;
+use crate::shell_action::ShellAction;
 
-use crate::app_state::AppState;
-
-/// A change of the tour's state, made ahead of the record. A closure where an app of its own names
-/// its actions in an enum: each knob of the tour's pages sets a field and means nothing more, so a
-/// name for each would only say the field again.
-pub struct Action(Box<Change>);
-
-type Change = dyn FnOnce(&mut AppState, &mut Commands<Action>);
-
-impl Debug for Action {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str("Action")
-    }
+/// What a person does at the tour, taken ahead of the record: a case for each part of it, which has
+/// an enum of its own for more than one.
+#[derive(Debug)]
+pub enum Action {
+    Shell(ShellAction),
+    Appearance(AppearanceAction),
+    Windows(WindowsAction),
+    Controls(ControlsAction),
+    Dock(DockAction),
+    Focus(FocusAction),
+    GpuView(GpuViewAction),
+    Motion(MotionAction),
+    Scroll(ScrollAction),
+    Tabs(TabsAction),
+    TextInput(TextInputAction),
+    /// Put a color first in the recent ones of the colors page.
+    KeepColor(RgbaF32),
+    /// Flip a bit of the checklist whose ticks are kept under this id.
+    Tick {
+        ticks: WidgetId,
+        bit: u32,
+    },
+    Knob(KnobAction),
 }
 
 impl Action {
-    /// A change of what the whole tour shares.
-    pub(crate) fn app(change: impl FnOnce(&mut AppState) + 'static) -> Self {
-        Self::asking(|app, _| change(app))
-    }
-
-    /// A change of a page's own state, an `S`.
-    pub(crate) fn page<S: Default + 'static>(change: impl FnOnce(&mut S) + 'static) -> Self {
-        Self::app(|app| change(app.pages.state()))
-    }
-
     /// A page's own field takes `value`, as a widget over it hands it.
     pub(crate) fn set<S: Default + 'static, T: 'static>(
         field: fn(&mut S) -> &mut T,
         value: T,
     ) -> Self {
-        Self::page(move |state| *field(state) = value)
+        Self::knob(move |state| *field(state) = value)
     }
 
-    /// A change that also asks something of the window.
-    pub(crate) fn asking(
-        change: impl FnOnce(&mut AppState, &mut Commands<Self>) + 'static,
-    ) -> Self {
-        Self(Box::new(change))
-    }
-
-    pub(crate) fn run(self, app: &mut AppState, commands: &mut Commands<Self>) {
-        (self.0)(app, commands);
+    /// [`Self::set`] for a value no plain field takes: a place of an array, a step of a number.
+    pub(crate) fn knob<S: Default + 'static>(change: impl FnOnce(&mut S) + 'static) -> Self {
+        Self::Knob(KnobAction::new(change))
     }
 }
 

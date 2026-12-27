@@ -10,16 +10,39 @@ use palantir::{
 
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
+use crate::page_states::PageStates;
 use crate::scaffold;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::tokens::M;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Tab {
+pub enum Tab {
     Canvas,
     Layers,
     History,
     Console,
+}
+
+/// What a person does at the dock.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DockAction {
+    /// What the view asks, which the page shows as the last.
+    Operate(DockOperation<Tab>),
+    /// Open a closed tab in the pane in focus.
+    Reopen(Tab),
+    /// Lay the tabs out as the page opened with them.
+    Reset,
+}
+
+impl DockAction {
+    pub(crate) fn apply(self, pages: &mut PageStates) {
+        let state = pages.state::<State>();
+        match self {
+            Self::Operate(operation) => state.operate(operation),
+            Self::Reopen(tab) => state.dock.apply(DockOperation::OpenTab { tab }),
+            Self::Reset => *state = State::default(),
+        }
+    }
 }
 
 const OPENABLE: [Tab; 3] = [Tab::Layers, Tab::History, Tab::Console];
@@ -200,8 +223,8 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     });
 }
 
-fn operate(operation: DockOperation<Tab>) -> Action {
-    Action::page(move |s: &mut State| s.operate(operation))
+const fn operate(operation: DockOperation<Tab>) -> Action {
+    Action::Dock(DockAction::Operate(operation))
 }
 
 /// Re-open closed tabs so the demo can't be emptied down to the pinned pane.
@@ -222,15 +245,13 @@ fn reopen_row(ui: &mut Ui, k: Kit, s: &State) {
                 .id_salt(tab.label())
                 .label(tab.label())
                 .show(ui)
-                .on_click(ui, move |_| {
-                    Action::page(move |s: &mut State| s.dock.apply(DockOperation::OpenTab { tab }))
-                });
+                .on_click(ui, move |_| Action::Dock(DockAction::Reopen(tab)));
         }
         Button::new()
             .id_salt("reset")
             .label("Reset layout")
             .show(ui)
-            .on_click(ui, |_| Action::page(|s: &mut State| *s = State::default()));
+            .on_click(ui, |_| Action::Dock(DockAction::Reset));
     });
 }
 

@@ -7,7 +7,7 @@ use std::fmt::{self as std_fmt, Display, Formatter};
 use palantir::glam::Vec2;
 use palantir::{
     Border, Button, Chrome, Configure, Corners, DragValue, Panel, Scroll, SizeSpec, Sizing,
-    SplitHalf, SplitSize, Splitter, Text, WidgetId, fmt,
+    SplitHalf, SplitSize, Splitter, Text, UiCommands, WidgetId, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -18,6 +18,27 @@ use crate::scaffold::tokens::M;
 
 const ITEMS: u32 = 40;
 const SIDE: u32 = 24;
+
+/// What a person asks of the viewports.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ScrollAction {
+    /// Scroll this item of the list into view.
+    Reveal(u32),
+    /// Put the grid back at its corner, unzoomed.
+    ResetView,
+}
+
+impl ScrollAction {
+    pub(crate) fn apply(self, commands: &mut UiCommands) {
+        match self {
+            Self::Reveal(item) => Scroll::reveal(commands, list_id(), item_id(item)),
+            Self::ResetView => {
+                Scroll::set_zoom(commands, grid_id(), 1.0);
+                Scroll::set_offset(commands, grid_id(), Vec2::ZERO);
+            }
+        }
+    }
+}
 
 #[derive(Debug)]
 struct State {
@@ -76,9 +97,7 @@ fn split_panes(ui: &mut Ui, k: Kit, s: &State) {
         Button::new()
             .label("Reveal")
             .show(ui)
-            .on_click(ui, move |_| {
-                Action::asking(move |_, commands| Scroll::reveal(commands, list_id(), item_id(n)))
-            });
+            .on_click(ui, move |_| Action::Scroll(ScrollAction::Reveal(n)));
     });
     Splitter::row(s.h)
         .min_pane(120.0)
@@ -144,12 +163,7 @@ fn split_panes(ui: &mut Ui, k: Kit, s: &State) {
         Button::new()
             .label("Reset view")
             .show(ui)
-            .on_click(ui, |_| {
-                Action::asking(|_, commands| {
-                    Scroll::set_zoom(commands, grid_id(), 1.0);
-                    Scroll::set_offset(commands, grid_id(), Vec2::ZERO);
-                })
-            });
+            .on_click(ui, |_| Action::Scroll(ScrollAction::ResetView));
     });
 }
 

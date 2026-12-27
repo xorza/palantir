@@ -5,17 +5,17 @@ use std::{mem, vec};
 
 use palantir::{
     Align, App, Assets, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Commands, Configure,
-    Corners, DebugOverlayConfig, EditEnd, FontFamily, Frame, Justify, Key, OpenEdit, Palette,
-    Panel, PopupTrigger, Scroll, Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text,
-    TextEdit, TextWrap, Tooltip, UserScale, VAlign, Vsync, WidgetId, Window, WindowConfig,
-    WindowSettings, WindowToken, fmt,
+    Corners, FontFamily, Frame, Justify, Key, OpenEdit, Palette, Panel, PopupTrigger, Scroll,
+    Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text, TextEdit, TextWrap, Tooltip,
+    UserScale, VAlign, Vsync, WidgetId, Window, WindowSettings, WindowToken, fmt,
 };
 
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
-use crate::appearance::{Appearance, SEEDS};
+use crate::appearance::{Appearance, AppearanceAction, SEEDS};
 use crate::job::Job;
 use crate::pages;
+use crate::pages::windows::WindowsAction;
 use crate::route::Step;
 use crate::scaffold::PAGE_GAP;
 use crate::scaffold::chip::Chip;
@@ -24,24 +24,23 @@ use crate::scaffold::rail;
 use crate::scaffold::rail::Navigation;
 use crate::scaffold::tokens::M;
 use crate::scaffold::tokens::{MEASURE, Tokens};
+use crate::shell_action::{Overlay, Rescale, ShellAction};
 
 pub const MAIN_WINDOW: WindowToken = WindowToken(0);
 /// Optional second window mirroring the windows page's counter.
 pub(crate) const INSPECTOR_WINDOW: WindowToken = WindowToken(1);
 
 /// Close the inspector that is up as `open` says, or open it.
-pub(crate) fn toggle_inspector(open: bool) -> Action {
-    Action::asking(move |_, commands| {
-        if open {
-            commands.close_window(INSPECTOR_WINDOW);
-        } else {
-            commands.open_window(INSPECTOR_WINDOW, WindowConfig::new("inspector"));
-        }
+pub(crate) const fn toggle_inspector(open: bool) -> Action {
+    Action::Windows(if open {
+        WindowsAction::CloseInspector
+    } else {
+        WindowsAction::OpenInspector
     })
 }
 
 /// The rail's search field, which Ctrl+K focuses.
-const SEARCH: &str = "showcase::rail::search";
+pub(crate) const SEARCH: &str = "showcase::rail::search";
 /// The rail's scrolling list, which an item scrolls into view in.
 const LIST: &str = "showcase::rail::list";
 /// The widest a scrolling page's content runs, so a wide window does not strand its stages on
@@ -104,7 +103,7 @@ impl Page {
         contains_ignoring_case(self.label, query) || contains_ignoring_case(self.blurb, query)
     }
 
-    fn item_id(&self) -> WidgetId {
+    pub(crate) fn item_id(&self) -> WidgetId {
         WidgetId::from_hash(("showcase::rail", self.label))
     }
 
@@ -502,21 +501,9 @@ impl Shell {
             .size(SizeSpec::FILL_W)
             .show(ui)
             .on_change(ui, |query| {
-                let query = query.to_owned();
-                Action::app(|app| app.route.query = query)
+                Action::Shell(ShellAction::Find(query.to_owned()))
             })
-            .on_end(ui, |end| {
-                Action::asking(move |app, commands| match end {
-                    EditEnd::Submitted => {
-                        if let Some(idx) = app.route.first_found() {
-                            app.go_to_page(idx);
-                            commands.focus(PAGES[idx].item_id());
-                        }
-                    }
-                    EditEnd::Canceled => app.route.query.clear(),
-                    EditEnd::Blurred => {}
-                })
-            });
+            .on_end(ui, |end| Action::Shell(ShellAction::EndSearch(end)));
     }
 
     fn items(&self, ui: &mut Ui, k: Kit, navigation: &Navigation) {
@@ -531,7 +518,7 @@ impl Shell {
             }
             navigation
                 .item(ui, page.item_id(), page.label, idx == self.app.route.active)
-                .on_click(ui, move |_| Action::app(move |app| app.open_page(idx)));
+                .on_click(ui, move |_| Action::Shell(ShellAction::Open(idx)));
         }
         if group.is_none() {
             Text::new("No page matches")
@@ -608,7 +595,9 @@ impl Shell {
     /// it.
     pub fn show(&self, window: WindowToken, ui: &mut Ui) {
         // palantir drops winit's default macOS menu, and with it the native ⌘Q.
-        ui.on_shortcut(Shortcut::ctrl('Q'), |_| pages::windows::quit());
+        ui.on_shortcut(Shortcut::ctrl('Q'), |_| {
+            Action::Windows(WindowsAction::Quit)
+        });
         match window {
             INSPECTOR_WINDOW => {
                 let k = self.kit(ui);
@@ -634,7 +623,7 @@ impl App for Shell {
     ) {
         self.app.now = window.now();
         for action in actions {
-            action.run(&mut self.app, commands);
+            self.app.update(action, commands);
         }
         Self::prepare(&mut self.app);
         if mem::take(&mut self.app.route.reveal) {
@@ -694,7 +683,7 @@ fn accent_row(ui: &mut Ui, k: Kit, look: &Appearance) {
                     .chrome(Chrome::rounded(accent, Corners::all(SWATCH / 2.0)).with_border(ring))
                     .show(ui)
                     .on_click(ui, move |_| {
-                        Action::app(move |app| app.appearance.set_seed(seed))
+                        Action::Appearance(AppearanceAction::SetSeed(seed))
                     });
             }
         });
@@ -728,7 +717,7 @@ fn ui_scale_row(ui: &mut Ui, k: Kit, scale: UserScale) {
                 .style(&step)
                 .label("−")
                 .show(ui)
-                .on_click(ui, |_| rescale(UserScale::stepped_down));
+                .on_click(ui, |_| Action::Shell(ShellAction::Rescale(Rescale::Down)));
             // Fixed width, mono: the readout's width changes between 90% and 100%.
             Text::new(fmt!(ui, "{}%", scale.percent()))
                 .family(FontFamily::MONO)
@@ -740,18 +729,16 @@ fn ui_scale_row(ui: &mut Ui, k: Kit, scale: UserScale) {
                 .style(&step)
                 .label("+")
                 .show(ui)
-                .on_click(ui, |_| rescale(UserScale::stepped_up));
+                .on_click(ui, |_| Action::Shell(ShellAction::Rescale(Rescale::Up)));
             Tooltip::on(&up, "UI scale — Ctrl +/− · Ctrl 0 resets").show(ui);
         });
 }
 
-type DiagnosticSwitch = fn(&mut DebugOverlayConfig) -> &mut bool;
-
 /// The debug overlays: the label of each one's switch, the key it mirrors, and what both flip.
-const DIAGNOSTICS: [(&str, Key, DiagnosticSwitch); 3] = [
-    ("damage rects  F12", Key::F12, |o| &mut o.damage_rect),
-    ("dim undamaged  F10", Key::F10, |o| &mut o.dim_undamaged),
-    ("frame stats  F9", Key::F9, |o| &mut o.frame_stats),
+const DIAGNOSTICS: [(&str, Key, Overlay); 3] = [
+    ("damage rects  F12", Key::F12, Overlay::DamageRects),
+    ("dim undamaged  F10", Key::F10, Overlay::DimUndamaged),
+    ("frame stats  F9", Key::F9, Overlay::FrameStats),
 ];
 
 /// The debug overlays and vsync, behind one button, each switch mirroring its key.
@@ -761,19 +748,17 @@ fn diagnostics(ui: &mut Ui, settings: &WindowSettings) {
         .label("Diagnostics ▾")
         .size(SizeSpec::FILL_W)
         .show(ui);
-    let overlay = settings.debug_overlay;
     PopupTrigger::on(&trigger)
         .padding(M.space.md)
         .gap(M.space.sm)
         .show(ui, |ui| {
-            for (label, _, switch) in DIAGNOSTICS {
-                let mut overlay = overlay;
-                Checkbox::new(*switch(&mut overlay))
+            for (label, _, overlay) in DIAGNOSTICS {
+                Checkbox::new(overlay.is_on(settings.debug_overlay))
                     .id_salt(label)
                     .label(label)
                     .show(ui)
-                    .on_change(ui, move |on| {
-                        Action::app(move |app| *switch(&mut app.settings.debug_overlay) = on)
+                    .on_change(ui, move |_| {
+                        Action::Shell(ShellAction::ToggleOverlay(overlay))
                     });
             }
             // Turning vsync off shows in `frame stats` as the rate leaving the refresh cap.
@@ -782,42 +767,26 @@ fn diagnostics(ui: &mut Ui, settings: &WindowSettings) {
                 .show(ui)
                 .on_change(ui, |on| {
                     let vsync = if on { Vsync::On } else { Vsync::Off };
-                    Action::app(move |app| app.settings.vsync = vsync)
+                    Action::Shell(ShellAction::SetVsync(vsync))
                 });
         });
-}
-
-/// Take the UI scale to what `step` makes of it.
-fn rescale(step: impl FnOnce(UserScale) -> UserScale + 'static) -> Action {
-    Action::app(|app| app.settings.user_scale = step(app.settings.user_scale))
 }
 
 /// The main window's chords: Ctrl+K starts a new search, empty and focused; Alt+↑ and Alt+↓ step
 /// through the pages the search finds, as Storybook binds them; F8 mirrors the inspector button,
 /// F9, F10 and F12 the diagnostics switches, and Ctrl+`-`, `=` and `0` the UI-scale stepper.
 fn handle_shortcuts(ui: &mut Ui) {
-    type Rescale = fn(UserScale) -> UserScale;
-
-    ui.on_shortcut(Shortcut::ctrl('K'), |_| {
-        Action::asking(|app, commands| {
-            app.route.query.clear();
-            commands.focus(WidgetId::from_hash(SEARCH));
-        })
-    });
+    ui.on_shortcut(Shortcut::ctrl('K'), |_| Action::Shell(ShellAction::Search));
     for (key, step) in [(Key::ArrowUp, Step::Back), (Key::ArrowDown, Step::Forward)] {
         ui.on_shortcut(Shortcut::new(ShortcutMods::ALT, key), move |_| {
-            Action::app(move |app| {
-                if let Some(idx) = app.route.beside(step) {
-                    app.go_to_page(idx);
-                }
-            })
+            Action::Shell(ShellAction::Step(step))
         });
     }
     let inspecting = ui.is_window_open(INSPECTOR_WINDOW);
     ui.on_shortcut(Key::F8, move |_| toggle_inspector(inspecting));
-    for (_, key, switch) in DIAGNOSTICS {
+    for (_, key, overlay) in DIAGNOSTICS {
         ui.on_shortcut_with(key, OpenEdit::Keep, move |_| {
-            Action::app(move |app| *switch(&mut app.settings.debug_overlay) ^= true)
+            Action::Shell(ShellAction::ToggleOverlay(overlay))
         });
     }
 
@@ -825,15 +794,16 @@ fn handle_shortcuts(ui: &mut Ui) {
     // German, shifted `+`), and `Shortcut::matches` compares modifiers exactly,
     // so each needs its own binding.
     let shifted = Shortcut::new(ShortcutMods::CTRL | ShortcutMods::SHIFT, Key::Char('+'));
-    let scales: [(Shortcut, Rescale); 5] = [
-        (Shortcut::ctrl('='), UserScale::stepped_up),
-        (Shortcut::ctrl('+'), UserScale::stepped_up),
-        (shifted, UserScale::stepped_up),
-        (Shortcut::ctrl('-'), UserScale::stepped_down),
-        (Shortcut::ctrl('0'), |_| UserScale::ONE),
-    ];
-    for (shortcut, step) in scales {
-        ui.on_shortcut_with(shortcut, OpenEdit::Keep, move |_| rescale(step));
+    for (shortcut, rescale) in [
+        (Shortcut::ctrl('='), Rescale::Up),
+        (Shortcut::ctrl('+'), Rescale::Up),
+        (shifted, Rescale::Up),
+        (Shortcut::ctrl('-'), Rescale::Down),
+        (Shortcut::ctrl('0'), Rescale::Reset),
+    ] {
+        ui.on_shortcut_with(shortcut, OpenEdit::Keep, move |_| {
+            Action::Shell(ShellAction::Rescale(rescale))
+        });
     }
 }
 
@@ -993,6 +963,26 @@ mod tests {
                 ..AppState::PREFERENCES
             }
         );
+
+        // The frame rate row's "Less", then the power row's.
+        for row in [3, 2] {
+            h.click(Locator::from("Less").nth(row));
+            h.session(&mut shell).settle().expect("the frames settle");
+            assert_eq!(
+                preferences(&shell),
+                UiPreferences {
+                    scheme: Preference::Fixed(ColorScheme::Dark),
+                    motion: Preference::Fixed(Reduction::Reduced),
+                    transparency: Preference::Fixed(Reduction::Reduced),
+                    power: if row == 2 {
+                        Preference::Fixed(Reduction::Reduced)
+                    } else {
+                        AppState::PREFERENCES.power
+                    },
+                    frame_rate: Preference::Fixed(Reduction::Reduced),
+                }
+            );
+        }
     }
 
     /// A click on an accent swatch builds the theme with no other input: the ring the theme draws

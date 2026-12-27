@@ -25,6 +25,24 @@ use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
 
+/// What a person does at the page, past its knobs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MotionAction {
+    /// Send the bars the other way.
+    Toggle,
+    /// A step of the drag of the card at this place of [`CARDS`].
+    Carry(usize, Drag),
+}
+
+impl MotionAction {
+    pub(crate) fn apply(self, app: &mut AppState) {
+        match self {
+            Self::Toggle => app.pages.state::<Bars>().toggle(app.now),
+            Self::Carry(card, drag) => app.pages.state::<Cards>().carry(card, drag),
+        }
+    }
+}
+
 #[derive(Debug)]
 struct Bars {
     wide: bool,
@@ -291,12 +309,10 @@ fn easing(ui: &mut Ui, k: Kit, app: &AppState) {
             );
             let s = app.pages.get::<Bars>();
             scaffold::row(ui, |ui| {
-                Button::new().label("Toggle").show(ui).on_click(ui, |_| {
-                    Action::app(|app| {
-                        let started = app.now;
-                        app.pages.state::<Bars>().toggle(started);
-                    })
-                });
+                Button::new()
+                    .label("Toggle")
+                    .show(ui)
+                    .on_click(ui, |_| Action::Motion(MotionAction::Toggle));
                 Knob {
                     label: "duration",
                     range: 100.0..=2000.0,
@@ -488,7 +504,7 @@ impl Card {
             )
             .show(ui)
             .on_drag(ui, PointerButton::Left, move |drag| {
-                Action::page(move |cards: &mut Cards| cards.carry(idx, drag))
+                Action::Motion(MotionAction::Carry(idx, drag))
             });
     }
 }

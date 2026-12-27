@@ -40,6 +40,25 @@ enum Updates {
     Never,
 }
 
+/// What a person does at the form, past its fields.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ControlsAction {
+    /// Start the pretended sync.
+    Sync,
+    /// Put the form as the page opened with it.
+    Reset,
+}
+
+impl ControlsAction {
+    pub(crate) fn apply(self, app: &mut AppState) {
+        let state = app.pages.state::<State>();
+        match self {
+            Self::Sync => state.syncing = Some(app.now),
+            Self::Reset => *state = State::default(),
+        }
+    }
+}
+
 #[derive(Debug)]
 struct State {
     device_name: String,
@@ -286,16 +305,12 @@ fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
                     .label("Apply")
                     .style(&themes.accent)
                     .show(ui)
-                    .on_click(ui, |_| {
-                        Action::app(|app| {
-                            app.pages.state::<State>().syncing = Some(app.now);
-                        })
-                    });
+                    .on_click(ui, |_| Action::Controls(ControlsAction::Sync));
                 Button::new()
                     .style(&themes.outlined)
                     .label("Reset")
                     .show(ui)
-                    .on_click(ui, |_| Action::page(|s: &mut State| *s = State::default()));
+                    .on_click(ui, |_| Action::Controls(ControlsAction::Reset));
                 let delete = Button::new()
                     .style(&themes.danger)
                     .label("Delete profile")

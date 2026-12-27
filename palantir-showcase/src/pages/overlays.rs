@@ -109,7 +109,7 @@ fn dropped_menu_section(ui: &mut Ui, k: Kit, s: &State) {
                                 .id_salt(label)
                                 .show(ui)
                                 .on_click(ui, move |_| {
-                                    Action::page(move |s: &mut State| s.choice = Some(label))
+                                    Action::set(|s: &mut State| &mut s.choice, Some(label))
                                 });
                         }
                     });
@@ -215,7 +215,7 @@ fn modal_section(ui: &mut Ui, k: Kit, s: &State, look: &Appearance) {
                     Button::new()
                         .label("Delete all…")
                         .show(ui)
-                        .on_click(ui, |_| Action::page(|s: &mut State| s.asking = true));
+                        .on_click(ui, |_| Action::set(|s: &mut State| &mut s.asking, true));
                     scaffold::readout(ui, k, "last answer", s.answer.unwrap_or("—"));
                 });
             });
@@ -236,13 +236,13 @@ fn modal_section(ui: &mut Ui, k: Kit, s: &State, look: &Appearance) {
                 .style(style)
                 .show(ui)
                 .on_click(ui, move |_| {
-                    Action::page(move |s: &mut State| s.answer = Some(label))
+                    Action::set(|s: &mut State| &mut s.answer, Some(label))
                 })
                 .closes_overlay(ui);
         }
     })
     .response
-    .on_close(ui, |_| Action::page(|s: &mut State| s.asking = false));
+    .on_close(ui, |_| Action::set(|s: &mut State| &mut s.asking, false));
 }
 
 fn tooltip_section(ui: &mut Ui, k: Kit, s: &State) {
@@ -418,7 +418,7 @@ struct DemoMenu<'a> {
 /// Records `row`, whose pick is `label`.
 fn menu_item(ui: &mut Ui, row: MenuItem<'_>, label: &'static str) {
     row.show(ui).on_click(ui, move |_| {
-        Action::page(move |s: &mut State| s.action = Some(label))
+        Action::set(|s: &mut State| &mut s.action, Some(label))
     });
 }
 

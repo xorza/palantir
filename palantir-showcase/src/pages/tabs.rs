@@ -10,6 +10,7 @@ use palantir::{
 
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
+use crate::page_states::PageStates;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
@@ -44,7 +45,35 @@ struct State {
     open: Vec<u64>,
 }
 
+/// What a person does at the tabs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TabsAction {
+    /// Add this page to the view and show it.
+    Add(&'static str),
+    /// What the view asks with its pages.
+    Operate(TabOperation),
+    /// What the strip asks with its chips.
+    OperateLayers(TabOperation),
+}
+
+impl TabsAction {
+    pub(crate) fn apply(self, pages: &mut PageStates) {
+        let state = pages.state::<State>();
+        match self {
+            Self::Add(page) => state.add(page),
+            Self::Operate(operation) => state.operate(operation),
+            Self::OperateLayers(operation) => state.operate_layers(operation),
+        }
+    }
+}
+
 impl State {
+    fn add(&mut self, page: &'static str) {
+        self.pages.push(page);
+        self.page = self.pages.len() - 1;
+        self.last = Some(Edit::Added(page));
+    }
+
     /// Do as the view asks with the page list; the last page stays, so the view is never empty.
     fn operate(&mut self, operation: TabOperation) {
         let edit = match operation {
@@ -111,13 +140,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                     .disabled(next.is_none())
                     .show(ui);
                 if let Some(page) = next {
-                    add.on_click(ui, move |_| {
-                        Action::page(move |s: &mut State| {
-                            s.pages.push(page);
-                            s.page = s.pages.len() - 1;
-                            s.last = Some(Edit::Added(page));
-                        })
-                    });
+                    add.on_click(ui, move |_| Action::Tabs(TabsAction::Add(page)));
                 }
                 let last = match s.last {
                     None => ui.intern("—"),
@@ -186,7 +209,7 @@ fn strip_demo(ui: &mut Ui, k: Kit, s: &State) {
                     .selected_idx(s.picked)
                     .show(ui, |ui, chip| layer_chip(ui, chip, s.open[chip.idx]))
                     .on_operation(ui, |operation| {
-                        Action::page(move |s: &mut State| s.operate_layers(operation))
+                        Action::Tabs(TabsAction::OperateLayers(operation))
                     });
             },
         );
@@ -222,9 +245,7 @@ fn tabbed_view(ui: &mut Ui, k: Kit, s: &State) {
                 });
         })
         .response
-        .on_operation(ui, |operation| {
-            Action::page(move |s: &mut State| s.operate(operation))
-        });
+        .on_operation(ui, |operation| Action::Tabs(TabsAction::Operate(operation)));
 }
 
 #[cfg(test)]

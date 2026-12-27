@@ -11,6 +11,8 @@ use palantir::{
 
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
+use crate::appearance::AppearanceAction;
+use crate::page_states::PageStates;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::{Kit, Swatches};
@@ -42,12 +44,11 @@ impl Default for State {
 
 const RECENT: usize = 12;
 
-impl State {
-    /// Put `color` first in the row the second panel shows.
-    fn keep(&mut self, color: RgbaF32) {
-        self.recent.truncate(RECENT - 1);
-        self.recent.insert(0, color);
-    }
+/// Put `color` first in the row the second panel shows.
+pub(crate) fn keep(pages: &mut PageStates, color: RgbaF32) {
+    let recent = &mut pages.state::<State>().recent;
+    recent.truncate(RECENT - 1);
+    recent.insert(0, color);
 }
 
 /// What the page keeps, ahead of its records.
@@ -74,7 +75,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                         .swatches(SwatchRow::History)
                         .show(ui)
                         .on_change(ui, |v| Action::set(|s: &mut State| &mut s.picked, v))
-                        .on_commit(ui, |v| Action::page(move |s: &mut State| s.keep(v)));
+                        .on_commit(ui, Action::KeepColor);
                 });
                 panel(ui, k, |ui| {
                     ColorPicker::new(state.accent)
@@ -90,13 +91,13 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                     .label("Use as accent")
                     .show(ui)
                     .on_click(ui, move |_| {
-                        Action::app(move |app| app.appearance.set_seed(Some(picked)))
+                        Action::Appearance(AppearanceAction::SetSeed(Some(picked)))
                     });
                 Button::new()
                     .label("Stock accent")
                     .disabled(app.appearance.seed().is_none())
                     .show(ui)
-                    .on_click(ui, |_| Action::app(|app| app.appearance.set_seed(None)));
+                    .on_click(ui, |_| Action::Appearance(AppearanceAction::SetSeed(None)));
             });
         });
 

@@ -2,21 +2,24 @@
 
 use std::time::Duration;
 
-use palantir::{Assets, Preference, Reduction, RgbaF32, UiPreferences, WindowSettings};
+use palantir::{Assets, Commands, Preference, Reduction, RgbaF32, UiPreferences, WindowSettings};
 
+use crate::action::Action;
 use crate::appearance::Appearance;
 use crate::job::Job;
 use crate::page_states::PageStates;
+use crate::pages::colors;
 use crate::pages::effects;
 use crate::pages::icons::Icons;
 use crate::pages::images::Sources;
 use crate::pages::motion::TurnSources;
 use crate::pages::windows::Exit;
 use crate::route::Route;
+use crate::scaffold;
 use crate::scaffold::rail::SchemeIcons;
 
 /// The app's state: its record passes `&AppState` beside `&mut Ui`, so any page, and the inspector
-/// window, reads it without a global, and [`Action`](crate::action::Action)s change it.
+/// window, reads it without a global, and [`Action`]s change it.
 #[derive(Debug)]
 pub(crate) struct AppState {
     pub(crate) assets: Assets,
@@ -72,6 +75,26 @@ impl AppState {
             now: Duration::ZERO,
             job: None,
             exit: Exit::default(),
+        }
+    }
+
+    /// Do as `action` says.
+    pub(crate) fn update(&mut self, action: Action, commands: &mut Commands<Action>) {
+        match action {
+            Action::Shell(action) => action.apply(self, commands),
+            Action::Appearance(action) => self.appearance.update(action),
+            Action::Windows(action) => action.apply(self, commands),
+            Action::Controls(action) => action.apply(self),
+            Action::Dock(action) => action.apply(&mut self.pages),
+            Action::Focus(action) => action.apply(self, commands),
+            Action::GpuView(action) => action.apply(self),
+            Action::Motion(action) => action.apply(self),
+            Action::Scroll(action) => action.apply(commands),
+            Action::Tabs(action) => action.apply(&mut self.pages),
+            Action::TextInput(action) => action.apply(&mut self.pages, commands),
+            Action::KeepColor(color) => colors::keep(&mut self.pages, color),
+            Action::Tick { ticks, bit } => scaffold::tick(commands, ticks, bit),
+            Action::Knob(action) => action.apply(&mut self.pages),
         }
     }
 

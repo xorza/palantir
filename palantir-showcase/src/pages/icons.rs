@@ -261,7 +261,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                 ColorButton::new(ColorPicker::new(tint))
                     .show(ui)
                     .on_change(ui, |tint| {
-                        Action::page(move |s: &mut LiveIcon| s.tint = Some(tint))
+                        Action::set(|s: &mut LiveIcon| &mut s.tint, Some(tint))
                     });
             });
             let px = l.size;

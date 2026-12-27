@@ -9,7 +9,7 @@ use palantir::{
 
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
-use crate::appearance::Appearance;
+use crate::appearance::{Appearance, AppearanceAction};
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
@@ -24,6 +24,42 @@ enum Size {
     Small,
     Medium,
     Large,
+}
+
+/// What a person does at the page, past its fields.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FocusAction {
+    /// The control the page calls `name` has the focus now, or lost it.
+    Note {
+        name: &'static str,
+        gained: bool,
+    },
+    /// Hand the focus to this widget.
+    Move(WidgetId),
+    /// Hand the focus to the form's first control.
+    EnterForm,
+    Clear,
+    /// What a press on nothing does to the focus.
+    SetPolicy(FocusPolicy),
+}
+
+impl FocusAction {
+    pub(crate) fn apply(self, app: &mut AppState, commands: &mut UiCommands) {
+        match self {
+            Self::Note { name, gained } => {
+                let focused = &mut app.pages.state::<State>().focused;
+                if gained {
+                    *focused = Some(name);
+                } else if *focused == Some(name) {
+                    *focused = None;
+                }
+            }
+            Self::Move(id) => commands.focus(id),
+            Self::EnterForm => commands.focus_within(form_id(), TabEnd::First),
+            Self::Clear => commands.clear_focus(),
+            Self::SetPolicy(policy) => app.settings.focus_policy = policy,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -70,13 +106,7 @@ impl Default for State {
 /// Have the page say `name` while `response`'s control is in focus.
 fn note<E>(ui: &mut Ui, name: &'static str, response: Response<E>) {
     response.on_focus(ui, move |gained| {
-        Action::page(move |s: &mut State| {
-            if gained {
-                s.focused = Some(name);
-            } else if s.focused == Some(name) {
-                s.focused = None;
-            }
-        })
+        Action::Focus(FocusAction::Note { name, gained })
     });
 }
 
@@ -293,10 +323,9 @@ fn arrow_groups(ui: &mut Ui, k: Kit, s: &State) {
                             Action::set(|s: &mut State| &mut s.search, v.to_owned())
                         });
                     note(ui, "search", r);
-                    let r = Button::new()
-                        .label("Clear")
-                        .show(ui)
-                        .on_click(ui, |_| Action::page(|s: &mut State| s.search.clear()));
+                    let r = Button::new().label("Clear").show(ui).on_click(ui, |_| {
+                        Action::set(|s: &mut State| &mut s.search, String::new())
+                    });
                     note(ui, "Clear", r);
                 });
             Panel::vstack()
@@ -338,7 +367,9 @@ fn containment(ui: &mut Ui, k: Kit, s: &State) {
             scaffold::row(ui, |ui| {
                 let r = Button::new().label("Open dialog").show(ui);
                 note(ui, "Open dialog", r);
-                r.on_click(ui, |_| Action::page(|s: &mut State| s.dialog_open = true));
+                r.on_click(ui, |_| {
+                    Action::set(|s: &mut State| &mut s.dialog_open, true)
+                });
                 let trigger = Button::new().label("Filters ▾").show(ui);
                 note(ui, "Filters ▾", trigger);
                 PopupTrigger::on(&trigger)
@@ -352,7 +383,7 @@ fn containment(ui: &mut Ui, k: Kit, s: &State) {
                                 .label(label)
                                 .show(ui)
                                 .on_change(ui, move |on| {
-                                    Action::page(move |s: &mut State| s.filters[i] = on)
+                                    Action::knob(move |s: &mut State| s.filters[i] = on)
                                 });
                         }
                         Button::new().label("Done").show(ui).closes_overlay(ui);
@@ -384,9 +415,9 @@ fn dialog(ui: &mut Ui, k: Kit, s: &State) {
                 });
             });
     });
-    shown
-        .response
-        .on_close(ui, |_| Action::page(|s: &mut State| s.dialog_open = false));
+    shown.response.on_close(ui, |_| {
+        Action::set(|s: &mut State| &mut s.dialog_open, false)
+    });
 }
 
 fn programmatic(ui: &mut Ui, k: Kit, s: &State) {
@@ -418,21 +449,15 @@ fn programmatic(ui: &mut Ui, k: Kit, s: &State) {
                 Button::new()
                     .label("Focus the field")
                     .show(ui)
-                    .on_click(ui, move |_| {
-                        Action::asking(move |_, commands| commands.focus(id))
-                    });
+                    .on_click(ui, move |_| Action::Focus(FocusAction::Move(id)));
                 Button::new()
                     .label("Focus the form")
                     .show(ui)
-                    .on_click(ui, |_| {
-                        Action::asking(|_, commands| {
-                            commands.focus_within(form_id(), TabEnd::First);
-                        })
-                    });
+                    .on_click(ui, |_| Action::Focus(FocusAction::EnterForm));
                 Button::new()
                     .label("Clear focus")
                     .show(ui)
-                    .on_click(ui, |_| Action::asking(|_, commands| commands.clear_focus()));
+                    .on_click(ui, |_| Action::Focus(FocusAction::Clear));
             });
         });
 }
@@ -455,9 +480,7 @@ fn policy(ui: &mut Ui, k: Kit, policy: FocusPolicy) {
                     options.option(value).label(label).show(ui);
                 }
             })
-            .on_change(ui, |policy| {
-                Action::app(move |app| app.settings.focus_policy = policy)
-            });
+            .on_change(ui, |policy| Action::Focus(FocusAction::SetPolicy(policy)));
         });
 }
 
@@ -481,18 +504,18 @@ fn ring(ui: &mut Ui, k: Kit, look: &Appearance) {
                     .size((Sizing::fixed(160.0), Sizing::HUG))
                     .show(ui)
                     .on_change(ui, |width| {
-                        Action::app(move |app| app.appearance.set_ring_width(width))
+                        Action::Appearance(AppearanceAction::SetRingWidth(width))
                     });
                 Text::new("color").style(&k.t.caption()).show(ui);
                 ColorButton::new(ColorPicker::new(ring.color))
                     .show(ui)
                     .on_change(ui, |color| {
-                        Action::app(move |app| app.appearance.set_ring_color(color))
+                        Action::Appearance(AppearanceAction::SetRingColor(color))
                     });
                 Button::new()
                     .label("Reset")
                     .show(ui)
-                    .on_click(ui, |_| Action::app(|app| app.appearance.reset_ring()));
+                    .on_click(ui, |_| Action::Appearance(AppearanceAction::ResetRing));
             });
         });
 }

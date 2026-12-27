@@ -89,12 +89,12 @@ fn demo(ui: &mut Ui, k: Kit, s: &State) {
                         .range(s.lo as i32, s.hi as i32)
                         .step(s.step as i32)
                         .show(ui, |turn| {
-                            Action::page(move |s: &mut State| turn.apply(&mut s.volume))
+                            Action::knob(move |s: &mut State| turn.apply(&mut s.volume))
                         });
                 });
                 labeled(ui, k, "count", |ui| {
                     Stepper::new(s.count).range(-10, 10).show(ui, |turn| {
-                        Action::page(move |s: &mut State| turn.apply(&mut s.count))
+                        Action::knob(move |s: &mut State| turn.apply(&mut s.count))
                     });
                 });
             });

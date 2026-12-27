@@ -14,6 +14,7 @@ use palantir::{
 use crate::action::{Action, Ui};
 use crate::scaffold::tokens::M;
 use crate::scaffold::tokens::Tokens;
+use crate::shell_action::ShellAction;
 
 /// The rail's width: room for a preference row's name beside its [`Segmented`] track. The longest
 /// name, "Transparency", takes 78 px at the caption size; the track takes the rest,
@@ -183,9 +184,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &
                 follows: follows_scheme,
             },
         )
-        .on_change(ui, |v| {
-            Action::app(move |app| app.settings.preferences.scheme = v)
-        });
+        .on_change(ui, |v| Action::Shell(ShellAction::SetScheme(v)));
     track
         .row(
             ui,
@@ -202,9 +201,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &
                 },
             },
         )
-        .on_change(ui, |v| {
-            Action::app(move |app| app.settings.preferences.motion = v)
-        });
+        .on_change(ui, |v| Action::Shell(ShellAction::SetMotion(v)));
     track
         .row(
             ui,
@@ -221,9 +218,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &
                 },
             },
         )
-        .on_change(ui, |v| {
-            Action::app(move |app| app.settings.preferences.transparency = v)
-        });
+        .on_change(ui, |v| Action::Shell(ShellAction::SetTransparency(v)));
     track
         .row(
             ui,
@@ -236,9 +231,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &
                 follows: follows_reduction(ui.system_reductions().power.is_reduced()),
             },
         )
-        .on_change(ui, |v| {
-            Action::app(move |app| app.settings.preferences.power = v)
-        });
+        .on_change(ui, |v| Action::Shell(ShellAction::SetPower(v)));
     track
         .row(
             ui,
@@ -255,9 +248,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &
                 },
             },
         )
-        .on_change(ui, |v| {
-            Action::app(move |app| app.settings.preferences.frame_rate = v)
-        });
+        .on_change(ui, |v| Action::Shell(ShellAction::SetFrameRate(v)));
 }
 
 /// The choices of a [`Preference<Reduction>`] under the name of what it reduces: "Less", not "On"

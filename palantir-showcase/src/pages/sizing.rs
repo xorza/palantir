@@ -349,7 +349,7 @@ fn playground(ui: &mut Ui, k: Kit, app: &AppState) {
                         .size((Sizing::fixed(110.0), Sizing::HUG))
                         .show(ui)
                         .on_change(ui, move |sizing| {
-                            Action::page(move |p: &mut Playground| p.sizing[i] = sizing)
+                            Action::knob(move |p: &mut Playground| p.sizing[i] = sizing)
                         });
                 }
                 Text::new("justify").style(&k.t.caption()).show(ui);

@@ -6,18 +6,25 @@
 //! A library, as egui's `egui_demo_lib`: it reaches palantir's public API alone, so the tour shows
 //! what an application can write.
 
+#![expect(
+    unnameable_types,
+    reason = "a test names `Action` for the shell's type, and no one outside reads its cases"
+)]
+
 mod action;
 mod app_state;
 mod appearance;
 pub mod cube_renderer;
 mod error;
 mod job;
+mod knob_action;
 mod made_image;
 mod page_states;
 mod pages;
 mod route;
 mod scaffold;
 mod shell;
+mod shell_action;
 mod shot;
 
 use std::env;

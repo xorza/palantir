@@ -25,6 +25,17 @@ pub(crate) const SEEDS: [RgbaF32; 6] = [
 
 /// The palettes the tour's themes are built from, the edits that made them, and whether the
 /// themes stand for them yet.
+/// What a person does to the look.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AppearanceAction {
+    /// Accent the tour with a seed, or with each palette's own.
+    SetSeed(Option<RgbaF32>),
+    SetRingWidth(f32),
+    SetRingColor(RgbaF32),
+    /// The ring as the palettes have it.
+    ResetRing,
+}
+
 #[derive(Debug)]
 pub(crate) struct Appearance {
     /// The accent's seed; `None` is each palette's own accent.
@@ -49,6 +60,15 @@ impl Appearance {
             palettes: PerScheme::of(|scheme| Palette::stock(scheme).clone()),
             seed_accents: PerScheme::of(|scheme| SEEDS.map(|seed| accent_for(seed, scheme))),
             is_edited: true,
+        }
+    }
+
+    pub(crate) fn update(&mut self, action: AppearanceAction) {
+        match action {
+            AppearanceAction::SetSeed(seed) => self.set_seed(seed),
+            AppearanceAction::SetRingWidth(width) => self.set_ring_width(width),
+            AppearanceAction::SetRingColor(color) => self.set_ring_color(color),
+            AppearanceAction::ResetRing => self.reset_ring(),
         }
     }
 
@@ -89,7 +109,7 @@ impl Appearance {
         }
     }
 
-    pub(crate) fn set_ring_color(&mut self, color: RgbaF32) {
+    fn set_ring_color(&mut self, color: RgbaF32) {
         if self.ring_color != Some(color) {
             self.ring_color = Some(color);
             self.edited();
@@ -103,7 +123,7 @@ impl Appearance {
         }
     }
 
-    pub(crate) fn reset_ring(&mut self) {
+    fn reset_ring(&mut self) {
         let width = self.ring_width != M.stroke.line;
         self.ring_width = M.stroke.line;
         if self.ring_color.take().is_some() || width {

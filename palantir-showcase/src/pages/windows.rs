@@ -3,8 +3,8 @@
 //! app answers itself (`Ui::on_close_request`) sits behind an unsaved-changes toggle.
 
 use palantir::{
-    Align, App, Button, Checkbox, ColorButton, ColorPicker, Configure, ProgressBar, SizeSpec, Text,
-    TextEdit, UiCommands, Waker, Window, fmt,
+    Align, App, Button, Checkbox, ColorButton, ColorPicker, Configure, ProgressBar, RgbaF32,
+    SizeSpec, Text, TextEdit, UiCommands, Waker, Window, WindowConfig, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -83,7 +83,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                         .show(ui)
                         .on_click(ui, move |_| {
                             let waker = waker.clone();
-                            Action::app(|app| app.job = Some(Job::start(waker)))
+                            Action::Windows(WindowsAction::StartJob(waker))
                         });
                     let line = match &app.job {
                         None => ui.intern("not started"),
@@ -109,7 +109,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                 Checkbox::new(app.exit.pretend_dirty)
                     .label("simulate unsaved changes")
                     .show(ui)
-                    .on_change(ui, |v| Action::app(move |app| app.exit.pretend_dirty = v));
+                    .on_change(ui, |v| Action::Windows(WindowsAction::PretendDirty(v)));
                 // The OS close button needs a real window, which no harness drives.
                 scaffold::checklist(
                     ui,
@@ -123,12 +123,57 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
         });
 }
 
-/// Close both windows, as their title bars do: with changes pending the main one asks first.
-pub(crate) fn quit() -> Action {
-    Action::asking(|app, commands| {
-        close(app, commands);
-        commands.close_window(shell::INSPECTOR_WINDOW);
-    })
+/// What a person does at the windows, of which each page has the main one.
+#[derive(Clone, Debug)]
+pub enum WindowsAction {
+    /// Close both windows, as their title bars do: with changes pending the main one asks first.
+    Quit,
+    /// The main window's title bar closes it: with changes pending it asks first.
+    Close,
+    /// Close the main window, its changes dropped.
+    Discard,
+    /// Close the main window, its changes kept.
+    SaveAndClose,
+    /// The question is gone, answered or not.
+    CloseQuestion,
+    PretendDirty(bool),
+    OpenInspector,
+    CloseInspector,
+    /// Start the background job, which wakes the window by this.
+    StartJob(Waker),
+    /// Add this to the count both windows show.
+    Count(i32),
+    ResetCount,
+    Note(String),
+    Paint(RgbaF32),
+}
+
+impl WindowsAction {
+    pub(crate) fn apply(self, app: &mut AppState, commands: &mut UiCommands) {
+        match self {
+            Self::Quit => {
+                close(app, commands);
+                commands.close_window(shell::INSPECTOR_WINDOW);
+            }
+            Self::Close => close(app, commands),
+            Self::Discard => commands.close_window(shell::MAIN_WINDOW),
+            Self::SaveAndClose => {
+                app.exit.pretend_dirty = false;
+                commands.close_window(shell::MAIN_WINDOW);
+            }
+            Self::CloseQuestion => app.exit.asks = false,
+            Self::PretendDirty(dirty) => app.exit.pretend_dirty = dirty,
+            Self::OpenInspector => {
+                commands.open_window(shell::INSPECTOR_WINDOW, WindowConfig::new("inspector"));
+            }
+            Self::CloseInspector => commands.close_window(shell::INSPECTOR_WINDOW),
+            Self::StartJob(waker) => app.job = Some(Job::start(waker)),
+            Self::Count(by) => app.counter += by,
+            Self::ResetCount => app.counter = 0,
+            Self::Note(note) => app.note = note,
+            Self::Paint(color) => app.color = color,
+        }
+    }
 }
 
 fn close(app: &mut AppState, commands: &mut UiCommands) {
@@ -142,7 +187,7 @@ fn close(app: &mut AppState, commands: &mut UiCommands) {
 /// Wire into the main window's frame after the page content: with changes pending a close of the
 /// window asks in a dialog; the window closes for real on Discard or Save & Close.
 pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &AppState) {
-    ui.on_close_request(|| Action::asking(|app, commands| close(app, commands)));
+    ui.on_close_request(|| Action::Windows(WindowsAction::Close));
     if app.exit.asks {
         let accent = app.appearance.accent_button(ui.color_scheme());
         let shown = Dialog {
@@ -154,25 +199,18 @@ pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &AppState) {
             Button::new()
                 .label("Discard")
                 .show(ui)
-                .on_click(ui, |_| {
-                    Action::asking(|_, commands| commands.close_window(shell::MAIN_WINDOW))
-                })
+                .on_click(ui, |_| Action::Windows(WindowsAction::Discard))
                 .closes_overlay(ui);
             Button::new()
                 .label("Save & Close")
                 .style(&accent)
                 .show(ui)
-                .on_click(ui, |_| {
-                    Action::asking(|app, commands| {
-                        app.exit.pretend_dirty = false;
-                        commands.close_window(shell::MAIN_WINDOW);
-                    })
-                })
+                .on_click(ui, |_| Action::Windows(WindowsAction::SaveAndClose))
                 .closes_overlay(ui);
         });
         shown
             .response
-            .on_close(ui, |_| Action::app(|app| app.exit.asks = false));
+            .on_close(ui, |_| Action::Windows(WindowsAction::CloseQuestion));
     }
 }
 
@@ -184,12 +222,11 @@ pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &AppState) {
             .max_size((320.0, f32::INFINITY))
             .show(ui)
             .on_change(ui, |note| {
-                let note = note.to_owned();
-                Action::app(|app| app.note = note)
+                Action::Windows(WindowsAction::Note(note.to_owned()))
             });
         ColorButton::new(ColorPicker::new(app.color))
             .show(ui)
-            .on_change(ui, |color| Action::app(move |app| app.color = color));
+            .on_change(ui, |color| Action::Windows(WindowsAction::Paint(color)));
     });
 }
 
@@ -200,7 +237,7 @@ fn counter(ui: &mut Ui, k: Kit, app: &AppState) {
             .label(label)
             .min_size((44.0, 0.0))
             .show(ui)
-            .on_click(ui, move |_| Action::app(move |app| app.counter += by));
+            .on_click(ui, move |_| Action::Windows(WindowsAction::Count(by)));
     };
     scaffold::row(ui, |ui| {
         step(ui, "−", -1);
@@ -214,7 +251,7 @@ fn counter(ui: &mut Ui, k: Kit, app: &AppState) {
         Button::new()
             .label("Reset")
             .show(ui)
-            .on_click(ui, |_| Action::app(|app| app.counter = 0));
+            .on_click(ui, |_| Action::Windows(WindowsAction::ResetCount));
     });
 }
 
