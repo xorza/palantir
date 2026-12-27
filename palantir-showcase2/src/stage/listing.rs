@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use palantir::{
-    Align, Button, Chrome, Configure, Corners, Panel, Scroll, SizeSpec, Sizing, Text, VAlign, fmt,
+    Button, Chrome, Configure, Corners, Panel, Scroll, SizeSpec, Sizing, Text, VAlign, fmt,
 };
 
 use crate::action::Ui;
@@ -127,7 +127,8 @@ impl Listing {
         marked: Option<&str>,
         code: fn(&mut AppState) -> String,
     ) {
-        Panel::zstack()
+        // The button stands beside the scroll, so no code runs under it.
+        Panel::hstack()
             .id_salt("code")
             .size(SizeSpec::FILL)
             .chrome(k.t.card())
@@ -238,7 +239,7 @@ fn copy_button(ui: &mut Ui, code: fn(&mut AppState) -> String) {
         .id_salt("copy")
         .label("Copy")
         .style(&theme.menu_bar.title)
-        .align(Align::TOP_RIGHT)
+        .align(VAlign::Top)
         .margin(M.space.sm)
         .show(ui)
         .on_click(ui, move |_| {

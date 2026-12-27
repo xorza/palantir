@@ -454,6 +454,7 @@ mod tests {
     use palantir::{Harness, Preference, Reduction};
 
     use crate::home::DRAW;
+    use crate::look::tokens::M;
     use crate::page::Page;
     use crate::shell::Shell;
 
@@ -500,5 +501,27 @@ mod tests {
         let report = h.frame_app(&mut shell);
         assert!(!report.repaint_requested);
         assert_eq!(report.repaint_at, None);
+    }
+
+    /// "Copy" stands past the end of the code beside it, by its own margin, on a page too narrow for
+    /// the code's longest line: none of it runs under the button.
+    #[test]
+    fn copy_covers_no_code() {
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(Page::Home, h.assets());
+        for _ in 0..2 {
+            h.frame_app(&mut shell);
+        }
+        let rect_of = |text: &str| {
+            let found = h.widgets(Some(text));
+            assert_eq!(found.len(), 1, "one widget shows {text}: {found:?}");
+            found[0].rect
+        };
+        let code = rect_of("Text::new(");
+        let copy = rect_of("Copy");
+        assert_eq!(code.max().x, copy.min.x - M.space.sm);
     }
 }
