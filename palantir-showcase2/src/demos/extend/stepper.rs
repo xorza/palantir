@@ -2,13 +2,12 @@
 //! crate would.
 
 use palantir::glam::Vec2;
-use palantir::widget::{Behavior, BehaviorCtx, Configurator, Widget, WidgetInput};
+use palantir::widget::{Behavior, BehaviorCtx, Configurator, Recorder, Widget, WidgetInput};
 use palantir::{
     Align, Chrome, Configure, Corners, Engagement, Key, KeyFilter, LineCap, LineJoin, Response,
-    RgbaF32, Sense, Shape, Sizing, Stroke, Text, VAlign, WidgetId, fmt,
+    RgbaF32, Sense, Shape, Sizing, Stroke, Text, Ui, VAlign, WidgetId, fmt,
 };
 
-use crate::action::{Action, Ui};
 use crate::look::tokens::M;
 
 const BUTTON: f32 = 28.0;
@@ -112,11 +111,11 @@ impl Stepper {
         self
     }
 
-    /// Record it. `map` makes the app's action of each turn.
-    pub(crate) fn show(
+    /// Record it. `map` makes the app's action of each turn, a button's and a key's alike.
+    pub(crate) fn show<A: 'static>(
         mut self,
-        ui: &mut Ui,
-        map: impl Fn(Turn) -> Action + Copy + 'static,
+        ui: &mut Ui<A>,
+        map: impl Fn(Turn) -> A + Copy + 'static,
     ) -> Response<Turn> {
         let keys = self.keys;
         let response = self
@@ -124,7 +123,7 @@ impl Stepper {
             .respond(ui, keys)
             .on_event(ui, move |&turn| map(turn));
         let id = response.id;
-        let button = |ui: &mut Ui, name: &str, glyph: Glyph, by: i32| {
+        let button = |ui: &mut Ui<A>, name: &str, glyph: Glyph, by: i32| {
             StepButton {
                 id: id.with(name),
                 glyph,
@@ -174,7 +173,7 @@ struct StepButton {
 }
 
 impl StepButton {
-    fn show(self, ui: &mut Ui) -> Response {
+    fn show(self, ui: &mut Recorder) -> Response {
         let Self { id, glyph } = self;
         let response = ui.response_for(id);
         // The theme's button looks, so the stepper follows a scheme switch as palantir's own
@@ -205,7 +204,7 @@ impl StepButton {
     }
 }
 
-fn paint_bar(ui: &mut Ui, ink: RgbaF32, points: &[Vec2]) {
+fn paint_bar(ui: &mut Recorder, ink: RgbaF32, points: &[Vec2]) {
     ui.add_shape(
         Shape::polyline(points),
         Stroke::new(ink, 2.0)

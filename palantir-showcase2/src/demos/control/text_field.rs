@@ -179,8 +179,7 @@ impl Demo for TextFields {
 }
 
 impl TextFields {
-    fn rename(name: &str) -> Action {
-        let name = name.to_owned();
+    fn rename(name: String) -> Action {
         stage::change(|app: &mut Self| app.name = name)
     }
 }
@@ -206,16 +205,17 @@ fn held(ui: &mut Ui, k: Kit, name: &str) {
         .text_wrap(TextWrap::Ellipsis)
         .show(ui);
     Panel::hstack().gap(M.space.sm).show(ui, |ui| {
-        let copy = Button::new().label("Copy it").show(ui);
-        copy.on_click(ui, |_| {
+        Button::new().label("Copy it").show(ui).on_click(ui, |_| {
             stage::ask(|app, commands| {
                 commands.copy_text(&*stage::demo::<TextFields>(app).name);
             })
         });
-        let paste = Button::new().label("Paste over it").show(ui);
-        paste.on_click(ui, |_| {
-            stage::ask(|_, commands| commands.paste_text(|text| TextFields::rename(&text)))
-        });
+        Button::new()
+            .label("Paste over it")
+            .show(ui)
+            .on_click(ui, |_| {
+                stage::ask(|_, commands| commands.paste_text(TextFields::rename))
+            });
     });
 }
 

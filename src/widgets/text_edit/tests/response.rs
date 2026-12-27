@@ -465,9 +465,7 @@ fn the_key_that_moved_focus_to_a_field_is_not_the_fields() {
                             for show_field in [field_first, !field_first] {
                                 if show_field {
                                     let edit = TextEdit::new("x").id(field).multiline(multiline);
-                                    edit.show(ui)
-                                        .on_change(ui, |text| Some(text.to_owned()))
-                                        .on_commit(ui, |text| Some(text.to_owned()));
+                                    edit.show(ui).on_change(ui, Some).on_commit(ui, Some);
                                 } else {
                                     Button::new().id(button).show(ui).on_click(ui, |_| None);
                                 }
@@ -519,11 +517,10 @@ fn a_chord_takes_what_was_typed_and_the_edit_goes_on() {
         (
             "field",
             |ui, id, text| {
-                let field = TextEdit::new(text)
+                TextEdit::new(text)
                     .id(id)
                     .select_all_on_focus(true)
-                    .show(ui);
-                field
+                    .show(ui)
                     .on_change(ui, |text| told("change", text))
                     .on_commit(ui, |text| told("commit", text));
             },
@@ -532,8 +529,9 @@ fn a_chord_takes_what_was_typed_and_the_edit_goes_on() {
         (
             "label",
             |ui, id, text| {
-                let label = EditableLabel::new(text).id(id).show(ui);
-                label
+                EditableLabel::new(text)
+                    .id(id)
+                    .show(ui)
                     .on_change(ui, |text| told("change", text))
                     .on_commit(ui, |text| told("commit", text));
             },

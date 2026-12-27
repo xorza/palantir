@@ -137,8 +137,10 @@ fn a_chip_reports_its_click() {
     let id = WidgetId::from_hash("chip-click");
     let mut h = Harness::acting(UVec2::new(100, 100));
     let record = |ui: &mut ui::Ui<()>| {
-        let chip = ColorSwatch::new(RgbaF32::WHITE).id(id).show(ui);
-        chip.on_click(ui, |_| ());
+        ColorSwatch::new(RgbaF32::WHITE)
+            .id(id)
+            .show(ui)
+            .on_click(ui, |_| ());
     };
     h.frame(record);
     h.click(id);

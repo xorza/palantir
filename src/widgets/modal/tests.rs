@@ -174,8 +174,11 @@ fn a_barrier_click_or_escape_dismisses_unless_blocked() {
         for by_escape in [false, true] {
             let under = WidgetId::from_hash("under-the-modal");
             let mut record = |ui: &mut Ui<&'static str>| {
-                let button = Button::new().id(under).label("under").show(ui);
-                button.on_click(ui, |_| "under");
+                Button::new()
+                    .id(under)
+                    .label("under")
+                    .show(ui)
+                    .on_click(ui, |_| "under");
                 Modal::new()
                     .id(WidgetId::from_hash("modal"))
                     .click_outside(click_outside)

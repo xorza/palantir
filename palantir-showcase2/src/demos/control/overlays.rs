@@ -204,8 +204,10 @@ impl Demo for Overlays {
             }
             Overlay::MenuBar => menus(ui),
             Overlay::Modal => {
-                let delete = Button::new().label("Delete the night…").show(ui);
-                delete.on_click(ui, |_| asks(true));
+                Button::new()
+                    .label("Delete the night…")
+                    .show(ui)
+                    .on_click(ui, |_| asks(true));
                 if self.asking {
                     ask(ui, app, k);
                 }
@@ -289,8 +291,10 @@ fn menus(ui: &mut Ui) {
         ] {
             bar.menu(title, |ui| {
                 for row in rows {
-                    let item = MenuItem::new(row).id_salt(row).show(ui);
-                    item.on_click(ui, move |_| pick(row));
+                    MenuItem::new(row)
+                        .id_salt(row)
+                        .show(ui)
+                        .on_click(ui, move |_| pick(row));
                 }
             });
         }
@@ -307,8 +311,10 @@ fn ask(ui: &mut Ui, app: &AppState, k: Kit) {
     let shown = dialog.show(ui, k, |ui| {
         for (label, style) in [("Cancel", None), ("Delete", Some(&accent))] {
             let answer = Button::new().id_salt(label).label(label).style(style);
-            let answer = answer.show(ui).on_click(ui, move |_| pick(label));
-            answer.closes_overlay(ui);
+            answer
+                .show(ui)
+                .on_click(ui, move |_| pick(label))
+                .closes_overlay(ui);
         }
     });
     let closed = shown.response;

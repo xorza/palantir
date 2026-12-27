@@ -439,24 +439,28 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
 
     let clicked = press(id, Key::Char(' '), |ui| {
         under_root(ui, |ui| {
-            let button = Button::new().id(id).size(40.0).show(ui);
-            button.on_click(ui, |_| ());
+            Button::new()
+                .id(id)
+                .size(40.0)
+                .show(ui)
+                .on_click(ui, |_| ());
         });
     });
     assert_eq!(clicked, [()], "Button");
 
     let clicked = press(id, Key::Enter, |ui| {
         under_root(ui, |ui| {
-            let chip = ColorSwatch::new(RgbaF32::WHITE).id(id).show(ui);
-            chip.on_click(ui, |_| ());
+            ColorSwatch::new(RgbaF32::WHITE)
+                .id(id)
+                .show(ui)
+                .on_click(ui, |_| ());
         });
     });
     assert_eq!(clicked, [()], "ColorSwatch");
 
     let toggled = press(id, Key::Char(' '), |ui| {
         under_root(ui, |ui| {
-            let toggle = Checkbox::new(false).id(id).show(ui);
-            toggle.on_change(ui, |on| on);
+            Checkbox::new(false).id(id).show(ui).on_change(ui, |on| on);
         });
     });
     assert_eq!(toggled, [true], "Checkbox");
@@ -474,8 +478,10 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     let mut listed = false;
     let picked = press(id, Key::ArrowDown, |ui| {
         under_root(ui, |ui| {
-            let combo = ComboBox::new(&options[0], options).id(id).show(ui);
-            combo.on_change(ui, |option| option);
+            ComboBox::new(&options[0], options)
+                .id(id)
+                .show(ui)
+                .on_change(ui, |option| option);
         });
         listed |= ComboBoxList::is_open(ui, id);
     });
@@ -505,8 +511,10 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
 
     let stepped = press(id, Key::ArrowRight, |ui| {
         under_arrows(ui, |ui| {
-            let slider = Slider::new(50.0, 0.0..=100.0).id(id).show(ui);
-            slider.on_commit(ui, |value| value);
+            Slider::new(50.0, 0.0..=100.0)
+                .id(id)
+                .show(ui)
+                .on_commit(ui, |value| value);
         });
     });
     assert_eq!(stepped, [51.0], "Slider: a hundredth of the range");
@@ -514,8 +522,10 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     let coords = ColorCoords::from_color(RgbaF32::srgb(0.5, 0.25, 0.25), ColorModel::Hsv, 0.0);
     let stepped = press(id, Key::ArrowRight, |ui| {
         under_arrows(ui, |ui| {
-            let field = ColorField::new(coords).id(id).show(ui);
-            field.on_commit(ui, ColorCoords::saturation);
+            ColorField::new(coords)
+                .id(id)
+                .show(ui)
+                .on_commit(ui, ColorCoords::saturation);
         });
     });
     assert_eq!(stepped, [coords.saturation() + UNIT_STEP], "ColorField");
@@ -523,8 +533,10 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     let color = RgbaF32::WHITE;
     let stepped = press(id, Key::ArrowLeft, |ui| {
         under_arrows(ui, |ui| {
-            let strip = ColorStrip::alpha(color).id(id).show(ui);
-            strip.on_commit(ui, |color| color.a);
+            ColorStrip::alpha(color)
+                .id(id)
+                .show(ui)
+                .on_commit(ui, |color| color.a);
         });
     });
     assert_eq!(stepped, [1.0 - UNIT_STEP], "ColorStrip");

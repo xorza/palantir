@@ -174,7 +174,7 @@ fn page(ui: &mut Ui, k: Kit, s: &Page) {
                             .size(SizeSpec::FILL_W)
                             .max_size((320.0, f32::INFINITY))
                             .show(ui)
-                            .on_change(ui, move |v| Action::set(field, v.to_owned()));
+                            .on_change(ui, move |v| Action::set(field, v));
                     }
                 });
                 scaffold::row(ui, |ui| {
@@ -210,9 +210,7 @@ fn page(ui: &mut Ui, k: Kit, s: &Page) {
                         .id(label)
                         .size((Sizing::fixed(220.0), Sizing::HUG))
                         .show(ui)
-                        .on_commit(ui, |v| {
-                            Action::set(|s: &mut Page| &mut s.layer, v.to_owned())
-                        });
+                        .on_commit(ui, |v| Action::set(|s: &mut Page| &mut s.layer, v));
                     Button::new()
                         .label("Rename")
                         .show(ui)
@@ -244,9 +242,7 @@ fn page(ui: &mut Ui, k: Kit, s: &Page) {
                             Edge::FocusLost
                         })
                     })
-                    .on_change(ui, |v| {
-                        Action::TextInput(TextInputAction::Edit(v.to_owned()))
-                    })
+                    .on_change(ui, |v| Action::TextInput(TextInputAction::Edit(v)))
                     .on_commit(ui, move |_| log(Edge::Committed))
                     .on_end(ui, move |end| {
                         log(match end {
@@ -288,9 +284,7 @@ fn page(ui: &mut Ui, k: Kit, s: &Page) {
                 .placeholder("paste a paragraph here")
                 .size((Sizing::FILL, Sizing::fixed(110.0)))
                 .show(ui)
-                .on_change(ui, |v| {
-                    Action::set(|s: &mut Page| &mut s.multiline, v.to_owned())
-                });
+                .on_change(ui, |v| Action::set(|s: &mut Page| &mut s.multiline, v));
         });
 
     Section::new("Alignment")
@@ -318,7 +312,6 @@ fn page(ui: &mut Ui, k: Kit, s: &Page) {
                             .size((Sizing::fill(1.0), Sizing::fixed(56.0)))
                             .show(ui)
                             .on_change(ui, move |v| {
-                                let v = v.to_owned();
                                 Action::knob(move |s: &mut Page| s.aligned[i] = v)
                             });
                     }
@@ -413,9 +406,7 @@ fn live(ui: &mut Ui, k: Kit, l: &LiveField) {
                     .size((Sizing::FILL, height))
                     .max_size((420.0, f32::INFINITY))
                     .show(ui)
-                    .on_change(ui, |v| {
-                        Action::set(|s: &mut Page| &mut s.live.text, v.to_owned())
-                    });
+                    .on_change(ui, |v| Action::set(|s: &mut Page| &mut s.live.text, v));
                 let count = fmt!(ui, "{} of {max}", l.text.chars().count());
                 scaffold::readout(ui, k, "characters", count);
             });
@@ -443,7 +434,7 @@ fn ime(ui: &mut Ui, k: Kit, s: &Page) {
                 .size(SizeSpec::FILL_W)
                 .max_size((420.0, f32::INFINITY))
                 .show(ui)
-                .on_change(ui, |v| Action::set(|s: &mut Page| &mut s.ime, v.to_owned()));
+                .on_change(ui, |v| Action::set(|s: &mut Page| &mut s.ime, v));
             scaffold::well(ui, k, |ui| {
                 let composing = ui.ime_preedit().map(|p| (p.text.to_owned(), p.cursor));
                 let (preedit, cursor) = match composing {
@@ -473,9 +464,7 @@ fn ime(ui: &mut Ui, k: Kit, s: &Page) {
                 .placeholder("type abc")
                 .size((Sizing::fixed(240.0), Sizing::HUG))
                 .show(ui)
-                .on_change(ui, |v| {
-                    Action::TextInput(TextInputAction::EditPlain(v.to_owned()))
-                });
+                .on_change(ui, |v| Action::TextInput(TextInputAction::EditPlain(v)));
         });
         let count = fmt!(
             ui,

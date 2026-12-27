@@ -62,8 +62,7 @@ fn space_and_enter_click_a_focused_button() {
     let record = |disabled: bool| {
         move |ui: &mut Ui<&'static str>| {
             let button = Button::new().id(id).size((80.0, 30.0));
-            let button = button.disabled(disabled).show(ui);
-            button.on_click(ui, |_| "click");
+            button.disabled(disabled).show(ui).on_click(ui, |_| "click");
         }
     };
     let mut h = Harness::acting(UVec2::new(200, 80));

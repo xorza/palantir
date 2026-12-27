@@ -164,9 +164,7 @@ fn input_method(ui: &mut Ui, k: Kit, checks: &Checks) {
         .size(SizeSpec::FILL_W)
         .max_size((420.0, f32::INFINITY))
         .show(ui)
-        .on_change(ui, |text| {
-            Action::Checks(ChecksAction::Type(text.to_owned()))
-        });
+        .on_change(ui, |text| Action::Checks(ChecksAction::Type(text)));
     let composing = ui
         .ime_preedit()
         .map_or_else(String::new, |preedit| preedit.text.to_owned());

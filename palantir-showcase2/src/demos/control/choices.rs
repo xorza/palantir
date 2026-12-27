@@ -151,36 +151,36 @@ impl Demo for Choices {
             match self.control {
                 Control::Radio => {
                     let group = RadioGroup::new(&self.updates);
-                    let group = group.axis(self.axis).gap(12.0).show(ui, updates);
-                    group.on_change(ui, Self::update_by);
+                    let group = group.axis(self.axis).gap(12.0);
+                    group.show(ui, updates).on_change(ui, Self::update_by);
                 }
                 Control::Segmented => {
                     let group = RadioGroup::new(&self.updates);
                     let group = group.look(RadioLook::Segment(None)).axis(Axis::X);
-                    let group = group.size(SizeSpec::FILL_W).show(ui, updates);
-                    group.on_change(ui, Self::update_by);
+                    let group = group.size(SizeSpec::FILL_W);
+                    group.show(ui, updates).on_change(ui, Self::update_by);
                 }
                 Control::ComboBox => {
                     let updates = &self.updates;
                     let combo = ComboBox::labeled(updates, Updates::ALL, |one| one.label());
-                    let combo = combo.size(SizeSpec::FILL_W).show(ui);
-                    combo.on_change(ui, Self::update_by);
+                    let combo = combo.size(SizeSpec::FILL_W);
+                    combo.show(ui).on_change(ui, Self::update_by);
                 }
                 Control::Switch => {
-                    let switch = Switch::new(self.metered).label(METERED).show(ui);
-                    switch.on_change(ui, Self::meter);
+                    let switch = Switch::new(self.metered).label(METERED);
+                    switch.show(ui).on_change(ui, Self::meter);
                 }
                 Control::Checkbox => {
-                    let checkbox = Checkbox::new(self.metered).label(METERED).show(ui);
-                    checkbox.on_change(ui, Self::meter);
+                    let checkbox = Checkbox::new(self.metered).label(METERED);
+                    checkbox.show(ui).on_change(ui, Self::meter);
                 }
                 Control::Expander => {
                     // A closed body forgets its caret and selection unless it is kept.
                     let network = Expander::new("Network").keep_body(self.keep_body);
                     let proxy = &*self.proxy;
                     network.show(ui, |ui| {
-                        let proxy = TextEdit::new(proxy).size(SizeSpec::FILL_W).show(ui);
-                        proxy.on_change(ui, Self::proxy_through);
+                        let proxy = TextEdit::new(proxy).size(SizeSpec::FILL_W);
+                        proxy.show(ui).on_change(ui, Self::proxy_through);
                     });
                 }
             }
@@ -225,8 +225,7 @@ impl Choices {
         stage::change(move |app: &mut Self| app.updates = updates)
     }
 
-    fn proxy_through(proxy: &str) -> Action {
-        let proxy = proxy.to_owned();
+    fn proxy_through(proxy: String) -> Action {
         stage::change(|app: &mut Self| app.proxy = proxy)
     }
 

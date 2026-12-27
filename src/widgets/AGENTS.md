@@ -117,7 +117,10 @@ API", hold here too.
   state and events ahead of the record, as a color picker's do. Refused: the whole reading its parts
   as it records, a frame late.
 - **A composite of an app's own takes one `map`** for its parts' clicks and its own keys: `show(ui,
-  map)`. `Hears` stays private until a second crate needs it.
+  map)`, generic over the app's action, so it serves any app. Refused: `Hears` made public, a struct
+  and an `impl` a part; a second target for the rows, `on_click(&mut ui.parts_of(&whole), ..)`, whose
+  rows give the whole's events: harder to read than the closure, and each row generic over whom it
+  gives to.
 - **A number widget is generic over its value**, `Slider<T>` over a sealed trait for `f32`, `f64`,
   `i32` and `i64`, as egui's `Numeric`, converted at the edge so one body compiles; an `f32` is
   snapped in `f64`, then rounded once. Refused: one float type, which leaves each caller of an

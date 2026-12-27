@@ -563,8 +563,8 @@ pub(crate) mod test_internals {
     impl Response<TextEvent> {
         /// Give each event of the field as a [`Typed`].
         pub(crate) fn typed(self, ui: &mut Ui<Typed>) -> Self {
-            self.on_change(ui, |text| Typed::Changed(text.to_owned()))
-                .on_commit(ui, |text| Typed::Committed(text.to_owned()))
+            self.on_change(ui, Typed::Changed)
+                .on_commit(ui, Typed::Committed)
                 .on_end(ui, Typed::Ended)
         }
     }

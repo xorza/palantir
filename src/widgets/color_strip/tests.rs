@@ -21,16 +21,20 @@ fn harness<T: 'static>() -> Harness<Edit<T>> {
 /// A frame of an app that takes each hue the bar gives.
 fn hue_frame(h: &mut Harness<Edit<ColorCoords>>, id: WidgetId, coords: &mut ColorCoords) {
     h.frame_live(coords, |ui, &coords| {
-        let bar = ColorStrip::hue(coords).id(id).show(ui);
-        bar.on_event(ui, |edit| *edit);
+        ColorStrip::hue(coords)
+            .id(id)
+            .show(ui)
+            .on_event(ui, |edit| *edit);
     });
 }
 
 /// A frame of an app that takes each opacity the bar gives.
 fn alpha_frame(h: &mut Harness<Edit<RgbaF32>>, id: WidgetId, color: &mut RgbaF32) {
     h.frame_live(color, |ui, &color| {
-        let bar = ColorStrip::alpha(color).id(id).show(ui);
-        bar.on_event(ui, |edit| *edit);
+        ColorStrip::alpha(color)
+            .id(id)
+            .show(ui)
+            .on_event(ui, |edit| *edit);
     });
 }
 

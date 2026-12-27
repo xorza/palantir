@@ -368,7 +368,7 @@ impl Deck {
                         .id(id(3, "edit"))
                         .size(SizeSpec::FILL_W)
                         .show(ui)
-                        .on_change(ui, |name| Action::Rename(name.to_owned()));
+                        .on_change(ui, Action::Rename);
                 });
         });
     }

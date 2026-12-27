@@ -193,18 +193,14 @@ fn form(ui: &mut Ui, k: Kit, s: &State) {
                 .grid_cell((0, 1))
                 .size(SizeSpec::FILL_W)
                 .show(ui)
-                .on_change(ui, |v| {
-                    Action::set(|s: &mut State| &mut s.name, v.to_owned())
-                });
+                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.name, v));
             note(ui, "Name", r);
             let r = TextEdit::new(&s.email)
                 .placeholder("ada@example.com")
                 .grid_cell((1, 1))
                 .size(SizeSpec::FILL_W)
                 .show(ui)
-                .on_change(ui, |v| {
-                    Action::set(|s: &mut State| &mut s.email, v.to_owned())
-                });
+                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.email, v));
             note(ui, "Email", r);
             let r = Checkbox::new(s.subscribe)
                 .label("Send me the newsletter")
@@ -319,9 +315,7 @@ fn arrow_groups(ui: &mut Ui, k: Kit, s: &State) {
                         .placeholder("search")
                         .size((Sizing::fixed(160.0), Sizing::HUG))
                         .show(ui)
-                        .on_change(ui, |v| {
-                            Action::set(|s: &mut State| &mut s.search, v.to_owned())
-                        });
+                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.search, v));
                     note(ui, "search", r);
                     let r = Button::new().label("Clear").show(ui).on_click(ui, |_| {
                         Action::set(|s: &mut State| &mut s.search, String::new())
@@ -406,9 +400,7 @@ fn dialog(ui: &mut Ui, k: Kit, s: &State) {
                     .placeholder("new name")
                     .size(SizeSpec::FILL_W)
                     .show(ui)
-                    .on_change(ui, |v| {
-                        Action::set(|s: &mut State| &mut s.dialog_note, v.to_owned())
-                    });
+                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.dialog_note, v));
                 scaffold::row(ui, |ui| {
                     Button::new().label("Cancel").show(ui).closes_overlay(ui);
                     Button::new().label("Rename").show(ui).closes_overlay(ui);
@@ -441,9 +433,7 @@ fn programmatic(ui: &mut Ui, k: Kit, s: &State) {
                     .select_all_on_focus(true)
                     .size((Sizing::fixed(180.0), Sizing::HUG))
                     .show(ui)
-                    .on_change(ui, |v| {
-                        Action::set(|s: &mut State| &mut s.target, v.to_owned())
-                    });
+                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.target, v));
                 let id = field.id;
                 note(ui, "the target field", field);
                 Button::new()

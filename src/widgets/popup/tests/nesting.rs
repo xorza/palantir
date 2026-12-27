@@ -37,8 +37,10 @@ enum Opener {
 type Picking = Edit<&'static str>;
 
 fn dropdown(ui: &mut Ui<Picking>, selected: &&'static str) {
-    let picked = ComboBox::new(selected, OPTIONS).id(combo()).show(ui);
-    picked.on_event(ui, |edit| *edit);
+    ComboBox::new(selected, OPTIONS)
+        .id(combo())
+        .show(ui)
+        .on_event(ui, |edit| *edit);
 }
 
 fn record(ui: &mut Ui<Picking>, opener: Opener, selected: &&'static str) {

@@ -500,9 +500,7 @@ impl Shell {
             .placeholder("Search pages  Ctrl+K")
             .size(SizeSpec::FILL_W)
             .show(ui)
-            .on_change(ui, |query| {
-                Action::Shell(ShellAction::Find(query.to_owned()))
-            })
+            .on_change(ui, |query| Action::Shell(ShellAction::Find(query)))
             .on_end(ui, |end| Action::Shell(ShellAction::EndSearch(end)));
     }
 

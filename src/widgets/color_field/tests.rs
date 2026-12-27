@@ -44,8 +44,10 @@ fn frame(
     state: &mut ColorCoords,
 ) -> Given<ColorCoords> {
     h.frame_live(state, |ui, &state| {
-        let field = ColorField::new(state).id(id).show(ui);
-        field.on_event(ui, |edit| *edit);
+        ColorField::new(state)
+            .id(id)
+            .show(ui)
+            .on_event(ui, |edit| *edit);
     })
 }
 

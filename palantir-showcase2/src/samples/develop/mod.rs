@@ -353,8 +353,11 @@ impl Panes<'_> {
             .show(ui, |ui| {
                 for look in &LOOKS {
                     let picked = self.state.recipe == (look.recipe)();
-                    let button = Button::new().label(look.name).selected(picked).show(ui);
-                    button.on_click(ui, |_| Action::Develop(DevelopAction::Look(look)));
+                    Button::new()
+                        .label(look.name)
+                        .selected(picked)
+                        .show(ui)
+                        .on_click(ui, |_| Action::Develop(DevelopAction::Look(look)));
                 }
             });
     }
@@ -578,8 +581,11 @@ fn toolbar(ui: &mut Ui, k: Kit, fitted: bool) {
         .gap(M.space.sm)
         .child_align(VAlign::Center)
         .show(ui, |ui| {
-            let fits = Button::new().label("Fit").selected(fitted).show(ui);
-            fits.on_click(ui, |_| Action::Develop(DevelopAction::Fit));
+            Button::new()
+                .label("Fit")
+                .selected(fitted)
+                .show(ui)
+                .on_click(ui, |_| Action::Develop(DevelopAction::Fit));
             Button::new()
                 .label("1:1")
                 .show(ui)

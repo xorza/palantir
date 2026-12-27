@@ -202,12 +202,15 @@ impl DockDemo {
                         continue;
                     }
                     let label = fmt!(ui, "+ {}", tab.label());
-                    let button = Button::new().id_salt(tab).label(label).show(ui);
-                    button.on_click(ui, move |_| {
-                        change(move |demo: &mut Self| {
-                            demo.dock.apply(DockOperation::OpenTab { tab });
-                        })
-                    });
+                    Button::new()
+                        .id_salt(tab)
+                        .label(label)
+                        .show(ui)
+                        .on_click(ui, move |_| {
+                            change(move |demo: &mut Self| {
+                                demo.dock.apply(DockOperation::OpenTab { tab });
+                            })
+                        });
                 }
             });
     }
@@ -294,8 +297,10 @@ impl DockTabs for Panes {
                 size: SplitSize::HALF,
             };
             let split = DockOperation::MoveTab { tab: menu.tab, to };
-            let item = MenuItem::new(label).id_salt(label).show(ui);
-            item.on_click(ui, move |_| operate(split));
+            MenuItem::new(label)
+                .id_salt(label)
+                .show(ui)
+                .on_click(ui, move |_| operate(split));
         }
     }
 }

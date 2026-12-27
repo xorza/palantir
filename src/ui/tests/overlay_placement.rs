@@ -145,8 +145,11 @@ fn a_layer_raised_from_an_unseen_scope_is_gone() {
         let mut h = Harness::acting(SURFACE);
         let record = |ui: &mut ui::Ui<&'static str>| {
             Panel::zstack().auto_id().show(ui, |ui| {
-                let button = Button::new().id(below).size(80.0).show(ui);
-                button.on_click(ui, |_| "click");
+                Button::new()
+                    .id(below)
+                    .size(80.0)
+                    .show(ui)
+                    .on_click(ui, |_| "click");
                 ui.on_shortcut(Key::F5, |_| "key");
                 Panel::vstack()
                     .id(WidgetId::from_hash("owner"))

@@ -81,8 +81,10 @@ impl Counter {
     fn record(&self, ui: &mut Ui) {
         let clicks = fmt!(ui, "clicks: {}", self.clicks);
         Text::new(clicks).show(ui);
-        let button = Button::new().label("click me").show(ui);
-        button.on_click(ui, |_| Action::Count);
+        Button::new()
+            .label("click me")
+            .show(ui)
+            .on_click(ui, |_| Action::Count);
     }
 }
 

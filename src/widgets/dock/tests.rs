@@ -1501,8 +1501,10 @@ impl DockTabs for MenuOn {
 
     fn tab_menu(&mut self, ui: &mut Ui<DockOperation<Tab>>, menu: DockTabMenu<Tab>) {
         let tab = menu.tab;
-        let item = MenuItem::new("Close").id(Self::item_id()).show(ui);
-        item.on_click(ui, move |_| DockOperation::CloseTab { tab });
+        MenuItem::new("Close")
+            .id(Self::item_id())
+            .show(ui)
+            .on_click(ui, move |_| DockOperation::CloseTab { tab });
     }
 }
 

@@ -233,15 +233,15 @@ fn objects(ui: &mut Ui, view: View, picked: Option<i32>) {
         .show(ui, |ui| {
             for object in 1..=OBJECTS {
                 let label = fmt!(ui, "M{object}");
-                let button = Button::new()
+                Button::new()
                     .id(object_id(object))
                     .label(label)
                     .size(size)
                     .selected(picked == Some(object))
-                    .show(ui);
-                button.on_click(ui, move |_| {
-                    change(move |demo: &mut ScrollDemo| demo.picked = Some(object))
-                });
+                    .show(ui)
+                    .on_click(ui, move |_| {
+                        change(move |demo: &mut ScrollDemo| demo.picked = Some(object))
+                    });
             }
         });
 }

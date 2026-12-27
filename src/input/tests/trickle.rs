@@ -443,8 +443,10 @@ fn a_space_that_acts_holds_the_keys_behind_it() {
     let mut h = Harness::acting(UVec2::new(200, 200));
     let mut frame = |h: &mut Harness<Edit<bool>>| {
         h.frame_over(&mut checked, |ui, &checked| {
-            let toggle = Checkbox::new(checked).id(target()).show(ui);
-            toggle.on_event(ui, |edit| *edit);
+            Checkbox::new(checked)
+                .id(target())
+                .show(ui)
+                .on_event(ui, |edit| *edit);
         })
     };
     frame(&mut h);
@@ -463,12 +465,14 @@ fn a_space_that_acts_holds_the_keys_behind_it() {
         },
         |ui, ()| {
             Panel::vstack().auto_id().show(ui, |ui| {
-                let button = Button::new().id(target()).show(ui);
-                button.on_click(ui, |_| Act::Focus);
+                Button::new()
+                    .id(target())
+                    .show(ui)
+                    .on_click(ui, |_| Act::Focus);
                 TextEdit::new(text.borrow().as_str())
                     .id(field())
                     .show(ui)
-                    .on_change(ui, |text| Act::Text(text.to_owned()));
+                    .on_change(ui, Act::Text);
             });
         },
     );

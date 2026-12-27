@@ -221,9 +221,7 @@ pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &AppState) {
             .size(SizeSpec::FILL_W)
             .max_size((320.0, f32::INFINITY))
             .show(ui)
-            .on_change(ui, |note| {
-                Action::Windows(WindowsAction::Note(note.to_owned()))
-            });
+            .on_change(ui, |note| Action::Windows(WindowsAction::Note(note)));
         ColorButton::new(ColorPicker::new(app.color))
             .show(ui)
             .on_change(ui, |color| Action::Windows(WindowsAction::Paint(color)));

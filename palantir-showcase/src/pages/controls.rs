@@ -167,9 +167,7 @@ fn disclosure(ui: &mut Ui, k: Kit, s: &State) {
                     TextEdit::new(&s.skipped_note)
                         .size(SizeSpec::FILL_W)
                         .show(ui)
-                        .on_change(ui, |v| {
-                            Action::set(|s: &mut State| &mut s.skipped_note, v.to_owned())
-                        });
+                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.skipped_note, v));
                 });
             Expander::new("Keeps its body")
                 .start_open(true)
@@ -178,9 +176,7 @@ fn disclosure(ui: &mut Ui, k: Kit, s: &State) {
                     TextEdit::new(&s.kept_note)
                         .size(SizeSpec::FILL_W)
                         .show(ui)
-                        .on_change(ui, |v| {
-                            Action::set(|s: &mut State| &mut s.kept_note, v.to_owned())
-                        });
+                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.kept_note, v));
                 });
             scaffold::note(
                 ui,
@@ -220,9 +216,7 @@ fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
             TextEdit::new(&s.device_name)
                 .size(SizeSpec::FILL_W)
                 .show(ui)
-                .on_change(ui, |v| {
-                    Action::set(|s: &mut State| &mut s.device_name, v.to_owned())
-                });
+                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.device_name, v));
 
             Separator::horizontal().show(ui);
             group(ui, k, "NETWORK");

@@ -241,7 +241,7 @@ fn controls(ui: &mut Ui, k: Kit, kept: &Kept, planet: &Planet) {
                 .style(&theme.text_edit)
                 .size(SizeSpec::FILL_W)
                 .show(ui)
-                .on_change(ui, |v| planet_set(|p| &mut p.name, v.to_owned()));
+                .on_change(ui, |v| planet_set(|p| &mut p.name, v));
             RadioGroup::new(&planet.filter)
                 .look(RadioLook::Segment(Some(&theme.segmented)))
                 .axis(Axis::X)

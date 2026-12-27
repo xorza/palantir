@@ -130,8 +130,9 @@ pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &AppState) {
         .show(ui, |ui| {
             for (sign, by) in [("−", -1), ("+", 1)] {
                 let step = Button::new().id_salt(sign).label(sign);
-                let step = step.min_size((44.0, 0.0)).show(ui);
-                step.on_click(ui, move |_| Action::Windows(WindowsAction::Count(by)));
+                step.min_size((44.0, 0.0))
+                    .show(ui)
+                    .on_click(ui, move |_| Action::Windows(WindowsAction::Count(by)));
                 if by < 0 {
                     let count = fmt!(ui, "{}", app.counter);
                     Text::new(count)
@@ -148,12 +149,13 @@ pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &AppState) {
         .gap(M.space.sm)
         .child_align(VAlign::Center)
         .show(ui, |ui| {
-            let note = TextEdit::new(&app.note).size(SizeSpec::FILL_W).show(ui);
-            note.on_change(ui, |note| {
-                Action::Windows(WindowsAction::Note(note.to_owned()))
-            });
-            let color = ColorButton::new(ColorPicker::new(app.color)).show(ui);
-            color.on_change(ui, |color| Action::Windows(WindowsAction::Paint(color)));
+            TextEdit::new(&app.note)
+                .size(SizeSpec::FILL_W)
+                .show(ui)
+                .on_change(ui, |note| Action::Windows(WindowsAction::Note(note)));
+            ColorButton::new(ColorPicker::new(app.color))
+                .show(ui)
+                .on_change(ui, |color| Action::Windows(WindowsAction::Paint(color)));
         });
 }
 

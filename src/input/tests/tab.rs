@@ -411,8 +411,10 @@ fn the_key_that_focuses_a_button_does_not_click_it() {
                     if ui.focused().is_none() {
                         ui.on_key(key, |_| Act::Focus);
                     }
-                    let button = Button::new().id(id("button")).show(ui);
-                    button.on_click(ui, |_| Act::Click);
+                    Button::new()
+                        .id(id("button"))
+                        .show(ui)
+                        .on_click(ui, |_| Act::Click);
                 });
             },
         );
@@ -782,8 +784,10 @@ fn a_key_that_moves_focus_behind_space_leaves_the_press_with_its_button() {
             .arrow_focus(Axis::Y)
             .show(ui, |ui| {
                 for name in ["a", "b"] {
-                    let button = Button::new().id(id(name)).show(ui);
-                    button.on_click(ui, move |_| name);
+                    Button::new()
+                        .id(id(name))
+                        .show(ui)
+                        .on_click(ui, move |_| name);
                 }
             });
     };

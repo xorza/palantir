@@ -8,7 +8,7 @@ use crate::widgets::text_edit::TextEdit;
 
 /// What the person did to the text of a [`TextEdit`] or an
 /// [`EditableLabel`](crate::EditableLabel). It holds no text: a key in a long one would copy it.
-/// [`on_change`](Response::on_change) and [`on_commit`](Response::on_commit) lend it.
+/// [`on_change`](Response::on_change) and [`on_commit`](Response::on_commit) hand it over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextEvent {
     /// The text is another one: a key, a paste, an undo.
@@ -20,13 +20,13 @@ pub enum TextEvent {
     Ended(EditEnd),
 }
 
-/// The text rows, whose closure is lent the field's text.
+/// The text rows, whose closure is handed the field's text.
 struct ByText<F> {
     on: TextEvent,
     map: F,
 }
 
-impl<A, F: Fn(&str) -> A + 'static> RowMap<A> for ByText<F> {
+impl<A, F: Fn(String) -> A + 'static> RowMap<A> for ByText<F> {
     fn map(&self, input: RowInput<'_>) -> Option<A> {
         let RowInput::Event(made) = input else {
             unreachable!("a row runs for the edge it was made for");
@@ -34,7 +34,7 @@ impl<A, F: Fn(&str) -> A + 'static> RowMap<A> for ByText<F> {
         if made.event.downcast_ref::<TextEvent>() != Some(&self.on) {
             return None;
         }
-        TextEdit::draft(made.window, made.by).map(&self.map)
+        TextEdit::draft(made.window, made.by).map(|text| (self.map)(text.to_owned()))
     }
 }
 
@@ -60,7 +60,7 @@ impl<A, F: Fn(EditEnd) -> A + 'static> RowMap<A> for ByEnd<F> {
 /// enum Action { Rename(String) }
 ///
 /// fn name(ui: &mut Ui<Action>, name: &str) {
-///     TextEdit::new(name).show(ui).on_commit(ui, |name| Action::Rename(name.to_owned()));
+///     TextEdit::new(name).show(ui).on_commit(ui, Action::Rename);
 /// }
 /// ```
 #[expect(
@@ -69,13 +69,21 @@ impl<A, F: Fn(EditEnd) -> A + 'static> RowMap<A> for ByEnd<F> {
 )]
 impl Response<TextEvent> {
     /// Each edit of the text, for a value that follows it as it is typed.
-    pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(&str) -> A + 'static) -> Self {
+    pub fn on_change<A: 'static>(
+        self,
+        ui: &mut Ui<A>,
+        map: impl Fn(String) -> A + 'static,
+    ) -> Self {
         let on = TextEvent::Changed;
         self.event_row(ui, ByText { on, map })
     }
 
     /// The text once an edit that changed it is done, for a value taken whole.
-    pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(&str) -> A + 'static) -> Self {
+    pub fn on_commit<A: 'static>(
+        self,
+        ui: &mut Ui<A>,
+        map: impl Fn(String) -> A + 'static,
+    ) -> Self {
         let on = TextEvent::Committed;
         self.event_row(ui, ByText { on, map })
     }

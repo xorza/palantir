@@ -824,7 +824,7 @@ impl Scene for SmallScene {
                     .id(field)
                     .size((Sizing::fixed(200.0), Sizing::fixed(30.0)))
                     .show(ui)
-                    .on_change(ui, str::to_owned);
+                    .on_change(ui, |text| text);
             });
     }
 

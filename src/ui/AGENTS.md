@@ -148,6 +148,13 @@ cascade.
   against 2.9 to make one (1000 rows of 40 types, on a laptop, 2026-12-24).
 - **A key row keeps the place it was recorded at**, its `KeyReader`, as a press is granted by plane
   and scope. Refused: the id of the focused widget alone, which lets a chord through a modal.
+- **A text row hands its closure a `String`**, so a case of the action's enum is the closure:
+  `.on_change(ui, Edit::Name)`, as iced's
+  [`on_input`](https://docs.rs/iced/latest/iced/widget/text_input/struct.TextInput.html#method.on_input).
+  Refused: a `&str`, which each app copies itself. Cost: a copy an edit, for a closure that only
+  reads.
+- **A closure gives the action itself.** Refused: one that gives an `Into` of it, from which the
+  compiler cannot infer a closure's type at every call.
 - **A closure always gives an action.** One that means nothing here is an action `update` drops.
   Refused: a closure that gives an `Option<A>`, as each row would spell `Some`.
 - **Several rows for one id and edge all run, in record order**, as listeners do on the web. A
@@ -167,7 +174,8 @@ cascade.
 - **A record reads no edge and binds no `&mut` value.** Refused: `if button.clicked()` and
   `Checkbox::new(&mut bool)` beside the rows, which suit a small app, for two ways for each widget
   and a second record of each frame with an edge, as what was drawn ahead of the read shows the
-  state before it. Cost: a form of 40 fields needs 40 cases, or one with a field id.
+  state before it. Cost: a form of 40 fields needs 40 cases, or one with a field id. Refused too: a
+  derive that writes the cases, whose attributes are more to learn than the enum is to write.
 - **The edges are kept in the order the queue admits them.** `Save` then a click on `Delete` in one
   frame reach `update` so, and a queue that flushes hides none. Moves and scrolls stay one sum a
   frame, at the place of the last. The list is bounded by the queue's `MAX_HELD`.

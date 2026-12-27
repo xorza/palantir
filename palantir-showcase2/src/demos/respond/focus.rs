@@ -116,8 +116,9 @@ impl Demo for Focus {
     fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         letter(ui, k, |ui| {
             let to = TextEdit::new(&self.to).id(Stop::To.id());
-            let to = to.size(SizeSpec::FILL_W).show(ui);
-            to.on_change(ui, Self::address);
+            to.size(SizeSpec::FILL_W)
+                .show(ui)
+                .on_change(ui, Self::address);
             let mut tools = Panel::hstack().gap(8.0);
             if self.arrows {
                 tools = tools.arrow_focus(Axis::X);
@@ -134,8 +135,8 @@ impl Demo for Focus {
                 .show(ui)
                 .on_change(ui, Self::write);
             let send = Button::new().id(Stop::Send.id()).label("Send");
-            let send = send.tab_idx(self.send_idx).show(ui);
-            send.on_click(ui, |_| Self::send());
+            let send = send.tab_idx(self.send_idx);
+            send.show(ui).on_click(ui, |_| Self::send());
             // The page's own, so it sends from any control.
             let chord = Shortcut::new(ShortcutMods::CTRL, Key::Enter);
             ui.on_shortcut(chord, |_| Self::send());
@@ -145,13 +146,11 @@ impl Demo for Focus {
 }
 
 impl Focus {
-    fn address(to: &str) -> Action {
-        let to = to.to_owned();
+    fn address(to: String) -> Action {
         stage::change(|app: &mut Self| app.to = to)
     }
 
-    fn write(note: &str) -> Action {
-        let note = note.to_owned();
+    fn write(note: String) -> Action {
         stage::change(|app: &mut Self| app.note = note)
     }
 

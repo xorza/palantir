@@ -170,8 +170,10 @@ fn erasing_on_the_focused_chip_opens_an_empty_editor() {
                 Panel::vstack().auto_id().show(ui, |ui| {
                     ui.on_key(key, |_| Heard::Erase);
                     ui.on_shortcut(Shortcut::ctrl('Z'), |_| Heard::Undo);
-                    let chip = DragValue::new(value).id(id).show(ui);
-                    chip.on_event(ui, |&edit| Heard::Chip(edit));
+                    DragValue::new(value)
+                        .id(id)
+                        .show(ui)
+                        .on_event(ui, |&edit| Heard::Chip(edit));
                 });
             });
             (heard, value)
@@ -238,8 +240,10 @@ fn the_key_that_focuses_the_chip_does_not_edit_it() {
             |ui, ()| {
                 Panel::vstack().auto_id().show(ui, |ui| {
                     ui.on_key(key, |_| None);
-                    let chip = DragValue::new(1.0_f64).id(id).show(ui);
-                    chip.on_event(ui, |&edit| Some(edit));
+                    DragValue::new(1.0_f64)
+                        .id(id)
+                        .show(ui)
+                        .on_event(ui, |&edit| Some(edit));
                 });
             },
         );

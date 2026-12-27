@@ -50,8 +50,10 @@ fn build_some(ui: &mut Ui, idxs: &[usize]) {
         for (label, rows) in idxs.iter().map(|&idx| MENUS[idx]) {
             menus.menu(label, |ui| {
                 for row in rows {
-                    let item = MenuItem::new(row).id_salt(row).show(ui);
-                    item.on_click(ui, move |_| row);
+                    MenuItem::new(row)
+                        .id_salt(row)
+                        .show(ui)
+                        .on_click(ui, move |_| row);
                 }
             });
         }

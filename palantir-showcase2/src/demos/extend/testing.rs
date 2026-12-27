@@ -87,26 +87,29 @@ impl Demo for Testing {
         card(ui, k, |ui| {
             let add = move || Self::add(adds);
             counter(ui, self.live, add);
-            let run = Button::new().id(run_id()).label("Run the test").show(ui);
-            run.on_click(ui, move |_| {
-                let started = Instant::now();
-                let mut app = Counter { count: 0, adds };
-                let mut h = Harness::builder(UVec2::new(200, 80)).actions().build();
-                h.frame_app(&mut app);
-                for _ in 0..clicks {
-                    h.click(counter_id());
+            Button::new()
+                .id(run_id())
+                .label("Run the test")
+                .show(ui)
+                .on_click(ui, move |_| {
+                    let started = Instant::now();
+                    let mut app = Counter { count: 0, adds };
+                    let mut h = Harness::builder(UVec2::new(200, 80)).actions().build();
                     h.frame_app(&mut app);
-                }
-                // What stands on its screen, not what the app's variable holds.
-                let shown = h.widgets(Some("clicked"));
-                let ran = Ran {
-                    test: (clicks, adds),
-                    shown: shown[0].text.clone(),
-                    expected: format!("clicked {clicks}"),
-                    took: started.elapsed(),
-                };
-                Self::report(ran)
-            });
+                    for _ in 0..clicks {
+                        h.click(counter_id());
+                        h.frame_app(&mut app);
+                    }
+                    // What stands on its screen, not what the app's variable holds.
+                    let shown = h.widgets(Some("clicked"));
+                    let ran = Ran {
+                        test: (clicks, adds),
+                        shown: shown[0].text.clone(),
+                        expected: format!("clicked {clicks}"),
+                        took: started.elapsed(),
+                    };
+                    Self::report(ran)
+                });
             // A verdict stands only for the test it was given to.
             let ran = self.ran.as_ref();
             let ran = ran.filter(|ran| ran.test == (self.clicks, self.adds));

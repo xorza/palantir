@@ -279,7 +279,7 @@ fn mount(ui: &mut Ui, k: Kit, draft: &Config) {
                         .max_chars(NAME_CHARS_MAX)
                         .size(SizeSpec::FILL_W)
                         .show(ui)
-                        .on_change(ui, |v| set(ConfigChange::Name(v.to_owned())));
+                        .on_change(ui, |v| set(ConfigChange::Name(v)));
                     Text::new(hint)
                         .style(&k.t.caption().with_color(ink))
                         .show(ui);
@@ -291,7 +291,7 @@ fn mount(ui: &mut Ui, k: Kit, draft: &Config) {
                 .placeholder("optional")
                 .size(SizeSpec::FILL_W)
                 .show(ui)
-                .on_change(ui, |v| set(ConfigChange::Owner(v.to_owned())));
+                .on_change(ui, |v| set(ConfigChange::Owner(v)));
         });
         labeled(ui, k, "Latitude", |ui| {
             DragValue::new(draft.latitude)

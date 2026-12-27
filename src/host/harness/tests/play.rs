@@ -453,8 +453,8 @@ impl App for Board {
                     .size((Sizing::fixed(120.0), Sizing::fixed(24.0)))
                     .at(Vec2::new(10.0, 100.0))
                     .show(ui)
-                    .on_change(ui, |text| Played::Text(text.to_owned()))
-                    .on_commit(ui, |text| Played::Commit(text.to_owned()));
+                    .on_change(ui, Played::Text)
+                    .on_commit(ui, Played::Commit);
                 Panel::canvas()
                     .auto_id()
                     .size((Sizing::fixed(40.0), Sizing::fixed(20.0)))

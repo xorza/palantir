@@ -492,8 +492,10 @@ fn the_keys_open_a_closed_list_and_change_no_pick() {
     let mut h = Harness::acting(SURFACE);
     let frame = |h: &mut Harness<Edit<&'static str>>, selected: &mut &'static str| {
         h.frame_over(selected, |ui, selected| {
-            let combo = ComboBox::new(selected, OPTIONS).id(id).show(ui);
-            combo.on_event(ui, |edit| *edit);
+            ComboBox::new(selected, OPTIONS)
+                .id(id)
+                .show(ui)
+                .on_event(ui, |edit| *edit);
         })
     };
     let row = |h: &Harness<Edit<&'static str>>, label: &str| {
@@ -600,8 +602,10 @@ fn the_keyboard_alone_picks_from_the_dropdown() {
     let mut h = Harness::acting(SURFACE);
     let frame = |h: &mut Harness<Edit<&'static str>>, selected: &mut &'static str| {
         h.frame_over(selected, |ui, selected| {
-            let combo = ComboBox::new(selected, OPTIONS).id(id).show(ui);
-            combo.on_event(ui, |edit| *edit);
+            ComboBox::new(selected, OPTIONS)
+                .id(id)
+                .show(ui)
+                .on_event(ui, |edit| *edit);
         })
     };
     frame(&mut h, &mut selected);
