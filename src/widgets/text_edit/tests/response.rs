@@ -454,11 +454,13 @@ fn the_key_that_moved_focus_to_a_field_is_not_the_fields() {
                 let label = format!("multiline {multiline}, field first {field_first}, {key:?}");
                 let mut given = Vec::new();
                 let mut app = Taking::new(
-                    |typed: Option<String>, _: &Window, commands: &mut Commands<_>| match typed {
+                    (),
+                    |(), typed: Option<String>, _: &Window, commands: &mut Commands<_>| match typed
+                    {
                         Some(text) => given.push(text),
                         None => commands.focus(field),
                     },
-                    |ui| {
+                    |ui, ()| {
                         Panel::vstack().auto_id().show(ui, |ui| {
                             for show_field in [field_first, !field_first] {
                                 if show_field {

@@ -13,8 +13,7 @@ use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::axis::Axis;
-use crate::ui::behavior::{Behavior, WidgetInput};
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::recorder::Recorder;
 use crate::ui::window::Window;
 use crate::widgets::axis_keys::{AxisEnd, AxisKeys, Travel};
@@ -172,10 +171,9 @@ impl Behavior for ScrollMoves {
         &mut self,
         state: &mut ScrollState,
         input: WidgetInput<'_>,
-        window: &Window,
-        _: &mut UiCommands,
-        _: &mut Vec<Infallible>,
+        ctx: &mut BehaviorCtx<'_, Infallible>,
     ) {
+        let window = ctx.window;
         match (self.part, input) {
             (Part::View, WidgetInput::Scroll(input)) => self.scroll(state, window, input),
             (Part::View, WidgetInput::Key(&press)) => self.key(state, window, press),

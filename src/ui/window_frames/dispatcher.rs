@@ -24,7 +24,9 @@ use crate::ui::behavior::WidgetInput;
 use crate::ui::commands::{Answer, Ask, Command, Commands, UiCommands};
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::overlay_stack::OverlayStack;
-use crate::ui::routes::{KeyMatch, On, OpenEdit, Routes, Then, WidgetEdge};
+use crate::ui::routes::{
+    BehaviorAt, EdgeTaker, KeyMatch, KeyTaker, OpenEdit, Route, Routes, Taker,
+};
 use crate::ui::row_maps::{Made, RowInput, Rows};
 use crate::ui::window::Window;
 use crate::ui::window_frames::screenshot_lane::ScreenshotLane;
@@ -298,20 +300,19 @@ impl<A: 'static> Dispatcher<A> {
         };
         let mut met = false;
         for route in self.shown.routes.iter() {
-            if let On::Widget(of, edge) = route.on
+            if let Route::Edge(of, edge, taker) = route
                 && of == id
                 && edge.meets(&input)
             {
-                match route.then {
-                    Then::Map(slot) => {
+                match taker {
+                    EdgeTaker::Map(slot) => {
                         self.shown
                             .maps
                             .give(slot, RowInput::Widget(input), &mut self.actions);
                     }
-                    Then::Close(overlay, how) => self.widget_commands.close_overlay(overlay, how),
-                    Then::Behave(..) | Then::Click(_) => {
-                        unreachable!("an edge gives an action or closes an overlay")
-                    }
+                    EdgeTaker::Close(overlay) => self
+                        .widget_commands
+                        .close_overlay(overlay, OverlayClose::Requested),
                 }
                 met = true;
             }
@@ -319,81 +320,67 @@ impl<A: 'static> Dispatcher<A> {
         let mut idx = 0;
         while let Some(route) = self.shown.routes.get(idx) {
             idx += 1;
-            if let (On::Widget(of, WidgetEdge::Any), Then::Behave(slot, whole)) =
-                (route.on, route.then)
+            if let Route::Input(of, at) = route
                 && of == id
             {
-                self.behave(window, slot, whole, input);
+                self.behave(window, at, input);
                 met = true;
             }
         }
         met
     }
 
-    /// Run the behavior at `slot` over `input`, with the state of the widget `whole`, then the rows of
-    /// each event it made.
-    fn behave(&mut self, window: &mut Window, slot: Slot, whole: WidgetId, input: WidgetInput<'_>) {
+    /// Run the behavior `at` over `input`, then the rows of each event it made.
+    fn behave(&mut self, window: &mut Window, at: BehaviorAt, input: WidgetInput<'_>) {
         self.behaved = true;
-        let events = self
-            .shown
-            .routes
-            .run(slot, whole, input, window, &mut self.widget_commands);
-        self.give_events(window, slot, whole, events);
+        let commands = &mut self.widget_commands;
+        let events = self.shown.routes.run(at, input, window, commands);
+        self.give_events(window, at, events);
     }
 
-    /// Hand each of the `events` the last run at `slot` made for the widget `whole` to its rows, and to
-    /// the widget it is a part of, whose own events go on so.
-    fn give_events(&mut self, window: &mut Window, slot: Slot, whole: WidgetId, events: usize) {
-        for idx in 0..events {
-            let mut at = 0;
-            while let Some(route) = self.shown.routes.get(at) {
-                at += 1;
-                if !matches!(route.on, On::Widget(of, WidgetEdge::Event) if of == whole) {
-                    continue;
-                }
-                match route.then {
-                    Then::Map(map) => {
-                        let event = self.shown.routes.event(slot, idx);
-                        let made = Made {
-                            event,
-                            by: whole,
-                            window,
-                        };
+    /// Hand each of the `events` the last run `at` made to the rows of its widget, and to the
+    /// widget it is a part of, whose own events go on so.
+    fn give_events(&mut self, window: &mut Window, at: BehaviorAt, events: usize) {
+        let by = at.whole;
+        for event in 0..events {
+            let mut idx = 0;
+            while let Some(route) = self.shown.routes.get(idx) {
+                idx += 1;
+                let taker = match route {
+                    Route::Event(of, taker) if of == by => taker,
+                    _ => continue,
+                };
+                match taker {
+                    Taker::Map(slot) => {
+                        let event = self.shown.routes.event(at, event);
+                        let made = Made { event, by, window };
                         self.shown
                             .maps
-                            .give(map, RowInput::Event(made), &mut self.actions);
+                            .give(slot, RowInput::Event(made), &mut self.actions);
                     }
-                    Then::Behave(hearer, outer) => {
-                        let made = self.shown.routes.run_hearer(
-                            hearer,
-                            outer,
-                            (slot, idx),
-                            window,
-                            &mut self.widget_commands,
-                        );
-                        self.give_events(window, hearer, outer, made);
-                    }
-                    Then::Click(_) | Then::Close(..) => {
-                        unreachable!("an event gives an action or goes to a hearer")
+                    Taker::Behave(hearer) => {
+                        let commands = &mut self.widget_commands;
+                        let heard = (at, event);
+                        let made = self
+                            .shown
+                            .routes
+                            .run_hearer(hearer, heard, window, commands);
+                        self.give_events(window, hearer, made);
                     }
                 }
             }
         }
     }
 
-    /// Close the overlay whose barrier `id` is.
+    /// Ask the overlay whose barrier `id` is to close.
     fn deliver_outside(&mut self, id: WidgetId) -> bool {
-        self.close_where(|on| matches!(on, On::Outside(barrier) if barrier == id))
-    }
-
-    /// Ask each overlay to close whose route `meets` finds.
-    fn close_where(&mut self, meets: impl Fn(On) -> bool) -> bool {
         let mut met = false;
         for route in self.shown.routes.iter() {
-            if meets(route.on)
-                && let Then::Close(overlay, how) = route.then
+            if let Route::Outside { barrier, overlay } = route
+                && barrier == id
             {
-                self.widget_commands.close_overlay(overlay, how);
+                self.widget_commands
+                    .close_overlay(overlay, OverlayClose::Dismissed);
                 met = true;
             }
         }
@@ -406,8 +393,8 @@ impl<A: 'static> Dispatcher<A> {
         while let Some(route) = self.shown.routes.get(idx) {
             idx += 1;
             let input = &mut window.input;
-            match route.on {
-                On::Key(on, reader) if on.matches(press) => {
+            match route {
+                Route::Key(on, reader, taker) if on.matches(press) => {
                     let heard = match on {
                         KeyMatch::Every | KeyMatch::Overheard(_) => input.hears(reader.plane),
                         KeyMatch::Strike(_, id) => {
@@ -428,14 +415,14 @@ impl<A: 'static> Dispatcher<A> {
                     if matches!(on, KeyMatch::Shortcut(_, OpenEdit::Commit)) {
                         self.commit_edit(window);
                     }
-                    match route.then {
-                        Then::Map(slot) => {
+                    match taker {
+                        KeyTaker::Map(slot) => {
                             self.shown
                                 .maps
                                 .give(slot, RowInput::Key(press), &mut self.actions);
                             met = true;
                         }
-                        Then::Click(id) => {
+                        KeyTaker::Click(id) => {
                             let input = &mut window.input;
                             // A held press keeps its gesture, and clicks as it lifts.
                             if input.is_disabled(id) || input.is_pressed(id) {
@@ -448,14 +435,13 @@ impl<A: 'static> Dispatcher<A> {
                             let click = WidgetInput::Click(PointerButton::Left, click);
                             met |= self.deliver(window, id, click);
                         }
-                        Then::Behave(slot, whole) => {
-                            self.behave(window, slot, whole, WidgetInput::Key(&press));
+                        KeyTaker::Behave(at) => {
+                            self.behave(window, at, WidgetInput::Key(&press));
                             met = true;
                         }
-                        Then::Close(..) => unreachable!("Escape closes through its own route"),
                     }
                 }
-                On::Escape(overlay)
+                Route::Escape(overlay)
                     if Shortcut::key(Key::Escape).matches(press)
                         && input.is_granted_to(press.class(), overlay) =>
                 {
@@ -463,15 +449,13 @@ impl<A: 'static> Dispatcher<A> {
                         .close_overlay(overlay, OverlayClose::Dismissed);
                     met = true;
                 }
-                On::Widget(id, WidgetEdge::Any)
+                Route::Input(id, at)
                     if to == KeyReaders::All
                         && input.is_granted_to(press.class(), id)
                         && !input.is_disabled(id) =>
                 {
-                    if let Then::Behave(slot, whole) = route.then {
-                        self.behave(window, slot, whole, WidgetInput::Key(&press));
-                        met = true;
-                    }
+                    self.behave(window, at, WidgetInput::Key(&press));
+                    met = true;
                 }
                 _ => {}
             }
@@ -486,12 +470,11 @@ impl<A: 'static> Dispatcher<A> {
         while let Some(route) = self.shown.routes.get(idx) {
             idx += 1;
             let input = &window.input;
-            if let (On::Widget(id, WidgetEdge::Any), Then::Behave(slot, whole)) =
-                (route.on, route.then)
+            if let Route::Input(id, at) = route
                 && input.is_granted_to(KeyClass::Text, id)
                 && !input.is_disabled(id)
             {
-                self.behave(window, slot, whole, typed);
+                self.behave(window, at, typed);
                 met = true;
             }
         }
@@ -499,21 +482,20 @@ impl<A: 'static> Dispatcher<A> {
     }
 
     fn deliver_key_up(&mut self, key: Key) -> bool {
-        self.deliver_bare(|on| matches!(on, On::KeyUp(of) if of.same_key(key)))
+        self.deliver_bare(|route| match route {
+            Route::KeyUp(of, slot) if of.same_key(key) => Some(slot),
+            _ => None,
+        })
     }
 
-    /// Run the rows `meets` finds, whose edge says no more than that it came.
-    fn deliver_bare(&mut self, meets: impl Fn(On) -> bool) -> bool {
+    /// Run the rows `row_of` finds, whose edge says no more than that it came.
+    fn deliver_bare(&mut self, row_of: impl Fn(Route) -> Option<Slot>) -> bool {
         let mut met = false;
-        for route in self.shown.routes.iter() {
-            if meets(route.on)
-                && let Then::Map(slot) = route.then
-            {
-                self.shown
-                    .maps
-                    .give(slot, RowInput::Bare, &mut self.actions);
-                met = true;
-            }
+        for slot in self.shown.routes.iter().filter_map(row_of) {
+            self.shown
+                .maps
+                .give(slot, RowInput::Bare, &mut self.actions);
+            met = true;
         }
         met
     }
@@ -523,23 +505,20 @@ impl<A: 'static> Dispatcher<A> {
         let mut idx = 0;
         while let Some(route) = self.shown.routes.get(idx) {
             idx += 1;
-            let On::Pointer(wake, plane) = route.on else {
+            let Route::Pointer(wake, plane, taker) = route else {
                 continue;
             };
             if !wake.takes(event) || !window.input.hears(plane) {
                 continue;
             }
-            match route.then {
-                Then::Map(slot) => {
+            match taker {
+                Taker::Map(slot) => {
                     self.shown
                         .maps
                         .give(slot, RowInput::Pointer(event), &mut self.actions);
                 }
-                Then::Behave(slot, whole) => {
-                    self.behave(window, slot, whole, WidgetInput::Pointer(event));
-                }
-                Then::Click(_) | Then::Close(..) => {
-                    unreachable!("a watched event gives an action or goes to a behavior")
+                Taker::Behave(at) => {
+                    self.behave(window, at, WidgetInput::Pointer(event));
                 }
             }
             met = true;
@@ -549,8 +528,11 @@ impl<A: 'static> Dispatcher<A> {
 
     /// Ask the app of the close, and keep the window where it was asked.
     fn deliver_close(&mut self, window: &mut Window) {
-        let asks = |on: On| matches!(on, On::CloseRequest);
-        if !self.shown.routes.iter().any(|route| asks(route.on)) {
+        let asks = |route| match route {
+            Route::CloseRequest(slot) => Some(slot),
+            _ => None,
+        };
+        if self.shown.routes.iter().all(|route| asks(route).is_none()) {
             return;
         }
         self.commit_edit(window);
@@ -593,10 +575,10 @@ impl<A: 'static> Dispatcher<A> {
         let mut idx = 0;
         while let Some(route) = self.shown.routes.get(idx) {
             idx += 1;
-            if let (On::FocusIn(container), Then::Behave(slot, whole)) = (route.on, route.then)
+            if let Route::FocusIn(container, at) = route
                 && window.input.focus_is_in(container)
             {
-                self.behave(window, slot, whole, WidgetInput::Focus(true));
+                self.behave(window, at, WidgetInput::Focus(true));
                 met = true;
             }
         }

@@ -13,11 +13,9 @@ use crate::primitives::text::text_input::TextInput;
 use crate::theme::check_state::CheckState;
 use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::toggle::ToggleTheme;
-use crate::ui::behavior::{Behavior, WidgetInput};
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
-use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -74,13 +72,11 @@ impl Behavior for Flips {
         &mut self,
         (): &mut (),
         input: WidgetInput<'_>,
-        _: &Window,
-        _: &mut UiCommands,
-        edits: &mut Vec<Edit<bool>>,
+        ctx: &mut BehaviorCtx<'_, Edit<bool>>,
     ) {
         if let WidgetInput::Click(PointerButton::Left, _) = input {
             self.0 = !self.0;
-            Edit::step(self.0, edits);
+            Edit::step(self.0, ctx.events);
         }
     }
 }

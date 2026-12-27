@@ -15,9 +15,8 @@ use crate::primitives::input::pointer::{PointerButton, PointerEvent};
 use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::shortcut::Shortcut;
 use crate::scene::plane::Plane;
-use crate::ui::behavior::{Behavior, Hears, WidgetInput};
+use crate::ui::behavior::{Behavior, BehaviorCtx, Hears, WidgetInput};
 use crate::ui::commands::UiCommands;
-use crate::ui::overlay_close::OverlayClose;
 use crate::ui::window::Window;
 
 /// What a record routed: kept until the next record, as the tree is, over paint-only frames too, so
@@ -28,7 +27,7 @@ use crate::ui::window::Window;
 pub(super) struct Routes {
     /// In record order.
     list: Vec<Route>,
-    /// What the [`On::Pointer`]s of the list take, as each move of the pointer asks.
+    /// What the [`Route::Pointer`]s of the list take, as each move of the pointer asks.
     pointer: PointerWake,
     behaviors: TypeSlots<dyn Behaving>,
 }
@@ -41,33 +40,64 @@ impl fmt::Debug for Routes {
     }
 }
 
+/// The edge a route waits for, and who takes it: each edge holds the takers it may have, and no
+/// other.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Route {
-    pub(super) on: On,
-    pub(super) then: Then,
+pub(super) enum Route {
+    /// One edge of a widget.
+    Edge(WidgetId, WidgetEdge, EdgeTaker),
+    /// Whatever input reaches a widget.
+    Input(WidgetId, BehaviorAt),
+    /// What a widget's behavior hands over.
+    Event(WidgetId, Taker),
+    Key(KeyMatch, KeyReader, KeyTaker),
+    KeyUp(Key, Slot),
+    Pointer(PointerWake, Plane, Taker),
+    /// A press of any button that began and ended on `barrier` closes `overlay`, also a disabled
+    /// one.
+    Outside {
+        barrier: WidgetId,
+        overlay: WidgetId,
+    },
+    /// Escape closes this overlay, where it is granted to the overlay itself, also a disabled one.
+    Escape(WidgetId),
+    CloseRequest(Slot),
+    /// The focus came to this widget or into its subtree.
+    FocusIn(WidgetId, BehaviorAt),
 }
 
-/// The edge a route waits for.
+/// Who takes an event of a widget, or a watched pointer event: a row, or a behavior or a hearer.
 #[derive(Clone, Copy, Debug)]
-pub(super) enum On {
-    Widget(WidgetId, WidgetEdge),
-    Key(KeyMatch, KeyReader),
-    KeyUp(Key),
-    Pointer(PointerWake, Plane),
-    /// A press of any button that began and ended on this barrier, also a disabled overlay's.
-    Outside(WidgetId),
-    /// Escape, where it is granted to this overlay itself, also a disabled one.
-    Escape(WidgetId),
-    CloseRequest,
-    /// The focus came to this widget or into its subtree.
-    FocusIn(WidgetId),
+pub(super) enum Taker {
+    Map(Slot),
+    Behave(BehaviorAt),
+}
+
+/// Who takes one edge of a widget: a row, or the overlay it asks to close.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum EdgeTaker {
+    Map(Slot),
+    Close(WidgetId),
+}
+
+/// Who takes a press of a key: a row, a behavior, or the widget it clicks.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum KeyTaker {
+    Map(Slot),
+    Behave(BehaviorAt),
+    Click(WidgetId),
+}
+
+/// A behavior or a hearer, and the widget whose state and events it has.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct BehaviorAt {
+    slot: Slot,
+    pub(super) whole: WidgetId,
 }
 
 /// An edge of one widget.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum WidgetEdge {
-    /// Whatever reaches it, for a behavior.
-    Any,
+pub(super) enum WidgetEdge {
     Press(PointerButton),
     Click(PointerButton),
     /// The second click of a run.
@@ -76,8 +106,6 @@ pub(crate) enum WidgetEdge {
     Scroll,
     Hover,
     Focus,
-    /// What its behavior hands over.
-    Event,
 }
 
 /// A press a route takes, where it is granted to the route's reader.
@@ -95,18 +123,6 @@ pub(super) enum KeyMatch {
     Strike(KeyFilter, WidgetId),
     /// A press of a class while the focus is in the widget.
     Within(KeyFilter, WidgetId),
-}
-
-/// Where the edge goes.
-#[derive(Clone, Copy, Debug)]
-pub(super) enum Then {
-    Map(Slot),
-    /// The behavior, with the state and the events of the widget.
-    Behave(Slot, WidgetId),
-    /// A left click of the widget.
-    Click(WidgetId),
-    /// The overlay closes.
-    Close(WidgetId, OverlayClose),
 }
 
 /// What becomes of an edit in progress as a chord's row acts.
@@ -162,12 +178,12 @@ impl KeyMatch {
 
 impl Listens for Routes {
     fn hears_press(&self, press: KeyPress, input: &Input) -> bool {
-        self.list.iter().any(|route| match route.on {
-            On::Key(on, _) => {
+        self.list.iter().any(|route| match route {
+            Route::Key(on, ..) => {
                 on.matches(press) && on.focus_holder().is_none_or(|id| input.focus_is_in(id))
             }
-            On::Escape(_) => Shortcut::key(Key::Escape).matches(press),
-            On::Widget(id, WidgetEdge::Any) => input.is_granted_to(press.class(), id),
+            Route::Escape(_) => Shortcut::key(Key::Escape).matches(press),
+            Route::Input(id, _) => input.is_granted_to(press.class(), *id),
             _ => false,
         })
     }
@@ -175,7 +191,7 @@ impl Listens for Routes {
     fn hears_release(&self, key: Key) -> bool {
         self.list
             .iter()
-            .any(|route| matches!(route.on, On::KeyUp(of) if of.same_key(key)))
+            .any(|route| matches!(route, Route::KeyUp(of, _) if of.same_key(key)))
     }
 
     fn hears_pointer(&self, event: PointerEvent) -> bool {
@@ -192,15 +208,16 @@ impl Routes {
         }
     }
 
-    pub(super) fn push(&mut self, on: On, then: Then) {
-        if let On::Pointer(wake, _) = on {
+    pub(super) fn push(&mut self, route: Route) {
+        if let Route::Pointer(wake, ..) = route {
             self.pointer = self.pointer.union(wake);
         }
-        self.list.push(Route { on, then });
+        self.list.push(route);
     }
 
-    /// Have `behavior` take what `on` waits for, with the state and the events of the widget `id`.
-    pub(super) fn behave<B: Behavior>(&mut self, on: On, id: WidgetId, behavior: B) {
+    /// Hold `behavior` for the route that runs it, with the state and the events of the widget
+    /// `whole`.
+    pub(super) fn hold<B: Behavior>(&mut self, whole: WidgetId, behavior: B) -> BehaviorAt {
         let store = self
             .behaviors
             .store_of::<Behaviors<B>>(|| Box::<Behaviors<B>>::default());
@@ -209,8 +226,10 @@ impl Routes {
             .expect("the slot is of its type");
         let idx = u32::try_from(behaviors.list.len()).expect("fewer behaviors than nodes");
         behaviors.list.push(behavior);
-        let slot = Slot { store, idx };
-        self.push(on, Then::Behave(slot, id));
+        BehaviorAt {
+            slot: Slot { store, idx },
+            whole,
+        }
     }
 
     /// Have `hears` take what the behaviors of the widget `part` make, with the state and the events
@@ -224,10 +243,11 @@ impl Routes {
             .expect("the slot is of its type");
         let idx = u32::try_from(hearers.list.len()).expect("fewer hearers than nodes");
         hearers.list.push(hears);
-        self.push(
-            On::Widget(part, WidgetEdge::Event),
-            Then::Behave(Slot { store, idx }, whole),
-        );
+        let slot = Slot { store, idx };
+        self.push(Route::Event(
+            part,
+            Taker::Behave(BehaviorAt { slot, whole }),
+        ));
     }
 
     pub(super) fn get(&self, idx: usize) -> Option<Route> {
@@ -238,47 +258,40 @@ impl Routes {
         self.list.iter().copied()
     }
 
-    /// Run the behavior at `slot` of the widget `id`; its events stay in the store until the next
-    /// run of its type. Returns how many it made.
+    /// Run the behavior `at`; its events stay in the store until the next run of its type. Returns
+    /// how many it made.
     pub(super) fn run(
         &mut self,
-        slot: Slot,
-        id: WidgetId,
+        at: BehaviorAt,
         input: WidgetInput<'_>,
         window: &mut Window,
         commands: &mut UiCommands,
     ) -> usize {
-        self.behaviors.get_mut(slot.store).run(
-            slot.idx,
-            id,
-            Reached::Input(input),
-            window,
-            commands,
-        )
+        self.behaviors
+            .get_mut(at.slot.store)
+            .run(at, Reached::Input(input), window, commands)
     }
 
-    /// Run the hearer at `slot` of the widget `id` over the `idx`th event the last run at `from` made.
-    /// Returns how many events it made in turn.
+    /// Run the hearer `at` over the `idx`th event the last run of `from` made. Returns how many
+    /// events it made in turn.
     pub(super) fn run_hearer(
         &mut self,
-        slot: Slot,
-        id: WidgetId,
-        (from, idx): (Slot, usize),
+        at: BehaviorAt,
+        (from, idx): (BehaviorAt, usize),
         window: &mut Window,
         commands: &mut UiCommands,
     ) -> usize {
         // A widget whose editor records under its own id would hear itself.
-        if slot.store == from.store {
+        if at.slot.store == from.slot.store {
             return 0;
         }
-        let [hearer, part] = self.behaviors.get_two(slot.store, from.store);
-        let heard = Reached::Event(part.event(idx));
-        hearer.run(slot.idx, id, heard, window, commands)
+        let [hearer, part] = self.behaviors.get_two(at.slot.store, from.slot.store);
+        hearer.run(at, Reached::Event(part.event(idx)), window, commands)
     }
 
-    /// The `idx`th event the last run of a behavior of `slot`'s type made.
-    pub(super) fn event(&self, slot: Slot, idx: usize) -> &dyn Any {
-        self.behaviors.get(slot.store).event(idx)
+    /// The `idx`th event the last run of a behavior of the type of `at` made.
+    pub(super) fn event(&self, at: BehaviorAt, idx: usize) -> &dyn Any {
+        self.behaviors.get(at.slot.store).event(idx)
     }
 }
 
@@ -294,8 +307,7 @@ trait Behaving: Any {
     fn clear(&mut self);
     fn run(
         &mut self,
-        idx: u32,
-        id: WidgetId,
+        at: BehaviorAt,
         reached: Reached<'_>,
         window: &mut Window,
         commands: &mut UiCommands,
@@ -325,8 +337,7 @@ impl<B: Behavior> Behaving for Behaviors<B> {
 
     fn run(
         &mut self,
-        idx: u32,
-        id: WidgetId,
+        at: BehaviorAt,
         reached: Reached<'_>,
         window: &mut Window,
         commands: &mut UiCommands,
@@ -335,10 +346,15 @@ impl<B: Behavior> Behaving for Behaviors<B> {
             unreachable!("an event goes to a hearer");
         };
         self.events.clear();
-        let behavior = &mut self.list[idx as usize];
+        let behavior = &mut self.list[at.slot.idx as usize];
         let events = &mut self.events;
-        window.lend_state(id, |window, state| {
-            behavior.update(state, input, window, commands, events);
+        window.lend_state(at.whole, |window, state| {
+            let ctx = &mut BehaviorCtx {
+                window,
+                commands,
+                events,
+            };
+            behavior.update(state, input, ctx);
         });
         self.events.len()
     }
@@ -370,8 +386,7 @@ impl<H: Hears> Behaving for Hearers<H> {
 
     fn run(
         &mut self,
-        idx: u32,
-        id: WidgetId,
+        at: BehaviorAt,
         reached: Reached<'_>,
         window: &mut Window,
         commands: &mut UiCommands,
@@ -381,10 +396,15 @@ impl<H: Hears> Behaving for Hearers<H> {
         };
         self.events.clear();
         if let Some(heard) = event.downcast_ref::<H::Heard>() {
-            let hearer = &mut self.list[idx as usize];
+            let hearer = &mut self.list[at.slot.idx as usize];
             let events = &mut self.events;
-            window.lend_state(id, |window, state| {
-                hearer.hear(state, heard, window, commands, events);
+            window.lend_state(at.whole, |window, state| {
+                let ctx = &mut BehaviorCtx {
+                    window,
+                    commands,
+                    events,
+                };
+                hearer.hear(state, heard, ctx);
             });
         }
         self.events.len()

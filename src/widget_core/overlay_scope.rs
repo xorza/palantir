@@ -6,12 +6,10 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::scene::layer::Layer;
-use crate::ui::behavior::{Behavior, WidgetInput};
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
-use crate::ui::window::Window;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::inner_response::InnerResponse;
@@ -203,12 +201,10 @@ impl Behavior for Closes {
         &mut self,
         (): &mut (),
         input: WidgetInput<'_>,
-        _: &Window,
-        _: &mut UiCommands,
-        events: &mut Vec<OverlayClose>,
+        ctx: &mut BehaviorCtx<'_, OverlayClose>,
     ) {
         if let WidgetInput::Close(how) = input {
-            events.push(how);
+            ctx.events.push(how);
         }
     }
 }
@@ -216,7 +212,7 @@ impl Behavior for Closes {
 #[cfg(test)]
 mod tests {
     use crate::host::harness::Harness;
-    use crate::internals::bound::Bound;
+    use crate::host::harness::test_internals::Taking;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::sense::Sense;
@@ -302,7 +298,7 @@ mod tests {
     fn the_escape_that_opens_an_overlay_does_not_close_it() {
         for popup in [false, true] {
             let id = WidgetId::from_hash("test.escaped");
-            let mut app = Bound::new(false, move |ui, &open| {
+            let mut app = Taking::replacing(false, move |ui, &open| {
                 ui.on_shortcut(Key::Escape, |_| true);
                 if open {
                     let shown = if popup {
@@ -319,7 +315,7 @@ mod tests {
             for want in [true, false, true] {
                 h.key(Key::Escape);
                 h.frame_app(&mut app);
-                assert_eq!(app.value, want, "popup {popup}: open after Escape");
+                assert_eq!(app.state, want, "popup {popup}: open after Escape");
                 assert_eq!(h.rect(id).is_some(), want, "popup {popup}: shown");
             }
         }

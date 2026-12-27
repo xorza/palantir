@@ -84,6 +84,12 @@ API", hold here too.
   Another widget's is `change_state`, which needs that state's type, private to its widget: `Menu`
   opens a menu by `Menu::open`. While it is lent, a read of the same state by id panics. Refused: a
   context with `with_state`, through which a behavior reaches any widget.
+- **What a behavior works with beside its state and input is one `BehaviorCtx`**: the window, the
+  commands, its events. Most read one or two of the three, and a helper under a behavior passes the
+  one on. The fields are public, so a behavior borrows them apart. As Masonry's `EventCtx`
+  ([`widget.rs`](https://github.com/linebender/xilem/blob/main/masonry_core/src/core/widget.rs)).
+  Refused: an argument for each, as the seven of iced's `Widget::update`
+  ([`widget.rs`](https://github.com/iced-rs/iced/blob/master/core/src/widget.rs)).
 - **A behavior runs once for each edge that reaches it**, in the order of the edges: `WidgetInput`
   is an enum, in the types the rows hand over, as iced and Masonry hand a widget one event. Moves
   and scrolls are one sum already. Refused: one run a frame with all its input, a struct whose

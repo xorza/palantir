@@ -2,10 +2,10 @@
 //! crate would.
 
 use palantir::glam::Vec2;
-use palantir::widget::{Behavior, Configurator, Widget, WidgetInput};
+use palantir::widget::{Behavior, BehaviorCtx, Configurator, Widget, WidgetInput};
 use palantir::{
     Align, Chrome, Configure, Corners, Engagement, Key, KeyFilter, LineCap, LineJoin, Response,
-    RgbaF32, Sense, Shape, Sizing, Stroke, Text, UiCommands, VAlign, WidgetId, Window, fmt,
+    RgbaF32, Sense, Shape, Sizing, Stroke, Text, VAlign, WidgetId, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -68,16 +68,9 @@ impl Behavior for StepKeys {
     type State = ();
     type Event = Turn;
 
-    fn update(
-        &mut self,
-        (): &mut (),
-        input: WidgetInput<'_>,
-        _: &Window,
-        _: &mut UiCommands,
-        turns: &mut Vec<Turn>,
-    ) {
+    fn update(&mut self, (): &mut (), input: WidgetInput<'_>, ctx: &mut BehaviorCtx<'_, Turn>) {
         if let WidgetInput::Key(press) = input {
-            turns.push(match press.key {
+            ctx.events.push(match press.key {
                 Key::ArrowUp => self.by(self.step),
                 Key::ArrowDown => self.by(-self.step),
                 Key::Home => self.to(self.min),

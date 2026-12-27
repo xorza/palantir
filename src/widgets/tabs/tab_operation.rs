@@ -3,7 +3,6 @@
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::math::domain;
 use crate::ui::Ui;
-use crate::ui::routes::WidgetEdge;
 use crate::ui::row_maps::{RowInput, RowMap};
 use crate::widgets::tabs::reindex;
 use crate::widgets::tabs::tab_move::TabMove;
@@ -86,7 +85,7 @@ impl Response<TabOperation> {
         ui: &mut Ui<A>,
         map: impl Fn(usize) -> A + 'static,
     ) -> Self {
-        self.row(ui, WidgetEdge::Event, ByActivation(map))
+        self.event_row(ui, ByActivation(map))
     }
 }
 

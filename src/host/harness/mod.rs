@@ -1620,48 +1620,32 @@ pub(crate) mod test_internals {
         }
     }
 
-    struct Over<'s, A, S, R> {
-        state: &'s mut S,
-        record: RefCell<R>,
-        taken: Vec<A>,
-    }
-
-    impl<A: Moves<S> + 'static, S, R: FnMut(&mut Ui<A>, &S)> App for Over<'_, A, S, R> {
-        type Action = A;
-
-        fn update(&mut self, _: &Window, actions: vec::Drain<'_, A>, _: &mut Commands<A>) {
-            for action in actions {
-                action.apply(self.state);
-                self.taken.push(action);
-            }
-        }
-
-        fn record(&self, frame: Frame<'_, A>) {
-            (self.record.borrow_mut())(frame.keep(), self.state);
-        }
-    }
-
-    /// An app of two closures: what its update does with an action, and what it shows.
-    pub(crate) struct Taking<A, T, R> {
+    /// An app of a state and two closures: what its update does to the state with an action, and
+    /// what it shows of it.
+    pub(crate) struct Taking<S, A, T, R> {
+        pub(crate) state: S,
         take: T,
         record: RefCell<R>,
         action: PhantomData<A>,
     }
 
-    impl<A, T, R> fmt::Debug for Taking<A, T, R> {
+    impl<S: fmt::Debug, A, T, R> fmt::Debug for Taking<S, A, T, R> {
         fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            f.write_str("Taking")
+            f.debug_struct("Taking")
+                .field("state", &self.state)
+                .finish_non_exhaustive()
         }
     }
 
-    impl<A, T, R> Taking<A, T, R>
+    impl<S, A, T, R> Taking<S, A, T, R>
     where
         A: 'static,
-        T: FnMut(A, &Window, &mut Commands<A>),
-        R: FnMut(&mut Ui<A>),
+        T: FnMut(&mut S, A, &Window, &mut Commands<A>),
+        R: FnMut(&mut Ui<A>, &S),
     {
-        pub(crate) const fn new(take: T, record: R) -> Self {
+        pub(crate) const fn new(state: S, take: T, record: R) -> Self {
             Self {
+                state,
                 take,
                 record: RefCell::new(record),
                 action: PhantomData,
@@ -1669,11 +1653,20 @@ pub(crate) mod test_internals {
         }
     }
 
-    impl<A, T, R> App for Taking<A, T, R>
+    /// The update of an app whose action is its next state.
+    type Replace<V> = fn(&mut V, V, &Window, &mut Commands<V>);
+
+    impl<V: 'static, R: FnMut(&mut Ui<V>, &V)> Taking<V, V, Replace<V>, R> {
+        pub(crate) const fn replacing(state: V, record: R) -> Self {
+            Self::new(state, |state, next, _, _| *state = next, record)
+        }
+    }
+
+    impl<S, A, T, R> App for Taking<S, A, T, R>
     where
         A: 'static,
-        T: FnMut(A, &Window, &mut Commands<A>),
-        R: FnMut(&mut Ui<A>),
+        T: FnMut(&mut S, A, &Window, &mut Commands<A>),
+        R: FnMut(&mut Ui<A>, &S),
     {
         type Action = A;
 
@@ -1684,12 +1677,12 @@ pub(crate) mod test_internals {
             commands: &mut Commands<A>,
         ) {
             for action in actions {
-                (self.take)(action, window, commands);
+                (self.take)(&mut self.state, action, window, commands);
             }
         }
 
         fn record(&self, frame: Frame<'_, A>) {
-            (self.record.borrow_mut())(frame.keep());
+            (self.record.borrow_mut())(frame.keep(), &self.state);
         }
     }
 
@@ -1699,18 +1692,21 @@ pub(crate) mod test_internals {
         pub(crate) fn frame_over<S>(
             &mut self,
             state: &mut S,
-            record: impl FnMut(&mut Ui<A>, &S),
+            mut record: impl FnMut(&mut Ui<A>, &S),
         ) -> Vec<A>
         where
             A: Moves<S>,
         {
-            let mut app = Over {
-                state,
-                record: RefCell::new(record),
-                taken: Vec::new(),
-            };
+            let mut app = Taking::new(
+                (state, Vec::new()),
+                |(state, taken), action: A, _, _| {
+                    action.apply(state);
+                    taken.push(action);
+                },
+                |ui, (state, _)| record(ui, state),
+            );
             self.frame_app(&mut app);
-            app.taken
+            app.state.1
         }
     }
 

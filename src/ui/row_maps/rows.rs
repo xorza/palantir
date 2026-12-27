@@ -17,7 +17,7 @@ use crate::ui::behavior::WidgetInput;
 use crate::ui::edit::Edit;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
-use crate::ui::routes::{KeyMatch, On, OpenEdit, Then, WidgetEdge};
+use crate::ui::routes::{EdgeTaker, KeyMatch, KeyTaker, OpenEdit, Route, Taker, WidgetEdge};
 use crate::ui::row_maps::{RowInput, RowMap};
 
 /// A kind of row: the wrapper that hands its closure what `$pattern` takes out of the input.
@@ -133,16 +133,19 @@ where
     reason = "the call makes the row, whatever becomes of the response"
 )]
 impl<E> Response<E> {
-    pub(crate) fn row<A: 'static>(
-        self,
-        ui: &mut Ui<A>,
-        edge: WidgetEdge,
-        map: impl RowMap<A>,
-    ) -> Self {
+    fn row<A: 'static>(self, ui: &mut Ui<A>, edge: WidgetEdge, map: impl RowMap<A>) -> Self {
         let slot = ui.maps.push(map);
         ui.recorder
             .routes
-            .push(On::Widget(self.id, edge), Then::Map(slot));
+            .push(Route::Edge(self.id, edge, EdgeTaker::Map(slot)));
+        self
+    }
+
+    pub(crate) fn event_row<A: 'static>(self, ui: &mut Ui<A>, map: impl RowMap<A>) -> Self {
+        let slot = ui.maps.push(map);
+        ui.recorder
+            .routes
+            .push(Route::Event(self.id, Taker::Map(slot)));
         self
     }
 
@@ -227,9 +230,8 @@ impl<E> Response<E> {
     where
         E: 'static,
     {
-        self.row(
+        self.event_row(
             ui,
-            WidgetEdge::Event,
             ByEvent {
                 map,
                 event: PhantomData,
@@ -275,7 +277,7 @@ impl<T: Clone + 'static> Response<Edit<T>> {
         map: impl Fn(T) -> A + 'static,
     ) -> Self {
         let value = PhantomData;
-        self.row(ui, WidgetEdge::Event, ByEdit::<COMMIT, T, _> { map, value })
+        self.event_row(ui, ByEdit::<COMMIT, T, _> { map, value })
     }
 
     /// The value moved, at each step of a gesture ([`Edit::Changed`]).
@@ -299,7 +301,7 @@ impl<A: 'static> Ui<A> {
         let reader = self.key_reader();
         self.recorder
             .routes
-            .push(On::Key(on, reader), Then::Map(slot));
+            .push(Route::Key(on, reader, KeyTaker::Map(slot)));
     }
 
     /// `shortcut` was pressed, its modifiers exactly, OS repeats among them. The open edit hands
@@ -332,7 +334,7 @@ impl<A: 'static> Ui<A> {
     /// keyboard.
     pub fn on_key_release(&mut self, key: Key, map: impl Fn() -> A + 'static) {
         let slot = self.maps.push(ByEdge(map));
-        self.recorder.routes.push(On::KeyUp(key), Then::Map(slot));
+        self.recorder.routes.push(Route::KeyUp(key, slot));
     }
 
     /// Every press that comes, whoever it is for, but one an overlay cuts off from the layer this
@@ -348,7 +350,7 @@ impl<A: 'static> Ui<A> {
         let plane = self.key_reader().plane;
         self.recorder
             .routes
-            .push(On::Pointer(wake, plane), Then::Map(slot));
+            .push(Route::Pointer(wake, plane, Taker::Map(slot)));
     }
 
     /// The person asked to close this window, or to quit the app, as the end of the session does,
@@ -358,6 +360,6 @@ impl<A: 'static> Ui<A> {
     /// ([docs](https://docs.rs/iced/latest/iced/window/fn.close_requests.html)).
     pub fn on_close_request(&mut self, map: impl Fn() -> A + 'static) {
         let slot = self.maps.push(ByEdge(map));
-        self.recorder.routes.push(On::CloseRequest, Then::Map(slot));
+        self.recorder.routes.push(Route::CloseRequest(slot));
     }
 }

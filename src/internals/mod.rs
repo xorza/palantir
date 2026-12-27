@@ -6,8 +6,6 @@
 //! only the crate's own tests and benches do. A module only the crate's own
 //! tests use is gated `#[cfg(test)]`.
 
-#[cfg(test)]
-pub(crate) mod bound;
 pub(crate) mod cache_fixture;
 pub(crate) mod compose_rig;
 pub mod dock_fixture;

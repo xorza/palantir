@@ -23,7 +23,7 @@ use crate::theme::combo_box::ComboBoxTheme;
 use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::menu::MenuTheme;
 use crate::theme::selection::Selection;
-use crate::ui::behavior::{Behavior, WidgetInput};
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::commands::UiCommands;
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
@@ -253,16 +253,9 @@ impl<T: Clone + 'static> Behavior for PicksOption<T> {
     type State = ();
     type Event = Edit<T>;
 
-    fn update(
-        &mut self,
-        (): &mut (),
-        input: WidgetInput<'_>,
-        _: &Window,
-        _: &mut UiCommands,
-        edits: &mut Vec<Edit<T>>,
-    ) {
+    fn update(&mut self, (): &mut (), input: WidgetInput<'_>, ctx: &mut BehaviorCtx<'_, Edit<T>>) {
         if let WidgetInput::Click(PointerButton::Left, _) = input {
-            Edit::step(self.0.clone(), edits);
+            Edit::step(self.0.clone(), ctx.events);
         }
     }
 }
@@ -279,9 +272,7 @@ impl Behavior for OpensByKey {
         &mut self,
         row: &mut TriggerRow<ComboBoxList>,
         input: WidgetInput<'_>,
-        _: &Window,
-        commands: &mut UiCommands,
-        _: &mut Vec<Infallible>,
+        ctx: &mut BehaviorCtx<'_, Infallible>,
     ) {
         let WidgetInput::Key(&press) = input else {
             return;
@@ -299,7 +290,7 @@ impl Behavior for OpensByKey {
             return;
         };
         if !row.is_shown() {
-            commands.acted_by_key();
+            ctx.commands.acted_by_key();
             row.put(Opening::Below, landing);
         }
     }

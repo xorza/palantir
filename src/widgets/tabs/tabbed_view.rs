@@ -8,10 +8,8 @@ use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::math::domain;
 use crate::theme::menu::MenuTheme;
 use crate::theme::tabs::TabsTheme;
-use crate::ui::behavior::Hears;
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{BehaviorCtx, Hears};
 use crate::ui::recorder::Recording;
-use crate::ui::window::Window;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::inner_response::InnerResponse;
@@ -248,11 +246,9 @@ impl Hears for PassesOn {
         &mut self,
         (): &mut (),
         &operation: &TabOperation,
-        _: &Window,
-        _: &mut UiCommands,
-        operations: &mut Vec<TabOperation>,
+        ctx: &mut BehaviorCtx<'_, TabOperation>,
     ) {
-        operations.push(operation);
+        ctx.events.push(operation);
     }
 }
 

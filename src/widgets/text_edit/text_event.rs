@@ -3,7 +3,6 @@
 use crate::primitives::input::interaction::response::Response;
 use crate::ui::Ui;
 use crate::ui::edit_end::EditEnd;
-use crate::ui::routes::WidgetEdge;
 use crate::ui::row_maps::{RowInput, RowMap};
 use crate::widgets::text_edit::TextEdit;
 
@@ -72,18 +71,18 @@ impl Response<TextEvent> {
     /// Each edit of the text, for a value that follows it as it is typed.
     pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(&str) -> A + 'static) -> Self {
         let on = TextEvent::Changed;
-        self.row(ui, WidgetEdge::Event, ByText { on, map })
+        self.event_row(ui, ByText { on, map })
     }
 
     /// The text once an edit that changed it is done, for a value taken whole.
     pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(&str) -> A + 'static) -> Self {
         let on = TextEvent::Committed;
-        self.row(ui, WidgetEdge::Event, ByText { on, map })
+        self.event_row(ui, ByText { on, map })
     }
 
     /// The end of an edit, whether it changed the text or not: a search field's Enter runs what it
     /// found, its Escape closes it.
     pub fn on_end<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(EditEnd) -> A + 'static) -> Self {
-        self.row(ui, WidgetEdge::Event, ByEnd(map))
+        self.event_row(ui, ByEnd(map))
     }
 }

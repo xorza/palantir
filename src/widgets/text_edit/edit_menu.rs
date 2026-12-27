@@ -3,8 +3,7 @@
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::pointer::PointerButton;
-use crate::ui::behavior::{Behavior, WidgetInput};
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit_end::EditEnd;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
@@ -78,29 +77,29 @@ impl Behavior for EditMenu {
         &mut self,
         state: &mut TextEditState,
         input: WidgetInput<'_>,
-        window: &Window,
-        commands: &mut UiCommands,
-        events: &mut Vec<TextEvent>,
+        ctx: &mut BehaviorCtx<'_, TextEvent>,
     ) {
+        let window = ctx.window;
         if !state.held {
             return;
         }
         match input {
             WidgetInput::Key(&press) => {
                 if let Some(action) = EditAction::from_keypress(press) {
-                    self.field.run(action, state, window, commands, events);
+                    self.field.run(action, state, ctx);
                     if EditAction::MENU.iter().any(|item| item.action == action) {
-                        commands.close_overlay(self.menu, OverlayClose::Requested);
+                        ctx.commands
+                            .close_overlay(self.menu, OverlayClose::Requested);
                     }
                 }
             }
-            WidgetInput::Commit => state.commit(events),
+            WidgetInput::Commit => state.commit(ctx.events),
             WidgetInput::Close(_) => {
                 let focused = window.focused();
                 if focused.is_none() || window.is_focus_within(self.menu) {
-                    commands.focus(self.field.id);
+                    ctx.commands.focus(self.field.id);
                 } else if focused != Some(self.field.id) {
-                    state.end(EditEnd::Blurred, events);
+                    state.end(EditEnd::Blurred, ctx.events);
                 }
             }
             _ => {}
@@ -123,14 +122,12 @@ impl Behavior for EditMenuRow {
         &mut self,
         state: &mut TextEditState,
         input: WidgetInput<'_>,
-        window: &Window,
-        commands: &mut UiCommands,
-        events: &mut Vec<TextEvent>,
+        ctx: &mut BehaviorCtx<'_, TextEvent>,
     ) {
         if let WidgetInput::Click(PointerButton::Left, _) = input
             && state.held
         {
-            self.field.run(self.action, state, window, commands, events);
+            self.field.run(self.action, state, ctx);
         }
     }
 }

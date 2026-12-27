@@ -17,12 +17,10 @@ use crate::theme::dock::DockTheme;
 use crate::theme::menu::MenuTheme;
 use crate::theme::tabs::TabsTheme;
 use crate::ui::Ui;
-use crate::ui::behavior::{Behavior, Hears, WidgetInput};
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{Behavior, BehaviorCtx, Hears, WidgetInput};
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
-use crate::ui::window::Window;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -342,12 +340,10 @@ impl<T: DockTab> Hears for HearsStrip<T> {
         &mut self,
         strips: &mut StripTabs<T>,
         heard: &TabOperation,
-        _: &Window,
-        _: &mut UiCommands,
-        operations: &mut Vec<DockOperation<T>>,
+        ctx: &mut BehaviorCtx<'_, DockOperation<T>>,
     ) {
         let tab_at = |slot: usize| strips.0[self.first + slot];
-        operations.push(match *heard {
+        ctx.events.push(match *heard {
             TabOperation::Activate(slot) => DockOperation::ActivateTab { tab: tab_at(slot) },
             TabOperation::Close(slot) => DockOperation::CloseTab { tab: tab_at(slot) },
             TabOperation::Move(_) => unreachable!("a dock carries its tabs itself"),
@@ -371,13 +367,11 @@ impl<T: DockTab> Hears for HearsSplit<T> {
         &mut self,
         (): &mut (),
         heard: &Edit<SplitSize>,
-        _: &Window,
-        _: &mut UiCommands,
-        operations: &mut Vec<DockOperation<T>>,
+        ctx: &mut BehaviorCtx<'_, DockOperation<T>>,
     ) {
         if let Edit::Changed(size) = *heard {
             let split = self.split;
-            operations.push(DockOperation::SetSize { split, size });
+            ctx.events.push(DockOperation::SetSize { split, size });
         }
     }
 }
@@ -408,13 +402,11 @@ impl<T: DockTab> Behavior for OpensTabMenu<T> {
         &mut self,
         menu: &mut TabMenu<T>,
         input: WidgetInput<'_>,
-        _: &Window,
-        commands: &mut UiCommands,
-        _: &mut Vec<Infallible>,
+        ctx: &mut BehaviorCtx<'_, Infallible>,
     ) {
         if let WidgetInput::Click(PointerButton::Right, click) = input {
             menu.0 = Some(self.target);
-            Menu::open_at(commands, self.chip, click.at);
+            Menu::open_at(ctx.commands, self.chip, click.at);
         }
     }
 }

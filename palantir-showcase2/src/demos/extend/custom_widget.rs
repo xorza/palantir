@@ -2,10 +2,10 @@
 
 use std::f32::consts::PI;
 
-use palantir::widget::{Behavior, Widget, WidgetInput};
+use palantir::widget::{Behavior, BehaviorCtx, Widget, WidgetInput};
 use palantir::{
     Align, Border, Chrome, Configure, Corners, DragPhase, Key, KeyFilter, LineCap, Panel,
-    PointerButton, Rect, Sense, Shape, Stroke, UiCommands, WidgetId, Window, fmt,
+    PointerButton, Rect, Sense, Shape, Stroke, WidgetId, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -156,14 +156,7 @@ impl Behavior for DialTurns {
     type State = i32;
     type Event = i32;
 
-    fn update(
-        &mut self,
-        held: &mut i32,
-        input: WidgetInput<'_>,
-        _: &Window,
-        _: &mut UiCommands,
-        turned: &mut Vec<i32>,
-    ) {
+    fn update(&mut self, held: &mut i32, input: WidgetInput<'_>, ctx: &mut BehaviorCtx<'_, i32>) {
         let to = match input {
             WidgetInput::Drag(PointerButton::Left, drag) => {
                 if drag.phase == DragPhase::Started {
@@ -176,7 +169,7 @@ impl Behavior for DialTurns {
             _ => return,
         };
         self.value = to.clamp(0, 100);
-        turned.push(self.value);
+        ctx.events.push(self.value);
     }
 }
 

@@ -18,10 +18,8 @@ use crate::primitives::text::text_input::TextInput;
 use crate::scene::layer::Layer;
 use crate::text::wrap::TextWrap;
 use crate::theme::tooltip::TooltipTheme;
-use crate::ui::behavior::{Behavior, WidgetInput};
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::recorder::{Recorder, Recording};
-use crate::ui::window::Window;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -264,9 +262,7 @@ impl Behavior for Dismisses {
         &mut self,
         state: &mut TooltipState,
         input: WidgetInput<'_>,
-        _: &Window,
-        _: &mut UiCommands,
-        _: &mut Vec<Infallible>,
+        _: &mut BehaviorCtx<'_, Infallible>,
     ) {
         if matches!(
             input,

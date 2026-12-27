@@ -28,16 +28,26 @@ pub trait Behavior: 'static {
     /// What it hands the app, as a slider its new number.
     type Event: 'static;
 
-    /// Take one edge. The commands are carried out, in order, once the app's rows for the edge and
-    /// the events ran, ahead of the next edge.
+    /// Take one edge.
     fn update(
         &mut self,
         state: &mut Self::State,
         input: WidgetInput<'_>,
-        window: &Window,
-        commands: &mut UiCommands,
-        events: &mut Vec<Self::Event>,
+        ctx: &mut BehaviorCtx<'_, Self::Event>,
     );
+}
+
+/// What a [`Behavior`] works with beside its state and the edge. The fields are public so a behavior
+/// borrows them apart.
+#[derive(Debug)]
+pub struct BehaviorCtx<'a, E> {
+    /// The layout of the last frame, and the input up to this edge.
+    pub window: &'a Window,
+    /// What the behavior asks for, carried out in order once the app's rows for the edge and the
+    /// events ran, ahead of the next edge.
+    pub commands: &'a mut UiCommands,
+    /// What it hands the app, in order.
+    pub events: &'a mut Vec<E>,
 }
 
 /// What a widget made of other widgets does with what one of them made, as a color picker with a
@@ -55,9 +65,7 @@ pub(crate) trait Hears: 'static {
         &mut self,
         state: &mut Self::State,
         heard: &Self::Heard,
-        window: &Window,
-        commands: &mut UiCommands,
-        events: &mut Vec<Self::Event>,
+        ctx: &mut BehaviorCtx<'_, Self::Event>,
     );
 }
 

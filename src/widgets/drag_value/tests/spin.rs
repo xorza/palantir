@@ -230,11 +230,12 @@ fn the_key_that_focuses_the_chip_does_not_edit_it() {
     for key in [Key::Char('5'), Key::Enter, Key::ArrowUp] {
         let mut edits = Vec::new();
         let mut app = Taking::new(
-            |edit: Option<Edit<f64>>, _: &Window, commands: &mut Commands<_>| match edit {
+            (),
+            |(), edit: Option<Edit<f64>>, _: &Window, commands: &mut Commands<_>| match edit {
                 Some(edit) => edits.push(edit),
                 None => commands.focus(id),
             },
-            |ui| {
+            |ui, ()| {
                 Panel::vstack().auto_id().show(ui, |ui| {
                     ui.on_key(key, |_| None);
                     let chip = DragValue::new(1.0_f64).id(id).show(ui);

@@ -220,13 +220,14 @@ fn a_close_request_goes_to_the_row_that_takes_it() {
     for unsaved in [false, true] {
         let asked = Cell::new(0);
         let mut app = Taking::new(
-            |(), window: &Window, commands: &mut Commands<()>| {
+            (),
+            |(), (), window: &Window, commands: &mut Commands<()>| {
                 asked.set(asked.get() + 1);
                 if !unsaved {
                     commands.close_window(window.token());
                 }
             },
-            |ui| {
+            |ui, ()| {
                 ui.on_shortcut(Shortcut::ctrl('Q'), |_| ());
                 ui.on_close_request(|| ());
             },
@@ -256,8 +257,11 @@ fn a_close_request_goes_to_the_row_that_takes_it() {
 #[test]
 fn a_call_keeps_the_window_commands_of_all_its_frames() {
     let mut app = Taking::new(
-        |(), window: &Window, commands: &mut Commands<()>| commands.close_window(window.token()),
-        |ui| {
+        (),
+        |(), (), window: &Window, commands: &mut Commands<()>| {
+            commands.close_window(window.token());
+        },
+        |ui, ()| {
             let quit = Button::new().id(WidgetId::from_hash("quit")).label("Quit");
             quit.show(ui).on_click(ui, |_| ());
         },
@@ -292,10 +296,14 @@ fn a_call_keeps_the_window_commands_of_all_its_frames() {
 
     let windows = [("A", WindowToken(3)), ("B", WindowToken(4))];
     let mut app = Taking::new(
-        |(title, token): (&'static str, WindowToken), _: &Window, commands: &mut Commands<_>| {
+        (),
+        |(),
+         (title, token): (&'static str, WindowToken),
+         _: &Window,
+         commands: &mut Commands<_>| {
             commands.open_window(token, WindowConfig::new(title));
         },
-        |ui| {
+        |ui, ()| {
             Panel::hstack().auto_id().show(ui, |ui| {
                 for (label, token) in windows {
                     let button = Button::new().id(WidgetId::from_hash(label)).label(label);

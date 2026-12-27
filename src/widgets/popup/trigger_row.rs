@@ -12,7 +12,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::anchor::Anchor;
-use crate::ui::behavior::{Behavior, WidgetInput};
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::commands::UiCommands;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
@@ -117,9 +117,7 @@ impl<K: 'static> Behavior for Opens<K> {
         &mut self,
         row: &mut TriggerRow<K>,
         input: WidgetInput<'_>,
-        _: &Window,
-        _: &mut UiCommands,
-        _: &mut Vec<Infallible>,
+        _: &mut BehaviorCtx<'_, Infallible>,
     ) {
         match (self.on, input) {
             (OpensOn::Click, WidgetInput::Click(PointerButton::Left, _)) => {
@@ -148,9 +146,7 @@ impl<K: 'static> Behavior for ClosesRow<K> {
         &mut self,
         row: &mut TriggerRow<K>,
         input: WidgetInput<'_>,
-        _: &Window,
-        _: &mut UiCommands,
-        _: &mut Vec<Infallible>,
+        _: &mut BehaviorCtx<'_, Infallible>,
     ) {
         if let WidgetInput::Close(_) = input {
             row.open = None;

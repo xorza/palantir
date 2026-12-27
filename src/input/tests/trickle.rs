@@ -456,11 +456,12 @@ fn a_space_that_acts_holds_the_keys_behind_it() {
 
     let text = RefCell::new(String::new());
     let mut app = Taking::new(
-        |act, _: &Window, commands: &mut Commands<Act>| match act {
+        (),
+        |(), act, _: &Window, commands: &mut Commands<Act>| match act {
             Act::Focus => commands.focus(field()),
             Act::Text(typed) => *text.borrow_mut() = typed,
         },
-        |ui| {
+        |ui, ()| {
             Panel::vstack().auto_id().show(ui, |ui| {
                 let button = Button::new().id(target()).show(ui);
                 button.on_click(ui, |_| Act::Focus);

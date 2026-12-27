@@ -4,8 +4,7 @@
 use std::marker::PhantomData;
 
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::ui::behavior::{Behavior, WidgetInput};
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::recorder::Recorder;
 use crate::ui::window::Window;
 use crate::widgets::dock::dock_operation::DockOperation;
@@ -110,15 +109,14 @@ impl<T: DockTab> Behavior for FollowsFocus<T> {
         &mut self,
         focus: &mut DockFocus,
         _: WidgetInput<'_>,
-        _: &Window,
-        _: &mut UiCommands,
-        operations: &mut Vec<DockOperation<T>>,
+        ctx: &mut BehaviorCtx<'_, DockOperation<T>>,
     ) {
         let group = Some(self.group);
         // One given back by an overlay came from here: an operation may have moved the group since.
         if focus.held != group && focus.focused != group {
             focus.focused = group;
-            operations.push(DockOperation::FocusGroup { group: self.group });
+            ctx.events
+                .push(DockOperation::FocusGroup { group: self.group });
         }
         focus.held = group;
     }

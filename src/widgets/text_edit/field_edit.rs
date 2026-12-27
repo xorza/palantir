@@ -17,8 +17,7 @@ use crate::primitives::layout::align::Align;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::probe::{Caret, TextProbe};
 use crate::text::text_pos::TextPos;
-use crate::ui::behavior::{Behavior, WidgetInput};
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit_end::EditEnd;
 use crate::ui::window::Window;
 use crate::widgets::text_edit::edit_action::EditAction;
@@ -95,16 +94,15 @@ impl FieldEdit {
         face: Face,
         state: &mut TextEditState,
         click: Click,
-        window: &Window,
-        events: &mut Vec<TextEvent>,
+        ctx: &mut BehaviorCtx<'_, TextEvent>,
     ) {
-        let hit = self.hit(face, state, window, click.local);
+        let hit = self.hit(face, state, ctx.window, click.local);
         // A press that brings the focus places the caret first, so its release selects all; a drag
         // or a double click keeps what it selected, as Chrome's address bar and Godot's
         // `LineEdit::select_all_on_focus` do.
         let brings_focus = mem::take(&mut state.fresh);
         let composing = state.composition.is_active();
-        state.act(self.rules, window.now(), events, |editor| {
+        state.act(self.rules, ctx.window.now(), ctx.events, |editor| {
             if brings_focus && self.select_all_on_focus {
                 editor.arm_select_all_on_release();
             }
@@ -124,24 +122,21 @@ impl FieldEdit {
         face: Face,
         state: &mut TextEditState,
         local: Vec2,
-        window: &Window,
-        events: &mut Vec<TextEvent>,
+        ctx: &mut BehaviorCtx<'_, TextEvent>,
     ) {
         if state.edit.drag_anchor.is_none() || state.composition.is_active() {
             return;
         }
-        let hit = self.hit(face, state, window, local);
-        state.act(self.rules, window.now(), events, |editor| {
+        let hit = self.hit(face, state, ctx.window, local);
+        state.act(self.rules, ctx.window.now(), ctx.events, |editor| {
             editor.drag_to(hit);
         });
     }
 
-    #[expect(
-        clippy::redundant_closure_for_method_calls,
-        reason = "the method's path names one editor lifetime, where `act` takes any"
-    )]
-    fn release(&self, state: &mut TextEditState, window: &Window, events: &mut Vec<TextEvent>) {
-        state.act(self.rules, window.now(), events, |editor| editor.release());
+    fn release(&self, state: &mut TextEditState, ctx: &mut BehaviorCtx<'_, TextEvent>) {
+        state.act(self.rules, ctx.window.now(), ctx.events, |editor| {
+            editor.release();
+        });
     }
 
     /// Run `act`, one a key or an input method makes: it acts on the caret a press just placed, which
@@ -169,12 +164,10 @@ impl FieldEdit {
         &self,
         action: EditAction,
         state: &mut TextEditState,
-        window: &Window,
-        commands: &mut UiCommands,
-        events: &mut Vec<TextEvent>,
+        ctx: &mut BehaviorCtx<'_, TextEvent>,
     ) {
-        self.act_by_key(state, window, events, |editor| {
-            action.exec(editor, commands, self.id);
+        self.act_by_key(state, ctx.window, ctx.events, |editor| {
+            action.exec(editor, ctx.commands, self.id);
         });
     }
 
@@ -183,12 +176,11 @@ impl FieldEdit {
         face: Face,
         press: KeyPress,
         state: &mut TextEditState,
-        window: &Window,
-        commands: &mut UiCommands,
-        events: &mut Vec<TextEvent>,
+        ctx: &mut BehaviorCtx<'_, TextEvent>,
     ) {
+        let window = ctx.window;
         if types(press) {
-            self.act_by_key(state, window, events, |editor| {
+            self.act_by_key(state, window, ctx.events, |editor| {
                 editor.insert_str(press.text.as_str());
             });
             return;
@@ -196,17 +188,17 @@ impl FieldEdit {
         if press.key == Key::Enter && !self.rules.multiline && !press.mods.has_command() {
             // The Enter that opened the field may still be held.
             if !press.repeat {
-                self.submit(state, events);
+                self.submit(state, ctx.events);
             }
             return;
         }
         if let Some(action) = EditAction::from_keypress(press) {
-            self.run(action, state, window, commands, events);
+            self.run(action, state, ctx);
             return;
         }
         let layout = self.layout(face, state, window);
         let mut cancels = false;
-        self.act_by_key(state, window, events, |editor| {
+        self.act_by_key(state, window, ctx.events, |editor| {
             match apply_key(editor, press) {
                 KeyOutcome::Blur => cancels = true,
                 KeyOutcome::Probe(probe) => probe.apply(editor, window, &layout),
@@ -222,7 +214,7 @@ impl FieldEdit {
             }
         });
         if cancels {
-            self.end(EditEnd::Canceled, state, commands, events);
+            self.end(EditEnd::Canceled, state, ctx);
         }
     }
 
@@ -237,16 +229,10 @@ impl FieldEdit {
     }
 
     /// End the session while the field holds the focus.
-    fn end(
-        &self,
-        end: EditEnd,
-        state: &mut TextEditState,
-        commands: &mut UiCommands,
-        events: &mut Vec<TextEvent>,
-    ) {
-        state.end(end, events);
+    fn end(&self, end: EditEnd, state: &mut TextEditState, ctx: &mut BehaviorCtx<'_, TextEvent>) {
+        state.end(end, ctx.events);
         if self.presence == Presence::Always {
-            commands.clear_focus();
+            ctx.commands.clear_focus();
         }
     }
 
@@ -255,9 +241,7 @@ impl FieldEdit {
         &self,
         state: &mut TextEditState,
         input: WidgetInput<'_>,
-        window: &Window,
-        commands: &mut UiCommands,
-        events: &mut Vec<TextEvent>,
+        ctx: &mut BehaviorCtx<'_, TextEvent>,
     ) {
         match input {
             WidgetInput::Focus(true) if !state.held && self.presence == Presence::Always => {
@@ -265,14 +249,14 @@ impl FieldEdit {
                 state.fresh = true;
             }
             WidgetInput::Focus(false)
-                if state.held && !EditMenu::holds_session(window, self.id) =>
+                if state.held && !EditMenu::holds_session(ctx.window, self.id) =>
             {
-                state.end(EditEnd::Blurred, events);
+                state.end(EditEnd::Blurred, ctx.events);
             }
             // As browsers and Qt focus a field on the press that opens its menu.
-            WidgetInput::Click(PointerButton::Right, _) => commands.focus(self.id),
-            WidgetInput::Commit if state.held => state.commit(events),
-            WidgetInput::End(end) if state.held => self.end(end, state, commands, events),
+            WidgetInput::Click(PointerButton::Right, _) => ctx.commands.focus(self.id),
+            WidgetInput::Commit if state.held => state.commit(ctx.events),
+            WidgetInput::End(end) if state.held => self.end(end, state, ctx),
             _ => {}
         }
     }
@@ -286,11 +270,10 @@ impl Behavior for FieldEdit {
         &mut self,
         state: &mut TextEditState,
         input: WidgetInput<'_>,
-        window: &Window,
-        commands: &mut UiCommands,
-        events: &mut Vec<TextEvent>,
+        ctx: &mut BehaviorCtx<'_, TextEvent>,
     ) {
-        self.follow_session(state, input, window, commands, events);
+        let window = ctx.window;
+        self.follow_session(state, input, ctx);
         let Some(face) = self.face else {
             return;
         };
@@ -306,32 +289,32 @@ impl Behavior for FieldEdit {
         }
         match input {
             WidgetInput::Press(PointerButton::Left, click) => {
-                self.press(face, state, click, window, events);
+                self.press(face, state, click, ctx);
             }
             WidgetInput::Drag(PointerButton::Left, drag) => {
-                self.drag_to(face, state, drag.local, window, events);
+                self.drag_to(face, state, drag.local, ctx);
                 if drag.ended() {
-                    self.release(state, window, events);
+                    self.release(state, ctx);
                 }
             }
             WidgetInput::Release(PointerButton::Left)
             | WidgetInput::Click(PointerButton::Left, _) => {
-                self.release(state, window, events);
+                self.release(state, ctx);
             }
             WidgetInput::Pointer(PointerEvent::Moved(at)) => {
                 let local = window.input().local_point(self.id, at);
-                self.drag_to(face, state, local, window, events);
+                self.drag_to(face, state, local, ctx);
             }
             WidgetInput::Key(&press) if self.filter.takes(press.class()) => {
-                self.key(face, press, state, window, commands, events);
+                self.key(face, press, state, ctx);
             }
             WidgetInput::Typed(text) => {
-                self.act_by_key(state, window, events, |editor| editor.insert_str(text));
+                self.act_by_key(state, window, ctx.events, |editor| editor.insert_str(text));
             }
             WidgetInput::Pasted(text) => {
-                self.act_by_key(state, window, events, |editor| editor.paste(text));
+                self.act_by_key(state, window, ctx.events, |editor| editor.paste(text));
             }
-            WidgetInput::Compose => self.act_by_key(state, window, events, |editor| {
+            WidgetInput::Compose => self.act_by_key(state, window, ctx.events, |editor| {
                 // It types nothing until it commits, but deletes the selection first, as browsers do.
                 if editor.has_selection() {
                     editor.replace_selection("", EditKind::Delete);

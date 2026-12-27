@@ -3,7 +3,7 @@
 use glam::Vec2;
 
 use crate::host::harness::Harness;
-use crate::internals::bound::Bound;
+use crate::host::harness::test_internals::Taking;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
@@ -70,7 +70,7 @@ fn a_dismissed_popup_is_gone_in_its_frame_and_gives_the_input_back() {
         main_escapes: u32,
     }
     let main = WidgetId::from_hash("main-bg");
-    let mut app = Bound::new(
+    let mut app = Taking::replacing(
         Scene {
             open: true,
             main_clicks: 0,
@@ -113,7 +113,7 @@ fn a_dismissed_popup_is_gone_in_its_frame_and_gives_the_input_back() {
     let outside = Vec2::new(300.0, 300.0);
     for escape in [false, true] {
         let mut h = Harness::acting(SURFACE);
-        app.value = Scene {
+        app.state = Scene {
             open: true,
             main_clicks: 0,
             main_escapes: 0,
@@ -131,7 +131,7 @@ fn a_dismissed_popup_is_gone_in_its_frame_and_gives_the_input_back() {
             main_clicks: 0,
             main_escapes: 0,
         };
-        assert_eq!(app.value, closed, "escape {escape}");
+        assert_eq!(app.state, closed, "escape {escape}");
         let records = h.ui().tree(Layer::Popup).records.len();
         assert_eq!(records, 0, "escape {escape}: gone in the same frame");
 
@@ -143,7 +143,7 @@ fn a_dismissed_popup_is_gone_in_its_frame_and_gives_the_input_back() {
             main_clicks: 1,
             main_escapes: 1,
         };
-        assert_eq!(app.value, under, "escape {escape}: the next go to Main");
+        assert_eq!(app.state, under, "escape {escape}: the next go to Main");
     }
 }
 
@@ -151,7 +151,7 @@ fn a_dismissed_popup_is_gone_in_its_frame_and_gives_the_input_back() {
 #[test]
 fn a_click_that_closes_and_the_one_after_it_both_land() {
     let at = Vec2::new(300.0, 300.0);
-    let mut app = Bound::new((true, false), |ui, &(open, clicked)| {
+    let mut app = Taking::replacing((true, false), |ui, &(open, clicked)| {
         Panel::vstack()
             .auto_id()
             .size(SizeSpec::FILL)
@@ -173,7 +173,7 @@ fn a_click_that_closes_and_the_one_after_it_both_land() {
     h.click(at);
     h.click(at);
     h.frame_app(&mut app);
-    assert_eq!(app.value, (false, true));
+    assert_eq!(app.state, (false, true));
 }
 
 /// A row closes the overlay it sits in through the scope, with no handle: a clicked row in a bare

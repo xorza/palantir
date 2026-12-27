@@ -7,8 +7,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag::{Drag, DragPhase};
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::shortcut::Shortcut;
-use crate::ui::behavior::{Behavior, WidgetInput};
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::recorder::Recorder;
 use crate::ui::window::Window;
 
@@ -79,9 +78,7 @@ impl<S: HoldsCarry> Behavior for GivesUp<S> {
         &mut self,
         state: &mut S,
         input: WidgetInput<'_>,
-        _: &Window,
-        _: &mut UiCommands,
-        _: &mut Vec<Infallible>,
+        _: &mut BehaviorCtx<'_, Infallible>,
     ) {
         if let WidgetInput::Key(&press) = input
             && ESCAPE.matches(press)

@@ -2,9 +2,7 @@
 
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::pointer::PointerButton;
-use crate::ui::behavior::{Behavior, WidgetInput};
-use crate::ui::commands::UiCommands;
-use crate::ui::window::Window;
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::widgets::dock::dock_operation::DockOperation;
 use crate::widgets::dock::dock_tab::DockTab;
 use crate::widgets::dock::pane_geometry::DropTarget;
@@ -52,19 +50,17 @@ impl<T: DockTab> Behavior for CarriesTab<T> {
         &mut self,
         held: &mut TabDrag<T>,
         input: WidgetInput<'_>,
-        window: &Window,
-        _: &mut UiCommands,
-        operations: &mut Vec<DockOperation<T>>,
+        ctx: &mut BehaviorCtx<'_, DockOperation<T>>,
     ) {
         let WidgetInput::Drag(PointerButton::Left, drag) = input else {
             return;
         };
-        let let_go = held.carry.follow(self.tab, drag, self.chip, window);
+        let let_go = held.carry.follow(self.tab, drag, self.chip, ctx.window);
         if held.carry.carried().is_some() {
             return;
         }
         if let Some(target) = held.target.take().filter(|_| let_go) {
-            operations.push(DockOperation::MoveTab {
+            ctx.events.push(DockOperation::MoveTab {
                 tab: self.tab,
                 to: target.drop(),
             });

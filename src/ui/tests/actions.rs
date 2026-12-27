@@ -31,8 +31,8 @@ use crate::primitives::input::tab_end::TabEnd;
 use crate::primitives::layout::sizing::Sizing;
 use crate::ui::Ui;
 use crate::ui::app::App;
-use crate::ui::behavior::{Behavior, WidgetInput};
-use crate::ui::commands::{Commands, UiCommands};
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
+use crate::ui::commands::Commands;
 use crate::ui::frame::Frame;
 use crate::ui::frame_report::FrameProcessing;
 use crate::ui::routes::OpenEdit;
@@ -504,25 +504,18 @@ impl Behavior for Counting {
     type State = u32;
     type Event = u32;
 
-    fn update(
-        &mut self,
-        state: &mut u32,
-        input: WidgetInput<'_>,
-        _: &Window,
-        commands: &mut UiCommands,
-        events: &mut Vec<u32>,
-    ) {
+    fn update(&mut self, state: &mut u32, input: WidgetInput<'_>, ctx: &mut BehaviorCtx<'_, u32>) {
         match input {
-            WidgetInput::Key(press) if press.key == Key::Escape => commands.clear_focus(),
+            WidgetInput::Key(press) if press.key == Key::Escape => ctx.commands.clear_focus(),
             WidgetInput::Key(_) => {
                 *state += 1;
-                events.push(*state);
+                ctx.events.push(*state);
             }
-            WidgetInput::Pasted(text) => events.push(text.len() as u32),
-            WidgetInput::Commit => events.push(*state + 100),
+            WidgetInput::Pasted(text) => ctx.events.push(text.len() as u32),
+            WidgetInput::Commit => ctx.events.push(*state + 100),
             WidgetInput::Focus(true) => {
                 if let Some(next) = self.answers {
-                    commands.focus(next);
+                    ctx.commands.focus(next);
                 }
             }
             _ => {}

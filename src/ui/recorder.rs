@@ -54,10 +54,11 @@ use crate::ui::frame_asks::{FrameAsks, RecordWake};
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::layer_scope::LayerScope;
 use crate::ui::layout_reads::{LayoutReads, RowFit, ScrollHold};
-use crate::ui::overlay_close::OverlayClose;
 use crate::ui::overlay_stack::OverlayStack;
 use crate::ui::record_pass::RecordPass;
-use crate::ui::routes::{KeyMatch, On, OpenEdit, Routes, Then, WidgetEdge};
+use crate::ui::routes::{
+    EdgeTaker, KeyMatch, KeyTaker, OpenEdit, Route, Routes, Taker, WidgetEdge,
+};
 use crate::ui::window;
 use crate::ui::window::Window;
 use crate::window::cursor_icon::CursorIcon;
@@ -162,8 +163,8 @@ impl Recorder {
     /// Have `behavior` take the input of the widget `part` until the next record, with the state and
     /// the events of the widget `whole` it is a part of, as a bar's title is.
     pub(crate) fn behave<B: Behavior>(&mut self, part: WidgetId, whole: WidgetId, behavior: B) {
-        self.routes
-            .behave(On::Widget(part, WidgetEdge::Any), whole, behavior);
+        let at = self.routes.hold(whole, behavior);
+        self.routes.push(Route::Input(part, at));
     }
 
     /// Have `hears` take what the widget `part` makes, with the state and the events of the widget
@@ -180,8 +181,9 @@ impl Recorder {
         whole: WidgetId,
         behavior: B,
     ) {
-        let on = On::Pointer(wake, self.forest.cur_plane());
-        self.routes.behave(on, whole, behavior);
+        let taker = Taker::Behave(self.routes.hold(whole, behavior));
+        let plane = self.forest.cur_plane();
+        self.routes.push(Route::Pointer(wake, plane, taker));
     }
 
     /// Have `behavior` take a press of `shortcut` for the widget `whole`, heard where the record
@@ -193,8 +195,8 @@ impl Recorder {
         behavior: B,
     ) {
         let on = KeyMatch::Shortcut(shortcut, OpenEdit::Keep);
-        let on = On::Key(on, self.key_reader());
-        self.routes.behave(on, whole, behavior);
+        let taker = KeyTaker::Behave(self.routes.hold(whole, behavior));
+        self.routes.push(Route::Key(on, self.key_reader(), taker));
     }
 
     /// Have `behavior` take a press of `shortcut` for the widget `whole`, whoever it is granted to
@@ -205,8 +207,9 @@ impl Recorder {
         whole: WidgetId,
         behavior: B,
     ) {
-        let on = On::Key(KeyMatch::Overheard(shortcut), self.key_reader());
-        self.routes.behave(on, whole, behavior);
+        let on = KeyMatch::Overheard(shortcut);
+        let taker = KeyTaker::Behave(self.routes.hold(whole, behavior));
+        self.routes.push(Route::Key(on, self.key_reader(), taker));
     }
 
     /// Have `behavior` take, for the widget `id`, each press of `classes` while the focus is in it,
@@ -218,8 +221,10 @@ impl Recorder {
         id: WidgetId,
         behavior: B,
     ) {
-        let on = On::Key(KeyMatch::Within(classes, id), self.key_reader_as(id));
-        self.routes.behave(on, id, behavior);
+        let on = KeyMatch::Within(classes, id);
+        let taker = KeyTaker::Behave(self.routes.hold(id, behavior));
+        self.routes
+            .push(Route::Key(on, self.key_reader_as(id), taker));
     }
 
     /// Have `behavior` take, for the widget `whole`, the focus as it comes to `container` or to a
@@ -231,23 +236,22 @@ impl Recorder {
         whole: WidgetId,
         behavior: B,
     ) {
-        self.routes.behave(On::FocusIn(container), whole, behavior);
+        let at = self.routes.hold(whole, behavior);
+        self.routes.push(Route::FocusIn(container, at));
     }
 
     /// Close the overlay `overlay` on Escape and on a press on its barrier.
     pub(crate) fn dismiss_by(&mut self, barrier: WidgetId, overlay: WidgetId) {
-        let close = Then::Close(overlay, OverlayClose::Dismissed);
-        self.routes.push(On::Outside(barrier), close);
-        self.routes.push(On::Escape(overlay), close);
+        self.routes.push(Route::Outside { barrier, overlay });
+        self.routes.push(Route::Escape(overlay));
     }
 
     /// Have a click of the widget `id` close the innermost overlay recording now, if there is one.
     pub(crate) fn close_on_click(&mut self, id: WidgetId) {
         if let Some(overlay) = self.overlays.innermost() {
-            self.routes.push(
-                On::Widget(id, WidgetEdge::Click(PointerButton::Left)),
-                Then::Close(overlay, OverlayClose::Requested),
-            );
+            let click = WidgetEdge::Click(PointerButton::Left);
+            self.routes
+                .push(Route::Edge(id, click, EdgeTaker::Close(overlay)));
         }
     }
 
@@ -255,15 +259,17 @@ impl Recorder {
     /// granted the press.
     pub(crate) fn activate_on(&mut self, keys: KeyFilter, id: WidgetId) {
         let reader = self.key_reader_as(id);
+        let on = KeyMatch::Strike(keys, id);
         self.routes
-            .push(On::Key(KeyMatch::Strike(keys, id), reader), Then::Click(id));
+            .push(Route::Key(on, reader, KeyTaker::Click(id)));
     }
 
     /// Have `shortcut` click the widget `id`, heard where the record stands.
     pub(crate) fn click_on(&mut self, shortcut: Shortcut, id: WidgetId) {
         let on = KeyMatch::Shortcut(shortcut, OpenEdit::Commit);
         let reader = self.key_reader();
-        self.routes.push(On::Key(on, reader), Then::Click(id));
+        self.routes
+            .push(Route::Key(on, reader, KeyTaker::Click(id)));
     }
 
     pub(super) fn key_reader(&self) -> KeyReader {

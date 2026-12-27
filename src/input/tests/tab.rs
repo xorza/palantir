@@ -6,7 +6,6 @@ use glam::{UVec2, Vec2};
 
 use crate::host::harness::Harness;
 use crate::host::harness::test_internals::Taking;
-use crate::internals::bound::Bound;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
@@ -244,7 +243,7 @@ fn tab_enters_the_popup_that_blocks_and_escape_gives_focus_back() {
         (false, Some("c"), &[(false, "d"), (false, "a")], Some("a")),
     ] {
         let label = format!("blocks {blocks}, from {from:?}");
-        let mut app = Bound::new(true, move |ui, &open| {
+        let mut app = Taking::replacing(true, move |ui, &open| {
             Panel::vstack().auto_id().show(ui, |ui| {
                 for name in ["a", "c", "d"] {
                     stop(ui, name);
@@ -402,11 +401,12 @@ fn the_key_that_focuses_a_button_does_not_click_it() {
     for key in [Key::Char(' '), Key::Enter] {
         let clicks = Cell::new(0);
         let mut app = Taking::new(
-            |act, _: &Window, commands: &mut Commands<Act>| match act {
+            (),
+            |(), act, _: &Window, commands: &mut Commands<Act>| match act {
                 Act::Focus => commands.focus(id("button")),
                 Act::Click => clicks.set(clicks.get() + 1),
             },
-            |ui| {
+            |ui, ()| {
                 Panel::vstack().auto_id().show(ui, |ui| {
                     if ui.focused().is_none() {
                         ui.on_key(key, |_| Act::Focus);

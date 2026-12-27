@@ -22,7 +22,7 @@ use crate::text::font_weight::FontWeight;
 use crate::text::wrap::TextWrap;
 use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use crate::ui::behavior::{Behavior, Hears, WidgetInput};
+use crate::ui::behavior::{Behavior, BehaviorCtx, Hears, WidgetInput};
 use crate::ui::commands::UiCommands;
 use crate::ui::edit_end::EditEnd;
 use crate::ui::recorder::Recorder;
@@ -55,15 +55,13 @@ impl Behavior for OpensEditor {
         &mut self,
         state: &mut EditableLabelState,
         input: WidgetInput<'_>,
-        window: &Window,
-        commands: &mut UiCommands,
-        _: &mut Vec<Infallible>,
+        ctx: &mut BehaviorCtx<'_, Infallible>,
     ) {
         let opens = match input {
             WidgetInput::Click(PointerButton::Left, click) => click.count == 2,
             WidgetInput::Key(&press) => {
                 !press.repeat
-                    && window.focused() == Some(self.id)
+                    && ctx.window.focused() == Some(self.id)
                     && (press.class() == KeyClass::Enter || OPENS.matches(press))
             }
             // The editor was asked for since the last record, and did not show.
@@ -75,7 +73,7 @@ impl Behavior for OpensEditor {
         };
         if opens {
             state.editing = true;
-            commands.focus(self.id);
+            ctx.commands.focus(self.id);
         }
     }
 }
@@ -96,9 +94,7 @@ impl Hears for ClosesEditor {
         &mut self,
         state: &mut EditableLabelState,
         event: &TextEvent,
-        _: &Window,
-        _: &mut UiCommands,
-        _: &mut Vec<Infallible>,
+        _: &mut BehaviorCtx<'_, Infallible>,
     ) {
         if let TextEvent::Ended(_) = event {
             state.editing = false;

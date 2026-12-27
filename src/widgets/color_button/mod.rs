@@ -8,7 +8,7 @@ use crate::primitives::input::interaction::response::Response;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::theme::color_picker::ColorPickerTheme;
-use crate::ui::behavior::Hears;
+use crate::ui::behavior::{BehaviorCtx, Hears};
 use crate::ui::commands::UiCommands;
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
@@ -38,11 +38,9 @@ impl Hears for PassesOn {
         &mut self,
         (): &mut (),
         edit: &Edit<RgbaF32>,
-        _: &Window,
-        _: &mut UiCommands,
-        edits: &mut Vec<Edit<RgbaF32>>,
+        ctx: &mut BehaviorCtx<'_, Edit<RgbaF32>>,
     ) {
-        edits.push(*edit);
+        ctx.events.push(*edit);
     }
 }
 

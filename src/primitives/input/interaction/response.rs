@@ -69,7 +69,7 @@ pub struct Response<E = Infallible> {
     /// What the widget's press effect follows.
     pub(crate) press: PressEdge,
     /// The type of the events the widget makes, which says which rows it takes; holds nothing.
-    pub event: PhantomData<fn() -> E>,
+    pub(crate) event: PhantomData<fn() -> E>,
 }
 
 impl<E> Clone for Response<E> {

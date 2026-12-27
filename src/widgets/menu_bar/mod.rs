@@ -21,7 +21,7 @@ use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::menu::MenuTheme;
 use crate::theme::menu_bar::MenuBarTheme;
 use crate::theme::selection::Selection;
-use crate::ui::behavior::{Behavior, WidgetInput};
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::commands::UiCommands;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recording;
@@ -147,10 +147,9 @@ impl Behavior for BarPart {
         &mut self,
         row: &mut MenuBarRow,
         input: WidgetInput<'_>,
-        window: &Window,
-        commands: &mut UiCommands,
-        _: &mut Vec<Infallible>,
+        ctx: &mut BehaviorCtx<'_, Infallible>,
     ) {
+        let window = ctx.window;
         match (*self, input) {
             (Self::Bar(landing), WidgetInput::Key(_)) => {
                 let focused = window.focused().filter(|focus| row.titles.contains(focus));
@@ -158,7 +157,7 @@ impl Behavior for BarPart {
                     && !row.is_at(title)
                     && !window.input().is_disabled(title)
                 {
-                    commands.acted_by_key();
+                    ctx.commands.acted_by_key();
                     row.open(window, title, landing);
                 }
             }
@@ -197,7 +196,7 @@ impl Behavior for BarPart {
                 }
                 let to = row.titles[to];
                 if row.open.is_some_and(|open| open.carries_focus(window)) {
-                    commands.focus_by_key(to);
+                    ctx.commands.focus_by_key(to);
                 }
                 row.open(window, to, MenuLanding::First);
             }
@@ -208,7 +207,7 @@ impl Behavior for BarPart {
                     }
                     // The barrier took the press and the focus with it, which a press on a title
                     // gives the title.
-                    commands.focus(over);
+                    ctx.commands.focus(over);
                 }
             }
             (Self::Barrier(barrier), WidgetInput::Pointer(PointerEvent::Moved(at))) => {
@@ -226,7 +225,7 @@ impl Behavior for BarPart {
                     return;
                 };
                 if open.carries_focus(window) || window.input().is_pressed(barrier) {
-                    commands.focus(over);
+                    ctx.commands.focus(over);
                 }
                 row.open(window, over, MenuLanding::First);
             }

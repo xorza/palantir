@@ -19,8 +19,7 @@ use crate::primitives::layout::track::Track;
 use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::splitter::SplitterTheme;
-use crate::ui::behavior::{Behavior, WidgetInput};
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recording;
 use crate::ui::window::Window;
@@ -391,15 +390,13 @@ impl Behavior for SeamMoves {
         &mut self,
         held: &mut Self::State,
         input: WidgetInput<'_>,
-        window: &Window,
-        _: &mut UiCommands,
-        edits: &mut Vec<Self::Event>,
+        ctx: &mut BehaviorCtx<'_, Self::Event>,
     ) {
-        let lets_go = input.ends() && window.is_disabled(self.divider);
+        let lets_go = input.ends() && ctx.window.is_disabled(self.divider);
         if lets_go || held.is_some_and(|drag| drag.of != self.of) {
             *held = None;
         }
-        let seam = self.panes.seam(window, self.floors);
+        let seam = self.panes.seam(ctx.window, self.floors);
         if let WidgetInput::Drag(PointerButton::Left, drag) = input {
             // The travel is from the press, so it latches where the drag starts alone: later, the
             // seam has moved by a part of it.
@@ -422,11 +419,11 @@ impl Behavior for SeamMoves {
                 && self.move_to(seam, latched.first + travel)
             {
                 latched.now = self.size;
-                edits.push(Edit::Changed(self.size));
+                ctx.events.push(Edit::Changed(self.size));
             }
             if drag.ended() {
                 if self.size.differs(latched.start) {
-                    edits.push(Edit::Committed(self.size));
+                    ctx.events.push(Edit::Committed(self.size));
                 }
                 *held = None;
             }
@@ -464,7 +461,7 @@ impl Behavior for SeamMoves {
             _ => return,
         };
         if moved {
-            Edit::step(self.size, edits);
+            Edit::step(self.size, ctx.events);
         }
     }
 }

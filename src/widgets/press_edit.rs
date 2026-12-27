@@ -6,8 +6,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::math::domain::vec2;
-use crate::ui::behavior::{Behavior, WidgetInput};
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
 use crate::ui::window::Window;
 
@@ -78,10 +77,9 @@ impl<P: PointedValue> Behavior for PressEdit<P> {
         &mut self,
         held: &mut Self::State,
         input: WidgetInput<'_>,
-        window: &Window,
-        _: &mut UiCommands,
-        edits: &mut Vec<Self::Event>,
+        ctx: &mut BehaviorCtx<'_, Self::Event>,
     ) {
+        let window = ctx.window;
         if input.ends() && window.is_disabled(self.id) {
             *held = None;
             return;
@@ -114,7 +112,7 @@ impl<P: PointedValue> Behavior for PressEdit<P> {
                 self.value.travel(press);
                 let now = self.value.value();
                 if !P::same(before, now) {
-                    Edit::step(now, edits);
+                    Edit::step(now, ctx.events);
                 }
                 return;
             }
@@ -122,7 +120,7 @@ impl<P: PointedValue> Behavior for PressEdit<P> {
         };
         let now = self.value.value();
         if !P::same(before, now) {
-            edits.push(Edit::Changed(now));
+            ctx.events.push(Edit::Changed(now));
         }
         if !ends {
             if let Some(held) = held {
@@ -131,7 +129,7 @@ impl<P: PointedValue> Behavior for PressEdit<P> {
         } else if let Some(Held { start, .. }) = held.take()
             && !P::same(start, now)
         {
-            edits.push(Edit::Committed(now));
+            ctx.events.push(Edit::Committed(now));
         }
     }
 }

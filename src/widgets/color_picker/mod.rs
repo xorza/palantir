@@ -17,8 +17,7 @@ use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::primitives::math::domain;
 use crate::theme::color_picker::ColorPickerTheme;
-use crate::ui::behavior::{Behavior, Hears, WidgetInput};
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{Behavior, BehaviorCtx, Hears, WidgetInput};
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
@@ -465,12 +464,10 @@ impl Behavior for WatchesHand {
         &mut self,
         state: &mut PickerState,
         input: WidgetInput<'_>,
-        window: &Window,
-        _: &mut UiCommands,
-        _: &mut Vec<Infallible>,
+        ctx: &mut BehaviorCtx<'_, Infallible>,
     ) {
         state.by = match input {
-            WidgetInput::Key(_) if !DragValue::is_editing(window, self.part) => Hand::Nudges,
+            WidgetInput::Key(_) if !DragValue::is_editing(ctx.window, self.part) => Hand::Nudges,
             _ => Hand::Picks,
         };
     }
@@ -493,9 +490,7 @@ impl Hears for MovesAxes {
         &mut self,
         state: &mut PickerState,
         edit: &Edit<ColorCoords>,
-        _: &Window,
-        _: &mut UiCommands,
-        edits: &mut Vec<Edit<RgbaF32>>,
+        ctx: &mut BehaviorCtx<'_, Edit<RgbaF32>>,
     ) {
         match *edit {
             Edit::Changed(at) => {
@@ -504,9 +499,9 @@ impl Hears for MovesAxes {
                     Self::Field => axes.with_saturation(at.saturation()).with_value(at.value()),
                     Self::Hue => axes.with_hue(at.hue()),
                 };
-                state.move_axes(next, edits);
+                state.move_axes(next, ctx.events);
             }
-            Edit::Committed(_) => state.commit(state.by, edits),
+            Edit::Committed(_) => state.commit(state.by, ctx.events),
         }
     }
 }
@@ -524,13 +519,11 @@ impl Hears for Fades {
         &mut self,
         state: &mut PickerState,
         edit: &Edit<RgbaF32>,
-        _: &Window,
-        _: &mut UiCommands,
-        edits: &mut Vec<Edit<RgbaF32>>,
+        ctx: &mut BehaviorCtx<'_, Edit<RgbaF32>>,
     ) {
         match *edit {
-            Edit::Changed(at) => state.fade(at.a, edits),
-            Edit::Committed(_) => state.commit(state.by, edits),
+            Edit::Changed(at) => state.fade(at.a, ctx.events),
+            Edit::Committed(_) => state.commit(state.by, ctx.events),
         }
     }
 }
@@ -548,13 +541,11 @@ impl Hears for SetsChannel {
         &mut self,
         state: &mut PickerState,
         edit: &Edit<i64>,
-        _: &Window,
-        _: &mut UiCommands,
-        edits: &mut Vec<Edit<RgbaF32>>,
+        ctx: &mut BehaviorCtx<'_, Edit<RgbaF32>>,
     ) {
         match *edit {
-            Edit::Changed(number) => state.set_channel(self.0, number, edits),
-            Edit::Committed(_) => state.commit(state.by, edits),
+            Edit::Changed(number) => state.set_channel(self.0, number, ctx.events),
+            Edit::Committed(_) => state.commit(state.by, ctx.events),
         }
     }
 }
@@ -575,19 +566,17 @@ impl Hears for NamesHex {
         &mut self,
         state: &mut PickerState,
         event: &TextEvent,
-        window: &Window,
-        _: &mut UiCommands,
-        edits: &mut Vec<Edit<RgbaF32>>,
+        ctx: &mut BehaviorCtx<'_, Edit<RgbaF32>>,
     ) {
         if matches!(event, TextEvent::Committed)
-            && let Some(text) = TextEdit::draft(window, self.hex)
+            && let Some(text) = TextEdit::draft(ctx.window, self.hex)
             && let Ok(typed) = text.trim().parse::<RgbaF32>()
         {
             let shown = state.shown.color;
             let (new, old) = (typed.to_srgba8(), shown.to_srgba8());
             if (new.r, new.g, new.b) != (old.r, old.g, old.b) {
-                state.name(typed.with_alpha(shown.a), edits);
-                state.commit(Hand::Picks, edits);
+                state.name(typed.with_alpha(shown.a), ctx.events);
+                state.commit(Hand::Picks, ctx.events);
             }
         }
     }
@@ -606,9 +595,7 @@ impl Hears for SwitchesModel {
         &mut self,
         state: &mut PickerState,
         edit: &Edit<ColorModel>,
-        _: &Window,
-        _: &mut UiCommands,
-        _: &mut Vec<Infallible>,
+        _: &mut BehaviorCtx<'_, Infallible>,
     ) {
         if let Edit::Committed(model) = *edit {
             state.show_in(model);
@@ -631,9 +618,7 @@ impl Behavior for PicksSwatch {
         &mut self,
         state: &mut PickerState,
         input: WidgetInput<'_>,
-        _: &Window,
-        _: &mut UiCommands,
-        edits: &mut Vec<Edit<RgbaF32>>,
+        ctx: &mut BehaviorCtx<'_, Edit<RgbaF32>>,
     ) {
         if let WidgetInput::Click(PointerButton::Left, _) = input {
             let color = if self.with_alpha {
@@ -641,8 +626,8 @@ impl Behavior for PicksSwatch {
             } else {
                 self.color.with_alpha(state.shown.color.a)
             };
-            state.name(color, edits);
-            state.commit(Hand::Picks, edits);
+            state.name(color, ctx.events);
+            state.commit(Hand::Picks, ctx.events);
         }
     }
 }

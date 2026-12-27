@@ -635,8 +635,9 @@ fn a_second_pass_hovers_what_the_first_laid_out() {
     let swapped = Cell::new(false);
     let reads = RefCell::new(Vec::new());
     let mut app = Taking::new(
-        |(), _: &Window, _: &mut Commands<()>| swapped.set(true),
-        |ui| {
+        (),
+        |(), (), _: &Window, _: &mut Commands<()>| swapped.set(true),
+        |ui, ()| {
             let id = if swapped.get() { after } else { before };
             let block = Block::new().id(id).size((100.0, 100.0)).sense(Sense::CLICK);
             let response = block.show(ui).on_click(ui, |_| ());

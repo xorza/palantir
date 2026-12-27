@@ -8,11 +8,9 @@ use crate::primitives::input::key_class::KeyClass;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerButton;
-use crate::ui::behavior::{Behavior, Hears, WidgetInput};
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{Behavior, BehaviorCtx, Hears, WidgetInput};
 use crate::ui::edit::Edit;
 use crate::ui::edit_end::EditEnd;
-use crate::ui::window::Window;
 use crate::widgets::axis_keys::{self, AxisKeys, Travel};
 use crate::widgets::bound_num::{Num, Numeric, StoreRule, TravelRule};
 use crate::widgets::text_edit::TextEdit;
@@ -162,8 +160,7 @@ impl<T: Numeric> NumberDrag<T> {
         &mut self,
         press: KeyPress,
         state: &mut DragValueState,
-        commands: &mut UiCommands,
-        edits: &mut Vec<Edit<T>>,
+        ctx: &mut BehaviorCtx<'_, Edit<T>>,
     ) {
         let erases = matches!(press.key, Key::Backspace | Key::Delete);
         match press.class() {
@@ -175,8 +172,12 @@ impl<T: Numeric> NumberDrag<T> {
                 if let DragValueState::Editing(Some(gesture)) = state {
                     self.value.bind().store(gesture.now);
                 }
-                TextEdit::open(commands, self.id, self.value.bind().edit_text().to_string());
-                commands.type_into(self.id, press.text.as_str());
+                TextEdit::open(
+                    ctx.commands,
+                    self.id,
+                    self.value.bind().edit_text().to_string(),
+                );
+                ctx.commands.type_into(self.id, press.text.as_str());
             }
             // A scrub owns the value: its next step would take the key's back.
             _ if matches!(state, DragValueState::Scrubbing(_)) => {}
@@ -191,7 +192,7 @@ impl<T: Numeric> NumberDrag<T> {
                 };
                 let travel = Travel::of(press, AxisKeys::SPIN_BUTTON);
                 if bound.commit_travel(travel, keys, self.rule.store()) {
-                    Edit::step(self.value, edits);
+                    Edit::step(self.value, ctx.events);
                 }
             }
         }
@@ -206,10 +207,9 @@ impl<T: Numeric> Behavior for NumberDrag<T> {
         &mut self,
         state: &mut DragValueState,
         input: WidgetInput<'_>,
-        window: &Window,
-        commands: &mut UiCommands,
-        edits: &mut Vec<Edit<T>>,
+        ctx: &mut BehaviorCtx<'_, Edit<T>>,
     ) {
+        let window = ctx.window;
         match input {
             // Left-button scrub only: other buttons' drags (context menu, canvas pan) must neither
             // move nor commit.
@@ -230,9 +230,9 @@ impl<T: Numeric> Behavior for NumberDrag<T> {
                 if !window.is_disabled(self.id) {
                     scrub.follow(drag.travel.x, scale);
                     self.value = scrub.value(self.value, self.rule);
-                    scrub.gesture.reach(self.value, edits);
+                    scrub.gesture.reach(self.value, ctx.events);
                     if drag.ended() {
-                        scrub.gesture.commit(self.value, edits);
+                        scrub.gesture.commit(self.value, ctx.events);
                     }
                 }
                 if drag.ended() {
@@ -240,15 +240,17 @@ impl<T: Numeric> Behavior for NumberDrag<T> {
                 }
             }
             WidgetInput::Click(PointerButton::Left, _) if self.editable => state.open(),
-            WidgetInput::Key(&press) => self.key(press, state, commands, edits),
+            WidgetInput::Key(&press) => self.key(press, state, ctx),
             // The editor was asked for since the last record, and did not show.
             WidgetInput::End(end) if !TextEdit::in_session(window, self.id) => {
                 if let DragValueState::Editing(gesture) = mem::take(state)
                     && let Some(gesture) = gesture
                 {
                     match end {
-                        EditEnd::Canceled => gesture.cancel(self.value, edits),
-                        EditEnd::Submitted | EditEnd::Blurred => gesture.commit(self.value, edits),
+                        EditEnd::Canceled => gesture.cancel(self.value, ctx.events),
+                        EditEnd::Submitted | EditEnd::Blurred => {
+                            gesture.commit(self.value, ctx.events);
+                        }
                     }
                 }
             }
@@ -278,9 +280,7 @@ impl<T: Numeric> Hears for TypesNumber<T> {
         &mut self,
         state: &mut DragValueState,
         event: &TextEvent,
-        window: &Window,
-        _: &mut UiCommands,
-        edits: &mut Vec<Edit<T>>,
+        ctx: &mut BehaviorCtx<'_, Edit<T>>,
     ) {
         let DragValueState::Editing(gesture) = state else {
             return;
@@ -290,25 +290,25 @@ impl<T: Numeric> Hears for TypesNumber<T> {
                 let mut bound = self.value.bind();
                 let gesture = gesture.get_or_insert(Gesture::from(bound.stored()));
                 bound.store(gesture.now);
-                let text = TextEdit::draft(window, self.id).unwrap_or_default();
+                let text = TextEdit::draft(ctx.window, self.id).unwrap_or_default();
                 match bound.parse(text) {
                     Some(typed) => bound.commit_typed(typed, self.rule.store()),
                     None => bound.store(gesture.start),
                 };
-                gesture.reach(self.value, edits);
+                gesture.reach(self.value, ctx.events);
             }
             TextEvent::Committed => {
                 if let Some(gesture) = gesture.take() {
                     self.value.bind().store(gesture.now);
-                    gesture.commit(self.value, edits);
+                    gesture.commit(self.value, ctx.events);
                 }
             }
             TextEvent::Ended(end) => {
                 match (end, gesture.take()) {
                     (_, None) => {}
-                    (EditEnd::Canceled, Some(gesture)) => gesture.cancel(self.value, edits),
+                    (EditEnd::Canceled, Some(gesture)) => gesture.cancel(self.value, ctx.events),
                     (EditEnd::Submitted | EditEnd::Blurred, Some(gesture)) => {
-                        gesture.commit(self.value, edits);
+                        gesture.commit(self.value, ctx.events);
                     }
                 }
                 *state = DragValueState::Idle;

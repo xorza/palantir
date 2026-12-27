@@ -2356,7 +2356,6 @@ Response
         pub left: PressState
         pub right: PressState
         pub middle: PressState
-        pub event: PhantomData<fn() -> E>
         impl Response
             pub const fn idle(id: WidgetId) -> Self
         impl<E> Response<E>
@@ -3619,7 +3618,14 @@ widget::Behavior
     trait Behavior: 'static
         type State: Default + 'static
         type Event: 'static
-        fn update(&mut self, state: &mut Self::State, input: WidgetInput<'_>, window: &Window, commands: &mut UiCommands, events: &mut Vec<Self::Event>)
+        fn update(&mut self, state: &mut Self::State, input: WidgetInput<'_>, ctx: &mut BehaviorCtx<'_, Self::Event>)
+
+widget::BehaviorCtx
+    struct BehaviorCtx<'a, E>
+        pub window: &'a Window
+        pub commands: &'a mut UiCommands
+        pub events: &'a mut Vec<E>
+        impl<'a, E: Debug> Debug for BehaviorCtx<'a, E>
 
 widget::CallerOwned
     struct CallerOwned: Clone, Copy, Debug

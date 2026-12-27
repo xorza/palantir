@@ -18,7 +18,7 @@ use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
 use crate::theme::expander::ExpanderTheme;
 use crate::theme::look::theme_slot::ThemeSlot;
-use crate::ui::behavior::{Behavior, WidgetInput};
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::commands::UiCommands;
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recording;
@@ -303,14 +303,12 @@ impl Behavior for Toggles {
         &mut self,
         state: &mut ExpanderState,
         input: WidgetInput<'_>,
-        _: &Window,
-        _: &mut UiCommands,
-        edits: &mut Vec<Edit<bool>>,
+        ctx: &mut BehaviorCtx<'_, Edit<bool>>,
     ) {
         if let WidgetInput::Click(PointerButton::Left, _) = input {
             let open = !state.open.unwrap_or(self.start_open);
             state.open = Some(open);
-            Edit::step(open, edits);
+            Edit::step(open, ctx.events);
         }
     }
 }

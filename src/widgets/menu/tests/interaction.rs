@@ -3,7 +3,7 @@
 use glam::Vec2;
 
 use crate::host::harness::Harness;
-use crate::internals::bound::Bound;
+use crate::host::harness::test_internals::Taking;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -336,7 +336,7 @@ fn a_menu_below_toggles_on_a_click_and_hangs_from_its_trigger() {
 fn a_menu_at_a_point_shows_while_its_caller_keeps_it_open() {
     let id = WidgetId::from_hash("canvas-menu");
     let row = WidgetId::from_hash("row");
-    let mut app = Bound::new(false, move |ui, &open| {
+    let mut app = Taking::replacing(false, move |ui, &open| {
         Button::new().id(trigger_id()).label("focus").show(ui);
         if open {
             let menu = Menu::at(Vec2::new(60.0, 70.0)).id(id).show(ui, |ui| {
@@ -354,7 +354,7 @@ fn a_menu_at_a_point_shows_while_its_caller_keeps_it_open() {
         Some(trigger_id()),
         "premise: the keyboard holds focus"
     );
-    app.value = true;
+    app.state = true;
     h.frame_app(&mut app);
     h.frame_app(&mut app);
     assert_eq!(h.node_of(id).map(|at| at.plane.layer), Some(Layer::Menu));
@@ -367,7 +367,7 @@ fn a_menu_at_a_point_shows_while_its_caller_keeps_it_open() {
     let at = h.center_of(row);
     h.click(at);
     h.frame_app(&mut app);
-    assert!(!app.value, "a clicked row closes it");
+    assert!(!app.state, "a clicked row closes it");
 }
 
 /// The ids `menu`'s body recorded, its direct children in order.

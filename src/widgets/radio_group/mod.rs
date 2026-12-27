@@ -26,12 +26,10 @@ use crate::theme::radio::RadioTheme;
 use crate::theme::segmented::SegmentedTheme;
 use crate::theme::text_style::TextStyle;
 use crate::theme::toggle::ToggleTheme;
-use crate::ui::behavior::{Behavior, WidgetInput};
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
-use crate::ui::window::Window;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -243,9 +241,7 @@ impl Behavior for WalksByKey {
         &mut self,
         memory: &mut GroupMemory,
         input: WidgetInput<'_>,
-        window: &Window,
-        commands: &mut UiCommands,
-        _: &mut Vec<Infallible>,
+        ctx: &mut BehaviorCtx<'_, Infallible>,
     ) {
         let WidgetInput::Key(&press) = input else {
             return;
@@ -253,12 +249,14 @@ impl Behavior for WalksByKey {
         if !Shortcut::key(press.key).matches(press) {
             return;
         }
-        let focused = (0..memory.skipped.len())
-            .find(|&idx| window.is_focus_within(option_id(self.group, idx as u32)));
+        let focused = (0..memory.skipped.len()).find(|&idx| {
+            ctx.window
+                .is_focus_within(option_id(self.group, idx as u32))
+        });
         if let Some(target) = focused.and_then(|at| memory.reached_by(press.key, at)) {
             let option = option_id(self.group, target);
-            commands.focus_by_key(option);
-            commands.click(option);
+            ctx.commands.focus_by_key(option);
+            ctx.commands.click(option);
         }
     }
 }
@@ -278,15 +276,13 @@ impl<T: Clone + 'static> Behavior for Picks<T> {
         &mut self,
         memory: &mut GroupMemory,
         input: WidgetInput<'_>,
-        _: &Window,
-        _: &mut UiCommands,
-        edits: &mut Vec<Edit<T>>,
+        ctx: &mut BehaviorCtx<'_, Edit<T>>,
     ) {
         if let WidgetInput::Click(PointerButton::Left, _) = input
             && memory.checked != Some(self.idx)
         {
             memory.checked = Some(self.idx);
-            Edit::step(self.value.clone(), edits);
+            Edit::step(self.value.clone(), ctx.events);
         }
     }
 }

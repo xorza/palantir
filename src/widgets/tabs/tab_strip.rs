@@ -32,8 +32,7 @@ use crate::theme::menu::MenuTheme;
 use crate::theme::selection::Selection;
 use crate::theme::tabs::TabsTheme;
 use crate::theme::text_style::TextStyle;
-use crate::ui::behavior::{Behavior, WidgetInput};
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::layout_reads::RowFit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
@@ -422,12 +421,10 @@ impl Behavior for Gives {
         &mut self,
         (): &mut (),
         input: WidgetInput<'_>,
-        _: &Window,
-        _: &mut UiCommands,
-        operations: &mut Vec<TabOperation>,
+        ctx: &mut BehaviorCtx<'_, TabOperation>,
     ) {
         if let WidgetInput::Click(PointerButton::Left, _) = input {
-            operations.push(self.0);
+            ctx.events.push(self.0);
         }
     }
 }
@@ -448,25 +445,24 @@ impl Behavior for Carries {
         &mut self,
         state: &mut StripState,
         input: WidgetInput<'_>,
-        window: &Window,
-        _: &mut UiCommands,
-        operations: &mut Vec<TabOperation>,
+        ctx: &mut BehaviorCtx<'_, TabOperation>,
     ) {
         let WidgetInput::Drag(PointerButton::Left, drag) = input else {
             return;
         };
         let Self { strip, slot, key } = *self;
         let chip = TabStrip::chip_id(strip, key);
-        if !state.carry.follow(key, drag, chip, window) {
+        if !state.carry.follow(key, drag, chip, ctx.window) {
             return;
         }
         let keys = state.keys.iter().copied();
         // The gaps on both sides of a chip are where it is.
-        if let Some(to) = dropped_slot(window, strip, keys, drag.at)
+        if let Some(to) = dropped_slot(ctx.window, strip, keys, drag.at)
             && to != slot
             && to != slot + 1
         {
-            operations.push(TabOperation::Move(TabMove { from: slot, to }));
+            ctx.events
+                .push(TabOperation::Move(TabMove { from: slot, to }));
         }
     }
 }
@@ -509,16 +505,14 @@ impl Behavior for Travels {
         &mut self,
         (): &mut (),
         input: WidgetInput<'_>,
-        _: &Window,
-        _: &mut UiCommands,
-        operations: &mut Vec<TabOperation>,
+        ctx: &mut BehaviorCtx<'_, TabOperation>,
     ) {
         if let WidgetInput::Key(&press) = input
             && let Some(target) = self.target(press)
             && self.selected != Some(target)
         {
             self.selected = Some(target);
-            operations.push(TabOperation::Activate(target));
+            ctx.events.push(TabOperation::Activate(target));
         }
     }
 }

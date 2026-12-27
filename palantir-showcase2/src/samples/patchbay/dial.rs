@@ -3,10 +3,10 @@
 use std::f32::consts::PI;
 
 use palantir::glam::Vec2;
-use palantir::widget::{Behavior, Configurator, Widget, WidgetInput};
+use palantir::widget::{Behavior, BehaviorCtx, Configurator, Widget, WidgetInput};
 use palantir::{
     Chrome, Configure, Corners, DragPhase, Key, KeyFilter, LineCap, PointerButton, Rect, Response,
-    Sense, Shape, Size, Stroke, UiCommands, Window,
+    Sense, Shape, Size, Stroke,
 };
 
 use crate::action::Ui;
@@ -77,14 +77,7 @@ impl Behavior for Turn {
     type State = Held;
     type Event = f32;
 
-    fn update(
-        &mut self,
-        held: &mut Held,
-        input: WidgetInput<'_>,
-        _: &Window,
-        _: &mut UiCommands,
-        turned: &mut Vec<f32>,
-    ) {
+    fn update(&mut self, held: &mut Held, input: WidgetInput<'_>, ctx: &mut BehaviorCtx<'_, f32>) {
         let to = match input {
             WidgetInput::Drag(PointerButton::Left, drag) => {
                 if drag.phase == DragPhase::Started {
@@ -97,7 +90,7 @@ impl Behavior for Turn {
             _ => return,
         };
         self.value = to.clamp(0.0, 1.0);
-        turned.push(self.value);
+        ctx.events.push(self.value);
     }
 }
 

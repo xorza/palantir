@@ -183,6 +183,7 @@ pub mod widget {
     pub use crate::theme::look::theme_slot::ThemeSlot;
     pub use crate::theme::selection::Selection;
     pub use crate::ui::behavior::Behavior;
+    pub use crate::ui::behavior::BehaviorCtx;
     #[expect(
         clippy::module_name_repetitions,
         reason = "what a widget takes, apart from the window's own input"

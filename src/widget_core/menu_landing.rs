@@ -6,10 +6,8 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::input::tab_end::TabEnd;
-use crate::ui::behavior::{Behavior, WidgetInput};
-use crate::ui::commands::UiCommands;
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::recorder::Recorder;
-use crate::ui::window::Window;
 
 /// The row a menu the keyboard opens focuses, as WAI-ARIA's menu button and select-only
 /// combobox move visual focus on open
@@ -61,9 +59,7 @@ impl Behavior for EntersByArrow {
         &mut self,
         (): &mut (),
         input: WidgetInput<'_>,
-        window: &Window,
-        commands: &mut UiCommands,
-        _: &mut Vec<Infallible>,
+        ctx: &mut BehaviorCtx<'_, Infallible>,
     ) {
         let WidgetInput::Key(&press) = input else {
             return;
@@ -72,14 +68,16 @@ impl Behavior for EntersByArrow {
         if !down && !Shortcut::key(Key::ArrowUp).matches(press) {
             return;
         }
-        if window.is_focus_within(self.menu) {
+        if ctx.window.is_focus_within(self.menu) {
             return;
         }
         match self.landing {
-            MenuLanding::Row(row) => commands.focus_by_key(row),
-            MenuLanding::First if down => commands.focus_within_by_key(self.menu, TabEnd::First),
+            MenuLanding::Row(row) => ctx.commands.focus_by_key(row),
+            MenuLanding::First if down => {
+                ctx.commands.focus_within_by_key(self.menu, TabEnd::First);
+            }
             MenuLanding::First | MenuLanding::Last => {
-                commands.focus_within_by_key(self.menu, TabEnd::Last);
+                ctx.commands.focus_within_by_key(self.menu, TabEnd::Last);
             }
         }
     }
