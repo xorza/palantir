@@ -277,11 +277,11 @@ mod tests {
 
     fn opened(preset: &str) -> (Harness, Shell) {
         let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-        let mut shell = Shell::open(Page::Scroll);
+        let mut shell = Shell::open(Page::Scroll, h.assets());
         for _ in 0..2 {
-            h.frame(|ui| {
+            shell.frame(&mut h, |shell, ui| {
                 set_preset::<ScrollDemo>(ui, preset);
-                palantir::App::record(&mut shell, MAIN_WINDOW, ui);
+                shell.show(MAIN_WINDOW, ui);
             });
         }
         (h, shell)

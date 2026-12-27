@@ -1,7 +1,7 @@
 //! Backdrops over the Settings sample add no allocation to a steady frame.
 
 use palantir::{
-    App, Configure, Lens, Material, MaterialPaint, Paint, Panel, Rect, RgbaF32, Shape, SizeSpec, Ui,
+    Configure, Lens, Material, MaterialPaint, Paint, Panel, Rect, RgbaF32, Shape, SizeSpec, Ui,
 };
 use palantir_showcase2::{MAIN_WINDOW, Page, Shell};
 
@@ -21,7 +21,7 @@ fn backdrops(ui: &mut Ui, shell: &mut Shell, look: Look, under: RgbaF32) {
         .id_salt("alloc-backdrop")
         .size(SizeSpec::FILL)
         .show(ui, |ui| {
-            shell.record(MAIN_WINDOW, ui);
+            shell.show(MAIN_WINDOW, ui);
             Panel::canvas()
                 .id_salt("alloc-backdrops")
                 .size(SizeSpec::FILL)
@@ -53,7 +53,7 @@ fn backdrops(ui: &mut Ui, shell: &mut Shell, look: Look, under: RgbaF32) {
 fn backdrop_cpu_frames_alloc_free() {
     for look in [Look::Plain, Look::Frosted, Look::Glass] {
         for flips in [false, true] {
-            let mut shell = Shell::open(Page::Settings);
+            let mut shell = None;
             let mut odd = false;
             audit_compose_frames(0, |frontend| {
                 odd = flips && !odd;
@@ -62,7 +62,9 @@ fn backdrop_cpu_frames_alloc_free() {
                 } else {
                     RgbaF32::srgb(0.1, 0.3, 1.0)
                 };
-                frontend.frame(|ui| backdrops(ui, &mut shell, look, under))
+                let shell =
+                    shell.get_or_insert_with(|| Shell::open(Page::Settings, frontend.assets()));
+                frontend.frame(|ui| backdrops(ui, shell, look, under))
             });
         }
     }

@@ -94,7 +94,7 @@ fn images_survive_format_change_without_reupload() {
     let mut h = VisualRig::new(UVec2::new(128, 128));
     let image = h
         .host
-        .ui()
+        .assets()
         .load_image(&test_image())
         .expect("fixture image fits every supported GPU");
     let scene = |ui: &mut Ui| image_scene(ui, &image);

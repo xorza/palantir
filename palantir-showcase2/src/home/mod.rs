@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Axis, Border, Button, Chrome, ColorEffect, Configure, CubicBezier, EffectName, EffectPaint,
-    EffectParams, EffectSource, Justify, LineCap, LineJoin, PaintAnimation, PaintRepeat, Panel,
-    Rect, Reduction, RgbaF32, Scroll, Shape, Size, SizeSpec, Sizing, Stroke, Text, TextStyle,
-    TextWrap, Ui, VAlign, WidgetId, fmt,
+    Assets, Axis, Border, Button, Chrome, ColorEffect, Configure, CubicBezier, EffectName,
+    EffectPaint, EffectParams, EffectSource, Justify, LineCap, LineJoin, PaintAnimation,
+    PaintRepeat, Panel, Rect, Reduction, RgbaF32, Scroll, Shape, Size, SizeSpec, Sizing, Stroke,
+    Text, TextStyle, TextWrap, Ui, VAlign, WidgetId, fmt,
 };
 
 use crate::app_state::AppState;
@@ -85,12 +85,14 @@ impl Counter {
     }
 }
 
+pub(crate) fn load(assets: &mut Assets) {
+    let trails = EffectSource::new(include_str!("trails.wgsl"));
+    assets
+        .load_effect(TRAILS, trails)
+        .expect("the page's effect meets the contract");
+}
+
 fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
-    if !ui.has_effect(TRAILS) {
-        let trails = EffectSource::new(include_str!("trails.wgsl"));
-        ui.load_effect(TRAILS, trails)
-            .expect("the page's effect meets the contract");
-    }
     ui.with_singleton::<Home, _>(|ui, home| {
         let opened = *home.opened.get_or_insert_with(|| Opened {
             at: ui.now(),
@@ -438,7 +440,7 @@ mod tests {
     use std::time::Duration;
 
     use palantir::glam::UVec2;
-    use palantir::{Harness, Preference, Reduction, UiPreferences};
+    use palantir::{Harness, Preference, Reduction};
 
     use crate::home::DRAW;
     use crate::page::Page;
@@ -455,7 +457,7 @@ mod tests {
     #[test]
     fn no_frame_follows_the_trails() {
         let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
-        let mut shell = Shell::open(Page::Home);
+        let mut shell = Shell::open(Page::Home, h.assets());
         h.frame_app(&mut shell);
         let report = h.frame_app(&mut shell);
         assert!(!report.repaint_requested);
@@ -471,12 +473,9 @@ mod tests {
     #[test]
     fn reduced_motion_draws_the_trails_at_once() {
         let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
-        let mut shell = Shell::open(Page::Home);
+        let mut shell = Shell::open(Page::Home, h.assets());
         h.frame_app(&mut shell);
-        h.ui_mut().set_preferences(UiPreferences {
-            motion: Preference::Fixed(Reduction::Reduced),
-            ..UiPreferences::default()
-        });
+        shell.app.settings.preferences.motion = Preference::Fixed(Reduction::Reduced);
         for _ in 0..3 {
             h.advance(Duration::from_millis(16));
             h.frame_app(&mut shell);

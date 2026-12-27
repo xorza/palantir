@@ -47,11 +47,11 @@ fn a_matching_effect_loads() {
     assert!(registry.contains(water));
 
     let h = Harness::new(UVec2::new(8, 8));
-    assert!(!h.ui().has_effect(RING));
-    h.ui()
+    assert!(!h.assets().has_effect(RING));
+    h.assets()
         .load_effect(RING, ring(ring_wgsl(RING_PARAMS, RING_ENTRY)))
         .unwrap();
-    assert!(h.ui().has_effect(RING));
+    assert!(h.assets().has_effect(RING));
 }
 
 /// Each refusal is its own case.
@@ -479,10 +479,10 @@ fn a_reload_keeps_the_image_count() {
         ))
     };
     let mut h = Harness::mono(UVec2::new(8, 8));
-    h.ui().load_effect(ours, source()).unwrap();
+    h.assets().load_effect(ours, source()).unwrap();
     assert_panics_with(
         "effect `ours` was loaded with 0 images and is loaded again with 1",
-        || h.ui().load_effect(ours, source().image_slots(1)),
+        || h.assets().load_effect(ours, source().image_slots(1)),
     );
     let mut painted = false;
     h.frame(|ui| {
@@ -553,7 +553,7 @@ const RIPPLE_WGSL: &str = concat!(
 #[test]
 fn a_theme_names_only_loaded_effects() {
     let mut h = Harness::mono(UVec2::new(16, 16));
-    h.ui()
+    h.assets()
         .load_effect(BLEND, EffectSource::new(BLEND_WGSL))
         .unwrap();
     let scheme = h.ui().color_scheme();
@@ -571,7 +571,7 @@ fn a_theme_names_only_loaded_effects() {
     };
     let missing = EffectName::named("missing").unwrap();
     assert_eq!(
-        h.ui_mut().set_scheme_theme(scheme, naming("missing")),
+        h.set_scheme_theme(scheme, naming("missing")),
         Err(ThemeEffectError::UnloadedPress(missing))
     );
     assert_eq!(
@@ -580,7 +580,7 @@ fn a_theme_names_only_loaded_effects() {
     );
     let blend = EffectName::named(BLEND.name()).unwrap();
     assert_eq!(
-        h.ui_mut().set_scheme_theme(scheme, naming(BLEND.name())),
+        h.set_scheme_theme(scheme, naming(BLEND.name())),
         Err(ThemeEffectError::NotPress(blend))
     );
     assert_eq!(
@@ -601,7 +601,7 @@ fn a_theme_names_only_loaded_effects() {
         (),
     );
     assert_eq!(
-        h.ui_mut().set_scheme_theme(scheme, wearing("missing")),
+        h.set_scheme_theme(scheme, wearing("missing")),
         Err(ThemeEffectError::UnloadedMaterial(missing_material))
     );
     assert_eq!(
@@ -614,7 +614,7 @@ fn a_theme_names_only_loaded_effects() {
         (),
     ));
     assert_eq!(
-        h.ui_mut().set_scheme_theme(scheme, scrimmed),
+        h.set_scheme_theme(scheme, scrimmed),
         Err(ThemeEffectError::UnloadedMaterial(missing_material))
     );
     let blend_material = MaterialEffect::new(
@@ -622,7 +622,7 @@ fn a_theme_names_only_loaded_effects() {
         (),
     );
     assert_eq!(
-        h.ui_mut().set_scheme_theme(scheme, wearing(BLEND.name())),
+        h.set_scheme_theme(scheme, wearing(BLEND.name())),
         Err(ThemeEffectError::NotMaterial(blend_material))
     );
     assert_eq!(
@@ -635,8 +635,7 @@ fn a_theme_names_only_loaded_effects() {
         (),
     );
     assert_eq!(
-        h.ui_mut()
-            .set_scheme_theme(scheme, wearing("palantir.frosted")),
+        h.set_scheme_theme(scheme, wearing("palantir.frosted")),
         Err(ThemeEffectError::MaterialParams {
             effect: frosted,
             want: 2,
@@ -659,16 +658,15 @@ fn a_theme_names_only_loaded_effects() {
     );
     let mut glassy = Theme::stock(scheme);
     glassy.tooltip.material = Some(Material::glass(Lens::WINDOW_GLASS));
-    h.ui_mut().set_scheme_theme(scheme, glassy).unwrap();
+    h.set_scheme_theme(scheme, glassy).unwrap();
 
-    h.ui_mut()
-        .set_scheme_theme(scheme, naming("palantir.sparkle"))
+    h.set_scheme_theme(scheme, naming("palantir.sparkle"))
         .unwrap();
     let ours = EffectName::<PressParams>::named("ours").unwrap();
-    h.ui()
+    h.assets()
         .load_effect(ours, EffectSource::new(RIPPLE_WGSL))
         .unwrap();
-    h.ui_mut().set_scheme_theme(scheme, naming("ours")).unwrap();
+    h.set_scheme_theme(scheme, naming("ours")).unwrap();
     assert_eq!(
         h.ui()
             .scheme_theme(scheme)

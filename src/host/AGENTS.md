@@ -18,6 +18,14 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   Refused: a `bool` setter for each, which keeps what is set and what is read in two forms
   ([C-CUSTOM-TYPE](https://rust-lang.github.io/api-guidelines/type-safety.html)). Cost: a caller
   that moves one states the others.
+- **A closure, a harness and an `OffscreenHost` have settings to edit** (`edit_settings`), as a
+  closure has no state to say them from. An app that calls `begin` says its own over them.
+- **Vsync is said by the record alone.** Refused: a setter on the host's builder, a second route,
+  for one swapchain rebuild ahead of the first frame.
+- **A new window's title bar takes the scheme of a window already open**, until its first record
+  says its own.
+- **An app takes a waker from its host's handle** (`HostHandle::waker`), as it builds before any
+  window records.
 - **A harness read mirrors a `Ui` read under its name**, as test sugar: `Harness::rect` and
   `Harness::layout_rect` read a `Response`'s `rect` and `layout_rect`. Refused: a name of the
   harness's own for a read the `Ui` already names, which a reader maps back.
@@ -69,7 +77,7 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   paths and no recipe or palette may move a golden.
 - **A font or an effect loaded inside a frame asks its window for the next one, from the host that ran
   it**: `HeadlessWindow` asks its one window, and the windowed host has each follow. Refused: the ask
-  in `Ui::load_font` and `Ui::load_effect`, with which on the windowed host the next frame leads and
+  in `Assets::load_font` and `Assets::load_effect`, with which on the windowed host the next frame leads and
   wakes every other window twice.
 - **One clock starts the frames an app drives** (`FrameClock`): its asks, delayed repaints, wakes,
   settings, asked closes and the frames that follow another window's, each of which could lead the

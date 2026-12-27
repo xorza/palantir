@@ -548,7 +548,7 @@ mod tests {
 
     fn opened() -> (Harness, Shell) {
         let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
-        let mut shell = Shell::open(Page::Patchbay);
+        let mut shell = Shell::open(Page::Patchbay, h.assets());
         h.session(&mut shell).settle().unwrap();
         (h, shell)
     }

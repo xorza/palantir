@@ -325,11 +325,6 @@ impl Input {
     }
 
     #[inline]
-    pub(crate) const fn focus_policy(&self) -> FocusPolicy {
-        self.policies.focus
-    }
-
-    #[inline]
     pub(crate) const fn set_focus_policy(&mut self, policy: FocusPolicy) {
         self.policies.focus = policy;
     }

@@ -14,7 +14,8 @@ use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme::{self, Dark, Light};
 use crate::ui::Ui;
-use crate::ui::ui_preferences::UiPreferences;
+use crate::ui::window_settings::WindowSettings;
+use crate::ui::window_settings::test_internals::Under;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 
@@ -39,12 +40,8 @@ fn under(scheme: ColorScheme, transition: AnimationSpec) -> Rc<Theme> {
 /// A harness that ran no frame, its themes under [`SPEC`].
 fn fresh() -> Harness {
     let mut h = Harness::mono(SURFACE);
-    h.ui_mut()
-        .set_scheme_theme(Dark, under(Dark, SPEC))
-        .unwrap();
-    h.ui_mut()
-        .set_scheme_theme(Light, under(Light, SPEC))
-        .unwrap();
+    h.set_scheme_theme(Dark, under(Dark, SPEC)).unwrap();
+    h.set_scheme_theme(Light, under(Light, SPEC)).unwrap();
     h
 }
 
@@ -77,9 +74,7 @@ fn the_default_is_300_ms_out_cubic() {
 fn each_frame_shows_the_lerp_at_its_phase() {
     let (mut h, dark) = running();
     let light = under(Light, SPEC);
-    h.ui_mut()
-        .set_scheme_theme(Dark, Rc::clone(&light))
-        .unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
     assert_eq!(
         **h.ui().theme(),
         *dark,
@@ -109,7 +104,7 @@ fn each_frame_shows_the_lerp_at_its_phase() {
     );
 
     // The next run blends into the first run's buffer, so a window allocates for its first alone.
-    h.ui_mut().set_scheme_theme(Dark, Rc::clone(&dark)).unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&dark)).unwrap();
     h.advance(QUARTER).frame(record);
     assert_eq!(Some(Rc::as_ptr(h.ui().theme())), blend);
 }
@@ -120,11 +115,9 @@ fn each_frame_shows_the_lerp_at_its_phase() {
 fn a_change_back_mid_way_runs_only_the_way_it_came() {
     let (mut h, dark) = running();
     let light = under(Light, SPEC);
-    h.ui_mut()
-        .set_scheme_theme(Dark, Rc::clone(&light))
-        .unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
     h.advance(QUARTER).frame(record);
-    h.ui_mut().set_scheme_theme(Dark, Rc::clone(&dark)).unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&dark)).unwrap();
     h.advance(QUARTER / 2).frame(record);
     assert_eq!(
         **h.ui().theme(),
@@ -145,19 +138,17 @@ fn a_turn_takes_the_spec_of_the_theme_it_heads_for() {
         Dark,
         AnimationSpec::duration(Duration::from_millis(250), Easing::Linear),
     );
-    h.ui_mut().set_scheme_theme(Dark, Rc::clone(&dark)).unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&dark)).unwrap();
     h.prime(2, record);
     let light = under(Light, SPEC);
-    h.ui_mut()
-        .set_scheme_theme(Dark, Rc::clone(&light))
-        .unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
     h.advance(QUARTER).frame(record);
     h.advance(QUARTER).frame(record);
     assert_eq!(
         **h.ui().theme(),
         Theme::lerp(&Theme::clone(&dark), &Theme::clone(&light), 0.5)
     );
-    h.ui_mut().set_scheme_theme(Dark, Rc::clone(&dark)).unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&dark)).unwrap();
     h.advance(QUARTER).frame(record);
     assert_eq!(
         **h.ui().theme(),
@@ -179,7 +170,7 @@ fn a_theme_set_every_frame_trails_by_a_steady_lag() {
         let target = 1.0 + f32::from(n) * STEP;
         let mut theme = Theme::stock(Dark);
         theme.focus_ring.width = target;
-        h.ui_mut().set_scheme_theme(Dark, theme).unwrap();
+        h.set_scheme_theme(Dark, theme).unwrap();
         h.advance(Duration::from_nanos(16_666_667)).frame(record);
         lag_frames = (target - h.ui().theme().focus_ring.width) / STEP;
     }
@@ -192,9 +183,7 @@ fn a_theme_set_every_frame_trails_by_a_steady_lag() {
 fn a_scheme_change_takes_the_spec_of_the_theme_it_turns_to() {
     let (mut h, dark) = running();
     let light = under(Light, AnimationSpec::SNAP);
-    h.ui_mut()
-        .set_scheme_theme(Light, Rc::clone(&light))
-        .unwrap();
+    h.set_scheme_theme(Light, Rc::clone(&light)).unwrap();
     h.set_system_color_scheme(Some(Light));
     h.advance(QUARTER).frame(record);
     assert!(shows(&h, &light));
@@ -214,24 +203,18 @@ fn a_scheme_change_takes_the_spec_of_the_theme_it_turns_to() {
 #[test]
 fn a_change_of_the_transition_alone_is_a_change() {
     let (mut h, dark) = running();
-    h.ui_mut()
-        .set_scheme_theme(Dark, Theme::clone(&dark))
-        .unwrap();
+    h.set_scheme_theme(Dark, Theme::clone(&dark)).unwrap();
     assert!(!h.ui().window_theme.is_moving(), "an equal theme");
 
     let slower = under(
         Dark,
         AnimationSpec::duration(Duration::from_millis(250), Easing::Linear),
     );
-    h.ui_mut()
-        .set_scheme_theme(Dark, Rc::clone(&slower))
-        .unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&slower)).unwrap();
     assert!(h.ui().window_theme.is_moving(), "a moving spec");
 
     let still = under(Dark, AnimationSpec::SNAP);
-    h.ui_mut()
-        .set_scheme_theme(Dark, Rc::clone(&still))
-        .unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&still)).unwrap();
     assert!(!h.ui().window_theme.is_moving(), "no transition");
     assert!(shows(&h, &still));
 }
@@ -241,17 +224,13 @@ fn a_change_of_the_transition_alone_is_a_change() {
 fn a_third_theme_mid_way_starts_from_the_blend_shown() {
     let (mut h, dark) = running();
     let light = under(Light, SPEC);
-    h.ui_mut()
-        .set_scheme_theme(Dark, Rc::clone(&light))
-        .unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
     h.advance(QUARTER).frame(record);
     let blend = Theme::clone(h.ui().theme());
     let mut third = Theme::clone(&dark);
     third.focus_ring.width = 9.0;
     let third = Rc::new(third);
-    h.ui_mut()
-        .set_scheme_theme(Dark, Rc::clone(&third))
-        .unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&third)).unwrap();
     assert_eq!(**h.ui().theme(), blend, "the change keeps the blend");
     h.advance(QUARTER).frame(record);
     assert_eq!(
@@ -269,9 +248,7 @@ fn a_held_blend_keeps_its_theme_through_the_run() {
     let (mut h, dark) = running();
     let dark_at_rest = Theme::clone(&dark);
     let light = under(Light, SPEC);
-    h.ui_mut()
-        .set_scheme_theme(Dark, Rc::clone(&light))
-        .unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
     h.advance(QUARTER).frame(record);
     let quarter = Rc::clone(h.ui().theme());
     let quarter_at = Theme::clone(&quarter);
@@ -291,9 +268,7 @@ fn a_held_blend_keeps_its_theme_through_the_run() {
     let mut third = Theme::clone(&dark);
     third.focus_ring.width = 9.0;
     let third = Rc::new(third);
-    h.ui_mut()
-        .set_scheme_theme(Dark, Rc::clone(&third))
-        .unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&third)).unwrap();
     assert_eq!(**h.ui().theme(), half_at, "the change keeps the blend");
     assert!(
         !shows(&h, &half),
@@ -308,7 +283,7 @@ fn a_held_blend_keeps_its_theme_through_the_run() {
     // The run's end shows the third theme and keeps no held handle for a later run.
     h.advance(QUARTER * 4).frame(record);
     assert!(shows(&h, &third));
-    h.ui_mut().set_scheme_theme(Dark, Rc::clone(&dark)).unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&dark)).unwrap();
     h.advance(QUARTER).frame(record);
     for held in [&quarter, &half, &dark] {
         assert!(!shows(&h, held), "a held theme is no run's buffer");
@@ -342,9 +317,7 @@ fn a_scheme_change_blends_from_the_next_frame() {
             motion: Reduction::of(reduced),
             ..Reductions::NONE
         });
-        h.ui_mut()
-            .set_scheme_theme(Light, Rc::clone(&dark))
-            .unwrap();
+        h.set_scheme_theme(Light, Rc::clone(&dark)).unwrap();
         let epoch = h.ui().window_theme.epoch();
         h.set_system_color_scheme(Some(Light));
         let report = h.advance(QUARTER).frame(record);
@@ -355,25 +328,22 @@ fn a_scheme_change_blends_from_the_next_frame() {
     }
 }
 
-/// A scheme picked in the window's first frame, or answered by the system right after it, lands on
-/// the second, which adopts it and asks for nothing. One picked in the second frame blends: the
-/// third shows the dark theme it leaves, and the fourth a quarter of the way.
+/// A scheme the first frame's record picks shows in that frame, and one the system answers right
+/// after it lands on the second, which adopts it and asks for nothing. One picked in the second
+/// frame blends: that frame shows the dark theme it leaves, and the third a quarter of the way.
 #[test]
 fn a_scheme_picked_in_the_first_frame_lands() {
-    let pick = |ui: &mut Ui| {
-        ui.set_preferences(UiPreferences {
-            scheme: Preference::Fixed(Light),
-            ..ui.preferences()
-        });
+    let pick = |settings: &mut WindowSettings| {
+        settings.preferences.scheme = Preference::Fixed(Light);
     };
     for by_system in [false, true] {
         let mut h = fresh();
-        h.frame(|ui| {
-            if !by_system {
-                pick(ui);
-            }
-            record(ui);
-        });
+        let mut settings = h.ui().held_settings();
+        if !by_system {
+            pick(&mut settings);
+        }
+        h.frame_app(&mut Under { settings, record });
+        assert_eq!(h.ui().color_scheme(), if by_system { Dark } else { Light });
         if by_system {
             h.set_system_color_scheme(Some(Light));
         }
@@ -385,12 +355,12 @@ fn a_scheme_picked_in_the_first_frame_lands() {
 
     let mut h = fresh();
     h.frame(record);
-    h.advance(QUARTER).frame(|ui| {
-        pick(ui);
-        record(ui);
-    });
     let [dark, light] = [Dark, Light].map(|scheme| Rc::clone(h.ui().scheme_theme(scheme)));
-    let report = h.advance(QUARTER).frame(record);
+    let mut settings = h.ui().held_settings();
+    pick(&mut settings);
+    let report = h
+        .advance(QUARTER)
+        .frame_app(&mut Under { settings, record });
     assert!(shows(&h, &dark), "no step yet");
     assert!(report.repaint_requested);
     h.advance(QUARTER).frame(record);
@@ -409,17 +379,12 @@ fn a_change_snaps_where_nothing_should_move() {
     let light = under(Light, SPEC);
 
     let mut fresh = Harness::mono(SURFACE);
-    fresh
-        .ui_mut()
-        .set_scheme_theme(Dark, Rc::clone(&light))
-        .unwrap();
+    fresh.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
     assert!(shows(&fresh, &light), "before the first frame");
 
     let still = under(Light, AnimationSpec::SNAP);
     let (mut h, _) = running();
-    h.ui_mut()
-        .set_scheme_theme(Dark, Rc::clone(&still))
-        .unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&still)).unwrap();
     assert!(shows(&h, &still), "no transition");
 
     let (mut h, _) = running();
@@ -428,25 +393,17 @@ fn a_change_snaps_where_nothing_should_move() {
         ..Reductions::NONE
     });
     h.frame(record);
-    h.ui_mut()
-        .set_scheme_theme(Dark, Rc::clone(&light))
-        .unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
     assert!(shows(&h, &light), "motion reduced");
 
     let (mut h, _) = running();
-    h.ui_mut()
-        .set_scheme_theme(Dark, Rc::clone(&light))
-        .unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
     h.advance(QUARTER).frame(record);
-    h.ui_mut()
-        .set_scheme_theme(Dark, Rc::clone(&still))
-        .unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&still)).unwrap();
     assert!(shows(&h, &still), "no transition ends a running one");
 
     let (mut h, _) = running();
-    h.ui_mut()
-        .set_scheme_theme(Dark, Rc::clone(&light))
-        .unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
     h.advance(QUARTER).frame(record);
     h.set_system_reductions(Reductions {
         motion: Reduction::Reduced,
@@ -456,9 +413,7 @@ fn a_change_snaps_where_nothing_should_move() {
     assert!(shows(&h, &light), "reduced mid-way");
 
     let (mut h, _) = running();
-    h.ui_mut()
-        .set_scheme_theme(Dark, Rc::clone(&light))
-        .unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
     h.ui_mut().host.window_frame.edges.shown_again = true;
     h.advance(QUARTER).frame(record);
     assert!(shows(&h, &light), "a frame after a hidden span");
@@ -473,7 +428,7 @@ fn a_spring_swing_past_the_end_shows_the_end() {
     wide.transition = AnimationSpec::spring(300.0, 10.0);
     wide.focus_ring.width = dark.focus_ring.width + 4.0;
     let wide = Rc::new(wide);
-    h.ui_mut().set_scheme_theme(Dark, Rc::clone(&wide)).unwrap();
+    h.set_scheme_theme(Dark, Rc::clone(&wide)).unwrap();
     let mut held_at_end = false;
     for _ in 0..240 {
         let report = h.advance(Duration::from_millis(16)).frame(record);

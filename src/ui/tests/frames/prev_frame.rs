@@ -128,7 +128,7 @@ fn the_arranged_scale_moves_with_the_frame_not_the_write() {
     assert_eq!(h.frames().arranged_scale(), Some(2.0));
 
     let bigger = UserScale::ONE.stepped_up();
-    h.ui_mut().set_user_scale(bigger);
+    h.edit_settings(|settings| settings.user_scale = bigger);
     assert_eq!(
         h.frames().arranged_scale(),
         Some(2.0),

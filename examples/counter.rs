@@ -1,6 +1,6 @@
 use palantir::{
-    App, Button, Configure, HostHandle, Panel, SizeSpec, Text, Ui, WindowToken, WinitHost,
-    WinitHostError, fmt,
+    App, Assets, Button, Configure, Frame, HostHandle, Panel, SizeSpec, Text, WindowSettings,
+    WindowToken, WinitHost, WinitHostError, fmt,
 };
 
 #[derive(Debug)]
@@ -9,13 +9,14 @@ struct Counter {
 }
 
 impl Counter {
-    fn new(_ui: &mut Ui, _handle: HostHandle<Self>) -> Self {
+    fn new(_assets: Assets, _handle: HostHandle<Self>) -> Self {
         Self { clicks: 0 }
     }
 }
 
 impl App for Counter {
-    fn record(&mut self, _win: WindowToken, ui: &mut Ui) {
+    fn record(&mut self, frame: Frame<'_>) {
+        let ui = frame.begin(WindowSettings::default());
         Panel::vstack().gap(8.0).size(SizeSpec::HUG).show(ui, |ui| {
             // `fmt!` formats into the frame's text arena, no `String`.
             Text::new(fmt!(ui, "clicks: {}", self.clicks)).show(ui);

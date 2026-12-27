@@ -30,7 +30,7 @@ fn compare<K: Copy>(
     let mut partial = VisualRig::new(SURFACE);
     let mut full = VisualRig::new(SURFACE);
     let [partial_picture, full_picture] =
-        [&partial, &full].map(|rig| oracle_scene::picture(rig.host.ui()));
+        [&partial, &full].map(|rig| oracle_scene::picture(&mut rig.host.assets()));
     for (frame, &(at, k)) in frames.iter().enumerate() {
         partial.host.set_time(at);
         full.host.set_time(at);

@@ -355,7 +355,7 @@ fn divider_requests_the_resize_cursor() {
     frame_with(&mut h, &mut ratio);
     frame_with(&mut h, &mut ratio);
     assert_eq!(
-        h.ui().window_requests().levels.cursor,
+        h.ui().cursor(),
         CursorIcon::Default,
         "idle frame keeps the arrow"
     );
@@ -363,18 +363,14 @@ fn divider_requests_the_resize_cursor() {
     // Hovering the grab bar requests the horizontal-resize cursor.
     h.hover(split_id().with("divider"));
     frame_with(&mut h, &mut ratio);
-    assert_eq!(
-        h.ui().window_requests().levels.cursor,
-        CursorIcon::EwResize,
-        "hover shows resize"
-    );
+    assert_eq!(h.ui().cursor(), CursorIcon::EwResize, "hover shows resize");
 
     // Mid-drag the cursor holds after the pointer leaves the bar.
     h.press(split_id().with("divider"), PointerButton::Left);
     h.drag_to(Vec2::new(320.0, 50.0));
     frame_with(&mut h, &mut ratio);
     assert_eq!(
-        h.ui().window_requests().levels.cursor,
+        h.ui().cursor(),
         CursorIcon::EwResize,
         "drag holds resize off-bar"
     );
@@ -384,7 +380,7 @@ fn divider_requests_the_resize_cursor() {
     h.hover(Vec2::new(50.0, 50.0));
     frame_with(&mut h, &mut ratio);
     assert_eq!(
-        h.ui().window_requests().levels.cursor,
+        h.ui().cursor(),
         CursorIcon::Default,
         "leave resets to the arrow"
     );
@@ -406,7 +402,7 @@ fn divider_requests_the_resize_cursor() {
     h.hover(split_id().with("divider"));
     frame(&mut h, &mut ratio);
     assert_eq!(
-        h.ui().window_requests().levels.cursor,
+        h.ui().cursor(),
         CursorIcon::NsResize,
         "column split resizes vertically"
     );
@@ -476,7 +472,7 @@ fn a_splitter_disabled_mid_drag_lets_go() {
     h.drag_to(Vec2::new(350.5, 50.0));
     let disabled = frame(&mut h, &mut ratio, true);
     assert!(!fill(&h), "a disabled divider paints no drag fill");
-    assert_eq!(h.ui().window_requests().levels.cursor, CursorIcon::Default);
+    assert_eq!(h.ui().cursor(), CursorIcon::Default);
     assert_eq!(
         ratio,
         SplitSize::Ratio(0.75),

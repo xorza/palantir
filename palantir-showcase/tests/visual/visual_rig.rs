@@ -5,7 +5,7 @@ use palantir::internals::{OwnedTarget, TargetSpec, TestGpu, headless_test_gpu};
 use palantir::wgpu;
 use palantir::{
     ColorScheme, DebugOverlayConfig, FramePaint, Image, OffscreenHost, OffscreenTime, Palette,
-    Preference, RgbaF32, SystemScale, TextShaper, Ui, UiPreferences,
+    Preference, RgbaF32, SystemScale, TextShaper, Ui,
 };
 
 use crate::fixtures::DARK_BG;
@@ -87,13 +87,11 @@ impl VisualRig {
             .time(OffscreenTime::Manual)
             .build();
         // Pinned, so neither the system's report nor `ColorScheme::FALLBACK` picks the scheme.
-        host.ui_mut().set_preferences(UiPreferences {
-            scheme: Preference::Fixed(ColorScheme::Dark),
-            ..UiPreferences::default()
+        host.edit_settings(|settings| {
+            settings.preferences.scheme = Preference::Fixed(ColorScheme::Dark);
         });
         for scheme in [ColorScheme::Dark, ColorScheme::Light] {
-            host.ui_mut()
-                .set_scheme_theme(scheme, theme::fixture(scheme))
+            host.set_scheme_theme(scheme, theme::fixture(scheme))
                 .unwrap();
         }
 
@@ -137,17 +135,15 @@ impl VisualRig {
 
     /// The scheme every following frame shows, [`ColorScheme::Dark`] until set.
     pub(crate) fn color_scheme(&mut self, scheme: ColorScheme) -> &mut Self {
-        let ui = self.host.ui_mut();
-        ui.set_preferences(UiPreferences {
-            scheme: Preference::Fixed(scheme),
-            ..ui.preferences()
-        });
+        self.host
+            .edit_settings(|settings| settings.preferences.scheme = Preference::Fixed(scheme));
         self
     }
 
     /// The debug overlay every following frame draws, until set again.
     pub(crate) fn overlay(&mut self, overlay: DebugOverlayConfig) -> &mut Self {
-        self.host.ui_mut().set_debug_overlay(overlay);
+        self.host
+            .edit_settings(|settings| settings.debug_overlay = overlay);
         self
     }
 

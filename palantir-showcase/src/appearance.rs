@@ -1,8 +1,11 @@
 //! The tour's look a person sets: the accent, and the focus page's ring, over the stock palettes,
-//! built into each window's themes once an edit.
+//! built into the windows' themes once an edit.
+
+use std::mem;
 
 use palantir::{
-    ButtonTheme, ColorCoords, ColorModel, ColorScheme, FocusRingTheme, Palette, RgbaF32, Theme, Ui,
+    Assets, ButtonTheme, ColorCoords, ColorModel, ColorScheme, FocusRingTheme, Palette, RgbaF32,
+    Theme, WindowSettings,
 };
 
 use crate::scaffold;
@@ -20,8 +23,8 @@ pub(crate) const SEEDS: [RgbaF32; 6] = [
     RgbaF32::hex(0x8b5cf6),
 ];
 
-/// The palettes the tour's themes are built from, the edits that made them, and whether each
-/// window has built them yet.
+/// The palettes the tour's themes are built from, the edits that made them, and whether the
+/// themes stand for them yet.
 #[derive(Debug)]
 pub(crate) struct Appearance {
     /// The accent's seed; `None` is each palette's own accent.
@@ -32,13 +35,9 @@ pub(crate) struct Appearance {
     palettes: PerScheme<Palette>,
     /// Each seed of [`SEEDS`] solved for each scheme, once, for the rail to show.
     seed_accents: PerScheme<[RgbaF32; SEEDS.len()]>,
-    /// Moved by every edit; each window builds its themes once a generation.
-    generation: u64,
+    /// Whether an edit waits for [`Self::apply`].
+    is_edited: bool,
 }
-
-/// The generation of edits the themes of a [`Ui`] were built from; 0 for none.
-#[derive(Debug, Default)]
-struct Applied(u64);
 
 impl Appearance {
     /// The stock look, not yet applied.
@@ -49,8 +48,13 @@ impl Appearance {
             ring_width: M.stroke.line,
             palettes: PerScheme::of(|scheme| Palette::stock(scheme).clone()),
             seed_accents: PerScheme::of(|scheme| SEEDS.map(|seed| accent_for(seed, scheme))),
-            generation: 1,
+            is_edited: true,
         }
+    }
+
+    /// Whether an edit waits for the next record.
+    pub(crate) const fn is_edited(&self) -> bool {
+        self.is_edited
     }
 
     pub(crate) const fn palette(&self, scheme: ColorScheme) -> &Palette {
@@ -113,29 +117,26 @@ impl Appearance {
     }
 
     const fn edited(&mut self) {
-        self.generation += 1;
+        self.is_edited = true;
     }
 
     pub(crate) fn accent_button(&self, scheme: ColorScheme) -> ButtonTheme {
         ButtonTheme::accent(self.palette(scheme), &M)
     }
 
-    /// Build both themes into `ui` when it has not seen this generation of edits, so a theme is
+    /// Put both themes into `settings` when an edit moved them since the last call, so a theme is
     /// never built per frame.
-    pub(crate) fn apply(&self, ui: &mut Ui) {
-        ui.with_singleton::<Applied, _>(|ui, applied| {
-            if applied.0 == self.generation {
-                return;
-            }
-            for scheme in ColorScheme::ALL {
-                let palette = self.palette(scheme);
-                let mut theme = Theme::from_parts(palette, &M);
-                theme.focus_ring = self.ring(scheme);
-                ui.set_scheme_theme(scheme, theme)
-                    .expect("a theme built from parts names no press effect");
-            }
-            applied.0 = self.generation;
-        });
+    pub(crate) fn apply(&mut self, assets: &mut Assets, settings: &mut WindowSettings) {
+        if !mem::take(&mut self.is_edited) {
+            return;
+        }
+        for scheme in ColorScheme::ALL {
+            let mut theme = Theme::from_parts(self.palette(scheme), &M);
+            theme.focus_ring = self.ring(scheme);
+            *settings.theme_mut(scheme) = assets
+                .load_theme(theme)
+                .expect("a theme built from parts names no press effect");
+        }
     }
 }
 
@@ -185,6 +186,8 @@ pub(crate) fn accent_for(seed: RgbaF32, scheme: ColorScheme) -> RgbaF32 {
 
 #[cfg(test)]
 mod tests {
+    use std::rc::Rc;
+
     use palantir::glam::UVec2;
     use palantir::{
         ColorCoords, ColorModel, ColorScheme, Harness, Metrics, Palette, RgbaF32, Theme,
@@ -241,57 +244,47 @@ mod tests {
         assert!(blue.saturation() < okhsv(RgbaF32::hex(0x0000ff)).saturation());
     }
 
-    /// A seed or a ring edit moves the generation, so each window builds both themes once; the
-    /// ring follows the accent until a color of its own is set.
+    /// A seed or a ring edit builds both themes once; the ring follows the accent until a color of its own is set.
     #[test]
     fn an_edit_builds_the_themes_once() {
         let mut h = Harness::builder(UVec2::new(64, 64)).mono().build();
+        let mut assets = h.assets();
         let mut look = Appearance::new();
         let scheme = h.ui().color_scheme();
-        look.apply(h.ui_mut());
-        assert_eq!(h.ui().theme().focus_ring, look.ring(scheme));
-        assert_eq!(
-            h.ui().theme().focus_ring.color,
-            Palette::stock(scheme).accent
-        );
+        let mut apply = |look: &mut Appearance| {
+            assert!(look.is_edited());
+            h.edit_settings(|settings| look.apply(&mut assets, settings));
+            assert!(!look.is_edited());
+            h.frame(|_| {});
+            Rc::clone(h.ui().scheme_theme(scheme))
+        };
+        let theme = apply(&mut look);
+        assert_eq!(theme.focus_ring, look.ring(scheme));
+        assert_eq!(theme.focus_ring.color, Palette::stock(scheme).accent);
 
         look.set_seed(Some(SEEDS[0]));
-        look.apply(h.ui_mut());
+        let theme = apply(&mut look);
         let accent = accent_for(SEEDS[0], scheme);
         assert_eq!(look.palette(scheme).accent, accent);
         assert_eq!(look.palette(scheme).border_focused, accent);
-        assert_eq!(h.ui().theme().focus_ring.color, accent);
+        assert_eq!(theme.focus_ring.color, accent);
 
         let red = RgbaF32::hex(0xff0000);
         look.set_ring_color(red);
         look.set_ring_width(3.0);
-        look.apply(h.ui_mut());
-        assert_eq!(h.ui().theme().focus_ring.color, red);
-        assert_eq!(h.ui().theme().focus_ring.width, 3.0);
+        let theme = apply(&mut look);
+        assert_eq!(theme.focus_ring.color, red);
+        assert_eq!(theme.focus_ring.width, 3.0);
 
         look.reset_ring();
         look.set_seed(None);
-        look.apply(h.ui_mut());
-        assert_eq!(h.ui().theme().focus_ring, look.ring(scheme));
+        let theme = apply(&mut look);
+        assert_eq!(theme.focus_ring, look.ring(scheme));
         assert_eq!(*look.palette(scheme), *Palette::stock(scheme));
 
         let stock = Theme::from_parts(Palette::stock(scheme), &Metrics::DEFAULT);
         assert!(stock.menu.material.is_some());
-        assert_eq!(h.ui().theme().menu.panel, stock.menu.panel);
-        assert_eq!(h.ui().theme().menu.material, stock.menu.material);
-
-        // Past the window's second frame an edit blends in, a pick and a drag alike.
-        h.frame(|_| {});
-        h.frame(|_| {});
-        look.set_ring_width(4.0);
-        look.apply(h.ui_mut());
-        assert_ne!(h.ui().theme().focus_ring.width, 4.0);
-        assert_eq!(h.ui().scheme_theme(scheme).focus_ring.width, 4.0);
-
-        look.set_seed(Some(SEEDS[1]));
-        look.apply(h.ui_mut());
-        let accent = accent_for(SEEDS[1], scheme);
-        assert_ne!(h.ui().theme().focus_ring.color, accent);
-        assert_eq!(h.ui().scheme_theme(scheme).focus_ring.color, accent);
+        assert_eq!(theme.menu.panel, stock.menu.panel);
+        assert_eq!(theme.menu.material, stock.menu.material);
     }
 }

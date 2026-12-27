@@ -56,7 +56,7 @@
 //! Three doors, widest first.
 //!
 //! - **[`Theme`]** is the whole style tree, one per [`ColorScheme`]
-//!   ([`Ui::set_scheme_theme`](Ui::set_scheme_theme) swaps one; [`UiPreferences::scheme`]
+//!   ([`Assets::load_theme`] makes one for [`WindowSettings`]; [`UiPreferences::scheme`]
 //!   picks which shows; [`Theme::transition`] blends a change), with per-widget bundles
 //!   ([`Theme::button`], [`Theme::slider`]).
 //! - **`style(&…Theme)`** overrides the bundle for one call site; it takes an
@@ -406,6 +406,7 @@ pub use theme::error::ThemeEffectError;
 pub use theme::expander::ExpanderTheme;
 pub use theme::float_material::FloatMaterial;
 pub use theme::focus_ring::FocusRingTheme;
+pub use theme::loaded_theme::LoadedTheme;
 pub use theme::look::WidgetLook;
 pub use theme::look::animated_look::AnimatedLook;
 pub use theme::look::engagement::Engagement;
@@ -442,13 +443,16 @@ pub use theme::tooltip::TooltipTheme;
 pub use ui::Ui;
 pub use ui::added_shape::AddedShape;
 pub use ui::app::App;
+pub use ui::assets::Assets;
 pub use ui::edit_end::EditEnd;
+pub use ui::frame::Frame;
 pub use ui::frame_report::{FramePaint, FrameReport};
 pub use ui::inspected_widget::InspectedWidget;
 pub use ui::layer_scope::LayerScope;
 pub use ui::loop_policy::LoopPolicy;
 pub use ui::record_pass::RecordPass;
 pub use ui::ui_preferences::UiPreferences;
+pub use ui::window_settings::WindowSettings;
 pub use widget_core::click_outside::ClickOutside;
 pub use widget_core::configure::Configure;
 pub use widget_core::inner_response::InnerResponse;

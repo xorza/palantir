@@ -7,7 +7,7 @@ use crate::primitives::color::RgbaF32;
 /// The parameters of one instance of an effect: a `Pod` struct matching, member for member in
 /// name, offset, type and size, the WGSL struct the effect's `effect` function takes as its second
 /// argument. `#[derive(EffectParams)]` writes [`Self::FIELDS`] from a `#[repr(C)]` struct, and
-/// [`Ui::load_effect`](crate::Ui::load_effect) checks them against the WGSL. `()` is an effect
+/// [`Assets::load_effect`](crate::Assets::load_effect) checks them against the WGSL. `()` is an effect
 /// with no parameters. Refused: values by name (Qt, Skia), a lookup and a check per value per
 /// frame; a float array by index (Flutter), with no check.
 pub trait EffectParams: bytemuck::Pod {

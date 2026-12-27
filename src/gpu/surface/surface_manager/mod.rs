@@ -33,7 +33,6 @@ const OPTIONAL_SURFACE_USAGES: wgpu::TextureUsages =
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct HostGpuConfig {
     pub(crate) power_preference: PowerPreference,
-    pub(crate) vsync: Vsync,
     pub(crate) timing: FrameTiming,
 }
 
@@ -273,7 +272,7 @@ impl SurfaceManager {
         size: UVec2,
     ) -> Result<WindowSurface, SurfaceError> {
         let caps = surface.get_capabilities(&self.adapter);
-        let config = build_surface_config(&caps, size, self.config.vsync)?;
+        let config = build_surface_config(&caps, size, Vsync::default())?;
         Ok(WindowSurface::new(surface, config, self.max_extent))
     }
 }

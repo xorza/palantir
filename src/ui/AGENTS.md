@@ -1,10 +1,28 @@
+# Settings
+
+How an app sets a window's look.
+
+- **A window's settings are the one way to its `Ui`**: theme, scale, preferences, vsync, handed to
+  `Frame::begin`, which takes the frame. So a widget ahead of the settings, or settings said twice,
+  does not compile. Each record states them anew, so they are a function of the app's state, as the
+  theme at the root of a Flutter tree
+  ([`MaterialApp`](https://api.flutter.dev/flutter/material/MaterialApp/theme.html)). Layout and
+  cascade read the scale after the record, so the frame that changes a setting shows it. All of it
+  is per window. Refused: a hook of its own, as iced's `theme` and `scale_factor`, a second function
+  of the same state; `ui.settings(..)`, whose order only a panic holds; a command, a second copy of
+  what the app holds.
+- **A setting holds for the window whose record says it**, preferences and scale too, so nothing is
+  written app-wide in the middle of a frame; an app says the same in each window.
+- **A theme is loaded, as an image is**: `Assets::load_theme(theme) -> Result<LoadedTheme,
+  ThemeEffectError>`, so no record can state one that names an effect nobody loaded.
+
 # Preferences
 
 How a person's and a system's reductions reach a frame.
 
-- **Reduced motion, transparency and power are preferences on the `Ui`**, each the system's
-  answer unless the app picks one, as the color scheme is; all of them, the frame rate among
-  them, are one `UiPreferences`, read and written whole. Reduced motion snaps transitions and
+- **Reduced motion, transparency and power are preferences of a window's settings**, each the
+  system's answer unless the app picks one, as the color scheme is; all of them, the frame rate
+  among them, are one `UiPreferences`, said whole. Reduced motion snaps transitions and
   stops decorative motion, an animation its author marks essential running on; reduced
   transparency draws each material's box as a plain box of its fallback, with no capture, blur or
   effect, as WinUI's acrylic turns into its fallback color

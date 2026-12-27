@@ -172,7 +172,7 @@ mod tests {
     #[test]
     fn the_dial_turns_by_drag_and_by_arrow() {
         let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-        let mut shell = Shell::open(Page::CustomWidget);
+        let mut shell = Shell::open(Page::CustomWidget, h.assets());
         h.frame_app(&mut shell);
         h.frame_app(&mut shell);
         let value = |h: &mut Harness| demo::<CustomWidget, _>(h.ui_mut(), |dial| dial.value);

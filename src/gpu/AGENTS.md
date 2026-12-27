@@ -286,8 +286,8 @@ Facts and sources: `docs/research/2026-11-12-atlas-pools.md` and
   submit ([`write_buffer`](https://docs.rs/wgpu/latest/wgpu/struct.Queue.html#method.write_buffer)),
   and a frame that changes nothing on screen has none, so a video updated out of sight would keep
   every frame of it. Refused: a submit inside each write.
-- **A large image uploads over several frames where the app asks**, `Ui::stream_image` beside
-  `Ui::load_image`: at most 8 MiB a display frame over every window and every image that
+- **A large image uploads over several frames where the app asks**, `Assets::stream_image` beside
+  `Assets::load_image`: at most 8 MiB a display frame over every window and every image that
   streams, so no frame copies a photograph's 100 MiB, and nothing drawn from it until the last
   band. An image's first band costs more, as wgpu clears a texture whole before its first partial
   write, by a pass where it is a render target and by copies of zeros where it is not
@@ -364,7 +364,7 @@ Facts and sources: `docs/research/2026-10-30-device-loss.md`.
 - **The app uploads an image again** when `ImageHandle::is_resident()` is false, one check for
   every window. Refused: a CPU copy of every image, which doubles the RAM of large images; a
   per-window signal, answered twice for one image.
-- **An image streamed in keeps its texels until its last band lands** (`Ui::stream_image`), and
+- **An image streamed in keeps its texels until its last band lands** (`Assets::stream_image`), and
   starts again on the next device: they are its upload, not a copy kept beside it.
 - **`GpuPaint::init` runs again.** Refused: a `device_lost` hook, as Rust drops the old handles.
 - **`Gpu` owns the device's health.** Refused: callbacks set in each host; polling on the frame

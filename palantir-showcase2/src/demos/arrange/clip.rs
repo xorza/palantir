@@ -215,8 +215,8 @@ fn hut_id() -> WidgetId {
 
 #[cfg(test)]
 mod tests {
+    use palantir::Harness;
     use palantir::glam::UVec2;
-    use palantir::{App, Harness};
 
     use crate::app_state::MAIN_WINDOW;
     use crate::demos::arrange::clip::{Clip, hut_id};
@@ -228,10 +228,10 @@ mod tests {
     #[test]
     fn a_clip_cuts_clicks_as_it_cuts_paint() {
         let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-        let mut shell = Shell::open(Page::Clip);
+        let mut shell = Shell::open(Page::Clip, h.assets());
         let mut visits_at = |x: f32| {
             for _ in 0..2 {
-                h.frame(|ui| {
+                shell.frame(&mut h, |shell, ui| {
                     demo::<Clip, _>(ui, |clip| {
                         *clip = Clip {
                             x,
@@ -239,7 +239,7 @@ mod tests {
                             ..Clip::default()
                         };
                     });
-                    shell.record(MAIN_WINDOW, ui);
+                    shell.show(MAIN_WINDOW, ui);
                 });
             }
             let hut = h.ui().response_for(hut_id());

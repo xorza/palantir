@@ -151,7 +151,7 @@ fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
         Part::of(Page::Dock, SizeSpec::FILL).show(ui, app, k, |ui, app| {
             let print = state
                 .print
-                .get_or_insert_with(|| Print::new(ui, &state.recipe));
+                .get_or_insert_with(|| Print::new(&mut app.assets, &state.recipe));
             let mut panes = Panes {
                 k,
                 app,
@@ -210,7 +210,7 @@ impl Panes<'_> {
         let before = ui.response_for(before_id()).is_pressed();
         let as_shot = Recipe::default();
         let recipe = if before { &as_shot } else { &*self.recipe };
-        let handle = self.print.by(recipe).clone();
+        let handle = self.print.by(&mut self.app.assets, recipe).clone();
         let k = self.k;
         Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
             let viewport = ui.tracked_size(picture_id());
@@ -505,7 +505,7 @@ mod tests {
     #[test]
     fn the_curve_bends_under_the_pointer() {
         let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
-        let mut shell = Shell::open(Page::Develop);
+        let mut shell = Shell::open(Page::Develop, h.assets());
         h.session(&mut shell).settle().unwrap();
         let area = h.layout_rect(tone_view::curve_id()).unwrap();
         let up = area.center() - Vec2::new(0.0, 30.0);
@@ -529,7 +529,7 @@ mod tests {
     #[test]
     fn a_look_sets_the_recipe() {
         let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
-        let mut shell = Shell::open(Page::Develop);
+        let mut shell = Shell::open(Page::Develop, h.assets());
         h.session(&mut shell).settle().unwrap();
         for (label, saturation) in [("Looks", 1.0), ("Silver", 0.0), ("As shot", 1.0)] {
             h.click(label);

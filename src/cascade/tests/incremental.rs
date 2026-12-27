@@ -445,7 +445,9 @@ fn every_cascade_input_moves_the_key_and_takes_its_path() {
             h.frame(|ui| scene(ui, RE_LAYERED));
         }),
         ("font load", Path::Repack, |h| {
-            h.ui().load_font(INTER).expect("the bundled Inter loads");
+            h.assets()
+                .load_font(INTER)
+                .expect("the bundled Inter loads");
             h.frame(|ui| scene(ui, BASE));
         }),
     ];

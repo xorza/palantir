@@ -1,6 +1,7 @@
 //! Keyboard focus end to end. Palantir's harness tests hold each behavior a section shows, so the
 //! page carries no list to check by hand.
 
+use crate::app_state::AppState;
 use crate::appearance::Appearance;
 use crate::scaffold;
 use crate::scaffold::api;
@@ -10,7 +11,7 @@ use crate::scaffold::tokens::M;
 use palantir::{
     Axis, Button, Checkbox, ColorButton, ColorPicker, ComboBox, Configure, DragValue, FocusPolicy,
     FocusRingTheme, Grid, Modal, Panel, PopupTrigger, RadioGroup, SizeSpec, Sizing, Slider, Switch,
-    Text, TextEdit, Track, Ui, WidgetId,
+    Text, TextEdit, Track, Ui, WidgetId, WindowSettings,
 };
 
 static PLANS: [&str; 3] = ["Free", "Pro", "Team"];
@@ -39,7 +40,6 @@ struct State {
     dialog_note: String,
     filters: [bool; 3],
     target: String,
-    policy: FocusPolicy,
     focused: Option<&'static str>,
 }
 
@@ -60,7 +60,6 @@ impl Default for State {
             dialog_note: String::new(),
             filters: [true, false, true],
             target: String::from("select me"),
-            policy: FocusPolicy::default(),
             focused: None,
         }
     }
@@ -81,11 +80,11 @@ fn form_id() -> WidgetId {
     WidgetId::from_hash("showcase::focus::form")
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, look: &mut Appearance) {
-    ui.with_singleton::<State, _>(|ui, s| page(ui, k, s, look));
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
+    ui.with_singleton::<State, _>(|ui, s| page(ui, k, s, app));
 }
 
-fn page(ui: &mut Ui, k: Kit, s: &mut State, look: &mut Appearance) {
+fn page(ui: &mut Ui, k: Kit, s: &mut State, app: &mut AppState) {
     let mut seen = Seen::default();
 
     tab_order(ui, k, s, &mut seen);
@@ -93,8 +92,8 @@ fn page(ui: &mut Ui, k: Kit, s: &mut State, look: &mut Appearance) {
     arrow_groups(ui, k, s, &mut seen);
     containment(ui, k, s, &mut seen);
     programmatic(ui, k, s, &mut seen);
-    policy(ui, k, s);
-    ring(ui, k, look);
+    policy(ui, k, &mut app.settings.focus_policy);
+    ring(ui, k, &mut app.appearance);
 
     // Responses read last frame's focus, so a change shows one frame late.
     if seen.0 != s.focused {
@@ -415,12 +414,9 @@ fn programmatic(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
         });
 }
 
-fn policy(ui: &mut Ui, k: Kit, s: &mut State) {
+fn policy(ui: &mut Ui, k: Kit, policy: &mut FocusPolicy) {
     Section::new("Focus policy")
-        .apis(&[
-            api!(Ui::set_focus_policy),
-            api!(FocusPolicy::PreserveOnMiss),
-        ])
+        .apis(&[api!(type WindowSettings), api!(FocusPolicy::PreserveOnMiss)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -428,7 +424,7 @@ fn policy(ui: &mut Ui, k: Kit, s: &mut State) {
                 "What a press on nothing focusable does to focus. The shell puts the default \
                  back on every other page, so the choice here stays on this page.",
             );
-            scaffold::radio_row(ui, &mut s.policy, |ui, options| {
+            scaffold::radio_row(ui, policy, |ui, options| {
                 for (value, label) in [
                     (FocusPolicy::ClearOnMiss, "ClearOnMiss — drop focus"),
                     (FocusPolicy::PreserveOnMiss, "PreserveOnMiss — keep it"),
@@ -437,7 +433,6 @@ fn policy(ui: &mut Ui, k: Kit, s: &mut State) {
                 }
             });
         });
-    ui.set_focus_policy(s.policy);
 }
 
 fn ring(ui: &mut Ui, k: Kit, look: &mut Appearance) {

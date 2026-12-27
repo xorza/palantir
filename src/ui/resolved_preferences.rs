@@ -3,6 +3,7 @@
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::resources::app_settings::AppSettings;
+use crate::ui::ui_preferences::UiPreferences;
 
 /// The person's preferences resolved against the system's report, by [`AppSettings::resolve`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +23,6 @@ pub(crate) struct ResolvedPreferences {
 
 impl Default for ResolvedPreferences {
     fn default() -> Self {
-        AppSettings::default().resolve()
+        AppSettings::default().resolve(UiPreferences::default())
     }
 }

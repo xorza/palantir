@@ -331,7 +331,7 @@ impl Overlays {
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
-    use palantir::{AgentWindow, App, Harness, Key, Shortcut};
+    use palantir::{AgentWindow, Harness, Key, Shortcut};
 
     use crate::app_state::MAIN_WINDOW;
     use crate::demos::control::overlays::Overlays;
@@ -342,10 +342,10 @@ mod tests {
     /// The page at `preset`, settled.
     fn open(preset: &str) -> (Harness, Shell) {
         let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-        let mut shell = Shell::open(Page::Overlays);
-        h.frame(|ui| {
+        let mut shell = Shell::open(Page::Overlays, h.assets());
+        shell.frame(&mut h, |shell, ui| {
             set_preset::<Overlays>(ui, preset);
-            shell.record(MAIN_WINDOW, ui);
+            shell.show(MAIN_WINDOW, ui);
         });
         h.session(&mut shell).settle().unwrap();
         (h, shell)

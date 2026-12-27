@@ -17,7 +17,7 @@ use std::rc::Rc;
 /// copy is kept.
 pub(crate) trait ImageStore: Debug {
     /// Make `id`'s texture hold `image`'s texels: created at `image.size` on the first write,
-    /// overwritten after (`ImageHandle::update` asserts the registered size first).
+    /// overwritten after (`Assets::update_image` asserts the registered size first).
     ///
     /// # Errors
     ///

@@ -29,9 +29,9 @@ fn an_image_split_over_frames_paints_as_a_whole_one() {
         a: 255 - 25 * at.y as u8,
     });
 
-    let whole = host.ui().load_image(&split).unwrap();
-    let ahead = host.ui().stream_image(ahead).unwrap();
-    let split = host.ui().stream_image(split).unwrap();
+    let whole = host.assets().load_image(&split).unwrap();
+    let ahead = host.assets().stream_image(ahead).unwrap();
+    let split = host.assets().stream_image(split).unwrap();
     assert!(ahead.is_resident());
     assert!(!split.is_resident(), "4 rows wait for a frame");
 
@@ -66,7 +66,7 @@ fn an_image_updated_out_of_sight_waits_for_one_frame() {
         }
         let mut host = builder.build();
         let image = Image::blank(UVec2::new(64, 32));
-        let hidden = host.ui().load_image(&image).unwrap();
+        let hidden = host.assets().load_image(&image).unwrap();
         let target = gpu.target("palantir.test.image_streams", UVec2::splat(16));
         let waiting = [(); 3].map(|()| {
             host.frame(target.as_target(), &mut |_: &mut Ui| {

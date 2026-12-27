@@ -158,11 +158,11 @@ fn near(got: SrgbaU8, want: SrgbaU8) -> bool {
 fn every_family_takes_the_clips_coverage() {
     let mut h = harness();
     let white = h
-        .ui()
+        .assets()
         .load_image(&Image::from_srgba8(UVec2::splat(2), vec![255; 16]).unwrap())
         .unwrap();
     let icons = h
-        .ui()
+        .assets()
         .load_icons(IconTable::from_svgs([("rect", ONE_COLOR)]).unwrap());
     let icon = icons.by_name("rect").unwrap();
     let mut mesh = Mesh::with_capacity(4, 6);

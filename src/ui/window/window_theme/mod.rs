@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
+use crate::theme::loaded_theme::LoadedTheme;
 use crate::ui::window::theme_pair::ThemePair;
 use crate::ui::window::theme_transition::ThemeTransition;
 
@@ -25,6 +26,8 @@ pub(crate) struct WindowTheme {
     /// Refcounted so a widget can hold the theme across the `&mut Ui` its `show` takes; cloning
     /// the bundle per widget per frame would be a large copy.
     pair: ThemePair,
+    /// What a [`LoadedTheme`] that holds no theme of its own stands for.
+    stock: ThemePair,
     transition: ThemeTransition,
     /// The scheme this frame shows, resolved once at its start so a frame never mixes two.
     scheme: ColorScheme,
@@ -37,8 +40,10 @@ pub(crate) struct WindowTheme {
 impl WindowTheme {
     /// Each scheme's stock theme, showing `scheme`.
     pub(crate) fn new(scheme: ColorScheme) -> Self {
+        let stock = ThemePair::stock();
         Self {
-            pair: ThemePair::stock(),
+            pair: stock.clone(),
+            stock,
             transition: ThemeTransition::default(),
             scheme,
             epoch: 0,
@@ -71,26 +76,32 @@ impl WindowTheme {
         self.transition.shown().is_some()
     }
 
-    /// Hold `theme` for `scheme`. Returns whether the shown target changed, which the next frame
-    /// shows: a transition starts or turns under [`Motion::Animate`] and a moving spec, else the
-    /// theme lands. A theme equal to the held one is no change, as Flutter's `AnimatedTheme` compares
-    /// `ThemeData` by value, so an app that sets its theme each frame still idles.
-    pub(crate) fn set(&mut self, scheme: ColorScheme, theme: Rc<Theme>, motion: Motion) -> bool {
+    /// Hold `theme` for `scheme`. Where it is the one shown, a transition starts or turns under
+    /// [`Motion::Animate`] and a moving spec, else the theme lands. A theme equal to the held one is
+    /// no change, as Flutter's `AnimatedTheme` compares `ThemeData` by value, so an app that loads
+    /// its theme anew for each record still idles.
+    /// Returns whether the shown target changed.
+    pub(crate) fn set(&mut self, scheme: ColorScheme, theme: &LoadedTheme, motion: Motion) -> bool {
+        let theme = theme.get().unwrap_or_else(|| self.stock.get(scheme));
         let slot = self.pair.get_mut(scheme);
-        if Rc::ptr_eq(slot, &theme) || **slot == *theme {
+        if Rc::ptr_eq(slot, theme) {
             return false;
         }
-        let old = mem::replace(slot, theme);
+        let equal = **slot == **theme;
+        let old = mem::replace(slot, Rc::clone(theme));
+        if equal {
+            return false;
+        }
         self.replaced = true;
-        if scheme != self.scheme {
-            return false;
+        let shown = scheme == self.scheme;
+        if shown {
+            self.follow(old, motion);
         }
-        self.follow(old, motion);
-        true
+        shown
     }
 
     /// Both themes, once at the start and once after a set replaced either: what the frame
-    /// wants the press and material effects of ([`Ui::set_scheme_theme`](crate::Ui::set_scheme_theme)).
+    /// wants the press and material effects of ([`WindowSettings`](crate::WindowSettings)).
     /// A theme the app replaces in its first frame is never handed out, so its effects build
     /// nothing.
     pub(crate) fn take_replaced(&mut self) -> Option<[&Rc<Theme>; 2]> {
@@ -104,10 +115,8 @@ impl WindowTheme {
     }
 
     /// At a frame's start, after its clock: move a transition `dt` seconds on, or land it under
-    /// [`Motion::Snap`], then show `resolved`, the scheme the app-global settings resolve to. A
-    /// scheme change starts its transition at the theme shown, so the frame that adopts it shows
-    /// no step yet; two schemes that hold one theme change nothing shown.
-    pub(crate) fn advance(&mut self, dt: f32, resolved: ColorScheme, motion: Motion) {
+    /// [`Motion::Snap`].
+    pub(crate) fn advance(&mut self, dt: f32, motion: Motion) {
         let moved = match motion {
             Motion::Snap => self.transition.snap(),
             Motion::Animate => self.transition.advance(dt, self.pair.get(self.scheme)),
@@ -115,12 +124,17 @@ impl WindowTheme {
         if moved {
             self.bump();
         }
-        if resolved == self.scheme {
+    }
+
+    /// Show `scheme` from here on. A change starts its transition at the theme shown, so the frame
+    /// that adopts it shows no step yet; two schemes that hold one theme change nothing shown.
+    pub(crate) fn adopt(&mut self, scheme: ColorScheme, motion: Motion) {
+        if scheme == self.scheme {
             return;
         }
         let old = Rc::clone(self.pair.get(self.scheme));
-        self.scheme = resolved;
-        if !Rc::ptr_eq(&old, self.pair.get(resolved)) {
+        self.scheme = scheme;
+        if !Rc::ptr_eq(&old, self.pair.get(scheme)) {
             self.follow(old, motion);
         }
     }

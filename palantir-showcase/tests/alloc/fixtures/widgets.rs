@@ -286,8 +286,7 @@ fn theme_transition_alloc_free() {
         Rc::new(Theme::stock(ColorScheme::Light)),
     ];
     let mut h = harness::new_ui();
-    h.ui_mut()
-        .set_scheme_theme(ColorScheme::Dark, Rc::clone(&themes[0]))
+    h.set_scheme_theme(ColorScheme::Dark, Rc::clone(&themes[0]))
         .unwrap();
     let mut scene = |ui: &mut Ui| {
         Button::new().id_salt("apply").label("Apply").show(ui);
@@ -308,8 +307,7 @@ fn theme_transition_alloc_free() {
             _ => None,
         };
         if let Some(set) = set {
-            h.ui_mut()
-                .set_scheme_theme(ColorScheme::Dark, Rc::clone(&themes[set]))
+            h.set_scheme_theme(ColorScheme::Dark, Rc::clone(&themes[set]))
                 .unwrap();
         }
         frame += 1;

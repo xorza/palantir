@@ -20,7 +20,8 @@ impl ParkedIcons {
     /// The icon, from the set the first frame loaded.
     pub(crate) fn chip(&mut self, ui: &Ui) -> IconHandle {
         let icons = self.held.get_or_insert_with(|| {
-            ui.load_icons(IconTable::from_svgs([("chip", ICON_SVG)]).unwrap())
+            ui.assets()
+                .load_icons(IconTable::from_svgs([("chip", ICON_SVG)]).unwrap())
         });
         icons.by_name("chip").expect("the one icon of the set")
     }

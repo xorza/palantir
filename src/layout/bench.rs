@@ -22,10 +22,10 @@ pub(crate) fn atomic<S: Scene>(c: &mut Criterion) {
     let mut group = Kind::Atomic.group(c, "layout", Scale::Sample);
     for (label, miss) in [("cached", false), ("forced_miss", true)] {
         group.bench_function(Backend::Cpu.case(label), |b| {
-            let mut state = SceneFrame::<S>::default();
             let mut h = Harness::builder(BENCH_SURFACE)
                 .system_scale(BENCH_DPR)
                 .build();
+            let mut state = SceneFrame::<S>::open(h.assets());
             h.frame(|ui| state.record(ui));
             let surface = h.ui().display().logical_rect();
             let mut out = Layout::default();

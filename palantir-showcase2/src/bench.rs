@@ -1,7 +1,7 @@
 //! The Settings sample as the scene palantir's frame-level benches run.
 
 use palantir::bench::scene::Scene;
-use palantir::{App, Ui, WidgetId};
+use palantir::{Assets, Ui, WidgetId};
 
 use crate::app_state::MAIN_WINDOW;
 use crate::page::Page;
@@ -14,17 +14,15 @@ pub struct Showcase {
     shell: Shell,
 }
 
-impl Default for Showcase {
-    fn default() -> Self {
+impl Scene for Showcase {
+    fn open(assets: Assets) -> Self {
         Self {
-            shell: Shell::open(Page::Settings),
+            shell: Shell::open(Page::Settings, assets),
         }
     }
-}
 
-impl Scene for Showcase {
     fn record(&mut self, ui: &mut Ui) {
-        self.shell.record(MAIN_WINDOW, ui);
+        self.shell.show(MAIN_WINDOW, ui);
     }
 
     fn hover_targets(&self) -> [WidgetId; 2] {
@@ -53,7 +51,7 @@ mod tests {
         let mut h = Harness::builder(BENCH_SURFACE)
             .system_scale(BENCH_DPR)
             .build();
-        let mut scene = Showcase::default();
+        let mut scene = Showcase::open(h.assets());
         h.frame(|ui| scene.record(ui));
         for id in scene.hover_targets() {
             let rect = h.ui().response_for(id).rect.expect("the target shows");

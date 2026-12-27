@@ -152,7 +152,7 @@ mod tests {
                 continue;
             }
             let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
-            let mut shell = Shell::open(sample);
+            let mut shell = Shell::open(sample, h.assets());
             h.session(&mut shell).settle().unwrap();
             let named = |h: &Harness| -> Vec<Page> {
                 Page::ALL

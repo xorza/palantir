@@ -11,13 +11,12 @@ use crate::gpu::surface::owned_target::OwnedTarget;
 use crate::host::offscreen::{OffscreenHost, OffscreenTime};
 use crate::primitives::geometry::rect::Rect;
 use crate::ui::Ui;
-use crate::ui::bench::{bench_host, settle_look};
+use crate::ui::bench::bench_host;
 use crate::ui::frame_report::FramePaint;
 use std::time::{Duration, Instant};
 
-/// Frames a new stage runs first: its theme arrives on the second, and the first whole repaint
-/// fills its atlases.
-const LOOK_FRAMES: u32 = 4;
+/// Frames a new stage runs first: the first whole repaint fills its atlases.
+const FIRST_FRAMES: u32 = 4;
 
 /// How long a new stage repaints before it is timed, as criterion's warm-up of a frame case: the
 /// first scenario of a run read 639 µs against the next one's 324, and 253 once settled.
@@ -97,16 +96,16 @@ pub(crate) struct Player<'a, S> {
 impl<'a, S: Scene> Player<'a, S> {
     pub(crate) fn new(gpu: &'a BenchGpu, stage: Stage) -> Self {
         let target = gpu.target("palantir.damage_sweep", stage.physical);
+        let host = bench_host(gpu, OffscreenTime::Realtime);
         let mut player = Self {
             gpu,
             stage,
-            host: bench_host(gpu, OffscreenTime::Realtime),
             target,
-            scene: SceneFrame::default(),
+            scene: SceneFrame::open(host.assets()),
+            host,
             after_whole: true,
         };
-        for n in 0..LOOK_FRAMES {
-            settle_look(player.host.ui_mut(), n);
+        for _ in 0..FIRST_FRAMES {
             player.paint();
             player.gpu.wait();
         }

@@ -10,11 +10,13 @@ use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::rect::Rect;
+use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_policy::InputPolicy;
 use crate::primitives::input::input_policy::InputSignal;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::layout::clip_mode::ClipMode;
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::image::Image;
 use crate::primitives::preference::Preference;
@@ -29,12 +31,14 @@ use crate::shape::Shape;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
 use crate::ui::frame_cause::FrameCause;
+use crate::ui::frame_report::FramePaint;
 use crate::ui::frame_report::FrameProcessing;
 use crate::ui::record_pass::RecordPass;
 use crate::ui::resources::UiResources;
 use crate::ui::tests::support::{self, SURFACE};
-use crate::ui::ui_preferences::UiPreferences;
 use crate::ui::window_frames::WindowFrames;
+use crate::ui::window_settings::WindowSettings;
+use crate::ui::window_settings::test_internals::Under;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel, text::Text};
 use glam::{UVec2, Vec2};
@@ -52,10 +56,11 @@ fn frame_stats_overlay_records_partial_damage() {
     let theme = h.ui_mut().theme_mut();
     theme.panel_chrome = Some(Chrome::new(RgbaF32::srgb(0.0, 0.0, 1.0)));
     theme.panel_clip = ClipMode::Rounded;
-    let overlay = h.ui().debug_overlay();
-    h.ui_mut().set_debug_overlay(DebugOverlayConfig {
-        frame_stats: true,
-        ..overlay
+    h.edit_settings(|settings| {
+        settings.debug_overlay = DebugOverlayConfig {
+            frame_stats: true,
+            ..settings.debug_overlay
+        }
     });
 
     let mut body = |ui: &mut Ui| {
@@ -90,10 +95,11 @@ fn frame_stats_overlay_records_partial_damage() {
         "the first reading seeds fps_ema with the instantaneous rate",
     );
 
-    let overlay = h.ui().debug_overlay();
-    h.ui_mut().set_debug_overlay(DebugOverlayConfig {
-        frame_stats: false,
-        ..overlay
+    h.edit_settings(|settings| {
+        settings.debug_overlay = DebugOverlayConfig {
+            frame_stats: false,
+            ..settings.debug_overlay
+        }
     });
     h.set_time(Duration::from_millis(32)).frame(&mut body);
     assert!(
@@ -448,7 +454,7 @@ fn a_new_device_makes_each_window_record_once() {
         assert_eq!(processing(ui, half * 2), FrameProcessing::SingleLayout);
         assert_eq!(processing(ui, half * 3), FrameProcessing::PaintOnly);
     }
-    assert_eq!(a.ui().max_image_dimension(), Some(limit));
+    assert_eq!(a.assets().max_image_dimension(), Some(limit));
 }
 
 /// A repaint request beside a due animation wake records (`SingleLayout`) instead of `PaintOnly`.
@@ -513,8 +519,8 @@ fn a_follow_beside_an_animation_wake_runs_the_app_once_and_leads_none() {
 fn a_followed_frame_leads_where_it_changed_an_image() {
     let image = Image::blank(UVec2::ONE);
     let mut h = Harness::mono(SURFACE);
-    let held = h.ui().load_image(&image).unwrap();
-    let mut spare = Some(h.ui().load_image(&image).unwrap());
+    let held = h.assets().load_image(&image).unwrap();
+    let mut spare = Some(h.assets().load_image(&image).unwrap());
     let mut follow = |app: &mut dyn FnMut()| {
         h.ui_mut().frame_runtime.request_follow(FrameCause::Driven);
         h.frame_recorded(|_| app()).leads
@@ -667,68 +673,72 @@ fn request_relayout_is_legal_from_a_layer_scope_with_nothing_recorded_yet() {
     });
 }
 
-/// Every app-global setter asks the writing window for a frame when its value moves, on a
-/// headless host as on winit, and for none when it writes the value held, so a per-frame assign
-/// idles. With no theme transition, so a scheme pick owes no blend of its own.
+/// A frame whose record says another setting shows it whole and asks for no other, and one that
+/// says the held settings paints nothing, so an app that says them in every record idles. With no
+/// theme transition, so a scheme pick owes no blend of its own.
 #[test]
-fn an_app_global_setting_asks_for_a_frame_only_when_it_moves() {
-    type Set = (&'static str, fn(&mut Ui));
+fn a_changed_setting_shows_in_its_own_frame_and_a_held_one_idles() {
+    type Set = (&'static str, fn(&mut WindowSettings));
     let sets: [Set; 6] = [
-        ("user scale", |ui| {
-            ui.set_user_scale(UserScale::new(1.5).unwrap());
+        ("user scale", |settings| {
+            settings.user_scale = UserScale::new(1.5).unwrap();
         }),
-        ("debug overlay", |ui| {
-            ui.set_debug_overlay(DebugOverlayConfig {
-                damage_rect: true,
-                ..DebugOverlayConfig::default()
-            });
+        ("debug overlay", |settings| {
+            settings.debug_overlay.damage_rect = true;
         }),
-        ("scheme", |ui| {
-            ui.set_preferences(UiPreferences {
-                scheme: Preference::Fixed(ColorScheme::Light),
-                ..ui.preferences()
-            });
+        ("scheme", |settings| {
+            settings.preferences.scheme = Preference::Fixed(ColorScheme::Light);
         }),
-        ("motion", |ui| {
-            ui.set_preferences(UiPreferences {
-                motion: Preference::Fixed(Reduction::Reduced),
-                ..ui.preferences()
-            });
+        ("motion", |settings| {
+            settings.preferences.motion = Preference::Fixed(Reduction::Reduced);
         }),
-        ("transparency", |ui| {
-            ui.set_preferences(UiPreferences {
-                transparency: Preference::Fixed(Reduction::Reduced),
-                ..ui.preferences()
-            });
+        ("transparency", |settings| {
+            settings.preferences.transparency = Preference::Fixed(Reduction::Reduced);
         }),
-        ("power", |ui| {
-            ui.set_preferences(UiPreferences {
-                power: Preference::Fixed(Reduction::Reduced),
-                ..ui.preferences()
-            });
+        ("power", |settings| {
+            settings.preferences.power = Preference::Fixed(Reduction::Reduced);
         }),
     ];
     for (name, set) in sets {
         let mut h = Harness::mono(SURFACE);
         support::set_still_themes(&mut h);
-        h.prime(2, |ui| {
-            support::blue_frame(ui, "steady");
-        });
-        let moved = h.frame(|ui| {
-            support::blue_frame(ui, "steady");
-            set(ui);
-        });
-        assert!(moved.repaint_requested, "{name}: a move asks for a frame");
-        h.prime(2, |ui| {
-            support::blue_frame(ui, "steady");
-        });
-        let held = h.frame(|ui| {
-            support::blue_frame(ui, "steady");
-            set(ui);
-        });
-        assert!(
-            !held.repaint_requested,
-            "{name}: the held value asks for nothing"
-        );
+        let mut app = Under {
+            settings: h.ui().held_settings(),
+            record: |ui: &mut Ui| {
+                support::blue_frame(ui, "steady");
+            },
+        };
+        h.frame_app(&mut app);
+        assert_eq!(h.frame_app(&mut app).paint, FramePaint::Skip, "{name}");
+
+        set(&mut app.settings);
+        let moved = h.frame_app(&mut app);
+        assert!(!moved.repaint_requested, "{name}: shown at once");
+        let held = h.frame_app(&mut app);
+        assert!(!held.repaint_requested, "{name}: held");
+        assert_eq!(held.paint, FramePaint::Skip, "{name}: held");
     }
+}
+
+/// A record that says another scale lays out and paints under it in that frame: a 100 × 60 surface
+/// at 1.25 is 80 × 48 logical, and the frame repaints whole.
+#[test]
+fn a_changed_scale_lays_out_in_its_own_frame() {
+    let mut h = Harness::mono(UVec2::new(100, 60));
+    let fill = WidgetId::from_hash("fill");
+    let mut seen = Vec::new();
+    let mut app = Under {
+        settings: WindowSettings::default(),
+        record: |ui: &mut Ui| {
+            seen.push(ui.display().logical_size());
+            Block::new().id(fill).size(SizeSpec::FILL).show(ui);
+        },
+    };
+    h.frame_app(&mut app);
+    app.settings.user_scale = UserScale::new(1.25).unwrap();
+    let report = h.frame_app(&mut app);
+    assert_eq!(report.paint, FramePaint::Full);
+    assert!(!report.repaint_requested);
+    assert_eq!(seen, [Size::new(100.0, 60.0), Size::new(80.0, 48.0)]);
+    assert_eq!(h.rect(fill), Some(Rect::new(0.0, 0.0, 80.0, 48.0)));
 }

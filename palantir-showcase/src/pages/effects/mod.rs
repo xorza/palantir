@@ -9,14 +9,14 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use palantir::glam::Vec2;
 use palantir::{
-    BackdropEffect, BackdropReach, Button, ButtonTheme, Configure, Corners, EffectError,
+    Assets, BackdropEffect, BackdropReach, Button, ButtonTheme, Configure, Corners, EffectError,
     EffectName, EffectPaint, EffectParams, EffectSource, GlyphFont, PaintAnimation, Panel,
     PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec, Ui,
 };
 use std::time::Duration;
 
-/// [`Ui::load_effect`] for the background's parameters, which its chip names.
-type LoadSky = fn(&Ui, EffectName<Sky>, EffectSource<Sky>) -> Result<(), EffectError>;
+/// [`Assets::load_effect`] for the background's parameters, which its chip names.
+type LoadSky = fn(&mut Assets, EffectName<Sky>, EffectSource<Sky>) -> Result<(), EffectError>;
 /// [`EffectSource::reach`] over the water's parameters.
 type WaterReach = fn(WaterSource, fn(&Water) -> BackdropReach) -> WaterSource;
 type WaterSource = EffectSource<Water, BackdropEffect>;
@@ -66,10 +66,9 @@ const RING_REACH: f32 = 28.0;
 const WATER_AMPLITUDE: f32 = 6.0;
 
 pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    load(ui);
     Section::new("Background")
         .apis(&[
-            api!(Ui::load_effect as LoadSky),
+            api!(Assets::load_effect as LoadSky),
             api!(EffectPaint::new as fn(EffectName<Sky>, Sky) -> EffectPaint<Sky>),
             api!(
                 EffectSource::power_saver
@@ -195,20 +194,17 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
         });
 }
 
-fn load(ui: &Ui) {
-    if ui.has_effect(AURORA) {
-        return;
-    }
+pub(crate) fn load(assets: &mut Assets) {
     let loads = [
-        ui.load_effect(DUSK, EffectSource::new(include_str!("dusk.wgsl"))),
-        ui.load_effect(
+        assets.load_effect(DUSK, EffectSource::new(include_str!("dusk.wgsl"))),
+        assets.load_effect(
             AURORA,
             EffectSource::new(include_str!("aurora.wgsl")).power_saver(ReducedEffect::Other(DUSK)),
         ),
-        ui.load_effect(RING, EffectSource::new(include_str!("ring.wgsl"))),
+        assets.load_effect(RING, EffectSource::new(include_str!("ring.wgsl"))),
         // The waves bend each read up to their amplitude past the rect, so the capture reaches
         // as far.
-        ui.load_effect(
+        assets.load_effect(
             WATER,
             EffectSource::new(include_str!("water.wgsl"))
                 .reach(|water: &Water| BackdropReach::Px(water.amplitude)),

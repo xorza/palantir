@@ -1,14 +1,13 @@
 //! The showcase's shell: a grouped navigation rail and a titled page card, both driven by
 //! the catalog.
 
-mod appearance_panel;
+pub(crate) mod appearance_panel;
 mod rail;
 mod shortcuts;
 
 use palantir::{
-    App, Border, Button, Chrome, Configure, Corners, FocusPolicy, InternedStr, Panel, Preference,
-    Reduction, Scroll, Shortcut, SizeSpec, Text, TextWrap, Ui, UiPreferences, VAlign, WindowToken,
-    fmt,
+    App, Assets, Border, Button, Chrome, Configure, Corners, FocusPolicy, Frame, InternedStr,
+    Panel, Scroll, Shortcut, SizeSpec, Text, TextWrap, Ui, VAlign, WindowToken, fmt,
 };
 
 use crate::app_state::{AppState, SECOND_WINDOW};
@@ -28,48 +27,27 @@ const COL: f32 = 1040.0;
 #[derive(Debug)]
 pub struct Shell {
     page: Page,
-    app: AppState,
+    pub(crate) app: AppState,
     kits: Kits,
     rail: Rail,
-    /// Whether the main window's `Ui` took [`Self::PREFERENCES`] yet.
-    preferences_set: bool,
 }
 
 impl Shell {
-    /// The picks the tour opens with: full motion, transparency and power, so each page shows its
-    /// effects whole; the scheme and frame rate follow the system. Set on the shell's first
-    /// record, as an app sets the picks it saved.
-    const PREFERENCES: UiPreferences = UiPreferences {
-        scheme: Preference::System,
-        motion: Preference::Fixed(Reduction::Unreduced),
-        transparency: Preference::Fixed(Reduction::Unreduced),
-        power: Preference::Fixed(Reduction::Unreduced),
-        frame_rate: Preference::System,
-    };
-
     /// The tour on `page`, its item scrolled into view, in the stock look.
-    pub fn open(page: Page) -> Self {
+    pub fn open(page: Page, assets: Assets) -> Self {
         let mut rail = Rail::default();
         rail.reveal(page);
         Self {
             page,
-            app: AppState::new(),
+            app: AppState::new(assets),
             kits: Kits::default(),
             rail,
-            preferences_set: false,
         }
     }
 
     fn build(&mut self, ui: &mut Ui) {
-        if !self.preferences_set {
-            ui.set_preferences(Self::PREFERENCES);
-            self.preferences_set = true;
-        }
         shortcuts::handle(ui, self.page, &mut self.rail, &mut self.app);
         self.follow_goto();
-        // The focus page sets its own policy; every other page gets the default.
-        ui.set_focus_policy(FocusPolicy::default());
-        self.app.appearance.apply(ui);
         let k = self.kit(ui);
 
         Panel::hstack().size(SizeSpec::FILL).show(ui, |ui| {
@@ -84,9 +62,33 @@ impl Shell {
         });
 
         windows::intercept(ui, k, &mut self.app);
-        // An edit made in this frame builds its theme now; palantir asks for the frame that
-        // shows it, which no input may otherwise wake.
-        self.app.appearance.apply(ui);
+    }
+
+    /// Record `window` whole under the settings it holds, for a bench or a test that draws around
+    /// it.
+    pub fn show(&mut self, window: WindowToken, ui: &mut Ui) {
+        if let Some(job) = &mut self.app.job {
+            job.take();
+        }
+        // palantir drops winit's default macOS menu, and with it the native ⌘Q.
+        if ui.shortcut_pressed(Shortcut::ctrl('Q')) {
+            windows::quit(ui);
+        }
+        match window {
+            SECOND_WINDOW => {
+                let k = self.kit(ui);
+                Panel::vstack()
+                    .padding(M.space.lg)
+                    .gap(M.space.md)
+                    .size(SizeSpec::FILL)
+                    .show(ui, |ui| windows::shared(ui, k, &mut self.app));
+            }
+            _ => self.build(ui),
+        }
+        // The next record shows it, which no input may otherwise wake.
+        if self.app.appearance.is_edited() {
+            ui.request_repaint();
+        }
     }
 
     /// The kit of the shown scheme, over the palette the appearance built its theme from.
@@ -101,6 +103,8 @@ impl Shell {
             return false;
         };
         self.page = page;
+        // The focus page picks one of its own.
+        self.app.settings.focus_policy = FocusPolicy::ClearOnMiss;
         self.rail.reveal(page);
         true
     }
@@ -144,26 +148,11 @@ impl Shell {
 }
 
 impl App for Shell {
-    fn record(&mut self, win: WindowToken, ui: &mut Ui) {
-        if let Some(job) = &mut self.app.job {
-            job.take();
-        }
-        // palantir drops winit's default macOS menu, and with it the native ⌘Q.
-        if ui.shortcut_pressed(Shortcut::ctrl('Q')) {
-            windows::quit(ui);
-        }
-        match win {
-            SECOND_WINDOW => {
-                self.app.appearance.apply(ui);
-                let k = self.kit(ui);
-                Panel::vstack()
-                    .padding(M.space.lg)
-                    .gap(M.space.md)
-                    .size(SizeSpec::FILL)
-                    .show(ui, |ui| windows::shared(ui, k, &mut self.app));
-            }
-            _ => self.build(ui),
-        }
+    fn record(&mut self, frame: Frame<'_>) {
+        self.app.refresh();
+        let window = frame.token();
+        let ui = frame.begin(self.app.settings.clone());
+        self.show(window, ui);
     }
 
     /// A background job runs off the frame and wakes the window as it steps.
@@ -263,7 +252,39 @@ fn keycap(ui: &mut Ui, t: Tokens, idx: usize, text: InternedStr) {
 }
 
 #[cfg(test)]
+pub(crate) mod test_internals {
+    use palantir::{App, Frame, Harness, Ui};
+
+    use crate::shell::Shell;
+
+    struct Driven<'a, F> {
+        shell: &'a mut Shell,
+        record: F,
+    }
+
+    impl<F: FnMut(&mut Shell, &mut Ui)> App for Driven<'_, F> {
+        fn record(&mut self, frame: Frame<'_>) {
+            self.shell.app.refresh();
+            let ui = frame.begin(self.shell.app.settings.clone());
+            (self.record)(self.shell, ui);
+        }
+    }
+
+    impl Shell {
+        /// One frame under the shell's settings that `record` fills, which calls
+        /// [`Shell::show`] among what it does.
+        pub(crate) fn frame(&mut self, h: &mut Harness, record: impl FnMut(&mut Self, &mut Ui)) {
+            h.frame_app(&mut Driven {
+                shell: self,
+                record,
+            });
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
+    use crate::shell::AppState;
     use palantir::glam::UVec2;
     use palantir::{
         AgentWindow, ColorScheme, Harness, Key, Locator, Preference, Reduction, Scroll, Shortcut,
@@ -287,7 +308,7 @@ mod tests {
     #[test]
     fn the_keyboard_searches_and_steps_through_the_pages() {
         let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(Page::ALL[0]);
+        let mut shell = Shell::open(Page::ALL[0], h.assets());
         let settle = |h: &mut Harness, shell: &mut Shell| {
             h.session(shell).settle().expect("the frames settle");
         };
@@ -345,13 +366,13 @@ mod tests {
     #[test]
     fn a_pressed_segment_sets_its_rows_preference() {
         let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(Page::Settings);
+        let mut shell = Shell::open(Page::Settings, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
-        let preferences = |h: &Harness| h.ui().preferences();
+        let preferences = |shell: &Shell| shell.app.settings.preferences;
         assert_eq!(
-            preferences(&h),
-            Shell::PREFERENCES,
-            "the tour's picks, set on its first record"
+            preferences(&shell),
+            AppState::PREFERENCES,
+            "the tour's picks"
         );
         open_appearance(&mut h, &mut shell);
 
@@ -361,11 +382,11 @@ mod tests {
         h.click(Locator::from("Less").nth(1));
         h.session(&mut shell).settle().expect("the frames settle");
         assert_eq!(
-            preferences(&h),
+            preferences(&shell),
             UiPreferences {
                 scheme: Preference::Fixed(ColorScheme::Dark),
                 transparency: Preference::Fixed(Reduction::Reduced),
-                ..Shell::PREFERENCES
+                ..AppState::PREFERENCES
             }
         );
 
@@ -373,18 +394,18 @@ mod tests {
         h.click(Locator::from("Full").nth(0));
         h.session(&mut shell).settle().expect("the frames settle");
         assert_eq!(
-            h.ui().preferences().motion,
+            preferences(&shell).motion,
             Preference::Fixed(Reduction::Unreduced)
         );
         h.key(Key::ArrowRight);
         h.session(&mut shell).settle().expect("the frames settle");
         assert_eq!(
-            preferences(&h),
+            preferences(&shell),
             UiPreferences {
                 scheme: Preference::Fixed(ColorScheme::Dark),
                 motion: Preference::Fixed(Reduction::Reduced),
                 transparency: Preference::Fixed(Reduction::Reduced),
-                ..Shell::PREFERENCES
+                ..AppState::PREFERENCES
             }
         );
     }
@@ -394,7 +415,7 @@ mod tests {
     #[test]
     fn a_picked_accent_reaches_the_theme() {
         let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(Page::Settings);
+        let mut shell = Shell::open(Page::Settings, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         open_appearance(&mut h, &mut shell);
         h.click(accent_id(1));
@@ -417,7 +438,7 @@ mod tests {
     #[test]
     fn a_scheme_pick_blends_after_an_edit() {
         let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(Page::Settings);
+        let mut shell = Shell::open(Page::Settings, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         open_appearance(&mut h, &mut shell);
         let pick_the_other_scheme = |h: &mut Harness, shell: &mut Shell| {
@@ -453,7 +474,7 @@ mod tests {
     fn a_page_opened_from_the_keyboard_scrolls_into_view() {
         let mut h = Harness::builder(UVec2::new(1280, 480)).mono().build();
         let [.., before_last, last] = Page::ALL;
-        let mut shell = Shell::open(before_last);
+        let mut shell = Shell::open(before_last, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         let item = rail::item_id(last);
         let list = WidgetId::from_hash(LIST);

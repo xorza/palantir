@@ -6,6 +6,7 @@ use crate::damage::bench::sweep::scenario::{Scenario, Scope};
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
+use crate::ui::bench::settle_look;
 use crate::ui::frame_report::FramePaint;
 use glam::Vec2;
 use std::collections::BTreeMap;
@@ -154,12 +155,14 @@ pub(super) fn session<S: Scene>(h: Harness, scene: &mut S) -> Captured {
     kept(session.seen)
 }
 
-/// What a session over a new `S` on the bench surface damages.
+/// What a session over a new `S` on the bench surface damages, under the timed look.
 pub(super) fn capture<S: Scene>() -> Captured {
-    let harness = Harness::builder(BENCH_SURFACE)
+    let mut harness = Harness::builder(BENCH_SURFACE)
         .system_scale(BENCH_DPR)
         .build();
-    session(harness, &mut S::default())
+    settle_look(harness.frames_mut());
+    let mut scene = S::open(harness.assets());
+    session(harness, &mut scene)
 }
 
 /// `rects`' name, from what they cover, so a scenario reads alike on every host and run however

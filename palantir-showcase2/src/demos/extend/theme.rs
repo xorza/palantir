@@ -3,9 +3,10 @@
 use std::time::Duration;
 
 use palantir::{
-    AnimationSpec, Axis, Button, ButtonTheme, Checkbox, ColorScheme, Configure, Easing,
-    FocusRingTheme, Metrics, Palette, Panel, ProgressBar, RadioGroup, RadioLook, RgbaF32, SizeSpec,
-    Sizing, Slider, Switch, Text, TextEdit, Theme, ThemeEffectError, Ui, VAlign,
+    AnimationSpec, Assets, Axis, Button, ButtonTheme, Checkbox, ColorScheme, Configure, Easing,
+    FocusRingTheme, LoadedTheme, Metrics, Palette, Panel, ProgressBar, RadioGroup, RadioLook,
+    RgbaF32, SizeSpec, Sizing, Slider, Switch, Text, TextEdit, Theme, ThemeEffectError, Ui, VAlign,
+    WindowSettings,
 };
 
 use crate::app_state::AppState;
@@ -47,6 +48,7 @@ impl Demo for Themes {
             group: Group::Extend,
             seen_in: &[],
             apis: &[
+                api!(type WindowSettings),
                 api!(type Palette),
                 api!(type Metrics),
                 api!(Theme::from_parts),
@@ -54,8 +56,8 @@ impl Demo for Themes {
                 api!(type FocusRingTheme),
                 api!(Ui::theme),
                 api!(
-                    Ui::set_scheme_theme
-                        as fn(&mut Ui, ColorScheme, Theme) -> Result<(), ThemeEffectError>
+                    Assets::load_theme
+                        as fn(&mut Assets, Theme) -> Result<LoadedTheme, ThemeEffectError>
                 ),
             ],
         }),
@@ -150,7 +152,7 @@ impl Demo for Themes {
                 made,
             });
         }
-        // An app hands its theme to `Ui::set_scheme_theme` and every widget wears it; here each
+        // An app hands its theme to `Assets::load_theme` and every widget wears it; here each
         // takes its slot by `style`, and the page around them stays as it is.
         let kept = self.kept.as_ref().expect("built above");
         controls(ui, k, kept, &mut self.planet);

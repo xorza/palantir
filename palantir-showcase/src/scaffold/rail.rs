@@ -4,9 +4,9 @@
 //! ([Apple HIG, Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars)).
 
 use palantir::{
-    Align, Axis, Button, ButtonTheme, Chrome, ColorScheme, Configure, Corners, FontWeight, Grid,
-    GridCell, IconHandle, IconSet, IconTable, Panel, Preference, RadioGroup, RadioLook, Reduction,
-    Scroll, SegmentedTheme, SizeSpec, Sizing, SlotDefaults, Spacing, StatefulLook, Text,
+    Align, Assets, Axis, Button, ButtonTheme, Chrome, ColorScheme, Configure, Corners, FontWeight,
+    Grid, GridCell, IconHandle, IconSet, IconTable, Panel, Preference, RadioGroup, RadioLook,
+    Reduction, Scroll, SegmentedTheme, SizeSpec, Sizing, SlotDefaults, Spacing, StatefulLook, Text,
     TextStyleOverrides, Theme, Tooltip, Track, Ui, UiPreferences, VAlign, WidgetId, WidgetLook,
 };
 
@@ -140,7 +140,7 @@ impl Navigation {
 /// of its name beside a [`Segmented`] track. The names' column hugs the longest, so the tracks
 /// share both edges. A press sets one for every window. Kept apart from the pages, so no demo
 /// reads as one of them.
-pub(crate) fn preferences(ui: &mut Ui, t: Tokens) {
+pub(crate) fn preferences(ui: &mut Ui, t: Tokens, held: &mut UiPreferences, icons: &SchemeIcons) {
     Grid::new()
         .id_salt("preferences")
         .cols([Track::HUG, Track::FILL])
@@ -148,13 +148,13 @@ pub(crate) fn preferences(ui: &mut Ui, t: Tokens) {
         .gap(NAME_GAP)
         .line_gap(M.space.sm)
         .size(SizeSpec::FILL_W)
-        .show(ui, |ui| preference_rows(ui, &Segmented::new(ui.theme(), t)));
+        .show(ui, |ui| {
+            preference_rows(ui, &Segmented::new(ui.theme(), t), held, icons);
+        });
 }
 
 /// The rows of [`preferences`], each set from the segment pressed this frame.
-fn preference_rows(ui: &mut Ui, track: &Segmented) {
-    let icons = SchemeIcons::load(ui);
-    let held = ui.preferences();
+fn preference_rows(ui: &mut Ui, track: &Segmented, held: &mut UiPreferences, icons: &SchemeIcons) {
     let follows_scheme = match ui.system_color_scheme() {
         Some(ColorScheme::Light) => "Follows the system, light now",
         Some(ColorScheme::Dark) => "Follows the system, dark now",
@@ -231,13 +231,13 @@ fn preference_rows(ui: &mut Ui, track: &Segmented) {
             },
         },
     );
-    ui.set_preferences(UiPreferences {
+    *held = UiPreferences {
         scheme,
         motion,
         transparency,
         power,
         frame_rate,
-    });
+    };
 }
 
 /// The choices of a [`Preference<Reduction>`] under the name of what it reduces: "Less", not "On"
@@ -344,8 +344,8 @@ impl Segmented {
 /// The Theme row's icons, a monitor for the system's scheme, a sun for light and a moon for
 /// dark, as most theme switchers mark the three: single-color outlines, so each takes its
 /// label's ink.
-#[derive(Clone, Debug)]
-struct SchemeIcons {
+#[derive(Debug)]
+pub(crate) struct SchemeIcons {
     #[expect(dead_code, reason = "held so its icons stay loaded")]
     set: IconSet,
     auto: IconHandle,
@@ -354,30 +354,22 @@ struct SchemeIcons {
 }
 
 impl SchemeIcons {
-    /// The set, parked in a state row across frames, as an `IconSet` dropped each frame would
-    /// unload and re-rasterize its icons each frame.
-    fn load(ui: &mut Ui) -> Self {
-        ui.with_state_or_insert_with(
-            WidgetId::from_hash("showcase::rail::scheme_icons"),
-            |ui| {
-                let set = ui.load_icons(
-                    IconTable::from_svgs([
-                        ("auto", MONITOR_SVG),
-                        ("light", SUN_SVG),
-                        ("dark", MOON_SVG),
-                    ])
-                    .expect("the bundled icons are readable SVGs with distinct names"),
-                );
-                let handle = |name| set.by_name(name).expect("bundled icon");
-                Self {
-                    auto: handle("auto"),
-                    light: handle("light"),
-                    dark: handle("dark"),
-                    set,
-                }
-            },
-            |_, held: &mut Self| held.clone(),
-        )
+    pub(crate) fn load(assets: &mut Assets) -> Self {
+        let set = assets.load_icons(
+            IconTable::from_svgs([
+                ("auto", MONITOR_SVG),
+                ("light", SUN_SVG),
+                ("dark", MOON_SVG),
+            ])
+            .expect("the bundled icons are readable SVGs with distinct names"),
+        );
+        let handle = |name| set.by_name(name).expect("bundled icon");
+        Self {
+            auto: handle("auto"),
+            light: handle("light"),
+            dark: handle("dark"),
+            set,
+        }
     }
 }
 

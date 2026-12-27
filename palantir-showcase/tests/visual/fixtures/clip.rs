@@ -26,14 +26,14 @@ fn draws_at_a_clip_edge() -> Image {
         [[230, 60, 60, 255], [60, 120, 230, 255]].concat(),
     )
     .unwrap();
-    let handle = rig.host.ui().load_image(&image).unwrap();
+    let handle = rig.host.assets().load_image(&image).unwrap();
     let mut mesh = Mesh::new();
     let a = mesh.add_vertex(Vec2::new(-20.0, 110.0), RgbaF32::srgb(1.0, 0.3, 0.3));
     let b = mesh.add_vertex(Vec2::new(30.0, 125.0), RgbaF32::srgb(0.3, 1.0, 0.4));
     let c = mesh.add_vertex(Vec2::new(-20.0, 140.0), RgbaF32::srgb(0.3, 0.5, 1.0));
     mesh.add_triangle(a, b, c);
     rig.frame(|ui| {
-        let icons = ui.load_icons(icon::atlas());
+        let icons = ui.assets().load_icons(icon::atlas());
         let solid = IconPaint::new(icons.by_name("solid").expect("fixture icon")).fit(Fit::Fill);
         let picture = ImagePaint::new(handle.clone()).fit(Fit::Fill);
         fixtures::canvas(ui, |ui| {

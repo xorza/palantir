@@ -16,9 +16,9 @@ mod backdrop;
 mod on_gpu;
 
 use palantir::bench::scene::{BENCH_DPR, BENCH_SURFACE};
-use palantir::{App, Harness, HarnessDepth};
+use palantir::{App, Assets, Frame, Harness, HarnessDepth};
 use palantir::{FramePaint, FrameReport};
-use palantir_showcase::{MAIN_WINDOW, Shell};
+use palantir_showcase::Shell;
 use palantir_showcase2::Page;
 use std::time::Duration;
 
@@ -35,7 +35,9 @@ const MEASURE_FRAMES: usize = 256;
 #[test]
 fn full_tree_cpu_frame_alloc_free() {
     for page in 0..Shell::PAGE_COUNT {
-        audit_page(&format!("page {page}"), 0, Shell::open(page));
+        audit_page(&format!("page {page}"), 0, |assets| {
+            Shell::open(page, assets)
+        });
     }
 }
 
@@ -46,24 +48,38 @@ fn second_showcase_cpu_frame_alloc_free() {
         // Frames counts the frames, two new texts a record, and shaping new text allocates, as
         // `fixtures::churn` holds.
         let budget = if page == Page::Frames { 28 } else { 0 };
-        audit_page(
-            &format!("{page:?}"),
-            budget,
-            palantir_showcase2::Shell::open(page),
-        );
+        audit_page(&format!("{page:?}"), budget, |assets| {
+            palantir_showcase2::Shell::open(page, assets)
+        });
+    }
+}
+
+/// An app, and how many times it recorded.
+#[derive(Debug)]
+struct Counted<S> {
+    app: S,
+    records: u32,
+}
+
+impl<S: App> App for Counted<S> {
+    fn record(&mut self, frame: Frame<'_>) {
+        self.records += 1;
+        self.app.record(frame);
     }
 }
 
 #[expect(clippy::print_stdout, reason = "a failure shows the page it came from")]
-fn audit_page(label: &str, budget: u64, mut shell: impl App) {
+fn audit_page<S: App>(label: &str, budget: u64, open: impl Fn(Assets) -> S) {
     println!("{label}");
-    let mut recorded = 0;
+    let mut app = None;
     audit_compose_frames(budget, |frontend| {
-        frontend.frame(|ui| {
-            recorded += 1;
-            shell.record(MAIN_WINDOW, ui);
-        })
+        let app = app.get_or_insert_with(|| Counted {
+            app: open(frontend.assets()),
+            records: 0,
+        });
+        frontend.frame_app(app)
     });
+    let recorded = app.expect("the audit ran").records;
     // A page with a paint-only animation, as Materials and Motion, records in its first frames
     // alone, and the window audits its paint.
     assert!(recorded > 0, "{label} recorded no frame");

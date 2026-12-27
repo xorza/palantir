@@ -169,7 +169,7 @@ fn verdict(ui: &mut Ui, k: Kit, ran: Option<&Ran>) {
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
-    use palantir::{AgentWindow, App, Harness};
+    use palantir::{AgentWindow, Harness};
 
     use crate::app_state::MAIN_WINDOW;
     use crate::demos::extend::testing::Testing;
@@ -185,10 +185,10 @@ mod tests {
             ("One with a bug", "clicked 6"),
         ] {
             let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-            let mut shell = Shell::open(Page::Testing);
-            h.frame(|ui| {
+            let mut shell = Shell::open(Page::Testing, h.assets());
+            shell.frame(&mut h, |shell, ui| {
                 set_preset::<Testing>(ui, preset);
-                shell.record(MAIN_WINDOW, ui);
+                shell.show(MAIN_WINDOW, ui);
             });
             h.session(&mut shell).settle().unwrap();
             h.click("Run the test");

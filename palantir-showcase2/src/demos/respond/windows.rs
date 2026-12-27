@@ -193,7 +193,7 @@ pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &mut AppState) {
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
-    use palantir::{AgentWindow, App, Harness, Shortcut, WindowCommand};
+    use palantir::{AgentWindow, Harness, Shortcut, WindowCommand};
 
     use crate::app_state::MAIN_WINDOW;
     use crate::demos::respond::windows::Windows;
@@ -212,10 +212,10 @@ mod tests {
             (true, "Close", true),
         ] {
             let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-            let mut shell = Shell::open(Page::Windows);
-            h.frame(|ui| {
+            let mut shell = Shell::open(Page::Windows, h.assets());
+            shell.frame(&mut h, |shell, ui| {
                 set_preset::<Windows>(ui, "Asks before it closes");
-                shell.record(MAIN_WINDOW, ui);
+                shell.show(MAIN_WINDOW, ui);
             });
             h.session(&mut shell).settle().unwrap();
             if by_key {

@@ -536,19 +536,19 @@ fn a_warmup_takes_the_arranged_frame_and_gives_it_back() {
 fn a_warmup_reads_and_keeps_the_policies() {
     let mut h = Harness::mono(UVec2::new(200, 200));
     let input = h.ui_mut().input_mut();
-    assert_eq!(input.focus_policy(), FocusPolicy::ClearOnMiss);
+    assert_eq!(input.policies.focus, FocusPolicy::ClearOnMiss);
     assert_eq!(input.input_policy(), InputPolicy::OnDelta);
     input.set_focus_policy(FocusPolicy::PreserveOnMiss);
     input.set_input_policy(InputPolicy::Always);
 
     let mut scratch = input.warmup_scratch();
-    assert_eq!(scratch.focus_policy(), FocusPolicy::PreserveOnMiss);
+    assert_eq!(scratch.policies.focus, FocusPolicy::PreserveOnMiss);
     assert_eq!(scratch.input_policy(), InputPolicy::Always);
 
     scratch.set_focus_policy(FocusPolicy::ClearOnMiss);
     scratch.set_input_policy(InputPolicy::OnDelta);
     input.adopt_warmup(scratch);
-    assert_eq!(input.focus_policy(), FocusPolicy::ClearOnMiss);
+    assert_eq!(input.policies.focus, FocusPolicy::ClearOnMiss);
     assert_eq!(input.input_policy(), InputPolicy::OnDelta);
 }
 

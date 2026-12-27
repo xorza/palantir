@@ -33,7 +33,7 @@ fn four_colors(h: &VisualRig) -> ImageHandle {
         [80, 200, 110, 255],
     ];
     let image = Image::from_srgba8(UVec2::new(2, 2), texels.concat()).unwrap();
-    h.host.ui().load_image(&image).unwrap()
+    h.host.assets().load_image(&image).unwrap()
 }
 
 /// Pin: a rounded bordered triangle and a three-color mesh, each turned 30° about its owner's
@@ -281,7 +281,7 @@ fn triangle_images_match_golden() {
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn a_turned_label_and_icon_match_golden() {
     GoldenName::TurnedTextAndIcon.assert_scene(UVec2::new(220, 120), |ui| {
-        let icons = ui.load_icons(icon::atlas());
+        let icons = ui.assets().load_icons(icon::atlas());
         Panel::hstack().auto_id().padding(10.0).show(ui, |ui| {
             owner(ui, "label", |ui| {
                 if let Some(shape) = ui.add_shape(

@@ -101,12 +101,13 @@ fn a_wrong_effect_or_material_panics_at_its_call() {
     }
     let frosted = || Material::frosted(20.0);
     let mut h = Harness::mono(UVec2::new(200, 100));
+    let mut assets = h.assets();
     let ui = h.ui_mut();
     let site = panic_probe::panic_site("load it first", || {
-        ui.load_effect(name("first"), after_missing())
+        assets.load_effect(name("first"), after_missing())
     });
     assert_eq!(site, at(line!() - 2), "load");
-    let site = panic_probe::panic_site("was loaded as", || ui.has_effect(name(RIPPLE)));
+    let site = panic_probe::panic_site("was loaded as", || assets.has_effect(name(RIPPLE)));
     assert_eq!(site, at(line!() - 1), "ask");
     let site = panic_probe::panic_site("under 1", || frosted().with_max_luminance_for(INK, FILL));
     assert_eq!(site, at(line!() - 1), "ceiling");

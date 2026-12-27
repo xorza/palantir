@@ -23,6 +23,7 @@ use crate::shape::Shape;
 use crate::shape::image_paint::ImagePaint;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::ui::Ui;
+use crate::ui::assets::Assets;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel, text::Text};
 use glam::{UVec2, Vec2};
@@ -620,12 +621,12 @@ fn shadows(ui: &mut Ui, k: Knobs) {
 /// # Panics
 ///
 /// If the image does not load, which one of this size does.
-pub fn picture(ui: &Ui) -> ImageHandle {
+pub fn picture(assets: &mut Assets) -> ImageHandle {
     let mut image = Image::from_srgba8(UVec2::splat(60), vec![0; 60 * 60 * 4]).unwrap();
     image.fill_with(|at| {
         let cell = at / 10;
         let on = (cell.x + cell.y) % 2 == 0;
         SrgbaU8::new(if on { 230 } else { 40 }, 120, 60, 255)
     });
-    ui.load_image(&image).expect("a 60 px image loads")
+    assets.load_image(&image).expect("a 60 px image loads")
 }

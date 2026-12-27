@@ -87,12 +87,14 @@ use crate::renderer::row_table::RowTable;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
 use crate::ui::app::App;
+use crate::ui::assets::Assets;
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::{FrameReport, RecordedFrame};
 use crate::ui::frame_runtime::MAX_ANIMATION_DT;
 use crate::ui::inspected_widget::InspectedWidget;
 use crate::ui::record_pass::RecordPass;
 use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
+use crate::ui::window_settings::WindowSettings;
 use crate::window::window_commands::WindowCommand;
 use crate::window::window_directory::WindowDirectory;
 use crate::window::window_token::WindowToken;
@@ -320,14 +322,14 @@ impl Harness {
     }
 
     /// Exactly one frame, delivering nothing held.
-    pub fn step(&mut self, record: impl FnMut(&mut Ui)) -> FrameReport {
-        self.step_recorded(record).report()
+    pub fn step(&mut self, mut record: impl FnMut(&mut Ui)) -> FrameReport {
+        self.step_recorded(&mut record).report()
     }
 
-    /// [`Self::step`] with the render plan and the passes behind its report.
-    pub(crate) fn step_recorded(&mut self, mut record: impl FnMut(&mut Ui)) -> RecordedFrame {
+    /// [`Self::step`] of a whole [`App`], with the render plan and the passes behind its report.
+    pub(crate) fn step_recorded(&mut self, app: &mut impl App) -> RecordedFrame {
         self.windows.begin();
-        self.drive(&mut record)
+        self.drive(app)
     }
 
     /// The value pass A of one frame of `record` returned.
@@ -921,6 +923,19 @@ impl Harness {
         device_answered(target.copy_texels(pixels))
     }
 
+    /// Edit the settings the window holds, which its frames run under where the app is a closure,
+    /// and ask for a frame where what it shows moved. An [`App`] says its own at each record.
+    pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self {
+        self.window.frames.edit_settings(edit);
+        self.sync_display();
+        self
+    }
+
+    /// What the host's windows load through.
+    pub fn assets(&self) -> Assets {
+        Assets::new(self.window.cpu.resources.clone())
+    }
+
     /// The window's `Ui`, for what no method here reads.
     pub const fn ui(&self) -> &Ui {
         self.window.frames.ui()
@@ -1143,9 +1158,13 @@ pub(crate) mod internals {
     use crate::renderer::render_buffer::RenderBuffer;
     use crate::renderer::render_plan::RenderPlan;
     use crate::renderer::row_table::RowTable;
+    use crate::theme::Theme;
+    use crate::theme::color_scheme::ColorScheme;
+    use crate::theme::error::ThemeEffectError;
     use crate::ui::Ui;
     use crate::ui::frame_report::RecordedFrame;
     use crate::ui::window_frames::WindowFrames;
+    use std::rc::Rc;
 
     impl HarnessPaint {
         /// The row table a build outside a painted frame registers its gradients in: the device
@@ -1165,6 +1184,19 @@ pub(crate) mod internals {
     }
 
     impl Harness {
+        /// Load `theme` and show it for `scheme`, as an app does at a record.
+        ///
+        /// # Errors
+        ///
+        /// [`ThemeEffectError`] where the theme names an effect it cannot paint.
+        pub fn set_scheme_theme(
+            &mut self,
+            scheme: ColorScheme,
+            theme: impl Into<Rc<Theme>>,
+        ) -> Result<(), ThemeEffectError> {
+            self.window.frames.set_scheme_theme(scheme, theme)
+        }
+
         pub(crate) fn frame_recorded(&mut self, mut record: impl FnMut(&mut Ui)) -> RecordedFrame {
             self.frame_app_recorded(&mut record)
         }

@@ -294,7 +294,7 @@ fn share(ui: &mut Ui, k: Kit, took: Duration, pass: Duration) {
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
-    use palantir::{AgentWindow, App, Harness};
+    use palantir::{AgentWindow, Harness};
 
     use crate::app_state::MAIN_WINDOW;
     use crate::demos::extend::frames::Frames;
@@ -312,11 +312,11 @@ mod tests {
             ("Recorded each frame", true, false),
         ] {
             let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-            let mut shell = Shell::open(Page::Frames);
+            let mut shell = Shell::open(Page::Frames, h.assets());
             h.session(&mut shell).settle().unwrap();
-            h.frame(|ui| {
+            shell.frame(&mut h, |shell, ui| {
                 set_preset::<Frames>(ui, preset);
-                shell.record(MAIN_WINDOW, ui);
+                shell.show(MAIN_WINDOW, ui);
             });
             h.frame_app(&mut shell);
             let report = h.frame_app(&mut shell);

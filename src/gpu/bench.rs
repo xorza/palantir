@@ -243,7 +243,7 @@ impl Fixture {
         let handles = (0..workload.textures())
             .map(|seed| {
                 window
-                    .ui()
+                    .assets()
                     .load_image(
                         &Image::from_srgba8(UVec2::new(TEXEL, TEXEL), texels(seed)).unwrap(),
                     )

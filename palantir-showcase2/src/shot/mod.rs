@@ -300,7 +300,7 @@ pub(crate) fn play(
         .depth(HarnessDepth::gpu(gpu))
         .build();
     h.set_system_color_scheme(header.scheme);
-    let mut shell = Shell::open(page);
+    let mut shell = Shell::open(page, h.assets());
     let mut window = h.session(&mut shell);
     let failed = |line| move |source| ShotError::Play { line, source };
     window.settle().map_err(ShotError::Launch)?;

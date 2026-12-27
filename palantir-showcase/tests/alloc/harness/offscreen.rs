@@ -2,7 +2,7 @@
 
 use palantir::glam::UVec2;
 use palantir::internals::{OwnedTarget, TestGpu};
-use palantir::{FrameReport, OffscreenHost, OffscreenTime, RgbaF32, SystemScale, Ui};
+use palantir::{Assets, FrameReport, OffscreenHost, OffscreenTime, RgbaF32, SystemScale, Ui};
 
 /// One offscreen host and the texture it draws into.
 #[derive(Debug)]
@@ -20,6 +20,10 @@ impl OffscreenTarget {
         host.ui_mut().theme_mut().window_bg = RgbaF32::TRANSPARENT;
         let target = gpu.target(label, surface);
         Self { host, target }
+    }
+
+    pub(crate) fn assets(&self) -> Assets {
+        self.host.assets()
     }
 
     /// One frame; a caller drains the device after it, outside its count, so the next frame

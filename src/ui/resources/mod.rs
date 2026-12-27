@@ -37,7 +37,7 @@ struct SharedResources {
     images: ImageRegistry,
     icons: IconRegistry,
     effects: EffectRegistry,
-    /// The ceiling a registered image is measured against (`Ui::max_image_dimension`) and the
+    /// The ceiling a registered image is measured against (`Assets::max_image_dimension`) and the
     /// attach epoch; no ceiling until a device attaches.
     device: SharedDevice,
     clipboard: Clipboard,
@@ -119,11 +119,11 @@ impl UiResources {
         &self.0.windows
     }
 
-    pub(super) fn max_image_dimension(&self) -> Option<NonZeroU32> {
+    pub(crate) fn max_image_dimension(&self) -> Option<NonZeroU32> {
         self.0.device.texture_limit().max_dimension()
     }
 
-    pub(super) fn load_image(&self, image: &Image) -> Result<ImageHandle, ImageSizeError> {
+    pub(crate) fn load_image(&self, image: &Image) -> Result<ImageHandle, ImageSizeError> {
         self.0.device.texture_limit().accepts(image.size)?;
         Ok(ImageHandle::new(
             TextureId::reserve(),
@@ -132,7 +132,7 @@ impl UiResources {
         ))
     }
 
-    pub(super) fn stream_image(&self, image: Image) -> Result<ImageHandle, ImageSizeError> {
+    pub(crate) fn stream_image(&self, image: Image) -> Result<ImageHandle, ImageSizeError> {
         self.0.device.texture_limit().accepts(image.size)?;
         Ok(ImageHandle::stream(
             TextureId::reserve(),

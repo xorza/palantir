@@ -31,7 +31,7 @@ fn gray(v: u8) -> RgbaF32 {
 }
 
 fn ramp(ui: &mut Ui) {
-    let icons = ui.load_icons(icon::atlas());
+    let icons = ui.assets().load_icons(icon::atlas());
     let solid = icons.by_name("solid").expect("fixture icon");
     fixtures::canvas(ui, |ui| {
         for (i, v) in RAMP.into_iter().enumerate() {

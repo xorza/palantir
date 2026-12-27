@@ -30,7 +30,6 @@ use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::window::cursor_icon::CursorIcon;
 use crate::window::error::ScreenshotError;
-use crate::window::vsync::Vsync;
 use crate::window::window_commands::WindowCommands;
 use crate::window::window_config::WindowConfig;
 use glam::UVec2;
@@ -95,7 +94,6 @@ fn a_quiet_frame_records_no_command_and_clears_the_veto() {
     let shared = UiResources::isolated_mono();
     let mut quiet = frames(WindowToken(1), &shared);
     quiet.ui_mut().keep_open();
-    quiet.ui_mut().set_vsync(Vsync::Off);
     quiet.ui_mut().request_cursor(CursorIcon::Text);
     let mut commands = WindowCommands::default();
 
@@ -107,11 +105,10 @@ fn a_quiet_frame_records_no_command_and_clears_the_veto() {
         "a veto against a close that was never requested must not persist"
     );
     assert_eq!(
-        quiet.ui().vsync(),
-        Vsync::Off,
+        quiet.ui().cursor(),
+        CursorIcon::Text,
         "a level the host cannot apply is still the one the app set",
     );
-    assert_eq!(quiet.ui().window_requests().levels.cursor, CursorIcon::Text);
 }
 
 /// A frame's opens and closes are recorded in the order called, and the next frame's replace
@@ -303,9 +300,11 @@ fn a_retained_target_keeps_no_damage_outline() {
         (3, false, false, false),
         (4, false, false, true),
     ] {
-        retained.ui_mut().set_debug_overlay(DebugOverlayConfig {
-            damage_rect: outline,
-            ..DebugOverlayConfig::default()
+        retained.edit_settings(|settings| {
+            settings.debug_overlay = DebugOverlayConfig {
+                damage_rect: outline,
+                ..DebugOverlayConfig::default()
+            }
         });
         let mut app = scene(frame % 2 == 1);
         let path = retained

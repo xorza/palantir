@@ -3,7 +3,7 @@
 //! the contract alone, which made a cycle with `ui`.
 
 use crate::ui::Ui;
-use crate::window::window_token::WindowToken;
+use crate::ui::frame::Frame;
 
 /// Application lifecycle driven by a host for each window that records.
 ///
@@ -16,9 +16,10 @@ use crate::window::window_token::WindowToken;
 /// records when it shows again. A frame recorded only to follow another's asks no window to
 /// follow it in turn.
 pub trait App {
-    /// Build the UI for `window`. Runs once per [`RecordPass`](crate::RecordPass); work that must
-    /// not replay reads [`Ui::record_pass`] first.
-    fn record(&mut self, window: WindowToken, ui: &mut Ui);
+    /// Build the UI of the window `frame` is for ([`Frame::token`]), whose settings
+    /// [open](Frame::begin) it. Runs once per [`RecordPass`](crate::RecordPass); work that must not replay reads
+    /// [`Ui::record_pass`] first.
+    fn record(&mut self, frame: Frame<'_>);
 
     /// Whether work the app waits on runs off the frame and will [wake](crate::Waker) the window
     /// when it lands: true until a frame has taken the work's result in, not until the work ends,
@@ -30,29 +31,11 @@ pub trait App {
     }
 }
 
-/// A closure is the app of a host with one window: it records every window it is asked for.
+/// A closure is the app of a host with one window: it records every window it is asked for, under
+/// the settings the window holds: the stock ones, or what a [`Harness`](crate::Harness) or an
+/// [`OffscreenHost`](crate::OffscreenHost) [edits](crate::Harness::edit_settings).
 impl<F: FnMut(&mut Ui)> App for F {
-    fn record(&mut self, _window: WindowToken, ui: &mut Ui) {
-        self(ui);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::host::harness::Harness;
-    use crate::ui::Ui;
-    use crate::ui::app::App;
-    use crate::window::window_token::WindowToken;
-    use glam::UVec2;
-
-    /// A closure records once for each window a host asks, whatever its token.
-    #[test]
-    fn a_closure_records_every_window() {
-        let mut h = Harness::mono(UVec2::ONE);
-        let mut records = 0;
-        let mut app = |_: &mut Ui| records += 1;
-        app.record(WindowToken(0), h.ui_mut());
-        app.record(WindowToken(7), h.ui_mut());
-        assert_eq!(records, 2);
+    fn record(&mut self, frame: Frame<'_>) {
+        self(frame.keep());
     }
 }

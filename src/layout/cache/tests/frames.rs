@@ -578,7 +578,9 @@ fn registering_a_font_forces_the_next_frame_to_remeasure() {
         "premise: an unchanged tree replays the snapshot and shapes nothing",
     );
 
-    h.ui().load_font(INTER).expect("the bundled Inter loads");
+    h.assets()
+        .load_font(INTER)
+        .expect("the bundled Inter loads");
     h.frame(record);
     assert_eq!(
         dispatches(&h),

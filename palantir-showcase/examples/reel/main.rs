@@ -172,8 +172,7 @@ fn run(args: &Args) -> Result<(), String> {
         .build();
     let mut sink = Sink::open(args)?;
     let slides = args.slide.map_or(0..SLIDES, |k| k..k + 1);
-    let mut deck = Deck::new();
-    deck::dress(h.ui_mut());
+    let mut deck = Deck::new(h.assets());
     let mut pixels = Vec::new();
     let frames = play(&mut h, &mut deck, slides, render.fps, |beat, h, deck| {
         match beat {
@@ -511,8 +510,7 @@ mod tests {
             .system_scale(SystemScale::new(0.25).unwrap())
             .depth(HarnessDepth::Compose)
             .build();
-        let mut d = Deck::new();
-        deck::dress(h.ui_mut());
+        let mut d = Deck::new(h.assets());
         let frames = crate::play(&mut h, &mut d, 0..deck::SLIDES, 10, |beat, h, d| {
             if !matches!(beat, Beat::SlideEnd { .. }) {
                 h.frame_app(d);
@@ -528,8 +526,7 @@ mod tests {
     #[test]
     fn the_first_slide_fills_the_window() {
         let mut h = Harness::builder(UVec2::new(1280, 720)).build();
-        let mut d = Deck::new();
-        deck::dress(h.ui_mut());
+        let mut d = Deck::new(h.assets());
         crate::place_camera(&mut h, deck::slide_view(0));
         h.frame_app(&mut d);
         h.frame_app(&mut d);
@@ -547,8 +544,7 @@ mod tests {
                 .system_scale(SystemScale::new(0.25).unwrap())
                 .depth(HarnessDepth::gpu(gpu))
                 .build();
-            let mut d = Deck::new();
-            deck::dress(h.ui_mut());
+            let mut d = Deck::new(h.assets());
             crate::place_camera(&mut h, deck::slide_view(3));
             h.capture(&mut d, &mut Vec::new()).unwrap();
             let mut runner = Runner::new(

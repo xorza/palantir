@@ -30,12 +30,15 @@ use crate::shape::paint_animation::PaintAnimation;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::ui::Ui;
+use crate::ui::assets::Assets;
 use crate::ui::frame_report::{FramePaint, FrameProcessing};
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::frame_spec::FrameSpec;
 use crate::ui::window_frames::frame_spec::TargetKey;
 use crate::ui::window_frames::presenter::built_frame::CpuFrame;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
+use crate::ui::window_settings::WindowSettings;
+use crate::ui::window_settings::test_internals::Under;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
@@ -180,9 +183,11 @@ fn a_painted_frame_answers_the_pixels_it_changed() {
     .into_iter()
     .enumerate()
     {
-        window.ui_mut().set_debug_overlay(DebugOverlayConfig {
-            damage_rect: outline,
-            ..DebugOverlayConfig::default()
+        window.edit_settings(|settings| {
+            settings.debug_overlay = DebugOverlayConfig {
+                damage_rect: outline,
+                ..DebugOverlayConfig::default()
+            }
         });
         let mut app = |ui: &mut Ui| {
             Panel::canvas()
@@ -216,22 +221,10 @@ fn a_painted_frame_answers_the_pixels_it_changed() {
     }
 }
 
-/// Who turns a debug flag off.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum FlagOff {
-    BetweenFrames,
-    /// The app, in the record of the very frame.
-    InRecord,
-    /// Another window of the host, as every window shares the flags.
-    OtherWindow,
-}
-
 /// A debug mark goes with its flag, though nothing in the scene changes: after two plain frames,
 /// which leave the backbuffer fresh, a tile turns white in a partial frame that marks the target.
 /// With the flag off the window paints whole once, onto the pixels of a window that was never
-/// marked, and then stands still. A flag the app clears as it records leaves that very frame
-/// still, and the next paints whole, but where the still one copied the backbuffer, which holds no
-/// outline, over the target.
+/// marked, and then stands still.
 #[test]
 fn a_debug_mark_goes_with_its_flag() {
     const OFF: DebugOverlayConfig = DebugOverlayConfig {
@@ -266,8 +259,8 @@ fn a_debug_mark_goes_with_its_flag() {
                     .show(ui);
             });
     };
-    let run = |strategy: PresentStrategy, overlay: DebugOverlayConfig, off: FlagOff| {
-        let what = format!("{strategy:?}, {overlay:?}, {off:?}");
+    let run = |strategy: PresentStrategy, overlay: DebugOverlayConfig| {
+        let what = format!("{strategy:?}, {overlay:?}");
         let mut core = HostCore::new(
             gpu.handles(),
             &OPTIONS,
@@ -280,10 +273,19 @@ fn a_debug_mark_goes_with_its_flag() {
             OwnedTarget::window(&gpu, label, UVec2::new(64, 48), TargetFormat::RGBA8_SRGB)
         });
         let spec = FrameSpec::at_rest(TargetKey::of(target.as_target()));
-        let mut frame = |window: &mut WindowFrames, target: &OwnedTarget, app: &dyn Fn(&mut Ui)| {
+        let mut frame = |window: &mut WindowFrames,
+                         target: &OwnedTarget,
+                         debug_overlay: DebugOverlayConfig,
+                         record: &dyn Fn(&mut Ui)| {
+            let mut app = Under {
+                settings: WindowSettings {
+                    debug_overlay,
+                    ..WindowSettings::default()
+                },
+                record,
+            };
             let CpuFrame { recorded, built } =
-                core.device
-                    .frame(&mut core.cpu, window, spec, &mut |ui: &mut Ui| app(ui));
+                core.device.frame(&mut core.cpu, window, spec, &mut app);
             let paint = recorded.report().paint;
             if let Some(built) = built {
                 let _ = core.device.submit(window, target.as_target(), built);
@@ -298,52 +300,36 @@ fn a_debug_mark_goes_with_its_flag() {
         };
 
         assert_eq!(
-            frame(&mut window, &target, &lit),
+            frame(&mut window, &target, OFF, &lit),
             FramePaint::Full,
             "{what}"
         );
         assert_eq!(
-            frame(&mut window, &target, &|ui| tile(ui, false)),
+            frame(&mut window, &target, OFF, &|ui| tile(ui, false)),
             second,
             "{what}"
         );
-        window.ui_mut().set_debug_overlay(overlay);
         assert_eq!(
-            frame(&mut window, &target, &lit),
+            frame(&mut window, &target, overlay, &lit),
             FramePaint::Partial,
             "{what}"
         );
         let marked = target.read_back();
 
-        match off {
-            FlagOff::BetweenFrames => window.ui_mut().set_debug_overlay(OFF),
-            FlagOff::OtherWindow => unmarked.ui_mut().set_debug_overlay(OFF),
-            FlagOff::InRecord => {
-                let still = frame(&mut window, &target, &|ui| {
-                    ui.set_debug_overlay(OFF);
-                    lit(ui);
-                });
-                assert_eq!(still, FramePaint::Skip, "{what}");
-            }
-        }
-        let copied_over = off == FlagOff::InRecord
-            && strategy == PresentStrategy::BackbufferCopy
-            && overlay == OUTLINE;
-        let wipe = if copied_over {
-            FramePaint::Skip
-        } else {
-            FramePaint::Full
-        };
-        assert_eq!(frame(&mut window, &target, &lit), wipe, "{what}");
+        assert_eq!(
+            frame(&mut window, &target, OFF, &lit),
+            FramePaint::Full,
+            "{what}"
+        );
         let wiped = target.read_back();
         assert_eq!(
-            frame(&mut window, &target, &lit),
+            frame(&mut window, &target, OFF, &lit),
             FramePaint::Skip,
             "{what}"
         );
         assert_eq!(target.read_back(), wiped, "{what}");
 
-        let _ = frame(&mut unmarked, &reference, &lit);
+        let _ = frame(&mut unmarked, &reference, OFF, &lit);
         let bare = reference.read_back();
         assert_ne!(marked, bare, "{what}: the overlay marks the target");
         assert_eq!(wiped, bare, "{what}");
@@ -354,13 +340,7 @@ fn a_debug_mark_goes_with_its_flag() {
         PresentStrategy::Retained,
     ] {
         for overlay in [OUTLINE, DIM] {
-            for off in [
-                FlagOff::BetweenFrames,
-                FlagOff::InRecord,
-                FlagOff::OtherWindow,
-            ] {
-                run(strategy, overlay, off);
-            }
+            run(strategy, overlay);
         }
     }
 }
@@ -577,6 +557,7 @@ fn two_windows_take_turns_on_one_backend() {
 /// Two windows of one app on one backend, 16 × 16 px each.
 struct Pair {
     core: HostCore,
+    assets: Assets,
     windows: [WindowFrames; 2],
     targets: [OwnedTarget; 2],
 }
@@ -601,6 +582,7 @@ impl Pair {
             )
         });
         Self {
+            assets: Assets::new(core.cpu.resources.clone()),
             core,
             windows,
             targets,
@@ -637,7 +619,7 @@ impl Pair {
 fn a_replaced_icon_set_stops_no_window_that_turns_it() {
     let table = || IconTable::from_svgs([("mark", ONE_COLOR)]).unwrap();
     let mut pair = Pair::new();
-    let mut held = pair.windows[0].ui().load_icons(table());
+    let mut held = pair.assets.load_icons(table());
     let spinner = |icons: &IconSet| {
         let mark = icons.by_name("mark").unwrap();
         move |ui: &mut Ui| {
@@ -655,7 +637,8 @@ fn a_replaced_icon_set_stops_no_window_that_turns_it() {
         pair.frame(1, step, &mut spinner(&held)),
         FrameProcessing::PaintOnly
     );
-    pair.frame(0, step, &mut |ui| held = ui.load_icons(table()));
+    held = pair.assets.load_icons(table());
+    pair.frame(0, step, &mut |_| {});
     assert_eq!(
         pair.frame(1, step * 2, &mut spinner(&held)),
         FrameProcessing::SingleLayout
@@ -677,7 +660,7 @@ fn an_updated_image_changes_in_a_window_that_only_blinks() {
         image
     };
     let mut pair = Pair::new();
-    let image = pair.windows[0].ui().load_image(&solid(0xff_0000)).unwrap();
+    let image = pair.assets.load_image(&solid(0xff_0000)).unwrap();
     let half = Duration::from_millis(500);
     let mut field = |ui: &mut Ui| {
         ui.add_shape(Shape::rect(), ImagePaint::new(image.clone()));

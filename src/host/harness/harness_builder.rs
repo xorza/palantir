@@ -106,7 +106,7 @@ impl HarnessBuilder {
     /// Physical pixels per logical pixel, as the platform would report it; [`SystemScale::ONE`] by
     /// default. The window stays `size` physical pixels, so at 2 a 600 × 200 window is 300 × 100
     /// logical. The app's own scale goes on top through
-    /// [`Ui::set_user_scale`](crate::Ui::set_user_scale).
+    /// [`WindowSettings::user_scale`](crate::WindowSettings::user_scale).
     pub const fn system_scale(mut self, scale: SystemScale) -> Self {
         self.settings.system_scale = scale;
         self

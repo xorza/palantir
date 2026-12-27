@@ -77,7 +77,7 @@ pub(crate) struct IconRegistry {
 
 impl IconRegistry {
     /// Load `table` and return the [`IconSet`] that keeps it resident. Each load is a set of its
-    /// own, as each [`Ui::load_image`](crate::Ui::load_image) is an image, so a caller loads once
+    /// own, as each [`Assets::load_image`](crate::Assets::load_image) is an image, so a caller loads once
     /// and holds the set. Refused: a scan for a set already loaded, a second owner of a slot that
     /// a caller holding the set makes needless.
     ///

@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use palantir::{
-    Align, BackdropEffect, BackdropReach, Button, Chrome, ColorEffect, Configure, Corners,
+    Align, Assets, BackdropEffect, BackdropReach, Button, Chrome, ColorEffect, Configure, Corners,
     EffectKind, EffectName, EffectPaint, EffectParams, EffectSource, Justify, PaintAnimation,
     Panel, PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec, Sizing, Text,
     Ui, WidgetId,
@@ -99,7 +99,7 @@ impl Demo for Shaders {
             group: Group::Light,
             seen_in: &[],
             apis: &[
-                api!(Ui::load_effect::<Sky, ColorEffect>),
+                api!(Assets::load_effect::<Sky, ColorEffect>),
                 api!(EffectPaint::outside as fn(EffectPaint<Ring>, f32) -> EffectPaint<Ring>),
                 api!(
                     EffectSource::power_saver
@@ -179,7 +179,6 @@ impl Demo for Shaders {
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
-        load(ui);
         let pad = [0.0; 2];
         match self.effect {
             Effect::Aurora => {
@@ -227,11 +226,7 @@ fn loop_every<U: EffectParams, K: EffectKind>(
     }
 }
 
-/// Load the demo's effects, once a window.
-fn load(ui: &Ui) {
-    if ui.has_effect(AURORA) {
-        return;
-    }
+pub(crate) fn load(assets: &mut Assets) {
     let dusk = EffectSource::new(include_str!("dusk.wgsl"));
     let aurora =
         EffectSource::new(include_str!("aurora.wgsl")).power_saver(ReducedEffect::Other(DUSK));
@@ -240,10 +235,10 @@ fn load(ui: &Ui) {
     let water = EffectSource::new(include_str!("water.wgsl"))
         .reach(|water: &Water| BackdropReach::Px(water.amplitude));
     for loaded in [
-        ui.load_effect(DUSK, dusk),
-        ui.load_effect(AURORA, aurora),
-        ui.load_effect(RING, ring),
-        ui.load_effect(WATER, water),
+        assets.load_effect(DUSK, dusk),
+        assets.load_effect(AURORA, aurora),
+        assets.load_effect(RING, ring),
+        assets.load_effect(WATER, water),
     ] {
         loaded.expect("the page's effects meet the contract");
     }

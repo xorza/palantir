@@ -78,7 +78,7 @@ fn the_blur_builds_with_the_theme_that_wants_it() {
             .build();
         for scheme in ColorScheme::ALL {
             let theme = Theme::from_parts(Palette::stock(scheme), &metrics);
-            host.ui_mut().set_scheme_theme(scheme, theme).unwrap();
+            host.set_scheme_theme(scheme, theme).unwrap();
         }
         let target = gpu.target("palantir.test.lazy_blur", UVec2::new(8, 8));
         host.frame(target.as_target(), &mut |ui: &mut Ui| {

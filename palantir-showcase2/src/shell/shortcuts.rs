@@ -36,16 +36,15 @@ pub(super) fn handle(ui: &mut Ui, page: Page, rail: &mut Rail, app: &mut AppStat
             app.goto(page);
         }
     }
-    let mut overlay = ui.debug_overlay();
+    let overlay = &mut app.settings.debug_overlay;
     overlay.damage_rect ^= ui.shortcut_pressed(DAMAGE_RECTS);
     overlay.dim_undamaged ^= ui.shortcut_pressed(DIM_UNDAMAGED);
     overlay.frame_stats ^= ui.shortcut_pressed(FRAME_STATS);
-    ui.set_debug_overlay(overlay);
 
     // Browser bindings. Ctrl+plus is three presses by layout (`=` on US, `+` on
     // German, shifted `+`), and `Shortcut::matches` compares modifiers exactly,
     // so each needs its own binding.
-    let mut scale = ui.user_scale();
+    let scale = &mut app.settings.user_scale;
     let up = ui.shortcut_pressed(Shortcut::ctrl('='))
         || ui.shortcut_pressed(SCALE_UP)
         || ui.shortcut_pressed(Shortcut::new(
@@ -53,15 +52,14 @@ pub(super) fn handle(ui: &mut Ui, page: Page, rail: &mut Rail, app: &mut AppStat
             Key::Char('+'),
         ));
     if up {
-        scale = scale.stepped_up();
+        *scale = scale.stepped_up();
     }
     if ui.shortcut_pressed(SCALE_DOWN) {
-        scale = scale.stepped_down();
+        *scale = scale.stepped_down();
     }
     if ui.shortcut_pressed(SCALE_RESET) {
-        scale = UserScale::ONE;
+        *scale = UserScale::ONE;
     }
-    ui.set_user_scale(scale);
 }
 
 /// The page `query` finds before or after `page`; none past either end.

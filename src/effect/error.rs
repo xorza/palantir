@@ -1,4 +1,4 @@
-//! [`EffectError`]: why [`Ui::load_effect`](crate::Ui::load_effect) refused an effect.
+//! [`EffectError`]: why [`Assets::load_effect`](crate::Assets::load_effect) refused an effect.
 
 use std::error;
 use std::fmt;

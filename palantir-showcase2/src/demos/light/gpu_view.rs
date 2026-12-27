@@ -141,7 +141,7 @@ fn view_id() -> WidgetId {
 #[cfg(test)]
 mod tests {
     use palantir::glam::{UVec2, Vec2};
-    use palantir::{App, Harness, InputEvent, PointerButton, PointerKind};
+    use palantir::{Harness, InputEvent, PointerButton, PointerKind};
     use std::time::Duration;
 
     use crate::app_state::MAIN_WINDOW;
@@ -155,12 +155,12 @@ mod tests {
     #[test]
     fn a_rest_counts_for_no_turn() {
         let mut h = Harness::builder(UVec2::new(1000, 800)).mono().build();
-        let mut shell = Shell::open(Page::GpuView);
+        let mut shell = Shell::open(Page::GpuView, h.assets());
         let mut turned = |h: &mut Harness, preset: &str, after: Duration| {
             h.advance(after);
-            h.frame(|ui| {
+            shell.frame(h, |shell, ui| {
                 set_preset::<Cubes>(ui, preset);
-                shell.record(MAIN_WINDOW, ui);
+                shell.show(MAIN_WINDOW, ui);
             });
             demo::<Cubes, _>(h.ui_mut(), |cubes| cubes.cube.borrow().turn.yaw)
         };
@@ -184,7 +184,7 @@ mod tests {
     fn a_drag_turns_the_cube_by_its_travel_whatever_the_frames() {
         for moves in [1_u8, 10] {
             let mut h = Harness::builder(UVec2::new(1000, 800)).mono().build();
-            let mut shell = Shell::open(Page::GpuView);
+            let mut shell = Shell::open(Page::GpuView, h.assets());
             h.frame_app(&mut shell);
             h.frame_app(&mut shell);
             let mut drag = |h: &mut Harness| {

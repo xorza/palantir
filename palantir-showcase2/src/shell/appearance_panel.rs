@@ -2,13 +2,14 @@
 //! scale and the diagnostics.
 
 use palantir::{
-    Align, Axis, Block, Border, Button, ButtonTheme, Checkbox, Chrome, ColorScheme, Configure,
-    Corners, FontFamily, Grid, GridCell, IconHandle, IconSet, IconTable, Justify, Palette, Panel,
-    PopupTrigger, Preference, RadioGroup, RadioLook, Reduction, SegmentedTheme, Sense, Separator,
-    Shortcut, SizeSpec, Sizing, Spacing, Text, Theme, Tooltip, Track, Ui, UiPreferences, VAlign,
-    Vsync, WidgetId, fmt,
+    Align, Assets, Axis, Block, Border, Button, ButtonTheme, Checkbox, Chrome, ColorScheme,
+    Configure, Corners, FontFamily, Grid, GridCell, IconHandle, IconSet, IconTable, Justify,
+    Palette, Panel, PopupTrigger, Preference, RadioGroup, RadioLook, Reduction, SegmentedTheme,
+    Sense, Separator, Shortcut, SizeSpec, Sizing, Spacing, Text, Theme, Tooltip, Track, Ui,
+    UiPreferences, UserScale, VAlign, Vsync, WidgetId, WindowSettings, fmt,
 };
 
+use crate::app_state::AppState;
 use crate::look::appearance::{Appearance, SEEDS};
 use crate::look::kit::Kit;
 use crate::look::tokens::{M, Tokens};
@@ -27,7 +28,13 @@ const PANEL_W: f32 = 300.0;
 
 /// The rail's last row: the scheme that shows and the accent, and behind it everything a person sets
 /// for the whole tour.
-pub(super) fn show(ui: &mut Ui, look: &mut Appearance, k: Kit, row: &ButtonTheme) {
+pub(super) fn show(ui: &mut Ui, app: &mut AppState, k: Kit, row: &ButtonTheme) {
+    let AppState {
+        settings,
+        appearance,
+        scheme_icons,
+        ..
+    } = app;
     let scheme = ui.color_scheme();
     Panel::zstack()
         .id_salt("appearance")
@@ -66,11 +73,11 @@ pub(super) fn show(ui: &mut Ui, look: &mut Appearance, k: Kit, row: &ButtonTheme
                         .size((Sizing::fixed(PANEL_W), Sizing::HUG))
                         .gap(M.space.md)
                         .show(ui, |ui| {
-                            preferences(ui, k.t);
-                            accent_row(ui, k, look);
-                            ui_scale_row(ui, k);
+                            preferences(ui, k.t, &mut settings.preferences, scheme_icons);
+                            accent_row(ui, k, appearance);
+                            ui_scale_row(ui, k, &mut settings.user_scale);
                             Separator::horizontal().show(ui);
-                            diagnostics(ui);
+                            diagnostics(ui, settings);
                         });
                 });
         });
@@ -126,8 +133,8 @@ pub(super) fn accent_id(idx: usize) -> WidgetId {
 
 /// The UI-scale stepper: `−  100%  +`. The readout only reads: a scrubbable value would
 /// re-lay-out under the pointer mid-drag.
-fn ui_scale_row(ui: &mut Ui, k: Kit) {
-    let scale = ui.user_scale();
+fn ui_scale_row(ui: &mut Ui, k: Kit, held: &mut UserScale) {
+    let scale = *held;
     let title = &ui.theme().menu_bar.title;
     let step = ButtonTheme {
         selected: title.unselected.clone(),
@@ -171,13 +178,13 @@ fn ui_scale_row(ui: &mut Ui, k: Kit) {
             )
             .show(ui);
         });
-    ui.set_user_scale(next);
+    *held = next;
 }
 
 /// The debug overlays and vsync, each overlay with its key.
-fn diagnostics(ui: &mut Ui) {
-    let mut overlay = ui.debug_overlay();
-    let mut vsync_on = ui.vsync() == Vsync::On;
+fn diagnostics(ui: &mut Ui, settings: &mut WindowSettings) {
+    let overlay = &mut settings.debug_overlay;
+    let mut vsync_on = settings.vsync == Vsync::On;
     let rects = fmt!(ui, "Damage rects  {}", Shortcut::key(DAMAGE_RECTS));
     Checkbox::new(&mut overlay.damage_rect)
         .label(rects)
@@ -192,14 +199,13 @@ fn diagnostics(ui: &mut Ui) {
         .show(ui);
     // Turning vsync off shows in the frame stats as the rate leaving the refresh cap.
     Checkbox::new(&mut vsync_on).label("Vsync").show(ui);
-    ui.set_vsync(if vsync_on { Vsync::On } else { Vsync::Off });
-    ui.set_debug_overlay(overlay);
+    settings.vsync = if vsync_on { Vsync::On } else { Vsync::Off };
 }
 
 /// The tour's five preferences (scheme, motion, transparency, power, frame rate), each a grid row
 /// of its name beside a [`Segmented`] track. The names' column hugs the longest, so the tracks
 /// share both edges. A press sets one for every window.
-fn preferences(ui: &mut Ui, t: Tokens) {
+fn preferences(ui: &mut Ui, t: Tokens, held: &mut UiPreferences, icons: &SchemeIcons) {
     Grid::new()
         .id_salt("preferences")
         .cols([Track::HUG, Track::FILL])
@@ -207,13 +213,13 @@ fn preferences(ui: &mut Ui, t: Tokens) {
         .gap(NAME_GAP)
         .line_gap(M.space.sm)
         .size(SizeSpec::FILL_W)
-        .show(ui, |ui| preference_rows(ui, &Segmented::new(ui.theme(), t)));
+        .show(ui, |ui| {
+            preference_rows(ui, &Segmented::new(ui.theme(), t), held, icons);
+        });
 }
 
 /// The rows of [`preferences`], each set from the segment pressed this frame.
-fn preference_rows(ui: &mut Ui, track: &Segmented) {
-    let icons = SchemeIcons::load(ui);
-    let held = ui.preferences();
+fn preference_rows(ui: &mut Ui, track: &Segmented, held: &mut UiPreferences, icons: &SchemeIcons) {
     let follows_scheme = match ui.system_color_scheme() {
         Some(ColorScheme::Light) => "Follows the system, light now",
         Some(ColorScheme::Dark) => "Follows the system, dark now",
@@ -290,13 +296,13 @@ fn preference_rows(ui: &mut Ui, track: &Segmented) {
             },
         },
     );
-    ui.set_preferences(UiPreferences {
+    *held = UiPreferences {
         scheme,
         motion,
         transparency,
         power,
         frame_rate,
-    });
+    };
 }
 
 /// The choices of a [`Preference<Reduction>`] under the name of what it reduces: "Less", not "On"
@@ -402,8 +408,8 @@ impl Segmented {
 /// The Theme row's icons, a monitor for the system's scheme, a sun for light and a moon for
 /// dark, as most theme switchers mark the three: single-color outlines, so each takes its
 /// label's ink.
-#[derive(Clone, Debug)]
-struct SchemeIcons {
+#[derive(Debug)]
+pub(crate) struct SchemeIcons {
     #[expect(dead_code, reason = "held so its icons stay loaded")]
     set: IconSet,
     auto: IconHandle,
@@ -412,30 +418,22 @@ struct SchemeIcons {
 }
 
 impl SchemeIcons {
-    /// The set, parked in a state row across frames, as an `IconSet` dropped each frame would
-    /// unload and re-rasterize its icons each frame.
-    fn load(ui: &mut Ui) -> Self {
-        ui.with_state_or_insert_with(
-            WidgetId::from_hash("showcase::rail::scheme_icons"),
-            |ui| {
-                let set = ui.load_icons(
-                    IconTable::from_svgs([
-                        ("auto", MONITOR_SVG),
-                        ("light", SUN_SVG),
-                        ("dark", MOON_SVG),
-                    ])
-                    .expect("the bundled icons are readable SVGs with distinct names"),
-                );
-                let handle = |name| set.by_name(name).expect("bundled icon");
-                Self {
-                    auto: handle("auto"),
-                    light: handle("light"),
-                    dark: handle("dark"),
-                    set,
-                }
-            },
-            |_, held: &mut Self| held.clone(),
-        )
+    pub(crate) fn load(assets: &mut Assets) -> Self {
+        let set = assets.load_icons(
+            IconTable::from_svgs([
+                ("auto", MONITOR_SVG),
+                ("light", SUN_SVG),
+                ("dark", MOON_SVG),
+            ])
+            .expect("the bundled icons are readable SVGs with distinct names"),
+        );
+        let handle = |name| set.by_name(name).expect("bundled icon");
+        Self {
+            auto: handle("auto"),
+            light: handle("light"),
+            dark: handle("dark"),
+            set,
+        }
     }
 }
 

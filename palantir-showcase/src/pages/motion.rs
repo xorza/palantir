@@ -11,7 +11,7 @@ use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
-    AddedShape, Animated, AnimationRequest, AnimationSpec, Block, Border, Button, Chrome,
+    AddedShape, Animated, AnimationRequest, AnimationSpec, Assets, Block, Border, Button, Chrome,
     Configure, Corners, Easing, Fit, GlyphFont, IconHandle, IconPaint, IconSet, IconTable, Image,
     ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint, PaintAnimation, Panel, Rect, RgbaF32,
     Sense, Shadow, Shape, Size, SizeSpec, Sizing, Spinner, Stroke, Text, TranslateScale, Ui,
@@ -86,11 +86,11 @@ const CARDS: [Card; 3] = [
     },
 ];
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
+pub(crate) fn build(ui: &mut Ui, k: Kit, sources: &TurnSources) {
     spinner(ui, k);
     easing(ui, k);
     drag(ui, k);
-    turn(ui, k);
+    turn(ui, k, sources);
 }
 
 const TURN_ICON_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
@@ -108,9 +108,9 @@ fn turn_image() -> Image {
     Image::from_srgba8(UVec2::new(2, 2), texels.concat()).expect("a 2x2 image is four RGBA8 texels")
 }
 
-/// What the turn demo draws from, parked in a state row so it stays loaded across frames.
+/// What the turn demo draws from.
 #[derive(Debug)]
-struct TurnSources {
+pub(crate) struct TurnSources {
     #[expect(dead_code, reason = "held so its icon stays loaded")]
     set: IconSet,
     icon: IconHandle,
@@ -119,8 +119,8 @@ struct TurnSources {
 }
 
 impl TurnSources {
-    fn load(ui: &mut Ui) -> Self {
-        let set = ui.load_icons(
+    pub(crate) fn load(assets: &mut Assets) -> Self {
+        let set = assets.load_icons(
             IconTable::from_svgs([("badge", TURN_ICON_SVG)])
                 .expect("the bundled icon is a readable SVG"),
         );
@@ -131,22 +131,18 @@ impl TurnSources {
         mesh.add_triangle(a, b, c);
         Self {
             icon: set.by_name("badge").expect("bundled icon"),
-            image: MadeImage::new(ui, turn_image),
+            image: MadeImage::new(assets, turn_image),
             mesh,
             set,
         }
     }
+
+    pub(crate) fn refill(&self, assets: &mut Assets) {
+        self.image.refill(assets);
+    }
 }
 
-fn turn(ui: &mut Ui, k: Kit) {
-    ui.with_state_or_insert_with(
-        WidgetId::from_hash("motion::turn::sources"),
-        TurnSources::load,
-        |ui, sources| turning_shapes(ui, k, sources),
-    );
-}
-
-fn turning_shapes(ui: &mut Ui, k: Kit, sources: &TurnSources) {
+fn turn(ui: &mut Ui, k: Kit, sources: &TurnSources) {
     Section::new("Turn")
         .apis(&[api!(AddedShape::animate), api!(PaintAnimation::turn)])
         .show(ui, k, |ui| {

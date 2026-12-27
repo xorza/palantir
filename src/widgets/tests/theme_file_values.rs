@@ -284,9 +284,7 @@ fn render(theme: Theme, shaper: &TextShaper) -> Harness {
         .shaper(shaper.clone())
         .depth(HarnessDepth::Compose)
         .build();
-    h.ui_mut()
-        .set_scheme_theme(ColorScheme::Dark, theme)
-        .unwrap();
+    h.set_scheme_theme(ColorScheme::Dark, theme).unwrap();
     h.frame(probe_modal);
     Menu::open_at(h.ui_mut(), menu_id(), Vec2::new(20.0, 20.0));
     let mut scene = Scene {

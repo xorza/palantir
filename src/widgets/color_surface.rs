@@ -7,7 +7,7 @@ use crate::ui::Ui;
 use glam::UVec2;
 use std::num::NonZeroU32;
 
-/// One CPU-filled texture a color widget owns and rewrites in place via [`ImageHandle::update`].
+/// One CPU-filled texture a color widget owns and rewrites in place.
 ///
 /// Exact per texel, which a gradient (linear-light interpolation) or vertex-colored mesh (8-bit
 /// *linear*, crushing darks) cannot be. `K` is everything the fill reads, compared exactly.
@@ -42,7 +42,10 @@ pub(crate) const MAX_TEXEL_SIZE: u32 = 16;
 pub(crate) fn texture_size(size: Size, texel_size: u32, ui: &Ui) -> UVec2 {
     let display = ui.display();
     let (scale, window) = (display.scale_factor(), display.logical_size());
-    let cap = ui.max_image_dimension().map_or(u32::MAX, NonZeroU32::get);
+    let cap = ui
+        .resources()
+        .max_image_dimension()
+        .map_or(u32::MAX, NonZeroU32::get);
     let floor = MIN_TEXELS.min(cap);
     let axis = |logical: f32, shown: f32| {
         // Not `min`, which takes the window for a NaN size; NaN must land on the floor.
@@ -90,6 +93,7 @@ impl<K: PartialEq> ColorSurface<K> {
             let mut image = Image::blank(size);
             fill(&mut image);
             let handle = ui
+                .resources()
                 .load_image(&image)
                 .expect("a color surface is clamped to the device texture cap");
             self.built = Some(Built { handle, image, key });

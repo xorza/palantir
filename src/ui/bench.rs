@@ -30,6 +30,8 @@
 //! change a number. The bench theme still snaps its state transitions, as [`bench_theme`] says.
 
 use crate::theme::color_scheme::ColorScheme;
+use crate::ui::assets::Assets;
+use crate::ui::window_frames::WindowFrames;
 
 use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::easing::Easing;
@@ -81,23 +83,20 @@ fn bench_theme() -> Theme {
     }
 }
 
-/// Motion, transparency and power whole, whatever the host's settings say.
-fn force_full_effects(ui: &mut Ui) {
-    ui.set_preferences(UiPreferences {
-        motion: Preference::Fixed(Reduction::Unreduced),
-        transparency: Preference::Fixed(Reduction::Unreduced),
-        power: Preference::Fixed(Reduction::Unreduced),
-        ..ui.preferences()
+/// Put `frames` under the bench's look: motion, transparency and power whole, whatever the host's
+/// settings say, and [`bench_theme`].
+pub(crate) fn settle_look(frames: &mut WindowFrames) {
+    frames.edit_settings(|settings| {
+        settings.preferences = UiPreferences {
+            motion: Preference::Fixed(Reduction::Unreduced),
+            transparency: Preference::Fixed(Reduction::Unreduced),
+            power: Preference::Fixed(Reduction::Unreduced),
+            ..settings.preferences
+        };
     });
-}
-
-/// Frame `n`'s look: the scene builds its theme on the first frame, so the bench's goes on the
-/// second.
-pub(crate) fn settle_look(ui: &mut Ui, n: u32) {
-    if n == 1 {
-        ui.set_scheme_theme(ColorScheme::Dark, bench_theme())
-            .unwrap();
-    }
+    frames
+        .set_scheme_theme(ColorScheme::Dark, bench_theme())
+        .unwrap();
 }
 
 /// The theming arm's transition: linear over a minute, so its phase moves on every frame and a
@@ -156,7 +155,7 @@ pub(crate) fn bench_host(g: &BenchGpu, time: OffscreenTime) -> OffscreenHost {
         .swapchain_present()
         .time(time)
         .build();
-    force_full_effects(host.ui_mut());
+    settle_look(host.frames_mut());
     host
 }
 
@@ -182,7 +181,7 @@ impl CpuHarness {
             .system_scale(BENCH_DPR)
             .depth(HarnessDepth::Compose)
             .build();
-        force_full_effects(h.ui_mut());
+        settle_look(h.frames_mut());
         Self {
             h,
             clock: match time {
@@ -322,10 +321,10 @@ impl Arm {
         }
     }
 
-    /// Ready `ui` for frame `n`: the theming arm starts a transition to the theme it does not
-    /// show whenever none runs, once the bench's look is on and after a rare landing.
-    fn prepare(self, ui: &mut Ui, n: u32) {
-        settle_look(ui, n);
+    /// Ready `frames` for frame `n`: the theming arm starts a transition to the theme it does not
+    /// show whenever none runs, from the third frame on and after a rare landing.
+    fn prepare(self, frames: &mut WindowFrames, n: u32) {
+        let ui = frames.ui();
         if self != Self::Theming
             || n < 2
             || !Rc::ptr_eq(ui.theme(), ui.scheme_theme(ui.color_scheme()))
@@ -333,14 +332,15 @@ impl Arm {
             return;
         }
         let roomy = ui.theme().text.font_size == Metrics::DEFAULT.text.body;
-        ui.set_scheme_theme(
-            ColorScheme::Dark,
-            Theme {
-                transition: THEMING,
-                ..if roomy { roomy_theme() } else { bench_theme() }
-            },
-        )
-        .unwrap();
+        frames
+            .set_scheme_theme(
+                ColorScheme::Dark,
+                Theme {
+                    transition: THEMING,
+                    ..if roomy { roomy_theme() } else { bench_theme() }
+                },
+            )
+            .unwrap();
     }
 
     const fn clock(self) -> OffscreenTime {
@@ -366,16 +366,20 @@ impl Arm {
             .collect()
     }
 
-    /// Measure this arm on `backend`: build its frame with `build`, run it through
+    /// Measure this arm on `backend`: build its frame and what its scene loads through with `build`, run it through
     /// [`SETTLE_FRAMES`], pin one cycle of [`Self::paints`], then time frames.
-    fn measure<S, F>(self, group: &mut CaseGroup<'_>, backend: Backend, build: impl Fn() -> F)
-    where
+    fn measure<S, F>(
+        self,
+        group: &mut CaseGroup<'_>,
+        backend: Backend,
+        build: impl Fn() -> (F, Assets),
+    ) where
         S: Scene,
         F: FnMut(&mut SceneFrame<S>, u32) -> FramePaint,
     {
         group.bench_function(backend.case(self.label()), |b| {
-            let mut frame = build();
-            let mut state = SceneFrame::<S>::default();
+            let (mut frame, assets) = build();
+            let mut state = SceneFrame::<S>::open(assets);
             let mut n = 0u32;
             // A frame's paint, and whether the typing arm's key reached the field: a character
             // after an even frame, none after an odd.
@@ -423,11 +427,10 @@ fn main_pass_batch<S: Scene>(c: &mut Criterion, backends: &Backends) {
                 .collect_gpu_stats(true)
                 .swapchain_present()
                 .build();
-            force_full_effects(host.ui_mut());
-            let mut state = SceneFrame::<S>::default();
+            settle_look(host.frames_mut());
+            let mut state = SceneFrame::<S>::open(host.assets());
             let mut n = 0u32;
             let mut frame = || {
-                settle_look(host.ui_mut(), n);
                 Arm::Scrolling.advance(&mut state, n);
                 n = n.wrapping_add(1);
                 let paint = gpu_frame(&mut host, &target, &mut state);
@@ -502,7 +505,7 @@ impl GpuArm {
         if arm.clock() == OffscreenTime::Manual {
             host.advance(THEMING_FRAME);
         }
-        arm.prepare(host.ui_mut(), n);
+        arm.prepare(host.frames_mut(), n);
         if let Some(event) = arm.input(state, host.ui_mut(), n) {
             host.on_input(event);
             release(event, |up| {
@@ -524,7 +527,7 @@ pub(crate) fn drive_arms<S: Scene>(
 ) {
     for arm in Arm::ALL {
         let mut run = GpuArm::new(arm, g);
-        let mut state = SceneFrame::<S>::default();
+        let mut state = SceneFrame::<S>::open(run.host.assets());
         for n in 0..frames {
             arm.advance(&mut state, n);
             run.frame(g, &mut state, n);
@@ -541,12 +544,13 @@ pub(crate) fn integration<S: Scene>(c: &mut Criterion, backends: &Backends) {
                 Backend::Cpu => arm.measure(&mut group, backend, || {
                     let mut h = CpuHarness::new(arm.clock());
                     let sizes = arm.sizes();
-                    move |state: &mut SceneFrame<S>, n: u32| {
+                    let assets = h.h.assets();
+                    let frame = move |state: &mut SceneFrame<S>, n: u32| {
                         if arm == Arm::Resizing {
                             h.h.resize(sizes[n as usize % sizes.len()]);
                         }
                         let harness = &mut h.h;
-                        arm.prepare(harness.ui_mut(), n);
+                        arm.prepare(harness.frames_mut(), n);
                         if let Some(event) = arm.input(state, harness.ui_mut(), n) {
                             harness.on_input(event);
                             release(event, |up| {
@@ -554,12 +558,15 @@ pub(crate) fn integration<S: Scene>(c: &mut Criterion, backends: &Backends) {
                             });
                         }
                         h.frame(|ui| state.record(ui))
-                    }
+                    };
+                    (frame, assets)
                 }),
                 Backend::Gpu => arm.measure(&mut group, backend, || {
                     let g = backends.device(TIMING);
                     let mut run = GpuArm::new(arm, g);
-                    move |state: &mut SceneFrame<S>, n: u32| run.frame(g, state, n)
+                    let assets = run.host.assets();
+                    let frame = move |state: &mut SceneFrame<S>, n: u32| run.frame(g, state, n);
+                    (frame, assets)
                 }),
             }
         }
@@ -580,10 +587,10 @@ pub(crate) fn atomic<S: Scene>(c: &mut Criterion, backends: &Backends) {
 fn record<S: Scene>(c: &mut Criterion) {
     let mut group = Kind::Atomic.group(c, "record", Scale::Sample);
     group.bench_function(Backend::Cpu.case("frame"), |b| {
-        let mut state = SceneFrame::<S>::default();
         let mut h = Harness::builder(BENCH_SURFACE)
             .system_scale(BENCH_DPR)
             .build();
+        let mut state = SceneFrame::<S>::open(h.assets());
         h.frame(|ui| state.record(ui));
         let mut app = |ui: &mut Ui| state.record(ui);
         let mut pass = || {
@@ -611,11 +618,10 @@ fn main_pass<S: Scene>(c: &mut Criterion, backends: &Backends) {
                 .collect_gpu_stats(true)
                 .swapchain_present()
                 .build();
-            force_full_effects(host.ui_mut());
-            let mut state = SceneFrame::<S>::default();
+            settle_look(host.frames_mut());
+            let mut state = SceneFrame::<S>::open(host.assets());
             let mut n = 0u32;
             let mut frame = || {
-                settle_look(host.ui_mut(), n);
                 arm.advance(&mut state, n);
                 n = n.wrapping_add(1);
                 let paint = gpu_frame(&mut host, &target, &mut state);

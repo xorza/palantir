@@ -194,7 +194,7 @@ fn pressed_button_does_not_route_to_textedit_under_default_policy() {
 #[test]
 fn pressed_button_under_preserve_policy_keeps_focus() {
     let mut h = Harness::new(WIDE);
-    h.ui_mut().set_focus_policy(FocusPolicy::PreserveOnMiss);
+    h.edit_settings(|settings| settings.focus_policy = FocusPolicy::PreserveOnMiss);
     let mut buf = String::new();
 
     h.frame(Field::EDITOR.with_button().scene(&mut buf));

@@ -97,15 +97,16 @@ wgpu = { git = "https://github.com/xorza/wgpu", rev = "6accd5dcc93b7c3580a53c945
 
 ```rust no_run
 use palantir::{
-    App, Button, Configure, Panel, Sizing, Text, Ui, WindowToken, WinitHost, WinitHostError, fmt,
+    App, Button, Configure, Frame, Panel, Sizing, Text, WindowSettings, WindowToken, WinitHost,
+    WinitHostError, fmt,
 };
 
 struct Counter { clicks: u32 }
 
 impl App for Counter {
-    // `win` names which window is being drawn; switch on it for multi-window
-    // apps. This one has a single window, so it's ignored.
-    fn record(&mut self, _win: WindowToken, ui: &mut Ui) {
+    // `frame.token()` names the window being drawn, for an app with several.
+    fn record(&mut self, frame: Frame<'_>) {
+        let ui = frame.begin(WindowSettings::default());
         Panel::vstack()
             .gap(8.0)
             .size((Sizing::HUG, Sizing::HUG))
@@ -122,7 +123,7 @@ impl App for Counter {
 fn main() -> Result<(), WinitHostError> {
     WinitHost::builder(WindowToken(0))
         .title("counter")
-        .build(|_ui, _host| Counter { clicks: 0 })?
+        .build(|_assets, _host| Counter { clicks: 0 })?
         .run()
 }
 ```

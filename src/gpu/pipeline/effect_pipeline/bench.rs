@@ -250,11 +250,11 @@ impl WholeFrames {
             .build();
         window.ui_mut().theme_mut().panel_chrome = None;
         window
-            .ui()
+            .assets()
             .load_effect(GLOW, EffectSource::new(GLOW_WGSL))
             .expect("the bench's glow loads");
         window
-            .ui()
+            .assets()
             .load_effect(HALO_GLOW, EffectSource::new(HALO_GLOW_WGSL))
             .expect("the bench's halo glow loads");
         Self {

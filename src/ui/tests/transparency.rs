@@ -65,22 +65,26 @@ fn reduced_transparency_records_every_material_by_its_fallback() {
     assert!(h.ui().system_reductions().transparency.is_reduced());
     assert!(!filtered(&h), "the system's ask");
 
-    h.ui_mut().set_preferences(UiPreferences {
-        transparency: Preference::Fixed(Reduction::Unreduced),
-        ..UiPreferences::default()
+    h.edit_settings(|settings| {
+        settings.preferences = UiPreferences {
+            transparency: Preference::Fixed(Reduction::Unreduced),
+            ..UiPreferences::default()
+        }
     });
     h.frame(record);
     assert!(!h.ui().reductions().transparency.is_reduced());
     assert!(filtered(&h), "a pick of full over the system's ask");
 
     h.set_system_reductions(Reductions::NONE);
-    h.ui_mut().set_preferences(UiPreferences {
-        transparency: Preference::Fixed(Reduction::Reduced),
-        ..UiPreferences::default()
+    h.edit_settings(|settings| {
+        settings.preferences = UiPreferences {
+            transparency: Preference::Fixed(Reduction::Reduced),
+            ..UiPreferences::default()
+        }
     });
     h.frame(record);
     assert_eq!(
-        h.ui().preferences().transparency,
+        h.ui().settings.preferences.transparency,
         Preference::Fixed(Reduction::Reduced)
     );
     assert!(!filtered(&h), "a pick of reduced");

@@ -77,7 +77,7 @@ fn render(size: UVec2, scale: SystemScale, mut scene: impl FnMut(&mut Ui, &IconS
     fixtures::render(
         VisualRig::new(size).scale(scale).clear(RgbaF32::BLACK),
         |ui| {
-            let icons = ui.load_icons(atlas());
+            let icons = ui.assets().load_icons(atlas());
             scene(ui, &icons);
         },
     )

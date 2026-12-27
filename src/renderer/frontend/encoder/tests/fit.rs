@@ -28,7 +28,7 @@ fn downsample_modes_encode_to_distinct_tap_flags() {
 
     let mut h = Harness::mono(UVec2::new(200, 200));
     let handle = h
-        .ui()
+        .assets()
         .load_image(&Image::from_srgba8(UVec2::new(2, 2), vec![255; 16]).unwrap())
         .unwrap();
     // Three shapes on one node paint the same rect; record order pairs each draw with its mode.
@@ -81,7 +81,7 @@ fn an_image_carries_the_shape_that_clips_it() {
 
     let mut h = Harness::mono(UVec2::new(200, 200));
     let handle = h
-        .ui()
+        .assets()
         .load_image(&Image::from_srgba8(UVec2::new(2, 2), vec![255; 16]).unwrap())
         .unwrap();
     let at = Rect::new(0.0, 0.0, 100.0, 50.0);
@@ -192,7 +192,7 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
     ];
     let mut h = Harness::mono(UVec2::new(300, 300));
     let handle = h
-        .ui()
+        .assets()
         .load_image(&Image::from_srgba8(UVec2::new(200, 100), vec![255; 200 * 100 * 4]).unwrap())
         .unwrap();
     let rows = fits.into_iter().zip(drawn);
@@ -344,7 +344,7 @@ fn the_cascade_bounds_a_triangles_image_as_its_triangle() {
 
     let mut h = Harness::mono(UVec2::new(300, 300));
     let handle = h
-        .ui()
+        .assets()
         .load_image(&Image::from_srgba8(UVec2::new(2, 2), vec![255; 16]).unwrap())
         .unwrap();
     let triangle = || Shape::triangle(Vec2::ZERO, Vec2::new(40.0, 0.0), Vec2::new(0.0, 20.0));

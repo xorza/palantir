@@ -87,7 +87,7 @@ impl TextSystem {
     /// Drops every reuse row when the font database has moved, reporting whether it did; the
     /// caller owes the layout measure cache the same. A font load changes a row's answer without
     /// changing its key (see [`TextShaper::font_epoch`]). Pulled once per layout run so
-    /// `Ui::load_font` stays `&self`.
+    /// `Assets::load_font` needs no window.
     pub(crate) fn sync_fonts(&mut self) -> bool {
         let epoch = self.shaper.font_epoch();
         if self.font_epoch == epoch {

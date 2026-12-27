@@ -10,7 +10,7 @@ use std::rc::Rc;
 /// A loaded icon set, and an **RAII owner** of what the host caches for it: set data, SVG parses
 /// and atlas rasters.
 ///
-/// From [`Ui::load_icons`](crate::Ui::load_icons). Cloning bumps a refcount; the last drop
+/// From [`Assets::load_icons`](crate::Assets::load_icons). Cloning bumps a refcount; the last drop
 /// unloads everything. There is no `unload`.
 ///
 /// **An [`IconHandle`] is not an owner**: hold the `IconSet` while anything can draw from it.

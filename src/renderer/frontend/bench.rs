@@ -142,11 +142,11 @@ pub(crate) fn atomic<S: Scene>(c: &mut Criterion) {
     let mut group = Kind::Atomic.group(c, "encode", Scale::Sample);
     for (label, partial) in [("full", false), ("partial", true)] {
         group.bench_function(Backend::Cpu.case(label), |b| {
-            let mut state = SceneFrame::<S>::default();
             let mut h = Harness::builder(BENCH_SURFACE)
                 .system_scale(BENCH_DPR)
                 .depth(HarnessDepth::Compose)
                 .build();
+            let mut state = SceneFrame::<S>::open(h.assets());
             for _ in 0..SETTLE_FRAMES {
                 h.frame(|ui| state.record(ui));
             }

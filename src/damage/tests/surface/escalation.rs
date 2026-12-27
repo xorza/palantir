@@ -33,7 +33,7 @@ fn display_change_forces_full_repaint() {
         }),
         // The user scale rasterizes like the system one and can move alone.
         ("user_scale", |h| {
-            h.ui_mut().set_user_scale(UserScale::new(1.25).unwrap());
+            h.edit_settings(|settings| settings.user_scale = UserScale::new(1.25).unwrap());
         }),
         // A DPI-monitor move leaves `logical_rect` identical, yet the swapchain
         // reconfigures; comparing logical rects alone gave Skip and stale content.

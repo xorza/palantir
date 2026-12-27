@@ -16,6 +16,8 @@ use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
 use crate::ui::tests::support::{self, SURFACE};
 use crate::ui::ui_preferences::UiPreferences;
+use crate::ui::window_settings::WindowSettings;
+use crate::ui::window_settings::test_internals::Under;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel};
 use glam::{UVec2, Vec2};
@@ -178,42 +180,67 @@ fn cold_start_warmup_relayout_does_not_trigger_pass_b() {
     );
 }
 
-/// A setting the app writes in every frame, its first in the warmup, holds from the second frame,
-/// so the first owes one and the third, which writes the held value, none. A frame that writes
-/// nothing owes nothing.
+/// Settings the app says at every record show from the first frame, the warmup's included, and no
+/// frame owes another for them.
 #[test]
-fn a_setting_written_in_the_warmup_owes_a_frame() {
+fn settings_said_at_every_record_show_from_the_first_frame() {
     let zoom = UserScale::new(1.5).unwrap();
     let other = match ColorScheme::FALLBACK {
         ColorScheme::Dark => ColorScheme::Light,
         ColorScheme::Light => ColorScheme::Dark,
     };
-    let shown = |h: &Harness| (h.ui().display().user_scale, h.ui().color_scheme());
-    let (one, first) = (UserScale::default(), ColorScheme::FALLBACK);
-    let set_zoom = |ui: &mut Ui| ui.set_user_scale(zoom);
-    let set_other = |ui: &mut Ui| {
-        ui.set_preferences(UiPreferences {
-            scheme: Preference::Fixed(other),
-            ..UiPreferences::default()
-        });
-    };
-    let nothing: &dyn Fn(&mut Ui) = &|_| {};
-    for (label, write, owed, want) in [
-        ("nothing", nothing, false, (one, first)),
-        ("a scale", &set_zoom, true, (zoom, first)),
-        ("a scheme", &set_other, true, (one, other)),
+    let stock = WindowSettings::default;
+    for (label, settings, want) in [
+        ("nothing", stock(), (UserScale::ONE, ColorScheme::FALLBACK)),
+        (
+            "a scale",
+            WindowSettings {
+                user_scale: zoom,
+                ..stock()
+            },
+            (zoom, ColorScheme::FALLBACK),
+        ),
+        (
+            "a scheme",
+            WindowSettings {
+                preferences: UiPreferences {
+                    scheme: Preference::Fixed(other),
+                    ..UiPreferences::default()
+                },
+                ..stock()
+            },
+            (UserScale::ONE, other),
+        ),
     ] {
         let mut h = support::cold_ui();
-        support::set_still_themes(&mut h);
-        let report = h.frame(write);
-        assert_eq!(report.repaint_requested, owed, "{label}: frame 1");
-        assert_eq!(shown(&h), (one, first), "{label}: frame 1");
-        h.frame(write);
-        assert_eq!(shown(&h), want, "{label}: frame 2");
-        let report = h.frame(write);
-        assert!(!report.repaint_requested, "{label}: frame 3");
-        assert_eq!(shown(&h), want, "{label}: frame 3");
+        let mut seen = Vec::new();
+        let mut app = Under {
+            settings,
+            record: |ui: &mut Ui| seen.push((ui.display().user_scale, ui.color_scheme())),
+        };
+        for frame in 1..=2 {
+            let report = h.frame_app(&mut app);
+            assert!(!report.repaint_requested, "{label}: frame {frame}");
+        }
+        assert_eq!(seen, [want; 3], "{label}: the warmup and two frames");
     }
+}
+
+/// Input that came before the first frame keeps its physical place under the scale that frame
+/// says: a pointer at (30, 15) at a scale of one is at (20, 10) at 1.5.
+#[test]
+fn a_scale_said_in_the_first_frame_restates_the_pointer() {
+    let mut h = support::cold_ui();
+    h.hover(Vec2::new(30.0, 15.0));
+    let mut seen = Vec::new();
+    h.frame_app(&mut Under {
+        settings: WindowSettings {
+            user_scale: UserScale::new(1.5).unwrap(),
+            ..WindowSettings::default()
+        },
+        record: |ui: &mut Ui| seen.push(ui.pointer_pos()),
+    });
+    assert_eq!(seen.last(), Some(&Some(Vec2::new(20.0, 10.0))));
 }
 
 /// Warm `Harness` constructors fake `prev_stamp`, giving single-record semantics.

@@ -140,7 +140,9 @@ fn the_key_covers_the_font_database() {
         "premise: an unchanged tree skips the cascade",
     );
 
-    h.ui().load_font(INTER).expect("the bundled Inter loads");
+    h.assets()
+        .load_font(INTER)
+        .expect("the bundled Inter loads");
     h.frame(record);
     assert!(
         h.frames().cascade().counters.ran(),

@@ -1,4 +1,4 @@
-//! [`EffectSource`]: what [`Ui::load_effect`](crate::Ui::load_effect) loads under a name.
+//! [`EffectSource`]: what [`Assets::load_effect`](crate::Assets::load_effect) loads under a name.
 
 use std::borrow::Cow;
 use std::fmt;
@@ -15,7 +15,7 @@ use crate::primitives::effect::effect_params::EffectParams;
 /// An effect's WGSL, the image slots its shapes bind, and what paints while motion or power use is
 /// reduced; what a backdrop effect paints while transparency is reduced is each use's
 /// ([`BackdropFallback`](crate::BackdropFallback)). Consumed by
-/// [`Ui::load_effect`](crate::Ui::load_effect).
+/// [`Assets::load_effect`](crate::Assets::load_effect).
 ///
 /// The WGSL declares `fn effect(input: EffectInput, params: Params) -> EffectOutput`, where
 /// `Params` is the struct `U` describes, or `fn effect(input: EffectInput) -> EffectOutput` for an
@@ -94,7 +94,7 @@ impl<U: EffectParams, K: EffectKind> EffectSource<U, K> {
     /// Builds the effect's pipelines at the next frame, before anything draws it: for an effect a
     /// shape draws at a moment where a build would show as a stutter. `false`, the default, builds
     /// them at the first frame that draws the effect, or after a theme that names it is set
-    /// ([`Ui::set_scheme_theme`](crate::Ui::set_scheme_theme)), so an effect no use reaches builds
+    /// ([`Assets::load_theme`](crate::Assets::load_theme)), so an effect no use reaches builds
     /// nothing. Every build runs at the start of a frame's GPU phase, before any pass.
     pub const fn prebuild(mut self, prebuild: bool) -> Self {
         self.prebuild = prebuild;

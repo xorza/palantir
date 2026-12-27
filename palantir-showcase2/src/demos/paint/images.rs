@@ -2,8 +2,8 @@
 
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
-    Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint, Panel, RgbaF32,
-    Shape, SizeSpec, SrgbaU8, Ui, WidgetId,
+    Assets, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint, Panel,
+    RgbaF32, Shape, SizeSpec, SrgbaU8, Ui,
 };
 
 use crate::app_state::AppState;
@@ -77,7 +77,7 @@ impl Demo for Images {
             group: Group::Paint,
             seen_in: &[Page::Develop],
             apis: &[
-                api!(Ui::stream_image),
+                api!(Assets::stream_image),
                 api!(ImagePaint::fit),
                 api!(ImagePaint::tile),
                 api!(ImagePaint::tint),
@@ -220,8 +220,8 @@ impl Demo for Images {
         inspector.choice("taps", &mut self.taps, &DOWNSAMPLES);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {
-        let image = Pictures::handle(ui, self.picture);
+    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, _k: Kit) {
+        let image = app.pictures.handle(&mut app.assets, self.picture);
         let mut paint = ImagePaint::new(image)
             .fit(self.fit)
             .tint(self.tint)
@@ -240,9 +240,9 @@ impl Demo for Images {
     }
 }
 
-/// The demo's images, made as each first shows and kept as long as the window.
+/// The demo's images, the streamed one asked for as it first shows.
 #[derive(Debug)]
-struct Pictures {
+pub(crate) struct Pictures {
     stars: MadeImage,
     sprite: MadeImage,
     night: Option<Night>,
@@ -255,37 +255,37 @@ struct Night {
     landed: bool,
 }
 
-fn pictures_id() -> WidgetId {
-    WidgetId::from_hash("showcase::images::pictures")
-}
-
 impl Pictures {
-    fn handle(ui: &mut Ui, picture: Picture) -> ImageHandle {
-        ui.with_state_or_insert_with(
-            pictures_id(),
-            |ui| Self {
-                stars: MadeImage::new(ui, stars),
-                sprite: MadeImage::new(ui, sprite),
-                night: None,
-            },
-            |ui, pictures: &mut Self| match picture {
-                Picture::Stars => pictures.stars.handle().clone(),
-                Picture::Sprite => pictures.sprite.handle().clone(),
-                Picture::Night => match pictures.night(ui) {
-                    Some(night) => night,
-                    None => pictures.stars.handle().clone(),
-                },
-            },
-        )
+    pub(crate) fn load(assets: &mut Assets) -> Self {
+        Self {
+            stars: MadeImage::new(assets, stars),
+            sprite: MadeImage::new(assets, sprite),
+            night: None,
+        }
     }
 
-    /// The night sky, once it is on the GPU. A device lost after it landed holds none of it, so it
-    /// streams again from the function that makes it.
-    fn night(&mut self, ui: &Ui) -> Option<ImageHandle> {
+    /// Write again what a new device does not hold; the night sky streams again as it next shows.
+    pub(crate) fn refill(&mut self, assets: &mut Assets) {
+        self.stars.refill(assets);
+        self.sprite.refill(assets);
         self.night
             .take_if(|night| night.landed && !night.handle.is_resident());
+    }
+
+    fn handle(&mut self, assets: &mut Assets, picture: Picture) -> ImageHandle {
+        match picture {
+            Picture::Stars => self.stars.handle().clone(),
+            Picture::Sprite => self.sprite.handle().clone(),
+            Picture::Night => self
+                .night(assets)
+                .unwrap_or_else(|| self.stars.handle().clone()),
+        }
+    }
+
+    /// The night sky, once it is on the GPU.
+    fn night(&mut self, assets: &mut Assets) -> Option<ImageHandle> {
         let night = self.night.get_or_insert_with(|| Night {
-            handle: ui
+            handle: assets
                 .stream_image(night())
                 .expect("a showcase image fits every supported GPU"),
             landed: false,
@@ -369,10 +369,10 @@ fn sky(side: u16, count: u32, ground: fn(f32) -> SrgbaU8) -> Image {
 mod tests {
     use palantir::glam::UVec2;
     use palantir::internals::headless_test_gpu;
-    use palantir::{App, Harness, HarnessDepth};
+    use palantir::{Harness, HarnessDepth};
 
     use crate::app_state::MAIN_WINDOW;
-    use crate::demos::paint::images::{Images, Pictures, pictures_id, sprite, stars};
+    use crate::demos::paint::images::{Images, sprite, stars};
     use crate::page::Page;
     use crate::shell::Shell;
     use crate::stage::test_internals::set_preset;
@@ -405,15 +405,20 @@ mod tests {
         let mut h = Harness::builder(UVec2::new(1000, 680))
             .depth(HarnessDepth::gpu(gpu.handles()))
             .build();
-        let mut shell = Shell::open(Page::Images);
+        let mut shell = Shell::open(Page::Images, h.assets());
         let mut land = |h: &mut Harness| {
             for frame in 1..=6 {
-                h.frame(|ui| {
+                shell.frame(h, |shell, ui| {
                     set_preset::<Images>(ui, "Streamed");
-                    shell.record(MAIN_WINDOW, ui);
+                    shell.show(MAIN_WINDOW, ui);
                 });
-                let pictures = h.state::<Pictures>(pictures_id()).expect("the page showed");
-                if pictures.night.as_ref().is_some_and(|night| night.landed) {
+                if shell
+                    .app
+                    .pictures
+                    .night
+                    .as_ref()
+                    .is_some_and(|night| night.landed)
+                {
                     return frame;
                 }
             }

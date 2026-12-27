@@ -35,8 +35,8 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::sizing::Sizing;
-use crate::ui::Ui;
 use crate::ui::app::App;
+use crate::ui::frame::Frame;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
@@ -84,7 +84,8 @@ fn pad_id() -> WidgetId {
 }
 
 impl App for Counter {
-    fn record(&mut self, _window: WindowToken, ui: &mut Ui) {
+    fn record(&mut self, frame: Frame<'_>) {
+        let ui = frame.keep();
         if self.animating {
             ui.request_repaint();
         }

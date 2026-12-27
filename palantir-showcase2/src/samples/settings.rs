@@ -427,7 +427,7 @@ mod tests {
     #[test]
     fn changes_wait_and_a_nameless_mount_is_not_saved() {
         let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(Page::Settings);
+        let mut shell = Shell::open(Page::Settings, h.assets());
         let settle = |h: &mut Harness, shell: &mut Shell| {
             h.session(shell).settle().unwrap();
             let held = h.ui().singleton::<Settings>().unwrap();

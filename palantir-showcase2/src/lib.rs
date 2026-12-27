@@ -80,14 +80,14 @@ fn window(page: Page) -> Result<(), RunError> {
         )
         // The Frames page shows what a pass costs.
         .collect_gpu_stats(true)
-        .build(move |_ui, _handle| Shell::open(page))
+        .build(move |assets, _handle| Shell::open(page, assets))
         .and_then(WinitHost::run)?)
 }
 
 /// What the visual tests reach: a page recorded as its card records its body.
 #[cfg(feature = "internals")]
 pub mod internals {
-    use palantir::{ColorScheme, Configure, Palette, Panel, SizeSpec, Ui, WidgetId};
+    use palantir::{Assets, ColorScheme, Configure, Palette, Panel, SizeSpec, Ui, WidgetId};
 
     use crate::app_state::AppState;
     use crate::catalog;
@@ -108,10 +108,10 @@ pub mod internals {
     }
 
     impl PageScene {
-        pub fn new(page: Page, scheme: ColorScheme, palette: Palette) -> Self {
+        pub fn new(page: Page, scheme: ColorScheme, palette: Palette, assets: Assets) -> Self {
             Self {
                 page,
-                app: AppState::new(),
+                app: AppState::new(assets),
                 kits: Kits::default(),
                 scheme,
                 palette,

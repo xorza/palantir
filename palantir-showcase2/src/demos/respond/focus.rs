@@ -57,7 +57,7 @@ impl Demo for Focus {
                 api!(Ui::focus),
                 api!(Ui::is_focus_visible),
                 api!(Ui::set_focus),
-                api!(Ui::set_focus_policy),
+                api!(type FocusPolicy),
                 api!(Ui::shortcut_pressed as fn(&mut Ui, Shortcut) -> bool),
                 api!(Panel::arrow_focus),
                 api!(Button::tab_stop),
@@ -107,8 +107,8 @@ impl Demo for Focus {
         inspector.flag("tools_stop", &mut self.tools_stop);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
-        ui.set_focus_policy(self.on_miss);
+    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+        app.settings.focus_policy = self.on_miss;
         letter(ui, k, |ui| {
             let to = TextEdit::new(&mut self.to).id(Stop::To.id());
             to.size(SizeSpec::FILL_W).show(ui);
@@ -199,7 +199,7 @@ fn focused(ui: &mut Ui, k: Kit, sent: u32) {
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
-    use palantir::{App, Harness, Key, Shortcut, ShortcutMods};
+    use palantir::{Harness, Key, Shortcut, ShortcutMods};
 
     use crate::app_state::MAIN_WINDOW;
     use crate::demos::respond::focus::{Focus, Stop};
@@ -209,10 +209,10 @@ mod tests {
 
     fn open(preset: &str) -> (Harness, Shell) {
         let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-        let mut shell = Shell::open(Page::Focus);
-        h.frame(|ui| {
+        let mut shell = Shell::open(Page::Focus, h.assets());
+        shell.frame(&mut h, |shell, ui| {
             set_preset::<Focus>(ui, preset);
-            shell.record(MAIN_WINDOW, ui);
+            shell.show(MAIN_WINDOW, ui);
         });
         h.frame_app(&mut shell);
         (h, shell)

@@ -10,6 +10,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::scene::plane::Plane;
 use crate::ui::Ui;
+use crate::ui::assets::Assets;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
@@ -27,7 +28,10 @@ const COUNTER_POS: Vec2 = Vec2::new(1140.0, 696.0);
 
 /// A screen the frame-level cases record. It holds still when no input reaches it, as a cached
 /// frame must paint nothing, so nothing on it animates at rest.
-pub trait Scene: Default + Debug {
+pub trait Scene: Debug {
+    /// The screen at its start, which loads what it shows through `assets`.
+    fn open(assets: Assets) -> Self;
+
     /// Record the screen into `ui`, which it fills.
     fn record(&mut self, ui: &mut Ui);
 
@@ -42,7 +46,7 @@ pub trait Scene: Default + Debug {
 /// One frame of `S`, and the two changes a case makes around it, so a screen needs no code for a
 /// bench: a counter in the corner, which damages one small rect, and a transform over the whole
 /// screen, which moves every paint and no layout.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct SceneFrame<S> {
     pub(crate) scene: S,
     pub(crate) tick: u32,
@@ -53,6 +57,15 @@ pub(crate) struct SceneFrame<S> {
 }
 
 impl<S: Scene> SceneFrame<S> {
+    pub(crate) fn open(assets: Assets) -> Self {
+        Self {
+            scene: S::open(assets),
+            tick: 0,
+            scroll: Vec2::ZERO,
+            field_len: 0,
+        }
+    }
+
     pub(crate) fn record(&mut self, ui: &mut Ui) {
         Panel::zstack()
             .id_salt("bench-frame")

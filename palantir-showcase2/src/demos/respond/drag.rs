@@ -305,7 +305,7 @@ mod tests {
     #[test]
     fn a_picture_stays_where_a_tray_takes_it() {
         let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-        let mut shell = Shell::open(Page::Drag);
+        let mut shell = Shell::open(Page::Drag, h.assets());
         h.session(&mut shell).settle().unwrap();
         let center = |h: &Harness, id| h.ui().response_for(id).layout_rect.unwrap().center();
         let open = center(&h, Tray::Keep.id()) - Vec2::new(125.0, 0.0);

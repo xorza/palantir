@@ -108,15 +108,11 @@ struct CascadeRunFixture {
 impl CascadeRunFixture {
     fn new<S: Scene>(mutation: RunMutation) -> Self {
         let display = Display::from_physical(FRAME_SIZE, DISPLAY_SCALE);
-        let first = record_fixture(SceneFrame::<S>::default());
-        let mut second_state = SceneFrame::<S>::default();
-        match mutation {
-            RunMutation::PaintOnly => second_state.tick = 1,
-            RunMutation::Transform => {
-                second_state.scroll = Vec2::new(1.5, 0.7);
-            }
-        }
-        let second = record_fixture(second_state);
+        let first = record_fixture::<S>(|_| {});
+        let second = record_fixture::<S>(|state| match mutation {
+            RunMutation::PaintOnly => state.tick = 1,
+            RunMutation::Transform => state.scroll = Vec2::new(1.5, 0.7),
+        });
         let mut engine = CascadeEngine::default();
         let mut cascade = Cascade::default();
         engine.run(source_of(&first, display), &mut cascade);
@@ -177,10 +173,12 @@ fn source_of(h: &Harness, display: Display) -> CascadeSource<'_> {
     }
 }
 
-fn record_fixture<S: Scene>(mut state: SceneFrame<S>) -> Harness {
+fn record_fixture<S: Scene>(prepare: impl FnOnce(&mut SceneFrame<S>)) -> Harness {
     let mut h = Harness::builder(FRAME_SIZE)
         .system_scale(SystemScale::new(DISPLAY_SCALE).unwrap())
         .build();
+    let mut state = SceneFrame::open(h.assets());
+    prepare(&mut state);
     let _ = h.frame(|ui| {
         state.record(ui);
     });

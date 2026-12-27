@@ -31,6 +31,7 @@ use crate::renderer::row_table::SOFT_ROWS;
 use crate::shape::Shape;
 use crate::ui::Ui;
 use crate::ui::app::App;
+use crate::ui::frame::Frame;
 use crate::ui::frame_report::FramePaint;
 use crate::ui::record_pass::RecordPass;
 use crate::widget_core::configure::Configure;
@@ -208,7 +209,9 @@ fn an_app_asks_its_window_to_close() {
         asked: u32,
     }
     impl App for Editor {
-        fn record(&mut self, window: WindowToken, ui: &mut Ui) {
+        fn record(&mut self, frame: Frame<'_>) {
+            let window = frame.token();
+            let ui = frame.keep();
             if ui.shortcut_pressed(Shortcut::ctrl('Q')) {
                 ui.request_close(window);
             }
@@ -348,7 +351,8 @@ fn a_timer_fires_between_two_clicks_of_a_play() {
         panel: u32,
     }
     impl App for Timed {
-        fn record(&mut self, _window: WindowToken, ui: &mut Ui) {
+        fn record(&mut self, frame: Frame<'_>) {
+            let ui = frame.keep();
             let now = ui.now();
             Panel::canvas()
                 .auto_id()
@@ -403,7 +407,8 @@ fn button(ui: &mut Ui, id: &str, label: &str, pos: Vec2) -> Response {
 }
 
 impl App for Board {
-    fn record(&mut self, _window: WindowToken, ui: &mut Ui) {
+    fn record(&mut self, frame: Frame<'_>) {
+        let ui = frame.keep();
         Panel::canvas()
             .auto_id()
             .size(SizeSpec::FILL)
@@ -793,7 +798,8 @@ struct Worker {
 }
 
 impl App for Worker {
-    fn record(&mut self, _window: WindowToken, ui: &mut Ui) {
+    fn record(&mut self, frame: Frame<'_>) {
+        let ui = frame.keep();
         self.frames += 1;
         tile(ui);
     }
@@ -813,7 +819,8 @@ struct Stepping {
 }
 
 impl App for Stepping {
-    fn record(&mut self, _window: WindowToken, ui: &mut Ui) {
+    fn record(&mut self, frame: Frame<'_>) {
+        let ui = frame.keep();
         self.frames += 1;
         tile(ui);
         if self.steps_left > 0 {
@@ -925,7 +932,8 @@ fn a_busy_app_that_asks_for_frames_settles_when_its_work_ends() {
     }
 
     impl App for Spinner {
-        fn record(&mut self, _window: WindowToken, ui: &mut Ui) {
+        fn record(&mut self, frame: Frame<'_>) {
+            let ui = frame.keep();
             tile(ui);
             if self.is_busy() || self.turns_on {
                 ui.request_repaint();
@@ -1202,15 +1210,17 @@ fn a_float_window_captures_its_linear_values() {
 fn input_aims_by_text_id_and_point() {
     let mut h = Harness::new(UVec2::new(400, 200));
     let mut app = Board::default();
-    h.prime(2, |ui: &mut Ui| app.record(WindowToken(0), ui));
+    for _ in 0..2 {
+        h.frame_app(&mut app);
+    }
     h.click("One");
-    h.frame(|ui: &mut Ui| app.record(WindowToken(0), ui));
+    h.frame_app(&mut app);
     h.advance_past_double_click();
     h.click(WidgetId::from_hash("one"));
-    h.frame(|ui: &mut Ui| app.record(WindowToken(0), ui));
+    h.frame_app(&mut app);
     h.advance_past_double_click();
     h.click(Vec2::new(20.0, 20.0));
-    h.frame(|ui: &mut Ui| app.record(WindowToken(0), ui));
+    h.frame_app(&mut app);
     assert_eq!(app.one, 3);
 
     let mut window = h.session(&mut app);

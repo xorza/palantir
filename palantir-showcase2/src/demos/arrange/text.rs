@@ -1,9 +1,9 @@
 //! Text: a night's log in one column, cut, wrapped or shaped another way.
 
 use palantir::{
-    Align, Block, Chrome, Configure, Corners, FontFamily, FontLoadError, FontSlant, FontWeight,
-    Grid, Panel, Rect, Shape, SizeSpec, Sizing, Text, TextRun, TextStyle, TextWrap, Track, Ui,
-    WidgetId,
+    Align, Assets, Block, Chrome, Configure, Corners, FontFamily, FontLoadError, FontSlant,
+    FontWeight, Grid, Panel, Rect, Shape, SizeSpec, Sizing, Text, TextRun, TextStyle, TextWrap,
+    Track, Ui,
 };
 
 use crate::app_state::AppState;
@@ -108,7 +108,10 @@ impl Demo for Texts {
                 api!(TextStyle::with_family),
                 api!(TextStyle::with_weight),
                 api!(TextStyle::with_line_height_factor),
-                api!(Ui::load_font as fn(&Ui, &'static [u8]) -> Result<FontFamily, FontLoadError>),
+                api!(
+                    Assets::load_font
+                        as fn(&mut Assets, &'static [u8]) -> Result<FontFamily, FontLoadError>
+                ),
                 api!(Ui::probe_text),
             ],
         }),
@@ -235,7 +238,7 @@ impl Demo for Texts {
         inspector.number("leading", &mut self.leading, leading);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
         let style =
             k.t.body()
                 .with_family(self.family)
@@ -255,8 +258,7 @@ impl Demo for Texts {
                 Sample::Log => column.probed(ui, k, LOG, &style),
                 Sample::File => column.probed(ui, k, FILE, &style),
                 Sample::Hebrew => {
-                    let hebrew = hebrew_font(ui);
-                    column.probed(ui, k, HEBREW, &style.with_family(hebrew));
+                    column.probed(ui, k, HEBREW, &style.with_family(app.hebrew));
                 }
                 Sample::Sheet => column.sheet(ui, k, &style),
                 Sample::Chat => column.chat(ui, k, &style),
@@ -367,11 +369,8 @@ impl Column {
     }
 }
 
-/// The app's own font, loaded once: a font stays with its window.
-fn hebrew_font(ui: &mut Ui) -> FontFamily {
-    ui.with_state_or_insert_with(
-        WidgetId::from_hash("showcase::text::hebrew"),
-        |ui| ui.load_font(HEBREW_FONT).expect("the bundled font is one"),
-        |_, family: &mut FontFamily| *family,
-    )
+pub(crate) fn load_hebrew(assets: &mut Assets) -> FontFamily {
+    assets
+        .load_font(HEBREW_FONT)
+        .expect("the bundled font is one")
 }

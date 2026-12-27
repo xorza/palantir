@@ -4,7 +4,7 @@
 
 use palantir::glam::UVec2;
 use palantir::{
-    ColorScheme, Configure, Gradient, Panel, Rect, RgbaF32, Shape, SizeSpec, SrgbaU8, Stop,
+    ColorScheme, Configure, Gradient, Panel, Rect, RgbaF32, Shape, SizeSpec, SrgbaU8, Stop, Ui,
 };
 use palantir_showcase::internals::PageScene;
 use palantir_showcase2::Page;
@@ -104,17 +104,30 @@ fn a_gradient_samples_its_lut_at_texel_centers() {
 #[test]
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn showcase_gradients_page_matches_golden() {
-    let mut page = PageScene::new("Gradients", ColorScheme::Dark, FIXTURE_PALETTE);
-    GoldenName::ShowcaseGradientsPage.assert_scene(UVec2::new(560, 1180), |ui| page.record(ui));
+    let mut page = None;
+    let open =
+        |ui: &Ui| PageScene::new("Gradients", ColorScheme::Dark, FIXTURE_PALETTE, ui.assets());
+    GoldenName::ShowcaseGradientsPage.assert_scene(UVec2::new(560, 1180), |ui| {
+        page.get_or_insert_with(|| open(ui)).record(ui);
+    });
 }
 
 /// The second tour's page, its stage beside its knobs and its code.
 #[test]
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn showcase2_gradients_page_matches_golden() {
-    let mut page = TourScene::new(Page::Gradients, ColorScheme::Dark, FIXTURE_PALETTE);
-    GoldenName::Showcase2GradientsPage
-        .assert_settled_scene(UVec2::new(900, 720), 2, |ui| page.record(ui));
+    let mut page = None;
+    let open = |ui: &Ui| {
+        TourScene::new(
+            Page::Gradients,
+            ColorScheme::Dark,
+            FIXTURE_PALETTE,
+            ui.assets(),
+        )
+    };
+    GoldenName::Showcase2GradientsPage.assert_settled_scene(UVec2::new(900, 720), 2, |ui| {
+        page.get_or_insert_with(|| open(ui)).record(ui);
+    });
 }
 
 /// A rounded rect with a linear-gradient fill paints correctly.

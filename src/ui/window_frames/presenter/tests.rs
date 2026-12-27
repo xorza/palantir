@@ -344,8 +344,7 @@ mod output_validity_tests {
     use crate::ui::Ui;
     use crate::ui::frame_report::{FrameActivity, FrameProcessing, RecordedFrame};
     use crate::ui::resources::UiResources;
-    use crate::window::vsync::Vsync;
-    use crate::window::window_commands::WindowCommands;
+
     use crate::window::window_token::WindowToken;
 
     fn frames(token: WindowToken, shared: &UiResources) -> WindowFrames {
@@ -356,7 +355,7 @@ mod output_validity_tests {
     #[test]
     fn frame_drain_collects_commands_and_applies_close_veto() {
         use crate::window::cursor_icon::CursorIcon;
-        use crate::window::window_commands::WindowCommand;
+        use crate::window::window_commands::{WindowCommand, WindowCommands};
         use crate::window::window_config::WindowConfig;
 
         let shared = UiResources::isolated_mono();
@@ -371,13 +370,8 @@ mod output_validity_tests {
         frames.ui.request_cursor(CursorIcon::Pointer);
         frames.ui.window_frame_mut().edges.close_requested = true;
 
-        let output = frames.drain_window_output(&mut commands).levels;
-        assert_eq!(output.cursor, CursorIcon::Pointer);
-        assert_eq!(
-            output.vsync,
-            Vsync::On,
-            "a frame that asked for nothing reports the standing level"
-        );
+        assert!(!frames.drain_window_output(&mut commands), "it closes");
+        assert_eq!(frames.ui.cursor(), CursorIcon::Pointer);
         assert_eq!(
             commands.as_slice(),
             [
@@ -397,7 +391,7 @@ mod output_validity_tests {
         frames.ui.window_frame_mut().edges.close_requested = true;
         frames.ui.keep_open();
         let mut vetoed = WindowCommands::default();
-        frames.drain_window_output(&mut vetoed);
+        assert!(frames.drain_window_output(&mut vetoed), "it stays open");
         assert!(vetoed.as_slice().is_empty());
 
         let mut settled = WindowCommands::default();
@@ -408,40 +402,6 @@ mod output_validity_tests {
             frames.ui.window_requests().commands.capacity(),
             capacity,
             "draining must not hand away the recorder's buffer"
-        );
-    }
-
-    /// Vsync is a level like the cursor, not a one-shot: it survives the drain and reads back
-    /// through `Ui::vsync`.
-    #[test]
-    fn vsync_is_a_level_the_drain_copies_and_the_recorder_keeps() {
-        let shared = UiResources::isolated_mono();
-        let mut frames = frames(WindowToken(3), &shared);
-        let mut commands = WindowCommands::default();
-
-        assert_eq!(frames.ui.vsync(), Vsync::On, "vsync is on unless asked off");
-        assert_eq!(
-            frames.drain_window_output(&mut commands).levels.vsync,
-            Vsync::On
-        );
-
-        frames.ui.set_vsync(Vsync::Off);
-        assert_eq!(frames.ui.vsync(), Vsync::Off, "the setter reads back");
-        assert_eq!(
-            frames.drain_window_output(&mut commands).levels.vsync,
-            Vsync::Off
-        );
-        assert_eq!(
-            frames.drain_window_output(&mut commands).levels.vsync,
-            Vsync::Off,
-            "the level survives the drain that delivered it",
-        );
-
-        frames.ui.set_vsync(Vsync::On);
-        frames.ui.set_vsync(Vsync::Off);
-        assert_eq!(
-            frames.drain_window_output(&mut commands).levels.vsync,
-            Vsync::Off
         );
     }
 
@@ -754,6 +714,7 @@ mod lifecycle_tests {
 
 mod record_store_tests {
     use crate::damage::DamageBase;
+    use crate::ui::frame::Frame;
     use crate::ui::window_frames::presenter::tests::new_frames;
     use std::time::Duration;
 
@@ -799,7 +760,8 @@ mod record_store_tests {
     }
 
     impl App for LifecycleApp {
-        fn record(&mut self, win: WindowToken, _ui: &mut Ui) {
+        fn record(&mut self, frame: Frame<'_>) {
+            let win = frame.token();
             self.records.push(win);
         }
     }
@@ -993,8 +955,8 @@ mod display_tests {
     use crate::ui::resources::UiResources;
     use crate::window::window_token::WindowToken;
 
-    /// A window mints its stamp from what it owns, so a scale the app wrote during a frame is in
-    /// the very next one.
+    /// A window mints its stamp from what it owns, so the scale the last record said
+    /// is in it.
     #[test]
     fn the_mint_folds_in_the_app_scale_and_the_hosts_snap() {
         let shared = UiResources::isolated_mono();
@@ -1010,7 +972,7 @@ mod display_tests {
         assert_eq!(plain.scale_factor(), 2.0);
         assert!(!plain.pixel_snap, "the snap comes from the host, not here");
 
-        frames.ui.set_user_scale(UserScale::new(1.25).unwrap());
+        frames.edit_settings(|settings| settings.user_scale = UserScale::new(1.25).unwrap());
         let zoomed = frames.stamp(&spec(UVec2::new(800, 600), 2.0)).display;
         assert_eq!(
             zoomed.system_scale,
@@ -1021,33 +983,6 @@ mod display_tests {
         assert_eq!(zoomed.scale_factor(), 2.5);
         assert_eq!(zoomed.logical_size(), Size::new(320.0, 240.0));
         assert_eq!(zoomed.system_logical_size(), Size::new(400.0, 300.0));
-    }
-
-    /// The scale is app-global, so two windows over one `UiResources` mint the same one.
-    #[test]
-    fn two_windows_mint_the_one_scale() {
-        let shared = UiResources::isolated_mono();
-        let mut first = new_frames(
-            WindowToken(1),
-            &shared,
-            config(PresentStrategy::DirectAdaptive, true),
-        );
-        let second = new_frames(
-            WindowToken(2),
-            &shared,
-            config(PresentStrategy::DirectAdaptive, true),
-        );
-
-        first.ui.set_user_scale(UserScale::new(1.5).unwrap());
-
-        assert_eq!(second.ui.user_scale(), UserScale::new(1.5).unwrap());
-        assert_eq!(
-            second
-                .stamp(&spec(UVec2::new(400, 400), 1.0))
-                .display
-                .scale_factor(),
-            1.5,
-        );
     }
 }
 

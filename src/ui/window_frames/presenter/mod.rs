@@ -77,13 +77,13 @@ impl WindowFrames {
 
     /// The stamp of the frame `spec` describes, as [`Self::record`] runs it.
     ///
-    /// The one place the user scale and the host's pixel snapping reach a frame; either can move
-    /// mid-frame, so a copy held by the host would paint a stale frame.
+    /// The one place the user scale and the host's pixel snapping reach a frame; the scale is
+    /// the last record's, which this frame's may move.
     pub(crate) fn stamp(&self, spec: &FrameSpec) -> FrameStamp {
         let display = Display {
             physical: spec.target.physical,
             system_scale: spec.system_scale,
-            user_scale: self.ui.user_scale(),
+            user_scale: self.ui.settings.user_scale,
             pixel_snap: self.ui.resources.settings().pixel_snap(),
             refresh_millihertz: spec.refresh_millihertz,
         };
@@ -474,7 +474,7 @@ impl WindowFrames {
              swapchain image holds nothing at acquire"
         );
         let buffer = frontend.buffer();
-        let debug_overlay = self.ui.debug_overlay();
+        let debug_overlay = self.ui.settings.debug_overlay;
         let was_outlined = mem::replace(&mut self.target_marks.outlined, debug_overlay.damage_rect);
         self.target_marks.dimmed = matches!(plan.damage, Damage::Partial(_))
             && (self.target_marks.dimmed || debug_overlay.dim_undamaged);

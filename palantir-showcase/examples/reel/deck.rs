@@ -1,11 +1,11 @@
 //! [`Deck`]: the reel's one window, every slide a live subtree on one pan-zoom canvas.
 use palantir::glam::Vec2;
 use palantir::{
-    Align, App, Block, Border, Button, Checkbox, Chrome, ClipMode, ColorScheme, ComboBox,
-    Configure, Corners, DockOperation, DockState, DockView, FontFamily, GpuView, Gradient, Justify,
-    Layer, Lens, Material, Metrics, Paint, Palette, Panel, Preference, Rect, RgbaF32, Scroll,
-    Shadow, Shape, Size, SizeSpec, Sizing, Slider, Stroke, Switch, Text, TextEdit, TextSteps,
-    Theme, Ui, UiPreferences, WidgetId, WindowToken, ZoomConfig, fmt,
+    Align, App, Assets, Block, Border, Button, Checkbox, Chrome, ClipMode, ColorScheme, ComboBox,
+    Configure, Corners, DockOperation, DockState, DockView, FontFamily, Frame, GpuView, Gradient,
+    Justify, Layer, Lens, Material, Metrics, Paint, Palette, Panel, Preference, Rect, RgbaF32,
+    Scroll, Shadow, Shape, Size, SizeSpec, Sizing, Slider, Stroke, Switch, Text, TextEdit,
+    TextSteps, Theme, Ui, UiPreferences, WidgetId, WindowSettings, ZoomConfig, fmt,
 };
 use std::rc::Rc;
 use std::time::Duration;
@@ -103,6 +103,8 @@ pub(crate) fn roomy_theme() -> Theme {
 /// The reel's state between frames.
 #[derive(Debug)]
 pub(crate) struct Deck {
+    pub(crate) assets: Assets,
+    pub(crate) settings: WindowSettings,
     /// The frame's time, which every time-driven picture reads; the wall clock never.
     pub(crate) now: Duration,
     /// When the slide on screen started.
@@ -123,8 +125,17 @@ pub(crate) struct Deck {
 }
 
 impl Deck {
-    pub(crate) fn new() -> Self {
+    /// The deck at the reel's start, its window held to the stock dark theme.
+    pub(crate) fn new(assets: Assets) -> Self {
         Self {
+            assets,
+            settings: WindowSettings {
+                preferences: UiPreferences {
+                    scheme: Preference::Fixed(ColorScheme::Dark),
+                    ..UiPreferences::default()
+                },
+                ..WindowSettings::default()
+            },
             now: Duration::ZERO,
             slide_start: Duration::ZERO,
             cursor: SLIDE / 2.0,
@@ -148,7 +159,8 @@ impl Deck {
 }
 
 impl App for Deck {
-    fn record(&mut self, _win: WindowToken, ui: &mut Ui) {
+    fn record(&mut self, frame: Frame<'_>) {
+        let ui = frame.begin(self.settings.clone());
         let ground = ui.theme().window_bg;
         Scroll::both()
             .id(canvas_id())
@@ -676,14 +688,4 @@ fn col(ui: &mut Ui, k: usize, name: &str, label: &str, sizing: Sizing, hex: u32)
                 .color(RgbaF32::WHITE)
                 .show(ui);
         });
-}
-
-/// The window as the reel starts: the stock dark theme, the scheme held there.
-pub(crate) fn dress(ui: &mut Ui) {
-    ui.set_preferences(UiPreferences {
-        scheme: Preference::Fixed(ColorScheme::Dark),
-        ..ui.preferences()
-    });
-    ui.set_scheme_theme(ColorScheme::Dark, Theme::stock(ColorScheme::Dark))
-        .unwrap();
 }

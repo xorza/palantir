@@ -206,7 +206,7 @@ pub(crate) fn show<D: Demo>(ui: &mut Ui, app: &mut AppState, k: Kit) {
 #[cfg(test)]
 pub(crate) mod test_internals {
     use palantir::glam::UVec2;
-    use palantir::{App, Harness, Ui, WidgetId};
+    use palantir::{Harness, Ui, WidgetId};
 
     use crate::app_state::MAIN_WINDOW;
     use crate::entry::{Entry, PageKind};
@@ -263,14 +263,14 @@ pub(crate) mod test_internals {
         }
         // The window's least size.
         let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-        let mut shell = Shell::open(page);
+        let mut shell = Shell::open(page, h.assets());
         let state = |ui: &mut Ui, read: &mut dyn FnMut(&mut StageState<D>)| {
             ui.with_singleton::<StageState<D>, _>(|_, state| read(state));
         };
         for preset in D::PRESETS {
-            h.frame(|ui| {
+            shell.frame(&mut h, |shell, ui| {
                 state(ui, &mut |state| (preset.set)(&mut state.demo));
-                shell.record(MAIN_WINDOW, ui);
+                shell.show(MAIN_WINDOW, ui);
                 state(ui, &mut |state| {
                     assert!(!state.values.is_empty(), "{label} has no knob");
                     for shown in &state.values {
@@ -290,11 +290,11 @@ pub(crate) mod test_internals {
         }
         // Any setting a person can reach draws: 64 of them, each knob at an end or its middle.
         for _ in 0..64 {
-            h.frame(|ui| {
+            shell.frame(&mut h, |shell, ui| {
                 state(ui, &mut |state| {
                     state.shake.get_or_insert_default();
                 });
-                shell.record(MAIN_WINDOW, ui);
+                shell.show(MAIN_WINDOW, ui);
             });
         }
     }

@@ -11,7 +11,7 @@ fn painted(paint: impl Fn(&mut Ui), at: &[(u32, u32)]) -> Vec<SrgbaU8> {
         .mono()
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
-    h.ui()
+    h.assets()
         .load_effect(BLEND, EffectSource::new(BLEND_WGSL))
         .unwrap();
     let ground = RgbaF32::new(0.2, 0.4, 0.6, 1.0);
@@ -88,7 +88,7 @@ fn a_rounded_clip_cuts_an_effect_by_its_coverage() {
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     h.set_pixel_snap(false);
-    h.ui()
+    h.assets()
         .load_effect(BLEND, EffectSource::new(BLEND_WGSL))
         .unwrap();
     let ground = RgbaF32::new(0.2, 0.4, 0.6, 1.0);
@@ -314,7 +314,7 @@ fn a_halo_paints_outside_its_shape_alone() {
 #[test]
 fn a_triangles_halo_panics() {
     let mut h = Harness::new(UVec2::new(8, 8));
-    h.ui()
+    h.assets()
         .load_effect(BLEND, EffectSource::new(BLEND_WGSL))
         .unwrap();
     let blend = Blend {
@@ -539,7 +539,7 @@ fn a_recovered_device_paints_the_loaded_effects() {
         .mono()
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
-    h.ui()
+    h.assets()
         .load_effect(BLEND, EffectSource::new(BLEND_WGSL))
         .unwrap();
     let paint = |ui: &mut Ui| {
@@ -583,7 +583,7 @@ fn a_reload_repaints_the_unchanged_shapes() {
         .mono()
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
-    h.ui()
+    h.assets()
         .load_effect(BLEND, EffectSource::new(BLEND_WGSL))
         .unwrap();
     let paint = |ui: &mut Ui| {
@@ -613,7 +613,9 @@ fn effect(input: EffectInput, params: Params) -> EffectOutput {
     return effect_over(vec4<f32>(1.0, 0.0, 0.0, 1.0));
 }
 ";
-    h.ui().load_effect(BLEND, EffectSource::new(red)).unwrap();
+    h.assets()
+        .load_effect(BLEND, EffectSource::new(red))
+        .unwrap();
     assert_eq!(h.frame(paint).paint, FramePaint::Full);
     assert_eq!(
         h.read_back().texel(UVec2::new(8, 8)),
@@ -631,7 +633,7 @@ const BLUE: Blend = Blend {
 
 fn blend_window() -> Harness {
     let h = Harness::mono(UVec2::new(16, 16));
-    h.ui()
+    h.assets()
         .load_effect(BLEND, EffectSource::new(BLEND_WGSL))
         .unwrap();
     h
@@ -748,16 +750,16 @@ fn reduced_power_paints_each_alternative() {
     let lite: EffectName<Blend> = EffectName::named("lite").unwrap();
     let gone: EffectName<Blend> = EffectName::named("gone").unwrap();
     let mut h = Harness::mono(UVec2::new(16, 16));
-    h.ui()
+    h.assets()
         .load_effect(lite, EffectSource::new(BLEND_WGSL))
         .unwrap();
-    h.ui()
+    h.assets()
         .load_effect(
             BLEND,
             EffectSource::new(BLEND_WGSL).power_saver(ReducedEffect::Other(lite)),
         )
         .unwrap();
-    h.ui()
+    h.assets()
         .load_effect(
             gone,
             EffectSource::new(BLEND_WGSL).power_saver(ReducedEffect::Nothing),
@@ -794,7 +796,7 @@ fn an_effect_that_cannot_paint_panics() {
         "no effect is loaded under `missing`, the power-saver alternative of `blend`: load it \
          first",
         || {
-            h.ui().load_effect(
+            h.assets().load_effect(
                 BLEND,
                 EffectSource::new(BLEND_WGSL).power_saver(ReducedEffect::Other(missing)),
             )
@@ -802,11 +804,11 @@ fn an_effect_that_cannot_paint_panics() {
     );
     let untyped: EffectName<()> = EffectName::named("missing").unwrap();
     let plain = "fn effect(input: EffectInput) -> EffectOutput { return EffectOutput(); }";
-    h.ui()
+    h.assets()
         .load_effect(untyped, EffectSource::new(plain))
         .unwrap();
     assert_panics_with("effect `missing` was loaded as", || {
-        h.ui().load_effect(
+        h.assets().load_effect(
             BLEND,
             EffectSource::new(BLEND_WGSL).power_saver(ReducedEffect::Other(missing)),
         )
@@ -838,7 +840,9 @@ fn effect(input: EffectInput, params: Params) -> EffectOutput {
     return effect_over(vec4<f32>(input.time / 2.0, 0.0, 0.0, 1.0));
 }
 ";
-    h.ui().load_effect(BLEND, EffectSource::new(timed)).unwrap();
+    h.assets()
+        .load_effect(BLEND, EffectSource::new(timed))
+        .unwrap();
     let looping = PaintAnimation::clock().with_period(Duration::from_secs(2));
     h.set_time(Duration::from_millis(1500)).prime(2, |ui| {
         if let Some(shape) = ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE)) {
@@ -943,7 +947,7 @@ fn pair_window(gpu: &Gpu) -> Harness {
         .mono()
         .depth(HarnessDepth::gpu(gpu.clone()))
         .build();
-    h.ui()
+    h.assets()
         .load_effect(PAIR, EffectSource::new(PAIR_WGSL).image_slots(2))
         .unwrap();
     h
@@ -957,9 +961,9 @@ fn pair_window(gpu: &Gpu) -> Harness {
 fn each_shape_binds_its_images_in_slot_order() {
     let gpu = headless_test_gpu();
     let mut h = pair_window(&gpu.handles());
-    let red = h.ui().load_image(&solid(0xff0000)).unwrap();
-    let blue = h.ui().load_image(&solid(0x0000ff)).unwrap();
-    let green = h.ui().load_image(&solid(0x00ff00)).unwrap();
+    let red = h.assets().load_image(&solid(0xff0000)).unwrap();
+    let blue = h.assets().load_image(&solid(0x0000ff)).unwrap();
+    let green = h.assets().load_image(&solid(0x00ff00)).unwrap();
     // Each shape draws a clone of its paint, which binds the images the paint holds.
     let pair = |first: &ImageHandle, second: &ImageHandle| {
         EffectPaint::new(PAIR, ()).images([first.clone(), second.clone()])
@@ -1011,7 +1015,7 @@ fn each_shape_binds_its_images_in_slot_order() {
 fn an_image_lost_with_its_device_paints_nothing_until_written_again() {
     let gpu = isolated_headless_test_gpu();
     let mut h = pair_window(&gpu.handles());
-    let red = h.ui().load_image(&solid(0xff0000)).unwrap();
+    let red = h.assets().load_image(&solid(0xff0000)).unwrap();
     let ground = RgbaF32::new(0.2, 0.4, 0.6, 1.0);
     let paint = |ui: &mut Ui| {
         ui.add_shape(Shape::rect(), ground);
@@ -1062,15 +1066,15 @@ fn an_effect_paint_binds_as_many_images_as_its_effect_declares() {
             ),
         ] {
             let mut h = Harness::mono(UVec2::new(8, 8));
-            h.ui().load_effect(PAIR, pair()).unwrap();
-            h.ui()
+            h.assets().load_effect(PAIR, pair()).unwrap();
+            h.assets()
                 .load_effect(nothing, pair().power_saver(ReducedEffect::Nothing))
                 .unwrap();
             h.set_system_reductions(Reductions {
                 power,
                 ..Reductions::NONE
             });
-            let red = h.ui().load_image(&solid(0xff0000)).unwrap();
+            let red = h.assets().load_image(&solid(0xff0000)).unwrap();
             assert_panics_with(panic, || {
                 h.frame(|ui| {
                     ui.add_shape(
@@ -1083,30 +1087,30 @@ fn an_effect_paint_binds_as_many_images_as_its_effect_declares() {
     }
 
     let h = Harness::mono(UVec2::new(8, 8));
-    h.ui().load_effect(PAIR, pair()).unwrap();
+    h.assets().load_effect(PAIR, pair()).unwrap();
     let single: EffectName<()> = EffectName::named("single").unwrap();
     let one_image = "fn effect(input: EffectInput) -> EffectOutput {
         return effect_over(textureSample(effect_image0, effect_sampler, vec2<f32>(0.5)));
     }";
-    h.ui()
+    h.assets()
         .load_effect(single, EffectSource::new(one_image).image_slots(1))
         .unwrap();
     assert_panics_with(
         "effect `single` binds 1 images, and `pair`, which paints in its place, 2",
         || {
-            h.ui()
+            h.assets()
                 .load_effect(PAIR, pair().power_saver(ReducedEffect::Other(single)))
         },
     );
     let twin: EffectName<()> = EffectName::named("twin").unwrap();
-    h.ui().load_effect(twin, pair()).unwrap();
-    h.ui()
+    h.assets().load_effect(twin, pair()).unwrap();
+    h.assets()
         .load_effect(PAIR, pair().power_saver(ReducedEffect::Other(twin)))
         .unwrap();
     assert_panics_with(
         "effect `twin` was loaded with 2 images and is loaded again with 1",
         || {
-            h.ui()
+            h.assets()
                 .load_effect(twin, EffectSource::new(one_image).image_slots(1))
         },
     );
@@ -1118,11 +1122,11 @@ fn an_effect_paint_binds_as_many_images_as_its_effect_declares() {
 #[test]
 fn an_image_update_repaints_the_effects_that_bind_it() {
     let mut h = Harness::mono(UVec2::new(16, 16));
-    h.ui()
+    h.assets()
         .load_effect(PAIR, EffectSource::new(PAIR_WGSL).image_slots(2))
         .unwrap();
-    let changing = h.ui().load_image(&solid(0xff0000)).unwrap();
-    let still = h.ui().load_image(&solid(0x0000ff)).unwrap();
+    let changing = h.assets().load_image(&solid(0xff0000)).unwrap();
+    let still = h.assets().load_image(&solid(0x0000ff)).unwrap();
     let record = |ui: &mut Ui| {
         ui.add_shape(
             Shape::rect().at(Rect::new(2.0, 2.0, 6.0, 6.0)),
@@ -1173,7 +1177,7 @@ fn a_backdrop_effect_reads_under_its_reach_and_clamps_past_it() {
         .mono()
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
-    h.ui().load_effect(SHIFT, reaching_shift()).unwrap();
+    h.assets().load_effect(SHIFT, reaching_shift()).unwrap();
     let red = RgbaF32::new(1.0, 0.0, 0.0, 1.0);
     let blue = RgbaF32::new(0.0, 0.0, 1.0, 1.0);
     let green = RgbaF32::new(0.0, 1.0, 0.0, 1.0);
@@ -1223,7 +1227,7 @@ const SHARP: Shift = Shift { dx: 0.0 };
 #[test]
 fn a_backdrop_effect_paints_its_fallback_while_transparency_is_reduced() {
     let mut h = Harness::mono(UVec2::new(16, 16));
-    h.ui()
+    h.assets()
         .load_effect(SHIFT, EffectSource::new(SHIFT_WGSL))
         .unwrap();
     let red = RgbaF32::new(1.0, 0.0, 0.0, 0.5);
@@ -1350,10 +1354,10 @@ fn a_backdrop_effect_blurs_as_a_material() {
             .mono()
             .depth(HarnessDepth::gpu_float(gpu.handles()))
             .build();
-        h.ui()
+        h.assets()
             .load_effect(SHIFT, EffectSource::new(SHIFT_WGSL))
             .unwrap();
-        h.ui()
+        h.assets()
             .load_effect(
                 NEGATIVE,
                 EffectSource::new(
@@ -1425,11 +1429,11 @@ fn each_reduction_paints_its_alternative_in_order() {
     let [base, still, saver] = names;
     let mut h = Harness::mono(UVec2::new(16, 16));
     for name in [still, saver] {
-        h.ui()
+        h.assets()
             .load_effect(name, EffectSource::new(BLEND_WGSL))
             .unwrap();
     }
-    h.ui()
+    h.assets()
         .load_effect(
             base,
             EffectSource::new(BLEND_WGSL)
@@ -1444,12 +1448,14 @@ fn each_reduction_paints_its_alternative_in_order() {
         effect_draws(h)[0].0
     };
     assert_eq!(painted(&mut h), app(2));
-    h.ui_mut().set_preferences(UiPreferences {
-        transparency: Preference::Fixed(Reduction::Reduced),
-        ..UiPreferences::default()
+    h.edit_settings(|settings| {
+        settings.preferences = UiPreferences {
+            transparency: Preference::Fixed(Reduction::Reduced),
+            ..UiPreferences::default()
+        }
     });
     assert_eq!(painted(&mut h), app(2), "transparency names none");
-    h.ui_mut().set_preferences(UiPreferences::default());
+    h.edit_settings(|settings| settings.preferences = UiPreferences::default());
     h.set_system_reductions(Reductions {
         power: Reduction::Reduced,
         ..Reductions::NONE
@@ -1466,7 +1472,7 @@ fn each_reduction_paints_its_alternative_in_order() {
     assert_panics_with(
         "no effect is loaded under `gone`, the reduced-motion alternative of `base`",
         || {
-            h.ui().load_effect(
+            h.assets().load_effect(
                 base,
                 EffectSource::new(BLEND_WGSL).reduced_motion(ReducedEffect::Other(gone)),
             )
@@ -1485,7 +1491,7 @@ fn an_effect_that_names_itself_paints_itself() {
             .reduced_motion(ReducedEffect::Other(base))
             .power_saver(ReducedEffect::Nothing)
     };
-    h.ui().load_effect(base, source()).unwrap();
+    h.assets().load_effect(base, source()).unwrap();
     h.set_system_reductions(Reductions {
         motion: Reduction::Reduced,
         power: Reduction::Reduced,
@@ -1502,7 +1508,7 @@ fn an_effect_that_names_itself_paints_itself() {
         Some(app(0)),
         "motion's own name wins over power's nothing"
     );
-    h.ui().load_effect(base, source()).unwrap();
+    h.assets().load_effect(base, source()).unwrap();
     assert_eq!(painted(&mut h), Some(app(0)), "reloaded at the same id");
 }
 
@@ -1517,7 +1523,7 @@ fn a_reach_past_the_window_reads_its_edge() {
         .mono()
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
-    h.ui().load_effect(SHIFT, reaching_shift()).unwrap();
+    h.assets().load_effect(SHIFT, reaching_shift()).unwrap();
     let green = RgbaF32::new(0.0, 1.0, 0.0, 1.0);
     h.prime(2, |ui: &mut Ui| {
         ui.add_shape(
@@ -1543,7 +1549,7 @@ fn a_turn_turns_an_effect_as_a_quad() {
         .mono()
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
-    h.ui()
+    h.assets()
         .load_effect(BLEND, EffectSource::new(BLEND_WGSL))
         .unwrap();
     let ground = RgbaF32::new(0.2, 0.4, 0.6, 1.0);
@@ -1575,7 +1581,7 @@ fn the_reach_runs_from_the_exact_rect() {
         .pixel_snap(false)
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
-    h.ui().load_effect(SHIFT, reaching_shift()).unwrap();
+    h.assets().load_effect(SHIFT, reaching_shift()).unwrap();
     let blue = RgbaF32::new(0.0, 0.0, 1.0, 1.0);
     h.prime(2, |ui: &mut Ui| {
         ui.add_shape(
@@ -1606,7 +1612,7 @@ fn a_turned_backdrop_effect_reads_through_its_turn() {
         .mono()
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
-    h.ui()
+    h.assets()
         .load_effect(SHIFT, EffectSource::new(SHIFT_WGSL))
         .unwrap();
     let red = RgbaF32::new(1.0, 0.0, 0.0, 1.0);

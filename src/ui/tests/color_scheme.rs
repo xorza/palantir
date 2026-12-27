@@ -5,6 +5,7 @@ use glam::UVec2;
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::preference::Preference;
+use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme::{self, Dark, Light};
 use crate::ui::Ui;
@@ -12,6 +13,8 @@ use crate::ui::frame_report::FramePaint;
 use crate::ui::resources::UiResources;
 use crate::ui::tests::support;
 use crate::ui::ui_preferences::UiPreferences;
+use crate::ui::window_settings::WindowSettings;
+use crate::ui::window_settings::test_internals::Under;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 
@@ -27,36 +30,43 @@ fn edited(scheme: ColorScheme) -> Theme {
     theme
 }
 
-/// With no transition, a pick made during a record keeps that frame's scheme and theme, asks for
-/// a frame, and the next frame shows the other scheme's theme, repainted whole.
+/// The settings the window holds, with the scheme picked by hand.
+fn picks(h: &Harness, scheme: ColorScheme) -> WindowSettings {
+    WindowSettings {
+        preferences: UiPreferences {
+            scheme: Preference::Fixed(scheme),
+            ..UiPreferences::default()
+        },
+        ..h.ui().held_settings()
+    }
+}
+
+/// With no transition, a pick shows in the frame whose record says it: its record reads the picked
+/// scheme and its theme, the frame repaints whole and asks for no other.
 #[test]
-fn a_pick_shows_from_the_next_frame_and_repaints_it_whole() {
+fn a_pick_shows_in_the_frame_that_says_it() {
     let mut h = Harness::mono(SURFACE);
     support::set_still_themes(&mut h);
     h.frame(record);
     assert_eq!(h.ui().color_scheme(), Dark, "nothing reports a scheme");
 
     let mut shown = None;
-    let report = h.frame(|ui| {
-        ui.set_preferences(UiPreferences {
-            scheme: Preference::Fixed(Light),
-            ..ui.preferences()
-        });
-        record(ui);
-        shown = Some(ui.color_scheme());
+    let settings = picks(&h, Light);
+    let report = h.frame_app(&mut Under {
+        settings,
+        record: |ui: &mut Ui| {
+            shown = Some((ui.color_scheme(), Theme::clone(ui.theme())));
+            record(ui);
+        },
     });
-    assert_eq!(shown, Some(Dark), "the frame that picked keeps its scheme");
-    assert!(report.repaint_requested, "the pick asks for a frame");
-    assert!(Rc::ptr_eq(h.ui().theme(), h.ui().scheme_theme(Dark)));
+    assert_eq!(shown, Some((Light, support::still_theme(Light))));
+    assert_eq!(report.paint, FramePaint::Full, "another ground everywhere");
+    assert!(!report.repaint_requested, "the frame shows the pick whole");
+    assert!(Rc::ptr_eq(h.ui().theme(), h.ui().scheme_theme(Light)));
 
     let report = h.frame(record);
-    assert_eq!(h.ui().color_scheme(), Light);
-    assert!(Rc::ptr_eq(h.ui().theme(), h.ui().scheme_theme(Light)));
-    assert_eq!(
-        *h.ui().scheme_theme(Light).as_ref(),
-        support::still_theme(Light)
-    );
-    assert_eq!(report.paint, FramePaint::Full, "another ground everywhere");
+    assert_eq!(h.ui().color_scheme(), Light, "the window holds it");
+    assert_eq!(report.paint, FramePaint::Skip);
 }
 
 /// `System` follows what the host reports, a pick by hand ignores it, and the report stays
@@ -72,43 +82,28 @@ fn the_system_scheme_shows_under_system_only() {
     h.set_system_color_scheme(Some(Dark)).frame(record);
     assert_eq!(h.ui().color_scheme(), Dark);
 
-    h.frame(|ui| {
-        ui.set_preferences(UiPreferences {
-            scheme: Preference::Fixed(Light),
-            ..ui.preferences()
-        });
-    });
-    h.frame(record);
+    h.edit_settings(|settings| settings.preferences.scheme = Preference::Fixed(Light))
+        .frame(record);
     assert_eq!(h.ui().color_scheme(), Light);
     assert_eq!(h.ui().system_color_scheme(), Some(Dark));
 }
 
-/// The preference is app-global: a pick in one window shows in another from its next frame, and
-/// a window opened after it starts in it, while each window keeps its own themes.
+/// A pick holds for the window whose record says it: another window of the host keeps its own
+/// scheme, and one opened after shows the system's.
 #[test]
-fn a_pick_in_one_window_shows_in_another() {
+fn a_pick_holds_for_the_window_that_says_it() {
     let shared = UiResources::isolated_mono();
     let mut first = Harness::from_resources(shared.clone(), SURFACE);
     let mut second = Harness::from_resources(shared.clone(), SURFACE);
+    first
+        .edit_settings(|settings| settings.preferences.scheme = Preference::Fixed(Light))
+        .frame(record);
     second.frame(record);
+    assert_eq!(first.ui().color_scheme(), Light);
     assert_eq!(second.ui().color_scheme(), Dark);
 
-    first.frame(|ui| {
-        ui.set_preferences(UiPreferences {
-            scheme: Preference::Fixed(Light),
-            ..ui.preferences()
-        });
-    });
-    second.frame(record);
-    assert_eq!(second.ui().preferences().scheme, Preference::Fixed(Light));
-    assert_eq!(second.ui().color_scheme(), Light);
-    assert!(!Rc::ptr_eq(
-        first.ui().scheme_theme(Light),
-        second.ui().scheme_theme(Light)
-    ));
-
     let third = Harness::from_resources(shared, SURFACE);
-    assert_eq!(third.ui().color_scheme(), Light, "before its first frame");
+    assert_eq!(third.ui().color_scheme(), Dark);
 }
 
 /// The theme epoch moves only when the shown theme does: a write to the hidden slot and a pick
@@ -121,9 +116,7 @@ fn the_theme_epoch_moves_only_with_the_shown_theme() {
     let epoch = h.ui().window_theme.epoch();
 
     let light = Rc::new(edited(Light));
-    h.ui_mut()
-        .set_scheme_theme(Light, Rc::clone(&light))
-        .unwrap();
+    h.set_scheme_theme(Light, Rc::clone(&light)).unwrap();
     assert_eq!(
         h.ui().window_theme.epoch(),
         epoch,
@@ -131,13 +124,8 @@ fn the_theme_epoch_moves_only_with_the_shown_theme() {
     );
     assert!(Rc::ptr_eq(h.ui().scheme_theme(Light), &light));
 
-    h.frame(|ui| {
-        ui.set_preferences(UiPreferences {
-            scheme: Preference::Fixed(Dark),
-            ..ui.preferences()
-        });
-    });
-    h.frame(record);
+    h.edit_settings(|settings| settings.preferences.scheme = Preference::Fixed(Dark))
+        .frame(record);
     assert_eq!(
         h.ui().window_theme.epoch(),
         epoch,
@@ -145,39 +133,68 @@ fn the_theme_epoch_moves_only_with_the_shown_theme() {
     );
 
     let held = Theme::clone(h.ui().scheme_theme(Dark));
-    h.ui_mut().set_scheme_theme(Dark, held).unwrap();
+    h.set_scheme_theme(Dark, held).unwrap();
     assert_eq!(
         h.ui().window_theme.epoch(),
         epoch,
         "an equal theme moves nothing"
     );
-    h.ui_mut().set_scheme_theme(Dark, edited(Dark)).unwrap();
+    h.set_scheme_theme(Dark, edited(Dark)).unwrap();
     assert_eq!(h.ui().window_theme.epoch(), epoch.wrapping_add(1));
 }
 
-/// A write to the shown slot during a record asks for the frame that records the rest under it;
-/// a write to the hidden slot, of the handle the slot holds, or of an equal theme in a new handle,
-/// as an app that sets its theme each frame writes, asks for nothing. With no transition.
+/// A changed theme of the shown scheme shows in the frame whose record says it, which asks for no
+/// other; one of the hidden scheme, the theme held, or an equal one in a new handle, as an app that
+/// loads its theme for each record says, changes nothing. With no transition.
 #[test]
-fn a_shown_theme_write_asks_for_a_frame() {
+fn a_changed_theme_shows_in_the_frame_that_says_it() {
     let mut h = Harness::mono(SURFACE);
     support::set_still_themes(&mut h);
     h.frame(record);
-    let shown = Rc::new(edited(Dark));
-    let report = h.frame(|ui| {
-        record(ui);
-        ui.set_scheme_theme(Dark, Rc::clone(&shown)).unwrap();
-    });
-    assert!(report.repaint_requested);
-    h.frame(record);
-    let epoch = h.ui().window_theme.epoch();
-    let report = h.frame(|ui| {
-        record(ui);
-        ui.set_scheme_theme(Dark, Rc::clone(&shown)).unwrap();
-        ui.set_scheme_theme(Dark, Theme::clone(&shown)).unwrap();
-        ui.set_scheme_theme(Light, support::still_theme(Light))
-            .unwrap();
-    });
+    let mut settings = h.ui().held_settings();
+    settings.dark = h.assets().load_theme(edited(Dark)).unwrap();
+    let mut app = Under { settings, record };
+    let report = h.frame_app(&mut app);
+    assert_eq!(report.paint, FramePaint::Full);
     assert!(!report.repaint_requested);
-    assert_eq!(h.ui().window_theme.epoch(), epoch);
+    assert_eq!(**h.ui().theme(), edited(Dark));
+
+    let epoch = h.ui().window_theme.epoch();
+    let same = app.settings.dark.clone();
+    let equal = h.assets().load_theme(edited(Dark)).unwrap();
+    let hidden = h.assets().load_theme(edited(Light)).unwrap();
+    for (dark, light) in [
+        (same.clone(), app.settings.light.clone()),
+        (equal, app.settings.light.clone()),
+        (same, hidden),
+    ] {
+        app.settings.dark = dark;
+        app.settings.light = light;
+        let report = h.frame_app(&mut app);
+        assert!(!report.repaint_requested);
+        assert_eq!(h.ui().window_theme.epoch(), epoch);
+        assert_eq!(report.paint, FramePaint::Skip);
+    }
+}
+
+/// The stock settings are the stock themes and the system's preferences, so a window that held
+/// others returns to them.
+#[test]
+fn the_default_settings_return_to_the_stock_themes() {
+    let mut h = Harness::mono(SURFACE);
+    h.edit_settings(|settings| settings.preferences.scheme = Preference::Fixed(Light));
+    h.set_scheme_theme(Light, edited(Light)).unwrap();
+    h.frame(record);
+    assert_eq!(**h.ui().theme(), edited(Light));
+    h.set_system_reductions(Reductions {
+        motion: Reduction::Reduced,
+        ..Reductions::NONE
+    });
+    h.frame_app(&mut Under {
+        settings: WindowSettings::default(),
+        record,
+    });
+    assert_eq!(h.ui().color_scheme(), Dark);
+    assert_eq!(**h.ui().theme(), Theme::stock(Dark));
+    assert_eq!(**h.ui().scheme_theme(Light), Theme::stock(Light));
 }

@@ -11,9 +11,7 @@
 use palantir::bench::scene::BENCH_DPR;
 use palantir::glam::UVec2;
 use palantir::internals::{TEXT_SCALE_STEP, TestGpu, isolated_headless_test_gpu};
-use palantir::{
-    App, Configure, Grid, IconPaint, Panel, Shape, SizeSpec, Track, TranslateScale, Ui,
-};
+use palantir::{Configure, Grid, IconPaint, Panel, Shape, SizeSpec, Track, TranslateScale, Ui};
 use palantir_showcase2::{MAIN_WINDOW, Page, Shell};
 
 use crate::fixtures::parked_icons::ParkedIcons;
@@ -76,9 +74,9 @@ fn still_tree_frame_costs_the_empty_floor() {
         RENDER_SURFACE,
     );
     let floor = empty_floor(&gpu, &mut target);
-    let mut shell = Shell::open(Page::Settings);
+    let mut shell = Shell::open(Page::Settings, target.assets());
     let tree = device_frames(&gpu, &mut target, |ui| {
-        shell.record(MAIN_WINDOW, ui);
+        shell.show(MAIN_WINDOW, ui);
     });
     assert_eq!(
         tree.mode, floor,
@@ -128,7 +126,7 @@ fn scale_ramp_rasterizes_at_a_flat_cost_per_frame() {
     );
 
     let mut icons = ParkedIcons::new();
-    let mut shell = Shell::open(Page::Settings);
+    let mut shell = Shell::open(Page::Settings, target.assets());
     let mut zoom = 1.0f32;
 
     let floor = empty_floor(&gpu, &mut target);
@@ -160,7 +158,7 @@ fn scale_ramp_rasterizes_at_a_flat_cost_per_frame() {
                                         );
                                     }
                                 });
-                            shell.record(MAIN_WINDOW, ui);
+                            shell.show(MAIN_WINDOW, ui);
                         });
                 });
             },

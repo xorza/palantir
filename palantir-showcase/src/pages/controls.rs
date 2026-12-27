@@ -441,9 +441,11 @@ mod tests {
         for motion in [Reduction::Unreduced, Reduction::Reduced] {
             let mut record = |ui: &mut Ui| build(ui, k, &look);
             let mut h = Harness::builder(UVec2::new(1000, 1600)).mono().build();
-            h.ui_mut().set_preferences(UiPreferences {
-                motion: Preference::Fixed(motion),
-                ..UiPreferences::default()
+            h.edit_settings(|settings| {
+                settings.preferences = UiPreferences {
+                    motion: Preference::Fixed(motion),
+                    ..UiPreferences::default()
+                }
             });
             h.prime(2, &mut record);
             let shown = |h: &Harness| h.ui().singleton::<State>().unwrap().syncing.is_some();

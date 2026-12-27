@@ -6,7 +6,7 @@ use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 
 /// A window's theme for each [`ColorScheme`]; the resolved scheme picks the one its widgets read.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct ThemePair {
     light: Rc<Theme>,
     dark: Rc<Theme>,

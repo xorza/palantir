@@ -15,8 +15,8 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
-    ComboBox, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint,
-    RgbaF32, Shape, Sizing, Switch, Text, Ui, WidgetId,
+    Assets, ComboBox, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint,
+    RgbaF32, Shape, Sizing, Switch, Text, Ui,
 };
 
 fn checker() -> Image {
@@ -108,14 +108,9 @@ fn starfield() -> Image {
     Image::from_srgba8(UVec2::new(N, N), pixels).expect("the demo pixels match their size")
 }
 
-fn sources_id() -> WidgetId {
-    WidgetId::from_hash("showcase::images::sources")
-}
-
-/// The four demo images, registered once and parked in a state row; dropping the row frees the
-/// VRAM.
-#[derive(Clone, Debug)]
-struct Sources {
+/// The four demo images; dropping one frees its VRAM.
+#[derive(Debug)]
+pub(crate) struct Sources {
     checker: MadeImage,
     gradient: MadeImage,
     sprite: MadeImage,
@@ -123,23 +118,28 @@ struct Sources {
 }
 
 impl Sources {
-    fn load(ui: &mut Ui) -> Self {
-        ui.with_state_or_insert_with(
-            sources_id(),
-            |ui| Self {
-                checker: MadeImage::new(ui, checker),
-                gradient: MadeImage::new(ui, gradient),
-                sprite: MadeImage::new(ui, sprite),
-                starfield: MadeImage::new(ui, starfield),
-            },
-            |_, sources: &mut Self| sources.clone(),
-        )
+    pub(crate) fn load(assets: &mut Assets) -> Self {
+        Self {
+            checker: MadeImage::new(assets, checker),
+            gradient: MadeImage::new(assets, gradient),
+            sprite: MadeImage::new(assets, sprite),
+            starfield: MadeImage::new(assets, starfield),
+        }
+    }
+
+    const fn all(&self) -> [&MadeImage; 4] {
+        [&self.checker, &self.gradient, &self.sprite, &self.starfield]
+    }
+
+    pub(crate) fn refill(&self, assets: &mut Assets) {
+        for image in self.all() {
+            image.refill(assets);
+        }
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    let src = Sources::load(ui);
-    live(ui, k, &src);
+pub(crate) fn build(ui: &mut Ui, k: Kit, src: &Sources) {
+    live(ui, k, src);
 
     Section::new("Fit")
         .apis(&[api!(type Fit)])
@@ -376,30 +376,31 @@ fn live(ui: &mut Ui, k: Kit, src: &Sources) {
 mod tests {
     use palantir::glam::UVec2;
     use palantir::internals::headless_test_gpu;
-    use palantir::{ColorScheme, Harness, HarnessDepth, ImageHandle, Palette, Ui};
+    use palantir::{ColorScheme, Harness, HarnessDepth, Palette, Ui};
 
-    use crate::pages::images::{Sources, build, sources_id};
+    use crate::pages::images::{Sources, build};
     use crate::scaffold::kit::Kits;
 
-    /// A new device holds none of the demo images, and the next frame fills each one again.
+    /// A new device holds none of the demo images, and a refill writes each one again.
     #[test]
     fn a_new_device_gets_every_image_again() {
         let gpu = headless_test_gpu();
         let k = Kits::default().kit(ColorScheme::Dark, &Palette::DARK);
-        let mut record = |ui: &mut Ui| build(ui, k);
         let mut h = Harness::builder(UVec2::new(1000, 600))
             .depth(HarnessDepth::gpu(gpu.handles()))
             .build();
+        let mut assets = h.assets();
+        let sources = Sources::load(&mut assets);
+        let mut record = |ui: &mut Ui| build(ui, k, &sources);
         h.frame(&mut record);
         let before = h.read_back();
-        let src = h.state::<Sources>(sources_id()).unwrap().clone();
-        let handles = [&src.checker, &src.gradient, &src.sprite, &src.starfield]
-            .map(|made| made.handle().clone());
 
+        let resident = || sources.all().map(|image| image.handle().is_resident());
         h.recover(gpu.handles());
-        assert!(handles.iter().all(|handle| !handle.is_resident()));
+        assert_eq!(resident(), [false; 4]);
+        sources.refill(&mut assets);
         h.frame(&mut record);
-        assert!(handles.iter().all(ImageHandle::is_resident));
+        assert_eq!(resident(), [true; 4]);
         assert!(
             h.read_back() == before,
             "the page paints as before the new device"

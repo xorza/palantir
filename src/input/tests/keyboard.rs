@@ -19,10 +19,10 @@ use crate::primitives::layout::visibility::Visibility;
 use crate::scene::layer::Layer;
 use crate::ui::Ui;
 use crate::ui::app::App;
+use crate::ui::frame::Frame;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
-use crate::window::window_token::WindowToken;
 #[test]
 fn keyboard_events_do_not_perturb_scroll_state() {
     let mut state = Input::new();
@@ -411,7 +411,8 @@ struct RootReads {
 }
 
 impl App for RootReads {
-    fn record(&mut self, _: WindowToken, ui: &mut Ui) {
+    fn record(&mut self, frame: Frame<'_>) {
+        let ui = frame.keep();
         let read = ui.key_pressed(Key::Escape);
         self.read.get_or_insert(read);
         if self.overlay {
@@ -467,7 +468,7 @@ fn focus_policy_routing() {
     };
     for (label, policy, expect_focus) in cases {
         let mut h = Harness::mono(BUTTON_SURFACE);
-        h.ui_mut().set_focus_policy(*policy);
+        h.edit_settings(|settings| settings.focus_policy = *policy);
         h.frame(build);
         h.click(editable_id);
         assert_eq!(h.ui().focus(), Some(editable_id), "{label}: initial focus");
@@ -481,7 +482,7 @@ fn focus_policy_routing() {
         assert_eq!(h.ui().focus(), expected, "{label}: after outside press");
     }
     assert_eq!(
-        Harness::mono(BUTTON_SURFACE).ui().focus_policy(),
+        Harness::mono(BUTTON_SURFACE).ui().settings.focus_policy,
         FocusPolicy::ClearOnMiss
     );
 }
@@ -497,7 +498,7 @@ fn a_press_that_hides_the_ring_asks_for_a_frame() {
         });
     };
     let mut h = Harness::mono(BUTTON_SURFACE);
-    h.ui_mut().set_focus_policy(FocusPolicy::PreserveOnMiss);
+    h.edit_settings(|settings| settings.focus_policy = FocusPolicy::PreserveOnMiss);
     h.frame(build);
     h.key(Key::Tab);
     h.frame(build);
@@ -517,7 +518,7 @@ fn a_press_that_hides_the_ring_asks_for_a_frame() {
 fn clicking_non_focusable_widget_preserves_focus_under_preserve_policy() {
     let surface = glam::UVec2::new(400, 80);
     let mut h = Harness::mono(surface);
-    h.ui_mut().set_focus_policy(FocusPolicy::PreserveOnMiss);
+    h.edit_settings(|settings| settings.focus_policy = FocusPolicy::PreserveOnMiss);
     let build = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
             fixed_button(WidgetId::from_hash("editable"))

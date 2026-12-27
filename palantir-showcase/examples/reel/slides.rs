@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use palantir::glam::Vec2;
-use palantir::{AnimationSpec, ColorScheme, Easing, Theme, Ui};
+use palantir::{AnimationSpec, ColorScheme, Easing, Theme};
 
 use crate::deck::{self, Deck, id};
 use crate::script::{Step, Target};
@@ -61,9 +61,9 @@ pub(crate) fn steps(k: usize) -> Vec<Step> {
         ]),
         4 => steps.extend([
             Step::Hold(ms(800)),
-            Step::Act(|_, ui| morph(ui, deck::roomy_theme())),
+            Step::Act(|deck| morph(deck, deck::roomy_theme())),
             Step::Hold(ms(2600)),
-            Step::Act(|_, ui| morph(ui, Theme::stock(ColorScheme::Dark))),
+            Step::Act(|deck| morph(deck, Theme::stock(ColorScheme::Dark))),
             Step::Hold(ms(2000)),
         ]),
         5 => steps.extend([Step::Hold(secs(13))]),
@@ -92,15 +92,14 @@ pub(crate) fn steps(k: usize) -> Vec<Step> {
     steps
 }
 
-fn morph(ui: &mut Ui, theme: Theme) {
-    ui.set_scheme_theme(
-        ColorScheme::Dark,
-        Theme {
+fn morph(deck: &mut Deck, theme: Theme) {
+    deck.settings.dark = deck
+        .assets
+        .load_theme(Theme {
             transition: MORPH,
             ..theme
-        },
-    )
-    .unwrap();
+        })
+        .unwrap();
 }
 
 /// Mark `deck`'s slide as started at its time; a slide's own pictures run from here.

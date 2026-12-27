@@ -86,7 +86,7 @@ pub(crate) struct CheckedEffectName {
 }
 
 /// The prefix of every name palantir loads itself, which
-/// [`Ui::load_effect`](crate::Ui::load_effect) refuses, so an app's effect never replaces a stock
+/// [`Assets::load_effect`](crate::Assets::load_effect) refuses, so an app's effect never replaces a stock
 /// one a theme names.
 pub(crate) const RESERVED_PREFIX: &str = "palantir.";
 

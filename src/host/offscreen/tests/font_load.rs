@@ -22,9 +22,9 @@ fn a_text_whose_family_loads_after_a_frame_paints_as_if_it_had_been_there() {
         let mut host = OffscreenHost::builder(gpu.handles())
             .shaper(TextShaper::with_no_fonts())
             .build();
-        host.ui().load_font(INTER).unwrap();
+        host.assets().load_font(INTER).unwrap();
         if mono_before {
-            host.ui().load_font(MONO).unwrap();
+            host.assets().load_font(MONO).unwrap();
         }
         let target = gpu.target("palantir.test.font_load", UVec2::new(160, 32));
         let style = TextStyle {
@@ -33,7 +33,7 @@ fn a_text_whose_family_loads_after_a_frame_paints_as_if_it_had_been_there() {
         };
         [0, 1].map(|frame| {
             if frame == 1 && !mono_before {
-                host.ui().load_font(MONO).unwrap();
+                host.assets().load_font(MONO).unwrap();
             }
             host.frame(target.as_target(), &mut |ui: &mut Ui| {
                 Text::new("iiiiWWWW").id_salt("text").style(&style).show(ui);

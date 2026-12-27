@@ -104,7 +104,7 @@ pub fn derive_soa(input: TokenStream) -> TokenStream {
 }
 
 /// `#[derive(EffectParams)]` on a `#[repr(C)]` struct with named fields and no generics: each
-/// field's name, byte offset and WGSL type, which `palantir::Ui::load_effect` checks against the
+/// field's name, byte offset and WGSL type, which `palantir::Assets::load_effect` checks against the
 /// effect's parameter struct, member for member. Each field's type must be a
 /// `palantir::ParamValue`. The struct also derives `bytemuck::Pod`, which the trait requires.
 #[proc_macro_derive(EffectParams)]

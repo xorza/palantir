@@ -16,7 +16,7 @@ use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::geometry::rect::Rect;
 use crate::renderer::repaint_scissors;
 use crate::text::shaped_text::ShapedText;
-use crate::ui::Ui;
+use crate::ui::app::App;
 use crate::ui::frame_report::{FrameReport, RecordedFrame};
 use std::cmp;
 use std::mem;
@@ -41,13 +41,8 @@ impl Oracle {
     ///
     /// When a retained result differs from its cold counterpart, the damage misses a changed row or
     /// a backdrop keeps a capture of what is no longer under it, naming `label` and the node or row.
-    pub fn step(
-        &mut self,
-        h: &mut Harness,
-        label: &str,
-        record: impl FnMut(&mut Ui),
-    ) -> FrameReport {
-        let recorded = h.step_recorded(record);
+    pub fn step(&mut self, h: &mut Harness, label: &str, app: &mut impl App) -> FrameReport {
+        let recorded = h.step_recorded(app);
         self.check_frame(h, &recorded, label);
         recorded.report()
     }

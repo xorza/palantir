@@ -57,7 +57,6 @@ use crate::window::window_commands::WindowCommands;
 use crate::window::window_frame_state::WindowEdges;
 use crate::window::window_place::WindowPlace;
 use crate::window::window_placement::WindowPlacement;
-use crate::window::window_requests::DrainedRequests;
 
 /// Why a window's frame runs now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,14 +135,12 @@ impl NativeWindow {
         let OpenedWindow {
             window,
             surface,
-            mut frames,
+            frames,
             decorations,
             placement,
             inner_size,
         } = opened;
         let system_scale = SystemScale::from_platform(window.scale_factor());
-        // Seed the recorder's pacing level so `Ui::vsync` is truthful before any frame.
-        frames.seed_vsync(surface.vsync());
         let mut window = Self {
             window,
             surface,
@@ -238,10 +235,15 @@ impl NativeWindow {
             .unwrap_or_else(|| self.effective_scale())
     }
 
-    /// Physical pixels per logical pixel as the app sees them (platform times app), read live
-    /// since the user scale is written inside a frame.
-    fn effective_scale(&self) -> f32 {
-        self.frames.ui().user_scale().applied_to(self.system_scale)
+    /// Physical pixels per logical pixel as the app sees them (platform times app), the
+    /// app's as its last record said it.
+    const fn effective_scale(&self) -> f32 {
+        self.frames.user_scale().applied_to(self.system_scale)
+    }
+
+    /// The scheme the window shows.
+    pub(super) const fn scheme(&self) -> ColorScheme {
+        self.frames.ui().color_scheme()
     }
 
     /// An event came that can move the window or change its monitor
@@ -471,14 +473,12 @@ impl NativeWindow {
     /// scheme, and apply a vsync change. A window the app keeps open against a close request comes
     /// before the person ([`Recall`]).
     fn finish(&mut self, commands: &mut WindowCommands) {
-        let DrainedRequests {
-            levels: output,
-            kept_open,
-        } = self.frames.drain_window_output(commands);
-        if self.levels.set_cursor(output.cursor) {
-            self.window.set_cursor(native::cursor(output.cursor));
+        let kept_open = self.frames.drain_window_output(commands);
+        let cursor = self.frames.ui().cursor();
+        if self.levels.set_cursor(cursor) {
+            self.window.set_cursor(native::cursor(cursor));
         }
-        self.set_vsync(output.vsync);
+        self.set_vsync(self.frames.vsync());
         self.set_ime_area(self.frames.ui().placed_ime_area());
         let color_scheme = self.frames.ui().color_scheme();
         if self.levels.set_color_scheme(color_scheme) {

@@ -74,7 +74,7 @@ impl Rail {
                 list.show(ui, |ui| self.items(ui, page, app, k, &look));
                 block("foot", ui, |ui| {
                     Separator::horizontal().show(ui);
-                    appearance_panel::show(ui, &mut app.appearance, k, &look.theme);
+                    appearance_panel::show(ui, app, k, &look.theme);
                 });
             });
     }
@@ -351,7 +351,7 @@ mod tests {
     #[test]
     fn a_group_opens_by_a_click_and_by_a_jump() {
         let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(Page::Sizing);
+        let mut shell = Shell::open(Page::Sizing, h.assets());
         settle(&mut h, &mut shell);
         assert!(listed(&h, Page::Sizing));
         assert!(!listed(&h, Page::Shadows));
@@ -375,7 +375,7 @@ mod tests {
     #[test]
     fn a_search_looks_into_closed_groups() {
         let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(Page::Sizing);
+        let mut shell = Shell::open(Page::Sizing, h.assets());
         settle(&mut h, &mut shell);
         h.key(Shortcut::ctrl('K'));
         settle(&mut h, &mut shell);

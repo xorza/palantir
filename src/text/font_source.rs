@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-/// The bytes [`Ui::load_font`](crate::Ui::load_font) registers: a font file or a collection.
+/// The bytes [`Assets::load_font`](crate::Assets::load_font) registers: a font file or a collection.
 /// Bytes only, as a library takes bytes and never a path; the caller reads the file.
 #[derive(Clone, Debug)]
 pub struct FontSource {

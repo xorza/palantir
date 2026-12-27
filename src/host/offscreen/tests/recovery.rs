@@ -41,13 +41,13 @@ use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::ui::Ui;
 use crate::ui::app::App;
+use crate::ui::frame::Frame;
 use crate::ui::frame_report::FramePaint;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::gpu_view::GpuView;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
-use crate::window::window_token::WindowToken;
 use glam::{UVec2, Vec2};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -127,7 +127,8 @@ impl Scene {
 }
 
 impl App for Scene {
-    fn record(&mut self, _window: WindowToken, ui: &mut Ui) {
+    fn record(&mut self, frame: Frame<'_>) {
+        let ui = frame.keep();
         if let Some(handle) = &self.handle
             && !handle.is_resident()
         {
@@ -135,10 +136,10 @@ impl App for Scene {
             handle.update(&self.image).unwrap();
         }
         if self.handle.is_none() {
-            self.handle = Some(ui.load_image(&self.image).unwrap());
+            self.handle = Some(ui.assets().load_image(&self.image).unwrap());
         }
         let icons = self.held.get_or_insert_with(|| {
-            ui.load_icons(
+            ui.assets().load_icons(
                 IconTable::from_svgs([("mask", ONE_COLOR), ("color", TWO_COLORS)]).unwrap(),
             )
         });
@@ -450,8 +451,8 @@ fn a_recovery_onto_a_smaller_device_takes_its_limit() {
         .build();
     let wide = Image::blank(UVec2::new(4096, 1));
     let fits = Image::blank(UVec2::new(2048, 1));
-    let wide_handle = host.ui().load_image(&wide).unwrap();
-    let fits_handle = host.ui().load_image(&fits).unwrap();
+    let wide_handle = host.assets().load_image(&wide).unwrap();
+    let fits_handle = host.assets().load_image(&fits).unwrap();
     assert_eq!(host.gpu_image_cache_len(), 2);
 
     let small = isolated_headless_test_gpu_capped(2048);
@@ -461,7 +462,7 @@ fn a_recovery_onto_a_smaller_device_takes_its_limit() {
         0,
         "the textures went with the old device"
     );
-    assert_eq!(host.ui().max_image_dimension().unwrap().get(), 2048);
+    assert_eq!(host.assets().max_image_dimension().unwrap().get(), 2048);
     assert_eq!(
         wide_handle.update(&wide),
         Err(ImageSizeError {
@@ -473,8 +474,8 @@ fn a_recovery_onto_a_smaller_device_takes_its_limit() {
     fits_handle.update(&fits).unwrap();
     assert!(fits_handle.is_resident());
     assert_eq!(host.gpu_image_cache_len(), 1);
-    assert!(host.ui().load_image(&wide).is_err());
-    assert!(host.ui().stream_image(wide).is_err());
+    assert!(host.assets().load_image(&wide).is_err());
+    assert!(host.assets().stream_image(wide).is_err());
     assert_eq!(host.device.backend().rows().max_rows(), 2048);
 }
 
@@ -490,7 +491,8 @@ fn streamed_images_land_a_share_a_frame_and_start_again_after_a_loss() {
     }
 
     impl App for Streams {
-        fn record(&mut self, _window: WindowToken, ui: &mut Ui) {
+        fn record(&mut self, frame: Frame<'_>) {
+            let ui = frame.keep();
             for (idx, handle) in self.handles.iter().enumerate() {
                 let at = Rect::new(8.0 * idx as f32, 0.0, 8.0, 8.0);
                 ui.add_shape(Shape::rect().at(at), ImagePaint::new(handle.clone()));
@@ -503,7 +505,7 @@ fn streamed_images_land_a_share_a_frame_and_start_again_after_a_loss() {
         let handles = [2560, 512].iter().zip(colors).map(|(&rows, color)| {
             let mut image = Image::blank(UVec2::new(2048, rows));
             image.texels_mut().fill(color);
-            host.ui().stream_image(image).unwrap()
+            host.assets().stream_image(image).unwrap()
         });
         Streams {
             handles: handles.collect(),

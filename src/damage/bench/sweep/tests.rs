@@ -25,6 +25,7 @@ use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
 use crate::shape::Shape;
 use crate::ui::Ui;
+use crate::ui::assets::Assets;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::button::Button;
@@ -794,6 +795,10 @@ struct SmallScene {
 }
 
 impl Scene for SmallScene {
+    fn open(_: Assets) -> Self {
+        Self::default()
+    }
+
     fn record(&mut self, ui: &mut Ui) {
         Panel::vstack()
             .id_salt("small-scene")

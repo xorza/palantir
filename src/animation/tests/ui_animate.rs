@@ -164,9 +164,11 @@ fn reduced_motion_and_a_hidden_span_snap_every_transition() {
                 power: Reduction::of(power),
                 ..Reductions::NONE
             });
-            h.ui_mut().set_preferences(UiPreferences {
-                motion: preference,
-                ..UiPreferences::default()
+            h.edit_settings(|settings| {
+                settings.preferences = UiPreferences {
+                    motion: preference,
+                    ..UiPreferences::default()
+                }
             });
             step(&mut h, id, 0.0, role);
             let moved = step(h.set_time(Duration::from_millis(16)), id, 1.0, role);
@@ -265,9 +267,7 @@ fn a_look_follows_a_theme_change_and_fades_a_state_change() {
         ColorScheme::Light => ColorScheme::Dark,
         ColorScheme::Dark => ColorScheme::Light,
     };
-    h.ui_mut()
-        .set_scheme_theme(shown, Theme::stock(other))
-        .unwrap();
+    h.set_scheme_theme(shown, Theme::stock(other)).unwrap();
     let (look, want) = wear(h.advance(Duration::from_millis(16)));
     assert_eq!(look, want, "a theme change is followed at once");
 

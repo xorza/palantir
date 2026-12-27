@@ -623,7 +623,7 @@ fn an_option_shows_its_icon_before_its_label() {
     for look in LOOKS {
         let mut h = Harness::mono(UVec2::new(600, 200));
         let icons = h
-            .ui()
+            .assets()
             .load_icons(IconTable::from_svgs([("mark", ONE_COLOR)]).expect("the svg parses"));
         let mark = icons.by_name("mark").expect("registered");
         let mut cur = Some(Pick::A);
@@ -710,7 +710,7 @@ fn show_with_paints_a_glyph_in_the_labels_ink() {
 fn an_option_refuses_an_icon_and_a_painted_glyph() {
     let mut h = Harness::mono(UVec2::new(200, 100));
     let icons = h
-        .ui()
+        .assets()
         .load_icons(IconTable::from_svgs([("mark", ONE_COLOR)]).expect("the svg parses"));
     let mark = icons.by_name("mark").expect("registered");
     let mut value = Some(Pick::A);

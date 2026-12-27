@@ -7,30 +7,37 @@
 //!
 //! The app implements [`App`]: [`App::record`] may replay for warmup or relayout, and
 //! [`Ui::record_pass`](crate::Ui::record_pass) tells the passes apart. The closure given to
-//! [`WinitHostBuilder::build`] makes the app once the first window's `Ui` and [`HostHandle`] are
-//! ready.
+//! [`WinitHostBuilder::build`] makes the app once the first window is open, with the
+//! [`Assets`] it loads through and a [`HostHandle`].
 //!
 //! Usage:
 //!
 //! ```no_run
-//! # use palantir::{AnimationSpec, ColorScheme, Theme, Ui, WindowToken, WinitHost, WinitHostError};
+//! # use palantir::{Assets, Frame, LoadedTheme, Metrics, Palette, Theme};
+//! # use palantir::{WindowSettings, WindowToken, WinitHost, WinitHostError};
 //! # fn demo() -> Result<(), WinitHostError> {
-//! struct MyApp;
+//! struct MyApp {
+//!     // Loads fonts, images and effects for as long as the app runs.
+//!     assets: Assets,
+//!     theme: LoadedTheme,
+//! }
 //! impl palantir::App for MyApp {
-//!     fn record(&mut self, _window: WindowToken, ui: &mut Ui) { /* build ui */ }
+//!     fn record(&mut self, frame: Frame<'_>) {
+//!         let ui = frame.begin(WindowSettings {
+//!             dark: self.theme.clone(),
+//!             ..WindowSettings::default()
+//!         });
+//!         // build ui
+//!     }
 //! }
 //! WinitHost::builder(WindowToken(0))
 //!     .title("title")
-//!     .build(|ui, _handle| {
-//!         for scheme in ColorScheme::ALL {
-//!             let mut theme = Theme::stock(scheme);
-//!             theme.button.defaults.transition = AnimationSpec::SPRING;
-//!             ui.set_scheme_theme(scheme, theme).expect("a stock theme names no press effect");
-//!         }
-//!         MyApp
+//!     .build(|mut assets, _handle| {
+//!         let theme = Theme::from_parts(&Palette::DARK, &Metrics::DEFAULT);
+//!         let theme = assets.load_theme(theme).expect("it names no effect of the app's");
+//!         MyApp { assets, theme }
 //!     })?
-//!     .run()?;
-//! # Ok(())
+//!     .run()
 //! # }
 //! ```
 
@@ -104,13 +111,13 @@ use crate::host::winit::runtime::WinitRuntime;
 use crate::host::winit::system_report::WatchEvent;
 use crate::host::winit::user_event::{MainTask, UserEvent};
 use crate::host::winit::winit_host_builder::WinitHostBuilder;
-use crate::ui::Ui;
 use crate::ui::app::App;
+use crate::ui::assets::Assets;
 use crate::window::window_token::WindowToken;
 use std::fmt;
 use winit::error::EventLoopError;
 
-type AppFactory<T> = Box<dyn FnOnce(&mut Ui, HostHandle<T>) -> T>;
+type AppFactory<T> = Box<dyn FnOnce(Assets, HostHandle<T>) -> T>;
 
 /// What [`WinitHostBuilder::build`] stashes for the first `resumed`: the bootstrap window's token
 /// and config, and the app factory. Window, GPU and app construction wait for winit's event loop.

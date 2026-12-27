@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn each_box_holds_its_own_tick() {
         let mut h = Harness::builder(UVec2::new(1400, 1000)).mono().build();
-        let mut shell = Shell::open(Page::Checks);
+        let mut shell = Shell::open(Page::Checks, h.assets());
         h.session(&mut shell).settle().unwrap();
         for (label, ticks) in [
             (INPUT_METHOD[1], 0b10),

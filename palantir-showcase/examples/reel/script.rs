@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::widget::{DOUBLE_CLICK_INTERVAL, DOUBLE_CLICK_RADIUS};
-use palantir::{Harness, PointerButton, Ui, WidgetId};
+use palantir::{Harness, PointerButton, WidgetId};
 
 use crate::deck::Deck;
 use crate::motion::{self, Glide, View};
@@ -22,7 +22,7 @@ pub(crate) enum Step {
     Drag(Target),
     Type(&'static str),
     /// A change the slide makes to itself or the window, as a person's setting would.
-    Act(fn(&mut Deck, &mut Ui)),
+    Act(fn(&mut Deck)),
     Hold(Duration),
 }
 
@@ -230,7 +230,7 @@ impl Runner {
                 self.step_end = start + TYPE_STEP * text.chars().count() as u32;
             }
             Step::Act(act) => {
-                act(deck, h.ui_mut());
+                act(deck);
                 self.step_end = start;
             }
             Step::Hold(length) => self.step_end = start + length,

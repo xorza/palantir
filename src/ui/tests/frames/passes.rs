@@ -1,6 +1,7 @@
 //! Pass count and replay: what triggers a second record.
 
 use crate::theme::color_scheme::ColorScheme;
+use crate::ui::frame::Frame;
 
 use crate::driver::agent_window::AgentWindow;
 use crate::gpu::gpu_paint::gpu_paint_ref::test_internals::NoopPaint;
@@ -259,7 +260,8 @@ impl ClickProbe {
 }
 
 impl App for ClickProbe {
-    fn record(&mut self, _: WindowToken, ui: &mut Ui) {
+    fn record(&mut self, frame: Frame<'_>) {
+        let ui = frame.keep();
         let clicked = Button::new()
             .id(WidgetId::from_hash(Self::BUTTON))
             .label("Go")
@@ -550,7 +552,7 @@ fn two_windows_in_one_loop_stop_each_other() {
                 if !owed[at] {
                     continue;
                 }
-                let frame = windows[at].step_recorded(Ui::request_relayout);
+                let frame = windows[at].step_recorded(&mut Ui::request_relayout);
                 owed[at] = frame.repaint_requested();
                 if let Some(cause) = frame.leads {
                     windows[1 - at].frames_mut().request_follow(cause);
@@ -573,7 +575,8 @@ struct MaybeBusy<F> {
 }
 
 impl<F: FnMut(&mut Ui)> App for MaybeBusy<F> {
-    fn record(&mut self, _window: WindowToken, ui: &mut Ui) {
+    fn record(&mut self, frame: Frame<'_>) {
+        let ui = frame.keep();
         (self.record)(ui);
     }
 
@@ -621,7 +624,7 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
             h.key_down(Key::ArrowUp);
         }
         let image = Image::blank(UVec2::new(2, 2));
-        let handle = h.ui().load_image(&image).unwrap();
+        let handle = h.assets().load_image(&image).unwrap();
         let mut asks_at = 0..0;
         let mut steps = Vec::new();
         for frame in 0..6_u16 {
@@ -851,7 +854,8 @@ fn a_first_pass_sees_input_that_arrived_after_a_quiescent_pass() {
     }
 
     impl App for Probe {
-        fn record(&mut self, _win: WindowToken, ui: &mut Ui) {
+        fn record(&mut self, frame: Frame<'_>) {
+            let ui = frame.keep();
             let response = ui.response_for(self.id);
             self.seen
                 .push(response.is_pressed() && response.pointer_over);
@@ -885,7 +889,9 @@ struct CountingApp {
 }
 
 impl App for CountingApp {
-    fn record(&mut self, win: WindowToken, ui: &mut Ui) {
+    fn record(&mut self, frame: Frame<'_>) {
+        let win = frame.token();
+        let ui = frame.keep();
         assert_eq!(win, WindowToken(0));
         assert_eq!(ui.display().physical, SURFACE);
         let pass = ui.record_pass();
@@ -963,7 +969,8 @@ struct TopReads {
 }
 
 impl App for TopReads {
-    fn record(&mut self, _: WindowToken, ui: &mut Ui) {
+    fn record(&mut self, frame: Frame<'_>) {
+        let ui = frame.keep();
         self.clicks += u32::from(ui.response_for(self.first).left.clicked());
         self.escapes += u32::from(ui.key_pressed(Key::Escape));
         if ui.record_pass() == RecordPass::First {
@@ -1018,7 +1025,8 @@ struct WatchProbe {
 }
 
 impl App for WatchProbe {
-    fn record(&mut self, _: WindowToken, ui: &mut Ui) {
+    fn record(&mut self, frame: Frame<'_>) {
+        let ui = frame.keep();
         if self.reads_key && ui.record_pass() == RecordPass::First {
             let _ = ui.key_pressed(Key::Escape);
         }
@@ -1056,7 +1064,8 @@ struct WarmProbe {
 }
 
 impl App for WarmProbe {
-    fn record(&mut self, _: WindowToken, ui: &mut Ui) {
+    fn record(&mut self, frame: Frame<'_>) {
+        let ui = frame.keep();
         let id = WidgetId::from_hash("warm");
         self.reads.push((
             ui.record_pass(),
@@ -1095,7 +1104,8 @@ struct FocusProbe {
 }
 
 impl App for FocusProbe {
-    fn record(&mut self, _: WindowToken, ui: &mut Ui) {
+    fn record(&mut self, frame: Frame<'_>) {
+        let ui = frame.keep();
         self.in_record.push(ui.focus());
         for salt in ["stop-a", "stop-b"] {
             Block::new()
@@ -1160,8 +1170,7 @@ fn a_theme_or_font_move_records_where_an_animation_frame_would_only_paint() {
         "premise"
     );
 
-    h.ui_mut()
-        .set_scheme_theme(ColorScheme::Dark, support::still_theme(ColorScheme::Dark))
+    h.set_scheme_theme(ColorScheme::Dark, support::still_theme(ColorScheme::Dark))
         .unwrap();
     assert_ne!(
         animation_frame(&mut h),
@@ -1175,7 +1184,7 @@ fn a_theme_or_font_move_records_where_an_animation_frame_would_only_paint() {
     );
 
     other
-        .ui()
+        .assets()
         .load_font(INTER)
         .expect("the bundled Inter loads");
     assert_ne!(

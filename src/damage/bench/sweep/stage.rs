@@ -170,9 +170,9 @@ impl Stage {
         let mut h = Harness::builder(self.physical)
             .system_scale(self.scale)
             .build();
-        let mut scene = SceneFrame::<S>::default();
+        settle_look(h.frames_mut());
+        let mut scene = SceneFrame::<S>::open(h.assets());
         h.frame(|ui| self.record(&mut scene, ui));
-        settle_look(h.ui_mut(), 1);
         h.frame(|ui| self.record(&mut scene, ui));
         let frame_scene = h.frames().ui().frame_scene();
         FrameFacts {

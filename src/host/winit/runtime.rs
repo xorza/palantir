@@ -23,17 +23,16 @@ use crate::host::winit::recovery_backoff::RecoveryBackoff;
 use crate::host::winit::system_follow::SystemFollow;
 use crate::host::winit::system_report::SystemReport;
 use crate::host::winit::user_event::{Asked, QueryTask, ReadTask, UserEvent};
-use crate::host::winit::wake_latch::WakeLatch;
 use crate::host::winit::window_set::{WindowSet, WindowSlot};
 use crate::host::winit::{Bootstrap, native};
 use crate::text::font_scan::FontScan;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::app::App;
+use crate::ui::assets::Assets;
 use crate::ui::resources::LoadEpochs;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::frame_spec::FrameSpec;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
-use crate::window::waker::Waker;
 use crate::window::window_commands::{WindowCommand, WindowCommands};
 use crate::window::window_config::WindowConfig;
 use crate::window::window_frame_state::WindowEdges;
@@ -51,8 +50,8 @@ pub(super) struct WinitRuntime<T: 'static> {
     recovery: RecoveryBackoff,
     /// The font and effect loads every window has followed.
     loads: LoadEpochs,
-    /// The handle each window's [`Waker`] asks for its frames through; its frame log holds each
-    /// window's last frame.
+    /// The handle each window's [`Waker`](crate::Waker) asks for its frames through; its frame log
+    /// holds each window's last frame.
     handle: HostHandle<T>,
     /// Follows the system while the host runs. Last, so it drops after the app: the end of a
     /// session that the app agreed to waits for this drop, and so for what the app's `Drop` saves.
@@ -114,7 +113,7 @@ impl<T: App + 'static> WinitRuntime<T> {
             restored_size: config.window.inner_size,
         };
         // Ahead of the app's factory, which can hand a handle to a thread that reads the window.
-        let mut frames = Self::open_frames(
+        let frames = Self::open_frames(
             &mut core,
             &handle,
             token,
@@ -128,7 +127,7 @@ impl<T: App + 'static> WinitRuntime<T> {
         let pending_tasks = mem::take(&mut bootstrap.pending_tasks);
 
         let own_handle = handle.clone();
-        let mut app = create_app(frames.ui_mut(), handle);
+        let mut app = create_app(Assets::new(core.cpu.resources.clone()), handle);
         for task in pending_tasks {
             task(&mut app);
         }
@@ -168,15 +167,9 @@ impl<T: App + 'static> WinitRuntime<T> {
     ) -> WindowFrames {
         let mut frames = core.open(token, PresentStrategy::DirectAdaptive, Some(opens_at));
         frames.set_window_facts(WindowEdges::default(), place);
-        frames.set_waker(Self::waker(handle, token));
+        frames.set_waker(handle.waker(token));
         handle.frame_log.open(token);
         frames
-    }
-
-    fn waker(handle: &HostHandle<T>, token: WindowToken) -> Waker {
-        let handle = handle.clone();
-        let latch = WakeLatch::default();
-        Waker::new(move || handle.request_repaint(token, &latch))
     }
 
     /// Adopt the system's settings as one of their sources reports a change;
@@ -524,7 +517,12 @@ impl<T: App + 'static> WinitRuntime<T> {
             log::warn!("open_window: token {token:?} already in use, ignoring");
             return Ok(());
         }
-        let decorations = self.core.cpu.resources.settings().resolve().scheme;
+        // The scheme of a window that shows: a new one says its own in its first record.
+        let decorations = self
+            .windows
+            .iter()
+            .next()
+            .map_or(ColorScheme::FALLBACK, NativeWindow::scheme);
         let CreatedWindow { window, placement } =
             native::create_window(event_loop, token, config, decorations)?;
         let surface = self

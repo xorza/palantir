@@ -34,6 +34,7 @@ use crate::primitives::paint::material::material_paint::MaterialPaint;
 use crate::primitives::paint::paint::Paint;
 use crate::shape::Shape;
 use crate::ui::Ui;
+use crate::ui::assets::Assets;
 use crate::ui::frame_report::FramePaint;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
@@ -45,13 +46,20 @@ const SIZES: [UVec2; 2] = [UVec2::new(1920, 1080), UVec2::new(3840, 2160)];
 const SIGMA: f32 = 10.0;
 
 /// What a frame records: the scene, shifted by `scroll`, under a backdrop over the left half.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct State<S> {
     frame: SceneFrame<S>,
     scroll: f32,
 }
 
 impl<S: Scene> State<S> {
+    fn open(assets: Assets) -> Self {
+        Self {
+            frame: SceneFrame::open(assets),
+            scroll: 0.0,
+        }
+    }
+
     fn record(&mut self, ui: &mut Ui) {
         Panel::zstack()
             .id_salt("backdrop-capture-bench")
@@ -126,7 +134,7 @@ fn capture<S: Scene>(c: &mut Criterion, backends: &Backends, backend: Backend) {
             let gpu = backends.device(Timing::PassOnly);
             let target = gpu.target("palantir.bench.backdrop_capture", size);
             let mut frames = WholeFrames::new(gpu);
-            let mut state = State::<S>::default();
+            let mut state = State::<S>::open(frames.host.assets());
             let mut frame = || {
                 state.scroll = (state.scroll + 1.0) % 64.0;
                 frames.frame(gpu, &target, |ui| state.record(ui));
@@ -287,13 +295,20 @@ const POPUP: Rect = Rect::new(500.0, 200.0, 320.0, 220.0);
 
 /// The scene with a toolbar, a sidebar and a popup as backdrops over it, in `look`, at frame `n`
 /// of `arm`.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct MaterialFrame<S> {
     frame: SceneFrame<S>,
     n: u32,
 }
 
 impl<S: Scene> MaterialFrame<S> {
+    fn open(assets: Assets) -> Self {
+        Self {
+            frame: SceneFrame::open(assets),
+            n: 0,
+        }
+    }
+
     fn record(&mut self, look: Look, arm: Arm, ui: &mut Ui) {
         let odd = self.n % 2 == 1;
         let flip = |on: bool| {
@@ -359,7 +374,7 @@ pub(crate) fn integration<S: Scene>(c: &mut Criterion, backends: &Backends) {
                             .depth(HarnessDepth::Compose)
                             .build();
                         let start = Instant::now();
-                        let mut state = MaterialFrame::<S>::default();
+                        let mut state = MaterialFrame::<S>::open(h.assets());
                         let mut frame = || {
                             state.n += 1;
                             h.set_time(start.elapsed());
@@ -413,7 +428,7 @@ impl BackdropHost {
 fn backdrop_frames<S: Scene>(bencher: &mut Bencher<'_>, backends: &Backends, look: Look, arm: Arm) {
     let gpu = backends.device(Timing::PassOnly);
     let mut host = BackdropHost::new(gpu, "palantir.bench.backdrop_frame", FRAME_SURFACE);
-    let mut state = MaterialFrame::<S>::default();
+    let mut state = MaterialFrame::<S>::open(host.host.assets());
     let mut frame = || {
         state.n += 1;
         host.frame(gpu, |ui| state.record(look, arm, ui))
@@ -650,7 +665,7 @@ fn scenes<S: Scene>(group: &mut CaseGroup<'_>, backends: &Backends, backend: Bac
         group.bench_function(backend.case(scene.name), |bencher| {
             let gpu = backends.device(Timing::PassOnly);
             let mut host = BackdropHost::new(gpu, "palantir.bench.backdrop_scene", scene.surface);
-            let mut fixture = SceneFrame::<S>::default();
+            let mut fixture = SceneFrame::<S>::open(host.host.assets());
             let mut n = 0u32;
             let mut frame = || {
                 n += 1;
@@ -681,7 +696,7 @@ pub(crate) fn drive<S: Scene>(
         for arm in [Arm::Moving, Arm::Scrolling] {
             let name = format!("{}/{}", look.label(), arm.label());
             let mut host = BackdropHost::new(gpu, "palantir.bench.backdrop_frame", FRAME_SURFACE);
-            let mut state = MaterialFrame::<S>::default();
+            let mut state = MaterialFrame::<S>::open(host.host.assets());
             for _ in 0..frames {
                 state.n += 1;
                 host.frame(gpu, |ui| state.record(look, arm, ui));
@@ -691,7 +706,7 @@ pub(crate) fn drive<S: Scene>(
     }
     for scene in SceneCase::<S>::ALL {
         let mut host = BackdropHost::new(gpu, "palantir.bench.backdrop_scene", scene.surface);
-        let mut fixture = SceneFrame::<S>::default();
+        let mut fixture = SceneFrame::<S>::open(host.host.assets());
         for n in 1..=frames {
             host.frame(gpu, |ui| (scene.record)(&mut fixture, n, ui));
             visit(scene.name, &host.host);

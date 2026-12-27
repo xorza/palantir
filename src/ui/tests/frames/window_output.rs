@@ -201,9 +201,7 @@ fn window_geometry_reports_the_platform_space_not_the_ui_space() {
         .mono()
         .system_scale(SystemScale::new(2.0).unwrap())
         .build();
-    zoomed
-        .ui_mut()
-        .set_user_scale(UserScale::new(1.25).unwrap());
+    zoomed.edit_settings(|settings| settings.user_scale = UserScale::new(1.25).unwrap());
     zoomed.frame(|_| {});
     assert_eq!(
         zoomed.ui().display().logical_size().w,

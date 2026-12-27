@@ -84,9 +84,7 @@ fn user_scale_multiplies_onto_the_dpr() {
         .mono()
         .system_scale(SystemScale::new(2.0).unwrap())
         .build();
-    harness
-        .ui_mut()
-        .set_user_scale(UserScale::new(1.25).unwrap());
+    harness.edit_settings(|settings| settings.user_scale = UserScale::new(1.25).unwrap());
     harness.frame(support::button);
     let display = harness.ui().display();
 
@@ -94,7 +92,7 @@ fn user_scale_multiplies_onto_the_dpr() {
     assert_eq!(display.logical_size(), Size::new(80.0, 48.0));
     assert_eq!(display.system_logical_size(), Size::new(100.0, 60.0));
 
-    harness.frame(|ui| ui.set_user_scale(UserScale::new(1.5).unwrap()));
+    harness.edit_settings(|settings| settings.user_scale = UserScale::new(1.5).unwrap());
     harness.frame(support::button);
     assert_eq!(harness.ui().display().scale_factor(), 3.0);
 }
@@ -105,9 +103,7 @@ fn a_user_scale_move_repaints_in_full() {
     harness.prime(2, support::button);
     assert_eq!(harness.frame(support::button).paint, FramePaint::Skip);
 
-    harness
-        .ui_mut()
-        .set_user_scale(UserScale::new(1.5).unwrap());
+    harness.edit_settings(|settings| settings.user_scale = UserScale::new(1.5).unwrap());
     assert_eq!(harness.frame(support::button).paint, FramePaint::Full);
     assert_eq!(harness.frame(support::button).paint, FramePaint::Skip);
 }

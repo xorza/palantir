@@ -155,7 +155,7 @@ impl TextShaper {
     }
 
     /// Registers every face in `source` and returns the family of the first; see
-    /// [`Ui::load_font`](crate::Ui::load_font).
+    /// [`Assets::load_font`](crate::Assets::load_font).
     ///
     /// # Errors
     ///

@@ -4,7 +4,7 @@
 //! **One window, no window lifecycle.** A frame that records [`Ui::open_window`] or
 //! [`Ui::close_window`] leaves the command in [`OffscreenHost::window_commands`] for the caller.
 //! Window *settings* ([`Ui::request_cursor`](crate::Ui::request_cursor),
-//! [`Ui::set_vsync`](crate::Ui::set_vsync)) are accepted but inert.
+//! [`WindowSettings::vsync`](crate::WindowSettings::vsync)) are accepted but inert.
 //!
 //! Every rejection is a caller mistake, so `frame` panics rather than returning a `Result`.
 
@@ -25,8 +25,10 @@ use crate::text::font_scope::FontScope;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
 use crate::ui::app::App;
+use crate::ui::assets::Assets;
 use crate::ui::frame_report::FrameReport;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
+use crate::ui::window_settings::WindowSettings;
 use crate::window::window_commands::WindowCommand;
 use crate::window::window_token::WindowToken;
 use std::num::NonZeroU32;
@@ -90,6 +92,18 @@ impl OffscreenHost {
             strategy: PresentStrategy::BackbufferCopy,
             time: OffscreenTime::Realtime,
         }
+    }
+
+    /// Edit the settings the window holds, which its frames run under where the app is a closure,
+    /// and ask for a frame where what it shows moved. An [`App`] says its own at each record.
+    pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self {
+        self.window.frames.edit_settings(edit);
+        self
+    }
+
+    /// What the host's windows load through.
+    pub fn assets(&self) -> Assets {
+        Assets::new(self.window.cpu.resources.clone())
     }
 
     /// The window's `Ui`, for what no method here reads.
@@ -184,7 +198,7 @@ impl OffscreenHost {
     /// Draw with `gpu` from now on, in place of a lost device: every GPU object the host holds is
     /// built again on it, and the UI state stays. The next frame records and paints whole. The
     /// app fills each image that is not [resident](crate::ImageHandle::is_resident) again with
-    /// [`ImageHandle::update`](crate::ImageHandle::update), and makes its targets again on `gpu`.
+    /// [`Assets::update_image`](crate::Assets::update_image), and makes its targets again on `gpu`.
     ///
     /// # Panics
     ///
@@ -246,11 +260,33 @@ pub(crate) mod internals {
     use crate::host::offscreen::OffscreenHost;
     use crate::primitives::geometry::rect::Rect;
     use crate::renderer::render_buffer::RenderBuffer;
+    use crate::theme::Theme;
+    use crate::theme::color_scheme::ColorScheme;
+    use crate::theme::error::ThemeEffectError;
+    use crate::ui::window_frames::WindowFrames;
+    use std::rc::Rc;
 
     impl OffscreenHost {
+        /// Load `theme` and show it for `scheme`, as an app does at a record.
+        ///
+        /// # Errors
+        ///
+        /// [`ThemeEffectError`] where the theme names an effect it cannot paint.
+        pub fn set_scheme_theme(
+            &mut self,
+            scheme: ColorScheme,
+            theme: impl Into<Rc<Theme>>,
+        ) -> Result<(), ThemeEffectError> {
+            self.window.frames.set_scheme_theme(scheme, theme)
+        }
+
         /// Have the next frame paint `damage` over a change of `changed`, whatever damage it finds.
         pub(crate) fn force_next_frame(&mut self, damage: Damage, changed: &[Rect]) {
             self.window.frames.force_next_frame(damage, changed);
+        }
+
+        pub(crate) const fn frames_mut(&mut self) -> &mut WindowFrames {
+            &mut self.window.frames
         }
 
         /// Draw list the most recent [`OffscreenHost::frame`] composed; the benchmark replays it.

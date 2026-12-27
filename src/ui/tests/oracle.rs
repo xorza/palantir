@@ -32,13 +32,13 @@ fn fill(c: RgbaF32) -> Chrome {
 fn every_script_holds_after_each_frame() {
     for script in SCRIPTS {
         let mut h = Harness::mono(SURFACE);
-        let picture = oracle_scene::picture(h.ui());
+        let picture = oracle_scene::picture(&mut h.assets());
         let mut oracle = Oracle::default();
         let frames = [Knobs::BASE; 2].iter().chain(script.steps).enumerate();
         for (frame, knobs) in frames {
             h.set_time(knobs.at);
             let label = format!("{} frame {frame}", script.name);
-            oracle.step(&mut h, &label, |ui| {
+            oracle.step(&mut h, &label, &mut |ui: &mut Ui| {
                 oracle_scene::record(ui, *knobs, &picture);
             });
         }
@@ -48,7 +48,7 @@ fn every_script_holds_after_each_frame() {
 #[test]
 fn resize_between_frames() {
     let mut h = Harness::mono(SURFACE);
-    let picture = oracle_scene::picture(h.ui());
+    let picture = oracle_scene::picture(&mut h.assets());
     let mut oracle = Oracle::default();
     for surface in [
         SURFACE,
@@ -58,7 +58,7 @@ fn resize_between_frames() {
         SURFACE,
     ] {
         h.resize(surface);
-        oracle.step(&mut h, &format!("at {surface}"), |ui| {
+        oracle.step(&mut h, &format!("at {surface}"), &mut |ui: &mut Ui| {
             oracle_scene::record(ui, Knobs::BASE, &picture);
         });
     }
@@ -269,7 +269,7 @@ fn a_hair_of_zoom_moves_far_content() {
     let mut h = Harness::mono(SURFACE);
     let mut oracle = Oracle::default();
     for (zoom, x) in [(1.0, 0.0), (1.0, 0.0), (1.00008, 4.0), (1.00016, 8.0)] {
-        oracle.step(&mut h, &format!("zoom {zoom}"), |ui| {
+        oracle.step(&mut h, &format!("zoom {zoom}"), &mut |ui: &mut Ui| {
             Panel::canvas()
                 .id(WidgetId::from_hash("far"))
                 .size(SizeSpec::FILL)
@@ -298,7 +298,7 @@ fn a_huge_scale_holds_the_frame() {
         .build();
     let mut oracle = Oracle::default();
     for scale in [1.0, 1e37, f32::MAX, 1.0] {
-        oracle.step(&mut h, &format!("scale {scale}"), |ui| {
+        oracle.step(&mut h, &format!("scale {scale}"), &mut |ui: &mut Ui| {
             let canvas = Panel::canvas().auto_id().size(SizeSpec::FILL);
             canvas
                 .padding(10.0)

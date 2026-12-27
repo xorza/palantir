@@ -2,10 +2,10 @@
 //! [`PAGES`].
 
 use palantir::{
-    Align, App, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Configure, Corners, EditEnd,
-    FocusPolicy, FontFamily, Justify, Key, Palette, Panel, PopupTrigger, Preference, Reduction,
-    Scroll, Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text, TextEdit, TextWrap,
-    Tooltip, Ui, UiPreferences, UserScale, VAlign, Vsync, WidgetId, WindowConfig, WindowToken, fmt,
+    Align, App, Assets, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Configure, Corners,
+    EditEnd, FocusPolicy, FontFamily, Frame, Justify, Key, Palette, Panel, PopupTrigger, Scroll,
+    Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text, TextEdit, TextWrap, Tooltip,
+    Ui, UserScale, VAlign, Vsync, WidgetId, WindowConfig, WindowSettings, WindowToken, fmt,
 };
 
 use crate::app_state::AppState;
@@ -236,7 +236,7 @@ const PAGES: &[Page] = &[
         keys: &["Tab", "Shift+Tab", "←→↑↓", "Enter", "Space", "Esc"],
         flow: Flow::Scroll,
         source: source!(focus),
-        build: |ui, app, k| pages::focus::build(ui, k, &mut app.appearance),
+        build: |ui, app, k| pages::focus::build(ui, k, app),
     },
     Page {
         group: Group::Layout,
@@ -351,7 +351,7 @@ const PAGES: &[Page] = &[
         keys: &["Ctrl +", "Ctrl −"],
         flow: Flow::Scroll,
         source: source!(icons),
-        build: |ui, _, k| pages::icons::build(ui, k),
+        build: |ui, app, k| pages::icons::build(ui, k, &app.icons),
     },
     Page {
         group: Group::Paint,
@@ -360,7 +360,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(images),
-        build: |ui, _, k| pages::images::build(ui, k),
+        build: |ui, app, k| pages::images::build(ui, k, &app.images),
     },
     Page {
         group: Group::Runtime,
@@ -369,7 +369,7 @@ const PAGES: &[Page] = &[
         keys: &["click", "drag"],
         flow: Flow::Scroll,
         source: source!(motion),
-        build: |ui, _, k| pages::motion::build(ui, k),
+        build: |ui, app, k| pages::motion::build(ui, k, &app.turn),
     },
     Page {
         group: Group::Runtime,
@@ -408,35 +408,21 @@ pub struct Shell {
     query: String,
     /// The open page was picked from the keyboard, so the rail scrolls its item into view.
     reveal: bool,
-    /// Whether the main window's `Ui` took [`Self::PREFERENCES`] yet.
-    preferences_set: bool,
 }
 
 impl Shell {
     pub const PAGE_COUNT: usize = PAGES.len();
 
-    /// The picks the tour opens with: full motion, transparency and power, so each page shows its
-    /// effects whole; the scheme and frame rate follow the system. Set on the shell's first
-    /// record, as an app sets the picks it saved.
-    const PREFERENCES: UiPreferences = UiPreferences {
-        scheme: Preference::System,
-        motion: Preference::Fixed(Reduction::Unreduced),
-        transparency: Preference::Fixed(Reduction::Unreduced),
-        power: Preference::Fixed(Reduction::Unreduced),
-        frame_rate: Preference::System,
-    };
-
     /// The tour on the page at `page`, an index into `Self::page_labels`, its item scrolled into
     /// view, in the stock look.
-    pub fn open(page: usize) -> Self {
+    pub fn open(page: usize, assets: Assets) -> Self {
         debug_assert!(page < PAGES.len(), "page {page} of {}", PAGES.len());
         Self {
             active: page,
-            app: AppState::new(),
+            app: AppState::new(assets),
             kits: Kits::default(),
             query: String::new(),
             reveal: true,
-            preferences_set: false,
         }
     }
 
@@ -451,15 +437,8 @@ impl Shell {
     }
 
     fn build(&mut self, ui: &mut Ui) {
-        if !self.preferences_set {
-            ui.set_preferences(Self::PREFERENCES);
-            self.preferences_set = true;
-        }
-        handle_shortcuts(ui);
+        handle_shortcuts(ui, &mut self.app.settings);
         self.navigate(ui);
-        // The focus page sets its own policy; every other page gets the default.
-        ui.set_focus_policy(FocusPolicy::default());
-        self.app.appearance.apply(ui);
         let k = self.kit(ui);
 
         Panel::hstack().size(SizeSpec::FILL).show(ui, |ui| {
@@ -468,9 +447,6 @@ impl Shell {
         });
 
         pages::windows::intercept(ui, k, &self.app.appearance);
-        // An edit made in this frame builds its theme now; palantir asks for the frame that
-        // shows it, which no input may otherwise wake.
-        self.app.appearance.apply(ui);
     }
 
     /// The kit of the shown scheme, over the palette the appearance built its theme from.
@@ -513,6 +489,8 @@ impl Shell {
     const fn open_page(&mut self, idx: usize) {
         self.active = idx;
         self.reveal = true;
+        // The focus page picks one of its own.
+        self.app.settings.focus_policy = FocusPolicy::ClearOnMiss;
     }
 
     /// The navigation rail: brand, search, the grouped pages it finds, and the appearance footer.
@@ -563,6 +541,7 @@ impl Shell {
             }
             if navigation.item(ui, page.item_id(), page.label, idx == self.active) {
                 self.active = idx;
+                self.app.settings.focus_policy = FocusPolicy::ClearOnMiss;
             }
         }
         if group.is_none() {
@@ -599,10 +578,16 @@ impl Shell {
     fn footer(&mut self, ui: &mut Ui, k: Kit) {
         Separator::horizontal().show(ui);
         rail::label(ui, k.t, "APPEARANCE");
-        rail::preferences(ui, k.t);
-        accent_row(ui, k, &mut self.app.appearance);
-        ui_scale_row(ui, k);
-        diagnostics(ui);
+        let AppState {
+            settings,
+            appearance,
+            scheme_icons,
+            ..
+        } = &mut self.app;
+        rail::preferences(ui, k.t, &mut settings.preferences, scheme_icons);
+        accent_row(ui, k, appearance);
+        ui_scale_row(ui, k, &mut settings.user_scale);
+        diagnostics(ui, settings);
     }
 
     /// The body of the page at `page`, as its card records it.
@@ -651,8 +636,10 @@ impl Shell {
     }
 }
 
-impl App for Shell {
-    fn record(&mut self, win: WindowToken, ui: &mut Ui) {
+impl Shell {
+    /// Record `window` whole under the settings it holds, for a bench or a test that draws around
+    /// it.
+    pub fn show(&mut self, window: WindowToken, ui: &mut Ui) {
         if let Some(job) = &mut self.app.job {
             job.take();
         }
@@ -660,9 +647,8 @@ impl App for Shell {
         if ui.shortcut_pressed(Shortcut::ctrl('Q')) {
             pages::windows::quit(ui);
         }
-        match win {
+        match window {
             INSPECTOR_WINDOW => {
-                self.app.appearance.apply(ui);
                 let k = self.kit(ui);
                 Panel::vstack()
                     .padding(M.space.lg)
@@ -672,6 +658,19 @@ impl App for Shell {
             }
             _ => self.build(ui),
         }
+        // The next record shows it, which no input may otherwise wake.
+        if self.app.appearance.is_edited() {
+            ui.request_repaint();
+        }
+    }
+}
+
+impl App for Shell {
+    fn record(&mut self, frame: Frame<'_>) {
+        self.app.refresh();
+        let window = frame.token();
+        let ui = frame.begin(self.app.settings.clone());
+        self.show(window, ui);
     }
 
     /// A background job runs off the frame and wakes the window as it steps.
@@ -735,8 +734,8 @@ fn accent_id(idx: usize) -> WidgetId {
 
 /// The UI-scale stepper: `−  100%  +`. The readout only reads: a scrubbable value would
 /// re-lay-out under the pointer mid-drag.
-fn ui_scale_row(ui: &mut Ui, k: Kit) {
-    let scale = ui.user_scale();
+fn ui_scale_row(ui: &mut Ui, k: Kit, held: &mut UserScale) {
+    let scale = *held;
     let title = &ui.theme().menu_bar.title;
     let step = ButtonTheme {
         selected: title.unselected.clone(),
@@ -771,18 +770,18 @@ fn ui_scale_row(ui: &mut Ui, k: Kit) {
             }
             Tooltip::on(&up, "UI scale — Ctrl +/− · Ctrl 0 resets").show(ui);
         });
-    ui.set_user_scale(next);
+    *held = next;
 }
 
 /// The debug overlays and vsync, behind one button, each switch mirroring its key.
-fn diagnostics(ui: &mut Ui) {
+fn diagnostics(ui: &mut Ui, settings: &mut WindowSettings) {
     let trigger = Button::new()
         .id_salt("diagnostics")
         .label("Diagnostics ▾")
         .size(SizeSpec::FILL_W)
         .show(ui);
-    let mut overlay = ui.debug_overlay();
-    let mut vsync_on = ui.vsync() == Vsync::On;
+    let overlay = &mut settings.debug_overlay;
+    let mut vsync_on = settings.vsync == Vsync::On;
     PopupTrigger::on(&trigger)
         .padding(M.space.md)
         .gap(M.space.sm)
@@ -799,26 +798,24 @@ fn diagnostics(ui: &mut Ui) {
             // Turning vsync off shows in `frame stats` as the rate leaving the refresh cap.
             Checkbox::new(&mut vsync_on).label("vsync").show(ui);
         });
-    ui.set_vsync(if vsync_on { Vsync::On } else { Vsync::Off });
-    ui.set_debug_overlay(overlay);
+    settings.vsync = if vsync_on { Vsync::On } else { Vsync::Off };
 }
 
 /// F8 mirrors the inspector button; F9 / F10 / F12 the diagnostics switches; Ctrl+`-` / `=` / `0`
 /// the UI-scale stepper.
-fn handle_shortcuts(ui: &mut Ui) {
+fn handle_shortcuts(ui: &mut Ui, settings: &mut WindowSettings) {
     if ui.shortcut_pressed(Key::F8) {
         toggle_inspector(ui);
     }
-    let mut overlay = ui.debug_overlay();
+    let overlay = &mut settings.debug_overlay;
     overlay.damage_rect ^= ui.shortcut_pressed(Key::F12);
     overlay.dim_undamaged ^= ui.shortcut_pressed(Key::F10);
     overlay.frame_stats ^= ui.shortcut_pressed(Key::F9);
-    ui.set_debug_overlay(overlay);
 
     // Browser bindings. Ctrl+plus is three presses by layout (`=` on US, `+` on
     // German, shifted `+`), and `Shortcut::matches` compares modifiers exactly,
     // so each needs its own binding.
-    let mut scale = ui.user_scale();
+    let scale = &mut settings.user_scale;
     let up = ui.shortcut_pressed(Shortcut::ctrl('='))
         || ui.shortcut_pressed(Shortcut::ctrl('+'))
         || ui.shortcut_pressed(Shortcut::new(
@@ -826,19 +823,19 @@ fn handle_shortcuts(ui: &mut Ui) {
             Key::Char('+'),
         ));
     if up {
-        scale = scale.stepped_up();
+        *scale = scale.stepped_up();
     }
     if ui.shortcut_pressed(Shortcut::ctrl('-')) {
-        scale = scale.stepped_down();
+        *scale = scale.stepped_down();
     }
     if ui.shortcut_pressed(Shortcut::ctrl('0')) {
-        scale = UserScale::ONE;
+        *scale = UserScale::ONE;
     }
-    ui.set_user_scale(scale);
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::shell::AppState;
     use std::path::Path;
 
     use palantir::glam::UVec2;
@@ -890,7 +887,7 @@ mod tests {
     #[test]
     fn the_keyboard_searches_and_steps_through_the_pages() {
         let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(0);
+        let mut shell = Shell::open(0, h.assets());
         let settle = |h: &mut Harness, shell: &mut Shell| {
             h.session(shell).settle().expect("the frames settle");
         };
@@ -944,13 +941,13 @@ mod tests {
     #[test]
     fn a_pressed_segment_sets_its_rows_preference() {
         let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(0);
+        let mut shell = Shell::open(0, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
-        let preferences = |h: &Harness| h.ui().preferences();
+        let preferences = |shell: &Shell| shell.app.settings.preferences;
         assert_eq!(
-            preferences(&h),
-            Shell::PREFERENCES,
-            "the tour's picks, set on its first record"
+            preferences(&shell),
+            AppState::PREFERENCES,
+            "the tour's picks"
         );
 
         h.click("Dark");
@@ -959,11 +956,11 @@ mod tests {
         h.click(Locator::from("Less").nth(1));
         h.session(&mut shell).settle().expect("the frames settle");
         assert_eq!(
-            preferences(&h),
+            preferences(&shell),
             UiPreferences {
                 scheme: Preference::Fixed(ColorScheme::Dark),
                 transparency: Preference::Fixed(Reduction::Reduced),
-                ..Shell::PREFERENCES
+                ..AppState::PREFERENCES
             }
         );
 
@@ -971,18 +968,18 @@ mod tests {
         h.click(Locator::from("Full").nth(0));
         h.session(&mut shell).settle().expect("the frames settle");
         assert_eq!(
-            h.ui().preferences().motion,
+            preferences(&shell).motion,
             Preference::Fixed(Reduction::Unreduced)
         );
         h.key(Key::ArrowRight);
         h.session(&mut shell).settle().expect("the frames settle");
         assert_eq!(
-            preferences(&h),
+            preferences(&shell),
             UiPreferences {
                 scheme: Preference::Fixed(ColorScheme::Dark),
                 motion: Preference::Fixed(Reduction::Reduced),
                 transparency: Preference::Fixed(Reduction::Reduced),
-                ..Shell::PREFERENCES
+                ..AppState::PREFERENCES
             }
         );
     }
@@ -992,7 +989,7 @@ mod tests {
     #[test]
     fn a_picked_accent_reaches_the_theme() {
         let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(0);
+        let mut shell = Shell::open(0, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         h.click(accent_id(1));
         let report = h.frame_app(&mut shell);
@@ -1014,7 +1011,7 @@ mod tests {
     #[test]
     fn a_scheme_pick_blends_after_an_edit() {
         let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(0);
+        let mut shell = Shell::open(0, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         let pick_the_other_scheme = |h: &mut Harness, shell: &mut Shell| {
             let (target, label) = match h.ui().color_scheme() {
@@ -1049,7 +1046,7 @@ mod tests {
     fn a_page_opened_from_the_keyboard_scrolls_into_view() {
         let mut h = Harness::builder(UVec2::new(1280, 480)).mono().build();
         let last = PAGES.len() - 1;
-        let mut shell = Shell::open(last - 1);
+        let mut shell = Shell::open(last - 1, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         let item = PAGES[last].item_id();
         let list = WidgetId::from_hash(LIST);

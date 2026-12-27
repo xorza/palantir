@@ -11,8 +11,8 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use palantir::{
-    Align, ColorButton, ColorPicker, Configure, CursorIcon, IconHandle, IconPaint, IconSet,
-    IconTable, Panel, RgbaF32, Sense, Shape, Sizing, Text, Ui, WidgetId,
+    Align, Assets, ColorButton, ColorPicker, Configure, CursorIcon, IconHandle, IconPaint, IconSet,
+    IconTable, Panel, RgbaF32, Sense, Shape, Sizing, Text, Ui,
 };
 
 /// A diskette: flat fills over a vertical gradient, inside a clip path.
@@ -64,8 +64,8 @@ const WIDE_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 
 </svg>"##;
 
 /// The set, plus the handles resolved once by name. A handle owns nothing, so the set stays held.
-#[derive(Clone, Debug)]
-struct Icons {
+#[derive(Debug)]
+pub(crate) struct Icons {
     #[expect(dead_code, reason = "held so its icons stay loaded")]
     set: IconSet,
     folder: IconHandle,
@@ -75,32 +75,24 @@ struct Icons {
 }
 
 impl Icons {
-    /// The loaded set, parked in a state row across frames, as dropping an `IconSet` unloads and
-    /// re-rasterizes it. The row is scoped to the `Ui` that minted the handles.
-    fn load(ui: &mut Ui) -> Self {
-        ui.with_state_or_insert_with(
-            WidgetId::from_hash("showcase::icons::set"),
-            |ui| {
-                let set = ui.load_icons(
-                    IconTable::from_svgs([
-                        ("folder", FOLDER_SVG),
-                        ("new-file", NEW_FILE_SVG),
-                        ("save", SAVE_SVG),
-                        ("wide", WIDE_SVG),
-                    ])
-                    .expect("the bundled icons are readable SVGs with distinct names"),
-                );
-                let handle = |name| set.by_name(name).expect("bundled icon");
-                Self {
-                    folder: handle("folder"),
-                    new_file: handle("new-file"),
-                    save: handle("save"),
-                    wide: handle("wide"),
-                    set,
-                }
-            },
-            |_, held: &mut Self| held.clone(),
-        )
+    pub(crate) fn load(assets: &mut Assets) -> Self {
+        let set = assets.load_icons(
+            IconTable::from_svgs([
+                ("folder", FOLDER_SVG),
+                ("new-file", NEW_FILE_SVG),
+                ("save", SAVE_SVG),
+                ("wide", WIDE_SVG),
+            ])
+            .expect("the bundled icons are readable SVGs with distinct names"),
+        );
+        let handle = |name| set.by_name(name).expect("bundled icon");
+        Self {
+            folder: handle("folder"),
+            new_file: handle("new-file"),
+            save: handle("save"),
+            wide: handle("wide"),
+            set,
+        }
     }
 
     fn draw(ui: &mut Ui, icon: IconHandle, tint: RgbaF32) {
@@ -108,16 +100,12 @@ impl Icons {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    let icons = Icons::load(ui);
-    live(ui, k, &icons);
+pub(crate) fn build(ui: &mut Ui, k: Kit, icons: &Icons) {
+    live(ui, k, icons);
     cursors(ui, k);
 
     Section::new("Sizes")
-        .apis(&[
-            api!(Ui::load_icons as fn(&Ui, IconTable) -> IconSet),
-            api!(IconSet::by_name),
-        ])
+        .apis(&[api!(Assets::load_icons), api!(IconSet::by_name)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,

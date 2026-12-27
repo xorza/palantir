@@ -396,7 +396,7 @@ mod press {
             enter: ms(225),
             exit: ms(150),
         });
-        h.ui_mut().set_scheme_theme(scheme, theme).unwrap();
+        h.set_scheme_theme(scheme, theme).unwrap();
         let id = WidgetId::from_hash("button");
         let record = move |ui: &mut Ui| {
             Button::new().id(id).size((80.0, 30.0)).show(ui);
@@ -497,13 +497,13 @@ mod press {
         h.press(Vec2::new(30.0, 10.0), PointerButton::Left);
         h.frame(&mut record);
         assert_eq!(press_draws(&h).len(), 1, "premise: held");
-        h.ui_mut().set_scheme_theme(scheme, plain).unwrap();
+        h.set_scheme_theme(scheme, plain).unwrap();
         h.set_time(ms(1020)).frame(&mut record);
         assert_eq!(press_draws(&h), [], "the theme draws none");
         h.release(PointerButton::Left);
         h.set_time(ms(1040)).frame(&mut record);
         assert!(h.ui().state::<PressList>(id).is_none(), "the press is gone");
-        h.ui_mut().set_scheme_theme(scheme, drawing).unwrap();
+        h.set_scheme_theme(scheme, drawing).unwrap();
         h.set_time(ms(1060)).frame(&mut record);
         assert_eq!(press_draws(&h), []);
     }

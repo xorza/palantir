@@ -31,7 +31,7 @@ marked `#[animate(snap)]` or `#[animate(lerp_only)]` are excluded from it. Both
 apply to structs with named fields only.
 
 `EffectParams`, re-exported at the crate root beside its trait, describes a `#[repr(C)]` struct
-field by field, with each field's name, offset and WGSL type, which `Ui::load_effect` checks
+field by field, with each field's name, offset and WGSL type, which `Assets::load_effect` checks
 against the effect's WGSL parameter struct.
 
 `#[derive(ThemeWalk)]` is palantir's own: a theme part's walks over its text, press and material

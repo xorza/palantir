@@ -64,7 +64,7 @@ impl Display {
     }
 
     /// The application's own scale, multiplied onto [`Self::system_scale`]. Set through
-    /// [`Ui::set_user_scale`](crate::Ui::set_user_scale), which is app-global.
+    /// [`WindowSettings::user_scale`](crate::WindowSettings::user_scale).
     #[inline]
     pub const fn user_scale(&self) -> UserScale {
         self.user_scale

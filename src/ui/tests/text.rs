@@ -673,7 +673,9 @@ fn a_load_reaches_the_cascade_and_the_screen() {
         ),
         UVec2::new(400, 300),
     );
-    h.ui().load_font(INTER).expect("the bundled Inter loads");
+    h.assets()
+        .load_font(INTER)
+        .expect("the bundled Inter loads");
     // `i` is where a proportional and a fixed-advance face disagree most; monospace
     // resolves to Inter until the load below.
     let id = WidgetId::from_hash("label");
@@ -694,7 +696,7 @@ fn a_load_reaches_the_cascade_and_the_screen() {
         "premise: a warm frame's two rects describe one arrangement",
     );
 
-    h.ui()
+    h.assets()
         .load_font(MONO)
         .expect("the bundled JetBrains Mono loads");
     let report = h.frame(record);

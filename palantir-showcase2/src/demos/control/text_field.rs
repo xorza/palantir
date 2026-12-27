@@ -260,7 +260,7 @@ fn field_id() -> WidgetId {
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
-    use palantir::{App, Harness, Key};
+    use palantir::{Harness, Key};
 
     use crate::app_state::MAIN_WINDOW;
     use crate::demos::control::text_field::{TextFields, field_id};
@@ -274,10 +274,10 @@ mod tests {
     fn a_buffered_field_keeps_its_text_until_enter() {
         for (preset, while_typing) in [("Bound", "Ring NebulaX"), ("Buffered", "Ring Nebula")] {
             let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-            let mut shell = Shell::open(Page::TextField);
-            h.frame(|ui| {
+            let mut shell = Shell::open(Page::TextField, h.assets());
+            shell.frame(&mut h, |shell, ui| {
                 set_preset::<TextFields>(ui, preset);
-                shell.record(MAIN_WINDOW, ui);
+                shell.show(MAIN_WINDOW, ui);
             });
             h.frame_app(&mut shell);
             let name =

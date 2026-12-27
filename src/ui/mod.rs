@@ -4,9 +4,11 @@
 
 pub(crate) mod added_shape;
 pub(crate) mod app;
+pub(crate) mod assets;
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
 pub(crate) mod edit_end;
+pub(crate) mod frame;
 pub(crate) mod frame_cause;
 pub(crate) mod frame_report;
 pub(crate) mod frame_runtime;
@@ -23,6 +25,7 @@ pub(crate) mod resources;
 pub(crate) mod ui_preferences;
 mod window;
 pub(crate) mod window_frames;
+pub(crate) mod window_settings;
 
 use crate::animation::animated::Animated;
 use crate::animation::animation_map_typed::AnimationClock;
@@ -32,27 +35,15 @@ use crate::animation::motion_role::MotionRole;
 use crate::animation::pass_stamp::PassStamp;
 use crate::cascade::Cascade;
 use crate::clipboard::Clipboard;
-use crate::diagnostics::DebugOverlayConfig;
 use crate::diagnostics::frame_stats::FrameStats;
 use crate::diagnostics::gpu_pass_stats::GpuPassStats;
 use crate::display::Display;
-use crate::display::user_scale::UserScale;
-use crate::effect::effect_source::EffectSource;
-use crate::effect::error::EffectError;
 use crate::gpu::gpu_paint::gpu_views::RecordedView;
-use crate::icons::icon_set::IconSet;
-use crate::icons::icon_table::IconTable;
-use crate::image_registry::error::ImageSizeError;
-use crate::image_registry::image_handle::ImageHandle;
 use crate::input::Input;
 use crate::input::key_reader::KeyReader;
-use crate::primitives::effect::effect_kind::EffectKind;
-use crate::primitives::effect::effect_name::EffectName;
-use crate::primitives::effect::effect_params::EffectParams;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::focus_policy::FocusPolicy;
 use crate::primitives::input::ime_preedit::ImePreedit;
 use crate::primitives::input::input_policy::InputPolicy;
 use crate::primitives::input::interaction::pointer_action::PointerAction;
@@ -70,7 +61,6 @@ use crate::primitives::layout::track::Track;
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::domain::vec2;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::image::Image;
 use crate::primitives::reduction::Reductions;
 use crate::primitives::text::interned_str::InternedStr;
 use crate::primitives::text::text_input::TextInput;
@@ -86,14 +76,11 @@ use crate::scene::tree::NodeChrome;
 use crate::shape::PaintedBy;
 use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::record_store::Resolve;
-use crate::text::error::FontLoadError;
-use crate::text::font_family::FontFamily;
-use crate::text::font_source::FontSource;
 use crate::text::probe::TextProbe;
 use crate::text::run::TextRun;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
-use crate::theme::error::ThemeEffectError;
+use crate::theme::loaded_theme::LoadedTheme;
 use crate::ui::added_shape::AddedShape;
 use crate::ui::frame_runtime::FrameRuntime;
 use crate::ui::host_seam::HostSeam;
@@ -103,21 +90,20 @@ use crate::ui::layout_reads::{LayoutReads, RowFit, ScrollHold};
 use crate::ui::overlay_stack::OverlayStack;
 use crate::ui::record_pass::RecordPass;
 use crate::ui::resources::UiResources;
-use crate::ui::ui_preferences::UiPreferences;
 use crate::ui::window::memory::Memory;
 use crate::ui::window::window_theme::{Motion, WindowTheme};
+use crate::ui::window_settings::WindowSettings;
 use crate::window::cursor_icon::CursorIcon;
 use crate::window::error::ScreenshotError;
 use crate::window::ime_area::{ImeArea, ImeRequest};
 use crate::window::screenshot::{Screenshot, ScreenshotId};
-use crate::window::vsync::Vsync;
 use crate::window::waker::Waker;
 use crate::window::window_config::WindowConfig;
 use crate::window::window_geometry::WindowGeometry;
 use crate::window::window_token::WindowToken;
 use glam::Vec2;
 use std::fmt;
-use std::num::NonZeroU32;
+use std::mem;
 use std::panic::Location;
 use std::rc::Rc;
 use std::time::Duration;
@@ -132,6 +118,12 @@ use std::time::Duration;
 /// imports and which takes `const fn` off them.
 #[derive(Debug)]
 pub struct Ui {
+    /// The window this records.
+    token: WindowToken,
+    /// What the last record said of its window. Its themes reach [`Self::window_theme`], its
+    /// preferences [`FrameRuntime::preferences`], its focus policy the input and its scale the
+    /// frame's display, in [`Self::apply_settings`] alone.
+    pub(crate) settings: WindowSettings,
     forest: Forest,
     /// This window's theme for each scheme, the scheme it shows and the transition between them.
     window_theme: WindowTheme,
@@ -147,9 +139,12 @@ pub struct Ui {
 /// Widget-facing authoring API; mostly one-line delegations to sealed subsystems. The host's side
 /// is on `WindowFrames`.
 impl Ui {
-    fn new(resources: UiResources) -> Self {
-        let preferences = resources.settings().resolve();
+    fn new(token: WindowToken, resources: UiResources) -> Self {
+        let settings = WindowSettings::default();
+        let preferences = resources.settings().resolve(settings.preferences);
         Self {
+            token,
+            settings,
             forest: Forest::new(resources.text().family_keys()),
             window_theme: WindowTheme::new(preferences.scheme),
             resources,
@@ -162,10 +157,72 @@ impl Ui {
         }
     }
 
+    /// Have the window follow `settings`, as its record says them, ahead of its widgets.
+    /// Returns whether what the window shows moved.
+    pub(super) fn apply_settings(&mut self, settings: WindowSettings) -> bool {
+        let preferences = self.resources.settings().resolve(settings.preferences);
+        let held = mem::replace(&mut self.frame_runtime.preferences, preferences);
+        if held.frame_rate != preferences.frame_rate {
+            self.frame_runtime.take_frame_slot();
+        }
+        let motion = self.theme_motion(self.frame_runtime.render_frame_idx);
+        let mut moved = held != preferences
+            || settings.user_scale != self.settings.user_scale
+            || settings.debug_overlay != self.settings.debug_overlay;
+        for (scheme, theme) in [
+            (ColorScheme::Light, &settings.light),
+            (ColorScheme::Dark, &settings.dark),
+        ] {
+            moved |= self.window_theme.set(scheme, theme, motion);
+        }
+        self.window_theme.adopt(preferences.scheme, motion);
+        if self.window_theme.is_moving() {
+            self.frame_runtime.request_repaint();
+        }
+        self.input.set_focus_policy(settings.focus_policy);
+        self.frame_runtime.set_display(Display {
+            user_scale: settings.user_scale,
+            ..self.display()
+        });
+        self.settings = settings;
+        moved
+    }
+
+    /// The settings the window holds.
+    pub(super) fn held_settings(&self) -> WindowSettings {
+        WindowSettings {
+            light: LoadedTheme::new(Rc::clone(self.window_theme.get(ColorScheme::Light))),
+            dark: LoadedTheme::new(Rc::clone(self.window_theme.get(ColorScheme::Dark))),
+            ..self.settings.clone()
+        }
+    }
+
+    /// Move the theme on by the frame's time, and take up what the system answers now, under the
+    /// preferences the last record said.
+    fn follow_system(&mut self) {
+        self.frame_runtime.preferences =
+            self.resources.settings().resolve(self.settings.preferences);
+        // The system answered after the frame before started.
+        let motion = self.theme_motion(self.frame_runtime.render_frame_idx - 1);
+        self.window_theme.advance(self.frame_runtime.dt, motion);
+        self.window_theme
+            .adopt(self.frame_runtime.preferences.scheme, motion);
+    }
+
     /// Which pass of its frame this record is; read it before work that must not replay.
     #[inline]
     pub const fn record_pass(&self) -> RecordPass {
         self.frame_runtime.record_pass
+    }
+
+    /// The window this records.
+    #[inline]
+    pub const fn token(&self) -> WindowToken {
+        self.token
+    }
+
+    pub(crate) const fn resources(&self) -> &UiResources {
+        &self.resources
     }
 
     pub(crate) const fn frame_scene(&self) -> FrameScene<'_> {
@@ -207,72 +264,6 @@ impl Ui {
         self.window_theme.shown()
     }
 
-    /// This window's theme for `scheme`, shown or not. [`Theme::stock`] until set.
-    #[inline]
-    pub const fn scheme_theme(&self, scheme: ColorScheme) -> &Rc<Theme> {
-        self.window_theme.get(scheme)
-    }
-
-    /// Replace this window's theme for `scheme`; takes an `Rc` so swapping prebuilt themes copies
-    /// nothing, and a theme equal to the one the slot holds changes nothing. The other scheme's
-    /// waits until its scheme shows.
-    ///
-    /// The shown scheme's moves there from the next frame, this one keeping what it shows, under
-    /// [`Theme::transition`], as Flutter's `AnimatedTheme` shows each frame's lerp. A turn of the
-    /// scheme runs the same way, under the transition of the theme it turns to. A change mid-way
-    /// starts from the blend shown.
-    ///
-    /// Where transitions snap, it applies at once to the widgets recorded after the call, and asks
-    /// for a frame that records the rest under it. Transitions snap ([`AnimationSpec::SNAP`])
-    /// before the window's second frame, in the first frame after the window was hidden, and with
-    /// motion reduced ([`Reductions::motion`]) or power reduced ([`Reductions::power`]). A theme
-    /// that differs in its transition alone counts as a change.
-    ///
-    /// A live edit, one theme a frame, blends too: under [`AnimationSpec::THEME`] at 60 Hz it
-    /// trails by 89 ms and adds 5 µs a frame over a snap on a laptop. Refused: a second method that
-    /// snaps one change, and a window-wide spec, a mode each caller must restore. Set it on a
-    /// change: a call each frame with an equal theme starts nothing, but builds and compares a
-    /// whole theme.
-    ///
-    /// ```
-    /// # use palantir::{ColorScheme, Preference, Theme, Ui, UiPreferences};
-    /// # fn one_look(ui: &mut Ui) {
-    /// // An app with one look sets it and pins its scheme.
-    /// ui.set_scheme_theme(ColorScheme::Dark, Theme::stock(ColorScheme::Dark))
-    ///     .expect("a stock theme names no press effect");
-    /// ui.set_preferences(UiPreferences {
-    ///     scheme: Preference::Fixed(ColorScheme::Dark),
-    ///     ..ui.preferences()
-    /// });
-    /// # }
-    /// ```
-    ///
-    /// Each effect its press slots name ([`PressEffect`](crate::PressEffect)) builds with its
-    /// alternatives at the next frame that draws, the other scheme's theme's included, so no later
-    /// press, turn of the scheme or switch of a preference stalls on a build. A theme another set
-    /// replaces before that frame builds nothing. Refused: a build at the first press, which stalls
-    /// that frame; a build at the set, which a later set before the frame makes for nothing.
-    ///
-    /// # Errors
-    ///
-    /// A [`ThemeEffectError`] when a press slot names an effect not loaded, or not one over
-    /// [`PressParams`](crate::PressParams), or a slot's material is not loaded, is not a
-    /// material's, or takes another count of parameter lanes than the material holds; the theme
-    /// held before stays.
-    pub fn set_scheme_theme(
-        &mut self,
-        scheme: ColorScheme,
-        theme: impl Into<Rc<Theme>>,
-    ) -> Result<(), ThemeEffectError> {
-        let theme = theme.into();
-        theme.check_effects(self.resources.effects())?;
-        let motion = self.theme_motion(self.frame_runtime.render_frame_idx);
-        if self.window_theme.set(scheme, theme, motion) {
-            self.frame_runtime.request_repaint();
-        }
-        Ok(())
-    }
-
     /// Whether a change of the shown theme made in render frame `changed_in`, or after it and before
     /// the next, may animate. Not before the window's second frame: a change before or during the
     /// first lands on a window that showed nothing, and one right after it is the system's first
@@ -296,22 +287,7 @@ impl Ui {
                 && self.frame_runtime.preferences.transitions.is_reduced())
     }
 
-    /// The person's picks over the system's answers; each
-    /// [`Preference::System`](crate::Preference::System) until set. App-global.
-    #[inline]
-    pub fn preferences(&self) -> UiPreferences {
-        self.resources.settings().preferences()
-    }
-
-    /// Hold the person's picks and ask every window for a frame when one moved. App-global.
-    /// Persisting the picks is the app's.
-    pub fn set_preferences(&mut self, preferences: UiPreferences) {
-        if self.resources.settings().set_preferences(preferences) {
-            self.frame_runtime.request_repaint();
-        }
-    }
-
-    /// The scheme this frame shows: [`UiPreferences::scheme`] resolved against
+    /// The scheme this frame shows: [`UiPreferences::scheme`](crate::UiPreferences::scheme) resolved against
     /// [`Self::system_color_scheme`], or [`ColorScheme::FALLBACK`] where nothing reports one.
     #[inline]
     pub const fn color_scheme(&self) -> ColorScheme {
@@ -325,8 +301,8 @@ impl Ui {
         self.resources.settings().system_color_scheme()
     }
 
-    /// The reductions this frame runs under: [`UiPreferences`]' three resolved against
-    /// [`Self::system_reductions`] at the frame's start, so no frame mixes two. App-global.
+    /// The reductions this frame runs under: [`UiPreferences`](crate::UiPreferences)' three resolved against
+    /// [`Self::system_reductions`] at the frame's start, so no frame mixes two.
     #[inline]
     pub const fn reductions(&self) -> Reductions {
         self.frame_runtime.preferences.reductions
@@ -340,30 +316,14 @@ impl Ui {
         self.resources.settings().system_reductions()
     }
 
-    /// Whether this frame runs with the frame rate reduced: [`UiPreferences::frame_rate`] resolved
+    /// Whether this frame runs with the frame rate reduced: [`UiPreferences::frame_rate`](crate::UiPreferences::frame_rate) resolved
     /// against [`Reductions::power`] at the frame's start. Then every host starts a frame at most
     /// at 30 Hz, on whole refresh periods, input frames included
     /// ([`FrameReport::earliest_repaint_at`](crate::FrameReport::earliest_repaint_at)), and paint
-    /// loops run at that rate. App-global.
+    /// loops run at that rate.
     #[inline]
     pub const fn is_frame_rate_reduced(&self) -> bool {
         self.frame_runtime.preferences.frame_rate.is_reduced()
-    }
-
-    /// At a frame's start, after its clock: move a theme transition one `dt` on, then adopt the
-    /// scheme the app-global settings resolve to. A change of the shown theme moves the theme
-    /// epoch, so the frame records again under it. A frame that snaps motion
-    /// (`Self::motion_snaps`) snaps the theme; a scheme change starts its transition at the theme
-    /// shown. The frame a running transition owes is asked for after the frame's plan takes this
-    /// one's requests (`WindowFrames::open_frame`).
-    fn advance_theme(&mut self) {
-        // A scheme it adopts was picked, or answered by the system, after the frame before started.
-        let motion = self.theme_motion(self.frame_runtime.render_frame_idx - 1);
-        self.window_theme.advance(
-            self.frame_runtime.dt,
-            self.frame_runtime.preferences.scheme,
-            motion,
-        );
     }
 
     // `peek_*` reads without declaring a wake. Plain reads and the event streams declare "wake me
@@ -571,26 +531,13 @@ impl Ui {
     /// [`CursorIcon::Default`] each record pass. Ignored headless.
     #[inline]
     pub const fn request_cursor(&mut self, cursor: CursorIcon) {
-        self.host.window_requests.levels.cursor = cursor;
+        self.host.window_requests.cursor = cursor;
     }
 
     /// The cursor requested so far this record pass.
     #[inline]
     pub const fn cursor(&self) -> CursorIcon {
-        self.host.window_requests.levels.cursor
-    }
-
-    /// Set this window's presentation pacing, a retained level; a real change recreates the
-    /// swapchain after the frame.
-    #[inline]
-    pub const fn set_vsync(&mut self, vsync: Vsync) {
-        self.host.window_requests.levels.vsync = vsync;
-    }
-
-    /// This window's presentation pacing, as last set or as the swapchain was opened.
-    #[inline]
-    pub const fn vsync(&self) -> Vsync {
-        self.host.window_requests.levels.vsync
+        self.host.window_requests.cursor
     }
 
     /// Ask the host for another frame after this one. Cleared at the top of every `frame`. An app
@@ -747,7 +694,7 @@ impl Ui {
     /// maximized or full screen, its live ones while it is neither. Position is `None` where the
     /// platform reports none (Wayland). The size is in the window manager's logical pixels (see
     /// [`Display::system_logical_size`]), since the platform never hears about
-    /// [`Self::set_user_scale`]. An [`OffscreenHost`](crate::OffscreenHost) learns its size with
+    /// [`WindowSettings::user_scale`](crate::WindowSettings::user_scale). An [`OffscreenHost`](crate::OffscreenHost) learns its size with
     /// its first frame, so before that the size is zero, which
     /// [`WindowConfig::with_geometry`] refuses.
     pub fn window_geometry(&self) -> WindowGeometry {
@@ -757,30 +704,6 @@ impl Ui {
                 .restored_size
                 .unwrap_or_else(|| self.display().system_logical_size()),
             placement: place.placement,
-        }
-    }
-
-    /// This app's debug-overlay flags, by value; modify then [`Self::set_debug_overlay`].
-    ///
-    /// ```
-    /// # use palantir::{Checkbox, Configure, Ui};
-    /// # fn demo(ui: &mut Ui) {
-    /// let mut overlay = ui.debug_overlay();
-    /// Checkbox::new(&mut overlay.damage_rect).label("damage rects").show(ui);
-    /// Checkbox::new(&mut overlay.frame_stats).label("frame stats").show(ui);
-    /// ui.set_debug_overlay(overlay);
-    /// # }
-    /// ```
-    #[inline]
-    pub fn debug_overlay(&self) -> DebugOverlayConfig {
-        self.resources.settings().debug_overlay()
-    }
-
-    /// Replace this app's debug-overlay flags, visible in every window.
-    #[inline]
-    pub fn set_debug_overlay(&mut self, overlay: DebugOverlayConfig) {
-        if self.resources.settings().set_debug_overlay(overlay) {
-            self.frame_runtime.request_repaint();
         }
     }
 
@@ -859,133 +782,6 @@ impl Ui {
         };
         let slot = self.forest.add_draw(draw, resolve)?;
         Some(AddedShape::new(self, slot, reads_time))
-    }
-
-    /// Load an icon set and get back an owning [`IconSet`]. Load once and hold it: each load is a
-    /// set of its own, and dropping the last clone unloads the data and rasters at the next submit.
-    /// No `Result`: a malformed icon is reported when drawn.
-    #[inline]
-    pub fn load_icons(&self, table: IconTable) -> IconSet {
-        self.resources.icons().register(table)
-    }
-
-    /// Load an image and get back an owning [`ImageHandle`]; dropping the last clone frees the GPU
-    /// texture. Keep `image` to refill it for [`ImageHandle::update`]. The whole image uploads in the
-    /// frame that asks; [`Self::stream_image`] spreads a large one over several.
-    ///
-    /// # Errors
-    ///
-    /// An image axis exceeds the device's 2D texture limit.
-    #[inline]
-    pub fn load_image(&self, image: &Image) -> Result<ImageHandle, ImageSizeError> {
-        self.resources.load_image(image)
-    }
-
-    /// [`Self::load_image`] in bands of rows, at most 8 MiB of texels a frame over every image that
-    /// streams, so no frame pays for a large one. The image paints nothing until the last band
-    /// lands, which [`ImageHandle::is_resident`] tells: draw a smaller one until then. While an
-    /// image streams, each window that frames asks for another frame, which records. One that fits
-    /// what the frame has left is resident at once.
-    ///
-    /// Takes the image, which it keeps until the last band lands: a device lost meanwhile starts it
-    /// again on the next, where one that is too small for it leaves it not resident.
-    ///
-    /// # Errors
-    ///
-    /// An image axis exceeds the device's 2D texture limit.
-    #[inline]
-    pub fn stream_image(&self, image: Image) -> Result<ImageHandle, ImageSizeError> {
-        self.resources.stream_image(image)
-    }
-
-    /// Register a font and return the [`FontFamily`] of its first face. Permanent (fontdb face ids
-    /// are never reused). A collection registers every face, reachable via
-    /// [`FontFamily::named`](crate::FontFamily::named). Re-shapes this frame's text, and every
-    /// window runs another frame for it, so load a font once: a load each frame keeps them running.
-    ///
-    /// ```
-    /// # fn load(ui: &palantir::Ui, iosevka: &'static [u8]) -> Result<(), palantir::FontLoadError> {
-    /// let mono = ui.load_font(iosevka)?; // the bytes of `include_bytes!("Iosevka.ttf")`
-    /// # Ok(())
-    /// # }
-    /// ```
-    ///
-    /// Bytes only: a font on disk is read by the caller.
-    ///
-    /// # Errors
-    ///
-    /// [`FontLoadError::NoFaces`] when the bytes hold no parsable face,
-    /// [`FontLoadError::FamilyNameTooLong`] when every family it names is longer than a
-    /// [`FontFamily`] holds.
-    #[inline]
-    pub fn load_font(&self, source: impl Into<FontSource>) -> Result<FontFamily, FontLoadError> {
-        self.resources.text().load_font(source)
-    }
-
-    /// Load the effect `source` under `name`, for the app's life, as a font loads; the same name
-    /// again replaces it. The WGSL is parsed with palantir's prelude and validated, `fn effect` is
-    /// checked against the contract ([`EffectSource`]), and its parameter struct against `U`,
-    /// member for member. On a host with a device, its pipelines build when its source says
-    /// ([`EffectSource::prebuild`]), and a wanted effect reloaded builds again before its next
-    /// frame. Every window runs another frame for a load, so load an effect on a change: a load each
-    /// frame keeps them running. Names that start with `palantir.` are palantir's stock effects
-    /// ([`EffectName::RIPPLE`]). App-global. Refused: a handle that unloads an effect when it
-    /// drops, a second route to one effect beside its name.
-    ///
-    /// # Errors
-    ///
-    /// An [`EffectError`] case; the effect loaded under `name` before, if any, stays.
-    ///
-    /// # Panics
-    ///
-    /// When `name` was loaded before with another parameter type, kind or count of image slots;
-    /// when an alternative `source` names
-    /// ([`ReducedEffect::Other`](crate::ReducedEffect::Other)) is not loaded yet, or with other
-    /// ones.
-    #[inline]
-    #[track_caller]
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "a builder chain hands the source by value, and the registry keeps what checking \
-                  it makes, not the source"
-    )]
-    pub fn load_effect<U: EffectParams, K: EffectKind>(
-        &self,
-        name: EffectName<U, K>,
-        source: EffectSource<U, K>,
-    ) -> Result<(), EffectError> {
-        self.resources.effects().load(name, &source)
-    }
-
-    /// Whether an effect is loaded under `name`. App-global.
-    ///
-    /// # Panics
-    ///
-    /// When it was loaded with another parameter type or kind.
-    #[inline]
-    #[track_caller]
-    pub fn has_effect<U: EffectParams, K: EffectKind>(&self, name: EffectName<U, K>) -> bool {
-        self.resources.effects().contains(name)
-    }
-
-    /// Whether a face answers to `family`. Without one, shaping falls back to
-    /// [`FontFamily::SANS`](crate::FontFamily::SANS) and warns once.
-    #[inline]
-    pub fn has_font(&self, family: FontFamily) -> bool {
-        self.resources.text().has_font(family)
-    }
-
-    /// Every family the shaper's database knows, system fonts included. Cold.
-    #[inline]
-    pub fn font_families(&self) -> Vec<FontFamily> {
-        self.resources.text().font_families()
-    }
-
-    /// The largest width or height [`Self::load_image`] accepts (the device's
-    /// `max_texture_dimension_2d`); `None` for a CPU recorder. Larger images are rejected.
-    #[inline]
-    pub fn max_image_dimension(&self) -> Option<NonZeroU32> {
-        self.resources.max_image_dimension()
     }
 
     /// A handle on the host's clipboard, shared by every window of that host. A clone, since a
@@ -1463,34 +1259,6 @@ impl Ui {
         self.input.arranged_scale()
     }
 
-    /// The application's own scale, multiplied onto the platform's; `UserScale::ONE` until set.
-    #[inline]
-    pub fn user_scale(&self) -> UserScale {
-        self.resources.settings().user_scale()
-    }
-
-    /// Scale the whole UI by `scale` on top of the platform factor. App-global; takes effect next
-    /// frame, so this frame's [`Self::display`] reports the old value.
-    ///
-    /// ```
-    /// # use palantir::{Ui, UserScale};
-    /// # fn demo(ui: &mut Ui) {
-    /// // Whatever the app binds its own zoom-in chord to.
-    /// let scale = ui.user_scale();
-    /// ui.set_user_scale(scale.stepped_up());
-    /// # }
-    /// ```
-    ///
-    /// Restore a persisted value from the
-    /// [`WinitHostBuilder::build`](crate::WinitHostBuilder::build) factory. Each distinct scale
-    /// re-rasterizes every glyph; see [`UserScale`].
-    #[inline]
-    pub fn set_user_scale(&mut self, scale: UserScale) {
-        if self.resources.settings().set_user_scale(scale) {
-            self.frame_runtime.request_repaint();
-        }
-    }
-
     /// This frame's monotonic index over frames authoring code ran on. Retained state stamps it to
     /// notice a gap; paint-only frames advance nothing. See [`Self::render_frame_idx`].
     #[inline]
@@ -1562,7 +1330,7 @@ impl Ui {
         self.input.pointer_actions()
     }
 
-    /// Move keyboard focus to `id` now, bypassing [`FocusPolicy`]. Key-class routing moves next
+    /// Move keyboard focus to `id` now, bypassing [`FocusPolicy`](crate::FocusPolicy). Key-class routing moves next
     /// record pass, so a widget that blurs on Escape does not also hand it to the overlay around
     /// it. A widget that cannot take focus (not focusable, disabled or hidden) loses it as the
     /// frame ends. The focus ring keeps its state: shown after a key moved the focus, hidden after a
@@ -1677,18 +1445,6 @@ impl Ui {
         self.input.peek_modifiers()
     }
 
-    /// What a press on a non-focusable widget does to focus. See [`FocusPolicy`].
-    #[inline]
-    pub const fn focus_policy(&self) -> FocusPolicy {
-        self.input.focus_policy()
-    }
-
-    /// Set the press-on-non-focusable behavior. See [`FocusPolicy`].
-    #[inline]
-    pub const fn set_focus_policy(&mut self, p: FocusPolicy) {
-        self.input.set_focus_policy(p);
-    }
-
     /// Which input signal gates a full record pass. See [`InputPolicy`].
     #[inline]
     pub const fn input_policy(&self) -> InputPolicy {
@@ -1714,11 +1470,19 @@ pub(crate) mod internals {
     use crate::scene::forest::Forest;
     use crate::text::shaper::TextShaper;
     use crate::theme::Theme;
+    use crate::theme::color_scheme::ColorScheme;
     use crate::ui::Ui;
+    use crate::ui::assets::Assets;
+    use std::rc::Rc;
 
     impl Ui {
         pub(crate) const fn forest(&self) -> &Forest {
             &self.forest
+        }
+
+        /// What the window's host loads, for a scene that loads as it first records.
+        pub fn assets(&self) -> Assets {
+            Assets::new(self.resources.clone())
         }
 
         pub(crate) fn font_epoch(&self) -> u32 {
@@ -1746,8 +1510,13 @@ pub(crate) mod internals {
             self.forest.collisions.len()
         }
 
-        /// The shown theme, for in-place edits. Gated: apps build a [`Theme`] and call
-        /// [`set_scheme_theme`](Ui::set_scheme_theme). Copy-on-write, so a handle from [`Ui::theme`]
+        /// This window's theme for `scheme`, shown or not.
+        pub const fn scheme_theme(&self, scheme: ColorScheme) -> &Rc<Theme> {
+            self.window_theme.get(scheme)
+        }
+
+        /// The shown theme, for in-place edits. Gated: apps build a [`Theme`] and
+        /// [load](crate::Assets::load_theme) it. Copy-on-write, so a handle from [`Ui::theme`]
         /// keeps its values.
         pub fn theme_mut(&mut self) -> &mut Theme {
             self.window_theme.edit()

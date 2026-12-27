@@ -411,6 +411,15 @@ impl FrameRuntime {
         }
     }
 
+    /// Have the record just made stand for `theme_epoch` and `reductions`, which its own settings
+    /// may have moved past the plan's.
+    pub(super) const fn restate_look(&mut self, theme_epoch: u32, reductions: Reductions) {
+        if let Some(recorded) = &mut self.recorded {
+            recorded.theme_epoch = theme_epoch;
+            recorded.reductions = reductions;
+        }
+    }
+
     /// Whether the images left the state the last record was planned under, as the app updated or
     /// freed one in it.
     pub(super) fn images_moved(&self, image_epoch: u32) -> bool {

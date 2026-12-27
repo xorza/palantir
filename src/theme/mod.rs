@@ -17,6 +17,7 @@ pub(crate) mod error;
 pub(crate) mod expander;
 pub(crate) mod float_material;
 pub(crate) mod focus_ring;
+pub(crate) mod loaded_theme;
 pub(crate) mod look;
 pub(crate) mod menu;
 pub(crate) mod menu_bar;
@@ -175,7 +176,7 @@ pub struct Theme {
     /// From parts: the popup panel's fill at the least alpha that holds [`Palette::text`] at 4.5:1
     /// over any page, opaque where none does.
     pub material_fallback: RgbaF32,
-    /// The spec a change to this theme runs under, whether [`Ui::set_scheme_theme`](crate::Ui::set_scheme_theme)
+    /// The spec a change to this theme runs under, whether [`Assets::load_theme`](crate::Assets::load_theme)
     /// or a scheme turn brought it, as CSS reads the new values of `transition-*`
     /// (<https://www.w3.org/TR/css-transitions-1/>). A blend holds one end's, so read it from
     /// [`Ui::scheme_theme`](crate::Ui::scheme_theme).

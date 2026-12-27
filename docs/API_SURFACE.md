@@ -118,13 +118,27 @@ AnimationSpec
 
 App
     trait App
-        fn record(&mut self, window: WindowToken, ui: &mut Ui)
+        fn record(&mut self, frame: Frame<'_>)
         fn is_busy(&self) -> bool { .. }
         impl<F: FnMut(&mut Ui)> App for F
 
 ArcShape
     struct ArcShape: Clone, Copy, Debug, PaintedBy<Stroke>
         pub const fn at(self, rect: Rect) -> Self
+
+Assets
+    struct Assets: Debug
+        pub fn load_icons(&mut self, table: IconTable) -> IconSet
+        pub fn load_image(&mut self, image: &Image) -> Result<ImageHandle, ImageSizeError>
+        pub fn stream_image(&mut self, image: Image) -> Result<ImageHandle, ImageSizeError>
+        pub fn update_image(&mut self, handle: &ImageHandle, image: &Image) -> Result<(), ImageSizeError>
+        pub fn max_image_dimension(&self) -> Option<NonZeroU32>
+        pub fn load_font(&mut self, source: impl Into<FontSource>) -> Result<FontFamily, FontLoadError>
+        pub fn has_font(&self, family: FontFamily) -> bool
+        pub fn font_families(&self) -> Vec<FontFamily>
+        pub fn load_effect<U: EffectParams, K: EffectKind>(&mut self, name: EffectName<U, K>, source: EffectSource<U, K>) -> Result<(), EffectError>
+        pub fn has_effect<U: EffectParams, K: EffectKind>(&self, name: EffectName<U, K>) -> bool
+        pub fn load_theme(&mut self, theme: impl Into<Rc<Theme>>) -> Result<LoadedTheme, ThemeEffectError>
 
 Axis
     enum Axis: Clone, Copy, Debug, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
@@ -961,6 +975,12 @@ Found
         pub point: Vec2
         pub const fn center_of(rect: Rect) -> Self
 
+Frame
+    struct Frame<'a>: Debug
+        pub const fn token(&self) -> WindowToken
+        pub const fn ui(&self) -> &Ui
+        pub fn begin(self, settings: WindowSettings) -> &'a mut Ui
+
 FramePaint
     enum FramePaint: Clone, Copy, Debug, Eq, PartialEq
         Skip
@@ -1185,6 +1205,8 @@ Harness
         pub fn is_device_lost(&self) -> bool
         pub fn recover(&mut self, gpu: Gpu)
         pub fn capture(&mut self, app: &mut impl App, pixels: &mut Vec<u8>) -> Result<(), PlayError>
+        pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self
+        pub fn assets(&self) -> Assets
         pub const fn ui(&self) -> &Ui
         pub const fn ui_mut(&mut self) -> &mut Ui
 
@@ -1222,6 +1244,7 @@ HostHandle  [features: winit]
     struct HostHandle<T: 'static>: Clone, Debug
         pub fn is_open(&self, window: WindowToken) -> bool
         pub fn is_hidden(&self, window: WindowToken) -> bool
+        pub fn waker(&self, window: WindowToken) -> Waker
         pub fn run_on_main(&self, f: impl FnOnce(&mut T) + Send + 'static) -> Result<(), HostHandleError>
         pub fn quit(&self)
         pub fn remote(&self, window: WindowToken) -> Remote<T>
@@ -1301,7 +1324,6 @@ ImageFilter
 ImageHandle
     struct ImageHandle: Clone, Debug
         pub fn size(&self) -> UVec2
-        pub fn update(&self, image: &Image) -> Result<(), ImageSizeError>
         pub fn is_resident(&self) -> bool
 
 ImagePaint
@@ -1533,6 +1555,9 @@ LineJoin
 LinearGeometry
     struct LinearGeometry: Clone, Copy, Debug, Deserialize<'de>, PartialEq, Serialize
         pub angle: f32
+
+LoadedTheme
+    struct LoadedTheme: Clone, Debug, Default
 
 Locate
     trait Locate<A>: Clone + Debug + Send + 'static
@@ -1790,6 +1815,8 @@ OffscreenHost
     struct OffscreenHost: Debug
         pub const WINDOW: WindowToken
         pub const fn builder(gpu: Gpu) -> OffscreenHostBuilder
+        pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self
+        pub fn assets(&self) -> Assets
         pub const fn ui(&self) -> &Ui
         pub const fn ui_mut(&mut self) -> &mut Ui
         pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta
@@ -3271,12 +3298,9 @@ TriangleShape
 Ui
     struct Ui: Debug
         pub const fn record_pass(&self) -> RecordPass
+        pub const fn token(&self) -> WindowToken
         pub fn waker(&self) -> Waker
         pub const fn theme(&self) -> &Rc<Theme>
-        pub const fn scheme_theme(&self, scheme: ColorScheme) -> &Rc<Theme>
-        pub fn set_scheme_theme(&mut self, scheme: ColorScheme, theme: impl Into<Rc<Theme>>) -> Result<(), ThemeEffectError>
-        pub fn preferences(&self) -> UiPreferences
-        pub fn set_preferences(&mut self, preferences: UiPreferences)
         pub const fn color_scheme(&self) -> ColorScheme
         pub fn system_color_scheme(&self) -> Option<ColorScheme>
         pub const fn reductions(&self) -> Reductions
@@ -3292,8 +3316,6 @@ Ui
         pub const fn now(&self) -> Duration
         pub const fn request_cursor(&mut self, cursor: CursorIcon)
         pub const fn cursor(&self) -> CursorIcon
-        pub const fn set_vsync(&mut self, vsync: Vsync)
-        pub const fn vsync(&self) -> Vsync
         pub const fn request_repaint(&mut self)
         pub fn request_screenshot(&mut self, region: Option<Rect>) -> Result<ScreenshotId, ScreenshotError>
         pub fn screenshot_taken(&self, id: ScreenshotId) -> Option<&Screenshot>
@@ -3304,20 +3326,9 @@ Ui
         pub const fn close_requested(&self) -> bool
         pub const fn keep_open(&mut self)
         pub fn window_geometry(&self) -> WindowGeometry
-        pub fn debug_overlay(&self) -> DebugOverlayConfig
-        pub fn set_debug_overlay(&mut self, overlay: DebugOverlayConfig)
         pub fn gpu_pass_stats(&self) -> &GpuPassStats
         pub fn is_window_open(&self, token: WindowToken) -> bool
         pub fn add_shape<S: PaintedBy<P>, P>(&mut self, shape: S, paint: P) -> Option<AddedShape<'_>>
-        pub fn load_icons(&self, table: IconTable) -> IconSet
-        pub fn load_image(&self, image: &Image) -> Result<ImageHandle, ImageSizeError>
-        pub fn stream_image(&self, image: Image) -> Result<ImageHandle, ImageSizeError>
-        pub fn load_font(&self, source: impl Into<FontSource>) -> Result<FontFamily, FontLoadError>
-        pub fn load_effect<U: EffectParams, K: EffectKind>(&self, name: EffectName<U, K>, source: EffectSource<U, K>) -> Result<(), EffectError>
-        pub fn has_effect<U: EffectParams, K: EffectKind>(&self, name: EffectName<U, K>) -> bool
-        pub fn has_font(&self, family: FontFamily) -> bool
-        pub fn font_families(&self) -> Vec<FontFamily>
-        pub fn max_image_dimension(&self) -> Option<NonZeroU32>
         pub fn clipboard(&self) -> Clipboard
         pub fn fmt(&mut self, args: Arguments<'_>) -> InternedStr
         pub fn intern<'a>(&mut self, text: impl Into<TextInput<'a>>) -> InternedStr
@@ -3343,8 +3354,6 @@ Ui
         pub const fn drop_target(&self) -> Option<WidgetId>
         pub fn is_drop_within(&self, ancestor: WidgetId) -> bool
         pub const fn display(&self) -> Display
-        pub fn user_scale(&self) -> UserScale
-        pub fn set_user_scale(&mut self, scale: UserScale)
         pub const fn record_frame_idx(&self) -> u64
         pub fn inspect(&self, out: &mut Vec<InspectedWidget>)
         pub fn double_click_interval(&self) -> Duration
@@ -3363,8 +3372,6 @@ Ui
         pub const fn modifiers(&mut self) -> Modifiers
         pub const fn peek_pointer_pos(&self) -> Option<Vec2>
         pub const fn peek_modifiers(&self) -> Modifiers
-        pub const fn focus_policy(&self) -> FocusPolicy
-        pub const fn set_focus_policy(&mut self, p: FocusPolicy)
         pub const fn input_policy(&self) -> InputPolicy
         pub const fn set_input_policy(&mut self, p: InputPolicy)
 
@@ -3483,6 +3490,17 @@ WindowPlacement
         pub desktop_pos: Option<IVec2>
         pub maximized: bool
 
+WindowSettings
+    struct WindowSettings: Clone, Debug, Default
+        pub light: LoadedTheme
+        pub dark: LoadedTheme
+        pub preferences: UiPreferences
+        pub user_scale: UserScale
+        pub vsync: Vsync
+        pub focus_policy: FocusPolicy
+        pub debug_overlay: DebugOverlayConfig
+        pub const fn theme_mut(&mut self, scheme: ColorScheme) -> &mut LoadedTheme
+
 WindowToken
     struct WindowToken: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
         pub 0: u64
@@ -3501,13 +3519,12 @@ WinitHostBuilder  [features: winit]
             pub fn title(self, title: impl Into<String>) -> Self
             pub const fn fonts(self, scope: FontScope) -> Self
             pub fn shaper(self, shaper: TextShaper) -> Self
-            pub const fn vsync(self, vsync: Vsync) -> Self
             pub const fn power_preference(self, preference: PowerPreference) -> Self
             pub const fn collect_gpu_stats(self, collect_gpu_stats: bool) -> Self
             pub const fn pixel_snap(self, pixel_snap: bool) -> Self
             pub const fn loop_policy(self, policy: LoopPolicy) -> Self
             pub const fn system_clipboard(self, system_clipboard: bool) -> Self
-            pub fn build(self, create_app: impl FnOnce(&mut Ui, HostHandle<T>) -> T + 'static) -> Result<WinitHost<T>, WinitHostError>
+            pub fn build(self, create_app: impl FnOnce(Assets, HostHandle<T>) -> T + 'static) -> Result<WinitHost<T>, WinitHostError>
 
 WinitHostError  [features: winit]
     #[non_exhaustive]

@@ -74,7 +74,7 @@ impl OffscreenHostBuilder {
 
     /// Physical pixels per logical pixel, standing in for the platform's device pixel ratio;
     /// [`SystemScale::ONE`] by default. The app's scale goes on top through
-    /// [`Ui::set_user_scale`](crate::Ui::set_user_scale).
+    /// [`WindowSettings::user_scale`](crate::WindowSettings::user_scale).
     pub const fn system_scale(mut self, scale: SystemScale) -> Self {
         self.settings.system_scale = scale;
         self

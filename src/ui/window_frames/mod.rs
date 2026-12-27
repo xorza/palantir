@@ -22,6 +22,8 @@ use crate::damage::engine::{DamageEngine, DamageInput};
 use crate::damage::frame_baseline::FrameBaseline;
 use crate::display::Display;
 use crate::display::frame_stamp::FrameStamp;
+#[cfg(feature = "winit")]
+use crate::display::user_scale::UserScale;
 use crate::gpu::wgpu_backend::render_stream::RenderStream;
 use crate::layout::engine::LayoutEngine;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -33,6 +35,7 @@ use crate::scene::id_recipe::IdRecipe;
 use crate::scene::node::Node;
 use crate::ui::Ui;
 use crate::ui::app::App;
+use crate::ui::frame::Frame;
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::{FrameActivity, FramePaint, FrameProcessing, RecordedFrame};
 use crate::ui::frame_runtime::{FrameClassifyInput, FramePlan, RecordBaseline};
@@ -43,6 +46,7 @@ use crate::ui::window_frames::frame_spec::TargetKey;
 use crate::ui::window_frames::presenter::overlay_marks::OverlayMarks;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::ui::window_frames::window_spec::WindowSpec;
+use crate::ui::window_settings::WindowSettings;
 #[cfg(feature = "winit")]
 use crate::window::vsync::Vsync;
 use crate::window::waker::Waker;
@@ -50,7 +54,6 @@ use crate::window::window_commands::WindowCommands;
 use crate::window::window_frame_state::WindowEdges;
 #[cfg(feature = "winit")]
 use crate::window::window_place::WindowPlace;
-use crate::window::window_requests::DrainedRequests;
 use crate::window::window_token::WindowToken;
 use std::mem;
 use std::time::Duration;
@@ -113,7 +116,7 @@ impl WindowFrames {
         } = spec;
         resources.windows().add(token);
         let mut frames = Self {
-            ui: Ui::new(resources.clone()),
+            ui: Ui::new(token, resources.clone()),
             layout: LayoutEngine::new(resources.text().clone()),
             cascade: CascadeEngine::default(),
             damage: DamageEngine::default(),
@@ -195,26 +198,40 @@ impl WindowFrames {
         self.ui.host.window_frame.edges.close_requested = true;
     }
 
-    /// Seed the pacing level from the swapchain the host opened, so a control
-    /// writing its value back does not override an explicit present mode.
-    #[cfg(feature = "winit")]
-    #[inline]
-    pub(crate) const fn seed_vsync(&mut self, vsync: Vsync) {
-        self.ui.host.window_requests.levels.vsync = vsync;
+    /// Edit the settings the window holds, for a host whose app says none of its own, and ask for a
+    /// frame where what it shows moved.
+    pub(crate) fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) {
+        let mut settings = self.ui.held_settings();
+        edit(&mut settings);
+        if self.ui.apply_settings(settings) {
+            self.request_frame();
+        }
     }
 
-    /// Drain this frame's window scratch into `commands` and return what the host applies
-    /// afterwards; see
+    /// The scale the last record said of its window.
+    #[cfg(feature = "winit")]
+    pub(crate) const fn user_scale(&self) -> UserScale {
+        self.ui.settings.user_scale
+    }
+
+    /// The pacing the last record said of its window.
+    #[cfg(feature = "winit")]
+    pub(crate) const fn vsync(&self) -> Vsync {
+        self.ui.settings.vsync
+    }
+
+    /// Drain this frame's window scratch into `commands` and return whether the window outlives a
+    /// close request; see
     /// [`WindowRequests::drain`](crate::window::window_requests::WindowRequests::drain).
-    pub(crate) fn drain_window_output(&mut self, commands: &mut WindowCommands) -> DrainedRequests {
+    pub(crate) fn drain_window_output(&mut self, commands: &mut WindowCommands) -> bool {
         let close_requested = self.ui.host.window_frame.edges.close_requested;
-        let drained = self
+        let kept_open = self
             .ui
             .host
             .window_requests
             .drain(self.token, close_requested, commands);
         self.ui.host.window_frame.edges = WindowEdges::default();
-        drained
+        kept_open
     }
 
     /// The scale the current cascade was laid out at; a host divides event positions by it. `None`
@@ -275,18 +292,13 @@ impl WindowFrames {
     fn open_frame(&mut self, stamp: FrameStamp) -> FramePlan {
         let device_epoch = self.ui.resources.device().epoch();
         self.ui.frame_runtime.begin_frame(stamp);
-        // Before the theme moves on, so a transition it starts reads this frame's motion.
-        self.ui.frame_runtime.preferences = self.ui.resources.settings().resolve();
-        self.ui.advance_theme();
+        self.ui.follow_system();
         self.ui.frame_runtime.take_frame_slot();
         self.ui
             .frame_runtime
             .tick_text_clock(self.ui.resources.text());
         let display_frame = self.ui.resources.text().frame();
         self.ui.resources.images().open_frame(display_frame);
-        if self.target_marks.outlives(self.ui.debug_overlay()) {
-            self.damage_base = DamageBase::Discarded;
-        }
         let record_baseline = RecordBaseline {
             theme_epoch: self.ui.window_theme.epoch(),
             font_epoch: self.ui.resources.text().font_epoch(),
@@ -351,6 +363,11 @@ impl WindowFrames {
         // dropping the ask, which leaves the frame stale until input.
         let loops = self.ui.resources.settings().loop_policy();
         self.ui.frame_runtime.carry_relayout(loops);
+        // The settings the record said are what it recorded under, not a change of the next frame.
+        self.ui.frame_runtime.restate_look(
+            self.ui.window_theme.epoch(),
+            self.ui.frame_runtime.preferences.reductions,
+        );
         self.finalize_frame();
         if double_layout {
             FrameProcessing::DoubleLayout
@@ -384,6 +401,13 @@ impl WindowFrames {
             effect_epoch: self.ui.resources.effects().epoch(),
             collision_overlay: !self.ui.forest.collisions.is_empty(),
         };
+        // The record said a scale or debug marks the frame was not planned under.
+        let restarts = self.target_marks.outlives(self.ui.settings.debug_overlay)
+            || self
+                .ui
+                .frame_runtime
+                .prev_stamp
+                .is_some_and(|prev| !prev.display.raster_eq(&self.ui.display()));
         let input = DamageInput {
             forest: &self.ui.forest,
             cascade: &self.ui.input.arranged.cascade,
@@ -395,6 +419,11 @@ impl WindowFrames {
         let damage = match plan {
             FramePlan::PaintOnly => self.damage.compute_paint_only(input),
             FramePlan::FullRecord { base, .. } => {
+                let base = if restarts {
+                    DamageBase::Discarded
+                } else {
+                    base
+                };
                 self.damage
                     .compute(input, &self.ui.forest.ids.removed, base)
             }
@@ -474,28 +503,25 @@ impl WindowFrames {
     /// The scratch starts with the real focus, and the real input keeps what the pass asked of it
     /// (`set_focus`, `clear_focus`, `withdraw_input_scope`). Afterwards the real input is restored
     /// and `pointer_pos` re-routed against the new cascade. Relayout/repaint requests are
-    /// withdrawn, else frame 1 runs three record passes instead of two. A setting the pass wrote
-    /// holds from frame 2, as in any frame, so it asks for that one; frame 1 writes the held value
-    /// again and asks nothing. Refused: minting frame 1's stamp again, as its input was routed at
-    /// the old scale.
+    /// withdrawn, else frame 1 runs three record passes instead of two. Where
+    /// the pass said another scale than the window opened at, the input kept from before it is
+    /// said again in the new one.
     ///
     /// [`Input`]: crate::input::Input
     fn warmup<T: App>(&mut self, app: &mut T) {
         tracy::zone!("WindowFrames::record_pass.warmup");
+        let opened_at = self.ui.display().scale_factor();
         let scratch = self.ui.input.warmup_scratch();
         let saved_input = mem::replace(&mut self.ui.input, scratch);
         let _ = self.record_pass(app, RecordPass::Warmup);
         let warmup_input = mem::replace(&mut self.ui.input, saved_input);
         self.ui.input.adopt_warmup(warmup_input);
+        let scale = self.ui.display().scale_factor();
+        if scale != opened_at {
+            self.ui.input.restate_scale(opened_at, scale);
+        }
         self.ui.input.refresh_pointer_targets();
         self.ui.frame_runtime.withdraw_requests();
-        let settings = self.ui.resources.settings();
-        let display = self.ui.frame_runtime.stamp().display;
-        let setting_moved = settings.resolve() != self.ui.frame_runtime.preferences
-            || settings.user_scale() != display.user_scale;
-        if setting_moved {
-            self.ui.frame_runtime.request_repaint();
-        }
     }
 
     /// One `pre_record`, user record, `post_record` cycle; returns whether it saw action input,
@@ -516,10 +542,10 @@ impl WindowFrames {
         self.ui.open_node(viewport_id, &Node::viewport(), None);
         {
             tracy::zone!("WindowFrames::record_user");
-            app.record(self.token, &mut self.ui);
+            app.record(Frame::new(&mut self.ui));
         }
         let action_flag = self.ui.input.take_action_flag();
-        if self.ui.debug_overlay().frame_stats {
+        if self.ui.settings.debug_overlay.frame_stats {
             frame_stats_readout::record(&mut self.ui);
         }
         self.ui.close_node();
@@ -604,11 +630,26 @@ pub(crate) mod internals {
     use crate::layout::Layout;
     use crate::layout::engine::LayoutEngine;
     use crate::primitives::geometry::rect::Rect;
+    use crate::theme::Theme;
+    use crate::theme::color_scheme::ColorScheme;
+    use crate::theme::error::ThemeEffectError;
     use crate::ui::app::App;
     use crate::ui::record_pass::RecordPass;
     use crate::ui::window_frames::WindowFrames;
+    use std::rc::Rc;
 
     impl WindowFrames {
+        /// Load `theme` and hold it for `scheme`.
+        pub(crate) fn set_scheme_theme(
+            &mut self,
+            scheme: ColorScheme,
+            theme: impl Into<Rc<Theme>>,
+        ) -> Result<(), ThemeEffectError> {
+            let theme = self.ui.assets().load_theme(theme)?;
+            self.edit_settings(|settings| *settings.theme_mut(scheme) = theme);
+            Ok(())
+        }
+
         pub(crate) const fn layout_mut(&mut self) -> &mut LayoutEngine {
             &mut self.layout
         }

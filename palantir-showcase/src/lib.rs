@@ -63,14 +63,14 @@ pub fn run() -> ExitCode {
 fn window(page: usize) -> Result<(), RunError> {
     Ok(WinitHost::builder(MAIN_WINDOW)
         .window(WindowConfig::new("palantir showcase").with_inner_size(Size::new(1600.0, 1000.0)))
-        .build(move |_ui, _handle| Shell::open(page))
+        .build(move |assets, _handle| Shell::open(page, assets))
         .and_then(WinitHost::run)?)
 }
 
 /// What the visual tests reach: a page recorded as its card records its body.
 #[cfg(feature = "internals")]
 pub mod internals {
-    use palantir::{ColorScheme, Configure, Palette, Panel, Ui, WidgetId};
+    use palantir::{Assets, ColorScheme, Configure, Palette, Panel, Ui, WidgetId};
 
     use crate::app_state::AppState;
     use crate::pages::materials;
@@ -94,10 +94,10 @@ pub mod internals {
         /// # Panics
         ///
         /// When no page has the label.
-        pub fn new(label: &str, scheme: ColorScheme, palette: Palette) -> Self {
+        pub fn new(label: &str, scheme: ColorScheme, palette: Palette, assets: Assets) -> Self {
             Self {
                 page: Shell::page_idx(label).expect("the tour has the page"),
-                app: AppState::new(),
+                app: AppState::new(assets),
                 kits: Kits::default(),
                 scheme,
                 palette,

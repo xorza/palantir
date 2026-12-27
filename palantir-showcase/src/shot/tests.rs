@@ -637,7 +637,7 @@ fn draws_every_page(scheme: ColorScheme) {
     h.set_system_color_scheme(Some(scheme));
     let palette = Palette::stock(scheme);
     for (page, label) in Shell::page_labels().enumerate() {
-        let mut shell = Shell::open(page);
+        let mut shell = Shell::open(page, h.assets());
         h.session(&mut shell).settle().unwrap();
         let shot = h.session(&mut shell).shot(None).unwrap();
         let texels = shot.image().texels();
@@ -702,7 +702,7 @@ fn every_page_records_its_census() {
     let mut census = Vec::new();
     for (page, label) in Shell::page_labels().enumerate() {
         h.resize(size);
-        let mut shell = Shell::open(page);
+        let mut shell = Shell::open(page, h.assets());
         h.session(&mut shell).settle().unwrap();
         h.resize(size + UVec2::new(2, 0));
         h.session(&mut shell).settle().unwrap();

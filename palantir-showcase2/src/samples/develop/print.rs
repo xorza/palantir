@@ -1,6 +1,6 @@
 //! [`Print`]: the picture as a [`Recipe`] develops it, on the GPU, and the count of its tones.
 
-use palantir::{Image, ImageHandle, Ui};
+use palantir::{Assets, Image, ImageHandle};
 
 use crate::samples::develop::recipe::{self, RawTexel, Recipe, Tables};
 use crate::samples::develop::scene;
@@ -21,9 +21,9 @@ pub(super) struct Print {
 }
 
 impl Print {
-    pub(super) fn new(ui: &Ui, recipe: &Recipe) -> Self {
+    pub(super) fn new(assets: &mut Assets, recipe: &Recipe) -> Self {
         let image = Image::blank(scene::SIZE);
-        let handle = ui
+        let handle = assets
             .load_image(&image)
             .expect("a showcase image fits every supported GPU");
         let mut print = Self {
@@ -35,18 +35,18 @@ impl Print {
             tones: [[0; TONES]; 3],
         };
         print.develop();
-        print.upload();
+        print.upload(assets);
         print
     }
 
     /// The picture by `recipe`, to paint with.
-    pub(super) fn by(&mut self, recipe: &Recipe) -> &ImageHandle {
+    pub(super) fn by(&mut self, assets: &mut Assets, recipe: &Recipe) -> &ImageHandle {
         if self.recipe != *recipe {
             self.recipe = *recipe;
             self.develop();
-            self.upload();
+            self.upload(assets);
         } else if !self.handle.is_resident() {
-            self.upload();
+            self.upload(assets);
         }
         &self.handle
     }
@@ -67,9 +67,9 @@ impl Print {
         }
     }
 
-    fn upload(&self) {
-        self.handle
-            .update(&self.image)
+    fn upload(&self, assets: &mut Assets) {
+        assets
+            .update_image(&self.handle, &self.image)
             .expect("a showcase image fits every supported GPU");
     }
 }
@@ -87,7 +87,8 @@ mod tests {
     #[test]
     fn the_tones_count_every_texel() {
         let h = Harness::builder(UVec2::new(8, 8)).mono().build();
-        let mut print = Print::new(h.ui(), &Recipe::default());
+        let mut assets = h.assets();
+        let mut print = Print::new(&mut assets, &Recipe::default());
         let middle = |print: &Print| {
             print.tones().map(|tones| {
                 assert_eq!(tones.iter().sum::<u32>(), SIZE.x * SIZE.y);
@@ -100,7 +101,7 @@ mod tests {
             exposure: 1.5,
             ..Recipe::default()
         };
-        print.by(&brighter);
+        print.by(&mut assets, &brighter);
         let after = middle(&print);
         assert!(
             before.iter().zip(after).all(|(&b, a)| b < a),

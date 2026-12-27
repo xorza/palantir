@@ -1,8 +1,8 @@
 //! Icons: a toolbar of four, each an SVG drawn into the texture at the very size it shows at.
 
 use palantir::{
-    Align, Configure, IconHandle, IconPaint, IconSet, IconTable, Panel, RgbaF32, Shape, Sizing,
-    Text, Ui, WidgetId,
+    Align, Assets, Configure, IconHandle, IconPaint, IconSet, IconTable, Panel, RgbaF32, Shape,
+    Sizing, Text, Ui,
 };
 
 use crate::app_state::AppState;
@@ -90,7 +90,7 @@ impl Demo for Icons {
             seen_in: &[],
             apis: &[
                 api!(type IconTable),
-                api!(Ui::load_icons as fn(&Ui, IconTable) -> IconSet),
+                api!(Assets::load_icons),
                 api!(IconSet::by_name),
                 api!(IconPaint::tint),
                 api!(IconPaint::desaturate),
@@ -172,8 +172,8 @@ impl Demo for Icons {
         inspector.flag("gray", &mut self.gray);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
-        let icons = loaded(ui);
+    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+        let icons = app.demo_icons.icons;
         Panel::wrap_hstack()
             .gap(24.0)
             .line_gap(24.0)
@@ -205,25 +205,21 @@ fn tile(ui: &mut Ui, k: Kit, name: &'static str, size: f32, paint: IconPaint) {
         });
 }
 
-/// The set with its handles, which own nothing: dropping the set unloads its icons.
+/// The bundled icons in the order of [`NAMES`]. The handles own nothing: dropping the set unloads
+/// its icons.
 #[derive(Debug)]
-struct Loaded {
+pub(crate) struct DemoIcons {
     #[expect(dead_code, reason = "held so its icons stay loaded")]
     set: IconSet,
     icons: [IconHandle; 4],
 }
 
-/// The bundled icons in the order of [`NAMES`], loaded once a window.
-fn loaded(ui: &mut Ui) -> [IconHandle; 4] {
-    ui.with_state_or_insert_with(
-        WidgetId::from_hash("showcase::icons::set"),
-        |ui| {
-            let table = IconTable::from_svgs(NAMES.into_iter().zip(SVGS))
-                .expect("the bundled icons are readable SVGs with distinct names");
-            let set = ui.load_icons(table);
-            let icons = NAMES.map(|name| set.by_name(name).expect("a bundled icon"));
-            Loaded { set, icons }
-        },
-        |_, loaded: &mut Loaded| loaded.icons,
-    )
+impl DemoIcons {
+    pub(crate) fn load(assets: &mut Assets) -> Self {
+        let table = IconTable::from_svgs(NAMES.into_iter().zip(SVGS))
+            .expect("the bundled icons are readable SVGs with distinct names");
+        let set = assets.load_icons(table);
+        let icons = NAMES.map(|name| set.by_name(name).expect("a bundled icon"));
+        Self { set, icons }
+    }
 }
