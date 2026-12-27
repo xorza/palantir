@@ -4,13 +4,13 @@ mod board;
 mod dial;
 mod patch;
 
-use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     Align, Button, Configure, Panel, Rect, Scroll, Shape, ShortcutMods, SizeSpec, Sizing, Stroke,
     Text, VAlign, WidgetId, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Gesture, PageKind, source};
 use crate::look::kit::Kit;
@@ -41,13 +41,12 @@ struct Patchbay {
 
 fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
     app.with_page::<Patchbay, _>(|app, state| {
-        state.board.edit(ui);
         Panel::vstack()
             .size(SizeSpec::FILL)
             .gap(M.space.lg)
             .show(ui, |ui| {
                 Part::of(Page::Overlays, SizeSpec::FILL_W)
-                    .show(ui, app, k, |ui, _| toolbar(ui, k, &mut state.board));
+                    .show(ui, app, k, |ui, _| toolbar(ui, k, &state.board));
                 Part::of(Page::Scroll, SizeSpec::FILL)
                     .inside()
                     .show(ui, app, k, |ui, app| {
@@ -63,7 +62,7 @@ fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
     });
 }
 
-fn toolbar(ui: &mut Ui, k: Kit, board: &mut Board) {
+fn toolbar(ui: &mut Ui, k: Kit, board: &Board) {
     Panel::hstack()
         .size(SizeSpec::FILL_W)
         .gap(M.space.sm)
@@ -72,11 +71,9 @@ fn toolbar(ui: &mut Ui, k: Kit, board: &mut Board) {
             let viewport = ui.tracked_size(board::view_id());
             let add = Button::new().label("Add node ▾").show(ui);
             board.add_menu(ui, &add, viewport);
-            if Button::new().label("Show all").show(ui).clicked()
-                && let Some(viewport) = viewport
-            {
-                board.frame(ui, viewport);
-            }
+            Button::new().label("Show all").show(ui).on_click(ui, |_| {
+                Action::page(|page: &mut Patchbay| page.board.settled = false)
+            });
             let zoom = 100.0 * Scroll::zoom(ui, board::view_id());
             let zoom = fmt!(ui, "{zoom:.0}%");
             Text::new(zoom).style(&k.t.mono(k.t.ink_dim)).show(ui);
@@ -109,7 +106,7 @@ fn monitor(ui: &mut Ui, app: &mut AppState, k: Kit, state: &mut Patchbay) {
                 .show(ui, app, k, |ui, _| screen(ui, k, state));
             Part::of(Page::CustomWidget, SizeSpec::HUG)
                 .small()
-                .show(ui, app, k, |ui, _| level(ui, k, &mut state.board));
+                .show(ui, app, k, |ui, _| level(ui, k, &state.board));
         });
 }
 
@@ -129,13 +126,17 @@ fn screen(ui: &mut Ui, k: Kit, state: &mut Patchbay) {
     });
 }
 
-fn level(ui: &mut Ui, k: Kit, board: &mut Board) {
-    let out = board.patch.out_mut();
+fn level(ui: &mut Ui, k: Kit, board: &Board) {
+    let out = board.patch.out();
     Panel::vstack()
         .gap(M.space.xs)
         .child_align(Align::CENTER)
         .show(ui, |ui| {
-            Dial::new(&mut out.knob, LEVEL).show(ui, k);
+            Dial::new(out.knob, LEVEL)
+                .show(ui, k)
+                .on_event(ui, |&knob| {
+                    Action::page(move |page: &mut Patchbay| page.board.patch.out_mut().knob = knob)
+                });
             let percent = 100.0 * out.knob;
             let level = fmt!(ui, "{} {percent:.0}%", out.kind.knob());
             Text::new(level).style(&k.t.caption()).show(ui);

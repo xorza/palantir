@@ -1,5 +1,5 @@
 //! The scrollbar overlay: what it reserves from the viewport, the per-axis
-//! track/thumb pair, and how bar interaction folds into the scroll offset.
+//! track/thumb pair.
 
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
@@ -15,15 +15,15 @@ use crate::theme::scrollbar::ScrollbarTheme;
 use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
-use crate::widgets::scroll::scroll_state::{ScrollState, ThumbTravel};
-use crate::widgets::scroll::{Scroll, ScrollGeometry};
+use crate::widgets::scroll::Scroll;
+use crate::widgets::scroll::scroll_moves::ScrollMoves;
+use crate::widgets::scroll::viewports::Viewport;
 
-/// One scrollbar axis: the two overlay leaves and last frame's interaction on each.
+/// One scrollbar axis: the two overlay leaves and last frame's interaction on the thumb.
 #[derive(Copy, Clone, Debug)]
 struct BarAxis {
     track_id: WidgetId,
     thumb_id: WidgetId,
-    track: Response,
     thumb: Response,
 }
 
@@ -55,8 +55,7 @@ impl BarAxis {
     }
 }
 
-/// Both scrollbars: ids, last frame's interaction, and the paint theme. Read before the `&mut`
-/// state borrow, since reading a response borrows all of `Ui`.
+/// Both scrollbars: ids, last frame's interaction, and the paint theme.
 #[derive(Debug)]
 pub(super) struct Bars {
     theme: ScrollbarTheme,
@@ -66,23 +65,18 @@ pub(super) struct Bars {
 
 impl Bars {
     /// Last frame's responses of the bars of the scroll `scroll` answers for, with the scroll's
-    /// own `disabled` folded in: the cascade reaches the bars with it a frame later, so a scroll
-    /// disabled mid-drag would still pan for one.
+    /// own `disabled` folded in: the cascade reaches the bars with it a frame later.
     pub(super) fn read(ui: &Recorder, scroll: &Response, theme: &ScrollbarTheme) -> Self {
         let scroll_id = Scroll::viewport_id(scroll.id);
         let disabled = scroll.disabled;
         let axis = |track: &str, thumb: &str| {
             let (track_id, thumb_id) = (scroll_id.with(track), scroll_id.with(thumb));
-            let read = |id| {
-                let mut state = ui.response_for(id);
-                state.merge_disabled(disabled);
-                state
-            };
+            let mut thumb = ui.response_for(thumb_id);
+            thumb.merge_disabled(disabled);
             BarAxis {
                 track_id,
                 thumb_id,
-                track: read(track_id),
-                thumb: read(thumb_id),
+                thumb,
             }
         };
         Self {
@@ -98,32 +92,11 @@ impl Bars {
         [(Axis::Y, &self.v), (Axis::X, &self.h)]
     }
 
-    /// Fold this frame's bar interaction into the offset: thumb drags first, then track pages.
-    /// Two passes because a page click reads the offset a same-frame drag on the *other* axis
-    /// moved, and the drag anchor is one slot shared by both axes.
-    /// `scale` is the arranged one.
-    pub(super) fn drive(
-        &self,
-        state: &mut ScrollState,
-        geometry: ScrollGeometry,
-        scale: Option<f32>,
-    ) {
-        let axes = geometry.bars.axes;
+    /// Have the bar of each axis the scroll of `viewport` pans move it.
+    pub(super) fn take_input(&self, ui: &mut Recorder, viewport: Viewport) {
         for (axis, bar) in self.axes() {
-            if !axes.pans(axis) {
-                continue;
-            }
-            let travel = geometry.thumb(axis, state).map(ThumbTravel::of);
-            state.apply_thumb_drag(axis, bar.thumb.left.drag, travel, scale);
-        }
-        for (axis, bar) in self.axes() {
-            if !axes.pans(axis) || !bar.track.clicked() {
-                continue;
-            }
-            if let (Some(pointer_local), Some(thumb)) =
-                (bar.track.pointer_local, geometry.thumb(axis, state))
-            {
-                state.apply_track_page(axis, thumb, axis.main_v(pointer_local));
+            if viewport.frame.axes.pans(axis) {
+                ScrollMoves::take_bar(ui, viewport, axis, bar.track_id, bar.thumb_id);
             }
         }
     }

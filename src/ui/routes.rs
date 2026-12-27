@@ -1,5 +1,8 @@
 //! [`Routes`]: where each edge of a recorded frame goes: a widget's behavior, or a row of the app.
 
+use std::any::Any;
+use std::fmt;
+
 use crate::common::type_slots::{Slot, TypeSlots};
 use crate::input::key_reader::KeyReader;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -14,8 +17,6 @@ use crate::ui::behavior::{Behavior, Hears, WidgetInput};
 use crate::ui::commands::UiCommands;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::window::Window;
-use std::any::Any;
-use std::fmt;
 
 /// What a record routed: kept until the next record, as the tree is, over paint-only frames too, so
 /// an edge meets the frame on the screen. As GPUI calls the listeners of its `rendered_frame`
@@ -54,6 +55,8 @@ pub(super) enum On {
     /// Escape, where it is granted to this overlay itself, also a disabled one.
     Escape(WidgetId),
     CloseRequest,
+    /// The focus came to this widget or into its subtree.
+    FocusIn(WidgetId),
 }
 
 /// An edge of one widget.
@@ -84,6 +87,8 @@ pub(super) enum KeyMatch {
     Every,
     /// A strike of a class, no repeat, while the focus is in the widget.
     Strike(KeyFilter, WidgetId),
+    /// A press of a class while the focus is in the widget.
+    Within(KeyFilter, WidgetId),
 }
 
 /// Where the edge goes.
@@ -136,6 +141,7 @@ impl KeyMatch {
                     && matches!(press.class(), KeyClass::Space | KeyClass::Enter)
                     && classes.takes(press.class())
             }
+            Self::Within(classes, _) => classes.takes(press.class()),
         }
     }
 }

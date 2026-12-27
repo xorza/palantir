@@ -1,7 +1,11 @@
 //! The incremental walk against a full one, and the gates that bust reuse.
 
+use glam::UVec2;
+use glam::Vec2;
+
 use crate::cascade::cascade_input_hash::CascadeInputHash;
 use crate::cascade::engine::CascadeCtx;
+use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -9,20 +13,16 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::stroke::Stroke;
-use crate::ui::recorder::Recording;
-
-use crate::host::harness::Harness;
 use crate::primitives::paint::line_style::LineCap;
+use crate::primitives::paint::stroke::Stroke;
 use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
 use crate::shape::Shape;
 use crate::text::font_scope::test_internals::INTER;
 use crate::ui::internals::Ui;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::UVec2;
-use glam::Vec2;
 
 #[test]
 fn cascade_input_hash_collapses_visual_zero_noise_of_lengths_alone() {
@@ -273,11 +273,13 @@ fn incremental_scroll_matches_full() {
     };
     let mut h = Harness::mono(UVec2::splat(300));
     h.frame(build);
-    Scroll::set_offset(
-        h.ui_mut(),
-        WidgetId::from_hash("scroll"),
-        Vec2::new(0.0, 40.0),
-    );
+    h.command(|commands| {
+        Scroll::set_offset(
+            commands,
+            WidgetId::from_hash("scroll"),
+            Vec2::new(0.0, 40.0),
+        );
+    });
     let rebuilds = h.frames().cascade().counters.full_rebuilds();
     h.frame(build);
 

@@ -1,6 +1,10 @@
 //! The batching census of scenes the showcase lacks: the calls each one's main pass records and
 //! why its groups closed, which a change to batching moves.
 
+use std::cell::Cell;
+
+use glam::{UVec2, Vec2};
+
 use crate::diagnostics::gpu_pass_stats::PassCounts;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::OffscreenHost;
@@ -16,13 +20,13 @@ use crate::primitives::paint::stroke::Stroke;
 use crate::renderer::frontend::composer::paint_order::test_internals::{Closes, GroupCloses};
 use crate::shape::Shape;
 use crate::ui::internals::Ui;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
+use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
-use glam::{UVec2, Vec2};
-use std::cell::Cell;
 
 #[derive(Debug)]
 struct Census {
@@ -98,7 +102,7 @@ fn a_scroll_viewport_cuts_its_first_and_last_rows() {
     let list = WidgetId::from_hash("list");
     let offset = Cell::new(Vec2::ZERO);
     let census = census_of(|ui| {
-        Scroll::set_offset(ui, list, Vec2::new(0.0, 10.0));
+        ui.with_state::<ScrollState, _>(list, |_, state| state.set_offset(Vec2::new(0.0, 10.0)));
         Scroll::vertical()
             .id(list)
             .size((Sizing::fixed(200.0), Sizing::fixed(100.0)))

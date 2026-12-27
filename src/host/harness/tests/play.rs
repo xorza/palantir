@@ -1,4 +1,16 @@
-use crate::UiCommands;
+use std::cell::Cell;
+use std::convert::Infallible;
+use std::num::NonZeroU32;
+use std::slice;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Sender};
+use std::time::{Duration, Instant};
+use std::vec;
+
+use glam::{UVec2, Vec2};
+use half::f16;
+
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationSpec;
 use crate::common::thread as threads;
@@ -32,6 +44,7 @@ use crate::renderer::row_table::SOFT_ROWS;
 use crate::shape::Shape;
 use crate::ui::app::App;
 use crate::ui::commands::Commands;
+use crate::ui::commands::UiCommands;
 use crate::ui::frame::Frame;
 use crate::ui::frame_report::FramePaint;
 use crate::ui::internals::Ui;
@@ -47,17 +60,6 @@ use crate::window::screenshot::MAX_PENDING_SCREENSHOTS;
 use crate::window::window_commands::WindowCommand;
 use crate::window::window_config::WindowConfig;
 use crate::window::window_token::WindowToken;
-use glam::{UVec2, Vec2};
-use half::f16;
-use std::cell::Cell;
-use std::convert::Infallible;
-use std::num::NonZeroU32;
-use std::slice;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Sender};
-use std::time::{Duration, Instant};
-use std::vec;
 
 fn tile(ui: &mut Ui) {
     Block::new()

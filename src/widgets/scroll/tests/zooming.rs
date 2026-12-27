@@ -1,5 +1,7 @@
 //! What a pinch, a wheel and a modifier do to the scale.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::internals::panic_probe;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -22,7 +24,6 @@ use crate::widgets::scroll::tests::support::{
     SURFACE, build, fixed_block, read_state, zoom_driven,
 };
 use crate::widgets::scroll::zoom_config::ZoomConfig;
-use glam::{UVec2, Vec2};
 
 #[test]
 fn nested_non_zoom_scroll_routes_pinch_to_zoomable_ancestor() {
@@ -501,19 +502,19 @@ fn zoomable_needs_both_axes() {
 fn zoomed_padding_keeps_both_content_ends_reachable() {
     let scroll_id = WidgetId::from_hash("scroll");
     let content_id = WidgetId::from_hash("content");
-    let show = |ui: &mut Ui, zoom: f32, pan: Vec2| {
+    let show = |ui: &mut Ui| {
         Scroll::both()
             .id(scroll_id)
             .zoomable()
-            .zoom_by(ZoomFactor::new(zoom).expect("a test zoom is a factor"))
-            .pan_by(pan)
             .padding(10.0)
             .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
             .show(ui, |ui| fixed_block(ui, content_id, 400.0, 400.0));
     };
     let mut h = Harness::mono(SURFACE);
-    h.frame(|ui| show(ui, 1.0, Vec2::ZERO));
-    h.frame(|ui| show(ui, 2.0, Vec2::ZERO));
+    h.frame(show);
+    let twice = ZoomFactor::new(2.0).unwrap();
+    h.command(|commands| Scroll::zoom_by(commands, scroll_id, twice));
+    h.frame(show);
     let gutter = 200.0 - 2.0 * 10.0 - h.rect(content_id).unwrap().size.w;
     let shown = 200.0 - gutter - 2.0 * 10.0;
 
@@ -521,8 +522,9 @@ fn zoomed_padding_keeps_both_content_ends_reachable() {
         (Vec2::splat(-1e4), 0.0, 10.0),
         (Vec2::splat(1e4), 800.0 - shown, 10.0 + shown),
     ] {
-        h.frame(|ui| show(ui, 1.0, pan));
-        h.frame(|ui| show(ui, 1.0, Vec2::ZERO));
+        h.command(|commands| Scroll::pan_by(commands, scroll_id, pan));
+        h.frame(show);
+        h.frame(show);
         assert_eq!(
             h.state::<ScrollState>(scroll_id).unwrap().offset(),
             Vec2::splat(offset)
@@ -661,7 +663,7 @@ fn a_narrowed_or_dropped_config_coerces_the_stored_zoom() {
     );
     h.frame(|ui| zoom_driven(ui, &[1.0]));
     h.frame(|ui| zoom_driven(ui, &[2.0]));
-    Scroll::set_offset(h.ui_mut(), id, Vec2::new(120.0, 80.0));
+    h.command(|commands| Scroll::set_offset(commands, id, Vec2::new(120.0, 80.0)));
     assert_eq!(
         (Scroll::offset(h.ui(), id), Scroll::zoom(h.ui(), id)),
         (Vec2::new(120.0, 80.0), 2.0),
@@ -680,7 +682,7 @@ fn a_narrowed_or_dropped_config_coerces_the_stored_zoom() {
         "no config",
     );
 
-    Scroll::set_zoom(h.ui_mut(), id, 4.0);
+    h.command(|commands| Scroll::set_zoom(commands, id, 4.0));
     assert_eq!(
         (Scroll::offset(h.ui(), id), Scroll::zoom(h.ui(), id)),
         (Vec2::new(240.0, 160.0), 4.0),
@@ -745,10 +747,10 @@ fn a_zoom_past_every_range_lands_on_its_end() {
     for (zoom, offset, want) in [(0.5, 0.0, 0.0), (1.0, 100.0, 1000.0)] {
         let mut h = Harness::mono(SURFACE);
         h.prime(2, |ui| zoom_driven(ui, &[]));
-        Scroll::set_zoom(h.ui_mut(), id, zoom);
-        Scroll::set_offset(h.ui_mut(), id, Vec2::new(offset, 0.0));
+        h.command(|commands| Scroll::set_zoom(commands, id, zoom));
+        h.command(|commands| Scroll::set_offset(commands, id, Vec2::new(offset, 0.0)));
         h.frame(|ui| zoom_driven(ui, &[]));
-        Scroll::set_zoom(h.ui_mut(), id, f32::MAX);
+        h.command(|commands| Scroll::set_zoom(commands, id, f32::MAX));
         h.frame(|ui| zoom_driven(ui, &[]));
         assert_eq!(read_state(&h).zoom(), 10.0);
         assert_eq!(read_state(&h).offset(), Vec2::new(want, 0.0), "from {zoom}");

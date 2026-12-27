@@ -5,13 +5,15 @@ pub(crate) mod appearance_panel;
 mod rail;
 mod shortcuts;
 
-use crate::action::{Action, Ui};
+use std::mem;
+use std::vec;
+
 use palantir::{
     App, Assets, Border, Button, Chrome, Commands, Configure, Corners, Frame, InternedStr, Panel,
     Scroll, Shortcut, SizeSpec, Text, TextWrap, VAlign, Window, WindowToken, fmt,
 };
-use std::vec;
 
+use crate::action::{Action, Ui};
 use crate::app_state::{AppState, SECOND_WINDOW};
 use crate::catalog;
 use crate::demos::respond::windows;
@@ -45,7 +47,7 @@ impl Shell {
         let k = self.kit(ui);
 
         Panel::hstack().size(SizeSpec::FILL).show(ui, |ui| {
-            rail::show(ui, &mut self.app, k);
+            rail::show(ui, &self.app, k);
             self.card(ui, k);
         });
 
@@ -130,6 +132,9 @@ impl App for Shell {
     ) {
         for action in actions {
             action.run(&mut self.app, commands);
+        }
+        if mem::take(&mut self.app.route.reveal) {
+            rail::reveal(commands, self.app.route.page());
         }
     }
 

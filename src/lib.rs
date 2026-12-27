@@ -194,7 +194,6 @@ pub mod widget {
     pub use crate::widget_core::configure::ConfigureDefaults;
     pub use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
     pub use crate::widget_core::widget::{Authored, Widget};
-    pub use crate::widgets::dock::dock_view::{Applying, Emitting};
     pub use crate::widgets::menu::{CallerOwned, TriggerOwned};
     pub use palantir_derive::{Animatable, Lerp};
 
@@ -476,7 +475,6 @@ pub use widget_core::click_outside::ClickOutside;
 pub use widget_core::configure::Configure;
 pub use widget_core::inner_response::InnerResponse;
 pub use widget_core::menu_landing::MenuLanding;
-pub use widget_core::value_response::ValueResponse;
 pub use widgets::block::Block;
 pub use widgets::bound_num::Numeric;
 pub use widgets::button::Button;
@@ -528,8 +526,9 @@ pub use widgets::tabs::tab_chip::TabChip;
 pub use widgets::tabs::tab_item::TabItem;
 pub use widgets::tabs::tab_key::TabKey;
 pub use widgets::tabs::tab_move::TabMove;
-pub use widgets::tabs::tab_strip::{TabOverflow, TabStrip, TabStripResponse};
-pub use widgets::tabs::tabbed_view::{TabbedView, TabbedViewResponse};
+pub use widgets::tabs::tab_operation::TabOperation;
+pub use widgets::tabs::tab_strip::{TabOverflow, TabStrip};
+pub use widgets::tabs::tabbed_view::TabbedView;
 pub use widgets::text::Text;
 pub use widgets::text_edit::TextEdit;
 pub use widgets::text_edit::text_event::TextEvent;

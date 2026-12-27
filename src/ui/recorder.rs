@@ -1,6 +1,13 @@
 //! [`Recorder`], a record in progress, and [`Recording`], the calls on it that run a body. It records
 //! through `Node` and shapes, never through a widget, so it sits below the authoring layer.
 
+use std::fmt;
+use std::ops::Deref;
+use std::panic::Location;
+use std::time::Duration;
+
+use glam::Vec2;
+
 use crate::animation::animated::Animated;
 use crate::animation::animation_map_typed::AnimationClock;
 use crate::animation::animation_request::AnimationRequest;
@@ -64,11 +71,6 @@ use crate::window::ime_area::ImeRequest;
 use crate::window::screenshot::ScreenshotId;
 use crate::window::window_config::WindowConfig;
 use crate::window::window_token::WindowToken;
-use glam::Vec2;
-use std::fmt;
-use std::ops::Deref;
-use std::panic::Location;
-use std::time::Duration;
 
 /// A record in progress: the nodes, shapes and layers widgets author a frame through, over the
 /// [`Window`] it is for. Coordinates are logical pixels; `Display::scale_factor` converts to
@@ -258,20 +260,6 @@ impl Recorder {
             .shortcut_pressed_at(reader, shortcut.into())
     }
 
-    /// How many presses this frame match `shortcut`, OS repeats among them, read as
-    /// [`Self::shortcut_pressed_as`] reads one.
-    #[inline]
-    pub(crate) fn shortcut_presses_as(
-        &mut self,
-        reader: WidgetId,
-        shortcut: impl Into<Shortcut>,
-    ) -> u32 {
-        let reader = self.key_reader_as(reader);
-        self.window
-            .input
-            .shortcut_presses_at(reader, shortcut.into())
-    }
-
     /// Wake for a press of `key`, whatever the modifiers.
     pub(crate) fn watch_key(&mut self, key: Key) {
         self.window.input.watch_key(key);
@@ -315,6 +303,31 @@ impl Recorder {
         let on = KeyMatch::Shortcut(shortcut, OpenEdit::Keep);
         let on = On::Key(on, self.key_reader());
         self.routes.behave(on, whole, behavior);
+    }
+
+    /// Have `behavior` take, for the widget `id`, each press of `classes` while the focus is in it,
+    /// that no scope between the two claims: for one with no scope of its own, whose keys are what
+    /// the widgets in it leave.
+    pub(crate) fn behave_on_keys_within<B: Behavior>(
+        &mut self,
+        classes: KeyFilter,
+        id: WidgetId,
+        behavior: B,
+    ) {
+        let on = On::Key(KeyMatch::Within(classes, id), self.key_reader_as(id));
+        self.routes.behave(on, id, behavior);
+    }
+
+    /// Have `behavior` take, for the widget `whole`, the focus as it comes to `container` or to a
+    /// widget in it from anywhere, as a `WidgetInput::Focus` of `true`: the
+    /// [`focusin`](https://w3c.github.io/uievents/#event-type-focusin) of the web.
+    pub(crate) fn behave_on_focus_in<B: Behavior>(
+        &mut self,
+        container: WidgetId,
+        whole: WidgetId,
+        behavior: B,
+    ) {
+        self.routes.behave(On::FocusIn(container), whole, behavior);
     }
 
     /// Close the overlay `overlay` on Escape and on a press on its barrier.

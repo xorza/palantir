@@ -6,8 +6,6 @@ pub(crate) mod configurator;
 pub(crate) mod configure;
 pub(crate) mod inner_response;
 pub(crate) mod menu_landing;
-pub(crate) mod menu_pick;
 pub(crate) mod overlay_scope;
 pub(crate) mod press_list;
-pub(crate) mod value_response;
 pub(crate) mod widget;

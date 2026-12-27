@@ -1,18 +1,18 @@
 //! A live dock: drag a chip to another pane's edge to split, into its strip to join, onto a
 //! divider to resize.
 
+use palantir::widget::Recorder;
+use palantir::{
+    Block, Button, Chrome, ColorPicker, Configure, Corners, DockDrop, DockOperation, DockState,
+    DockTabMenu, DockTabs, DockView, InternedStr, MenuItem, Panel, RgbaF32, Size, SizeSpec, Sizing,
+    SplitHalf, SplitSide, SplitSize, TabChip, Text, fmt,
+};
+
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::tokens::M;
-use palantir::widget::Recorder;
-use palantir::{
-    Block, Button, Chrome, ColorPicker, Configure, Corners, DockDrop, DockOperation, DockState,
-    DockTabMenu, DockTabs, DockView, InternedStr, MenuItem, Panel, RgbaF32, Size, SizeSpec, Sizing,
-    SplitHalf, SplitSide, SplitSize, TabChip, Text, WidgetId, fmt,
-};
-use std::mem;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Tab {
@@ -49,8 +49,6 @@ impl Tab {
 #[derive(Debug)]
 struct State {
     dock: DockState<Tab>,
-    /// The frame's operation sink, reused so the page allocates once.
-    operations: Vec<DockOperation<Tab>>,
     /// The last operation a gesture asked of the arrangement, for the log.
     last: Option<DockOperation<Tab>>,
     /// The canvas's color, which the layers pane picks.
@@ -61,12 +59,6 @@ impl State {
     fn operate(&mut self, operation: DockOperation<Tab>) {
         self.last = Some(operation);
         self.dock.apply(operation);
-    }
-
-    fn apply_operations(&mut self) {
-        for operation in mem::take(&mut self.operations) {
-            self.operate(operation);
-        }
     }
 }
 
@@ -92,7 +84,6 @@ impl Default for State {
         dock.apply(DockOperation::ActivateTab { tab: Tab::Canvas });
         Self {
             dock,
-            operations: Vec::new(),
             last: None,
             color: RgbaF32::hex(0x3b82f6),
         }
@@ -183,9 +174,7 @@ impl DockTabs for Panes {
             MenuItem::new(label)
                 .id_salt(label)
                 .show(ui)
-                .on_click(ui, move |_| {
-                    Action::page(move |s: &mut State| s.operate(operation))
-                });
+                .on_click(ui, move |_| operate(operation));
         }
     }
 }
@@ -194,27 +183,25 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
     app.with_page::<State, _>(|_, s| {
         reopen_row(ui, k, s);
         Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
-            // The scan settles the arrangement before the record walks it, so a click draws on
-            // the frame it lands.
-            s.operations.clear();
-            let dock_id = WidgetId::from_hash("showcase::dock");
-            DockView::scan(ui, dock_id, &s.dock, &mut s.operations);
-            s.apply_operations();
             let mut panes = Panes {
                 k,
                 color: s.color,
                 last: s.last,
             };
-            DockView::emitting(dock_id, &s.dock, &mut s.operations)
+            DockView::new(&s.dock)
                 .min_pane(140.0)
-                .show(ui, &mut panes);
-            s.apply_operations();
+                .show(ui, &mut panes)
+                .on_operation(ui, operate);
         });
     });
 }
 
+fn operate(operation: DockOperation<Tab>) -> Action {
+    Action::page(move |s: &mut State| s.operate(operation))
+}
+
 /// Re-open closed tabs so the demo can't be emptied down to the pinned pane.
-fn reopen_row(ui: &mut Ui, k: Kit, s: &mut State) {
+fn reopen_row(ui: &mut Ui, k: Kit, s: &State) {
     let all_open = OPENABLE.iter().all(|&t| s.dock.find_tab(t).is_some());
     let line = if all_open {
         "every tab is open — drag a chip onto a pane edge to split it"
@@ -227,23 +214,19 @@ fn reopen_row(ui: &mut Ui, k: Kit, s: &mut State) {
             if s.dock.find_tab(tab).is_some() {
                 continue;
             }
-            if Button::new()
+            Button::new()
                 .id_salt(tab.label())
                 .label(tab.label())
                 .show(ui)
-                .clicked()
-            {
-                s.dock.apply(DockOperation::OpenTab { tab });
-            }
+                .on_click(ui, move |_| {
+                    Action::page(move |s: &mut State| s.dock.apply(DockOperation::OpenTab { tab }))
+                });
         }
-        if Button::new()
+        Button::new()
             .id_salt("reset")
             .label("Reset layout")
             .show(ui)
-            .clicked()
-        {
-            *s = State::default();
-        }
+            .on_click(ui, |_| Action::page(|s: &mut State| *s = State::default()));
     });
 }
 

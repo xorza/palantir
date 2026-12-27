@@ -2,6 +2,10 @@
 //! configures, reads its last-frame state through, and records. Identity resolves
 //! on first contact with [`Ui`](crate::Ui) and stays put unless an identity setter replaces it.
 
+use std::panic::Location;
+
+use glam::Vec2;
+
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_slot::AnimationSlot;
 use crate::primitives::color::RgbaF32;
@@ -49,8 +53,6 @@ use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::press_list::PressList;
-use glam::Vec2;
-use std::panic::Location;
 
 /// A widget's identity: the recipe it was given, until first contact with `Ui` resolves it, then
 /// the id it resolved to, kept because resolution is not pure (`SeenIds` bumps a raw id another
@@ -341,13 +343,6 @@ impl Widget {
     pub fn shortcut_pressed(&mut self, ui: &mut Recorder, shortcut: impl Into<Shortcut>) -> bool {
         let id = self.resolve(ui);
         ui.shortcut_pressed_as(id, shortcut)
-    }
-
-    /// How many presses of `shortcut` this frame holds, OS repeats among them, granted as
-    /// [`Self::shortcut_pressed`] says.
-    pub(crate) fn presses_of(&mut self, ui: &mut Recorder, shortcut: impl Into<Shortcut>) -> u32 {
-        let id = self.resolve(ui);
-        ui.shortcut_presses_as(id, shortcut)
     }
 
     /// [`Self::shortcut_pressed`] for `key` whatever the modifiers, as [`Recorder::key_pressed`]

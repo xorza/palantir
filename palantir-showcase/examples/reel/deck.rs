@@ -1,5 +1,8 @@
 //! [`Deck`]: the reel's one window, every slide a live subtree on one pan-zoom canvas.
-use crate::Ui;
+use std::rc::Rc;
+use std::time::Duration;
+use std::vec;
+
 use palantir::glam::Vec2;
 use palantir::{
     Align, App, Assets, Block, Border, Button, Checkbox, Chrome, ClipMode, ColorScheme, ComboBox,
@@ -9,10 +12,8 @@ use palantir::{
     TextSteps, Theme, UiPreferences, WidgetId, WindowSettings, ZoomConfig, fmt,
 };
 use palantir::{Commands, Recording, Window};
-use std::rc::Rc;
-use std::time::Duration;
-use std::vec;
 
+use crate::Ui;
 use crate::cube::{Cube, CubeHandle};
 use crate::dock::{self, Panes, Tab};
 use crate::motion::{self, Point, View};
@@ -123,7 +124,6 @@ pub(crate) struct Deck {
     name: String,
     check: bool,
     dock: DockState<Tab>,
-    operations: Vec<DockOperation<Tab>>,
     cube: CubeHandle,
 }
 
@@ -151,7 +151,6 @@ impl Deck {
             name: String::new(),
             check: true,
             dock: dock::state(),
-            operations: Vec::new(),
             cube: Cube::handle(),
         }
     }
@@ -161,7 +160,7 @@ impl Deck {
     }
 }
 
-/// What the widgets slide and the morph's checkbox hand over.
+/// What the widgets slide, the morph's checkbox and the dock hand over.
 #[derive(Debug)]
 pub(crate) enum Action {
     Switch(bool),
@@ -169,6 +168,7 @@ pub(crate) enum Action {
     Blend(&'static str),
     Check(bool),
     Rename(String),
+    Dock(DockOperation<Tab>),
 }
 
 impl App for Deck {
@@ -182,6 +182,7 @@ impl App for Deck {
                 Action::Blend(name) => self.combo = name,
                 Action::Check(on) => self.check = on,
                 Action::Rename(name) => self.name = name,
+                Action::Dock(operation) => self.dock.apply(operation),
             }
         }
     }
@@ -464,12 +465,11 @@ impl Deck {
         // Zooms in to 6× and back over 9 s.
         let zoom = 6.0_f32.powf(0.5 - 0.5 * (std::f32::consts::TAU * t / 9.0).cos());
         let inner = id(6, "zoom");
-        Scroll::set_zoom(ui, inner, zoom);
-        Scroll::set_offset(ui, inner, Vec2::new(300.0, 150.0) * (zoom - 1.0));
         Self::page(ui, 6, "Crisp at any scale", |ui| {
             Scroll::both()
                 .id(inner)
                 .zoom_config(ZoomConfig::new(1.0..=8.0, 1.1))
+                .held_at(Vec2::new(300.0, 150.0) * (zoom - 1.0), zoom)
                 .hidden_bars()
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
@@ -509,27 +509,17 @@ impl Deck {
         });
     }
 
-    fn docking(&mut self, ui: &mut Ui) {
-        let Self {
-            dock, operations, ..
-        } = self;
+    fn docking(&self, ui: &mut Ui) {
         Self::page(ui, 7, "Dock and windows", |ui| {
             Panel::vstack()
                 .id(id(7, "host"))
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
-                    operations.clear();
-                    let dock_id = id(7, "dock");
-                    DockView::scan(ui, dock_id, dock, operations);
-                    for operation in operations.drain(..) {
-                        dock.apply(operation);
-                    }
-                    DockView::emitting(dock_id, dock, operations)
+                    DockView::new(&self.dock)
+                        .id(id(7, "dock"))
                         .min_pane(160.0)
-                        .show(ui, &mut Panes);
-                    for operation in operations.drain(..) {
-                        dock.apply(operation);
-                    }
+                        .show(ui, &mut Panes)
+                        .on_operation(ui, Action::Dock);
                 });
         });
     }

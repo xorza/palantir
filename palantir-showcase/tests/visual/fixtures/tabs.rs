@@ -53,23 +53,20 @@ fn tab_strip_matches_golden() {
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn tabbed_view_matches_golden() {
     fn scene(ui: &mut Ui) {
-        ui.with_state::<usize, _>(WidgetId::from_hash("visual.page"), |ui, page| {
-            *page = 1;
-            TabbedView::new(page, &["Color", "Geometry", "Metadata"])
-                .id_salt("pages")
-                .size(SizeSpec::FILL)
-                .show(ui, |ui, idx| {
-                    Panel::vstack()
-                        .id_salt("page")
-                        .size(SizeSpec::FILL)
-                        .padding(14.0)
-                        .show(ui, |ui| {
-                            Text::new(["Color", "Geometry", "Metadata"][idx])
-                                .id_salt("page-title")
-                                .show(ui);
-                        });
-                });
-        });
+        TabbedView::new(1, &["Color", "Geometry", "Metadata"])
+            .id_salt("pages")
+            .size(SizeSpec::FILL)
+            .show(ui, |ui, idx| {
+                Panel::vstack()
+                    .id_salt("page")
+                    .size(SizeSpec::FILL)
+                    .padding(14.0)
+                    .show(ui, |ui| {
+                        Text::new(["Color", "Geometry", "Metadata"][idx])
+                            .id_salt("page-title")
+                            .show(ui);
+                    });
+            });
     }
 
     GoldenName::TabbedView.assert_settled_scene(UVec2::new(360, 140), 2, scene);

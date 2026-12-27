@@ -1,21 +1,20 @@
 //! Dock: an editor's panes, which split, join, resize and close.
 
-use crate::action::{Action, Ui};
-use crate::stage::change;
 use palantir::widget::Recorder;
 use palantir::{
     Align, AllowedSplits, Block, Button, Chrome, ColorPicker, Configure, Corners, DockDrop,
     DockOperation, DockState, DockTabMenu, DockTabs, DockView, InternedStr, MenuItem, Panel,
     RgbaF32, Size, SizeSpec, SplitHalf, SplitSide, SplitSize, TabChip, TabOverflow, Text, TextWrap,
-    WidgetId, fmt,
+    fmt,
 };
-use std::mem;
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
+use crate::stage::change;
 use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
@@ -59,8 +58,6 @@ pub(crate) struct DockDemo {
     overflow: TabOverflow,
     menus: bool,
     dock: DockState<Tab>,
-    /// What this frame's gestures asked of the arrangement, a buffer kept from frame to frame.
-    operations: Vec<DockOperation<Tab>>,
     last: Option<DockOperation<Tab>>,
     paint: RgbaF32,
 }
@@ -81,7 +78,6 @@ impl Default for DockDemo {
                 (Tab::Color, SplitSide::Right, SplitSize::Ratio(0.6)),
                 (Tab::Log, SplitSide::Bottom, log),
             ]),
-            operations: Vec::new(),
             last: None,
             paint: RgbaF32::hex(0x3b82f6),
         }
@@ -167,43 +163,34 @@ impl Demo for DockDemo {
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
-        // Settled before the record walks it, so a click draws in the frame it lands.
-        DockView::scan(ui, dock_id(), &self.dock, &mut self.operations);
-        self.apply_operations();
         let mut panes = Panes {
             k,
             menus: self.menus,
             paint: self.paint,
             last: self.last,
         };
-        DockView::emitting(dock_id(), &self.dock, &mut self.operations)
+        DockView::new(&self.dock)
             .min_pane(self.min_pane)
             .allowed_splits(self.splits)
             .overflow(self.overflow)
-            .show(ui, &mut panes);
-        self.apply_operations();
+            .show(ui, &mut panes)
+            .on_operation(ui, operate);
         self.reopen_buttons(ui);
     }
 }
 
-fn dock_id() -> WidgetId {
-    WidgetId::from_hash("showcase::dock::view")
+fn operate(operation: DockOperation<Tab>) -> Action {
+    change(move |demo: &mut DockDemo| demo.operate(operation))
 }
 
 impl DockDemo {
-    fn apply_operations(&mut self) {
-        for operation in mem::take(&mut self.operations) {
-            self.operate(operation);
-        }
-    }
-
     fn operate(&mut self, operation: DockOperation<Tab>) {
         self.last = Some(operation);
         self.dock.apply(operation);
     }
 
     /// A button for each closed tab, which opens it in the pane in focus.
-    fn reopen_buttons(&mut self, ui: &mut Ui) {
+    fn reopen_buttons(&self, ui: &mut Ui) {
         Panel::hstack()
             .align(Align::BOTTOM_RIGHT)
             .margin(M.space.md)
@@ -214,10 +201,12 @@ impl DockDemo {
                         continue;
                     }
                     let label = fmt!(ui, "+ {}", tab.label());
-                    let button = Button::new().id_salt(tab).label(label);
-                    if button.show(ui).clicked() {
-                        self.dock.apply(DockOperation::OpenTab { tab });
-                    }
+                    let button = Button::new().id_salt(tab).label(label).show(ui);
+                    button.on_click(ui, move |_| {
+                        change(move |demo: &mut Self| {
+                            demo.dock.apply(DockOperation::OpenTab { tab });
+                        })
+                    });
                 }
             });
     }
@@ -305,9 +294,7 @@ impl DockTabs for Panes {
             };
             let split = DockOperation::MoveTab { tab: menu.tab, to };
             let item = MenuItem::new(label).id_salt(label).show(ui);
-            item.on_click(ui, move |_| {
-                change(move |d: &mut DockDemo| d.operate(split))
-            });
+            item.on_click(ui, move |_| operate(split));
         }
     }
 }

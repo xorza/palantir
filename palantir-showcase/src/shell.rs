@@ -1,7 +1,8 @@
 //! The showcase's shell: a grouped navigation rail and a titled page card, both driven by
 //! [`PAGES`].
 
-use crate::action::{Action, Ui};
+use std::{mem, vec};
+
 use palantir::{
     Align, App, Assets, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Commands, Configure,
     Corners, DebugOverlayConfig, EditEnd, FontFamily, Frame, Justify, Key, OpenEdit, Palette,
@@ -9,8 +10,8 @@ use palantir::{
     TextEdit, TextWrap, Tooltip, UserScale, VAlign, Vsync, WidgetId, Window, WindowConfig,
     WindowSettings, WindowToken, fmt,
 };
-use std::vec;
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::appearance::{Appearance, SEEDS};
 use crate::job::Job;
@@ -446,12 +447,9 @@ impl Shell {
     }
 
     /// The navigation rail: brand, search, the grouped pages it finds, and the appearance footer.
-    fn rail(&mut self, ui: &mut Ui, k: Kit) {
+    fn rail(&self, ui: &mut Ui, k: Kit) {
         let navigation = Navigation::new(ui.theme(), k.t);
-        let mut list = rail::list(WidgetId::from_hash(LIST));
-        if let Some(item) = self.reveal_target(ui) {
-            list = list.reveal(item);
-        }
+        let list = rail::list(WidgetId::from_hash(LIST));
         rail::show(ui, k.t, |ui| {
             rail::brand(ui, k.t, "palantir", "widget tour");
             rail::block(ui, |ui| self.search(ui));
@@ -507,28 +505,6 @@ impl Shell {
                 .margin((rail::INSET, 0.0, 0.0, 0.0))
                 .show(ui);
         }
-    }
-
-    /// The open page's item while the keyboard's pick waits to come into view. [`Scroll::reveal`]
-    /// pans to it once both laid out; until then each frame asks for the next.
-    fn reveal_target(&mut self, ui: &mut Ui) -> Option<WidgetId> {
-        if !self.app.route.reveal {
-            return None;
-        }
-        let page = &PAGES[self.app.route.active];
-        if !page.matches(&self.app.route.query) {
-            // The search hides the item, so there is nothing to bring into view.
-            self.app.route.reveal = false;
-            return None;
-        }
-        let item = page.item_id();
-        let laid_out = |id| ui.response_for(id).layout_rect.is_some();
-        if laid_out(WidgetId::from_hash(LIST)) && laid_out(item) {
-            self.app.route.reveal = false;
-        } else {
-            ui.request_repaint();
-        }
-        Some(item)
     }
 
     /// The tour's preferences, the accent and the UI scale, and the diagnostics behind one button.
@@ -630,6 +606,10 @@ impl App for Shell {
         self.app.now = window.now();
         for action in actions {
             action.run(&mut self.app, commands);
+        }
+        if mem::take(&mut self.app.route.reveal) {
+            let item = PAGES[self.app.route.active].item_id();
+            Scroll::reveal(commands, WidgetId::from_hash(LIST), item);
         }
     }
 

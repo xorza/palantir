@@ -1,6 +1,12 @@
 //! The node setters and ids as each bundled widget hands them to its `Widget`, which
 //! `widget_core`'s own tests cannot name.
 
+use std::cell::RefCell;
+use std::panic::Location;
+use std::rc::Rc;
+
+use glam::{UVec2, Vec2};
+
 use crate::gpu::gpu_paint::gpu_paint_ref::test_internals::NoopPaint;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
@@ -34,6 +40,8 @@ use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_strip::ColorStrip;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::combo_box::ComboBox;
+use crate::widgets::dock::dock_state::DockState;
+use crate::widgets::dock::dock_view::DockView;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::expander::Expander;
@@ -57,10 +65,6 @@ use crate::widgets::tabs::tab_strip::TabStrip;
 use crate::widgets::tabs::tabbed_view::TabbedView;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::{block::Block, button::Button, grid::Grid, panel::Panel, text::Text};
-use glam::{UVec2, Vec2};
-use std::cell::RefCell;
-use std::panic::Location;
-use std::rc::Rc;
 
 fn node_of<W: Configure>(widget: &mut W) -> &mut Node {
     let Configurator { widget } = widget.configure();
@@ -92,7 +96,7 @@ fn widget_specific_node_setters_reach_the_inner_node() {
 
 /// Every constructor takes its caller's line for its id, so two widgets a caller writes on two
 /// lines keep two states: one without `#[track_caller]` names a line of its own file, which makes
-/// all its widgets twins. A constructor that derives its id from an argument is no row: `DockView`,
+/// all its widgets twins. A constructor that derives its id from an argument is no row:
 /// `PopupTrigger::on`, `Tooltip::on` and `Menu`'s others.
 #[test]
 fn every_constructor_takes_its_call_site_for_an_id() {
@@ -108,11 +112,13 @@ fn every_constructor_takes_its_call_site_for_an_id() {
     }
     let color = RgbaF32::WHITE;
     let coords = ColorCoords::new(ColorModel::Hsv, 0.0, 0.0, 1.0);
-    let (number, mut page) = (0.5_f64, 0_usize);
-    let (text, mut split) = (String::new(), SplitSize::HALF);
+    let number = 0.5_f64;
+    let (text, split) = (String::new(), SplitSize::HALF);
     let paint = Rc::new(RefCell::new(NoopPaint));
+    let dock = DockState::new(0_u32);
     let rows = [
         ("Block", site(Block::new())),
+        ("DockView", site(DockView::new(&dock))),
         ("Button", site(Button::new())),
         ("Checkbox", site(Checkbox::new(false))),
         (
@@ -158,18 +164,15 @@ fn every_constructor_takes_its_call_site_for_an_id() {
         ("Separator::along", site(Separator::along(Axis::X))),
         ("Slider", site(Slider::new(number, 0.0..=1.0))),
         ("Spinner", site(Spinner::new())),
-        ("Splitter::row", site(Splitter::row(&mut split))),
-        ("Splitter::col", site(Splitter::col(&mut split))),
-        (
-            "Splitter::along",
-            site(Splitter::along(Axis::X, &mut split)),
-        ),
+        ("Splitter::row", site(Splitter::row(split))),
+        ("Splitter::col", site(Splitter::col(split))),
+        ("Splitter::along", site(Splitter::along(Axis::X, split))),
         ("Switch", site(Switch::new(false))),
         ("TabStrip", site(TabStrip::new(&[]))),
-        ("TabbedView::new", site(TabbedView::new(&mut page, &["a"]))),
+        ("TabbedView::new", site(TabbedView::new(0, &["a"]))),
         (
             "TabbedView::labeled",
-            site(TabbedView::labeled(&mut page, &["a"], |_| "a")),
+            site(TabbedView::labeled(0, &["a"], |_| "a")),
         ),
         ("Text", site(Text::new("a"))),
         ("TextEdit::new", site(TextEdit::new(text.as_str()))),

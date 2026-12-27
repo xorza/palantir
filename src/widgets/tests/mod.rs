@@ -202,8 +202,7 @@ fn widget_setters_check_their_kinds() {
         drop(DragValue::new(value).range(f64::NAN..=1.0));
     });
 
-    let mut ratio = SplitSize::HALF;
-    let _ = Splitter::row(&mut ratio)
+    let _ = Splitter::row(SplitSize::HALF)
         .min_pane(0.0)
         .min_ratio(0.0)
         .min_ratio(0.5);
@@ -213,23 +212,12 @@ fn widget_setters_check_their_kinds() {
         (0.6, "a ratio floor must be at most 0.5"),
     ] {
         panic_probe::assert_panics_with(rule, || {
-            let mut ratio = SplitSize::HALF;
-            drop(Splitter::row(&mut ratio).min_ratio(bad));
+            drop(Splitter::row(SplitSize::HALF).min_ratio(bad));
         });
     }
     let length: [fn(); 4] = [
-        || {
-            let mut ratio = SplitSize::HALF;
-            drop(Splitter::row(&mut ratio).min_pane(-1.0));
-        },
-        || {
-            let state = DockState::new(0_u32);
-            let mut operations = Vec::new();
-            drop(
-                DockView::emitting(WidgetId::from_hash("kinds.dock"), &state, &mut operations)
-                    .min_pane(f32::NAN),
-            );
-        },
+        || drop(Splitter::row(SplitSize::HALF).min_pane(-1.0)),
+        || drop(DockView::new(&DockState::new(0_u32)).min_pane(f32::NAN)),
         || drop(Scroll::both().content_margin(Spacing::new(0.0, -1.0, 0.0, 0.0))),
         || {
             let _ = Anchor::below(Rect::ZERO).with_gap(f32::INFINITY);
@@ -239,12 +227,7 @@ fn widget_setters_check_their_kinds() {
         panic_probe::assert_panics_with(domain::LENGTH_RULE, set);
     }
     let edge_fraction = |fraction: f32| {
-        let state = DockState::new(0_u32);
-        let mut operations = Vec::new();
-        drop(
-            DockView::emitting(WidgetId::from_hash("kinds.dock"), &state, &mut operations)
-                .edge_fraction(fraction),
-        );
+        drop(DockView::new(&DockState::new(0_u32)).edge_fraction(fraction));
     };
     edge_fraction(0.5);
     for bad in [-0.1, 0.6, f32::NAN] {
@@ -253,14 +236,12 @@ fn widget_setters_check_their_kinds() {
         });
     }
     let offset: [fn(); 5] = [
-        || drop(Scroll::both().pan_by(Vec2::new(f32::NAN, 0.0))),
+        || drop(Scroll::both().held_at(Vec2::new(f32::NAN, 0.0), 1.0)),
         || {
             let mut h = Harness::mono(SURFACE);
-            Scroll::set_offset(
-                h.ui_mut(),
-                WidgetId::from_hash("s"),
-                Vec2::new(0.0, f32::NAN),
-            );
+            h.command(|commands| {
+                Scroll::set_offset(commands, WidgetId::from_hash("s"), Vec2::new(0.0, f32::NAN));
+            });
         },
         || {
             let _ = Anchor::at_point(Vec2::new(0.0, f32::INFINITY));
@@ -335,9 +316,7 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
 
     const OPTIONS: [&str; 2] = ["a", "b"];
     let mut h = Harness::mono(UVec2::new(800, 1200));
-    let mut ratio = SplitSize::Ratio(f32::NAN);
     let gone = "gone";
-    let (mut page, mut no_page) = (9_usize, 0_usize);
     let dragged = f64::NAN;
     let coords = ColorCoords::new(ColorModel::Okhsv, f32::NAN, f32::INFINITY, f32::NAN);
     let gradient = Gradient::horizontal([
@@ -351,18 +330,18 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
             .show(ui, |ui| {
                 ProgressBar::new(f32::NAN).show(ui);
                 ProgressBar::new(f32::INFINITY).show(ui);
-                Splitter::row(&mut ratio)
+                Splitter::row(SplitSize::Ratio(f32::NAN))
                     .size((Sizing::fixed(200.0), Sizing::fixed(40.0)))
                     .show(ui, |_, _| {});
                 ComboBox::new(&gone, OPTIONS).show(ui);
                 ComboBox::new(&gone, []).show(ui);
-                TabbedView::new(&mut page, &OPTIONS)
+                TabbedView::new(9, &OPTIONS)
                     .size((Sizing::fixed(200.0), Sizing::fixed(60.0)))
                     .show(ui, |ui, i| {
                         Text::new(OPTIONS[i]).show(ui);
                     });
                 let no_tabs: [&str; 0] = [];
-                TabbedView::new(&mut no_page, &no_tabs)
+                TabbedView::new(0, &no_tabs)
                     .size((Sizing::fixed(200.0), Sizing::fixed(60.0)))
                     .show(ui, |_, _| {});
                 let items = [TabItem::new(TabKey::of(1), ui.intern("one"))];
@@ -403,7 +382,6 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
     }
     let paint = format!("{:?}", h.encode_paint());
     assert!(!paint.contains("NaN"), "a NaN reached paint");
-    assert_eq!((page, no_page), (9, 0), "no binding was written back");
 }
 
 /// A widget with its own input scope takes its keys under an application root's scope.
@@ -514,18 +492,16 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     });
     assert!(opened, "ColorButton");
 
-    let mut ratio = SplitSize::HALF;
-    press(id.with("divider"), Key::End, |ui: &mut Ui| {
-        under_root(ui, |ui| {
-            Splitter::row(&mut ratio)
+    let stepped = press(id.with("divider"), Key::End, |ui| {
+        under_arrows(ui, |ui| {
+            Splitter::row(SplitSize::HALF)
                 .id(id)
                 .size((200.0, 50.0))
-                .show(ui, |_, _| {});
+                .show(ui, |_, _| {})
+                .on_commit(ui, |size| size);
         });
     });
-    // End sends the seam past the last free pixel, which clamps to the whole span; the arranged
-    // ratio read back next frame is `first / (first + 0)`.
-    assert_eq!(ratio, SplitSize::Ratio(1.0), "Splitter");
+    assert_eq!(stepped, [SplitSize::Ratio(1.0)], "Splitter: the whole span");
 
     let stepped = press(id, Key::ArrowRight, |ui| {
         under_arrows(ui, |ui| {

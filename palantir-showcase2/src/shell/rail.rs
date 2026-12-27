@@ -3,13 +3,13 @@
 //! rail starts at twice the inset. The list's scrollbar paints in a gutter outside the pills
 //! ([Apple HIG, Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars)).
 
-use crate::action::{Action, Ui};
 use palantir::{
     Align, Axis, Button, ButtonTheme, Chrome, Configure, Corners, EditEnd, FontWeight, Panel,
     Response, RgbaF32, Scroll, Separator, SizeSpec, Sizing, SlotDefaults, Spacing, StatefulLook,
-    Text, TextEdit, TextStyleOverrides, Theme, WidgetId, WidgetLook, fmt,
+    Text, TextEdit, TextStyleOverrides, Theme, UiCommands, WidgetId, WidgetLook, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::catalog;
 use crate::entry::{Group, PageKind};
@@ -32,9 +32,9 @@ pub(super) const SEARCH: &str = "showcase::rail::search";
 /// The rail's scrolling list, which an item scrolls into view in.
 pub(super) const LIST: &str = "showcase::rail::list";
 
-pub(super) fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
+pub(super) fn show(ui: &mut Ui, app: &AppState, k: Kit) {
     let look = RowLook::new(ui.theme(), k.t);
-    let mut list = Scroll::vertical()
+    let list = Scroll::vertical()
         .id(WidgetId::from_hash(LIST))
         .size(SizeSpec::FILL)
         .overlay_bars()
@@ -42,9 +42,6 @@ pub(super) fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
         .padding((0.0, 0.0, INSET, 0.0))
         .gap(M.space.xxs)
         .arrow_focus(Axis::Y);
-    if let Some(item) = reveal_target(ui, &mut app.route) {
-        list = list.reveal(item);
-    }
     Panel::vstack()
         .id_salt("rail")
         .size((Sizing::fixed(WIDTH), Sizing::FILL))
@@ -140,25 +137,9 @@ fn items(ui: &mut Ui, route: &Route, k: Kit, look: &RowLook) {
     }
 }
 
-/// The open page's item while it waits to come into view. [`Scroll::reveal`] pans to it once
-/// both laid out; until then each frame asks for the next.
-fn reveal_target(ui: &mut Ui, route: &mut Route) -> Option<WidgetId> {
-    if !route.reveal {
-        return None;
-    }
-    if !catalog::matching(&route.query).any(|found| found == route.page()) {
-        // The search hides the item, so there is nothing to bring into view.
-        route.reveal = false;
-        return None;
-    }
-    let item = item_id(route.page());
-    let laid_out = |id| ui.response_for(id).layout_rect.is_some();
-    if laid_out(WidgetId::from_hash(LIST)) && laid_out(item) {
-        route.reveal = false;
-    } else {
-        ui.request_repaint();
-    }
-    Some(item)
+/// Bring the item of `page` into view.
+pub(super) fn reveal(commands: &mut UiCommands, page: Page) {
+    Scroll::reveal(commands, WidgetId::from_hash(LIST), item_id(page));
 }
 
 /// The run of the list a page stands in.

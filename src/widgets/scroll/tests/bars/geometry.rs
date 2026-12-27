@@ -1,6 +1,9 @@
 //! Thumb size and offset against hand-computed cases, and what a traveling
 //! thumb keeps.
 
+use glam::UVec2;
+use glam::Vec2;
+
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -16,8 +19,6 @@ use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::tests::bars::support::{boxed, theme, thumb_rects};
-use glam::UVec2;
-use glam::Vec2;
 
 fn vertical_def(offset: f32) -> ScrollbarsDef {
     ScrollbarsDef {
@@ -285,7 +286,7 @@ fn overlay_tracks_start_at_the_padding_and_never_cross() {
             "padding {padding}"
         );
 
-        Scroll::set_offset(h.ui_mut(), scroll, Vec2::splat(10_000.0));
+        h.command(|commands| Scroll::set_offset(commands, scroll, Vec2::splat(10_000.0)));
         h.prime(2, build);
         let thumbs = thumb_rects(h.ui(), "scroll");
         assert_eq!(thumbs.len(), 2, "padding {padding}");
@@ -395,7 +396,7 @@ fn zoomed_content_shrinks_thumb_proportionally() {
         .size
         .h;
 
-    Scroll::set_zoom(h.ui_mut(), scroll_id, 2.0);
+    h.command(|commands| Scroll::set_zoom(commands, scroll_id, 2.0));
     h.prime(2, build);
     let z2_thumbs = thumb_rects(h.ui(), "scroll");
     assert_eq!(z2_thumbs.len(), 2, "z=2: V + H thumbs");

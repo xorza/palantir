@@ -1,9 +1,12 @@
 //! What a scroll records while it lives, and what is swept when it goes.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag_state::DragState;
+use crate::primitives::input::interaction::drag::{Drag, DragPhase};
+use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::Sizing;
@@ -18,7 +21,6 @@ use crate::widgets::scroll::scroll_state::{BarDomain, ScrollState, ThumbTravel};
 use crate::widgets::scroll::tests::support::{
     SURFACE, build, read_state, scroll_content, scroll_viewport,
 };
-use glam::{UVec2, Vec2};
 
 /// The arranged scale of a drag that sees no other.
 const SCALE: Option<f32> = Some(1.0);
@@ -96,6 +98,18 @@ fn state_is_swept_when_scroll_disappears() {
     assert!(state.drag_anchor_is_none());
 }
 
+/// A step of a drag `travel` px down.
+fn step(phase: DragPhase, travel: f32) -> Drag {
+    Drag {
+        phase,
+        travel: Vec2::new(0.0, travel),
+        at: Vec2::ZERO,
+        local: Vec2::ZERO,
+        over: None,
+        mods: Modifiers::default(),
+    }
+}
+
 /// A thumb drag composes cumulative delta against the offset the press captured;
 /// `ScrollbarsDef::thumb` goes `None` if content fits or the track collapses mid-press, and the
 /// anchor must not outlive it.
@@ -108,31 +122,12 @@ fn thumb_drag_anchor_dies_with_its_geometry() {
     let mut state = ScrollState::default();
     state.set_offset(Vec2::new(0.0, 10.0));
 
-    state.apply_thumb_drag(
-        Axis::Y,
-        DragState::Started { delta: Vec2::ZERO },
-        geometry,
-        SCALE,
-    );
-    state.apply_thumb_drag(
-        Axis::Y,
-        DragState::Active {
-            delta: Vec2::new(0.0, 5.0),
-        },
-        geometry,
-        SCALE,
-    );
+    state.apply_thumb_drag(Axis::Y, step(DragPhase::Started, 0.0), geometry, SCALE);
+    state.apply_thumb_drag(Axis::Y, step(DragPhase::Moved, 5.0), geometry, SCALE);
     assert_eq!(state.offset().y, 20.0);
     assert!(!state.drag_anchor_is_none(), "the press is still held");
 
-    state.apply_thumb_drag(
-        Axis::Y,
-        DragState::Active {
-            delta: Vec2::new(0.0, 40.0),
-        },
-        None,
-        SCALE,
-    );
+    state.apply_thumb_drag(Axis::Y, step(DragPhase::Moved, 40.0), None, SCALE);
     assert_eq!(state.offset().y, 20.0, "no geometry, no movement");
     assert!(
         state.drag_anchor_is_none(),
@@ -140,32 +135,18 @@ fn thumb_drag_anchor_dies_with_its_geometry() {
     );
 
     // Geometry returns under the same press: a surviving anchor would jump 10 + 60 * 2 = 130, clamped to 100.
-    state.apply_thumb_drag(
-        Axis::Y,
-        DragState::Active {
-            delta: Vec2::new(0.0, 60.0),
-        },
-        geometry,
-        SCALE,
-    );
+    state.apply_thumb_drag(Axis::Y, step(DragPhase::Moved, 60.0), geometry, SCALE);
     assert_eq!(state.offset().y, 20.0, "a dead anchor must not resume");
 
     // A fresh press re-anchors against the current offset: 20 + 3 * 2 = 26.
-    state.apply_thumb_drag(
-        Axis::Y,
-        DragState::Started { delta: Vec2::ZERO },
-        geometry,
-        SCALE,
-    );
-    state.apply_thumb_drag(
-        Axis::Y,
-        DragState::Active {
-            delta: Vec2::new(0.0, 3.0),
-        },
-        geometry,
-        SCALE,
-    );
+    state.apply_thumb_drag(Axis::Y, step(DragPhase::Started, 0.0), geometry, SCALE);
+    state.apply_thumb_drag(Axis::Y, step(DragPhase::Moved, 3.0), geometry, SCALE);
     assert_eq!(state.offset().y, 26.0);
+
+    // The release is a step of its own, and lets go: 20 + 4 * 2 = 28.
+    state.apply_thumb_drag(Axis::Y, step(DragPhase::Stopped, 4.0), geometry, SCALE);
+    assert_eq!(state.offset().y, 28.0);
+    assert!(state.drag_anchor_is_none());
 }
 
 /// `PlaneLayout::scroll_content`: V/H scrolls sum along the panned axis and max across, XY maxes
@@ -364,21 +345,9 @@ fn thumb_drag_anchors_in_the_bar_domain_not_the_offset_domain() {
     let mut state = ScrollState::default();
     state.set_offset(Vec2::new(0.0, -30.0));
 
-    state.apply_thumb_drag(
-        Axis::Y,
-        DragState::Started { delta: Vec2::ZERO },
-        geometry,
-        SCALE,
-    );
+    state.apply_thumb_drag(Axis::Y, step(DragPhase::Started, 0.0), geometry, SCALE);
     // One pixel of thumb travel buys `factor` px of offset from the clamped anchor 0, not from -30.
-    state.apply_thumb_drag(
-        Axis::Y,
-        DragState::Active {
-            delta: Vec2::new(0.0, 1.0),
-        },
-        geometry,
-        SCALE,
-    );
+    state.apply_thumb_drag(Axis::Y, step(DragPhase::Moved, 1.0), geometry, SCALE);
     assert_eq!(
         state.offset().y,
         2.0,

@@ -13,9 +13,9 @@ use crate::action::{Action, Ui};
 use palantir::glam::Vec2;
 use palantir::{
     Align, BarMode, Button, ColorButton, ColorPicker, Configure, DockDrop, DockOperation,
-    DockState, DockTabs, DockView, ImageFilter, ImageHandle, ImagePaint, InternedStr, Panel, Rect,
-    RgbaF32, Scroll, Shape, ShortcutMods, Size, SizeSpec, Sizing, Slider, SplitHalf, SplitSide,
-    SplitSize, TabbedView, Text, VAlign, WidgetId, ZoomConfig, fmt,
+    DockState, DockTabs, DockView, ImageFilter, ImageHandle, ImagePaint, InternedStr, Modifiers,
+    Panel, Rect, RgbaF32, Scroll, Shape, ShortcutMods, Size, SizeSpec, Sizing, Slider, SplitHalf,
+    SplitSide, SplitSize, TabbedView, Text, VAlign, WidgetId, ZoomConfig, ZoomFactor, fmt,
 };
 
 use crate::app_state::AppState;
@@ -66,28 +66,25 @@ impl Pane {
 #[derive(Debug)]
 struct Develop {
     dock: DockState<Pane>,
-    /// What this frame's gestures asked of the panes, a buffer kept from frame to frame.
-    operations: Vec<DockOperation<Pane>>,
     recipe: Recipe,
     /// Made as the page first opens.
     print: Option<Print>,
     /// The channel whose curve shows.
     channel: usize,
     tones: ToneView,
-    /// The zoom that fits the picture to its pane, while the picture follows it.
-    fitted: Option<f32>,
+    /// The picture's zoom fits it to its pane, until the person zooms.
+    fitted: bool,
 }
 
 impl Default for Develop {
     fn default() -> Self {
         Self {
             dock: arranged(),
-            operations: Vec::new(),
             recipe: Recipe::default(),
             print: None,
             channel: 0,
             tones: ToneView::default(),
-            fitted: Some(1.0),
+            fitted: true,
         }
     }
 }
@@ -129,10 +126,6 @@ fn arranged() -> DockState<Pane> {
     dock
 }
 
-fn dock_id() -> WidgetId {
-    WidgetId::from_hash("showcase::develop::dock")
-}
-
 fn picture_id() -> WidgetId {
     WidgetId::from_hash("showcase::develop::picture")
 }
@@ -143,10 +136,6 @@ fn before_id() -> WidgetId {
 
 fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
     app.with_page::<Develop, _>(|app, state| {
-        DockView::scan(ui, dock_id(), &state.dock, &mut state.operations);
-        for operation in state.operations.drain(..) {
-            state.dock.apply(operation);
-        }
         state
             .tones
             .edit(ui, &mut state.recipe.curves[state.channel]);
@@ -157,19 +146,19 @@ fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
             let mut panes = Panes {
                 k,
                 app,
-                recipe: &mut state.recipe,
+                recipe: &state.recipe,
                 print,
-                channel: &mut state.channel,
+                channel: state.channel,
                 tones: &mut state.tones,
-                fitted: &mut state.fitted,
+                fitted: state.fitted,
             };
-            DockView::emitting(dock_id(), &state.dock, &mut state.operations)
+            DockView::new(&state.dock)
                 .min_pane(110.0)
-                .show(ui, &mut panes);
+                .show(ui, &mut panes)
+                .on_operation(ui, |operation| {
+                    Action::page(move |develop: &mut Develop| develop.dock.apply(operation))
+                });
         });
-        for operation in state.operations.drain(..) {
-            state.dock.apply(operation);
-        }
     });
 }
 
@@ -177,11 +166,11 @@ fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
 struct Panes<'a> {
     k: Kit,
     app: &'a mut AppState,
-    recipe: &'a mut Recipe,
+    recipe: &'a Recipe,
     print: &'a mut Print,
-    channel: &'a mut usize,
+    channel: usize,
     tones: &'a mut ToneView,
-    fitted: &'a mut Option<f32>,
+    fitted: bool,
 }
 
 impl DockTabs for Panes<'_> {
@@ -213,7 +202,7 @@ impl Panes<'_> {
         // Held, the button shows the picture as it was shot.
         let before = ui.response_for(before_id()).is_pressed();
         let as_shot = Recipe::default();
-        let recipe = if before { &as_shot } else { &*self.recipe };
+        let recipe = if before { &as_shot } else { self.recipe };
         let handle = self.print.by(&mut self.app.assets, recipe).clone();
         let k = self.k;
         Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
@@ -226,14 +215,14 @@ impl Panes<'_> {
             Part::of(Page::Scroll, SizeSpec::FILL_W)
                 .small()
                 .show(ui, self.app, k, |ui, _| {
-                    toolbar(ui, k, viewport, self.fitted);
+                    toolbar(ui, k, self.fitted);
                 });
         });
     }
 
     fn adjust(&mut self, ui: &mut Ui) {
         let k = self.k;
-        let recipe = &*self.recipe;
+        let recipe = self.recipe;
         setting(
             ui,
             k,
@@ -294,7 +283,7 @@ impl Panes<'_> {
         });
     }
 
-    fn looks(&mut self, ui: &mut Ui) {
+    fn looks(&self, ui: &mut Ui) {
         Panel::wrap_hstack()
             .size(SizeSpec::FILL_W)
             .gap(M.space.sm)
@@ -302,10 +291,10 @@ impl Panes<'_> {
             .show(ui, |ui| {
                 for look in &LOOKS {
                     let picked = *self.recipe == (look.recipe)();
-                    let button = Button::new().label(look.name).selected(picked);
-                    if button.show(ui).clicked() {
-                        *self.recipe = (look.recipe)();
-                    }
+                    let button = Button::new().label(look.name).selected(picked).show(ui);
+                    button.on_click(ui, |_| {
+                        Action::page(|develop: &mut Develop| develop.recipe = (look.recipe)())
+                    });
                 }
             });
     }
@@ -327,6 +316,10 @@ impl Panes<'_> {
                                 self.tones.curve(ui, k, &curves[idx], Channel::ALL[idx]);
                             },
                         );
+                    })
+                    .response
+                    .on_activate(ui, |channel| {
+                        Action::page(move |develop: &mut Develop| develop.channel = channel)
                     });
             });
     }
@@ -461,7 +454,7 @@ const SQUARES_FROM: f32 = 6.0;
 const PICTURE: Vec2 = Vec2::new(scene::SIZE.x as f32, scene::SIZE.y as f32);
 
 /// The picture, one texel a px at a zoom of 1, in the middle of a pane that is larger.
-fn zoomed(ui: &mut Ui, viewport: Option<Size>, fitted: &mut Option<f32>, handle: ImageHandle) {
+fn zoomed(ui: &mut Ui, viewport: Option<Size>, fitted: bool, handle: ImageHandle) {
     let Some(viewport) = viewport else {
         Panel::zstack()
             .id(picture_id())
@@ -469,21 +462,20 @@ fn zoomed(ui: &mut Ui, viewport: Option<Size>, fitted: &mut Option<f32>, handle:
             .show(ui, |_| {});
         return;
     };
-    if let Some(last) = *fitted {
-        // A zoom that is not the one set here is the person's: the picture stays at it.
-        if Scroll::zoom(ui, picture_id()) == last {
-            fit(ui, viewport, fitted);
-        } else {
-            *fitted = None;
-        }
-    }
-    let zoom = Scroll::zoom(ui, picture_id());
-    let room = Vec2::new(viewport.w, viewport.h) / zoom;
-    Scroll::both()
+    let mut scroll = Scroll::both()
         .id(picture_id())
         .size(SizeSpec::FILL)
         .bar_mode(BarMode::Overlay)
-        .zoom_config(ZOOM)
+        .zoom_config(ZOOM);
+    let zoom = if fitted {
+        let zoom = fitting(viewport);
+        scroll = scroll.held_at(Vec2::ZERO, zoom);
+        zoom
+    } else {
+        Scroll::zoom(ui, picture_id())
+    };
+    let room = Vec2::new(viewport.w, viewport.h) / zoom;
+    scroll
         .show(ui, |ui| {
             Panel::canvas()
                 .size((
@@ -503,35 +495,39 @@ fn zoomed(ui: &mut Ui, viewport: Option<Size>, fitted: &mut Option<f32>, handle:
                         ImagePaint::new(handle).mag_filter(filter),
                     );
                 });
+        })
+        .response
+        .on_scroll(ui, |scroll| {
+            Action::page(move |develop: &mut Develop| {
+                let zooms = scroll.mods.contains(Modifiers::CTRL);
+                develop.fitted &= !zooms && scroll.delta.zoom == ZoomFactor::ONE;
+            })
         });
 }
 
-/// Zoom so the whole picture shows, and keep it so as the pane changes.
-fn fit(ui: &mut Ui, viewport: Size, fitted: &mut Option<f32>) {
+/// The zoom at which the whole picture shows in `viewport`.
+fn fitting(viewport: Size) -> f32 {
     let zoom = (viewport.w / PICTURE.x).min(viewport.h / PICTURE.y);
-    let zoom = zoom.clamp(ZOOM.min(), ZOOM.max());
-    Scroll::set_zoom(ui, picture_id(), zoom);
-    Scroll::set_offset(ui, picture_id(), Vec2::ZERO);
-    *fitted = Some(zoom);
+    zoom.clamp(ZOOM.min(), ZOOM.max())
 }
 
-fn toolbar(ui: &mut Ui, k: Kit, viewport: Option<Size>, fitted: &mut Option<f32>) {
+fn toolbar(ui: &mut Ui, k: Kit, fitted: bool) {
     Panel::hstack()
         .size(SizeSpec::FILL_W)
         .padding(M.space.sm)
         .gap(M.space.sm)
         .child_align(VAlign::Center)
         .show(ui, |ui| {
-            let fits = Button::new().label("Fit").selected(fitted.is_some());
-            if fits.show(ui).clicked()
-                && let Some(viewport) = viewport
-            {
-                fit(ui, viewport, fitted);
-            }
-            if Button::new().label("1:1").show(ui).clicked() {
-                *fitted = None;
-                Scroll::set_zoom(ui, picture_id(), 1.0);
-            }
+            let fits = Button::new().label("Fit").selected(fitted).show(ui);
+            fits.on_click(ui, |_| {
+                Action::page(|develop: &mut Develop| develop.fitted = true)
+            });
+            Button::new().label("1:1").show(ui).on_click(ui, |_| {
+                Action::asking(|app, commands| {
+                    app.pages.state::<Develop>().fitted = false;
+                    Scroll::set_zoom(commands, picture_id(), 1.0);
+                })
+            });
             let zoom = 100.0 * Scroll::zoom(ui, picture_id());
             let zoom = fmt!(ui, "{zoom:.0}%");
             Text::new(zoom)

@@ -130,6 +130,14 @@ impl Patch {
     }
 
     /// The node the monitor shows.
+    pub(super) fn out(&self) -> &Node {
+        self.nodes
+            .iter()
+            .find(|node| node.kind == Kind::Out)
+            .expect("a patch keeps its Out")
+    }
+
+    /// [`Self::out`], to change.
     pub(super) fn out_mut(&mut self) -> &mut Node {
         self.nodes
             .iter_mut()

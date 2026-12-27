@@ -4,8 +4,12 @@
 //! Each numeric literal in the serialized default theme is replaced in turn with hostile values,
 //! and a document that still loads is rendered.
 
-use crate::theme::color_scheme::ColorScheme;
-use crate::widgets::splitter::split_size::SplitSize;
+use std::ops::Range;
+use std::panic::{self, AssertUnwindSafe};
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
+use ron::ser::{self, PrettyConfig};
 
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
@@ -22,6 +26,7 @@ use crate::scene::layer::Layer;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::theme::Theme;
+use crate::theme::color_scheme::ColorScheme;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
@@ -47,15 +52,11 @@ use crate::widgets::separator::Separator;
 use crate::widgets::slider::Slider;
 use crate::widgets::spinner::Spinner;
 use crate::widgets::splitter::Splitter;
+use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::switch::Switch;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::tooltip::Tooltip;
-use glam::{UVec2, Vec2};
-use ron::ser::{self, PrettyConfig};
-use std::ops::Range;
-use std::panic::{self, AssertUnwindSafe};
-use std::time::Duration;
 
 /// The default theme as RON text, the document each number is edited in.
 fn default_theme_text() -> String {
@@ -121,7 +122,6 @@ struct Forms {
     pick: u8,
     quality: &'static str,
     value: f64,
-    split: SplitSize,
 }
 
 impl Default for Forms {
@@ -133,13 +133,12 @@ impl Default for Forms {
             pick: 1,
             quality: QUALITIES[1],
             value: 0.5,
-            split: SplitSize::HALF,
         }
     }
 }
 
 /// One of each form widget, a container of each kind, and each kind of text.
-fn forms(ui: &mut Ui, f: &mut Forms) {
+fn forms(ui: &mut Ui, f: &Forms) {
     Panel::vstack()
         .id_salt("probe-forms")
         .padding(8.0)
@@ -219,7 +218,7 @@ fn forms(ui: &mut Ui, f: &mut Forms) {
                 .id_salt("probe-split-row")
                 .size((Sizing::FILL, Sizing::fixed(60.0)))
                 .show(ui, |ui| {
-                    Splitter::row(&mut f.split)
+                    Splitter::row(SplitSize::HALF)
                         .id_salt("probe-split")
                         .min_pane(20.0)
                         .show(ui, |ui, _| {
@@ -232,7 +231,7 @@ fn forms(ui: &mut Ui, f: &mut Forms) {
 /// Every themed surface one frame can draw: the form widgets, a dock with its tab strips, an open
 /// context menu and popup, and a shown tooltip.
 fn probe(ui: &mut Ui, scene: &mut Scene) {
-    forms(ui, &mut scene.forms);
+    forms(ui, &scene.forms);
     scene.dock.record(ui);
     Menu::for_id(menu_id()).show(ui, |ui| {
         MenuItem::new("Copy").shortcut(Shortcut::ctrl('C')).show(ui);

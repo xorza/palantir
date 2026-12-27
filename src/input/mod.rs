@@ -19,6 +19,11 @@ mod scopes;
 pub(crate) mod target_scroll_delta;
 mod watches;
 
+use std::mem;
+use std::time::Duration;
+
+use glam::Vec2;
+
 use crate::cascade::{TabDir, TabDomain};
 use crate::input::arranged::Arranged;
 use crate::input::capture::{PressMotion, Release, ReleaseKind};
@@ -57,9 +62,6 @@ use crate::primitives::input::watch::{KeyboardWake, PointerWake};
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::axis::Axis;
 use crate::scene::plane::Plane;
-use glam::Vec2;
-use std::mem;
-use std::time::Duration;
 
 fn pointer_in_widget_space(pointer: Vec2, layout_origin: Vec2, transform: TranslateScale) -> Vec2 {
     let surface_origin = transform.apply_point(layout_origin);
@@ -211,9 +213,17 @@ impl Input {
         self.told.hovered.take_if(|id| !cascade.shows(*id))
     }
 
-    /// The focus the rows were not told of yet, told now.
+    /// The focus the rows were not told of yet, told now. One on a widget the arranged frame does
+    /// not show yet is told once it does, as no row is there to hear it.
     pub(crate) fn take_focus_handover(&mut self) -> Option<Handover> {
-        Handover::of(&mut self.told.focused, self.focus.focused())
+        let focused = self.focus.focused();
+        let shown = focused.filter(|&id| self.arranged.cascade.shows(id));
+        Handover::of(&mut self.told.focused, shown)
+    }
+
+    /// Whether the rows were told of the focus where it is now.
+    pub(crate) fn focus_is_told(&self) -> bool {
+        self.told.focused == self.focus.focused()
     }
 
     /// The hover the rows were not told of yet, told now. A disabled widget is hovered by none.
@@ -577,15 +587,6 @@ impl Input {
         self.watches.watch_shortcut(shortcut);
         self.granted_presses(reader)
             .any(|press| shortcut.matches(press))
-    }
-
-    /// How many presses match `shortcut`, OS repeats among them, granted as
-    /// [`Self::shortcut_pressed_at`] says.
-    pub(crate) fn shortcut_presses_at(&mut self, reader: KeyReader, shortcut: Shortcut) -> u32 {
-        self.watches.watch_shortcut(shortcut);
-        self.granted_presses(reader)
-            .map(|press| u32::from(shortcut.matches(press)))
-            .sum()
     }
 
     /// Whether `key` was pressed, whatever the modifiers, and granted to the scope `reader`'s

@@ -198,12 +198,18 @@ impl<A: 'static> Dispatcher<A> {
         }
     }
 
-    /// Tell the widgets what the record ended: what it left out, and that a modal closed an overlay it
-    /// cancelled. Whether the actions that gave wait for the next frame.
+    /// Tell the widgets what the record ended: what it left out, where the focus is, as it may be on
+    /// a widget it is the first to show, and that a modal closed an overlay it cancelled. Whether a
+    /// frame has to hand on what they gave, the actions among it.
     pub(super) fn end_record(&mut self, window: &mut Window, overlays: &mut OverlayStack) -> bool {
         let ended = self.deliver_ends(window);
+        // The rows of a focus told change what the frame shows.
+        let told = self.tell_focus(window);
+        if told {
+            self.answer(window);
+        }
         let cancelled = self.deliver_cancels(window, overlays);
-        (ended || cancelled) && self.has_actions()
+        told || ((ended || cancelled) && self.has_actions())
     }
 
     /// Tell each overlay the frame recorded cancelled that a modal closed it. Whether there was any.
@@ -224,27 +230,27 @@ impl<A: 'static> Dispatcher<A> {
         let input = &mut window.input;
         let unfocused = input.take_gone_focus();
         let left = input.take_gone_hover();
-        if input.edge(0).is_none() && unfocused.is_none() && left.is_none() {
-            return false;
-        }
-        mem::swap(&mut self.shown, &mut self.before);
-        let mut idx = 0;
-        while let Some(edge) = window.input.edge(idx) {
-            if self.deliver_edge(window, edge) {
-                window.input.meet_edge(idx);
+        let ended = input.edge(0).is_some() || unfocused.is_some() || left.is_some();
+        if ended {
+            mem::swap(&mut self.shown, &mut self.before);
+            let mut idx = 0;
+            while let Some(edge) = window.input.edge(idx) {
+                if self.deliver_edge(window, edge) {
+                    window.input.meet_edge(idx);
+                }
+                self.answer(window);
+                idx += 1;
+            }
+            if let Some(id) = unfocused {
+                self.deliver(window, id, WidgetInput::Focus(false));
+            }
+            if let Some(id) = left {
+                self.deliver(window, id, WidgetInput::Hover(false));
             }
             self.answer(window);
-            idx += 1;
+            mem::swap(&mut self.shown, &mut self.before);
         }
-        if let Some(id) = unfocused {
-            self.deliver(window, id, WidgetInput::Focus(false));
-        }
-        if let Some(id) = left {
-            self.deliver(window, id, WidgetInput::Hover(false));
-        }
-        self.answer(window);
-        mem::swap(&mut self.shown, &mut self.before);
-        true
+        ended
     }
 
     /// Whether anything took `edge`.
@@ -402,6 +408,11 @@ impl<A: 'static> Dispatcher<A> {
                         KeyMatch::Strike(_, id) => {
                             input.focus_is_in(id) && input.is_granted(press, reader)
                         }
+                        KeyMatch::Within(_, id) => {
+                            input.focus_is_in(id)
+                                && !input.is_disabled(id)
+                                && input.is_granted(press, reader)
+                        }
                         KeyMatch::Shortcut(..) | KeyMatch::Key(_) => {
                             input.is_granted(press, reader)
                         }
@@ -554,16 +565,36 @@ impl<A: 'static> Dispatcher<A> {
         }
     }
 
-    /// Tell the widgets the focus moved between.
-    fn tell_focus(&mut self, window: &mut Window) {
-        if let Some(moved) = window.input.take_focus_handover() {
-            if let Some(from) = moved.from {
-                self.deliver(window, from, WidgetInput::Focus(false));
-            }
-            if let Some(to) = moved.to {
-                self.deliver(window, to, WidgetInput::Focus(true));
+    /// Tell the widgets the focus moved between, and those around the one it came to that wait for
+    /// it. Whether any took it.
+    fn tell_focus(&mut self, window: &mut Window) -> bool {
+        let Some(moved) = window.input.take_focus_handover() else {
+            return false;
+        };
+        let mut met = false;
+        if let Some(from) = moved.from {
+            met |= self.deliver(window, from, WidgetInput::Focus(false));
+        }
+        if let Some(to) = moved.to {
+            met |= self.deliver(window, to, WidgetInput::Focus(true));
+            met |= self.deliver_focus_in(window);
+        }
+        met
+    }
+
+    fn deliver_focus_in(&mut self, window: &mut Window) -> bool {
+        let mut met = false;
+        let mut idx = 0;
+        while let Some(route) = self.shown.routes.get(idx) {
+            idx += 1;
+            if let (On::FocusIn(container), Then::Behave(slot, whole)) = (route.on, route.then)
+                && window.input.focus_is_in(container)
+            {
+                self.behave(window, slot, whole, WidgetInput::Focus(true));
+                met = true;
             }
         }
+        met
     }
 
     fn tell_hover(&mut self, window: &mut Window) {

@@ -1,5 +1,7 @@
 //! A settled dock as a recordable scene, at a real editor's scale.
 
+use std::convert::Infallible;
+
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -19,14 +21,12 @@ use crate::widgets::panel::Panel;
 use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::tabs::tab_chip::TabChip;
 use crate::widgets::text::Text;
-use std::convert::Infallible;
 
 /// Three panes and two dividers (canvas beside a console, an output pane under it) and five tabs across three strips; each body is one line of its title. Shared by the allocation gates and visual suite.
 #[derive(Debug)]
 pub struct DockFixture {
     dock: DockState<Tab>,
     panes: Panes,
-    operations: Vec<DockOperation<Tab>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -75,11 +75,7 @@ impl Default for DockFixture {
             },
         });
         dock.apply(DockOperation::ActivateTab { tab: Tab::Canvas });
-        Self {
-            dock,
-            panes: Panes,
-            operations: Vec::new(),
-        }
+        Self { dock, panes: Panes }
     }
 }
 
@@ -89,24 +85,11 @@ impl DockFixture {
         WidgetId::from_hash("dock_fixture.dock")
     }
 
-    /// Record one frame through an applying [`DockView`], the one-call surface.
+    /// Record the dock.
     pub fn record(&mut self, ui: &mut Ui) {
-        DockView::new(Self::id(), &mut self.dock).show(ui, &mut self.panes);
-    }
-
-    /// Record one frame through the two-call surface: scan responses into the reused operation buffer, apply, then show.
-    pub fn record_scanned(&mut self, ui: &mut Ui) {
-        self.operations.clear();
-        DockView::scan(ui, Self::id(), &self.dock, &mut self.operations);
-        for operation in self.operations.drain(..) {
-            self.dock.apply(operation);
-        }
-        DockView::emitting(Self::id(), &self.dock, &mut self.operations)
-            .min_pane(120.0)
+        DockView::new(&self.dock)
+            .id(Self::id())
             .show(ui, &mut self.panes);
-        for operation in self.operations.drain(..) {
-            self.dock.apply(operation);
-        }
     }
 }
 

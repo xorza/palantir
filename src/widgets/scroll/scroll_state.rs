@@ -1,19 +1,22 @@
 //! Widget-owned scroll interaction state. Layout measurements enter each input step as ephemeral
 //! [`ScrollBounds`], not retained state.
 
+use std::ops::{Range, RangeInclusive};
+
+use glam::Vec2;
+
 use crate::display::Display;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag_state::DragState;
+use crate::primitives::input::interaction::drag::{Drag, DragPhase};
 use crate::primitives::input::interaction::scroll_delta::page_step;
 use crate::primitives::input::sense::Sense;
+use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::math::domain;
 use crate::scene::scrollbars_def::{BarGeometry, PanBand, ScrollBounds};
 use crate::widgets::scroll::zoom_config::ZoomConfig;
-use glam::Vec2;
-use std::ops::{Range, RangeInclusive};
 
 /// The farthest an offset no box clamps is held, px: past any content, and finite at any zoom and
 /// display scale, so neither a pan to the end asked every frame nor a jump there overflows.
@@ -38,6 +41,35 @@ pub(crate) struct ScrollState {
     pub(super) focus_seen: Option<WidgetId>,
     /// [`Scroll::reveal_first`](crate::Scroll) did its one reveal.
     pub(super) first_revealed: bool,
+    /// What the app asked since the last record, which the next one carries out.
+    pub(super) asked: Asked,
+}
+
+/// The moves an app asked of a scroll by its id. They wait for its record, which alone knows the
+/// [`ZoomConfig`] and the axes they go through.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Asked {
+    pub(super) pan: Vec2,
+    pub(super) zoom: ZoomFactor,
+    pub(super) reveal: Option<AskedReveal>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct AskedReveal {
+    pub(super) child: WidgetId,
+    /// A record found no rect of the child and took another pass, which has the one of a child
+    /// that came with the ask.
+    pub(super) waited: bool,
+}
+
+impl Default for Asked {
+    fn default() -> Self {
+        Self {
+            pan: Vec2::ZERO,
+            zoom: ZoomFactor::ONE,
+            reveal: None,
+        }
+    }
 }
 
 /// Where a live thumb drag started, so cumulative drag deltas compose against a stable snapshot
@@ -61,6 +93,7 @@ impl Default for ScrollState {
             drag_anchor: None,
             focus_seen: None,
             first_revealed: false,
+            asked: Asked::default(),
         }
     }
 }
@@ -277,11 +310,11 @@ impl ScrollState {
     pub(super) fn apply_thumb_drag(
         &mut self,
         axis: Axis,
-        drag: DragState,
+        drag: Drag,
         travel: Option<ThumbTravel>,
         scale: Option<f32>,
     ) {
-        if drag.started() {
+        if drag.phase == DragPhase::Started {
             // Projected into the bar domain: the thumb expresses only `[0, max_off]`, so a raw
             // offset below zero (in a `content_margin` band) would spend the gesture's start
             // climbing back to 0.
@@ -296,10 +329,9 @@ impl ScrollState {
         let Some(mut anchor) = self.drag_anchor.filter(|a| a.axis == axis) else {
             return;
         };
-        let Some(delta) = drag.delta() else {
+        if drag.ended() {
             self.drag_anchor = None;
-            return;
-        };
+        }
         let Some(travel) = travel else {
             // The bar lost its geometry mid-drag. A drag's delta is cumulative from the press, so
             // a resumed anchor would apply all the travel at once; drop it: the bar moves again on
@@ -307,7 +339,7 @@ impl ScrollState {
             self.drag_anchor = None;
             return;
         };
-        let delta = axis.main_v(delta);
+        let delta = axis.main_v(drag.travel);
         if anchor.scale != scale {
             anchor = DragAnchor {
                 axis,
@@ -315,7 +347,9 @@ impl ScrollState {
                 from: delta,
                 scale,
             };
-            self.drag_anchor = Some(anchor);
+            if !drag.ended() {
+                self.drag_anchor = Some(anchor);
+            }
         }
         let target = anchor.start + (delta - anchor.from) * travel.factor;
         let clamped = travel.domain.clamp(target);

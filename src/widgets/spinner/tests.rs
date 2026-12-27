@@ -1,23 +1,27 @@
-use crate::host::harness::Harness;
-use crate::internals::size_trio::SizeTrio;
-use crate::primitives::geometry::size::Size;
-use crate::primitives::reduction::{Reduction, Reductions};
-use crate::theme::Theme;
-use crate::theme::color_scheme::ColorScheme;
 use std::f32::consts::TAU;
+use std::time::Duration;
+
+use glam::UVec2;
+use glam::Vec2;
 
 use crate::animation::motion_role::MotionRole;
+use crate::host::harness::Harness;
+use crate::internals::size_trio::SizeTrio;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::circular_arc::CircularArc;
+use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::visibility::Visibility;
+use crate::primitives::reduction::{Reduction, Reductions};
 use crate::scene::layer::Layer;
 use crate::shape::Shape;
 use crate::shape::geometry::arc_geometry::ArcGeometry;
 use crate::shape::geometry::stroke_geometry::StrokeGeometry;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::shape::record::ShapeRecord;
+use crate::theme::Theme;
+use crate::theme::color_scheme::ColorScheme;
 use crate::theme::spinner::SpinnerTheme;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
@@ -26,9 +30,6 @@ use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::spinner::Spinner;
 use crate::widgets::spinner::{SpinnerCircle, comet};
-use glam::UVec2;
-use glam::Vec2;
-use std::time::Duration;
 
 /// The trace circle insets by half the stroke width (round caps), sits at the center of its
 /// box, and degenerate sizes clamp at zero.
@@ -391,7 +392,7 @@ fn a_spinner_out_of_view_schedules_no_frame() {
     );
     assert_eq!(clipped.repaint_at, None, "the viewport clips the spinner");
 
-    Scroll::set_offset(h.ui_mut(), scroll, Vec2::new(0.0, 200.0));
+    h.command(|commands| Scroll::set_offset(commands, scroll, Vec2::new(0.0, 200.0)));
     h.frames_mut().request_frame();
     let shown_at = Duration::from_millis(16);
     let shown = h.set_time(shown_at).frame(in_scroll);

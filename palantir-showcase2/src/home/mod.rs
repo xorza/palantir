@@ -481,8 +481,8 @@ mod tests {
             .actions()
             .build();
         let mut shell = Shell::open(Page::Home, h.assets());
-        h.frame_app(&mut shell);
         shell.app.settings.preferences.motion = Preference::Fixed(Reduction::Reduced);
+        h.frame_app(&mut shell);
         for _ in 0..3 {
             h.advance(Duration::from_millis(16));
             h.frame_app(&mut shell);

@@ -345,6 +345,13 @@ impl Window {
         self.input.arranged.cascade.is_within(id, ancestor)
     }
 
+    /// The least extent the content of `id` left it on each axis in the last frame: what a grid's
+    /// `Hug` or `Fill` track around it does not go below.
+    pub(crate) fn content_floor(&self, id: WidgetId) -> Option<Size> {
+        let at = self.input.arranged.cascade.endpoint(id)?;
+        Some(self.input.arranged.layout.content_floor(at))
+    }
+
     /// Shape `run` and return its geometry. The probe holds the shaper's exclusive lease, so a second
     /// one while it lives panics; a record's
     /// [`Recorder::probe_text`](crate::widget::Recorder::probe_text) makes that a compile error.
@@ -371,6 +378,12 @@ impl Window {
     #[inline]
     pub fn is_focus_within(&self, ancestor: WidgetId) -> bool {
         self.input.is_focus_within(ancestor)
+    }
+
+    /// Whether the widgets were told of the focus where it is now: one a record moves is told after
+    /// it.
+    pub(crate) fn focus_is_told(&self) -> bool {
+        self.input.focus_is_told()
     }
 
     /// Whether an overlay that closes gives focus back into `ancestor`'s subtree, if nothing holds it

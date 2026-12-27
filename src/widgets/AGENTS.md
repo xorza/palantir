@@ -70,7 +70,7 @@ API", hold here too.
   cooperate do so through a `pub(crate)` protocol documented on the widget that offers it.
   Refused: publishing those hooks, a protocol no app needs that each refactor would break.
 
-## Input
+## Input and values
 
 - **A widget has an update of its own, `Behavior`**, run before its rows. One mechanism serves a
   value, a widget's own state and an activation key. As iced's `Widget::update(&mut self, tree,
@@ -110,6 +110,8 @@ API", hold here too.
 - **A whole hears its parts**: `Hears`, private to palantir, takes a part's events into the whole's
   state and events ahead of the record, as a color picker's do. Refused: the whole reading its parts
   as it records, a frame late.
+- **A composite of an app's own takes one `map`** for its parts' clicks and its own keys: `show(ui,
+  map)`. `Hears` stays private until a second crate needs it.
 - **A number widget is generic over its value**, `Slider<T>` over a sealed trait for `f32`, `f64`,
   `i32` and `i64`, as egui's `Numeric`, converted at the edge so one body compiles; an `f32` is
   snapped in `f64`, then rounded once. Refused: one float type, which leaves each caller of an
@@ -117,9 +119,41 @@ API", hold here too.
 - **A list's label is a function beside its options**, `ComboBox::labeled(&cur, options, |id| ..)`,
   which may borrow from the app; so an option is an id or a value, never a borrow.
 - **An expander gives `Edit<bool>`**, the event of a toggle, and holds whether it is open.
+- **A widget that opens with the focus says so**: `Configure::autofocus(true)`, for the frame it
+  first shows, as HTML's `autofocus`
+  ([spec](https://html.spec.whatwg.org/multipage/interaction.html#the-autofocus-attribute)).
+  Refused: `opened` on a `Response`, a read that writes the focus in the record.
 
-## Overlays
+## Panes and overlays
 
+- **A splitter's size comes in the frame of its drag**, held to the floors the panes' content had in
+  the last layout, as GTK holds a paned's position between the
+  [`min-position`](https://docs.gtk.org/gtk4/property.Paned.min-position.html) and `max-position` of
+  its last allocation. Refused: the size after the layout, which knows the floors of this frame and
+  shows the drag one late.
+- **Tabs give `TabOperation`: activate, close, move**, and `TabOperation::apply` carries one out on
+  a `Vec` and an index, so an app writes no reindexing. A strip of fixed tabs takes `on_activate`
+  alone. The queue ends a frame at a click, so no operation names a slot another has moved. Refused:
+  a row for each, three closures of which an app forgets one.
+- **`DockView::new(&state)` applies nothing**: it gives a `DockOperation`, which the app applies or
+  puts through its undo.
+- **A drop lands where the last frame showed it**, at the caret or the wash the person let go over.
+- **The focus and the dock's focused group go together.** The focus that comes into a pane gives
+  `FocusGroup`, by the route of the web's
+  [`focusin`](https://w3c.github.io/uievents/#event-type-focusin), as WPF's
+  `IsKeyboardFocusWithinChanged`; an operation that focuses another group takes the focus along, and
+  an app that drops a `FocusGroup` gets it back. Refused: a read of the focus as the dock records, a
+  frame late.
+- **A scroll moves ahead of the record**, in the box and the range of the last layout: the wheel, a
+  pinch, its keys, its bars. An app moves it by command and id: `set_offset`, `set_zoom`, `pan_by`,
+  `zoom_by`, `reveal`. A reveal of a row that comes with the ask waits a pass for its rect. Refused:
+  the builders `pan_by`, `zoom_by` and `reveal`, which made a record hold what had been asked and
+  forget it.
+- **`Scroll::held_at(offset, zoom)` is the one builder that places a view**, for one that follows
+  something, as a picture fitted to its pane. As egui's
+  [`ScrollArea::scroll_offset`](https://docs.rs/egui/latest/egui/containers/scroll_area/struct.ScrollArea.html#method.scroll_offset).
+- **A scroll's keys are those no scope around the focus claims**, by a route of its own. Refused: a
+  scope of the scroll, which takes a class of keys whole and with it an app's Alt+arrow.
 - **`Response::closes_overlay(ui)` makes a click close the overlay recording now**. The overlay's
   own `on_close` tells the app. As egui's `Ui::close` closes the innermost closable container
   ([docs](https://docs.rs/egui/latest/egui/struct.Ui.html#method.close)). Refused: a handle passed
@@ -132,10 +166,11 @@ API", hold here too.
 - **A button holds shapes and shows a selected state**, as `aria-pressed`. Refused: a container
   button; a toggle bound to `&mut bool`
   ([WAI-ARIA button](https://www.w3.org/WAI/ARIA/apg/patterns/button/)).
-- **A field can edit a draft of its own.** Refused: a read-only field, which reaches typing, the
-  edit menu, undo and the input method for one caller
-  ([Qt `editingFinished`](https://doc.qt.io/qt-6/qlineedit.html#editingFinished),
-  [GTK4 `EditableLabel`](https://docs.gtk.org/gtk4/class.EditableLabel.html)).
+- **A text field edits a draft of its own** and follows its value while nothing is typed. Refused: a
+  `&mut String` of the app's, which the field writes in the record; a read-only field, which reaches
+  typing, the edit menu, undo and the input method for one caller ([Qt
+  `editingFinished`](https://doc.qt.io/qt-6/qlineedit.html#editingFinished), [GTK4
+  `EditableLabel`](https://docs.gtk.org/gtk4/class.EditableLabel.html)).
 - **A draft handed over on Enter stands until the value moves**, and follows it from there, so a
   refused edit stays on screen until then, a blur or Escape. Refused: following at the commit, as a
   controlled input does, which shows the old value to an app that applies a commit later, as one that
@@ -204,16 +239,11 @@ API", hold here too.
 - **A popup raised at a point stays where it landed** until it stops fitting; one beside a rect
   is placed each frame
   ([`TrackPopupMenu`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-trackpopupmenu)).
-- **A pick binds a value**, `&mut T` beside options that yield `T`, the picked row's value moved
-  in, as egui's `selectable_value` hands each row its value
-  ([egui](https://docs.rs/egui/latest/egui/struct.Ui.html#method.selectable_value)); `T` may be a
-  reference, so a caller that holds a borrow into a table binds it and clones nothing, the reason
-  iced's `pick_list` takes its selection as a `Borrow`
-  ([iced](https://docs.rs/iced/latest/iced/widget/fn.pick_list.html)). A value no option equals
-  shows as itself and is never written back. Refused: a slice of owned values, which makes a
-  caller holding a reference clone it every frame; an index, which each caller maps back (egui's
-  `show_index`). A pick over a list the widget itself shortens or reorders binds the index, as a
-  value there names no row the widget keeps.
+- **A pick over a list takes the value it shows beside options of its type**, and hands over the
+  option itself (`T: Clone + 'static`). A value no option equals shows as itself and is never
+  written back. Refused: an index, which the app looks up in a list that may have changed since
+  (egui's `show_index`). A pick over a list the widget itself shortens or reorders gives the index,
+  as a value there names no row the widget keeps.
 - **One pick from a few is a `RadioGroup`**, whatever it looks like, as SwiftUI's `pickerStyle`
   restyles one `Picker`: one Tab stop, an arrow moving focus and the pick together
   ([APG radio group](https://www.w3.org/WAI/ARIA/apg/patterns/radio/)). Refused: a free-standing
@@ -224,18 +254,9 @@ API", hold here too.
   ([APG spin button](https://www.w3.org/WAI/ARIA/apg/patterns/spinbutton/)), a splitter the
   window splitter's
   ([APG window splitter](https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/)).
-- **A bound number is any of the crate's scalars**, a closed set and so an enum, where egui uses
-  a `Numeric` trait; an `f32` is snapped in `f64`, then rounded once.
 - **A step is a snap and the arrow unit**, from `min` or from zero, as HTML's step base
   ([HTML `step`](https://html.spec.whatwg.org/multipage/input.html#the-step-attribute)), applied
   where every write passes.
-- **What a picker records before the control that moved it shows the move in a second pass**, the
-  crate's rule for a widget that records too early. Refused: reading the bars' presses before the
-  field records, which leaves the channel chips.
-- **A press on a color surface that ends the edit of a value acts one pass later**, held in the
-  picker's state, as one pass reports one commit and the value's is of the color before the press.
-  Refused: dropping the write and letting the held press write again, which loses a click whose
-  release comes in the same frame.
 - **A disabled color surface lies under a veil** of the panel's color, as its data colors no look
   can dim, as libadwaita dims with `filter: opacity`
   ([libadwaita !307](https://gitlab.gnome.org/GNOME/libadwaita/-/merge_requests/307)). Refused: a

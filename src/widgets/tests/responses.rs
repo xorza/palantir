@@ -1,15 +1,11 @@
 //! The rule in `Response`'s doc, held over every widget's response: no wrapper derefs to it.
 
-use crate::widget_core::inner_response::InnerResponse;
-use crate::widget_core::value_response::ValueResponse;
-use crate::widgets::tabs::tab_strip::TabStripResponse;
-use crate::widgets::tabs::tabbed_view::TabbedViewResponse;
-use crate::widgets::tooltip::TooltipResponse;
-use static_assertions::assert_not_impl_any;
 use std::ops::Deref;
 
+use static_assertions::assert_not_impl_any;
+
+use crate::widget_core::inner_response::InnerResponse;
+use crate::widgets::tooltip::TooltipResponse;
+
 assert_not_impl_any!(InnerResponse<()>: Deref);
-assert_not_impl_any!(ValueResponse: Deref);
-assert_not_impl_any!(TabStripResponse: Deref);
-assert_not_impl_any!(TabbedViewResponse<()>: Deref);
 assert_not_impl_any!(TooltipResponse: Deref);

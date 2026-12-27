@@ -1,9 +1,13 @@
-//! The dock widget: the split walk, one strip-over-content pane per group, and the drag-docking gesture.
+//! The dock widget: the split walk, one strip-over-content pane per group, and the drag-docking
+//! gesture.
+
+use std::convert::Infallible;
+use std::marker::PhantomData;
+use std::rc::Rc;
 
 use crate::common::content_hash::ContentHash;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::sizing::SizeSpec;
@@ -13,8 +17,9 @@ use crate::theme::dock::DockTheme;
 use crate::theme::menu::MenuTheme;
 use crate::theme::tabs::TabsTheme;
 use crate::ui::Ui;
-use crate::ui::behavior::{Behavior, WidgetInput};
+use crate::ui::behavior::{Behavior, Hears, WidgetInput};
 use crate::ui::commands::UiCommands;
+use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::ui::window::Window;
@@ -22,15 +27,16 @@ use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::dock::allowed_splits::AllowedSplits;
+use crate::widgets::dock::dock_focus::{DockFocus, FollowsFocus};
 use crate::widgets::dock::dock_node::{DockNode, NodeIdx};
 use crate::widgets::dock::dock_operation::DockOperation;
 use crate::widgets::dock::dock_path::DockPath;
 use crate::widgets::dock::dock_state::{DockState, RATIO_MIN};
-use crate::widgets::dock::dock_tab::DockTab;
+use crate::widgets::dock::dock_tab::{self, DockTab};
 use crate::widgets::dock::dock_tabs::{DockTabMenu, DockTabs};
 use crate::widgets::dock::pane_geometry::DropTarget;
 use crate::widgets::dock::pane_geometry::PaneGeometry;
-use crate::widgets::dock::tab_drag::TabDrag;
+use crate::widgets::dock::tab_drag::{CarriesTab, TabDrag};
 use crate::widgets::dock::tab_group::TabGroup;
 use crate::widgets::dock::tab_group::TabGroupId;
 use crate::widgets::menu::Menu;
@@ -38,63 +44,52 @@ use crate::widgets::panel::Panel;
 use crate::widgets::splitter::Splitter;
 use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
-use crate::widgets::tabs::tab_carry::TabCarry;
+use crate::widgets::tabs::tab_carry::GivesUp;
 use crate::widgets::tabs::tab_item::{TabItem, TabItemBuf};
 use crate::widgets::tabs::tab_key::TabKey;
+use crate::widgets::tabs::tab_operation::TabOperation;
 use crate::widgets::tabs::tab_strip::{ChipDrag, TabOverflow, TabStrip};
 use crate::widgets::text::Text;
 use crate::window::cursor_icon::CursorIcon;
-use std::convert::Infallible;
-use std::marker::PhantomData;
-use std::rc::Rc;
 
-/// The docked pane tree: splits onto [`Splitter`]s, leaves as a [`TabStrip`] over a group-keyed content area, and the drag gesture that moves a tab.
-///
-/// **Two passes, not one.** The walk cannot see this frame's layout, so a tab click learned
-/// mid-walk would draw the pane it replaced: a scan runs ahead of it and its operations apply
-/// first. Who applies is in the type, `M`: [`DockView::new`] over `&mut DockState` applies them
-/// itself, as egui_dock's `DockArea::new(&mut state)` does
-/// (<https://docs.rs/egui_dock/latest/egui_dock/struct.DockArea.html>);
-/// [`DockView::emitting`] hands them to the caller, for one that routes each through its own undo,
-/// with [`DockView::scan`] before it.
+/// The docked pane tree: splits onto [`Splitter`]s, leaves as a [`TabStrip`] over a group-keyed
+/// content area, and the drag gesture that moves a tab. The app owns the tree; what a person does
+/// to it comes as a [`DockOperation`], which the app applies ahead of the record that shows it,
+/// through an undo of its own where it has one:
 ///
 /// ```no_run
-/// # use palantir::{DockState, DockTabs, DockView, Ui, WidgetId};
+/// # use palantir::{Configure, DockOperation, DockState, DockTabs, DockView, Ui, WidgetId};
 /// # #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 /// # enum Tab { Main }
-/// # fn demo<D: DockTabs<Tab = Tab>>(ui: &mut Ui<D::Action>, dock: &mut DockState<Tab>, tabs: &mut D) {
-/// DockView::new(WidgetId::from_hash("app.dock"), dock)
-///     .min_pane(220.0)
-///     .show(ui, tabs);
-/// # }
+/// enum Action { Dock(DockOperation<Tab>) }
+///
+/// fn update(dock: &mut DockState<Tab>, action: Action) {
+///     match action {
+///         Action::Dock(operation) => dock.apply(operation),
+///     }
+/// }
+///
+/// fn record<D>(ui: &mut Ui<Action>, dock: &DockState<Tab>, tabs: &mut D)
+/// where
+///     D: DockTabs<Tab = Tab, Action = Action>,
+/// {
+///     DockView::new(dock)
+///         .id(WidgetId::from_hash("app.dock"))
+///         .min_pane(220.0)
+///         .show(ui, tabs)
+///         .on_operation(ui, Action::Dock);
+/// }
 /// ```
 ///
-/// ```no_run
-/// # use palantir::{DockOperation, DockState, DockTabs, DockView, Ui, WidgetId};
-/// # #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-/// # enum Tab { Main }
-/// # fn demo<D: DockTabs<Tab = Tab>>(ui: &mut Ui<D::Action>, dock: &mut DockState<Tab>, tabs: &mut D) {
-/// let id = WidgetId::from_hash("app.dock");
-/// let mut operations: Vec<DockOperation<Tab>> = Vec::new();
-/// DockView::scan(ui, id, dock, &mut operations);
-/// for operation in operations.drain(..) {
-///     dock.apply(operation);
-/// }
-/// DockView::emitting(id, dock, &mut operations).show(ui, tabs);
-/// for operation in operations.drain(..) {
-///     dock.apply(operation);
-/// }
-/// # }
-/// ```
+/// The keyboard focus and the focused group go together: the focus that comes into a pane gives a
+/// [`DockOperation::FocusGroup`], and an operation that focuses another group takes the focus into
+/// its pane, never into the dock from outside it. So an app that drops a `FocusGroup` keeps the
+/// focus where it was.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
-pub struct DockView<'a, T, M = Applying<'a, T>> {
-    /// The id the scan reads, which `show` holds the recorded id to.
-    dock: WidgetId,
+pub struct DockView<'a, T> {
     widget: Widget,
-    mode: M,
-    /// The tab type, which `mode` holds; named here so the default mode can name it.
-    tab: PhantomData<fn(T)>,
+    state: &'a DockState<T>,
     min_pane: f32,
     overflow: TabOverflow,
     allowed_splits: AllowedSplits,
@@ -104,111 +99,38 @@ pub struct DockView<'a, T, M = Applying<'a, T>> {
     menu_style: Option<&'a MenuTheme>,
 }
 
-/// A [`DockView`] that applies its operations to the tree itself, as [`DockView::new`] builds
-/// one.
-#[derive(Debug)]
-pub struct Applying<'a, T>(&'a mut DockState<T>);
-
-/// A [`DockView`] that hands its operations to the caller, as [`DockView::emitting`] builds one.
-#[derive(Debug)]
-pub struct Emitting<'a, T> {
-    state: &'a DockState<T>,
-    operations: &'a mut Vec<DockOperation<T>>,
-}
-
 /// The split wedges' reach: the inner half of a pane's content is the join zone.
 const DEFAULT_EDGE_FRACTION: f32 = 0.25;
 
-impl<'a, T: DockTab> DockView<'a, T, Applying<'a, T>> {
-    /// A view over `state` under the id `dock` that applies every operation it decides to `state`,
-    /// over a buffer it keeps between frames. `dock` is the id every part's id derives from.
-    pub fn new(dock: WidgetId, state: &'a mut DockState<T>) -> Self {
-        Self::with_mode(dock, Applying(state))
-    }
-
-    /// Record the pane tree and the drag feedback over it, applying the operations a scan of
-    /// last frame and this frame's walk decide.
-    ///
-    /// # Panics
-    ///
-    /// Panics when a `Configure` id setter (`id`, `id_salt`, `auto_id`) moved the view off the
-    /// id `new` took, which the scan reads.
+impl<'a, T: DockTab> DockView<'a, T> {
+    /// A view over `state`. Every part's id derives from the view's own, as
+    /// [`TabGroupId::pane_id`] does.
     #[track_caller]
-    pub fn show<D: DockTabs<Tab = T>>(self, ui: &mut Ui<D::Action>, tabs: &mut D) -> Response {
-        let DockView {
-            dock,
-            widget,
-            mode: Applying(state),
-            tab,
-            min_pane,
-            overflow,
-            allowed_splits,
-            edge_fraction,
-            style,
-            tabs_style,
-            menu_style,
-        } = self;
-        ui.with_state::<DockOpBuf<T>, _>(dock, |ui, buf| {
-            let operations = &mut buf.operations;
-            operations.clear();
-            DockView::<T, Emitting<'_, T>>::scan(ui, dock, state, operations);
-            for operation in operations.drain(..) {
-                state.apply(operation);
-            }
-            let response = DockView::<T, Emitting<'_, T>> {
-                dock,
-                widget,
-                mode: Emitting {
-                    state: &*state,
-                    operations: &mut *operations,
-                },
-                tab,
-                min_pane,
-                overflow,
-                allowed_splits,
-                edge_fraction,
-                style,
-                tabs_style,
-                menu_style,
-            }
-            .show(ui, tabs);
-            for operation in operations.drain(..) {
-                state.apply(operation);
-            }
-            response
-        })
-    }
-}
-
-impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
-    /// A view over `state` under the id `dock`, emitting into `operations`, for a caller that
-    /// routes each through its own undo. The widget never mutates the tree; every decision
-    /// arrives as an operation. `dock` is the id [`Self::scan`] reads and every part's id derives
-    /// from; [`Self::show`] refuses another, so the two calls cannot part.
-    pub fn emitting(
-        dock: WidgetId,
-        state: &'a DockState<T>,
-        operations: &'a mut Vec<DockOperation<T>>,
-    ) -> Self {
-        Self::with_mode(dock, Emitting { state, operations })
+    pub fn new(state: &'a DockState<T>) -> Self {
+        Self {
+            widget: Widget::zstack(),
+            state,
+            min_pane: 0.0,
+            overflow: TabOverflow::default(),
+            allowed_splits: AllowedSplits::ALL,
+            edge_fraction: DEFAULT_EDGE_FRACTION,
+            style: None,
+            tabs_style: None,
+            menu_style: None,
+        }
     }
 
     /// Record the pane tree and the drag feedback over it.
-    ///
-    /// # Panics
-    ///
-    /// Panics when a `Configure` id setter (`id`, `id_salt`, `auto_id`) moved the view off the
-    /// id `emitting` took: [`Self::scan`] reads that id, so every click, close and drag would be
-    /// lost.
-    #[track_caller]
-    pub fn show<D: DockTabs<Tab = T>>(self, ui: &mut Ui<D::Action>, tabs: &mut D) -> Response {
+    pub fn show<D: DockTabs<Tab = T>>(
+        self,
+        ui: &mut Ui<D::Action>,
+        tabs: &mut D,
+    ) -> Response<DockOperation<T>> {
         let app_theme = Rc::clone(ui.theme());
         let theme = self.style.unwrap_or(&app_theme.dock);
         let Self {
-            dock,
             mut widget,
-            mode: Emitting { state, operations },
-            tab: _,
+            state,
             min_pane,
             overflow,
             allowed_splits,
@@ -220,35 +142,21 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
         widget.configure().default_size(SizeSpec::FILL);
         let response = widget.response(ui);
         let id = response.id;
-        assert!(
-            id == dock,
-            "a dock view records under the id it was built with, which the scan reads",
-        );
-        // Most callers apply what the scan asked for before this.
-        if let Some(last) = ui.state::<DockFocus>(dock).copied()
-            && last.asked
-            && last.held == Some(state.focused())
-        {
-            ui.set_state(
-                dock,
-                DockFocus {
-                    asked: false,
-                    ..last
-                },
-            );
-        }
-        // A body this frame no longer shows takes the focus in it along, so its pane keeps it.
-        if focused_body(ui, id, state).is_none()
-            && let Some(group) = state
-                .groups()
-                .find(|group| ui.is_focus_within(group.id.content_id(id)))
-        {
-            ui.set_focus(group.id.pane_id(id));
-        }
-        let carried = carried::<T>(ui, id);
+        DockFocus::settle(ui, id, state);
+        // A chip the last frame did not show in the group is not the one the pointer holds.
+        let carried = ui
+            .state::<TabDrag<T>>(id)
+            .and_then(|drag| drag.carry.carried())
+            .filter(|_| !response.disabled)
+            .and_then(|tab| {
+                let group = state.find_tab(tab)?.group;
+                let chip = TabStrip::chip_id(group.strip_id(id), TabKey::of(tab));
+                let shown = ui.cascade().contains(chip);
+                shown.then_some(CarriedTab { tab, group })
+            });
         // Classified before the walk, so the strip it lands in records its caret, and kept for
-        // the scan that sees the release: the drop lands where the frame showed it.
-        let drop = carried.and_then(|tab| {
+        // the release: the drop lands where the frame showed it.
+        let drop = carried.and_then(|CarriedTab { tab, .. }| {
             let rules = SplitRules {
                 allowed: allowed_splits,
                 edge_fraction,
@@ -256,13 +164,17 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
             drop_target(ui, id, state, tab, rules)
                 .filter(|target| state.accepts_move(tab, target.drop()))
         });
-        if let Some(tab) = carried {
-            ui.set_state(id, TabDrag { tab, target: drop });
+        if let Some(CarriedTab { group, .. }) = carried {
+            ui.with_state::<TabDrag<T>, _>(id, |_, drag| drag.target = drop);
+            GivesUp::<TabDrag<T>>::on_escape(ui, group.strip_id(id), id);
         }
+        ui.with_state::<StripTabs<T>, _>(id, |_, strips| {
+            strips.0.clear();
+            strips.0.extend(state.all_tabs());
+        });
         let mut cx = DockCtx {
             dock: id,
             state,
-            operations,
             tabs,
             min_pane,
             overflow,
@@ -271,128 +183,19 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
             menu_style,
             carried,
             drop,
+            first_tab: 0,
         };
         widget.record(ui, None, |ui| {
             cx.node(ui, DockState::<T>::ROOT, DockPath::ROOT);
             cx.tab_menu(ui);
-            if let Some(tab) = carried {
+            if let Some(CarriedTab { tab, .. }) = carried {
                 ui.request_cursor(CursorIcon::Grabbing);
                 cx.drag_feedback(ui, tab);
             }
         });
-        response
+        response.making()
     }
 
-    /// Navigation-phase scan: the focused group follows keyboard focus into a pane, and keyboard
-    /// focus follows an operation that focused another group, or closed the pane it was in, out of
-    /// the pane it left, never into the dock from outside it; then chip responses (close beats activation, then drag arming),
-    /// then the drag lifecycle.
-    ///
-    /// **Run before [`Self::show`], and apply what it emits.**
-    pub fn scan(
-        ui: &mut Recorder,
-        dock: WidgetId,
-        state: &DockState<T>,
-        operations: &mut Vec<DockOperation<T>>,
-    ) {
-        let focused = state.focused();
-        let held = focused_body(ui, dock, state).or_else(|| {
-            state
-                .groups()
-                .map(|group| group.id)
-                .find(|group| ui.is_focus_within(group.pane_id(dock)))
-        });
-        let last = ui.state::<DockFocus>(dock).copied();
-        let mut asked = false;
-        if let Some(group) = held.filter(|&group| group != focused) {
-            if last.is_some_and(|last| last.held == held && !last.asked) {
-                ui.set_focus(focused.pane_id(dock));
-            } else {
-                operations.push(DockOperation::FocusGroup { group });
-                asked = true;
-            }
-        }
-        let mut now = DockFocus { held, asked };
-        let closed = last
-            .and_then(|last| last.held)
-            .filter(|&group| held.is_none() && state.group(group).is_none());
-        if let Some(closed) = closed
-            && (ui.focused().is_none() || ui.is_focus_within(closed.pane_id(dock)))
-        {
-            ui.set_focus(focused.pane_id(dock));
-            now.held = Some(focused);
-        }
-        let overlay = |id| ui.cascade().overlay_root_of(id);
-        // Focus an overlay has, or is about to: on a widget the last pass did not record, or on none
-        // while a close gives it back. It says nothing yet of which pane holds the keyboard.
-        let away = match ui.focused() {
-            Some(focus) => !ui.cascade().contains(focus) || overlay(focus) != overlay(dock),
-            None => ui.focus_returns_into(dock),
-        };
-        if last != Some(now) && !away {
-            ui.set_state(dock, now);
-        }
-        let mut carry = TabCarry::new(carried::<T>(ui, dock));
-        for group in state.groups() {
-            let hits = TabStrip::scan(
-                ui,
-                group.id.strip_id(dock),
-                group.tabs.iter().map(|&tab| TabKey::of(tab)),
-            );
-            let tab_at = |slot: Option<usize>| slot.map(|slot| group.tabs[slot]);
-            if let Some(tab) = tab_at(hits.closed) {
-                operations.push(DockOperation::CloseTab { tab });
-            }
-            if let Some(tab) = tab_at(hits.clicked) {
-                operations.push(DockOperation::ActivateTab { tab });
-            }
-            if carry.begin(tab_at(hits.drag_started))
-                && let Some(tab) = carry.carried()
-            {
-                ui.set_state(dock, TabDrag { tab, target: None });
-            }
-        }
-        let was_carrying = carry.carried().is_some();
-        let strip = carry
-            .carried()
-            .and_then(|tab| state.find_tab(tab))
-            .map(|at| at.group.strip_id(dock));
-        carry.cancel(ui, strip);
-        let released = carry.follow(|tab| {
-            state.find_tab(tab).map_or(DragState::None, |at| {
-                TabStrip::chip_drag(ui, at.group.strip_id(dock), TabKey::of(tab))
-            })
-        });
-        if let Some(tab) = released
-            && let Some(target) = ui.state::<TabDrag<T>>(dock).and_then(|d| d.target)
-        {
-            operations.push(DockOperation::MoveTab {
-                tab,
-                to: target.drop(),
-            });
-        }
-        if was_carrying && carry.carried().is_none() {
-            end_drag::<T>(ui, dock);
-        }
-    }
-}
-
-impl<'a, T, M> DockView<'a, T, M> {
-    fn with_mode(dock: WidgetId, mode: M) -> Self {
-        Self {
-            dock,
-            widget: Widget::zstack().id(dock),
-            mode,
-            tab: PhantomData,
-            min_pane: 0.0,
-            overflow: TabOverflow::default(),
-            allowed_splits: AllowedSplits::ALL,
-            edge_fraction: DEFAULT_EDGE_FRACTION,
-            style: None,
-            tabs_style: None,
-            menu_style: None,
-        }
-    }
     /// Floor either pane's extent on the split axis at `px`, a *length*, while a divider is
     /// dragged. Default `0.0`.
     ///
@@ -434,7 +237,8 @@ impl<'a, T, M> DockView<'a, T, M> {
         self
     }
 
-    /// Per-instance override of [`Theme::dock`](crate::Theme::dock): the drop wash and the carried chip.
+    /// Per-instance override of [`Theme::dock`](crate::Theme::dock): the drop wash and the carried
+    /// chip.
     pub fn style(mut self, s: impl Into<Option<&'a DockTheme>>) -> Self {
         self.style = s.into();
         self
@@ -452,27 +256,6 @@ impl<'a, T, M> DockView<'a, T, M> {
         self.menu_style = s.into();
         self
     }
-}
-
-/// The group whose pane held keyboard focus at the last scan with focus not away in an overlay over
-/// the dock, whose close gives focus back to the pane it came from. Where it still does and another
-/// group is focused, an operation moved the focused group; where it does not, keyboard focus moved.
-/// Refused: the focused group the last scan saw, which reads the same after a press that focuses
-/// one group and an operation that focuses the first again, both between two scans.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct DockFocus {
-    held: Option<TabGroupId>,
-    /// The scan asked for `held` to be the focused group and has not seen it be: a caller may
-    /// apply an operation only after the frame, whose second pass scans before that.
-    asked: bool,
-}
-
-fn carried<T: DockTab>(ui: &Recorder, dock: WidgetId) -> Option<T> {
-    ui.state::<TabDrag<T>>(dock).map(|drag| drag.tab)
-}
-
-fn end_drag<T: DockTab>(ui: &mut Recorder, dock: WidgetId) {
-    ui.remove_state::<TabDrag<T>>(dock);
 }
 
 /// The drop of `tab` the pointer indicates: the pane containing it, classified into a zone. Not a
@@ -510,24 +293,6 @@ fn drop_target<T: DockTab>(
     Some(geometry.classify(p))
 }
 
-/// The body of `tab` in the dock `dock`, whose widgets' state is the tab's own.
-fn body_id(dock: WidgetId, tab: impl DockTab) -> WidgetId {
-    dock.with(("body", TabKey::of(tab)))
-}
-
-/// The group that shows the body keyboard focus is in, which a move of the tab takes to another
-/// pane than the one it was last arranged in.
-fn focused_body<T: DockTab>(
-    ui: &Recorder,
-    dock: WidgetId,
-    state: &DockState<T>,
-) -> Option<TabGroupId> {
-    state
-        .groups()
-        .find(|group| ui.is_focus_within(body_id(dock, group.active_tab())))
-        .map(|group| group.id)
-}
-
 /// The arranged size of a group's content area, `None` before its first layout and while it has
 /// none.
 fn content_size(ui: &mut Recorder, dock: WidgetId, group: TabGroupId) -> Option<Size> {
@@ -535,23 +300,84 @@ fn content_size(ui: &mut Recorder, dock: WidgetId, group: TabGroupId) -> Option<
         .filter(|size| size.w > 0.0 && size.h > 0.0)
 }
 
-impl<T, M> Configure for DockView<'_, T, M> {
+impl<T> Configure for DockView<'_, T> {
     #[inline]
     fn configure(&mut self) -> Configurator<'_> {
         self.widget.configure()
     }
 }
 
-/// Scratch an applying [`DockView`] keeps between frames, so it allocates once.
-#[derive(Debug)]
-struct DockOpBuf<T> {
-    operations: Vec<DockOperation<T>>,
+/// The tab a drag carries, and the group whose strip holds its chip.
+#[derive(Clone, Copy, Debug)]
+struct CarriedTab<T> {
+    tab: T,
+    group: TabGroupId,
 }
 
-impl<T> Default for DockOpBuf<T> {
+/// The tabs of every strip, one strip after another in record order: what a strip's slot names,
+/// kept on the dock's own id so a warm frame allocates none.
+#[derive(Debug)]
+struct StripTabs<T>(Vec<T>);
+
+impl<T> Default for StripTabs<T> {
     fn default() -> Self {
-        Self {
-            operations: Vec::new(),
+        Self(Vec::new())
+    }
+}
+
+/// Makes what a pane's strip gives an operation of the dock. The strip's tabs start at `first` of
+/// [`StripTabs`].
+#[derive(Debug)]
+struct HearsStrip<T> {
+    first: usize,
+    tab: PhantomData<fn(T)>,
+}
+
+impl<T: DockTab> Hears for HearsStrip<T> {
+    type Heard = TabOperation;
+    type State = StripTabs<T>;
+    type Event = DockOperation<T>;
+
+    fn hear(
+        &mut self,
+        strips: &mut StripTabs<T>,
+        heard: &TabOperation,
+        _: &Window,
+        _: &mut UiCommands,
+        operations: &mut Vec<DockOperation<T>>,
+    ) {
+        let tab_at = |slot: usize| strips.0[self.first + slot];
+        operations.push(match *heard {
+            TabOperation::Activate(slot) => DockOperation::ActivateTab { tab: tab_at(slot) },
+            TabOperation::Close(slot) => DockOperation::CloseTab { tab: tab_at(slot) },
+            TabOperation::Move(_) => unreachable!("a dock carries its tabs itself"),
+        });
+    }
+}
+
+/// Makes what the divider of the split at `split` gives an operation of the dock.
+#[derive(Debug)]
+struct HearsSplit<T> {
+    split: DockPath,
+    tab: PhantomData<fn(T)>,
+}
+
+impl<T: DockTab> Hears for HearsSplit<T> {
+    type Heard = Edit<SplitSize>;
+    type State = ();
+    type Event = DockOperation<T>;
+
+    fn hear(
+        &mut self,
+        (): &mut (),
+        heard: &Edit<SplitSize>,
+        _: &Window,
+        _: &mut UiCommands,
+        operations: &mut Vec<DockOperation<T>>,
+    ) {
+        if let Edit::Changed(size) = *heard {
+            let split = self.split;
+            operations.push(DockOperation::SetSize { split, size });
         }
     }
 }
@@ -617,7 +443,6 @@ struct DockCtx<'c, T, D> {
     /// The dock's own id, which holds the open tab menu's target.
     dock: WidgetId,
     state: &'c DockState<T>,
-    operations: &'c mut Vec<DockOperation<T>>,
     tabs: &'c mut D,
     min_pane: f32,
     overflow: TabOverflow,
@@ -625,10 +450,11 @@ struct DockCtx<'c, T, D> {
     theme: &'c DockTheme,
     tabs_style: Option<&'c TabsTheme>,
     menu_style: Option<&'c MenuTheme>,
-    /// The tab a drag carries.
-    carried: Option<T>,
+    carried: Option<CarriedTab<T>>,
     /// Where the carried tab would land, from last frame's geometry.
     drop: Option<DropTarget>,
+    /// Where the next strip's tabs start in [`StripTabs`].
+    first_tab: usize,
 }
 
 impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
@@ -638,15 +464,16 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
             DockNode::Group(group) => self.group(ui, group),
             DockNode::Split(split) => {
                 let split = *split;
-                let mut live = split.size();
+                let size = split.size();
                 // A ratio's clamp floors the drag too, so a release keeps what the drag drew; a
                 // fixed split's pixels have no clamp but the panes' floor.
-                let min_ratio = match live {
+                let min_ratio = match size {
                     SplitSize::Ratio(_) => RATIO_MIN,
                     SplitSize::Fixed { .. } => 0.0,
                 };
-                let hit = Splitter::along(split.axis(), &mut live)
-                    .id(path.splitter_id(self.dock))
+                let splitter = path.splitter_id(self.dock);
+                Splitter::along(split.axis(), size)
+                    .id(splitter)
                     // The id is a place in the tree, which passes to another split as a pane
                     // closes.
                     .split_key(ContentHash::of(state.groups_at(split)))
@@ -659,18 +486,18 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                         };
                         self.node(ui, split.child(half), child_path);
                     });
-                if hit.changed {
-                    self.operations.push(DockOperation::SetSize {
-                        split: path,
-                        size: live,
-                    });
-                }
+                let hears = HearsSplit::<T> {
+                    split: path,
+                    tab: PhantomData,
+                };
+                ui.hear(splitter, self.dock, hears);
             }
         }
     }
 
     fn group(&mut self, ui: &mut Ui<D::Action>, group: &TabGroup<T>) {
         let dock = self.dock;
+        FollowsFocus::<T>::into_pane_of(ui, dock, group.id);
         Panel::vstack()
             .id(group.id.pane_id(dock))
             .size(SizeSpec::FILL)
@@ -685,7 +512,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                     .size(SizeSpec::FILL)
                     .show(ui, |ui| {
                         Panel::vstack()
-                            .id(body_id(dock, tab))
+                            .id(dock_tab::body_id(dock, tab))
                             .size(SizeSpec::FILL)
                             .show(ui, |ui| tabs.body(ui, tab, size));
                     });
@@ -697,9 +524,11 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
         let focused = self.state.focused() == group.id;
         let drag = ChipDrag::Dock {
             caret: self.drop.and_then(|drop| drop.caret_in(group.id)),
-            carrying: self.carried.is_some_and(|tab| group.tabs.contains(&tab)),
+            carrying: self
+                .carried
+                .is_some_and(|carried| carried.group == group.id),
         };
-        let activated = ui.with_state::<TabItemBuf, _>(strip_id, |ui, buf| {
+        ui.with_state::<TabItemBuf, _>(strip_id, |ui, buf| {
             buf.items.clear();
             buf.items.reserve(group.tabs.len());
             for &tab in &group.tabs {
@@ -711,7 +540,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                     draggable: self.tabs.draggable(tab),
                 });
             }
-            let hit = TabStrip::new(&buf.items)
+            TabStrip::new(&buf.items)
                 .id(strip_id)
                 .selected_idx(group.active)
                 .focused(focused)
@@ -722,14 +551,18 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                 .show(ui, |ui, chip| {
                     self.tabs.chip(ui, group.tabs[chip.idx], chip);
                 });
-            hit.unscanned
         });
-        // The scan sees only chip and close-button ids; keyboard moves and popup entries have none,
-        // so they land a frame later.
-        if let Some(slot) = activated
-            && let Some(&tab) = group.tabs.get(slot)
-        {
-            self.operations.push(DockOperation::ActivateTab { tab });
+        let hears = HearsStrip::<T> {
+            first: self.first_tab,
+            tab: PhantomData,
+        };
+        ui.hear(strip_id, self.dock, hears);
+        self.first_tab += group.tabs.len();
+        for &tab in &group.tabs {
+            if self.tabs.draggable(tab) {
+                let chip = TabStrip::chip_id(strip_id, TabKey::of(tab));
+                ui.behave(chip, self.dock, CarriesTab { chip, tab });
+            }
         }
         // Only where the app declares a menu, as an empty one would still eat the next click.
         for &tab in &group.tabs {

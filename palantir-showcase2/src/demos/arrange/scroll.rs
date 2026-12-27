@@ -1,17 +1,18 @@
 //! Scroll and zoom: Messier's 110 objects, as a map, a list or a strip.
 
-use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     BarMode, Button, Configure, Panel, Scroll, ShortcutMods, SizeSpec, Sizing, Spacing, Text,
-    VAlign, WidgetId, ZoomFactor, fmt,
+    UiCommands, VAlign, WidgetId, ZoomFactor, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
+use crate::stage::change;
 use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
@@ -146,62 +147,53 @@ impl Demo for ScrollDemo {
     }
 
     fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
-        let mut scroll = match self.view {
+        let scroll = match self.view {
             View::Map => Scroll::both().zoomable(),
             View::List => Scroll::vertical(),
             View::Strip => Scroll::horizontal(),
         };
-        scroll = scroll
-            .id(scroll_id())
-            .bar_mode(self.bars)
-            .content_margin(self.margin);
         Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
-            // Before the scroll, so a press moves it in the frame it lands.
-            match toolbar(ui, k, self.view, self.picked) {
-                Some(Action::Reveal) => scroll = scroll.reveal(object_id(self.object)),
-                Some(Action::Zoom(factor)) => scroll = scroll.zoom_by(factor),
-                Some(Action::Reset) => {
-                    Scroll::set_zoom(ui, scroll_id(), 1.0);
-                    Scroll::set_offset(ui, scroll_id(), Vec2::ZERO);
-                }
-                None => {}
-            }
-            scroll.size(SizeSpec::FILL).show(ui, |ui| {
-                if let Some(object) = objects(ui, self.view, self.picked) {
-                    self.picked = Some(object);
-                }
-            });
+            let reveal = object_id(self.object);
+            toolbar(ui, k, self.view, self.picked, reveal);
+            scroll
+                .id(scroll_id())
+                .bar_mode(self.bars)
+                .content_margin(self.margin)
+                .size(SizeSpec::FILL)
+                .show(ui, |ui| objects(ui, self.view, self.picked));
         });
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-enum Action {
-    Reveal,
-    Zoom(ZoomFactor),
-    Reset,
-}
-
-fn toolbar(ui: &mut Ui, k: Kit, view: View, picked: Option<i32>) -> Option<Action> {
+fn toolbar(ui: &mut Ui, k: Kit, view: View, picked: Option<i32>, reveal: WidgetId) {
+    type Ask = fn(&mut UiCommands, WidgetId);
     let zooms = view == View::Map;
-    let mut action = None;
     Panel::hstack()
         .size(SizeSpec::FILL_W)
         .padding(M.space.md)
         .gap(M.space.sm)
         .child_align(VAlign::Center)
         .show(ui, |ui| {
-            let zoom = |factor| Action::Zoom(ZoomFactor::new(factor).expect("over zero"));
-            for (label, disabled, pressed) in [
-                ("Reveal", false, Action::Reveal),
-                ("−", !zooms, zoom(1.0 / ZOOM_STEP)),
-                ("+", !zooms, zoom(ZOOM_STEP)),
-                ("Reset", false, Action::Reset),
-            ] {
-                let button = Button::new().id_salt(label).label(label).disabled(disabled);
-                if button.show(ui).clicked() {
-                    action = Some(pressed);
-                }
+            let asks: [(&str, bool, Ask); 4] = [
+                ("Reveal", true, |commands, reveal| {
+                    Scroll::reveal(commands, scroll_id(), reveal);
+                }),
+                ("−", zooms, |commands, _| zoom(commands, 1.0 / ZOOM_STEP)),
+                ("+", zooms, |commands, _| zoom(commands, ZOOM_STEP)),
+                ("Reset", true, |commands, _| {
+                    Scroll::set_zoom(commands, scroll_id(), 1.0);
+                    Scroll::set_offset(commands, scroll_id(), Vec2::ZERO);
+                }),
+            ];
+            for (label, enabled, ask) in asks {
+                Button::new()
+                    .id_salt(label)
+                    .label(label)
+                    .disabled(!enabled)
+                    .show(ui)
+                    .on_click(ui, move |_| {
+                        Action::asking(move |_, commands| ask(commands, reveal))
+                    });
             }
             let at = Scroll::offset(ui, scroll_id());
             let scale = Scroll::zoom(ui, scroll_id());
@@ -211,11 +203,14 @@ fn toolbar(ui: &mut Ui, k: Kit, view: View, picked: Option<i32>) -> Option<Actio
             };
             Text::new(place).style(&k.t.mono(k.t.ink_dim)).show(ui);
         });
-    action
 }
 
-/// Every object, and the one clicked in this frame.
-fn objects(ui: &mut Ui, view: View, picked: Option<i32>) -> Option<i32> {
+fn zoom(commands: &mut UiCommands, factor: f32) {
+    let factor = ZoomFactor::new(factor).expect("over zero");
+    Scroll::zoom_by(commands, scroll_id(), factor);
+}
+
+fn objects(ui: &mut Ui, view: View, picked: Option<i32>) {
     let (panel, size) = match view {
         View::Map => (
             Panel::wrap_hstack().size((Sizing::fixed(MAP_W), Sizing::HUG)),
@@ -230,7 +225,6 @@ fn objects(ui: &mut Ui, view: View, picked: Option<i32>) -> Option<i32> {
             (Sizing::fixed(OBJECT_W), Sizing::FILL),
         ),
     };
-    let mut clicked = None;
     panel
         .padding(M.space.md)
         .gap(GAP)
@@ -244,12 +238,11 @@ fn objects(ui: &mut Ui, view: View, picked: Option<i32>) -> Option<i32> {
                     .size(size)
                     .selected(picked == Some(object))
                     .show(ui);
-                if button.clicked() {
-                    clicked = Some(object);
-                }
+                button.on_click(ui, move |_| {
+                    change(move |demo: &mut ScrollDemo| demo.picked = Some(object))
+                });
             }
         });
-    clicked
 }
 
 const OBJECT_W: f32 = 72.0;

@@ -1,6 +1,8 @@
-use crate::Shortcut;
+use std::fmt::Display;
+
 use crate::host::harness::test_internals::Moves;
 use crate::primitives::input::keyboard::key_text::KeyText;
+use crate::primitives::input::shortcut::Shortcut;
 use crate::ui;
 use crate::ui::edit_end::EditEnd;
 use crate::ui::routes::OpenEdit;
@@ -9,7 +11,6 @@ use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::text_edit::test_internals::Typed;
 use crate::widgets::text_edit::test_internals::Typed::{Changed, Committed, Ended};
 use crate::widgets::text_edit::tests::*;
-use std::fmt::Display;
 
 const EDITOR: &str = "response-editor";
 

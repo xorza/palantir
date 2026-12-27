@@ -229,7 +229,7 @@ const PINS: &[Pin] = &[
     pin::<Panel>("widgets::Panel", 256, 8),
     pin::<Block>("widgets::Block", 256, 8),
     pin::<Grid>("widgets::Grid", 256, 8),
-    pin::<Scroll<'static>>("widgets::Scroll", 320, 8),
+    pin::<Scroll<'static>>("widgets::Scroll", 328, 8),
     pin::<Separator<'static>>("widgets::Separator", 160, 8),
     pin::<Spinner<'static>>("widgets::Spinner", 168, 8),
     pin::<Popup<'static>>("widgets::Popup", 472, 8),

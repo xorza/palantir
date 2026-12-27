@@ -2,18 +2,19 @@
 
 use std::num::NonZeroU16;
 
-use crate::action::Ui;
 use palantir::{
     Align, Block, Chrome, Configure, Corners, Grid, GridCell, Justify, Panel, SizeSpec, Sizing,
     SplitHalf, SplitSize, Splitter, Text, Track, VAlign,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::kit::on_swatch_style;
 use crate::look::tokens::M;
 use crate::page::Page;
+use crate::stage::change;
 use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
@@ -232,10 +233,13 @@ impl Demo for Containers {
                 return;
             }
             Layout::Splitter => {
-                Splitter::row(&mut self.split)
+                Splitter::row(self.split)
                     .min_pane(48.0)
                     .size(size)
-                    .show(ui, |ui, half| pane(ui, k, half));
+                    .show(ui, |ui, half| pane(ui, k, half))
+                    .on_change(ui, |split| {
+                        change(move |demo: &mut Self| demo.split = split)
+                    });
                 return;
             }
         };

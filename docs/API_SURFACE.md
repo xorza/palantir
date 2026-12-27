@@ -692,15 +692,10 @@ DockTheme
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
 
 DockView
-    struct DockView<'a, T, M = Applying<'a, T>>: ConfigureDefaults (blanket)
-        impl<'a, T: DockTab> DockView<'a, T, Applying<'a, T>>
-            pub fn new(dock: WidgetId, state: &'a mut DockState<T>) -> Self
-            pub fn show<D: DockTabs<Tab = T>>(self, ui: &mut Ui<D::Action>, tabs: &mut D) -> Response
-        impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>>
-            pub fn emitting(dock: WidgetId, state: &'a DockState<T>, operations: &'a mut Vec<DockOperation<T>>) -> Self
-            pub fn show<D: DockTabs<Tab = T>>(self, ui: &mut Ui<D::Action>, tabs: &mut D) -> Response
-            pub fn scan(ui: &mut Recorder, dock: WidgetId, state: &DockState<T>, operations: &mut Vec<DockOperation<T>>)
-        impl<'a, T, M> DockView<'a, T, M>
+    struct DockView<'a, T>: Configure, ConfigureDefaults (blanket)
+        impl<'a, T: DockTab> DockView<'a, T>
+            pub fn new(state: &'a DockState<T>) -> Self
+            pub fn show<D: DockTabs<Tab = T>>(self, ui: &mut Ui<D::Action>, tabs: &mut D) -> Response<DockOperation<T>>
             pub const fn min_pane(self, px: f32) -> Self
             pub const fn overflow(self, overflow: TabOverflow) -> Self
             pub const fn allowed_splits(self, allowed: AllowedSplits) -> Self
@@ -708,8 +703,7 @@ DockView
             pub fn style(self, s: impl Into<Option<&'a DockTheme>>) -> Self
             pub fn tabs_style(self, s: impl Into<Option<&'a TabsTheme>>) -> Self
             pub fn menu_style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
-        impl<'a, T: Debug, M: Debug> Debug for DockView<'a, T, M>
-        impl<T, M> Configure for DockView<'_, T, M>
+        impl<'a, T: Debug> Debug for DockView<'a, T>
 
 Drag
     struct Drag: Clone, Copy, Debug, PartialEq
@@ -2468,6 +2462,11 @@ Response
         impl<T: Clone + 'static> Response<Edit<T>>
             pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(T) -> A + 'static) -> Self
             pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(T) -> A + 'static) -> Self
+        impl<T: DockTab> Response<DockOperation<T>>
+            pub fn on_operation<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(DockOperation<T>) -> A + 'static) -> Self
+        impl Response<TabOperation>
+            pub fn on_operation<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(TabOperation) -> A + 'static) -> Self
+            pub fn on_activate<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(usize) -> A + 'static) -> Self
         impl Response<TextEvent>
             pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(&str) -> A + 'static) -> Self
             pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(&str) -> A + 'static) -> Self
@@ -2524,9 +2523,7 @@ Scroll
         pub fn vertical() -> Self
         pub fn horizontal() -> Self
         pub fn both() -> Self
-        pub fn pan_by(self, delta: Vec2) -> Self
-        pub const fn reveal(self, child: WidgetId) -> Self
-        pub fn zoom_by(self, factor: ZoomFactor) -> Self
+        pub const fn held_at(self, offset: Vec2, zoom: f32) -> Self
         pub fn style(self, s: impl Into<Option<&'a ScrollbarTheme>>) -> Self
         pub const fn bar_mode(self, mode: BarMode) -> Self
         pub const fn overlay_bars(self) -> Self
@@ -2537,9 +2534,12 @@ Scroll
         pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R>
         pub const fn chrome(self, chrome: Chrome) -> Self
         pub fn offset(window: &Window, id: WidgetId) -> Vec2
-        pub fn set_offset(ui: &mut Recorder, id: WidgetId, offset: Vec2)
+        pub fn set_offset(commands: &mut UiCommands, id: WidgetId, offset: Vec2)
+        pub fn pan_by(commands: &mut UiCommands, id: WidgetId, delta: Vec2)
+        pub fn reveal(commands: &mut UiCommands, id: WidgetId, child: WidgetId)
         pub fn zoom(window: &Window, id: WidgetId) -> f32
-        pub fn set_zoom(ui: &mut Recorder, id: WidgetId, zoom: f32)
+        pub fn set_zoom(commands: &mut UiCommands, id: WidgetId, zoom: f32)
+        pub fn zoom_by(commands: &mut UiCommands, id: WidgetId, factor: ZoomFactor)
 
 ScrollDelta
     struct ScrollDelta: Clone, Copy, Debug, Default, PartialEq
@@ -2831,13 +2831,13 @@ SplitSize
 
 Splitter
     struct Splitter<'a>: Configure, ConfigureDefaults (blanket), Debug
-        pub fn row(size: &'a mut SplitSize) -> Self
-        pub fn col(size: &'a mut SplitSize) -> Self
-        pub fn along(axis: Axis, size: &'a mut SplitSize) -> Self
+        pub fn row(size: SplitSize) -> Self
+        pub fn col(size: SplitSize) -> Self
+        pub fn along(axis: Axis, size: SplitSize) -> Self
         pub const fn min_pane(self, px: f32) -> Self
         pub const fn min_ratio(self, ratio: f32) -> Self
         pub fn style(self, s: impl Into<Option<&'a SplitterTheme>>) -> Self
-        pub fn show<U: Recording>(self, ui: &mut U, body: impl FnMut(&mut U, SplitHalf)) -> ValueResponse
+        pub fn show<U: Recording>(self, ui: &mut U, body: impl FnMut(&mut U, SplitHalf)) -> Response<Edit<SplitSize>>
 
 SplitterTheme
     struct SplitterTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -3013,6 +3013,13 @@ TabMove
         pub const fn landing(self) -> usize
         pub fn apply<T>(self, items: &mut [T])
 
+TabOperation
+    enum TabOperation: Clone, Copy, Debug, Eq, PartialEq
+        Activate(usize)
+        Close(usize)
+        Move(TabMove)
+        pub fn apply<T>(self, selected: &mut usize, tabs: &mut Vec<T>)
+
 TabOverflow
     enum TabOverflow: Clone, Copy, Debug, Default, Eq, PartialEq
         Scroll
@@ -3028,22 +3035,15 @@ TabStrip
         pub fn menu_style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
         pub fn chip_id(strip: WidgetId, key: TabKey) -> WidgetId
         pub fn close_id(strip: WidgetId, key: TabKey) -> WidgetId
-        pub fn show<U: Recording>(self, ui: &mut U, content: impl FnMut(&mut U, &TabChip)) -> TabStripResponse
-
-TabStripResponse
-    struct TabStripResponse: Clone, Copy, Debug
-        pub response: Response
-        pub activated: Option<usize>
-        pub closed: Option<usize>
-        pub reordered: Option<TabMove>
-        pub dragging: Option<usize>
+        pub fn dragging(window: &Window, strip: WidgetId) -> Option<TabKey>
+        pub fn show<U: Recording>(self, ui: &mut U, content: impl FnMut(&mut U, &TabChip)) -> Response<TabOperation>
 
 TabbedView
     struct TabbedView<'a, S, L, K = fn(usize, &S) -> TabKey>: ConfigureDefaults (blanket)
         impl<'a, S: AsRef<str>> TabbedView<'a, S, fn(&S) -> &str>
-            pub fn new(selected: &'a mut usize, options: &'a [S]) -> Self
+            pub fn new(selected: usize, options: &'a [S]) -> Self
         impl<'a, S, L: Fn(&S) -> &str> TabbedView<'a, S, L>
-            pub fn labeled(selected: &'a mut usize, options: &'a [S], label: L) -> Self
+            pub fn labeled(selected: usize, options: &'a [S], label: L) -> Self
             pub fn keyed<H: Hash>(self, key: impl Fn(&S) -> H) -> TabbedView<'a, S, L, impl Fn(usize, &S) -> TabKey>
         impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, K>
             pub const fn closable(self, closable: bool) -> Self
@@ -3051,22 +3051,11 @@ TabbedView
             pub const fn overflow(self, overflow: TabOverflow) -> Self
             pub fn style(self, s: impl Into<Option<&'a TabsTheme>>) -> Self
             pub fn menu_style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
-            pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U, usize) -> R) -> TabbedViewResponse<R>
+            pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U, usize) -> R) -> InnerResponse<Option<R>, TabOperation>
+        impl TabbedView<'_, (), ()>
+            pub fn strip_id(view: WidgetId) -> WidgetId
         impl<'a, S: Debug, L: Debug, K: Debug> Debug for TabbedView<'a, S, L, K>
         impl<S, L, K> Configure for TabbedView<'_, S, L, K>
-
-TabbedViewResponse
-    struct TabbedViewResponse<R>
-        pub response: Response
-        pub inner: Option<R>
-        pub changed: bool
-        pub activated: Option<usize>
-        pub closed: Option<usize>
-        pub reordered: Option<TabMove>
-        pub dragging: Option<usize>
-        impl<R: Clone> Clone for TabbedViewResponse<R>
-        impl<R: Copy> Copy for TabbedViewResponse<R>
-        impl<R: Debug> Debug for TabbedViewResponse<R>
 
 TabsTheme
     struct TabsTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlot
@@ -3432,12 +3421,6 @@ VAlign
         Stretch = 4
         impl From<VAlign> for Align
 
-ValueResponse
-    struct ValueResponse: Clone, Copy, Debug
-        pub response: Response
-        pub changed: bool
-        pub committed: bool
-
 Visibility
     enum Visibility: Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, Ord, PartialEq, PartialOrd
         Visible = 0
@@ -3686,10 +3669,6 @@ widget::Animatable
         fn from_motion(motion: Self) -> Self { .. }
         fn normalize_for_spring(&mut self, _target: &Self, _velocity: &mut Self) { .. }
 
-widget::Applying
-    struct Applying<'a, T>
-        impl<'a, T: Debug> Debug for Applying<'a, T>
-
 widget::Authored
     struct Authored<'a>: Clone, Copy, Debug
         pub const fn size(self) -> Option<SizeSpec>
@@ -3803,10 +3782,6 @@ widget::DOUBLE_CLICK_INTERVAL
 
 widget::DOUBLE_CLICK_RADIUS
     const DOUBLE_CLICK_RADIUS: f32
-
-widget::Emitting
-    struct Emitting<'a, T>
-        impl<'a, T: Debug> Debug for Emitting<'a, T>
 
 widget::Lerp
     trait Lerp: Sized
