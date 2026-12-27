@@ -55,14 +55,24 @@ pub(super) fn opening_pos(at: IVec2) -> Position {
 }
 
 /// GNOME's and KDE's default double-click time, 400 ms, kept where the portal gives none. GNOME's
-/// setting reads through the portal's `org.gnome.desktop.peripherals.mouse double-click`; KDE keeps
-/// its own in `kdeglobals`, which no portal key holds, so a KDE desktop answers the GSettings value
-/// (`docs/research/2026-10-31-system-preferences.md`).
+/// setting reads through the portal's `org.gnome.desktop.peripherals.mouse double-click`, and KDE's
+/// through its `org.kde.kdeglobals.KDE DoubleClickInterval`, which is absent until a person changes
+/// it.
 pub(super) const DOUBLE_CLICK_FALLBACK: Option<Duration> = Some(Duration::from_millis(400));
 
-/// One line per notch: neither the X11 nor the Wayland protocol states a scroll setting.
-pub(super) fn wheel_steps() -> WheelSteps {
-    WheelSteps::default()
+/// The lines a notch scrolls where the desktop states no setting: Windows' stock setting, and what
+/// Qt takes on each system that states none
+/// ([`qplatformtheme.cpp`](https://github.com/qt/qtbase/blob/dev/src/gui/kernel/qplatformtheme.cpp)).
+const STOCK_WHEEL_LINES: u16 = 3;
+
+/// `desktop` lines a notch, of either wheel as Qt scrolls them, or the stock number: neither the X11
+/// nor the Wayland protocol states a scroll setting, and of the desktops KDE alone keeps one.
+pub(super) fn wheel_steps(desktop: Option<u16>) -> WheelSteps {
+    let lines = desktop.unwrap_or(STOCK_WHEEL_LINES).into();
+    WheelSteps {
+        vertical_lines: Some(lines),
+        horizontal_lines: lines,
+    }
 }
 
 /// Alt composes no character here, so winit's key stands.
@@ -355,10 +365,19 @@ mod tests {
 
     use zbus::{OwnedVariant, Str};
 
+    use crate::host::winit::input::wheel_steps::WheelSteps;
     use crate::host::winit::platform::{
-        POWER_PROFILE_MONITOR, POWER_SAVER_ENABLED, PortalChange, all, portal_change,
+        POWER_PROFILE_MONITOR, POWER_SAVER_ENABLED, PortalChange, all, portal_change, wheel_steps,
     };
     use crate::primitives::reduction::Reduction;
+
+    /// The desktop's lines a notch, none among them, or 3 where it states none, for either wheel.
+    #[test]
+    fn a_notch_scrolls_the_desktops_lines_or_three() {
+        for (desktop, lines) in [(None, 3.0), (Some(5), 5.0), (Some(0), 0.0)] {
+            assert_eq!(wheel_steps(desktop), WheelSteps::both(lines), "{desktop:?}");
+        }
+    }
 
     /// Works that end at their first, third and second poll: each is polled until its own end and
     /// not past it, drops what it holds there while the others go on, and the whole ends with the

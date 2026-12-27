@@ -1,5 +1,6 @@
 //! A paint animation from the record call to the encoded draw.
 
+use crate::animation::paint_curve::PaintCurve;
 use crate::host::harness::Harness;
 use crate::internals::paint_capture::PaintCall;
 use crate::internals::panic_probe;
@@ -15,6 +16,7 @@ use crate::shape::geometry::closed_geometry::PlacedClosed;
 use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
 use crate::text::glyph_font::GlyphFont;
 use crate::ui::Ui;
+use crate::ui::frame_report::FramePaint;
 use crate::ui::tests::support::SURFACE;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
@@ -97,6 +99,41 @@ fn a_fractional_alpha_reaches_the_encoded_fill() {
         })
         .collect();
     assert_eq!(alphas, [0.5], "the one quad, encoded at half alpha");
+}
+
+/// An animation repaints its shape where its value changed and nowhere else. Over a 1 s period read
+/// at every frame, a square wave is solid to 500 ms and hidden after, so of the frames at 100, 400,
+/// 600 and 900 ms the one at 600 alone paints; a linear fade paints at each, and one from 0.5 to
+/// 0.5 at none.
+#[test]
+fn an_animation_repaints_where_its_value_changed() {
+    let fade = PaintAnimation::alpha(0.0, 1.0);
+    let (paints, still) = (FramePaint::Partial, FramePaint::Skip);
+    for (label, animation, want) in [
+        (
+            "a square wave",
+            fade.with_curve(PaintCurve::SQUARE),
+            [still, still, paints, still],
+        ),
+        ("a fade", fade, [paints; 4]),
+        ("a constant", PaintAnimation::alpha(0.5, 0.5), [still; 4]),
+    ] {
+        let mut h = Harness::mono(SURFACE);
+        h.frame(|ui| {
+            if let Some(shape) = ui.add_shape(
+                Shape::rect().at(Rect::new(0.0, 0.0, 8.0, 8.0)),
+                RgbaF32::WHITE,
+            ) {
+                shape.animate(animation);
+            }
+        });
+        let painted = [100, 400, 600, 900].map(|at| {
+            h.set_time(Duration::from_millis(at))
+                .frame(|_| panic!("a paint-only frame records nothing"))
+                .paint
+        });
+        assert_eq!(painted, want, "{label}");
+    }
 }
 
 /// A turn records on every kind, and reaches the draws the encoder makes: here a line, a dot (a

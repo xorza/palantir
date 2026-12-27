@@ -342,7 +342,7 @@ mod output_validity_tests {
     use crate::damage::{Damage, DamageBase};
 
     use crate::ui::Ui;
-    use crate::ui::frame_report::{FrameProcessing, RecordedFrame};
+    use crate::ui::frame_report::{FrameActivity, FrameProcessing, RecordedFrame};
     use crate::ui::resources::UiResources;
     use crate::window::vsync::Vsync;
     use crate::window::window_commands::WindowCommands;
@@ -447,12 +447,14 @@ mod output_validity_tests {
 
     fn recorded(plan: Option<RenderPlan>) -> RecordedFrame {
         RecordedFrame {
-            repaint_requested: false,
+            asked: None,
             repaint_at: None,
             earliest_repaint_at: None,
             plan,
             processing: FrameProcessing::SingleLayout,
             leads: None,
+            busy: false,
+            activity: FrameActivity::Changed,
         }
     }
 
@@ -651,7 +653,7 @@ mod output_validity_tests {
             "a still frame preserves valid target pixels"
         );
         assert!(
-            !skip.recorded.repaint_requested,
+            !skip.recorded.repaint_requested(),
             "a still frame asks for nothing"
         );
 
@@ -674,12 +676,12 @@ mod output_validity_tests {
         let waiting = frames.build_alone(&mut frontend, recorded(None));
         assert!(waiting.built.is_none());
         assert!(
-            waiting.recorded.repaint_requested,
+            waiting.recorded.repaint_requested(),
             "a pending screenshot asks for the next frame"
         );
         frames.ui.host.screenshots.pending.clear();
         let landed = frames.build_alone(&mut frontend, recorded(None));
-        assert!(!landed.recorded.repaint_requested);
+        assert!(!landed.recorded.repaint_requested());
 
         frames.strategy = PresentStrategy::BackbufferCopy;
         let skip_copy = frames.build_alone(&mut frontend, recorded(None));

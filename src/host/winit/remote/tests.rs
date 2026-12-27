@@ -143,11 +143,9 @@ struct Loop {
 impl Loop {
     fn frame(&mut self) {
         self.h.set_time(self.start.elapsed());
-        let report = self.h.frame_app(&mut self.app);
-        let summary = self
-            .remote
-            .after_frame(self.h.ui(), &report, self.app.is_busy());
-        self.repaint = report.repaint_requested;
+        let recorded = self.h.frame_app_recorded(&mut self.app);
+        let summary = self.remote.after_frame(self.h.ui(), &recorded);
+        self.repaint = recorded.repaint_requested();
         if self.repaint {
             self.h.wait_for_gpu();
         }
@@ -175,7 +173,8 @@ impl Loop {
             };
             match event {
                 UserEvent::Query(WINDOW, task) => {
-                    self.remote.run_query(&mut self.app, self.h.ui_mut(), task);
+                    self.remote
+                        .run_query(&mut self.app, self.h.frames_mut(), task);
                 }
                 UserEvent::Read(WINDOW, task) => {
                     task(&self.app, self.h.ui());
@@ -409,7 +408,7 @@ fn a_settle_waits_through_a_windows_first_frame() {
             WINDOW,
             FrameSummary {
                 record_frame_idx: 1,
-                repaint_requested: false,
+                asked: None,
                 ..FrameSummary::AT_OPEN
             },
         );
@@ -436,7 +435,7 @@ fn a_remote_counts_against_the_window_as_it_is_open_now() {
     let idle = |record_frame_idx, sent_events| FrameSummary {
         record_frame_idx,
         sent_events,
-        repaint_requested: false,
+        asked: None,
         busy: false,
     };
     handle.frame_log.open(WINDOW);
@@ -634,7 +633,11 @@ fn a_settle_that_outlasts_its_wait_says_why() {
     remote = remote.with_wait(Duration::from_millis(250));
     let settled = remote.settle();
     assert!(
-        matches!(settled, Err(PlayError::Unsettled { frames_recorded }) if frames_recorded > 0),
+        matches!(
+            settled,
+            Err(PlayError::Unsettled { frames_recorded, asked_from: Some(from) })
+                if frames_recorded > 0 && from.file() == file!()
+        ),
         "{settled:?}"
     );
 

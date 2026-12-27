@@ -1,3 +1,5 @@
+use crate::animation::animation_request::AnimationRequest;
+use crate::animation::animation_spec::AnimationSpec;
 use crate::common::thread as threads;
 use crate::display::system_scale::SystemScale;
 use crate::driver::action::Action;
@@ -244,6 +246,25 @@ fn an_app_asks_its_window_to_close() {
         assert_eq!(app.asked, asked, "{chord:?}, unsaved {unsaved}");
         assert_eq!(h.window_commands(), want, "{chord:?}, unsaved {unsaved}");
     }
+}
+
+/// An app that asks its window to close in every record, and keeps it open, is asked once: the ask
+/// made in the frame that answers a request is that request.
+#[test]
+fn a_close_asked_while_it_is_answered_is_not_asked_again() {
+    let mut asked = 0;
+    let mut app = |ui: &mut Ui| {
+        ui.request_close(Harness::WINDOW);
+        if ui.close_requested() {
+            asked += u32::from(ui.record_pass() == RecordPass::First);
+            ui.keep_open();
+        }
+    };
+    let mut h = Harness::mono(UVec2::new(64, 32));
+    for _ in 0..3 {
+        h.frame_app(&mut app);
+    }
+    assert_eq!(asked, 1);
 }
 
 /// One call may run several frames, as a frame after a click runs the press and the release, and a
@@ -705,24 +726,49 @@ fn a_step_settles_and_lets_go() {
 }
 
 /// An app that asks a repaint each frame never settles: the settle stops at the builder's bound,
-/// 600 frames by default, and reports the frames it recorded.
+/// 600 frames by default, and reports the frames it recorded and the line that asked. Where an
+/// animation asks beside the app, no line is to blame.
 #[test]
 fn an_app_that_always_repaints_is_unsettled() {
+    let line = line!() + 1;
     let mut app = |ui: &mut Ui| ui.request_repaint();
+    let ends = |settled: Result<u32, PlayError>| {
+        let Err(PlayError::Unsettled {
+            frames_recorded,
+            asked_from,
+        }) = settled
+        else {
+            panic!("{settled:?}");
+        };
+        (
+            frames_recorded,
+            asked_from.map(|from| (from.file(), from.line())),
+        )
+    };
     let mut h = Harness::mono(UVec2::new(64, 32));
-    assert_eq!(
-        h.session(&mut app).settle(),
-        Err(PlayError::Unsettled {
-            frames_recorded: 600
-        })
+    let settled = h.session(&mut app).settle();
+    let told = settled.as_ref().unwrap_err().to_string();
+    assert!(
+        told.contains(&format!("{}:{line}:", file!())),
+        "the error names the line: {told}"
     );
+    assert_eq!(ends(settled), (600, Some((file!(), line))));
     let mut h = Harness::builder(UVec2::new(64, 32))
         .settle_frames(NonZeroU32::new(5).unwrap())
         .build();
     assert_eq!(
-        h.session(&mut app).settle(),
-        Err(PlayError::Unsettled { frames_recorded: 5 })
+        ends(h.session(&mut app).settle()),
+        (5, Some((file!(), line)))
     );
+    let mut animated = |ui: &mut Ui| {
+        let target = ui.record_frame_idx() as f32 * 100.0;
+        ui.animate(
+            AnimationRequest::new(WidgetId::from_hash("moving"), "x", target),
+            AnimationSpec::FAST,
+        );
+        ui.request_repaint();
+    };
+    assert_eq!(ends(h.session(&mut animated).settle()), (5, None));
 }
 
 /// An app busy with work on another thread, which wakes the window and ends the work when done. It

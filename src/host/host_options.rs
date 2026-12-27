@@ -4,6 +4,7 @@ use crate::clipboard::Clipboard;
 use crate::gpu::frame::gpu_timings::FrameTiming;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
+use crate::ui::loop_policy::LoopPolicy;
 
 /// What a host seals at build beside its device and its own settings. Each builder writes its
 /// defaults and documents them on its setters.
@@ -14,18 +15,21 @@ pub(super) struct HostOptions {
     pub(super) shaper: Option<TextShaper>,
     pub(super) timing: FrameTiming,
     pub(super) pixel_snap: bool,
+    pub(super) loop_policy: LoopPolicy,
     #[cfg(feature = "system-clipboard")]
     pub(super) system_clipboard: bool,
 }
 
 impl HostOptions {
-    /// Shaping against `fonts`, untimed, snapped to pixels, on the in-process clipboard.
+    /// Shaping against `fonts`, untimed, snapped to pixels, on the in-process clipboard; a loop of
+    /// the app's panics.
     pub(super) const fn new(fonts: FontScope) -> Self {
         Self {
             fonts,
             shaper: None,
             timing: FrameTiming::Off,
             pixel_snap: true,
+            loop_policy: LoopPolicy::Panic,
             #[cfg(feature = "system-clipboard")]
             system_clipboard: false,
         }

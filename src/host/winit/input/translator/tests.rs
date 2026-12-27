@@ -36,6 +36,10 @@ fn pinch(delta: f64) -> WindowEvent {
     }
 }
 
+const fn one_line() -> WheelSteps {
+    WheelSteps::both(1.0)
+}
+
 #[test]
 fn wheel_deltas_are_logical_and_point_in_scroll_direction() {
     let lines = wheel(MouseScrollDelta::LineDelta(2.0, 1.0));
@@ -43,14 +47,14 @@ fn wheel_deltas_are_logical_and_point_in_scroll_direction() {
         60.0, -120.0,
     )));
     let mut got = Vec::new();
-    Translator::new(PLATFORM, WheelSteps::default).translate(&lines, 1.0, |event| got.push(event));
+    Translator::new(PLATFORM).translate(&lines, 1.0, one_line, |event| got.push(event));
     assert!(matches!(
         got.as_slice(),
         [InputEvent::Scroll(WheelDelta { notches, .. })] if *notches == Vec2::new(-2.0, -1.0)
     ));
     got.clear();
 
-    Translator::new(PLATFORM, WheelSteps::default).translate(&pixels, 2.0, |event| got.push(event));
+    Translator::new(PLATFORM).translate(&pixels, 2.0, one_line, |event| got.push(event));
     assert!(matches!(
         got.as_slice(),
         [InputEvent::Scroll(delta)] if *delta == WheelDelta::pixels(Vec2::new(-30.0, 60.0))
@@ -58,9 +62,13 @@ fn wheel_deltas_are_logical_and_point_in_scroll_direction() {
 
     // A wheel event carries no modifiers: the translator keeps the last ones
     // reported, so Shift turns a later (0, -3) wheel, (0, 3) as a scroll,
-    // into (3, 0) until its release arrives.
-    let mut translator = Translator::new(Platform::Linux, WheelSteps::default);
+    // into (3, 0) until its release arrives. It leaves a touchpad's pixels, which go either way
+    // already.
+    let mut translator = Translator::new(Platform::Linux);
     let down = wheel(MouseScrollDelta::LineDelta(0.0, -3.0));
+    let pixels_down = wheel(MouseScrollDelta::PixelDelta(PhysicalPosition::new(
+        0.0, -7.0,
+    )));
     for (modifiers, want) in [
         (ModifiersState::SHIFT, Vec2::new(3.0, 0.0)),
         (ModifiersState::empty(), Vec2::new(0.0, 3.0)),
@@ -68,12 +76,19 @@ fn wheel_deltas_are_logical_and_point_in_scroll_direction() {
         translator.translate(
             &WindowEvent::ModifiersChanged(modifiers.into()),
             1.0,
+            one_line,
             |_| {},
         );
         got.clear();
-        translator.translate(&down, 1.0, |event| got.push(event));
+        translator.translate(&down, 1.0, one_line, |event| got.push(event));
         assert!(
             matches!(got.as_slice(), [InputEvent::Scroll(WheelDelta { notches, .. })] if *notches == want),
+            "{modifiers:?}: {got:?}",
+        );
+        got.clear();
+        translator.translate(&pixels_down, 1.0, one_line, |event| got.push(event));
+        assert!(
+            matches!(got.as_slice(), [InputEvent::Scroll(delta)] if *delta == WheelDelta::pixels(Vec2::new(0.0, 7.0))),
             "{modifiers:?}: {got:?}",
         );
     }
@@ -85,8 +100,7 @@ fn wheel_deltas_are_logical_and_point_in_scroll_direction() {
 fn pinch_translation_converts_and_drops_a_factor_no_zoom_can_be() {
     let half = pinch(0.5);
     let mut emitted = Vec::new();
-    Translator::new(PLATFORM, WheelSteps::default)
-        .translate(&half, 1.0, |event| emitted.push(event));
+    Translator::new(PLATFORM).translate(&half, 1.0, one_line, |event| emitted.push(event));
     assert!(
         matches!(emitted.as_slice(), [InputEvent::Pinch(factor)] if factor.get() == 1.5),
         "{emitted:?}"
@@ -95,8 +109,7 @@ fn pinch_translation_converts_and_drops_a_factor_no_zoom_can_be() {
     for delta in [-1.0, -2.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         let event = pinch(delta);
         let mut emitted = Vec::new();
-        Translator::new(PLATFORM, WheelSteps::default)
-            .translate(&event, 1.0, |event| emitted.push(event));
+        Translator::new(PLATFORM).translate(&event, 1.0, one_line, |event| emitted.push(event));
         assert!(emitted.is_empty(), "pinch delta {delta:?}: {emitted:?}");
     }
 }
@@ -110,9 +123,9 @@ fn a_move_is_divided_by_the_scale() {
         device_id: DeviceId::dummy(),
     };
     let mut emitted = Vec::new();
-    let mut translator = Translator::new(PLATFORM, WheelSteps::default);
-    translator.translate(&moved, 2.5, |event| emitted.push(event));
-    translator.translate(&left, 2.5, |event| emitted.push(event));
+    let mut translator = Translator::new(PLATFORM);
+    translator.translate(&moved, 2.5, one_line, |event| emitted.push(event));
+    translator.translate(&left, 2.5, one_line, |event| emitted.push(event));
     assert!(matches!(
         emitted.as_slice(),
         [InputEvent::PointerMoved(at), InputEvent::PointerLeft] if *at == Vec2::new(120.0, 48.0)
@@ -145,8 +158,9 @@ fn ime_events_translate_and_a_disable_ends_the_composition() {
     for (ime, want) in rows {
         let event = WindowEvent::Ime(ime);
         let mut emitted = Vec::new();
-        Translator::new(PLATFORM, WheelSteps::default)
-            .translate(&event, 1.0, |event| emitted.push(format!("{event:?}")));
+        Translator::new(PLATFORM).translate(&event, 1.0, one_line, |event| {
+            emitted.push(format!("{event:?}"));
+        });
         assert_eq!(emitted, want.into_iter().collect::<Vec<_>>(), "{event:?}");
     }
 }
@@ -175,7 +189,7 @@ fn feed<'e>(
     emitted: &mut Vec<InputEvent<'e>>,
 ) {
     emitted.clear();
-    translator.translate(event, 2.0, |event| emitted.push(event));
+    translator.translate(event, 2.0, one_line, |event| emitted.push(event));
 }
 
 /// A tap is a click: one finger is the left button, pressed and released where it
@@ -200,7 +214,7 @@ fn one_finger_drives_the_pointer_and_holds_it() {
     let moved = touch(7, TouchPhase::Moved, 210.0, 100.0);
     let up = touch(7, TouchPhase::Ended, 210.0, 104.0);
     let mouse_back = cursor_moved(40.0, 40.0);
-    let mut translator = Translator::new(PLATFORM, WheelSteps::default);
+    let mut translator = Translator::new(PLATFORM);
     let mut emitted = Vec::new();
 
     // Physical (200, 100) at scale 2 is logical (100, 50).
@@ -257,7 +271,7 @@ fn a_canceled_touch_cuts_its_press() {
     let down = touch(1, TouchPhase::Started, 6.0, 4.0);
     let cancel = touch(1, TouchPhase::Cancelled, 6.0, 4.0);
     let next = touch(2, TouchPhase::Started, 8.0, 8.0);
-    let mut translator = Translator::new(PLATFORM, WheelSteps::default);
+    let mut translator = Translator::new(PLATFORM);
     let mut emitted = Vec::new();
 
     feed(&mut translator, &down, &mut emitted);
@@ -283,7 +297,7 @@ fn a_lost_touch_end_does_not_hold_the_pointer() {
     let restart = touch(3, TouchPhase::Started, 30.0, 30.0);
     let late_up = touch(3, TouchPhase::Ended, 30.0, 30.0);
     let other = touch(4, TouchPhase::Started, 50.0, 50.0);
-    let mut translator = Translator::new(PLATFORM, WheelSteps::default);
+    let mut translator = Translator::new(PLATFORM);
     let mut emitted = Vec::new();
 
     feed(&mut translator, &blur, &mut emitted);
@@ -337,7 +351,7 @@ fn assert_pressed_at(emitted: &[InputEvent<'_>], at: Vec2) {
 fn a_release_names_its_press_by_the_physical_key() {
     let a = PhysicalKey::Code(KeyCode::KeyA);
     let b = PhysicalKey::Code(KeyCode::KeyB);
-    let mut translator = Translator::new(PLATFORM, WheelSteps::default);
+    let mut translator = Translator::new(PLATFORM);
     let mut emitted = Vec::new();
 
     assert!(translator.hold(a, Key::Char('a')).is_none());

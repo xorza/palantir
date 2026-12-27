@@ -46,8 +46,9 @@ pub trait App {
 
     /// Whether work the app waits on runs off the frame and will [wake](crate::Waker) the window
     /// when it lands: true until a frame has taken the work's result in, not until the work ends,
-    /// or a settle may end on a frame that lacks it. A settle waits it out. Read after a frame.
-    /// Default `false`.
+    /// or a settle may end on a frame that lacks it. A settle waits it out, and an app that asks for
+    /// each frame meanwhile has no idle loop ([`LoopPolicy`](crate::LoopPolicy)). Read after a
+    /// frame. Default `false`.
     fn is_busy(&self) -> bool {
         false
     }

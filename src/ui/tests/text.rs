@@ -373,6 +373,9 @@ fn shared_cache_eviction_preserves_idle_windows_paint_only_text_source() {
             Text::new("active window two").auto_id().show(ui);
         });
     });
+    // The blink hides the text, so the frame that shows it again paints it.
+    idle.set_time(HALF * 2)
+        .frame(|_| panic!("PaintOnly must retain the idle window's prior tree"));
     idle.ui().resources.text().drop_cosmic_buffers();
     assert!(
         !idle.ui().resources.text().has_cosmic_buffer(idle_key),
@@ -380,7 +383,7 @@ fn shared_cache_eviction_preserves_idle_windows_paint_only_text_source() {
     );
 
     let idle_paint = idle
-        .set_time(HALF)
+        .set_time(HALF * 3)
         .frame_recorded(|_| panic!("PaintOnly must retain the idle window's prior tree"));
     assert_eq!(idle_paint.processing, FrameProcessing::PaintOnly);
     let plan = idle_paint

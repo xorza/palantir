@@ -46,19 +46,19 @@ const BASELINE: RecordBaseline = RecordBaseline {
 };
 
 const NONE: FiredWakes = FiredWakes {
-    record: false,
+    record: None,
     step: false,
 };
 const RECORD: FiredWakes = FiredWakes {
-    record: true,
+    record: Some(FrameCause::Driven),
     step: false,
 };
 const STEP: FiredWakes = FiredWakes {
-    record: false,
+    record: None,
     step: true,
 };
 const BOTH: FiredWakes = FiredWakes {
-    record: true,
+    record: Some(FrameCause::Driven),
     step: true,
 };
 
@@ -66,8 +66,8 @@ const BOTH: FiredWakes = FiredWakes {
 fn due(fired: FiredWakes) -> Wakes {
     let at = Duration::from_millis(10);
     let mut wakes = Wakes::default();
-    if fired.record {
-        wakes.ask_record(at);
+    if let Some(cause) = fired.record {
+        wakes.ask_record(at, cause);
     }
     wakes.set_step(fired.step.then_some(at));
     wakes

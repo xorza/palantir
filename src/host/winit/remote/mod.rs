@@ -25,6 +25,7 @@ use crate::host::winit::user_event::{Asked, QueryTask, ReadTask, ShotAsk, UserEv
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
 use crate::ui::Ui;
+use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::window::screenshot::Screenshot;
 use crate::window::window_token::WindowToken;
 
@@ -314,12 +315,12 @@ impl<T: 'static> Remote<T> {
             let last = logged.summary;
             // A window opened again since the last send holds none of the events sent before.
             let saw_events = self.opening != Some(logged.opening) || last.sent_events >= self.sent;
-            let unsettled = settled && (last.repaint_requested || last.busy);
+            let unsettled = settled && (last.asked.is_some() || last.busy);
             if saw_events && !unsettled {
                 return Ok(());
             }
             // A frame from before an event says nothing of the app after it.
-            let working = settled && saw_events && last.busy && !last.repaint_requested;
+            let working = settled && saw_events && last.busy && last.asked.is_none();
             if last.record_frame_idx != seen {
                 seen = last.record_frame_idx;
                 progressed = Instant::now();
@@ -336,6 +337,7 @@ impl<T: 'static> Remote<T> {
                     PlayError::NoFrame { waited } if working => PlayError::Busy { waited },
                     PlayError::NoFrame { .. } if settled && frames > 0 => PlayError::Unsettled {
                         frames_recorded: frames,
+                        asked_from: last.asked.and_then(FrameCause::asked_from),
                     },
                     error => error,
                 });

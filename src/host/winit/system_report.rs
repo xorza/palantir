@@ -15,6 +15,9 @@ pub(crate) struct DesktopSettings {
     pub(crate) double_click: Option<Duration>,
     pub(crate) motion: Reduction,
     pub(crate) transparency: Reduction,
+    /// The lines one wheel notch scrolls; `None` where the desktop states none or the platform reads
+    /// its setting at each wheel event.
+    pub(crate) wheel_lines: Option<u16>,
 }
 
 /// What the platform's watch tells of, on the thread it comes on.

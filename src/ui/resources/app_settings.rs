@@ -5,6 +5,7 @@ use crate::display::user_scale::UserScale;
 use crate::input::capture::DOUBLE_CLICK_INTERVAL;
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::color_scheme::ColorScheme;
+use crate::ui::loop_policy::LoopPolicy;
 use crate::ui::ui_preferences::UiPreferences;
 use std::cell::Cell;
 use std::time::Duration;
@@ -34,6 +35,8 @@ pub(crate) struct AppSettings {
     /// Whether axis-aligned paint edges snap to physical pixels in every window; the host's
     /// builder sets it.
     pixel_snap: Cell<bool>,
+    /// What a loop of the app's gets; the host's builder sets it, and no frame reads another.
+    loop_policy: Cell<LoopPolicy>,
     changed: Cell<bool>,
 }
 
@@ -47,6 +50,7 @@ impl Default for AppSettings {
             system_reductions: Cell::default(),
             double_click_interval: Cell::new(DOUBLE_CLICK_INTERVAL),
             pixel_snap: Cell::new(true),
+            loop_policy: Cell::default(),
             changed: Cell::default(),
         }
     }
@@ -89,6 +93,14 @@ impl AppSettings {
 
     pub(crate) fn set_pixel_snap(&self, pixel_snap: bool) -> bool {
         self.write(&self.pixel_snap, pixel_snap)
+    }
+
+    pub(crate) const fn loop_policy(&self) -> LoopPolicy {
+        self.loop_policy.get()
+    }
+
+    pub(crate) fn set_loop_policy(&self, policy: LoopPolicy) {
+        self.loop_policy.set(policy);
     }
 
     pub(crate) const fn user_scale(&self) -> UserScale {

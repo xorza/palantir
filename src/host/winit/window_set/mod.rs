@@ -2,7 +2,7 @@
 
 use crate::host::winit::frame_pace::FramePace;
 use crate::host::winit::frame_present::FramePresent;
-use crate::host::winit::window::Window;
+use crate::host::winit::window::{FrameEffect, Window};
 use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::window::window_token::WindowToken;
 use std::slice;
@@ -19,6 +19,8 @@ pub(super) trait Paced {
     /// Ask for a frame that shows what changed in the app outside this window's own frames, for
     /// the `cause` of the frame it changed in.
     fn follow(&mut self, cause: FrameCause);
+    /// Another window's frame changed something, which this one's asks may have been for.
+    fn note_change_elsewhere(&mut self);
     fn request_redraw(&self);
 }
 
@@ -33,7 +35,11 @@ impl Paced for Window {
 
     fn follow(&mut self, cause: FrameCause) {
         self.frames.request_follow(cause);
-        self.pace.next = FramePresent::Immediate;
+        self.pace.ask_for_app();
+    }
+
+    fn note_change_elsewhere(&mut self) {
+        self.end_idle_run();
     }
 
     fn request_redraw(&self) {
@@ -101,8 +107,8 @@ impl<W: Paced> WindowSet<W> {
         &mut self.windows[slot.0]
     }
 
-    /// Run `frame` on the window at `slot`, which sets that window's next frame and answers the
-    /// cause the other windows follow it for; a skipped frame answers `None`. A frame that only
+    /// Run `frame` on the window at `slot`, which sets that window's next frame and answers what it
+    /// is to the others, the cause they follow it for among them. A frame that only
     /// follows leads none unless it updated an image, and one that only carries on has the others
     /// carry on, so two windows cannot keep each other running.
     ///
@@ -111,16 +117,16 @@ impl<W: Paced> WindowSet<W> {
     /// the app asks of each window it changes (egui's `request_repaint_of`), or a revision it
     /// bumps (Druid's `Data` diff), which a missed call leaves stale with no sign. Cost: a record
     /// and a layout of each other window a frame, where damage paints what changed.
-    pub(super) fn run(
-        &mut self,
-        slot: WindowSlot,
-        frame: impl FnOnce(&mut W) -> Option<FrameCause>,
-    ) {
-        let Some(cause) = frame(&mut self.windows[slot.0]) else {
-            return;
-        };
+    pub(super) fn run(&mut self, slot: WindowSlot, frame: impl FnOnce(&mut W) -> FrameEffect) {
+        let FrameEffect { leads, changed } = frame(&mut self.windows[slot.0]);
         for (idx, win) in self.windows.iter_mut().enumerate() {
-            if idx != slot.0 {
+            if idx == slot.0 {
+                continue;
+            }
+            if changed {
+                win.note_change_elsewhere();
+            }
+            if let Some(cause) = leads {
                 win.follow(cause);
             }
         }
@@ -143,7 +149,7 @@ impl<W: Paced> WindowSet<W> {
     pub(super) fn hold_until(&mut self, at: Instant) {
         for win in &mut self.windows {
             let pace = win.pace_mut();
-            pace.next = FramePresent::Immediate;
+            pace.ask_now();
             pace.hold_until(at);
         }
     }
@@ -154,12 +160,28 @@ impl<W: Paced> WindowSet<W> {
     }
 
     /// Ask a redraw of every window due at `now`, and return the nearest deadline ahead. A
-    /// window's next frame waits out its hold first.
-    pub(super) fn wake(&self, now: Instant) -> Option<Instant> {
+    /// window's next frame waits out its hold first. It asks again for a redraw that has not come,
+    /// so one the platform dropped is not waited for without end.
+    pub(super) fn wake(&mut self, now: Instant) -> Option<Instant> {
         earliest_wake(
-            self.windows.iter().map(|win| (win, win.pace().due(now))),
-            Paced::request_redraw,
+            self.windows.iter_mut().map(|win| {
+                let due = win.pace().due(now);
+                (win, due)
+            }),
+            ask_redraw,
         )
+    }
+
+    /// Ask a redraw of every window due at `now` that waits for none. For a call between two redraws
+    /// asked together: winit joins two asks only until it starts to hand them out, so a window asked
+    /// again there would run two frames.
+    pub(super) fn wake_unasked(&mut self, now: Instant) {
+        for win in &mut self.windows {
+            let pace = win.pace();
+            if !pace.redraw_asked && pace.due(now) == FramePresent::Immediate {
+                ask_redraw(win);
+            }
+        }
     }
 
     pub(super) fn pop(&mut self) -> Option<W> {
@@ -181,6 +203,11 @@ impl<W: Paced> WindowSet<W> {
     pub(super) fn iter_mut(&mut self) -> slice::IterMut<'_, W> {
         self.windows.iter_mut()
     }
+}
+
+fn ask_redraw(win: &mut impl Paced) {
+    win.pace_mut().redraw_asked = true;
+    win.request_redraw();
 }
 
 /// The nearest future deadline among `presents`; windows wanting a frame now go to `redraw`.

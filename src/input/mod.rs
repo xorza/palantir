@@ -502,6 +502,11 @@ impl Input {
         self.keyboard.is_held(key)
     }
 
+    /// Whether a key is down, or a button pressed on a widget.
+    pub(crate) fn is_held(&self) -> bool {
+        self.keyboard.holds_any() || self.pointer.any_press()
+    }
+
     /// Whether `key` came up this frame, or was held when the surface lost the keyboard.
     pub(crate) fn key_released(&mut self, key: Key) -> bool {
         self.watches.watch_key(key);

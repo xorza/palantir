@@ -148,236 +148,97 @@ fn a_close_request_runs_where_a_redraw_is_skipped() {
     }
 }
 
-/// How each acquire outcome schedules the next frame. A repaint that a frame which painted nothing
-/// asks for waits for the next refresh, and without vsync runs at once, as after a present. A
-/// validation failure backs off from 16 ms, doubling to the 500 ms ceiling (16, 32, 64, 128, 256,
-/// 500, 500), ahead of any repaint the frame asked for or a wake it is due at; a frame withheld
-/// asks for the next at once and leaves the back-off where it stands, so it neither resets nor
-/// grows; a lost surface backs off the same way and reconfigures nothing, as the host makes a new
-/// one; any other outcome clears the back-off. A suboptimal swapchain rebuilds once per size, an
-/// outdated one every time; a present in between lets the size rebuild again, as an output or
-/// transform change makes a swapchain of a size seen before suboptimal.
+/// What a window does after each acquire outcome. A frame that painted nothing, as one that
+/// presented, runs the next for what it asked, and a window found hidden waits to be shown, whatever
+/// its frame asked for. A validation failure backs off from 16 ms, doubling to the 500 ms ceiling
+/// (16, 32, 64, 128, 256, 500, 500); a frame withheld tries the next at once and leaves the back-off
+/// where it stands, so it neither resets nor grows; a lost surface backs off the same way and
+/// reconfigures nothing, as the host makes a new one, and so does a timeout; any other outcome
+/// clears the back-off. A suboptimal swapchain rebuilds once per size, an outdated one every time,
+/// at once where its size is new since a present and backing off where a rebuild did not mend it; a
+/// present in between lets the size rebuild again, as an output or transform change makes a
+/// swapchain of a size seen before suboptimal.
 #[test]
 fn the_schedule_follows_each_acquire_outcome() {
     use crate::host::winit::window::present_schedule::{
-        AcquireOutcome as O, PresentDecision, PresentSchedule, Wake,
+        AcquireOutcome as O, NextFrame, PresentDecision, PresentSchedule,
     };
-    use crate::ui::frame_report::{FramePaint, FrameReport};
     use glam::UVec2;
 
-    let report = |repaint_requested, repaint_at| FrameReport {
-        repaint_requested,
-        repaint_at,
-        earliest_repaint_at: None,
-        paint: FramePaint::Skip,
-    };
-    let due = Duration::from_secs(2);
-    let refresh = Duration::from_secs(1);
-    let still = O::Skipped {
-        next_refresh: Some(refresh),
-    };
-    let ms = Duration::from_millis;
+    let ms = |delay| Some(Duration::from_millis(delay));
+    let small = UVec2::new(64, 48);
+    let large = UVec2::new(80, 48);
+    let (asked, retry, idle) = (NextFrame::Asked, NextFrame::Retry, NextFrame::Idle);
     let mut schedule = PresentSchedule::default();
-    let mut step = |outcome, report: &FrameReport| schedule.after(outcome, report);
-    let wake = |wake| PresentDecision {
-        rebuild: false,
-        wake,
-        retry_after: None,
-    };
-    let rebuild = |wake| PresentDecision {
-        rebuild: true,
-        wake,
-        retry_after: None,
-    };
-    let retry = |delay| PresentDecision {
-        rebuild: false,
-        wake: Wake::Now,
-        retry_after: Some(delay),
-    };
-
-    for (label, outcome, report, want) in [
-        (
-            "a still frame",
-            still,
-            report(false, None),
-            wake(Wake::Idle),
-        ),
-        (
-            "a still frame that asks",
-            still,
-            report(true, None),
-            wake(Wake::At(refresh)),
-        ),
-        (
-            "a still frame that asks, and is due later",
-            still,
-            report(true, Some(due)),
-            wake(Wake::At(refresh)),
-        ),
-        (
-            "a still frame that asks, without vsync",
-            O::Skipped { next_refresh: None },
-            report(true, Some(due)),
-            wake(Wake::Now),
-        ),
-        (
-            "a still frame due later",
-            still,
-            report(false, Some(due)),
-            wake(Wake::At(due)),
-        ),
-        (
-            "a painted frame that asks",
-            O::Presented,
-            report(true, Some(due)),
-            wake(Wake::Now),
-        ),
-        (
-            "a timed wake",
-            O::Presented,
-            report(false, Some(due)),
-            wake(Wake::At(due)),
-        ),
-        (
-            "withheld",
-            O::Withheld,
-            report(false, None),
-            wake(Wake::Now),
-        ),
-        (
-            "a hidden window",
-            O::Occluded,
-            report(true, None),
-            wake(Wake::Idle),
-        ),
-        (
-            "a timeout",
-            O::Timeout,
-            report(false, None),
-            wake(Wake::Now),
-        ),
+    for (label, outcome, rebuild, next, retry_after) in [
+        ("a still frame", O::Skipped, false, asked, None),
+        ("a painted frame", O::Presented, false, asked, None),
+        ("withheld", O::Withheld, false, retry, None),
+        ("a hidden window", O::Occluded, false, idle, None),
+        ("a timeout", O::Timeout, false, retry, ms(16)),
         (
             "an outdated swapchain",
-            O::Outdated,
-            report(false, None),
-            rebuild(Wake::Now),
+            O::Outdated(small),
+            true,
+            retry,
+            None,
         ),
         (
-            "and again",
-            O::Outdated,
-            report(false, None),
-            rebuild(Wake::Now),
+            "outdated by a resize",
+            O::Outdated(large),
+            true,
+            retry,
+            None,
         ),
-        (
-            "stale at 64 × 48",
-            O::Suboptimal(UVec2::new(64, 48)),
-            report(false, None),
-            rebuild(Wake::Idle),
-        ),
+        ("outdated still", O::Outdated(large), true, retry, ms(16)),
+        ("and again", O::Outdated(large), true, retry, ms(32)),
+        ("stale at 64 × 48", O::Suboptimal(small), true, asked, None),
         (
             "still stale there",
-            O::Suboptimal(UVec2::new(64, 48)),
-            report(false, None),
-            wake(Wake::Idle),
+            O::Suboptimal(small),
+            false,
+            asked,
+            None,
         ),
-        (
-            "stale at 80 × 48",
-            O::Suboptimal(UVec2::new(80, 48)),
-            report(false, None),
-            rebuild(Wake::Idle),
-        ),
-        (
-            "presented at last",
-            O::Presented,
-            report(false, None),
-            wake(Wake::Idle),
-        ),
+        ("stale at 80 × 48", O::Suboptimal(large), true, asked, None),
+        ("presented at last", O::Presented, false, asked, None),
         (
             "stale at 80 × 48 again",
-            O::Suboptimal(UVec2::new(80, 48)),
-            report(false, None),
-            rebuild(Wake::Idle),
+            O::Suboptimal(large),
+            true,
+            asked,
+            None,
         ),
         (
-            "rejected",
-            O::Validation,
-            report(true, Some(due)),
-            retry(ms(16)),
+            "outdated after a present",
+            O::Outdated(large),
+            true,
+            retry,
+            None,
         ),
-        (
-            "withheld between two",
-            O::Withheld,
-            report(false, None),
-            retry(ms(16)),
-        ),
-        (
-            "rejected twice",
-            O::Validation,
-            report(false, None),
-            retry(ms(32)),
-        ),
-        (
-            "three times",
-            O::Validation,
-            report(false, None),
-            retry(ms(64)),
-        ),
-        (
-            "four times",
-            O::Validation,
-            report(false, None),
-            retry(ms(128)),
-        ),
-        (
-            "five times",
-            O::Validation,
-            report(false, None),
-            retry(ms(256)),
-        ),
-        (
-            "six times",
-            O::Validation,
-            report(false, None),
-            retry(ms(500)),
-        ),
-        (
-            "at the ceiling",
-            O::Validation,
-            report(false, None),
-            retry(ms(500)),
-        ),
-        (
-            "presented again",
-            O::Presented,
-            report(false, None),
-            wake(Wake::Idle),
-        ),
-        (
-            "rejected anew",
-            O::Validation,
-            report(false, None),
-            retry(ms(16)),
-        ),
-        (
-            "a still frame clears it",
-            still,
-            report(false, None),
-            wake(Wake::Idle),
-        ),
-        (
-            "a lost surface",
-            O::Lost,
-            report(false, None),
-            retry(ms(16)),
-        ),
-        ("lost again", O::Lost, report(true, None), retry(ms(32))),
-        (
-            "made again and presented",
-            O::Presented,
-            report(false, None),
-            wake(Wake::Idle),
-        ),
+        ("rejected", O::Validation, false, retry, ms(16)),
+        ("withheld between two", O::Withheld, false, retry, ms(16)),
+        ("rejected twice", O::Validation, false, retry, ms(32)),
+        ("three times", O::Validation, false, retry, ms(64)),
+        ("four times", O::Validation, false, retry, ms(128)),
+        ("five times", O::Validation, false, retry, ms(256)),
+        ("six times", O::Validation, false, retry, ms(500)),
+        ("at the ceiling", O::Validation, false, retry, ms(500)),
+        ("presented again", O::Presented, false, asked, None),
+        ("rejected anew", O::Validation, false, retry, ms(16)),
+        ("a still frame clears it", O::Skipped, false, asked, None),
+        ("a lost surface", O::Lost, false, retry, ms(16)),
+        ("lost again", O::Lost, false, retry, ms(32)),
+        ("made again and presented", O::Presented, false, asked, None),
     ] {
-        assert_eq!(step(outcome, &report), want, "{label}");
+        assert_eq!(
+            schedule.after(outcome),
+            PresentDecision {
+                rebuild,
+                next,
+                retry_after,
+            },
+            "{label}"
+        );
     }
 }

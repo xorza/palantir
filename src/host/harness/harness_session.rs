@@ -114,6 +114,8 @@ impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
         }
         Err(PlayError::Unsettled {
             frames_recorded: play::frames_recorded(first, h.ui().record_frame_idx()),
+            // The picture kept the frames coming, whatever the app asked beside it.
+            asked_from: None,
         })
     }
 
@@ -131,9 +133,9 @@ impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
         &mut self,
         f: impl FnOnce(&mut A, &mut Ui) -> R + Send + 'static,
     ) -> Result<R, PlayError> {
-        let ui = self.harness.ui_mut();
-        let answer = f(self.app, ui);
-        ui.request_repaint();
+        let frames = &mut self.harness.window.frames;
+        let answer = f(self.app, frames.ui_mut());
+        frames.request_frame();
         Ok(answer)
     }
 

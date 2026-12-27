@@ -71,13 +71,44 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   it**: `HeadlessWindow` asks its one window, and the windowed host has each follow. Refused: the ask
   in `Ui::load_font` and `Ui::load_effect`, with which on the windowed host the next frame leads and
   wakes every other window twice.
-- **A frame that presents nothing is followed a refresh later**, as only a present waits for the
-  vsync: an animation whose value reaches no pixel, or an image that streams behind a still
-  placeholder, runs at the display's rate and not as fast as a core can (`AcquireOutcome::Skipped`).
-  Input still starts a frame at once, and a window without vsync is not held. Refused: a present of
-  the unchanged frame to wait on, which wakes the GPU and the compositor for nothing; a hold of every
-  frame, which delays input. Cost: on Windows, while a title bar is held still, such an animation
-  stops until the next event, as a timer does there (`WinitRuntime::wake_due`).
+- **One clock starts the frames an app drives** (`FrameClock`): its asks, delayed repaints, wakes,
+  settings, asked closes and the frames that follow another window's, each of which could lead the
+  next without end. A frame that presented nothing is followed a refresh later, with vsync or
+  without, as only a present waits for the display. Presents under vsync pace themselves, and the
+  clock holds them only once they run 3 refreshes ahead, as where a driver ignores the vsync asked
+  for. Input and the platform start a frame at once. GTK holds the next frame of its one clock "to
+  avoid busy looping" where no vblank does
+  ([`gdkframeclockidle.c`](https://github.com/GNOME/gtk/blob/main/gdk/gdkframeclockidle.c)), and
+  Slint starts every redraw through a throttle
+  ([`frame_throttle.rs`](https://github.com/slint-ui/slint/blob/master/internal/backends/winit/frame_throttle.rs)).
+  Refused: the present alone as the clock, with which a frame that paints nothing runs as fast as a
+  core can; a wait on the window's own asks alone, past which two windows that follow each other ran
+  on; a present of the unchanged frame to wait on, which wakes the GPU and the compositor for
+  nothing; a hold of every frame, which delays input; a wait before each present, which a timer a
+  little late turns into a dropped frame. Cost: an app without vsync cannot time its record on a
+  still picture; on Windows, while a title bar is held still, an animation that paints nothing stops
+  until the next event, as a timer does there (`WinitRuntime::wake_due`).
+- **An app that keeps a window running for nothing panics**, in every build, and the message names
+  the line that asked (`LoopPolicy`, `IdleRun`); so do a relayout and a hover loop. An app that must
+  not end so picks `LoopPolicy::Log` at launch, as Bevy panics on an error by default and lets the
+  app replace the handler
+  ([`error/handler.rs`](https://github.com/bevyengine/bevy/blob/main/crates/bevy_ecs/src/error/handler.rs)).
+  An idle frame records what the last one did and paints nothing, while no other window changes, as
+  one may ask for the frames another shows. Refused: a frame that paints nothing as the sign, which
+  an animation scrolled out of view gives without end; a frame under a held key or button, or one of
+  a busy app, which wait for something; a caret's blink as a change, with which a focused field hides
+  the loop; a log alone, which nobody reads while the battery drains; a check in debug builds alone,
+  which makes a build differ. Cost: an app that polls in every frame and does not say it is busy
+  ends.
+- **A failed acquire retries at once only where a rebuild may mend it**, the first outdated
+  swapchain of a size; any other failure backs off, from 16 ms to 500, as each retry records a whole
+  frame. A window the acquire finds hidden runs none until it is shown.
+- **A close asked in the frame that answers one is that one**, so an app that asks in every record
+  and keeps its window open is asked once. Refused: a new request, which is answered without end.
+- **A window due is asked one redraw until it comes** (`WindowSet::wake_unasked`): winit joins two
+  asks only until it hands them out, and two windows due together ran three frames a refresh. Each
+  turn of the loop asks again. Refused: one ask alone, with which a redraw the platform dropped
+  stops the window for good.
 - **What the winit loop does next is one value**, `LoopNext`, and its `apply` alone ends the loop, as
   winit's Windows loop waits by the control flow once more before it reads the exit: seen, an idle app
   that called `exit()` under `Wait` had not returned 17 s later. A failure and a quit before the first

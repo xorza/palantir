@@ -7,8 +7,8 @@ use palantir::glam::{UVec2, Vec2};
 use palantir::internals::oracle::Oracle;
 use palantir::internals::seeded_rng::SeededRng;
 use palantir::{
-    App, FramePaint, FrameReport, Harness, InputDelta, InputEvent, InputPolicy, Key, PointerButton,
-    PointerKind, WheelDelta,
+    AgentWindow, App, FramePaint, FrameReport, Harness, InputDelta, InputEvent, InputPolicy, Key,
+    PointerButton, PointerKind, WheelDelta,
 };
 use palantir_showcase::{MAIN_WINDOW, Shell};
 use palantir_showcase2::Page;
@@ -213,6 +213,29 @@ fn each_page_holds_through_a_session() {
 fn each_page_of_the_second_tour_holds_through_a_session() {
     let inert = walk_second(&[1], 20);
     assert!(inert >= 100, "premise: {inert} inert events checked");
+}
+
+/// The pages of `pages` that never come to rest once open, with no input, and why: each has a widget that
+/// asks for a frame in every frame, which a window on screen would run for as long as it shows.
+fn restless<S: App>(pages: impl IntoIterator<Item = (String, S)>) -> Vec<String> {
+    pages
+        .into_iter()
+        .filter_map(|(label, mut shell)| {
+            let mut h = Harness::new(SURFACE);
+            let settled = h.session(&mut shell).settle();
+            settled.err().map(|error| format!("{label}: {error}"))
+        })
+        .collect()
+}
+
+#[test]
+fn each_page_comes_to_rest() {
+    let first = (0..Shell::PAGE_COUNT).map(|page| (format!("page {page}"), Shell::open(page)));
+    assert_eq!(restless(first), Vec::<String>::new());
+    let second = Page::ALL
+        .into_iter()
+        .map(|page| (format!("{page:?}"), palantir_showcase2::Shell::open(page)));
+    assert_eq!(restless(second), Vec::<String>::new());
 }
 
 #[test]

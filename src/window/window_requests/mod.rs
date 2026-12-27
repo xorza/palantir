@@ -45,7 +45,8 @@ impl WindowRequests {
     /// Move this frame's commands onto `out` and return the levels the host applies afterwards, and
     /// whether the window outlives a close request. Settles the pending close first: a
     /// `close_requested` that app code did not veto becomes `token`'s close command, for every host
-    /// alike.
+    /// alike. A request for `token` made while one is answered is that one, or an app that asks in
+    /// every record and vetoes would be asked without end.
     ///
     /// The levels are copied, not taken: the recorder keeps them and reads `vsync` back through
     /// [`Ui::vsync`](crate::Ui::vsync). Uses [`WindowCommands::append`] so the recorder keeps its
@@ -61,6 +62,9 @@ impl WindowRequests {
     ) -> DrainedRequests {
         if close_requested && !self.close_vetoed {
             self.commands.close(token);
+        }
+        if close_requested {
+            self.commands.drop_request(token);
         }
         let kept_open = close_requested && !self.commands.closes(token);
         out.append(&mut self.commands);

@@ -6,7 +6,8 @@ use crate::gpu::device::gpu::Gpu;
 use crate::host::winit::frame_summary::FrameSummary;
 use crate::host::winit::user_event::{Asked, QueryTask, ShotAsk};
 use crate::ui::Ui;
-use crate::ui::frame_report::FrameReport;
+use crate::ui::frame_report::RecordedFrame;
+use crate::ui::window_frames::WindowFrames;
 use crate::window::screenshot::{Screenshot, ScreenshotId};
 
 /// What one window answers its remotes with: the screenshots they asked that have not landed, one
@@ -42,12 +43,17 @@ impl RemoteEnd {
         }
     }
 
-    /// Run a query's `task` with `&mut` `app` and `ui`, between two frames, and ask for a frame
-    /// that records, as the task may have changed the app; the query counts as a sent event, so a
-    /// remote's settle after it waits for that frame.
-    pub(crate) fn run_query<T>(&mut self, app: &mut T, ui: &mut Ui, task: QueryTask<T>) {
-        task(app, ui);
-        ui.request_repaint();
+    /// Run a query's `task` with `&mut` `app` and the window's `Ui`, between two of `frames`, and
+    /// ask for one that records, as the task may have changed the app; the query counts as a sent
+    /// event, so a remote's settle after it waits for that frame.
+    pub(crate) fn run_query<T>(
+        &mut self,
+        app: &mut T,
+        frames: &mut WindowFrames,
+        task: QueryTask<T>,
+    ) {
+        task(app, frames.ui_mut());
+        frames.request_frame();
         self.note_sent();
     }
 
@@ -62,14 +68,9 @@ impl RemoteEnd {
         self.sent_events += 1;
     }
 
-    /// Close the frame `ui` just ran, which reported `report`, the app `busy` or not: hand each
-    /// screenshot that landed to the remote that asked, and sum the frame up for its remotes.
-    pub(crate) fn after_frame(
-        &mut self,
-        ui: &Ui,
-        report: &FrameReport,
-        busy: bool,
-    ) -> FrameSummary {
+    /// Close the frame `ui` just ran, `recorded`: hand each screenshot that landed to the remote
+    /// that asked, and sum the frame up for its remotes.
+    pub(crate) fn after_frame(&mut self, ui: &Ui, recorded: &RecordedFrame) -> FrameSummary {
         self.pending.retain(|pending| {
             if pending.asked.is_given_up() {
                 return false;
@@ -83,8 +84,8 @@ impl RemoteEnd {
         FrameSummary {
             record_frame_idx: ui.record_frame_idx(),
             sent_events: self.sent_events,
-            repaint_requested: report.repaint_requested,
-            busy,
+            asked: recorded.asked,
+            busy: recorded.busy,
         }
     }
 }
@@ -94,6 +95,8 @@ mod tests {
     use crate::host::harness::Harness;
     use crate::host::winit::remote::remote_end::RemoteEnd;
     use crate::host::winit::user_event::{Asked, ShotAsk};
+    use crate::ui::Ui;
+    use crate::ui::frame_report::FrameActivity;
     use glam::UVec2;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -120,16 +123,34 @@ mod tests {
 
         let waiting = Arc::new(AtomicBool::new(false));
         end.ask_shot(h.ui_mut(), ask(&waiting));
-        let report = h.frame(|_| {});
-        let _ = end.after_frame(h.ui(), &report, false);
+        let recorded = h.frame_recorded(|_| {});
+        let _ = end.after_frame(h.ui(), &recorded);
         assert_eq!(end.pending.len(), 1, "a record-only frame lands no image");
 
         waiting.store(true, Ordering::Release);
-        let _ = end.after_frame(h.ui(), &report, false);
+        let _ = end.after_frame(h.ui(), &recorded);
         assert_eq!(end.pending.len(), 0, "given up on after its ask");
         assert!(
             answer.try_recv().is_err(),
             "no answer went to a remote that left"
         );
+    }
+
+    /// An app that asks in every frame and changes nothing runs an idle loop, but in the frame a
+    /// query brought, which the app did not ask for alone.
+    #[test]
+    fn a_frame_a_query_brings_is_no_step_of_an_idle_loop() {
+        let mut h = Harness::mono(UVec2::new(40, 30));
+        let mut end = RemoteEnd::default();
+        let mut app = |ui: &mut Ui| ui.request_repaint();
+        let mut steps = Vec::new();
+        for queried in [false, false, true, false] {
+            if queried {
+                end.run_query(&mut app, h.frames_mut(), Box::new(|_, _| {}));
+            }
+            let recorded = h.frame_app_recorded(&mut app);
+            steps.push(matches!(recorded.activity, FrameActivity::Still(Some(_))));
+        }
+        assert_eq!(steps, [false, true, false, true]);
     }
 }

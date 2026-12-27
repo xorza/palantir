@@ -17,9 +17,11 @@ use crate::ui::app::RecordPass;
 use crate::ui::frame_report::FrameProcessing;
 use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::frame_runtime::wakes::Wakes;
+use crate::ui::loop_policy::LoopPolicy;
 use crate::ui::resources::app_settings::ResolvedPreferences;
 use std::cmp::Ordering;
 use std::mem;
+use std::panic::Location;
 use std::time::Duration;
 
 /// Per-frame animation delta clamp: stalled frames freeze motion instead of teleporting.
@@ -92,7 +94,7 @@ struct CarriedRun {
 enum Carry {
     No,
     Yes,
-    /// The run just passed [`MAX_CARRIED_FRAMES`]: a loop to log, which carries no more frames.
+    /// The run just passed [`MAX_CARRIED_FRAMES`]: a loop, which carries no more frames.
     LoopFound,
 }
 
@@ -154,8 +156,14 @@ pub(crate) struct FrameRuntime {
     relayouts: CarriedRun,
     /// The frames a moved hover asked for; see [`Self::carry_hover`].
     hovers: CarriedRun,
-    /// Whether this frame's cause is [`FrameCause::Driven`]: what such a frame carries is no loop.
+    /// Whether this frame's cause [drives](FrameCause::drives) it: what such a frame carries is no
+    /// loop.
     driven: bool,
+    /// Whether the last record's ask alone brought this frame to the window; a follow beside it
+    /// changes nothing, as the window would have run without it.
+    asked_alone: bool,
+    /// Whether a step of a paint animation was due by this frame.
+    stepped: bool,
     /// The baseline the retained tree was last recorded under, `None` before the first record.
     recorded: Option<RecordBaseline>,
     /// The preferences this frame runs under, resolved once at its start
@@ -221,9 +229,17 @@ impl FrameRuntime {
         self.settle_frames
     }
 
-    /// Ask for a record `after` this frame's time, unless this record asked for one sooner.
-    pub(super) fn ask_record_after(&mut self, after: Duration) {
-        self.wakes.ask_record(self.stamp.time.saturating_add(after));
+    /// Ask for a record `after` this frame's time, unless this record asked for one sooner. One
+    /// less than a refresh away is the next frame's, as [`Self::ask_next`]'s.
+    pub(super) fn ask_record_after(&mut self, after: Duration, from: &'static Location<'static>) {
+        let refresh = frame_pacing::refresh_interval(self.stamp.display.refresh_millihertz);
+        let cause = if after < refresh {
+            FrameCause::Asked(from)
+        } else {
+            FrameCause::Driven
+        };
+        self.wakes
+            .ask_record(self.stamp.time.saturating_add(after), cause);
     }
 
     /// Hold the next step of a paint animation, `None` where nothing animates.
@@ -241,6 +257,31 @@ impl FrameRuntime {
         self.asked = Some(FrameCause::Driven);
     }
 
+    /// Have the next frame run, as a record asks through
+    /// [`Ui::request_repaint`](crate::Ui::request_repaint) `from` there.
+    pub(super) const fn ask_next(&mut self, from: &'static Location<'static>) {
+        if !matches!(self.asked, Some(FrameCause::Driven)) {
+            self.asked = Some(FrameCause::Asked(from));
+        }
+    }
+
+    /// Where this frame's record asked for the next one, in a frame that came of such an ask itself
+    /// and where nothing else brings the next.
+    pub(super) fn asks_itself(&self) -> Option<&'static Location<'static>> {
+        let next = match self.asked {
+            None | Some(FrameCause::Carried) => self.wakes.record_cause(),
+            asked => asked,
+        };
+        match next {
+            Some(FrameCause::Asked(from)) if self.asked_alone => Some(from),
+            _ => None,
+        }
+    }
+
+    pub(super) const fn stepped(&self) -> bool {
+        self.stepped
+    }
+
     /// Have the next frame settle what this one could not.
     fn carry(&mut self) {
         self.asked = self.asked.max(Some(FrameCause::Carried));
@@ -251,8 +292,8 @@ impl FrameRuntime {
         self.followed = self.followed.max(Some(cause));
     }
 
-    pub(super) const fn repaint_requested(&self) -> bool {
-        self.asked.is_some()
+    pub(super) const fn asked(&self) -> Option<FrameCause> {
+        self.asked
     }
 
     pub(super) const fn request_relayout(&mut self) {
@@ -264,43 +305,41 @@ impl FrameRuntime {
     }
 
     /// Have the next frame run the relayout this frame's last pass asked for. Past
-    /// [`MAX_CARRIED_FRAMES`] in a row it is a loop, the app's own logic error: the build logs one
-    /// error and asks no more frames, so the window keeps what its last pass recorded. Refused: an
-    /// `assert!`, as in an app with `panic = "abort"` a false alarm costs unsaved work; a
-    /// `debug_assert!`, which makes a build differ.
-    pub(super) fn carry_relayout(&mut self) {
+    /// [`MAX_CARRIED_FRAMES`] in a row it is a loop, the app's own logic error, which goes to
+    /// `policy` once and asks no more frames, so the window keeps what its last pass recorded.
+    pub(super) fn carry_relayout(&mut self, policy: LoopPolicy) {
         let comes_anyway = self.comes_anyway();
         match self.relayouts.step(self.relayout_requested, comes_anyway) {
             Carry::Yes => self.carry(),
             Carry::No => {}
-            Carry::LoopFound => log::error!(
+            Carry::LoopFound => policy.found(format_args!(
                 "a relayout loop: the last pass of each of {} frames asked for another, by \
                  Ui::request_relayout or by a layout that moved what the pass read",
                 MAX_CARRIED_FRAMES + 1,
-            ),
+            )),
         }
     }
 
     /// Have the next frame show a hover, or a pointer's place, this frame's own layout moved, where
     /// it `moved`. Bounded as [`Self::carry_relayout`] is, since a widget that hides while hovered
     /// moves it in each frame. Refused: a second pass, inside which such a widget would swing.
-    pub(super) fn carry_hover(&mut self, moved: bool) {
+    pub(super) fn carry_hover(&mut self, moved: bool, policy: LoopPolicy) {
         let comes_anyway = self.comes_anyway();
         match self.hovers.step(moved, comes_anyway) {
             Carry::Yes => self.carry(),
             Carry::No => {}
-            Carry::LoopFound => log::error!(
+            Carry::LoopFound => policy.found(format_args!(
                 "a hover loop: what each of {} frames recorded moved another widget under the \
                  pointer",
                 MAX_CARRIED_FRAMES + 1,
-            ),
+            )),
         }
     }
 
     /// Whether frames come one after another without what this one carries: something drove it, or
     /// drives the next. A carried ask is not one, so two loops do not excuse each other.
     fn comes_anyway(&self) -> bool {
-        self.driven || self.asked == Some(FrameCause::Driven)
+        self.driven || self.asked.is_some_and(FrameCause::drives)
     }
 
     pub(super) const fn pass_stamp(&self) -> PassStamp {
@@ -378,13 +417,14 @@ impl FrameRuntime {
         let followed = mem::take(&mut self.followed);
         // A moved baseline is no cause of its own: a settings write or a load moves every
         // window's, and the host has each follow it.
-        let own = if input_forces_record || input.close_requested || fired.record || display_changed
-        {
+        let own = if input_forces_record || input.close_requested || display_changed {
             Some(FrameCause::Driven)
         } else {
-            asked
+            asked.max(fired.record)
         };
-        self.driven = own.max(followed) == Some(FrameCause::Driven);
+        self.driven = own.max(followed).is_some_and(FrameCause::drives);
+        self.asked_alone = matches!(own, Some(FrameCause::Asked(_)));
+        self.stepped = fired.step;
         let baseline_moved = self.recorded != Some(input.record_baseline);
         let paint_only =
             !force_full && !baseline_moved && own.is_none() && followed.is_none() && fired.step;
@@ -402,7 +442,7 @@ impl FrameRuntime {
                 leads: match (own, followed) {
                     // Neither, as a redraw the platform asks for: the app runs all the same.
                     (None, None) => Some(FrameCause::Driven),
-                    (own, _) => own,
+                    (own, _) => own.map(FrameCause::followed),
                 },
             }
         }

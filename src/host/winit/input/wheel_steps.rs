@@ -2,7 +2,7 @@
 
 use glam::Vec2;
 
-/// The system's scroll settings, read from the platform's file at each wheel event.
+/// The system's scroll settings, as the platform's file reads them at each wheel event.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct WheelSteps {
     /// The lines one notch of the vertical wheel scrolls, where 0 scrolls nothing, as a person's
@@ -16,16 +16,6 @@ pub(crate) struct WheelSteps {
 pub(crate) struct WheelTravel {
     pub(crate) lines: Vec2,
     pub(crate) pages: Vec2,
-}
-
-/// One line per notch, on a system that states no setting.
-impl Default for WheelSteps {
-    fn default() -> Self {
-        Self {
-            vertical_lines: Some(1.0),
-            horizontal_lines: 1.0,
-        }
-    }
 }
 
 impl WheelSteps {
@@ -45,6 +35,21 @@ impl WheelSteps {
 }
 
 #[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::host::winit::input::wheel_steps::WheelSteps;
+
+    impl WheelSteps {
+        /// A notch of either wheel scrolls `lines`.
+        pub(crate) const fn both(lines: f32) -> Self {
+            Self {
+                vertical_lines: Some(lines),
+                horizontal_lines: lines,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use crate::host::winit::input::wheel_steps::{WheelSteps, WheelTravel};
     use glam::Vec2;
@@ -55,7 +60,7 @@ mod tests {
     fn a_turn_travels_by_each_setting() {
         let turn = Vec2::new(2.0, -0.5);
         let rows = [
-            (WheelSteps::default(), [2.0, -0.5], [0.0, 0.0]),
+            (WheelSteps::both(3.0), [6.0, -1.5], [0.0, 0.0]),
             (
                 WheelSteps {
                     vertical_lines: Some(3.0),

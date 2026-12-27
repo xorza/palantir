@@ -80,6 +80,12 @@ impl WindowCommands {
         }
     }
 
+    /// Drop a pending request for `token` to close.
+    pub(crate) fn drop_request(&mut self, token: WindowToken) {
+        self.ops
+            .retain(|op| !matches!(op, WindowCommand::RequestClose(t) if *t == token));
+    }
+
     /// Whether a close of `token` is among the commands.
     pub(crate) fn closes(&self, token: WindowToken) -> bool {
         self.ops

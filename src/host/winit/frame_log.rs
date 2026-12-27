@@ -141,16 +141,17 @@ mod tests {
     use crate::common::thread as threads;
     use crate::host::winit::frame_log::{FrameLog, LoggedFrame};
     use crate::host::winit::frame_summary::FrameSummary;
+    use crate::ui::frame_runtime::frame_cause::FrameCause;
     use crate::window::window_token::WindowToken;
     use std::sync::Arc;
     use std::thread;
     use std::time::{Duration, Instant};
 
-    const fn summary(record_frame_idx: u64, repaint_requested: bool) -> FrameSummary {
+    const fn summary(record_frame_idx: u64, asked: Option<FrameCause>) -> FrameSummary {
         FrameSummary {
             record_frame_idx,
             sent_events: 0,
-            repaint_requested,
+            asked,
             busy: false,
         }
     }
@@ -175,12 +176,12 @@ mod tests {
             Some(logged(1, FrameSummary::AT_OPEN)),
             "no frame yet"
         );
-        log.record(a, summary(1, true));
-        log.record(b, summary(1, false));
-        let later = summary(2, false);
+        log.record(a, summary(1, Some(FrameCause::Driven)));
+        log.record(b, summary(1, None));
+        let later = summary(2, None);
         log.record(a, later);
         assert_eq!(log.get(a), Some(logged(1, later)));
-        assert_eq!(log.get(b), Some(logged(2, summary(1, false))));
+        assert_eq!(log.get(b), Some(logged(2, summary(1, None))));
 
         // Hiding leaves the last frame as it was, and is each window's own.
         log.set_hidden(a, true);
@@ -198,7 +199,7 @@ mod tests {
             (None, false),
             "a closed window is not hidden"
         );
-        assert_eq!(log.get(b), Some(logged(2, summary(1, false))));
+        assert_eq!(log.get(b), Some(logged(2, summary(1, None))));
 
         log.open(a);
         assert_eq!(
@@ -220,7 +221,7 @@ mod tests {
         let window = WindowToken(1);
         let log = Arc::new(FrameLog::default());
         log.open(window);
-        log.record(window, summary(1, false));
+        log.record(window, summary(1, None));
         let seen = log.get(window).unwrap();
 
         let held = Instant::now();
@@ -236,7 +237,7 @@ mod tests {
             log.wait_changed(window, seen, LONG);
             assert!(began.elapsed() < LONG);
         };
-        end_on(&|log| log.record(window, summary(2, false)));
+        end_on(&|log| log.record(window, summary(2, None)));
         log.record(window, seen.summary);
         end_on(&|log| log.set_hidden(window, true));
         log.set_hidden(window, false);
@@ -252,7 +253,7 @@ mod tests {
         let writer = Arc::clone(&log);
         let write = threads::spawn("test-writer", move || {
             thread::sleep(Duration::from_millis(5));
-            writer.record(window, summary(3, false));
+            writer.record(window, summary(3, None));
         });
         let began = Instant::now();
         log.wait_changed(window, seen, LONG);

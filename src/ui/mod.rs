@@ -13,6 +13,7 @@ mod host_seam;
 pub(crate) mod inspected_widget;
 pub(crate) mod layer_scope;
 pub(crate) mod layout_reads;
+pub(crate) mod loop_policy;
 mod memory;
 mod overlay_stack;
 pub(crate) mod resources;
@@ -117,6 +118,7 @@ use crate::window::window_token::WindowToken;
 use glam::Vec2;
 use std::fmt;
 use std::num::NonZeroU32;
+use std::panic::Location;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -511,9 +513,9 @@ impl Ui {
 
     /// Re-record this frame after measure, once at most (roughly a 2x frame); prefer a layout
     /// driver. A widget's first record has no rect, so what reads it takes this pass, as egui's
-    /// `Grid` takes through `request_discard`. Asked in the frame's second pass, it asks for the next frame. An app that asks in
-    /// every pass has a relayout loop: after a few frames, it logs an error and asks no more
-    /// frames.
+    /// `Grid` takes through `request_discard`. Asked in the frame's second pass, it asks for the next
+    /// frame. An app that asks in every pass has a relayout loop, which ends as
+    /// [`LoopPolicy`](crate::LoopPolicy) says.
     ///
     /// # Panics
     ///
@@ -591,9 +593,12 @@ impl Ui {
         self.host.window_requests.levels.vsync
     }
 
-    /// Ask the host for another frame after this one. Cleared at the top of every `frame`.
+    /// Ask the host for another frame after this one. Cleared at the top of every `frame`. An app
+    /// that asks in every frame though nothing changes has an idle loop, which ends as
+    /// [`LoopPolicy`](crate::LoopPolicy) says.
+    #[track_caller]
     pub const fn request_repaint(&mut self) {
-        self.frame_runtime.request_repaint();
+        self.frame_runtime.ask_next(Location::caller());
     }
 
     /// Ask for an image of this frame, or between frames of the next that paints: the whole window
@@ -654,9 +659,12 @@ impl Ui {
     /// Ask for a frame at `now + after` that runs the app, though nothing else asks one. The
     /// soonest ask holds, and only until a frame runs the app, for whatever cause: ask in each
     /// record that still needs the wake. A poll that asks for 100 ms in every record then wakes
-    /// 100 ms after the last one.
+    /// 100 ms after the last one. One shorter than a refresh asks for the next frame, as
+    /// [`Self::request_repaint`] does.
+    #[track_caller]
     pub fn request_repaint_after(&mut self, after: Duration) {
-        self.frame_runtime.ask_record_after(after);
+        self.frame_runtime
+            .ask_record_after(after, Location::caller());
     }
 
     /// Open a top-level OS window addressed by `token`, unique among live windows. Deferred to the
@@ -690,7 +698,8 @@ impl Ui {
     /// reads [`Self::close_requested`], and it closes unless its app calls [`Self::keep_open`]. For
     /// a command of the app's own, as `Ctrl+Q`, that must not close over unsaved work; one that
     /// quits asks each window. Deferred and ordered like [`Self::open_window`]; a
-    /// [`Self::close_window`] of `token` stands over it. No-op for an unknown `token`. A
+    /// [`Self::close_window`] of `token` stands over it. No-op for an unknown `token`, and in the
+    /// frame where `token`'s own window reads [`Self::close_requested`], which answers it. A
     /// [`Harness`](crate::Harness) asks its own window, and an
     /// [`OffscreenHost`](crate::OffscreenHost) records the command alone.
     #[inline]
@@ -1156,8 +1165,9 @@ impl Ui {
     /// frame's layout answers otherwise, the frame records again with the new size, so what is drawn
     /// fits in the same frame. A size read from [`Response::layout_rect`] is the last frame's and asks for nothing.
     ///
-    /// Content that gives the widget another size each time has a relayout loop, bounded as
-    /// [`Self::request_relayout`]'s: keep the widget's size apart from what is drawn for it.
+    /// Content that gives the widget another size each time has a relayout loop, which ends as
+    /// [`LoopPolicy`](crate::LoopPolicy) says: keep the widget's size apart from what is drawn for
+    /// it.
     ///
     /// ```
     /// # use palantir::{Configure, Panel, Sizing, Text, Ui, WidgetId};

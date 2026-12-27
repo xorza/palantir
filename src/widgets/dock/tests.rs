@@ -19,6 +19,7 @@ use crate::theme::Theme;
 use crate::theme::close_shown::CloseShown;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
+use crate::ui::app::RecordPass;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::dock::allowed_splits::AllowedSplits;
@@ -2293,7 +2294,9 @@ fn a_closed_pane_hands_its_keyboard_focus_to_the_focused_one() {
                                 .focusable(true)
                                 .show(ui);
                             if close == Close::LateOperation {
-                                ui.request_relayout();
+                                if ui.record_pass() != RecordPass::Second {
+                                    ui.request_relayout();
+                                }
                                 DockView::scan(ui, dock(), d, late);
                                 DockView::emitting(dock(), d, late).show(ui, &mut Labels);
                             } else {

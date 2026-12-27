@@ -1597,6 +1597,11 @@ Locator
         impl<X> From<Vec2> for Locator<X>
         impl<X> From<WidgetId> for Locator<X>
 
+LoopPolicy
+    enum LoopPolicy: Clone, Copy, Debug, Default, Eq, PartialEq
+        Panic
+        Log
+
 Material
     struct Material: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
         pub effect: MaterialEffect
@@ -2030,7 +2035,7 @@ PlayError
     #[non_exhaustive]
     enum PlayError: Clone, Debug, Display, Error, From<LocateError>, From<ScreenshotError>, PartialEq
         Locate(LocateError)
-        Unsettled { frames_recorded: u32 }
+        Unsettled { frames_recorded: u32, asked_from: Option<&'static Location<'static>> }
         Untypable { found: char }
         ShortDrag { travel: f32 }
         NotFinite
@@ -3500,6 +3505,7 @@ WinitHostBuilder  [features: winit]
             pub const fn power_preference(self, preference: PowerPreference) -> Self
             pub const fn collect_gpu_stats(self, collect_gpu_stats: bool) -> Self
             pub const fn pixel_snap(self, pixel_snap: bool) -> Self
+            pub const fn loop_policy(self, policy: LoopPolicy) -> Self
             pub const fn system_clipboard(self, system_clipboard: bool) -> Self
             pub fn build(self, create_app: impl FnOnce(&mut Ui, HostHandle<T>) -> T + 'static) -> Result<WinitHost<T>, WinitHostError>
 

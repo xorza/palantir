@@ -13,6 +13,7 @@ pub enum Vsync {
     /// Tear-free, capped to the refresh rate.
     #[default]
     On,
-    /// Present as soon as a frame is ready. Uncapped, and may tear.
+    /// Present as soon as a frame is ready. Uncapped, and may tear. After a frame that painted
+    /// nothing, the next one the app asks for still waits out a refresh.
     Off,
 }

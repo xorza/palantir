@@ -1,8 +1,9 @@
 //! [`FrameSummary`]: what a window's last frame reported, readable from any thread.
 
+use crate::ui::frame_runtime::frame_cause::FrameCause;
+
 /// A window's last frame, or [`Self::AT_OPEN`] until it runs one, as `HostHandle::last_frame`
-/// reads it: the plain-data part of its [`FrameReport`](crate::FrameReport), for a
-/// [`Remote`](crate::Remote)'s settle. Crate-private, as its counts are the remote protocol's; an
+/// reads it, for a [`Remote`](crate::Remote)'s settle. Crate-private, as its counts are the remote protocol's; an
 /// app asks [`HostHandle::is_open`](crate::HostHandle::is_open) and
 /// [`HostHandle::is_hidden`](crate::HostHandle::is_hidden).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,8 +14,8 @@ pub(crate) struct FrameSummary {
     /// frame ran after its last event once this reaches the count. The count starts at the
     /// window's open: a window opened again under the same token counts from zero.
     pub(crate) sent_events: u64,
-    /// See [`FrameReport::repaint_requested`](crate::FrameReport::repaint_requested).
-    pub(crate) repaint_requested: bool,
+    /// What asked for the next frame, `None` where nothing did.
+    pub(crate) asked: Option<FrameCause>,
     /// What [`App::is_busy`](crate::App::is_busy) said after the frame.
     pub(crate) busy: bool,
 }
@@ -24,7 +25,7 @@ impl FrameSummary {
     pub(crate) const AT_OPEN: Self = Self {
         record_frame_idx: 0,
         sent_events: 0,
-        repaint_requested: true,
+        asked: Some(FrameCause::Driven),
         busy: false,
     };
 }

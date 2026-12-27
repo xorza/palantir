@@ -77,6 +77,7 @@ impl DesktopWatch {
                 double_click: Duration::try_from_secs_f64(NSEvent::doubleClickInterval()).ok(),
                 motion,
                 transparency,
+                wheel_lines: None,
             };
         });
         Self {

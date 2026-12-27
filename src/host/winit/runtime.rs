@@ -23,7 +23,7 @@ use crate::host::winit::system_follow::SystemFollow;
 use crate::host::winit::system_report::SystemReport;
 use crate::host::winit::user_event::{Asked, QueryTask, ReadTask, UserEvent};
 use crate::host::winit::wake_latch::WakeLatch;
-use crate::host::winit::window::{self, FrameTurn, OpenedWindow, Window};
+use crate::host::winit::window::{self, FrameEffect, FrameTurn, OpenedWindow, Window};
 use crate::host::winit::window_set::{WindowSet, WindowSlot};
 use crate::host::winit::{Bootstrap, native};
 use crate::text::font_scan::FontScan;
@@ -184,6 +184,10 @@ impl<T: App + 'static> WinitRuntime<T> {
         let _ = self.system.fold(report).apply(&self.core.cpu.resources);
     }
 
+    pub(super) const fn wheel_lines(&self) -> Option<u16> {
+        self.system.wheel_lines()
+    }
+
     /// Give back what the device's caches and each window's stream can, as the system warns of low
     /// memory.
     pub(super) fn purge(&mut self) {
@@ -252,11 +256,13 @@ impl<T: App + 'static> WinitRuntime<T> {
         let single_window = self.windows.len() == 1;
         self.windows.run(slot, |win| {
             let commands = &mut self.pending_commands;
-            let ran = win.frame(turn, &mut self.core, &mut self.app, commands)?;
+            let Some(ran) = win.frame(turn, &mut self.core, &mut self.app, commands) else {
+                return FrameEffect::default();
+            };
             self.handle
                 .frame_log
                 .record(win.frames.token(), ran.summary);
-            ran.leads
+            ran.effect
         });
         let win = self.windows.at(slot);
         if self.core.device.gpu().is_lost() {
@@ -378,17 +384,18 @@ impl<T: App + 'static> WinitRuntime<T> {
         self.pending_commands = commands;
     }
 
-    /// Run the close frame of each window its app asked to close; whether one ran. What those
-    /// frames file waits for the next turn of the loop, so an app that asks again each time holds
-    /// no turn.
+    /// Run the close frame of each window its app asked to close, once the window may run a frame the
+    /// app drives; whether one ran. What those frames file waits for the next turn of the loop, and
+    /// each presents nothing, so two windows that ask each other run one a refresh.
     ///
     /// # Errors
     ///
     /// [`Self::draw`]'s.
-    fn draw_asked_closes(&mut self) -> Result<bool, WinitHostError> {
+    fn draw_asked_closes(&mut self, now: Instant) -> Result<bool, WinitHostError> {
         let mut ran = false;
         for slot in self.windows.slots() {
-            if mem::take(&mut self.windows.at(slot).close_asked) {
+            let win = self.windows.at(slot);
+            if win.pace.app_waits_until(now).is_none() && mem::take(&mut win.close_asked) {
                 self.draw(slot, FrameTurn::Close)?;
                 ran = true;
             }
@@ -464,25 +471,34 @@ impl<T: App + 'static> WinitRuntime<T> {
         if self.windows.is_empty() {
             return Ok(LoopNext::Again);
         }
-        if self.draw_asked_closes()? {
+        if self.draw_asked_closes(now)? {
             return Ok(LoopNext::Again);
         }
         if self.draw_due_on_lost_device(now)? {
             return Ok(LoopNext::Again);
         }
         self.repaint_on_shared_change();
+        let asked_closes = self
+            .windows
+            .iter()
+            .filter(|win| win.close_asked)
+            .filter_map(|win| win.pace.app_waits_until(now))
+            .min();
         Ok(self
             .windows
             .wake(now)
+            .into_iter()
+            .chain(asked_closes)
+            .min()
             .map_or(LoopNext::Wait, LoopNext::Until))
     }
 
     /// Ask a redraw of every window due at `now`, at the end of each event: Windows runs a loop of
     /// its own while a title bar is held or a window is dragged, and `about_to_wait` does not run
-    /// inside it. winit joins repeated asks. A deadline with no event before it still waits there.
-    /// Refused: a timer of the host's own, for that case alone.
-    pub(super) fn wake_due(&self, now: Instant) {
-        let _ = self.windows.wake(now);
+    /// inside it. A deadline with no event before it still waits there. Refused: a timer of the
+    /// host's own, for that case alone.
+    pub(super) fn wake_due(&mut self, now: Instant) {
+        self.windows.wake_unasked(now);
     }
 
     /// Have every window follow a setting written, or a font or an effect loaded, since the last

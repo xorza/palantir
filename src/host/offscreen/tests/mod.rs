@@ -446,7 +446,7 @@ fn a_screenshot_request_carries_to_the_frame_that_paints_it() {
     let mut asking = |ui: &mut Ui| scene(ui, true);
     let CpuFrame { recorded, .. } = host.record(spec, &mut asking);
     assert!(
-        recorded.repaint_requested,
+        recorded.repaint_requested(),
         "the unpainted request asks for a frame"
     );
 

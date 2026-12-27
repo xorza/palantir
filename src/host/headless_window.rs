@@ -18,6 +18,7 @@ use crate::text::font_scope::FontScope;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::app::App;
 use crate::ui::frame_report::RecordedFrame;
+use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::resources::LoadEpochs;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::present::built_frame::CpuFrame;
@@ -171,14 +172,14 @@ impl HeadlessWindow {
     /// windowed host has every window follow a load.
     fn follow_loads(&mut self, before: LoadEpochs, recorded: &mut RecordedFrame) {
         if self.cpu.resources.load_epochs() != before {
-            self.frames.ui_mut().request_repaint();
-            recorded.repaint_requested = true;
+            self.frames.request_frame();
+            recorded.asked = Some(FrameCause::Driven);
         }
     }
 
     fn take_wake(&mut self) {
         if self.wake.take() {
-            self.frames.ui_mut().request_repaint();
+            self.frames.request_frame();
         }
     }
 
@@ -224,7 +225,7 @@ impl HeadlessWindow {
     /// Write the reported settings; a change asks the window for a frame.
     fn apply_preferences(&mut self) {
         if self.preferences.apply(&self.cpu.resources) {
-            self.frames.ui_mut().request_repaint();
+            self.frames.request_frame();
         }
     }
 

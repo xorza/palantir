@@ -76,8 +76,11 @@ pub(super) fn opening_pos(at: IVec2) -> Position {
 pub(super) const DOUBLE_CLICK_FALLBACK: Option<Duration> = None;
 
 /// One line per notch: AppKit applies the person's scroll speed before the event arrives.
-pub(super) fn wheel_steps() -> WheelSteps {
-    WheelSteps::default()
+pub(super) const fn wheel_steps(_desktop: Option<u16>) -> WheelSteps {
+    WheelSteps {
+        vertical_lines: Some(1.0),
+        horizontal_lines: 1.0,
+    }
 }
 
 /// The character of the key press AppKit hands out now, `physical`, under Shift alone, which winit

@@ -15,9 +15,18 @@ its only substitution.
 - **A person's scroll setting moves a scroll, not a zoom**: a wheel event carries its notches
   apart from the lines they scroll, and a zoom reads the notches. A host reads the system's
   setting where the system has one
-  ([Microsoft's sample](https://devblogs.microsoft.com/oldnewthing/20030807-00/?p=42963)).
-  Refused: one lane, multiplied, which makes a wheel zoom jump
+  ([Microsoft's sample](https://devblogs.microsoft.com/oldnewthing/20030807-00/?p=42963)), and
+  else a notch is 3 lines, Windows' stock setting and Qt's default
+  ([`qplatformtheme.cpp`](https://github.com/qt/qtbase/blob/dev/src/gui/kernel/qplatformtheme.cpp)),
+  so one wheel scrolls alike on every system; macOS scales the turn itself. KDE's setting comes
+  through its portal, and holds for either wheel. Refused: one line a notch where no setting is
+  stated, a third of the travel elsewhere; GTK's step from the page's size, one more rule for a
+  person who moves between systems; one lane, multiplied, which makes a wheel zoom jump
   ([GTK #1408](https://gitlab.gnome.org/GNOME/gtk/issues/1408)).
+- **Shift turns a mouse wheel sideways, never a touchpad**, whose two fingers go either way
+  already: AppKit turns the one and leaves the other, and so does Flutter
+  ([`scrollable.dart`](https://github.com/flutter/flutter/blob/master/packages/flutter/lib/src/widgets/scrollable.dart)).
+  Refused: turning both, as GTK and egui do, which overrides what a Mac decides.
 - **A field takes the chords it binds and no others**, six of them, so an app's Ctrl+Shift+A
   reaches it past a focused field. Refused: every chord on an edit letter, which the field swallows
   and does nothing with.

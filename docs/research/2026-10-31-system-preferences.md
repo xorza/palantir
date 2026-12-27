@@ -34,6 +34,13 @@ Facts behind `host/winit/system_follow.rs`, which read them through `mundy` unti
 
   The GNOME double-click key reads through the portal; on KDE it answers the GSettings value,
   not KDE's own setting.
+- KDE's portal hands out every key `kdeglobals` holds, as text, under `org.kde.kdeglobals.<group>`,
+  and answers "not found" for one the file lacks, as each a person never changed. It signals no
+  change of the mouse settings: the branch for `SETTINGS_MOUSE` is a TODO. Read in the source,
+  2026-12-27. Measured the same day on Plasma 6.8 through the portal: with neither key in the file
+  the group answers without them, and `WheelScrollLines` 7 and `DoubleClickInterval` 650 come back as
+  7 lines and 650 ms; that no change is signaled was not
+  (<https://github.com/KDE/xdg-desktop-portal-kde/blob/master/src/settings.cpp>).
 
 ## Crates (crates.io and GitHub, 2026-10-31)
 

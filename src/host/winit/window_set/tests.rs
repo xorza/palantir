@@ -3,6 +3,7 @@
 
 use crate::host::winit::frame_pace::FramePace;
 use crate::host::winit::frame_present::FramePresent;
+use crate::host::winit::window::FrameEffect;
 use crate::host::winit::window_set::{Paced, WindowSet, WindowSlot};
 use crate::ui::frame_runtime::frame_cause::FrameCause;
 use std::cell::Cell;
@@ -16,6 +17,8 @@ struct FakeWindow {
     pace: FramePace,
     redraws: Cell<u32>,
     follows: Vec<FrameCause>,
+    /// The idle runs another window's frame ended.
+    ended_runs: usize,
     /// Whether the next frame has a cause besides a follow.
     own_cause: bool,
 }
@@ -31,7 +34,11 @@ impl Paced for FakeWindow {
 
     fn follow(&mut self, cause: FrameCause) {
         self.follows.push(cause);
-        self.pace.next = FramePresent::Immediate;
+        self.pace.ask_for_app();
+    }
+
+    fn note_change_elsewhere(&mut self) {
+        self.ended_runs += 1;
     }
 
     fn request_redraw(&self) {
@@ -39,17 +46,30 @@ impl Paced for FakeWindow {
     }
 }
 
+/// The effect of a frame that changed nothing and that the other windows follow for `leads`.
+const fn still(leads: Option<FrameCause>) -> FrameEffect {
+    FrameEffect {
+        leads,
+        changed: false,
+    }
+}
+
+/// A window's pace after a frame that presented and asked for `next`.
+fn pace(next: FramePresent) -> FramePace {
+    let mut pace = FramePace::IDLE;
+    pace.settle(next, None);
+    pace
+}
+
 fn set(nexts: impl IntoIterator<Item = FramePresent>) -> WindowSet<FakeWindow> {
     WindowSet {
         windows: nexts
             .into_iter()
             .map(|next| FakeWindow {
-                pace: FramePace {
-                    next,
-                    ..FramePace::IDLE
-                },
+                pace: pace(next),
                 redraws: Cell::new(0),
                 follows: Vec::new(),
+                ended_runs: 0,
                 own_cause: next == FramePresent::Immediate,
             })
             .collect(),
@@ -57,7 +77,7 @@ fn set(nexts: impl IntoIterator<Item = FramePresent>) -> WindowSet<FakeWindow> {
 }
 
 fn nexts(windows: &WindowSet<FakeWindow>) -> Vec<FramePresent> {
-    windows.iter().map(|win| win.pace.next).collect()
+    windows.iter().map(|win| win.pace.next()).collect()
 }
 
 fn follows(windows: &WindowSet<FakeWindow>) -> Vec<usize> {
@@ -110,7 +130,7 @@ fn a_wake_redraws_what_is_due_and_returns_the_nearest_deadline() {
             Some(ms(t0, 5)),
         ),
     ] {
-        let windows = set(presents);
+        let mut windows = set(presents);
         let due: Vec<_> = (0..windows.len())
             .filter(|&slot| windows.is_due(WindowSlot(slot), t0))
             .collect();
@@ -118,6 +138,39 @@ fn a_wake_redraws_what_is_due_and_returns_the_nearest_deadline() {
         assert_eq!(windows.wake(t0), want_wake, "{label}: wake");
         assert_eq!(redrawn(&windows), want_redrawn, "{label}: redrawn");
     }
+}
+
+/// Two windows due together are asked one redraw each, though the first runs its frame, and the host
+/// looks again, before the second's comes: a second ask there ran the second window's frame twice.
+/// Its redraw come, a new cause asks again, and so does the loop's next turn for one that never came.
+#[test]
+fn a_redraw_on_its_way_is_not_asked_again() {
+    let t0 = Instant::now();
+    let asked = |windows: &WindowSet<FakeWindow>| {
+        windows
+            .iter()
+            .map(|win| win.redraws.get())
+            .collect::<Vec<_>>()
+    };
+    let redraw = |windows: &mut WindowSet<FakeWindow>, slot| {
+        windows.run(WindowSlot(slot), |win| {
+            win.pace.redraw_asked = false;
+            win.pace.settle(FramePresent::Idle, None);
+            still(Some(FrameCause::Driven))
+        });
+        windows.wake_unasked(t0);
+    };
+    let mut windows = set([FramePresent::Immediate; 2]);
+    windows.wake(t0);
+    assert_eq!(asked(&windows), [1, 1]);
+    redraw(&mut windows, 0);
+    assert_eq!(asked(&windows), [1, 1], "the second's is on its way");
+    redraw(&mut windows, 1);
+    assert_eq!(asked(&windows), [2, 1], "the first follows the second");
+    windows.wake_unasked(t0);
+    assert_eq!(asked(&windows), [2, 1]);
+    windows.wake(t0);
+    assert_eq!(asked(&windows), [3, 1], "a new turn of the loop asks again");
 }
 
 /// A reduced-power hold delays a window due now or before its end to the end, and a deadline past
@@ -141,12 +194,12 @@ fn a_reduced_power_hold_delays_each_due_frame_to_its_end() {
         }
         windows
     };
-    let windows = held();
+    let mut windows = held();
     assert_eq!(windows.wake(t0), Some(ms(t0, 10)));
     assert_eq!(redrawn(&windows), [4], "only the window with no hold");
     assert_eq!(nexts(&windows), presents, "the next frames stay");
 
-    let windows = held();
+    let mut windows = held();
     assert_eq!(windows.wake(ms(t0, 10)), Some(ms(t0, 30)));
     assert_eq!(redrawn(&windows), [0, 1, 4], "the hold ended");
 
@@ -178,8 +231,8 @@ fn a_frame_that_leads_makes_every_other_window_follow() {
     let run = |leads: Option<FrameCause>| {
         let mut windows = set(start);
         windows.run(WindowSlot(0), |win| {
-            win.pace.next = FramePresent::Idle;
-            leads
+            win.pace.settle(FramePresent::Idle, None);
+            still(leads)
         });
         let causes: Vec<_> = windows.iter().map(|win| win.follows.clone()).collect();
         (causes, nexts(&windows))
@@ -204,6 +257,22 @@ fn a_frame_that_leads_makes_every_other_window_follow() {
     );
 }
 
+/// A frame that changed something ends the idle run of every other window, whether they follow it or
+/// not, as a window may ask for the frames another one shows; one that changed nothing ends none.
+#[test]
+fn a_frame_that_changed_something_ends_the_others_idle_runs() {
+    for (changed, leads, ended) in [
+        (true, None, [1, 0, 1]),
+        (true, Some(FrameCause::Driven), [1, 0, 1]),
+        (false, Some(FrameCause::Driven), [0; 3]),
+    ] {
+        let mut windows = set([FramePresent::Idle; 3]);
+        windows.run(WindowSlot(1), |_| FrameEffect { leads, changed });
+        let got: Vec<_> = windows.iter().map(|win| win.ended_runs).collect();
+        assert_eq!(got, ended, "{changed}, {leads:?}");
+    }
+}
+
 /// How many frames each window of `windows` runs until none is due now, and how many follows it is
 /// asked. A frame with a cause of the window's own leads if it ran the app, as `ran_app` says; one
 /// that only follows leads none. Each frame leaves its window at `rest`. Bounded, so a policy that
@@ -223,8 +292,9 @@ fn frames_until_settled(
         };
         frames[due] += 1;
         windows.run(WindowSlot(due), |win| {
-            win.pace.next = rest;
-            (mem::take(&mut win.own_cause) && ran_app[due]).then_some(FrameCause::Driven)
+            win.pace.settle(rest, None);
+            let leads = mem::take(&mut win.own_cause) && ran_app[due];
+            still(leads.then_some(FrameCause::Driven))
         });
     }
     panic!("the windows never settled: {frames:?}");
@@ -334,4 +404,37 @@ fn a_recovery_holds_every_window_then_each_follows() {
     windows.follow_all();
     assert_eq!(nexts(&windows), [FramePresent::Immediate; 3]);
     assert_eq!(follows(&windows), [1; 3]);
+}
+
+/// Two windows that each ask for a frame in every frame and paint nothing run one each a refresh,
+/// though each follows the other: 3 in the 40 ms that hold the starts of 3 refreshes of 16 ms. Input
+/// to one runs it at once, once.
+#[test]
+fn two_still_windows_that_ask_run_once_a_refresh() {
+    let t0 = Instant::now();
+    let mut windows = set([FramePresent::Immediate; 2]);
+    let mut frames = [0; 2];
+    let mut turn = |windows: &mut WindowSet<FakeWindow>, now| {
+        for (slot, frames) in frames.iter_mut().enumerate() {
+            if windows.is_due(WindowSlot(slot), now) {
+                *frames += 1;
+                let refresh = ms(now, 16);
+                windows.run(WindowSlot(slot), |win| {
+                    win.pace.settle(FramePresent::At(refresh), Some(refresh));
+                    still(Some(FrameCause::Driven))
+                });
+            }
+        }
+        frames
+    };
+    // The first window's first frame has the second follow, so both start at 0.
+    let ran: Vec<_> = (0..40).map(|at| turn(&mut windows, ms(t0, at))).collect();
+    assert_eq!([ran[0], ran[15]], [[1; 2]; 2]);
+    assert_eq!([ran[16], ran[31]], [[2; 2]; 2]);
+    assert_eq!([ran[32], ran[39]], [[3; 2]; 2]);
+
+    windows.at(WindowSlot(0)).pace.ask_now();
+    for _ in 0..4 {
+        assert_eq!(turn(&mut windows, ms(t0, 40)), [4, 3]);
+    }
 }

@@ -1,10 +1,10 @@
-//! [`PresentSchedule`]: when a window's next frame runs, from how its last acquire went.
+//! [`PresentSchedule`]: what a window does after a frame, from how its acquire went.
 
-use crate::ui::frame_report::FrameReport;
+use crate::host::winit::frame_clock::FrameOutcome;
 use glam::UVec2;
 use std::time::Duration;
 
-/// First delay after a `Validation` or `Lost` acquire: about one frame at 60 Hz.
+/// First delay after an acquire that failed: about one frame at 60 Hz.
 const ACQUIRE_RETRY_MIN: Duration = Duration::from_millis(16);
 
 /// Ceiling for the back-off: two wake-ups a second.
@@ -13,35 +13,49 @@ const ACQUIRE_RETRY_MAX: Duration = Duration::from_millis(500);
 /// What a frame's acquire gave, as the schedule reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum AcquireOutcome {
-    /// The frame painted nothing, so it acquired nothing, and no vsync holds the next one: a repaint
-    /// it asked for waits for `next_refresh`, or runs at once where that is `None`, as the window
-    /// asks for no vsync.
-    Skipped {
-        next_refresh: Option<Duration>,
-    },
+    /// The frame painted nothing, so it acquired nothing.
+    Skipped,
     /// Drawn and not presented, so the next frame paints whole; nothing acquired, so the history of
     /// the acquires stands.
     Withheld,
     Presented,
     /// Presented from a stale swapchain of this size.
     Suboptimal(UVec2),
-    /// The swapchain no longer matches the surface.
-    Outdated,
+    /// The swapchain, of this size, no longer matches the surface.
+    Outdated(UVec2),
     /// The platform lost the surface, and the host makes a new one.
     Lost,
     Timeout,
     /// The call was rejected.
     Validation,
-    /// The window is not visible.
+    /// The window is not visible, and showing again asks for a frame.
     Occluded,
 }
 
-/// When the next frame runs.
+impl AcquireOutcome {
+    /// What the frame left for the display.
+    pub(super) const fn frame(self) -> FrameOutcome {
+        match self {
+            Self::Presented | Self::Suboptimal(_) => FrameOutcome::Presented,
+            Self::Skipped
+            | Self::Withheld
+            | Self::Outdated(_)
+            | Self::Lost
+            | Self::Timeout
+            | Self::Validation
+            | Self::Occluded => FrameOutcome::Unpresented,
+        }
+    }
+}
+
+/// What the next frame runs for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Wake {
-    Now,
-    /// At this frame time.
-    At(Duration),
+pub(super) enum NextFrame {
+    /// What the frame asked for, if anything.
+    Asked,
+    /// To show what this one could not, whatever it asked for.
+    Retry,
+    /// Nothing, until the platform asks.
     Idle,
 }
 
@@ -50,7 +64,7 @@ pub(super) enum Wake {
 pub(super) struct PresentDecision {
     /// Rebuild the swapchain before the next acquire.
     pub(super) rebuild: bool,
-    pub(super) wake: Wake,
+    pub(super) next: NextFrame,
     /// The least wait before the next frame, whatever asks for it.
     pub(super) retry_after: Option<Duration>,
 }
@@ -58,10 +72,14 @@ pub(super) struct PresentDecision {
 /// The acquire history a window's next frames depend on.
 #[derive(Debug, Default)]
 pub(super) struct PresentSchedule {
-    /// How long the next frame waits before retrying an acquire that failed validation or lost
-    /// its surface; `None` while healthy. These can repeat, so without a delay the host builds a
-    /// full CPU draw list per loop iteration for nothing. Doubles to [`ACQUIRE_RETRY_MAX`].
+    /// How long the next frame waits before retrying an acquire that failed; `None` while healthy.
+    /// A failure can repeat, so without a delay the host builds a full CPU draw list per loop
+    /// iteration for nothing. Doubles to [`ACQUIRE_RETRY_MAX`].
     acquire_retry: Option<Duration>,
+    /// The size of the last swapchain found outdated since a present. A rebuild mends the first at a
+    /// size, which retries at once, as each step of a live resize makes one; the next at that size
+    /// backs off.
+    outdated: Option<UVec2>,
     /// The surface size a suboptimal acquire last rebuilt for, so the swapchain rebuilds once per
     /// size, not every frame while a resize is pending. Cleared by an optimal present and by any
     /// other rebuild, so a later suboptimal acquire at a size seen before rebuilds again.
@@ -69,57 +87,62 @@ pub(super) struct PresentSchedule {
 }
 
 impl PresentSchedule {
-    /// Settle the frame `report` describes, whose acquire gave `outcome`.
-    pub(super) fn after(
-        &mut self,
-        outcome: AcquireOutcome,
-        report: &FrameReport,
-    ) -> PresentDecision {
+    /// Settle a frame whose acquire gave `outcome`.
+    pub(super) fn after(&mut self, outcome: AcquireOutcome) -> PresentDecision {
         let retry = self.acquire_retry.take();
         let mut rebuild = false;
-        // When the frame's own ask or its acquire wants the next one, ahead of a wake it is due at.
-        let asked = match outcome {
-            AcquireOutcome::Skipped { next_refresh } => report
-                .repaint_requested
-                .then(|| next_refresh.map_or(Wake::Now, Wake::At)),
+        if outcome.frame() == FrameOutcome::Presented {
+            self.outdated = None;
+        }
+        let next = match outcome {
+            AcquireOutcome::Skipped => NextFrame::Asked,
             AcquireOutcome::Presented => {
                 self.suboptimal_handled = None;
-                report.repaint_requested.then_some(Wake::Now)
+                NextFrame::Asked
             }
             AcquireOutcome::Withheld => {
                 self.acquire_retry = retry;
-                Some(Wake::Now)
+                NextFrame::Retry
             }
             AcquireOutcome::Suboptimal(size) => {
                 if self.suboptimal_handled != Some(size) {
                     self.suboptimal_handled = Some(size);
                     rebuild = true;
                 }
-                report.repaint_requested.then_some(Wake::Now)
+                NextFrame::Asked
             }
-            AcquireOutcome::Outdated => {
+            AcquireOutcome::Outdated(size) => {
                 self.suboptimal_handled = None;
                 rebuild = true;
-                Some(Wake::Now)
+                if self.outdated.replace(size) == Some(size) {
+                    self.back_off(retry);
+                }
+                NextFrame::Retry
             }
-            AcquireOutcome::Timeout => Some(Wake::Now),
+            // Metal answers a timeout at once, having waited for nothing.
+            AcquireOutcome::Timeout => {
+                self.back_off(retry);
+                NextFrame::Retry
+            }
             // A surface made again can fail again, so a loss backs off as a rejection does.
             AcquireOutcome::Validation | AcquireOutcome::Lost => {
                 self.suboptimal_handled = None;
-                self.acquire_retry = Some(retry.map_or(ACQUIRE_RETRY_MIN, |delay| {
-                    (delay * 2).min(ACQUIRE_RETRY_MAX)
-                }));
-                Some(Wake::Now)
+                self.back_off(retry);
+                NextFrame::Retry
             }
-            AcquireOutcome::Occluded => None,
+            AcquireOutcome::Occluded => NextFrame::Idle,
         };
-        let wake = asked
-            .or_else(|| report.repaint_at.map(Wake::At))
-            .unwrap_or(Wake::Idle);
         PresentDecision {
             rebuild,
-            wake,
+            next,
             retry_after: self.acquire_retry,
         }
+    }
+
+    /// Put the next acquire off, by twice the wait `before` the one that failed.
+    fn back_off(&mut self, before: Option<Duration>) {
+        self.acquire_retry = Some(before.map_or(ACQUIRE_RETRY_MIN, |delay| {
+            (delay * 2).min(ACQUIRE_RETRY_MAX)
+        }));
     }
 }

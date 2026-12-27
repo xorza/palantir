@@ -11,6 +11,7 @@
 pub(crate) mod present;
 pub(crate) mod window_spec;
 
+use crate::cascade::cascade_key::CascadeKey;
 use crate::cascade::cascade_source::CascadeSource;
 use crate::cascade::engine::CascadeEngine;
 use crate::common::tracy;
@@ -30,7 +31,7 @@ use crate::scene::id_recipe::IdRecipe;
 use crate::scene::node::Node;
 use crate::ui::Ui;
 use crate::ui::app::{App, RecordPass};
-use crate::ui::frame_report::{FramePaint, FrameProcessing, RecordedFrame};
+use crate::ui::frame_report::{FrameActivity, FramePaint, FrameProcessing, RecordedFrame};
 use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::frame_runtime::{FrameClassifyInput, FramePlan, RecordBaseline};
 use crate::ui::frame_stats_readout;
@@ -76,6 +77,8 @@ pub(crate) struct WindowFrames {
     /// What the next frame's damage diffs against: the last frame, once it completed its
     /// presentation. Discarded while a paint/copy is pending or after target invalidation.
     damage_base: DamageBase,
+    /// What the last frame recorded and where it stood, as the cascade reads it.
+    recorded: Option<CascadeKey>,
     /// The debug marks a frame that keeps the window's pixels would keep too.
     target_marks: OverlayMarks,
     strategy: PresentStrategy,
@@ -114,6 +117,7 @@ impl WindowFrames {
             token,
             stream: RenderStream::detached(owner),
             damage_base: DamageBase::Discarded,
+            recorded: None,
             target_marks: OverlayMarks::default(),
             strategy,
             target: None,
@@ -150,6 +154,11 @@ impl WindowFrames {
     #[cfg(any(test, feature = "winit"))]
     pub(crate) fn request_follow(&mut self, cause: FrameCause) {
         self.ui.frame_runtime.request_follow(cause);
+    }
+
+    /// Have the next frame run the app, for a reason from outside its records.
+    pub(crate) const fn request_frame(&mut self) {
+        self.ui.frame_runtime.request_repaint();
     }
 
     /// Feed an event that arrived at `now`. The winit host stamps it on an input clock of its
@@ -242,7 +251,7 @@ impl WindowFrames {
             FramePlan::FullRecord { .. } => self.record_frame(app),
         };
         self.ui.frame_runtime.note_processing(processing);
-        let frame = self.close_frame(plan, processing);
+        let frame = self.close_frame(plan, processing, app.is_busy());
         // With no prev snapshot every painting widget is new, so the first frame can only be
         // `Full`, and a retained-tree paint cannot be the first frame.
         debug_assert!(
@@ -337,7 +346,8 @@ impl WindowFrames {
         }
         // Pass B is the frame's last, so a relayout it asks for takes the next frame. Refused:
         // dropping the ask, which leaves the frame stale until input.
-        self.ui.frame_runtime.carry_relayout();
+        let loops = self.ui.resources.settings().loop_policy();
+        self.ui.frame_runtime.carry_relayout(loops);
         self.finalize_frame();
         if double_layout {
             FrameProcessing::DoubleLayout
@@ -348,7 +358,12 @@ impl WindowFrames {
 
     /// The frame's exit on every path: the effects its themes name, its damage, the next
     /// paint-animation wake, the clock's and the input's frame boundaries, and the report.
-    fn close_frame(&mut self, plan: FramePlan, processing: FrameProcessing) -> RecordedFrame {
+    fn close_frame(
+        &mut self,
+        plan: FramePlan,
+        processing: FrameProcessing,
+        busy: bool,
+    ) -> RecordedFrame {
         // After the app ran, so a theme it set in this frame is wanted before the frame is built, and
         // a stock theme it replaced in the warmup builds nothing.
         if let Some(themes) = self.ui.window_theme.take_replaced() {
@@ -414,8 +429,20 @@ impl WindowFrames {
             FramePlan::FullRecord { leads, .. } => leads,
         };
 
+        let key = self.ui.input.arranged.cascade.key;
+        let same = mem::replace(&mut self.recorded, key) == key;
+        let activity = if busy || !same || images_moved || self.ui.input.is_held() {
+            FrameActivity::Changed
+        } else if damage.is_none() {
+            FrameActivity::Still(self.ui.frame_runtime.asks_itself())
+        } else if self.ui.frame_runtime.stepped() {
+            FrameActivity::Animated
+        } else {
+            FrameActivity::Changed
+        };
+
         RecordedFrame {
-            repaint_requested: self.ui.frame_runtime.repaint_requested(),
+            asked: self.ui.frame_runtime.asked(),
             repaint_at: self.ui.frame_runtime.next_wake(),
             earliest_repaint_at: self.ui.frame_runtime.earliest_repaint_at,
             plan: damage.map(|damage| RenderPlan {
@@ -424,6 +451,8 @@ impl WindowFrames {
             }),
             processing,
             leads,
+            busy,
+            activity,
         }
     }
 
@@ -561,7 +590,8 @@ impl WindowFrames {
             .sweep(removed, self.ui.frame_runtime.pass_stamp());
 
         let hover_moved = self.ui.input.settle();
-        self.ui.frame_runtime.carry_hover(hover_moved);
+        let loops = self.ui.resources.settings().loop_policy();
+        self.ui.frame_runtime.carry_hover(hover_moved, loops);
     }
 }
 

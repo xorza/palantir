@@ -7,6 +7,7 @@ use crate::window::error::ScreenshotError;
 use glam::Vec2;
 use std::error;
 use std::fmt::{self, Display, Formatter};
+use std::panic::Location;
 use std::time::Duration;
 
 /// Why a [`Locator`](crate::Locator) found no one place in the last frame. Each case says what
@@ -140,6 +141,11 @@ pub enum PlayError {
         /// [`settle_frames`](crate::HarnessBuilder::settle_frames) frames that ask for another, a
         /// remote its real-time wait.
         frames_recorded: u32,
+        /// Where the app last asked for the next frame, by
+        /// [`Ui::request_repaint`](crate::Ui::request_repaint) or a
+        /// [`request_repaint_after`](crate::Ui::request_repaint_after) of less than a refresh;
+        /// `None` where something else brought it, as an animation does.
+        asked_from: Option<&'static Location<'static>>,
     },
     /// A [`Type`](crate::Action::Type) step's text holds `found`, a control character other than
     /// a newline or a tab, which types no key.
@@ -205,10 +211,21 @@ impl Display for PlayError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Locate(error) => error.fmt(f),
-            Self::Unsettled { frames_recorded } => write!(
+            Self::Unsettled {
+                frames_recorded,
+                asked_from: Some(from),
+            } => write!(
+                f,
+                "the window still asks for frames after {frames_recorded} frames; the app last \
+                 asked a repaint at {from}"
+            ),
+            Self::Unsettled {
+                frames_recorded,
+                asked_from: None,
+            } => write!(
                 f,
                 "the window still asks for frames after {frames_recorded} frames; an animation \
-                 runs on, or the app asks a repaint each frame"
+                 runs on, or a wake or a picture is still to come"
             ),
             Self::Untypable { found } => write!(
                 f,

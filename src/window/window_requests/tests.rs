@@ -6,7 +6,8 @@ use crate::window::window_requests::{DrainedRequests, WindowRequests};
 use crate::window::window_token::WindowToken;
 
 /// A close request becomes the window's close command unless app code vetoed it (the veto lasts
-/// one drain), and a vetoed one the app answers with a close of its own closes too. The frame's
+/// one drain), and a vetoed one the app answers with a close of its own closes too. An ask to close
+/// made while one is answered goes nowhere. The frame's
 /// commands move onto `out` behind what it held; the levels come back unchanged and stay with the
 /// recorder.
 #[test]
@@ -32,6 +33,9 @@ fn drain_settles_the_close_and_moves_the_commands() {
             ..WindowRequests::default()
         };
         requests.commands.open(WindowToken(9), child());
+        if requested {
+            requests.commands.request_close(me);
+        }
         if closed {
             requests.commands.close(me);
         }

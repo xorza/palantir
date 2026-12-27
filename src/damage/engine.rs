@@ -20,6 +20,7 @@ use crate::damage::{Damage, DamageBase};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::{WidgetIdMap, WidgetIdSet};
 use crate::scene::forest::Forest;
+use crate::shape::paint_animation::paint_mod::PaintMod;
 use std::time::Duration;
 
 /// Output of one frame's damage pass plus the cross-frame state it reads; `prev` is mutated in
@@ -217,7 +218,7 @@ impl DamageEngine {
         self.note_presented(input.baseline, damage)
     }
 
-    /// Push the rect of every paint animation on the surface whose phase flipped.
+    /// Push the rect of every paint animation on the surface whose sample changed.
     fn extend_predamaged(&mut self, input: &DamageInput<'_>) {
         let Some(prev) = input.prev_time else { return };
         let DamageInput {
@@ -231,6 +232,17 @@ impl DamageEngine {
             let arena = &cascade.planes[plane].paint_arena;
             for e in &tree.paint_animations.entries {
                 if e.animation.next_wake(prev).is_none_or(|wake| wake > now) {
+                    continue;
+                }
+                let reads_time = tree.shapes.records[e.shape_idx as usize].reads_time();
+                let shown = |at| {
+                    let sample = e.animation.sample(at);
+                    PaintMod {
+                        time: if reads_time { sample.time } else { 0.0 },
+                        ..sample
+                    }
+                };
+                if shown(prev) == shown(now) {
                     continue;
                 }
                 let Some(row) = arena.shown_animation_row(e, surface) else {

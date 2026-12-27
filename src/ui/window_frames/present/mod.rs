@@ -31,6 +31,7 @@ use crate::renderer::repaint_scissors::RepaintScissors;
 use crate::renderer::row_table::RowTable;
 use crate::ui::app::App;
 use crate::ui::frame_report::RecordedFrame;
+use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::present::build_ctx::BuildCtx;
 use crate::ui::window_frames::present::built_frame::{BuiltFrame, CpuFrame, Fitted, PaintJob};
@@ -229,7 +230,7 @@ impl WindowFrames {
         }
         // In the report, as an offscreen caller has no other sign that the window owes a frame.
         if self.ui.host.screenshots.owes_frame() {
-            recorded.repaint_requested = true;
+            recorded.asked = Some(FrameCause::Driven);
         }
         CpuFrame { recorded, built }
     }

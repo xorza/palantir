@@ -36,6 +36,7 @@
 
 mod config;
 pub(crate) mod error;
+mod frame_clock;
 mod frame_log;
 mod frame_pace;
 mod frame_present;
@@ -96,7 +97,6 @@ use winit::window::WindowId;
 use crate::host::winit::config::WinitHostConfig;
 use crate::host::winit::error::WinitHostError;
 use crate::host::winit::frame_log::FrameLog;
-use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::handle::HostHandle;
 use crate::host::winit::loop_next::LoopNext;
 use crate::host::winit::runtime::WinitRuntime;
@@ -339,7 +339,7 @@ where
                 if let Some(runtime) = self.running()
                     && let Some(win) = runtime.by_token(token)
                 {
-                    win.ask_frame();
+                    win.on_wake();
                 }
             }
             UserEvent::Input(token, event) => {
@@ -425,10 +425,11 @@ where
         let Some(slot) = runtime.slot_of_id(id) else {
             return;
         };
+        let wheel_lines = runtime.wheel_lines();
         let win = runtime.window(slot);
 
-        if win.on_window_event(&event) {
-            win.pace.next = FramePresent::Immediate;
+        if win.on_window_event(&event, wheel_lines) {
+            win.pace.ask_now();
         }
         let was_hidden = win.is_hidden();
 

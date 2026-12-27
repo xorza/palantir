@@ -445,6 +445,7 @@ pub use ui::app::{App, RecordPass};
 pub use ui::frame_report::{FramePaint, FrameReport};
 pub use ui::inspected_widget::InspectedWidget;
 pub use ui::layer_scope::LayerScope;
+pub use ui::loop_policy::LoopPolicy;
 pub use ui::ui_preferences::UiPreferences;
 pub use widget_core::click_outside::ClickOutside;
 pub use widget_core::configure::Configure;

@@ -2,8 +2,12 @@
 
 use crate::theme::color_scheme::ColorScheme;
 
+use crate::driver::agent_window::AgentWindow;
+use crate::gpu::gpu_paint::gpu_paint_ref::test_internals::NoopPaint;
 use crate::host::harness::Harness;
 use crate::internals::log_capture::captured;
+use crate::internals::panic_probe;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
@@ -13,18 +17,26 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::Sizing;
+use crate::primitives::paint::chrome::Chrome;
+use crate::primitives::paint::image::Image;
+use crate::shape::Shape;
+use crate::shape::paint_animation::PaintAnimation;
 use crate::ui::Ui;
 use crate::ui::app::{App, RecordPass};
-use crate::ui::frame_report::FrameProcessing;
+use crate::ui::frame_report::{FrameActivity, FrameProcessing};
 use crate::ui::frame_runtime::MAX_ANIMATION_DT;
 use crate::ui::frame_runtime::MAX_CARRIED_FRAMES;
+use crate::ui::loop_policy::LoopPolicy;
 use crate::ui::resources::UiResources;
 use crate::ui::tests::support::{self, SURFACE};
 use crate::widget_core::configure::Configure;
-use crate::widgets::{block::Block, button::Button, panel::Panel, scroll::Scroll};
+use crate::widgets::{
+    block::Block, button::Button, gpu_view::GpuView, panel::Panel, scroll::Scroll,
+};
 use crate::window::window_token::WindowToken;
 use glam::{UVec2, Vec2};
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::time::Duration;
 
 /// A pass opens with no settling pass asked, so an ask counts only in the pass that made it: the
@@ -48,7 +60,7 @@ fn a_relayout_ask_counts_in_its_own_pass() {
         assert_eq!(pass, passes, "asking in passes {asking:?}");
         assert_eq!(report.processing, processing, "asking in passes {asking:?}");
         assert!(
-            !report.repaint_requested,
+            !report.repaint_requested(),
             "the last pass asked nothing, so nothing carries: asking in passes {asking:?}"
         );
     }
@@ -332,7 +344,8 @@ fn a_tracked_size_is_the_one_of_its_own_frame() {
 /// A relayout asked in the last pass takes the next frame, so the ask is not lost. A frame that
 /// asks only in pass A owes none. Asking in the last pass of [`MAX_CARRIED_FRAMES`] in a
 /// row is still allowed, and a frame that asks nothing starts the count again. One frame past it
-/// is a loop: every build logs one error and asks no more frames, until a frame that asks nothing.
+/// is a loop: it panics, or logs one error where the policy says so and asks no more frames, until a
+/// frame that asks nothing.
 #[test]
 fn a_relayout_in_the_last_pass_takes_the_next_frame_and_a_loop_is_an_error() {
     let mut h = Harness::mono(SURFACE);
@@ -367,6 +380,14 @@ fn a_relayout_in_the_last_pass_takes_the_next_frame_and_a_loop_is_an_error() {
     assert!(!h.step(|_| {}).repaint_requested);
     for frame in 1..=MAX_CARRIED_FRAMES {
         assert!(h.step(asking).repaint_requested, "again, frame {frame}");
+    }
+    panic_probe::assert_panics_with("a relayout loop", || h.step(asking));
+
+    let mut h = Harness::mono(SURFACE);
+    h.set_loop_policy(LoopPolicy::Log);
+    h.prime(2, |_| {});
+    for _ in 1..=MAX_CARRIED_FRAMES {
+        h.step(asking);
     }
     let ((), logged) = captured(|| {
         assert!(!h.step(asking).repaint_requested, "the loop stops");
@@ -430,8 +451,8 @@ fn a_hover_the_layout_moved_takes_the_next_frame() {
 }
 
 /// A widget that hides while hovered moves the hover in each frame. With nothing else asking for
-/// frames that is a loop: [`MAX_CARRIED_FRAMES`], then one error and no more. Beside an
-/// animation, which asks for each frame anyway, it is none.
+/// frames that is a loop: [`MAX_CARRIED_FRAMES`], then a panic, or one error and no more where the
+/// policy says so. Beside an animation, which asks for each frame anyway, it is none.
 #[test]
 fn a_widget_that_hides_while_hovered_stops_asking() {
     let id = WidgetId::from_hash("shy");
@@ -442,6 +463,7 @@ fn a_widget_that_hides_while_hovered_stops_asking() {
         }
     };
     let mut h = Harness::mono(SURFACE);
+    h.set_loop_policy(LoopPolicy::Log);
     h.step(scene);
     h.hover(Vec2::new(50.0, 50.0));
     let ((), logged) = captured(|| {
@@ -463,6 +485,15 @@ fn a_widget_that_hides_while_hovered_stops_asking() {
     });
     assert_eq!(logged.len(), 1, "{logged:?}");
     assert!(logged[0].message.starts_with("a hover loop"), "{logged:?}");
+
+    let mut h = Harness::mono(SURFACE);
+    h.step(scene);
+    h.hover(Vec2::new(50.0, 50.0));
+    panic_probe::assert_panics_with("a hover loop", || {
+        for _ in 0..=MAX_CARRIED_FRAMES + 1 {
+            h.step(scene);
+        }
+    });
 }
 
 /// A list that moves up one row a frame under a still pointer moves the hover in each, and each
@@ -509,6 +540,8 @@ fn two_windows_in_one_loop_stop_each_other() {
     let mut windows: Vec<_> = (0..2)
         .map(|_| Harness::from_resources(resources.clone(), SURFACE))
         .collect();
+    // After the windows, as each sets the policy it opens with.
+    resources.settings().set_loop_policy(LoopPolicy::Log);
     let mut owed = [true; 2];
     let ((), logged) = captured(|| {
         for round in 0..ROUNDS {
@@ -517,7 +550,7 @@ fn two_windows_in_one_loop_stop_each_other() {
                     continue;
                 }
                 let frame = windows[at].step_recorded(Ui::request_relayout);
-                owed[at] = frame.repaint_requested;
+                owed[at] = frame.repaint_requested();
                 if let Some(cause) = frame.leads {
                     windows[1 - at].frames_mut().request_follow(cause);
                     owed[1 - at] = true;
@@ -530,6 +563,151 @@ fn two_windows_in_one_loop_stop_each_other() {
         .iter()
         .filter(|record| record.message.starts_with("a relayout loop"));
     assert_eq!(loops.count(), 2, "{logged:?}");
+}
+
+/// An app that records by a closure and says whether it is busy.
+struct MaybeBusy<F> {
+    record: F,
+    busy: bool,
+}
+
+impl<F: FnMut(&mut Ui)> App for MaybeBusy<F> {
+    fn record(&mut self, _window: WindowToken, ui: &mut Ui) {
+        (self.record)(ui);
+    }
+
+    fn is_busy(&self) -> bool {
+        self.busy
+    }
+}
+
+/// What a frame did, over 6 frames of an app that asks for the next in each. One that records what
+/// it did and paints nothing is a step of an idle loop, which names the ask, by an ask at once or
+/// one sooner than a refresh; the first is not, as it came of no ask, nor is one that asks for a
+/// later frame or that came of a wake, a query or a motion as well. A frame that moves something, though
+/// clipped out of view, shows a GPU view which repaints, refills an image, or runs with a key held
+/// or a busy app changed something. One that painted a step of a paint animation alone is neither.
+#[test]
+fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Does {
+        AsksOnly,
+        AsksSoon,
+        AsksLater,
+        Moves,
+        MovesOutOfView,
+        ShowsGpuOutOfView,
+        RefillsImage,
+        HoldsKey,
+        IsBusy,
+        IsWoken,
+        IsQueried,
+        Animates,
+        Turns,
+    }
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Did {
+        Changed,
+        Animated,
+        Still,
+        IdleStep,
+    }
+
+    let steps = |does| {
+        let paint = Rc::new(RefCell::new(NoopPaint));
+        let mut h = Harness::mono(SURFACE);
+        if does == Does::HoldsKey {
+            h.key_down(Key::ArrowUp);
+        }
+        let image = Image::blank(UVec2::new(2, 2));
+        let handle = h.ui().load_image(&image).unwrap();
+        let mut asks_at = 0..0;
+        let mut steps = Vec::new();
+        for frame in 0..6_u16 {
+            if does == Does::IsWoken {
+                h.frames_mut().request_frame();
+            }
+            if does == Does::IsQueried {
+                h.session(&mut |_: &mut Ui| {}).query(|_, _| ()).unwrap();
+            }
+            let mut record = |ui: &mut Ui| {
+                let y = match does {
+                    Does::MovesOutOfView | Does::ShowsGpuOutOfView => 500.0,
+                    _ => 0.0,
+                };
+                let x = match does {
+                    Does::Moves | Does::MovesOutOfView => f32::from(frame),
+                    _ => 0.0,
+                };
+                let clip = Panel::canvas().auto_id().size((100.0, 100.0)).clip_rect();
+                clip.show(ui, |ui| {
+                    if does == Does::ShowsGpuOutOfView {
+                        let view = GpuView::new(&paint).auto_id().size((20.0, 20.0));
+                        view.at((x, y)).show(ui);
+                    } else {
+                        let block = Block::new().auto_id().size((20.0, 20.0));
+                        let block = block.chrome(Chrome::new(RgbaF32::WHITE));
+                        block.at((x, y)).show(ui);
+                    }
+                    if does == Does::Turns {
+                        let at = Rect::new(40.0, 40.0, 8.0, 8.0);
+                        if let Some(shape) = ui.add_shape(Shape::rect().at(at), RgbaF32::WHITE) {
+                            shape.animate(PaintAnimation::alpha(0.0, 1.0));
+                        }
+                    }
+                });
+                if does == Does::RefillsImage {
+                    handle.update(&image).unwrap();
+                }
+                if does == Does::Animates {
+                    ui.frame_runtime.request_repaint();
+                }
+                let above = line!();
+                match does {
+                    Does::AsksSoon => ui.request_repaint_after(Duration::from_millis(1)),
+                    Does::AsksLater => ui.request_repaint_after(Duration::from_millis(100)),
+                    _ => ui.request_repaint(),
+                }
+                asks_at = above..line!();
+            };
+            let recorded = h.frame_app_recorded(&mut MaybeBusy {
+                record: &mut record,
+                busy: does == Does::IsBusy,
+            });
+            steps.push(match recorded.activity {
+                FrameActivity::Changed => Did::Changed,
+                FrameActivity::Animated => Did::Animated,
+                FrameActivity::Still(None) => Did::Still,
+                FrameActivity::Still(Some(ask)) => {
+                    assert_eq!(ask.file(), file!(), "{does:?}");
+                    assert!(asks_at.contains(&ask.line()), "{does:?} at {ask}");
+                    Did::IdleStep
+                }
+            });
+            let wait = if does == Does::AsksLater { 100 } else { 17 };
+            h.advance(Duration::from_millis(wait));
+        }
+        steps
+    };
+    for (does, later) in [
+        (Does::AsksOnly, Did::IdleStep),
+        (Does::AsksSoon, Did::IdleStep),
+        (Does::AsksLater, Did::Still),
+        (Does::Moves, Did::Changed),
+        (Does::MovesOutOfView, Did::Changed),
+        (Does::ShowsGpuOutOfView, Did::Changed),
+        (Does::RefillsImage, Did::Changed),
+        (Does::HoldsKey, Did::Changed),
+        (Does::IsBusy, Did::Changed),
+        (Does::IsWoken, Did::Still),
+        (Does::IsQueried, Did::Still),
+        (Does::Animates, Did::Still),
+        (Does::Turns, Did::Animated),
+    ] {
+        // The first frame records what none did before.
+        let want = [Did::Changed, later, later, later, later, later];
+        assert_eq!(steps(does), want, "{does:?}");
+    }
 }
 
 /// A click that swaps the widget under the pointer reads the new one hovered in the pass it causes.

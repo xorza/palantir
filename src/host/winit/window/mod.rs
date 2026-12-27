@@ -1,13 +1,15 @@
 //! Per-window winit state and swapchain frame orchestration.
 
 mod applied_levels;
+mod idle_run;
 mod present_schedule;
 mod recall;
 mod system_facts;
 mod visibility;
 
+use std::num::NonZeroU32;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use glam::UVec2;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
@@ -23,6 +25,7 @@ use crate::gpu::surface::window_surface::{Acquired, SurfaceFrame, TargetContents
 use crate::host::host_core::HostCore;
 use crate::host::host_device::HostDevice;
 use crate::host::realtime_clock::RealtimeClock;
+use crate::host::winit::frame_clock::FrameClock;
 use crate::host::winit::frame_pace::FramePace;
 use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::frame_summary::FrameSummary;
@@ -30,7 +33,8 @@ use crate::host::winit::input::translator::Translator;
 use crate::host::winit::remote::remote_end::RemoteEnd;
 use crate::host::winit::user_event::{Asked, QueryTask, ShotAsk};
 use crate::host::winit::window::applied_levels::{AppliedLevels, ImeChange};
-use crate::host::winit::window::present_schedule::{AcquireOutcome, PresentSchedule, Wake};
+use crate::host::winit::window::idle_run::IdleRun;
+use crate::host::winit::window::present_schedule::{AcquireOutcome, NextFrame, PresentSchedule};
 use crate::host::winit::window::recall::Recall;
 use crate::host::winit::window::system_facts::SystemFacts;
 use crate::host::winit::window::visibility::Visibility;
@@ -40,6 +44,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::input::input_event::InputEvent;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::app::App;
+use crate::ui::frame_report::{FrameActivity, RecordedFrame};
 use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::present::built_frame::{BuiltFrame, CpuFrame};
@@ -94,11 +99,13 @@ pub(super) struct Window {
     pub(super) system_scale: SystemScale,
     pub(super) pace: FramePace,
     /// The app asked the window to close: set as the commands drain, taken by the close frame it
-    /// causes.
+    /// causes, which waits as any frame the app drives.
     pub(super) close_asked: bool,
     levels: AppliedLevels,
     visibility: Visibility,
     schedule: PresentSchedule,
+    frame_clock: FrameClock,
+    idle_run: IdleRun,
     translator: Translator,
     clock: RealtimeClock,
     /// Origin of the input clock. Not the frame clock, which skips a hidden span: two presses
@@ -144,7 +151,9 @@ impl Window {
             levels: AppliedLevels::new(decorations),
             visibility: Visibility::default(),
             schedule: PresentSchedule::default(),
-            translator: Translator::new(PLATFORM, platform::wheel_steps),
+            frame_clock: FrameClock::default(),
+            idle_run: IdleRun::default(),
+            translator: Translator::new(PLATFORM),
             clock: RealtimeClock::new(),
             input_epoch: Instant::now(),
             frame_set: FrameSet::claim(),
@@ -158,23 +167,40 @@ impl Window {
     /// Ask for a frame of the window's own that runs the app, for a reason the frame's plan cannot
     /// read, which the other windows then follow.
     pub(super) const fn ask_frame(&mut self) {
-        self.frames.ui_mut().request_repaint();
-        self.pace.next = FramePresent::Immediate;
+        self.frames.request_frame();
+        self.pace.ask_now();
+    }
+
+    /// The app woke the window, from a thread of its own or a frame: [`Self::ask_frame`], as soon as
+    /// the app may have one.
+    pub(super) fn on_wake(&mut self) {
+        self.frames.request_frame();
+        self.pace.ask_for_app();
+    }
+
+    pub(super) fn end_idle_run(&mut self) {
+        self.idle_run.end();
     }
 
     pub(super) fn ask_shot(&mut self, ask: ShotAsk) {
         self.remote.ask_shot(self.frames.ui_mut(), ask);
-        self.pace.next = FramePresent::Immediate;
+        self.pace.ask_now();
     }
 
-    /// Translate `event` into the recorder's input; returns whether it asks for a repaint.
-    pub(super) fn on_window_event(&mut self, event: &WindowEvent) -> bool {
+    /// Translate `event` into the recorder's input, a wheel notch by `wheel_lines`, the lines the
+    /// desktop's settings scroll it; returns whether it asks for a repaint.
+    pub(super) fn on_window_event(
+        &mut self,
+        event: &WindowEvent,
+        wheel_lines: Option<u16>,
+    ) -> bool {
         let scale = self.translation_scale();
         // Stamped where the event arrived: the frame clock stands still between frames.
         let now = self.input_epoch.elapsed();
         let frames = &mut self.frames;
         let mut repaint_requested = false;
-        self.translator.translate(event, scale, |input| {
+        let steps = || platform::wheel_steps(wheel_lines);
+        self.translator.translate(event, scale, steps, |input| {
             repaint_requested |= frames.on_input(input, now).repaint_requested;
         });
         repaint_requested
@@ -186,19 +212,19 @@ impl Window {
         let now = self.input_epoch.elapsed();
         self.frames.on_input(event, now);
         self.remote.note_sent();
-        self.pace.next = FramePresent::Immediate;
+        self.pace.ask_now();
     }
 
     /// Run `task` with `&mut` `app` and this window's `Ui`, then ask for a frame that records.
     pub(super) fn on_query<T>(&mut self, app: &mut T, task: QueryTask<T>) {
-        self.remote.run_query(app, self.frames.ui_mut(), task);
-        self.pace.next = FramePresent::Immediate;
+        self.remote.run_query(app, &mut self.frames, task);
+        self.pace.ask_now();
     }
 
     /// Lose `gpu`, the host's device, then ask for a frame.
     pub(super) fn on_lose_device(&mut self, gpu: &Gpu, asked: Asked<()>) {
         self.remote.run_lose_device(gpu, asked);
-        self.pace.next = FramePresent::Immediate;
+        self.pace.ask_now();
     }
 
     /// The scale an event's position is divided by: the one the current cascade was laid out at.
@@ -263,12 +289,15 @@ impl Window {
     ) -> Option<RanFrame> {
         tracy::zone!("Window::frame");
 
+        if turn == FrameTurn::Redraw {
+            self.pace.redraw_asked = false;
+        }
         let held = self.pace.is_held(Instant::now());
         let runs = turn.runs(self.visibility.is_hidden(), held);
         // A redraw the platform asks for inside the hold, as an expose or a live resize does: the
         // frame it owes runs at its end.
         if held && !runs {
-            self.pace.next = FramePresent::Immediate;
+            self.pace.ask_now();
             return None;
         }
 
@@ -308,22 +337,33 @@ impl Window {
                 refresh_millihertz: facts.refresh_millihertz,
                 now: self.clock.at(now),
             };
+            let loops = core.cpu.resources.settings().loop_policy();
             let HostCore { cpu, device } = core;
             let frame = device.frame(cpu, &mut self.frames, spec, app);
-            let summary =
-                self.remote
-                    .after_frame(self.frames.ui(), &frame.recorded.report(), app.is_busy());
-            let leads = frame.recorded.leads;
+            let RecordedFrame {
+                leads, activity, ..
+            } = frame.recorded;
+            let summary = self.remote.after_frame(self.frames.ui(), &frame.recorded);
+            self.idle_run.note(activity, spec.now, loops);
             let slack = frame_pacing::reduced_frame_slack(facts.refresh_millihertz);
             self.pace.earliest_redraw_at = frame
                 .recorded
                 .earliest_repaint_at
                 .and_then(|slot| self.clock.deadline(slot.saturating_sub(slack)));
-            let next_refresh = spec.now + frame_pacing::refresh_interval(spec.refresh_millihertz);
-            self.pace.next = self.present(turn, device, frame, next_refresh);
-            Some(RanFrame { summary, leads })
+            let started = FrameStart {
+                at: now,
+                refresh_millihertz: facts.refresh_millihertz,
+            };
+            self.present(turn, device, frame, started);
+            Some(RanFrame {
+                summary,
+                effect: FrameEffect {
+                    leads,
+                    changed: activity == FrameActivity::Changed,
+                },
+            })
         } else {
-            self.pace.next = FramePresent::Idle;
+            self.pace.rest();
             None
         };
 
@@ -334,35 +374,45 @@ impl Window {
         ran
     }
 
+    /// Present `frame` unless `turn` is a close request's, and settle [`Self::pace`] on what came of
+    /// it.
     fn present(
         &mut self,
         turn: FrameTurn,
         device: &mut HostDevice,
         frame: CpuFrame<'_>,
-        next_refresh: Duration,
-    ) -> FramePresent {
+        started: FrameStart,
+    ) {
         let CpuFrame { recorded, built } = frame;
         let outcome = match (device.to_submit(built), turn) {
-            (None, _) => AcquireOutcome::Skipped {
-                next_refresh: (self.surface.vsync() == Vsync::On).then_some(next_refresh),
-            },
+            (None, _) => AcquireOutcome::Skipped,
             (Some(built), FrameTurn::Redraw) => self.acquire_and_present(device, built),
             (Some(_), FrameTurn::Close) => AcquireOutcome::Withheld,
         };
-        let decision = self.schedule.after(outcome, &recorded.report());
+        let decision = self.schedule.after(outcome);
         if decision.rebuild {
             self.surface.mark_stale();
         }
         if let Some(delay) = decision.retry_after {
             self.pace.hold_until(Instant::now() + delay);
         }
-        match decision.wake {
-            Wake::Now => FramePresent::Immediate,
-            Wake::At(due) => self
-                .clock
-                .deadline(due)
+        let refresh_at = self.frame_clock.tick(
+            started.at,
+            outcome.frame(),
+            self.surface.vsync(),
+            started.refresh_millihertz,
+        );
+        let asked = match decision.next {
+            NextFrame::Asked if recorded.repaint_requested() => FramePresent::Immediate,
+            NextFrame::Asked => recorded
+                .repaint_at
+                .and_then(|due| self.clock.deadline(due))
                 .map_or(FramePresent::Idle, FramePresent::At),
-            Wake::Idle => FramePresent::Idle,
+            NextFrame::Retry | NextFrame::Idle => FramePresent::Idle,
+        };
+        self.pace.settle(asked, refresh_at);
+        if decision.next == NextFrame::Retry {
+            self.pace.ask_now();
         }
     }
 
@@ -381,7 +431,7 @@ impl Window {
                 self.submit_and_present(device, frame, built);
                 AcquireOutcome::Suboptimal(self.surface.size())
             }
-            Acquired::Outdated => AcquireOutcome::Outdated,
+            Acquired::Outdated => AcquireOutcome::Outdated(self.surface.size()),
             Acquired::Lost => {
                 log::warn!("surface acquire: lost");
                 AcquireOutcome::Lost
@@ -481,17 +531,33 @@ impl Window {
     /// no next frame.
     fn set_vsync(&mut self, vsync: Vsync) {
         if self.surface.set_vsync(vsync) {
-            self.pace.next = FramePresent::Immediate;
+            self.pace.ask_for_app();
         }
     }
 }
 
-/// A frame a window ran: its summary, and what the other windows follow it for.
+/// When a frame started, and the rate of the display it is for.
+#[derive(Clone, Copy, Debug)]
+struct FrameStart {
+    at: Instant,
+    refresh_millihertz: Option<NonZeroU32>,
+}
+
+/// A frame a window ran: its summary, and what the other windows learn of it.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RanFrame {
     pub(super) summary: FrameSummary,
-    /// [`RecordedFrame::leads`](crate::ui::frame_report::RecordedFrame::leads).
+    pub(super) effect: FrameEffect,
+}
+
+/// What a window's frame is to the other windows; the default is a skipped one's.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct FrameEffect {
+    /// [`RecordedFrame::leads`].
     pub(super) leads: Option<FrameCause>,
+    /// The app did something with it, so a window that asks for frames alone is no idle loop: they
+    /// may be what this one follows.
+    pub(super) changed: bool,
 }
 
 #[cfg(test)]

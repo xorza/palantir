@@ -58,6 +58,7 @@ impl HostCpu {
     ) -> Self {
         let frontend = Frontend::new();
         resources.settings().set_pixel_snap(options.pixel_snap);
+        resources.settings().set_loop_policy(options.loop_policy);
         let _ = preferences.apply(&resources);
         Self {
             resources,

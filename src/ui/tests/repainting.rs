@@ -494,7 +494,10 @@ fn a_follow_beside_an_animation_wake_runs_the_app_once_and_leads_none() {
                 support::add_blink_shape(ui, half);
             });
         });
-        assert!(!frame.repaint_requested, "step {k}: a follow owes no frame");
+        assert!(
+            !frame.repaint_requested(),
+            "step {k}: a follow owes no frame"
+        );
         (frame.processing, frame.leads)
     };
     let driven = Some(FrameCause::Driven);

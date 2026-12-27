@@ -89,8 +89,8 @@ pub(super) const DOUBLE_CLICK_FALLBACK: Option<Duration> = None;
 /// The person's scroll settings, read at each wheel event as Microsoft's sample reads them, since
 /// winit reports no change of them. `SPI_GETWHEELSCROLLCHARS`, the horizontal wheel's setting in
 /// characters, counts as lines here, as no character width is known. Cost: a sideways step is
-/// wider than the setting's characters.
-pub(super) fn wheel_steps() -> WheelSteps {
+/// wider than the setting's characters. No report of the desktop's settings holds them.
+pub(super) fn wheel_steps(_desktop: Option<u16>) -> WheelSteps {
     steps_of(
         wheel_setting(SPI_GETWHEELSCROLLLINES),
         wheel_setting(SPI_GETWHEELSCROLLCHARS),
@@ -425,6 +425,7 @@ fn read_desktop(ui: Option<&UISettings>) -> DesktopSettings {
         transparency: Reduction::of(
             answer(ui.map(UISettings::AdvancedEffectsEnabled)) == Some(false),
         ),
+        wheel_lines: None,
     }
 }
 

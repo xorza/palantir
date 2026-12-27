@@ -36,9 +36,12 @@ pub(super) fn opening_pos(at: IVec2) -> Position {
 /// No double-click time is assumed: palantir's default holds.
 pub(super) const DOUBLE_CLICK_FALLBACK: Option<Duration> = None;
 
-/// One line per notch: no scroll setting is assumed.
-pub(super) fn wheel_steps() -> WheelSteps {
-    WheelSteps::default()
+/// Windows' stock setting, as Qt takes on a system that states none. No desktop's is read here.
+pub(super) const fn wheel_steps(_desktop: Option<u16>) -> WheelSteps {
+    WheelSteps {
+        vertical_lines: Some(3.0),
+        horizontal_lines: 3.0,
+    }
 }
 
 /// Alt composes no character here, so winit's key stands.

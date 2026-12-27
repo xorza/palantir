@@ -122,22 +122,8 @@ fn physical_key(physical: PhysicalKey) -> Key {
         .unwrap_or(Key::Other)
 }
 
-/// Whether a turn of `delta` goes sideways: a vertical wheel with Shift held scrolls
-/// horizontally on Windows and Linux; macOS sends the horizontal delta itself.
-fn shift_turns(delta: Vec2, modifiers: ModifiersState, platform: Platform) -> bool {
-    !platform.turns_shift_wheel() && modifiers.shift_key() && delta.x == 0.0
-}
-
-fn shift_wheel(delta: Vec2, modifiers: ModifiersState, platform: Platform) -> Vec2 {
-    if shift_turns(delta, modifiers, platform) {
-        Vec2::new(delta.y, 0.0)
-    } else {
-        delta
-    }
-}
-
-/// The event of a wheel turn of `notches` under `steps`. Shift turns every lane alike, as one
-/// test of `notches` decides it, whatever the setting makes of a lane.
+/// The event of a wheel turn of `notches` under `steps`. Shift turns a vertical one sideways,
+/// every lane alike, as one test of `notches` decides it, whatever the setting makes of a lane.
 fn wheel_lines(
     notches: Vec2,
     steps: WheelSteps,
@@ -145,7 +131,7 @@ fn wheel_lines(
     platform: Platform,
 ) -> InputEvent<'static> {
     let travel = steps.travel(notches);
-    let sideways = shift_turns(notches, modifiers, platform);
+    let sideways = !platform.turns_shift_wheel() && modifiers.shift_key() && notches.x == 0.0;
     let turn = |lane: Vec2| {
         if sideways {
             Vec2::new(lane.y, 0.0)

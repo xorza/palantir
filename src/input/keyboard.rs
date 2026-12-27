@@ -84,6 +84,10 @@ impl Keyboard {
         }
     }
 
+    pub(super) const fn holds_any(&self) -> bool {
+        !self.held.is_empty()
+    }
+
     pub(super) fn is_held(&self, key: Key) -> bool {
         self.held.iter().any(|held| held.key.same_key(key))
     }

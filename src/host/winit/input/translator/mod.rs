@@ -10,8 +10,7 @@ use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 use crate::common::platform::Platform;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::input::{
-    KeyDownFacts, Press, ime_event, key_down, logical_key, normalize_modifiers, shift_wheel,
-    wheel_lines,
+    KeyDownFacts, Press, ime_event, key_down, logical_key, normalize_modifiers, wheel_lines,
 };
 use crate::host::winit::platform;
 use crate::primitives::input::input_event::InputEvent;
@@ -38,19 +37,15 @@ pub(crate) struct Translator {
     /// reported: a release's own logical key can differ, as Shift pressed in between turns `a`
     /// into `A`, and `KeyUp` names its press's. A few at a time, so a scan.
     held: Vec<(PhysicalKey, Key)>,
-    /// Reads the system's scroll settings at each wheel event: the platform's in a build, fixed
-    /// ones in a test.
-    wheel_steps: fn() -> WheelSteps,
 }
 
 impl Translator {
-    pub(crate) const fn new(platform: Platform, wheel_steps: fn() -> WheelSteps) -> Self {
+    pub(crate) const fn new(platform: Platform) -> Self {
         Self {
             platform,
             modifiers: ModifiersState::empty(),
             finger: None,
             held: Vec::new(),
-            wheel_steps,
         }
     }
 
@@ -74,10 +69,12 @@ impl Translator {
     }
 
     /// `scale_factor` is physical pixels per logical pixel in the current frame's layout space.
+    /// `wheel_steps` reads the system's scroll settings, at a wheel event alone.
     pub(crate) fn translate<'e>(
         &mut self,
         event: &'e WindowEvent,
         scale_factor: f32,
+        wheel_steps: impl FnOnce() -> WheelSteps,
         mut emit: impl FnMut(InputEvent<'e>),
     ) {
         match event {
@@ -125,17 +122,13 @@ impl Translator {
                 emit(match *delta {
                     MouseScrollDelta::LineDelta(x, y) => wheel_lines(
                         Vec2::new(-x, -y),
-                        (self.wheel_steps)(),
+                        wheel_steps(),
                         self.modifiers,
                         self.platform,
                     ),
-                    MouseScrollDelta::PixelDelta(pos) => {
-                        InputEvent::Scroll(WheelDelta::pixels(shift_wheel(
-                            Vec2::new(-pos.x as f32, -pos.y as f32) / scale_factor,
-                            self.modifiers,
-                            self.platform,
-                        )))
-                    }
+                    MouseScrollDelta::PixelDelta(pos) => InputEvent::Scroll(WheelDelta::pixels(
+                        Vec2::new(-pos.x as f32, -pos.y as f32) / scale_factor,
+                    )),
                 });
             }
             WindowEvent::KeyboardInput {

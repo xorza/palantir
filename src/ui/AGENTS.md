@@ -67,9 +67,12 @@ Why a frame runs, and what may read one.
   mouse again after a frame, as "all objects have potentially moved"
   ([`updateAllDevices`](https://api.flutter.dev/flutter/rendering/MouseTracker/updateAllDevices.html)).
   Refused: no bound, with which a widget that hides while hovered asks for ever; a second pass,
-  inside which it would swing.
+  inside which it would swing. Past 8, as a relayout carried so, it is a loop, which goes to the
+  host's `LoopPolicy`.
 - **An ask carries its cause** (`FrameCause`): a relayout or a hover carried from the frame before,
-  or anything else, and a follow takes the cause of the frame it follows. A run of carried asks
+  the app's own ask with the line that made it, as egui's `RepaintCause` keeps
+  ([`context.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/context.rs)), or anything
+  else; a follow takes the cause of the frame it follows, less the line. A run of carried asks
   counts only the frames nothing drives, so a wake, a resize or a scroll starts the count again, and
   two windows in one loop stop each other. Refused: a count of frames alone, which takes a long
   scroll under a still pointer for a loop, and leaves its last frame stale; a `None` variant, with
@@ -91,6 +94,8 @@ Why a frame runs, and what may read one.
   ([`context.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/context.rs)). Refused:
   one-shot wakes with an ask of an absolute time in each app, which leaves the trap in the obvious
   call; replacing only an ask of the same delay, as two toasts of one second would lose the first.
+- **An animation repaints its shape where the sampled value changed**, not at each of its steps, so a
+  flat part of a curve costs no paint. An effect's time counts as a value.
 - **What wakes a window is two times, not a queue**: the soonest ask of the last record, as the
   record it starts asks again, and the next step of what animates. Refused: a sorted list with
   merging and a cap, whose later entries nothing would read. Cost: two asks less than a refresh

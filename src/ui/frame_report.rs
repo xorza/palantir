@@ -4,6 +4,7 @@
 use crate::damage::Damage;
 use crate::renderer::render_plan::RenderPlan;
 use crate::ui::frame_runtime::frame_cause::FrameCause;
+use std::panic::Location;
 use std::time::Duration;
 
 /// How `WindowFrames::frame` resolved this frame: which passes ran. Crate-private; consumers read
@@ -54,7 +55,8 @@ pub struct FrameReport {
 /// the plan after the record.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RecordedFrame {
-    pub(crate) repaint_requested: bool,
+    /// What asked for the next frame, `None` where nothing did.
+    pub(crate) asked: Option<FrameCause>,
     pub(crate) repaint_at: Option<Duration>,
     pub(crate) earliest_repaint_at: Option<Duration>,
     pub(crate) plan: Option<RenderPlan>,
@@ -69,13 +71,43 @@ pub(crate) struct RecordedFrame {
         )
     )]
     pub(crate) leads: Option<FrameCause>,
+    /// What [`App::is_busy`](crate::App::is_busy) said after the record, the one read of it a frame.
+    pub(crate) busy: bool,
+    /// What the frame did, to tell an idle loop ([`LoopPolicy`](crate::LoopPolicy)) by.
+    #[cfg_attr(
+        all(not(feature = "winit"), not(test)),
+        expect(
+            dead_code,
+            reason = "only the windowed host runs frames of its own accord, and the tests"
+        )
+    )]
+    pub(crate) activity: FrameActivity,
+}
+
+/// What a frame did past running.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FrameActivity {
+    /// It recorded something else than the frame before it, painted or refilled an image; or the app
+    /// was busy, or a key or a button held, under which it may well ask for each frame, whatever
+    /// comes of it.
+    Changed,
+    /// It recorded the same and painted steps of paint animations alone, which come without the
+    /// app's asks.
+    Animated,
+    /// It recorded the same and painted nothing. Where it came of a record's ask alone and asked for
+    /// the next frame, that ask: one step of an idle loop.
+    Still(Option<&'static Location<'static>>),
 }
 
 impl RecordedFrame {
+    pub(crate) const fn repaint_requested(&self) -> bool {
+        self.asked.is_some()
+    }
+
     /// The frame as its host reports it, without renderer-only damage data.
     pub(crate) const fn report(&self) -> FrameReport {
         FrameReport {
-            repaint_requested: self.repaint_requested,
+            repaint_requested: self.repaint_requested(),
             repaint_at: self.repaint_at,
             earliest_repaint_at: self.earliest_repaint_at,
             paint: match self.plan {
@@ -100,7 +132,7 @@ mod tests {
     use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::rect::Rect;
     use crate::renderer::render_plan::RenderPlan;
-    use crate::ui::frame_report::{FramePaint, FrameProcessing, RecordedFrame};
+    use crate::ui::frame_report::{FrameActivity, FramePaint, FrameProcessing, RecordedFrame};
 
     #[test]
     fn the_report_classifies_every_render_plan_shape() {
@@ -126,12 +158,14 @@ mod tests {
 
         for (plan, expected) in cases {
             let frame = RecordedFrame {
-                repaint_requested: false,
+                asked: None,
                 repaint_at: None,
                 earliest_repaint_at: None,
                 plan,
                 processing: FrameProcessing::SingleLayout,
                 leads: None,
+                busy: false,
+                activity: FrameActivity::Changed,
             };
             assert_eq!(frame.report().paint, expected);
         }

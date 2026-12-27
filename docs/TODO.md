@@ -33,11 +33,6 @@
 - rich text edit ([proposal](proposals/rich-text-editor.md))
 - Markdown viewer
 
-## Audit
-
-- redraws, relayouts and repaints, endless redraw loops among them
-- platform-dependent behavior
-
 ## Measure
 
 - `atomic/image_band` on a desktop GPU ([facts](research/2026-12-25-image-bands.md))

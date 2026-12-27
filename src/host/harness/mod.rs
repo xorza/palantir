@@ -89,6 +89,7 @@ use crate::ui::Ui;
 use crate::ui::app::{App, RecordPass};
 use crate::ui::frame_report::{FrameReport, RecordedFrame};
 use crate::ui::frame_runtime::MAX_ANIMATION_DT;
+use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::inspected_widget::InspectedWidget;
 use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
 use crate::window::window_commands::WindowCommand;
@@ -996,11 +997,10 @@ impl Harness {
         let busy_limit = self.pace.background_wait.saturating_mul(BUSY_SETTLE_WAITS);
         let mut asking = 0;
         loop {
-            let report = self.next_frame(app);
-            let busy = app.is_busy();
+            let RecordedFrame { asked, busy, .. } = self.next_frame(app);
             let screenshots = self.window.frames.has_pending_screenshots();
             // A wake that is no busy work's progress asks for frames as an animation does.
-            if report.repaint_requested || screenshots || (self.window.is_wake_pending() && !busy) {
+            if asked.is_some() || screenshots || (self.window.is_wake_pending() && !busy) {
                 // A lost device lands no screenshot and paints no frame an animation asks for.
                 if self.is_device_lost() {
                     return Err(PlayError::DeviceLost);
@@ -1013,6 +1013,7 @@ impl Harness {
                                 first,
                                 self.ui().record_frame_idx(),
                             ),
+                            asked_from: asked.and_then(FrameCause::asked_from),
                         });
                     }
                 }
@@ -1077,9 +1078,9 @@ impl Harness {
     }
 
     /// One frame of `app`, one frame's time after the last.
-    fn next_frame(&mut self, app: &mut impl App) -> FrameReport {
+    fn next_frame(&mut self, app: &mut impl App) -> RecordedFrame {
         self.advance(self.pace.frame_dt);
-        self.frame_after_held(app).report()
+        self.frame_after_held(app)
     }
 
     fn spec(&self) -> FrameSpec {
@@ -1261,6 +1262,7 @@ pub(crate) mod test_internals {
     use crate::ui::Ui;
     use crate::ui::app::{App, RecordPass};
     use crate::ui::frame_report::RecordedFrame;
+    use crate::ui::loop_policy::LoopPolicy;
     use crate::ui::resources::UiResources;
     use crate::widget_core::configure::Configure;
     use crate::widgets::panel::Panel;
@@ -1281,6 +1283,11 @@ pub(crate) mod test_internals {
                 .settings()
                 .set_pixel_snap(pixel_snap);
             self.sync_display();
+            self
+        }
+
+        pub(crate) fn set_loop_policy(&mut self, policy: LoopPolicy) -> &mut Self {
+            self.window.cpu.resources.settings().set_loop_policy(policy);
             self
         }
 
