@@ -4,18 +4,21 @@
 //! The showcase names only what `palantir` exports; its tests turn on `internals`, so the listing
 //! beside the demo is what shows it reaches no further.
 
+use crate::action::Ui;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
 use crate::scaffold::{Col, RADIUS, ROW_GAP};
+use palantir::Recording;
 use palantir::glam::Vec2;
+use palantir::widget::Recorder;
 use palantir::widget::{Configurator, Widget};
 use palantir::{
     AddedShape, Align, Chrome, Configure, Corners, DragValue, Engagement, Grid, Key, LineCap,
     LineJoin, Panel, PolylineShape, Response, RgbaF32, Sense, Shape, SizeSpec, Sizing, Stroke,
-    Text, Track, Ui, VAlign, WidgetId, Window, fmt,
+    Text, Track, VAlign, WidgetId, Window, fmt,
 };
 
 const BUTTON: f32 = 28.0;
@@ -63,7 +66,7 @@ fn demo(ui: &mut Ui, k: Kit, s: &mut State) {
     Section::new("Stepper")
         .apis(&[
             api!(Widget::hstack),
-            api!(Widget::shortcut_pressed as fn(&mut Widget, &mut Ui, Key) -> bool),
+            api!(Widget::shortcut_pressed as fn(&mut Widget, &mut Recorder, Key) -> bool),
         ])
         .show(ui, k, |ui| {
             scaffold::note(
@@ -141,14 +144,14 @@ fn surface(ui: &mut Ui, k: Kit) {
             "open the node, run the body, close it",
         ),
         (
-            api!(Ui::response_for),
+            api!(Recorder::response_for),
             "last frame's hover, press and click",
         ),
         (
             api!(
-                Ui::add_shape
+                Recorder::add_shape
                     as for<'u> fn(
-                        &'u mut Ui,
+                        &'u mut Recorder,
                         PolylineShape<'static>,
                         Stroke,
                     ) -> Option<AddedShape<'u>>
@@ -160,7 +163,7 @@ fn surface(ui: &mut Ui, k: Kit) {
             "a Tab stop, with the framework's ring",
         ),
         (
-            api!(Widget::shortcut_pressed as fn(&mut Widget, &mut Ui, Key) -> bool),
+            api!(Widget::shortcut_pressed as fn(&mut Widget, &mut Recorder, Key) -> bool),
             "↑ ↓ Home End, read as the widget",
         ),
         (

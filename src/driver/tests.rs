@@ -16,7 +16,8 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::button::Button;
@@ -377,7 +378,12 @@ fn a_scroll_under_a_dialog_is_covered() {
 struct Slot(usize);
 
 impl Locate<Vec<Rect>> for Slot {
-    fn find_all(&self, app: &Vec<Rect>, _ui: &Ui, out: &mut Vec<Found>) -> Result<(), LocateMiss> {
+    fn find_all(
+        &self,
+        app: &Vec<Rect>,
+        _ui: &Recorder,
+        out: &mut Vec<Found>,
+    ) -> Result<(), LocateMiss> {
         match self.0.cmp(&app.len()) {
             Ordering::Less => {
                 out.extend(app.iter().skip(self.0).map(|rect| Found::center_of(*rect)));
@@ -399,7 +405,7 @@ impl Locate<Vec<Rect>> for Nowhere {
     fn find_all(
         &self,
         _app: &Vec<Rect>,
-        _ui: &Ui,
+        _ui: &Recorder,
         _out: &mut Vec<Found>,
     ) -> Result<(), LocateMiss> {
         Ok(())

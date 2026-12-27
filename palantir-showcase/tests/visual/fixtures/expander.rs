@@ -2,7 +2,8 @@
 //! the body one of them reveals.
 
 use palantir::glam::UVec2;
-use palantir::{Configure, Expander, Panel, SizeSpec, Text, TextWrap, Ui};
+use palantir::internals::Ui;
+use palantir::{Configure, Expander, Panel, SizeSpec, Text, TextWrap};
 
 use crate::golden_name::GoldenName;
 

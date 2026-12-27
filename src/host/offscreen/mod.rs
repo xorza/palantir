@@ -1,9 +1,9 @@
 //! [`OffscreenHost`]: the headless peer of [`WinitHost`](crate::WinitHost), rendering into a
 //! caller-supplied [`RenderTarget`] with no winit and no swapchain.
 //!
-//! **One window, no window lifecycle.** A frame that records [`Ui::open_window`] or
-//! [`Ui::close_window`] leaves the command in [`OffscreenHost::window_commands`] for the caller.
-//! Window *settings* ([`Ui::request_cursor`](crate::Ui::request_cursor),
+//! **One window, no window lifecycle.** A frame that records [`Recorder::open_window`](crate::widget::Recorder::open_window) or
+//! [`Recorder::close_window`](crate::widget::Recorder::close_window) leaves the command in [`OffscreenHost::window_commands`] for the caller.
+//! Window *settings* ([`Recorder::request_cursor`](crate::widget::Recorder::request_cursor),
 //! [`WindowSettings::vsync`](crate::WindowSettings::vsync)) are accepted but inert.
 //!
 //! Every rejection is a caller mistake, so `frame` panics rather than returning a `Result`.
@@ -31,13 +31,15 @@ use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::ui::window_settings::WindowSettings;
 use crate::window::window_commands::WindowCommand;
 use crate::window::window_token::WindowToken;
+use std::convert::Infallible;
+use std::marker::PhantomData;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
 /// The offscreen analog of `WinitHost`, rendering into a texture.
 #[derive(Debug)]
-pub struct OffscreenHost {
-    window: HeadlessWindow,
+pub struct OffscreenHost<A = Infallible> {
+    window: HeadlessWindow<A>,
     device: HostDevice,
     time: HostTime,
 }
@@ -91,9 +93,12 @@ impl OffscreenHost {
             settings: HeadlessSettings::new(FontScope::Bundled),
             strategy: PresentStrategy::BackbufferCopy,
             time: OffscreenTime::Realtime,
+            actions: PhantomData,
         }
     }
+}
 
+impl<A: 'static> OffscreenHost<A> {
     /// Edit the settings the window holds, which its frames run under where the app is a closure,
     /// and ask for a frame where what it shows moved. An [`App`] says its own at each record.
     pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self {
@@ -107,12 +112,12 @@ impl OffscreenHost {
     }
 
     /// The window's `Ui`, for what no method here reads.
-    pub const fn ui(&self) -> &Ui {
+    pub const fn ui(&self) -> &Ui<A> {
         self.window.frames.ui()
     }
 
     /// The window's `Ui`, to change what no method here changes.
-    pub const fn ui_mut(&mut self) -> &mut Ui {
+    pub const fn ui_mut(&mut self) -> &mut Ui<A> {
         self.window.frames.ui_mut()
     }
 
@@ -178,8 +183,8 @@ impl OffscreenHost {
         self.window.is_wake_pending()
     }
 
-    /// The windows the last frame opened, closed or asked to close with [`Ui::open_window`],
-    /// [`Ui::close_window`] and [`Ui::request_close`], in call order. This host has one window and
+    /// The windows the last frame opened, closed or asked to close with [`Recorder::open_window`](crate::widget::Recorder::open_window),
+    /// [`Recorder::close_window`](crate::widget::Recorder::close_window) and [`Recorder::request_close`](crate::widget::Recorder::request_close), in call order. This host has one window and
     /// applies none.
     pub fn window_commands(&self) -> &[WindowCommand] {
         self.window.commands.as_slice()
@@ -235,8 +240,12 @@ impl OffscreenHost {
     /// # Panics
     ///
     /// Panics where a screenshot the frame takes passes the device's largest buffer, as
-    /// [`Ui::request_screenshot`](crate::Ui::request_screenshot) says.
-    pub fn frame(&mut self, target: RenderTarget<'_>, app: &mut impl App) -> FrameReport {
+    /// [`Recorder::request_screenshot`](crate::widget::Recorder::request_screenshot) says.
+    pub fn frame(
+        &mut self,
+        target: RenderTarget<'_>,
+        app: &mut impl App<Action = A>,
+    ) -> FrameReport {
         let now = self.time.now();
         self.window
             .paint_frame(
@@ -266,7 +275,7 @@ pub(crate) mod internals {
     use crate::ui::window_frames::WindowFrames;
     use std::rc::Rc;
 
-    impl OffscreenHost {
+    impl<A: 'static> OffscreenHost<A> {
         /// Load `theme` and show it for `scheme`, as an app does at a record.
         ///
         /// # Errors
@@ -285,7 +294,7 @@ pub(crate) mod internals {
             self.window.frames.force_next_frame(damage, changed);
         }
 
-        pub(crate) const fn frames_mut(&mut self) -> &mut WindowFrames {
+        pub(crate) const fn frames_mut(&mut self) -> &mut WindowFrames<A> {
             &mut self.window.frames
         }
 
@@ -347,7 +356,7 @@ pub(crate) mod test_internals {
     use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::WgpuEffectStore;
     use crate::host::offscreen::OffscreenHost;
 
-    impl OffscreenHost {
+    impl<A: 'static> OffscreenHost<A> {
         /// The store the host's effects build in.
         pub(crate) const fn effect_store(&self) -> &WgpuEffectStore {
             self.device.backend().effect_store()

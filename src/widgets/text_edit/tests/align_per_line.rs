@@ -11,6 +11,7 @@ use crate::text::glyph_font::GlyphFont;
 use crate::text::key::LineAlign;
 use crate::text::request::test_internals::TestShape;
 use crate::text::shaper::TextShaper;
+use crate::ui::recorder::Recording;
 use crate::widgets::text_edit::tests::*;
 
 const FS: f32 = 16.0;

@@ -1,5 +1,6 @@
 //! The pointer layer: a cursor the app draws over everything, which no input reaches.
 
+use crate::ui::recorder::Recording;
 use glam::{UVec2, Vec2};
 
 use crate::gpu::test_gpu::headless_test_gpu;
@@ -9,7 +10,7 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::button::Button;

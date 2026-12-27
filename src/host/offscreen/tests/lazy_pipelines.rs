@@ -16,7 +16,7 @@ use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use glam::{UVec2, Vec2};
 
 /// A format's set starts with both halves of what most apps draw, every shadow among them, so the

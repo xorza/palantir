@@ -1,9 +1,11 @@
 //! Drag: a night's pictures, carried to the tray that keeps them or the one that does not.
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
+use palantir::widget::Recorder;
 use palantir::{
     Align, Block, Border, Chrome, Configure, Corners, CursorIcon, Drag, Panel, RgbaF32, Sense,
-    Sizing, Text, Ui, WidgetId, fmt,
+    Sizing, Text, WidgetId, fmt,
 };
 
 use crate::app_state::AppState;
@@ -61,9 +63,9 @@ impl Demo for DragDemo {
             apis: &[
                 api!(Sense::DRAG),
                 api!(Drag::Stopped),
-                api!(Ui::drop_target),
-                api!(Ui::response_for),
-                api!(Ui::request_cursor),
+                api!(Recorder::drop_target),
+                api!(Recorder::response_for),
+                api!(Recorder::request_cursor),
                 api!(CursorIcon::Grabbing),
             ],
         }),

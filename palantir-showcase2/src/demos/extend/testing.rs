@@ -1,11 +1,13 @@
 //! Testing: a counter, and a test that clicks it in a window of its own, run on the spot.
 
+use palantir::InspectedWidget;
 use std::time::{Duration, Instant};
 
+use crate::action::Ui;
 use palantir::glam::UVec2;
 use palantir::{
-    Button, Configure, FrameReport, Harness, InputDelta, Panel, RgbaF32, Sizing, Text, Ui,
-    WidgetId, fmt,
+    Button, Configure, FrameReport, Harness, InputDelta, Panel, RgbaF32, Sizing, Text, WidgetId,
+    fmt,
 };
 
 use crate::app_state::AppState;
@@ -44,7 +46,7 @@ impl Demo for Testing {
                 api!(Harness::new),
                 api!(Harness::frame as fn(&mut Harness, fn(&mut Ui)) -> FrameReport),
                 api!(Harness::click as fn(&mut Harness, WidgetId) -> InputDelta),
-                api!(Harness::widgets),
+                api!(Harness::widgets as fn(&Harness, Option<&str>) -> Vec<InspectedWidget>),
             ],
         }),
         label: "Testing",

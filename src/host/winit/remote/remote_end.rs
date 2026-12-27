@@ -5,8 +5,8 @@ use crate::driver::error::PlayError;
 use crate::gpu::device::gpu::Gpu;
 use crate::host::winit::frame_summary::FrameSummary;
 use crate::host::winit::user_event::{Asked, QueryTask, ShotAsk};
-use crate::ui::Ui;
 use crate::ui::frame_report::RecordedFrame;
+use crate::ui::recorder::Recorder;
 use crate::ui::window_frames::WindowFrames;
 use crate::window::screenshot::{Screenshot, ScreenshotId};
 
@@ -32,7 +32,7 @@ struct PendingShot {
 impl RemoteEnd {
     /// Ask `ui` for the screenshot `ask` names; a refused ask answers at once, and one its remote
     /// gave up on asks nothing.
-    pub(crate) fn ask_shot(&mut self, ui: &mut Ui, ask: ShotAsk) {
+    pub(crate) fn ask_shot(&mut self, ui: &mut Recorder, ask: ShotAsk) {
         let ShotAsk { region, asked } = ask;
         if asked.is_given_up() {
             return;
@@ -46,10 +46,10 @@ impl RemoteEnd {
     /// Run a query's `task` with `&mut` `app` and the window's `Ui`, between two of `frames`, and
     /// ask for one that records, as the task may have changed the app; the query counts as a sent
     /// event, so a remote's settle after it waits for that frame.
-    pub(crate) fn run_query<T>(
+    pub(crate) fn run_query<T, A>(
         &mut self,
         app: &mut T,
-        frames: &mut WindowFrames,
+        frames: &mut WindowFrames<A>,
         task: QueryTask<T>,
     ) {
         task(app, frames.ui_mut());
@@ -70,7 +70,7 @@ impl RemoteEnd {
 
     /// Close the frame `ui` just ran, `recorded`: hand each screenshot that landed to the remote
     /// that asked, and sum the frame up for its remotes.
-    pub(crate) fn after_frame(&mut self, ui: &Ui, recorded: &RecordedFrame) -> FrameSummary {
+    pub(crate) fn after_frame(&mut self, ui: &Recorder, recorded: &RecordedFrame) -> FrameSummary {
         self.pending.retain(|pending| {
             if pending.asked.is_given_up() {
                 return false;
@@ -95,8 +95,8 @@ mod tests {
     use crate::host::harness::Harness;
     use crate::host::winit::remote::remote_end::RemoteEnd;
     use crate::host::winit::user_event::{Asked, ShotAsk};
-    use crate::ui::Ui;
     use crate::ui::frame_report::FrameActivity;
+    use crate::ui::internals::Ui;
     use glam::UVec2;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};

@@ -1,6 +1,6 @@
 //! The one authoring entity: a layout record with an identity, which a widget
 //! configures, reads its last-frame state through, and records. Identity resolves
-//! on first contact with [`Ui`] and stays put unless an identity setter replaces it.
+//! on first contact with [`Ui`](crate::Ui) and stays put unless an identity setter replaces it.
 
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_slot::AnimationSlot;
@@ -41,7 +41,8 @@ use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
 use crate::theme::look::animated_look::AnimatedLook;
 use crate::theme::look::look_plan::LookPlan;
 use crate::theme::look::slot_defaults::SlotDefaults;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
@@ -200,17 +201,17 @@ impl Widget {
 
     /// The id this widget records under, resolved on the first call and kept because a bump
     /// of a raw id a sibling already opened isn't repeatable. Call it before `record` to read
-    /// last frame's state ([`Ui::response_for`], [`Ui::with_state`]), key an animation slot, or
+    /// last frame's state ([`Recorder::response_for`], [`Recorder::with_state`]), key an animation slot, or
     /// derive child ids ([`WidgetId::with`]).
     ///
     /// An auto call-site id and an `id_salt` hash resolve to `parent.with(id)`, so identity
     /// tracks tree position; an explicit `.id(id)` resolves verbatim.
-    pub fn resolve(&mut self, ui: &mut Ui) -> WidgetId {
+    pub fn resolve(&mut self, ui: &mut Recorder) -> WidgetId {
         self.resolved(ui).id()
     }
 
     /// [`Self::resolve`], keeping the id table entry that [`Self::record`] hands to the open.
-    fn resolved(&mut self, ui: &mut Ui) -> ResolvedId {
+    fn resolved(&mut self, ui: &mut Recorder) -> ResolvedId {
         match self.ident {
             Ident::Resolved(resolved) | Ident::Pressed(resolved) => resolved,
             Ident::Recipe(recipe) => {
@@ -223,7 +224,7 @@ impl Widget {
 
     /// This frame's [`Response`], resolving the identity if needed, with the widget's own
     /// `disabled` bit folded in so it reads disabled before the cascade catches up.
-    pub fn response(&mut self, ui: &mut Ui) -> Response {
+    pub fn response(&mut self, ui: &mut Recorder) -> Response {
         let id = self.resolve(ui);
         let mut response = ui.response_for(id);
         response.merge_disabled(self.node.flags.is_disabled());
@@ -243,7 +244,7 @@ impl Widget {
     /// A widget whose caller took the click sense away takes no activation key either, so the key
     /// and the pointer agree and an enclosing scope reads the key; it may stay a Tab stop.
     /// Refused: a key that clicks where the pointer does not.
-    pub fn activation_response(&mut self, ui: &mut Ui, activation: Activation) -> Response {
+    pub fn activation_response(&mut self, ui: &mut Recorder, activation: Activation) -> Response {
         if !self.authored().sense().contains(Sense::CLICK) {
             return self.response(ui);
         }
@@ -275,7 +276,7 @@ impl Widget {
     // 3.9% self-time in the frame bench.
     #[inline(always)]
     #[track_caller]
-    pub fn wear(&mut self, ui: &mut Ui, plan: LookPlan) -> AnimatedLook {
+    pub fn wear(&mut self, ui: &mut Recorder, plan: LookPlan) -> AnimatedLook {
         let LookPlan {
             target,
             key,
@@ -321,24 +322,24 @@ impl Widget {
     }
 
     /// Whether `shortcut` was pressed and granted to this widget, for reading keys before
-    /// opening its node. Unlike [`Ui::shortcut_pressed`], which reads as the enclosing node, it
+    /// opening its node. Unlike [`Recorder::shortcut_pressed`], which reads as the enclosing node, it
     /// sees keys granted by the widget's own [`input_scope`](Configure::input_scope) even inside
     /// another scope (a popup). Keeps the chord subscribed for the wake gate.
-    pub fn shortcut_pressed(&mut self, ui: &mut Ui, shortcut: impl Into<Shortcut>) -> bool {
+    pub fn shortcut_pressed(&mut self, ui: &mut Recorder, shortcut: impl Into<Shortcut>) -> bool {
         let id = self.resolve(ui);
         ui.shortcut_pressed_as(id, shortcut)
     }
 
     /// How many presses of `shortcut` this frame holds, OS repeats among them, granted as
     /// [`Self::shortcut_pressed`] says.
-    pub(crate) fn presses_of(&mut self, ui: &mut Ui, shortcut: impl Into<Shortcut>) -> u32 {
+    pub(crate) fn presses_of(&mut self, ui: &mut Recorder, shortcut: impl Into<Shortcut>) -> u32 {
         let id = self.resolve(ui);
         ui.shortcut_presses_as(id, shortcut)
     }
 
-    /// [`Self::shortcut_pressed`] for `key` whatever the modifiers, as [`Ui::key_pressed`]
+    /// [`Self::shortcut_pressed`] for `key` whatever the modifiers, as [`Recorder::key_pressed`]
     /// reads it.
-    pub fn key_pressed(&mut self, ui: &mut Ui, key: Key) -> bool {
+    pub fn key_pressed(&mut self, ui: &mut Recorder, key: Key) -> bool {
         let id = self.resolve(ui);
         ui.key_pressed_as(id, key)
     }
@@ -361,22 +362,25 @@ impl Widget {
     /// Panics unless `chrome` is valid, as [`Chrome`]'s setters check it; this is the door every
     /// chrome passes.
     #[track_caller]
-    pub fn record<R>(
+    pub fn record<U: Recording, R>(
         mut self,
-        ui: &mut Ui,
+        ui: &mut U,
         chrome: Option<&Chrome>,
-        body: impl FnOnce(&mut Ui) -> R,
+        body: impl FnOnce(&mut U) -> R,
     ) -> R {
         if let Some(chrome) = chrome {
             chrome.validate();
         }
-        let resolved = self.resolved(ui);
-        ui.open_node(resolved, &self.node, chrome);
+        let resolved = self.resolved(ui.recorder());
+        ui.recorder().open_node(resolved, &self.node, chrome);
         if let Some(worn) = self.take_presses() {
-            worn.draw(ui, chrome.map_or(Corners::ZERO, |chrome| chrome.corners));
+            worn.draw(
+                ui.recorder(),
+                chrome.map_or(Corners::ZERO, |chrome| chrome.corners),
+            );
         }
         let r = body(ui);
-        ui.close_node();
+        ui.recorder().close_node();
         r
     }
 
@@ -389,11 +393,11 @@ impl Widget {
     ///
     /// Unless the chrome and the material hold their kinds.
     #[track_caller]
-    pub(crate) fn record_box<R>(
+    pub(crate) fn record_box<U: Recording, R>(
         mut self,
-        ui: &mut Ui,
+        ui: &mut U,
         panel: MaterialBox<'_>,
-        body: impl FnOnce(&mut Ui) -> R,
+        body: impl FnOnce(&mut U) -> R,
     ) -> R {
         let MaterialBox { chrome, material } = panel;
         let Some(material) = material else {
@@ -403,7 +407,7 @@ impl Widget {
             !matches!(self.ident, Ident::Pressed(_)),
             "a box over a material wears no press"
         );
-        let id = self.resolve(ui);
+        let id = self.resolve(ui.recorder());
         let frame = Self {
             ident: Ident::Recipe(IdRecipe::Verbatim(id.with("frame"))),
             node: self.node.split_frame(),
@@ -415,7 +419,8 @@ impl Widget {
             chrome.corners,
         );
         frame.record(ui, None, |ui| {
-            ui.add_shape(Shape::rect().corners(chrome.corners), paint);
+            ui.recorder()
+                .add_shape(Shape::rect().corners(chrome.corners), paint);
             self.record(ui, Some(&inset), body)
         })
     }
@@ -427,13 +432,13 @@ impl Widget {
     ///
     /// As [`Self::record`].
     #[track_caller]
-    pub fn show<R>(
+    pub fn show<U: Recording, R>(
         mut self,
-        ui: &mut Ui,
+        ui: &mut U,
         chrome: Option<&Chrome>,
-        body: impl FnOnce(&mut Ui) -> R,
+        body: impl FnOnce(&mut U) -> R,
     ) -> InnerResponse<R> {
-        let response = self.response(ui);
+        let response = self.response(ui.recorder());
         let inner = self.record(ui, chrome, body);
         InnerResponse { response, inner }
     }
@@ -452,7 +457,7 @@ impl Widget {
     ///
     /// Panics on a widget that is not a [`Self::grid`].
     #[track_caller]
-    pub fn grid_tracks(&mut self, ui: &mut Ui, rows: &[Track], cols: &[Track]) {
+    pub fn grid_tracks(&mut self, ui: &mut Recorder, rows: &[Track], cols: &[Track]) {
         let id = ui.push_grid_def(rows, cols);
         self.node.set_mode(LayoutMode::Grid(id));
     }
@@ -463,7 +468,7 @@ impl Widget {
     ///
     /// Panics on a widget that is not a [`Self::scrollbars`], or when the viewport
     /// `def.content` names was not recorded earlier this frame.
-    pub(crate) fn scrollbar_def(&mut self, ui: &mut Ui, def: ScrollbarsDef) {
+    pub(crate) fn scrollbar_def(&mut self, ui: &mut Recorder, def: ScrollbarsDef) {
         let id = ui.push_scrollbars_def(def);
         self.node.set_mode(LayoutMode::Scrollbars(id));
     }
@@ -656,7 +661,7 @@ pub(crate) struct WornPresses(WidgetId);
 
 impl WornPresses {
     /// Draw each press over what the open node painted so far, inside `corners`.
-    pub(crate) fn draw(self, ui: &mut Ui, corners: Corners) {
+    pub(crate) fn draw(self, ui: &mut Recorder, corners: Corners) {
         let Self(id) = self;
         let presses = ui
             .remove_state::<PressList>(id)

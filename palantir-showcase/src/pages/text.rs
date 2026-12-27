@@ -3,6 +3,7 @@
 //! Grid Auto under constraint, a property grid, and a chat row whose Fill message column reflows
 //! live.
 
+use crate::action::Ui;
 use crate::scaffold;
 use crate::scaffold::Col;
 use crate::scaffold::api;
@@ -10,9 +11,10 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
+use palantir::Recording;
 use palantir::{
     Block, Button, Chrome, Configure, Corners, Grid, Panel, RgbaF32, SizeSpec, Sizing, Text,
-    TextWrap, Track, Ui,
+    TextWrap, Track,
 };
 
 const PARAGRAPH: &str = "The quick brown fox jumps over the lazy dog. \

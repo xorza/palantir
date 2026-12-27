@@ -1,8 +1,9 @@
 //! Buttons: a recorder's one button, in each look a theme gives it.
 
+use crate::action::Ui;
 use palantir::{
     Align, Border, Button, ButtonTheme, Chrome, Configure, Corners, InnerResponse, Key, Panel,
-    Rect, RgbaF32, Shape, Shortcut, Sizing, StatefulLook, Text, TextStyle, TextStyleOverrides, Ui,
+    Rect, RgbaF32, Shape, Shortcut, Sizing, StatefulLook, Text, TextStyle, TextStyleOverrides,
     WidgetLook, fmt,
 };
 

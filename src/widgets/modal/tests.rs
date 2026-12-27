@@ -15,7 +15,7 @@ use crate::shape::paint::closed_paint::ClosedPaint;
 use crate::shape::paint::lowered_brush::LoweredBrush;
 use crate::shape::record::ShapeRecord;
 use crate::theme::modal::ModalTheme;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::overlay_response::OverlayClose;

@@ -1,4 +1,4 @@
-//! Widget-facing input results: [`Response`](crate::Response) and [`PointerButtonState`](crate::PointerButtonState), the [`PointerButtonPhase`](crate::PointerButtonPhase)/[`Drag`](crate::Drag) lifecycles, [`ScrollDelta`](crate::ScrollDelta), [`PointerAction`](crate::PointerAction)/[`PointerEdge`](crate::PointerEdge) (what the pointer did, widget by widget), and `InputDelta` (the repaint hint `Ui::on_input` returns).
+//! Widget-facing input results: [`Response`](crate::Response) and [`PointerButtonState`](crate::PointerButtonState), the [`PointerButtonPhase`](crate::PointerButtonPhase)/[`Drag`](crate::Drag) lifecycles, [`ScrollDelta`](crate::ScrollDelta), [`PointerAction`](crate::PointerAction)/[`PointerEdge`](crate::PointerEdge) (what the pointer did, widget by widget), and `InputDelta` (the repaint hint `Recorder::on_input` returns).
 //!
 //! Pure outputs; they never reference the [`Input`](crate::input::Input) that produces them.
 

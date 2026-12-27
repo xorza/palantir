@@ -221,7 +221,7 @@ impl FrameRuntime {
     }
 
     /// Have the next frame run, as a record asks through
-    /// [`Ui::request_repaint`](crate::Ui::request_repaint) `from` there.
+    /// [`Recorder::request_repaint`](crate::widget::Recorder::request_repaint) `from` there.
     pub(super) const fn ask_next(&mut self, from: &'static Location<'static>) {
         if !matches!(self.asked, Some(FrameCause::Driven)) {
             self.asked = Some(FrameCause::Asked(from));
@@ -277,7 +277,7 @@ impl FrameRuntime {
             Carry::No => {}
             Carry::LoopFound => policy.found(format_args!(
                 "a relayout loop: the last pass of each of {} frames asked for another, by \
-                 Ui::request_relayout or by a layout that moved what the pass read",
+                 Recorder::request_relayout or by a layout that moved what the pass read",
                 MAX_CARRIED_FRAMES + 1,
             )),
         }

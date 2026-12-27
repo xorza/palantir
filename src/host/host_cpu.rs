@@ -77,12 +77,12 @@ impl HostCpu {
     /// The frames of the window `token`, presenting by `strategy` and opening at `opens_at`
     /// ([`WindowSpec::opens_at`]), with no render stream: a host that paints gives it one
     /// ([`HostCore::open`](crate::host::host_core::HostCore::open)).
-    pub(super) fn open(
+    pub(super) fn open<A>(
         &mut self,
         token: WindowToken,
         strategy: PresentStrategy,
         opens_at: Option<FrameSpec>,
-    ) -> WindowFrames {
+    ) -> WindowFrames<A> {
         let spec = WindowSpec {
             token,
             owner: self.render_owners.reserve(),

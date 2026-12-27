@@ -23,7 +23,8 @@ mod theme;
 mod visual_rig;
 
 use palantir::glam::UVec2;
-use palantir::{FramePaint, RgbaF32, SrgbaU8, Ui};
+use palantir::internals::Ui;
+use palantir::{FramePaint, RgbaF32, SrgbaU8};
 
 use crate::visual_rig::VisualRig;
 

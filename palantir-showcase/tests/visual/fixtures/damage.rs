@@ -6,9 +6,10 @@
 
 use palantir::Image;
 use palantir::glam::{IVec2, UVec2, Vec2};
+use palantir::internals::Ui;
 use palantir::{
     Block, Button, Chrome, Configure, DebugOverlayConfig, FramePaint, Panel, Rect, RgbaF32,
-    SizeSpec, Sizing, SrgbaU8, Ui,
+    SizeSpec, Sizing, SrgbaU8,
 };
 
 use crate::fixtures;

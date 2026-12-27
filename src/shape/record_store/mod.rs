@@ -522,7 +522,7 @@ impl RecordStore {
     fn lower_paint(&mut self, paint: &Paint, worn: Option<WornMaterial<'_>>) -> LoweredPaint {
         debug_assert!(
             !paint.has_nan(),
-            "a Paint reaches lowering validated, by `Widget::record` or `Ui::add_shape`: {paint:?}",
+            "a Paint reaches lowering validated, by `Widget::record` or `Recorder::add_shape`: {paint:?}",
         );
         let (fill, material) = match worn {
             Some(WornMaterial {

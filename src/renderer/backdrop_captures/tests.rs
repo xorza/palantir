@@ -20,7 +20,7 @@ use crate::renderer::render_buffer::backdrop_row::BackdropSource::{
     self, Capture, Clear, Held, Hidden,
 };
 use crate::shape::Shape;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use glam::UVec2;

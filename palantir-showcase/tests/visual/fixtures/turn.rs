@@ -1,10 +1,11 @@
 //! A turn paint animation on each shape kind that turns, held at 30°.
 
 use palantir::glam::{UVec2, Vec2};
+use palantir::internals::Ui;
 use palantir::{
     Border, Configure, Corners, Fit, GlyphFont, Gradient, IconPaint, Image, ImageHandle,
     ImagePaint, LineCap, Mesh, Paint, PaintAnimation, PaintRepeat, Panel, Rect, RgbaF32, Shadow,
-    Shape, Sizing, Stroke, Ui, WidgetId,
+    Shape, Sizing, Stroke, WidgetId,
 };
 
 use crate::fixtures::icon;

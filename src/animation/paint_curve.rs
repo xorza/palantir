@@ -37,7 +37,7 @@ impl PaintCurve {
     }
 }
 
-/// The ease a [`Ui::animate`](crate::Ui::animate) tween follows, run once over each pass of the
+/// The ease a [`Recorder::animate`](crate::widget::Recorder::animate) tween follows, run once over each pass of the
 /// paint animation.
 impl From<Easing> for PaintCurve {
     fn from(easing: Easing) -> Self {

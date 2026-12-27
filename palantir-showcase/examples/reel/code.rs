@@ -2,9 +2,8 @@
 //! colors it. Refused for now: a rich-text widget with colored spans, a library feature for one
 //! slide.
 
-use palantir::{
-    Chrome, Configure, Corners, FontFamily, Panel, RgbaF32, SizeSpec, Sizing, Text, Ui,
-};
+use crate::Ui;
+use palantir::{Chrome, Configure, Corners, FontFamily, Panel, RgbaF32, SizeSpec, Sizing, Text};
 
 use crate::deck::{id, id_at};
 

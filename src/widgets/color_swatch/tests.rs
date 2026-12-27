@@ -23,7 +23,7 @@ use crate::shape::record::ShapeRecord;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::look::press_effect::PressEffect;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::panel::Panel;

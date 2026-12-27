@@ -83,7 +83,7 @@ pub(crate) struct Input {
     ime: Ime,
     focus: Focus,
     /// No widget can hold non-default interaction state this frame (`focused` excluded), so
-    /// [`Ui::response_for`](crate::Ui::response_for) can skip the interaction half. Taken per
+    /// [`Recorder::response_for`](crate::widget::Recorder::response_for) can skip the interaction half. Taken per
     /// record pass; `false` before the first fill.
     frame_quiescent: bool,
     /// What [`Self::hovered`] and [`Self::drop_target`] were as the last record pass opened.
@@ -231,7 +231,7 @@ impl Input {
     }
 
     /// Move focus to the Tab stop at `end` under `ancestor` at the end of this frame. See
-    /// [`Ui::set_focus_within`](crate::Ui::set_focus_within).
+    /// [`Recorder::set_focus_within`](crate::widget::Recorder::set_focus_within).
     pub(crate) const fn set_focus_within(&mut self, ancestor: WidgetId, end: TabEnd) {
         self.focus.enter_within(FocusEntry {
             within: ancestor,
@@ -277,21 +277,21 @@ impl Input {
     }
 
     /// Currently held modifier keys, and a watch of them. See
-    /// [`Ui::modifiers`](crate::Ui::modifiers).
+    /// [`Recorder::modifiers`](crate::widget::Recorder::modifiers).
     #[inline]
     pub(crate) const fn modifiers(&mut self) -> Modifiers {
         self.watch_keyboard(KeyboardWake::MODIFIER);
         self.keyboard.modifiers
     }
 
-    /// [`Self::modifiers`] with no watch. See [`Ui::peek_modifiers`](crate::Ui::peek_modifiers).
+    /// [`Self::modifiers`] with no watch. See [`Recorder::peek_modifiers`](crate::widget::Recorder::peek_modifiers).
     #[inline]
     pub(crate) const fn peek_modifiers(&self) -> Modifiers {
         self.keyboard.modifiers
     }
 
     /// Pointer position in logical pixels (surface space), or `None` off-surface, and a watch of
-    /// it. See [`Ui::pointer_pos`](crate::Ui::pointer_pos).
+    /// it. See [`Recorder::pointer_pos`](crate::widget::Recorder::pointer_pos).
     #[inline]
     pub(crate) const fn pointer_pos(&mut self) -> Option<Vec2> {
         self.watch_pointer(PointerWake::MOVE);
@@ -299,7 +299,7 @@ impl Input {
     }
 
     /// [`Self::pointer_pos`] with no watch. See
-    /// [`Ui::peek_pointer_pos`](crate::Ui::peek_pointer_pos).
+    /// [`Recorder::peek_pointer_pos`](crate::widget::Recorder::peek_pointer_pos).
     #[inline]
     pub(crate) const fn peek_pointer_pos(&self) -> Option<Vec2> {
         self.pointer.pos
@@ -311,7 +311,7 @@ impl Input {
         self.pointer.hovered(&self.arranged.cascade)
     }
 
-    /// What [`Ui::drop_target`](crate::Ui::drop_target) reads.
+    /// What [`Recorder::drop_target`](crate::widget::Recorder::drop_target) reads.
     #[inline]
     pub(crate) const fn drop_target(&self) -> Option<WidgetId> {
         self.pointer.drop_target()
@@ -344,13 +344,13 @@ impl Input {
         self.signal_since_last_frame
     }
 
-    /// Move keyboard focus to `id` now. See [`Ui::set_focus`](crate::Ui::set_focus).
+    /// Move keyboard focus to `id` now. See [`Recorder::set_focus`](crate::widget::Recorder::set_focus).
     #[inline]
     pub(crate) const fn set_focus(&mut self, id: WidgetId) {
         self.move_focus(Some(id));
     }
 
-    /// Leave nothing focused. See [`Ui::clear_focus`](crate::Ui::clear_focus).
+    /// Leave nothing focused. See [`Recorder::clear_focus`](crate::widget::Recorder::clear_focus).
     #[inline]
     pub(crate) const fn clear_focus(&mut self) {
         self.move_focus(None);
@@ -394,7 +394,7 @@ impl Input {
     }
 
     /// Declare interest in off-focus keyboard categories, as
-    /// [`Ui::keyboard_events`](crate::Ui::keyboard_events) does.
+    /// [`Recorder::keyboard_events`](crate::widget::Recorder::keyboard_events) does.
     #[inline]
     pub(crate) const fn watch_keyboard(&mut self, flags: KeyboardWake) {
         self.watches.keyboard_mask.insert(flags);
@@ -509,8 +509,9 @@ impl Input {
     }
 
     /// Every edge the pointer produced this frame, widget by widget, from the same capture state
-    /// as [`Ui::response_for`](crate::Ui::response_for). A widget the arranged frame holds disabled
-    /// has none: the press still latched on it, so nothing behind it takes the input.
+    /// as [`Recorder::response_for`](crate::widget::Recorder::response_for). A widget the arranged
+    /// frame holds disabled has none: the press still latched on it, so nothing behind it takes the
+    /// input.
     #[inline]
     pub(crate) fn pointer_actions(&self) -> impl Iterator<Item = PointerAction> + '_ {
         let cascade = &self.arranged.cascade;
@@ -1072,7 +1073,7 @@ impl Input {
     }
 
     /// Snapshot into [`Self::frame_quiescent`] whether any widget can hold non-default interaction
-    /// state. `focused` is excluded because [`crate::Ui::set_focus`] can set it mid-record. The
+    /// state. `focused` is excluded because [`crate::widget::Recorder::set_focus`] can set it mid-record. The
     /// pointer test covers the routed targets, so the fast path opens only while the pointer is
     /// off the surface.
     fn snapshot_frame_quiescent(&mut self) {

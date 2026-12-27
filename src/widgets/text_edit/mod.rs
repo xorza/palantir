@@ -5,6 +5,7 @@
 //! [`paint_input`]), the session and its commit ([`session`]), retained scroll
 //! ([`view_state`]), and grapheme/word walks ([`unicode`]).
 
+use crate::ui::recorder::Recording;
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
 mod composition;
@@ -39,8 +40,8 @@ use crate::text::text_pos::TextPos;
 use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use crate::ui::Ui;
 use crate::ui::edit_end::EditEnd;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -66,7 +67,7 @@ struct TextEditState {
     /// Selection wash, retained so a held drag allocates once. Kept here, not in [`ViewState`],
     /// so its borrow stays disjoint from `ViewState::update`.
     selection_rects: Vec<Rect>,
-    /// An interned placeholder copied out of the arena, so the pass can measure it under `&mut Ui`.
+    /// An interned placeholder copied out of the arena, so the pass can measure it under `&mut Recorder`.
     placeholder: String,
     composition: Composition,
     /// A [buffered](TextEdit::buffered) field's text.
@@ -138,7 +139,7 @@ impl TextEditState {
 /// `&'a mut String`, the host's storage, and edits it live; [`Self::buffered`] edits a draft of its
 /// own and hands the result back on commit.
 ///
-/// While focused it asks for IME text ([`Ui::request_ime_area`]); the bound `String` changes only
+/// While focused it asks for IME text ([`Recorder::request_ime_area`]); the bound `String` changes only
 /// on commit. Commits type as keys do, so control characters (newlines included) are dropped.
 ///
 /// The wheel pans only along the axis the text overflows (x single-line, y for
@@ -347,11 +348,11 @@ impl<'a> TextEdit<'a> {
     }
 
     /// Record the editor and run one frame of editing over its text.
-    pub fn show(self, ui: &mut Ui) -> TextEditResponse {
+    pub fn show(self, ui: &mut Recorder) -> TextEditResponse {
         let Self { text, mut field } = self;
         field.widget.configure().default_clip(ClipMode::Rect);
         let id = field.widget.resolve(ui);
-        // The row is held for the whole pass because its stages are separated by `&mut Ui` calls.
+        // The row is held for the whole pass because its stages are separated by `&mut Recorder` calls.
         ui.with_state::<TextEditState, _>(id, |ui, state| match text {
             Bound::Live(text) => field.pass(ui, state, id, text),
             Bound::Buffered(cur) => field.buffered_pass(ui, state, id, &cur),
@@ -370,7 +371,7 @@ impl TextEdit<'static> {
     /// [`EditableLabel`](crate::EditableLabel) and a bare field all answer, each through the
     /// `committed` of its response, as AppKit's
     /// [`commitEditing`](https://developer.apple.com/documentation/appkit/nseditor).
-    pub fn request_commit(ui: &mut Ui) -> bool {
+    pub fn request_commit(ui: &mut Recorder) -> bool {
         let Some(&SessionField(id)) = ui.singleton::<SessionField>() else {
             return false;
         };
@@ -392,7 +393,7 @@ impl TextEdit<'static> {
     /// A widget that shows a field only while it edits closes its editor once it [is
     /// over](Self::is_over), ends a session through [`Self::blur`], and calls
     /// [`Self::forget_session`] wherever it stops recording the field.
-    pub(crate) fn in_session(ui: &Ui, id: WidgetId) -> bool {
+    pub(crate) fn in_session(ui: &Recorder, id: WidgetId) -> bool {
         ui.focused() == Some(id) || Menu::is_open(ui, id)
     }
 
@@ -400,12 +401,12 @@ impl TextEdit<'static> {
     /// ended it, or it is in no session after its frame, by a blur or because it never had one, as
     /// where another widget took its opening focus first. A commit the app
     /// [asked for](Self::request_commit) ends nothing.
-    pub(crate) fn is_over(ui: &Ui, edited: &TextEditResponse) -> bool {
+    pub(crate) fn is_over(ui: &Recorder, edited: &TextEditResponse) -> bool {
         edited.ended.is_some() || !Self::in_session(ui, edited.response.id)
     }
 
     /// Whether the session the field `id` held in its last pass is over and its commit is due.
-    pub(crate) fn session_ending(ui: &Ui, id: WidgetId) -> bool {
+    pub(crate) fn session_ending(ui: &Recorder, id: WidgetId) -> bool {
         ui.state::<TextEditState>(id)
             .is_some_and(|state| state.session.was_held(ui.record_frame_idx()))
             && !Self::in_session(ui, id)
@@ -413,7 +414,7 @@ impl TextEdit<'static> {
 
     /// Take the focus from the field `id` and its menu, and close the menu, so the field's next
     /// pass ends the session.
-    pub(crate) fn blur(ui: &mut Ui, id: WidgetId) {
+    pub(crate) fn blur(ui: &mut Recorder, id: WidgetId) {
         if ui.focused() == Some(id) || ui.is_focus_within(Menu::menu_id(id)) {
             ui.clear_focus();
         }
@@ -421,7 +422,7 @@ impl TextEdit<'static> {
     }
 
     /// Drop the session of the field `id`, whose next pass starts one of its own. Mints no row.
-    pub(crate) fn forget_session(ui: &mut Ui, id: WidgetId) {
+    pub(crate) fn forget_session(ui: &mut Recorder, id: WidgetId) {
         Menu::close(ui, id);
         if ui.state::<TextEditState>(id).is_some() {
             ui.with_state::<TextEditState, _>(id, |_, state| {
@@ -435,7 +436,7 @@ impl EditField<'_> {
     /// [`Self::pass`] over the draft of a [buffered](TextEdit::buffered) field.
     fn buffered_pass(
         self,
-        ui: &mut Ui,
+        ui: &mut Recorder,
         state: &mut TextEditState,
         id: WidgetId,
         cur: &TextInput<'_>,
@@ -478,7 +479,7 @@ impl EditField<'_> {
 
     fn pass(
         mut self,
-        ui: &mut Ui,
+        ui: &mut Recorder,
         state: &mut TextEditState,
         id: WidgetId,
         text: &mut String,
@@ -706,7 +707,7 @@ impl EditField<'_> {
 
     /// Roll the session onto where the pass left the focus, which `response.focused` then reports.
     fn roll_session(
-        ui: &mut Ui,
+        ui: &mut Recorder,
         state: &mut TextEditState,
         response: &mut Response,
         changed: bool,
@@ -784,7 +785,7 @@ impl TextEditResponse {
 #[cfg(test)]
 pub(crate) mod test_internals {
     use crate::primitives::identity::widget_id::WidgetId;
-    use crate::ui::Ui;
+    use crate::ui::internals::Ui;
     use crate::widgets::text_edit::{TextEdit, TextEditState};
 
     impl TextEdit<'static> {

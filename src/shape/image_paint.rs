@@ -18,7 +18,7 @@ use crate::shape::triangle::TriangleShape;
 use glam::Vec2;
 
 /// A registered [`ImageHandle`] painted over a [`RectShape`], a [`CircleShape`] or a
-/// [`TriangleShape`] ([`Ui::add_shape`](crate::Ui::add_shape)), as Skia's `SkImageShader` fills a
+/// [`TriangleShape`] ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)), as Skia's `SkImageShader` fills a
 /// shape. The image fits the rect, a circle's square or a triangle's covering rect, by its
 /// [`Fit`], or tiles across it ([`Self::tile`]), and the shape clips it, as CSS's `border-radius`
 /// clips an `object-fit` image: a contained image shows nothing past its own rect.

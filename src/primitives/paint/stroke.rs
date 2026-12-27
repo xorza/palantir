@@ -9,7 +9,7 @@ use crate::primitives::paint::line_style::{Dash, LineCap, LineJoin};
 /// A line's paint: its color, multiplied along the path by a ramp where it has one; its width,
 /// centered on the path; how it ends; how a polyline turns; and the dashes it breaks into, as
 /// SVG's `stroke` and Skia's stroke paint hold them. A line, a curve, an arc, a circle and a
-/// polyline take it ([`Ui::add_shape`](crate::Ui::add_shape)); a box's edge is a
+/// polyline take it ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)); a box's edge is a
 /// [`Border`](crate::Border).
 ///
 /// Plain data, checked where it enters a shape: the width a

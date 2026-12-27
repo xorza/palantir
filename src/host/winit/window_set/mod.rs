@@ -24,7 +24,7 @@ pub(super) trait Paced {
     fn request_redraw(&self);
 }
 
-impl Paced for NativeWindow {
+impl<A> Paced for NativeWindow<A> {
     fn pace(&self) -> FramePace {
         self.pace
     }
@@ -51,7 +51,7 @@ impl Paced for NativeWindow {
 /// path and by [`WindowToken`] on the app path (linear scans; counts are tiny). Resolution hands
 /// back a [`WindowSlot`] where the caller needs `&mut` on the rest of the host too.
 #[derive(Debug)]
-pub(super) struct WindowSet<W = NativeWindow> {
+pub(super) struct WindowSet<W> {
     windows: Vec<W>,
 }
 
@@ -68,7 +68,7 @@ impl<W> Default for WindowSet<W> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct WindowSlot(usize);
 
-impl WindowSet {
+impl<A> WindowSet<NativeWindow<A>> {
     pub(super) fn slot_of_id(&self, id: WindowId) -> Option<WindowSlot> {
         self.slot_where(|win| win.window.id() == id)
     }
@@ -77,18 +77,18 @@ impl WindowSet {
         self.slot_where(|win| win.frames.token() == token)
     }
 
-    fn slot_where(&self, matches: impl Fn(&NativeWindow) -> bool) -> Option<WindowSlot> {
+    fn slot_where(&self, matches: impl Fn(&NativeWindow<A>) -> bool) -> Option<WindowSlot> {
         self.windows.iter().position(matches).map(WindowSlot)
     }
 
-    pub(super) fn by_token(&mut self, token: WindowToken) -> Option<&mut NativeWindow> {
+    pub(super) fn by_token(&mut self, token: WindowToken) -> Option<&mut NativeWindow<A>> {
         let slot = self.slot_of_token(token)?;
         Some(self.at(slot))
     }
 
     /// Registers `window`; its winit [`WindowId`] must not already be in the set (a reused live
     /// id would misroute events). A release assert: window creation is cold.
-    pub(super) fn push(&mut self, window: NativeWindow) {
+    pub(super) fn push(&mut self, window: NativeWindow<A>) {
         assert!(
             self.slot_of_id(window.window.id()).is_none(),
             "a window is already registered under this id",
@@ -96,7 +96,7 @@ impl WindowSet {
         self.windows.push(window);
     }
 
-    pub(super) fn take(&mut self, token: WindowToken) -> Option<NativeWindow> {
+    pub(super) fn take(&mut self, token: WindowToken) -> Option<NativeWindow<A>> {
         let slot = self.slot_of_token(token)?;
         Some(self.windows.swap_remove(slot.0))
     }

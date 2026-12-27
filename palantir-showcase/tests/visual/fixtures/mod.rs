@@ -29,9 +29,9 @@ mod widgets;
 
 use std::fmt;
 
+use palantir::internals::Ui;
 use palantir::{
     Configure, Image, PaintedBy, Panel, Rect, RectShape, RgbaF32, Shape, SizeSpec, Sizing, SrgbaU8,
-    Ui,
 };
 
 use crate::visual_rig::VisualRig;

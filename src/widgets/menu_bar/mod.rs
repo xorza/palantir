@@ -13,7 +13,8 @@ use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::menu::MenuTheme;
 use crate::theme::menu_bar::MenuBarTheme;
 use crate::theme::selection::Selection;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
@@ -40,7 +41,7 @@ use std::rc::Rc;
 ///
 /// ```
 /// # use palantir::{MenuBar, MenuItem, Ui};
-/// # fn demo(ui: &mut Ui) {
+/// # fn demo<A>(ui: &mut Ui<A>) {
 /// MenuBar::new().show(ui, |bar| {
 ///     bar.menu("File", |ui| {
 ///         if MenuItem::new("Quit").show(ui).clicked() {
@@ -79,7 +80,7 @@ struct MenuBarRow {
 
 impl MenuBarRow {
     /// The menu the bar `bar` has open; allocates no row.
-    fn open_menu(ui: &Ui, bar: WidgetId) -> Option<OpenMenu> {
+    fn open_menu(ui: &Recorder, bar: WidgetId) -> Option<OpenMenu> {
         ui.state::<Self>(bar)?.open
     }
 }
@@ -103,7 +104,7 @@ impl OpenMenu {
     /// Whether the title or a row of the menu holds focus, which then goes along to the title of
     /// the menu that takes this one's place. Left behind, it would return to this title as the menu
     /// leaves, and pull the bar back.
-    fn carries_focus(self, ui: &Ui) -> bool {
+    fn carries_focus(self, ui: &Recorder) -> bool {
         ui.focused() == Some(self.title) || ui.is_focus_within(Menu::menu_id(self.title))
     }
 }
@@ -141,12 +142,12 @@ impl<'a> MenuBar<'a> {
     }
 
     /// Record the bar and the menus `body` adds through [`MenuBarMenus::menu`].
-    pub fn show<R>(
+    pub fn show<U: Recording, R>(
         mut self,
-        ui: &mut Ui,
-        body: impl FnOnce(&mut MenuBarMenus<'_>) -> R,
+        ui: &mut U,
+        body: impl FnOnce(&mut MenuBarMenus<'_, U>) -> R,
     ) -> InnerResponse<R> {
-        let bar = self.widget.resolve(ui);
+        let bar = self.widget.resolve(ui.recorder());
         // The titles leave the row for their buffer; the open menu stays through the body, so
         // `MenuBar::open`, `close` and `is_open` called from a menu's body act on the bar as it
         // stands.
@@ -158,17 +159,17 @@ impl<'a> MenuBar<'a> {
         });
         let mut open = row.open;
         if let Some(menu) = open {
-            match switch(ui, &row, menu.title) {
+            match switch(ui.recorder(), &row, menu.title) {
                 Switch::Keep => {}
                 Switch::Close => {
-                    menu.trigger.release(ui);
+                    menu.trigger.release(ui.recorder());
                     open = None;
                 }
                 Switch::Open(next) => {
-                    if menu.carries_focus(ui) {
-                        ui.set_focus(next);
+                    if menu.carries_focus(ui.recorder()) {
+                        ui.recorder().set_focus(next);
                     }
-                    menu.trigger.release(ui);
+                    menu.trigger.release(ui.recorder());
                     open = Some(OpenMenu::below(next));
                 }
             }
@@ -179,7 +180,7 @@ impl<'a> MenuBar<'a> {
         let mut titles = mem::take(&mut row.titles);
         titles.clear();
 
-        let theme = Rc::clone(ui.theme());
+        let theme = Rc::clone(ui.recorder().theme());
         let style = self.style.unwrap_or(&theme.menu_bar);
         self.widget = self.widget.default_size(SizeSpec::FILL_W);
         self.widget
@@ -199,13 +200,13 @@ impl<'a> MenuBar<'a> {
             let inner = body(&mut menus);
             (inner, menus.step)
         });
-        let mut open = MenuBarRow::open_menu(ui, bar);
+        let mut open = MenuBarRow::open_menu(ui.recorder(), bar);
         // A menu whose title this frame did not record closes.
         let at = open.and_then(|menu| titles.iter().position(|&title| title == menu.title));
         if let Some(menu) = open
             && at.is_none()
         {
-            menu.trigger.release(ui);
+            menu.trigger.release(ui.recorder());
             open = None;
         }
         if step != 0
@@ -215,16 +216,16 @@ impl<'a> MenuBar<'a> {
             let to = (if step > 0 { at + 1 } else { at + len - 1 }) % len;
             // Past the only title there is nowhere to go, and focus stays on its row.
             if to != at {
-                if menu.carries_focus(ui) {
-                    ui.move_focus_by_key(titles[to]);
+                if menu.carries_focus(ui.recorder()) {
+                    ui.recorder().move_focus_by_key(titles[to]);
                 }
-                menu.trigger.release(ui);
+                menu.trigger.release(ui.recorder());
                 open = Some(OpenMenu::below(titles[to]));
             }
         }
         // Read only while a menu is open: the read wakes a frame on every pointer move.
-        let pointer = open.and_then(|_| ui.pointer_pos());
-        let focused = focused_title(ui, &titles);
+        let pointer = open.and_then(|_| ui.recorder().pointer_pos());
+        let focused = focused_title(ui.recorder(), &titles);
         ui.with_state::<MenuBarRow, _>(bar, |_, row| {
             *row = MenuBarRow {
                 titles,
@@ -234,14 +235,14 @@ impl<'a> MenuBar<'a> {
             };
         });
         InnerResponse {
-            response: ui.response_for(bar),
+            response: ui.recorder().response_for(bar),
             inner,
         }
     }
 }
 
 /// The title holding focus among `titles`, if one does.
-fn focused_title(ui: &Ui, titles: &[WidgetId]) -> Option<WidgetId> {
+fn focused_title(ui: &Recorder, titles: &[WidgetId]) -> Option<WidgetId> {
     let focus = ui.focused()?;
     titles.iter().copied().find(|&title| title == focus)
 }
@@ -251,7 +252,7 @@ fn focused_title(ui: &Ui, titles: &[WidgetId]) -> Option<WidgetId> {
 /// menu opened does: a click on the open title closes it and one on another title opens that one;
 /// a move onto another title opens it. A pointer resting where it was when the menu opened moves
 /// nothing.
-fn switch(ui: &mut Ui, row: &MenuBarRow, open: WidgetId) -> Switch {
+fn switch(ui: &mut Recorder, row: &MenuBarRow, open: WidgetId) -> Switch {
     // A modal opened after the menu closes it before its title records, so the title drops its
     // open look in the same pass.
     if OverlayScope::cancelled(ui, Menu::menu_id(open)) {
@@ -297,8 +298,8 @@ fn switch(ui: &mut Ui, row: &MenuBarRow, open: WidgetId) -> Switch {
 
 /// What [`MenuBar::show`] hands its body: the bar's titles, added by [`Self::menu`].
 #[derive(Debug)]
-pub struct MenuBarMenus<'u> {
-    ui: &'u mut Ui,
+pub struct MenuBarMenus<'u, U> {
+    ui: &'u mut U,
     bar: WidgetId,
     theme: &'u Theme,
     style: &'u MenuBarTheme,
@@ -308,45 +309,48 @@ pub struct MenuBarMenus<'u> {
     step: i8,
 }
 
-impl MenuBarMenus<'_> {
+impl<U: Recording> MenuBarMenus<'_, U> {
     /// Add a title reading `label`, and while its menu is open record `body` in it, where
-    /// [`Ui::close_overlay`] closes the menu, as an activated [`MenuItem`](crate::MenuItem) does.
+    /// [`Recorder::close_overlay`] closes the menu, as an activated [`MenuItem`](crate::MenuItem) does.
     /// Returns the menu's [`OverlayResponse`], `None` while closed. The label names the menu, so
     /// it is one of a kind in its bar.
     pub fn menu<'l, R>(
         &mut self,
         label: impl Into<TextInput<'l>>,
-        body: impl FnOnce(&mut Ui) -> R,
+        body: impl FnOnce(&mut U) -> R,
     ) -> Option<OverlayResponse<R>> {
         let ui = &mut *self.ui;
-        let label = ui.intern(label.into());
-        let title = MenuBar::title_id(self.bar, ui.text(label));
+        let label = ui.recorder().intern(label.into());
+        let title = MenuBar::title_id(self.bar, ui.recorder().text(label));
         self.titles.push(title);
         let mut widget = Widget::leaf().id(title).sense(Sense::CLICK).focusable(true);
-        let mut response = widget.activation_response(ui, Activation::Button);
-        let before = MenuBarRow::open_menu(ui, self.bar);
+        let mut response = widget.activation_response(ui.recorder(), Activation::Button);
+        let before = MenuBarRow::open_menu(ui.recorder(), self.bar);
         let here = before.filter(|open| open.title == title);
         // The APG menubar's title keys: Down opens the menu on its first item, Up on its last
         // (https://www.w3.org/WAI/ARIA/apg/patterns/menubar/). Read as the bar, whose arrow scope
         // takes the arrows.
         let mut landing = MenuLanding::First;
-        if !response.disabled && here.is_none() && ui.holds_keys(title) {
-            let down = ui.shortcut_pressed(Shortcut::key(Key::ArrowDown));
-            let up = ui.shortcut_pressed(Shortcut::key(Key::ArrowUp));
+        if !response.disabled && here.is_none() && ui.recorder().holds_keys(title) {
+            let down = ui
+                .recorder()
+                .shortcut_pressed(Shortcut::key(Key::ArrowDown));
+            let up = ui.recorder().shortcut_pressed(Shortcut::key(Key::ArrowUp));
             if up {
                 landing = MenuLanding::Last;
             }
             if (down || up) && !response.clicked() {
-                ui.activate_by_key(&mut response);
+                ui.recorder().activate_by_key(&mut response);
             }
         }
         let plan =
             self.style
                 .title
                 .plan(&response, Selection::from(here.is_some()), self.theme.text);
-        let look = widget.wear(ui, plan);
+        let look = widget.wear(ui.recorder(), plan);
         widget.record(ui, Some(&look.chrome), |ui| {
-            ui.add_shape(Shape::text(label, look.text.font()), look.text.color);
+            ui.recorder()
+                .add_shape(Shape::text(label, look.text.font()), look.text.color);
         });
 
         let mut step = 0;
@@ -359,9 +363,9 @@ impl MenuBarMenus<'_> {
                 here.map_or_else(TriggerState::default, |open| open.trigger),
                 |ui| {
                     let inner = body(ui);
-                    if ui.key_pressed(Key::ArrowLeft) {
+                    if ui.recorder().key_pressed(Key::ArrowLeft) {
                         step = -1;
-                    } else if ui.key_pressed(Key::ArrowRight) {
+                    } else if ui.recorder().key_pressed(Key::ArrowRight) {
                         step = 1;
                     }
                     inner
@@ -369,11 +373,11 @@ impl MenuBarMenus<'_> {
             );
         // The menu's body may have driven the bar through `MenuBar::open` or `close`: what it
         // left stands; this title's outcome lands only on a slot the body left alone.
-        if MenuBarRow::open_menu(ui, self.bar) == before {
+        if MenuBarRow::open_menu(ui.recorder(), self.bar) == before {
             let after = if settled.state.is_open() {
                 // A title opening while another menu is open takes the bar's one slot.
                 if let Some(other) = before.filter(|open| open.title != title) {
-                    other.trigger.release(ui);
+                    other.trigger.release(ui.recorder());
                 }
                 self.step = step;
                 Some(OpenMenu {
@@ -398,7 +402,7 @@ impl MenuBarMenus<'_> {
 impl MenuBar<'static> {
     /// Open the menu of the bar `bar` whose title reads `label`, closing the one open; it
     /// records on the bar's next `show`. A label the bar does not show opens nothing.
-    pub fn open(ui: &mut Ui, bar: WidgetId, label: &str) {
+    pub fn open(ui: &mut Recorder, bar: WidgetId, label: &str) {
         let next = Self::title_id(bar, label);
         ui.with_state::<MenuBarRow, _>(bar, |ui, row| {
             if let Some(open) = row.open.filter(|open| open.title != next) {
@@ -415,7 +419,7 @@ impl MenuBar<'static> {
 
     /// Close the open menu of the bar `bar`, giving back the input it held at once. No-op if
     /// none is open.
-    pub fn close(ui: &mut Ui, bar: WidgetId) {
+    pub fn close(ui: &mut Recorder, bar: WidgetId) {
         if !Self::is_open(ui, bar) {
             return;
         }
@@ -427,7 +431,7 @@ impl MenuBar<'static> {
     }
 
     /// Whether the bar `bar` has a menu open. Allocates no row.
-    pub fn is_open(ui: &Ui, bar: WidgetId) -> bool {
+    pub fn is_open(ui: &Recorder, bar: WidgetId) -> bool {
         MenuBarRow::open_menu(ui, bar).is_some()
     }
 

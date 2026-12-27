@@ -7,6 +7,8 @@
     reason = "the view paints through wgpu, which only the gpu module names elsewhere"
 )]
 
+use std::convert::Infallible;
+
 use crate::gpu::gpu_paint::GpuPaint;
 use crate::gpu::gpu_paint::gpu_frame_ctx::GpuFrameCtx;
 use crate::gpu::gpu_paint::gpu_init_ctx::GpuInitCtx;
@@ -39,10 +41,10 @@ use crate::shape::icon_paint::IconPaint;
 use crate::shape::image_paint::ImagePaint;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
-use crate::ui::Ui;
 use crate::ui::app::App;
 use crate::ui::frame::Frame;
 use crate::ui::frame_report::FramePaint;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::gpu_view::GpuView;
@@ -127,7 +129,9 @@ impl Scene {
 }
 
 impl App for Scene {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = Infallible;
+
+    fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         if let Some(handle) = &self.handle
             && !handle.is_resident()
@@ -491,7 +495,9 @@ fn streamed_images_land_a_share_a_frame_and_start_again_after_a_loss() {
     }
 
     impl App for Streams {
-        fn record(&mut self, frame: Frame<'_>) {
+        type Action = Infallible;
+
+        fn record(&mut self, frame: Frame<'_, Infallible>) {
             let ui = frame.keep();
             for (idx, handle) in self.handles.iter().enumerate() {
                 let at = Rect::new(8.0 * idx as f32, 0.0, 8.0, 8.0);

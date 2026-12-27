@@ -15,7 +15,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 #[derive(Copy, Clone, Debug)]
 pub struct OverlayResponse<R> {
     /// The node the overlay records its body under; what
-    /// [`Ui::focus_first_within`](crate::Ui::focus_first_within) takes to move focus into it.
+    /// [`Recorder::focus_first_within`](crate::widget::Recorder::focus_first_within) takes to move focus into it.
     pub id: WidgetId,
     /// The overlay shows this frame and did not the frame before, not recorded or in a hidden
     /// panel: the frame to give its default control the focus, as a dialog's default button takes
@@ -33,7 +33,7 @@ pub enum OverlayClose {
     /// Closed from outside: an eaten outside press, Escape, or a [`Modal`](crate::Modal) that
     /// opened over a light-dismiss overlay open before it.
     Dismissed,
-    /// The body asked: [`Ui::close_overlay`](crate::Ui::close_overlay), as an activated
+    /// The body asked: [`Recorder::close_overlay`](crate::widget::Recorder::close_overlay), as an activated
     /// [`MenuItem`](crate::MenuItem) calls it. Wins over a dismissal in the same frame, as the body acted.
     Requested,
 }

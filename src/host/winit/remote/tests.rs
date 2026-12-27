@@ -84,7 +84,9 @@ fn pad_id() -> WidgetId {
 }
 
 impl App for Counter {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = Infallible;
+
+    fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         if self.animating {
             ui.request_repaint();

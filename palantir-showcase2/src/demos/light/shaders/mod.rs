@@ -3,11 +3,12 @@
 
 use std::time::Duration;
 
+use crate::action::Ui;
 use palantir::{
     Align, Assets, BackdropEffect, BackdropReach, Button, Chrome, ColorEffect, Configure, Corners,
     EffectKind, EffectName, EffectPaint, EffectParams, EffectSource, Justify, PaintAnimation,
     Panel, PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec, Sizing, Text,
-    Ui, WidgetId,
+    WidgetId,
 };
 
 use crate::app_state::AppState;

@@ -1,9 +1,11 @@
 //! Text: a night's log in one column, cut, wrapped or shaped another way.
 
+use crate::action::Ui;
+use palantir::widget::Recorder;
 use palantir::{
     Align, Assets, Block, Chrome, Configure, Corners, FontFamily, FontLoadError, FontSlant,
     FontWeight, Grid, Panel, Rect, Shape, SizeSpec, Sizing, Text, TextRun, TextStyle, TextWrap,
-    Track, Ui,
+    Track,
 };
 
 use crate::app_state::AppState;
@@ -112,7 +114,7 @@ impl Demo for Texts {
                     Assets::load_font
                         as fn(&mut Assets, &'static [u8]) -> Result<FontFamily, FontLoadError>
                 ),
-                api!(Ui::probe_text),
+                api!(Recorder::probe_text),
             ],
         }),
         label: "Text",

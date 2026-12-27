@@ -55,7 +55,7 @@ impl Forest {
         }
     }
 
-    /// Active plane for the next `open_node`; `Main` outside `Ui::layer` scopes.
+    /// Active plane for the next `open_node`; `Main` outside `Recorder::layer` scopes.
     #[inline]
     pub(crate) fn cur_plane(&self) -> Plane {
         self.plane_stack.last().copied().unwrap_or(Plane::MAIN)
@@ -128,7 +128,7 @@ impl Forest {
         debug_assert_eq!(
             active,
             Plane::MAIN,
-            "post_record called with active plane {active:?} — Ui::layer body forgot to return",
+            "post_record called with active plane {active:?} — Recorder::layer body forgot to return",
         );
         for (tree, scratch) in self.trees.iter_mut().zip(&self.scratch) {
             debug_assert!(
@@ -174,7 +174,7 @@ impl Forest {
     }
 
     /// Whether a record pass is in flight, i.e. some plane has a node open. Not `cur_plane()`:
-    /// [`Ui::layer`](crate::Ui::layer) pushes a layer without opening a node in it.
+    /// [`Recorder::layer`](crate::Recording::layer) pushes a layer without opening a node in it.
     pub(crate) fn is_recording(&self) -> bool {
         self.scratch.iter().any(|s| !s.open_frames.is_empty())
     }
@@ -273,7 +273,7 @@ impl Forest {
         let scratch = &mut self.scratch[plane];
         debug_assert!(
             scratch.open_frames.is_empty(),
-            "Ui::layer({layer:?}) chose {plane:?}, which has a node open",
+            "Recorder::layer({layer:?}) chose {plane:?}, which has a node open",
         );
         scratch.pending = Some(PendingRoot {
             placement,
@@ -289,7 +289,7 @@ impl Forest {
             return Plane::base(layer);
         }
         let depth = active.depth.checked_add(1).expect(
-            "Ui::layer nested past 255 overlays in one layer — an overlay opening itself in its own body?",
+            "Recorder::layer nested past 255 overlays in one layer — an overlay opening itself in its own body?",
         );
         Plane {
             layer: active.layer,
@@ -305,7 +305,7 @@ impl Forest {
         let scratch = &mut self.scratch[plane];
         debug_assert!(
             scratch.open_frames.is_empty(),
-            "Ui::layer body left {} node(s) open in {:?}",
+            "Recorder::layer body left {} node(s) open in {:?}",
             scratch.open_frames.len(),
             plane,
         );

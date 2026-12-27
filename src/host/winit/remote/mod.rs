@@ -24,8 +24,8 @@ use crate::host::winit::owned_input_event::OwnedInputEvent;
 use crate::host::winit::user_event::{Asked, QueryTask, ReadTask, ShotAsk, UserEvent};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
-use crate::ui::Ui;
 use crate::ui::frame_cause::FrameCause;
+use crate::ui::recorder::Recorder;
 use crate::window::screenshot::Screenshot;
 use crate::window::window_token::WindowToken;
 
@@ -133,7 +133,7 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     /// As [`Self::query`].
     fn read<R: Send + 'static>(
         &mut self,
-        f: impl FnOnce(&T, &Ui) -> R + Send + 'static,
+        f: impl FnOnce(&T, &Recorder) -> R + Send + 'static,
     ) -> Result<R, PlayError> {
         let window = self.window;
         self.ask(Answer::BetweenFrames, move |asked| {
@@ -155,7 +155,7 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     /// answer came within the [wait](Self::with_wait).
     fn query<R: Send + 'static>(
         &mut self,
-        f: impl FnOnce(&mut T, &mut Ui) -> R + Send + 'static,
+        f: impl FnOnce(&mut T, &mut Recorder) -> R + Send + 'static,
     ) -> Result<R, PlayError> {
         let window = self.window;
         self.ask(Answer::BetweenFrames, move |asked| {

@@ -1,6 +1,7 @@
 //! The one icon the audits draw, loaded once and held, as a scene holds its sets.
 
-use palantir::{IconHandle, IconSet, IconTable, Ui};
+use palantir::internals::Ui;
+use palantir::{IconHandle, IconSet, IconTable};
 
 /// One `16×16` box, so the SVG pipeline is what the rasterizer spends.
 const ICON_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#fff"/></svg>"##;

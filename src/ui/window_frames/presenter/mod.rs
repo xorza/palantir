@@ -40,7 +40,7 @@ use crate::ui::window_frames::presenter::present_facts::{
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use std::mem;
 
-impl WindowFrames {
+impl<A> WindowFrames<A> {
     /// The owner the window's frames render as.
     pub(crate) const fn render_owner(&self) -> RenderOwnerId {
         self.stream.owner()
@@ -59,7 +59,7 @@ impl WindowFrames {
         self.stream = stream;
         self.backdrop_captures = BackdropCaptures::default();
         self.invalidate_target_contents();
-        self.ui.window.host.screenshots.requeue_pending();
+        self.ui.recorder.window.host.screenshots.requeue_pending();
     }
 
     /// Give back what the window's render stream holds and no coming frame reads, as the system runs
@@ -83,21 +83,21 @@ impl WindowFrames {
         let display = Display {
             physical: spec.target.physical,
             system_scale: spec.system_scale,
-            user_scale: self.ui.window.settings.user_scale,
-            pixel_snap: self.ui.window.resources.settings().pixel_snap(),
+            user_scale: self.ui.recorder.window.settings.user_scale,
+            pixel_snap: self.ui.recorder.window.resources.settings().pixel_snap(),
             refresh_millihertz: spec.refresh_millihertz,
         };
         FrameStamp::new(display, spec.now)
     }
 
     pub(crate) const fn has_pending_screenshots(&self) -> bool {
-        self.ui.window.host.screenshots.has_pending()
+        self.ui.recorder.window.host.screenshots.has_pending()
     }
 
     /// Whether the device's copy of every screenshot owed has landed, or failed, so the next frame
     /// hands the oldest over.
     pub(crate) fn screenshots_landed(&self) -> bool {
-        self.ui.window.host.screenshots.all_landed()
+        self.ui.recorder.window.host.screenshots.all_landed()
     }
 
     /// Declare the target of the frame `spec` describes. A change invalidates retained pixels and
@@ -125,7 +125,11 @@ impl WindowFrames {
     /// Refused: a depth parameter, which rode the frontend and the cutout placements through calls
     /// that read neither; a `Frame<'a>` context over the whole stack, which hides what each stage
     /// reads.
-    pub(crate) fn record<T: App>(&mut self, spec: FrameSpec, app: &mut T) -> RecordedFrame {
+    pub(crate) fn record<T: App<Action = A>>(
+        &mut self,
+        spec: FrameSpec,
+        app: &mut T,
+    ) -> RecordedFrame {
         tracy::zone!();
         self.note_target(&spec);
         let stamp = self.stamp(&spec);
@@ -136,7 +140,7 @@ impl WindowFrames {
     /// baseline, as no target exists to lose it, and drops the screenshots asked in it; no image
     /// lands for them.
     pub(crate) fn finish_unpainted(&mut self) {
-        self.ui.window.host.screenshots.drop_asks();
+        self.ui.recorder.window.host.screenshots.drop_asks();
         self.damage_base = DamageBase::Prev;
     }
 
@@ -168,11 +172,11 @@ impl WindowFrames {
     /// Hand the next frame the oldest screenshot the device has finished, or none; the image is
     /// an edge of exactly that frame.
     pub(crate) fn deliver_screenshot(&mut self, gpu: &Gpu) {
-        let landed = self.ui.window.host.screenshots.take_landed(gpu);
+        let landed = self.ui.recorder.window.host.screenshots.take_landed(gpu);
         if landed.is_some() {
-            self.ui.window.frame_runtime.request_repaint();
+            self.ui.recorder.window.frame_runtime.request_repaint();
         }
-        self.ui.window.host.window_frame.screenshot = landed.map(Box::new);
+        self.ui.recorder.window.host.window_frame.screenshot = landed.map(Box::new);
     }
 
     /// Decide how the frame `recorded` reaches its target, and build its draw list. Seals the
@@ -186,7 +190,7 @@ impl WindowFrames {
         tracy::zone!();
         #[cfg(feature = "internals")]
         self.apply_forced(&mut recorded);
-        let capturing = self.ui.window.host.screenshots.is_capturing();
+        let capturing = self.ui.recorder.window.host.screenshots.is_capturing();
         if capturing {
             recorded.plan = Some(recorded.plan.map_or_else(
                 || RenderPlan {
@@ -227,7 +231,7 @@ impl WindowFrames {
             self.damage_base = DamageBase::Discarded;
         }
         // In the report, as an offscreen caller has no other sign that the window owes a frame.
-        if self.ui.window.host.screenshots.owes_frame() {
+        if self.ui.recorder.window.host.screenshots.owes_frame() {
             recorded.asked = Some(FrameCause::Driven);
         }
         CpuFrame { recorded, built }
@@ -474,7 +478,7 @@ impl WindowFrames {
              swapchain image holds nothing at acquire"
         );
         let buffer = frontend.buffer();
-        let debug_overlay = self.ui.window.settings.debug_overlay;
+        let debug_overlay = self.ui.recorder.window.settings.debug_overlay;
         let was_outlined = mem::replace(&mut self.target_marks.outlined, debug_overlay.damage_rect);
         self.target_marks.dimmed = matches!(plan.damage, Damage::Partial(_))
             && (self.target_marks.dimmed || debug_overlay.dim_undamaged);
@@ -486,11 +490,11 @@ impl WindowFrames {
             &mut self.stream,
             target,
             Submission {
-                stats: &mut self.ui.window.host.gpu_pass_stats,
-                store: &self.ui.forest.record_store,
-                effects: self.ui.window.resources.effects(),
+                stats: &mut self.ui.recorder.window.host.gpu_pass_stats,
+                store: &self.ui.recorder.forest.record_store,
+                effects: self.ui.recorder.window.resources.effects(),
                 buffer,
-                gpu_views: &self.ui.window.memory.gpu_views,
+                gpu_views: &self.ui.recorder.window.memory.gpu_views,
                 clear: buffer.frame_clear(plan.clear),
                 scissors: &scissors,
                 route,
@@ -498,11 +502,13 @@ impl WindowFrames {
             },
         );
         debug_assert!(
-            route == Route::ViaBackbuffer || !self.ui.window.host.screenshots.is_capturing(),
+            route == Route::ViaBackbuffer
+                || !self.ui.recorder.window.host.screenshots.is_capturing(),
             "a frame with a screenshot request paints through the backbuffer"
         );
         let display = self.ui.display();
         self.ui
+            .recorder
             .window
             .host
             .screenshots
@@ -528,7 +534,7 @@ pub(crate) mod internals {
         changed: Vec<Rect>,
     }
 
-    impl WindowFrames {
+    impl<A> WindowFrames<A> {
         /// Have the next frame that paints paint `damage` over a change of `changed`, past the
         /// damage engine's answer and the present path's promotion, so a bench can time a decision
         /// production would not make.
@@ -576,7 +582,7 @@ pub(crate) mod test_internals {
     use crate::damage::DamageBase;
     use crate::ui::window_frames::WindowFrames;
 
-    impl WindowFrames {
+    impl<A> WindowFrames<A> {
         /// Whether the target holds this window's last output; read by offscreen tests.
         pub(crate) const fn output_valid(&self) -> bool {
             matches!(self.damage_base, DamageBase::Prev)

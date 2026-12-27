@@ -2,13 +2,15 @@
 //! right half splits vertically into a horizontal strip and a two-axis grid of buttons that zooms
 //! about the pointer, `Scroll::both().zoomable()`, its clicks hit-tested through the zoom.
 
+use crate::action::Ui;
 use crate::scaffold;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::tokens::M;
+use palantir::Recording;
 use palantir::glam::Vec2;
 use palantir::{
     Border, Button, Chrome, Configure, Corners, DragValue, Panel, Scroll, SizeSpec, Sizing,
-    SplitHalf, SplitSize, Splitter, Text, Ui, WidgetId, fmt,
+    SplitHalf, SplitSize, Splitter, Text, WidgetId, fmt,
 };
 use std::fmt::{self as std_fmt, Display, Formatter};
 
@@ -218,8 +220,10 @@ impl Display for Shown {
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Ui;
+    use palantir::Recording;
     use palantir::glam::UVec2;
-    use palantir::{ColorScheme, Harness, Metrics, Palette, Scroll, Ui};
+    use palantir::{ColorScheme, Harness, Metrics, Palette, Scroll};
 
     use crate::pages::scroll::{State, build, list_id};
     use crate::scaffold::kit::Kits;

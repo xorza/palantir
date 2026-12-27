@@ -1,6 +1,6 @@
 //! [`WindowFrames`]: what owns one window's frames, the [`Ui`] an app records through and the
 //! engines only a frame runs, and what the window keeps to reach its target. A host holds it; a
-//! widget, which holds a `&mut Ui`, cannot reach it. It sits under `ui` to read the private fields
+//! widget, which holds a `&mut Recorder`, cannot reach it. It sits under `ui` to read the private fields
 //! of `Ui`, which a place beside the hosts would open to the crate.
 //!
 //! [`WindowFrames::frame`] classifies the frame ([`FramePlan`]), then either paints from the
@@ -70,8 +70,8 @@ use std::time::Duration;
 /// Registers its token in the window directory for as long as it lives, so no close path can leave
 /// `Window::is_window_open` true.
 #[derive(Debug)]
-pub(crate) struct WindowFrames {
-    ui: Ui,
+pub(crate) struct WindowFrames<A> {
+    ui: Ui<A>,
     /// Measure/arrange, plus the measure cache and the `TextSystem` whose clock ages the glyph atlas.
     layout: LayoutEngine,
     cascade: CascadeEngine,
@@ -97,13 +97,18 @@ pub(crate) struct WindowFrames {
     forced: presenter::internals::ForcedFrame,
 }
 
-impl Drop for WindowFrames {
+impl<A> Drop for WindowFrames<A> {
     fn drop(&mut self) {
-        self.ui.window.resources.windows().remove(self.token);
+        self.ui
+            .recorder
+            .window
+            .resources
+            .windows()
+            .remove(self.token);
     }
 }
 
-impl WindowFrames {
+impl<A> WindowFrames<A> {
     /// The frames of the window `spec` says, over the shared `resources`, on a detached stream until
     /// the host [attaches](Self::attach) its device's. Keep one for the window's life: a new one
     /// discards the measure cache, cascade and damage baseline, forcing a full repaint.
@@ -138,17 +143,17 @@ impl WindowFrames {
         frames
     }
 
-    pub(crate) const fn ui(&self) -> &Ui {
+    pub(crate) const fn ui(&self) -> &Ui<A> {
         &self.ui
     }
 
-    pub(crate) const fn ui_mut(&mut self) -> &mut Ui {
+    pub(crate) const fn ui_mut(&mut self) -> &mut Ui<A> {
         &mut self.ui
     }
 
     /// No frame has been stamped yet.
     pub(crate) const fn is_first_frame(&self) -> bool {
-        self.ui.window.frame_runtime.is_first_frame()
+        self.ui.recorder.window.frame_runtime.is_first_frame()
     }
 
     pub(crate) const fn token(&self) -> WindowToken {
@@ -159,12 +164,12 @@ impl WindowFrames {
     /// frame, did to the app. It outlives a skipped frame.
     #[cfg(any(test, feature = "winit"))]
     pub(crate) fn request_follow(&mut self, cause: FrameCause) {
-        self.ui.window.frame_runtime.request_follow(cause);
+        self.ui.recorder.window.frame_runtime.request_follow(cause);
     }
 
     /// Have the next frame run the app, for a reason from outside its records.
     pub(crate) const fn request_frame(&mut self) {
-        self.ui.window.frame_runtime.request_repaint();
+        self.ui.recorder.window.frame_runtime.request_repaint();
     }
 
     /// Feed an event that arrived at `now`. The winit host stamps it on an input clock of its
@@ -174,11 +179,15 @@ impl WindowFrames {
     #[inline]
     pub(crate) fn on_input(&mut self, event: InputEvent<'_>, now: Duration) -> InputDelta {
         let double_click = self.ui.double_click_interval();
-        self.ui.window.input.on_input(event, double_click, now)
+        self.ui
+            .recorder
+            .window
+            .input
+            .on_input(event, double_click, now)
     }
 
     pub(crate) fn set_waker(&mut self, waker: Waker) {
-        self.ui.window.host.waker = waker;
+        self.ui.recorder.window.host.waker = waker;
     }
 
     /// Publish the edges of the frame to come, and where the window sits. Asserts the previous
@@ -186,16 +195,22 @@ impl WindowFrames {
     #[cfg(feature = "winit")]
     pub(crate) fn set_window_facts(&mut self, edges: WindowEdges, place: WindowPlace) {
         debug_assert!(
-            !self.ui.window.host.window_requests.close_vetoed,
+            !self.ui.recorder.window.host.window_requests.close_vetoed,
             "a veto outlived the frame that raised it",
         );
-        self.ui.window.host.window_frame.edges = edges;
-        self.ui.window.host.window_frame.place = place;
+        self.ui.recorder.window.host.window_frame.edges = edges;
+        self.ui.recorder.window.host.window_frame.place = place;
     }
 
     /// Set the close request alone, for a host with no desktop to publish the rest.
     pub(crate) const fn request_close(&mut self) {
-        self.ui.window.host.window_frame.edges.close_requested = true;
+        self.ui
+            .recorder
+            .window
+            .host
+            .window_frame
+            .edges
+            .close_requested = true;
     }
 
     /// Edit the settings the window holds, for a host whose app says none of its own, and ask for a
@@ -203,7 +218,7 @@ impl WindowFrames {
     pub(crate) fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) {
         let mut settings = self.ui.held_settings();
         edit(&mut settings);
-        if self.ui.window.apply_settings(settings) {
+        if self.ui.recorder.window.apply_settings(settings) {
             self.request_frame();
         }
     }
@@ -211,27 +226,33 @@ impl WindowFrames {
     /// The scale the last record said of its window.
     #[cfg(feature = "winit")]
     pub(crate) const fn user_scale(&self) -> UserScale {
-        self.ui.window.settings.user_scale
+        self.ui.recorder.window.settings.user_scale
     }
 
     /// The pacing the last record said of its window.
     #[cfg(feature = "winit")]
     pub(crate) const fn vsync(&self) -> Vsync {
-        self.ui.window.settings.vsync
+        self.ui.recorder.window.settings.vsync
     }
 
     /// Drain this frame's window scratch into `commands` and return whether the window outlives a
     /// close request; see
     /// [`WindowRequests::drain`](crate::window::window_requests::WindowRequests::drain).
     pub(crate) fn drain_window_output(&mut self, commands: &mut WindowCommands) -> bool {
-        let close_requested = self.ui.window.host.window_frame.edges.close_requested;
-        let kept_open =
-            self.ui
-                .window
-                .host
-                .window_requests
-                .drain(self.token, close_requested, commands);
-        self.ui.window.host.window_frame.edges = WindowEdges::default();
+        let close_requested = self
+            .ui
+            .recorder
+            .window
+            .host
+            .window_frame
+            .edges
+            .close_requested;
+        let kept_open = self.ui.recorder.window.host.window_requests.drain(
+            self.token,
+            close_requested,
+            commands,
+        );
+        self.ui.recorder.window.host.window_frame.edges = WindowEdges::default();
         kept_open
     }
 
@@ -239,23 +260,23 @@ impl WindowFrames {
     /// before the first frame.
     #[cfg(any(test, feature = "winit"))]
     pub(crate) fn arranged_scale(&self) -> Option<f32> {
-        self.ui.window.input.arranged_scale()
+        self.ui.recorder.window.input.arranged_scale()
     }
 
     /// Set the last frame's stamp. `Some` makes the next frame warm (skips warmup); `None` is a
     /// cold start.
     pub(crate) const fn set_prev_stamp(&mut self, stamp: FrameStamp) {
-        self.ui.window.frame_runtime.set_prev_stamp(stamp);
+        self.ui.recorder.window.frame_runtime.set_prev_stamp(stamp);
     }
 
     /// Replace the display the next frame lays out at, as a harness shows it before the frame.
     pub(crate) const fn set_display(&mut self, display: Display) {
-        self.ui.window.frame_runtime.set_display(display);
+        self.ui.recorder.window.frame_runtime.set_display(display);
     }
 
     /// Drives one application frame: runs [`App::record`], and replays it for cold-start warmup,
     /// action input, or `request_relayout`. Paint-only frames skip it.
-    fn frame<T: App>(&mut self, stamp: FrameStamp, app: &mut T) -> RecordedFrame {
+    fn frame<T: App<Action = A>>(&mut self, stamp: FrameStamp, app: &mut T) -> RecordedFrame {
         tracy::zone!("WindowFrames::frame");
 
         let first_frame = self.is_first_frame();
@@ -266,12 +287,16 @@ impl WindowFrames {
                 // Record payloads are not cleared: the live `tree.shapes` still index into them.
                 // PaintOnly skips `post_record`'s input cleanup, so under `OnDelta` an unrouted
                 // event can land here with the sticky arrival flag set.
-                self.ui.window.input.clear_edges();
+                self.ui.recorder.window.input.clear_edges();
                 FrameProcessing::PaintOnly
             }
             FramePlan::FullRecord { .. } => self.record_frame(app),
         };
-        self.ui.window.frame_runtime.note_processing(processing);
+        self.ui
+            .recorder
+            .window
+            .frame_runtime
+            .note_processing(processing);
         let frame = self.close_frame(plan, processing, app.is_busy());
         // With no prev snapshot every painting widget is new, so the first frame can only be
         // `Full`, and a retained-tree paint cannot be the first frame.
@@ -291,27 +316,34 @@ impl WindowFrames {
     /// The frame's entry: move the clock and the theme on, tick the text clock, and classify the
     /// frame against what the retained tree was recorded under.
     fn open_frame(&mut self, stamp: FrameStamp) -> FramePlan {
-        let device_epoch = self.ui.window.resources.device().epoch();
-        self.ui.window.frame_runtime.begin_frame(stamp);
-        self.ui.window.follow_system();
-        self.ui.window.frame_runtime.take_frame_slot();
+        let device_epoch = self.ui.recorder.window.resources.device().epoch();
+        self.ui.recorder.window.frame_runtime.begin_frame(stamp);
+        self.ui.recorder.window.follow_system();
+        self.ui.recorder.window.frame_runtime.take_frame_slot();
         self.ui
+            .recorder
             .window
             .frame_runtime
-            .tick_text_clock(self.ui.window.resources.text());
-        let display_frame = self.ui.window.resources.text().frame();
-        self.ui.window.resources.images().open_frame(display_frame);
+            .tick_text_clock(self.ui.recorder.window.resources.text());
+        let display_frame = self.ui.recorder.window.resources.text().frame();
+        self.ui
+            .recorder
+            .window
+            .resources
+            .images()
+            .open_frame(display_frame);
         let record_baseline = RecordBaseline {
-            theme_epoch: self.ui.window.window_theme.epoch(),
-            font_epoch: self.ui.window.resources.text().font_epoch(),
-            effect_epoch: self.ui.window.resources.effects().epoch(),
-            icon_epoch: self.ui.window.resources.icons().epoch(),
-            image_epoch: self.ui.window.resources.images().epoch(),
+            theme_epoch: self.ui.recorder.window.window_theme.epoch(),
+            font_epoch: self.ui.recorder.window.resources.text().font_epoch(),
+            effect_epoch: self.ui.recorder.window.resources.effects().epoch(),
+            icon_epoch: self.ui.recorder.window.resources.icons().epoch(),
+            image_epoch: self.ui.recorder.window.resources.images().epoch(),
             device_epoch,
-            reductions: self.ui.window.frame_runtime.preferences.reductions,
+            reductions: self.ui.recorder.window.frame_runtime.preferences.reductions,
         };
         let plan = self
             .ui
+            .recorder
             .window
             .frame_runtime
             .take_frame_plan(FrameClassifyInput {
@@ -319,19 +351,19 @@ impl WindowFrames {
                 record_baseline,
                 damage_base: self.damage_base,
                 input_policy: self.ui.input_policy(),
-                input_signal: self.ui.window.input.signal_since_last_frame(),
+                input_signal: self.ui.recorder.window.input.signal_since_last_frame(),
                 close_requested: self.ui.close_requested(),
             });
         // After the plan, which spends the requests made before it on this frame.
-        if self.ui.window.window_theme.is_moving() {
-            self.ui.window.frame_runtime.request_repaint();
+        if self.ui.recorder.window.window_theme.is_moving() {
+            self.ui.recorder.window.frame_runtime.request_repaint();
         }
         plan
     }
 
     /// A frame that runs the app: the first frame's warmup, one or two record passes, and the
     /// frame's sweep.
-    fn record_frame<T: App>(&mut self, app: &mut T) -> FrameProcessing {
+    fn record_frame<T: App<Action = A>>(&mut self, app: &mut T) -> FrameProcessing {
         if self.is_first_frame() {
             self.warmup(app);
         }
@@ -343,13 +375,13 @@ impl WindowFrames {
         // back, as an app decides what to show only as it records. Pass B paints it closed; left to
         // the next frame, it would stay over the modal until some input. Rare: only an app that
         // records the modal after the overlay takes this.
-        let cancel = self.ui.overlays.needs_pass();
+        let cancel = self.ui.recorder.overlays.needs_pass();
         let double_layout =
-            action_flag || self.ui.window.frame_runtime.relayout_requested() || cancel;
+            action_flag || self.ui.recorder.window.frame_runtime.relayout_requested() || cancel;
         if double_layout {
             tracy::zone!(
                 "WindowFrames::record_pass.B",
-                text = if self.ui.window.frame_runtime.relayout_requested() {
+                text = if self.ui.recorder.window.frame_runtime.relayout_requested() {
                     "relayout"
                 } else if cancel {
                     "overlay cancel"
@@ -357,23 +389,23 @@ impl WindowFrames {
                     "action"
                 }
             );
-            self.ui.window.input.clear_edges();
-            self.ui.window.input.refresh_pointer_targets();
+            self.ui.recorder.window.input.clear_edges();
+            self.ui.recorder.window.input.refresh_pointer_targets();
             let _ = self.record_pass(app, RecordPass::Second);
             // A modal that first recorded in pass B cancelled an overlay past the frame's last
             // pass: the next frame applies it.
-            if self.ui.overlays.needs_pass() {
-                self.ui.window.frame_runtime.request_repaint();
+            if self.ui.recorder.overlays.needs_pass() {
+                self.ui.recorder.window.frame_runtime.request_repaint();
             }
         }
         // Pass B is the frame's last, so a relayout it asks for takes the next frame. Refused:
         // dropping the ask, which leaves the frame stale until input.
-        let loops = self.ui.window.resources.settings().loop_policy();
-        self.ui.window.frame_runtime.carry_relayout(loops);
+        let loops = self.ui.recorder.window.resources.settings().loop_policy();
+        self.ui.recorder.window.frame_runtime.carry_relayout(loops);
         // The settings the record said are what it recorded under, not a change of the next frame.
-        self.ui.window.frame_runtime.restate_look(
-            self.ui.window.window_theme.epoch(),
-            self.ui.window.frame_runtime.preferences.reductions,
+        self.ui.recorder.window.frame_runtime.restate_look(
+            self.ui.recorder.window.window_theme.epoch(),
+            self.ui.recorder.window.frame_runtime.preferences.reductions,
         );
         self.finalize_frame();
         if double_layout {
@@ -393,34 +425,48 @@ impl WindowFrames {
     ) -> RecordedFrame {
         // After the app ran, so a theme it set in this frame is wanted before the frame is built, and
         // a stock theme it replaced in the warmup builds nothing.
-        if let Some(themes) = self.ui.window.window_theme.take_replaced() {
-            let effects = self.ui.window.resources.effects();
+        if let Some(themes) = self.ui.recorder.window.window_theme.take_replaced() {
+            let effects = self.ui.recorder.window.resources.effects();
             for theme in themes {
                 theme.press_effects(|name| effects.want(name));
                 theme.materials(|material| effects.want_material(material.effect));
             }
         }
-        let surface = self.ui.window.frame_runtime.stamp().display.logical_rect();
-        let prev_time = self.ui.window.frame_runtime.prev_stamp.map(|s| s.time);
+        let surface = self
+            .ui
+            .recorder
+            .window
+            .frame_runtime
+            .stamp()
+            .display
+            .logical_rect();
+        let prev_time = self
+            .ui
+            .recorder
+            .window
+            .frame_runtime
+            .prev_stamp
+            .map(|s| s.time);
         let baseline = FrameBaseline {
             clear: self.ui.theme().window_bg,
-            font_epoch: self.ui.window.resources.text().font_epoch(),
-            effect_epoch: self.ui.window.resources.effects().epoch(),
-            collision_overlay: !self.ui.forest.collisions.is_empty(),
+            font_epoch: self.ui.recorder.window.resources.text().font_epoch(),
+            effect_epoch: self.ui.recorder.window.resources.effects().epoch(),
+            collision_overlay: !self.ui.recorder.forest.collisions.is_empty(),
         };
         // The record said a scale or debug marks the frame was not planned under.
         let restarts = self
             .target_marks
-            .outlives(self.ui.window.settings.debug_overlay)
+            .outlives(self.ui.recorder.window.settings.debug_overlay)
             || self
                 .ui
+                .recorder
                 .window
                 .frame_runtime
                 .prev_stamp
                 .is_some_and(|prev| !prev.display.raster_eq(&self.ui.display()));
         let input = DamageInput {
-            forest: &self.ui.forest,
-            cascade: &self.ui.window.input.arranged.cascade,
+            forest: &self.ui.recorder.forest,
+            cascade: &self.ui.recorder.window.input.arranged.cascade,
             surface,
             baseline,
             prev_time,
@@ -435,61 +481,67 @@ impl WindowFrames {
                     base
                 };
                 self.damage
-                    .compute(input, &self.ui.forest.ids.removed, base)
+                    .compute(input, &self.ui.recorder.forest.ids.removed, base)
             }
         };
 
         // On every path, as a paint-only frame spent the step it came for.
         let step = self
             .ui
+            .recorder
             .window
             .input
             .arranged
             .cascade
-            .min_paint_animation_wake(&self.ui.forest, surface, self.ui.now());
-        self.ui.window.frame_runtime.set_animation_step(step);
+            .min_paint_animation_wake(&self.ui.recorder.forest, surface, self.ui.now());
+        self.ui
+            .recorder
+            .window
+            .frame_runtime
+            .set_animation_step(step);
 
-        self.ui.window.frame_runtime.end_frame();
+        self.ui.recorder.window.frame_runtime.end_frame();
 
         // Held events apply against this frame's cascade; what input owes the frame asks for it
         // here, since no host event will.
         let double_click = self.ui.double_click_interval();
-        if self.ui.window.input.admit_held(double_click) {
-            self.ui.window.frame_runtime.request_repaint();
+        if self.ui.recorder.window.input.admit_held(double_click) {
+            self.ui.recorder.window.frame_runtime.request_repaint();
         }
         // An image that streams takes its next band from a frame, and the app shows it from one.
-        if self.ui.window.resources.images().is_streaming() {
-            self.ui.window.frame_runtime.request_repaint();
+        if self.ui.recorder.window.resources.images().is_streaming() {
+            self.ui.recorder.window.frame_runtime.request_repaint();
         }
 
         // A frame that only follows leads none, but where it changed an image another window draws.
         let images_moved = self
             .ui
+            .recorder
             .window
             .frame_runtime
-            .images_moved(self.ui.window.resources.images().epoch());
+            .images_moved(self.ui.recorder.window.resources.images().epoch());
         let leads = match plan {
             _ if images_moved => Some(FrameCause::Driven),
             FramePlan::PaintOnly => None,
             FramePlan::FullRecord { leads, .. } => leads,
         };
 
-        let key = self.ui.window.input.arranged.cascade.key;
+        let key = self.ui.recorder.window.input.arranged.cascade.key;
         let same = mem::replace(&mut self.recorded, key) == key;
-        let activity = if busy || !same || images_moved || self.ui.window.input.is_held() {
+        let activity = if busy || !same || images_moved || self.ui.recorder.window.input.is_held() {
             FrameActivity::Changed
         } else if damage.is_none() {
-            FrameActivity::Still(self.ui.window.frame_runtime.asks_itself())
-        } else if self.ui.window.frame_runtime.stepped() {
+            FrameActivity::Still(self.ui.recorder.window.frame_runtime.asks_itself())
+        } else if self.ui.recorder.window.frame_runtime.stepped() {
             FrameActivity::Animated
         } else {
             FrameActivity::Changed
         };
 
         RecordedFrame {
-            asked: self.ui.window.frame_runtime.asked(),
-            repaint_at: self.ui.window.frame_runtime.next_wake(),
-            earliest_repaint_at: self.ui.window.frame_runtime.earliest_repaint_at,
+            asked: self.ui.recorder.window.frame_runtime.asked(),
+            repaint_at: self.ui.recorder.window.frame_runtime.next_wake(),
+            earliest_repaint_at: self.ui.recorder.window.frame_runtime.earliest_repaint_at,
             plan: damage.map(|damage| RenderPlan {
                 clear: baseline.clear,
                 damage,
@@ -521,31 +573,35 @@ impl WindowFrames {
     /// said again in the new one.
     ///
     /// [`Input`]: crate::input::Input
-    fn warmup<T: App>(&mut self, app: &mut T) {
+    fn warmup<T: App<Action = A>>(&mut self, app: &mut T) {
         tracy::zone!("WindowFrames::record_pass.warmup");
         let opened_at = self.ui.display().scale_factor();
-        let scratch = self.ui.window.input.warmup_scratch();
-        let saved_input = mem::replace(&mut self.ui.window.input, scratch);
+        let scratch = self.ui.recorder.window.input.warmup_scratch();
+        let saved_input = mem::replace(&mut self.ui.recorder.window.input, scratch);
         let _ = self.record_pass(app, RecordPass::Warmup);
-        let warmup_input = mem::replace(&mut self.ui.window.input, saved_input);
-        self.ui.window.input.adopt_warmup(warmup_input);
+        let warmup_input = mem::replace(&mut self.ui.recorder.window.input, saved_input);
+        self.ui.recorder.window.input.adopt_warmup(warmup_input);
         let scale = self.ui.display().scale_factor();
         if scale != opened_at {
-            self.ui.window.input.restate_scale(opened_at, scale);
+            self.ui
+                .recorder
+                .window
+                .input
+                .restate_scale(opened_at, scale);
         }
-        self.ui.window.input.refresh_pointer_targets();
-        self.ui.window.frame_runtime.withdraw_requests();
+        self.ui.recorder.window.input.refresh_pointer_targets();
+        self.ui.recorder.window.frame_runtime.withdraw_requests();
     }
 
     /// One `pre_record`, user record, `post_record` cycle; returns whether it saw action input,
     /// which triggers a second pass.
-    fn record_pass<T: App>(&mut self, app: &mut T, pass: RecordPass) -> bool {
+    fn record_pass<T: App<Action = A>>(&mut self, app: &mut T, pass: RecordPass) -> bool {
         let action_flag = self.record_user(app, pass);
         self.post_record();
         action_flag
     }
 
-    fn record_user<T: App>(&mut self, app: &mut T, pass: RecordPass) -> bool {
+    fn record_user<T: App<Action = A>>(&mut self, app: &mut T, pass: RecordPass) -> bool {
         self.pre_record(pass);
         // Synthetic viewport root for Layer::Main; else the first user node becomes the root and
         // layout forces its rect to the surface, overriding its `Sizing` / `Sense`.
@@ -557,8 +613,8 @@ impl WindowFrames {
             tracy::zone!("WindowFrames::record_user");
             app.record(Frame::new(&mut self.ui));
         }
-        let action_flag = self.ui.window.input.take_action_flag();
-        if self.ui.window.settings.debug_overlay.frame_stats {
+        let action_flag = self.ui.recorder.window.input.take_action_flag();
+        if self.ui.recorder.window.settings.debug_overlay.frame_stats {
             frame_stats_readout::record(&mut self.ui);
         }
         self.ui.close_node();
@@ -572,55 +628,65 @@ impl WindowFrames {
     /// `finalize_frame`'s sweep.
     fn pre_record(&mut self, pass: RecordPass) {
         tracy::zone!("WindowFrames::pre_record");
-        self.ui.window.frame_runtime.begin_pass(pass);
+        self.ui.recorder.window.frame_runtime.begin_pass(pass);
         // A second pass keeps the first's watches: an app reads its input in the first alone, and
         // what that pass watched must still wake the window. Cost: a widget gone from the second
         // keeps its watch for one more frame, which at most asks one spare frame.
         if pass == RecordPass::First {
-            self.ui.window.input.clear_watches();
+            self.ui.recorder.window.input.clear_watches();
         }
-        self.ui.forest.pre_record();
-        self.ui.window.input.pre_record();
-        self.ui.window.host.window_requests.begin_pass();
-        self.ui.overlays.begin_pass();
-        self.ui.layout_reads.clear();
+        self.ui.recorder.forest.pre_record();
+        self.ui.recorder.window.input.pre_record();
+        self.ui.recorder.window.host.window_requests.begin_pass();
+        self.ui.recorder.overlays.begin_pass();
+        self.ui.recorder.layout_reads.clear();
     }
 
     /// Record half of a pass: finalize hashes, measure, arrange, cascade, and ask for a relayout
     /// where the pass read the layout before it for what this one no longer holds. Cascade runs
-    /// here so pass B of a `request_relayout` frame reads pass A's rects via [`Ui::response_for`].
+    /// here so pass B of a `request_relayout` frame reads pass A's rects via [`Recorder::response_for`](crate::widget::Recorder::response_for).
     /// Stale cache entries can't match live keys and are reaped in `finalize_frame`.
     fn post_record(&mut self) {
         tracy::zone!("WindowFrames::post_record");
-        self.ui.forest.post_record();
+        self.ui.recorder.forest.post_record();
         self.layout.run(
-            &self.ui.forest,
-            self.ui.window.frame_runtime.stamp().display.logical_rect(),
-            &mut self.ui.window.input.arranged.layout,
+            &self.ui.recorder.forest,
+            self.ui
+                .recorder
+                .window
+                .frame_runtime
+                .stamp()
+                .display
+                .logical_rect(),
+            &mut self.ui.recorder.window.input.arranged.layout,
         );
-        let display = self.ui.window.frame_runtime.stamp().display;
-        let arranged_at = self.ui.window.input.arranged_scale();
+        let display = self.ui.recorder.window.frame_runtime.stamp().display;
+        let arranged_at = self.ui.recorder.window.input.arranged_scale();
         self.cascade.run(
             CascadeSource {
-                forest: &self.ui.forest,
-                layout: &self.ui.window.input.arranged.layout,
+                forest: &self.ui.recorder.forest,
+                layout: &self.ui.recorder.window.input.arranged.layout,
                 display,
-                font_epoch: self.ui.window.resources.text().font_epoch(),
+                font_epoch: self.ui.recorder.window.resources.text().font_epoch(),
             },
-            &mut self.ui.window.input.arranged.cascade,
+            &mut self.ui.recorder.window.input.arranged.cascade,
         );
         let scale = display.scale_factor();
         if let Some(arranged_at) = arranged_at
             && arranged_at != scale
         {
-            self.ui.window.input.restate_scale(arranged_at, scale);
+            self.ui
+                .recorder
+                .window
+                .input
+                .restate_scale(arranged_at, scale);
         }
         if self
             .ui
             .layout_reads
-            .is_stale(&self.ui.window.input.arranged)
+            .is_stale(&self.ui.recorder.window.input.arranged)
         {
-            self.ui.window.frame_runtime.request_relayout();
+            self.ui.recorder.window.frame_runtime.request_relayout();
         }
     }
 
@@ -629,16 +695,21 @@ impl WindowFrames {
     /// pass A and returning in pass B keeps its state.
     fn finalize_frame(&mut self) {
         tracy::zone!("WindowFrames::finalize_frame");
-        let removed = self.ui.forest.ids.rollover();
+        let removed = self.ui.recorder.forest.ids.rollover();
         self.layout.end_frame(removed);
         self.ui
+            .recorder
             .window
             .memory
-            .sweep(removed, self.ui.window.frame_runtime.pass_stamp());
+            .sweep(removed, self.ui.recorder.window.frame_runtime.pass_stamp());
 
-        let hover_moved = self.ui.window.input.settle();
-        let loops = self.ui.window.resources.settings().loop_policy();
-        self.ui.window.frame_runtime.carry_hover(hover_moved, loops);
+        let hover_moved = self.ui.recorder.window.input.settle();
+        let loops = self.ui.recorder.window.resources.settings().loop_policy();
+        self.ui
+            .recorder
+            .window
+            .frame_runtime
+            .carry_hover(hover_moved, loops);
     }
 }
 
@@ -656,7 +727,7 @@ pub(crate) mod internals {
     use crate::ui::window_frames::WindowFrames;
     use std::rc::Rc;
 
-    impl WindowFrames {
+    impl<A> WindowFrames<A> {
         /// Load `theme` and hold it for `scheme`.
         pub(crate) fn set_scheme_theme(
             &mut self,
@@ -678,14 +749,14 @@ pub(crate) mod internals {
 
         /// One layout run over the recorded forest into `out`, as a bench times it alone.
         pub(crate) fn run_layout(&mut self, surface: Rect, out: &mut Layout) {
-            self.layout.run(&self.ui.forest, surface, out);
+            self.layout.run(&self.ui.recorder.forest, surface, out);
         }
 
         /// One record pass of `app` alone, its hashes finalized: no layout, cascade, damage or
         /// frame sweep, so a bench times record apart from the stages after it.
-        pub(crate) fn record_alone<T: App>(&mut self, app: &mut T) {
+        pub(crate) fn record_alone<T: App<Action = A>>(&mut self, app: &mut T) {
             let _ = self.record_user(app, RecordPass::First);
-            self.ui.forest.post_record();
+            self.ui.recorder.forest.post_record();
         }
     }
 }
@@ -698,10 +769,10 @@ pub(crate) mod test_internals {
     use crate::layout::engine::LayoutEngine;
     use crate::ui::window_frames::WindowFrames;
 
-    impl WindowFrames {
+    impl<A> WindowFrames<A> {
         /// Every `GpuView` this window records.
         pub(crate) const fn gpu_views(&self) -> &GpuViews {
-            &self.ui.window.memory.gpu_views
+            &self.ui.recorder.window.memory.gpu_views
         }
 
         pub(crate) const fn layout(&self) -> &LayoutEngine {

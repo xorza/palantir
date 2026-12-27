@@ -27,7 +27,7 @@
 //! 4. **Read the first record pass.** Pass B has no edges, so [`Harness::frame_value`] keeps
 //!    pass A's value.
 //! 5. **The closure's side effects run once per pass too.** Anything that adds up across frames
-//!    reads pass A alone ([`Ui::record_pass`](crate::Ui::record_pass)) or is idempotent.
+//!    reads pass A alone ([`Recorder::record_pass`](crate::widget::Recorder::record_pass)) or is idempotent.
 //! 6. **One clock, two doors.** [`Harness::advance`] and [`Harness::set_time`] move the time that
 //!    stamps both frames and input.
 //! 7. **A frozen clock makes every click one run of clicks**: the double-click interval is 500 ms
@@ -86,7 +86,7 @@ use crate::primitives::reduction::Reductions;
 use crate::renderer::row_table::RowTable;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
-use crate::ui::app::App;
+use crate::ui::app::{App, Recorded};
 use crate::ui::assets::Assets;
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::{FrameReport, RecordedFrame};
@@ -99,6 +99,7 @@ use crate::window::window_commands::WindowCommand;
 use crate::window::window_directory::WindowDirectory;
 use crate::window::window_token::WindowToken;
 use glam::{UVec2, Vec2};
+use std::convert::Infallible;
 use std::mem;
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
@@ -109,10 +110,11 @@ use std::time::{Duration, Instant};
 /// ```
 /// use palantir::{Button, Configure, Harness, Ui, WidgetId};
 /// use palantir::glam::UVec2;
+/// use std::convert::Infallible;
 ///
 /// let mut h = Harness::new(UVec2::new(200, 100));
 /// let mut clicks = 0;
-/// let mut screen = |ui: &mut Ui| {
+/// let mut screen = |ui: &mut Ui<Infallible>| {
 ///     if Button::new().id(WidgetId::from_hash("inc")).label("click me").show(ui).clicked() {
 ///         clicks += 1;
 ///     }
@@ -124,8 +126,8 @@ use std::time::{Duration, Instant};
 /// ```
 #[derive(Debug)]
 #[must_use]
-pub struct Harness {
-    window: HeadlessWindow,
+pub struct Harness<A = Infallible> {
+    window: HeadlessWindow<A>,
     /// How far frames run, and the window's size, held by its texture where it paints.
     paint: HarnessPaint,
     /// Moves only on [`Self::advance`] and [`Self::set_time`], the frames a
@@ -289,8 +291,10 @@ impl Harness {
     pub const fn builder(size: UVec2) -> HarnessBuilder {
         HarnessBuilder::new(size)
     }
+}
 
-    fn open(window: HeadlessWindow, paint: HarnessPaint, pace: SettlePace) -> Self {
+impl<A: 'static> Harness<A> {
+    fn open(window: HeadlessWindow<A>, paint: HarnessPaint, pace: SettlePace) -> Self {
         Self {
             window,
             paint,
@@ -306,28 +310,28 @@ impl Harness {
 
     /// Run one frame of `record`, which runs once, twice or not at all. Runs the frames held
     /// input still owes first (rule 12).
-    pub fn frame(&mut self, mut record: impl FnMut(&mut Ui)) -> FrameReport {
-        self.frame_app(&mut record)
+    pub fn frame(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport {
+        self.frame_app(&mut Recorded::new(record))
     }
 
     /// Run one frame of a whole [`App`], as a host does, after the frames held input owes.
-    pub fn frame_app(&mut self, app: &mut impl App) -> FrameReport {
+    pub fn frame_app(&mut self, app: &mut impl App<Action = A>) -> FrameReport {
         self.frame_app_recorded(app).report()
     }
 
     /// [`Self::frame_app`] with the render plan and the passes behind its report.
-    pub(crate) fn frame_app_recorded(&mut self, app: &mut impl App) -> RecordedFrame {
+    pub(crate) fn frame_app_recorded(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
         self.windows.begin();
         self.frame_after_held(app)
     }
 
     /// Exactly one frame, delivering nothing held.
-    pub fn step(&mut self, mut record: impl FnMut(&mut Ui)) -> FrameReport {
-        self.step_recorded(&mut record).report()
+    pub fn step(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport {
+        self.step_recorded(&mut Recorded::new(record)).report()
     }
 
     /// [`Self::step`] of a whole [`App`], with the render plan and the passes behind its report.
-    pub(crate) fn step_recorded(&mut self, app: &mut impl App) -> RecordedFrame {
+    pub(crate) fn step_recorded(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
         self.windows.begin();
         self.drive(app)
     }
@@ -338,19 +342,19 @@ impl Harness {
     ///
     /// When the frame ran no record pass (rule 9).
     #[track_caller]
-    pub fn frame_value<R>(&mut self, mut record: impl FnMut(&mut Ui) -> R) -> R {
+    pub fn frame_value<R>(&mut self, mut record: impl FnMut(&mut Ui<A>) -> R) -> R {
         self.windows.begin();
-        self.deliver_held_input(&mut |ui: &mut Ui| {
+        self.deliver_held_input(&mut Recorded::new(|ui: &mut Ui<A>| {
             record(ui);
-        });
+        }));
         let mut first = None;
-        self.drive(&mut |ui: &mut Ui| {
+        self.drive(&mut Recorded::new(|ui: &mut Ui<A>| {
             // `record` runs on every pass: skipping it would record an empty tree.
             let value = record(ui);
             if ui.record_pass() == RecordPass::First {
                 first = Some(value);
             }
-        });
+        }));
         first.expect(
             "the frame ran no record pass: a paint animation was its only cause, as a focused \
              TextEdit's caret blink is. Feed an input or request a repaint first.",
@@ -358,7 +362,7 @@ impl Harness {
     }
 
     /// `id`'s response, read inside pass A: the one way to read a one-frame edge.
-    pub fn response_in(&mut self, id: WidgetId, mut record: impl FnMut(&mut Ui)) -> Response {
+    pub fn response_in(&mut self, id: WidgetId, mut record: impl FnMut(&mut Ui<A>)) -> Response {
         self.frame_value(move |ui| {
             record(ui);
             ui.response_for(id)
@@ -366,10 +370,11 @@ impl Harness {
     }
 
     /// `frames` frames of `record` whose reports go unread; two is the usual least.
-    pub fn prime(&mut self, frames: u32, mut record: impl FnMut(&mut Ui)) {
+    pub fn prime(&mut self, frames: u32, record: impl FnMut(&mut Ui<A>)) {
         self.windows.begin();
+        let mut app = Recorded::new(record);
         for _ in 0..frames {
-            self.frame_after_held(&mut record);
+            self.frame_after_held(&mut app);
         }
     }
 
@@ -398,12 +403,13 @@ impl Harness {
     /// When `dt` is past the longest step an animation integrates, 0.1 s, which would end it
     /// short with no sign.
     #[track_caller]
-    pub fn advance_frames(&mut self, frames: u32, dt: Duration, mut record: impl FnMut(&mut Ui)) {
+    pub fn advance_frames(&mut self, frames: u32, dt: Duration, record: impl FnMut(&mut Ui<A>)) {
         Self::assert_frame_dt(dt);
         self.windows.begin();
+        let mut app = Recorded::new(record);
         for _ in 0..frames {
             self.advance(dt);
-            self.frame_after_held(&mut record);
+            self.frame_after_held(&mut app);
         }
     }
 
@@ -453,7 +459,7 @@ impl Harness {
 
     /// Ask the window to close, as its close button does: the next frame reads
     /// [`Window::close_requested`](crate::Window::close_requested), and the [`Self::window_commands`] of the call that runs it hold the
-    /// close unless that frame calls [`Ui::keep_open`].
+    /// close unless that frame calls [`Recorder::keep_open`](crate::widget::Recorder::keep_open).
     pub const fn request_close(&mut self) -> &mut Self {
         self.window.frames.request_close();
         self
@@ -731,7 +737,10 @@ impl Harness {
     /// This harness with `app`, driven through the [`AgentWindow`](crate::AgentWindow) verbs a
     /// [`Remote`](crate::Remote) offers on a live window: play, settle, shot, read, query, find and
     /// widgets.
-    pub const fn session<'h, A>(&'h mut self, app: &'h mut A) -> HarnessSession<'h, A> {
+    pub const fn session<'h, T: App<Action = A>>(
+        &'h mut self,
+        app: &'h mut T,
+    ) -> HarnessSession<'h, T> {
         HarnessSession { harness: self, app }
     }
 
@@ -910,7 +919,11 @@ impl Harness {
     /// # Panics
     ///
     /// Panics where the window's pixels pass the device's `max_buffer_size`.
-    pub fn capture(&mut self, app: &mut impl App, pixels: &mut Vec<u8>) -> Result<(), PlayError> {
+    pub fn capture(
+        &mut self,
+        app: &mut impl App<Action = A>,
+        pixels: &mut Vec<u8>,
+    ) -> Result<(), PlayError> {
         if !self.paint.paints() {
             return Err(PlayError::NoPixels);
         }
@@ -937,29 +950,29 @@ impl Harness {
     }
 
     /// The window's `Ui`, for what no method here reads.
-    pub const fn ui(&self) -> &Ui {
+    pub const fn ui(&self) -> &Ui<A> {
         self.window.frames.ui()
     }
 
     /// The window's `Ui`, to change what no method here changes.
-    pub const fn ui_mut(&mut self) -> &mut Ui {
+    pub const fn ui_mut(&mut self) -> &mut Ui<A> {
         self.window.frames.ui_mut()
     }
 
     /// One frame of `app`, after those held input owes.
-    fn frame_after_held(&mut self, app: &mut impl App) -> RecordedFrame {
+    fn frame_after_held(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
         self.deliver_held_input(app);
         self.drive(app)
     }
 
-    fn deliver_held_input(&mut self, app: &mut impl App) {
+    fn deliver_held_input(&mut self, app: &mut impl App<Action = A>) {
         while self.ui().input().has_held_input() {
             self.drive(app);
         }
     }
 
     /// One frame of `app` no sooner than the reduced-power interval lets it (rule 13).
-    fn drive(&mut self, app: &mut impl App) -> RecordedFrame {
+    fn drive(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
         if let Some(at) = self.earliest_repaint_at {
             self.time = self.time.max(at);
         }
@@ -969,7 +982,7 @@ impl Harness {
     /// One frame of `app` at the harness's time: record to the harness's depth, keep the window
     /// commands, and paint onto the target at [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu)
     /// while the device lives.
-    fn run_frame(&mut self, app: &mut impl App) -> RecordedFrame {
+    fn run_frame(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
         let now = self.time;
         let recorded = match &mut self.paint {
             HarnessPaint::Cpu { size, rows } => {
@@ -1007,7 +1020,11 @@ impl Harness {
     /// whose work the frames wait on: one that asks as it works, as a progress spinner does, gets a
     /// frame's time of real time for its next wake before each. Past `limit` of real time it ends
     /// unsettled.
-    fn settle_frames_of(&mut self, app: &mut impl App, limit: Duration) -> Result<u32, PlayError> {
+    fn settle_frames_of(
+        &mut self,
+        app: &mut impl App<Action = A>,
+        limit: Duration,
+    ) -> Result<u32, PlayError> {
         let first = self.ui().record_frame_idx();
         let began = Instant::now();
         let busy_limit = self.pace.background_wait.saturating_mul(BUSY_SETTLE_WAITS);
@@ -1073,7 +1090,7 @@ impl Harness {
     /// Move the clock to where the next press starts a new run of clicks, with the frames a window
     /// would run meanwhile: each at the time the last one asked, and no sooner than a frame's time
     /// after it, so the double-click interval over a frame's time bounds them.
-    fn pass_click_run(&mut self, app: &mut impl App) {
+    fn pass_click_run(&mut self, app: &mut impl App<Action = A>) {
         let Some(next_run) = self.next_click_run() else {
             return;
         };
@@ -1094,7 +1111,7 @@ impl Harness {
     }
 
     /// One frame of `app`, one frame's time after the last.
-    fn next_frame(&mut self, app: &mut impl App) -> RecordedFrame {
+    fn next_frame(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
         self.advance(self.pace.frame_dt);
         self.frame_after_held(app)
     }
@@ -1162,6 +1179,7 @@ pub(crate) mod internals {
     use crate::theme::color_scheme::ColorScheme;
     use crate::theme::error::ThemeEffectError;
     use crate::ui::Ui;
+    use crate::ui::app::Recorded;
     use crate::ui::frame_report::RecordedFrame;
     use crate::ui::window_frames::WindowFrames;
     use std::rc::Rc;
@@ -1183,7 +1201,7 @@ pub(crate) mod internals {
         }
     }
 
-    impl Harness {
+    impl<A: 'static> Harness<A> {
         /// Load `theme` and show it for `scheme`, as an app does at a record.
         ///
         /// # Errors
@@ -1197,8 +1215,8 @@ pub(crate) mod internals {
             self.window.frames.set_scheme_theme(scheme, theme)
         }
 
-        pub(crate) fn frame_recorded(&mut self, mut record: impl FnMut(&mut Ui)) -> RecordedFrame {
-            self.frame_app_recorded(&mut record)
+        pub(crate) fn frame_recorded(&mut self, record: impl FnMut(&mut Ui<A>)) -> RecordedFrame {
+            self.frame_app_recorded(&mut Recorded::new(record))
         }
 
         pub(crate) const fn render_buffer(&self) -> &RenderBuffer {
@@ -1248,11 +1266,11 @@ pub(crate) mod internals {
             target.read_back()
         }
 
-        pub(crate) const fn frames(&self) -> &WindowFrames {
+        pub(crate) const fn frames(&self) -> &WindowFrames<A> {
             &self.window.frames
         }
 
-        pub(crate) const fn frames_mut(&mut self) -> &mut WindowFrames {
+        pub(crate) const fn frames_mut(&mut self) -> &mut WindowFrames<A> {
             &mut self.window.frames
         }
 
@@ -1293,7 +1311,7 @@ pub(crate) mod test_internals {
     use crate::scene::layer::Layer;
     use crate::scene::tree::node_id::NodeId;
     use crate::ui::Ui;
-    use crate::ui::app::App;
+    use crate::ui::app::{App, Recorded};
     use crate::ui::frame_report::RecordedFrame;
     use crate::ui::loop_policy::LoopPolicy;
     use crate::ui::record_pass::RecordPass;
@@ -1310,6 +1328,33 @@ pub(crate) mod test_internals {
     const FIXTURE_FONT_SIZE: f32 = 16.0;
 
     impl Harness {
+        /// A window of `size` that shapes with the mono fallback at [`FIXTURE_FONT_SIZE`], whose
+        /// metrics this crate's tests compute by hand.
+        pub(crate) fn mono(size: UVec2) -> Self {
+            Self::builder(size).mono().build().with_fixture_font_size()
+        }
+
+        /// [`Self::mono`] with a cold recorder: frame 1 runs the warmup pass.
+        pub(crate) fn cold(size: UVec2) -> Self {
+            Self::builder(size)
+                .mono()
+                .cold()
+                .build()
+                .with_fixture_font_size()
+        }
+
+        /// A recording window of `size` over `resources`, which other harnesses may share as
+        /// windows of one host: it takes the first token none of them holds.
+        pub(crate) fn from_resources(resources: UiResources, size: UVec2) -> Self {
+            let token = (0..u64::MAX)
+                .map(WindowToken)
+                .find(|token| !resources.windows().contains(*token))
+                .expect("a free token");
+            Self::builder(size).build_over(resources, token)
+        }
+    }
+
+    impl<A: 'static> Harness<A> {
         pub(crate) fn set_pixel_snap(&mut self, pixel_snap: bool) -> &mut Self {
             self.window
                 .cpu
@@ -1369,12 +1414,6 @@ pub(crate) mod test_internals {
             }
         }
 
-        /// A window of `size` that shapes with the mono fallback at [`FIXTURE_FONT_SIZE`], whose
-        /// metrics this crate's tests compute by hand.
-        pub(crate) fn mono(size: UVec2) -> Self {
-            Self::builder(size).mono().build().with_fixture_font_size()
-        }
-
         /// This harness framing at [`FIXTURE_FONT_SIZE`], for a test that computes text metrics
         /// by hand.
         pub(crate) fn with_fixture_font_size(mut self) -> Self {
@@ -1382,44 +1421,28 @@ pub(crate) mod test_internals {
             self
         }
 
-        /// [`Self::mono`] with a cold recorder: frame 1 runs the warmup pass.
-        pub(crate) fn cold(size: UVec2) -> Self {
-            Self::builder(size)
-                .mono()
-                .cold()
-                .build()
-                .with_fixture_font_size()
-        }
-
-        /// A recording window of `size` over `resources`, which other harnesses may share as
-        /// windows of one host: it takes the first token none of them holds.
-        pub(crate) fn from_resources(resources: UiResources, size: UVec2) -> Self {
-            let token = (0..u64::MAX)
-                .map(WindowToken)
-                .find(|token| !resources.windows().contains(*token))
-                .expect("a free token");
-            Self::builder(size).build_over(resources, token)
-        }
-
         pub(crate) fn frame_passes<R>(
             &mut self,
-            mut record: impl FnMut(&mut Ui) -> R,
+            mut record: impl FnMut(&mut Ui<A>) -> R,
         ) -> Passes<R> {
             self.windows.begin();
-            self.deliver_held_input(&mut |ui: &mut Ui| {
+            self.deliver_held_input(&mut Recorded::new(|ui: &mut Ui<A>| {
                 record(ui);
-            });
+            }));
             self.step_passes(record)
         }
 
-        pub(crate) fn step_passes<R>(&mut self, mut record: impl FnMut(&mut Ui) -> R) -> Passes<R> {
+        pub(crate) fn step_passes<R>(
+            &mut self,
+            mut record: impl FnMut(&mut Ui<A>) -> R,
+        ) -> Passes<R> {
             let mut values = Vec::new();
-            let recorded = self.drive(&mut |ui: &mut Ui| {
+            let recorded = self.drive(&mut Recorded::new(|ui: &mut Ui<A>| {
                 let value = record(ui);
                 if ui.record_pass() != RecordPass::Warmup {
                     values.push(value);
                 }
-            });
+            }));
             Passes { values, recorded }
         }
 
@@ -1427,10 +1450,10 @@ pub(crate) mod test_internals {
         /// repaints whole.
         pub(crate) fn frame_without_baseline(
             &mut self,
-            mut record: impl FnMut(&mut Ui),
+            record: impl FnMut(&mut Ui<A>),
         ) -> RecordedFrame {
             self.window.frames.invalidate_target_contents();
-            self.drive(&mut record)
+            self.drive(&mut Recorded::new(record))
         }
 
         /// Frames of `app` until one asks no repaint, as a session's settle runs them; the frames
@@ -1439,12 +1462,12 @@ pub(crate) mod test_internals {
         /// # Panics
         ///
         /// When the window does not settle.
-        pub(crate) fn settled(&mut self, app: &mut impl App) -> u32 {
+        pub(crate) fn settled(&mut self, app: &mut impl App<Action = A>) -> u32 {
             self.settle_frames_of(app, Duration::MAX)
                 .unwrap_or_else(|error| panic!("{error}"))
         }
 
-        pub(crate) fn under_outer<R>(&mut self, mut f: impl FnMut(&mut Ui) -> R) -> R {
+        pub(crate) fn under_outer<R>(&mut self, mut f: impl FnMut(&mut Ui<A>) -> R) -> R {
             self.frame_value(|ui| {
                 Panel::hstack()
                     .auto_id()

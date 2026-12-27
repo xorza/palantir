@@ -10,8 +10,9 @@
 
 use palantir::bench::scene::BENCH_DPR;
 use palantir::glam::UVec2;
+use palantir::internals::Ui;
 use palantir::internals::{TEXT_SCALE_STEP, TestGpu, isolated_headless_test_gpu};
-use palantir::{Configure, Grid, IconPaint, Panel, Shape, SizeSpec, Track, TranslateScale, Ui};
+use palantir::{Configure, Grid, IconPaint, Panel, Shape, SizeSpec, Track, TranslateScale};
 use palantir_showcase2::{MAIN_WINDOW, Page, Shell};
 
 use crate::fixtures::parked_icons::ParkedIcons;

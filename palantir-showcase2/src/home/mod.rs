@@ -1,13 +1,15 @@
 //! Home: what palantir is, in a sky the GPU draws, a counter beside its own code, and the samples.
 
+use palantir::Recording;
 use std::time::Duration;
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     Assets, Axis, Border, Button, Chrome, ColorEffect, Configure, CubicBezier, EffectName,
     EffectPaint, EffectParams, EffectSource, Justify, LineCap, LineJoin, PaintAnimation,
     PaintRepeat, Panel, Rect, Reduction, RgbaF32, Scroll, Shape, Size, SizeSpec, Sizing, Stroke,
-    Text, TextStyle, TextWrap, Ui, VAlign, WidgetId, fmt,
+    Text, TextStyle, TextWrap, VAlign, WidgetId, fmt,
 };
 
 use crate::app_state::AppState;
@@ -296,7 +298,8 @@ fn count(ui: &mut Ui, k: Kit, opened: Opened) {
     let line = if ui.reductions().motion == Reduction::Reduced {
         ui.intern("The trails stand still, as the system asks.")
     } else if ui.now() < ends {
-        ui.request_repaint_after(ends - ui.now());
+        let left = ends - ui.now();
+        ui.request_repaint_after(left);
         ui.intern("The trails are drawn as they are painted: nothing records.")
     } else {
         let painted = ui.render_frame_idx() - opened.painted;

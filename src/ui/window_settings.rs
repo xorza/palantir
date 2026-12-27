@@ -67,10 +67,11 @@ impl WindowSettings {
 
 #[cfg(test)]
 pub(crate) mod test_internals {
-    use crate::ui::Ui;
     use crate::ui::app::App;
     use crate::ui::frame::Frame;
+    use crate::ui::internals::Ui;
     use crate::ui::window_settings::WindowSettings;
+    use std::convert::Infallible;
 
     /// An app that says `settings` at each record of `record`.
     pub(crate) struct Under<F> {
@@ -79,7 +80,9 @@ pub(crate) mod test_internals {
     }
 
     impl<F: FnMut(&mut Ui)> App for Under<F> {
-        fn record(&mut self, frame: Frame<'_>) {
+        type Action = Infallible;
+
+        fn record(&mut self, frame: Frame<'_, Infallible>) {
             (self.record)(frame.begin(self.settings.clone()));
         }
     }

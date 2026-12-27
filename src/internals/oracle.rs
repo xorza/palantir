@@ -41,7 +41,12 @@ impl Oracle {
     ///
     /// When a retained result differs from its cold counterpart, the damage misses a changed row or
     /// a backdrop keeps a capture of what is no longer under it, naming `label` and the node or row.
-    pub fn step(&mut self, h: &mut Harness, label: &str, app: &mut impl App) -> FrameReport {
+    pub fn step<A: 'static>(
+        &mut self,
+        h: &mut Harness<A>,
+        label: &str,
+        app: &mut impl App<Action = A>,
+    ) -> FrameReport {
         let recorded = h.step_recorded(app);
         self.check_frame(h, &recorded, label);
         recorded.report()
@@ -49,7 +54,12 @@ impl Oracle {
 
     /// Run every oracle against the frame `h` just ran, recorded as `recorded`; panics as
     /// [`Self::step`].
-    pub(crate) fn check_frame(&mut self, h: &Harness, recorded: &RecordedFrame, label: &str) {
+    pub(crate) fn check_frame<A: 'static>(
+        &mut self,
+        h: &Harness<A>,
+        recorded: &RecordedFrame,
+        label: &str,
+    ) {
         assert_layout_matches_cold(h, label);
         assert_cascade_matches_cold(h, label);
         self.check_damage(h, recorded, label);
@@ -57,7 +67,7 @@ impl Oracle {
 
     /// Rows in one frame and not the other, and overlaps whose paint order flipped, must sit inside
     /// the painted damage; compared per owner as a multiset of [`RowKey`]s.
-    fn check_damage(&mut self, h: &Harness, recorded: &RecordedFrame, label: &str) {
+    fn check_damage<A: 'static>(&mut self, h: &Harness<A>, recorded: &RecordedFrame, label: &str) {
         self.cur.clear();
         h.ui().cascade().owned_paints(
             h.ui().forest(),
@@ -138,7 +148,7 @@ impl Oracle {
     /// paint before it in the same order, none of them a backdrop found stale itself. A backdrop
     /// that reads past the footprint its key had is left out, as the ledger captures it whatever
     /// the damage says. Takes both frames' rows sorted.
-    fn check_backdrops(&self, h: &Harness, surface: Rect, label: &str) {
+    fn check_backdrops<A: 'static>(&self, h: &Harness<A>, surface: Rect, label: &str) {
         let dirty = h.frames().damage().dirty_backdrops();
         for (above, placed) in self.cur_backdrops.iter().enumerate() {
             let PlaneBackdrop { key, plan, .. } = placed.backdrop;
@@ -231,7 +241,7 @@ fn shows(rect: Rect, within: Rect) -> bool {
 /// every plane's result equals the last frame's: each node's arranged rect and scroll content, and
 /// each shaped run's extent and buffer key, as a stale measure can arrange at the right rect while
 /// it paints the text it was shaped to. `label` names the failure.
-pub(crate) fn assert_layout_matches_cold(h: &Harness, label: &str) {
+pub(crate) fn assert_layout_matches_cold<A: 'static>(h: &Harness<A>, label: &str) {
     let mut engine = LayoutEngine::new(h.ui().shaper().clone());
     let mut cold = Layout::default();
     engine.run(h.ui().forest(), h.ui().display().logical_rect(), &mut cold);
@@ -259,7 +269,7 @@ pub(crate) fn assert_layout_matches_cold(h: &Harness, label: &str) {
 
 /// Rebuild the cascade in full over the frame's layout and assert the retained one equals it; the
 /// layout oracle reports layout disagreements.
-fn assert_cascade_matches_cold(h: &Harness, label: &str) {
+fn assert_cascade_matches_cold<A: 'static>(h: &Harness<A>, label: &str) {
     let mut cold = Cascade::default();
     CascadeEngine::default().run(
         CascadeSource {

@@ -14,7 +14,7 @@ use palantir_derive::{Animatable, Lerp};
 
 /// What covers a box: its fill, its border and its shadow, as CSS pairs `background-color` with
 /// `border` and `box-shadow`. A rect, a circle and a triangle take it
-/// ([`Ui::add_shape`](crate::Ui::add_shape)), and a node's [`Chrome`](crate::Chrome) holds one
+/// ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)), and a node's [`Chrome`](crate::Chrome) holds one
 /// beside its corners. [`Self::NONE`] paints nothing. A shape wears a material under it through
 /// [`Self::with_material`], and nothing else does (`src/shape/AGENTS.md`, "A material is a
 /// shape's paint").

@@ -11,39 +11,39 @@ use std::ops::Deref;
 ///
 /// ```compile_fail,E0308
 /// # use palantir::{Button, Frame};
-/// fn record(frame: Frame<'_>) {
+/// fn record<A>(frame: Frame<'_, A>) {
 ///     Button::new().label("Save").show(frame);
 /// }
 /// ```
 ///
 /// ```compile_fail,E0382
 /// # use palantir::{Frame, WindowSettings};
-/// fn record(frame: Frame<'_>) {
+/// fn record<A>(frame: Frame<'_, A>) {
 ///     frame.begin(WindowSettings::default());
 ///     frame.begin(WindowSettings::default());
 /// }
 /// ```
 #[derive(Debug)]
-pub struct Frame<'a>(&'a mut Ui);
+pub struct Frame<'a, A>(&'a mut Ui<A>);
 
-impl<'a> Frame<'a> {
-    pub(crate) const fn new(ui: &'a mut Ui) -> Self {
+impl<'a, A> Frame<'a, A> {
+    pub(crate) const fn new(ui: &'a mut Ui<A>) -> Self {
         Self(ui)
     }
 
     /// Open the record under the settings the window holds, for an app with none of its own.
-    pub(crate) const fn keep(self) -> &'a mut Ui {
+    pub(crate) const fn keep(self) -> &'a mut Ui<A> {
         self.0
     }
 
     /// Take `settings` as the window's and open its record.
-    pub fn begin(self, settings: WindowSettings) -> &'a mut Ui {
-        self.0.window.apply_settings(settings);
+    pub fn begin(self, settings: WindowSettings) -> &'a mut Ui<A> {
+        self.0.recorder.window.apply_settings(settings);
         self.0
     }
 }
 
-impl Deref for Frame<'_> {
+impl<A> Deref for Frame<'_, A> {
     type Target = Window;
 
     fn deref(&self) -> &Window {

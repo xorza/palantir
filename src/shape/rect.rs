@@ -12,7 +12,7 @@ use crate::shape::geometry::closed_geometry::ClosedGeometry;
 
 /// A rounded rect: the owner's arranged rect or [`Self::at`] a rect of its own, and its corner
 /// radii. A [`Paint`], a [`MaterialPaint`], an effect, an image or an icon covers it
-/// ([`Ui::add_shape`](crate::Ui::add_shape)).
+/// ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)).
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct RectShape {

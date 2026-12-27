@@ -5,7 +5,7 @@
 /// Which layer a widget records in, and what an overlay is. Layers paint bottom-up in declaration
 /// order and hit-test top-down; there is no per-node z-index. An overlay opened inside another
 /// records above it, in the higher of the two layers. Switch with
-/// [`Ui::layer`](crate::Ui::layer); `Popup`, `Modal` and `Tooltip` do it for you.
+/// [`Recorder::layer`](crate::Recording::layer); `Popup`, `Modal` and `Tooltip` do it for you.
 pub enum Layer {
     /// Ordinary content; the default.
     #[default]

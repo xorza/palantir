@@ -1,10 +1,12 @@
 //! Settings: a telescope mount's, checked as they are typed, saved or put back together, and reset
 //! after a question. At rest it asks for no frame, so palantir's frame benches run on it.
 
+use crate::action::Ui;
+use palantir::Recording;
 use palantir::{
     Axis, Button, Checkbox, ComboBox, Configure, DragValue, InternedStr, Key, Panel, RadioGroup,
     RadioLook, Scroll, Separator, Shortcut, SizeSpec, Sizing, Slider, Switch, Text, TextEdit,
-    Tooltip, Ui, VAlign, WidgetId, fmt,
+    Tooltip, VAlign, WidgetId, fmt,
 };
 
 use crate::app_state::AppState;

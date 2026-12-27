@@ -29,11 +29,12 @@ use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
 use crate::shape::Shape;
 use crate::theme::color_scheme::ColorScheme;
-use crate::ui::Ui;
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::FramePaint;
 use crate::ui::frame_report::FrameProcessing;
+use crate::ui::internals::Ui;
 use crate::ui::record_pass::RecordPass;
+use crate::ui::recorder::Recording;
 use crate::ui::resources::UiResources;
 use crate::ui::tests::support::{self, SURFACE};
 use crate::ui::window_frames::WindowFrames;
@@ -43,6 +44,7 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel, text::Text};
 use glam::{UVec2, Vec2};
 use std::collections::HashSet;
+use std::convert::Infallible;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
@@ -347,7 +349,11 @@ fn paint_only_preserves_record_store_for_retained_shapes() {
 /// 255th ramp; a's next frame, paint-only, resolves its gradient again rather than draw b's row.
 #[test]
 fn paint_only_reresolves_gradient_after_other_window_evicts_its_row() {
-    fn rows(frames: &WindowFrames, encoder: &mut Encoder, table: &mut RowTable) -> Vec<LutRow> {
+    fn rows(
+        frames: &WindowFrames<Infallible>,
+        encoder: &mut Encoder,
+        table: &mut RowTable,
+    ) -> Vec<LutRow> {
         let plan = RenderPlan {
             clear: frames.ui().theme().window_bg,
             damage: Damage::Full,
@@ -647,7 +653,7 @@ fn request_relayout_between_frames_is_a_caller_error() {
 
 /// So is a tracked size, which would be tracked by no pass.
 #[test]
-#[should_panic(expected = "Ui::tracked_size outside a record pass")]
+#[should_panic(expected = "Recorder::tracked_size outside a record pass")]
 fn a_tracked_size_between_frames_is_a_caller_error() {
     let mut h = Harness::mono(SURFACE);
     h.ui_mut().tracked_size(WidgetId::from_hash("tracked"));

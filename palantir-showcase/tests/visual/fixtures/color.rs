@@ -8,9 +8,10 @@
 )]
 
 use palantir::glam::{UVec2, Vec2};
+use palantir::internals::Ui;
 use palantir::{
     Block, Chrome, Configure, Fit, FontFamily, IconPaint, Mesh, Panel, RgbaF32, Shape, Sizing,
-    SrgbaU8, Stroke, Text, Ui,
+    SrgbaU8, Stroke, Text,
 };
 
 use crate::fixtures;

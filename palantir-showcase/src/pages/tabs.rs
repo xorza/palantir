@@ -1,14 +1,16 @@
 //! The two tab widgets: a page view bound to an index, and the strip on its own with content of
 //! the app's, close buttons and overflow.
 
+use crate::action::Ui;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
+use palantir::Recording;
 use palantir::{
     Block, Button, Chrome, Configure, Corners, Panel, SizeSpec, Sizing, TabChip, TabItem, TabKey,
-    TabMove, TabOverflow, TabStrip, TabbedView, Text, Ui, fmt,
+    TabMove, TabOverflow, TabStrip, TabbedView, Text, fmt,
 };
 
 /// The pages the view may hold; it opens on the first three, and "+" adds the next missing.

@@ -23,7 +23,7 @@ pub(crate) mod app_settings;
 mod shared_device;
 
 /// One `Rc` over what a host shares, cloned onto each window's `Ui`. Refused: a `HostCpu` that owns
-/// them, as `&mut Ui` has no lifetime and lending them needs `Ui<'res>` at every widget's signature;
+/// them, as `&mut Recorder` has no lifetime and lending them needs `Ui<'res>` at every widget's signature;
 /// an `Rc` per resource, for one concept. Handles an app holds or drops, a
 /// `TextShaper` two hosts may share, a `Theme` too costly to copy and what a thread or wgpu
 /// callback reads keep refcounts of their own.

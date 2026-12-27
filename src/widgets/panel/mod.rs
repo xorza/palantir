@@ -2,7 +2,7 @@
 
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::paint::chrome::Chrome;
-use crate::ui::Ui;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -29,8 +29,12 @@ impl Panel {
     }
 
     /// Records the panel and its `body`.
-    pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
-        let theme = Rc::clone(ui.theme());
+    pub fn show<U: Recording, R>(
+        self,
+        ui: &mut U,
+        body: impl FnOnce(&mut U) -> R,
+    ) -> InnerResponse<R> {
+        let theme = Rc::clone(ui.recorder().theme());
         let widget = self.widget.default_clip(theme.panel_clip);
         let chrome = self.chrome.as_ref().or(theme.panel_chrome.as_ref());
         widget.show(ui, chrome, body)

@@ -1,11 +1,12 @@
 //! [`Stepper`]: `[ − ] value [ + ]` over the app's `i32`, built from the published API as an outside
 //! crate would.
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::widget::{Configurator, Widget};
 use palantir::{
     Align, Chrome, Configure, Corners, Engagement, Key, LineCap, LineJoin, Response, RgbaF32,
-    Sense, Shape, Sizing, Stroke, Text, Ui, VAlign, fmt,
+    Sense, Shape, Sizing, Stroke, Text, VAlign, fmt,
 };
 
 use crate::look::tokens::M;

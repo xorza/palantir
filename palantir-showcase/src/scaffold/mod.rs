@@ -8,6 +8,7 @@
 //! stock look in either scheme. Pages never paint their own root or header; they emit `Section`s,
 //! with fixed `TILE`-square `DemoCell`s for paint demos.
 
+use palantir::Recording;
 pub(crate) mod chip;
 pub(crate) mod demo_cell;
 pub(crate) mod dialog;
@@ -22,7 +23,7 @@ pub(crate) mod tokens;
 /// resolves it, so a rename breaks the build.
 ///
 /// - `api!(Ui::keep_open)`: a value path (function, method, associated const or unit variant).
-/// - `api!(Ui::animate as fn(&mut Ui, ..) -> Animated<f32>)`: a generic function; the pointer type fixes
+/// - `api!(Recorder::animate as fn(&mut Recorder, ..) -> Animated<f32>)`: a generic function; the pointer type fixes
 ///   arguments a turbofish can't.
 /// - `api!(type TabbedView)`: a type, trait or module item, for a method whose generic receiver
 ///   neither form can name.
@@ -45,9 +46,10 @@ pub(crate) use api;
 
 use std::panic::Location;
 
+use crate::action::Ui;
 use palantir::{
     Axis, Block, Border, Checkbox, Chrome, ColorScheme, Configure, Corners, Expander, FontWeight,
-    Panel, RadioGroup, RadioOptions, RgbaF32, SizeSpec, Text, TextInput, TextStyle, TextWrap, Ui,
+    Panel, RadioGroup, RadioOptions, RgbaF32, SizeSpec, Text, TextInput, TextStyle, TextWrap,
     VAlign, WidgetId, fmt,
 };
 

@@ -3,7 +3,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::layout::sizing::Sizing;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::overlay_response::OverlayResponse;
 use crate::widgets::block::Block;

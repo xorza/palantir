@@ -1,11 +1,12 @@
 //! The showcase's shell: a grouped navigation rail and a titled page card, both driven by
 //! [`PAGES`].
 
+use crate::action::{Action, Ui};
 use palantir::{
     Align, App, Assets, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Configure, Corners,
     EditEnd, FocusPolicy, FontFamily, Frame, Justify, Key, Palette, Panel, PopupTrigger, Scroll,
     Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text, TextEdit, TextWrap, Tooltip,
-    Ui, UserScale, VAlign, Vsync, WidgetId, WindowConfig, WindowSettings, WindowToken, fmt,
+    UserScale, VAlign, Vsync, WidgetId, WindowConfig, WindowSettings, WindowToken, fmt,
 };
 
 use crate::app_state::AppState;
@@ -666,7 +667,9 @@ impl Shell {
 }
 
 impl App for Shell {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = Action;
+
+    fn record(&mut self, frame: Frame<'_, Action>) {
         self.app.refresh();
         let window = frame.token();
         let ui = frame.begin(self.app.settings.clone());

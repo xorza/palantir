@@ -1,4 +1,4 @@
-//! [`Animated`]: what one [`Ui::animate`](crate::Ui::animate) call returns.
+//! [`Animated`]: what one [`Recorder::animate`](crate::widget::Recorder::animate) call returns.
 
 use crate::primitives::math::animatable::Animatable;
 

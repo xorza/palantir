@@ -1,12 +1,14 @@
 //! Frames: what brings one, what a frame costs, and how a still window costs nothing.
 
+use palantir::widget::Recorder;
 use std::time::Duration;
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     AddedShape, Align, BatchKind, Block, Button, Chrome, Configure, Corners, Key, MotionRole,
-    PaintAnimation, Panel, Rect, RgbaF32, Shadow, Shape, Shortcut, Sizing, Stroke, Text, Ui,
-    VAlign, Window, fmt,
+    PaintAnimation, Panel, Rect, RgbaF32, Shadow, Shape, Shortcut, Sizing, Stroke, Text, VAlign,
+    Window, fmt,
 };
 
 use crate::app_state::AppState;
@@ -57,8 +59,8 @@ impl Demo for Frames {
             group: Group::Extend,
             seen_in: &[Page::Telemetry],
             apis: &[
-                api!(Ui::request_repaint),
-                api!(Ui::request_repaint_after),
+                api!(Recorder::request_repaint),
+                api!(Recorder::request_repaint_after),
                 api!(AddedShape::animate),
                 api!(PaintAnimation::turn),
                 api!(Window::record_frame_idx),

@@ -13,7 +13,7 @@ use crate::renderer::frontend::Frontend;
 use crate::renderer::render_plan::RenderPlan;
 use crate::scene::plane::Plane;
 use crate::theme::color_scheme::ColorScheme;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::ui::tests::support::{self, SURFACE};
 use crate::ui::ui_preferences::UiPreferences;
 use crate::ui::window_settings::WindowSettings;

@@ -6,7 +6,7 @@ use crate::widgets::text_edit::unicode;
 use std::ops::Range;
 
 /// What the input method is composing, copied out of `Ui` so the pass can show it while
-/// holding `&mut Ui`, and the buffer shown with it.
+/// holding `&mut Recorder`, and the buffer shown with it.
 #[derive(Clone, Default, Debug)]
 pub(super) struct Composition {
     /// The uncommitted text, as a commit would type it; stale when not composing.

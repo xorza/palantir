@@ -1,4 +1,4 @@
-# Window and Ui
+# Types
 
 What lasts between frames, and what records one.
 
@@ -10,6 +10,25 @@ What lasts between frames, and what records one.
 - **`Ui` derefs to its `Window` for reading alone**, with no `DerefMut`: a write is a method of the
   recorder. Makepad's `Cx2d` derefs to its `Cx` so, though mutably
   ([`cx_2d.rs`](https://github.com/makepad/makepad/blob/main/draw/src/cx_2d.rs)).
+- **The compiler checks the action's type: `Ui<A>`**, as iced's `Element<'a, Message>`. An app names
+  it once, in an alias. Refused: a check as the row is made, which finds the mistake only when the
+  widget first shows; Makepad's actions are a `Box<dyn ActionTrait>` its reader casts
+  ([`action.rs`](https://github.com/makepad/makepad/blob/main/platform/src/action.rs)).
+- **What names no `A` is a type of its own below, `Recorder`**, which `&mut Ui<A>` coerces to. So a
+  widget without a body compiles once, in palantir; only what runs a caller's body names `A`, each
+  generic over the body already. GPUI's `Context<'a, T>` derefs to its `App` so
+  ([`context.rs`](https://docs.rs/crate/gpui/0.2.2/source/src/app/context.rs)). Refused: `A` on
+  every widget, which compiles each again in each app.
+- **`Ui` has no default for `A`**, so a helper that forgets it says so at its own line. Refused:
+  `Ui<A = Infallible>`, where `&mut Ui` in a helper means a type no app has.
+- **What hands a record on to a body is a sealed trait's, `Recording`**, for `Recorder` and `Ui<A>`:
+  `with_state`, `with_singleton`, `layer`. The body gets back the type it was called on and may go
+  on recording. A container's `show` is generic over it, not over `A`, as palantir's own widgets put
+  a `Popup` or a `Scroll` in a bare `Recorder`. Every other method is inherent, on one type. Cost:
+  an import. Refused: one on each type, two homes for one method.
+- **A read inside a write takes a line of its own**: `let now = ui.now(); ui.request(now)`, as a
+  borrow through `DerefMut` is not two-phase. `fmt!` binds its arguments first, so it is exempt.
+  Refused: each method again on `Ui`, forwarding.
 
 # Settings
 

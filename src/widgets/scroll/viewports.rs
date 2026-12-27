@@ -5,7 +5,8 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::axis::Axis;
 use crate::scene::scrollbars_def::PanBand;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widgets::scroll::ScrollFrame;
 use crate::widgets::scroll::scroll_state::{ScrollState, WheelPan};
 use glam::Vec2;
@@ -32,7 +33,7 @@ pub(super) struct Viewport {
 
 impl Viewport {
     /// Whether the scroll, as last arranged, has a range to move in along `axis`.
-    fn moves_along(self, ui: &Ui, axis: Axis) -> bool {
+    fn moves_along(self, ui: &Recorder, axis: Axis) -> bool {
         let Self { id, frame, band } = self;
         let geometry = frame.measure(ui, id, ui.response_for(id).layout_rect);
         let state = ui.state::<ScrollState>(id).copied().unwrap_or_default();
@@ -59,7 +60,7 @@ impl Viewports {
     /// The innermost scroll around focus that can move along `axis`, as the wheel would reach it,
     /// which alone takes that axis's keys: a browser scrolls the innermost scroller around focus
     /// that has somewhere to go.
-    pub(super) fn key_owner(&self, ui: &Ui, axis: Axis) -> Option<WidgetId> {
+    pub(super) fn key_owner(&self, ui: &Recorder, axis: Axis) -> Option<WidgetId> {
         self.last
             .iter()
             .rev()
@@ -73,7 +74,7 @@ impl Viewports {
     /// through each scrolling box around it. `None` before `child` has a rect.
     pub(super) fn reveal_between(
         &self,
-        ui: &mut Ui,
+        ui: &mut Recorder,
         scroll: WidgetId,
         child: WidgetId,
     ) -> Option<Rect> {

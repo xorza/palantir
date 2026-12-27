@@ -17,7 +17,7 @@ use glam::Vec2;
 /// A triangle with optional uniform corner rounding, its corners in logical px from its rect's
 /// top-left. The rect is the owner's arranged rect or [`Self::at`]; [`Self::fit`] fits the corners
 /// into it. Painted by a [`Paint`], a [`MaterialPaint`], an [`ImagePaint`](crate::ImagePaint) or an
-/// [`EffectPaint`](crate::EffectPaint) ([`Ui::add_shape`](crate::Ui::add_shape)); a gradient spans
+/// [`EffectPaint`](crate::EffectPaint) ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)); a gradient spans
 /// the rounded triangle's bounding box, as SVG's `objectBoundingBox` does.
 #[derive(Clone, Copy, Debug)]
 #[must_use]
@@ -68,7 +68,7 @@ impl TriangleShape {
     }
 }
 
-/// [`Ui::add_shape`](crate::Ui::add_shape) panics on a shadow, which a triangle casts none of.
+/// [`Recorder::add_shape`](crate::widget::Recorder::add_shape) panics on a shadow, which a triangle casts none of.
 impl<P: Into<Paint>> PaintedBy<P> for TriangleShape {}
 
 impl ClosedShape for TriangleShape {

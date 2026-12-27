@@ -12,7 +12,7 @@ use crate::primitives::paint::line_style::{Dash, LineCap, LineJoin};
 use crate::primitives::paint::stroke::Stroke;
 use crate::renderer::render_buffer::curve_instance::SEGMENTS_PER_INSTANCE;
 use crate::shape::Shape;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use glam::{UVec2, Vec2};
 use half::f16;
 use std::f32::consts::TAU;

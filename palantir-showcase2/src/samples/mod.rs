@@ -6,7 +6,8 @@ pub(crate) mod patchbay;
 pub(crate) mod settings;
 pub(crate) mod telemetry;
 
-use palantir::{Configure, Panel, Sizing, Text, Ui, VAlign};
+use crate::action::Ui;
+use palantir::{Configure, Panel, Sizing, Text, VAlign};
 
 use crate::look::kit::Kit;
 use crate::look::tokens::M;

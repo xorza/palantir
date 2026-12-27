@@ -22,7 +22,7 @@ use crate::renderer::render_buffer::rounded_clip::RoundedClip;
 use crate::shape::Shape;
 use crate::shape::icon_paint::IconPaint;
 use crate::shape::image_paint::ImagePaint;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use glam::{UVec2, Vec2};

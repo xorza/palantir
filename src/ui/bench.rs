@@ -32,6 +32,7 @@
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::assets::Assets;
 use crate::ui::window_frames::WindowFrames;
+use std::convert::Infallible;
 
 use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::easing::Easing;
@@ -54,8 +55,8 @@ use crate::primitives::reduction::Reduction;
 use crate::theme::Theme;
 use crate::theme::metrics::{Metrics, SpaceSteps, TextSteps};
 use crate::theme::palette::Palette;
-use crate::ui::Ui;
 use crate::ui::frame_report::FramePaint;
+use crate::ui::internals::Ui;
 use crate::ui::ui_preferences::UiPreferences;
 use criterion::Criterion;
 use glam::UVec2;
@@ -85,7 +86,7 @@ fn bench_theme() -> Theme {
 
 /// Put `frames` under the bench's look: motion, transparency and power whole, whatever the host's
 /// settings say, and [`bench_theme`].
-pub(crate) fn settle_look(frames: &mut WindowFrames) {
+pub(crate) fn settle_look(frames: &mut WindowFrames<Infallible>) {
     frames.edit_settings(|settings| {
         settings.preferences = UiPreferences {
             motion: Preference::Fixed(Reduction::Unreduced),
@@ -323,7 +324,7 @@ impl Arm {
 
     /// Ready `frames` for frame `n`: the theming arm starts a transition to the theme it does not
     /// show whenever none runs, from the third frame on and after a rare landing.
-    fn prepare(self, frames: &mut WindowFrames, n: u32) {
+    fn prepare(self, frames: &mut WindowFrames<Infallible>, n: u32) {
         let ui = frames.ui();
         if self != Self::Theming
             || n < 2

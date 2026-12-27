@@ -10,7 +10,7 @@ use crate::shape::geometry::closed_geometry::ClosedGeometry;
 use crate::shape::rect::RectShape;
 use crate::shape::sealed;
 
-/// A baked SVG icon painted over a [`RectShape`] ([`Ui::add_shape`](crate::Ui::add_shape)),
+/// A baked SVG icon painted over a [`RectShape`] ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)),
 /// rasterized at its exact physical size. `tint` applies whole to a tintable (single-color) icon
 /// but only as alpha to a color icon.
 #[derive(Clone, Copy, Debug)]

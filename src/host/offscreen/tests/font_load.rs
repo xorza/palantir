@@ -8,7 +8,7 @@ use crate::text::font_scope::test_internals::{INTER, MONO};
 use crate::text::shaper::TextShaper;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::text_style::TextStyle;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::text::Text;
 use glam::UVec2;

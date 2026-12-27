@@ -18,7 +18,7 @@ use crate::shape::Shape;
 use crate::text::PROBATION_KEEP_FRAMES;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::wrap::TextWrap;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::{block::Block, panel::Panel, text::Text};

@@ -5,9 +5,9 @@ use std::iter;
 use std::ops::Range;
 use std::rc::Rc;
 
+use crate::action::Ui;
 use palantir::{
-    Align, Button, Chrome, Configure, Corners, Panel, Scroll, SizeSpec, Sizing, Text, Ui, VAlign,
-    fmt,
+    Align, Button, Chrome, Configure, Corners, Panel, Scroll, SizeSpec, Sizing, Text, VAlign, fmt,
 };
 
 use crate::entry::Source;

@@ -6,7 +6,8 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::text::interned_str::InternedStr;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::dock::dock_operation::{DockDrop, DockOperation};
@@ -18,6 +19,7 @@ use crate::widgets::panel::Panel;
 use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::tabs::tab_chip::TabChip;
 use crate::widgets::text::Text;
+use std::convert::Infallible;
 
 /// Three panes and two dividers (canvas beside a console, an output pane under it) and five tabs across three strips; each body is one line of its title. Shared by the allocation gates and visual suite.
 #[derive(Debug)]
@@ -113,8 +115,9 @@ struct Panes;
 
 impl DockTabs for Panes {
     type Tab = Tab;
+    type Action = Infallible;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         ui.intern(tab.title())
     }
 

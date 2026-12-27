@@ -1,9 +1,10 @@
 //! Color: a lamp, and the panel, the parts or the chip that sets its light.
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     Align, Button, ColorButton, ColorCoords, ColorField, ColorModel, ColorPicker, ColorStrip,
-    ColorSwatch, Configure, Gradient, Panel, RgbaF32, Shape, Sizing, SwatchRow, Ui, VAlign,
+    ColorSwatch, Configure, Gradient, Panel, RgbaF32, Shape, Sizing, SwatchRow, VAlign,
     ValueResponse,
 };
 

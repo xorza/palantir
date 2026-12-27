@@ -5,9 +5,10 @@ pub(crate) mod appearance_panel;
 mod rail;
 mod shortcuts;
 
+use crate::action::{Action, Ui};
 use palantir::{
     App, Assets, Border, Button, Chrome, Configure, Corners, FocusPolicy, Frame, InternedStr,
-    Panel, Scroll, Shortcut, SizeSpec, Text, TextWrap, Ui, VAlign, WindowToken, fmt,
+    Panel, Scroll, Shortcut, SizeSpec, Text, TextWrap, VAlign, WindowToken, fmt,
 };
 
 use crate::app_state::{AppState, SECOND_WINDOW};
@@ -148,7 +149,9 @@ impl Shell {
 }
 
 impl App for Shell {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = Action;
+
+    fn record(&mut self, frame: Frame<'_, Action>) {
         self.app.refresh();
         let window = frame.token();
         let ui = frame.begin(self.app.settings.clone());
@@ -253,7 +256,8 @@ fn keycap(ui: &mut Ui, t: Tokens, idx: usize, text: InternedStr) {
 
 #[cfg(test)]
 pub(crate) mod test_internals {
-    use palantir::{App, Frame, Harness, Ui};
+    use crate::action::{Action, Ui};
+    use palantir::{App, Frame, Harness};
 
     use crate::shell::Shell;
 
@@ -263,7 +267,9 @@ pub(crate) mod test_internals {
     }
 
     impl<F: FnMut(&mut Shell, &mut Ui)> App for Driven<'_, F> {
-        fn record(&mut self, frame: Frame<'_>) {
+        type Action = Action;
+
+        fn record(&mut self, frame: Frame<'_, Action>) {
             self.shell.app.refresh();
             let ui = frame.begin(self.shell.app.settings.clone());
             (self.record)(self.shell, ui);

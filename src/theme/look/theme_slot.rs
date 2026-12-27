@@ -14,7 +14,7 @@ use std::hash::Hash;
 /// ```
 /// # use palantir::widget::{Selection, ThemeSlot, Widget};
 /// # use palantir::Ui;
-/// # fn demo(ui: &mut Ui) {
+/// # fn demo<A>(ui: &mut Ui<A>) {
 /// let mut widget = Widget::leaf();
 /// let response = widget.response(ui);
 /// let theme = ui.theme();

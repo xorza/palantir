@@ -10,6 +10,7 @@ use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::stroke::Stroke;
+use crate::ui::recorder::Recording;
 
 use crate::host::harness::Harness;
 use crate::primitives::paint::line_style::LineCap;
@@ -17,7 +18,7 @@ use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
 use crate::shape::Shape;
 use crate::text::font_scope::test_internals::INTER;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use glam::UVec2;

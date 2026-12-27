@@ -10,9 +10,9 @@ use crate::gpu::bench_gpu::BenchGpu;
 use crate::gpu::surface::owned_target::OwnedTarget;
 use crate::host::offscreen::{OffscreenHost, OffscreenTime};
 use crate::primitives::geometry::rect::Rect;
-use crate::ui::Ui;
 use crate::ui::bench::bench_host;
 use crate::ui::frame_report::FramePaint;
+use crate::ui::internals::Ui;
 use std::time::{Duration, Instant};
 
 /// Frames a new stage runs first: the first whole repaint fills its atlases.

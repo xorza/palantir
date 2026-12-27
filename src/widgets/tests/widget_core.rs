@@ -23,7 +23,7 @@ use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
 use crate::scene::node::Node;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;

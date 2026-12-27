@@ -13,7 +13,7 @@ use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::metrics::{Metrics, TextSteps};
 use crate::theme::palette::Palette;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::text::Text;
 

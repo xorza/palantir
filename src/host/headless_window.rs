@@ -34,9 +34,9 @@ use std::time::Duration;
 /// two headless hosts keep only their clock and their target. Refused: a field and a method of
 /// each copied into both hosts, which drifted (the window commands, the system's preferences).
 #[derive(Debug)]
-pub(super) struct HeadlessWindow {
+pub(super) struct HeadlessWindow<A> {
     pub(super) cpu: HostCpu,
-    pub(super) frames: WindowFrames,
+    pub(super) frames: WindowFrames<A>,
     wake: Arc<WakeSignal>,
     pub(super) system_scale: SystemScale,
     pub(super) refresh_millihertz: Option<NonZeroU32>,
@@ -93,10 +93,10 @@ pub(super) struct HeadlessCanvas<'a> {
     pub(super) target: RenderTarget<'a>,
 }
 
-impl HeadlessWindow {
+impl<A: 'static> HeadlessWindow<A> {
     pub(super) fn open(
         cpu: HostCpu,
-        mut frames: WindowFrames,
+        mut frames: WindowFrames<A>,
         settings: &HeadlessSettings,
     ) -> Self {
         let wake = Arc::<WakeSignal>::default();
@@ -116,7 +116,7 @@ impl HeadlessWindow {
     /// for `target`.
     pub(super) fn record_frame(
         &mut self,
-        app: &mut impl App,
+        app: &mut impl App<Action = A>,
         target: TargetKey,
         now: Duration,
     ) -> RecordedFrame {
@@ -132,7 +132,7 @@ impl HeadlessWindow {
     /// [`Self::record_frame`] that also builds the draw list, on the CPU, and paints nothing.
     pub(super) fn compose_frame(
         &mut self,
-        app: &mut impl App,
+        app: &mut impl App<Action = A>,
         canvas: ComposeCanvas<'_>,
         now: Duration,
     ) -> RecordedFrame {
@@ -148,7 +148,7 @@ impl HeadlessWindow {
 
     pub(super) fn paint_frame(
         &mut self,
-        app: &mut impl App,
+        app: &mut impl App<Action = A>,
         canvas: HeadlessCanvas<'_>,
         now: Duration,
     ) -> RecordedFrame {
@@ -239,7 +239,10 @@ impl HeadlessWindow {
 /// Drain a frame's window output into `commands` on a host with no window lifecycle, which keeps
 /// one frame's: levels (cursor, vsync) stay with the recorder and are inert here, and the opens
 /// and closes are kept for the app to read.
-pub(super) fn record_window_commands(frames: &mut WindowFrames, commands: &mut WindowCommands) {
+pub(super) fn record_window_commands<A>(
+    frames: &mut WindowFrames<A>,
+    commands: &mut WindowCommands,
+) {
     commands.clear();
     frames.drain_window_output(commands);
 }

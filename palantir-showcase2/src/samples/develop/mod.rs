@@ -1,5 +1,7 @@
 //! Develop: a raw picture and the panes that develop it, each setting shown in the frame it moves.
 
+use palantir::Recording;
+use palantir::widget::Recorder;
 mod curve;
 mod print;
 mod recipe;
@@ -8,12 +10,13 @@ mod tone_view;
 
 use std::ops::RangeInclusive;
 
+use crate::action::{Action, Ui};
 use palantir::glam::Vec2;
 use palantir::{
     Align, BarMode, Button, ColorButton, ColorPicker, Configure, DockDrop, DockOperation,
     DockState, DockTabs, DockView, ImageFilter, ImageHandle, ImagePaint, InternedStr, Panel, Rect,
     RgbaF32, Scroll, Shape, ShortcutMods, Size, SizeSpec, Sizing, Slider, SplitHalf, SplitSide,
-    SplitSize, TabbedView, Text, Ui, VAlign, WidgetId, ZoomConfig, fmt,
+    SplitSize, TabbedView, Text, VAlign, WidgetId, ZoomConfig, fmt,
 };
 
 use crate::app_state::AppState;
@@ -185,7 +188,9 @@ struct Panes<'a> {
 impl DockTabs for Panes<'_> {
     type Tab = Pane;
 
-    fn label(&mut self, ui: &mut Ui, tab: Pane) -> InternedStr {
+    type Action = Action;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Pane) -> InternedStr {
         ui.intern(tab.label())
     }
 
@@ -487,6 +492,7 @@ fn toolbar(ui: &mut Ui, k: Kit, viewport: Option<Size>, fitted: &mut Option<f32>
 
 #[cfg(test)]
 mod tests {
+    use palantir::Recording;
     use palantir::glam::{UVec2, Vec2};
     use palantir::{AgentWindow, Harness, PointerButton};
 

@@ -8,6 +8,7 @@ use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::Sizing;
 use crate::text::text_pos::TextPos;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::text_edit::{TextEdit, TextEditState};
 use criterion::Criterion;

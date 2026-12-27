@@ -8,8 +8,8 @@ use crate::driver::play_step::PlayStep;
 use crate::host::harness::{Harness, device_answered};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
-use crate::ui::Ui;
 use crate::ui::app::App;
+use crate::ui::recorder::Recorder;
 use crate::window::screenshot::Screenshot;
 use glam::Vec2;
 use std::time::Duration;
@@ -18,12 +18,12 @@ use std::time::Duration;
 /// [`Remote`](crate::Remote) offers them on a live window. Borrowed for as long as the steps take,
 /// as the harness owns no app.
 #[derive(Debug)]
-pub struct HarnessSession<'h, A> {
-    pub(super) harness: &'h mut Harness,
-    pub(super) app: &'h mut A,
+pub struct HarnessSession<'h, T: App> {
+    pub(super) harness: &'h mut Harness<T::Action>,
+    pub(super) app: &'h mut T,
 }
 
-impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
+impl<T: App> AgentWindow<T> for HarnessSession<'_, T> {
     /// Play `steps` on the app in order, as a person at the window would, settling after each;
     /// the first that fails stops the rest. The frames held input owes run first. Every locator of
     /// a step resolves before its input goes in, and a button or a modifier it holds is always
@@ -34,7 +34,7 @@ impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
     /// # Errors
     ///
     /// [`StepError`], naming the step it stopped at.
-    fn play<X: Locate<A>>(&mut self, steps: &[PlayStep<X>]) -> Result<u32, StepError> {
+    fn play<X: Locate<T>>(&mut self, steps: &[PlayStep<X>]) -> Result<u32, StepError> {
         let first = self.harness.ui().record_frame_idx();
         self.harness.windows.begin();
         // A locator reads the last frame, and a step's own input needs the room.
@@ -73,7 +73,7 @@ impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
 
     /// A picture of `region`, the whole window for none, as the frame after those held input owes
     /// paints it, taken as the app's own
-    /// [`Ui::request_screenshot`](crate::Ui::request_screenshot) takes it.
+    /// [`Recorder::request_screenshot`](crate::widget::Recorder::request_screenshot) takes it.
     ///
     /// # Errors
     ///
@@ -122,7 +122,7 @@ impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
     /// `f` on the app and the last frame, at once: no frame runs and the clock holds still.
     fn read<R: Send + 'static>(
         &mut self,
-        f: impl FnOnce(&A, &Ui) -> R + Send + 'static,
+        f: impl FnOnce(&T, &Recorder) -> R + Send + 'static,
     ) -> Result<R, PlayError> {
         Ok(f(self.app, self.harness.ui()))
     }
@@ -131,7 +131,7 @@ impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
     /// changed the app.
     fn query<R: Send + 'static>(
         &mut self,
-        f: impl FnOnce(&mut A, &mut Ui) -> R + Send + 'static,
+        f: impl FnOnce(&mut T, &mut Recorder) -> R + Send + 'static,
     ) -> Result<R, PlayError> {
         let frames = &mut self.harness.window.frames;
         let answer = f(self.app, frames.ui_mut());
@@ -152,7 +152,7 @@ impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
 }
 
 /// The session on the harness's stepped clock, as the shared rules play it.
-impl<A: App, X: Locate<A>> Stage<X> for HarnessSession<'_, A> {
+impl<T: App, X: Locate<T>> Stage<X> for HarnessSession<'_, T> {
     fn point(&mut self, at: &Locator<X>, reach: Reach) -> Result<Vec2, PlayError> {
         Ok(at.point_for(self.app, self.harness.ui(), reach)?)
     }

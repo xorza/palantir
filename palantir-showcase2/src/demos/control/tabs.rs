@@ -1,8 +1,9 @@
 //! Tabs: a notebook's pages in a view of their own, or as a strip over the app's content.
 
+use crate::action::Ui;
 use palantir::{
     Align, Block, Button, Chrome, Configure, Corners, Key, Panel, Shortcut, ShortcutMods, SizeSpec,
-    Sizing, TabChip, TabItem, TabKey, TabMove, TabOverflow, TabStrip, TabbedView, Text, Ui,
+    Sizing, TabChip, TabItem, TabKey, TabMove, TabOverflow, TabStrip, TabbedView, Text,
 };
 
 use crate::app_state::AppState;

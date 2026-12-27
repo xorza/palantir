@@ -1,15 +1,18 @@
 //! TextEdit: single-line fields and focus-session edges, a multi-line editor, alignment, and IME
 //! composition.
 //!
-//! Buffers live in one [`Page`] row lent by `Ui::with_state`, so they survive page switches.
+//! Buffers live in one [`Page`] row lent by `Recorder::with_state`, so they survive page switches.
 
+use crate::action::Ui;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
+use palantir::Recording;
+use palantir::widget::Recorder;
 use palantir::{
     Align, Button, ComboBox, Configure, DragValue, EditEnd, EditableLabel, HAlign, SizeSpec,
-    Sizing, Span, Switch, Text, TextEdit, TextEditResponse, Ui, VAlign, WidgetId, fmt,
+    Sizing, Span, Switch, Text, TextEdit, TextEditResponse, VAlign, WidgetId, fmt,
 };
 
 #[derive(Debug)]
@@ -114,7 +117,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
 
 fn page(ui: &mut Ui, k: Kit, s: &mut Page) {
     Section::new("Single line")
-        .apis(&[api!(TextEdit::new), api!(Ui::clipboard)])
+        .apis(&[api!(TextEdit::new), api!(Recorder::clipboard)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -345,7 +348,10 @@ fn live(ui: &mut Ui, k: Kit, l: &mut LiveField) {
 
 fn ime(ui: &mut Ui, k: Kit, s: &mut Page) {
     Section::new("IME composition")
-        .apis(&[api!(Ui::request_ime_area), api!(Ui::ime_preedit)])
+        .apis(&[
+            api!(Recorder::request_ime_area),
+            api!(Recorder::ime_preedit),
+        ])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,

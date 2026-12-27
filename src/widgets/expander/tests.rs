@@ -18,7 +18,7 @@ use crate::scene::layer::Layer;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::expander::ExpanderTheme;
 use crate::theme::look::slot_defaults::SlotDefaults;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
 use crate::widgets::block::Block;
 use crate::widgets::expander::{Expander, ExpanderState};

@@ -1,6 +1,7 @@
 //! Materials: palantir's stock materials over a page that keeps moving under them, and the same
 //! material under a popup's and a context menu's panel.
 
+use crate::action::Ui;
 use crate::scaffold;
 use crate::scaffold::CELL_PADDING;
 use crate::scaffold::api;
@@ -8,12 +9,13 @@ use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
+use palantir::Recording;
 use palantir::glam::Vec2;
 use palantir::{
     Align, BackdropEffect, BackdropFallback, Border, Button, Chrome, Configure, Corners,
     EffectName, EffectPaint, GlyphFont, Gradient, Lens, Material, Menu, MenuItem, MenuTheme,
     MotionRole, Paint, PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, RgbaF32, Shape,
-    SizeSpec, Sizing, Switch, Text, Theme, Ui, WidgetId, fmt,
+    SizeSpec, Sizing, Switch, Text, Theme, WidgetId, fmt,
 };
 use std::time::Duration;
 

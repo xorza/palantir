@@ -6,7 +6,7 @@ use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{button::Button, panel::Panel};
 use glam::{UVec2, Vec2};

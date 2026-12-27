@@ -322,7 +322,7 @@ fn thin() -> Stroke {
     Stroke::new(RgbaF32::WHITE, 1.0)
 }
 
-/// Check a shape and its paint as [`Ui::add_shape`](crate::Ui::add_shape) does.
+/// Check a shape and its paint as [`Ui::add_shape`](crate::widget::Recorder::add_shape) does.
 #[track_caller]
 fn check<S: DrawWith<P>, P: Clone>((shape, paint): &(S, P)) {
     let _ = test_internals::check(shape, paint.clone());

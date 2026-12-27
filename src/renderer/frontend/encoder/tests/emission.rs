@@ -32,7 +32,7 @@ use crate::shape::geometry::curve_basis::CurveBasis;
 use crate::shape::paint::lowered_brush::LoweredBrush;
 use crate::shape::record_store::recorded_gradient::RecordedGradient;
 use crate::shape::record_store::recorded_gradients::GradientId;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, checkbox::Checkbox, panel::Panel};
 use glam::{UVec2, Vec2};

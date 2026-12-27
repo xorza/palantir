@@ -1,5 +1,6 @@
 //! [`EditableLabel`]: text that opens its own editor on a double click, Enter or F2.
 
+use crate::ui::recorder::Recording;
 use std::borrow::Cow;
 use std::rc::Rc;
 
@@ -19,8 +20,8 @@ use crate::text::font_weight::FontWeight;
 use crate::text::wrap::TextWrap;
 use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use crate::ui::Ui;
 use crate::ui::edit_end::EditEnd;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
 use crate::widget_core::widget::Widget;
@@ -174,7 +175,7 @@ impl<'a> EditableLabel<'a> {
     /// Record the label, or its editor while one is open. A label that is not
     /// [editable](Self::editable) or is disabled, itself or by an ancestor, closes an open editor
     /// and gives its focus back.
-    pub fn show(mut self, ui: &mut Ui) -> EditableLabelResponse {
+    pub fn show(mut self, ui: &mut Recorder) -> EditableLabelResponse {
         let response = self.widget.response(ui);
         let id = response.id;
         let editing = Self::is_editing(ui, id);
@@ -192,7 +193,12 @@ impl<'a> EditableLabel<'a> {
     /// floored at one line's block so an empty one keeps a target and the label takes the editor's
     /// rect whatever it holds. A double click, or Enter or F2 while the label holds focus, opens
     /// the editor and gives it the focus. F2 is read as the enclosing node reads it.
-    fn show_label(self, ui: &mut Ui, response: Response, editable: bool) -> EditableLabelResponse {
+    fn show_label(
+        self,
+        ui: &mut Recorder,
+        response: Response,
+        editable: bool,
+    ) -> EditableLabelResponse {
         let id = response.id;
         let keyed = editable
             && ui.holds_keys(id)
@@ -237,7 +243,7 @@ impl<'a> EditableLabel<'a> {
     }
 
     /// `text` as its editor shows it: on one line, a space for each run of line breaks.
-    fn single_line<'t>(ui: &Ui, text: TextInput<'t>) -> TextInput<'t> {
+    fn single_line<'t>(ui: &Recorder, text: TextInput<'t>) -> TextInput<'t> {
         let line = match &text {
             TextInput::Borrowed(text) => unicode::sanitize_single_line(text),
             TextInput::Owned(text) => unicode::sanitize_single_line(text),
@@ -249,7 +255,7 @@ impl<'a> EditableLabel<'a> {
         }
     }
 
-    fn show_editor(self, ui: &mut Ui, id: WidgetId) -> EditableLabelResponse {
+    fn show_editor(self, ui: &mut Recorder, id: WidgetId) -> EditableLabelResponse {
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.text_edit);
         let extent = self.extent();
@@ -291,7 +297,7 @@ impl<'a> EditableLabel<'a> {
         }
     }
 
-    fn close_editor(ui: &mut Ui, id: WidgetId) {
+    fn close_editor(ui: &mut Recorder, id: WidgetId) {
         ui.with_state::<EditableLabelState, _>(id, |_, state| state.editing = false);
         TextEdit::blur(ui, id);
         TextEdit::forget_session(ui, id);
@@ -305,7 +311,7 @@ impl<'a> EditableLabel<'a> {
     /// Open the editor of the label `id` and give it the focus, as a double click does, for a
     /// rename a menu or a key asks for; the label's next frame records it, its text selected. A
     /// label that is not [editable](Self::editable) or is disabled stays a label.
-    pub fn start_editing(ui: &mut Ui, id: WidgetId) {
+    pub fn start_editing(ui: &mut Recorder, id: WidgetId) {
         ui.with_state::<EditableLabelState, _>(id, |_, state| state.editing = true);
         ui.set_focus(id);
     }
@@ -313,7 +319,7 @@ impl<'a> EditableLabel<'a> {
     /// End the edit of the label `id` as `end` says: [`EditEnd::Submitted`] commits the draft,
     /// as a blur does, and [`EditEnd::Canceled`] keeps the text, as Escape does. The label's next
     /// frame shows it. No-op for a label that does not edit.
-    pub fn stop_editing(ui: &mut Ui, id: WidgetId, end: EditEnd) {
+    pub fn stop_editing(ui: &mut Recorder, id: WidgetId, end: EditEnd) {
         if !Self::is_editing(ui, id) {
             return;
         }
@@ -324,7 +330,7 @@ impl<'a> EditableLabel<'a> {
     }
 
     /// Whether the label `id` shows its editor. Allocates no row.
-    pub fn is_editing(ui: &Ui, id: WidgetId) -> bool {
+    pub fn is_editing(ui: &Recorder, id: WidgetId) -> bool {
         ui.state::<EditableLabelState>(id)
             .is_some_and(|state| state.editing)
     }

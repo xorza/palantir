@@ -9,9 +9,10 @@ use crate::fixtures::parked_icons::ParkedIcons;
 use crate::harness;
 use crate::harness::Audit;
 use palantir::glam::Vec2;
+use palantir::internals::Ui;
 use palantir::{
     Block, Chrome, Configure, FramePaint, Grid, IconPaint, Mesh, Panel, RgbaF32, Shape, SizeSpec,
-    Stroke, Track, TranslateScale, Ui,
+    Stroke, Track, TranslateScale,
 };
 
 /// Distinct nudge positions: more than one so damage is full every frame, few

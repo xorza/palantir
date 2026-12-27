@@ -2,7 +2,7 @@
 
 use crate::primitives::math::libm_ext::Libm;
 use crate::primitives::text::interned_str::InternedStr;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widgets::axis_keys::{AxisEnd, Travel};
 use std::num::IntErrorKind;
 use std::ops::{Range, RangeInclusive};
@@ -371,7 +371,7 @@ impl BoundNum<'_> {
     }
 
     /// The value at `decimals` places, then `suffix`, interned for this frame.
-    pub(crate) fn label(&self, ui: &mut Ui, decimals: usize, suffix: &str) -> InternedStr {
+    pub(crate) fn label(&self, ui: &mut Recorder, decimals: usize, suffix: &str) -> InternedStr {
         match &self.0 {
             Repr::I32(v) => ui.fmt(format_args!("{}{suffix}", **v)),
             Repr::I64(v) => ui.fmt(format_args!("{}{suffix}", **v)),

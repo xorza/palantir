@@ -8,7 +8,7 @@ use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::Sizing;
 use crate::scene::layer::Layer;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::drag_value::tests::support::{SCRUB, deferred_frame};

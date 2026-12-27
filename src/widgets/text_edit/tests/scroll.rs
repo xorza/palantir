@@ -2,6 +2,7 @@ use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::scroll_targets::ScrollTargets;
+use crate::ui::recorder::Recording;
 use crate::widgets::block::Block;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::scroll_state::ScrollState;

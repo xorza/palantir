@@ -2,6 +2,7 @@
 
 use crate::host::harness::*;
 use crate::primitives::layout::sizing::Sizing;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;

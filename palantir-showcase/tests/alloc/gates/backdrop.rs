@@ -1,7 +1,8 @@
 //! Backdrops over the Settings sample add no allocation to a steady frame.
 
+use palantir::internals::Ui;
 use palantir::{
-    Configure, Lens, Material, MaterialPaint, Paint, Panel, Rect, RgbaF32, Shape, SizeSpec, Ui,
+    Configure, Lens, Material, MaterialPaint, Paint, Panel, Rect, RgbaF32, Shape, SizeSpec,
 };
 use palantir_showcase2::{MAIN_WINDOW, Page, Shell};
 

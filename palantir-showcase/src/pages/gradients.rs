@@ -1,6 +1,7 @@
 //! Gradient brushes. Each tile paints a `Block` whose `Chrome.fill` carries one gradient variant.
 //! Vivid stops make spread and interpolation differences read at a glance.
 
+use crate::action::Ui;
 use crate::scaffold;
 use crate::scaffold::TILE;
 use crate::scaffold::api;
@@ -8,10 +9,11 @@ use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
+use palantir::Recording;
 use palantir::glam::Vec2;
 use palantir::{
     Block, Brush, Chrome, ColorButton, ColorPicker, ComboBox, Configure, Corners, Gradient,
-    GradientGeometry, Interpolation, RadialGeometry, RgbaF32, SizeSpec, Sizing, Spread, Stop, Ui,
+    GradientGeometry, Interpolation, RadialGeometry, RgbaF32, SizeSpec, Sizing, Spread, Stop,
 };
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 

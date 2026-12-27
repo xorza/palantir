@@ -4,10 +4,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::action::Ui;
 use palantir::glam::{Mat4, Vec2};
-use palantir::{
-    Configure, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuView, Sense, SizeSpec, Ui, WidgetId,
-};
+use palantir::{Configure, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuView, Sense, SizeSpec, WidgetId};
 
 use crate::app_state::AppState;
 use crate::cube_renderer::CubeRenderer;

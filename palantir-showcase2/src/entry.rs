@@ -2,7 +2,8 @@
 
 use std::fmt::{self, Display, Formatter};
 
-use palantir::{Shortcut, ShortcutMods, Ui};
+use crate::action::Ui;
+use palantir::{Shortcut, ShortcutMods};
 
 use crate::app_state::AppState;
 use crate::look::kit::Kit;
@@ -107,7 +108,7 @@ pub(crate) use source;
 /// resolves it, so a rename breaks the build.
 ///
 /// - `api!(Ui::keep_open)`: a value path (function, method, associated const or unit variant).
-/// - `api!(Ui::animate as fn(&mut Ui, ..) -> Animated<f32>)`: a generic function; the pointer type fixes
+/// - `api!(Recorder::animate as fn(&mut Recorder, ..) -> Animated<f32>)`: a generic function; the pointer type fixes
 ///   arguments a turbofish can't.
 /// - `api!(DockState::<Tab>::apply)`: an item of a generic type, its arguments left out of the text.
 /// - `api!(type TabbedView)`: a type, trait or module item, for a method whose generic receiver

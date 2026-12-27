@@ -12,7 +12,7 @@ use crate::text::wrap::TextWrap;
 use glam::Vec2;
 
 /// A shaped text run: its glyphs, font and layout in the owner's rect. Its ink color, straight
-/// alpha linear, is its paint ([`Ui::add_shape`](crate::Ui::add_shape)).
+/// alpha linear, is its paint ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)).
 #[derive(Clone, Debug)]
 #[must_use]
 pub struct TextShape<'a> {

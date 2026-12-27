@@ -8,7 +8,7 @@ use crate::ui::frame_cause::FrameCause;
 /// queue".
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Wakes {
-    /// The soonest [`Ui::request_repaint_after`](crate::Ui::request_repaint_after) of the last
+    /// The soonest [`Recorder::request_repaint_after`](crate::widget::Recorder::request_repaint_after) of the last
     /// record, which wakes a full record for its cause; that one clears it.
     record: Option<RecordWake>,
     /// The next step of a paint animation, which alone needs only damage and paint. Set as each

@@ -7,7 +7,7 @@ use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::slider::SliderTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
@@ -91,7 +91,7 @@ impl<'a> Slider<'a> {
     /// Record the slider and report what the drag did to the bound value. A
     /// [`ValueResponse`] because `left.drag.is_live()` cannot say whether it moved
     /// (a drag pinned at `min`/`max` keeps reporting).
-    pub fn show(mut self, ui: &mut Ui) -> ValueResponse {
+    pub fn show(mut self, ui: &mut Recorder) -> ValueResponse {
         let response = self.widget.response(ui);
         let id = response.id;
 

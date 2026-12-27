@@ -6,7 +6,7 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::shortcut::Shortcut;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use glam::UVec2;
 
 fn states(h: &mut Harness, key: Key) -> [bool; 3] {

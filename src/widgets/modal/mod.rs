@@ -7,7 +7,7 @@ use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
 use crate::theme::modal::ModalTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recording;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
@@ -19,7 +19,7 @@ use std::rc::Rc;
 
 /// A centered dialog over a dimming, input-blocking barrier in [`Layer::Modal`].
 /// The barrier or Esc closes it as [`OverlayClose::Dismissed`](crate::OverlayClose::Dismissed)
-/// unless [`Self::click_outside`] blocks them; a [`Ui::close_overlay`] in the body closes it
+/// unless [`Self::click_outside`] blocks them; a [`Recorder::close_overlay`](crate::widget::Recorder::close_overlay) in the body closes it
 /// from inside.
 ///
 /// On the frame it opens, focus moves to its first Tab stop, however it was opened, as
@@ -35,7 +35,7 @@ use std::rc::Rc;
 ///
 /// A modal is open while it records. Stop recording it only on the frame its response reads
 /// [`closed`](OverlayResponse::closed), or after
-/// [`Ui::withdraw_input_scope`](crate::Ui::withdraw_input_scope) of its id: a modal that merely
+/// [`Recorder::withdraw_input_scope`](crate::widget::Recorder::withdraw_input_scope) of its id: a modal that merely
 /// stops recording keeps every key and press one more frame, so the next key goes nowhere.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
@@ -91,11 +91,15 @@ impl<'a> Modal<'a> {
     }
 
     /// Records the barrier and the panel with `body` inside.
-    pub fn show<R>(mut self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> OverlayResponse<R> {
-        let root_id = self.widget.resolve(ui);
+    pub fn show<U: Recording, R>(
+        mut self,
+        ui: &mut U,
+        body: impl FnOnce(&mut U) -> R,
+    ) -> OverlayResponse<R> {
+        let root_id = self.widget.resolve(ui.recorder());
 
         // `theme.panel` is still borrowed at `scope.record`, which owns `ui` mutably.
-        let ui_theme = Rc::clone(ui.theme());
+        let ui_theme = Rc::clone(ui.recorder().theme());
         let theme = self.style.unwrap_or(&ui_theme.modal);
         let dim = MaterialBox::themed(
             self.scrim.as_ref(),
@@ -127,9 +131,9 @@ impl<'a> Modal<'a> {
             anchor: None,
             barrier: Barrier::Root(self.click_outside),
         };
-        let scope = OverlayScope::claim(ui, spec, &mut root);
+        let scope = OverlayScope::claim(ui.recorder(), spec, &mut root);
         if scope.opened() {
-            ui.overlays().arm_cancel(root_id);
+            ui.recorder().overlays().arm_cancel(root_id);
         }
         scope.record(ui, |ui| {
             root.record_box(ui, dim, |ui| panel.record_box(ui, panel_box, body))

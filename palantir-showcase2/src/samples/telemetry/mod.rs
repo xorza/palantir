@@ -1,17 +1,19 @@
 //! Telemetry: a night at the telescope, in charts that follow one clock. Playing it asks for each
 //! frame; stopped, it asks for none.
 
+use palantir::Recording;
 mod chart;
 mod night;
 
 use std::f32::consts::PI;
 use std::time::Duration;
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     Align, Button, Configure, Grid, GridCell, InternedStr, Justify, LineCap, LineJoin, Panel,
     ProgressBar, Rect, RgbaF32, Scroll, Sense, Shape, Size, SizeSpec, Sizing, Slider, Stroke, Text,
-    Track, Ui, VAlign, WidgetId, fmt,
+    Track, VAlign, WidgetId, fmt,
 };
 
 use crate::app_state::AppState;

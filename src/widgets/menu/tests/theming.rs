@@ -20,7 +20,7 @@ use crate::theme::menu::MenuTheme;
 use crate::theme::menu::menu_item::MenuItemTheme;
 use crate::theme::separator::SeparatorTheme;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;

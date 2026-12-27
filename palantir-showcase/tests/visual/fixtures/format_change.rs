@@ -4,10 +4,11 @@
 //! survives with no re-upload.
 
 use palantir::glam::UVec2;
+use palantir::internals::Ui;
 use palantir::wgpu::TextureFormat;
 use palantir::{
     Block, Border, Button, Chrome, Configure, Corners, Image, ImageHandle, ImagePaint, Panel,
-    RgbaF32, Shape, SizeSpec, Sizing, TargetFormat, Ui,
+    RgbaF32, Shape, SizeSpec, Sizing, TargetFormat,
 };
 
 use crate::goldens;

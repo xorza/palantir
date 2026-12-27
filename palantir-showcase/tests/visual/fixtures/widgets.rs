@@ -1,12 +1,12 @@
 //! Per-widget fixtures: the smallest scene exercising one widget's render path.
 
 use palantir::glam::{UVec2, Vec2};
+use palantir::internals::Ui;
 use palantir::{
     AnimationSpec, Axis, Block, Border, Button, Checkbox, Chrome, ColorCoords, ColorField,
     ColorModel, ColorPicker, ColorScheme, ColorStrip, ComboBox, Configure, Corners, DragValue,
     Image, InputEvent, Key, KeyText, Modal, Paint, Panel, ProgressBar, RadioGroup, RadioLook, Rect,
     RgbaF32, Shape, SizeSpec, Sizing, Slider, Spinner, SrgbaU8, SwatchRow, Switch, Text, TextEdit,
-    Ui,
 };
 
 use crate::fixtures;

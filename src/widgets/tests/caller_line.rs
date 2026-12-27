@@ -11,7 +11,7 @@ use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::float_material::FloatMaterial;
 use crate::theme::look::stateful_look::StatefulLook;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widgets::button::Button;
 use crate::widgets::checkbox::Checkbox;
 use crate::widgets::color_button::ColorButton;

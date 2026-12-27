@@ -1,9 +1,10 @@
 //! Pixel-level shadow fixtures.
 use palantir::Image;
 use palantir::glam::{IVec2, UVec2, Vec2};
+use palantir::internals::Ui;
 use palantir::{
     Border, Chrome, ClipMode, Configure, Corners, FramePaint, PaintAnimation, PaintRepeat, Panel,
-    Rect, RgbaF32, Shadow, ShadowKind, Shape, Sizing, SrgbaU8, Ui,
+    Rect, RgbaF32, Shadow, ShadowKind, Shape, Sizing, SrgbaU8,
 };
 use std::f64::consts::SQRT_2;
 

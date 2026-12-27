@@ -7,7 +7,7 @@ use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
 use crate::theme::checkbox::CheckboxTheme;
 use crate::theme::toggle::ToggleTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
@@ -53,8 +53,8 @@ impl<'a> Checkbox<'a> {
     /// Record the row and report whether this frame flipped the bool. A flip commits at once
     /// (`committed == changed`).
     #[track_caller]
-    pub fn show(self, ui: &mut Ui) -> ValueResponse {
-        // An `Rc` bump, so the slot outlives the `&mut Ui`.
+    pub fn show(self, ui: &mut Recorder) -> ValueResponse {
+        // An `Rc` bump, so the slot outlives the `&mut Recorder`.
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.checkbox);
         self.row
@@ -87,7 +87,7 @@ impl ToggleFace for Check<'_> {
         None
     }
 
-    fn paint(ui: &mut Ui, ToggleBox { theme, checked, .. }: ToggleBox<'_, CheckboxTheme>) {
+    fn paint(ui: &mut Recorder, ToggleBox { theme, checked, .. }: ToggleBox<'_, CheckboxTheme>) {
         if checked {
             ui.add_shape(
                 Shape::polyline(&theme.check_polyline()),

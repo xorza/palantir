@@ -2,11 +2,12 @@
 
 use std::time::Duration;
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     Align, Border, Button, Chrome, Configure, Corners, Lens, Material, MaterialPaint, MotionRole,
     Paint, PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Sizing,
-    Text, Ui, WidgetId,
+    Text, WidgetId,
 };
 
 use crate::app_state::AppState;

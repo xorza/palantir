@@ -244,7 +244,7 @@ impl InputQueue {
     /// `AA_CompressHighFrequencyEvents` merges them
     /// (<https://doc.qt.io/qt-6/qt.html#ApplicationAttribute-enum>): adjacent held events apply in
     /// one frame at one pointer position, so every level and the frame's summed deltas read the
-    /// same. A reader of [`Ui::pointer_events`](crate::Ui::pointer_events) sees one move or scroll
+    /// same. A reader of [`Recorder::pointer_events`](crate::widget::Recorder::pointer_events) sees one move or scroll
     /// where several arrived; only events held behind a discrete one merge.
     pub(super) fn defer(&mut self, event: InputEvent<'_>, now: Duration, crossed: bool) {
         debug_assert!(!self.is_full(), "a full queue flushes before it holds more");

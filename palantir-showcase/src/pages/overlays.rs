@@ -1,8 +1,11 @@
 //! Side-layer widgets: popups (above the main tree, escaping clip), a modal dialog, tooltips
 //! (delay with warmup), context menus (secondary-click) and a menu bar.
 
+use palantir::Recording;
+use palantir::widget::Recorder;
 use std::time::Duration;
 
+use crate::action::Ui;
 use crate::appearance::Appearance;
 use crate::scaffold;
 use crate::scaffold::api;
@@ -13,7 +16,7 @@ use crate::scaffold::tokens::M;
 use palantir::{
     Align, Anchor, AnchorAlign, Block, Button, Checkbox, Configure, Justify, Key, Menu, MenuBar,
     MenuItem, MenuSeparator, MenuTheme, Modal, Panel, Popup, Response, Sense, Shortcut, SizeSpec,
-    Sizing, Slider, Spacing, Text, Theme, Tooltip, Ui, fmt,
+    Sizing, Slider, Spacing, Text, Theme, Tooltip, fmt,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -181,7 +184,7 @@ fn anchor_section(ui: &mut Ui, k: Kit, s: &mut State) {
 
 fn modal_section(ui: &mut Ui, k: Kit, s: &mut State, look: &Appearance) {
     Section::new("Modal")
-        .apis(&[api!(Modal::new), api!(Ui::close_overlay)])
+        .apis(&[api!(Modal::new), api!(Recorder::close_overlay)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,

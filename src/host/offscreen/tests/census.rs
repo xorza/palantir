@@ -15,7 +15,7 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::stroke::Stroke;
 use crate::renderer::frontend::composer::paint_order::test_internals::{Closes, GroupCloses};
 use crate::shape::Shape;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;

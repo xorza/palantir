@@ -8,7 +8,7 @@ use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::separator::SeparatorTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -75,7 +75,7 @@ impl<'a> Separator<'a> {
 
     /// Records the rule.
     #[track_caller]
-    pub fn show(self, ui: &mut Ui) -> Response {
+    pub fn show(self, ui: &mut Recorder) -> Response {
         let theme = self.style.unwrap_or_else(|| &ui.theme().separator);
         let t = domain::length_at_least(theme.thickness, 0.0);
         let (default_size, stretch) = match self.axis {

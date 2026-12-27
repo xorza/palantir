@@ -1,13 +1,16 @@
 //! A live dock: drag a chip to another pane's edge to split, into its strip to join, onto a
 //! divider to resize.
 
+use crate::action::{Action, Ui};
 use crate::scaffold;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::tokens::M;
+use palantir::Recording;
+use palantir::widget::Recorder;
 use palantir::{
     Block, Button, Chrome, ColorPicker, Configure, Corners, DockDrop, DockOperation, DockState,
     DockTabMenu, DockTabs, DockView, InternedStr, MenuItem, Panel, RgbaF32, Size, SizeSpec, Sizing,
-    SplitHalf, SplitSide, SplitSize, TabChip, Text, Ui, WidgetId, fmt,
+    SplitHalf, SplitSide, SplitSize, TabChip, Text, WidgetId, fmt,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -102,7 +105,9 @@ struct Panes<'a> {
 impl DockTabs for Panes<'_> {
     type Tab = Tab;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    type Action = Action;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         ui.intern(tab.label())
     }
 

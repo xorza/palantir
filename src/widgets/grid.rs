@@ -2,7 +2,7 @@
 
 use crate::primitives::layout::track::Track;
 use crate::primitives::paint::chrome::Chrome;
-use crate::ui::Ui;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::inner_response::InnerResponse;
@@ -70,16 +70,20 @@ impl<Rows, Cols> Grid<Rows, Cols> {
     }
 
     /// Record the grid and its `body`; children name their slot with [`Configure::grid_cell`].
-    pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R>
+    pub fn show<U: Recording, R>(
+        self,
+        ui: &mut U,
+        body: impl FnOnce(&mut U) -> R,
+    ) -> InnerResponse<R>
     where
         Rows: AsRef<[Track]>,
         Cols: AsRef<[Track]>,
     {
         let mut widget = self.widget;
-        widget.grid_tracks(ui, self.rows.as_ref(), self.cols.as_ref());
+        widget.grid_tracks(ui.recorder(), self.rows.as_ref(), self.cols.as_ref());
 
         // A handle, not a borrow: `show` reborrows `ui` mutably.
-        let theme = Rc::clone(ui.theme());
+        let theme = Rc::clone(ui.recorder().theme());
         widget.configure().default_clip(theme.panel_clip);
         let chrome = self.chrome.as_ref().or(theme.panel_chrome.as_ref());
         widget.show(ui, chrome, body)

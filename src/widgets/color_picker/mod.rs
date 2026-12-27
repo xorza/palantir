@@ -11,7 +11,8 @@ use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::primitives::math::domain;
 use crate::theme::color_picker::ColorPickerTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -139,13 +140,13 @@ impl<'a> ColorPicker<'a> {
     }
 
     /// Record the panel and report what it did to the bound color.
-    pub fn show(self, ui: &mut Ui) -> ValueResponse {
+    pub fn show(self, ui: &mut Recorder) -> ValueResponse {
         self.show_panel(ui).edit
     }
 
     /// [`Self::show`], with the color the panel ends on.
-    pub(crate) fn show_panel(self, ui: &mut Ui) -> ShownPanel {
-        // An `Rc` bump so rows can borrow styles across the `&mut Ui` record.
+    pub(crate) fn show_panel(self, ui: &mut Recorder) -> ShownPanel {
+        // An `Rc` bump so rows can borrow styles across the `&mut Recorder` record.
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.color_picker);
         let gap = domain::length_at_least(slot.gap, 0.0);
@@ -269,7 +270,7 @@ fn value_id(id: WidgetId, cell: &ValueCell) -> WidgetId {
 
 /// Whether the hex field or a value's inline editor of the picker `id` ends its session in this
 /// pass.
-fn editor_ends(ui: &Ui, id: WidgetId) -> bool {
+fn editor_ends(ui: &Recorder, id: WidgetId) -> bool {
     TextEdit::session_ending(ui, id.with("hex"))
         || [&OPACITY, &VALUE, &HUE, &SATURATION]
             .into_iter()
@@ -329,7 +330,7 @@ fn same_rgb(a: SrgbaU8, b: SrgbaU8) -> bool {
 impl PickerBody<'_> {
     fn record(
         self,
-        ui: &mut Ui,
+        ui: &mut Recorder,
         state: &mut PickerState,
         id: WidgetId,
         PanelLook { theme, gap }: PanelLook<'_>,
@@ -446,7 +447,7 @@ impl Rows<'_> {
         clippy::cast_sign_loss,
         reason = "the channel is clamped to 0..=255 before the cast"
     )]
-    fn values_grid(&mut self, ui: &mut Ui, alpha_on: bool, shown: RgbaF32) {
+    fn values_grid(&mut self, ui: &mut Recorder, alpha_on: bool, shown: RgbaF32) {
         let id = self.id;
         let theme = self.theme;
         let gap = self.gap;
@@ -555,7 +556,7 @@ impl Rows<'_> {
             });
     }
 
-    fn value_cell(&self, ui: &mut Ui, cell: ValueCell, value: &mut i64) -> CellWrite {
+    fn value_cell(&self, ui: &mut Recorder, cell: ValueCell, value: &mut i64) -> CellWrite {
         let theme = self.theme;
         let value_id = value_id(self.id, &cell);
         let cell_id = self.id.with(&cell.caption[..1]);
@@ -590,7 +591,7 @@ impl Rows<'_> {
         }
     }
 
-    fn model_switch(&mut self, ui: &mut Ui) {
+    fn model_switch(&mut self, ui: &mut Recorder) {
         let id = self.id;
         let gap = self.gap;
         let shown = self.state.coords.model();
@@ -610,7 +611,7 @@ impl Rows<'_> {
 
     /// The preset or history row. Clicking a swatch picks it outright, its opacity too where the
     /// panel edits one.
-    fn swatch_row(&mut self, ui: &mut Ui, alpha_on: bool, swatches: SwatchRow<'_>) {
+    fn swatch_row(&mut self, ui: &mut Recorder, alpha_on: bool, swatches: SwatchRow<'_>) {
         let id = self.id;
         let theme = self.theme;
         let colors: &[RgbaF32] = match swatches {

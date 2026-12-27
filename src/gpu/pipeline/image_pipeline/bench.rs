@@ -23,7 +23,7 @@ use crate::primitives::paint::image::Image;
 use crate::primitives::paint::image::image_filter::{ImageDownsample, ImageFilter};
 use crate::shape::Shape;
 use crate::shape::image_paint::ImagePaint;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use criterion::{Criterion, Throughput};

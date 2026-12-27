@@ -20,6 +20,8 @@ use crate::ui::window_frames::frame_spec::TargetKey;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::window::window_token::WindowToken;
 use glam::UVec2;
+use std::convert::Infallible;
+use std::marker::PhantomData;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
@@ -78,13 +80,14 @@ pub(super) struct SettlePace {
 /// names.
 #[derive(Debug)]
 #[must_use]
-pub struct HarnessBuilder {
+pub struct HarnessBuilder<A = Infallible> {
     size: UVec2,
     settings: HeadlessSettings,
     depth: HarnessDepth,
     strategy: PresentStrategy,
     pace: SettlePace,
     warm: bool,
+    actions: PhantomData<fn() -> A>,
 }
 
 impl HarnessBuilder {
@@ -100,6 +103,32 @@ impl HarnessBuilder {
                 background_wait: Duration::from_secs(30),
             },
             warm: true,
+            actions: PhantomData,
+        }
+    }
+}
+
+impl<A: 'static> HarnessBuilder<A> {
+    /// A window whose records give `B`, the [action](crate::App::Action) of the app it runs; a
+    /// builder starts at none, as `HashMap::new` settles the hasher.
+    pub fn actions<B: 'static>(self) -> HarnessBuilder<B> {
+        let Self {
+            size,
+            settings,
+            depth,
+            strategy,
+            pace,
+            warm,
+            actions: _,
+        } = self;
+        HarnessBuilder {
+            size,
+            settings,
+            depth,
+            strategy,
+            pace,
+            warm,
+            actions: PhantomData,
         }
     }
 
@@ -208,7 +237,7 @@ impl HarnessBuilder {
     /// the device's largest 2D texture, or the device cannot run Palantir's pipelines
     /// ([`DeviceRequirements`](crate::DeviceRequirements)).
     #[track_caller]
-    pub fn build(self) -> Harness {
+    pub fn build(self) -> Harness<A> {
         let options = &self.settings.options;
         let shaper = options.shaper_or_else(|| TextShaper::with_fonts(options.fonts));
         let token = Harness::WINDOW;
@@ -235,15 +264,15 @@ impl HarnessBuilder {
 
     /// Open the window with no device, whose draw list, where it builds one, takes its gradients in
     /// `rows`.
-    fn open_cpu(self, mut cpu: HostCpu, token: WindowToken, rows: Option<RowTable>) -> Harness {
+    fn open_cpu(self, mut cpu: HostCpu, token: WindowToken, rows: Option<RowTable>) -> Harness<A> {
         let size = self.size;
         let opens_at = self.settings.opening(HarnessPaint::unpainted(size));
         let frames = cpu.open(token, self.strategy, Some(opens_at));
         self.open(cpu, frames, HarnessPaint::Cpu { size, rows })
     }
 
-    fn open(self, cpu: HostCpu, frames: WindowFrames, paint: HarnessPaint) -> Harness {
-        Harness::assert_frame_dt(self.pace.frame_dt);
+    fn open(self, cpu: HostCpu, frames: WindowFrames<A>, paint: HarnessPaint) -> Harness<A> {
+        Harness::<A>::assert_frame_dt(self.pace.frame_dt);
         assert!(
             self.pace.frame_dt > Duration::ZERO,
             "a frame takes some time"
@@ -266,7 +295,7 @@ pub(crate) mod internals {
     use crate::text::shaper::TextShaper;
     use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 
-    impl HarnessBuilder {
+    impl<A: 'static> HarnessBuilder<A> {
         /// Shape with the mono fallback: deterministic metrics that tests compute by hand, wrong
         /// for a width that follows a label.
         pub fn mono(self) -> Self {
@@ -291,8 +320,8 @@ pub(crate) mod test_internals {
     use crate::ui::resources::UiResources;
     use crate::window::window_token::WindowToken;
 
-    impl HarnessBuilder {
-        pub(crate) fn build_over(self, resources: UiResources, token: WindowToken) -> Harness {
+    impl<A: 'static> HarnessBuilder<A> {
+        pub(crate) fn build_over(self, resources: UiResources, token: WindowToken) -> Harness<A> {
             let cpu = HostCpu::over(resources, &self.settings.options, self.settings.preferences);
             let rows = match self.depth {
                 HarnessDepth::Record => None,

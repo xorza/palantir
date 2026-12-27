@@ -10,7 +10,8 @@ use crate::primitives::paint::image::Image;
 use crate::shape::Shape;
 use crate::shape::image_paint::ImagePaint;
 use crate::theme::color_picker::ColorPickerTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
 use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
@@ -49,7 +50,7 @@ pub(crate) trait AreaValue {
     /// reports whether it moved.
     fn press(&mut self, at: Vec2) -> bool;
     /// This frame's keys, read through `widget`.
-    fn read_keys(widget: &mut Widget, ui: &mut Ui) -> Self::Keys;
+    fn read_keys(widget: &mut Widget, ui: &mut Recorder) -> Self::Keys;
     /// Moves the value by `keys` and reports whether it moved.
     fn travel(&mut self, keys: Self::Keys) -> bool;
     fn value(&self) -> Self::Value;
@@ -57,11 +58,11 @@ pub(crate) trait AreaValue {
     /// Fills the texture for `surface`, sRGB-encoded.
     fn fill(surface: Self::Surface, image: &mut Image);
     /// Paints under the texture; nothing by default.
-    fn underlay(&self, _ui: &mut Ui, _theme: &ColorPickerTheme) {}
+    fn underlay(&self, _ui: &mut Recorder, _theme: &ColorPickerTheme) {}
     /// Where the value's handle stands.
     fn handle_at(&self) -> HandleAt;
     /// Paints the handle over the texture, around the node at [`Self::handle_at`].
-    fn handle(ui: &mut Ui, theme: &ColorPickerTheme);
+    fn handle(ui: &mut Recorder, theme: &ColorPickerTheme);
 }
 
 /// Where a handle stands in its area, in fractions from the top left. Layout places it, so it
@@ -76,14 +77,14 @@ pub(crate) enum HandleAt {
 
 impl HandleAt {
     /// Record the handle's node in the area `id`, `paint` painting it.
-    fn record(self, ui: &mut Ui, id: WidgetId, paint: impl FnOnce(&mut Ui)) {
-        let spacer = |ui: &mut Ui, name: &'static str, size: (Sizing, Sizing)| {
+    fn record(self, ui: &mut Recorder, id: WidgetId, paint: impl FnOnce(&mut Recorder)) {
+        let spacer = |ui: &mut Recorder, name: &'static str, size: (Sizing, Sizing)| {
             Widget::leaf()
                 .id(id.with(name))
                 .size(size)
                 .record(ui, None, |_| {});
         };
-        let row = |ui: &mut Ui, across: f32, height: Sizing| {
+        let row = |ui: &mut Recorder, across: f32, height: Sizing| {
             let [before, after] = Sizing::split(across);
             Widget::hstack()
                 .id(id.with("handle-row"))
@@ -130,13 +131,13 @@ impl ValueArea<'_> {
     /// Records the area for `value`. A press writes on every gesture frame and commits on the
     /// release that leaves the value apart from where the press found it; a key that moves it
     /// writes and commits at once.
-    pub(crate) fn show<V: AreaValue>(self, ui: &mut Ui, mut value: V) -> ValueResponse {
+    pub(crate) fn show<V: AreaValue>(self, ui: &mut Recorder, mut value: V) -> ValueResponse {
         let Self {
             widget,
             texel_size,
             style,
         } = self;
-        // An `Rc` bump, so the theme outlives the `&mut Ui` the record takes.
+        // An `Rc` bump, so the theme outlives the `&mut Recorder` the record takes.
         let ui_theme = Rc::clone(ui.theme());
         let theme = style.unwrap_or(&ui_theme.color_picker);
         let themed = V::themed(theme);
@@ -189,7 +190,7 @@ mod tests {
     use crate::primitives::input::pointer::PointerButton;
     use crate::primitives::math::domain::test_internals::assert_close;
     use crate::scene::layer::Layer;
-    use crate::ui::Ui;
+    use crate::ui::internals::Ui;
     use crate::widget_core::configure::Configure;
     use crate::widget_core::value_response::ValueResponse;
     use crate::widgets::color_field::ColorField;

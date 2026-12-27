@@ -1,6 +1,7 @@
-//! Motion over time: `Ui::animate` value interpolation (easing bars), the drag lifecycle driving
+//! Motion over time: `Recorder::animate` value interpolation (easing bars), the drag lifecycle driving
 //! position (cards), and a paint animation's turn on every shape kind.
 
+use crate::action::Ui;
 use crate::made_image::MadeImage;
 use crate::scaffold;
 use crate::scaffold::api;
@@ -9,13 +10,15 @@ use crate::scaffold::kit::{Kit, Swatches};
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
+use palantir::Recording;
 use palantir::glam::{UVec2, Vec2};
+use palantir::widget::Recorder;
 use palantir::{
     AddedShape, Animated, AnimationRequest, AnimationSpec, Assets, Block, Border, Button, Chrome,
     Configure, Corners, Easing, Fit, GlyphFont, IconHandle, IconPaint, IconSet, IconTable, Image,
     ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint, PaintAnimation, Panel, Rect, RgbaF32,
-    Sense, Shadow, Shape, Size, SizeSpec, Sizing, Spinner, Stroke, Text, TranslateScale, Ui,
-    VAlign, WidgetId,
+    Sense, Shadow, Shape, Size, SizeSpec, Sizing, Spinner, Stroke, Text, TranslateScale, VAlign,
+    WidgetId,
 };
 use std::array;
 use std::time::Duration;
@@ -247,7 +250,10 @@ fn turn(ui: &mut Ui, k: Kit, sources: &TurnSources) {
 fn easing(ui: &mut Ui, k: Kit) {
     Section::new("Easing")
         .apis(&[
-            api!(Ui::animate as fn(&mut Ui, AnimationRequest<f32>, AnimationSpec) -> Animated<f32>),
+            api!(
+                Recorder::animate
+                    as fn(&mut Recorder, AnimationRequest<f32>, AnimationSpec) -> Animated<f32>
+            ),
             api!(AnimationSpec::duration),
             api!(
                 AnimationRequest::with_motion
@@ -258,7 +264,7 @@ fn easing(ui: &mut Ui, k: Kit) {
             scaffold::note(
                 ui,
                 k,
-                "Each bar retargets on the same frame through Ui::animate, with an \
+                "Each bar retargets on the same frame through Recorder::animate, with an \
                  AnimationSpec of its own; the timed three share the knob's duration, which \
                  each run takes when it starts, the spring keeps its own. Toggle to send them \
                  all the other way. Each request's motion is essential, so the bars move under \

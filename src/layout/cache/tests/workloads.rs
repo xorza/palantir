@@ -8,7 +8,7 @@ use crate::internals::cache_fixture::{
 };
 use crate::layout::cache::tests::reuse::assert_snapshot_is_linear;
 use crate::scene::layer::Layer;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 
 fn first_frame(build: fn(&mut Ui)) -> Harness {
     let mut h = Harness::builder(glam::UVec2::new(1280, 800))

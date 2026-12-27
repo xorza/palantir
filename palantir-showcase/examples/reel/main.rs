@@ -36,6 +36,7 @@ mod script;
 mod slides;
 mod timeline;
 
+use std::convert::Infallible;
 use std::env;
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
@@ -53,6 +54,9 @@ use crate::downscale::{Linear, Shrink};
 use crate::motion::View;
 use crate::script::{Click, Runner};
 use crate::timeline::{frame_time, whole_bars};
+
+/// The film's `Ui`, whose records give no action.
+type Ui = palantir::Ui<Infallible>;
 
 #[derive(Clone, Debug)]
 enum Mode {

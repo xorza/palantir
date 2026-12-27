@@ -1,10 +1,12 @@
 //! Raw-wgpu demo: a slowly auto-rotating colored cube rendered through a [`GpuView`]; drag to orbit.
 //! [`CubeRenderer`] holds the wgpu, and this page its turn and continuous repaint.
 
+use palantir::Recording;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::action::Ui;
 use crate::cube_renderer::CubeRenderer;
 use crate::scaffold;
 use crate::scaffold::api;
@@ -12,7 +14,7 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use palantir::glam::{Mat4, Vec2};
 use palantir::{
-    Configure, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuView, Sense, SizeSpec, Switch, Ui, WidgetId,
+    Configure, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuView, Sense, SizeSpec, Switch, WidgetId,
 };
 
 /// The app's persistent renderer; `'static` so it can live behind the framework's `Rc<RefCell<…>>`.
@@ -171,10 +173,11 @@ mod tests {
     use std::rc::Rc;
     use std::time::Duration;
 
+    use crate::action::Ui;
     use palantir::glam::{UVec2, Vec2};
     use palantir::{
         ColorScheme, Configure, Harness, InputEvent, Palette, Panel, PointerButton, PointerKind,
-        SizeSpec, Ui,
+        SizeSpec,
     };
 
     use crate::pages::gpu_view::{Cube, Spin, Turn, view, view_id};

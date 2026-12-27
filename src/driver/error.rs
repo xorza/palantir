@@ -142,8 +142,8 @@ pub enum PlayError {
         /// remote its real-time wait.
         frames_recorded: u32,
         /// Where the app last asked for the next frame, by
-        /// [`Ui::request_repaint`](crate::Ui::request_repaint) or a
-        /// [`request_repaint_after`](crate::Ui::request_repaint_after) of less than a refresh;
+        /// [`Recorder::request_repaint`](crate::widget::Recorder::request_repaint) or a
+        /// [`request_repaint_after`](crate::widget::Recorder::request_repaint_after) of less than a refresh;
         /// `None` where something else brought it, as an animation does.
         asked_from: Option<&'static Location<'static>>,
     },

@@ -5,7 +5,7 @@ use crate::gpu::bench_gpu::BenchGpu;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
 use crate::primitives::color::RgbaF32;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use glam::UVec2;
 use std::time::Duration;
 

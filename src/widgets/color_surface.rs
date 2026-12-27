@@ -3,7 +3,7 @@
 use crate::image_registry::image_handle::ImageHandle;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::paint::image::Image;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use glam::UVec2;
 use std::num::NonZeroU32;
 
@@ -39,7 +39,7 @@ pub(crate) const MAX_TEXEL_SIZE: u32 = 16;
     clippy::cast_sign_loss,
     reason = "the saturating cast is the clamp: a negative or NaN size lands on zero, then on the floor"
 )]
-pub(crate) fn texture_size(size: Size, texel_size: u32, ui: &Ui) -> UVec2 {
+pub(crate) fn texture_size(size: Size, texel_size: u32, ui: &Recorder) -> UVec2 {
     let display = ui.display();
     let (scale, window) = (display.scale_factor(), display.logical_size());
     let cap = ui
@@ -68,7 +68,7 @@ impl<K: PartialEq> ColorSurface<K> {
     /// **sRGB-encoded**: `.into()` from an `RgbaF32` is the exact encode.
     pub(crate) fn ensure(
         &mut self,
-        ui: &Ui,
+        ui: &Recorder,
         size: UVec2,
         key: K,
         fill: impl FnOnce(&mut Image),

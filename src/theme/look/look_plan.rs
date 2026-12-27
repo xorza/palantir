@@ -1,4 +1,4 @@
-//! Owned theme values for a themed widget, so the theme borrow ends before its `&mut Ui` body.
+//! Owned theme values for a themed widget, so the theme borrow ends before its `&mut Recorder` body.
 
 use crate::animation::animation_key::AnimationKey;
 use crate::primitives::input::interaction::press_edge::PressEdge;

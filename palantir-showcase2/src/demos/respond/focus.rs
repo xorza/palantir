@@ -1,8 +1,10 @@
 //! Focus & keys: a note to a friend, written and sent without the pointer.
 
+use crate::action::Ui;
+use palantir::widget::Recorder;
 use palantir::{
     Axis, Button, Configure, FocusPolicy, Key, Panel, Shortcut, ShortcutMods, SizeSpec, Sizing,
-    Text, TextEdit, Ui, WidgetId, Window, fmt,
+    Text, TextEdit, WidgetId, Window, fmt,
 };
 
 use crate::app_state::AppState;
@@ -56,9 +58,9 @@ impl Demo for Focus {
             apis: &[
                 api!(Window::focused),
                 api!(Window::is_focus_visible),
-                api!(Ui::set_focus),
+                api!(Recorder::set_focus),
                 api!(type FocusPolicy),
-                api!(Ui::shortcut_pressed as fn(&mut Ui, Shortcut) -> bool),
+                api!(Recorder::shortcut_pressed as fn(&mut Recorder, Shortcut) -> bool),
                 api!(Panel::arrow_focus),
                 api!(Button::tab_stop),
                 api!(Button::tab_idx),

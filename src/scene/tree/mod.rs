@@ -63,7 +63,7 @@ use crate::shape::record_store::RecordStore;
 use crate::shape::shapes::Shapes;
 use std::hash::{Hash, Hasher as _};
 
-/// A single plane's arena. Planes share no storage, so `Ui::layer` records straight into its
+/// A single plane's arena. Planes share no storage, so `Recorder::layer` records straight into its
 /// destination tree. `records` is in pre-order paint order; reverse iteration is topmost-first.
 #[derive(Debug, Default)]
 pub(crate) struct Tree {

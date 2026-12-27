@@ -1,3 +1,4 @@
+use crate::ui::recorder::Recording;
 use crate::widgets::text_edit::tests::*;
 
 #[test]

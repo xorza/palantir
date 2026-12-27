@@ -1,8 +1,7 @@
 //! Sizing: a toolbar whose three parts each take their width another way.
 
-use palantir::{
-    Configure, Justify, Panel, SizeSpec, Sizing, Text, Ui, VAlign, Visibility, WidgetId,
-};
+use crate::action::Ui;
+use palantir::{Configure, Justify, Panel, SizeSpec, Sizing, Text, VAlign, Visibility, WidgetId};
 
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};

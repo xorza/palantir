@@ -3,6 +3,7 @@
 use crate::input::tests::{Stream, claiming, sample_layers};
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::zoom_factor::ZoomFactor;
+use crate::ui::recorder::Recording;
 
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
@@ -16,7 +17,7 @@ use crate::primitives::input::watch::PointerWake;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::modal::Modal;

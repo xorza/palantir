@@ -1,8 +1,8 @@
 //! [`RecordPass`]: which of a frame's records runs.
 
 /// Which record pass of its frame [`App::record`](crate::App::record) runs, as
-/// [`Ui::record_pass`](crate::Ui::record_pass) reads it, so work that must not replay runs in one
-/// pass: what the host handed over, and what a click or key means.
+/// [`Recorder::record_pass`](crate::widget::Recorder::record_pass) reads it, so work that must not
+/// replay runs in one pass: what the host handed over, and what a click or key means.
 ///
 /// A frame runs one to three passes in this order, each opening with the same `Ui`, as egui tells
 /// its passes apart with
@@ -20,7 +20,7 @@ pub enum RecordPass {
     #[default]
     First,
     /// A pass past [`Self::First`], after a click, key press, drag latch or drag stop, or the first
-    /// [`Ui::request_relayout`](crate::Ui::request_relayout). The edges are gone, and it reads the
-    /// rects of the pass before it.
+    /// [`Recorder::request_relayout`](crate::widget::Recorder::request_relayout). The edges are
+    /// gone, and it reads the rects of the pass before it.
     Second,
 }

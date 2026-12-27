@@ -11,7 +11,7 @@ use crate::shape::sealed;
 
 /// A colored triangle mesh, its vertices logical px from its rect's top-left: the owner's
 /// arranged rect or [`Self::at`] a rect of its own, its vertices fit into it by [`Self::fit`]. A
-/// tint that multiplies its colors is its paint ([`Ui::add_shape`](crate::Ui::add_shape)).
+/// tint that multiplies its colors is its paint ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)).
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct MeshShape<'a> {

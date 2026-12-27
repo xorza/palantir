@@ -12,7 +12,7 @@ use rustc_hash::FxHashMap;
 use std::collections::hash_map::Entry;
 
 /// Per-`T` animation table inside [`AnimationMap`](crate::animation::AnimationMap), a boxed
-/// trait object keyed by `TypeId`, allocated on first `Ui::animate::<T>`.
+/// trait object keyed by `TypeId`, allocated on first `Recorder::animate::<T>`.
 #[derive(Debug)]
 pub(crate) struct AnimationMapTyped<T: Animatable> {
     pub(super) rows: FxHashMap<(WidgetId, AnimationSlot), AnimationRow<T>>,

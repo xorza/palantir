@@ -179,7 +179,7 @@ pub struct Theme {
     /// The spec a change to this theme runs under, whether [`Assets::load_theme`](crate::Assets::load_theme)
     /// or a scheme turn brought it, as CSS reads the new values of `transition-*`
     /// (<https://www.w3.org/TR/css-transitions-1/>). A blend holds one end's, so read it from
-    /// [`Ui::scheme_theme`](crate::Ui::scheme_theme).
+    /// [`Recorder::scheme_theme`](crate::widget::Recorder::scheme_theme).
     #[animate(snap)]
     pub transition: AnimationSpec,
     /// Default chrome for in-tree containers (`Panel`, `Grid`) without chrome of their own. `None`

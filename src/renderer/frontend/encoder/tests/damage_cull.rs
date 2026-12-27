@@ -14,7 +14,7 @@ use crate::scene::layer::Layer;
 use crate::shape::Shape;
 use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
 use crate::text::glyph_font::GlyphFont;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
 use glam::{UVec2, Vec2};

@@ -9,9 +9,10 @@
 use std::time::Duration;
 
 use palantir::glam::Vec2;
+use palantir::internals::Ui;
 use palantir::internals::oracle_scene::{self, Knobs, SCRIPTS, SURFACE};
 use palantir::{
-    Block, Chrome, Configure, FramePaint, ImageHandle, Panel, RgbaF32, SizeSpec, TranslateScale, Ui,
+    Block, Chrome, Configure, FramePaint, ImageHandle, Panel, RgbaF32, SizeSpec, TranslateScale,
 };
 
 use crate::goldens;

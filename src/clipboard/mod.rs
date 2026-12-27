@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 /// The host's clipboard, a cheap `Rc` clone a widget can hold. Obtained only from
-/// [`Ui::clipboard`](crate::Ui::clipboard). It reads and writes text or an image.
+/// [`Recorder::clipboard`](crate::widget::Recorder::clipboard). It reads and writes text or an image.
 #[derive(Clone, Debug)]
 pub struct Clipboard {
     state: Rc<RefCell<ClipboardState>>,

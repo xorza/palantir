@@ -3,6 +3,7 @@
 use crate::host::harness::Harness;
 use crate::internals::panic_probe;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::ui::recorder::Recording;
 use crate::ui::tests::support::SURFACE;
 use crate::ui::window::state::LENT_ROW;
 use crate::widgets::{button::Button, panel::Panel, text::Text};

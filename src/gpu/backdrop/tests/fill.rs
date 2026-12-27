@@ -15,7 +15,7 @@ use crate::primitives::paint::paint::Paint;
 use crate::renderer::frontend::payload::draw_closed_payload::closed_effect::EffectRead;
 use crate::shape::rect::RectShape;
 use crate::shape::{PaintedBy, Shape};
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use glam::UVec2;

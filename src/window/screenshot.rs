@@ -6,7 +6,7 @@ use crate::primitives::paint::image::Image;
 use glam::UVec2;
 
 /// The window or a region of it as the frame painted it, asked for with
-/// [`Ui::request_screenshot`](crate::Ui::request_screenshot).
+/// [`Recorder::request_screenshot`](crate::widget::Recorder::request_screenshot).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Screenshot {
     image: Image,
@@ -15,7 +15,7 @@ pub struct Screenshot {
     id: ScreenshotId,
 }
 
-/// Names one [`Ui::request_screenshot`](crate::Ui::request_screenshot), so two asks in one window
+/// Names one [`Recorder::request_screenshot`](crate::widget::Recorder::request_screenshot), so two asks in one window
 /// cannot take each other's image through [`Window::screenshot_taken`](crate::Window::screenshot_taken).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ScreenshotId(u64);

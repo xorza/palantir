@@ -3,8 +3,9 @@
 use std::env;
 use std::fs;
 
+use palantir::Image;
 use palantir::glam::UVec2;
-use palantir::{Image, Ui};
+use palantir::internals::Ui;
 
 use crate::goldens;
 use crate::visual_rig::VisualRig;

@@ -17,12 +17,14 @@ use crate::primitives::input::watch::KeyboardWake;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::visibility::Visibility;
 use crate::scene::layer::Layer;
-use crate::ui::Ui;
 use crate::ui::app::App;
 use crate::ui::frame::Frame;
+use crate::ui::internals::Ui;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
+use std::convert::Infallible;
 #[test]
 fn keyboard_events_do_not_perturb_scroll_state() {
     let mut state = Input::new();
@@ -411,7 +413,9 @@ struct RootReads {
 }
 
 impl App for RootReads {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = Infallible;
+
+    fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         let read = ui.key_pressed(Key::Escape);
         self.read.get_or_insert(read);

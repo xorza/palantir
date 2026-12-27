@@ -3,7 +3,7 @@
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::keyboard::key::Key;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 
 /// The tab a drag carries, by `K`, the key its owner finds it by: a strip's reorder and a dock's
 /// move keep one each, so the lifecycle is written once. A carry ends at its release, and with no
@@ -34,7 +34,7 @@ impl<K: Copy + PartialEq> TabCarry<K> {
     /// Escape gives the carry up. It is read as the scope of `strip`, whose chip is carried and
     /// which takes Escape meanwhile, so a dialog around it stays open; and as the record position's,
     /// for an app that moved the focus out of the strip mid-drag. `None` for a chip no strip holds.
-    pub(crate) fn cancel(&mut self, ui: &mut Ui, strip: Option<WidgetId>) {
+    pub(crate) fn cancel(&mut self, ui: &mut Recorder, strip: Option<WidgetId>) {
         if self.0.is_none() {
             return;
         }

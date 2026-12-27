@@ -12,6 +12,8 @@ use crate::theme::dock::DockTheme;
 use crate::theme::menu::MenuTheme;
 use crate::theme::tabs::TabsTheme;
 use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -55,7 +57,7 @@ use std::rc::Rc;
 /// # use palantir::{DockState, DockTabs, DockView, Ui, WidgetId};
 /// # #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 /// # enum Tab { Main }
-/// # fn demo<D: DockTabs<Tab = Tab>>(ui: &mut Ui, dock: &mut DockState<Tab>, tabs: &mut D) {
+/// # fn demo<D: DockTabs<Tab = Tab>>(ui: &mut Ui<D::Action>, dock: &mut DockState<Tab>, tabs: &mut D) {
 /// DockView::new(WidgetId::from_hash("app.dock"), dock)
 ///     .min_pane(220.0)
 ///     .show(ui, tabs);
@@ -66,7 +68,7 @@ use std::rc::Rc;
 /// # use palantir::{DockOperation, DockState, DockTabs, DockView, Ui, WidgetId};
 /// # #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 /// # enum Tab { Main }
-/// # fn demo<D: DockTabs<Tab = Tab>>(ui: &mut Ui, dock: &mut DockState<Tab>, tabs: &mut D) {
+/// # fn demo<D: DockTabs<Tab = Tab>>(ui: &mut Ui<D::Action>, dock: &mut DockState<Tab>, tabs: &mut D) {
 /// let id = WidgetId::from_hash("app.dock");
 /// let mut operations: Vec<DockOperation<Tab>> = Vec::new();
 /// DockView::scan(ui, id, dock, &mut operations);
@@ -127,7 +129,7 @@ impl<'a, T: DockTab> DockView<'a, T, Applying<'a, T>> {
     /// Panics when a `Configure` id setter (`id`, `id_salt`, `auto_id`) moved the view off the
     /// id `new` took, which the scan reads.
     #[track_caller]
-    pub fn show<D: DockTabs<Tab = T>>(self, ui: &mut Ui, tabs: &mut D) -> Response {
+    pub fn show<D: DockTabs<Tab = T>>(self, ui: &mut Ui<D::Action>, tabs: &mut D) -> Response {
         let DockView {
             dock,
             widget,
@@ -194,7 +196,7 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
     /// id `emitting` took: [`Self::scan`] reads that id, so every click, close and drag would be
     /// lost.
     #[track_caller]
-    pub fn show<D: DockTabs<Tab = T>>(self, ui: &mut Ui, tabs: &mut D) -> Response {
+    pub fn show<D: DockTabs<Tab = T>>(self, ui: &mut Ui<D::Action>, tabs: &mut D) -> Response {
         let app_theme = Rc::clone(ui.theme());
         let theme = self.style.unwrap_or(&app_theme.dock);
         let Self {
@@ -283,7 +285,7 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
     ///
     /// **Run before [`Self::show`], and apply what it emits.**
     pub fn scan(
-        ui: &mut Ui,
+        ui: &mut Recorder,
         dock: WidgetId,
         state: &DockState<T>,
         operations: &mut Vec<DockOperation<T>>,
@@ -460,11 +462,11 @@ struct DockFocus {
     asked: bool,
 }
 
-fn carried<T: DockTab>(ui: &Ui, dock: WidgetId) -> Option<T> {
+fn carried<T: DockTab>(ui: &Recorder, dock: WidgetId) -> Option<T> {
     ui.state::<TabDrag<T>>(dock).map(|drag| drag.tab)
 }
 
-fn end_drag<T: DockTab>(ui: &mut Ui, dock: WidgetId) {
+fn end_drag<T: DockTab>(ui: &mut Recorder, dock: WidgetId) {
     ui.remove_state::<TabDrag<T>>(dock);
 }
 
@@ -472,7 +474,7 @@ fn end_drag<T: DockTab>(ui: &mut Ui, dock: WidgetId) {
 /// hover test, since an inert pane hovers nothing. `None` off the panes; a release there cancels,
 /// as it does over a drop [`DockState::accepts_move`] refuses.
 fn drop_target<T: DockTab>(
-    ui: &mut Ui,
+    ui: &mut Recorder,
     dock: WidgetId,
     state: &DockState<T>,
     tab: T,
@@ -510,7 +512,11 @@ fn body_id(dock: WidgetId, tab: impl DockTab) -> WidgetId {
 
 /// The group that shows the body keyboard focus is in, which a move of the tab takes to another
 /// pane than the one it was last arranged in.
-fn focused_body<T: DockTab>(ui: &Ui, dock: WidgetId, state: &DockState<T>) -> Option<TabGroupId> {
+fn focused_body<T: DockTab>(
+    ui: &Recorder,
+    dock: WidgetId,
+    state: &DockState<T>,
+) -> Option<TabGroupId> {
     state
         .groups()
         .find(|group| ui.is_focus_within(body_id(dock, group.active_tab())))
@@ -519,7 +525,7 @@ fn focused_body<T: DockTab>(ui: &Ui, dock: WidgetId, state: &DockState<T>) -> Op
 
 /// The arranged size of a group's content area, `None` before its first layout and while it has
 /// none.
-fn content_size(ui: &mut Ui, dock: WidgetId, group: TabGroupId) -> Option<Size> {
+fn content_size(ui: &mut Recorder, dock: WidgetId, group: TabGroupId) -> Option<Size> {
     ui.tracked_size(group.content_id(dock))
         .filter(|size| size.w > 0.0 && size.h > 0.0)
 }
@@ -585,7 +591,7 @@ struct DockCtx<'c, T, D> {
 }
 
 impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
-    fn node(&mut self, ui: &mut Ui, idx: NodeIdx, path: DockPath) {
+    fn node(&mut self, ui: &mut Ui<D::Action>, idx: NodeIdx, path: DockPath) {
         let state = self.state;
         match state.node(idx) {
             DockNode::Group(group) => self.group(ui, group),
@@ -622,7 +628,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
         }
     }
 
-    fn group(&mut self, ui: &mut Ui, group: &TabGroup<T>) {
+    fn group(&mut self, ui: &mut Ui<D::Action>, group: &TabGroup<T>) {
         let dock = self.dock;
         Panel::vstack()
             .id(group.id.pane_id(dock))
@@ -645,7 +651,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
             });
     }
 
-    fn strip(&mut self, ui: &mut Ui, group: &TabGroup<T>) {
+    fn strip(&mut self, ui: &mut Ui<D::Action>, group: &TabGroup<T>) {
         let strip_id = group.id.strip_id(self.dock);
         let focused = self.state.focused() == group.id;
         let drag = ChipDrag::Dock {
@@ -703,7 +709,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
     }
 
     /// The open tab menu, if any: one per dock, recorded once the panes are.
-    fn tab_menu(&mut self, ui: &mut Ui) {
+    fn tab_menu(&mut self, ui: &mut Ui<D::Action>) {
         let Some(target) = ui.state::<TabMenuTarget<T>>(self.dock).copied() else {
             return;
         };
@@ -741,7 +747,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
 
     /// The drag's tooltip-layer feedback: a wash over the drop region and a ghost chip; a strip
     /// drop's caret is the strip's own. Both sense nothing, so hit-testing is unaffected.
-    fn drag_feedback(&mut self, ui: &mut Ui, tab: T) {
+    fn drag_feedback(&mut self, ui: &mut Recorder, tab: T) {
         let dock = self.dock;
         if let Some(DropTarget::Region { wash: r, .. }) = self.drop {
             let preview = self.theme.preview.clone();

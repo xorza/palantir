@@ -31,7 +31,6 @@ pub(crate) mod size_trio;
 pub(crate) mod srgb_reference;
 
 use crate::text;
-use crate::ui::Ui;
 
 /// What the main pass recorded, which [`main_pass_counts`] reads.
 pub use crate::diagnostics::gpu_pass_stats::PassCounts;
@@ -47,6 +46,7 @@ pub use crate::gpu::test_gpu::{
 pub use crate::gpu::texel::TargetSpec;
 
 pub use crate::text::internals::SHAPED_BUFFER_RING_FRAMES;
+pub use crate::ui::internals::Ui;
 
 /// The raster-scale quantum, so the allocation suite's scale ramp steps one rung a frame.
 pub const TEXT_SCALE_STEP: f32 = text::TEXT_SCALE_STEP;

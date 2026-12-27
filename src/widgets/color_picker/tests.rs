@@ -11,6 +11,7 @@ use crate::primitives::math::domain::test_internals::assert_close;
 use crate::theme::Theme;
 use crate::theme::color_picker::ColorPickerTheme;
 use crate::theme::color_scheme::ColorScheme;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
 use crate::widgets::color_picker::ColorPicker;

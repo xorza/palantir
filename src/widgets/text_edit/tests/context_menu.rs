@@ -1,6 +1,7 @@
 use crate::clipboard::test_internals;
 use crate::host::harness::test_internals::Passes;
 use crate::primitives::input::pointer::PointerButton;
+use crate::ui::recorder::Recording;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::menu::Menu;

@@ -79,7 +79,7 @@ use crate::theme::look::WidgetLook;
 use crate::theme::look::animated_look::AnimatedLook;
 use crate::theme::look::look_plan::LookPlan;
 use crate::theme::text_style::TextStyle;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::ui::window_frames::WindowFrames;
 use crate::widget_core::widget::Widget;
 use crate::widgets::block::Block;
@@ -105,6 +105,7 @@ use crate::widgets::switch::Switch;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::tooltip::Tooltip;
+use std::convert::Infallible;
 
 /// One inventory row: `T`'s live size and alignment beside the pinned ones.
 #[derive(Debug)]
@@ -145,7 +146,7 @@ const PINS: &[Pin] = &[
     // an `Rc` measured -6% on `integration/frame/cpu/cached` and `integration/frame/cpu/partial`.
     pin::<Ui>("ui::Ui", UI_SIZE, 8),
     // Beside `Ui`, so growth here alone is cache growth and not recorder growth.
-    pin::<WindowFrames>("ui::WindowFrames", WINDOW_FRAMES_SIZE, 8),
+    pin::<WindowFrames<Infallible>>("ui::WindowFrames", WINDOW_FRAMES_SIZE, 8),
     pin::<NodeRecord>("scene::NodeRecord", 72, 8),
     pin::<IdEntry>("scene::IdEntry", 56, 8),
     pin::<Option<WidgetId>>("primitives::Option<WidgetId>", 8, 8),

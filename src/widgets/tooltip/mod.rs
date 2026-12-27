@@ -14,7 +14,8 @@ use crate::primitives::text::text_input::TextInput;
 use crate::scene::layer::Layer;
 use crate::text::wrap::TextWrap;
 use crate::theme::tooltip::TooltipTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -55,7 +56,7 @@ enum LastTooltip {
 
 impl LastTooltip {
     /// Whether a tooltip reached at `now` shows at once, within `warmup` of the last.
-    fn warms(ui: &Ui, now: Duration, warmup: Duration) -> bool {
+    fn warms(ui: &Recorder, now: Duration, warmup: Duration) -> bool {
         match ui.singleton::<Self>() {
             None => false,
             Some(&Self::HiddenAt(at)) => now.saturating_sub(at) < warmup,
@@ -69,7 +70,7 @@ impl LastTooltip {
 ///
 /// ```
 /// # use palantir::{Button, Tooltip, Ui};
-/// # fn demo(ui: &mut Ui) {
+/// # fn demo<A>(ui: &mut Ui<A>) {
 /// let r = Button::new().label("Save").show(ui);
 /// Tooltip::on(&r, "Persist changes (Ctrl+S)").show(ui);
 /// # }
@@ -125,7 +126,7 @@ impl<'a> Tooltip<'a> {
     }
 
     /// Tick the hover timer and, when visible, record the bubble next to the trigger.
-    pub fn show(self, ui: &mut Ui) -> TooltipResponse {
+    pub fn show(self, ui: &mut Recorder) -> TooltipResponse {
         // A handle, not a borrow: recording below reborrows `ui` mutably.
         let ui_theme = Rc::clone(ui.theme());
         let theme = self.style.unwrap_or(&ui_theme.tooltip);
@@ -246,7 +247,7 @@ impl<'a> Tooltip<'a> {
 /// (<https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html>), while an overlay
 /// above keeps its own. Refused: the grant of the trigger's scope, which only the last scope of the
 /// window has; a scope of the tooltip's own, which would keep the key from the dialog under it.
-fn dismissed(ui: &mut Ui) -> bool {
+fn dismissed(ui: &mut Recorder) -> bool {
     let pressed = ui
         .pointer_events(PointerWake::BUTTONS)
         .iter()

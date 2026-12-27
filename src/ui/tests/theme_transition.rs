@@ -13,7 +13,7 @@ use crate::primitives::preference::Preference;
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme::{self, Dark, Light};
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::ui::window_settings::WindowSettings;
 use crate::ui::window_settings::test_internals::Under;
 use crate::widget_core::configure::Configure;

@@ -55,7 +55,7 @@ fn space_and_enter_click_a_focused_button() {
     use crate::primitives::input::key_class::KeyFilter;
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
-    use crate::ui::Ui;
+    use crate::ui::internals::Ui;
     use crate::widgets::panel::Panel;
 
     let id = WidgetId::from_hash("button");
@@ -166,7 +166,7 @@ fn show_with_hands_the_body_its_states_ink() {
     use crate::theme::look::WidgetLook;
     use crate::theme::look::stateful_look::StatefulLook;
     use crate::theme::text_style_overrides::TextStyleOverrides;
-    use crate::ui::Ui;
+    use crate::ui::internals::Ui;
 
     let inked = |rgb: u32| WidgetLook {
         chrome: Chrome::NONE,
@@ -273,7 +273,7 @@ fn an_activation_key_under_a_held_press_keeps_the_gesture() {
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::pointer::PointerButton;
     use crate::primitives::input::sense::Sense;
-    use crate::ui::Ui;
+    use crate::ui::internals::Ui;
     use glam::Vec2;
 
     let id = WidgetId::from_hash("button");
@@ -333,7 +333,7 @@ mod press {
     use crate::shape::geometry::closed_geometry::PlacedClosed;
     use crate::theme::Theme;
     use crate::theme::look::press_effect::PressEffect;
-    use crate::ui::Ui;
+    use crate::ui::internals::Ui;
     use crate::widget_core::configure::Configure;
     use crate::widget_core::press_list::PressList;
     use crate::widgets::button::Button;

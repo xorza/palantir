@@ -8,8 +8,8 @@ use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::watch::KeyboardWake;
 use crate::text::probe::{Caret, TextProbe};
 use crate::text::text_pos::TextPos;
-use crate::ui::Ui;
 use crate::ui::edit_end::EditEnd;
+use crate::ui::recorder::Recorder;
 use crate::widgets::text_edit::composition::Composition;
 use crate::widgets::text_edit::edit_action::EditAction;
 use crate::widgets::text_edit::edit_state::EditState;
@@ -40,7 +40,7 @@ pub(super) struct AcceptPolicy {
 }
 
 /// Everything one frame's input pass reads or writes. The edit state is a plain `&mut` because
-/// `Editor` holds it across the keyboard drain, which hands `&mut Ui` to each handler.
+/// `Editor` holds it across the keyboard drain, which hands `&mut Recorder` to each handler.
 #[derive(Debug)]
 pub(super) struct InputPass<'a> {
     pub(super) response: &'a Response,
@@ -68,7 +68,7 @@ pub(super) struct InputPass<'a> {
 impl InputPass<'_> {
     /// Process this frame's pointer and keyboard input. Touches input streams and text probes,
     /// never shape/tree storage.
-    pub(super) fn run(self, ui: &mut Ui) -> InputResult {
+    pub(super) fn run(self, ui: &mut Recorder) -> InputResult {
         let InputPass {
             response,
             in_session,
@@ -364,7 +364,7 @@ pub(super) enum ProbeTarget {
 impl ProbeMotion {
     /// Move the caret to where [`ProbeTarget::pos`] says. A vertical move aims at the goal
     /// column of the run it continues, or starts one at the caret's x.
-    fn apply(self, editor: &mut Editor<'_>, ui: &mut Ui, layout: &TextLayout) {
+    fn apply(self, editor: &mut Editor<'_>, ui: &mut Recorder, layout: &TextLayout) {
         let goal = editor.goal_x();
         let from = editor.caret();
         let (to, x) = {

@@ -1,8 +1,9 @@
 //! Choices: how an app asks when its updates come, one control at a time.
 
+use crate::action::Ui;
 use palantir::{
     Axis, Checkbox, ComboBox, Configure, Expander, Key, Panel, RadioGroup, RadioLook, RadioOptions,
-    Shortcut, SizeSpec, Sizing, Switch, Text, TextEdit, Ui, fmt,
+    Shortcut, SizeSpec, Sizing, Switch, Text, TextEdit, fmt,
 };
 
 use crate::app_state::AppState;

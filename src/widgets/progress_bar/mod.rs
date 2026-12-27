@@ -6,7 +6,7 @@ use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::progress_bar::ProgressBarTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -48,7 +48,7 @@ impl<'a> ProgressBar<'a> {
 
     /// Record the bar. Senses nothing by default.
     #[track_caller]
-    pub fn show(self, ui: &mut Ui) -> Response {
+    pub fn show(self, ui: &mut Recorder) -> Response {
         let theme = self.style.unwrap_or_else(|| &ui.theme().progress_bar);
         let [fill, spacer] = Sizing::split(self.fraction);
         let thickness = domain::length_at_least(theme.thickness, 0.0);

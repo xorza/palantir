@@ -4,7 +4,8 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::popup::PopupTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -14,13 +15,13 @@ use crate::widgets::popup::Popup;
 use crate::widgets::popup::trigger_state::{Opening, TriggerFrame, TriggerRow};
 
 /// A [`Popup`] dropped below a trigger: a click opens it; a second click, an outside press,
-/// Escape or a [`Ui::close_overlay`] in the body closes it. The whole protocol of a dropdown
+/// Escape or a [`Recorder::close_overlay`] in the body closes it. The whole protocol of a dropdown
 /// control ([`ComboBox`](crate::ComboBox), [`ColorButton`](crate::ColorButton), or an app's own
 /// panel):
 ///
 /// ```
 /// # use palantir::{Button, Configure, PopupTrigger, Text, Ui};
-/// # fn demo(ui: &mut Ui) {
+/// # fn demo<A>(ui: &mut Ui<A>) {
 /// let trigger = Button::new().label("Filters").show(ui);
 /// PopupTrigger::on(&trigger).show(ui, |ui| {
 ///     Text::new("…").show(ui);
@@ -78,23 +79,23 @@ impl<'a> PopupTrigger<'a> {
     /// A popup opened from the keyboard (Space or Enter on the focused trigger, or
     /// [`Self::open`] with keyboard focus) takes focus on its first stop, as WAI-ARIA's menu
     /// button does; a click leaves focus on the trigger. Focus returns to the trigger on close.
-    pub fn show<R>(
+    pub fn show<U: Recording, R>(
         self,
-        ui: &mut Ui,
-        body: impl FnOnce(&mut Ui) -> R,
+        ui: &mut U,
+        body: impl FnOnce(&mut U) -> R,
     ) -> Option<OverlayResponse<R>> {
-        self.show_as::<PopupTrigger<'static>, R>(ui, body)
+        self.show_as::<_, PopupTrigger<'static>, R>(ui, body)
     }
 
     /// [`Self::show`] with the open state in the row of `K`, the widget that wraps the trigger,
     /// reached through that widget's own `open`, `close` and `is_open` alone.
-    pub(crate) fn show_as<K: 'static, R>(
+    pub(crate) fn show_as<U: Recording, K: 'static, R>(
         self,
-        ui: &mut Ui,
-        body: impl FnOnce(&mut Ui) -> R,
+        ui: &mut U,
+        body: impl FnOnce(&mut U) -> R,
     ) -> Option<OverlayResponse<R>> {
-        let response = self.frame.show::<K, R>(ui, |_| self.popup, body);
-        MenuLanding::First.land(ui, response.as_ref());
+        let response = self.frame.show::<_, K, R>(ui, |_| self.popup, body);
+        MenuLanding::First.land(ui.recorder(), response.as_ref());
         response
     }
 }
@@ -108,18 +109,18 @@ impl PopupTrigger<'_> {
 
     /// Open the popup of the trigger `trigger`, e.g. from a keyboard shortcut; it records on that
     /// trigger's next `show`.
-    pub fn open(ui: &mut Ui, trigger: WidgetId) {
+    pub fn open(ui: &mut Recorder, trigger: WidgetId) {
         TriggerRow::<PopupTrigger<'static>>::open(ui, trigger, Opening::Below);
     }
 
     /// Close the popup of the trigger `trigger`, giving back the input it held at once. No-op if
     /// already closed.
-    pub fn close(ui: &mut Ui, trigger: WidgetId) {
+    pub fn close(ui: &mut Recorder, trigger: WidgetId) {
         TriggerRow::<PopupTrigger<'static>>::close(ui, trigger);
     }
 
     /// `true` while the popup of the trigger `trigger` is open; allocates no row.
-    pub fn is_open(ui: &Ui, trigger: WidgetId) -> bool {
+    pub fn is_open(ui: &Recorder, trigger: WidgetId) -> bool {
         TriggerRow::<PopupTrigger<'static>>::is_open(ui, trigger)
     }
 }

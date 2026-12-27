@@ -5,8 +5,8 @@ use crate::driver::locate_miss::LocateMiss;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
-use crate::ui::Ui;
 use crate::ui::inspected_widget::InspectedWidget;
+use crate::ui::recorder::Recorder;
 use glam::Vec2;
 use std::convert::Infallible;
 use std::fmt::{self, Debug, Formatter};
@@ -27,7 +27,7 @@ pub struct Locator<X = Infallible> {
 /// What a [`Locator`] matches before it picks and moves.
 #[derive(Clone, Debug, PartialEq)]
 enum Target<X> {
-    /// Each visible interactive widget whose text, trimmed, is exactly this, as [`Ui::inspect`]
+    /// Each visible interactive widget whose text, trimmed, is exactly this, as [`Recorder::inspect`]
     /// lists it, in paint order.
     Text(String),
     /// The interactive widget with this id.
@@ -56,11 +56,11 @@ pub trait Locate<A>: Clone + Debug + Send + 'static {
     /// # Errors
     ///
     /// The [`LocateMiss`] that says why it names no place.
-    fn find_all(&self, app: &A, ui: &Ui, out: &mut Vec<Found>) -> Result<(), LocateMiss>;
+    fn find_all(&self, app: &A, ui: &Recorder, out: &mut Vec<Found>) -> Result<(), LocateMiss>;
 }
 
 impl<A> Locate<A> for Infallible {
-    fn find_all(&self, _app: &A, _ui: &Ui, _out: &mut Vec<Found>) -> Result<(), LocateMiss> {
+    fn find_all(&self, _app: &A, _ui: &Recorder, _out: &mut Vec<Found>) -> Result<(), LocateMiss> {
         match *self {}
     }
 }
@@ -139,7 +139,7 @@ impl<X> Locator<X> {
     ///
     /// [`LocateError`] when the target names no place, several and no pick, or fewer than the
     /// pick, or when the point is not finite.
-    pub fn find<A>(&self, app: &A, ui: &Ui) -> Result<Found, LocateError>
+    pub fn find<A>(&self, app: &A, ui: &Recorder) -> Result<Found, LocateError>
     where
         X: Locate<A>,
     {
@@ -184,7 +184,12 @@ impl<X> Locator<X> {
     /// # Errors
     ///
     /// As [`Self::find`], and [`LocateError::Disabled`] for a press on a disabled widget.
-    pub(crate) fn point_for<A>(&self, app: &A, ui: &Ui, reach: Reach) -> Result<Vec2, LocateError>
+    pub(crate) fn point_for<A>(
+        &self,
+        app: &A,
+        ui: &Recorder,
+        reach: Reach,
+    ) -> Result<Vec2, LocateError>
     where
         X: Locate<A>,
     {
@@ -201,7 +206,7 @@ impl<X> Locator<X> {
     }
 
     /// Every place the target names, at least one, in order.
-    fn find_each<A>(&self, app: &A, ui: &Ui, out: &mut Vec<Found>) -> Result<(), LocateError>
+    fn find_each<A>(&self, app: &A, ui: &Recorder, out: &mut Vec<Found>) -> Result<(), LocateError>
     where
         X: Locate<A>,
     {
@@ -275,7 +280,7 @@ impl<X> Locator<X> {
 /// `widget` at its center, when the input it senses reaches it at the center moved by `offset`. A
 /// point outside it is a place beside it, which nothing about the widget covers.
 fn reached(
-    ui: &Ui,
+    ui: &Recorder,
     widget: &InspectedWidget,
     offset: Vec2,
     locator: impl Fn() -> String,

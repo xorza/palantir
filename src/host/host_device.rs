@@ -51,11 +51,11 @@ impl HostDevice {
     /// Draw with `gpu` from now on, in place of a device that was lost: every device-bound object
     /// is built again on it over `cpu`, as at startup, and each of `windows`, every window of the
     /// host, gets its stream on it.
-    pub(super) fn attach<'a>(
+    pub(super) fn attach<'a, A: 'a>(
         &mut self,
         gpu: Gpu,
         cpu: &mut HostCpu,
-        windows: impl IntoIterator<Item = &'a mut WindowFrames>,
+        windows: impl IntoIterator<Item = &'a mut WindowFrames<A>>,
     ) {
         self.backend = self.spec.open(gpu, cpu);
         for frames in windows {
@@ -64,13 +64,13 @@ impl HostDevice {
     }
 
     /// Give `frames` its render stream on the device attached now.
-    pub(super) fn attach_window(&self, frames: &mut WindowFrames) {
+    pub(super) fn attach_window<A>(&self, frames: &mut WindowFrames<A>) {
         frames.attach(self.backend.open_stream(frames.render_owner()));
     }
 
     /// Block until the device finished every frame submitted so far and the copies of
     /// `frames`' screenshots are back, also when other threads poll the device.
-    pub(super) fn wait_for_gpu(&self, frames: &WindowFrames) -> GpuWait {
+    pub(super) fn wait_for_gpu<A>(&self, frames: &WindowFrames<A>) -> GpuWait {
         self.gpu().wait_until(&|| frames.screenshots_landed())
     }
 
@@ -99,7 +99,7 @@ impl HostDevice {
     pub(super) fn frame<'c, T: App>(
         &mut self,
         cpu: &'c mut HostCpu,
-        frames: &mut WindowFrames,
+        frames: &mut WindowFrames<T::Action>,
         spec: FrameSpec,
         app: &mut T,
     ) -> CpuFrame<'c> {
@@ -126,9 +126,9 @@ impl HostDevice {
     }
 
     /// The GPU half: draw `built` into `target`, and answer what it changed there.
-    pub(super) fn submit(
+    pub(super) fn submit<A>(
         &mut self,
-        frames: &mut WindowFrames,
+        frames: &mut WindowFrames<A>,
         target: RenderTarget<'_>,
         built: BuiltFrame<'_>,
     ) -> PresentDamage {
@@ -146,7 +146,7 @@ impl HostDevice {
             reason = "only the windowed host closes a window while it runs, and the tests"
         )
     )]
-    pub(super) fn close(&mut self, mut frames: WindowFrames) {
+    pub(super) fn close<A>(&mut self, mut frames: WindowFrames<A>) {
         frames.retire(&mut self.backend);
         drop(frames);
     }

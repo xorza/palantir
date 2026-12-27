@@ -6,7 +6,7 @@ use crate::primitives::layout::sizing::Sizing;
 use crate::shape::Shape;
 use crate::shape::icon_paint::IconPaint;
 use crate::theme::text_style::TextStyle;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 
@@ -18,10 +18,10 @@ pub(crate) trait Glyph: Sized {
     fn is_shown(&self) -> bool;
 
     /// Paints in the leaf's own space, a square of `text`'s line height from the origin.
-    fn paint(self, ui: &mut Ui, text: &TextStyle);
+    fn paint(self, ui: &mut Recorder, text: &TextStyle);
 
     /// Records the glyph as leaf `id` before a label in `text`, while it shows.
-    fn record(self, ui: &mut Ui, id: WidgetId, text: &TextStyle) {
+    fn record(self, ui: &mut Recorder, id: WidgetId, text: &TextStyle) {
         if !self.is_shown() {
             return;
         }
@@ -39,7 +39,7 @@ impl Glyph for Option<IconHandle> {
         self.is_some()
     }
 
-    fn paint(self, ui: &mut Ui, text: &TextStyle) {
+    fn paint(self, ui: &mut Recorder, text: &TextStyle) {
         if let Some(icon) = self {
             ui.add_shape(Shape::rect(), IconPaint::new(icon).tint(text.color));
         }
@@ -50,12 +50,12 @@ impl Glyph for Option<IconHandle> {
 #[derive(Debug)]
 pub(crate) struct Painted<F>(pub(crate) F);
 
-impl<F: FnOnce(&mut Ui, &TextStyle)> Glyph for Painted<F> {
+impl<F: FnOnce(&mut Recorder, &TextStyle)> Glyph for Painted<F> {
     fn is_shown(&self) -> bool {
         true
     }
 
-    fn paint(self, ui: &mut Ui, text: &TextStyle) {
+    fn paint(self, ui: &mut Recorder, text: &TextStyle) {
         (self.0)(ui, text);
     }
 }

@@ -11,7 +11,7 @@ use crate::host::winit::owned_input_event::OwnedInputEvent;
 use crate::host::winit::system_report::WatchEvent;
 use crate::host::winit::wake_latch::WakeLatch;
 use crate::primitives::geometry::rect::Rect;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::window::screenshot::Screenshot;
 use crate::window::window_token::WindowToken;
 
@@ -20,7 +20,7 @@ pub(super) type MainTask<T> = Box<dyn FnOnce(&mut T) + Send>;
 
 /// Events delivered through [`HostHandle`](crate::HostHandle) to the event loop. Generic over `T`
 /// so [`Self::RunOnMain`] carries a typed closure. Window lifecycle is an in-frame action
-/// ([`Ui::open_window`](crate::Ui::open_window)), so a background thread wanting a window pokes a
+/// ([`Recorder::open_window`](crate::widget::Recorder::open_window)), so a background thread wanting a window pokes a
 /// `Repaint`.
 pub(crate) enum UserEvent<T> {
     /// Wakes the loop for one redraw of the named window; one in flight a window, which the
@@ -72,10 +72,10 @@ impl<T> fmt::Debug for UserEvent<T> {
 }
 
 /// A closure the event loop runs between two frames of one window, with `&mut` the app and `Ui`.
-pub(crate) type QueryTask<T> = Box<dyn FnOnce(&mut T, &mut Ui) + Send>;
+pub(crate) type QueryTask<T> = Box<dyn FnOnce(&mut T, &mut Recorder) + Send>;
 
 /// Like `QueryTask` with shared access and no frame asked.
-pub(crate) type ReadTask<T> = Box<dyn FnOnce(&T, &Ui) + Send>;
+pub(crate) type ReadTask<T> = Box<dyn FnOnce(&T, &Recorder) + Send>;
 
 /// A screenshot a remote asked of a window, and where its image goes.
 #[derive(Debug)]

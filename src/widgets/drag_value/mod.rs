@@ -26,8 +26,9 @@ use crate::shape::Shape;
 use crate::text::wrap::TextWrap;
 use crate::theme::drag_value::DragValueTheme;
 use crate::theme::look::theme_slot::ThemeSlot;
-use crate::ui::Ui;
 use crate::ui::edit_end::EditEnd;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
@@ -300,7 +301,7 @@ impl<'a> DragValue<'a> {
     /// the last decimal (one for integers), ten with Shift; Page Up/Down step ten; Home/End jump
     /// to a bounded end of the range. Each is a committed edit.
     #[track_caller]
-    pub fn show(mut self, ui: &mut Ui) -> ValueResponse {
+    pub fn show(mut self, ui: &mut Recorder) -> ValueResponse {
         let required = self.required_sense();
         self.configure().add_sense(required);
         let mut response = self.widget.response(ui);
@@ -395,7 +396,7 @@ impl<'a> DragValue<'a> {
         }
 
         let text_align = self.text_align;
-        let figures = |ui: &mut Ui| {
+        let figures = |ui: &mut Recorder| {
             ui.add_shape(
                 Shape::text(text, look.text.font())
                     .wrap(TextWrap::Truncate)
@@ -428,7 +429,7 @@ impl<'a> DragValue<'a> {
     /// does text that is no number.
     fn show_editing(
         mut self,
-        ui: &mut Ui,
+        ui: &mut Recorder,
         id: WidgetId,
         prev_rect: Option<Rect>,
         settled: Settled,
@@ -522,7 +523,7 @@ impl DragValue<'_> {
     ///
     /// Left-button scrub only: other buttons' drags (context menu, canvas pan) must neither write
     /// nor commit.
-    fn settle(&mut self, ui: &mut Ui, response: &Response, opens: bool) -> Settled {
+    fn settle(&mut self, ui: &mut Recorder, response: &Response, opens: bool) -> Settled {
         let id = response.id;
         let drag = response.left.drag;
         let mut settled = Settled::default();
@@ -597,13 +598,13 @@ impl DragValue<'_> {
     /// row of two weighted leaves lays the fill out over that box, clipped to its corners, as a
     /// [`Slider`](crate::Slider)'s are; and the chip fills the box over them, wearing the border,
     /// which so draws over the fill's edge. Cost: an inset shadow lies under the fill, not over it.
-    fn record_range_fill(
+    fn record_range_fill<U: Recording>(
         mut self,
-        ui: &mut Ui,
+        ui: &mut U,
         fill: RangeFill<'_>,
-        figures: impl FnOnce(&mut Ui),
+        figures: impl FnOnce(&mut U),
     ) {
-        let id = self.widget.resolve(ui);
+        let id = self.widget.resolve(ui.recorder());
         let chrome = fill.chrome;
         let RangeWrappers { outer, chip } = RangeWrappers::split(&self.widget, id);
         let field = chrome.clone().with_border(Border::NONE);
@@ -719,7 +720,7 @@ impl DragValue<'static> {
     /// entry a key or a menu asks for; its next show seeds the editor from the bound value, all
     /// selected. A drag value that is not [editable](DragValue::editable) or is disabled stays a
     /// chip.
-    pub fn start_editing(ui: &mut Ui, id: WidgetId) {
+    pub fn start_editing(ui: &mut Recorder, id: WidgetId) {
         ui.with_state::<DragValueState, _>(id, |_, state| {
             *state = match mem::take(state) {
                 DragValueState::Canceling { restore } => {
@@ -739,7 +740,7 @@ impl DragValue<'static> {
     /// draft, as a blur does, and [`EditEnd::Canceled`] restores the value the edit opened on, as
     /// Escape does. The drag value's next show resolves it, as an
     /// [`EditableLabel`](crate::EditableLabel)'s does. No-op for one that does not edit.
-    pub fn stop_editing(ui: &mut Ui, id: WidgetId, end: EditEnd) {
+    pub fn stop_editing(ui: &mut Recorder, id: WidgetId, end: EditEnd) {
         if !Self::is_editing(ui, id) {
             return;
         }
@@ -764,7 +765,7 @@ impl DragValue<'static> {
 
     /// Whether the drag value `id` shows its editor, or opens it on its next show. Allocates no
     /// row.
-    pub fn is_editing(ui: &Ui, id: WidgetId) -> bool {
+    pub fn is_editing(ui: &Recorder, id: WidgetId) -> bool {
         matches!(
             ui.state::<DragValueState>(id),
             Some(DragValueState::Opening(_) | DragValueState::Editing(_))
@@ -782,7 +783,7 @@ impl Configure for DragValue<'_> {
 /// Whether the focused chip was typed into this frame: a character, or a Backspace or Delete, which
 /// takes the whole number, as the editor opens all selected. A space is its own class, as a spin
 /// button doesn't type it.
-fn typed(ui: &mut Ui) -> bool {
+fn typed(ui: &mut Recorder) -> bool {
     ui.keyboard_events(KeyboardWake::NONE).iter().any(|press| {
         let erases = matches!(press.key, Key::Backspace | Key::Delete);
         press.class() == KeyClass::Text && (erases || !press.text.is_empty())

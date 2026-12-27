@@ -7,7 +7,8 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::scene::layer::Layer;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::overlay_response::{OverlayClose, OverlayResponse};
@@ -86,9 +87,9 @@ impl OverlayScope {
     ///
     /// # Panics
     ///
-    /// For a `spec.layer` of [`Layer::Main`], which is no overlay ([`Ui::layer`]).
+    /// For a `spec.layer` of [`Layer::Main`], which is no overlay ([`Recorder::layer`]).
     #[track_caller]
-    pub fn claim(ui: &mut Ui, spec: OverlaySpec, root: &mut Widget) -> Self {
+    pub fn claim(ui: &mut Recorder, spec: OverlaySpec, root: &mut Widget) -> Self {
         assert!(spec.layer != Layer::Main, "{}", Layer::MAIN_IS_NO_OVERLAY);
         let owner = root.resolve(ui);
         let shown = Self::was_shown(ui, owner);
@@ -115,13 +116,13 @@ impl OverlayScope {
     }
 
     /// Whether the last pass showed the overlay `owner`: it recorded, and its root is visible.
-    fn was_shown(ui: &Ui, owner: WidgetId) -> bool {
+    fn was_shown(ui: &Recorder, owner: WidgetId) -> bool {
         ui.cascade().root_of(owner).is_some()
     }
 
     /// Whether a modal's cancel closes the light-dismiss overlay `owner` now: it was open before
     /// this frame, and the modal did not open inside it.
-    pub(crate) fn cancelled(ui: &mut Ui, owner: WidgetId) -> bool {
+    pub(crate) fn cancelled(ui: &mut Recorder, owner: WidgetId) -> bool {
         Self::was_shown(ui, owner) && ui.overlays().cancels(owner)
     }
 
@@ -131,7 +132,7 @@ impl OverlayScope {
     }
 
     /// Lay the barrier down, record `body` into the claimed layer, and report whether the
-    /// overlay opened and how it closed. A [`Ui::close_overlay`] in the body closes it as
+    /// overlay opened and how it closed. A [`Recorder::close_overlay`] in the body closes it as
     /// [`OverlayClose::Requested`], which wins; else a press on the barrier or Escape under
     /// [`ClickOutside::Dismiss`] closes it as [`OverlayClose::Dismissed`], and so does a
     /// [`Modal`](crate::Modal) that opened after a light-dismiss overlay and not inside it
@@ -147,7 +148,11 @@ impl OverlayScope {
     /// scope paths resolve against a cascade a frame old, so merely ceasing to record would keep
     /// owning input one more frame and swallow the click where it was. Takes `self`, so the
     /// claim is spent. Refused: a separate `finish` call, which a caller could forget.
-    pub fn record<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> OverlayResponse<R> {
+    pub fn record<U: Recording, R>(
+        self,
+        ui: &mut U,
+        body: impl FnOnce(&mut U) -> R,
+    ) -> OverlayResponse<R> {
         let OverlaySpec {
             layer,
             anchor,
@@ -165,20 +170,21 @@ impl OverlayScope {
             });
         }
         let dismisses = barrier.click_outside() == Some(ClickOutside::Dismiss);
-        ui.overlays().enter(self.owner, self.opened);
+        ui.recorder().overlays().enter(self.owner, self.opened);
         let scope = ui.layer(layer);
         let scope = match anchor {
             Some(anchor) => scope.anchor(anchor),
             None => scope,
         };
         let inner = scope.show(body);
-        let escape_pressed = dismisses && ui.shortcut_granted_to(self.owner, Key::Escape);
-        let requested = ui.overlays().leave();
-        let dismissed =
-            self.cancelled || (dismisses && (escape_pressed || self.barrier_clicked(ui)));
+        let escape_pressed =
+            dismisses && ui.recorder().shortcut_granted_to(self.owner, Key::Escape);
+        let requested = ui.recorder().overlays().leave();
+        let dismissed = self.cancelled
+            || (dismisses && (escape_pressed || self.barrier_clicked(ui.recorder())));
         let close = OverlayClose::of(requested, dismissed);
         if close.is_some() && barrier.click_outside().is_some() {
-            ui.withdraw_input_scope(self.owner);
+            ui.recorder().withdraw_input_scope(self.owner);
         }
         OverlayResponse {
             id: self.owner,
@@ -190,7 +196,7 @@ impl OverlayScope {
 
     /// Whether a press of any button landed on the barrier and lifted there, a disabled overlay's
     /// too, as Escape does.
-    fn barrier_clicked(&self, ui: &Ui) -> bool {
+    fn barrier_clicked(&self, ui: &Recorder) -> bool {
         let id = match self.spec.barrier {
             Barrier::None => return false,
             Barrier::Root(_) => self.owner,
@@ -208,7 +214,7 @@ mod tests {
     use crate::primitives::input::sense::Sense;
     use crate::primitives::layout::sizing::SizeSpec;
     use crate::scene::layer::Layer;
-    use crate::ui::Ui;
+    use crate::ui::internals::Ui;
     use crate::widget_core::click_outside::ClickOutside;
     use crate::widget_core::configure::Configure;
     use crate::widget_core::overlay_response::{OverlayClose, OverlayResponse};

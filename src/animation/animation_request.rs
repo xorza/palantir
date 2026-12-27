@@ -1,4 +1,4 @@
-//! What one [`Ui::animate`](crate::Ui::animate) call asks for: the row it advances and the value it heads for.
+//! What one [`Recorder::animate`](crate::widget::Recorder::animate) call asks for: the row it advances and the value it heads for.
 
 use crate::animation::animation_key::AnimationKey;
 use crate::animation::animation_slot::AnimationSlot;

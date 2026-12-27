@@ -14,7 +14,7 @@ use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::menu::menu_item::MenuItemTheme;
 use crate::theme::selection::Selection;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
@@ -99,7 +99,7 @@ impl<'a> MenuItem<'a> {
 
     /// Record the row; activating it closes the innermost overlay recording it.
     #[track_caller]
-    pub fn show(mut self, ui: &mut Ui) -> Response {
+    pub fn show(mut self, ui: &mut Recorder) -> Response {
         // Single `response_for` probe: the body is decorative, so the response is identical
         // before and after the node records.
         let mut response = self.widget.activation_response(ui, Activation::Button);
@@ -147,7 +147,7 @@ impl<'a> MenuItem<'a> {
         };
         let shortcut_label = shortcut.map(|s| ui.fmt(format_args!("{s}")));
 
-        let body = |ui: &mut Ui| {
+        let body = |ui: &mut Recorder| {
             Widget::hstack()
                 .id(id.with("lead"))
                 .gap(check_gap)

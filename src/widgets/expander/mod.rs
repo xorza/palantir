@@ -15,7 +15,8 @@ use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
 use crate::theme::expander::ExpanderTheme;
 use crate::theme::look::theme_slot::ThemeSlot;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
@@ -27,7 +28,7 @@ use std::rc::Rc;
 ///
 /// ```
 /// # use palantir::{Expander, Text, Ui};
-/// # fn demo(ui: &mut Ui) {
+/// # fn demo<A>(ui: &mut Ui<A>) {
 /// Expander::new("Advanced")
 ///     .start_open(false)
 ///     .show(ui, |ui| {
@@ -93,8 +94,12 @@ impl<'a> Expander<'a> {
     }
 
     /// Record the header, and the body under it while open.
-    pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> ExpanderResponse<R> {
-        let theme = Rc::clone(ui.theme());
+    pub fn show<U: Recording, R>(
+        self,
+        ui: &mut U,
+        body: impl FnOnce(&mut U) -> R,
+    ) -> ExpanderResponse<R> {
+        let theme = Rc::clone(ui.recorder().theme());
         let t = self.style.unwrap_or(&theme.expander);
         let ambient = theme.text;
         let Self {
@@ -106,10 +111,10 @@ impl<'a> Expander<'a> {
         } = self;
 
         widget.configure().default_size(SizeSpec::FILL_W);
-        let id = widget.resolve(ui);
+        let id = widget.resolve(ui.recorder());
         let header_id = id.with("header");
         let body_id = id.with("body");
-        let stored = ui.state::<ExpanderState>(header_id).copied();
+        let stored = ui.recorder().state::<ExpanderState>(header_id).copied();
         let was_open = stored.map_or(start_open, |s| s.open);
         let height = stored.and_then(|s| s.height);
 
@@ -121,9 +126,9 @@ impl<'a> Expander<'a> {
                 .child_align(VAlign::Center)
                 .sense(Sense::CLICK)
                 .focusable(true);
-            let state = header.activation_response(ui, Activation::Button);
+            let state = header.activation_response(ui.recorder(), Activation::Button);
             let plan = t.plan(&state, (), ambient);
-            let look = header.wear(ui, plan);
+            let look = header.wear(ui.recorder(), plan);
 
             let activated = state.clicked();
             let now_open = was_open != activated;
@@ -140,7 +145,7 @@ impl<'a> Expander<'a> {
             } else {
                 t.defaults.transition
             };
-            let swing = ui.animate(
+            let swing = ui.recorder().animate(
                 AnimationRequest::new(header_id, SLOT_OPEN, f32::from(now_open)),
                 spec,
             );
@@ -150,18 +155,19 @@ impl<'a> Expander<'a> {
             let showing = now_open || !swing.settled;
             let [a, b, c] = arrow::rotated(t.arrow_size, t.arrow_angle(openness));
             let text = look.text;
-            let label = ui.intern(label);
+            let label = ui.recorder().intern(label);
             header.record(ui, Some(&look.chrome), |ui| {
                 let arrow_box = Widget::leaf()
                     .id(header_id.with("arrow"))
                     .size(t.arrow_size);
                 arrow_box.record(ui, None, |ui| {
-                    ui.add_shape(Shape::triangle(a, b, c).radius(t.arrow_radius), text.color);
+                    ui.recorder()
+                        .add_shape(Shape::triangle(a, b, c).radius(t.arrow_radius), text.color);
                 });
                 Text::new(label)
                     .id(header_id.with("label"))
                     .style(&text)
-                    .show(ui);
+                    .show(ui.recorder());
             });
 
             let inner = (showing || keep_body).then(|| {
@@ -205,9 +211,15 @@ impl<'a> Expander<'a> {
         // The body lays out whole whenever it shows, so last frame's rect is its height.
         let measured = stored
             .is_some_and(|s| s.shown)
-            .then(|| ui.response_for(body_id).layout_rect.map(|r| r.size.h))
+            .then(|| {
+                ui.recorder()
+                    .response_for(body_id)
+                    .layout_rect
+                    .map(|r| r.size.h)
+            })
             .flatten();
         let cur = ui
+            .recorder()
             .state::<ExpanderState>(header_id)
             .copied()
             .unwrap_or_default();
@@ -232,18 +244,18 @@ impl<'a> Expander<'a> {
 /// Driving an expander from outside, by its id.
 impl Expander<'static> {
     /// Open the expander `id`; its next `show` reveals the body.
-    pub fn open(ui: &mut Ui, id: WidgetId) {
+    pub fn open(ui: &mut Recorder, id: WidgetId) {
         ui.with_state::<ExpanderState, _>(id.with("header"), |_, s| s.open = true);
     }
 
     /// Close the expander `id`; its next `show` hides the body.
-    pub fn close(ui: &mut Ui, id: WidgetId) {
+    pub fn close(ui: &mut Recorder, id: WidgetId) {
         ui.with_state::<ExpanderState, _>(id.with("header"), |_, s| s.open = false);
     }
 
     /// Whether the expander `id` is open, as its last `show` or a call above left it. Allocates
     /// no row.
-    pub fn is_open(ui: &Ui, id: WidgetId) -> bool {
+    pub fn is_open(ui: &Recorder, id: WidgetId) -> bool {
         ui.state::<ExpanderState>(id.with("header"))
             .is_some_and(|s| s.open)
     }

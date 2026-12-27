@@ -19,6 +19,7 @@ use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::ui::window_frames::window_spec::WindowSpec;
 use crate::window::window_token::WindowToken;
 use glam::UVec2;
+use std::convert::Infallible;
 
 /// What a host sets on a window it opens: its strategy, and the host's pixel snapping.
 #[derive(Clone, Copy, Debug)]
@@ -38,7 +39,11 @@ const DEVICE_EDGE: u32 = 8192;
 
 /// The frames of `token` over `shared`, set by `config`, on a stream with no device behind it that
 /// shades every cutout.
-fn new_frames(token: WindowToken, shared: &UiResources, config: FramesConfig) -> WindowFrames {
+fn new_frames(
+    token: WindowToken,
+    shared: &UiResources,
+    config: FramesConfig,
+) -> WindowFrames<Infallible> {
     shared.settings().set_pixel_snap(config.pixel_snap);
     let spec = WindowSpec {
         token,
@@ -51,7 +56,7 @@ fn new_frames(token: WindowToken, shared: &UiResources, config: FramesConfig) ->
     frames
 }
 
-impl WindowFrames {
+impl WindowFrames<Infallible> {
     /// [`Self::build_paint`] on placements of its own, as a test with no held cutouts builds.
     fn build_alone<'f>(
         &mut self,
@@ -69,7 +74,7 @@ impl WindowFrames {
         self.build_paint(ctx, recorded)
     }
 
-    fn paint_at<'f, T: App>(
+    fn paint_at<'f, T: App<Action = Infallible>>(
         &mut self,
         frontend: &'f mut Frontend,
         stamp: FrameStamp,
@@ -318,6 +323,7 @@ mod output_validity_tests {
     use crate::ui::window_frames::frame_spec::TargetKey;
     use crate::ui::window_frames::presenter::tests::new_frames;
     use glam::UVec2;
+    use std::convert::Infallible;
 
     use crate::gpu::frame::submission::Route;
     use crate::gpu::surface::capture::Capture;
@@ -341,13 +347,13 @@ mod output_validity_tests {
 
     use crate::damage::{Damage, DamageBase};
 
-    use crate::ui::Ui;
     use crate::ui::frame_report::{FrameActivity, FrameProcessing, RecordedFrame};
+    use crate::ui::internals::Ui;
     use crate::ui::resources::UiResources;
 
     use crate::window::window_token::WindowToken;
 
-    fn frames(token: WindowToken, shared: &UiResources) -> WindowFrames {
+    fn frames(token: WindowToken, shared: &UiResources) -> WindowFrames<Infallible> {
         new_frames(token, shared, config(PresentStrategy::DirectAdaptive, true))
     }
 
@@ -534,7 +540,7 @@ mod output_validity_tests {
     }
 
     fn ask_regions(
-        frames: &mut WindowFrames,
+        frames: &mut WindowFrames<Infallible>,
         asks: Range<usize>,
     ) -> Vec<Result<ScreenshotId, ScreenshotError>> {
         let region = |idx: usize| Some(Rect::new(idx as f32, 0.0, 1.0, 1.0));
@@ -672,6 +678,7 @@ mod lifecycle_tests {
     use crate::ui::window_frames::window_spec::WindowSpec;
     use crate::window::window_token::WindowToken;
     use glam::UVec2;
+    use std::convert::Infallible;
 
     /// A window opened at 200 × 100 physical px and scale 2 answers 100 × 50 logical before any
     /// frame ran, and one whose host does not know its target yet, a zero size.
@@ -680,7 +687,7 @@ mod lifecycle_tests {
         let shared = UiResources::isolated_mono();
         let opens_at = spec(UVec2::new(200, 100), 2.0);
         for (opens_at, logical) in [(Some(opens_at), Size::new(100.0, 50.0)), (None, Size::ZERO)] {
-            let frames = WindowFrames::new(
+            let frames = WindowFrames::<Infallible>::new(
                 WindowSpec {
                     token: WindowToken(4),
                     owner: RenderOwners::default().reserve(),
@@ -721,6 +728,7 @@ mod record_store_tests {
     use crate::damage::DamageBase;
     use crate::ui::frame::Frame;
     use crate::ui::window_frames::presenter::tests::new_frames;
+    use std::convert::Infallible;
     use std::time::Duration;
 
     use glam::{UVec2, Vec2};
@@ -741,8 +749,8 @@ mod record_store_tests {
 
     use crate::display::Display;
     use crate::primitives::paint::stroke::Stroke;
-    use crate::ui::Ui;
     use crate::ui::frame_report::FrameProcessing;
+    use crate::ui::internals::Ui;
     use crate::ui::resources::UiResources;
     use crate::widget_core::configure::Configure;
     use crate::widgets::panel::Panel;
@@ -765,13 +773,15 @@ mod record_store_tests {
     }
 
     impl App for LifecycleApp {
-        fn record(&mut self, frame: Frame<'_>) {
+        type Action = Infallible;
+
+        fn record(&mut self, frame: Frame<'_, Infallible>) {
             let win = frame.token();
             self.records.push(win);
         }
     }
 
-    fn snapshot(frames: &WindowFrames) -> RecordPayloadSnapshot {
+    fn snapshot(frames: &WindowFrames<Infallible>) -> RecordPayloadSnapshot {
         let store = frames.ui.record_store();
         RecordPayloadSnapshot {
             mesh_vertices: store.mesh_vertices.clone(),
@@ -1013,7 +1023,7 @@ mod cutout_census_tests {
     use crate::primitives::paint::shadow::Shadow;
     use crate::renderer::frontend::Frontend;
     use crate::shape::Shape;
-    use crate::ui::Ui;
+    use crate::ui::internals::Ui;
     use crate::ui::resources::UiResources;
     use crate::ui::window_frames::WindowFrames;
     use crate::ui::window_frames::presenter::build_ctx::BuildCtx;
@@ -1136,7 +1146,7 @@ mod screenshot_tests {
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::geometry::size::Size;
     use crate::primitives::paint::chrome::Chrome;
-    use crate::ui::Ui;
+    use crate::ui::internals::Ui;
     use crate::widget_core::configure::Configure;
     use crate::widgets::block::Block;
     use crate::window::error::ScreenshotError;
@@ -1416,7 +1426,7 @@ mod escalation_tests {
     use crate::renderer::render_plan::RenderPlan;
     use crate::renderer::row_table::RowTable;
     use crate::shape::Shape;
-    use crate::ui::Ui;
+    use crate::ui::internals::Ui;
     use crate::ui::resources::UiResources;
     use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
     use crate::ui::window_frames::presenter::build_ctx::BuildCtx;
@@ -1735,7 +1745,7 @@ mod capture_path_tests {
     use crate::primitives::paint::material::Material;
     use crate::renderer::frontend::Frontend;
     use crate::shape::Shape;
-    use crate::ui::Ui;
+    use crate::ui::internals::Ui;
     use crate::ui::resources::UiResources;
     use crate::ui::window_frames::frame_spec::FrameSpec;
     use crate::ui::window_frames::frame_spec::TargetKey;

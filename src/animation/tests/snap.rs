@@ -10,7 +10,7 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::paint::paint::Paint;
 use crate::theme::color_scheme::ColorScheme;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use std::time::Duration;

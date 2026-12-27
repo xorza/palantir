@@ -159,7 +159,7 @@ impl Window {
     ///
     /// ```
     /// # use palantir::{Button, Ui};
-    /// # fn file_button(ui: &mut Ui) {
+    /// # fn file_button<A>(ui: &mut Ui<A>) {
     /// let theme = ui.theme().clone();
     /// Button::new().label("File").style(&theme.button).show(ui);
     /// # }
@@ -232,7 +232,7 @@ impl Window {
     }
 
     /// Monotonic time of the current frame, accumulated from host `dt`s. Pair with
-    /// [`Ui::request_repaint`](crate::Ui::request_repaint) for continuous animation.
+    /// [`Recorder::request_repaint`](crate::widget::Recorder::request_repaint) for continuous animation.
     #[inline]
     pub const fn now(&self) -> Duration {
         self.frame_runtime.stamp().time
@@ -244,7 +244,7 @@ impl Window {
         self.host.window_requests.cursor
     }
 
-    /// The image the ask `id` of [`Ui::request_screenshot`](crate::Ui::request_screenshot) got, during the one frame it lands
+    /// The image the ask `id` of [`Recorder::request_screenshot`](crate::widget::Recorder::request_screenshot) got, during the one frame it lands
     /// in, as a response's `clicked` holds for the frame of the click; `None` in every other
     /// frame. Images land in the order asked, one per frame.
     pub fn screenshot_taken(&self, id: ScreenshotId) -> Option<&Screenshot> {
@@ -309,7 +309,7 @@ impl Window {
     ///
     /// # Panics
     ///
-    /// While the row is lent to a [`Ui::with_state`](crate::Ui::with_state) body, which holds it as `&mut S`.
+    /// While the row is lent to a [`Recorder::with_state`](crate::Recording::with_state) body, which holds it as `&mut S`.
     #[track_caller]
     pub fn state<S: 'static>(&self, id: WidgetId) -> Option<&S> {
         self.memory.state.try_get::<S>(id)
@@ -321,7 +321,7 @@ impl Window {
     ///
     /// # Panics
     ///
-    /// While `S` is lent to a [`Ui::with_singleton`](crate::Ui::with_singleton) body.
+    /// While `S` is lent to a [`Recorder::with_singleton`](crate::Recording::with_singleton) body.
     #[track_caller]
     pub fn singleton<S: 'static>(&self) -> Option<&S> {
         self.state::<S>(singleton_id::<S>())
@@ -353,7 +353,7 @@ impl Window {
         self.frame_runtime.stamp().display
     }
 
-    /// The scale the arranged layout and what [`Ui::response_for`](crate::Ui::response_for) reads are in: the display's
+    /// The scale the arranged layout and what [`Recorder::response_for`](crate::widget::Recorder::response_for) reads are in: the display's
     /// once a pass has laid out at it.
     #[inline]
     pub(crate) fn arranged_scale(&self) -> Option<f32> {
@@ -419,14 +419,14 @@ impl Window {
 
     /// `true` for the frame where the OS asked to close this window, or to quit the app, as Quit on
     /// macOS and the end of the session do, which asks every window, or where the app asked through
-    /// [`Ui::request_close`](crate::Ui::request_close). It auto-closes after the frame
-    /// unless you call [`Ui::keep_open`](crate::Ui::keep_open):
+    /// [`Recorder::request_close`](crate::widget::Recorder::request_close). It auto-closes after the frame
+    /// unless you call [`Recorder::keep_open`](crate::widget::Recorder::keep_open):
     ///
     /// ```
     /// # use palantir::{Ui, WindowToken};
     /// # struct App { unsaved: bool, show_quit_dialog: bool }
     /// # impl App {
-    /// # fn demo(&mut self, ui: &mut Ui, win: WindowToken) {
+    /// # fn demo<A>(&mut self, ui: &mut Ui<A>, win: WindowToken) {
     /// if ui.close_requested() && self.unsaved {
     ///     ui.keep_open();               // veto this frame's auto-close
     ///     self.show_quit_dialog = true; // remember to prompt

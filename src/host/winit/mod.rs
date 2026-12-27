@@ -6,13 +6,14 @@
 //! [`runtime`]; winit types are converted in [`native`] and [`input`].
 //!
 //! The app implements [`App`]: [`App::record`] may replay for warmup or relayout, and
-//! [`Ui::record_pass`](crate::Ui::record_pass) tells the passes apart. The closure given to
+//! [`Recorder::record_pass`](crate::widget::Recorder::record_pass) tells the passes apart. The closure given to
 //! [`WinitHostBuilder::build`] makes the app once the first window is open, with the
 //! [`Assets`] it loads through and a [`HostHandle`].
 //!
 //! Usage:
 //!
 //! ```no_run
+//! # use std::convert::Infallible;
 //! # use palantir::{Assets, Frame, LoadedTheme, Metrics, Palette, Theme};
 //! # use palantir::{WindowSettings, WindowToken, WinitHost, WinitHostError};
 //! # fn demo() -> Result<(), WinitHostError> {
@@ -22,7 +23,9 @@
 //!     theme: LoadedTheme,
 //! }
 //! impl palantir::App for MyApp {
-//!     fn record(&mut self, frame: Frame<'_>) {
+//!     type Action = Infallible;
+//!
+//!     fn record(&mut self, frame: Frame<'_, Infallible>) {
 //!         let ui = frame.begin(WindowSettings {
 //!             dark: self.theme.clone(),
 //!             ..WindowSettings::default()
@@ -139,7 +142,7 @@ impl<T: 'static> fmt::Debug for Bootstrap<T> {
     }
 }
 
-enum HostPhase<T: 'static> {
+enum HostPhase<T: App + 'static> {
     Bootstrap(Bootstrap<T>),
     Running(Box<WinitRuntime<T>>),
     /// The loop ends with `result`: a failure, or a quit before the first window.
@@ -152,7 +155,7 @@ enum HostPhase<T: 'static> {
     },
 }
 
-impl<T: 'static> HostPhase<T> {
+impl<T: App + 'static> HostPhase<T> {
     const fn ended(result: Result<(), WinitHostError>) -> Self {
         Self::Ended {
             result,
@@ -162,7 +165,7 @@ impl<T: 'static> HostPhase<T> {
     }
 }
 
-impl<T: 'static> fmt::Debug for HostPhase<T> {
+impl<T: App + 'static> fmt::Debug for HostPhase<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Bootstrap(bootstrap) => f.debug_tuple("Bootstrap").field(bootstrap).finish(),
@@ -183,12 +186,12 @@ impl<T: 'static> fmt::Debug for HostPhase<T> {
 
 /// Top-level winit-driven runtime. Owns the app `T: App` and calls its update/record lifecycle
 /// once per redraw, per window.
-pub struct WinitHost<T: 'static> {
+pub struct WinitHost<T: App + 'static> {
     event_loop: EventLoop<UserEvent<T>>,
     driver: HostDriver<T>,
 }
 
-impl<T: 'static> fmt::Debug for WinitHost<T> {
+impl<T: App + 'static> fmt::Debug for WinitHost<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("WinitHost")
             .field("event_loop", &self.event_loop)
@@ -199,12 +202,12 @@ impl<T: 'static> fmt::Debug for WinitHost<T> {
 
 /// The [`ApplicationHandler`]: what the event loop calls into while [`WinitHost::run`] owns the
 /// loop itself. `HostPhase` makes bootstrap and running ownership mutually exclusive.
-struct HostDriver<T: 'static> {
+struct HostDriver<T: App + 'static> {
     phase: HostPhase<T>,
     handle: HostHandle<T>,
 }
 
-impl<T: 'static> fmt::Debug for HostDriver<T> {
+impl<T: App + 'static> fmt::Debug for HostDriver<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("HostDriver")
             .field("phase", &self.phase)
@@ -243,7 +246,7 @@ where
     /// # Errors
     ///
     /// Returns event-loop failures, and the first window's window, surface, adapter or device
-    /// failures. A window [`Ui::open_window`](crate::Ui::open_window) opens later logs its failure
+    /// failures. A window [`Recorder::open_window`](crate::widget::Recorder::open_window) opens later logs its failure
     /// and stays closed.
     ///
     /// A lost device is replaced before the next frame: every window keeps its UI state and paints

@@ -6,6 +6,7 @@
     reason = "the showcase casts non-negative sizes, ids and color channels"
 )]
 
+use crate::action::Ui;
 use crate::scaffold;
 use crate::scaffold::Col;
 use crate::scaffold::api;
@@ -13,9 +14,10 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
+use palantir::Recording;
 use palantir::{
     Align, Block, ComboBox, Configure, HAlign, Justify, Panel, RgbaF32, SizeSpec, Sizing, Spacing,
-    Text, Ui, VAlign, Visibility,
+    Text, VAlign, Visibility,
 };
 
 pub(crate) fn build(ui: &mut Ui, k: Kit) {

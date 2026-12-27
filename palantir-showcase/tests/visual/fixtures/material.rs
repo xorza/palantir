@@ -1,9 +1,10 @@
 //! Materials over the pixels painted before them.
 
 use palantir::glam::{UVec2, Vec2};
+use palantir::internals::Ui;
 use palantir::{
     Border, ColorScheme, Configure, Corners, Lens, Material, Paint, PaintAnimation, PaintRepeat,
-    Panel, PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Text, Ui, WidgetId,
+    Panel, PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Text, WidgetId,
 };
 use palantir_showcase::internals::{self, PageScene};
 use palantir_showcase2::Page;

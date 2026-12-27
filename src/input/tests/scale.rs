@@ -12,7 +12,7 @@ use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;

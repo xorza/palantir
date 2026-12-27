@@ -2,7 +2,8 @@
 
 use palantir::Image;
 use palantir::glam::UVec2;
-use palantir::{Configure, Panel, Rect, RgbaF32, Shape, SizeSpec, Ui};
+use palantir::internals::Ui;
+use palantir::{Configure, Panel, Rect, RgbaF32, Shape, SizeSpec};
 
 use crate::fixtures;
 use crate::goldens;

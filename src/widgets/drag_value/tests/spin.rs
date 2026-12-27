@@ -8,7 +8,7 @@ use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::sizing::Sizing;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::drag_value::tests::support::{TYPED, deferred_frame};
 use crate::widgets::drag_value::{DragValue, DragValueState};

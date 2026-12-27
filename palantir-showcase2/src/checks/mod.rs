@@ -1,11 +1,13 @@
 //! What a person checks by hand, as no harness can: the platform's pointers, a real input method,
 //! a real window's close button, and rounded clips looked at closely.
 
+use palantir::Recording;
 mod clips;
 
+use crate::action::Ui;
 use palantir::{
     Align, Checkbox, Configure, CursorIcon, Panel, Sense, SizeSpec, Sizing, Text, TextEdit,
-    TextWrap, Ui, fmt,
+    TextWrap, fmt,
 };
 
 use crate::app_state::AppState;

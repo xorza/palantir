@@ -10,13 +10,15 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
+use palantir::Recording;
 use std::time::Duration;
 
+use crate::action::Ui;
 use palantir::{
     AnimationSpec, Axis, Border, Button, ButtonTheme, Checkbox, Chrome, ComboBox, Configure,
     Corners, DragValue, Expander, ExpanderTheme, Panel, ProgressBar, RadioGroup, RgbaF32,
     Separator, SizeSpec, Sizing, Slider, SlotDefaults, Spinner, StatefulLook, Switch, Text,
-    TextEdit, TextStyleOverrides, Tooltip, Ui, WidgetLook, fmt,
+    TextEdit, TextStyleOverrides, Tooltip, WidgetLook, fmt,
 };
 
 static REGIONS: [&str; 5] = [
@@ -423,10 +425,11 @@ fn danger_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
 mod tests {
     use std::time::Duration;
 
+    use crate::action::Ui;
     use palantir::glam::UVec2;
     use palantir::{
         AnimationSpec, ColorScheme, ExpanderTheme, Harness, Palette, Preference, Reduction,
-        SlotDefaults, Theme, Ui, UiPreferences,
+        SlotDefaults, Theme, UiPreferences,
     };
 
     use crate::appearance::Appearance;

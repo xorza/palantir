@@ -1,5 +1,6 @@
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::pointer::PointerButton;
+use crate::ui::recorder::Recording;
 use crate::widgets::text_edit::tests::*;
 
 #[test]

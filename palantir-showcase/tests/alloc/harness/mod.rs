@@ -19,9 +19,9 @@ pub(crate) mod offscreen;
 use std::fmt;
 use std::panic::Location;
 
-use palantir::Ui;
 use palantir::glam::UVec2;
 use palantir::internals::SHAPED_BUFFER_RING_FRAMES;
+use palantir::internals::Ui;
 use palantir::{Harness, HarnessDepth};
 
 use crate::allocator;

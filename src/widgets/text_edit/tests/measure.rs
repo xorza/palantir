@@ -2,6 +2,7 @@
 //! one shrinks below its text, and every placeholder text form measures alike.
 
 use crate::primitives::layout::sizing::SizeSpec;
+use crate::ui::recorder::Recording;
 use crate::widgets::block::Block;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::text_edit::tests::*;

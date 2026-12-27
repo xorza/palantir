@@ -3,7 +3,7 @@
 use crate::primitives::layout::axis::Axis;
 
 /// The mouse cursor a widget wants shown this frame, requested via
-/// [`Ui::request_cursor`](crate::Ui::request_cursor). A backend-agnostic subset that grows as
+/// [`Recorder::request_cursor`](crate::widget::Recorder::request_cursor). A backend-agnostic subset that grows as
 /// widgets need.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CursorIcon {

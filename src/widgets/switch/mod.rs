@@ -11,7 +11,7 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::text::text_input::TextInput;
 use crate::theme::switch::SwitchTheme;
 use crate::theme::toggle::ToggleTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
@@ -23,7 +23,7 @@ use std::rc::Rc;
 /// Boolean toggle drawn as a pill track with a sliding knob; takes a `&mut bool` and a click flips
 /// it. Visuals come from `theme.switch` ([`crate::SwitchTheme`]). Layout and parts mirror
 /// [`crate::Checkbox`] (`HStack [track, label]`, one `Sense::CLICK` target), and the knob is
-/// `id.with("knob")`; the track is a `Canvas`, and one [`Ui::animate`] row from off to on
+/// `id.with("knob")`; the track is a `Canvas`, and one [`Recorder::animate`] row from off to on
 /// places the knob and blends its ink.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
@@ -58,8 +58,8 @@ impl<'a> Switch<'a> {
 
     /// Record the row and report whether this frame flipped the bound `bool` (`committed == changed`).
     #[track_caller]
-    pub fn show(self, ui: &mut Ui) -> ValueResponse {
-        // An `Rc` bump, so the slot outlives the `&mut Ui`.
+    pub fn show(self, ui: &mut Recorder) -> ValueResponse {
+        // An `Rc` bump, so the slot outlives the `&mut Recorder`.
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.switch);
         self.row
@@ -100,7 +100,7 @@ impl ToggleFace for Knob<'_> {
     }
 
     fn paint(
-        ui: &mut Ui,
+        ui: &mut Recorder,
         ToggleBox {
             id,
             theme,

@@ -6,6 +6,7 @@
 //! A library, as egui's `egui_demo_lib`: it reaches palantir's public API alone, so the tour shows
 //! what an application can write.
 
+mod action;
 mod app_state;
 #[cfg(feature = "internals")]
 pub mod bench;
@@ -87,7 +88,8 @@ fn window(page: Page) -> Result<(), RunError> {
 /// What the visual tests reach: a page recorded as its card records its body.
 #[cfg(feature = "internals")]
 pub mod internals {
-    use palantir::{Assets, ColorScheme, Configure, Palette, Panel, SizeSpec, Ui, WidgetId};
+    use crate::action::Ui;
+    use palantir::{Assets, ColorScheme, Configure, Palette, Panel, SizeSpec, WidgetId};
 
     use crate::app_state::AppState;
     use crate::catalog;

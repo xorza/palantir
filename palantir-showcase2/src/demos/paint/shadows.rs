@@ -1,9 +1,10 @@
 //! Shadows: a weather card lifted off a bright desk, and how far its shadow reaches.
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     Align, Axis, Chrome, Configure, FontFamily, Justify, Panel, RgbaF32, Shadow, ShadowKind,
-    SizeSpec, Sizing, Text, Ui, fmt,
+    SizeSpec, Sizing, Text, fmt,
 };
 
 use crate::app_state::AppState;

@@ -10,9 +10,10 @@
 
 use palantir::Image;
 use palantir::glam::{UVec2, Vec2};
+use palantir::internals::Ui;
 use palantir::{
     ColorScheme, Configure, Fit, IconPaint, IconSet, IconTable, Panel, Rect, RgbaF32, Sizing,
-    SrgbaU8, SystemScale, Text, TextStyle, Ui,
+    SrgbaU8, SystemScale, Text, TextStyle,
 };
 use std::ops;
 

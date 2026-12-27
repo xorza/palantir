@@ -23,7 +23,7 @@ pub(crate) enum Motion {
 /// theme (`RecordBaseline`).
 #[derive(Debug)]
 pub(crate) struct WindowTheme {
-    /// Refcounted so a widget can hold the theme across the `&mut Ui` its `show` takes; cloning
+    /// Refcounted so a widget can hold the theme across the `&mut Recorder` its `show` takes; cloning
     /// the bundle per widget per frame would be a large copy.
     pair: ThemePair,
     /// What a [`LoadedTheme`] that holds no theme of its own stands for.

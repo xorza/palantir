@@ -12,7 +12,7 @@ use crate::shape::Shape;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::text::probe::Caret;
 use crate::text::wrap::TextWrap;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::scroll::scroll_state::ScrollState;
@@ -52,7 +52,7 @@ impl PaintInput<'_> {
     /// content, not a minimum, so an authored `Fixed` or max size wins and the text past it
     /// scrolls, as CSS's `height` beats an `<input>`'s line box. Refused: a minimum size of the
     /// block, which outranked every authored size.
-    pub(super) fn record(self, ui: &mut Ui, mut widget: Widget) {
+    pub(super) fn record(self, ui: &mut Recorder, mut widget: Widget) {
         let layout = self.geometry.layout;
         widget.fit_scroll_content();
 

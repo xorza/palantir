@@ -143,22 +143,25 @@ pub use glam;
 pub use bytemuck;
 
 /// Format text into the frame's record store with no `String`: `fmt!(ui, "…", args…)` is
-/// [`Ui::fmt`] over `format_args!`.
+/// [`Recorder::fmt`](widget::Recorder::fmt) over `format_args!`.
 ///
 /// ```
 /// # use palantir::{Button, Configure, Text, Ui, fmt};
-/// # fn demo(ui: &mut Ui, clicks: u32, total: usize) {
+/// # fn demo<A>(ui: &mut Ui<A>, clicks: u32, total: usize) {
 /// Text::new(fmt!(ui, "clicks: {clicks}")).show(ui);
 /// Button::new().label(fmt!(ui, "{total} items")).show(ui);
 /// # }
 /// ```
 ///
-/// The result is an [`InternedStr`] valid only for the pass that minted it; see [`Ui::fmt`] and
-/// [`Ui::intern`].
+/// The result is an [`InternedStr`] valid only for the pass that minted it; see [`Recorder::fmt`](widget::Recorder::fmt) and
+/// [`Recorder::intern`](widget::Recorder::intern).
 #[macro_export]
 macro_rules! fmt {
     ($ui:expr, $($args:tt)*) => {
-        $ui.fmt(::core::format_args!($($args)*))
+        match ::core::format_args!($($args)*) {
+            // Bound first, so an argument may read the `ui` this then writes.
+            args => $crate::widget::Recorder::fmt($ui, args),
+        }
     };
 }
 
@@ -166,7 +169,7 @@ macro_rules! fmt {
 /// (see `palantir-showcase2/src/demos/extend/custom_widget.rs`). A type sits here only when no
 /// root-exported method takes or returns it, or only a root trait's methods name it, for the
 /// trait's implementors; a trait that only bounds a root method's parameter
-/// ([`Animatable`](widget::Animatable) on [`Ui::animate`]) sits here too, as an app names it only
+/// ([`Animatable`](widget::Animatable) on [`Recorder::animate`](widget::Recorder::animate)) sits here too, as an app names it only
 /// to implement it.
 ///
 /// Shipped widgets also use crate-private internals that a widget of your own composes instead:
@@ -179,6 +182,7 @@ pub mod widget {
     pub use crate::theme::look::look_plan::LookPlan;
     pub use crate::theme::look::theme_slot::ThemeSlot;
     pub use crate::theme::selection::Selection;
+    pub use crate::ui::recorder::Recorder;
     pub use crate::widget_core::activation::Activation;
     pub use crate::widget_core::configurator::Configurator;
     pub use crate::widget_core::configure::ConfigureDefaults;
@@ -451,6 +455,7 @@ pub use ui::inspected_widget::InspectedWidget;
 pub use ui::layer_scope::LayerScope;
 pub use ui::loop_policy::LoopPolicy;
 pub use ui::record_pass::RecordPass;
+pub use ui::recorder::Recording;
 pub use ui::ui_preferences::UiPreferences;
 pub use ui::window::Window;
 pub use ui::window_settings::WindowSettings;

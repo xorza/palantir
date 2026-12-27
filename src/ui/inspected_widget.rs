@@ -8,7 +8,7 @@ use crate::scene::forest::Forest;
 use crate::scene::tree::Tree;
 use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::RecordStore;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 
 /// One widget of the last frame that senses the pointer or takes focus.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,7 +34,7 @@ pub struct InspectedWidget {
 impl InspectedWidget {
     /// The visible interactive widgets of `ui`'s last frame whose text holds `filter`, ignoring
     /// case, in paint order.
-    pub(crate) fn visible(ui: &Ui, filter: Option<&str>) -> Vec<Self> {
+    pub(crate) fn visible(ui: &Recorder, filter: Option<&str>) -> Vec<Self> {
         let mut widgets = Vec::new();
         ui.inspect(&mut widgets);
         let filter = filter.map(str::to_lowercase);
@@ -116,8 +116,8 @@ mod tests {
     use crate::primitives::input::sense::Sense;
     use crate::primitives::layout::sizing::Sizing;
     use crate::primitives::layout::visibility::Visibility;
-    use crate::ui::Ui;
     use crate::ui::inspected_widget::InspectedWidget;
+    use crate::ui::internals::Ui;
     use crate::widget_core::configure::Configure;
     use crate::widgets::button::Button;
     use crate::widgets::panel::Panel;

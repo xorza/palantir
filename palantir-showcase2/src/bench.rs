@@ -1,7 +1,8 @@
 //! The Settings sample as the scene palantir's frame-level benches run.
 
+use crate::action::Ui;
 use palantir::bench::scene::Scene;
-use palantir::{Assets, Ui, WidgetId};
+use palantir::{Assets, WidgetId};
 
 use crate::app_state::MAIN_WINDOW;
 use crate::page::Page;

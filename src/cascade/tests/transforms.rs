@@ -17,7 +17,7 @@ use crate::renderer::render_plan::RenderPlan;
 use crate::host::harness::Harness;
 use crate::scene::plane::Plane;
 use crate::shape::Shape;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use glam::UVec2;

@@ -14,7 +14,7 @@ use crate::scene::tree::node_id::NodeId;
 use crate::shape::Shape;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::wrap::TextWrap;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::text::Text;
 use crate::widgets::{block::Block, panel::Panel};

@@ -1,6 +1,9 @@
 //! The dock tree's invariants: the six operations, the re-pack after each
 //! structural change, the depth cap, what `validate` refuses, and pane geometry.
 
+use crate::ui::recorder::Recorder;
+use std::convert::Infallible;
+
 use glam::{UVec2, Vec2};
 
 use crate::host::harness::Harness;
@@ -18,7 +21,7 @@ use crate::primitives::text::interned_str::InternedStr;
 use crate::theme::Theme;
 use crate::theme::close_shown::CloseShown;
 use crate::theme::color_scheme::ColorScheme;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::ui::record_pass::RecordPass;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
@@ -1036,7 +1039,9 @@ struct Fixed;
 impl DockTabs for Fixed {
     type Tab = Tab;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    type Action = Infallible;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         Labels.label(ui, tab)
     }
 
@@ -1052,7 +1057,9 @@ impl DockTabs for Fixed {
 impl DockTabs for Labels {
     type Tab = Tab;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    type Action = Infallible;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         ui.intern(match tab {
             Tab::Main => "main",
             Tab::Preferences => "prefs",
@@ -1139,7 +1146,9 @@ struct Sizes(Vec<Option<Size>>);
 impl DockTabs for Sizes {
     type Tab = Tab;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    type Action = Infallible;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         Labels.label(ui, tab)
     }
 
@@ -1504,7 +1513,9 @@ impl MenuOn {
 impl DockTabs for MenuOn {
     type Tab = Tab;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    type Action = Infallible;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         Labels.label(ui, tab)
     }
 
@@ -1774,7 +1785,7 @@ fn a_tab_moved_to_another_group_mid_drag_ends_its_carry() {
 /// carried and moves nothing.
 #[test]
 fn only_a_draggable_tab_moves() {
-    fn drop_right(mut tabs: impl DockTabs<Tab = Tab>) -> usize {
+    fn drop_right(mut tabs: impl DockTabs<Tab = Tab, Action = Infallible>) -> usize {
         let mut d = seeded();
         let mut h = Harness::mono(SURFACE);
         let strip = d.primary().id.strip_id(dock());
@@ -2111,7 +2122,9 @@ struct Lists {
 impl DockTabs for Lists {
     type Tab = Tab;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    type Action = Infallible;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         Labels.label(ui, tab)
     }
 
@@ -2181,7 +2194,9 @@ impl Fields {
 impl DockTabs for Fields {
     type Tab = Tab;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    type Action = Infallible;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         Labels.label(ui, tab)
     }
 

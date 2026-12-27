@@ -10,7 +10,7 @@ use crate::primitives::paint::image::Image;
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::Shape;
 use crate::theme::color_picker::ColorPickerTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
@@ -95,7 +95,7 @@ impl<'a> ColorField<'a> {
     }
 
     /// Record the field and report what the gesture did to the coordinates.
-    pub fn show(self, ui: &mut Ui) -> ValueResponse {
+    pub fn show(self, ui: &mut Recorder) -> ValueResponse {
         self.area.show(ui, Field(self.coords))
     }
 }
@@ -141,7 +141,7 @@ impl AreaValue for Field<'_> {
         self.write(at.x, 1.0 - at.y)
     }
 
-    fn read_keys(widget: &mut Widget, ui: &mut Ui) -> FieldKeys {
+    fn read_keys(widget: &mut Widget, ui: &mut Recorder) -> FieldKeys {
         FieldKeys {
             across: ACROSS.read(widget, ui),
             up: UP.read(widget, ui),
@@ -170,7 +170,7 @@ impl AreaValue for Field<'_> {
         HandleAt::Point(Vec2::new(self.0.saturation(), 1.0 - self.0.value()))
     }
 
-    fn handle(ui: &mut Ui, theme: &ColorPickerTheme) {
+    fn handle(ui: &mut Recorder, theme: &ColorPickerTheme) {
         let radius = domain::length_at_least(theme.handle_radius, 1.0);
         let width = domain::length_at_least(theme.handle_width, 0.0);
         let inner = domain::length_at_least(radius - width, 0.0);

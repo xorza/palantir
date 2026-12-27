@@ -14,7 +14,7 @@ use glam::Vec2;
 /// A polyline through its points, logical px from its rect's top-left: the owner's arranged rect
 /// or [`Self::at`] a rect of its own, its points fit into it by [`Self::fit`]. Its colors multiply
 /// its [`Stroke`]'s color as vertex data, as a mesh's colors do. A `Stroke` draws it, centered on
-/// its points ([`Ui::add_shape`](crate::Ui::add_shape)).
+/// its points ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)).
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct PolylineShape<'a> {
@@ -61,7 +61,7 @@ impl<'a> PolylineShape<'a> {
     ///
     /// Panics unless `colors` has one entry per point and every color is a
     /// [color](crate::widget::domain::is_color); its product with the stroke's color is checked
-    /// where [`Ui::add_shape`](crate::Ui::add_shape) joins them.
+    /// where [`Recorder::add_shape`](crate::widget::Recorder::add_shape) joins them.
     #[track_caller]
     pub const fn point_colors(mut self, colors: &'a [RgbaF32]) -> Self {
         assert!(
@@ -79,7 +79,7 @@ impl<'a> PolylineShape<'a> {
     ///
     /// Panics unless `colors` has one entry per segment, one fewer than the points, and every
     /// color is a [color](crate::widget::domain::is_color); its product with the stroke's color is
-    /// checked where [`Ui::add_shape`](crate::Ui::add_shape) joins them.
+    /// checked where [`Recorder::add_shape`](crate::widget::Recorder::add_shape) joins them.
     #[track_caller]
     pub const fn segment_colors(mut self, colors: &'a [RgbaF32]) -> Self {
         assert!(
@@ -106,7 +106,7 @@ pub(crate) const COLOR_PRODUCT_RULE: &str =
     "a polyline color times its stroke color must have channels that round to within ±65504 in f16";
 
 /// Panics unless each of `colors` is a color. Its product with the stroke's color is checked apart
-/// ([`check_color_products`]), where `Ui::add_shape` joins the two.
+/// ([`check_color_products`]), where `Recorder::add_shape` joins the two.
 #[track_caller]
 const fn check_colors(colors: &[RgbaF32]) {
     let mut i = 0;

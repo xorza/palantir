@@ -5,7 +5,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::theme::color_picker::ColorPickerTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -32,7 +32,7 @@ struct Picked {
 ///
 /// ```
 /// # use palantir::{ColorButton, ColorPicker, RgbaF32, SwatchRow, Ui};
-/// # fn f(ui: &mut Ui, color: &mut RgbaF32) {
+/// # fn f<A>(ui: &mut Ui<A>, color: &mut RgbaF32) {
 /// ColorButton::new(ColorPicker::new(color).alpha(true).swatches(SwatchRow::History)).show(ui);
 /// # }
 /// ```
@@ -66,8 +66,8 @@ impl<'a> ColorButton<'a> {
 
     /// Records the button.
     #[track_caller]
-    pub fn show(self, ui: &mut Ui) -> ValueResponse {
-        // `Rc` bump so the popup can borrow chrome across the `&mut Ui` the chip's record takes.
+    pub fn show(self, ui: &mut Recorder) -> ValueResponse {
+        // `Rc` bump so the popup can borrow chrome across the `&mut Recorder` the chip's record takes.
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.color_picker);
         let side = domain::length_at_least(slot.chip_size, 1.0);
@@ -87,7 +87,7 @@ impl<'a> ColorButton<'a> {
         let picker = self.picker.default_id(response.id.with("picker"));
         let opened = PopupTrigger::on(&response)
             .style(&slot.popup)
-            .show_as::<ColorButton<'static>, _>(ui, |ui| picker.show_panel(ui));
+            .show_as::<_, ColorButton<'static>, _>(ui, |ui| picker.show_panel(ui));
         let Some(panel) = opened.map(|opened| opened.inner) else {
             ui.remove_state::<Picked>(id);
             return ValueResponse {
@@ -114,18 +114,18 @@ impl<'a> ColorButton<'a> {
 impl ColorButton<'static> {
     /// Open the panel of the color button `id`, e.g. from a keyboard shortcut; it records on the
     /// button's next `show`.
-    pub fn open(ui: &mut Ui, id: WidgetId) {
+    pub fn open(ui: &mut Recorder, id: WidgetId) {
         TriggerRow::<Self>::open(ui, id, Opening::Below);
     }
 
     /// Close the panel of the color button `id`, giving back the input it held at once; a no-op
     /// if closed.
-    pub fn close(ui: &mut Ui, id: WidgetId) {
+    pub fn close(ui: &mut Recorder, id: WidgetId) {
         TriggerRow::<Self>::close(ui, id);
     }
 
     /// Whether the panel of the color button `id` is open. Allocates no row.
-    pub fn is_open(ui: &Ui, id: WidgetId) -> bool {
+    pub fn is_open(ui: &Recorder, id: WidgetId) -> bool {
         TriggerRow::<Self>::is_open(ui, id)
     }
 }

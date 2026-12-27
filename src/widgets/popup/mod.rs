@@ -11,7 +11,8 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
 use crate::scene::layer::Layer;
 use crate::theme::popup::PopupTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
@@ -35,7 +36,7 @@ use std::rc::Rc;
 ///
 /// A popup the caller shows is open while it records. Stop recording it only on the frame its
 /// response reads [`closed`](OverlayResponse::closed), or after
-/// [`Ui::withdraw_input_scope`](crate::Ui::withdraw_input_scope) of its id: a popup that merely
+/// [`Recorder::withdraw_input_scope`](crate::widget::Recorder::withdraw_input_scope) of its id: a popup that merely
 /// stops recording keeps the keys and the pointer of the layers below one more frame.
 ///
 /// Implements [`Configure`].
@@ -88,11 +89,11 @@ impl<'a> Popup<'a> {
     }
 
     /// Record into `layer` rather than [`Layer::Popup`]; a context menu uses [`Layer::Menu`].
-    /// Opened inside another overlay, the popup paints above it either way ([`Ui::layer`]).
+    /// Opened inside another overlay, the popup paints above it either way ([`Recorder::layer`]).
     ///
     /// # Panics
     ///
-    /// For [`Layer::Main`], which is no overlay ([`Ui::layer`]).
+    /// For [`Layer::Main`], which is no overlay ([`Recorder::layer`]).
     #[track_caller]
     pub const fn layer(mut self, layer: Layer) -> Self {
         assert!(
@@ -126,7 +127,7 @@ impl<'a> Popup<'a> {
     ///
     /// ```
     /// # use palantir::{Anchor, Block, Configure, Popup, Text, Ui};
-    /// # fn demo(ui: &mut Ui) {
+    /// # fn demo<A>(ui: &mut Ui<A>) {
     /// let target = Block::new().size((140.0, 48.0)).show(ui);
     /// Popup::new()
     ///     .anchor(Anchor::above(target.rect.unwrap_or_default()))
@@ -142,8 +143,12 @@ impl<'a> Popup<'a> {
         self
     }
 
-    /// Record the overlay and its `body`; a [`Ui::close_overlay`] in it closes the popup.
-    pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> OverlayResponse<R> {
+    /// Record the overlay and its `body`; a [`Recorder::close_overlay`] in it closes the popup.
+    pub fn show<U: Recording, R>(
+        self,
+        ui: &mut U,
+        body: impl FnOnce(&mut U) -> R,
+    ) -> OverlayResponse<R> {
         let Self {
             anchor,
             anchor_widget,
@@ -156,12 +161,12 @@ impl<'a> Popup<'a> {
         } = self;
         // Resolved before the layer switch so the body and barrier ids are scoped to the
         // trigger's site, not the side layer's root.
-        let id = widget.resolve(ui);
+        let id = widget.resolve(ui.recorder());
         if let Some(anchor_widget) = anchor_widget {
-            ui.hold_widget(anchor_widget);
+            ui.recorder().hold_widget(anchor_widget);
         }
         let margin = widget.authored().margin().unwrap_or(Spacing::ZERO);
-        let anchor = anchor.map(|anchor| Self::landed(ui, id, anchor, margin));
+        let anchor = anchor.map(|anchor| Self::landed(ui.recorder(), id, anchor, margin));
         let barrier_id = Self::barrier_id(id);
         // Takes the pointer and the keys from lower layers together, or neither.
         let barrier = match click_outside {
@@ -173,9 +178,9 @@ impl<'a> Popup<'a> {
             anchor,
             barrier,
         };
-        let scope = OverlayScope::claim(ui, spec, &mut widget);
+        let scope = OverlayScope::claim(ui.recorder(), spec, &mut widget);
 
-        let theme = Rc::clone(ui.theme());
+        let theme = Rc::clone(ui.recorder().theme());
         widget.configure().default_clip(theme.panel_clip);
         let slot = style.unwrap_or(&theme.popup);
         widget.configure().default_padding(slot.padding);
@@ -192,7 +197,7 @@ impl<'a> Popup<'a> {
         scope.record(ui, |ui| {
             let inner = widget.record_box(ui, panel, body);
             if let Some(landing) = arrow_entry {
-                landing.enter_by_arrow(ui, id);
+                landing.enter_by_arrow(ui.recorder(), id);
             }
             inner
         })
@@ -217,7 +222,7 @@ impl Popup<'_> {
     /// rect anchor (a list under its button) is placed each frame, flipping to the other side if
     /// the body outgrows one. The anchor places the body's `margin` box, so the landed point is
     /// the body's rect grown by it.
-    fn landed(ui: &mut Ui, id: WidgetId, asked: Anchor, margin: Spacing) -> Anchor {
+    fn landed(ui: &mut Recorder, id: WidgetId, asked: Anchor, margin: Spacing) -> Anchor {
         if !asked.is_point() {
             return asked;
         }

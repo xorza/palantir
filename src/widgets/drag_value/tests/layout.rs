@@ -10,7 +10,7 @@ use crate::primitives::layout::align::Align;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::scene::layer::Layer;
 use crate::shape::record::ShapeRecord;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::drag_value::{DragValue, DragValueState};
 use crate::widgets::panel::Panel;

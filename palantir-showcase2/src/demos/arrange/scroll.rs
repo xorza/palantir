@@ -1,8 +1,9 @@
 //! Scroll and zoom: Messier's 110 objects, as a map, a list or a strip.
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
-    BarMode, Button, Configure, Panel, Scroll, ShortcutMods, SizeSpec, Sizing, Spacing, Text, Ui,
+    BarMode, Button, Configure, Panel, Scroll, ShortcutMods, SizeSpec, Sizing, Spacing, Text,
     VAlign, WidgetId, ZoomFactor, fmt,
 };
 

@@ -3,7 +3,7 @@
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::widget::Widget;
 
 /// The keys that move a value along one axis: step pairs (Shift makes a step ten), an optional
@@ -169,7 +169,7 @@ impl AxisKeys {
     /// ([`slider_core.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/widgets/slider_core.rs)).
     /// The price: after a stall a value jumps by the repeats that queued. Refused: one step a
     /// frame, which also loses the second of two taps.
-    pub(crate) fn read(self, widget: &mut Widget, ui: &mut Ui) -> Travel {
+    pub(crate) fn read(self, widget: &mut Widget, ui: &mut Recorder) -> Travel {
         let mut travel = Travel::default();
         for pair in self.steps {
             for (key, sign) in pair.signed() {

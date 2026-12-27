@@ -7,17 +7,19 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
 use crate::scene::tree::node_id::NodeId;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
+use crate::ui::recorder::Recording;
 use crate::ui::tests::support::SURFACE;
 use crate::ui::window_frames::WindowFrames;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel};
 use glam::{UVec2, Vec2};
 use std::cell::Cell;
+use std::convert::Infallible;
 
 /// The magenta outlines the encoder emitted for this frame's explicit-id collisions, in physical
 /// pixels, selected by stroke width, the only 3 px stroke the encoder emits.
-fn collision_outlines(frames: &WindowFrames) -> Vec<Rect> {
+fn collision_outlines(frames: &WindowFrames<Infallible>) -> Vec<Rect> {
     use crate::damage::Damage;
     use crate::renderer::frontend::Frontend;
     use crate::renderer::render_plan::RenderPlan;

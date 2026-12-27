@@ -2,9 +2,10 @@
 
 use std::num::NonZeroU16;
 
+use crate::action::Ui;
 use palantir::{
     Align, Block, Chrome, Configure, Corners, Grid, GridCell, Justify, Panel, SizeSpec, Sizing,
-    SplitHalf, SplitSize, Splitter, Text, Track, Ui, VAlign,
+    SplitHalf, SplitSize, Splitter, Text, Track, VAlign,
 };
 
 use crate::app_state::AppState;

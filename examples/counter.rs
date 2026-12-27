@@ -2,6 +2,7 @@ use palantir::{
     App, Assets, Button, Configure, Frame, HostHandle, Panel, SizeSpec, Text, WindowSettings,
     WindowToken, WinitHost, WinitHostError, fmt,
 };
+use std::convert::Infallible;
 
 #[derive(Debug)]
 struct Counter {
@@ -15,7 +16,9 @@ impl Counter {
 }
 
 impl App for Counter {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = Infallible;
+
+    fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.begin(WindowSettings::default());
         Panel::vstack().gap(8.0).size(SizeSpec::HUG).show(ui, |ui| {
             // `fmt!` formats into the frame's text arena, no `String`.

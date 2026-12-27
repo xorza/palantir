@@ -2,10 +2,11 @@
 
 use std::time::Duration;
 
+use crate::action::Ui;
 use palantir::{
     AnimationSpec, Assets, Axis, Button, ButtonTheme, Checkbox, ColorScheme, Configure, Easing,
     FocusRingTheme, LoadedTheme, Metrics, Palette, Panel, ProgressBar, RadioGroup, RadioLook,
-    RgbaF32, SizeSpec, Sizing, Slider, Switch, Text, TextEdit, Theme, ThemeEffectError, Ui, VAlign,
+    RgbaF32, SizeSpec, Sizing, Slider, Switch, Text, TextEdit, Theme, ThemeEffectError, VAlign,
     Window, WindowSettings,
 };
 

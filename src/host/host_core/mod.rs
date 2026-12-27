@@ -55,12 +55,12 @@ impl HostCore {
     }
 
     /// [`HostCpu::open`] over a render stream of the window's own.
-    pub(super) fn open(
+    pub(super) fn open<A>(
         &mut self,
         token: WindowToken,
         strategy: PresentStrategy,
         opens_at: Option<FrameSpec>,
-    ) -> WindowFrames {
+    ) -> WindowFrames<A> {
         let mut frames = self.cpu.open(token, strategy, opens_at);
         self.device.attach_window(&mut frames);
         frames

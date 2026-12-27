@@ -47,7 +47,7 @@ pub struct Reductions {
     /// system's answer reads as reduced, as Windows' Energy saver turns transparency effects off,
     /// so only a pick by hand keeps transparency whole.
     pub transparency: Reduction,
-    /// Reduced, every [`Ui::animate`](crate::Ui::animate) and theme transition snaps to its
+    /// Reduced, every [`Recorder::animate`](crate::widget::Recorder::animate) and theme transition snaps to its
     /// target, as CSS `prefers-reduced-motion` asks of transitions, and a
     /// [decorative](crate::MotionRole::Decorative) paint animation holds still; an
     /// [essential](crate::MotionRole::Essential) one, as a spinner's turn or a caret's blink,
@@ -58,7 +58,7 @@ pub struct Reductions {
     pub motion: Reduction,
     /// Reduced, as macOS Low Power Mode, Windows' Energy saver or battery saver, or Linux's
     /// power-saver profile reports it: the [frame rate](crate::Window::is_frame_rate_reduced) and
-    /// transparency reduce, every [`Ui::animate`](crate::Ui::animate) and theme transition snaps
+    /// transparency reduce, every [`Recorder::animate`](crate::widget::Recorder::animate) and theme transition snaps
     /// where its preference follows the system, paint loops run on, and a move records every
     /// window again. An app reads it to swap to cheaper paint, as Apple asks an app to reduce its
     /// activity in Low Power Mode

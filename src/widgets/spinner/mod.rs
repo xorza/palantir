@@ -14,7 +14,7 @@ use crate::primitives::paint::stroke::Stroke;
 use crate::shape::Shape;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::theme::spinner::SpinnerTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -82,7 +82,7 @@ impl<'a> Spinner<'a> {
 
     /// Records the spinner.
     #[track_caller]
-    pub fn show(self, ui: &mut Ui) -> Response {
+    pub fn show(self, ui: &mut Recorder) -> Response {
         let theme = self.style.unwrap_or_else(|| &ui.theme().spinner);
         let fixed = self
             .widget

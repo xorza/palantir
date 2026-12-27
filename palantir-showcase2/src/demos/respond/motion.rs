@@ -1,12 +1,14 @@
 //! Motion: a tile sent from one end of its track to the other, and the course it took.
 
+use palantir::widget::Recorder;
 use std::time::Duration;
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     AddedShape, Animated, AnimationRequest, AnimationSpec, Block, Chrome, Configure, Corners,
     Easing, LineJoin, MotionRole, PaintAnimation, Panel, Rect, Sense, Shape, SizeSpec, Sizing,
-    Stroke, Text, TranslateScale, Ui, WidgetId, fmt,
+    Stroke, Text, TranslateScale, WidgetId, fmt,
 };
 
 use crate::app_state::AppState;
@@ -69,8 +71,8 @@ impl Demo for Motion {
             seen_in: &[],
             apis: &[
                 api!(
-                    Ui::animate
-                        as fn(&mut Ui, AnimationRequest<f32>, AnimationSpec) -> Animated<f32>
+                    Recorder::animate
+                        as fn(&mut Recorder, AnimationRequest<f32>, AnimationSpec) -> Animated<f32>
                 ),
                 api!(AnimationSpec::duration),
                 api!(AnimationSpec::spring),

@@ -2,7 +2,8 @@
 
 use std::ops::RangeInclusive;
 
-use palantir::{Configure, Panel, Sizing, Slider, Text, Ui, VAlign, fmt};
+use crate::action::Ui;
+use palantir::{Configure, Panel, Sizing, Slider, Text, VAlign, fmt};
 
 use crate::scaffold::kit::Kit;
 use crate::scaffold::tokens::M;

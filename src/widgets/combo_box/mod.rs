@@ -17,7 +17,7 @@ use crate::theme::combo_box::ComboBoxTheme;
 use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::menu::MenuTheme;
 use crate::theme::selection::Selection;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
@@ -126,7 +126,7 @@ where
     /// closed, so the value never changes where the user cannot see the list
     /// ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/)).
     #[track_caller]
-    pub fn show(mut self, ui: &mut Ui) -> ValueResponse {
+    pub fn show(mut self, ui: &mut Recorder) -> ValueResponse {
         let mut response = self.widget.activation_response(ui, Activation::Button);
         let id = response.id;
         let list = ComboBoxList::menu_id(id);
@@ -219,7 +219,7 @@ where
             .style(self.menu_style)
             .landing(landing)
             .min_size((trigger_w, 0.0))
-            .show_as::<ComboBoxList, _>(ui, |ui| {
+            .show_as::<_, ComboBoxList, _>(ui, |ui| {
                 let mut picked = false;
                 Scroll::vertical()
                     .id(list.with("rows"))
@@ -263,17 +263,17 @@ impl ComboBoxList {
     }
 
     /// Open the list of the combo box `id`; it records on the combo's next `show`.
-    pub fn open(ui: &mut Ui, id: WidgetId) {
+    pub fn open(ui: &mut Recorder, id: WidgetId) {
         TriggerRow::<Self>::open(ui, id, Opening::Below);
     }
 
     /// Close the list of the combo box `id`, giving back the input it held at once.
-    pub fn close(ui: &mut Ui, id: WidgetId) {
+    pub fn close(ui: &mut Recorder, id: WidgetId) {
         TriggerRow::<Self>::close(ui, id);
     }
 
     /// `true` while the list of the combo box `id` is open.
-    pub fn is_open(ui: &Ui, id: WidgetId) -> bool {
+    pub fn is_open(ui: &Recorder, id: WidgetId) -> bool {
         TriggerRow::<Self>::is_open(ui, id)
     }
 }

@@ -1,11 +1,12 @@
 //! Headless wgpu device, one-frame render and texture readback into an `Image`.
 
 use palantir::glam::UVec2;
+use palantir::internals::Ui;
 use palantir::internals::{OwnedTarget, TargetSpec, TestGpu, headless_test_gpu};
 use palantir::wgpu;
 use palantir::{
     ColorScheme, DebugOverlayConfig, FramePaint, Image, OffscreenHost, OffscreenTime, Palette,
-    Preference, RgbaF32, SystemScale, TextShaper, Ui,
+    Preference, RgbaF32, SystemScale, TextShaper,
 };
 
 use crate::fixtures::DARK_BG;

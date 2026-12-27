@@ -12,7 +12,7 @@ use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::scrollbars_def::ScrollbarsDef;
 use crate::theme::scrollbar::ScrollbarTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::scroll::scroll_state::{ScrollState, ThumbTravel};
@@ -36,7 +36,7 @@ impl BarAxis {
     /// child list's shape stable across overflow toggles so the driver can address children
     /// positionally. The track stays a leaf even at zero alpha so the click-to-page surface
     /// remains, as in OS scrollbars.
-    fn record(&self, ui: &mut Ui, theme: &ScrollbarTheme) {
+    fn record(&self, ui: &mut Recorder, theme: &ScrollbarTheme) {
         let radius = Corners::all(theme.thickness * 0.5);
         let track = Widget::leaf().id(self.track_id).sense(Sense::CLICK);
         let track_chrome = (!theme.track.is_noop()).then(|| Chrome::rounded(theme.track, radius));
@@ -68,7 +68,7 @@ impl Bars {
     /// Last frame's responses of the bars of the scroll `scroll` answers for, with the scroll's
     /// own `disabled` folded in: the cascade reaches the bars with it a frame later, so a scroll
     /// disabled mid-drag would still pan for one.
-    pub(super) fn read(ui: &Ui, scroll: &Response, theme: &ScrollbarTheme) -> Self {
+    pub(super) fn read(ui: &Recorder, scroll: &Response, theme: &ScrollbarTheme) -> Self {
         let scroll_id = Scroll::viewport_id(scroll.id);
         let disabled = scroll.disabled;
         let axis = |track: &str, thumb: &str| {
@@ -131,7 +131,7 @@ impl Bars {
     /// Record the bar overlay as a sibling of the viewport `def` names: a `scrollbars` container
     /// filling the outer rect, holding four leaves in the order its driver addresses them.
     /// Painted after the viewport by record order, hit-tested above it by cascade order.
-    pub(super) fn record(&self, ui: &mut Ui, def: ScrollbarsDef) {
+    pub(super) fn record(&self, ui: &mut Recorder, def: ScrollbarsDef) {
         let mut overlay = Widget::scrollbars()
             .id(def.content.with("bars"))
             .size(SizeSpec::FILL);

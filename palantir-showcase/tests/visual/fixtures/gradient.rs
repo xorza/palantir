@@ -3,8 +3,9 @@
 //! radial and conic shader paths on chrome.
 
 use palantir::glam::UVec2;
+use palantir::internals::Ui;
 use palantir::{
-    ColorScheme, Configure, Gradient, Panel, Rect, RgbaF32, Shape, SizeSpec, SrgbaU8, Stop, Ui,
+    ColorScheme, Configure, Gradient, Panel, Rect, RgbaF32, Shape, SizeSpec, SrgbaU8, Stop,
 };
 use palantir_showcase::internals::PageScene;
 use palantir_showcase2::Page;

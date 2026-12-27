@@ -19,7 +19,7 @@ use crate::shape::geometry::stroke_geometry::StrokeGeometry;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::shape::record::ShapeRecord;
 use crate::theme::spinner::SpinnerTheme;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;

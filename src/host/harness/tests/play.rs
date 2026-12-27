@@ -29,10 +29,10 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::reduction::Reductions;
 use crate::renderer::row_table::SOFT_ROWS;
 use crate::shape::Shape;
-use crate::ui::Ui;
 use crate::ui::app::App;
 use crate::ui::frame::Frame;
 use crate::ui::frame_report::FramePaint;
+use crate::ui::internals::Ui;
 use crate::ui::record_pass::RecordPass;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
@@ -209,7 +209,9 @@ fn an_app_asks_its_window_to_close() {
         asked: u32,
     }
     impl App for Editor {
-        fn record(&mut self, frame: Frame<'_>) {
+        type Action = Infallible;
+
+        fn record(&mut self, frame: Frame<'_, Infallible>) {
             let window = frame.token();
             let ui = frame.keep();
             if ui.shortcut_pressed(Shortcut::ctrl('Q')) {
@@ -351,7 +353,9 @@ fn a_timer_fires_between_two_clicks_of_a_play() {
         panel: u32,
     }
     impl App for Timed {
-        fn record(&mut self, frame: Frame<'_>) {
+        type Action = Infallible;
+
+        fn record(&mut self, frame: Frame<'_, Infallible>) {
             let ui = frame.keep();
             let now = ui.now();
             Panel::canvas()
@@ -407,7 +411,9 @@ fn button(ui: &mut Ui, id: &str, label: &str, pos: Vec2) -> Response {
 }
 
 impl App for Board {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = Infallible;
+
+    fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         Panel::canvas()
             .auto_id()
@@ -798,7 +804,9 @@ struct Worker {
 }
 
 impl App for Worker {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = Infallible;
+
+    fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         self.frames += 1;
         tile(ui);
@@ -819,7 +827,9 @@ struct Stepping {
 }
 
 impl App for Stepping {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = Infallible;
+
+    fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         self.frames += 1;
         tile(ui);
@@ -932,7 +942,9 @@ fn a_busy_app_that_asks_for_frames_settles_when_its_work_ends() {
     }
 
     impl App for Spinner {
-        fn record(&mut self, frame: Frame<'_>) {
+        type Action = Infallible;
+
+        fn record(&mut self, frame: Frame<'_, Infallible>) {
             let ui = frame.keep();
             tile(ui);
             if self.is_busy() || self.turns_on {

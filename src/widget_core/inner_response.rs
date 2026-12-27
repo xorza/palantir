@@ -17,7 +17,7 @@ pub(crate) mod test_internals {
     use crate::primitives::input::interaction::response::Response;
     use crate::scene::layer::Layer;
     use crate::scene::tree::node_id::NodeId;
-    use crate::ui::Ui;
+    use crate::ui::internals::Ui;
 
     impl Response {
         pub(crate) fn node(&self, ui: &Ui) -> NodeId {

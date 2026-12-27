@@ -7,7 +7,8 @@ use crate::primitives::paint::image::image_filter::ImageFilter;
 use crate::shape::image_paint::ImagePaint;
 use crate::shape::rect::RectShape;
 use crate::theme::color_picker::ColorPickerTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widgets::color_surface::ColorSurface;
 use glam::{UVec2, Vec2};
 
@@ -45,7 +46,7 @@ impl Checkerboard {
 
     /// Paint the pattern over `shape`, its squares counted from the shape's top left: two shapes
     /// at any size.
-    pub(crate) fn paint(&self, ui: &mut Ui, shape: RectShape) {
+    pub(crate) fn paint(&self, ui: &mut Recorder, shape: RectShape) {
         let mask = ui.with_singleton::<ColorSurface<Mask>, _>(|ui, mask| {
             mask.ensure(ui, Mask::SIDE, Mask, |image| {
                 image.texels_mut().copy_from_slice(&Mask::TEXELS);

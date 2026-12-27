@@ -3,11 +3,12 @@
 //! the rail starts at twice the inset. The list's scrollbar paints in a gutter outside the pills
 //! ([Apple HIG, Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars)).
 
+use crate::action::Ui;
 use palantir::{
     Align, Assets, Axis, Button, ButtonTheme, Chrome, ColorScheme, Configure, Corners, FontWeight,
     Grid, GridCell, IconHandle, IconSet, IconTable, Panel, Preference, RadioGroup, RadioLook,
     Reduction, Scroll, SegmentedTheme, SizeSpec, Sizing, SlotDefaults, Spacing, StatefulLook, Text,
-    TextStyleOverrides, Theme, Tooltip, Track, Ui, UiPreferences, VAlign, WidgetId, WidgetLook,
+    TextStyleOverrides, Theme, Tooltip, Track, UiPreferences, VAlign, WidgetId, WidgetLook,
 };
 
 use crate::scaffold::tokens::M;

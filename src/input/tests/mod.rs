@@ -24,7 +24,7 @@ use crate::primitives::input::interaction::input_delta::InputDelta;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::layout::sizing::Sizing;
 use crate::scene::layer::Layer;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{button::Button, panel::Panel};
 use glam::UVec2;

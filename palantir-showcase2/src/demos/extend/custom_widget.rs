@@ -1,10 +1,12 @@
 //! Custom widget: a dial, written on the stage from the parts every stock widget is made of.
 
+use palantir::widget::Recorder;
 use std::f32::consts::PI;
 
+use crate::action::Ui;
 use palantir::widget::Widget;
 use palantir::{
-    Align, Border, Chrome, Configure, Corners, Key, LineCap, Panel, Rect, Sense, Shape, Stroke, Ui,
+    Align, Border, Chrome, Configure, Corners, Key, LineCap, Panel, Rect, Sense, Shape, Stroke,
     WidgetId, Window, fmt,
 };
 
@@ -47,7 +49,7 @@ impl Demo for CustomWidget {
             apis: &[
                 api!(Widget::leaf),
                 api!(Widget::response),
-                api!(Widget::shortcut_pressed as fn(&mut Widget, &mut Ui, Key) -> bool),
+                api!(Widget::shortcut_pressed as fn(&mut Widget, &mut Recorder, Key) -> bool),
                 api!(type Configure),
                 api!(Widget::record as fn(_, _, _, fn(&mut Ui))),
                 api!(Window::is_focus_within),

@@ -4,9 +4,9 @@ use crate::window::window_config::WindowConfig;
 use crate::window::window_token::WindowToken;
 use std::vec::Drain;
 
-/// One window opened, closed or asked to close by [`Ui::open_window`](crate::Ui::open_window),
-/// [`Ui::close_window`](crate::Ui::close_window) or
-/// [`Ui::request_close`](crate::Ui::request_close). [`WinitHost`](crate::WinitHost) applies it
+/// One window opened, closed or asked to close by [`Recorder::open_window`](crate::widget::Recorder::open_window),
+/// [`Recorder::close_window`](crate::widget::Recorder::close_window) or
+/// [`Recorder::request_close`](crate::widget::Recorder::request_close). [`WinitHost`](crate::WinitHost) applies it
 /// after the frame; a [`Harness`](crate::Harness) and an [`OffscreenHost`](crate::OffscreenHost),
 /// with one window, record it.
 #[derive(Clone, Debug, PartialEq)]

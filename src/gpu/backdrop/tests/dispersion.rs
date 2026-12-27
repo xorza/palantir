@@ -16,7 +16,7 @@ use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::lens_optics::{LINE_D, LensOptics};
 use crate::primitives::paint::material::lens_optics::{SPECTRUM_RED, SPECTRUM_VIOLET};
 use crate::shape::Shape;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use glam::UVec2;

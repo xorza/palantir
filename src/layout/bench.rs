@@ -11,7 +11,7 @@ use crate::layout::Layout;
 use crate::primitives::layout::grid_cell::GridCell;
 use crate::primitives::layout::track::Track;
 use crate::scene::plane::Plane;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::grid::Grid;

@@ -1,6 +1,7 @@
 //! The keys that work on every page.
 
-use palantir::{Key, Shortcut, ShortcutMods, Ui, UserScale};
+use crate::action::Ui;
+use palantir::{Key, Shortcut, ShortcutMods, UserScale};
 
 use crate::app_state::AppState;
 use crate::catalog;

@@ -1,6 +1,7 @@
 //! A feature's page: one large stage, an inspector at its side, presets under it, and its own code
 //! with the values in it.
 
+use palantir::Recording;
 pub(crate) mod inspector;
 pub(crate) mod lexer;
 pub(crate) mod listing;
@@ -9,8 +10,9 @@ pub(crate) mod ruler;
 use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroU16;
 
+use crate::action::Ui;
 use palantir::{
-    Align, Button, Chrome, Configure, Corners, Grid, GridCell, Panel, Scroll, SizeSpec, Track, Ui,
+    Align, Button, Chrome, Configure, Corners, Grid, GridCell, Panel, Scroll, SizeSpec, Track,
     WidgetId,
 };
 
@@ -205,8 +207,10 @@ pub(crate) fn show<D: Demo>(ui: &mut Ui, app: &mut AppState, k: Kit) {
 
 #[cfg(test)]
 pub(crate) mod test_internals {
+    use crate::action::Ui;
+    use palantir::Recording;
     use palantir::glam::UVec2;
-    use palantir::{Harness, Ui, WidgetId};
+    use palantir::{Harness, WidgetId};
 
     use crate::app_state::MAIN_WINDOW;
     use crate::entry::{Entry, PageKind};

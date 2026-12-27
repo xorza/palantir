@@ -3,7 +3,7 @@
 //! A NaN reaching paint poisons bboxes, cull and damage, and the frame comes out missing rather
 //! than broken. [`NanCheck`] stops it where the inputs are still in hand:
 //!
-//! - **Shapes.** `Ui::add_shape` and the shape setters panic on a NaN; `Shapes::push`
+//! - **Shapes.** `Recorder::add_shape` and the shape setters panic on a NaN; `Shapes::push`
 //!   debug-asserts none got past.
 //! - **Paints.** `RecordStore::lower_paint`, which every box and chrome lowers through,
 //!   debug-asserts the `Paint` it receives holds none.

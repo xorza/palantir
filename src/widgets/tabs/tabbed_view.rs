@@ -5,7 +5,7 @@ use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::math::domain;
 use crate::theme::menu::MenuTheme;
 use crate::theme::tabs::TabsTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -51,10 +51,10 @@ pub struct TabbedViewResponse<R> {
 ///
 /// ```
 /// # use palantir::{Configure, TabbedView, Ui};
-/// # fn color(_: &mut Ui) {}
-/// # fn geometry(_: &mut Ui) {}
-/// # fn metadata(_: &mut Ui) {}
-/// # fn demo(ui: &mut Ui, page: &mut usize) {
+/// # fn color<A>(_: &mut Ui<A>) {}
+/// # fn geometry<A>(_: &mut Ui<A>) {}
+/// # fn metadata<A>(_: &mut Ui<A>) {}
+/// # fn demo<A>(ui: &mut Ui<A>, page: &mut usize) {
 /// TabbedView::new(page, &["Color", "Geometry", "Metadata"])
 ///     .show(ui, |ui, page| match page {
 ///         0 => color(ui),
@@ -173,12 +173,12 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
     /// [`TabbedViewResponse::inner`]. A close or a move rewrites the binding for the collection
     /// after the change, so the body still reads this frame's.
     #[track_caller]
-    pub fn show<R>(
+    pub fn show<U: Recording, R>(
         self,
-        ui: &mut Ui,
-        body: impl FnOnce(&mut Ui, usize) -> R,
+        ui: &mut U,
+        body: impl FnOnce(&mut U, usize) -> R,
     ) -> TabbedViewResponse<R> {
-        let theme = Rc::clone(ui.theme());
+        let theme = Rc::clone(ui.recorder().theme());
         let t = self.style.unwrap_or(&theme.tabs);
         let Self {
             mut widget,
@@ -194,14 +194,14 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
         } = self;
         let mut shown = domain::idx(*selected, options.len());
         widget.configure().default_size(SizeSpec::FILL);
-        let response = widget.response(ui);
+        let response = widget.response(ui.recorder());
         let strip_id = response.id.with("strip");
         let pass = widget.record(ui, None, |ui| {
             let strip = ui.with_state::<TabItemBuf, _>(strip_id, |ui, buf| {
                 buf.items.clear();
                 buf.items.reserve(options.len());
                 for (idx, option) in options.iter().enumerate() {
-                    let text = ui.intern(label(option));
+                    let text = ui.recorder().intern(label(option));
                     buf.items.push(TabItem {
                         key: key(idx, option),
                         label: text,
@@ -215,7 +215,7 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
                     .overflow(overflow)
                     .style(t)
                     .menu_style(menu_style)
-                    .show(ui, |ui, chip| chip.show_label(ui))
+                    .show(ui, |ui, chip| chip.show_label(ui.recorder()))
             });
             let activated = activated_page(&strip);
             let mut bound = match strip.closed {

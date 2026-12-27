@@ -40,7 +40,7 @@ impl TextStore {
         &self.bytes[text.span.range()]
     }
 
-    /// Normalizes text into an [`InternedStr`] of this pass; backs [`crate::Ui::intern`]. An
+    /// Normalizes text into an [`InternedStr`] of this pass; backs [`crate::widget::Recorder::intern`]. An
     /// already-interned handle is not copied but screened, since a stale one resolves to whatever
     /// text now sits at those offsets.
     #[must_use]
@@ -73,7 +73,7 @@ impl TextStore {
         InternedStr::new(Span::new(start as u32, text.len() as u32), self.epoch)
     }
 
-    /// Formats `args` into the arena; backs [`crate::Ui::fmt`].
+    /// Formats `args` into the arena; backs [`crate::widget::Recorder::fmt`].
     #[must_use]
     pub(crate) fn intern_fmt(&mut self, args: fmt::Arguments<'_>) -> InternedStr {
         let start = self.bytes.len();
@@ -93,7 +93,7 @@ impl TextStore {
         );
     }
 
-    /// Backs [`crate::Ui::text`].
+    /// Backs [`crate::widget::Recorder::text`].
     #[track_caller]
     pub(crate) fn text(&self, text: InternedStr) -> &str {
         self.assert_cur(text);

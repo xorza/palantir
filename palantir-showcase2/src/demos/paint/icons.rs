@@ -1,8 +1,9 @@
 //! Icons: a toolbar of four, each an SVG drawn into the texture at the very size it shows at.
 
+use crate::action::Ui;
 use palantir::{
     Align, Assets, Configure, IconHandle, IconPaint, IconSet, IconTable, Panel, RgbaF32, Shape,
-    Sizing, Text, Ui,
+    Sizing, Text,
 };
 
 use crate::app_state::AppState;

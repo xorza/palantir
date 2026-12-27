@@ -11,7 +11,7 @@ use crate::shape::Shape;
 use crate::theme::color_picker::ColorPickerTheme;
 use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::selection::Selection;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
@@ -64,14 +64,14 @@ impl<'a> ColorSwatch<'a> {
         self
     }
 
-    pub(crate) fn resolve(&mut self, ui: &mut Ui) -> WidgetId {
+    pub(crate) fn resolve(&mut self, ui: &mut Recorder) -> WidgetId {
         self.widget.resolve(ui)
     }
 
     /// Record the chip and report whether it was clicked.
     #[track_caller]
-    pub fn show(self, ui: &mut Ui) -> Response {
-        // `Rc` bump so the theme outlives the `&mut Ui` the look's animation takes.
+    pub fn show(self, ui: &mut Recorder) -> Response {
+        // `Rc` bump so the theme outlives the `&mut Recorder` the look's animation takes.
         let ui_theme = Rc::clone(ui.theme());
         let theme = self.style.unwrap_or(&ui_theme.color_picker);
         let side = domain::length_at_least(theme.swatch_size, 1.0);

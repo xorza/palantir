@@ -1,7 +1,8 @@
 //! Values: a camera's exposure, slid, dragged or typed, and shown as it runs.
 
+use crate::action::Ui;
 use palantir::{
-    Configure, DragValue, Panel, ProgressBar, SizeSpec, Sizing, Slider, Spinner, Text, Ui, fmt,
+    Configure, DragValue, Panel, ProgressBar, SizeSpec, Sizing, Slider, Spinner, Text, fmt,
 };
 
 use crate::app_state::AppState;

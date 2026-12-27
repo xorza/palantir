@@ -96,6 +96,8 @@ wgpu = { git = "https://github.com/xorza/wgpu", rev = "6accd5dcc93b7c3580a53c945
 ```
 
 ```rust no_run
+use std::convert::Infallible;
+
 use palantir::{
     App, Button, Configure, Frame, Panel, Sizing, Text, WindowSettings, WindowToken, WinitHost,
     WinitHostError, fmt,
@@ -104,8 +106,10 @@ use palantir::{
 struct Counter { clicks: u32 }
 
 impl App for Counter {
+    type Action = Infallible;
+
     // `frame.token()` names the window being drawn, for an app with several.
-    fn record(&mut self, frame: Frame<'_>) {
+    fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.begin(WindowSettings::default());
         Panel::vstack()
             .gap(8.0)
@@ -232,12 +236,14 @@ interaction test costs microseconds, so UI behavior stays a plain `cargo test`.
   (`Harness::builder(size).depth(HarnessDepth::gpu(gpu))`).
 
 ```rust
+use std::convert::Infallible;
+
 use palantir::glam::UVec2;
 use palantir::{Button, Configure, Harness, Shortcut, Ui, WidgetId};
 
 let inc = WidgetId::from_hash("inc");
 let mut clicks = 0_u32;
-let mut screen = |ui: &mut Ui| {
+let mut screen = |ui: &mut Ui<Infallible>| {
     if Button::new().id(inc).label("click me").show(ui).clicked() {
         clicks += 1;
     }

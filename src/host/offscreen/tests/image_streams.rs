@@ -8,7 +8,7 @@ use crate::primitives::paint::image::Image;
 use crate::shape::Shape;
 use crate::shape::image_paint::ImagePaint;
 use crate::text::shaper::TextShaper;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use glam::UVec2;
 
 /// At 2048 texels wide a frame's 8 MiB are 1024 rows. An image of 1020 ahead leaves 4 of them to one

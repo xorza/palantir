@@ -1,6 +1,7 @@
 //! Keyboard focus end to end. Palantir's harness tests hold each behavior a section shows, so the
 //! page carries no list to check by hand.
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::appearance::Appearance;
 use crate::scaffold;
@@ -8,10 +9,12 @@ use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
+use palantir::Recording;
+use palantir::widget::Recorder;
 use palantir::{
     Axis, Button, Checkbox, ColorButton, ColorPicker, ComboBox, Configure, DragValue, FocusPolicy,
     FocusRingTheme, Grid, Modal, Panel, PopupTrigger, RadioGroup, SizeSpec, Sizing, Slider, Switch,
-    Text, TextEdit, Track, Ui, WidgetId, Window, WindowSettings,
+    Text, TextEdit, Track, WidgetId, Window, WindowSettings,
 };
 
 static PLANS: [&str; 3] = ["Free", "Pro", "Team"];
@@ -311,7 +314,7 @@ fn containment(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
         .apis(&[
             api!(Modal::new),
             api!(PopupTrigger::on),
-            api!(Ui::focus_first_within),
+            api!(Recorder::focus_first_within),
         ])
         .show(ui, k, |ui| {
             scaffold::note(
@@ -381,9 +384,9 @@ fn dialog(ui: &mut Ui, k: Kit, s: &mut State) {
 fn programmatic(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
     Section::new("Focus from code")
         .apis(&[
-            api!(Ui::set_focus),
-            api!(Ui::clear_focus),
-            api!(Ui::focus_first_within),
+            api!(Recorder::set_focus),
+            api!(Recorder::clear_focus),
+            api!(Recorder::focus_first_within),
             api!(TextEdit::select_all_on_focus),
         ])
         .show(ui, k, |ui| {

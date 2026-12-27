@@ -1,12 +1,14 @@
 //! Filled shape primitives: triangles and meshes.
+use crate::action::Ui;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::{Kit, Swatches};
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
+use palantir::Recording;
 use palantir::glam::Vec2;
-use palantir::{Border, Mesh, Paint, RgbaF32, Shape, Ui, WidgetId};
+use palantir::{Border, Mesh, Paint, RgbaF32, Shape, WidgetId};
 use std::f32::consts::{FRAC_PI_2, PI};
 
 pub(crate) fn build(ui: &mut Ui, k: Kit) {

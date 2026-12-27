@@ -1,8 +1,9 @@
 //! The app and its windows. The host threads `&mut AppState` into the builder closure beside
 //! `&mut Ui`, and the second window records a separate tree from the same `AppState`, so both
 //! counters are one value. A close request the app can veto (`Window::close_requested` /
-//! `Ui::keep_open`) sits behind an unsaved-changes toggle.
+//! `Recorder::keep_open`) sits behind an unsaved-changes toggle.
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::appearance::Appearance;
 use crate::job::Job;
@@ -12,9 +13,11 @@ use crate::scaffold::dialog::Dialog;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use crate::shell;
+use palantir::Recording;
+use palantir::widget::Recorder;
 use palantir::{
     Align, App, Button, Checkbox, ColorButton, ColorPicker, Configure, ProgressBar, SizeSpec, Text,
-    TextEdit, Ui, Waker, Window, fmt,
+    TextEdit, Waker, Window, fmt,
 };
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -37,7 +40,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
         });
 
     Section::new("Second window")
-        .apis(&[api!(Ui::open_window), api!(Window::is_window_open)])
+        .apis(&[api!(Recorder::open_window), api!(Window::is_window_open)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -93,7 +96,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &mut AppState) {
         });
 
     Section::new("Close interception")
-        .apis(&[api!(Window::close_requested), api!(Ui::keep_open)])
+        .apis(&[api!(Window::close_requested), api!(Recorder::keep_open)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -210,6 +213,7 @@ fn counter(ui: &mut Ui, k: Kit, app: &mut AppState) {
 
 #[cfg(test)]
 mod tests {
+    use palantir::Recording;
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, Harness, PlayStep, Shortcut, WindowCommand};
 

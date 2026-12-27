@@ -31,7 +31,7 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::text::wrap::TextWrap;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::text_style::TextStyle;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::grid::Grid;

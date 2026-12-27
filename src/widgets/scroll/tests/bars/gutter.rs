@@ -3,7 +3,7 @@
 use crate::host::harness::Harness;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::tests::bars::support::{boxed, record_two_frames, theme, thumb_rects};

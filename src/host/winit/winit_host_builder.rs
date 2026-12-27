@@ -47,7 +47,7 @@ where
     ///
     /// # Panics
     ///
-    /// As [`Ui::open_window`](crate::Ui::open_window).
+    /// As [`Recorder::open_window`](crate::widget::Recorder::open_window).
     #[track_caller]
     pub fn window(mut self, window: WindowConfig) -> Self {
         window.validate();
@@ -106,7 +106,7 @@ where
 
     /// Backs every window's [`Clipboard`](crate::Clipboard) with the OS clipboard, over the
     /// in-process buffer that stays underneath. On by default; see
-    /// [`Ui::clipboard`](crate::Ui::clipboard).
+    /// [`Recorder::clipboard`](crate::widget::Recorder::clipboard).
     pub const fn system_clipboard(mut self, system_clipboard: bool) -> Self {
         self.config.options.system_clipboard = system_clipboard;
         self
@@ -159,13 +159,16 @@ mod tests {
     use crate::ui::frame::Frame;
     use crate::window::window_config::WindowConfig;
     use crate::window::window_token::WindowToken;
+    use std::convert::Infallible;
 
     /// An app that records nothing, to name the builder's type.
     #[derive(Debug)]
     struct Inert;
 
     impl App for Inert {
-        fn record(&mut self, _: Frame<'_>) {}
+        type Action = Infallible;
+
+        fn record(&mut self, _: Frame<'_, Infallible>) {}
     }
 
     #[test]

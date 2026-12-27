@@ -8,7 +8,7 @@ use std::fmt;
 pub(crate) enum QuitAnswer {
     /// Every window closes.
     Quits,
-    /// The app kept a window open ([`Ui::keep_open`](crate::Ui::keep_open)).
+    /// The app kept a window open ([`Recorder::keep_open`](crate::widget::Recorder::keep_open)).
     KeepsOpen,
 }
 

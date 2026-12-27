@@ -13,7 +13,7 @@ use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap, WidgetIdSet}
 
 /// What a read or a lend of a lent row panics with.
 pub(crate) const LENT_ROW: &str =
-    "this state row is lent to a `Ui::with_state` body: read it through the body's `&mut S`";
+    "this state row is lent to a `Recorder::with_state` body: read it through the body's `&mut S`";
 
 #[derive(Debug, Default)]
 pub(crate) struct StateMap {

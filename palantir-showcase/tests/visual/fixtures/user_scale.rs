@@ -2,8 +2,9 @@
 
 use palantir::Image;
 use palantir::glam::UVec2;
+use palantir::internals::Ui;
 use palantir::{
-    Block, Chrome, Configure, Panel, RgbaF32, SizeSpec, Sizing, SrgbaU8, SystemScale, Ui, UserScale,
+    Block, Chrome, Configure, Panel, RgbaF32, SizeSpec, Sizing, SrgbaU8, SystemScale, UserScale,
 };
 
 use crate::goldens;

@@ -7,16 +7,18 @@
     reason = "the showcase casts non-negative sizes, ids and color channels"
 )]
 
+use crate::action::Ui;
 use crate::made_image::MadeImage;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
+use palantir::Recording;
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
     Assets, ComboBox, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint,
-    RgbaF32, Shape, Sizing, Switch, Text, Ui,
+    RgbaF32, Shape, Sizing, Switch, Text,
 };
 
 fn checker() -> Image {
@@ -374,9 +376,10 @@ fn live(ui: &mut Ui, k: Kit, src: &Sources) {
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Ui;
     use palantir::glam::UVec2;
     use palantir::internals::headless_test_gpu;
-    use palantir::{ColorScheme, Harness, HarnessDepth, Palette, Ui};
+    use palantir::{ColorScheme, Harness, HarnessDepth, Palette};
 
     use crate::pages::images::{Sources, build};
     use crate::scaffold::kit::Kits;

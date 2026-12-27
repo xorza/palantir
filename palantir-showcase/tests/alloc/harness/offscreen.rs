@@ -1,8 +1,9 @@
 //! The offscreen host every device-needing audit draws through, so all callers share the target's format, usage and clear color.
 
 use palantir::glam::UVec2;
+use palantir::internals::Ui;
 use palantir::internals::{OwnedTarget, TestGpu};
-use palantir::{Assets, FrameReport, OffscreenHost, OffscreenTime, RgbaF32, SystemScale, Ui};
+use palantir::{Assets, FrameReport, OffscreenHost, OffscreenTime, RgbaF32, SystemScale};
 
 /// One offscreen host and the texture it draws into.
 #[derive(Debug)]

@@ -34,9 +34,10 @@ impl MadeImage {
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Ui;
     use palantir::glam::UVec2;
     use palantir::internals::headless_test_gpu;
-    use palantir::{Harness, HarnessDepth, Image, ImagePaint, Shape, Ui};
+    use palantir::{Harness, HarnessDepth, Image, ImagePaint, Shape};
 
     use crate::made_image::MadeImage;
 

@@ -10,7 +10,7 @@ use crate::primitives::text::text_input::TextInput;
 use crate::theme::check_state::CheckState;
 use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::toggle::ToggleTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
@@ -44,7 +44,7 @@ pub(crate) trait ToggleFace {
     /// Corner radius forced onto the box chrome so the radio pip and the switch track read as
     /// pills whatever the theme sets; `None` keeps the theme's.
     fn pill(theme: &Self::Theme) -> Option<f32>;
-    fn paint(ui: &mut Ui, toggle: ToggleBox<'_, Self::Theme>);
+    fn paint(ui: &mut Recorder, toggle: ToggleBox<'_, Self::Theme>);
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -92,7 +92,7 @@ impl ToggleRow<'_> {
     #[track_caller]
     pub(crate) fn show<F: ToggleFace>(
         self,
-        ui: &mut Ui,
+        ui: &mut Recorder,
         theme: &F::Theme,
         face: F,
         glyph: impl Glyph,

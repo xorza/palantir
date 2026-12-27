@@ -10,7 +10,7 @@ use crate::primitives::paint::image::Image;
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::Shape;
 use crate::theme::color_picker::ColorPickerTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
@@ -82,7 +82,7 @@ impl<'a> ColorStrip<'a> {
     }
 
     /// Records the strip.
-    pub fn show(self, ui: &mut Ui) -> ValueResponse {
+    pub fn show(self, ui: &mut Recorder) -> ValueResponse {
         self.area.show(ui, self.kind)
     }
 }
@@ -159,7 +159,7 @@ impl AreaValue for StripKind<'_> {
         self.write(at.x)
     }
 
-    fn read_keys(widget: &mut Widget, ui: &mut Ui) -> Travel {
+    fn read_keys(widget: &mut Widget, ui: &mut Recorder) -> Travel {
         AxisKeys::SLIDER.read(widget, ui)
     }
 
@@ -185,7 +185,7 @@ impl AreaValue for StripKind<'_> {
         surface.fill(image);
     }
 
-    fn underlay(&self, ui: &mut Ui, theme: &ColorPickerTheme) {
+    fn underlay(&self, ui: &mut Recorder, theme: &ColorPickerTheme) {
         if self.paint().wants_checker() {
             Checkerboard::new(theme).paint(ui, Shape::rect());
         }
@@ -195,7 +195,7 @@ impl AreaValue for StripKind<'_> {
         HandleAt::Across(self.read())
     }
 
-    fn handle(ui: &mut Ui, theme: &ColorPickerTheme) {
+    fn handle(ui: &mut Recorder, theme: &ColorPickerTheme) {
         let width = domain::length_at_least(theme.handle_width, 0.0);
         for (color, width) in [
             (theme.handle_outer, width * 2.5),

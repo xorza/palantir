@@ -41,11 +41,11 @@ use crate::window::window_token::WindowToken;
 use std::fmt;
 use std::mem;
 
-pub(super) struct WinitRuntime<T: 'static> {
+pub(super) struct WinitRuntime<T: App + 'static> {
     pub(super) app: T,
     pub(super) surfaces: SurfaceManager,
     pub(super) core: HostCore,
-    windows: WindowSet,
+    windows: WindowSet<NativeWindow<T::Action>>,
     pending_commands: WindowCommands,
     recovery: RecoveryBackoff,
     /// The font and effect loads every window has followed.
@@ -58,7 +58,7 @@ pub(super) struct WinitRuntime<T: 'static> {
     system: SystemFollow,
 }
 
-impl<T: 'static> fmt::Debug for WinitRuntime<T> {
+impl<T: App + 'static> fmt::Debug for WinitRuntime<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("WinitRuntime")
             .field("surfaces", &self.surfaces)
@@ -164,7 +164,7 @@ impl<T: App + 'static> WinitRuntime<T> {
         token: WindowToken,
         opens_at: FrameSpec,
         place: WindowPlace,
-    ) -> WindowFrames {
+    ) -> WindowFrames<T::Action> {
         let mut frames = core.open(token, PresentStrategy::DirectAdaptive, Some(opens_at));
         frames.set_window_facts(WindowEdges::default(), place);
         frames.set_waker(handle.waker(token));
@@ -195,11 +195,11 @@ impl<T: App + 'static> WinitRuntime<T> {
         self.windows.slot_of_id(id)
     }
 
-    pub(super) fn window(&mut self, slot: WindowSlot) -> &mut NativeWindow {
+    pub(super) fn window(&mut self, slot: WindowSlot) -> &mut NativeWindow<T::Action> {
         self.windows.at(slot)
     }
 
-    pub(super) fn by_token(&mut self, token: WindowToken) -> Option<&mut NativeWindow> {
+    pub(super) fn by_token(&mut self, token: WindowToken) -> Option<&mut NativeWindow<T::Action>> {
         self.windows.by_token(token)
     }
 
@@ -560,7 +560,7 @@ impl<T: App + 'static> WinitRuntime<T> {
     /// Tear down `win`: its render stream retires before its frames drop, and its surface goes
     /// before the native window, whose last share this must hold. A share held elsewhere keeps the
     /// window on screen past its close; on Wayland its toplevel goes only with the last one.
-    fn retire(&mut self, win: NativeWindow) {
+    fn retire(&mut self, win: NativeWindow<T::Action>) {
         let NativeWindow {
             window,
             surface,
@@ -590,7 +590,7 @@ fn opening_spec(window: &WinitWindow, surface: &WindowSurface) -> FrameSpec {
 }
 
 /// Make `win` a new surface. On a failure the window keeps a lost one and retries after a pause.
-fn renew_surface(surfaces: &SurfaceManager, win: &mut NativeWindow) {
+fn renew_surface<A>(surfaces: &SurfaceManager, win: &mut NativeWindow<A>) {
     if let Err(error) = surfaces.renew(&win.window, &mut win.surface) {
         log::error!(
             "window {:?}'s surface not made again: {error}",

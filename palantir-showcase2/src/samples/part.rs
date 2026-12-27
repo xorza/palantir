@@ -1,8 +1,9 @@
 //! [`Part`]: a piece of a sample, under the name of the feature it is made with.
 
+use crate::action::Ui;
 use palantir::{
     Align, Border, Button, ButtonTheme, Chrome, Configure, Corners, Panel, RgbaF32, SizeSpec,
-    StatefulLook, TextStyleOverrides, Ui, WidgetId, WidgetLook,
+    StatefulLook, TextStyleOverrides, WidgetId, WidgetLook,
 };
 
 use crate::app_state::AppState;

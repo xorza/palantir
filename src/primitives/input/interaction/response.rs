@@ -12,16 +12,16 @@ use crate::primitives::math::domain::vec2;
 use glam::Vec2;
 
 /// A widget's interaction state this frame: where it arranged, and what the pointer and keyboard
-/// did to it. Owned, borrowing nothing, so `&mut Ui` calls interleave with its reads and an
+/// did to it. Owned, borrowing nothing, so `&mut Recorder` calls interleave with its reads and an
 /// overlay can anchor to it ([`Tooltip::on`](crate::Tooltip::on),
-/// [`Menu::context`](crate::Menu::context)). [`Ui::response_for`](crate::Ui::response_for) probes
+/// [`Menu::context`](crate::Menu::context)). [`Recorder::response_for`](crate::widget::Recorder::response_for) probes
 /// one by id. Plain data: the docs below state what the crate produces, which a value built by
 /// hand need not keep.
 ///
 /// `disabled` is the cascaded flag (self or any ancestor), one frame stale, with the widget's own
 /// `NodeFlags::is_disabled` folded on top by `Widget::response`. `focused` is current, not stale.
 ///
-/// Owned, not a lazy probe over `&Ui`: probing every widget as it shows costs 9 µs a record pass
+/// Owned, not a lazy probe over `&Recorder`: probing every widget as it shows costs 9 µs a record pass
 /// of the frame bench's tree, and the borrow made an owned twin of each response
 /// (`src/widgets/AGENTS.md`, "A `Response` is owned"). One struct with inherent reads, not an id
 /// beside a state it derefs to, which the Rust API Guidelines keep for smart pointers (C-DEREF).
@@ -38,7 +38,7 @@ pub struct Response {
     pub id: WidgetId,
     /// Last frame's *visible* rect in surface space, after ancestor transforms and clipping; `None` on the first frame. See [`Self::layout_rect`] for untrimmed geometry.
     pub rect: Option<Rect>,
-    /// Pre-transform, unclipped layout rect in world coords: a widget's true position regardless of parent scroll or clip. Last frame's; content drawn from a widget's size reads [`Ui::tracked_size`](crate::Ui::tracked_size).
+    /// Pre-transform, unclipped layout rect in world coords: a widget's true position regardless of parent scroll or clip. Last frame's; content drawn from a widget's size reads [`Recorder::tracked_size`](crate::widget::Recorder::tracked_size).
     pub layout_rect: Option<Rect>,
     /// Cumulative ancestor transform mapping `layout_rect` into unclipped surface space; identity under none.
     pub transform: TranslateScale,
@@ -46,7 +46,7 @@ pub struct Response {
     pub pointer_local: Option<Vec2>,
     /// Pointer is over this widget's visible rect and nothing above took it (previous frame's
     /// cascade). False while another widget holds a press of any button, as a drag's hover stays
-    /// with the widget it began on; [`Ui::drop_target`](crate::Ui::drop_target) says what lies under
+    /// with the widget it began on; [`Recorder::drop_target`](crate::widget::Recorder::drop_target) says what lies under
     /// the pointer then.
     ///
     /// **The observation; [`Self::hovered`] is the reaction.** A disabled widget still covers what

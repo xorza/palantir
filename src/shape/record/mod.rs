@@ -275,9 +275,9 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
                     id,
                     Word::new().u32(size.x).u32(size.y).get(),
                 ),
-                // `epoch` is the view's damage version: `Ui::gpu_view` bumps it to the frame id on
+                // `epoch` is the view's damage version: `Recorder::gpu_view` bumps it to the frame id on
                 // `repaint(true)` and holds it on `repaint(false)`. The view's paint lives in
-                // `Ui::gpu_views`, which the hash cannot see; a new paint takes a new target `id`.
+                // `Recorder::gpu_views`, which the hash cannot see; a new paint takes a new target `id`.
                 ImageSource::GpuView { id, epoch } => (true, 0, id, *epoch),
             };
             let (kind, fit) = match placement {

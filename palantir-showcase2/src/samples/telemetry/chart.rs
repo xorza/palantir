@@ -2,8 +2,9 @@
 
 use std::ops::RangeInclusive;
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
-use palantir::{Configure, Panel, Sense, Shape, Size, SizeSpec, Stroke, Ui, WidgetId};
+use palantir::{Configure, Panel, Sense, Shape, Size, SizeSpec, Stroke, WidgetId};
 
 use crate::look::kit::Kit;
 

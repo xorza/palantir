@@ -45,7 +45,7 @@ impl IdleRun {
             policy.found(format_args!(
                 "an idle loop: for {} frames in {:.1} s the app asked for another in each, last at \
                  {ask}, and changed nothing. Ask when something moves, return true from \
-                 App::is_busy while work runs, or poll with a longer Ui::request_repaint_after. \
+                 App::is_busy while work runs, or poll with a longer Recorder::request_repaint_after. \
                  LoopPolicy::Log logs this instead",
                 self.frames,
                 lasted.as_secs_f64(),

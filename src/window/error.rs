@@ -1,4 +1,4 @@
-//! [`ScreenshotError`]: why [`Ui::request_screenshot`](crate::Ui::request_screenshot) took no
+//! [`ScreenshotError`]: why [`Recorder::request_screenshot`](crate::widget::Recorder::request_screenshot) took no
 //! ask.
 
 use crate::window::screenshot::MAX_PENDING_SCREENSHOTS;

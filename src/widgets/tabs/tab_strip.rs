@@ -29,8 +29,9 @@ use crate::theme::menu::MenuTheme;
 use crate::theme::selection::Selection;
 use crate::theme::tabs::TabsTheme;
 use crate::theme::text_style::TextStyle;
-use crate::ui::Ui;
 use crate::ui::layout_reads::RowFit;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::menu_landing::MenuLanding;
@@ -100,7 +101,7 @@ pub(crate) enum ChipDrag {
 ///
 /// ```
 /// # use palantir::{TabItem, TabStrip, Ui};
-/// # fn demo(ui: &mut Ui, items: &[TabItem], active: usize) {
+/// # fn demo<A>(ui: &mut Ui<A>, items: &[TabItem], active: usize) {
 /// let hit = TabStrip::new(items).selected_idx(active).show(ui, |ui, chip| chip.show_label(ui));
 /// if let Some(i) = hit.activated {
 ///     // activate items[i]
@@ -199,7 +200,7 @@ impl<'a> TabStrip<'a> {
     /// What the chips keyed `keys` under `strip` reported last frame, read before the strip records,
     /// as a caller that acts a phase early does. The same fold as [`TabStripResponse`]'s.
     pub(crate) fn scan(
-        ui: &Ui,
+        ui: &Recorder,
         strip: WidgetId,
         keys: impl IntoIterator<Item = TabKey>,
     ) -> ChipHits {
@@ -216,13 +217,13 @@ impl<'a> TabStrip<'a> {
     }
 
     /// The drag of the chip keyed `key`, for the [`TabCarry`] that follows it.
-    pub(crate) fn chip_drag(ui: &Ui, strip: WidgetId, key: TabKey) -> Drag {
+    pub(crate) fn chip_drag(ui: &Recorder, strip: WidgetId, key: TabKey) -> Drag {
         ui.response_for(Self::chip_id(strip, key)).left.drag
     }
 
     /// Where the chip keyed `key` would be uncut: its arranged rect under its transform, so a chip
     /// the band pans out of sight keeps its whole extent.
-    fn chip_extent(ui: &Ui, strip: WidgetId, key: TabKey) -> Option<Rect> {
+    fn chip_extent(ui: &Recorder, strip: WidgetId, key: TabKey) -> Option<Rect> {
         let chip = ui.response_for(Self::chip_id(strip, key));
         chip.layout_rect.map(|rect| chip.transform.apply_rect(rect))
     }
@@ -230,7 +231,7 @@ impl<'a> TabStrip<'a> {
     /// The slot a drop at `x` addresses among the chips keyed `keys`, from last frame's uncut
     /// extents: a chip the band clips still counts at its true center.
     pub(crate) fn drop_slot(
-        ui: &Ui,
+        ui: &Recorder,
         strip: WidgetId,
         keys: impl IntoIterator<Item = TabKey>,
         x: f32,
@@ -245,8 +246,12 @@ impl<'a> TabStrip<'a> {
     /// Records the strip, and its overflow menu when open. `content` records what each chip shows
     /// between its padding and its close button, [`TabChip::show_label`] for the name alone: the
     /// app draws a tab, the strip keeps its frame, as Zed's `Item::tab_content` splits it.
-    pub fn show(self, ui: &mut Ui, mut content: impl FnMut(&mut Ui, &TabChip)) -> TabStripResponse {
-        let theme = Rc::clone(ui.theme());
+    pub fn show<U: Recording>(
+        self,
+        ui: &mut U,
+        mut content: impl FnMut(&mut U, &TabChip),
+    ) -> TabStripResponse {
+        let theme = Rc::clone(ui.recorder().theme());
         let t = self.style.unwrap_or(&theme.tabs);
         let ambient = theme.text;
         let Self {
@@ -261,12 +266,16 @@ impl<'a> TabStrip<'a> {
         } = self;
         let selected = selected.and_then(|i| domain::idx(i, items.len()));
         widget.configure().default_size(SizeSpec::FILL_W);
-        let response = widget.response(ui);
+        let response = widget.response(ui.recorder());
         let id = response.id;
-        let last = ui.state::<StripState>(id).copied().unwrap_or_default();
+        let last = ui
+            .recorder()
+            .state::<StripState>(id)
+            .copied()
+            .unwrap_or_default();
         // A dock carries its chips itself, so this stays empty under one.
         let mut carry = last.carried;
-        carry.cancel(ui, Some(id));
+        carry.cancel(ui.recorder(), Some(id));
         let keys = || items.iter().map(|item| item.key);
         let slot_of = |key: TabKey| keys().position(|kept| kept == key);
         // A strip disabled this frame says so before its chips do.
@@ -274,19 +283,21 @@ impl<'a> TabStrip<'a> {
             if response.disabled || slot_of(key).is_none() {
                 return Drag::None;
             }
-            Self::chip_drag(ui, id, key)
+            Self::chip_drag(ui.recorder(), id, key)
         });
         let caret = match drag {
             ChipDrag::Reorder => carry
                 .carried()
                 .or(released)
-                .and_then(|_| dropped_slot(ui, id, keys())),
+                .and_then(|_| dropped_slot(ui.recorder(), id, keys())),
             ChipDrag::Dock { caret, .. } => caret,
         };
         let carrying = match drag {
             ChipDrag::Reorder => {
                 if carry.carried().is_none() && !response.disabled {
-                    carry.begin(keys().find(|&key| Self::chip_drag(ui, id, key).started()));
+                    carry.begin(
+                        keys().find(|&key| Self::chip_drag(ui.recorder(), id, key).started()),
+                    );
                 }
                 carry.carried().is_some()
             }
@@ -305,17 +316,20 @@ impl<'a> TabStrip<'a> {
         // Beside chips that do not fit without it, or while its menu is open. The room is the whole
         // row's, so whether it shows cannot turn on whether it did.
         let chevron = overflow == TabOverflow::Menu
-            && (ui.hold_fit(RowFit {
+            && (ui.recorder().hold_fit(RowFit {
                 content: Scroll::viewport_id(Self::band_id(id)),
                 room: id.with("row"),
                 inset: t.strip_padding.sums().w,
-            }) || Menu::is_open(ui, id.with("overflow")));
+            }) || Menu::is_open(ui.recorder(), id.with("overflow")));
         let selected_key = selected.map(|slot| items[slot].key);
         // A chip whoever selected it is revealed until it was, once, so a wheel away from it stays.
         let reveal = selected_key.filter(|_| selected_key != last.shown);
         let mut shown = selected_key;
         if let Some(key) = reveal {
-            let chip = ui.response_for(Self::chip_id(id, key)).layout_rect;
+            let chip = ui
+                .recorder()
+                .response_for(Self::chip_id(id, key))
+                .layout_rect;
             // The last pass's rects are another list's where a tab came, went or moved with the
             // selection, and another band's where the chevron came or went beside it.
             let settled = chip.is_some() && last.order == order && last.chevron == chevron;
@@ -325,7 +339,7 @@ impl<'a> TabStrip<'a> {
             // A strip mounts at its first chip, which needs no pass to come into sight.
             let mounts_shown = response.layout_rect.is_none() && selected == Some(0);
             if !settled && !mounts_shown {
-                ui.request_relayout();
+                ui.recorder().request_relayout();
             }
         }
         let strip_chrome = t.strip.clone();
@@ -371,7 +385,7 @@ impl<'a> TabStrip<'a> {
                     }
                 });
                 if chevron {
-                    pass.overflow_menu(ui);
+                    pass.overflow_menu(ui.recorder());
                 }
             });
             if rule_thickness > 0.0 {
@@ -381,10 +395,10 @@ impl<'a> TabStrip<'a> {
                 rule_leaf.record(ui, Some(&rule), |_| {});
             }
             if let Some(slot) = caret {
-                pass.caret(ui, slot);
+                pass.caret(ui.recorder(), slot);
             }
             if !response.disabled {
-                pass.keyboard_travel(ui);
+                pass.keyboard_travel(ui.recorder());
             }
         });
         let StripPass {
@@ -412,7 +426,7 @@ impl<'a> TabStrip<'a> {
             chevron,
         };
         if state != last {
-            ui.set_state(id, state);
+            ui.recorder().set_state(id, state);
         }
         let unscanned = keyed.or(menu_picked);
         let dragging = carry.carried().and_then(slot_of);
@@ -430,7 +444,7 @@ impl<'a> TabStrip<'a> {
 /// The slot the pointer is over, from last frame's extents of the chips keyed `keys`; `None`
 /// unless over the strip.
 fn dropped_slot(
-    ui: &mut Ui,
+    ui: &mut Recorder,
     strip: WidgetId,
     keys: impl IntoIterator<Item = TabKey>,
 ) -> Option<usize> {
@@ -508,13 +522,13 @@ struct StripPass<'a> {
 impl StripPass<'_> {
     /// The part of the band a chip can be seen in: its rect clipped by ancestors and deflated by
     /// the band's padding.
-    fn band_clip(&self, ui: &Ui) -> Option<Rect> {
+    fn band_clip(&self, ui: &Recorder) -> Option<Rect> {
         let band = ui.response_for(TabStrip::band_id(self.strip)).rect?;
         Some(band.deflated_by(self.theme.strip_padding))
     }
 
     /// A small glyph button wearing [`TabsTheme::close`], from its last frame's state.
-    fn glyph_button(&self, ui: &Ui, id: WidgetId) -> GlyphButton {
+    fn glyph_button(&self, ui: &Recorder, id: WidgetId) -> GlyphButton {
         let response = ui.response_for(id);
         let look = self.theme.close.pick(&response, Engagement::Pressed);
         GlyphButton {
@@ -530,7 +544,12 @@ impl StripPass<'_> {
     /// The cap is a node of its own, the width of the box by layout, so it covers the top band
     /// whatever the width floor and fill. Refused: a cap-colored box under an inner fill inset by
     /// the cap, which shows the cap down a side and through a translucent fill.
-    fn chip(&mut self, ui: &mut Ui, slot: usize, content: &mut impl FnMut(&mut Ui, &TabChip)) {
+    fn chip<U: Recording>(
+        &mut self,
+        ui: &mut U,
+        slot: usize,
+        content: &mut impl FnMut(&mut U, &TabChip),
+    ) {
         let t = self.theme;
         let item = self.items[slot];
         let selected = self.selected == Some(slot);
@@ -551,9 +570,9 @@ impl StripPass<'_> {
         if selected {
             widget = widget.clip_rounded();
         }
-        let state = widget.response(ui);
+        let state = widget.response(ui.recorder());
         let plan = t.plan(&state, Selection::from(selected), self.ambient);
-        let look = widget.wear(ui, plan);
+        let look = widget.wear(ui.recorder(), plan);
         let chip_chrome = look.chrome;
         // The selected chip lifts its inner top inset by the cap, so height is unchanged; a close
         // button trades the right inset for its box (`TabsTheme::trailing_inset`).
@@ -581,9 +600,9 @@ impl StripPass<'_> {
             CloseShown::Always => true,
             // Within, not on: the pointer on the button or on a widget of the content's
             // still holds the chip.
-            CloseShown::SelectedOrHovered => selected || ui.is_hover_within(chip_id),
+            CloseShown::SelectedOrHovered => selected || ui.recorder().is_hover_within(chip_id),
         };
-        let close = (closable && close_shown).then(|| self.glyph_button(ui, close_id));
+        let close = (closable && close_shown).then(|| self.glyph_button(ui.recorder(), close_id));
         let close_slot = closable && !close_shown;
 
         // Every chip is at least as tall as a close button, closable or not, so the strip keeps
@@ -612,7 +631,12 @@ impl StripPass<'_> {
                         .align(VAlign::Center)
                         .child_align(Align::CENTER);
                     button.record(ui, Some(&close.chrome), |ui| {
-                        close.cross(ui, t.close_size, t.close_glyph_span, t.close_glyph_width);
+                        close.cross(
+                            ui.recorder(),
+                            t.close_size,
+                            t.close_glyph_span,
+                            t.close_glyph_width,
+                        );
                     });
                 }
                 if close_slot {
@@ -631,7 +655,7 @@ impl StripPass<'_> {
     /// The insertion mark at the boundary of `slot`: centered in the gutter before its chip, or
     /// after the last chip for the append, and held inside the band where that boundary is panned
     /// out of sight. Recorded in the tooltip layer, over whatever the drag crosses.
-    fn caret(&self, ui: &mut Ui, slot: usize) {
+    fn caret(&self, ui: &mut Recorder, slot: usize) {
         let t = self.theme;
         let strip = self.strip;
         let Some(clip) = self.band_clip(ui) else {
@@ -666,7 +690,7 @@ impl StripPass<'_> {
     /// The trailing chevron and its menu, recorded only while the chips overflow ([`RowFit`]). The
     /// menu lists every chip: visibility comes from the last pass's rects, so listing only hidden
     /// ones would add and drop rows under the open menu.
-    fn overflow_menu(&mut self, ui: &mut Ui) {
+    fn overflow_menu(&mut self, ui: &mut Recorder) {
         let strip = self.strip;
         let items = self.items;
         let button_id = strip.with("overflow");
@@ -718,7 +742,7 @@ impl StripPass<'_> {
     /// Keyboard travel on the WAI-ARIA tab pattern: arrows step, `Home`/`End` jump, `Ctrl+Tab`
     /// cycles; each activates what it lands on. Only while focus is in the strip, read in its own
     /// record so its scope grants the press.
-    fn keyboard_travel(&mut self, ui: &mut Ui) {
+    fn keyboard_travel(&mut self, ui: &mut Recorder) {
         let len = self.items.len();
         let selected = self.selected;
         if len == 0 || !ui.holds_keys(self.strip) {
@@ -774,7 +798,7 @@ struct GlyphButton {
 
 impl GlyphButton {
     /// A cross `extent` wide with `stroke` arms, centered in the `side` box.
-    fn cross(&self, ui: &mut Ui, side: f32, extent: f32, stroke: f32) {
+    fn cross(&self, ui: &mut Recorder, side: f32, extent: f32, stroke: f32) {
         let center = Vec2::splat(side * 0.5);
         let half = extent * 0.5;
         for (from, to) in [
@@ -794,7 +818,7 @@ impl GlyphButton {
     /// Three dots centered in the `side` box, in the proportions of the cross they sit beside, as
     /// Lucide's and Feather's `ellipsis` sit beside their `x`: where the cross spans 12 grid units
     /// at a 2-unit stroke, the dots are 7 units apart and 4 across, a 1-unit circle stroked 2.
-    fn ellipsis(&self, ui: &mut Ui, side: f32, extent: f32, stroke: f32) {
+    fn ellipsis(&self, ui: &mut Recorder, side: f32, extent: f32, stroke: f32) {
         let pitch = extent * 7.0 / 12.0;
         let diameter = 2.0 * stroke;
         let radius = stroke;

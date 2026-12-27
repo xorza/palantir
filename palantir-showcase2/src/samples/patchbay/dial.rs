@@ -1,10 +1,12 @@
 //! [`Dial`]: a knob to turn, a widget of the sample's own made with palantir's published API.
 
+use palantir::Recording;
 use std::f32::consts::PI;
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::widget::{Configurator, Widget};
-use palantir::{Chrome, Configure, Corners, Key, LineCap, Rect, Sense, Shape, Size, Stroke, Ui};
+use palantir::{Chrome, Configure, Corners, Key, LineCap, Rect, Sense, Shape, Size, Stroke};
 
 use crate::look::kit::Kit;
 

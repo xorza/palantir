@@ -12,20 +12,42 @@ use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
+use std::convert::Infallible;
+use std::marker::PhantomData;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
 /// Seals offscreen policy before allocating the backend and the window's frames.
 #[derive(Debug)]
 #[must_use]
-pub struct OffscreenHostBuilder {
+pub struct OffscreenHostBuilder<A = Infallible> {
     pub(super) gpu: Gpu,
     pub(super) settings: HeadlessSettings,
     pub(super) strategy: PresentStrategy,
     pub(super) time: OffscreenTime,
+    pub(super) actions: PhantomData<fn() -> A>,
 }
 
-impl OffscreenHostBuilder {
+impl<A: 'static> OffscreenHostBuilder<A> {
+    /// A host whose records give `B`, the [action](crate::App::Action) of the app it runs; a
+    /// builder starts at none.
+    pub fn actions<B: 'static>(self) -> OffscreenHostBuilder<B> {
+        let Self {
+            gpu,
+            settings,
+            strategy,
+            time,
+            actions: _,
+        } = self;
+        OffscreenHostBuilder {
+            gpu,
+            settings,
+            strategy,
+            time,
+            actions: PhantomData,
+        }
+    }
+
     /// Which faces this host shapes against; [`FontScope::Bundled`] by default, so measurement is
     /// machine-independent. A shaper set by [`Self::shaper`] wins.
     pub const fn fonts(mut self, scope: FontScope) -> Self {
@@ -109,7 +131,7 @@ impl OffscreenHostBuilder {
 
     /// Backs this host's [`Clipboard`](crate::Clipboard) with the OS clipboard instead of the
     /// in-process buffer, which stays underneath. Off by default: thumbnailers and compositors
-    /// never cut text. See [`Ui::clipboard`](crate::Ui::clipboard).
+    /// never cut text. See [`Recorder::clipboard`](crate::widget::Recorder::clipboard).
     #[cfg(feature = "system-clipboard")]
     pub const fn system_clipboard(mut self, system_clipboard: bool) -> Self {
         self.settings.options.system_clipboard = system_clipboard;
@@ -122,7 +144,7 @@ impl OffscreenHostBuilder {
     ///
     /// Panics if the device cannot run Palantir's pipelines, see
     /// [`DeviceRequirements`](crate::DeviceRequirements).
-    pub fn build(self) -> OffscreenHost {
+    pub fn build(self) -> OffscreenHost<A> {
         let options = &self.settings.options;
         let fonts = options.fonts;
         let shaper = options.shaper_or_else(|| TextShaper::with_fonts(fonts));
@@ -149,7 +171,7 @@ pub(crate) mod internals {
     use crate::host::offscreen::offscreen_host_builder::OffscreenHostBuilder;
     use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 
-    impl OffscreenHostBuilder {
+    impl<A: 'static> OffscreenHostBuilder<A> {
         /// Present as the winit host does, through `PresentStrategy::DirectAdaptive`.
         pub const fn swapchain_present(mut self) -> Self {
             self.strategy = PresentStrategy::DirectAdaptive;

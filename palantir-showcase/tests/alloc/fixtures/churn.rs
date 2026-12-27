@@ -13,7 +13,8 @@
 //! required increase is a regression.
 
 use crate::harness::Audit;
-use palantir::{Configure, Panel, SizeSpec, Sizing, Text, TextWrap, Ui};
+use palantir::internals::Ui;
+use palantir::{Configure, Panel, SizeSpec, Sizing, Text, TextWrap};
 use std::fmt::Write as _;
 use std::hint;
 use std::ops::Range;

@@ -18,7 +18,7 @@ use crate::scene::plane::Plane;
 use crate::shape::Shape;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::{RASTER_SLACK_PX, TEXT_SCALE_STEP};
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel};
 use glam::{UVec2, Vec2};

@@ -1,9 +1,10 @@
 //! Images: a star field, a sprite of 16 texels and a night sky that streams to the GPU.
 
+use crate::action::Ui;
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
     Assets, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint, Panel,
-    RgbaF32, Shape, SizeSpec, SrgbaU8, Ui,
+    RgbaF32, Shape, SizeSpec, SrgbaU8,
 };
 
 use crate::app_state::AppState;

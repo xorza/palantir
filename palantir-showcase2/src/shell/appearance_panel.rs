@@ -1,11 +1,12 @@
 //! What a person sets for the whole tour, at the rail's foot: the preferences, the accent, the UI
 //! scale and the diagnostics.
 
+use crate::action::Ui;
 use palantir::{
     Align, Assets, Axis, Block, Border, Button, ButtonTheme, Checkbox, Chrome, ColorScheme,
     Configure, Corners, FontFamily, Grid, GridCell, IconHandle, IconSet, IconTable, Justify,
     Palette, Panel, PopupTrigger, Preference, RadioGroup, RadioLook, Reduction, SegmentedTheme,
-    Sense, Separator, Shortcut, SizeSpec, Sizing, Spacing, Text, Theme, Tooltip, Track, Ui,
+    Sense, Separator, Shortcut, SizeSpec, Sizing, Spacing, Text, Theme, Tooltip, Track,
     UiPreferences, UserScale, VAlign, Vsync, WidgetId, WindowSettings, fmt,
 };
 

@@ -5,7 +5,8 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::layout::anchor::Anchor;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::overlay_response::OverlayResponse;
 use crate::widgets::popup::Popup;
 use glam::Vec2;
@@ -39,7 +40,7 @@ impl TriggerState {
         self.open.is_some()
     }
 
-    pub(crate) fn release(self, ui: &mut Ui) {
+    pub(crate) fn release(self, ui: &mut Recorder) {
         if let Some(popup) = self.shown {
             ui.withdraw_input_scope(popup);
         }
@@ -61,26 +62,26 @@ impl<K> Default for TriggerRow<K> {
 
 impl<K: 'static> TriggerRow<K> {
     /// The state of `for_id`, a closed one when there is no row; allocates nothing.
-    fn of(ui: &Ui, for_id: WidgetId) -> TriggerState {
+    fn of(ui: &Recorder, for_id: WidgetId) -> TriggerState {
         ui.state::<Self>(for_id)
             .map_or_else(TriggerState::default, |row| row.0)
     }
 
-    pub(crate) fn is_open(ui: &Ui, for_id: WidgetId) -> bool {
+    pub(crate) fn is_open(ui: &Recorder, for_id: WidgetId) -> bool {
         Self::of(ui, for_id).is_open()
     }
 
-    fn set(ui: &mut Ui, for_id: WidgetId, state: TriggerState) {
+    fn set(ui: &mut Recorder, for_id: WidgetId, state: TriggerState) {
         ui.with_state::<Self, _>(for_id, |_, row| row.0 = state);
     }
 
-    pub(crate) fn open(ui: &mut Ui, for_id: WidgetId, opening: Opening) {
+    pub(crate) fn open(ui: &mut Recorder, for_id: WidgetId, opening: Opening) {
         ui.with_state::<Self, _>(for_id, |_, row| row.0.open = Some(opening));
     }
 
     /// Close the popup of `for_id` and give back the input scope it held; a closed one stores
     /// nothing.
-    pub(crate) fn close(ui: &mut Ui, for_id: WidgetId) {
+    pub(crate) fn close(ui: &mut Recorder, for_id: WidgetId) {
         let state = Self::of(ui, for_id);
         if !state.is_open() {
             return;
@@ -148,51 +149,51 @@ impl TriggerFrame {
     ///
     /// The row holds the settled opening while `body` runs, so a call from inside it reads the
     /// state as it stands, and a change the call makes wins over the popup's own outcome.
-    pub(crate) fn show<'p, K: 'static, R>(
+    pub(crate) fn show<'p, U: Recording, K: 'static, R>(
         self,
-        ui: &mut Ui,
-        popup: impl FnOnce(&Ui) -> Popup<'p>,
-        body: impl FnOnce(&mut Ui) -> R,
+        ui: &mut U,
+        popup: impl FnOnce(&Recorder) -> Popup<'p>,
+        body: impl FnOnce(&mut U) -> R,
     ) -> Option<OverlayResponse<R>> {
         let for_id = self.for_id;
-        let state = TriggerRow::<K>::of(ui, for_id);
+        let state = TriggerRow::<K>::of(ui.recorder(), for_id);
         let entered = TriggerState {
             open: self.opening(state.open),
             ..state
         };
         // Each written only on a change, so a trigger never opened mints no row.
         if entered != state {
-            TriggerRow::<K>::set(ui, for_id, entered);
+            TriggerRow::<K>::set(ui.recorder(), for_id, entered);
         }
         let settled = self.settle(ui, state, popup, body);
-        let left = TriggerRow::<K>::of(ui, for_id);
+        let left = TriggerRow::<K>::of(ui.recorder(), for_id);
         let mut kept = settled.state;
         if left != entered {
             kept.open = left.open;
             if !left.is_open() {
                 // The close found no popup to release on the frame it opened.
-                kept.release(ui);
+                kept.release(ui.recorder());
                 kept.shown = None;
             }
         }
         if kept != left {
-            TriggerRow::<K>::set(ui, for_id, kept);
+            TriggerRow::<K>::set(ui.recorder(), for_id, kept);
         }
         settled.response
     }
 
     /// [`Self::show`] over a `state` its owner keeps rather than the trigger's row; the state to
     /// keep comes back.
-    pub(crate) fn settle<'p, R>(
+    pub(crate) fn settle<'p, U: Recording, R>(
         self,
-        ui: &mut Ui,
+        ui: &mut U,
         state: TriggerState,
-        popup: impl FnOnce(&Ui) -> Popup<'p>,
-        body: impl FnOnce(&mut Ui) -> R,
+        popup: impl FnOnce(&Recorder) -> Popup<'p>,
+        body: impl FnOnce(&mut U) -> R,
     ) -> Settled<R> {
         let mut open = self.opening(state.open);
         if open == Some(Opening::Below) {
-            ui.hold_anchor(self.for_id, self.rect);
+            ui.recorder().hold_anchor(self.for_id, self.rect);
         }
         let anchor = match open {
             Some(Opening::Below) => self.rect.map(Anchor::below),
@@ -203,19 +204,19 @@ impl TriggerFrame {
         let mut shown = None;
         if let Some(anchor) = anchor {
             // Built only while open, so a closed trigger dresses no popup.
-            let shown_now = popup(ui).anchor(anchor).show(ui, body);
+            let shown_now = popup(ui.recorder()).anchor(anchor).show(ui, body);
             if shown_now.closed() {
                 open = None;
             } else {
                 shown = Some(shown_now.id);
                 // The trigger opens it now, so a withdrawal this frame was of the showing before.
                 if state.shown.is_none() {
-                    ui.reclaim_input_scope(shown_now.id);
+                    ui.recorder().reclaim_input_scope(shown_now.id);
                 }
             }
             response = Some(shown_now);
         } else if let Some(popup) = state.shown {
-            ui.withdraw_input_scope(popup);
+            ui.recorder().withdraw_input_scope(popup);
         }
         Settled {
             response,

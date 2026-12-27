@@ -5,6 +5,7 @@ use crate::host::harness::tests::support::{self, INSIDE, SURFACE};
 use crate::host::harness::*;
 use crate::input::capture::DOUBLE_CLICK_INTERVAL;
 use crate::internals::panic_probe;
+use crate::ui::internals::Ui;
 use crate::ui::resources::UiResources;
 use std::cell;
 

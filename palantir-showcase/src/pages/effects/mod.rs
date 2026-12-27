@@ -1,6 +1,7 @@
 //! App-written effects: a background, the two stock press ripples, a ring past a card's edge and
 //! water over a picture, each a WGSL `fn effect` the page loads once.
 
+use crate::action::Ui;
 use crate::scaffold;
 use crate::scaffold::CELL_PADDING;
 use crate::scaffold::api;
@@ -11,7 +12,7 @@ use palantir::glam::Vec2;
 use palantir::{
     Assets, BackdropEffect, BackdropReach, Button, ButtonTheme, Configure, Corners, EffectError,
     EffectName, EffectPaint, EffectParams, EffectSource, GlyphFont, PaintAnimation, Panel,
-    PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec, Ui,
+    PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec,
 };
 use std::time::Duration;
 

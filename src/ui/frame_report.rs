@@ -34,11 +34,11 @@ pub enum FramePaint {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FrameReport {
     /// Whether another frame is owed: an animation still moving, a widget or the app asked
-    /// ([`Ui::request_repaint`](crate::Ui::request_repaint)), a screenshot landed or input is held.
+    /// ([`Recorder::request_repaint`](crate::widget::Recorder::request_repaint)), a screenshot landed or input is held.
     /// A host requests a redraw after present.
     pub repaint_requested: bool,
     /// Absolute Ui-time at which the host should wake and run another frame; `None` for none. Set
-    /// by [`crate::Ui::request_repaint_after`] and a paint animation's next step.
+    /// by [`crate::widget::Recorder::request_repaint_after`] and a paint animation's next step.
     pub repaint_at: Option<Duration>,
     /// Absolute Ui-time before which the host starts no next frame; `None` while the frame rate is
     /// full ([`Window::is_frame_rate_reduced`](crate::Window::is_frame_rate_reduced)). It falls on a grid

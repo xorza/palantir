@@ -1,8 +1,10 @@
 //! Text field: a target's name, typed on one line or several, bound live or kept until Enter.
 
+use crate::action::Ui;
+use palantir::widget::Recorder;
 use palantir::{
     Align, Button, Configure, EditEnd, EditableLabel, Key, Panel, Shortcut, SizeSpec, Sizing, Text,
-    TextEdit, TextEditResponse, TextWrap, Ui, WidgetId, fmt,
+    TextEdit, TextEditResponse, TextWrap, WidgetId, fmt,
 };
 
 use crate::app_state::AppState;
@@ -68,7 +70,7 @@ impl Demo for TextFields {
                 api!(TextEdit::select_all_on_focus),
                 api!(type EditableLabel),
                 api!(type TextEditResponse),
-                api!(Ui::clipboard),
+                api!(Recorder::clipboard),
             ],
         }),
         label: "Text field",

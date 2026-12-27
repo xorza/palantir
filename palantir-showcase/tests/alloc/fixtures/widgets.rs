@@ -2,15 +2,17 @@
 
 use crate::harness;
 use crate::harness::Audit;
+use palantir::Recording;
 use std::rc::Rc;
 use std::time::Duration;
 
 use palantir::glam::Vec2;
+use palantir::internals::Ui;
 use palantir::{
     Anchor, AnimationSpec, Block, Button, Checkbox, Chrome, ColorCoords, ColorField, ColorPicker,
     ColorScheme, Configure, Easing, Expander, ExpanderTheme, Menu, MenuItem, Modal, Panel, Popup,
     ProgressBar, RadioGroup, RgbaF32, Scroll, Separator, Shortcut, SizeSpec, Sizing, Slider,
-    SlotDefaults, Spinner, SwatchRow, Switch, Text, TextEdit, Theme, Tooltip, Ui, WidgetId,
+    SlotDefaults, Spinner, SwatchRow, Switch, Text, TextEdit, Theme, Tooltip, WidgetId,
 };
 
 #[test]

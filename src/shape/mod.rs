@@ -44,7 +44,7 @@ use crate::shape::triangle::TriangleShape;
 use crate::text::glyph_font::GlyphFont;
 use glam::Vec2;
 
-/// A shape that `P` covers, as [`Ui::add_shape`](crate::Ui::add_shape) joins them. Sealed.
+/// A shape that `P` covers, as [`Recorder::add_shape`](crate::widget::Recorder::add_shape) joins them. Sealed.
 ///
 /// - A rect takes anything `Into<`[`Paint`](crate::Paint)`>`: the paint, or a color, a brush, a
 ///   gradient, a border or a shadow as that part alone; a
@@ -86,7 +86,7 @@ pub(crate) mod sealed {
 }
 
 /// Constructor namespace for the shapes: geometry alone, laid out in the owner's arranged rect or
-/// a rect of its own, which [`Ui::add_shape`](crate::Ui::add_shape) joins with a paint.
+/// a rect of its own, which [`Recorder::add_shape`](crate::widget::Recorder::add_shape) joins with a paint.
 #[derive(Clone, Copy, Debug)]
 pub struct Shape;
 
@@ -173,13 +173,13 @@ impl Shape {
 
     /// A shaped text run in `font`, single-line, top-left.
     ///
-    /// `text` is borrowed, owned, or a handle from [`crate::Ui::intern`] or [`crate::Ui::fmt`]; the
+    /// `text` is borrowed, owned, or a handle from [`crate::widget::Recorder::intern`] or [`crate::widget::Recorder::fmt`]; the
     /// record copies borrowed and owned text into the frame's arena, as a widget's text is. A size
     /// or line height too small to draw shapes nothing.
     ///
     /// # Panics
     ///
-    /// [`Ui::add_shape`](crate::Ui::add_shape) panics unless `font`'s size and line height are
+    /// [`Recorder::add_shape`](crate::widget::Recorder::add_shape) panics unless `font`'s size and line height are
     /// [lengths](crate::widget::domain::is_length).
     pub fn text<'a>(text: impl Into<TextInput<'a>>, font: GlyphFont) -> TextShape<'a> {
         TextShape::new(text.into(), font)

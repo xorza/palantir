@@ -1,9 +1,10 @@
 //! Scroll fixtures: scrollbar visuals and encoder-cache replay correctness.
 
 use palantir::glam::UVec2;
+use palantir::internals::Ui;
 use palantir::{
     Block, Chrome, Configure, Corners, FramePaint, Panel, RgbaF32, Scroll, ScrollbarTheme,
-    SizeSpec, Sizing, Ui,
+    SizeSpec, Sizing,
 };
 
 use crate::golden_name::GoldenName;

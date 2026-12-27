@@ -4,7 +4,7 @@
 //! - [`stateful_look::StatefulLook`]: the four-state pack a theme bundle stores, with
 //!   [`engagement::Engagement`] naming the state that wears `active`.
 //! - [`animated_look::AnimatedLook`]: one state with text overrides folded onto the ambient
-//!   style, which `Ui::animate` interpolates.
+//!   style, which `Recorder::animate` interpolates.
 //! - [`look_plan::LookPlan`]: that target plus box defaults, owned so the theme borrow can end.
 //!
 //! [`theme_slot::ThemeSlot`] names a bundle's pick and defaults once.
@@ -68,9 +68,9 @@ impl WidgetLook {
         self
     }
 
-    /// Resolves the look into the target `Ui::animate` interpolates toward, folding overrides onto
+    /// Resolves the look into the target `Recorder::animate` interpolates toward, folding overrides onto
     /// `ambient_text` first so a color-only look cross-fades against the ambient color. Separate
-    /// from `Ui::animate` because the `ui.theme` borrow must end before `ui` is reborrowed.
+    /// from `Recorder::animate` because the `ui.theme` borrow must end before `ui` is reborrowed.
     #[inline(always)]
     pub fn to_animated(&self, ambient_text: TextStyle) -> AnimatedLook {
         AnimatedLook {

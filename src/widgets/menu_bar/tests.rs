@@ -12,6 +12,7 @@ use crate::scene::layer::Layer;
 use crate::shape::paint::lowered_brush::LoweredBrush;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::palette::Palette;
+use crate::ui::internals::Ui;
 use crate::widgets::menu::menu_item::MenuItem;
 use glam::UVec2;
 

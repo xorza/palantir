@@ -70,8 +70,8 @@ impl Step {
 /// The tour open on one page, every frame of it checked. It records on every event, so an inert one
 /// gets its frame.
 #[derive(Debug)]
-struct Session<S> {
-    h: Harness,
+struct Session<S: App> {
+    h: Harness<S::Action>,
     shell: S,
     oracle: Oracle,
     held: Option<PointerButton>,
@@ -87,7 +87,7 @@ struct Session<S> {
 
 impl<S: App> Session<S> {
     fn open(open: impl FnOnce(Assets) -> S) -> Self {
-        let mut h = Harness::new(SURFACE);
+        let mut h = Harness::builder(SURFACE).actions().build();
         let shell = open(h.assets());
         h.ui_mut().set_input_policy(InputPolicy::Always);
         Self {
@@ -228,7 +228,7 @@ fn restless<S: App, O: FnOnce(Assets) -> S>(
     pages
         .into_iter()
         .filter_map(|(label, open)| {
-            let mut h = Harness::new(SURFACE);
+            let mut h = Harness::builder(SURFACE).actions().build();
             let mut shell = open(h.assets());
             let settled = h.session(&mut shell).settle();
             settled.err().map(|error| format!("{label}: {error}"))

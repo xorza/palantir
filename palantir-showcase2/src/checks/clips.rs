@@ -2,10 +2,11 @@
 //! placed so part of it falls outside. Every edge it crosses should be the clip's own arc,
 //! antialiased, with nothing past it.
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     Block, Border, Chrome, Configure, Corners, CubicBezier, Gradient, LineCap, Paint, Panel,
-    QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke, Text, TranslateScale, Ui,
+    QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke, Text, TranslateScale,
 };
 
 use crate::look::kit::Kit;

@@ -9,7 +9,7 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::paint::Paint;
 use crate::primitives::paint::shadow::Shadow;
 use crate::text::shaper::TextShaper;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use glam::{UVec2, Vec2};

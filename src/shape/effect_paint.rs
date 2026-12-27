@@ -20,7 +20,7 @@ use crate::shape::sealed;
 use crate::shape::triangle::TriangleShape;
 
 /// An app-written effect over a [`RectShape`], a [`CircleShape`] or a [`TriangleShape`]
-/// ([`Ui::add_shape`](crate::Ui::add_shape)), with one instance of its parameters: a color effect
+/// ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)), with one instance of its parameters: a color effect
 /// ([`Self::new`] of a color effect's name), or a backdrop effect, which also reads what is
 /// painted under it. Paints in record order over its shape, or around it alone as its halo
 /// ([`Self::outside`]); clipping ancestors clip it. A [`Material`](crate::Material) is the theme
@@ -69,7 +69,7 @@ impl<U: EffectParams, K: EffectKind> EffectPaint<U, K> {
     ///
     /// # Panics
     ///
-    /// Here never: [`Ui::add_shape`](crate::Ui::add_shape) panics when the effect declares another
+    /// Here never: [`Recorder::add_shape`](crate::widget::Recorder::add_shape) panics when the effect declares another
     /// number of slots. More than the most does not compile.
     pub fn images<const N: usize>(mut self, images: [ImageHandle; N]) -> Self {
         const {
@@ -182,7 +182,7 @@ impl<U: EffectParams, K: EffectKind> PaintedBy<EffectPaint<U, K>> for RectShape 
 impl<U: EffectParams, K: EffectKind> PaintedBy<EffectPaint<U, K>> for CircleShape {}
 
 /// An effect over a triangle: its `EffectInput` holds the triangle's covering rect, with no corners,
-/// and palantir clips the effect to the triangle. [`Ui::add_shape`](crate::Ui::add_shape) panics
+/// and palantir clips the effect to the triangle. [`Recorder::add_shape`](crate::widget::Recorder::add_shape) panics
 /// on one that paints past the triangle: its halo would need corners the effect reads none of.
 impl<U: EffectParams, K: EffectKind> PaintedBy<EffectPaint<U, K>> for TriangleShape {}
 

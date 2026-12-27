@@ -1,7 +1,7 @@
 //! [`moved_since_press`]: whether a press's gesture left a value where it found it.
 
 use crate::primitives::input::interaction::response::Response;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 
 /// The value a press found, held in the widget's state row while the gesture lasts.
 #[derive(Debug)]
@@ -12,7 +12,7 @@ struct PressStart<T>(T);
 /// at the release, which drops it; any other frame answers false. A release whose press no frame
 /// of this widget saw counts as moved, as nothing says otherwise.
 pub(crate) fn moved_since_press<T: Copy + PartialEq + 'static>(
-    ui: &mut Ui,
+    ui: &mut Recorder,
     response: &Response,
     before: T,
     after: T,

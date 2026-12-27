@@ -66,7 +66,7 @@ pub enum InputEvent<'a> {
     ModifiersChanged(Modifiers),
     /// An input method's uncommitted text changed; empty `text` ends the
     /// composition. Forwarded only while a widget asks, see
-    /// [`Ui::request_ime_area`](crate::Ui::request_ime_area).
+    /// [`Recorder::request_ime_area`](crate::widget::Recorder::request_ime_area).
     ImePreedit(ImePreedit<'a>),
     /// An input method committed `text`, typed in place among the key presses.
     ImeCommit(&'a str),

@@ -1,10 +1,12 @@
 //! Dock: an editor's panes, which split, join, resize and close.
 
+use crate::action::{Action, Ui};
+use palantir::widget::Recorder;
 use palantir::{
     Align, AllowedSplits, Block, Button, Chrome, ColorPicker, Configure, Corners, DockDrop,
     DockOperation, DockState, DockTabMenu, DockTabs, DockView, InternedStr, MenuItem, Panel,
     RgbaF32, Size, SizeSpec, SplitHalf, SplitSide, SplitSize, TabChip, TabOverflow, Text, TextWrap,
-    Ui, WidgetId, fmt,
+    WidgetId, fmt,
 };
 
 use crate::app_state::AppState;
@@ -227,7 +229,9 @@ struct Panes<'a> {
 impl DockTabs for Panes<'_> {
     type Tab = Tab;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    type Action = Action;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         ui.intern(tab.label())
     }
 

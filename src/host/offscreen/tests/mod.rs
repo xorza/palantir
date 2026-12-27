@@ -1,6 +1,7 @@
 //! The offscreen host's frames, targets and screenshots.
 
 use crate::renderer::frontend::composer::paint_order::test_internals::GroupCloses;
+use crate::ui::internals::Ui;
 use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
 use crate::ui::window_frames::presenter::present_facts::PaintPath;
 use std::cell::Cell;
@@ -41,7 +42,7 @@ impl OffscreenHost {
     }
 
     /// The CPU half of a frame that paints, for a test of a frame that is never presented.
-    fn record(&mut self, spec: FrameSpec, app: &mut impl App) -> CpuFrame<'_> {
+    fn record(&mut self, spec: FrameSpec, app: &mut impl App<Action = Infallible>) -> CpuFrame<'_> {
         self.device
             .frame(&mut self.window.cpu, &mut self.window.frames, spec, app)
     }
@@ -50,8 +51,8 @@ impl OffscreenHost {
     fn halves<R>(
         &mut self,
         target: RenderTarget<'_>,
-        app: &mut impl App,
-        between: impl FnOnce(Option<&BuiltFrame<'_>>, &WindowFrames) -> R,
+        app: &mut impl App<Action = Infallible>,
+        between: impl FnOnce(Option<&BuiltFrame<'_>>, &WindowFrames<Infallible>) -> R,
     ) -> R {
         let spec = self.spec(target);
         let CpuFrame { built, .. } =
@@ -65,7 +66,11 @@ impl OffscreenHost {
     }
 
     /// A frame's path onto `target`, `None` where it draws nothing.
-    fn frame_path(&mut self, target: RenderTarget<'_>, app: &mut impl App) -> Option<PaintPath> {
+    fn frame_path(
+        &mut self,
+        target: RenderTarget<'_>,
+        app: &mut impl App<Action = Infallible>,
+    ) -> Option<PaintPath> {
         self.halves(target, app, |built, _| built.and_then(BuiltFrame::path))
     }
 
@@ -77,7 +82,7 @@ impl OffscreenHost {
 
 /// The frames of this host's one window as it opens them, over `shared`, on a stream with no
 /// device.
-fn frames(token: WindowToken, shared: &UiResources) -> WindowFrames {
+fn frames(token: WindowToken, shared: &UiResources) -> WindowFrames<Infallible> {
     let spec = WindowSpec {
         token,
         owner: RenderOwners::default().reserve(),

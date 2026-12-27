@@ -94,10 +94,10 @@ pub(super) fn target_key(surface: &WindowSurface) -> TargetKey {
 }
 
 #[derive(Debug)]
-pub(super) struct NativeWindow {
+pub(super) struct NativeWindow<A> {
     pub(super) window: Arc<WinitWindow>,
     pub(super) surface: WindowSurface,
-    pub(super) frames: WindowFrames,
+    pub(super) frames: WindowFrames<A>,
     pub(super) system_scale: SystemScale,
     pub(super) pace: FramePace,
     /// The app asked the window to close: set as the commands drain, taken by the close frame it
@@ -121,17 +121,17 @@ pub(super) struct NativeWindow {
 /// What a [`NativeWindow`] opens with: its native half, its surface and frames, its decorations'
 /// scheme, and the placement and the logical content size its config asked for.
 #[derive(Debug)]
-pub(super) struct OpenedWindow {
+pub(super) struct OpenedWindow<A> {
     pub(super) window: Arc<WinitWindow>,
     pub(super) surface: WindowSurface,
-    pub(super) frames: WindowFrames,
+    pub(super) frames: WindowFrames<A>,
     pub(super) decorations: ColorScheme,
     pub(super) placement: WindowPlacement,
     pub(super) inner_size: Option<Size>,
 }
 
-impl NativeWindow {
-    pub(super) fn new(opened: OpenedWindow) -> Self {
+impl<A> NativeWindow<A> {
+    pub(super) fn new(opened: OpenedWindow<A>) -> Self {
         let OpenedWindow {
             window,
             surface,
@@ -285,7 +285,7 @@ impl NativeWindow {
     /// Run one application/UI frame for `turn`, present it unless the turn is a close request's,
     /// then drain window-host output into `commands`. Stores the schedule on [`Self::pace`]. Returns the frame's [`RanFrame`], or `None` for a turn
     /// [skipped](FrameTurn::runs).
-    pub(super) fn frame<T: App>(
+    pub(super) fn frame<T: App<Action = A>>(
         &mut self,
         turn: FrameTurn,
         core: &mut HostCore,

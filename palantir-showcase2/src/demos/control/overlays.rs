@@ -1,11 +1,13 @@
 //! Overlays: a picture's caption, and all that can open over it.
 
+use palantir::widget::Recorder;
 use std::time::Duration;
 
+use crate::action::Ui;
 use palantir::{
     Align, Anchor, AnchorAlign, Axis, Button, ButtonTheme, Configure, Key, Menu, MenuBar, MenuItem,
     MenuSeparator, Modal, Panel, Popup, PopupTrigger, Rect, Response, Sense, Shortcut, Sizing,
-    Text, Tooltip, Ui, VAlign, fmt,
+    Text, Tooltip, VAlign, fmt,
 };
 
 use crate::app_state::AppState;
@@ -109,7 +111,7 @@ impl Demo for Overlays {
                 api!(MenuItem::shortcut),
                 api!(MenuBar::new),
                 api!(Modal::new),
-                api!(Ui::close_overlay),
+                api!(Recorder::close_overlay),
             ],
         }),
         label: "Overlays",

@@ -29,8 +29,9 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::scene::node::Node;
 use crate::scene::scrollbars_def::{BarGeometry, PanBand, ScrollBounds, ScrollbarsDef};
 use crate::theme::scrollbar::ScrollbarTheme;
-use crate::ui::Ui;
 use crate::ui::layout_reads::ScrollHold;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::inner_response::InnerResponse;
@@ -56,7 +57,7 @@ struct ScrollFrame {
 impl ScrollFrame {
     /// The geometry of the scroll `id` now, arranged at `outer` last frame: that frame's content,
     /// and the offset and zoom its state holds.
-    fn measure(self, ui: &Ui, id: WidgetId, outer: Option<Rect>) -> ScrollGeometry {
+    fn measure(self, ui: &Recorder, id: WidgetId, outer: Option<Rect>) -> ScrollGeometry {
         let start = ui.state::<ScrollState>(id).copied().unwrap_or_default();
         let viewport_id = Scroll::viewport_id(id);
         ScrollGeometry {
@@ -194,7 +195,7 @@ struct ScrollKeys {
 impl ScrollKeys {
     /// The keys of the scroll `id`. Home and End go sideways only where nothing around focus moves
     /// up and down.
-    fn of(ui: &Ui, viewports: &Viewports, id: WidgetId) -> Self {
+    fn of(ui: &Recorder, viewports: &Viewports, id: WidgetId) -> Self {
         if !ui.holds_keys(id) {
             return Self::default();
         }
@@ -454,7 +455,13 @@ impl<'a> Scroll<'a> {
     /// Read as presses no scope on the focus path claims, so a focused field or arrow group keeps
     /// its arrows. Refused: a scope of the scroll's own, which takes a key class whole and so
     /// would swallow an app's Alt+arrow chords whenever focus sat inside a scroll.
-    fn key_pan(&mut self, ui: &mut Ui, keys: ScrollKeys, bounds: ScrollBounds, zoom: f32) -> Vec2 {
+    fn key_pan(
+        &mut self,
+        ui: &mut Recorder,
+        keys: ScrollKeys,
+        bounds: ScrollBounds,
+        zoom: f32,
+    ) -> Vec2 {
         let line_px = ui.theme().text.font().line_height;
         let margins = bounds.content_margin.sums();
         let mut pan = Vec2::ZERO;
@@ -479,7 +486,12 @@ impl<'a> Scroll<'a> {
     /// wheel pans or zooms, never both: a matching modifier turns notches into a zoom factor
     /// (positive `notches.y` zooms out) and suppresses the pan. `pivot` resolves only when a step
     /// lands, on the viewport center where the pointer is off the widget.
-    fn read_input(&self, ui: &Ui, response: &Response, geometry: ScrollGeometry) -> ScrollInput {
+    fn read_input(
+        &self,
+        ui: &Recorder,
+        response: &Response,
+        geometry: ScrollGeometry,
+    ) -> ScrollInput {
         // Line step for wheel to pixel conversion, from the theme's default text size.
         let line_px = ui.theme().text.font().line_height;
         let scroll = response.scroll;
@@ -523,7 +535,7 @@ impl<'a> Scroll<'a> {
         }
     }
 
-    fn bars_theme<'u>(&'u self, ui: &'u Ui) -> &'u ScrollbarTheme {
+    fn bars_theme<'u>(&'u self, ui: &'u Recorder) -> &'u ScrollbarTheme {
         self.style.unwrap_or_else(|| &ui.theme().scrollbar)
     }
 
@@ -531,7 +543,7 @@ impl<'a> Scroll<'a> {
         id.with("viewport")
     }
 
-    fn frame(&self, ui: &Ui) -> ScrollFrame {
+    fn frame(&self, ui: &Recorder) -> ScrollFrame {
         let theme = self.bars_theme(ui);
         ScrollFrame {
             axes: self.axes,
@@ -612,37 +624,46 @@ impl<'a> Scroll<'a> {
     /// Panics if the caller set a [`transform`](Configure::transform): a scroll owns its
     /// descendants' transform.
     #[track_caller]
-    pub fn show<R>(mut self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    pub fn show<U: Recording, R>(
+        mut self,
+        ui: &mut U,
+        body: impl FnOnce(&mut U) -> R,
+    ) -> InnerResponse<R> {
         self.widget.configure().default_clip(ClipMode::Rect);
         // The caller's salt names the outer wrapper but the arriving node is the viewport, and the
         // wrappers need the id first: resolve here, outer takes it later. Through
         // `Widget::response`, so a scroll disabled this frame reads no wheel.
-        let response = self.widget.response(ui);
+        let response = self.widget.response(ui.recorder());
         let id = response.id;
         // Input routes by `Sense::SCROLL` on the outer ZStack, so wheel over the gutter pans.
         let scroll_id = Self::viewport_id(id);
 
-        let frame = self.frame(ui);
-        let geometry = frame.measure(ui, id, response.layout_rect);
+        let frame = self.frame(ui.recorder());
+        let geometry = frame.measure(ui.recorder(), id, response.layout_rect);
         let bounds = geometry.bounds();
         // Keyboard focus that moves to a descendant reveals it once, as GTK's `ScrolledWindow` and
         // WinUI's `BringIntoView` do, so Tab never lands on a widget out of view; a click that
         // focuses a widget half in view leaves the content where the pointer found it.
         let focus = ui
+            .recorder()
             .focused()
-            .filter(|&focused| focused != id && ui.is_focus_within(id));
-        let last = ui.state::<ScrollState>(id).copied().unwrap_or_default();
-        if self.reveal.is_none() && focus != last.focus_seen && ui.is_focus_visible() {
+            .filter(|&focused| focused != id && ui.recorder().is_focus_within(id));
+        let last = ui
+            .recorder()
+            .state::<ScrollState>(id)
+            .copied()
+            .unwrap_or_default();
+        if self.reveal.is_none() && focus != last.focus_seen && ui.recorder().is_focus_visible() {
             self.reveal = focus;
         }
         let mut first_revealed = last.first_revealed;
         if let Some(child) = self.reveal_first.filter(|_| !first_revealed) {
-            first_revealed =
-                response.layout_rect.is_some() && ui.response_for(child).layout_rect.is_some();
+            first_revealed = response.layout_rect.is_some()
+                && ui.recorder().response_for(child).layout_rect.is_some();
             if first_revealed {
                 self.reveal.get_or_insert(child);
             } else {
-                ui.request_relayout();
+                ui.recorder().request_relayout();
             }
         }
         let viewport = Viewport {
@@ -651,25 +672,28 @@ impl<'a> Scroll<'a> {
             band: self.band(),
         };
         let keys = ui.with_singleton::<Viewports, _>(|ui, viewports| {
-            viewports.note(ui.pass_stamp(), viewport);
+            viewports.note(ui.recorder().pass_stamp(), viewport);
             if let Some(child) = self.reveal
-                && let Some(rect) = viewports.reveal_between(ui, id, child)
+                && let Some(rect) = viewports.reveal_between(ui.recorder(), id, child)
             {
                 self.pan_request += geometry.reveal_pan(rect);
             }
-            ScrollKeys::of(ui, viewports, id)
+            ScrollKeys::of(ui.recorder(), viewports, id)
         });
         if !response.disabled
             && let Some(bounds) = bounds
         {
-            let keyed = self.key_pan(ui, keys, bounds, geometry.bars.zoom);
+            let keyed = self.key_pan(ui.recorder(), keys, bounds, geometry.bars.zoom);
             self.pan_request += keyed;
         }
-        let input = self.read_input(ui, &response, geometry);
-        let bars = (self.bar_mode != BarMode::Hidden)
-            .then(|| Bars::read(ui, &response, self.bars_theme(ui)));
+        let input = self.read_input(ui.recorder(), &response, geometry);
+        let bars = (self.bar_mode != BarMode::Hidden).then(|| {
+            let ui = ui.recorder();
+            let theme = self.bars_theme(ui);
+            Bars::read(ui, &response, theme)
+        });
 
-        let scale = ui.arranged_scale();
+        let scale = ui.recorder().arranged_scale();
         let state = ui.with_state::<ScrollState, _>(id, |_, state| {
             state.focus_seen = focus;
             state.first_revealed = first_revealed;
@@ -680,7 +704,7 @@ impl<'a> Scroll<'a> {
             *state
         });
         if state.offset() != Vec2::ZERO {
-            ui.hold_scroll(ScrollHold {
+            ui.recorder().hold_scroll(ScrollHold {
                 outer: id,
                 bars: geometry.bars_at(&state),
                 content_margin: self.content_margin,
@@ -703,12 +727,12 @@ impl<'a> Scroll<'a> {
             .sense(sense.difference(Sense::SCROLL.difference(pans)));
 
         let ScrollWrappers { outer, inner } =
-            self.wrappers(scroll_id, geometry, state, ui.display());
+            self.wrappers(scroll_id, geometry, state, ui.recorder().display());
         let inner_chrome = self.chrome;
         let inner_value = outer.id(id).record(ui, None, |ui| {
             let inner_value = inner.record(ui, inner_chrome.as_ref(), body);
             if let Some(bars) = &bars {
-                bars.record(ui, geometry.bars_at(&state));
+                bars.record(ui.recorder(), geometry.bars_at(&state));
             }
             inner_value
         });
@@ -716,7 +740,7 @@ impl<'a> Scroll<'a> {
         InnerResponse {
             // Eager: the caller usually reads a field, and only `focused` can change in the body.
             response: Response {
-                focused: ui.focused() == Some(id),
+                focused: ui.recorder().focused() == Some(id),
                 ..response
             },
             inner: inner_value,
@@ -742,7 +766,7 @@ impl Scroll<'_> {
 impl Scroll<'_> {
     /// Where the scroll with id `id` is panned to: the viewport's top-left in content
     /// pixels at its zoom. Zero before its first frame.
-    pub fn offset(ui: &Ui, id: WidgetId) -> Vec2 {
+    pub fn offset(ui: &Recorder, id: WidgetId) -> Vec2 {
         ui.state::<ScrollState>(id)
             .map_or(Vec2::ZERO, ScrollState::offset)
     }
@@ -757,14 +781,14 @@ impl Scroll<'_> {
     ///
     /// Panics unless both axes of `offset` are [offsets](crate::widget::domain::is_offset).
     #[track_caller]
-    pub fn set_offset(ui: &mut Ui, id: WidgetId, offset: Vec2) {
+    pub fn set_offset(ui: &mut Recorder, id: WidgetId, offset: Vec2) {
         let offset = vec2::offset(offset);
         ui.with_state::<ScrollState, _>(id, |_, state| state.set_offset(offset));
     }
 
     /// The zoom of the scroll with id `id`: one before its first frame, and for a scroll that
     /// does not zoom.
-    pub fn zoom(ui: &Ui, id: WidgetId) -> f32 {
+    pub fn zoom(ui: &Recorder, id: WidgetId) -> f32 {
         ui.state::<ScrollState>(id).map_or(1.0, ScrollState::zoom)
     }
 
@@ -777,7 +801,7 @@ impl Scroll<'_> {
     ///
     /// Panics unless `zoom` is [positive](crate::widget::domain::is_positive).
     #[track_caller]
-    pub fn set_zoom(ui: &mut Ui, id: WidgetId, zoom: f32) {
+    pub fn set_zoom(ui: &mut Recorder, id: WidgetId, zoom: f32) {
         let zoom = domain::positive(zoom);
         ui.with_state::<ScrollState, _>(id, |_, state| state.set_zoom(zoom));
     }

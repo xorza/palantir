@@ -16,8 +16,8 @@ AgentWindow
         fn settle(&mut self) -> Result<u32, PlayError>
         fn settle_within(&mut self, limit: Duration) -> Result<u32, PlayError>
         fn shot(&mut self, region: Option<Rect>) -> Result<Screenshot, PlayError>
-        fn read<R: Send + 'static>(&mut self, f: impl FnOnce(&A, &Ui) -> R + Send + 'static) -> Result<R, PlayError>
-        fn query<R: Send + 'static>(&mut self, f: impl FnOnce(&mut A, &mut Ui) -> R + Send + 'static) -> Result<R, PlayError>
+        fn read<R: Send + 'static>(&mut self, f: impl FnOnce(&A, &Recorder) -> R + Send + 'static) -> Result<R, PlayError>
+        fn query<R: Send + 'static>(&mut self, f: impl FnOnce(&mut A, &mut Recorder) -> R + Send + 'static) -> Result<R, PlayError>
         fn lose_device(&mut self) -> Result<(), PlayError>
         fn find<X: Locate<A>>(&mut self, at: &Locator<X>) -> Result<Found, PlayError> { .. }
         fn widgets(&mut self, filter: Option<&str>) -> Result<Vec<InspectedWidget>, PlayError> { .. }
@@ -118,9 +118,10 @@ AnimationSpec
 
 App
     trait App
-        fn record(&mut self, frame: Frame<'_>)
+        type Action: 'static
+        fn record(&mut self, frame: Frame<'_, Self::Action>)
         fn is_busy(&self) -> bool { .. }
-        impl<F: FnMut(&mut Ui)> App for F
+        impl<F: FnMut(&mut Ui<Infallible>)> App for F
 
 ArcShape
     struct ArcShape: Clone, Copy, Debug, PaintedBy<Stroke>
@@ -183,7 +184,7 @@ BatchKind
 Block
     struct Block: Configure, ConfigureDefaults (blanket), Debug
         pub fn new() -> Self
-        pub fn show(self, ui: &mut Ui) -> Response
+        pub fn show(self, ui: &mut Recorder) -> Response
         pub const fn chrome(self, chrome: Chrome) -> Self
 
 Border
@@ -217,8 +218,8 @@ Button
         pub const fn text_wrap(self, wrap: TextWrap) -> Self
         pub fn text_align(self, a: impl Into<Align>) -> Self
         pub const fn selected(self, selected: bool) -> Self
-        pub fn show(self, ui: &mut Ui) -> Response
-        pub fn show_with<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui, &TextStyle) -> R) -> InnerResponse<R>
+        pub fn show(self, ui: &mut Recorder) -> Response
+        pub fn show_with<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U, &TextStyle) -> R) -> InnerResponse<R>
 
 ButtonTheme
     struct ButtonTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlot
@@ -240,7 +241,7 @@ Checkbox
         pub fn new(value: &'a mut bool) -> Self
         pub fn label(self, label: impl Into<TextInput<'a>>) -> Self
         pub fn style(self, s: impl Into<Option<&'a CheckboxTheme>>) -> Self
-        pub fn show(self, ui: &mut Ui) -> ValueResponse
+        pub fn show(self, ui: &mut Recorder) -> ValueResponse
 
 CheckboxTheme
     struct CheckboxTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -301,10 +302,10 @@ ColorButton
     struct ColorButton<'a>: Configure, ConfigureDefaults (blanket), Debug
         pub fn new(picker: ColorPicker<'a>) -> Self
         pub fn style(self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self
-        pub fn show(self, ui: &mut Ui) -> ValueResponse
-        pub fn open(ui: &mut Ui, id: WidgetId)
-        pub fn close(ui: &mut Ui, id: WidgetId)
-        pub fn is_open(ui: &Ui, id: WidgetId) -> bool
+        pub fn show(self, ui: &mut Recorder) -> ValueResponse
+        pub fn open(ui: &mut Recorder, id: WidgetId)
+        pub fn close(ui: &mut Recorder, id: WidgetId)
+        pub fn is_open(ui: &Recorder, id: WidgetId) -> bool
 
 ColorCoords
     struct ColorCoords: Clone, Copy, Debug, Default, PartialEq
@@ -328,7 +329,7 @@ ColorField
         pub fn new(coords: &'a mut ColorCoords) -> Self
         pub const fn texel_size(self, n: u32) -> Self
         pub fn style(self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self
-        pub fn show(self, ui: &mut Ui) -> ValueResponse
+        pub fn show(self, ui: &mut Recorder) -> ValueResponse
 
 ColorModel
     enum ColorModel: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
@@ -344,7 +345,7 @@ ColorPicker
         pub const fn swatches(self, row: SwatchRow<'a>) -> Self
         pub const fn texel_size(self, n: u32) -> Self
         pub fn style(self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self
-        pub fn show(self, ui: &mut Ui) -> ValueResponse
+        pub fn show(self, ui: &mut Recorder) -> ValueResponse
 
 ColorPickerTheme
     struct ColorPickerTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -394,13 +395,13 @@ ColorStrip
         pub fn alpha(color: &'a mut RgbaF32) -> Self
         pub const fn texel_size(self, n: u32) -> Self
         pub fn style(self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self
-        pub fn show(self, ui: &mut Ui) -> ValueResponse
+        pub fn show(self, ui: &mut Recorder) -> ValueResponse
 
 ColorSwatch
     struct ColorSwatch<'a>: Configure, ConfigureDefaults (blanket), Debug
         pub fn new(color: RgbaF32) -> Self
         pub fn style(self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self
-        pub fn show(self, ui: &mut Ui) -> Response
+        pub fn show(self, ui: &mut Recorder) -> Response
 
 ComboBox
     struct ComboBox<'a, T, I, L>: Configure, ConfigureDefaults (blanket)
@@ -411,15 +412,15 @@ ComboBox
             pub fn style(self, s: impl Into<Option<&'a ComboBoxTheme>>) -> Self
             pub fn button_style(self, s: impl Into<Option<&'a ButtonTheme>>) -> Self
             pub fn menu_style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
-            pub fn show(self, ui: &mut Ui) -> ValueResponse
+            pub fn show(self, ui: &mut Recorder) -> ValueResponse
         impl<'a, T: Debug, I: Debug, L: Debug> Debug for ComboBox<'a, T, I, L>
 
 ComboBoxList
     struct ComboBoxList: Debug
         pub fn menu_id(combo: WidgetId) -> WidgetId
-        pub fn open(ui: &mut Ui, id: WidgetId)
-        pub fn close(ui: &mut Ui, id: WidgetId)
-        pub fn is_open(ui: &Ui, id: WidgetId) -> bool
+        pub fn open(ui: &mut Recorder, id: WidgetId)
+        pub fn close(ui: &mut Recorder, id: WidgetId)
+        pub fn is_open(ui: &Recorder, id: WidgetId) -> bool
 
 ComboBoxTheme
     struct ComboBoxTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -654,13 +655,14 @@ DockTabMenu
 DockTabs
     trait DockTabs
         type Tab: DockTab
-        fn label(&mut self, ui: &mut Ui, tab: Self::Tab) -> InternedStr
-        fn body(&mut self, ui: &mut Ui, tab: Self::Tab, size: Option<Size>)
+        type Action: 'static
+        fn label(&mut self, ui: &mut Recorder, tab: Self::Tab) -> InternedStr
+        fn body(&mut self, ui: &mut Ui<Self::Action>, tab: Self::Tab, size: Option<Size>)
         fn closable(&mut self, _tab: Self::Tab) -> bool { .. }
         fn draggable(&mut self, _tab: Self::Tab) -> bool { .. }
-        fn chip(&mut self, ui: &mut Ui, _tab: Self::Tab, chip: &TabChip) { .. }
+        fn chip(&mut self, ui: &mut Ui<Self::Action>, _tab: Self::Tab, chip: &TabChip) { .. }
         fn has_tab_menu(&mut self, _tab: Self::Tab) -> bool { .. }
-        fn tab_menu(&mut self, _ui: &mut Ui, _menu: DockTabMenu<'_, Self::Tab>) { .. }
+        fn tab_menu(&mut self, _ui: &mut Ui<Self::Action>, _menu: DockTabMenu<'_, Self::Tab>) { .. }
 
 DockTheme
     struct DockTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -674,11 +676,11 @@ DockView
     struct DockView<'a, T, M = Applying<'a, T>>: ConfigureDefaults (blanket)
         impl<'a, T: DockTab> DockView<'a, T, Applying<'a, T>>
             pub fn new(dock: WidgetId, state: &'a mut DockState<T>) -> Self
-            pub fn show<D: DockTabs<Tab = T>>(self, ui: &mut Ui, tabs: &mut D) -> Response
+            pub fn show<D: DockTabs<Tab = T>>(self, ui: &mut Ui<D::Action>, tabs: &mut D) -> Response
         impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>>
             pub fn emitting(dock: WidgetId, state: &'a DockState<T>, operations: &'a mut Vec<DockOperation<T>>) -> Self
-            pub fn show<D: DockTabs<Tab = T>>(self, ui: &mut Ui, tabs: &mut D) -> Response
-            pub fn scan(ui: &mut Ui, dock: WidgetId, state: &DockState<T>, operations: &mut Vec<DockOperation<T>>)
+            pub fn show<D: DockTabs<Tab = T>>(self, ui: &mut Ui<D::Action>, tabs: &mut D) -> Response
+            pub fn scan(ui: &mut Recorder, dock: WidgetId, state: &DockState<T>, operations: &mut Vec<DockOperation<T>>)
         impl<'a, T, M> DockView<'a, T, M>
             pub const fn min_pane(self, px: f32) -> Self
             pub const fn overflow(self, overflow: TabOverflow) -> Self
@@ -715,10 +717,10 @@ DragValue
         pub const fn editable(self, editable: bool) -> Self
         pub const fn range_fill(self, range_fill: bool) -> Self
         pub fn style(self, s: impl Into<Option<&'a DragValueTheme>>) -> Self
-        pub fn show(self, ui: &mut Ui) -> ValueResponse
-        pub fn start_editing(ui: &mut Ui, id: WidgetId)
-        pub fn stop_editing(ui: &mut Ui, id: WidgetId, end: EditEnd)
-        pub fn is_editing(ui: &Ui, id: WidgetId) -> bool
+        pub fn show(self, ui: &mut Recorder) -> ValueResponse
+        pub fn start_editing(ui: &mut Recorder, id: WidgetId)
+        pub fn stop_editing(ui: &mut Recorder, id: WidgetId, end: EditEnd)
+        pub fn is_editing(ui: &Recorder, id: WidgetId) -> bool
 
 DragValueTheme
     struct DragValueTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlot
@@ -762,10 +764,10 @@ EditableLabel
         pub fn text_align(self, a: impl Into<Align>) -> Self
         pub const fn editable(self, editable: bool) -> Self
         pub const fn max_chars(self, n: usize) -> Self
-        pub fn show(self, ui: &mut Ui) -> EditableLabelResponse
-        pub fn start_editing(ui: &mut Ui, id: WidgetId)
-        pub fn stop_editing(ui: &mut Ui, id: WidgetId, end: EditEnd)
-        pub fn is_editing(ui: &Ui, id: WidgetId) -> bool
+        pub fn show(self, ui: &mut Recorder) -> EditableLabelResponse
+        pub fn start_editing(ui: &mut Recorder, id: WidgetId)
+        pub fn stop_editing(ui: &mut Recorder, id: WidgetId, end: EditEnd)
+        pub fn is_editing(ui: &Recorder, id: WidgetId) -> bool
 
 EditableLabelResponse
     struct EditableLabelResponse: Clone, Debug
@@ -875,10 +877,10 @@ Expander
         pub const fn start_open(self, start_open: bool) -> Self
         pub const fn keep_body(self, keep_body: bool) -> Self
         pub fn style(self, s: impl Into<Option<&'a ExpanderTheme>>) -> Self
-        pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> ExpanderResponse<R>
-        pub fn open(ui: &mut Ui, id: WidgetId)
-        pub fn close(ui: &mut Ui, id: WidgetId)
-        pub fn is_open(ui: &Ui, id: WidgetId) -> bool
+        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> ExpanderResponse<R>
+        pub fn open(ui: &mut Recorder, id: WidgetId)
+        pub fn close(ui: &mut Recorder, id: WidgetId)
+        pub fn is_open(ui: &Recorder, id: WidgetId) -> bool
 
 ExpanderResponse
     struct ExpanderResponse<R>
@@ -976,8 +978,9 @@ Found
         pub const fn center_of(rect: Rect) -> Self
 
 Frame
-    struct Frame<'a>: Debug, Deref
-        pub fn begin(self, settings: WindowSettings) -> &'a mut Ui
+    struct Frame<'a, A>: Deref
+        pub fn begin(self, settings: WindowSettings) -> &'a mut Ui<A>
+        impl<'a, A: Debug> Debug for Frame<'a, A>
 
 FramePaint
     enum FramePaint: Clone, Copy, Debug, Eq, PartialEq
@@ -1081,7 +1084,7 @@ GpuView
     struct GpuView: Configure, ConfigureDefaults (blanket), Debug
         pub fn new<T: GpuPaint + 'static>(paint: &Rc<RefCell<T>>) -> Self
         pub const fn repaint(self, repaint: bool) -> Self
-        pub fn show(self, ui: &mut Ui) -> Response
+        pub fn show(self, ui: &mut Recorder) -> Response
 
 GpuWait
     enum GpuWait: Clone, Copy, Debug, Eq, PartialEq
@@ -1126,7 +1129,7 @@ Grid
             pub fn rows<NewRows: AsRef<[Track]>>(self, rows: NewRows) -> Grid<NewRows, Cols>
             pub fn cols<NewCols: AsRef<[Track]>>(self, cols: NewCols) -> Grid<Rows, NewCols>
             pub const fn chrome(self, chrome: Chrome) -> Self
-            pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> where Rows: AsRef<[Track]>, Cols: AsRef<[Track]>
+            pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R> where Rows: AsRef<[Track]>, Cols: AsRef<[Track]>
         impl<Rows, Cols> Configure for Grid<Rows, Cols>
         impl<Rows: Debug, Cols: Debug> Debug for Grid<Rows, Cols>
 
@@ -1150,80 +1153,86 @@ HAlign
         impl From<HAlign> for Align
 
 Harness
-    struct Harness: Debug
-        pub const WINDOW: WindowToken
-        pub fn new(size: UVec2) -> Self
-        pub const fn builder(size: UVec2) -> HarnessBuilder
-        pub fn frame(&mut self, record: impl FnMut(&mut Ui)) -> FrameReport
-        pub fn frame_app(&mut self, app: &mut impl App) -> FrameReport
-        pub fn step(&mut self, record: impl FnMut(&mut Ui)) -> FrameReport
-        pub fn frame_value<R>(&mut self, record: impl FnMut(&mut Ui) -> R) -> R
-        pub fn response_in(&mut self, id: WidgetId, record: impl FnMut(&mut Ui)) -> Response
-        pub fn prime(&mut self, frames: u32, record: impl FnMut(&mut Ui))
-        pub fn advance(&mut self, dt: Duration) -> &mut Self
-        pub const fn set_time(&mut self, time: Duration) -> &mut Self
-        pub fn advance_frames(&mut self, frames: u32, dt: Duration, record: impl FnMut(&mut Ui))
-        pub fn advance_past_double_click(&mut self) -> &mut Self
-        pub fn resize(&mut self, size: UVec2) -> &mut Self
-        pub const fn request_close(&mut self) -> &mut Self
-        pub fn set_system_scale(&mut self, scale: SystemScale) -> &mut Self
-        pub fn set_refresh_millihertz(&mut self, millihertz: Option<NonZeroU32>) -> &mut Self
-        pub fn set_system_color_scheme(&mut self, scheme: Option<ColorScheme>) -> &mut Self
-        pub fn set_system_reductions(&mut self, reductions: Reductions) -> &mut Self
-        pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta
-        pub fn hover(&mut self, at: impl Into<Locator>) -> InputDelta
-        pub fn press(&mut self, at: impl Into<Locator>, button: PointerButton) -> InputDelta
-        pub fn release(&mut self, button: PointerButton) -> InputDelta
-        pub fn click(&mut self, at: impl Into<Locator>) -> InputDelta
-        pub fn double_click(&mut self, at: impl Into<Locator>) -> InputDelta
-        pub fn right_click(&mut self, at: impl Into<Locator>) -> InputDelta
-        pub fn drag_to(&mut self, at: impl Into<Locator>) -> InputDelta
-        pub fn scroll_pixels(&mut self, at: impl Into<Locator>, delta: Vec2) -> InputDelta
-        pub fn scroll_notches(&mut self, at: impl Into<Locator>, delta: Vec2) -> InputDelta
-        pub fn pinch(&mut self, at: impl Into<Locator>, factor: ZoomFactor) -> InputDelta
-        pub fn key(&mut self, key: impl Into<Shortcut>) -> InputDelta
-        pub fn key_down(&mut self, key: impl Into<Shortcut>) -> InputDelta
-        pub fn key_up(&mut self, key: impl Into<Shortcut>) -> InputDelta
-        pub fn hold_modifiers(&mut self, mods: Modifiers) -> InputDelta
-        pub fn type_text(&mut self, text: &str) -> InputDelta
-        pub fn insert_text(&mut self, text: &str) -> InputDelta
-        pub const fn session<'h, A>(&'h mut self, app: &'h mut A) -> HarnessSession<'h, A>
-        pub fn widgets(&self, filter: Option<&str>) -> Vec<InspectedWidget>
-        pub fn rect(&self, id: WidgetId) -> Option<Rect>
-        pub fn layout_rect(&self, id: WidgetId) -> Option<Rect>
-        pub fn point_in(&self, id: WidgetId, local: Vec2) -> Vec2
-        pub fn hit_at(&self, pos: Vec2) -> Option<WidgetId>
-        pub fn state<S: 'static>(&self, id: WidgetId) -> Option<&S>
-        pub fn window_commands(&self) -> &[WindowCommand]
-        pub fn clipboard_text(&self) -> Option<String>
-        pub fn set_clipboard_text(&mut self, text: &str) -> &mut Self
-        pub fn wait_for_gpu(&self) -> GpuWait
-        pub fn wait_for_wake(&self, timeout: Duration) -> bool
-        pub fn has_pending_wake(&self) -> bool
-        pub fn is_device_lost(&self) -> bool
-        pub fn recover(&mut self, gpu: Gpu)
-        pub fn capture(&mut self, app: &mut impl App, pixels: &mut Vec<u8>) -> Result<(), PlayError>
-        pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self
-        pub fn assets(&self) -> Assets
-        pub const fn ui(&self) -> &Ui
-        pub const fn ui_mut(&mut self) -> &mut Ui
+    struct Harness<A = Infallible>
+        impl Harness
+            pub const WINDOW: WindowToken
+            pub fn new(size: UVec2) -> Self
+            pub const fn builder(size: UVec2) -> HarnessBuilder
+        impl<A: 'static> Harness<A>
+            pub fn frame(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport
+            pub fn frame_app(&mut self, app: &mut impl App<Action = A>) -> FrameReport
+            pub fn step(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport
+            pub fn frame_value<R>(&mut self, record: impl FnMut(&mut Ui<A>) -> R) -> R
+            pub fn response_in(&mut self, id: WidgetId, record: impl FnMut(&mut Ui<A>)) -> Response
+            pub fn prime(&mut self, frames: u32, record: impl FnMut(&mut Ui<A>))
+            pub fn advance(&mut self, dt: Duration) -> &mut Self
+            pub const fn set_time(&mut self, time: Duration) -> &mut Self
+            pub fn advance_frames(&mut self, frames: u32, dt: Duration, record: impl FnMut(&mut Ui<A>))
+            pub fn advance_past_double_click(&mut self) -> &mut Self
+            pub fn resize(&mut self, size: UVec2) -> &mut Self
+            pub const fn request_close(&mut self) -> &mut Self
+            pub fn set_system_scale(&mut self, scale: SystemScale) -> &mut Self
+            pub fn set_refresh_millihertz(&mut self, millihertz: Option<NonZeroU32>) -> &mut Self
+            pub fn set_system_color_scheme(&mut self, scheme: Option<ColorScheme>) -> &mut Self
+            pub fn set_system_reductions(&mut self, reductions: Reductions) -> &mut Self
+            pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta
+            pub fn hover(&mut self, at: impl Into<Locator>) -> InputDelta
+            pub fn press(&mut self, at: impl Into<Locator>, button: PointerButton) -> InputDelta
+            pub fn release(&mut self, button: PointerButton) -> InputDelta
+            pub fn click(&mut self, at: impl Into<Locator>) -> InputDelta
+            pub fn double_click(&mut self, at: impl Into<Locator>) -> InputDelta
+            pub fn right_click(&mut self, at: impl Into<Locator>) -> InputDelta
+            pub fn drag_to(&mut self, at: impl Into<Locator>) -> InputDelta
+            pub fn scroll_pixels(&mut self, at: impl Into<Locator>, delta: Vec2) -> InputDelta
+            pub fn scroll_notches(&mut self, at: impl Into<Locator>, delta: Vec2) -> InputDelta
+            pub fn pinch(&mut self, at: impl Into<Locator>, factor: ZoomFactor) -> InputDelta
+            pub fn key(&mut self, key: impl Into<Shortcut>) -> InputDelta
+            pub fn key_down(&mut self, key: impl Into<Shortcut>) -> InputDelta
+            pub fn key_up(&mut self, key: impl Into<Shortcut>) -> InputDelta
+            pub fn hold_modifiers(&mut self, mods: Modifiers) -> InputDelta
+            pub fn type_text(&mut self, text: &str) -> InputDelta
+            pub fn insert_text(&mut self, text: &str) -> InputDelta
+            pub const fn session<'h, T: App<Action = A>>(&'h mut self, app: &'h mut T) -> HarnessSession<'h, T>
+            pub fn widgets(&self, filter: Option<&str>) -> Vec<InspectedWidget>
+            pub fn rect(&self, id: WidgetId) -> Option<Rect>
+            pub fn layout_rect(&self, id: WidgetId) -> Option<Rect>
+            pub fn point_in(&self, id: WidgetId, local: Vec2) -> Vec2
+            pub fn hit_at(&self, pos: Vec2) -> Option<WidgetId>
+            pub fn state<S: 'static>(&self, id: WidgetId) -> Option<&S>
+            pub fn window_commands(&self) -> &[WindowCommand]
+            pub fn clipboard_text(&self) -> Option<String>
+            pub fn set_clipboard_text(&mut self, text: &str) -> &mut Self
+            pub fn wait_for_gpu(&self) -> GpuWait
+            pub fn wait_for_wake(&self, timeout: Duration) -> bool
+            pub fn has_pending_wake(&self) -> bool
+            pub fn is_device_lost(&self) -> bool
+            pub fn recover(&mut self, gpu: Gpu)
+            pub fn capture(&mut self, app: &mut impl App<Action = A>, pixels: &mut Vec<u8>) -> Result<(), PlayError>
+            pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self
+            pub fn assets(&self) -> Assets
+            pub const fn ui(&self) -> &Ui<A>
+            pub const fn ui_mut(&mut self) -> &mut Ui<A>
+        impl<A: Debug> Debug for Harness<A>
 
 HarnessBuilder
-    struct HarnessBuilder: Debug
-        pub const fn system_scale(self, scale: SystemScale) -> Self
-        pub const fn refresh_millihertz(self, millihertz: NonZeroU32) -> Self
-        pub const fn system_color_scheme(self, scheme: ColorScheme) -> Self
-        pub const fn system_reductions(self, reductions: Reductions) -> Self
-        pub const fn collect_gpu_stats(self, collect_gpu_stats: bool) -> Self
-        pub const fn pixel_snap(self, pixel_snap: bool) -> Self
-        pub const fn fonts(self, scope: FontScope) -> Self
-        pub fn shaper(self, shaper: TextShaper) -> Self
-        pub fn depth(self, depth: HarnessDepth) -> Self
-        pub const fn frame_dt(self, dt: Duration) -> Self
-        pub const fn settle_frames(self, frames: NonZeroU32) -> Self
-        pub const fn background_wait(self, wait: Duration) -> Self
-        pub const fn cold(self) -> Self
-        pub fn build(self) -> Harness
+    struct HarnessBuilder<A = Infallible>
+        impl<A: 'static> HarnessBuilder<A>
+            pub fn actions<B: 'static>(self) -> HarnessBuilder<B>
+            pub const fn system_scale(self, scale: SystemScale) -> Self
+            pub const fn refresh_millihertz(self, millihertz: NonZeroU32) -> Self
+            pub const fn system_color_scheme(self, scheme: ColorScheme) -> Self
+            pub const fn system_reductions(self, reductions: Reductions) -> Self
+            pub const fn collect_gpu_stats(self, collect_gpu_stats: bool) -> Self
+            pub const fn pixel_snap(self, pixel_snap: bool) -> Self
+            pub const fn fonts(self, scope: FontScope) -> Self
+            pub fn shaper(self, shaper: TextShaper) -> Self
+            pub fn depth(self, depth: HarnessDepth) -> Self
+            pub const fn frame_dt(self, dt: Duration) -> Self
+            pub const fn settle_frames(self, frames: NonZeroU32) -> Self
+            pub const fn background_wait(self, wait: Duration) -> Self
+            pub const fn cold(self) -> Self
+            pub fn build(self) -> Harness<A>
+        impl<A: Debug> Debug for HarnessBuilder<A>
 
 HarnessDepth
     enum HarnessDepth: Debug
@@ -1234,9 +1243,8 @@ HarnessDepth
         pub const fn gpu_float(gpu: Gpu) -> Self
 
 HarnessSession
-    struct HarnessSession<'h, A>
-        impl<'h, A: Debug> Debug for HarnessSession<'h, A>
-        impl<A: App> AgentWindow<A> for HarnessSession<'_, A>
+    struct HarnessSession<'h, T: App>: AgentWindow<T>
+        impl<'h, T: Debug + App> Debug for HarnessSession<'h, T> where T::Action: Debug
 
 HostHandle  [features: winit]
     struct HostHandle<T: 'static>: Clone, Debug
@@ -1522,11 +1530,13 @@ Layer
         Pointer = 6
 
 LayerScope
-    struct LayerScope<'a>: Debug
-        pub fn at(self, p: impl Into<Vec2>) -> Self
-        pub const fn anchor(self, anchor: Anchor) -> Self
-        pub fn max_size(self, s: impl Into<Size>) -> Self
-        pub fn show<R>(self, body: impl FnOnce(&mut Ui) -> R) -> R
+    struct LayerScope<'a, U>
+        impl<'a, U: Recording> LayerScope<'a, U>
+            pub fn at(self, p: impl Into<Vec2>) -> Self
+            pub const fn anchor(self, anchor: Anchor) -> Self
+            pub fn max_size(self, s: impl Into<Size>) -> Self
+            pub fn show<R>(self, body: impl FnOnce(&mut U) -> R) -> R
+        impl<'a, U: Debug> Debug for LayerScope<'a, U>
 
 Lens
     struct Lens: Clone, Copy, Debug, PartialEq, Pod, Zeroable
@@ -1559,7 +1569,7 @@ LoadedTheme
 
 Locate
     trait Locate<A>: Clone + Debug + Send + 'static
-        fn find_all(&self, app: &A, ui: &Ui, out: &mut Vec<Found>) -> Result<(), LocateMiss>
+        fn find_all(&self, app: &A, ui: &Recorder, out: &mut Vec<Found>) -> Result<(), LocateMiss>
 
 LocateError
     #[non_exhaustive]
@@ -1590,7 +1600,7 @@ Locator
             pub const fn app(place: X) -> Self
             pub const fn nth(self, n: usize) -> Self
             pub fn offset(self, by: Vec2) -> Self
-            pub fn find<A>(&self, app: &A, ui: &Ui) -> Result<Found, LocateError> where X: Locate<A>
+            pub fn find<A>(&self, app: &A, ui: &Recorder) -> Result<Found, LocateError> where X: Locate<A>
         impl<X: Clone> Clone for Locator<X>
         impl<X: Debug> Debug for Locator<X>
         impl<X: PartialEq> PartialEq for Locator<X>
@@ -1648,15 +1658,15 @@ Menu
             pub fn for_id(trigger: WidgetId) -> Self
             pub fn context(trigger: &Response) -> Self
             pub fn below(trigger: &Response) -> Self
-            pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> Option<OverlayResponse<R>>
-            pub fn open(ui: &mut Ui, trigger: WidgetId)
-            pub fn open_at(ui: &mut Ui, trigger: WidgetId, point: Vec2)
+            pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> Option<OverlayResponse<R>>
+            pub fn open(ui: &mut Recorder, trigger: WidgetId)
+            pub fn open_at(ui: &mut Recorder, trigger: WidgetId, point: Vec2)
             pub fn menu_id(trigger: WidgetId) -> WidgetId
-            pub fn close(ui: &mut Ui, trigger: WidgetId)
-            pub fn is_open(ui: &Ui, trigger: WidgetId) -> bool
+            pub fn close(ui: &mut Recorder, trigger: WidgetId)
+            pub fn is_open(ui: &Recorder, trigger: WidgetId) -> bool
         impl Menu<'_, CallerOwned>
             pub fn at(point: Vec2) -> Self
-            pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> OverlayResponse<R>
+            pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> OverlayResponse<R>
         impl<'a, O> Menu<'a, O>
             pub fn style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
             pub const fn landing(self, landing: MenuLanding) -> Self
@@ -1669,15 +1679,17 @@ MenuBar
         pub fn new() -> Self
         pub fn style(self, s: impl Into<Option<&'a MenuBarTheme>>) -> Self
         pub fn menu_style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
-        pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut MenuBarMenus<'_>) -> R) -> InnerResponse<R>
-        pub fn open(ui: &mut Ui, bar: WidgetId, label: &str)
-        pub fn close(ui: &mut Ui, bar: WidgetId)
-        pub fn is_open(ui: &Ui, bar: WidgetId) -> bool
+        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut MenuBarMenus<'_, U>) -> R) -> InnerResponse<R>
+        pub fn open(ui: &mut Recorder, bar: WidgetId, label: &str)
+        pub fn close(ui: &mut Recorder, bar: WidgetId)
+        pub fn is_open(ui: &Recorder, bar: WidgetId) -> bool
         pub fn title_id(bar: WidgetId, label: &str) -> WidgetId
 
 MenuBarMenus
-    struct MenuBarMenus<'u>: Debug
-        pub fn menu<'l, R>(&mut self, label: impl Into<TextInput<'l>>, body: impl FnOnce(&mut Ui) -> R) -> Option<OverlayResponse<R>>
+    struct MenuBarMenus<'u, U>
+        impl<U: Recording> MenuBarMenus<'_, U>
+            pub fn menu<'l, R>(&mut self, label: impl Into<TextInput<'l>>, body: impl FnOnce(&mut U) -> R) -> Option<OverlayResponse<R>>
+        impl<'u, U: Debug> Debug for MenuBarMenus<'u, U>
 
 MenuBarTheme
     struct MenuBarTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -1695,7 +1707,7 @@ MenuItem
         pub const fn checked(self, checked: bool) -> Self
         pub const fn shortcut(self, shortcut: Shortcut) -> Self
         pub const fn shortcut_hint(self, shortcut: Shortcut) -> Self
-        pub fn show(self, ui: &mut Ui) -> Response
+        pub fn show(self, ui: &mut Recorder) -> Response
 
 MenuItemTheme
     struct MenuItemTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlot
@@ -1720,7 +1732,7 @@ MenuSeparator
     struct MenuSeparator<'a>: Configure, ConfigureDefaults (blanket), Debug
         pub fn new() -> Self
         pub fn style(self, s: impl Into<Option<&'a SeparatorTheme>>) -> Self
-        pub fn show(self, ui: &mut Ui) -> Response
+        pub fn show(self, ui: &mut Recorder) -> Response
 
 MenuTheme
     struct MenuTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -1768,7 +1780,7 @@ Modal
         pub fn style(self, s: impl Into<Option<&'a ModalTheme>>) -> Self
         pub const fn scrim(self, scrim: Chrome) -> Self
         pub const fn click_outside(self, click_outside: ClickOutside) -> Self
-        pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> OverlayResponse<R>
+        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> OverlayResponse<R>
         pub const fn chrome(self, chrome: Chrome) -> Self
 
 ModalTheme
@@ -1810,42 +1822,48 @@ Number
         impl<T: Scalar> Number for T
 
 OffscreenHost
-    struct OffscreenHost: Debug
-        pub const WINDOW: WindowToken
-        pub const fn builder(gpu: Gpu) -> OffscreenHostBuilder
-        pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self
-        pub fn assets(&self) -> Assets
-        pub const fn ui(&self) -> &Ui
-        pub const fn ui_mut(&mut self) -> &mut Ui
-        pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta
-        pub fn advance(&mut self, dt: Duration) -> &mut Self
-        pub fn set_time(&mut self, time: Duration) -> &mut Self
-        pub fn set_system_color_scheme(&mut self, scheme: Option<ColorScheme>) -> &mut Self
-        pub fn set_system_reductions(&mut self, reductions: Reductions) -> &mut Self
-        pub fn wait_for_gpu(&self) -> GpuWait
-        pub fn wait_for_wake(&self, timeout: Duration) -> bool
-        pub fn has_pending_wake(&self) -> bool
-        pub fn window_commands(&self) -> &[WindowCommand]
-        pub fn is_device_lost(&self) -> bool
-        pub fn recover(&mut self, gpu: Gpu)
-        pub const fn set_system_scale(&mut self, scale: SystemScale) -> &mut Self
-        pub const fn set_refresh_millihertz(&mut self, millihertz: Option<NonZeroU32>) -> &mut Self
-        pub fn frame(&mut self, target: RenderTarget<'_>, app: &mut impl App) -> FrameReport
+    struct OffscreenHost<A = Infallible>
+        impl OffscreenHost
+            pub const WINDOW: WindowToken
+            pub const fn builder(gpu: Gpu) -> OffscreenHostBuilder
+        impl<A: 'static> OffscreenHost<A>
+            pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self
+            pub fn assets(&self) -> Assets
+            pub const fn ui(&self) -> &Ui<A>
+            pub const fn ui_mut(&mut self) -> &mut Ui<A>
+            pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta
+            pub fn advance(&mut self, dt: Duration) -> &mut Self
+            pub fn set_time(&mut self, time: Duration) -> &mut Self
+            pub fn set_system_color_scheme(&mut self, scheme: Option<ColorScheme>) -> &mut Self
+            pub fn set_system_reductions(&mut self, reductions: Reductions) -> &mut Self
+            pub fn wait_for_gpu(&self) -> GpuWait
+            pub fn wait_for_wake(&self, timeout: Duration) -> bool
+            pub fn has_pending_wake(&self) -> bool
+            pub fn window_commands(&self) -> &[WindowCommand]
+            pub fn is_device_lost(&self) -> bool
+            pub fn recover(&mut self, gpu: Gpu)
+            pub const fn set_system_scale(&mut self, scale: SystemScale) -> &mut Self
+            pub const fn set_refresh_millihertz(&mut self, millihertz: Option<NonZeroU32>) -> &mut Self
+            pub fn frame(&mut self, target: RenderTarget<'_>, app: &mut impl App<Action = A>) -> FrameReport
+        impl<A: Debug> Debug for OffscreenHost<A>
 
 OffscreenHostBuilder
-    struct OffscreenHostBuilder: Debug
-        pub const fn fonts(self, scope: FontScope) -> Self
-        pub fn shaper(self, shaper: TextShaper) -> Self
-        pub const fn collect_gpu_stats(self, collect_gpu_stats: bool) -> Self
-        pub const fn time(self, time: OffscreenTime) -> Self
-        pub const fn retained_target(self, retained_target: bool) -> Self
-        pub const fn system_scale(self, scale: SystemScale) -> Self
-        pub const fn refresh_millihertz(self, millihertz: NonZeroU32) -> Self
-        pub const fn system_color_scheme(self, scheme: ColorScheme) -> Self
-        pub const fn system_reductions(self, reductions: Reductions) -> Self
-        pub const fn pixel_snap(self, pixel_snap: bool) -> Self
-        pub const fn system_clipboard(self, system_clipboard: bool) -> Self  [features: system-clipboard or winit]
-        pub fn build(self) -> OffscreenHost
+    struct OffscreenHostBuilder<A = Infallible>
+        impl<A: 'static> OffscreenHostBuilder<A>
+            pub fn actions<B: 'static>(self) -> OffscreenHostBuilder<B>
+            pub const fn fonts(self, scope: FontScope) -> Self
+            pub fn shaper(self, shaper: TextShaper) -> Self
+            pub const fn collect_gpu_stats(self, collect_gpu_stats: bool) -> Self
+            pub const fn time(self, time: OffscreenTime) -> Self
+            pub const fn retained_target(self, retained_target: bool) -> Self
+            pub const fn system_scale(self, scale: SystemScale) -> Self
+            pub const fn refresh_millihertz(self, millihertz: NonZeroU32) -> Self
+            pub const fn system_color_scheme(self, scheme: ColorScheme) -> Self
+            pub const fn system_reductions(self, reductions: Reductions) -> Self
+            pub const fn pixel_snap(self, pixel_snap: bool) -> Self
+            pub const fn system_clipboard(self, system_clipboard: bool) -> Self  [features: system-clipboard or winit]
+            pub fn build(self) -> OffscreenHost<A>
+        impl<A: Debug> Debug for OffscreenHostBuilder<A>
 
 OffscreenTime
     enum OffscreenTime: Clone, Copy, Debug, Eq, PartialEq
@@ -1965,7 +1983,7 @@ Palette
 
 Panel
     struct Panel: Configure, ConfigureDefaults (blanket), Debug
-        pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R>
+        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R>
         pub fn hstack() -> Self
         pub fn vstack() -> Self
         pub fn stack(axis: Axis) -> Self
@@ -2163,7 +2181,7 @@ Popup
         pub fn click_outside(self, click_outside: impl Into<Option<ClickOutside>>) -> Self
         pub const fn anchor(self, anchor: Anchor) -> Self
         pub const fn anchor_widget(self, widget: WidgetId) -> Self
-        pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> OverlayResponse<R>
+        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> OverlayResponse<R>
         pub const fn chrome(self, chrome: Chrome) -> Self
 
 PopupTheme
@@ -2178,11 +2196,11 @@ PopupTrigger
         pub fn on(trigger: &Response) -> Self
         pub fn style(self, s: impl Into<Option<&'a PopupTheme>>) -> Self
         pub const fn chrome(self, chrome: Chrome) -> Self
-        pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> Option<OverlayResponse<R>>
+        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> Option<OverlayResponse<R>>
         pub fn popup_id(trigger: WidgetId) -> WidgetId
-        pub fn open(ui: &mut Ui, trigger: WidgetId)
-        pub fn close(ui: &mut Ui, trigger: WidgetId)
-        pub fn is_open(ui: &Ui, trigger: WidgetId) -> bool
+        pub fn open(ui: &mut Recorder, trigger: WidgetId)
+        pub fn close(ui: &mut Recorder, trigger: WidgetId)
+        pub fn is_open(ui: &Recorder, trigger: WidgetId) -> bool
 
 PowerPreference
     enum PowerPreference: Clone, Copy, Debug, Default, DockTab (blanket), Eq, From<PowerPreference>, Hash, PartialEq
@@ -2225,7 +2243,7 @@ ProgressBar
     struct ProgressBar<'a>: Configure, ConfigureDefaults (blanket), Debug
         pub fn new(fraction: f32) -> Self
         pub fn style(self, s: impl Into<Option<&'a ProgressBarTheme>>) -> Self
-        pub fn show(self, ui: &mut Ui) -> Response
+        pub fn show(self, ui: &mut Recorder) -> Response
 
 ProgressBarTheme
     struct ProgressBarTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -2253,7 +2271,7 @@ RadioGroup
         pub const fn axis(self, axis: Axis) -> Self
         pub const fn look(self, look: RadioLook<'a>) -> Self
         impl<T: PartialEq> RadioGroup<'_, T>
-            pub fn show(self, ui: &mut Ui, body: impl FnOnce(&mut Ui, &mut RadioOptions<'_, T>)) -> ValueResponse
+            pub fn show<U: Recording>(self, ui: &mut U, body: impl FnOnce(&mut U, &mut RadioOptions<'_, T>)) -> ValueResponse
         impl<'a, T: Debug> Debug for RadioGroup<'a, T>
 
 RadioLook
@@ -2266,8 +2284,8 @@ RadioOption
         impl<'o, T: PartialEq> RadioOption<'o, '_, T>
             pub fn label(self, label: impl Into<TextInput<'o>>) -> Self
             pub const fn icon(self, icon: IconHandle) -> Self
-            pub fn show(self, ui: &mut Ui) -> ValueResponse
-            pub fn show_with(self, ui: &mut Ui, paint: impl FnOnce(&mut Ui, &TextStyle)) -> ValueResponse
+            pub fn show(self, ui: &mut Recorder) -> ValueResponse
+            pub fn show_with(self, ui: &mut Recorder, paint: impl FnOnce(&mut Recorder, &TextStyle)) -> ValueResponse
         impl<'o, 'g, T: Debug> Debug for RadioOption<'o, 'g, T>
 
 RadioOptions
@@ -2301,6 +2319,14 @@ RecordPass
         Warmup
         First
         Second
+
+Recording
+    trait Recording: Sealed + Sized
+        fn recorder(&mut self) -> &mut Recorder
+        fn layer(&mut self, layer: Layer) -> LayerScope<'_, Self> { .. }
+        fn with_state<S: Default + 'static, R>(&mut self, id: WidgetId, body: impl FnOnce(&mut Self, &mut S) -> R) -> R { .. }
+        fn with_state_or_insert_with<S: 'static, R>(&mut self, id: WidgetId, init: impl FnOnce(&mut Self) -> S, body: impl FnOnce(&mut Self, &mut S) -> R) -> R { .. }
+        fn with_singleton<S: Default + 'static, R>(&mut self, body: impl FnOnce(&mut Self, &mut S) -> R) -> R { .. }
 
 Rect
     struct Rect: Clone, Copy, Debug, Default, Hash, PartialEq, Pod, Zeroable
@@ -2452,12 +2478,12 @@ Scroll
         pub fn content_margin(self, m: impl Into<Spacing>) -> Self
         pub fn zoomable(self) -> Self
         pub fn zoom_config(self, config: ZoomConfig) -> Self
-        pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R>
+        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R>
         pub const fn chrome(self, chrome: Chrome) -> Self
-        pub fn offset(ui: &Ui, id: WidgetId) -> Vec2
-        pub fn set_offset(ui: &mut Ui, id: WidgetId, offset: Vec2)
-        pub fn zoom(ui: &Ui, id: WidgetId) -> f32
-        pub fn set_zoom(ui: &mut Ui, id: WidgetId, zoom: f32)
+        pub fn offset(ui: &Recorder, id: WidgetId) -> Vec2
+        pub fn set_offset(ui: &mut Recorder, id: WidgetId, offset: Vec2)
+        pub fn zoom(ui: &Recorder, id: WidgetId) -> f32
+        pub fn set_zoom(ui: &mut Recorder, id: WidgetId, zoom: f32)
 
 ScrollDelta
     struct ScrollDelta: Clone, Copy, Debug, Default, PartialEq
@@ -2516,7 +2542,7 @@ Separator
         pub fn along(axis: Axis) -> Self
         pub fn style(self, s: impl Into<Option<&'a SeparatorTheme>>) -> Self
         pub const fn color(self, color: RgbaF32) -> Self
-        pub fn show(self, ui: &mut Ui) -> Response
+        pub fn show(self, ui: &mut Recorder) -> Response
 
 SeparatorTheme
     struct SeparatorTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -2640,7 +2666,7 @@ Slider
         pub const fn step(self, step: f64) -> Self
         pub const fn decimals(self, n: usize) -> Self
         pub fn style(self, s: impl Into<Option<&'a SliderTheme>>) -> Self
-        pub fn show(self, ui: &mut Ui) -> ValueResponse
+        pub fn show(self, ui: &mut Recorder) -> ValueResponse
 
 SliderColors
     struct SliderColors: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -2706,7 +2732,7 @@ Spinner
         pub fn style(self, s: impl Into<Option<&'a SpinnerTheme>>) -> Self
         pub const fn color(self, color: RgbaF32) -> Self
         pub const fn stroke_width(self, px: f32) -> Self
-        pub fn show(self, ui: &mut Ui) -> Response
+        pub fn show(self, ui: &mut Recorder) -> Response
 
 SpinnerTheme
     struct SpinnerTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -2746,7 +2772,7 @@ Splitter
         pub const fn min_pane(self, px: f32) -> Self
         pub const fn min_ratio(self, ratio: f32) -> Self
         pub fn style(self, s: impl Into<Option<&'a SplitterTheme>>) -> Self
-        pub fn show(self, ui: &mut Ui, body: impl FnMut(&mut Ui, SplitHalf)) -> ValueResponse
+        pub fn show<U: Recording>(self, ui: &mut U, body: impl FnMut(&mut U, SplitHalf)) -> ValueResponse
 
 SplitterTheme
     struct SplitterTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -2845,7 +2871,7 @@ Switch
         pub fn new(value: &'a mut bool) -> Self
         pub fn label(self, label: impl Into<TextInput<'a>>) -> Self
         pub fn style(self, s: impl Into<Option<&'a SwitchTheme>>) -> Self
-        pub fn show(self, ui: &mut Ui) -> ValueResponse
+        pub fn show(self, ui: &mut Recorder) -> ValueResponse
 
 SwitchTheme
     struct SwitchTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -2877,7 +2903,7 @@ TabChip
         pub selected: bool
         pub text: TextStyle
         pub id: WidgetId
-        pub fn show_label(&self, ui: &mut Ui)
+        pub fn show_label(&self, ui: &mut Recorder)
 
 TabEnd
     enum TabEnd: Clone, Copy, Debug, Default, Eq, PartialEq
@@ -2937,7 +2963,7 @@ TabStrip
         pub fn menu_style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
         pub fn chip_id(strip: WidgetId, key: TabKey) -> WidgetId
         pub fn close_id(strip: WidgetId, key: TabKey) -> WidgetId
-        pub fn show(self, ui: &mut Ui, content: impl FnMut(&mut Ui, &TabChip)) -> TabStripResponse
+        pub fn show<U: Recording>(self, ui: &mut U, content: impl FnMut(&mut U, &TabChip)) -> TabStripResponse
 
 TabStripResponse
     struct TabStripResponse: Clone, Copy, Debug
@@ -2960,7 +2986,7 @@ TabbedView
             pub const fn overflow(self, overflow: TabOverflow) -> Self
             pub fn style(self, s: impl Into<Option<&'a TabsTheme>>) -> Self
             pub fn menu_style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
-            pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui, usize) -> R) -> TabbedViewResponse<R>
+            pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U, usize) -> R) -> TabbedViewResponse<R>
         impl<'a, S: Debug, L: Debug, K: Debug> Debug for TabbedView<'a, S, L, K>
         impl<S, L, K> Configure for TabbedView<'_, S, L, K>
 
@@ -3025,7 +3051,7 @@ Text
         pub const fn italic(self) -> Self
         pub const fn text_wrap(self, wrap: TextWrap) -> Self
         pub fn text_align(self, a: impl Into<Align>) -> Self
-        pub fn show(self, ui: &mut Ui) -> Response
+        pub fn show(self, ui: &mut Recorder) -> Response
 
 TextEdit
     struct TextEdit<'a>: Configure, ConfigureDefaults (blanket), Debug
@@ -3046,8 +3072,8 @@ TextEdit
         pub fn text_align(self, a: impl Into<Align>) -> Self
         pub const fn multiline(self, multiline: bool) -> Self
         pub fn placeholder(self, text: impl Into<TextInput<'a>>) -> Self
-        pub fn show(self, ui: &mut Ui) -> TextEditResponse
-        pub fn request_commit(ui: &mut Ui) -> bool
+        pub fn show(self, ui: &mut Recorder) -> TextEditResponse
+        pub fn request_commit(ui: &mut Recorder) -> bool
 
 TextEditResponse
     struct TextEditResponse: Clone, Debug
@@ -3235,7 +3261,7 @@ Tooltip
         pub fn style(self, s: impl Into<Option<&'a TooltipTheme>>) -> Self
         pub const fn delay(self, delay: Duration) -> Self
         pub const fn when_disabled(self, when_disabled: bool) -> Self
-        pub fn show(self, ui: &mut Ui) -> TooltipResponse
+        pub fn show(self, ui: &mut Recorder) -> TooltipResponse
         pub const fn chrome(self, chrome: Chrome) -> Self
         pub fn bubble_id(trigger: WidgetId) -> WidgetId
 
@@ -3294,58 +3320,8 @@ TriangleShape
         impl<U: EffectParams, K: EffectKind> PaintedBy<EffectPaint<U, K>> for TriangleShape
 
 Ui
-    struct Ui: Debug, Deref
-        pub const fn record_pass(&self) -> RecordPass
-        pub fn pointer_events(&mut self, wake: PointerWake) -> &[PointerEvent]
-        pub fn keyboard_events(&mut self, wake: KeyboardWake) -> &[KeyPress]
-        pub fn key_pressed(&mut self, key: Key) -> bool
-        pub fn key_held(&mut self, key: Key) -> bool
-        pub fn key_released(&mut self, key: Key) -> bool
-        pub fn shortcut_pressed(&mut self, shortcut: impl Into<Shortcut>) -> bool
-        pub fn request_relayout(&mut self)
-        pub const fn request_cursor(&mut self, cursor: CursorIcon)
-        pub const fn request_repaint(&mut self)
-        pub fn request_screenshot(&mut self, region: Option<Rect>) -> Result<ScreenshotId, ScreenshotError>
-        pub fn request_repaint_after(&mut self, after: Duration)
-        pub fn open_window(&mut self, token: WindowToken, config: WindowConfig)
-        pub fn close_window(&mut self, token: WindowToken)
-        pub fn request_close(&mut self, token: WindowToken)
-        pub const fn keep_open(&mut self)
-        pub fn add_shape<S: PaintedBy<P>, P>(&mut self, shape: S, paint: P) -> Option<AddedShape<'_>>
-        pub fn clipboard(&self) -> Clipboard
-        pub fn fmt(&mut self, args: Arguments<'_>) -> InternedStr
-        pub fn intern<'a>(&mut self, text: impl Into<TextInput<'a>>) -> InternedStr
-        pub fn text(&self, text: InternedStr) -> &str
-        pub fn layer(&mut self, layer: Layer) -> LayerScope<'_>
-        pub fn close_overlay(&mut self)
-        pub fn withdraw_input_scope(&mut self, id: WidgetId)
-        pub fn response_for(&self, id: WidgetId) -> Response
-        pub fn tracked_size(&mut self, id: WidgetId) -> Option<Size>
-        pub fn with_state<S: Default + 'static, R>(&mut self, id: WidgetId, body: impl FnOnce(&mut Self, &mut S) -> R) -> R
-        pub fn with_state_or_insert_with<S: 'static, R>(&mut self, id: WidgetId, init: impl FnOnce(&mut Self) -> S, body: impl FnOnce(&mut Self, &mut S) -> R) -> R
-        pub fn set_state<S: 'static>(&mut self, id: WidgetId, value: S)
-        pub fn remove_state<S: 'static>(&mut self, id: WidgetId) -> Option<S>
-        pub fn with_singleton<S: Default + 'static, R>(&mut self, body: impl FnOnce(&mut Self, &mut S) -> R) -> R
-        pub fn set_singleton<S: 'static>(&mut self, value: S)
-        pub fn remove_singleton<S: 'static>(&mut self) -> Option<S>
-        pub fn animate<V: Animatable>(&mut self, request: AnimationRequest<V>, spec: AnimationSpec) -> Animated<V>
-        pub fn is_hover_within(&self, ancestor: WidgetId) -> bool
-        pub const fn drop_target(&self) -> Option<WidgetId>
-        pub fn is_drop_within(&self, ancestor: WidgetId) -> bool
-        pub fn inspect(&self, out: &mut Vec<InspectedWidget>)
-        pub fn probe_text<'a>(&'a mut self, run: TextRun<'a>) -> TextProbe<'a>
-        pub fn pointer_actions(&self) -> impl Iterator<Item = PointerAction> + '_
-        pub const fn set_focus(&mut self, id: WidgetId)
-        pub const fn clear_focus(&mut self)
-        pub const fn request_ime_area(&mut self, id: WidgetId, caret: Rect)
-        pub fn ime_preedit(&self) -> Option<ImePreedit<'_>>
-        pub const fn focus_first_within(&mut self, ancestor: WidgetId)
-        pub const fn set_focus_within(&mut self, ancestor: WidgetId, end: TabEnd)
-        pub const fn pointer_pos(&mut self) -> Option<Vec2>
-        pub const fn modifiers(&mut self) -> Modifiers
-        pub const fn peek_pointer_pos(&self) -> Option<Vec2>
-        pub const fn peek_modifiers(&self) -> Modifiers
-        pub const fn set_input_policy(&mut self, p: InputPolicy)
+    struct Ui<A>: Deref, DerefMut, Recording
+        impl<A: Debug> Debug for Ui<A>
 
 UiPreferences
     struct UiPreferences: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
@@ -3507,7 +3483,7 @@ WindowToken
         pub 0: u64
 
 WinitHost  [features: winit]
-    struct WinitHost<T: 'static>: Debug
+    struct WinitHost<T: App + 'static>: Debug
         impl<T> WinitHost<T> where T: App + 'static
             pub fn builder(first_token: WindowToken) -> WinitHostBuilder<T>
             pub fn handle(&self) -> HostHandle<T>
@@ -3752,14 +3728,64 @@ widget::LookPlan
 
 widget::OverlayScope
     struct OverlayScope: Debug
-        pub fn claim(ui: &mut Ui, spec: OverlaySpec, root: &mut Widget) -> Self
-        pub fn record<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> OverlayResponse<R>
+        pub fn claim(ui: &mut Recorder, spec: OverlaySpec, root: &mut Widget) -> Self
+        pub fn record<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> OverlayResponse<R>
 
 widget::OverlaySpec
     struct OverlaySpec: Clone, Copy, Debug
         pub layer: Layer
         pub anchor: Option<Anchor>
         pub barrier: Barrier
+
+widget::Recorder
+    struct Recorder: Debug, Deref, Recording
+        pub const fn record_pass(&self) -> RecordPass
+        pub fn pointer_events(&mut self, wake: PointerWake) -> &[PointerEvent]
+        pub fn keyboard_events(&mut self, wake: KeyboardWake) -> &[KeyPress]
+        pub fn key_pressed(&mut self, key: Key) -> bool
+        pub fn key_held(&mut self, key: Key) -> bool
+        pub fn key_released(&mut self, key: Key) -> bool
+        pub fn shortcut_pressed(&mut self, shortcut: impl Into<Shortcut>) -> bool
+        pub fn request_relayout(&mut self)
+        pub const fn request_cursor(&mut self, cursor: CursorIcon)
+        pub const fn request_repaint(&mut self)
+        pub fn request_screenshot(&mut self, region: Option<Rect>) -> Result<ScreenshotId, ScreenshotError>
+        pub fn request_repaint_after(&mut self, after: Duration)
+        pub fn open_window(&mut self, token: WindowToken, config: WindowConfig)
+        pub fn close_window(&mut self, token: WindowToken)
+        pub fn request_close(&mut self, token: WindowToken)
+        pub const fn keep_open(&mut self)
+        pub fn add_shape<S: PaintedBy<P>, P>(&mut self, shape: S, paint: P) -> Option<AddedShape<'_>>
+        pub fn clipboard(&self) -> Clipboard
+        pub fn fmt(&mut self, args: Arguments<'_>) -> InternedStr
+        pub fn intern<'a>(&mut self, text: impl Into<TextInput<'a>>) -> InternedStr
+        pub fn text(&self, text: InternedStr) -> &str
+        pub fn close_overlay(&mut self)
+        pub fn withdraw_input_scope(&mut self, id: WidgetId)
+        pub fn response_for(&self, id: WidgetId) -> Response
+        pub fn tracked_size(&mut self, id: WidgetId) -> Option<Size>
+        pub fn set_state<S: 'static>(&mut self, id: WidgetId, value: S)
+        pub fn remove_state<S: 'static>(&mut self, id: WidgetId) -> Option<S>
+        pub fn set_singleton<S: 'static>(&mut self, value: S)
+        pub fn remove_singleton<S: 'static>(&mut self) -> Option<S>
+        pub fn animate<V: Animatable>(&mut self, request: AnimationRequest<V>, spec: AnimationSpec) -> Animated<V>
+        pub fn is_hover_within(&self, ancestor: WidgetId) -> bool
+        pub const fn drop_target(&self) -> Option<WidgetId>
+        pub fn is_drop_within(&self, ancestor: WidgetId) -> bool
+        pub fn inspect(&self, out: &mut Vec<InspectedWidget>)
+        pub fn probe_text<'a>(&'a mut self, run: TextRun<'a>) -> TextProbe<'a>
+        pub fn pointer_actions(&self) -> impl Iterator<Item = PointerAction> + '_
+        pub const fn set_focus(&mut self, id: WidgetId)
+        pub const fn clear_focus(&mut self)
+        pub const fn request_ime_area(&mut self, id: WidgetId, caret: Rect)
+        pub fn ime_preedit(&self) -> Option<ImePreedit<'_>>
+        pub const fn focus_first_within(&mut self, ancestor: WidgetId)
+        pub const fn set_focus_within(&mut self, ancestor: WidgetId, end: TabEnd)
+        pub const fn pointer_pos(&mut self) -> Option<Vec2>
+        pub const fn modifiers(&mut self) -> Modifiers
+        pub const fn peek_pointer_pos(&self) -> Option<Vec2>
+        pub const fn peek_modifiers(&self) -> Modifiers
+        pub const fn set_input_policy(&mut self, p: InputPolicy)
 
 widget::Selection
     enum Selection: Clone, Copy, Debug, Default, DockTab (blanket), Eq, From<bool>, Hash, PartialEq
@@ -3788,16 +3814,16 @@ widget::Widget
         pub fn zstack() -> Self
         pub fn canvas() -> Self
         pub fn grid() -> Self
-        pub fn resolve(&mut self, ui: &mut Ui) -> WidgetId
-        pub fn response(&mut self, ui: &mut Ui) -> Response
-        pub fn activation_response(&mut self, ui: &mut Ui, activation: Activation) -> Response
-        pub fn wear(&mut self, ui: &mut Ui, plan: LookPlan) -> AnimatedLook
-        pub fn shortcut_pressed(&mut self, ui: &mut Ui, shortcut: impl Into<Shortcut>) -> bool
-        pub fn key_pressed(&mut self, ui: &mut Ui, key: Key) -> bool
-        pub fn record<R>(self, ui: &mut Ui, chrome: Option<&Chrome>, body: impl FnOnce(&mut Ui) -> R) -> R
-        pub fn show<R>(self, ui: &mut Ui, chrome: Option<&Chrome>, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R>
+        pub fn resolve(&mut self, ui: &mut Recorder) -> WidgetId
+        pub fn response(&mut self, ui: &mut Recorder) -> Response
+        pub fn activation_response(&mut self, ui: &mut Recorder, activation: Activation) -> Response
+        pub fn wear(&mut self, ui: &mut Recorder, plan: LookPlan) -> AnimatedLook
+        pub fn shortcut_pressed(&mut self, ui: &mut Recorder, shortcut: impl Into<Shortcut>) -> bool
+        pub fn key_pressed(&mut self, ui: &mut Recorder, key: Key) -> bool
+        pub fn record<U: Recording, R>(self, ui: &mut U, chrome: Option<&Chrome>, body: impl FnOnce(&mut U) -> R) -> R
+        pub fn show<U: Recording, R>(self, ui: &mut U, chrome: Option<&Chrome>, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R>
         pub const fn authored(&self) -> Authored<'_>
-        pub fn grid_tracks(&mut self, ui: &mut Ui, rows: &[Track], cols: &[Track])
+        pub fn grid_tracks(&mut self, ui: &mut Recorder, rows: &[Track], cols: &[Track])
 
 widget::domain
     mod

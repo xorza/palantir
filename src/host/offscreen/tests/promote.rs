@@ -13,7 +13,7 @@ use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
 use crate::shape::Shape;
 use crate::text::shaper::TextShaper;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::ui::window_frames::presenter::present_facts::PaintPath;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;

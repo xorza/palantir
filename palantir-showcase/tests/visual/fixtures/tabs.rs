@@ -1,10 +1,12 @@
 //! Tab and dock fixtures: the chip row's chrome, and the pane tree the dock walks it onto.
 
+use palantir::Recording;
 use palantir::glam::UVec2;
+use palantir::internals::Ui;
 use palantir::internals::dock_fixture::DockFixture;
 use palantir::{
     Block, Chrome, Configure, Corners, Panel, SizeSpec, Sizing, TabItem, TabKey, TabStrip,
-    TabbedView, Text, Ui, WidgetId,
+    TabbedView, Text, WidgetId,
 };
 
 use crate::golden_name::GoldenName;

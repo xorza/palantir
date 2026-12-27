@@ -1,5 +1,7 @@
 //! Pass count and replay: what triggers a second record.
 
+use std::convert::Infallible;
+
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::frame::Frame;
 
@@ -22,11 +24,11 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::image::Image;
 use crate::shape::Shape;
 use crate::shape::paint_animation::PaintAnimation;
-use crate::ui::Ui;
 use crate::ui::app::App;
 use crate::ui::frame_report::{FrameActivity, FrameProcessing};
 use crate::ui::frame_runtime::MAX_ANIMATION_DT;
 use crate::ui::frame_runtime::carried_run::MAX_CARRIED_FRAMES;
+use crate::ui::internals::Ui;
 use crate::ui::loop_policy::LoopPolicy;
 use crate::ui::record_pass::RecordPass;
 use crate::ui::resources::UiResources;
@@ -260,7 +262,9 @@ impl ClickProbe {
 }
 
 impl App for ClickProbe {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = Infallible;
+
+    fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         let clicked = Button::new()
             .id(WidgetId::from_hash(Self::BUTTON))
@@ -552,7 +556,7 @@ fn two_windows_in_one_loop_stop_each_other() {
                 if !owed[at] {
                     continue;
                 }
-                let frame = windows[at].step_recorded(&mut Ui::request_relayout);
+                let frame = windows[at].step_recorded(&mut |ui: &mut Ui| ui.request_relayout());
                 owed[at] = frame.repaint_requested();
                 if let Some(cause) = frame.leads {
                     windows[1 - at].frames_mut().request_follow(cause);
@@ -575,7 +579,9 @@ struct MaybeBusy<F> {
 }
 
 impl<F: FnMut(&mut Ui)> App for MaybeBusy<F> {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = Infallible;
+
+    fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         (self.record)(ui);
     }
@@ -854,7 +860,9 @@ fn a_first_pass_sees_input_that_arrived_after_a_quiescent_pass() {
     }
 
     impl App for Probe {
-        fn record(&mut self, frame: Frame<'_>) {
+        type Action = Infallible;
+
+        fn record(&mut self, frame: Frame<'_, Infallible>) {
             let ui = frame.keep();
             let response = ui.response_for(self.id);
             self.seen
@@ -889,7 +897,9 @@ struct CountingApp {
 }
 
 impl App for CountingApp {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = Infallible;
+
+    fn record(&mut self, frame: Frame<'_, Infallible>) {
         let win = frame.token();
         let ui = frame.keep();
         assert_eq!(win, WindowToken(0));
@@ -970,7 +980,9 @@ struct TopReads {
 }
 
 impl App for TopReads {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = Infallible;
+
+    fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         self.clicks += u32::from(ui.response_for(self.first).left.clicked());
         self.escapes += u32::from(ui.key_pressed(Key::Escape));
@@ -1026,7 +1038,9 @@ struct WatchProbe {
 }
 
 impl App for WatchProbe {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = Infallible;
+
+    fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         if self.reads_key && ui.record_pass() == RecordPass::First {
             let _ = ui.key_pressed(Key::Escape);
@@ -1065,7 +1079,9 @@ struct WarmProbe {
 }
 
 impl App for WarmProbe {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = Infallible;
+
+    fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         let id = WidgetId::from_hash("warm");
         self.reads.push((
@@ -1105,7 +1121,9 @@ struct FocusProbe {
 }
 
 impl App for FocusProbe {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = Infallible;
+
+    fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         self.in_record.push(ui.focused());
         for salt in ["stop-a", "stop-b"] {

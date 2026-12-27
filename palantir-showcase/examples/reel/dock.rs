@@ -1,9 +1,12 @@
 //! Slide 7's dock: three tabs in one pane, which a drag splits.
 
+use crate::Ui;
+use palantir::widget::Recorder;
 use palantir::{
     Configure, DockOperation, DockState, DockTabs, InternedStr, Panel, RgbaF32, Size, SizeSpec,
-    Text, Ui,
+    Text,
 };
+use std::convert::Infallible;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Tab {
@@ -38,7 +41,9 @@ pub(crate) struct Panes;
 impl DockTabs for Panes {
     type Tab = Tab;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    type Action = Infallible;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         ui.intern(tab.label())
     }
 

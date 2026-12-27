@@ -31,7 +31,7 @@ impl Shapes {
 
     /// Appends `record`, returning its index, which keys `Forest::animate`'s paint-animation row.
     ///
-    /// No NaN reaches here: every shape setter and `Ui::add_shape` panic on a non-finite input.
+    /// No NaN reaches here: every shape setter and `Recorder::add_shape` panic on a non-finite input.
     pub(crate) fn push(&mut self, record: ShapeRecord) -> u32 {
         debug_assert!(
             !record.has_nan(),

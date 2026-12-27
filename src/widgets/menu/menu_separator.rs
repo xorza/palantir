@@ -2,7 +2,7 @@
 
 use crate::primitives::input::interaction::response::Response;
 use crate::theme::separator::SeparatorTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widgets::separator::Separator;
@@ -13,7 +13,7 @@ use std::rc::Rc;
 ///
 /// ```
 /// # use palantir::{MenuSeparator, Ui};
-/// # fn demo(ui: &mut Ui) {
+/// # fn demo<A>(ui: &mut Ui<A>) {
 /// MenuSeparator::new().show(ui);
 /// # }
 /// ```
@@ -43,7 +43,7 @@ impl<'a> MenuSeparator<'a> {
 
     /// Record the rule. Senses nothing.
     #[track_caller]
-    pub fn show(self, ui: &mut Ui) -> Response {
+    pub fn show(self, ui: &mut Recorder) -> Response {
         // A handle, not a borrow: `Separator::style` holds the reference across `show`'s `&mut
         // Ui`, and this may point into the `Ui`'s theme.
         let ui_theme = Rc::clone(ui.theme());

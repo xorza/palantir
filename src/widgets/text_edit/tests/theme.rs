@@ -1,6 +1,7 @@
 use crate::animation::animation_spec::AnimationSpec;
 use crate::internals::panic_probe;
 use crate::primitives::math::domain;
+use crate::ui::recorder::Recording;
 
 use crate::shape::geometry::box_geometry::BoxGeometry;
 use crate::shape::geometry::closed_geometry::ClosedGeometry;

@@ -2,9 +2,10 @@
 //! arcs and triangles, and the order they paint in.
 
 use palantir::glam::{UVec2, Vec2};
+use palantir::internals::Ui;
 use palantir::{
     Block, Border, Chrome, ColorRamp, Configure, Corners, CubicBezier, Gradient, Image, LineCap,
-    LineJoin, Paint, Panel, QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke, Ui,
+    LineJoin, Paint, Panel, QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke,
 };
 
 use crate::fixtures;

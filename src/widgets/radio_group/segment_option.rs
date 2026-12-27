@@ -16,7 +16,7 @@ use crate::theme::look::WidgetLook;
 use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::segmented::SegmentedTheme;
 use crate::theme::selection::Selection;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
@@ -68,7 +68,7 @@ impl<'o> SegmentOption<'o> {
 
     pub(super) fn show<T: PartialEq>(
         self,
-        ui: &mut Ui,
+        ui: &mut Recorder,
         pick: Pick<'_, T>,
         glyph: impl Glyph,
     ) -> ValueResponse {
@@ -81,7 +81,7 @@ impl<'o> SegmentOption<'o> {
         let response = widget.activation_response(ui, Activation::Toggle);
         let id = response.id;
         let Settled { checked, changed } = pick.settle(response.clicked());
-        // An `Rc` bump, so the slot's ambient text outlives the `&mut Ui` the record takes.
+        // An `Rc` bump, so the slot's ambient text outlives the `&mut Recorder` the record takes.
         let theme = Rc::clone(ui.theme());
         let selection = Selection::from(checked);
         let plan = slot.segment.plan(&response, selection, theme.text);

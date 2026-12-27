@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 /// One frame's diagnostic counters, as `Window::frame_stats` snapshots them; a snapshot because the
-/// readout records through `&mut Ui`.
+/// readout records through `&mut Recorder`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FrameStats {
     pub(crate) record_frame_idx: u64,

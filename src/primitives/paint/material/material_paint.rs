@@ -5,7 +5,7 @@ use crate::primitives::paint::paint::Paint;
 
 /// What covers a box that wears a material: its [`Paint`] over a [`Material`], as CSS pairs
 /// `backdrop-filter` with `background-color`, `border` and `box-shadow`. A rect, a circle and a
-/// triangle take it ([`Ui::add_shape`](crate::Ui::add_shape)); [`Paint::with_material`] makes
+/// triangle take it ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)); [`Paint::with_material`] makes
 /// one, and a [`Material`] alone paints as one with [`Paint::NONE`].
 ///
 /// Bottom to top: a drop shadow; the material over the whole box, the border band included, as

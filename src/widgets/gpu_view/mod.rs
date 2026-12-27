@@ -6,7 +6,7 @@ use crate::gpu::gpu_paint::gpu_paint_ref::GpuPaintRef;
 use crate::gpu::gpu_paint::gpu_views::{RecordedView, ViewContent};
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::layout::sizing::SizeSpec;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -33,7 +33,7 @@ use std::rc::Rc;
 /// # }
 /// # struct App { scene: Rc<RefCell<MyScene>>, camera: [f32; 3] }
 /// # impl App {
-/// # fn demo(&mut self, ui: &mut Ui) {
+/// # fn demo<A>(&mut self, ui: &mut Ui<A>) {
 /// self.scene.borrow_mut().camera = self.camera;
 /// GpuView::new(&self.scene)
 ///     .size((Sizing::fill(1.0), Sizing::fill(1.0)))  // Configure::size
@@ -88,8 +88,8 @@ impl GpuView {
     }
 
     /// Record the view. With [`Self::repaint`] at its `true` default it re-renders on
-    /// every painted frame; call [`Ui::request_repaint`] each frame to animate.
-    pub fn show(self, ui: &mut Ui) -> Response {
+    /// every painted frame; call [`Recorder::request_repaint`] each frame to animate.
+    pub fn show(self, ui: &mut Recorder) -> Response {
         let Self {
             mut widget,
             paint,

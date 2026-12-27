@@ -1,6 +1,7 @@
 //! [`DemoCell`]: a captioned square a paint demo sits in.
 
-use palantir::{Configure, Panel, Sizing, Text, TextWrap, Ui};
+use crate::action::Ui;
+use palantir::{Configure, Panel, Sizing, Text, TextWrap};
 
 use crate::scaffold::kit::Kit;
 use crate::scaffold::tokens::M;

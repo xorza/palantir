@@ -2,7 +2,7 @@
 //! fan-out, one leaf of which a variant changes.
 
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;

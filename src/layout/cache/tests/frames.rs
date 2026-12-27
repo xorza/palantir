@@ -22,7 +22,7 @@ use crate::primitives::paint::shadow::Shadow;
 use crate::scene::layer::Layer;
 use crate::scene::tree::node_id::NodeId;
 use crate::theme::text_style::TextStyle;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{
     block::Block, button::Button, grid::Grid, panel::Panel, scroll::Scroll, text::Text,

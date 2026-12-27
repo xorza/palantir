@@ -16,7 +16,8 @@ use crate::primitives::layout::track::Track;
 use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::splitter::SplitterTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
@@ -156,16 +157,22 @@ impl<'a> Splitter<'a> {
     /// **The binding trails the drawn divider by one frame while it moves**: layout follows the
     /// pointer at once, but the size written back is the one the panes were arranged at, so a
     /// content floor is never overridden.
-    pub fn show(mut self, ui: &mut Ui, mut body: impl FnMut(&mut Ui, SplitHalf)) -> ValueResponse {
+    pub fn show<U: Recording>(
+        mut self,
+        ui: &mut U,
+        mut body: impl FnMut(&mut U, SplitHalf),
+    ) -> ValueResponse {
         self.widget
             .configure()
             .default_size(SizeSpec::FILL)
             .default_clip(ClipMode::Rect);
-        let response = self.widget.response(ui);
+        let response = self.widget.response(ui.recorder());
         let id = response.id;
         let input = *self.size;
 
-        let theme = self.style.unwrap_or_else(|| &ui.theme().splitter);
+        let theme = self
+            .style
+            .unwrap_or_else(|| &ui.recorder().theme().splitter);
         let grab_thickness = domain::length_at_least(theme.grab_thickness, 1.0);
         let rule_thickness = domain::length_at_least(theme.rule_thickness, 0.0);
         let rule_color = theme.rule;
@@ -175,7 +182,7 @@ impl<'a> Splitter<'a> {
         let divider_id = id.with("divider");
         // The cascade carries `disabled` to the divider a frame late; folded here, a splitter
         // disabled mid-drag stops painting and steering at once.
-        let mut divider = ui.response_for(divider_id);
+        let mut divider = ui.recorder().response_for(divider_id);
         divider.merge_disabled(response.disabled);
         // A Tab stop taking the `CARET` keys as WAI-ARIA's window splitter does;
         // built here so it reads its keys before the grid records.
@@ -191,7 +198,7 @@ impl<'a> Splitter<'a> {
             axis,
         };
 
-        let row = ui.state::<SplitterState>(id).copied();
+        let row = ui.recorder().state::<SplitterState>(id).copied();
         let empty = SplitterState {
             of: self.of,
             ..SplitterState::default()
@@ -199,7 +206,7 @@ impl<'a> Splitter<'a> {
         let state = row.filter(|row| row.of == self.of).unwrap_or(empty);
         // The panes as last frame arranged them, which the drag, the keys and the size written
         // back all read.
-        let seam = panes.seam(ui, self.min_pane, self.min_ratio);
+        let seam = panes.seam(ui.recorder(), self.min_pane, self.min_ratio);
         let synced_size = state
             .sync
             .and(seam)
@@ -243,14 +250,14 @@ impl<'a> Splitter<'a> {
             }
             // WAI-ARIA window splitter keys: arrows move the seam a step (ten with Shift), Home/End
             // go to either end, through the drag's mapping (same floors), committed as a reset is.
-            if ui.holds_keys(divider_id)
+            if ui.recorder().holds_keys(divider_id)
                 && let Some(seam) = seam
             {
                 let keys = match axis {
                     Axis::X => AxisKeys::SPLITTER_X,
                     Axis::Y => AxisKeys::SPLITTER_Y,
                 };
-                let travel = keys.read(&mut divider_widget, ui);
+                let travel = keys.read(&mut divider_widget, ui.recorder());
                 let target = match travel.end {
                     Some(AxisEnd::Start) => Some(0.0),
                     Some(AxisEnd::End) => Some(seam.span),
@@ -292,7 +299,7 @@ impl<'a> Splitter<'a> {
         // Resize cursor while the divider is hot, keyed off the drag first:
         // mid-drag the pointer leaves the thin bar and `hovered` is capture-gated.
         if bar_fill.is_some() {
-            ui.request_cursor(CursorIcon::resize_along(axis));
+            ui.recorder().request_cursor(CursorIcon::resize_along(axis));
         }
         let bar_chrome = bar_fill.map_or_default(Chrome::new);
         let rule_chrome = Chrome::new(rule_color);
@@ -301,7 +308,7 @@ impl<'a> Splitter<'a> {
         let main_tracks = [first_track, Track::fixed(rule_thickness), second_track];
         let cross_tracks = [Track::FILL];
         let [rows, cols] = axis.rows_cols(&main_tracks[..], &cross_tracks[..]);
-        self.widget.grid_tracks(ui, rows, cols);
+        self.widget.grid_tracks(ui.recorder(), rows, cols);
         // The middle track *is* the seam, so the grid owes no spacing; a caller's
         // `gap` would push the panes off the rule.
         self.widget.configure().gap(0.0).line_gap(0.0);
@@ -348,7 +355,7 @@ struct Panes {
 
 impl Panes {
     /// Record the `half` pane in its grid cell, either side of the rule's.
-    fn record(self, ui: &mut Ui, half: SplitHalf, body: impl FnOnce(&mut Ui)) {
+    fn record<U: Recording>(self, ui: &mut U, half: SplitHalf, body: impl FnOnce(&mut U)) {
         let (id, main_cell) = match half {
             SplitHalf::First => (self.first, 0),
             SplitHalf::Second => (self.second, 2),
@@ -363,7 +370,7 @@ impl Panes {
 
     /// The seam where the panes were arranged: past a content floor, that is not where the bound
     /// size puts it. `None` before their first layout, and while they have no extent to share.
-    fn seam(self, ui: &Ui, min_pane: f32, min_ratio: f32) -> Option<Seam> {
+    fn seam(self, ui: &Recorder, min_pane: f32, min_ratio: f32) -> Option<Seam> {
         let extent = |pane| {
             let rect = ui.response_for(pane).layout_rect?;
             Some(self.axis.main(rect.size))

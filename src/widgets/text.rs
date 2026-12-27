@@ -12,7 +12,7 @@ use crate::text::font_weight::FontWeight;
 use crate::text::wrap::TextWrap;
 use crate::theme::text_style::TextStyle;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -31,7 +31,7 @@ use crate::widget_core::widget::Widget;
 ///
 /// ```
 /// # use palantir::{FontWeight, RgbaF32, Text, Ui};
-/// # fn demo(ui: &mut Ui) {
+/// # fn demo<A>(ui: &mut Ui<A>) {
 /// Text::new("hi")
 ///     .color(RgbaF32::hex(0xd94f4f))
 ///     .font_size(20.0)
@@ -157,7 +157,7 @@ impl<'a> Text<'a> {
     }
 
     /// Senses nothing until [`Configure::sense`] says otherwise.
-    pub fn show(self, ui: &mut Ui) -> Response {
+    pub fn show(self, ui: &mut Recorder) -> Response {
         // Folded into a `TextStyle` so the `line_height_factor` formula has one owner.
         let style = self
             .overrides

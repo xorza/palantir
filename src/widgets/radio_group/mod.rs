@@ -20,7 +20,8 @@ use crate::theme::radio::RadioTheme;
 use crate::theme::segmented::SegmentedTheme;
 use crate::theme::text_style::TextStyle;
 use crate::theme::toggle::ToggleTheme;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
@@ -102,15 +103,15 @@ impl<'a, T> RadioGroup<'a, T> {
 impl<T: PartialEq> RadioGroup<'_, T> {
     /// Records the group and the options `body` records. `changed` and `committed` report a pick
     /// this frame by click, Space, arrow, Home or End; a pick commits at once.
-    pub fn show(
+    pub fn show<U: Recording>(
         mut self,
-        ui: &mut Ui,
-        body: impl FnOnce(&mut Ui, &mut RadioOptions<'_, T>),
+        ui: &mut U,
+        body: impl FnOnce(&mut U, &mut RadioOptions<'_, T>),
     ) -> ValueResponse {
-        let response = self.widget.response(ui);
+        let response = self.widget.response(ui.recorder());
         let id = response.id;
-        // An `Rc` bump, so the slots outlive the `&mut Ui` the record takes.
-        let theme = Rc::clone(ui.theme());
+        // An `Rc` bump, so the slots outlive the `&mut Recorder` the record takes.
+        let theme = Rc::clone(ui.recorder().theme());
         let Self {
             mut widget,
             axis,
@@ -162,11 +163,11 @@ struct OptionsRun<'r, T> {
 impl<T: PartialEq> OptionsRun<'_, T> {
     /// Records the options `body` records against last frame's `memory`, refills it with this
     /// frame's, and returns whether a pick changed the value.
-    fn record(
+    fn record<U: Recording>(
         self,
-        ui: &mut Ui,
+        ui: &mut U,
         memory: &mut GroupMemory,
-        body: impl FnOnce(&mut Ui, &mut RadioOptions<'_, T>),
+        body: impl FnOnce(&mut U, &mut RadioOptions<'_, T>),
     ) -> bool {
         let Self {
             group,
@@ -174,10 +175,10 @@ impl<T: PartialEq> OptionsRun<'_, T> {
             selected,
             look,
         } = self;
-        let target = if group_disabled || !ui.holds_keys(group) {
+        let target = if group_disabled || !ui.recorder().holds_keys(group) {
             None
         } else {
-            key_target(ui, group, memory)
+            key_target(ui.recorder(), group, memory)
         };
         let entry = memory.entry();
         memory.skipped.clear();
@@ -198,12 +199,12 @@ impl<T: PartialEq> OptionsRun<'_, T> {
         if let Some(target) = target
             && checked == Some(target)
         {
-            ui.set_focus(option_id(group, target));
+            ui.recorder().set_focus(option_id(group, target));
         }
         memory.checked = checked;
         // The Tab stop is known only once the body has recorded its options.
         if memory.entry() != entry {
-            ui.request_relayout();
+            ui.recorder().request_relayout();
         }
         changed
     }
@@ -220,7 +221,7 @@ impl<T> Configure for RadioGroup<'_, T> {
 /// for End, else the first for Home, else the next after the focused one for Right or Down, the
 /// previous for Left or Up, wrapping, as APG's radio group skips a disabled radio. `None` without
 /// such a key, while focus sits on no option, or where an arrow reaches no other option.
-fn key_target(ui: &mut Ui, group: WidgetId, memory: &GroupMemory) -> Option<u32> {
+fn key_target(ui: &mut Recorder, group: WidgetId, memory: &GroupMemory) -> Option<u32> {
     // Every key is read, not short-circuited, so each stays watched for the wake gate.
     let next = [Key::ArrowRight, Key::ArrowDown].map(|key| ui.shortcut_pressed(key));
     let prev = [Key::ArrowLeft, Key::ArrowUp].map(|key| ui.shortcut_pressed(key));
@@ -386,7 +387,7 @@ impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
     ///
     /// When the caller set the option's id, which its group sets.
     #[track_caller]
-    pub fn show(self, ui: &mut Ui) -> ValueResponse {
+    pub fn show(self, ui: &mut Recorder) -> ValueResponse {
         let icon = self.icon;
         self.record(ui, icon)
     }
@@ -402,7 +403,11 @@ impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
     /// When the caller set the option's id, which its group sets, or an [icon](Self::icon), as
     /// an option paints one glyph.
     #[track_caller]
-    pub fn show_with(self, ui: &mut Ui, paint: impl FnOnce(&mut Ui, &TextStyle)) -> ValueResponse {
+    pub fn show_with(
+        self,
+        ui: &mut Recorder,
+        paint: impl FnOnce(&mut Recorder, &TextStyle),
+    ) -> ValueResponse {
         assert!(
             self.icon.is_none(),
             "a radio option paints one glyph: its icon or `show_with`'s"
@@ -411,7 +416,7 @@ impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
     }
 
     #[track_caller]
-    fn record(mut self, ui: &mut Ui, glyph: impl Glyph) -> ValueResponse {
+    fn record(mut self, ui: &mut Recorder, glyph: impl Glyph) -> ValueResponse {
         let node = self.configure();
         let auto_id = node.has_auto_id();
         let own = node.widget.authored();
@@ -508,7 +513,7 @@ impl<T: PartialEq> ToggleFace for Pick<'_, T> {
         Some(theme.toggle.box_side() * 0.5)
     }
 
-    fn paint(ui: &mut Ui, ToggleBox { theme, checked, .. }: ToggleBox<'_, RadioTheme>) {
+    fn paint(ui: &mut Recorder, ToggleBox { theme, checked, .. }: ToggleBox<'_, RadioTheme>) {
         if checked {
             let pip = theme.toggle.box_side();
             let inset = domain::length_at_least(theme.dot_inset, 0.0);

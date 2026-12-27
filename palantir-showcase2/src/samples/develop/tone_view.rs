@@ -1,9 +1,10 @@
 //! [`ToneView`]: the curve a person bends and the count of the print's tones.
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     Configure, CursorIcon, LineJoin, Mesh, Panel, Rect, RgbaF32, Sense, Shape, Size, SizeSpec,
-    Stroke, Ui, WidgetId,
+    Stroke, WidgetId,
 };
 
 use crate::look::kit::Kit;

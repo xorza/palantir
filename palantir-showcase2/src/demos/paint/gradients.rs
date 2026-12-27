@@ -1,10 +1,10 @@
 //! Gradients: the sky of a poster.
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     Chrome, ColorRamp, Configure, ConicGeometry, Corners, Gradient, GradientGeometry,
     Interpolation, Justify, LinearGeometry, Panel, RadialGeometry, RgbaF32, SizeSpec, Spread, Text,
-    Ui,
 };
 
 use crate::app_state::AppState;

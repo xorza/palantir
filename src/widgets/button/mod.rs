@@ -10,7 +10,8 @@ use crate::theme::button::ButtonTheme;
 use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::selection::Selection;
 use crate::theme::text_style::TextStyle;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
@@ -21,7 +22,7 @@ use crate::widget_core::widget::Widget;
 ///
 /// ```
 /// # use palantir::{Button, Ui};
-/// # fn demo(ui: &mut Ui) {
+/// # fn demo<A>(ui: &mut Ui<A>) {
 /// if Button::new().label("Save").show(ui).clicked() {
 ///     // …
 /// }
@@ -93,7 +94,7 @@ impl<'a> Button<'a> {
     /// Space and Enter on a focused button report one left click (WAI-ARIA), so `clicked()`
     /// covers keyboard.
     #[track_caller]
-    pub fn show(self, ui: &mut Ui) -> Response {
+    pub fn show(self, ui: &mut Recorder) -> Response {
         self.show_with(ui, |_, _| {}).response
     }
 
@@ -101,23 +102,25 @@ impl<'a> Button<'a> {
     /// with the text style the button's state resolved, so an icon takes the label's ink. The
     /// button is a leaf, so a widget recorded in `body` is not laid out.
     #[track_caller]
-    pub fn show_with<R>(
+    pub fn show_with<U: Recording, R>(
         mut self,
-        ui: &mut Ui,
-        body: impl FnOnce(&mut Ui, &TextStyle) -> R,
+        ui: &mut U,
+        body: impl FnOnce(&mut U, &TextStyle) -> R,
     ) -> InnerResponse<R> {
-        let response = self.widget.activation_response(ui, Activation::Button);
-        let theme = ui.theme();
+        let response = self
+            .widget
+            .activation_response(ui.recorder(), Activation::Button);
+        let theme = ui.recorder().theme();
         let slot = self.style.unwrap_or(&theme.button);
         let plan = slot.plan(&response, self.selection, theme.text);
-        let look = self.widget.wear(ui, plan);
+        let look = self.widget.wear(ui.recorder(), plan);
         let label = self.label;
         let label_align = self.label_align;
         let label_wrap = self.label_wrap;
 
         let inner = self.widget.record(ui, Some(&look.chrome), |ui| {
             if !label.is_empty() {
-                ui.add_shape(
+                ui.recorder().add_shape(
                     Shape::text(label, look.text.font())
                         .wrap(label_wrap)
                         .align(label_align),

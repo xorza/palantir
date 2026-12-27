@@ -29,9 +29,9 @@ use crate::shape::image_paint::ImagePaint;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
-use crate::ui::Ui;
 use crate::ui::assets::Assets;
 use crate::ui::frame_report::{FramePaint, FrameProcessing};
+use crate::ui::internals::Ui;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::frame_spec::FrameSpec;
 use crate::ui::window_frames::frame_spec::TargetKey;
@@ -44,6 +44,7 @@ use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::window::window_token::WindowToken;
 use glam::UVec2;
+use std::convert::Infallible;
 use std::num::NonZeroU32;
 use std::rc::Rc;
 use std::time::Duration;
@@ -64,7 +65,7 @@ fn each_window_reads_its_own_gpu_sample() {
         SystemPreferences::NONE,
     );
     let mut drawn = core.open(WindowToken(0), PresentStrategy::BackbufferCopy, None);
-    let idle = core.open(WindowToken(1), PresentStrategy::BackbufferCopy, None);
+    let idle = core.open::<Infallible>(WindowToken(1), PresentStrategy::BackbufferCopy, None);
     assert_ne!(drawn.render_owner(), idle.render_owner());
     let size = UVec2::splat(16);
     let target = OwnedTarget::window(&gpu, "palantir.test.core", size, TargetFormat::RGBA8_SRGB);
@@ -273,7 +274,7 @@ fn a_debug_mark_goes_with_its_flag() {
             OwnedTarget::window(&gpu, label, UVec2::new(64, 48), TargetFormat::RGBA8_SRGB)
         });
         let spec = FrameSpec::at_rest(TargetKey::of(target.as_target()));
-        let mut frame = |window: &mut WindowFrames,
+        let mut frame = |window: &mut WindowFrames<Infallible>,
                          target: &OwnedTarget,
                          debug_overlay: DebugOverlayConfig,
                          record: &dyn Fn(&mut Ui)| {
@@ -412,7 +413,8 @@ fn an_attach_keeps_the_timing_and_the_image_store() {
         first.lose();
 
         let second = isolated_headless_test_gpu();
-        core.device.attach(second.handles(), &mut core.cpu, []);
+        core.device
+            .attach::<Infallible>(second.handles(), &mut core.cpu, []);
 
         assert_eq!(core.device.backend().frame_timing(), timing);
         assert!(Rc::ptr_eq(&store, core.device.backend().image_store()));
@@ -425,32 +427,33 @@ fn an_attach_keeps_the_timing_and_the_image_store() {
 fn attaching_a_new_device_reaches_every_window() {
     const FILLS: [u32; 2] = [0xd23f7a, 0x2f6fd0];
     let size = UVec2::splat(8);
-    let paint = |core: &mut HostCore, frames: &mut WindowFrames, gpu: &Gpu, fill: u32| {
-        let target = OwnedTarget::window(
-            gpu,
-            "palantir.test.core.recover",
-            size,
-            TargetFormat::RGBA8_SRGB,
-        );
-        let mut app = |ui: &mut Ui| {
-            Block::new()
-                .id_salt("fill")
-                .size(SizeSpec::FILL)
-                .chrome(Chrome::new(RgbaF32::hex(fill)))
-                .show(ui);
+    let paint =
+        |core: &mut HostCore, frames: &mut WindowFrames<Infallible>, gpu: &Gpu, fill: u32| {
+            let target = OwnedTarget::window(
+                gpu,
+                "palantir.test.core.recover",
+                size,
+                TargetFormat::RGBA8_SRGB,
+            );
+            let mut app = |ui: &mut Ui| {
+                Block::new()
+                    .id_salt("fill")
+                    .size(SizeSpec::FILL)
+                    .chrome(Chrome::new(RgbaF32::hex(fill)))
+                    .show(ui);
+            };
+            let CpuFrame { built, .. } = core.device.frame(
+                &mut core.cpu,
+                frames,
+                FrameSpec::at_rest(TargetKey::of(target.as_target())),
+                &mut app,
+            );
+            let _ = core
+                .device
+                .submit(frames, target.as_target(), built.expect("the fill paints"));
+            let SrgbaU8 { r, g, b, .. } = target.read_back().texel(UVec2::new(4, 4));
+            u32::from_be_bytes([0, r, g, b])
         };
-        let CpuFrame { built, .. } = core.device.frame(
-            &mut core.cpu,
-            frames,
-            FrameSpec::at_rest(TargetKey::of(target.as_target())),
-            &mut app,
-        );
-        let _ = core
-            .device
-            .submit(frames, target.as_target(), built.expect("the fill paints"));
-        let SrgbaU8 { r, g, b, .. } = target.read_back().texel(UVec2::new(4, 4));
-        u32::from_be_bytes([0, r, g, b])
-    };
 
     let first = isolated_headless_test_gpu();
     let mut core = HostCore::new(
@@ -558,7 +561,7 @@ fn two_windows_take_turns_on_one_backend() {
 struct Pair {
     core: HostCore,
     assets: Assets,
-    windows: [WindowFrames; 2],
+    windows: [WindowFrames<Infallible>; 2],
     targets: [OwnedTarget; 2],
 }
 

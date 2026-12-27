@@ -5,7 +5,7 @@ use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::watch::KeyboardWake;
 use crate::text::text_pos::{TextAffinity, TextPos};
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
@@ -100,7 +100,12 @@ impl<'a> Editor<'a> {
     /// around it. `filter` is the field's own, as the menu drains the same layer-wide stream
     /// and owes the same gate, [`KeyFilter::takes`] of each press's
     /// [`class`](crate::KeyPress::class).
-    pub(super) fn show_menu(&mut self, ui: &mut Ui, field: &Response, filter: KeyFilter) -> bool {
+    pub(super) fn show_menu(
+        &mut self,
+        ui: &mut Recorder,
+        field: &Response,
+        filter: KeyFilter,
+    ) -> bool {
         let mut clicked_action = None;
         let menu = Menu::context(field).show(ui, |ui| {
             // Runs only while the menu is open, so a closed menu takes no handle.

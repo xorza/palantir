@@ -12,7 +12,7 @@ use crate::shape::sealed;
 
 /// A line or a Bézier, its points logical px from its rect's top-left: the owner's arranged rect
 /// or [`Self::at`] a rect of its own, its points fit into it by [`Self::fit`]. A [`Stroke`] draws
-/// it ([`Ui::add_shape`](crate::Ui::add_shape)).
+/// it ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)).
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct CurveShape {

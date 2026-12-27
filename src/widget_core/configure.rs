@@ -63,7 +63,7 @@ pub trait Configure: Sized {
     /// # use palantir::{Configure, Panel, SizeSpec, Text, Ui};
     /// /// One section per caller, each with its own id.
     /// #[track_caller]
-    /// fn section(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
+    /// fn section<A>(ui: &mut Ui<A>, title: &str, body: impl FnOnce(&mut Ui<A>)) {
     ///     Panel::vstack()
     ///         .auto_id()                 // ← the caller's location, not this one
     ///         .size(SizeSpec::FILL_W)

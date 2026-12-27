@@ -2,10 +2,10 @@
 
 use std::time::Duration;
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
-    Button, Configure, Corners, Panel, ProgressBar, Rect, Shape, Sizing, Text, Ui, Waker, Window,
-    fmt,
+    Button, Configure, Corners, Panel, ProgressBar, Rect, Shape, Sizing, Text, Waker, Window, fmt,
 };
 
 use crate::app_state::AppState;

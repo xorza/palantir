@@ -1,10 +1,11 @@
 //! [`Board`]: the patch as a person sees and moves it.
 
+use crate::action::Ui;
 use palantir::glam::Vec2;
 use palantir::{
     BarMode, Border, Configure, CubicBezier, Drag, Key, LineCap, LineJoin, Menu, MenuItem,
     MenuSeparator, Panel, Rect, Response, RgbaF32, Scroll, Sense, Shape, Shortcut, Size, SizeSpec,
-    Sizing, Stroke, TextStyle, Ui, WidgetId, ZoomConfig, fmt,
+    Sizing, Stroke, TextStyle, WidgetId, ZoomConfig, fmt,
 };
 
 use crate::look::kit::Kit;
@@ -538,6 +539,7 @@ pub(super) fn trace(
 
 #[cfg(test)]
 mod tests {
+    use palantir::Recording;
     use palantir::glam::{UVec2, Vec2};
     use palantir::{AgentWindow, Harness, Key, PointerButton, WidgetId};
 

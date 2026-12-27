@@ -67,7 +67,7 @@ impl AnimationSpec {
         },
     };
     /// No motion: the value lands on its target in one frame. The one spelling of "do not
-    /// animate"; [`Ui::animate`](crate::Ui::animate) short-circuits on [`Self::is_instant`].
+    /// animate"; [`Recorder::animate`](crate::widget::Recorder::animate) short-circuits on [`Self::is_instant`].
     pub const SNAP: Self = Self::duration_from_validated(0.0, Easing::Linear);
     /// Near-critically-damped spring tuned as a general-purpose default.
     pub const SPRING: Self = Self {

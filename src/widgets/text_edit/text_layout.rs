@@ -74,7 +74,7 @@ impl TextLayout {
         self.inner.map_or(Size::ZERO, |rect| rect.size)
     }
 
-    /// This field's shaping parameters as the run [`Ui::probe_text`](crate::Ui::probe_text)
+    /// This field's shaping parameters as the run [`Recorder::probe_text`](crate::widget::Recorder::probe_text)
     /// shapes: a multi-line field wraps at its inner width less [`Self::caret_reserve`], so the
     /// caret at the end of a full row stays inside; a single line is unbounded.
     pub(super) fn run<'a>(&self, text: &'a str) -> TextRun<'a> {

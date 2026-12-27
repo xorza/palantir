@@ -3,9 +3,10 @@
 use std::fmt::{self, Display, Formatter};
 use std::ops::RangeInclusive;
 
+use crate::action::Ui;
 use palantir::{
     Axis, BoundNum, ColorButton, ColorPicker, ComboBox, Configure, Justify, Panel, RadioGroup,
-    RadioLook, RgbaF32, SizeSpec, Sizing, Slider, SrgbaU8, Text, Ui, VAlign, fmt,
+    RadioLook, RgbaF32, SizeSpec, Sizing, Slider, SrgbaU8, Text, VAlign, fmt,
 };
 
 use crate::look::kit::Kit;

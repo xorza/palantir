@@ -7,7 +7,7 @@ use crate::window::window_geometry::WindowGeometry;
 use crate::window::window_placement::WindowPlacement;
 use glam::IVec2;
 
-/// Per-window options for [`Ui::open_window`](crate::Ui::open_window) and the first window of
+/// Per-window options for [`Recorder::open_window`](crate::widget::Recorder::open_window) and the first window of
 /// [`WinitHostBuilder`](crate::WinitHostBuilder). Sizes are [`Size`] in logical pixels.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[must_use]
@@ -65,7 +65,7 @@ impl WindowConfig {
     }
 
     /// Every size this config holds, checked where the config enters a host: the fields are plain
-    /// data. [`Ui::open_window`](crate::Ui::open_window) and the bootstrap window's builder.
+    /// data. [`Recorder::open_window`](crate::widget::Recorder::open_window) and the bootstrap window's builder.
     ///
     /// # Panics
     ///

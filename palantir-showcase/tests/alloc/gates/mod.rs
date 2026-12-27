@@ -62,7 +62,9 @@ struct Counted<S> {
 }
 
 impl<S: App> App for Counted<S> {
-    fn record(&mut self, frame: Frame<'_>) {
+    type Action = S::Action;
+
+    fn record(&mut self, frame: Frame<'_, S::Action>) {
         self.records += 1;
         self.app.record(frame);
     }
@@ -88,8 +90,12 @@ fn audit_page<S: App>(label: &str, budget: u64, open: impl Fn(Assets) -> S) {
 /// `frame` audited on a composing harness at the bench surface, [`WARMUP_FRAMES`] warmed, then
 /// [`MEASURE_FRAMES`] measured, 16 ms apart, so an animated scene composes at a new angle each frame;
 /// a frame that paints less than the whole is composed whole after it.
-fn audit_compose_frames(budget: u64, mut frame: impl FnMut(&mut Harness) -> FrameReport) {
+fn audit_compose_frames<A: 'static>(
+    budget: u64,
+    mut frame: impl FnMut(&mut Harness<A>) -> FrameReport,
+) {
     let mut frontend = Harness::builder(BENCH_SURFACE)
+        .actions()
         .system_scale(BENCH_DPR)
         .depth(HarnessDepth::Compose)
         .build();
