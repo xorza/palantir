@@ -52,8 +52,8 @@ cascade.
   [`clipboardData`](https://developer.mozilla.org/en-US/docs/Web/API/ClipboardEvent/clipboardData).
   Refused: a handle from `Window`, with which a record could wait on another program.
 - **`record` takes `&self`**, the other half of the rule: with `&mut self` nothing would hold the
-  record off the app. A cache a record fills is a widget's state or the `update`'s. A closure as an
-  app is a `Fn`; a harness takes a `FnMut`, which it holds in a cell. Refused: `&mut self`, as
+  record off the app. A cache a record fills is a widget's state or the `update`'s. A harness
+  takes a `FnMut`, which it holds in a cell. Refused: `&mut self`, as
   GPUI's `render`, which lets a second record change the app twice.
 - **A window's settings are the one way to its `Ui`**: theme, scale, preferences, vsync, handed to
   `Frame::begin`, which takes the frame. So a widget ahead of the settings, or settings said twice,
@@ -346,6 +346,16 @@ Why a frame runs, and what may read one.
   its kept pixels carry, and discards its baseline once the flag is off. Refused: the marks in the
   damage baseline, which repaints whole when a flag turns on too, and so hides the partial frame
   the flag is there to show.
+- **The record asks for the frames after it, `update` cannot**: a repaint asked says that what shows
+  now moves with time, so what no longer records asks no more. As GPUI's
+  [`request_animation_frame`](https://docs.rs/gpui/latest/gpui/struct.Window.html). Refused: a command
+  of `update`, which would have to know what each window shows to stop a hidden spinner's frames;
+  iced's [`window::frames`](https://docs.rs/iced/latest/iced/window/fn.frames.html), a subscription
+  whose each frame is a message, an action with nothing to do for a view that only reads the clock.
+- **Another pass is asked by what was read, never by an app outright** (`Ui::tracked_size`,
+  `Recorder::expect_center`), so it comes only where the layout moved that. A widget of palantir's
+  asks outright for what only its recorded body tells, as a radio group's Tab stop. Refused: a public
+  `request_relayout`, as egui's `request_discard`, which asks whether or not anything moved.
 - **A frame that runs the app drops the delayed repaints asked before it**; the app asks again in
   each record that still needs one, so a poll that asks in every record is one wake. egui resets
   its delay to `Duration::MAX` as a pass begins and keeps the least ask of the pass

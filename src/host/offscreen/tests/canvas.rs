@@ -11,6 +11,7 @@ use crate::gpu::device::backbuffer_out::BackbufferOut;
 use crate::gpu::device::pass_traffic::PassTraffic;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::OffscreenHost;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::mesh::Mesh;
@@ -110,7 +111,7 @@ fn a_canvas_paints_what_the_backbuffer_paints() {
     let tile = Cell::new(RgbaF32::srgba(1.0, 0.0, 0.0, 0.5));
     for frame in 0..5 {
         tile.set(RgbaF32::srgba(1.0, 0.2 * frame as f32, 0.0, 0.5));
-        let mut app = |ui: &mut Ui| scene(ui, tile.get(), &mesh);
+        let mut app = recorded_app(|ui: &mut Ui| scene(ui, tile.get(), &mesh));
         let want = if frame < 2 {
             FramePaint::Full
         } else {
@@ -141,7 +142,7 @@ fn a_canvas_paints_what_the_backbuffer_paints() {
     let whole = |on_canvas: &mut OffscreenHost, frames: u64| {
         for _ in 0..frames {
             on_canvas.window.frames.invalidate_target_contents();
-            let mut app = |ui: &mut Ui| scene(ui, tile.get(), &mesh);
+            let mut app = recorded_app(|ui: &mut Ui| scene(ui, tile.get(), &mesh));
             let report = on_canvas.frame(canvas_target.as_target(), &mut app);
             assert_eq!(report.paint, FramePaint::Full);
         }

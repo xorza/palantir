@@ -8,6 +8,7 @@ use crate::gpu::pipeline::quad_pipeline::quad_draw::QuadDraw;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::gpu::texel::TargetFormat;
 use crate::host::offscreen::OffscreenHost;
+use crate::internals::recorded_app;
 use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
 use crate::renderer::render_buffer::fill_form::{FillBrush, FillForm};
@@ -47,18 +48,24 @@ fn the_first_frame_builds_what_most_apps_draw() {
         .filter(|&draw| draw != gradient)
         .collect();
 
-    host.frame(target.as_target(), &mut |ui: &mut Ui| {
-        ui.add_shape(Shape::rect(), RgbaF32::WHITE);
-    });
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| {
+            ui.add_shape(Shape::rect(), RgbaF32::WHITE);
+        }),
+    );
     assert_eq!(built(&host, Clipping::Off), common);
     assert_eq!(built(&host, Clipping::On), common);
 
-    host.frame(target.as_target(), &mut |ui: &mut Ui| {
-        ui.add_shape(
-            Shape::triangle(Vec2::ZERO, Vec2::new(40.0, 0.0), Vec2::new(0.0, 40.0)),
-            Gradient::linear(0.0, [RgbaF32::WHITE, RgbaF32::BLACK]),
-        );
-    });
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| {
+            ui.add_shape(
+                Shape::triangle(Vec2::ZERO, Vec2::new(40.0, 0.0), Vec2::new(0.0, 40.0)),
+                Gradient::linear(0.0, [RgbaF32::WHITE, RgbaF32::BLACK]),
+            );
+        }),
+    );
     assert_eq!(built(&host, Clipping::Off), QuadDraw::ALL);
     assert_eq!(built(&host, Clipping::On), common);
 }
@@ -82,9 +89,12 @@ fn the_blur_builds_with_the_theme_that_wants_it() {
             host.set_scheme_theme(scheme, theme).unwrap();
         }
         let target = gpu.target("palantir.test.lazy_blur", UVec2::new(8, 8));
-        host.frame(target.as_target(), &mut |ui: &mut Ui| {
-            ui.add_shape(Shape::rect(), RgbaF32::WHITE);
-        });
+        host.frame(
+            target.as_target(),
+            &mut recorded_app(|ui: &mut Ui| {
+                ui.add_shape(Shape::rect(), RgbaF32::WHITE);
+            }),
+        );
         assert_eq!(host.device.backend.backdrops_ready(), ready);
     }
 }

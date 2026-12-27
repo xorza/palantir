@@ -334,6 +334,7 @@ mod present_mode_tests {
 
 mod output_validity_tests {
     use crate::display::system_scale::SystemScale;
+    use crate::internals::recorded_app;
     use crate::ui::window_frames::frame_spec::TargetKey;
     use crate::ui::window_frames::presenter::tests::new_frames;
     use glam::UVec2;
@@ -495,7 +496,10 @@ mod output_validity_tests {
             config(PresentStrategy::BackbufferCopy, true),
         );
         frames.ask_screenshot(None).unwrap();
-        let _ = frames.record(spec(UVec2::new(100, 80), 1.0), &mut |_: &mut Ui| {});
+        let _ = frames.record(
+            spec(UVec2::new(100, 80), 1.0),
+            &mut recorded_app(|_: &mut Ui| {}),
+        );
         assert!(!frames.output_valid(), "a first target discards the base");
         assert_eq!(frames.presenter.screenshots.asks.len(), 1);
 
@@ -539,7 +543,10 @@ mod output_validity_tests {
     ) -> Vec<Result<ScreenshotId, ScreenshotError>> {
         let region = |idx: usize| Some(Rect::new(idx as f32, 0.0, 1.0, 1.0));
         let got = asks.map(|idx| frames.ask_screenshot(region(idx))).collect();
-        let _ = frames.record(spec(UVec2::new(100, 80), 1.0), &mut |_: &mut Ui| {});
+        let _ = frames.record(
+            spec(UVec2::new(100, 80), 1.0),
+            &mut recorded_app(|_: &mut Ui| {}),
+        );
         got
     }
 
@@ -556,7 +563,7 @@ mod output_validity_tests {
                 &shared,
                 config(PresentStrategy::DirectAdaptive, true),
             );
-            let mut app = |_: &mut Ui| {};
+            let mut app = recorded_app(|_: &mut Ui| {});
             let at = spec(UVec2::new(100, 80), 1.0);
             let first = frames.record(at, &mut app);
             let _ = frames.build_alone(&mut frontend, first);
@@ -716,6 +723,7 @@ mod lifecycle_tests {
 
 mod record_store_tests {
     use crate::damage::DamageBase;
+    use crate::internals::recorded_app;
     use crate::ui::commands::Commands;
     use crate::ui::frame::Frame;
     use crate::ui::window::Window;
@@ -920,7 +928,7 @@ mod record_store_tests {
             label: "retained A",
             id: "window-a",
         };
-        let mut app_a = |ui: &mut Ui| scene_a.record(ui);
+        let mut app_a = recorded_app(|ui: &mut Ui| scene_a.record(ui));
         let _ = window_a.paint_at(&mut frontend, at, &mut app_a);
         window_a.presenter.damage_base = DamageBase::Prev;
         let retained = snapshot(&window_a);
@@ -935,7 +943,7 @@ mod record_store_tests {
             label: "window B has a much longer label",
             id: "window-b",
         };
-        let mut app_b = |ui: &mut Ui| scene_b.record(ui);
+        let mut app_b = recorded_app(|ui: &mut Ui| scene_b.record(ui));
         let _ = window_b.paint_at(&mut frontend, at, &mut app_b);
         window_b.presenter.damage_base = DamageBase::Prev;
         assert_eq!(snapshot(&window_a), retained);
@@ -1001,6 +1009,7 @@ mod cutout_census_tests {
     use crate::gpu::frame::submission::Route;
     use crate::gpu::pipeline::quad_pipeline::cutout_placements::{CutoutPlacements, CutoutPlacing};
     use crate::gpu::render_owner_id::RenderOwners;
+    use crate::internals::recorded_app;
     use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::layout::sizing::SizeSpec;
@@ -1043,7 +1052,7 @@ mod cutout_census_tests {
         let at = spec(UVec2::new(600, 200), 1.0);
         let cards = Cell::new(3);
         let tick = Cell::new(false);
-        let mut app = |ui: &mut Ui| {
+        let mut app = recorded_app(|ui: &mut Ui| {
             Panel::canvas()
                 .id_salt("cards")
                 .size(SizeSpec::FILL)
@@ -1072,7 +1081,7 @@ mod cutout_census_tests {
                         .chrome(Chrome::new(fill))
                         .show(ui);
                 });
-        };
+        });
         let mut placements = CutoutPlacements::default();
         let mut pool = AtlasPool::of_edge(super::DEVICE_EDGE);
         let mut damage = |cards_now: usize, tick_now: bool| {
@@ -1383,6 +1392,7 @@ mod escalation_tests {
     use crate::gpu::atlas::AtlasPool;
     use crate::gpu::frame::submission::Route;
     use crate::gpu::pipeline::quad_pipeline::cutout_placements::{CutoutPlacements, CutoutPlacing};
+    use crate::internals::recorded_app;
     use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::identity::backdrop_key::BackdropKey;
@@ -1484,7 +1494,7 @@ mod escalation_tests {
         };
         frames.presenter.note_target(spec.target);
         frames.presenter.target_marks.outlined = row.outlined;
-        let mut app = |ui: &mut Ui| bars(ui, row.backdrops);
+        let mut app = recorded_app(|ui: &mut Ui| bars(ui, row.backdrops));
         let _ = frames.record(spec, &mut app);
         let plan = bands(row.bands);
         let facts = PresentFacts {
@@ -1524,7 +1534,7 @@ mod escalation_tests {
         let mut frontend = Frontend::for_test();
         let mut rows = RowTable::default();
         let mut frames = new_frames(WindowToken(1), &shared, config(Retained, true));
-        let mut app = |ui: &mut Ui| bars(ui, 10);
+        let mut app = recorded_app(|ui: &mut Ui| bars(ui, 10));
         let report = frames.record(spec(PHYSICAL, 1.0), &mut app);
         frames.compose(
             &mut frontend,
@@ -1709,6 +1719,7 @@ mod escalation_tests {
 
 mod capture_path_tests {
     use crate::gpu::frame::submission::Route;
+    use crate::internals::recorded_app;
     use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::layout::sizing::SizeSpec;
@@ -1747,7 +1758,7 @@ mod capture_path_tests {
             ..base
         };
         frames.presenter.note_target(spec.target);
-        let mut app = |ui: &mut Ui| {
+        let mut app = recorded_app(|ui: &mut Ui| {
             Panel::canvas()
                 .id_salt("backdrops")
                 .size(SizeSpec::FILL)
@@ -1758,7 +1769,7 @@ mod capture_path_tests {
                     );
                     ui.add_shape(Shape::rect().at(backdrop), Material::blur(2.0));
                 });
-        };
+        });
         frames
             .paint_at(&mut frontend, spec, &mut app)
             .path()

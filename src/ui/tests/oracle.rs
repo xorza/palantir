@@ -8,6 +8,7 @@ use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
 use crate::internals::oracle::Oracle;
 use crate::internals::oracle_scene::{self, Knobs, SCRIPTS, SURFACE};
+use crate::internals::recorded_app;
 use crate::internals::seeded_rng::SeededRng;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::fit::Fit;
@@ -39,9 +40,13 @@ fn every_script_holds_after_each_frame() {
         for (frame, knobs) in frames {
             h.set_time(knobs.at);
             let label = format!("{} frame {frame}", script.name);
-            oracle.step(&mut h, &label, &mut |ui: &mut Ui| {
-                oracle_scene::record(ui, *knobs, &picture);
-            });
+            oracle.step(
+                &mut h,
+                &label,
+                &mut recorded_app(|ui: &mut Ui| {
+                    oracle_scene::record(ui, *knobs, &picture);
+                }),
+            );
         }
     }
 }
@@ -59,9 +64,13 @@ fn resize_between_frames() {
         SURFACE,
     ] {
         h.resize(surface);
-        oracle.step(&mut h, &format!("at {surface}"), &mut |ui: &mut Ui| {
-            oracle_scene::record(ui, Knobs::BASE, &picture);
-        });
+        oracle.step(
+            &mut h,
+            &format!("at {surface}"),
+            &mut recorded_app(|ui: &mut Ui| {
+                oracle_scene::record(ui, Knobs::BASE, &picture);
+            }),
+        );
     }
 }
 
@@ -270,20 +279,24 @@ fn a_hair_of_zoom_moves_far_content() {
     let mut h = Harness::mono(SURFACE);
     let mut oracle = Oracle::default();
     for (zoom, x) in [(1.0, 0.0), (1.0, 0.0), (1.00008, 4.0), (1.00016, 8.0)] {
-        oracle.step(&mut h, &format!("zoom {zoom}"), &mut |ui: &mut Ui| {
-            Panel::canvas()
-                .id(WidgetId::from_hash("far"))
-                .size(SizeSpec::FILL)
-                .transform(TranslateScale::new(Vec2::new(-50_000.0, 0.0), zoom))
-                .show(ui, |ui| {
-                    Block::new()
-                        .id(block)
-                        .at((50_000.0, 0.0))
-                        .size(20.0)
-                        .chrome(fill(RgbaF32::WHITE))
-                        .show(ui);
-                });
-        });
+        oracle.step(
+            &mut h,
+            &format!("zoom {zoom}"),
+            &mut recorded_app(|ui: &mut Ui| {
+                Panel::canvas()
+                    .id(WidgetId::from_hash("far"))
+                    .size(SizeSpec::FILL)
+                    .transform(TranslateScale::new(Vec2::new(-50_000.0, 0.0), zoom))
+                    .show(ui, |ui| {
+                        Block::new()
+                            .id(block)
+                            .at((50_000.0, 0.0))
+                            .size(20.0)
+                            .chrome(fill(RgbaF32::WHITE))
+                            .show(ui);
+                    });
+            }),
+        );
         let rect = h.rect(block).unwrap();
         // One step of an f32 at 50,000 is 1/256.
         assert!((rect.min.x - x).abs() <= 1.0 / 128.0, "{zoom}: {rect:?}");
@@ -299,22 +312,26 @@ fn a_huge_scale_holds_the_frame() {
         .build();
     let mut oracle = Oracle::default();
     for scale in [1.0, 1e37, f32::MAX, 1.0] {
-        oracle.step(&mut h, &format!("scale {scale}"), &mut |ui: &mut Ui| {
-            let canvas = Panel::canvas().auto_id().size(SizeSpec::FILL);
-            canvas
-                .padding(10.0)
-                .transform(TranslateScale::from_scale(scale))
-                .show(ui, |ui| {
-                    let inner = Panel::canvas().auto_id().at((30.0, 5.0)).size(50.0);
-                    inner
-                        .transform(TranslateScale::from_scale(scale))
-                        .show(ui, |ui| {
-                            Text::new("far").auto_id().show(ui);
-                            let block = Block::new().auto_id().at((5.0, 7.0)).size(20.0);
-                            block.chrome(fill(RgbaF32::WHITE)).show(ui);
-                        });
-                });
-        });
+        oracle.step(
+            &mut h,
+            &format!("scale {scale}"),
+            &mut recorded_app(|ui: &mut Ui| {
+                let canvas = Panel::canvas().auto_id().size(SizeSpec::FILL);
+                canvas
+                    .padding(10.0)
+                    .transform(TranslateScale::from_scale(scale))
+                    .show(ui, |ui| {
+                        let inner = Panel::canvas().auto_id().at((30.0, 5.0)).size(50.0);
+                        inner
+                            .transform(TranslateScale::from_scale(scale))
+                            .show(ui, |ui| {
+                                Text::new("far").auto_id().show(ui);
+                                let block = Block::new().auto_id().at((5.0, 7.0)).size(20.0);
+                                block.chrome(fill(RgbaF32::WHITE)).show(ui);
+                            });
+                    });
+            }),
+        );
     }
 }
 

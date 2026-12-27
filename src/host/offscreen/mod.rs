@@ -35,7 +35,6 @@ use crate::ui::commands::UiCommands;
 use crate::ui::frame_report::FrameReport;
 use crate::ui::window::Window;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
-use crate::ui::window_settings::WindowSettings;
 use crate::window::window_commands::WindowCommand;
 use crate::window::window_token::WindowToken;
 
@@ -102,13 +101,6 @@ impl OffscreenHost {
 }
 
 impl<A: 'static> OffscreenHost<A> {
-    /// Edit the settings the window holds, which its frames run under where the app is a closure,
-    /// and ask for a frame where what it shows moved. An [`App`] says its own at each record.
-    pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self {
-        self.window.frames.edit_settings(edit);
-        self
-    }
-
     /// What the host's windows load through.
     pub fn assets(&self) -> Assets {
         Assets::new(self.window.cpu.resources.clone())
@@ -276,9 +268,17 @@ pub(crate) mod internals {
     use crate::theme::color_scheme::ColorScheme;
     use crate::theme::error::ThemeEffectError;
     use crate::ui::window_frames::WindowFrames;
+    use crate::ui::window_settings::WindowSettings;
     use std::rc::Rc;
 
     impl<A: 'static> OffscreenHost<A> {
+        /// Edit the settings the window holds, which a [`recorded_app`](crate::internals::recorded_app)
+        /// runs under, and ask for a frame where what it shows moved.
+        pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self {
+            self.window.frames.edit_settings(edit);
+            self
+        }
+
         /// Load `theme` and show it for `scheme`, as an app does at a record.
         ///
         /// # Errors

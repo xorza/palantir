@@ -18,8 +18,13 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   Refused: a `bool` setter for each, which keeps what is set and what is read in two forms
   ([C-CUSTOM-TYPE](https://rust-lang.github.io/api-guidelines/type-safety.html)). Cost: a caller
   that moves one states the others.
-- **A closure is still an app**, a `Fn(&mut Ui<Infallible>)` with the stock settings, so a row in it
-  does not compile.
+- **A closure is not an app.** It has no `update`, so no row in it could do anything. A harness
+  takes one and keeps its actions (`Recorded`), as egui_kittest's
+  [`Harness::new_ui_state`](https://docs.rs/egui_kittest/latest/egui_kittest/struct.Harness.html)
+  does. Refused: a closure that holds the state, as eframe's
+  [`run_ui_native`](https://docs.rs/eframe/latest/eframe/fn.run_ui_native.html) takes, a second way to
+  write an app, whose record changes it. Cost: a session or a capture runs an `App`, so a test that
+  drives a lone widget by them writes a small one.
 - **An agent's `query` runs as an update does**: `&mut` the app, the window to read, commands to ask
   with. Refused: the window's `Recorder`, whose record is over.
 - **A harness is `Harness<A>`** and `Harness::take_actions()` hands the list over, as a test's
@@ -27,8 +32,9 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   the hasher, and `HarnessBuilder::actions::<A>()` sets another.
 - **`Harness<A = Infallible>` and `OffscreenHost<A = Infallible>` have the default `Ui` lacks**, as
   a test names them alone, and their constructors settle it.
-- **A closure, a harness and an `OffscreenHost` have settings to edit** (`edit_settings`), as a
-  closure has no state to say them from. An app that calls `begin` says its own over them.
+- **A harness has settings to edit** (`edit_settings`), as a closure has no state to say them from.
+  An app says its own over them (`Frame::begin`), so an `OffscreenHost` has none to edit but in
+  tests.
 - **Vsync is said by the record alone.** Refused: a setter on the host's builder, a second route,
   for one swapchain rebuild ahead of the first frame.
 - **A host tells each window its facts as they move**, by value, in the call that asks for the frame

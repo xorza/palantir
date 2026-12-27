@@ -27,6 +27,7 @@ use crate::icons::icon_table::IconTable;
 use crate::icons::test_internals::{ONE_COLOR, TWO_COLORS};
 use crate::image_registry::error::ImageSizeError;
 use crate::image_registry::image_handle::ImageHandle;
+use crate::internals::recorded_app;
 use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
@@ -367,7 +368,7 @@ fn a_loss_inside_a_frame_that_grows_a_buffer_submits_nothing_that_panics() {
     let mut host = OffscreenHost::builder(gpu.handles())
         .shaper(TextShaper::test_mono())
         .build();
-    let mut blocks = |ui: &mut Ui| {
+    let mut blocks = recorded_app(|ui: &mut Ui| {
         Panel::canvas().auto_id().show(ui, |ui| {
             for y in 0..SIDE {
                 for x in 0..SIDE {
@@ -380,9 +381,9 @@ fn a_loss_inside_a_frame_that_grows_a_buffer_submits_nothing_that_panics() {
                 }
             }
         });
-    };
+    });
     let target = gpu.target("palantir.test.recovery.grow", UVec2::splat(SIDE));
-    host.frame(target.as_target(), &mut |_: &mut Ui| {});
+    host.frame(target.as_target(), &mut recorded_app(|_: &mut Ui| {}));
     host.halves(target.as_target(), &mut blocks, |_, _| gpu.lose());
     assert!(host.is_device_lost());
 }
@@ -399,14 +400,14 @@ fn a_screenshot_asked_before_the_loss_lands_after_it() {
     let region = Rect::new(2.0, 2.0, 8.0, 6.0);
     let [id, whole] =
         [Some(region), None].map(|region| host.frames_mut().ask_screenshot(region).unwrap());
-    let mut app = |ui: &mut Ui| {
+    let mut app = recorded_app(|ui: &mut Ui| {
         Block::new()
             .id_salt("tile")
             .at((4.0, 4.0))
             .size(4.0)
             .chrome(Chrome::new(RgbaF32::hex(0xd23f7a)))
             .show(ui);
-    };
+    });
     let size = UVec2::new(16, 12);
     host.frame(
         first

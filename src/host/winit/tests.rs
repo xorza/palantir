@@ -12,6 +12,7 @@ use crate::gpu::surface::surface_manager::{
     FirstWindow, HostGpuConfig, SurfaceManager, SurfaceStartup,
 };
 use crate::gpu::surface::window_surface::{Acquired, TargetContents};
+use crate::host::harness::recorded::Recorded;
 use crate::host::winit::config::WinitHostConfig;
 use crate::host::winit::error::WinitHostError;
 use crate::host::winit::frame_log::FrameLog;
@@ -95,16 +96,16 @@ fn an_app_drops_after_the_handles_read_no_window() {
 /// that ended keeps its result and still lowers the latch.
 #[test]
 fn a_host_with_no_window_keeps_tasks_and_ends_at_a_quit() {
-    type Closure = fn(&mut Ui<Infallible>);
+    type Still = Recorded<fn(&mut Ui<Infallible>), Infallible>;
     let bootstrap = || {
-        HostPhase::<Closure>::Bootstrap(Bootstrap {
+        HostPhase::<Still>::Bootstrap(Bootstrap {
             token: WindowToken(1),
             config: WinitHostConfig::default(),
             create_app: None,
             pending_tasks: Vec::new(),
         })
     };
-    let lowers_latch = |phase: &mut HostPhase<Closure>| {
+    let lowers_latch = |phase: &mut HostPhase<Still>| {
         let latch = WakeLatch::default();
         assert!(latch.raise());
         phase.on_user_event(UserEvent::Repaint(WindowToken(1), latch.clone()));
@@ -124,7 +125,7 @@ fn a_host_with_no_window_keeps_tasks_and_ends_at_a_quit() {
     let HostPhase::Bootstrap(Bootstrap { pending_tasks, .. }) = &mut phase else {
         panic!("no window opened, and none was asked to close: {phase:?}");
     };
-    let mut app: Closure = |_| {};
+    let mut app = Still::new(|_| {}, Vec::new());
     for task in pending_tasks.drain(..) {
         task(&mut app);
     }

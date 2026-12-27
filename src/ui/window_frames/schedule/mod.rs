@@ -298,7 +298,7 @@ impl FrameSchedule {
                 record.asks.relayout,
                 format_args!(
                     "a relayout loop: the last pass of each of {frames} frames asked for another, \
-                     by Recorder::request_relayout or by a layout that moved what the pass read",
+                     by a layout that moved what the pass read or a widget whose content changed",
                 ),
             );
             // Refused: a second pass, inside which a widget that hides while hovered would swing.

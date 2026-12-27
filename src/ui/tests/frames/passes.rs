@@ -15,6 +15,7 @@ use crate::host::harness::test_internals::Taking;
 use crate::input::test_internals::{Heard, listen};
 use crate::internals::log_capture::captured;
 use crate::internals::panic_probe;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -457,7 +458,8 @@ fn two_windows_in_one_loop_stop_each_other() {
                 if !owed[at] {
                     continue;
                 }
-                let frame = windows[at].step_recorded(&mut |ui: &mut Ui| ui.request_relayout());
+                let frame = windows[at]
+                    .step_recorded(&mut recorded_app(|ui: &mut Ui| ui.request_relayout()));
                 owed[at] = frame.repaint_requested();
                 if let Some(cause) = frame.leads {
                     windows[1 - at].frames_mut().request_follow(cause);
@@ -541,7 +543,9 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
                 h.frames_mut().request_frame();
             }
             if does == Does::IsQueried {
-                h.session(&mut |_: &mut Ui| {}).query(|_, _, _| ()).unwrap();
+                h.session(&mut recorded_app(|_: &mut Ui| {}))
+                    .query(|_, _, _| ())
+                    .unwrap();
             }
             let mut record = |ui: &mut Ui| {
                 let y = match does {

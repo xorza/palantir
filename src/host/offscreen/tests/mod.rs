@@ -12,6 +12,7 @@ use crate::gpu::render_owner_id::RenderOwners;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::headless_window::record_window_commands;
 use crate::internals::panic_probe;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::rect::Rect;
@@ -163,7 +164,7 @@ fn a_painted_frame_leaves_its_window_commands_to_read() {
         commands.open_window(WindowToken(1), WindowConfig::new("other"));
         commands.close_window(WindowToken(2));
     });
-    host.frame(texture.as_target(), &mut |_: &mut Ui| {});
+    host.frame(texture.as_target(), &mut recorded_app(|_: &mut Ui| {}));
     assert_eq!(
         host.window_commands(),
         [
@@ -187,7 +188,7 @@ fn a_manual_host_stamps_frames_with_the_time_it_was_moved_to() {
         .time(OffscreenTime::Manual)
         .build();
     let texture = gpu.target("palantir.offscreen.time", UVec2::new(8, 8));
-    let mut app = |ui: &mut Ui| ui.request_repaint_after(Duration::from_secs(1));
+    let mut app = recorded_app(|ui: &mut Ui| ui.request_repaint_after(Duration::from_secs(1)));
     let mut wake = |host: &mut OffscreenHost| host.frame(texture.as_target(), &mut app).repaint_at;
     assert_eq!(
         wake(&mut host),
@@ -221,13 +222,13 @@ fn a_retained_partial_frame_repaints_the_target_in_place() {
     host.set_window_bg(RgbaF32::BLACK);
     let texture = gpu.target("palantir.offscreen.retained", UVec2::new(32, 8));
     let color = Cell::new(RgbaF32::WHITE);
-    let mut app = |ui: &mut Ui| {
+    let mut app = recorded_app(|ui: &mut Ui| {
         Block::new()
             .id_salt("tile")
             .size(4.0)
             .chrome(Chrome::new(color.get()))
             .show(ui);
-    };
+    });
     let mut frame = |host: &mut OffscreenHost| host.frame_path(texture.as_target(), &mut app);
     let path = frame(&mut host).expect("the first frame paints");
     assert_eq!(path.route, Route::Direct);
@@ -318,7 +319,7 @@ fn a_retained_target_keeps_no_damage_outline() {
                 ..DebugOverlayConfig::default()
             }
         });
-        let mut app = scene(frame % 2 == 1);
+        let mut app = recorded_app(scene(frame % 2 == 1));
         let path = retained
             .frame_path(texture.as_target(), &mut app)
             .expect("each frame changes something");
@@ -331,7 +332,7 @@ fn a_retained_target_keeps_no_damage_outline() {
         );
     }
     let reference = gpu.target("palantir.offscreen.unoutlined", UVec2::new(32, 16));
-    host(false).frame(reference.as_target(), &mut scene(false));
+    host(false).frame(reference.as_target(), &mut recorded_app(scene(false)));
     assert_eq!(texture.read_back(), reference.read_back());
 }
 
@@ -375,7 +376,7 @@ fn a_retained_target_without_copies_captures_through_the_backbuffer() {
         (true, true, false, true),
         (false, true, true, false),
     ] {
-        let mut app = scene(under, away);
+        let mut app = recorded_app(scene(under, away));
         let path = host
             .frame_path(texture.as_target(), &mut app)
             .expect("each frame changes something");
@@ -397,13 +398,13 @@ fn the_gpu_half_completes_what_the_cpu_half_leaves_pending() {
         .shaper(TextShaper::test_mono())
         .build();
     let texture = gpu.target("palantir.offscreen.validity", UVec2::new(64, 48));
-    let mut app = |ui: &mut Ui| {
+    let mut app = recorded_app(|ui: &mut Ui| {
         Block::new()
             .id_salt("tile")
             .size(10.0)
             .chrome(Chrome::new(RgbaF32::WHITE))
             .show(ui);
-    };
+    });
 
     for (frame, paints) in [(0, true), (1, false)] {
         host.halves(texture.as_target(), &mut app, |built, frames| {
@@ -436,14 +437,14 @@ fn a_screenshot_request_carries_to_the_frame_that_paints_it() {
     let mut host = OffscreenHost::builder(gpu.handles())
         .shaper(TextShaper::test_mono())
         .build();
-    let mut scene = |ui: &mut Ui| {
+    let mut scene = recorded_app(|ui: &mut Ui| {
         Block::new()
             .id_salt("tile")
             .at((18.0, 8.0))
             .size(10.0)
             .chrome(Chrome::new(RgbaF32::hex(0xd23f7a)))
             .show(ui);
-    };
+    });
 
     let large = gpu.target("palantir.offscreen.capture.large", UVec2::new(64, 48));
     host.frame(large.as_target(), &mut scene);
@@ -488,14 +489,14 @@ fn a_whole_window_ask_takes_the_window_that_paints_it() {
     let mut host = OffscreenHost::builder(gpu.handles())
         .shaper(TextShaper::test_mono())
         .build();
-    let mut app = |ui: &mut Ui| {
+    let mut app = recorded_app(|ui: &mut Ui| {
         Block::new()
             .id_salt("tile")
             .at((18.0, 8.0))
             .size(10.0)
             .chrome(Chrome::new(RgbaF32::hex(0xd23f7a)))
             .show(ui);
-    };
+    });
     let empty = Rect::new(4.0, 4.0, 0.0, 3.0);
     assert_eq!(
         host.frames_mut().ask_screenshot(Some(empty)),
@@ -540,7 +541,7 @@ fn a_carried_request_the_window_shrank_past_is_refused_in_its_turn() {
     let mut host = OffscreenHost::builder(gpu.handles())
         .shaper(TextShaper::test_mono())
         .build();
-    let mut still = |_: &mut Ui| {};
+    let mut still = recorded_app(|_: &mut Ui| {});
     let large = gpu.target("palantir.offscreen.capture.large", UVec2::new(64, 48));
     host.frame(large.as_target(), &mut still);
     let gone = Some(Rect::new(40.0, 30.0, 10.0, 10.0));
@@ -603,7 +604,7 @@ fn the_system_facts_seed_at_build_and_change_by_setter() {
     assert_eq!(host.window().color_scheme(), ColorScheme::Light);
     assert_eq!(host.window().reductions(), Reductions::ALL);
     let texture = gpu.target("palantir.offscreen.facts", UVec2::new(8, 8));
-    let mut app = |_: &mut Ui| {};
+    let mut app = recorded_app(|_: &mut Ui| {});
     host.frame(texture.as_target(), &mut app);
     let display = host.window().display();
     assert_eq!(
@@ -643,7 +644,7 @@ fn a_waker_wake_is_pending_until_a_frame_takes_it() {
         .time(OffscreenTime::Manual)
         .build();
     let texture = gpu.target("palantir.offscreen.wake", UVec2::new(8, 8));
-    host.frame(texture.as_target(), &mut |_: &mut Ui| {});
+    host.frame(texture.as_target(), &mut recorded_app(|_: &mut Ui| {}));
     assert!(!host.has_pending_wake(), "nothing woke it yet");
     assert!(
         !host.wait_for_wake(Duration::ZERO),
@@ -655,6 +656,6 @@ fn a_waker_wake_is_pending_until_a_frame_takes_it() {
         host.wait_for_wake(Duration::ZERO),
         "a pending wake ends the wait at once"
     );
-    host.frame(texture.as_target(), &mut |_: &mut Ui| {});
+    host.frame(texture.as_target(), &mut recorded_app(|_: &mut Ui| {}));
     assert!(!host.has_pending_wake(), "the frame took the wake");
 }

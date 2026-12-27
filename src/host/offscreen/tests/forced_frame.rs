@@ -7,6 +7,7 @@ use crate::damage::dirty_backdrops::DirtyBackdrops;
 use crate::damage::region::DamageRegion;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::OffscreenHost;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
@@ -66,7 +67,7 @@ fn a_forced_frame_paints_its_decision_and_keeps_the_screen() {
         .swapchain_present()
         .build();
     let target = gpu.target("palantir.test.forced", SIZE);
-    let mut app = |ui: &mut Ui| scene(ui, false);
+    let mut app = recorded_app(|ui: &mut Ui| scene(ui, false));
     assert_eq!(
         host.frame(target.as_target(), &mut app).paint,
         FramePaint::Full
@@ -116,7 +117,7 @@ fn a_forced_frame_stales_the_backdrops_its_change_touches() {
         .swapchain_present()
         .build();
     let target = gpu.target("palantir.test.forced_backdrop", SIZE);
-    let mut app = |ui: &mut Ui| scene(ui, true);
+    let mut app = recorded_app(|ui: &mut Ui| scene(ui, true));
     host.frame(target.as_target(), &mut app);
     host.frame(target.as_target(), &mut app);
     let far = Rect::new(0.0, 0.0, 4.0, 4.0);

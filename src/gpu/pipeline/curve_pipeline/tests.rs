@@ -9,6 +9,7 @@ use crate::gpu::pipeline::curve_pipeline::{
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::rect::Rect;
@@ -123,8 +124,10 @@ impl Canvas {
     }
 
     /// The red of every texel, by rows, of a frame of `scene` alone.
-    fn paint(&mut self, mut scene: impl Fn(&mut Ui)) -> Vec<f32> {
-        self.window.capture(&mut scene, &mut self.pixels).unwrap();
+    fn paint(&mut self, scene: impl Fn(&mut Ui)) -> Vec<f32> {
+        self.window
+            .capture(&mut recorded_app(scene), &mut self.pixels)
+            .unwrap();
         let texels = self.pixels.as_chunks::<8>().0;
         texels
             .iter()

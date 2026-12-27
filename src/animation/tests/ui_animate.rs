@@ -13,6 +13,7 @@ use crate::animation::easing::Easing;
 use crate::animation::motion_role::MotionRole;
 use crate::animation::tests::support::{self, AnimationUi, SLOT};
 use crate::host::harness::Harness;
+use crate::internals::recorded_app;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::Sizing;
@@ -61,13 +62,13 @@ fn animate_drives_repaint_until_settle() {
     assert!(repaint, "in-flight animation must request repaint");
 
     // FAST is 120 ms; frame `n` after the retarget has spent n × 16 ms: 112 at 7, 128 at 8.
-    let frames = h.settled(&mut |ui: &mut Ui| {
+    let frames = h.settled(&mut recorded_app(|ui: &mut Ui| {
         let _ = ui.animate(
             AnimationRequest::new(id, SLOT, 1.0_f32),
             AnimationSpec::FAST,
         );
         Block::new().id(id).show(ui);
-    });
+    }));
     assert_eq!(frames, 8, "the 8th 16 ms frame passes 120 ms");
 }
 

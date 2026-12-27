@@ -8,6 +8,7 @@ use crate::host::harness::*;
 use crate::input::capture::DOUBLE_CLICK_INTERVAL;
 use crate::input::test_internals::Heard;
 use crate::internals::panic_probe;
+use crate::internals::recorded_app;
 use crate::ui::internals::Ui;
 use crate::ui::resources::UiResources;
 
@@ -118,7 +119,7 @@ fn settle_counts_the_frames_a_motion_takes() {
     harness.frame(&mut record);
     to.set(1.0);
     harness.frame(&mut record);
-    assert_eq!(harness.session(&mut record).settle(), Ok(4));
+    assert_eq!(harness.session(&mut recorded_app(record)).settle(), Ok(4));
     assert_eq!(harness.time, tick * 4);
 }
 

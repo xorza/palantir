@@ -2,11 +2,8 @@
 //! winit's `ApplicationHandler` sits beside its event loop. Refused: a top-level `app` module for
 //! the contract alone, which made a cycle with `ui`.
 
-use std::cell::RefCell;
-use std::convert::Infallible;
 use std::vec;
 
-use crate::ui::Ui;
 use crate::ui::commands::Commands;
 use crate::ui::frame::Frame;
 use crate::ui::window::Window;
@@ -19,7 +16,7 @@ use crate::ui::window::Window;
 /// records when it shows again. A frame recorded only to follow another's asks no window to
 /// follow it in turn.
 pub trait App {
-    /// What the rows of its records give, as [`Ui`] names it.
+    /// What the rows of its records give, as [`Ui`](crate::Ui) names it.
     type Action: 'static;
 
     /// Take what the person did in `window` since its last frame, each edge as the action its
@@ -54,47 +51,5 @@ pub trait App {
     /// frame. Default `false`.
     fn is_busy(&self) -> bool {
         false
-    }
-}
-
-/// A closure is the app of a host with one window: it records every window it is asked for, under
-/// the settings the window holds: the stock ones, or what a [`Harness`](crate::Harness) or an
-/// [`OffscreenHost`](crate::OffscreenHost) [edits](crate::Harness::edit_settings).
-impl<F: Fn(&mut Ui<Infallible>)> App for F {
-    type Action = Infallible;
-
-    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
-
-    fn record(&self, frame: Frame<'_, Self::Action>) {
-        self(frame.keep());
-    }
-}
-
-/// A closure as the app of a window whose rows give an `A`, for the hosts that step one frame of it.
-/// Its `update` keeps the actions for the caller. The closure may count its records or keep what a
-/// `show` gave, as a test does, so it sits in a cell.
-pub(crate) struct Recorded<F, A> {
-    record: RefCell<F>,
-    pub(crate) actions: Vec<A>,
-}
-
-impl<A, F: FnMut(&mut Ui<A>)> Recorded<F, A> {
-    pub(crate) const fn new(record: F, actions: Vec<A>) -> Self {
-        Self {
-            record: RefCell::new(record),
-            actions,
-        }
-    }
-}
-
-impl<A: 'static, F: FnMut(&mut Ui<A>)> App for Recorded<F, A> {
-    type Action = A;
-
-    fn update(&mut self, _: &Window, actions: vec::Drain<'_, A>, _: &mut Commands<A>) {
-        self.actions.extend(actions);
-    }
-
-    fn record(&self, frame: Frame<'_, A>) {
-        (self.record.borrow_mut())(frame.keep());
     }
 }

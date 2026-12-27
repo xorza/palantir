@@ -8,6 +8,7 @@ use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::harness::Harness;
 use crate::host::offscreen::{OffscreenHost, OffscreenTime};
 use crate::image_registry::texture_limit::TextureLimit;
+use crate::internals::recorded_app;
 use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
@@ -111,8 +112,11 @@ fn a_load_inside_a_frame_takes_the_next_one() {
             let recorded = harness.step(|ui| app(&recorder, ui)).repaint_requested;
             (
                 recorded,
-                host.frame(target.as_target(), &mut |ui: &mut Ui| app(&painter, ui))
-                    .repaint_requested,
+                host.frame(
+                    target.as_target(),
+                    &mut recorded_app(|ui: &mut Ui| app(&painter, ui)),
+                )
+                .repaint_requested,
             )
         };
         frame(false);

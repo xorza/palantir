@@ -8,6 +8,7 @@ use crate::display::system_scale::SystemScale;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::{OffscreenHost, OffscreenTime};
+use crate::internals::recorded_app;
 use crate::text::shaper::TextShaper;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
@@ -40,7 +41,7 @@ fn a_transition_of_font_sizes_fits_one_page_and_evicts_nothing() {
     let frame = |host: &mut OffscreenHost| {
         host.advance(Duration::from_millis(16));
         host.set_system_scale(SystemScale::new(2.0).unwrap())
-            .frame(target.as_target(), &mut |ui: &mut Ui| scene(ui));
+            .frame(target.as_target(), &mut recorded_app(scene));
         host.window().theme().text.font_size
     };
     for _ in 0..3 {

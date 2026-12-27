@@ -30,6 +30,7 @@ use crate::gpu::surface::owned_target::OwnedTarget;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
 use crate::host::offscreen::OffscreenHost;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::lens::Lens;
 use crate::primitives::geometry::rect::Rect;
@@ -215,18 +216,22 @@ fn composite(c: &mut Criterion, backends: &Backends, backend: Backend) {
                 let target = gpu.target("palantir.bench.backdrop_composite", UVec2::splat(side));
                 let mut frames = WholeFrames::new(gpu);
                 let mut frame = || {
-                    frames.frame(gpu, &target, &mut |ui: &mut internals::Ui| {
-                        Panel::canvas()
-                            .id_salt("backdrop-composite-bench")
-                            .size(SizeSpec::FILL)
-                            .show(ui, |ui| {
-                                ui.add_shape(
-                                    Shape::rect().at(Rect::new(10.0, 10.0, 100.0, 100.0)),
-                                    RgbaF32::WHITE,
-                                );
-                                ui.add_shape(Shape::rect(), look.paint(SIGMA));
-                            });
-                    });
+                    frames.frame(
+                        gpu,
+                        &target,
+                        &mut recorded_app(|ui: &mut internals::Ui| {
+                            Panel::canvas()
+                                .id_salt("backdrop-composite-bench")
+                                .size(SizeSpec::FILL)
+                                .show(ui, |ui| {
+                                    ui.add_shape(
+                                        Shape::rect().at(Rect::new(10.0, 10.0, 100.0, 100.0)),
+                                        RgbaF32::WHITE,
+                                    );
+                                    ui.add_shape(Shape::rect(), look.paint(SIGMA));
+                                });
+                        }),
+                    );
                     let host = &frames.host;
                     assert_eq!(host.last_render_buffer().backdrops.len(), 1, "one backdrop");
                     // The main pass spans the backdrop's capture and blur, timed by

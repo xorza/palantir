@@ -4,6 +4,7 @@ use glam::UVec2;
 
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::OffscreenHost;
+use crate::internals::recorded_app;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::paint::image::Image;
@@ -37,10 +38,10 @@ fn an_image_split_over_frames_paints_as_a_whole_one() {
     assert!(!split.is_resident(), "4 rows wait for a frame");
 
     let painted = [whole, split].map(|handle| {
-        let mut app = |ui: &mut Ui| {
+        let mut app = recorded_app(|ui: &mut Ui| {
             let at = Rect::new(0.0, 0.0, 2048.0, 8.0);
             ui.add_shape(Shape::rect().at(at), ImagePaint::new(handle.clone()));
-        };
+        });
         let target = gpu.target("palantir.test.image_streams", UVec2::new(2048, 8));
         host.frame(target.as_target(), &mut app);
         assert!(handle.is_resident());
@@ -70,9 +71,12 @@ fn an_image_updated_out_of_sight_waits_for_one_frame() {
         let hidden = host.assets().load_image(&image).unwrap();
         let target = gpu.target("palantir.test.image_streams", UVec2::splat(16));
         let waiting = [(); 3].map(|()| {
-            host.frame(target.as_target(), &mut |_: &mut Ui| {
-                hidden.update(&image).unwrap();
-            });
+            host.frame(
+                target.as_target(),
+                &mut recorded_app(|_: &mut Ui| {
+                    hidden.update(&image).unwrap();
+                }),
+            );
             host.device.backend.image_store().unsubmitted_bytes()
         });
         assert_eq!(waiting, want, "presents {presents}");

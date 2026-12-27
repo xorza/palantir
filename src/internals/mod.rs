@@ -32,9 +32,10 @@ pub(crate) mod size_trio;
 #[cfg(test)]
 pub(crate) mod srgb_reference;
 
+use crate::host::harness::recorded::Recorded;
 use crate::text;
 use crate::ui;
-use crate::ui::app::{App, Recorded};
+use crate::ui::app::App;
 use crate::ui::window::Window;
 
 /// What the main pass recorded, which [`main_pass_counts`] reads.

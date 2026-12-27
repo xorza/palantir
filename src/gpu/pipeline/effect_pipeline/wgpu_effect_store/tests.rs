@@ -11,6 +11,7 @@ use crate::gpu::surface::owned_target::OwnedTarget;
 use crate::gpu::test_gpu::{headless_test_gpu, isolated_headless_test_gpu};
 use crate::gpu::texel::TargetFormat;
 use crate::host::offscreen::{OffscreenHost, OffscreenTime};
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::effect::effect_name::EffectName;
@@ -108,18 +109,21 @@ fn an_effect_builds_where_a_use_wants_it() {
             EffectSource::new(solid("1.0, 0.0, 0.0")).prebuild(true),
         )
         .unwrap();
-    host.frame(target.as_target(), &mut |ui: &mut Ui| {
-        ui.add_shape(Shape::rect(), RgbaF32::WHITE);
-    });
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| {
+            ui.add_shape(Shape::rect(), RgbaF32::WHITE);
+        }),
+    );
     let store = |host: &OffscreenHost| {
         host.effect_store()
             .built_effects(ShapeForm::Box, Clipping::Off)
     };
     assert_eq!(store(&host), [false, false, true, false, false, true]);
 
-    let mut blue = |ui: &mut Ui| {
+    let mut blue = recorded_app(|ui: &mut Ui| {
         ui.add_shape(Shape::rect(), EffectPaint::new(BLUE, ()));
-    };
+    });
     host.frame(target.as_target(), &mut blue);
     assert_eq!(store(&host), [false, false, true, false, true, true]);
     assert_eq!(
@@ -136,15 +140,21 @@ fn an_effect_builds_where_a_use_wants_it() {
         SrgbaU8::rgb(0, 255, 0)
     );
 
-    host.frame(target.as_target(), &mut |ui: &mut Ui| {
-        ui.add_shape(Shape::rect(), RgbaF32::WHITE);
-        ui.add_shape(Shape::rect(), Material::blur(3.0));
-    });
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| {
+            ui.add_shape(Shape::rect(), RgbaF32::WHITE);
+            ui.add_shape(Shape::rect(), Material::blur(3.0));
+        }),
+    );
     assert_eq!(store(&host), [false, false, true, false, true, true]);
-    host.frame(target.as_target(), &mut |ui: &mut Ui| {
-        ui.add_shape(Shape::rect(), RgbaF32::WHITE);
-        ui.add_shape(Shape::rect(), Material::glass(Lens::WINDOW_GLASS));
-    });
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| {
+            ui.add_shape(Shape::rect(), RgbaF32::WHITE);
+            ui.add_shape(Shape::rect(), Material::glass(Lens::WINDOW_GLASS));
+        }),
+    );
     assert_eq!(store(&host), [false, false, true, true, true, true]);
 
     let triangles = |host: &OffscreenHost| {
@@ -152,12 +162,15 @@ fn an_effect_builds_where_a_use_wants_it() {
             .built_effects(ShapeForm::Triangle, Clipping::Off)
     };
     assert_eq!(triangles(&host), [false; 6]);
-    host.frame(target.as_target(), &mut |ui: &mut Ui| {
-        ui.add_shape(
-            Shape::triangle(Vec2::ZERO, Vec2::new(8.0, 0.0), Vec2::new(0.0, 8.0)),
-            EffectPaint::new(BLUE, ()),
-        );
-    });
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| {
+            ui.add_shape(
+                Shape::triangle(Vec2::ZERO, Vec2::new(8.0, 0.0), Vec2::new(0.0, 8.0)),
+                EffectPaint::new(BLUE, ()),
+            );
+        }),
+    );
     assert_eq!(triangles(&host), [false, false, false, false, true, false]);
     assert_eq!(store(&host), [false, false, true, true, true, true]);
     assert_eq!(
@@ -185,22 +198,28 @@ fn a_want_builds_the_clipped_half_too() {
         host.effect_store().built_effects(ShapeForm::Box, clipping)
     };
     let wanted = [false, false, true, false, true, true];
-    host.frame(target.as_target(), &mut |ui: &mut Ui| {
-        ui.add_shape(Shape::rect(), EffectPaint::new(BLUE, ()));
-    });
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| {
+            ui.add_shape(Shape::rect(), EffectPaint::new(BLUE, ()));
+        }),
+    );
     assert_eq!(built(&host, Clipping::Off), wanted);
     assert_eq!(built(&host, Clipping::On), wanted);
 
-    host.frame(target.as_target(), &mut |ui: &mut Ui| {
-        Panel::canvas()
-            .id_salt("rounded")
-            .size(8.0)
-            .chrome(Chrome::rounded(RgbaF32::WHITE, Corners::all(3.0)))
-            .clip(ClipMode::Rounded)
-            .show(ui, |ui| {
-                ui.add_shape(Shape::rect(), EffectPaint::new(BLUE, ()));
-            });
-    });
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| {
+            Panel::canvas()
+                .id_salt("rounded")
+                .size(8.0)
+                .chrome(Chrome::rounded(RgbaF32::WHITE, Corners::all(3.0)))
+                .clip(ClipMode::Rounded)
+                .show(ui, |ui| {
+                    ui.add_shape(Shape::rect(), EffectPaint::new(BLUE, ()));
+                });
+        }),
+    );
     assert_eq!(built(&host, Clipping::On), wanted);
     assert_eq!(
         target.read_back().texel(UVec2::new(4, 4)),
@@ -226,10 +245,10 @@ fn a_window_theme_builds_its_press_effects_at_the_next_record() {
         });
         theme
     };
-    let mut nothing = |_: &mut Ui| {};
-    let mut fill = |ui: &mut Ui| {
+    let mut nothing = recorded_app(|_: &mut Ui| {});
+    let mut fill = recorded_app(|ui: &mut Ui| {
         ui.add_shape(Shape::rect(), RgbaF32::WHITE);
-    };
+    });
 
     let (mut host, target) = host();
     host.set_scheme_theme(ColorScheme::Dark, sparkle()).unwrap();
@@ -312,9 +331,9 @@ fn a_recovery_builds_again_what_the_registry_wants() {
             EffectSource::new(solid("1.0, 0.0, 0.0")).prebuild(true),
         )
         .unwrap();
-    let mut blue = |ui: &mut Ui| {
+    let mut blue = recorded_app(|ui: &mut Ui| {
         ui.add_shape(Shape::rect(), EffectPaint::new(BLUE, ()));
-    };
+    });
     let window = |gpu: &Gpu| {
         OwnedTarget::window(
             gpu,
@@ -365,10 +384,10 @@ fn a_new_format_builds_the_loaded_effects() {
     host.assets()
         .load_effect(BLUE, EffectSource::new(wgsl))
         .unwrap();
-    let mut app = |ui: &mut Ui| {
+    let mut app = recorded_app(|ui: &mut Ui| {
         ui.add_shape(Shape::rect(), RgbaF32::new(0.2, 0.4, 0.6, 1.0));
         ui.add_shape(Shape::rect(), EffectPaint::new(BLUE, ()));
-    };
+    });
     for format in [
         wgpu::TextureFormat::Rgba8UnormSrgb,
         wgpu::TextureFormat::Bgra8UnormSrgb,

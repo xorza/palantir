@@ -5,6 +5,7 @@ use glam::{UVec2, Vec2};
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::paint::chrome::Chrome;
@@ -35,11 +36,11 @@ fn the_pointer_layer_paints_over_tooltip_and_debug() {
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     let blue = RgbaF32::new(0.0, 0.0, 1.0, 1.0);
-    let mut app = |ui: &mut Ui| {
+    let mut app = recorded_app(|ui: &mut Ui| {
         block(ui, Layer::Pointer, blue);
         block(ui, Layer::Debug, RgbaF32::new(1.0, 0.0, 0.0, 1.0));
         block(ui, Layer::Tooltip, RgbaF32::new(0.0, 1.0, 0.0, 1.0));
-    };
+    });
     let mut pixels = Vec::new();
     h.capture(&mut app, &mut pixels).unwrap();
     assert_eq!(pixels[(4 * 16 + 4) * 4..][..4], [0, 0, 255, 255]);

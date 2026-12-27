@@ -54,6 +54,7 @@
 
 pub(crate) mod harness_builder;
 pub(crate) mod harness_session;
+pub(crate) mod recorded;
 
 use std::convert::Infallible;
 use std::mem;
@@ -72,6 +73,7 @@ use crate::gpu::surface::owned_target::OwnedTarget;
 use crate::gpu::texel::TargetFormat;
 use crate::host::harness::harness_builder::{HarnessBuilder, SettlePace, TARGET_LABEL};
 use crate::host::harness::harness_session::HarnessSession;
+use crate::host::harness::recorded::Recorded;
 use crate::host::headless_window::{ComposeCanvas, HeadlessCanvas, HeadlessWindow};
 use crate::host::host_device::HostDevice;
 use crate::primitives::geometry::rect::Rect;
@@ -88,7 +90,7 @@ use crate::primitives::reduction::Reductions;
 use crate::renderer::row_table::RowTable;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
-use crate::ui::app::{App, Recorded};
+use crate::ui::app::App;
 use crate::ui::assets::Assets;
 use crate::ui::commands::UiCommands;
 use crate::ui::frame_cause::FrameCause;
@@ -942,8 +944,8 @@ impl<A: 'static> Harness<A> {
         device_answered(target.copy_texels(pixels))
     }
 
-    /// Edit the settings the window holds, which its frames run under where the app is a closure,
-    /// and ask for a frame where what it shows moved. An [`App`] says its own at each record.
+    /// Edit the settings the window holds, which a closure's frames run under, and ask for a frame
+    /// where what it shows moved. An [`App`] says its own at each record.
     pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self {
         self.window.frames.edit_settings(edit);
         self.sync_display();

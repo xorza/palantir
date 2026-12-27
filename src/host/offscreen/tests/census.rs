@@ -8,6 +8,7 @@ use glam::{UVec2, Vec2};
 use crate::diagnostics::gpu_pass_stats::PassCounts;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::OffscreenHost;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
@@ -35,7 +36,8 @@ struct Census {
 }
 
 /// `scene` painted on a 320 × 240 target until it settles, its last frame's census.
-fn census_of(mut scene: impl Fn(&mut Ui)) -> Census {
+fn census_of(scene: impl Fn(&mut Ui)) -> Census {
+    let mut scene = recorded_app(scene);
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles()).build();
     let target = gpu.target("palantir.test.census", UVec2::new(320, 240));

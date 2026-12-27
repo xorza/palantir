@@ -17,8 +17,9 @@ use std::fmt;
 ///   waits for work says so through `is_busy`, and one that polls asks for a later frame. Only a
 ///   window on screen looks for it: a headless host runs the frames its caller asks for.
 /// - A **relayout loop**: the last pass of each of 9 frames in a row asks for another, by
-///   [`Recorder::request_relayout`](crate::widget::Recorder::request_relayout) or by a layout that moves what the pass
-///   read.
+///   a layout that moves what the pass read, as
+///   [`Recorder::tracked_size`](crate::widget::Recorder::tracked_size) tracks it, or a widget whose
+///   content each pass changes, as the options of a radio group.
 /// - A **hover loop**: what each of 9 frames in a row records moves another widget under the pointer.
 /// - An **action loop**: in each of 9 frames in a row [`App::update`](crate::App::update) has sent
 ///   itself another action by the last of its 8 runs.

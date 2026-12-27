@@ -12,6 +12,7 @@ use crate::driver::locator::{Found, Locate, Locator, Reach};
 use crate::driver::play::{self, Stage};
 use crate::driver::play_step::PlayStep;
 use crate::host::harness::Harness;
+use crate::internals::recorded_app;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
@@ -338,8 +339,9 @@ fn a_scroll_under_a_dialog_is_covered() {
         (false, false, true),
     ] {
         let mut h = Harness::new(UVec2::new(400, 300));
-        let mut app = |ui: &mut Ui| scene(ui, nested, label, dialog, false);
-        h.prime(3, app);
+        let record = |ui: &mut Ui| scene(ui, nested, label, dialog, false);
+        h.prime(3, record);
+        let mut app = recorded_app(record);
         let found = find(&h, &locator).map(|found| found.point);
         let played = [
             PlayStep::Scroll {

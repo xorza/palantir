@@ -2,6 +2,7 @@
 //! reduced motion and the power-saver alternative, and the images.
 
 use crate::effect::tests::*;
+use crate::internals::recorded_app;
 
 /// The pixel at `(x, y)` of a 160 × 40 window of ground linear `(0.2, 0.4, 0.6)`, which `paint`
 /// draws over, at scale 1.
@@ -1384,7 +1385,7 @@ fn a_backdrop_effect_blurs_as_a_material() {
         };
         h.prime(2, &mut record);
         let mut pixels = Vec::new();
-        h.capture(&mut record, &mut pixels).unwrap();
+        h.capture(&mut recorded_app(record), &mut pixels).unwrap();
         pixels[8 * 32 * 8..9 * 32 * 8]
             .as_chunks::<8>()
             .0

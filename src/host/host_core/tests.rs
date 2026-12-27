@@ -22,6 +22,7 @@ use crate::host::system_preferences::SystemPreferences;
 use crate::icons::icon_set::IconSet;
 use crate::icons::icon_table::IconTable;
 use crate::icons::test_internals::ONE_COLOR;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::rect::Rect;
@@ -89,7 +90,7 @@ fn each_window_reads_its_own_gpu_sample() {
     let CpuFrame { built, .. } = drawn.paint(
         core.cpu.paint_ctx(&mut core.device),
         spec,
-        &mut |_: &mut Ui| {},
+        &mut recorded_app(|_: &mut Ui| {}),
     );
     assert!(
         core.device.backend.has_format_pipelines(spec.target.format),
@@ -124,7 +125,7 @@ fn a_frame_submits_what_draws_on_a_device_that_lives() {
         TargetFormat::RGBA8_SRGB,
     );
     let spec = FrameSpec::at_rest(TargetKey::of(target.as_target()));
-    let mut app = |_: &mut Ui| {};
+    let mut app = recorded_app(|_: &mut Ui| {});
     for (token, strategy, still_damage) in [
         (WindowToken(0), PresentStrategy::DirectAdaptive, None),
         (
@@ -202,7 +203,7 @@ fn a_painted_frame_answers_the_pixels_it_changed() {
                 ..DebugOverlayConfig::default()
             }
         });
-        let mut app = |ui: &mut Ui| {
+        let mut app = recorded_app(|ui: &mut Ui| {
             Panel::canvas()
                 .id_salt("canvas")
                 .size(SizeSpec::FILL)
@@ -218,7 +219,7 @@ fn a_painted_frame_answers_the_pixels_it_changed() {
                         }))
                         .show(ui);
                 });
-        };
+        });
         let CpuFrame { built, .. } =
             window.paint(core.cpu.paint_ctx(&mut core.device), spec, &mut app);
         assert_eq!(
@@ -375,7 +376,7 @@ fn a_closing_window_gives_back_its_cutout_tables() {
         format: TargetFormat::RGBA8_SRGB,
         gives_copy: true,
     });
-    let mut app = |ui: &mut Ui| {
+    let mut app = recorded_app(|ui: &mut Ui| {
         Panel::canvas()
             .auto_id()
             .size(SizeSpec::FILL)
@@ -391,7 +392,7 @@ fn a_closing_window_gives_back_its_cutout_tables() {
                     },
                 );
             });
-    };
+    });
     let mut windows = [
         core.open(WindowToken(0), PresentStrategy::BackbufferCopy),
         core.open(WindowToken(1), PresentStrategy::BackbufferCopy),
@@ -445,13 +446,13 @@ fn attaching_a_new_device_reaches_every_window() {
                 size,
                 TargetFormat::RGBA8_SRGB,
             );
-            let mut app = |ui: &mut Ui| {
+            let mut app = recorded_app(|ui: &mut Ui| {
                 Block::new()
                     .id_salt("fill")
                     .size(SizeSpec::FILL)
                     .chrome(Chrome::new(RgbaF32::hex(fill)))
                     .show(ui);
-            };
+            });
             let CpuFrame { built, .. } = frames.paint(
                 core.cpu.paint_ctx(&mut core.device),
                 FrameSpec::at_rest(TargetKey::of(target.as_target())),
@@ -526,7 +527,7 @@ fn two_windows_take_turns_on_one_backend() {
     for round in 0..3 {
         for (i, (window, target)) in windows.iter_mut().zip(&targets).enumerate() {
             let block = (round > 0).then(|| BLOCKS[i][round - 1]);
-            let mut app = |ui: &mut Ui| {
+            let mut app = recorded_app(|ui: &mut Ui| {
                 Panel::canvas()
                     .id_salt("fill")
                     .size(SizeSpec::FILL)
@@ -541,7 +542,7 @@ fn two_windows_take_turns_on_one_backend() {
                                 .show(ui);
                         }
                     });
-            };
+            });
             let spec = FrameSpec::at_rest(TargetKey::of(target.as_target()));
             let CpuFrame { built, .. } =
                 window.paint(core.cpu.paint_ctx(&mut core.device), spec, &mut app);
@@ -618,8 +619,11 @@ impl Pair {
             ..FrameSpec::at_rest(TargetKey::of(target))
         };
         let frames = &mut self.windows[window];
-        let CpuFrame { recorded, built } =
-            frames.paint(self.core.cpu.paint_ctx(&mut self.core.device), spec, app);
+        let CpuFrame { recorded, built } = frames.paint(
+            self.core.cpu.paint_ctx(&mut self.core.device),
+            spec,
+            &mut recorded_app(app),
+        );
         if let Some(built) = built {
             let _ = frames.submit(&mut self.core.device.backend, target, built);
         }

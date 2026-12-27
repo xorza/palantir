@@ -26,6 +26,7 @@ use crate::host::harness::test_internals::Taking;
 use crate::host::harness::{Harness, device_answered};
 use crate::input::capture::DOUBLE_CLICK_INTERVAL;
 use crate::internals::panic_probe::assert_panics_with;
+use crate::internals::recorded_app;
 use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
@@ -649,14 +650,14 @@ fn play_acts_as_a_person() {
 fn a_long_text_after_a_tab_goes_to_the_next_field() {
     let ids = ["name", "note"].map(WidgetId::from_hash);
     let fields = RefCell::new([String::new(), String::new()]);
-    let mut app = |ui: &mut Ui| {
+    let mut app = recorded_app(|ui: &mut Ui| {
         let mut fields = fields.borrow_mut();
         Panel::vstack().auto_id().show(ui, |ui| {
             for (id, text) in ids.into_iter().zip(fields.iter_mut()) {
                 TextEdit::live(ui, id, text).show(ui);
             }
         });
-    };
+    });
     let mut h = Harness::mono(UVec2::new(200, 100));
     h.session(&mut app).settle().unwrap();
     let typed = "x".repeat(600);
@@ -674,9 +675,9 @@ fn a_long_text_after_a_tab_goes_to_the_next_field() {
 #[test]
 fn a_step_waits_for_the_input_held_before_it() {
     let text = RefCell::new(String::new());
-    let mut app = |ui: &mut Ui| {
+    let mut app = recorded_app(|ui: &mut Ui| {
         TextEdit::live(ui, edit(), &mut text.borrow_mut()).show(ui);
-    };
+    });
     let mut h = Harness::mono(UVec2::new(200, 100));
     h.session(&mut app).settle().unwrap();
     h.session(&mut app)
@@ -699,7 +700,7 @@ fn a_key_down_step_holds_its_key_until_a_key_up_step() {
     let mut h = Harness::mono(UVec2::new(64, 32));
     let space = Key::Char(' ');
     let held = Cell::new(false);
-    let mut app = |ui: &mut Ui| held.set(ui.key_held(space));
+    let mut app = recorded_app(|ui: &mut Ui| held.set(ui.key_held(space)));
     h.session(&mut app)
         .play(&[PlayStep::<Infallible>::KeyDown(Shortcut::new(
             ShortcutMods::SHIFT,
@@ -752,7 +753,7 @@ fn a_step_settles_and_lets_go() {
 #[test]
 fn an_app_that_always_repaints_is_unsettled() {
     let line = line!() + 1;
-    let mut app = |ui: &mut Ui| ui.request_repaint();
+    let mut app = recorded_app(|ui: &mut Ui| ui.request_repaint());
     let ends = |settled: Result<u32, PlayError>| {
         let Err(PlayError::Unsettled {
             frames_recorded,
@@ -781,14 +782,14 @@ fn an_app_that_always_repaints_is_unsettled() {
         ends(h.session(&mut app).settle()),
         (5, Some((file!(), line)))
     );
-    let mut animated = |ui: &mut Ui| {
+    let mut animated = recorded_app(|ui: &mut Ui| {
         let target = ui.record_frame_idx() as f32 * 100.0;
         ui.animate(
             AnimationRequest::new(WidgetId::from_hash("moving"), "x", target),
             AnimationSpec::FAST,
         );
         ui.request_repaint();
-    };
+    });
     assert_eq!(ends(h.session(&mut animated).settle()), (5, None));
 }
 
@@ -1037,10 +1038,10 @@ fn a_settle_with_a_limit_ends_there_and_the_next_goes_on() {
         "endless steps",
     );
 
-    let mut animated = |ui: &mut Ui| {
+    let mut animated = recorded_app(|ui: &mut Ui| {
         tile(ui);
         ui.request_repaint();
-    };
+    });
     ended(
         harness().session(&mut animated).settle_within(limit),
         limit,
@@ -1054,7 +1055,7 @@ fn a_settle_with_a_limit_ends_there_and_the_next_goes_on() {
 /// recovers the harness, whose next shot is the window at its size again.
 #[test]
 fn a_lost_device_fails_a_shot_and_a_settle_on_one() {
-    let mut app = tile;
+    let mut app = recorded_app(tile);
     let mut unpainted = Harness::builder(UVec2::new(64, 32)).build();
     assert_eq!(
         unpainted.session(&mut app).lose_device(),
@@ -1212,13 +1213,13 @@ fn a_float_window_captures_its_linear_values() {
         .depth(HarnessDepth::gpu_float(gpu.handles()))
         .build();
     h.ui_mut().theme_mut().window_bg = RgbaF32::BLACK;
-    let mut app = |ui: &mut Ui| {
+    let mut app = recorded_app(|ui: &mut Ui| {
         Block::new()
             .id_salt("fill")
             .size(8.0)
             .chrome(Chrome::new(RgbaF32::new(0.25, 0.5, 1.0, 1.0)))
             .show(ui);
-    };
+    });
     let mut pixels = Vec::new();
     h.capture(&mut app, &mut pixels).unwrap();
     assert_eq!(pixels.len(), 16 * 8 * 8);

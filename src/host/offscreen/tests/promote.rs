@@ -9,6 +9,7 @@ use crate::damage::Damage;
 use crate::gpu::frame::submission::Route;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::OffscreenHost;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
@@ -79,8 +80,7 @@ fn path_of_a_tenth(screen: Screen) -> PaintPath {
     let tiny = Cell::new(RgbaF32::hex(0x602040));
     let app = |ui: &mut Ui| record(ui, screen, big.get(), tiny.get());
     let frame = |host: &mut OffscreenHost, app: &dyn Fn(&mut Ui)| {
-        let mut app = |ui: &mut Ui| app(ui);
-        host.frame_path(target.as_target(), &mut app)
+        host.frame_path(target.as_target(), &mut recorded_app(app))
             .expect("each frame changes something")
     };
     let _ = frame(&mut host, &app);

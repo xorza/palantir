@@ -122,7 +122,6 @@ App
         fn update(&mut self, window: &Window, actions: Drain<'_, Self::Action>, commands: &mut Commands<Self::Action>)
         fn record(&self, frame: Frame<'_, Self::Action>)
         fn is_busy(&self) -> bool { .. }
-        impl<F: Fn(&mut Ui<Infallible>)> App for F
 
 ArcShape
     struct ArcShape: Clone, Copy, Debug, PaintedBy<Stroke>
@@ -1814,7 +1813,6 @@ OffscreenHost
             pub const WINDOW: WindowToken
             pub const fn builder(gpu: Gpu) -> OffscreenHostBuilder
         impl<A: 'static> OffscreenHost<A>
-            pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self
             pub fn assets(&self) -> Assets
             pub fn window(&self) -> &Window
             pub fn command(&mut self, ask: impl FnOnce(&mut UiCommands))
@@ -3722,7 +3720,6 @@ widget::OverlaySpec
 widget::Recorder
     struct Recorder: Debug, Deref, Recording
         pub fn key_held(&mut self, key: Key) -> bool
-        pub const fn request_relayout(&mut self)
         pub const fn request_cursor(&mut self, cursor: CursorIcon)
         pub const fn request_repaint(&mut self)
         pub fn request_repaint_after(&mut self, after: Duration)

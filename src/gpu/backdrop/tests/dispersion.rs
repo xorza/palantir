@@ -9,6 +9,7 @@ use crate::gpu::resource::shader_body::ShaderBody;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::lens::Lens;
 use crate::primitives::geometry::corners::Corners;
@@ -46,7 +47,7 @@ fn frame(under: &[(Rect, RgbaF32)], lens: Lens, blur: f32) -> Vec<[f32; 4]> {
         .depth(HarnessDepth::gpu_float(gpu.handles()))
         .build();
     window.ui_mut().theme_mut().window_bg = RgbaF32::BLACK;
-    let mut app = |ui: &mut Ui| {
+    let mut app = recorded_app(|ui: &mut Ui| {
         Panel::canvas()
             .id_salt("dispersion-scene")
             .size(SizeSpec::FILL)
@@ -59,7 +60,7 @@ fn frame(under: &[(Rect, RgbaF32)], lens: Lens, blur: f32) -> Vec<[f32; 4]> {
                     Material::glass(lens).with_backdrop_blur(blur),
                 );
             });
-    };
+    });
     let mut bytes = Vec::new();
     window.capture(&mut app, &mut bytes).unwrap();
     bytes

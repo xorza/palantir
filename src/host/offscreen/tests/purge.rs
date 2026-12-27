@@ -8,6 +8,7 @@ use crate::gpu::atlas::tenant::Tenant;
 use crate::gpu::test_gpu::{TestGpu, headless_test_gpu};
 use crate::host::host_device::HostDevice;
 use crate::host::offscreen::OffscreenHost;
+use crate::internals::recorded_app;
 use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
@@ -41,16 +42,25 @@ fn a_purge_keeps_the_last_frames_glyphs_and_paints_as_before() {
     host.set_window_bg(RgbaF32::WHITE);
     let target = gpu.target("palantir.test.purge", UVec2::new(400, 40));
     let mask_live = |host: &OffscreenHost| host.atlas_memory().uses[0].live_bytes.unwrap();
-    host.frame(target.as_target(), &mut |ui: &mut Ui| {
-        scene(ui, "The quick brown fox jumps over the lazy dog");
-    });
-    host.frame(target.as_target(), &mut |ui: &mut Ui| scene(ui, "Hi"));
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| {
+            scene(ui, "The quick brown fox jumps over the lazy dog");
+        }),
+    );
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| scene(ui, "Hi")),
+    );
     let before = target.read_back();
     let both = mask_live(&host);
     host.device.backend.purge_atlases();
     let kept = mask_live(&host);
     assert!(0 < kept && kept < both, "kept {kept} of {both} bytes");
-    host.frame(target.as_target(), &mut |ui: &mut Ui| scene(ui, "Hi"));
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| scene(ui, "Hi")),
+    );
     assert_eq!(mask_live(&host), kept, "nothing rasterized again");
     assert!(
         target.read_back() == before,
@@ -83,13 +93,22 @@ fn a_purge_takes_the_undrawn_gradient_rows() {
         let rows = host.atlas_memory().uses[4];
         (rows.live_bytes.unwrap(), rows.bytes)
     };
-    host.frame(target.as_target(), &mut |ui: &mut Ui| gradients(ui, 20));
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| gradients(ui, 20)),
+    );
     assert_eq!(rows(&host), (21 * 2048, 32 * 2048));
-    host.frame(target.as_target(), &mut |ui: &mut Ui| gradients(ui, 1));
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| gradients(ui, 1)),
+    );
     let before = target.read_back();
     host.device.backend.purge_atlases();
     assert_eq!(rows(&host), (2 * 2048, 16 * 2048));
-    host.frame(target.as_target(), &mut |ui: &mut Ui| gradients(ui, 1));
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| gradients(ui, 1)),
+    );
     assert!(
         target.read_back() == before,
         "the purge changed what paints"
@@ -168,9 +187,12 @@ fn purge_and_repaint(gpu: &TestGpu, size: UVec2, glass: Rect, purge: bool) -> (u
         .build();
     let target = gpu.target("palantir.test.purge.glass", size);
     let frame = |host: &mut OffscreenHost, tile, chip| {
-        host.frame(target.as_target(), &mut |ui: &mut Ui| {
-            glass_scene(ui, tile, glass, chip);
-        });
+        host.frame(
+            target.as_target(),
+            &mut recorded_app(|ui: &mut Ui| {
+                glass_scene(ui, tile, glass, chip);
+            }),
+        );
         host.backdrop_blurs()
     };
     let results = |host: &OffscreenHost| {
@@ -208,9 +230,12 @@ fn a_purge_after_a_window_closed_drops_the_scratch_its_glass_read() {
         .shaper(TextShaper::test_mono())
         .build();
     let target = gpu.target("palantir.test.purge.scratch", UVec2::new(720, 64));
-    host.frame(target.as_target(), &mut |ui: &mut Ui| {
-        glass_scene(ui, RgbaF32::WHITE, WIDE, RgbaF32::WHITE);
-    });
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| {
+            glass_scene(ui, RgbaF32::WHITE, WIDE, RgbaF32::WHITE);
+        }),
+    );
     let scratch = |device: &HostDevice| {
         device
             .backend
@@ -263,7 +288,10 @@ fn a_purge_moves_items_off_a_page_no_submit_drew() {
             assert_eq!(pool.list(AtlasFormat::R8).page(1).unwrap().edge(), 256);
         }
         let target = gpu.target("palantir.test.purge.dropped", UVec2::new(160, 40));
-        host.frame(target.as_target(), &mut |ui: &mut Ui| scene(ui, "Hi"));
+        host.frame(
+            target.as_target(),
+            &mut recorded_app(|ui: &mut Ui| scene(ui, "Hi")),
+        );
         target.read_back()
     };
     assert!(paint(true) == paint(false), "the purge changed what paints");

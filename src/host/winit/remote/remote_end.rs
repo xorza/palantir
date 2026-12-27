@@ -100,6 +100,7 @@ mod tests {
     use crate::host::harness::harness_builder::HarnessDepth;
     use crate::host::winit::remote::remote_end::RemoteEnd;
     use crate::host::winit::user_event::{Asked, ShotAsk};
+    use crate::internals::recorded_app;
     use crate::primitives::geometry::rect::Rect;
     use crate::ui::frame_report::FrameActivity;
     use crate::ui::internals::Ui;
@@ -176,7 +177,7 @@ mod tests {
     fn a_frame_a_query_brings_is_no_step_of_an_idle_loop() {
         let mut h = Harness::mono(UVec2::new(40, 30));
         let mut end = RemoteEnd::default();
-        let mut app = |ui: &mut Ui| ui.request_repaint();
+        let mut app = recorded_app(|ui: &mut Ui| ui.request_repaint());
         let mut steps = Vec::new();
         for queried in [false, false, true, false] {
             if queried {

@@ -9,6 +9,7 @@ use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::spring::Spring;
 use crate::animation::tests::support::{self, AnimationUi, Release, SLOT};
 use crate::host::harness::Harness;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::paint::paint::Paint;
@@ -195,7 +196,7 @@ fn gradient_snap_inside_look_repaints_only_until_numeric_fields_settle() {
     assert!(retarget.recorded().repaint_requested());
 
     let last = RefCell::new(None);
-    let frames = h.settled(&mut |ui: &mut Ui| {
+    let frames = h.settled(&mut recorded_app(|ui: &mut Ui| {
         let cur = ui
             .animate(
                 AnimationRequest::new(id, SLOT, target.clone()),
@@ -207,7 +208,7 @@ fn gradient_snap_inside_look_repaints_only_until_numeric_fields_settle() {
             .id(WidgetId::from_hash("gradient-look-settle"))
             .show(ui);
         last.replace(Some(cur));
-    });
+    }));
     // Text color moves black → white, Oklab lightness 0 → 1 with `a` and `b` under 4e-8; frame `n`
     // after the retarget is step `n`.
     let release = Release {
