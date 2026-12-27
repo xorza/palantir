@@ -127,6 +127,7 @@ fn modifiers_are_sticky_until_set_back() {
     // something sets it back.
     let ctrl = Modifiers::CTRL;
     let mut harness = Harness::mono(SURFACE);
+    harness.frame(|_| {});
 
     // The set under test is `Input`'s, not a harness copy: a copy desyncs once one modifier goes
     // through `on_input`, and `hold_modifiers` would then suppress the emit that clears it.
@@ -163,6 +164,7 @@ fn typed_text_arrives_as_one_press_per_char() {
     // a field inserts from; a newline is Enter, and a control character no key types refuses
     // the text (`driver::play::typed_key` holds the whole map).
     let mut harness = Harness::mono(SURFACE);
+    harness.frame(|_| {});
     // Rule 11: keyboard events are dropped at ingress when nothing holds focus and no subscriber
     // matches, so focus comes first.
     harness.ui_mut().set_focus(support::target());
@@ -186,6 +188,7 @@ fn typed_text_arrives_as_one_press_per_char() {
     // wait, and the 513th finds no room.
     let focused = || {
         let mut harness = Harness::mono(SURFACE);
+        harness.frame(|_| {});
         harness.ui_mut().set_focus(support::target());
         harness
     };

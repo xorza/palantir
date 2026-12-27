@@ -4,8 +4,10 @@
 pub(crate) mod added_shape;
 pub(crate) mod app;
 pub(crate) mod assets;
+pub(crate) mod behavior;
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
+pub(crate) mod commands;
 pub(crate) mod edit_end;
 pub(crate) mod frame;
 mod frame_asks;
@@ -23,6 +25,8 @@ pub(crate) mod record_pass;
 pub(crate) mod recorder;
 pub(crate) mod resolved_preferences;
 pub(crate) mod resources;
+pub(crate) mod routes;
+pub(crate) mod row_maps;
 pub(crate) mod ui_preferences;
 pub(crate) mod window;
 pub(crate) mod window_frames;
@@ -36,8 +40,8 @@ use crate::ui::app::App;
 use crate::ui::frame::Frame;
 use crate::ui::record_pass::RecordPass;
 use crate::ui::recorder::Recorder;
+use crate::ui::row_maps::RowMaps;
 use crate::ui::window::Window;
-use std::marker::PhantomData;
 use std::ops::{Deref, DerefMut};
 
 /// A record in progress whose rows give an `A`, the app's [action](crate::App::Action). An app names
@@ -54,22 +58,23 @@ use std::ops::{Deref, DerefMut};
 #[derive(Debug)]
 pub struct Ui<A> {
     recorder: Recorder,
-    actions: PhantomData<fn() -> A>,
+    maps: RowMaps<A>,
 }
 
 impl<A> Ui<A> {
     fn new(window: Window) -> Self {
         Self {
             recorder: Recorder::new(window),
-            actions: PhantomData,
+            maps: RowMaps::default(),
         }
     }
 }
 
-impl<A> Ui<A> {
+impl<A: 'static> Ui<A> {
     /// One pass of `app`'s record: open it, run it under the viewport's node, and seal the tree.
     fn run_pass<T: App<Action = A>>(&mut self, app: &mut T, pass: RecordPass) {
         tracy::zone!("Ui::run_pass");
+        self.maps.clear();
         self.recorder.open_pass(pass);
         // Synthetic viewport root for Layer::Main; else the first user node becomes the root and
         // layout forces its rect to the surface, overriding its `Sizing` / `Sense`.

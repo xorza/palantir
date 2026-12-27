@@ -17,6 +17,7 @@ use crate::theme::expander::ExpanderTheme;
 use crate::theme::look::theme_slot::ThemeSlot;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
@@ -255,8 +256,9 @@ impl Expander<'static> {
 
     /// Whether the expander `id` is open, as its last `show` or a call above left it. Allocates
     /// no row.
-    pub fn is_open(ui: &Recorder, id: WidgetId) -> bool {
-        ui.state::<ExpanderState>(id.with("header"))
+    pub fn is_open(window: &Window, id: WidgetId) -> bool {
+        window
+            .state::<ExpanderState>(id.with("header"))
             .is_some_and(|s| s.open)
     }
 }

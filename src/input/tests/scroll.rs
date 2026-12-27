@@ -9,7 +9,7 @@ use glam::Vec2;
 
 #[test]
 fn scroll_delta_for_preserves_raw_pixels_and_lines() {
-    let mut state = Input::new();
+    let mut state = Input::shown();
     let id = WidgetId::from_hash("scroll");
     state.pointer.targets.scroll = ScrollTargets::both(id);
     state.feed(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(0.0, 5.0))));
@@ -29,7 +29,7 @@ fn scroll_delta_for_preserves_raw_pixels_and_lines() {
 
 #[test]
 fn on_input_accumulates_scroll_delta() {
-    let mut state = Input::new();
+    let mut state = Input::shown();
     let id = WidgetId::from_hash("scroll");
     state.pointer.targets.scroll = ScrollTargets::both(id);
     state.feed(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(0.0, 40.0))));
@@ -44,7 +44,7 @@ fn on_input_accumulates_scroll_delta() {
 
 #[test]
 fn end_frame_clears_target_deltas_without_releasing_capacity() {
-    let mut state = Input::new();
+    let mut state = Input::shown();
     for idx in 0..8 {
         state.pointer.targets.scroll = ScrollTargets::both(WidgetId::from_hash(("scroll", idx)));
         state.feed(InputEvent::Scroll(WheelDelta::pixels(Vec2::ONE)));
@@ -68,7 +68,7 @@ fn end_frame_clears_target_deltas_without_releasing_capacity() {
 #[test]
 fn an_invalid_payload_is_refused_and_mutates_nothing() {
     let id = WidgetId::from_hash("scroll");
-    let mut state = Input::new();
+    let mut state = Input::shown();
     state.feed(InputEvent::PointerMoved(Vec2::new(7.0, 11.0)));
     state.pointer.targets.scroll = ScrollTargets::both(id);
     state.pointer.targets.pinch = Some(id);

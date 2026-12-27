@@ -10,6 +10,9 @@ use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::math::domain::vec2;
 use glam::Vec2;
+use std::convert::Infallible;
+use std::fmt;
+use std::marker::PhantomData;
 
 /// A widget's interaction state this frame: where it arranged, and what the pointer and keyboard
 /// did to it. Owned, borrowing nothing, so `&mut Recorder` calls interleave with its reads and an
@@ -32,8 +35,7 @@ use glam::Vec2;
 /// [`TextEditResponse`](crate::TextEditResponse), ...) hold a `response` field and **none derefs
 /// to it**: `r.response.clicked()`, not `r.clicked()`, as deref would blur whether the body or
 /// value result or the pointer state is read. Pinned by a test.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Response {
+pub struct Response<E = Infallible> {
     /// Widget id of the originating widget.
     pub id: WidgetId,
     /// Last frame's *visible* rect in surface space, after ancestor transforms and clipping; `None` on the first frame. See [`Self::layout_rect`] for untrimmed geometry.
@@ -73,6 +75,86 @@ pub struct Response {
     /// This frame's click came from a key or a shortcut, so no press points anywhere
     /// ([`Self::press_fraction`]). One frame, as [`Self::clicked`].
     pub by_key: bool,
+    /// The type of the events the widget makes, which says which rows it takes; holds nothing.
+    pub event: PhantomData<fn() -> E>,
+}
+
+impl<E> Clone for Response<E> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<E> Copy for Response<E> {}
+
+impl<E> fmt::Debug for Response<E> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            id,
+            rect,
+            layout_rect,
+            transform,
+            pointer_local,
+            pointer_over,
+            disabled,
+            focused,
+            left,
+            right,
+            middle,
+            scroll,
+            by_key,
+            event: _,
+        } = self;
+        f.debug_struct("Response")
+            .field("id", id)
+            .field("rect", rect)
+            .field("layout_rect", layout_rect)
+            .field("transform", transform)
+            .field("pointer_local", pointer_local)
+            .field("pointer_over", pointer_over)
+            .field("disabled", disabled)
+            .field("focused", focused)
+            .field("left", left)
+            .field("right", right)
+            .field("middle", middle)
+            .field("scroll", scroll)
+            .field("by_key", by_key)
+            .finish()
+    }
+}
+
+impl<E> PartialEq for Response<E> {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            id,
+            rect,
+            layout_rect,
+            transform,
+            pointer_local,
+            pointer_over,
+            disabled,
+            focused,
+            left,
+            right,
+            middle,
+            scroll,
+            by_key,
+            event: _,
+        } = other;
+        self.id == *id
+            && self.rect == *rect
+            && self.layout_rect == *layout_rect
+            && self.transform == *transform
+            && self.pointer_local == *pointer_local
+            && self.pointer_over == *pointer_over
+            && self.disabled == *disabled
+            && self.focused == *focused
+            && self.left == *left
+            && self.right == *right
+            && self.middle == *middle
+            && self.scroll == *scroll
+            && self.by_key == *by_key
+    }
 }
 
 impl Response {
@@ -94,9 +176,32 @@ impl Response {
             middle: PointerButtonState::IDLE,
             scroll: ScrollDelta::NONE,
             by_key: false,
+            event: PhantomData,
         }
     }
 
+    /// This response as one of a widget that makes `E`s.
+    pub(crate) const fn making<E>(self) -> Response<E> {
+        Response {
+            id: self.id,
+            rect: self.rect,
+            layout_rect: self.layout_rect,
+            transform: self.transform,
+            pointer_local: self.pointer_local,
+            pointer_over: self.pointer_over,
+            disabled: self.disabled,
+            focused: self.focused,
+            left: self.left,
+            right: self.right,
+            middle: self.middle,
+            scroll: self.scroll,
+            by_key: self.by_key,
+            event: PhantomData,
+        }
+    }
+}
+
+impl<E> Response<E> {
     /// Folds one source of "disabled" in, dropping the interaction half once any says so.
     ///
     /// Three sources arrive at different times (cascade flag, this frame's ancestor scratch, the

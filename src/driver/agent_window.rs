@@ -4,8 +4,10 @@ use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Found, Locate, Locator};
 use crate::driver::play_step::PlayStep;
 use crate::primitives::geometry::rect::Rect;
+use crate::ui::commands::UiCommands;
 use crate::ui::inspected_widget::InspectedWidget;
 use crate::ui::recorder::Recorder;
+use crate::ui::window::Window;
 use crate::window::screenshot::Screenshot;
 use std::time::Duration;
 
@@ -61,15 +63,17 @@ pub trait AgentWindow<A> {
         f: impl FnOnce(&A, &Recorder) -> R + Send + 'static,
     ) -> Result<R, PlayError>;
 
-    /// What `f` returns, run with `&mut` the app and the `Ui` that holds the last frame. The next
-    /// frame records, which the next settle waits for, so a read after it sees what `f` changed.
+    /// What `f` returns, run between two frames as an [`App::update`](crate::App::update) runs ahead
+    /// of one: it writes the app, reads the window as the last frame left it, and its commands are
+    /// carried out as it returns. The next frame records, which the next settle waits for, so a read
+    /// after it sees what `f` changed.
     ///
     /// # Errors
     ///
     /// The [`PlayError`] that kept the window from answering.
     fn query<R: Send + 'static>(
         &mut self,
-        f: impl FnOnce(&mut A, &mut Recorder) -> R + Send + 'static,
+        f: impl FnOnce(&mut A, &Window, &mut UiCommands) -> R + Send + 'static,
     ) -> Result<R, PlayError>;
 
     /// Lose the graphics device the window paints with, as a GPU hang does, through

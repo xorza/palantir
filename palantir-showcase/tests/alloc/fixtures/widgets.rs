@@ -3,6 +3,7 @@
 use crate::harness;
 use crate::harness::Audit;
 use palantir::Recording;
+use std::convert::Infallible;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -165,6 +166,26 @@ fn open_context_menu_shortcuts_alloc_free() {
                 .shortcut(Shortcut::ctrl('A'))
                 .show(ui);
         });
+    });
+}
+
+/// Rows of several closure types, one of them over many widgets, are made again in each record.
+#[test]
+fn rows_alloc_free() {
+    fn none(what: &str) -> Infallible {
+        panic!("the audit has no input, yet {what} came")
+    }
+    Audit::new().run(|ui| {
+        for idx in 0..32_usize {
+            Button::new()
+                .id_salt(idx)
+                .label("row")
+                .show(ui)
+                .on_click(ui, move |_| none(&format!("click {idx}")))
+                .on_hover(ui, |on| none(&format!("hover {on}")));
+        }
+        ui.on_shortcut(Shortcut::ctrl('S'), |_| none("save"));
+        ui.on_close_request(|| none("close"));
     });
 }
 

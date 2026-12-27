@@ -125,6 +125,22 @@ impl Window {
         }
     }
 
+    /// Lend `body` what `id` keeps as an `S`, a new one at its default.
+    ///
+    /// # Panics
+    ///
+    /// While it is lent already.
+    #[track_caller]
+    pub(super) fn lend_state<S: Default + 'static>(
+        &mut self,
+        id: WidgetId,
+        body: impl FnOnce(&Self, &mut S),
+    ) {
+        let mut state = self.memory.state.lend::<S>(id).unwrap_or_default();
+        body(self, &mut state);
+        self.memory.state.put(id, state);
+    }
+
     /// The window this records.
     #[inline]
     pub const fn token(&self) -> WindowToken {
@@ -229,11 +245,8 @@ impl Window {
     /// in, as a response's `clicked` holds for the frame of the click; `None` in every other
     /// frame. Images land in the order asked, one per frame.
     pub fn screenshot_taken(&self, id: ScreenshotId) -> Option<&Screenshot> {
-        self.host
-            .window_frame
-            .screenshot
-            .as_deref()
-            .filter(|screenshot| screenshot.id() == id)
+        let landed = self.host.screenshots.landed()?;
+        (landed.id() == id).then(|| landed.image().ok()).flatten()
     }
 
     /// This window's geometry for persist-and-restore: the place and the size it returns to from
@@ -306,6 +319,28 @@ impl Window {
     #[track_caller]
     pub fn singleton<S: 'static>(&self) -> Option<&S> {
         self.state::<S>(singleton_id::<S>())
+    }
+
+    /// Where the last frame shows `id`, after its ancestors' transforms and clips, on the surface;
+    /// `None` for a widget it does not hold.
+    #[inline]
+    pub fn rect(&self, id: WidgetId) -> Option<Rect> {
+        self.input.arranged.cascade.screen_rect(id)
+    }
+
+    /// Where the last frame laid `id` out, whatever scrolls or clips it; `None` for a widget it does
+    /// not hold.
+    #[inline]
+    pub fn layout_rect(&self, id: WidgetId) -> Option<Rect> {
+        let at = self.input.arranged.cascade.endpoint(id)?;
+        Some(self.input.arranged.layout.arranged_rect(at))
+    }
+
+    /// Whether the last frame held `id` in the subtree of `ancestor`, itself included: what a
+    /// [`Drag::over`](crate::Drag::over) lies on.
+    #[inline]
+    pub fn is_within(&self, id: WidgetId, ancestor: WidgetId) -> bool {
+        self.input.arranged.cascade.is_within(id, ancestor)
     }
 
     /// Currently focused widget id, or `None`.
@@ -440,7 +475,7 @@ impl Window {
     /// [`request_close`](crate::Harness::request_close).
     #[inline]
     pub const fn close_requested(&self) -> bool {
-        self.host.window_frame.close_requested
+        self.host.close_requested
     }
 }
 

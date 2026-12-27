@@ -229,6 +229,11 @@ impl SeenIds {
         entry.slot.endpoint()
     }
 
+    /// Whether the last painted frame recorded `id`.
+    pub(crate) fn was_shown(&self, id: WidgetId) -> bool {
+        self.prev.slot(id).and_then(IdSlot::endpoint).is_some()
+    }
+
     /// Every id this pass handed out, in resolve order, with its endpoint if opened.
     #[inline]
     pub(crate) fn resolved(&self) -> impl ExactSizeIterator<Item = ResolvedRow> + '_ {

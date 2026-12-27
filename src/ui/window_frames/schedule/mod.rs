@@ -33,6 +33,9 @@ pub(super) enum FramePlan {
     FullRecord {
         base: DamageBase,
         leads: Option<FrameCause>,
+        /// Input alone brought it, which may meet no more than rows whose actions change nothing the
+        /// window shows.
+        may_skip: bool,
     },
 }
 
@@ -42,9 +45,12 @@ impl FramePlan {
     pub(super) fn restarted(self) -> Self {
         match self {
             Self::PaintOnly => unreachable!("a frame that records nothing moves neither"),
-            Self::FullRecord { leads, .. } => Self::FullRecord {
+            Self::FullRecord {
+                leads, may_skip, ..
+            } => Self::FullRecord {
                 base: DamageBase::Discarded,
                 leads,
+                may_skip,
             },
         }
     }
@@ -105,8 +111,11 @@ pub(super) struct FrameEnd<'a> {
     pub(super) clock: &'a WindowClock,
     /// `None` for a frame that recorded nothing.
     pub(super) record: Option<RecordEnd>,
+    /// `update` left actions past its rounds.
+    pub(super) actions_left: bool,
     /// Something brings the next frame past what this one settles: held input, an image that
-    /// streams, a theme on its way, or an overlay cancelled in the last pass.
+    /// streams, a theme on its way, an overlay cancelled in the last pass, or what the widgets the
+    /// record ended gave.
     pub(super) drives: bool,
     /// The next step of a paint animation, `None` where nothing animates.
     pub(super) step: Option<Duration>,
@@ -160,6 +169,8 @@ pub(super) struct FrameSchedule {
     relayouts: CarriedRun,
     /// The frames a hover that a record's own layout moved asked for.
     hovers: CarriedRun,
+    /// The frames actions left over asked for.
+    rounds: CarriedRun,
     origin: FrameOrigin,
     /// The baseline the retained tree was last recorded under, `None` before the first record.
     recorded: Option<RecordBaseline>,
@@ -220,6 +231,14 @@ impl FrameSchedule {
         }
         self.recorded = Some(baseline);
         FramePlan::FullRecord {
+            may_skip: input_asks
+                && !force_full
+                && !baseline_moved
+                && !close_asked
+                && !image_landed
+                && asked.is_none()
+                && fired.record.is_none()
+                && followed.is_none(),
             base: if force_full {
                 DamageBase::Discarded
             } else {
@@ -233,7 +252,7 @@ impl FrameSchedule {
         }
     }
 
-    /// Settle what brings the next frame: the frame's asks, its two loop counts and its slot. The
+    /// Settle what brings the next frame: the frame's asks, its three loop counts and its slot. The
     /// counts come last, as each starts again where something else brings that frame.
     ///
     /// Past [`MAX_CARRIED_FRAMES`] in a row a run is a loop, the app's own logic error, which goes
@@ -242,6 +261,7 @@ impl FrameSchedule {
         let FrameEnd {
             clock,
             record,
+            actions_left,
             drives,
             step,
             image_epoch,
@@ -272,6 +292,14 @@ impl FrameSchedule {
             Carry::LoopFound => policy.found(looped),
         };
         let frames = MAX_CARRIED_FRAMES + 1;
+        carry(
+            &mut self.rounds,
+            actions_left,
+            format_args!(
+                "an action loop: `App::update` answered its own actions with others in each of \
+                 {frames} frames",
+            ),
+        );
         if let Some(record) = &record {
             carry(
                 &mut self.relayouts,

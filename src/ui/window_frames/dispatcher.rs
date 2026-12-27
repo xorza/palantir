@@ -1,0 +1,543 @@
+//! [`Dispatcher`]: what a frame does ahead of its record: each edge to the behaviors and the rows of
+//! the frame on the screen, the actions to the app's `update`, and what that asks for.
+
+use crate::common::tracy;
+use crate::input::Input;
+use crate::input::frame_edges::{Edge, PointerAround, PointerStep, ScrollStep, StepKind};
+use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::click::Click;
+use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::scroll_input::ScrollInput;
+use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::keyboard::key_press::KeyPress;
+use crate::primitives::input::pointer::{PointerButton, PointerEvent};
+use crate::ui::Ui;
+use crate::ui::app::App;
+use crate::ui::behavior::WidgetInput;
+use crate::ui::commands::{Answer, Ask, Command, Commands, UiCommands};
+use crate::ui::routes::{KeyMatch, On, OpenEdit, Then, WidgetEdge};
+use crate::ui::row_maps::{RowInput, Rows};
+use crate::ui::window::Window;
+use crate::window::error::ScreenshotError;
+use crate::window::screenshot::{Screenshot, ScreenshotId};
+use std::fmt;
+use std::mem;
+
+/// How many times a frame runs [`App::update`], each past the first over what the commands of the one
+/// before brought back. What the last leaves takes the next frame. As Masonry runs its passes again
+/// to a static limit
+/// ([pass system](https://github.com/linebender/xilem/blob/main/masonry_core/src/doc/pass_system.md)).
+pub(crate) const MAX_ROUNDS: usize = 8;
+
+/// How many commands one edge or one command may bring in turn, each of a widget whose behavior
+/// answers the one before, as a focus that moves on: past it two widgets answer each other without
+/// end, a logic error.
+const MAX_ANSWERS: usize = 256;
+
+/// What [`Dispatcher::update`] left of the frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Updated {
+    /// The app asked to leave the window as it shows, and nothing else moved it.
+    pub(super) skips: bool,
+    /// The app answered its own actions past [`MAX_ROUNDS`].
+    pub(super) actions_left: bool,
+}
+
+/// Hands the frame's edges to the rows on the screen and the actions they give to
+/// [`App::update`], and carries out what the behaviors and the app ask for.
+pub(super) struct Dispatcher<A> {
+    /// The rows on the screen.
+    shown: Rows<A>,
+    /// The rows of the record before the one on the screen, for what a record ends. Its buffers are
+    /// the next record's.
+    before: Rows<A>,
+    /// What the rows and the commands gave that no `update` took yet.
+    actions: Vec<A>,
+    /// The screenshots asked for by command, at most as many as a window owes.
+    shots: Vec<Shot<A>>,
+    /// What the app's `update` asks for, empty between frames.
+    commands: Commands<A>,
+    /// What the widgets' behaviors ask for, empty between edges.
+    widget_commands: UiCommands,
+    /// A widget's behavior ran this frame, which may have changed what it shows.
+    behaved: bool,
+}
+
+/// A screenshot a command asked for, and the action its answer is.
+struct Shot<A> {
+    id: ScreenshotId,
+    map: Answer<Result<Screenshot, ScreenshotError>, A>,
+}
+
+impl<A> Default for Dispatcher<A> {
+    fn default() -> Self {
+        Self {
+            shown: Rows::default(),
+            before: Rows::default(),
+            actions: Vec::new(),
+            shots: Vec::new(),
+            commands: Commands::default(),
+            widget_commands: UiCommands::default(),
+            behaved: false,
+        }
+    }
+}
+
+impl<A> fmt::Debug for Dispatcher<A> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Dispatcher")
+            .field("shown", &self.shown)
+            .field("actions", &self.actions.len())
+            .field("shots", &self.shots.len())
+            .field("commands", &self.commands)
+            .field("widget_commands", &self.widget_commands)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<A: 'static> Dispatcher<A> {
+    /// Hand the frame's edges to the frame on the screen, and what they give to `app`.
+    pub(super) fn update<T: App<Action = A>>(
+        &mut self,
+        app: &mut T,
+        window: &mut Window,
+    ) -> Updated {
+        tracy::zone!("Dispatcher::update");
+        self.behaved = false;
+        self.land_screenshot(window);
+        self.dispatch(window);
+        let mut skips = true;
+        for _ in 0..MAX_ROUNDS {
+            // Out for the call, as the drain borrows it; back for its buffer.
+            let mut list = mem::take(&mut self.actions);
+            #[expect(
+                clippy::iter_with_drain,
+                reason = "the buffer goes back, so a warm frame allocates none"
+            )]
+            app.update(window, list.drain(..), &mut self.commands);
+            self.actions = list;
+            skips &= self.commands.take_skip();
+            skips &= !self.carry_out(window);
+            if self.actions.is_empty() {
+                break;
+            }
+        }
+        let actions_left = self.has_actions();
+        Updated {
+            skips: skips && !actions_left && !self.behaved && window.input.is_spent(),
+            actions_left,
+        }
+    }
+
+    /// Whether actions wait for an `update`.
+    pub(super) const fn has_actions(&self) -> bool {
+        !self.actions.is_empty()
+    }
+
+    /// Run `act` between two frames, as an [`App::update`] runs ahead of one: it reads `window`, and
+    /// what it asks for is carried out as it returns.
+    pub(super) fn between<R>(
+        &mut self,
+        window: &mut Window,
+        act: impl FnOnce(&Window, &mut UiCommands) -> R,
+    ) -> R {
+        let made = act(window, &mut self.widget_commands);
+        self.answer(window);
+        made
+    }
+
+    /// Lend the record about to run the buffers of the rows before the ones on the screen.
+    pub(super) const fn lend_rows(&mut self, ui: &mut Ui<A>) {
+        self.before.swap_with(ui);
+    }
+
+    /// Take the record's rows as the ones on the screen, and keep those as the rows before.
+    pub(super) const fn take_rows(&mut self, ui: &mut Ui<A>) {
+        mem::swap(&mut self.before, &mut self.shown);
+        self.shown.swap_with(ui);
+    }
+
+    /// Hand out each edge of the frame, in order, then the close request.
+    fn dispatch(&mut self, window: &mut Window) {
+        window.input.open_dispatch();
+        self.tell_focus(window);
+        self.tell_hover(window);
+        self.answer(window);
+        let mut idx = 0;
+        while let Some(edge) = window.input.edge(idx) {
+            // A press routes by what the edges ahead of it left.
+            window.input.resolve_scopes();
+            // A drag cut off with its widget is delivered already.
+            if !window.input.is_met(idx) && self.deliver_edge(window, edge) {
+                window.input.meet_edge(idx);
+            }
+            self.answer(window);
+            idx += 1;
+        }
+        if window.close_requested() {
+            self.deliver_close(window);
+        }
+    }
+
+    /// Have what a widget had begun as the record left it out end at the rows and the behavior it
+    /// had: a drag, the focus, the hover. This frame's record has none for it. Whether the actions
+    /// that gave wait for the next frame.
+    pub(super) fn deliver_ends(&mut self, window: &mut Window) -> bool {
+        let input = &mut window.input;
+        let unfocused = input.take_gone_focus();
+        let left = input.take_gone_hover();
+        if input.edge(0).is_none() && unfocused.is_none() && left.is_none() {
+            return false;
+        }
+        mem::swap(&mut self.shown, &mut self.before);
+        let mut idx = 0;
+        while let Some(edge) = window.input.edge(idx) {
+            if self.deliver_edge(window, edge) {
+                window.input.meet_edge(idx);
+            }
+            self.answer(window);
+            idx += 1;
+        }
+        if let Some(id) = unfocused {
+            self.deliver(window, id, WidgetInput::Focus(false));
+        }
+        if let Some(id) = left {
+            self.deliver(window, id, WidgetInput::Hover(false));
+        }
+        self.answer(window);
+        mem::swap(&mut self.shown, &mut self.before);
+        self.has_actions()
+    }
+
+    /// Whether anything took `edge`.
+    fn deliver_edge(&mut self, window: &mut Window, edge: Edge) -> bool {
+        match edge {
+            Edge::Pointer(step) => {
+                let input = step_input(&window.input, step);
+                self.deliver(window, step.id, input)
+            }
+            Edge::Scroll(step) => {
+                let input = scroll_input(&window.input, step);
+                self.deliver(window, step.id, input)
+            }
+            Edge::Key(press) => self.deliver_key(window, press),
+            Edge::KeyUp(key) => self.deliver_key_up(key),
+            Edge::Watched(event) => self.deliver_watched(window, event),
+        }
+    }
+
+    /// Run the behavior of the widget `id` over `input`, then the rows of `input` and of each event
+    /// it made, in record order. Whether there were any.
+    fn deliver(&mut self, window: &mut Window, id: WidgetId, input: WidgetInput<'_>) -> bool {
+        if !input.ends() && window.input.is_disabled(id) {
+            return false;
+        }
+        let behavior = self.shown.routes.behavior_of(id);
+        let events = behavior.map_or(0, |slot| {
+            self.behaved = true;
+            self.shown
+                .routes
+                .run(slot, id, input, window, &mut self.widget_commands)
+        });
+        let mut met = behavior.is_some();
+        for route in self.shown.routes.iter() {
+            if let (On::Widget(of, edge), Then::Map(slot)) = (route.on, route.then)
+                && of == id
+                && edge.meets(&input)
+            {
+                self.shown
+                    .maps
+                    .give(slot, RowInput::Widget(input), &mut self.actions);
+                met = true;
+            }
+        }
+        for idx in 0..events {
+            let event = self
+                .shown
+                .routes
+                .event(behavior.expect("a behavior made the events"), idx);
+            for route in self.shown.routes.iter() {
+                if let (On::Widget(of, WidgetEdge::Event), Then::Map(slot)) = (route.on, route.then)
+                    && of == id
+                {
+                    self.shown
+                        .maps
+                        .give(slot, RowInput::Event(event), &mut self.actions);
+                }
+            }
+        }
+        met
+    }
+
+    fn deliver_key(&mut self, window: &mut Window, press: KeyPress) -> bool {
+        let mut met = false;
+        let mut idx = 0;
+        while let Some(route) = self.shown.routes.get(idx) {
+            idx += 1;
+            let input = &mut window.input;
+            match route.on {
+                On::Key(on, reader) if on.matches(press) => {
+                    let heard = match on {
+                        KeyMatch::Every => input.hears(reader.plane),
+                        KeyMatch::Strike(_, id) => {
+                            input.focus_is_in(id) && input.is_granted(press, reader)
+                        }
+                        KeyMatch::Shortcut(..) | KeyMatch::Key(_) => {
+                            input.is_granted(press, reader)
+                        }
+                    };
+                    if !heard {
+                        continue;
+                    }
+                    if matches!(on, KeyMatch::Shortcut(_, OpenEdit::Commit)) {
+                        self.commit_edit(window);
+                    }
+                    match route.then {
+                        Then::Map(slot) => {
+                            self.shown
+                                .maps
+                                .give(slot, RowInput::Key(press), &mut self.actions);
+                            met = true;
+                        }
+                        Then::Click(id) => {
+                            let input = &mut window.input;
+                            if matches!(on, KeyMatch::Strike(..)) && !input.is_disabled(id) {
+                                input.acted_by_key();
+                            }
+                            let click = input.click_by_key(id, press.mods);
+                            let click = WidgetInput::Click(PointerButton::Left, click);
+                            met |= self.deliver(window, id, click);
+                        }
+                        Then::Behave(_) => unreachable!("a behavior is of a widget, not of a key"),
+                    }
+                }
+                On::Widget(id, WidgetEdge::Any) if input.is_granted_to(press, id) => {
+                    met |= self.deliver(window, id, WidgetInput::Key(&press));
+                }
+                _ => {}
+            }
+        }
+        met
+    }
+
+    fn deliver_key_up(&mut self, key: Key) -> bool {
+        self.deliver_bare(|on| matches!(on, On::KeyUp(of) if of.same_key(key)))
+    }
+
+    /// Run the rows `meets` finds, whose edge says no more than that it came.
+    fn deliver_bare(&mut self, meets: impl Fn(On) -> bool) -> bool {
+        let mut met = false;
+        for route in self.shown.routes.iter() {
+            if meets(route.on)
+                && let Then::Map(slot) = route.then
+            {
+                self.shown
+                    .maps
+                    .give(slot, RowInput::Bare, &mut self.actions);
+                met = true;
+            }
+        }
+        met
+    }
+
+    fn deliver_watched(&mut self, window: &Window, event: PointerEvent) -> bool {
+        let mut met = false;
+        for route in self.shown.routes.iter() {
+            if let (On::Pointer(wake, plane), Then::Map(slot)) = (route.on, route.then)
+                && wake.takes(event)
+                && window.input.hears(plane)
+            {
+                self.shown
+                    .maps
+                    .give(slot, RowInput::Pointer(event), &mut self.actions);
+                met = true;
+            }
+        }
+        met
+    }
+
+    /// Ask the app of the close, and keep the window where it was asked.
+    fn deliver_close(&mut self, window: &mut Window) {
+        let asks = |on: On| matches!(on, On::CloseRequest);
+        if !self.shown.routes.iter().any(|route| asks(route.on)) {
+            return;
+        }
+        self.commit_edit(window);
+        self.answer(window);
+        self.deliver_bare(asks);
+        window.host.window_requests.close_vetoed = true;
+    }
+
+    /// Have the focused field hand over what is typed in it.
+    fn commit_edit(&mut self, window: &mut Window) {
+        if let Some(id) = window.focused() {
+            self.deliver(window, id, WidgetInput::Commit);
+        }
+    }
+
+    /// Tell the widgets the focus moved between.
+    fn tell_focus(&mut self, window: &mut Window) {
+        if let Some(moved) = window.input.take_focus_handover() {
+            if let Some(from) = moved.from {
+                self.deliver(window, from, WidgetInput::Focus(false));
+            }
+            if let Some(to) = moved.to {
+                self.deliver(window, to, WidgetInput::Focus(true));
+            }
+        }
+    }
+
+    fn tell_hover(&mut self, window: &mut Window) {
+        if let Some(moved) = window.input.take_hover_handover() {
+            if let Some(from) = moved.from {
+                self.deliver(window, from, WidgetInput::Hover(false));
+            }
+            if let Some(to) = moved.to {
+                self.deliver(window, to, WidgetInput::Hover(true));
+            }
+        }
+    }
+
+    /// Carry out what the widgets' behaviors asked for, and what that has them ask in turn.
+    ///
+    /// # Panics
+    ///
+    /// Past [`MAX_ANSWERS`].
+    fn answer(&mut self, window: &mut Window) {
+        let mut left = MAX_ANSWERS;
+        while let Some(command) = self.widget_commands.next() {
+            assert!(
+                left > 0,
+                "widgets answer each other's commands without end: {command:?}",
+            );
+            left -= 1;
+            self.run_command(window, command);
+        }
+    }
+
+    /// Carry out what `update` asked for, each command with what it brings about before the next.
+    /// Whether there was any.
+    fn carry_out(&mut self, window: &mut Window) -> bool {
+        let mut any = false;
+        while let Some(command) = self.commands.next() {
+            any = true;
+            match command {
+                Command::Ask => {
+                    let ask = self.commands.next_ask();
+                    self.run_ask(window, ask);
+                }
+                command => self.run_command(window, command),
+            }
+            self.answer(window);
+        }
+        any
+    }
+
+    fn run_ask(&mut self, window: &mut Window, ask: Ask<A>) {
+        match ask {
+            Ask::Send(action) => self.actions.push(action),
+            Ask::PasteText(map) => {
+                let text = window.resources.clipboard().text().ok().flatten();
+                self.actions.extend(text.map(map));
+            }
+            Ask::PasteImage(map) => {
+                let image = window.resources.clipboard().image().ok().flatten();
+                self.actions.extend(image.map(map));
+            }
+            Ask::Screenshot { region, map } => {
+                let shown = window.display().logical_rect();
+                let lane = &mut window.host.screenshots;
+                match lane.ask(region, shown) {
+                    Ok(id) => {
+                        // What the host dropped unpainted lands no more.
+                        self.shots.retain(|shot| lane.owes(shot.id));
+                        self.shots.push(Shot { id, map });
+                    }
+                    Err(error) => self.actions.push(map(Err(error))),
+                }
+            }
+        }
+    }
+
+    fn run_command(&mut self, window: &mut Window, command: Command) {
+        match command {
+            Command::Focus(id) => {
+                window.input.set_focus(id);
+                self.tell_focus(window);
+            }
+            Command::ClearFocus => {
+                window.input.clear_focus();
+                self.tell_focus(window);
+            }
+            Command::FocusWithin(ancestor, end) => window.input.set_focus_within(ancestor, end),
+            Command::CommitEdit => self.commit_edit(window),
+            Command::ChangeState(change) => change(window),
+            Command::OpenWindow(token, config) => {
+                window.host.window_requests.commands.open(token, *config);
+            }
+            Command::CloseWindow(token) => {
+                window.host.window_requests.commands.close(token);
+            }
+            Command::CopyText(text) => window.resources.clipboard().set_text(&text),
+            Command::CopyImage(image) => window.resources.clipboard().set_image(&image),
+            Command::PasteInto(id) => {
+                if let Ok(Some(text)) = window.resources.clipboard().text() {
+                    self.deliver(window, id, WidgetInput::Pasted(&text));
+                }
+            }
+            Command::Ask => unreachable!("an ask is of the app's commands, which run it"),
+        }
+    }
+
+    /// Hand over what landed for this frame, where a command asked for it.
+    fn land_screenshot(&mut self, window: &Window) {
+        let Some(landed) = window.host.screenshots.landed() else {
+            return;
+        };
+        let id = landed.id();
+        for shot in self.shots.extract_if(.., |shot| shot.id == id) {
+            self.actions.push((shot.map)(landed.image().cloned()));
+        }
+    }
+}
+
+fn step_input(input: &Input, step: PointerStep) -> WidgetInput<'static> {
+    let PointerStep {
+        id,
+        button,
+        kind,
+        around: PointerAround { at, over, mods },
+    } = step;
+    let local = input.local_point(id, at);
+    let click = |count| Click {
+        count,
+        at,
+        local,
+        mods,
+    };
+    match kind {
+        StepKind::Pressed { count } => WidgetInput::Press(button, click(count)),
+        StepKind::Clicked { count } => WidgetInput::Click(button, click(count)),
+        StepKind::Dragged { phase, travel } => WidgetInput::Drag(
+            button,
+            Drag {
+                phase,
+                travel: input.local_travel(id, travel),
+                at,
+                local,
+                over,
+                mods,
+            },
+        ),
+    }
+}
+
+fn scroll_input(input: &Input, step: ScrollStep) -> WidgetInput<'static> {
+    let ScrollStep { id, delta, around } = step;
+    WidgetInput::Scroll(ScrollInput {
+        delta,
+        at: around.at,
+        local: input.local_point(id, around.at),
+        mods: around.mods,
+    })
+}

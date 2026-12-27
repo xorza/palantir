@@ -268,7 +268,7 @@ impl<A: 'static> HeadlessWindow<A> {
 /// Drain a frame's window output into `commands` on a host with no window lifecycle, which keeps
 /// one frame's: levels (cursor, vsync) stay with the recorder and are inert here, and the opens
 /// and closes are kept for the app to read.
-pub(super) fn record_window_commands<A>(
+pub(super) fn record_window_commands<A: 'static>(
     frames: &mut WindowFrames<A>,
     commands: &mut WindowCommands,
 ) {

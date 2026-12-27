@@ -7,7 +7,6 @@ use crate::input::tests::{BUTTON_SURFACE, build_button, fixed_button};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::input_policy::InputPolicy;
 use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
 use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
@@ -510,40 +509,6 @@ fn pointer_local_uses_unclipped_widget_origin() {
         response.pointer_local,
         Some(response.transform.inverse_vector(pointer - surface_origin)),
     );
-}
-
-/// A warmup's scratch holds the window's one arranged frame while the pass fills it, and the
-/// window's input takes it back: one left behind would hit-test the first frame against nothing.
-#[test]
-fn a_warmup_takes_the_arranged_frame_and_gives_it_back() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.frame(build_focusable_leaf);
-    let input = h.ui_mut().input_mut();
-    let placed = input.arranged.cascade.endpoint(focusable_id());
-    assert!(placed.is_some(), "the frame arranged the leaf");
-
-    let scratch = input.warmup_scratch();
-    assert_eq!(scratch.arranged.cascade.endpoint(focusable_id()), placed);
-    assert_eq!(input.arranged.cascade.endpoint(focusable_id()), None);
-
-    input.adopt_warmup(scratch);
-    assert_eq!(input.arranged.cascade.endpoint(focusable_id()), placed);
-}
-
-/// A warmup reads the input policy the app set before it, and the one it sets holds after it.
-#[test]
-fn a_warmup_reads_and_keeps_the_input_policy() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    let input = h.ui_mut().input_mut();
-    assert_eq!(input.input_policy(), InputPolicy::OnDelta);
-    input.set_input_policy(InputPolicy::Always);
-
-    let mut scratch = input.warmup_scratch();
-    assert_eq!(scratch.input_policy(), InputPolicy::Always);
-
-    scratch.set_input_policy(InputPolicy::OnDelta);
-    input.adopt_warmup(scratch);
-    assert_eq!(input.input_policy(), InputPolicy::OnDelta);
 }
 
 /// The quiescent and non-quiescent paths must agree on every field they both own; toggles only `frame_quiescent`.

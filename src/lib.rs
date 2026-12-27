@@ -182,6 +182,12 @@ pub mod widget {
     pub use crate::theme::look::look_plan::LookPlan;
     pub use crate::theme::look::theme_slot::ThemeSlot;
     pub use crate::theme::selection::Selection;
+    pub use crate::ui::behavior::Behavior;
+    #[expect(
+        clippy::module_name_repetitions,
+        reason = "what a widget takes, apart from the window's own input"
+    )]
+    pub use crate::ui::behavior::WidgetInput;
     pub use crate::ui::recorder::Recorder;
     pub use crate::widget_core::activation::Activation;
     pub use crate::widget_core::configurator::Configurator;
@@ -316,6 +322,8 @@ pub use primitives::input::focus_policy::FocusPolicy;
 pub use primitives::input::ime_preedit::ImePreedit;
 pub use primitives::input::input_event::InputEvent;
 pub use primitives::input::input_policy::InputPolicy;
+pub use primitives::input::interaction::click::Click;
+pub use primitives::input::interaction::drag::{Drag, DragPhase};
 pub use primitives::input::interaction::drag_state::DragState;
 pub use primitives::input::interaction::input_delta::InputDelta;
 pub use primitives::input::interaction::pointer_action::PointerAction;
@@ -324,6 +332,7 @@ pub use primitives::input::interaction::pointer_button_state::PointerButtonState
 pub use primitives::input::interaction::pointer_edge::PointerEdge;
 pub use primitives::input::interaction::response::Response;
 pub use primitives::input::interaction::scroll_delta::ScrollDelta;
+pub use primitives::input::interaction::scroll_input::ScrollInput;
 pub use primitives::input::interaction::wheel_delta::WheelDelta;
 pub use primitives::input::key_class::{KeyClass, KeyFilter};
 pub use primitives::input::keyboard::key::Key;
@@ -448,6 +457,7 @@ pub use ui::Ui;
 pub use ui::added_shape::AddedShape;
 pub use ui::app::App;
 pub use ui::assets::Assets;
+pub use ui::commands::{Commands, UiCommands};
 pub use ui::edit_end::EditEnd;
 pub use ui::frame::Frame;
 pub use ui::frame_report::{FramePaint, FrameReport};
@@ -456,6 +466,7 @@ pub use ui::layer_scope::LayerScope;
 pub use ui::loop_policy::LoopPolicy;
 pub use ui::record_pass::RecordPass;
 pub use ui::recorder::Recording;
+pub use ui::routes::OpenEdit;
 pub use ui::ui_preferences::UiPreferences;
 pub use ui::window::Window;
 pub use ui::window_settings::WindowSettings;

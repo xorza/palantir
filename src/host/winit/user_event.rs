@@ -11,7 +11,9 @@ use crate::host::winit::owned_input_event::OwnedInputEvent;
 use crate::host::winit::system_report::WatchEvent;
 use crate::host::winit::wake_latch::WakeLatch;
 use crate::primitives::geometry::rect::Rect;
+use crate::ui::commands::UiCommands;
 use crate::ui::recorder::Recorder;
+use crate::ui::window::Window;
 use crate::window::screenshot::Screenshot;
 use crate::window::window_token::WindowToken;
 
@@ -31,8 +33,8 @@ pub(crate) enum UserEvent<T> {
     /// Runs a closure on the main thread with `&mut` the app, then every window follows what it
     /// changed.
     RunOnMain(MainTask<T>),
-    /// Runs a closure with `&mut` the app and the named window's `Ui` between two of its frames,
-    /// then runs a frame; dropped unrun when the window is gone.
+    /// Runs a closure as an update of the app between two frames of the named window, then runs a
+    /// frame; dropped unrun when the window is gone.
     Query(WindowToken, QueryTask<T>),
     /// Runs a closure with the app and the named window's `Ui` between two of its frames, and runs
     /// no frame; dropped unrun when the window is gone.
@@ -71,10 +73,11 @@ impl<T> fmt::Debug for UserEvent<T> {
     }
 }
 
-/// A closure the event loop runs between two frames of one window, with `&mut` the app and `Ui`.
-pub(crate) type QueryTask<T> = Box<dyn FnOnce(&mut T, &mut Recorder) + Send>;
+/// A closure the event loop runs between two frames of one window, as an update of the app.
+pub(crate) type QueryTask<T> = Box<dyn FnOnce(&mut T, &Window, &mut UiCommands) + Send>;
 
-/// Like `QueryTask` with shared access and no frame asked.
+/// A closure the event loop runs between two frames of one window, which changes nothing and asks no
+/// frame.
 pub(crate) type ReadTask<T> = Box<dyn FnOnce(&T, &Recorder) + Send>;
 
 /// A screenshot a remote asked of a window, and where its image goes.

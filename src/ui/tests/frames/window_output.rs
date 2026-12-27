@@ -169,7 +169,7 @@ fn the_ui_reads_the_hosts_facts_and_the_shared_clipboard() {
     h.request_close();
     assert!(h.ui().close_requested());
     assert_eq!(h.ui().geometry().inner_size, Size::new(320.5, 180.5),);
-    h.ui_mut().window.host.window_frame.close_requested = false;
+    h.ui_mut().window.host.close_requested = false;
 
     h.ui().clipboard().set_text("through the ui");
     assert_eq!(

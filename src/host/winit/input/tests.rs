@@ -253,6 +253,7 @@ fn a_key_under_option_is_the_layouts_own() {
                 repeat,
                 physical,
                 text,
+                pointer: None,
             };
             let alt = |c| Shortcut::new(ShortcutMods::ALT, Key::Char(c));
             assert!(alt(want).matches(press), "{logical}");

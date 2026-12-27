@@ -451,20 +451,6 @@ fn left_and_right_click_are_independent() {
     assert!(right, "right click should still fire alongside left");
 }
 
-/// An action absorbed by a frame that never records (inert click under `OnDelta`, then a
-/// PaintOnly wake) must not stay latched, or the next record pass sees `take_action_flag() ==
-/// true` with empty queues and runs a spurious second layout pass.
-#[test]
-fn clearing_edges_clears_the_action_latch() {
-    use crate::input::Input;
-    let mut input = Input {
-        frame_had_action: true,
-        ..Input::new()
-    };
-    input.clear_edges();
-    assert!(!input.take_action_flag());
-}
-
 /// `press_count` numbers the multi-press run on the press edge (unlike `clicked`, on release):
 /// same-target presses within the window and radius chain 1, 2, 3; one past the radius restarts
 /// at 1. Only the processing frame carries it; others read 0.

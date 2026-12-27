@@ -6,7 +6,7 @@ use std::fmt;
 /// every build. Set by [`WinitHostBuilder::loop_policy`](crate::WinitHostBuilder::loop_policy); a
 /// headless host panics.
 ///
-/// Three loops count, each the app's own error:
+/// Four loops count, each the app's own error:
 ///
 /// - An **idle loop**: the app asks for a frame in every frame, through
 ///   [`Recorder::request_repaint`](crate::widget::Recorder::request_repaint) or a
@@ -20,6 +20,8 @@ use std::fmt;
 ///   [`Recorder::request_relayout`](crate::widget::Recorder::request_relayout) or by a layout that moves what the pass
 ///   read.
 /// - A **hover loop**: what each of 9 frames in a row records moves another widget under the pointer.
+/// - An **action loop**: in each of 9 frames in a row [`App::update`](crate::App::update) has sent
+///   itself another action by the last of its 8 runs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LoopPolicy {
     /// Panic with what loops, so the bug is found where it is written.

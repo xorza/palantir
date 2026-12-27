@@ -1,0 +1,253 @@
+//! [`Routes`]: where each edge of a recorded frame goes: a widget's behavior, or a row of the app.
+
+use crate::common::type_slots::{Slot, TypeSlots};
+use crate::input::key_reader::KeyReader;
+use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::key_class::{KeyClass, KeyFilter};
+use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::keyboard::key_press::KeyPress;
+use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::shortcut::Shortcut;
+use crate::primitives::input::watch::PointerWake;
+use crate::scene::plane::Plane;
+use crate::ui::behavior::{Behavior, WidgetInput};
+use crate::ui::commands::UiCommands;
+use crate::ui::window::Window;
+use std::any::Any;
+use std::fmt;
+
+/// What a record routed: kept until the next record, as the tree is, over paint-only frames too, so
+/// an edge meets the frame on the screen. As GPUI calls the listeners of its `rendered_frame`
+/// ([`window.rs`](https://docs.rs/crate/gpui/0.2.2/source/src/window.rs)). Its buffers keep their
+/// capacity from record to record.
+#[derive(Default)]
+pub(super) struct Routes {
+    /// In record order.
+    list: Vec<Route>,
+    behaviors: TypeSlots<dyn Behaving>,
+}
+
+impl fmt::Debug for Routes {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Routes")
+            .field("list", &self.list)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Route {
+    pub(super) on: On,
+    pub(super) then: Then,
+}
+
+/// The edge a route waits for.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum On {
+    Widget(WidgetId, WidgetEdge),
+    Key(KeyMatch, KeyReader),
+    KeyUp(Key),
+    Pointer(PointerWake, Plane),
+    CloseRequest,
+}
+
+/// An edge of one widget.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum WidgetEdge {
+    /// Whatever reaches it, for its behavior.
+    Any,
+    Press(PointerButton),
+    Click(PointerButton),
+    /// The second click of a run.
+    DoubleClick,
+    Drag(PointerButton),
+    Scroll,
+    Hover,
+    Focus,
+    /// What its behavior hands over.
+    Event,
+}
+
+/// A press a route takes, where it is granted to the route's reader.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum KeyMatch {
+    /// The chord, its modifiers exactly; the open edit first does as it says.
+    Shortcut(Shortcut, OpenEdit),
+    /// The key, whatever the modifiers.
+    Key(Key),
+    /// Every press of the reader's plane, granted or not.
+    Every,
+    /// A strike of a class, no repeat, while the focus is in the widget.
+    Strike(KeyFilter, WidgetId),
+}
+
+/// Where the edge goes.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Then {
+    Map(Slot),
+    Behave(Slot),
+    /// A left click of the widget.
+    Click(WidgetId),
+}
+
+/// What becomes of an edit in progress as a chord's row acts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OpenEdit {
+    /// It hands over what is typed first and goes on, so what the chord saves or runs has it, as
+    /// AppKit's [`commitEditing`](https://developer.apple.com/documentation/appkit/nseditor).
+    #[default]
+    Commit,
+    /// It is left alone, for a chord that reads no value: a zoom must not apply half a number.
+    Keep,
+}
+
+impl WidgetEdge {
+    pub(super) const fn meets(self, input: &WidgetInput<'_>) -> bool {
+        match (self, input) {
+            (Self::Press(want), WidgetInput::Press(button, _))
+            | (Self::Click(want), WidgetInput::Click(button, _))
+            | (Self::Drag(want), WidgetInput::Drag(button, _)) => want.idx() == button.idx(),
+            (Self::DoubleClick, WidgetInput::Click(PointerButton::Left, click)) => click.count == 2,
+            (Self::Scroll, WidgetInput::Scroll(_))
+            | (Self::Hover, WidgetInput::Hover(_))
+            | (Self::Focus, WidgetInput::Focus(_)) => true,
+            _ => false,
+        }
+    }
+}
+
+impl KeyMatch {
+    /// Whether the press is one this waits for, wherever it is granted.
+    pub(super) fn matches(&self, press: KeyPress) -> bool {
+        match *self {
+            Self::Shortcut(shortcut, _) => shortcut.matches(press),
+            Self::Key(key) => key.same_key(press.key),
+            Self::Every => true,
+            Self::Strike(classes, _) => {
+                !press.repeat
+                    && matches!(press.class(), KeyClass::Space | KeyClass::Enter)
+                    && classes.takes(press.class())
+            }
+        }
+    }
+}
+
+impl Routes {
+    pub(super) fn clear(&mut self) {
+        self.list.clear();
+        for store in self.behaviors.iter_mut() {
+            store.clear();
+        }
+    }
+
+    pub(super) fn push(&mut self, on: On, then: Then) {
+        self.list.push(Route { on, then });
+    }
+
+    pub(super) fn behave<B: Behavior>(&mut self, id: WidgetId, behavior: B) {
+        let store = self
+            .behaviors
+            .store_of::<Behaviors<B>>(|| Box::<Behaviors<B>>::default());
+        let behaviors = (self.behaviors.get_mut(store) as &mut dyn Any)
+            .downcast_mut::<Behaviors<B>>()
+            .expect("the slot is of its type");
+        let idx = u32::try_from(behaviors.list.len()).expect("fewer behaviors than nodes");
+        behaviors.list.push(behavior);
+        let slot = Slot { store, idx };
+        self.push(On::Widget(id, WidgetEdge::Any), Then::Behave(slot));
+    }
+
+    pub(super) fn get(&self, idx: usize) -> Option<Route> {
+        self.list.get(idx).copied()
+    }
+
+    pub(super) fn iter(&self) -> impl Iterator<Item = Route> + '_ {
+        self.list.iter().copied()
+    }
+
+    /// The behavior the widget `id` was recorded with.
+    pub(super) fn behavior_of(&self, id: WidgetId) -> Option<Slot> {
+        self.list
+            .iter()
+            .find_map(|route| match (route.on, route.then) {
+                (On::Widget(of, WidgetEdge::Any), Then::Behave(slot)) if of == id => Some(slot),
+                _ => None,
+            })
+    }
+
+    /// Run the behavior at `slot` of the widget `id`; its events stay in the store until the next
+    /// run of its type. Returns how many it made.
+    pub(super) fn run(
+        &mut self,
+        slot: Slot,
+        id: WidgetId,
+        input: WidgetInput<'_>,
+        window: &mut Window,
+        commands: &mut UiCommands,
+    ) -> usize {
+        self.behaviors
+            .get_mut(slot.store)
+            .run(slot.idx, id, input, window, commands)
+    }
+
+    /// The `idx`th event the last run of a behavior of `slot`'s type made.
+    pub(super) fn event(&self, slot: Slot, idx: usize) -> &dyn Any {
+        self.behaviors.get(slot.store).event(idx)
+    }
+}
+
+/// The behaviors of one type a record made, with the type erased.
+trait Behaving: Any {
+    fn clear(&mut self);
+    fn run(
+        &mut self,
+        idx: u32,
+        id: WidgetId,
+        input: WidgetInput<'_>,
+        window: &mut Window,
+        commands: &mut UiCommands,
+    ) -> usize;
+    fn event(&self, idx: usize) -> &dyn Any;
+}
+
+struct Behaviors<B: Behavior> {
+    list: Vec<B>,
+    events: Vec<B::Event>,
+}
+
+impl<B: Behavior> Default for Behaviors<B> {
+    fn default() -> Self {
+        Self {
+            list: Vec::new(),
+            events: Vec::new(),
+        }
+    }
+}
+
+impl<B: Behavior> Behaving for Behaviors<B> {
+    fn clear(&mut self) {
+        self.list.clear();
+        self.events.clear();
+    }
+
+    fn run(
+        &mut self,
+        idx: u32,
+        id: WidgetId,
+        input: WidgetInput<'_>,
+        window: &mut Window,
+        commands: &mut UiCommands,
+    ) -> usize {
+        self.events.clear();
+        let behavior = &mut self.list[idx as usize];
+        let events = &mut self.events;
+        window.lend_state(id, |window, state| {
+            behavior.update(state, input, window, commands, events);
+        });
+        self.events.len()
+    }
+
+    fn event(&self, idx: usize) -> &dyn Any {
+        &self.events[idx]
+    }
+}

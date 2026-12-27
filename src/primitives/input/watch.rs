@@ -4,18 +4,34 @@
 //! watch is active.
 
 use crate::common::flag_set::flag_set;
+use crate::primitives::input::pointer::PointerEvent;
 
 flag_set! {
     /// Wake-gate categories, granular so a click watcher doesn't wake on every move.
     pub struct PointerWake: u8 {
-        /// Wakes on [`PointerEvent::Pressed`](crate::PointerEvent::Pressed) and [`PointerEvent::Released`](crate::PointerEvent::Released).
+        /// Wakes on [`PointerEvent::Pressed`] and [`PointerEvent::Released`].
         const BUTTONS = 1 << 0;
-        /// Wakes on [`PointerEvent::Moved`](crate::PointerEvent::Moved); expensive in event count.
+        /// Wakes on [`PointerEvent::Moved`]; expensive in event count.
         const MOVE = 1 << 1;
-        /// Wakes on [`PointerEvent::Scroll`](crate::PointerEvent::Scroll).
+        /// Wakes on [`PointerEvent::Scroll`].
         const SCROLL = 1 << 2;
-        /// Wakes on [`PointerEvent::Pinch`](crate::PointerEvent::Pinch), separate from `SCROLL` like [`Sense::PINCH`](crate::Sense::PINCH).
+        /// Wakes on [`PointerEvent::Pinch`], separate from `SCROLL` like [`Sense::PINCH`](crate::Sense::PINCH).
         const PINCH = 1 << 3;
+    }
+}
+
+impl PointerWake {
+    /// Whether these classes hold `event`.
+    pub(crate) const fn takes(self, event: PointerEvent) -> bool {
+        match event {
+            PointerEvent::Moved(_) => self.contains(Self::MOVE),
+            PointerEvent::Pressed { .. } | PointerEvent::Released { .. } => {
+                self.contains(Self::BUTTONS)
+            }
+            PointerEvent::Scroll { .. } => self.contains(Self::SCROLL),
+            PointerEvent::Pinch { .. } => self.contains(Self::PINCH),
+            PointerEvent::Left => !self.is_empty(),
+        }
     }
 }
 

@@ -14,6 +14,7 @@ use crate::scene::layer::Layer;
 use crate::theme::menu::MenuTheme;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::window::Window;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -236,8 +237,8 @@ impl Menu<'_, TriggerOwned> {
     }
 
     /// Whether the menu of the trigger `trigger` is open. Allocates no row.
-    pub fn is_open(ui: &Recorder, trigger: WidgetId) -> bool {
-        TriggerRow::<Menu<'static>>::is_open(ui, trigger)
+    pub fn is_open(window: &Window, trigger: WidgetId) -> bool {
+        TriggerRow::<Menu<'static>>::is_open(window, trigger)
     }
 }
 

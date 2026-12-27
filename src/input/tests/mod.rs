@@ -1,6 +1,7 @@
 mod capture;
 mod click;
 mod drag;
+mod edges;
 mod ime;
 mod input_delta;
 mod key_states;

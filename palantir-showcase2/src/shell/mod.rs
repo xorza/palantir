@@ -7,9 +7,11 @@ mod shortcuts;
 
 use crate::action::{Action, Ui};
 use palantir::{
-    App, Assets, Border, Button, Chrome, Configure, Corners, FocusPolicy, Frame, InternedStr,
-    Panel, Scroll, Shortcut, SizeSpec, Text, TextWrap, VAlign, WindowToken, fmt,
+    App, Assets, Border, Button, Chrome, Commands, Configure, Corners, FocusPolicy, Frame,
+    InternedStr, Panel, Scroll, Shortcut, SizeSpec, Text, TextWrap, VAlign, Window, WindowToken,
+    fmt,
 };
+use std::vec;
 
 use crate::app_state::{AppState, SECOND_WINDOW};
 use crate::catalog;
@@ -151,6 +153,14 @@ impl Shell {
 impl App for Shell {
     type Action = Action;
 
+    fn update(
+        &mut self,
+        _: &Window,
+        _: vec::Drain<'_, Self::Action>,
+        _: &mut Commands<Self::Action>,
+    ) {
+    }
+
     fn record(&mut self, frame: Frame<'_, Action>) {
         self.app.refresh();
         let window = frame.token();
@@ -257,7 +267,8 @@ fn keycap(ui: &mut Ui, t: Tokens, idx: usize, text: InternedStr) {
 #[cfg(test)]
 pub(crate) mod test_internals {
     use crate::action::{Action, Ui};
-    use palantir::{App, Frame, Harness};
+    use palantir::{App, Commands, Frame, Harness, Window};
+    use std::vec;
 
     use crate::shell::Shell;
 
@@ -268,6 +279,14 @@ pub(crate) mod test_internals {
 
     impl<F: FnMut(&mut Shell, &mut Ui)> App for Driven<'_, F> {
         type Action = Action;
+
+        fn update(
+            &mut self,
+            _: &Window,
+            _: vec::Drain<'_, Self::Action>,
+            _: &mut Commands<Self::Action>,
+        ) {
+        }
 
         fn record(&mut self, frame: Frame<'_, Action>) {
             self.shell.app.refresh();

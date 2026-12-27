@@ -142,6 +142,7 @@ impl<'a> MenuItem<'a> {
             }
             MenuShortcut::Activate(shortcut) => {
                 shortcut_fired = !disabled && ui.shortcut_pressed(shortcut);
+                ui.click_on(shortcut, id);
                 Some(shortcut)
             }
         };

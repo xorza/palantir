@@ -149,12 +149,6 @@ impl Scopes {
         }
     }
 
-    pub(super) fn adopt_closing(&mut self, other: &Self) {
-        for &owner in &other.closing {
-            self.close(owner);
-        }
-    }
-
     pub(super) fn end_frame(&mut self) {
         if !self.closed.is_empty() || !self.closing.is_empty() {
             self.resolved_for = None;
@@ -212,6 +206,11 @@ impl Scopes {
     /// yet, which [`Self::reader`] would answer as what is around it.
     pub(super) fn grants(&self, class: KeyClass, owner: WidgetId) -> bool {
         self.grant(class) == Some(owner)
+    }
+
+    /// Whether `id` is a live scope that claims its plane from those below, as an overlay does.
+    pub(super) fn is_overlay(&self, id: WidgetId) -> bool {
+        self.live.iter().any(|row| row.id == id && row.blocks_below)
     }
 
     /// The overlay that blocks: the root the last claim on the blocking plane sits in.

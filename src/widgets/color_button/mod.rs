@@ -6,6 +6,7 @@ use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::theme::color_picker::ColorPickerTheme;
 use crate::ui::recorder::Recorder;
+use crate::ui::window::Window;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -125,8 +126,8 @@ impl ColorButton<'static> {
     }
 
     /// Whether the panel of the color button `id` is open. Allocates no row.
-    pub fn is_open(ui: &Recorder, id: WidgetId) -> bool {
-        TriggerRow::<Self>::is_open(ui, id)
+    pub fn is_open(window: &Window, id: WidgetId) -> bool {
+        TriggerRow::<Self>::is_open(window, id)
     }
 }
 

@@ -6,6 +6,7 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::theme::popup::PopupTheme;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::window::Window;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -120,8 +121,8 @@ impl PopupTrigger<'_> {
     }
 
     /// `true` while the popup of the trigger `trigger` is open; allocates no row.
-    pub fn is_open(ui: &Recorder, trigger: WidgetId) -> bool {
-        TriggerRow::<PopupTrigger<'static>>::is_open(ui, trigger)
+    pub fn is_open(window: &Window, trigger: WidgetId) -> bool {
+        TriggerRow::<PopupTrigger<'static>>::is_open(window, trigger)
     }
 }
 

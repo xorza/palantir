@@ -29,6 +29,7 @@ use crate::theme::look::theme_slot::ThemeSlot;
 use crate::ui::edit_end::EditEnd;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::window::Window;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
@@ -766,9 +767,9 @@ impl DragValue<'static> {
 
     /// Whether the drag value `id` shows its editor, or opens it on its next show. Allocates no
     /// row.
-    pub fn is_editing(ui: &Recorder, id: WidgetId) -> bool {
+    pub fn is_editing(window: &Window, id: WidgetId) -> bool {
         matches!(
-            ui.state::<DragValueState>(id),
+            window.state::<DragValueState>(id),
             Some(DragValueState::Opening(_) | DragValueState::Editing(_))
         )
     }

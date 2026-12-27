@@ -258,6 +258,7 @@ fn every_edit_action_chord_is_edit_class() {
             repeat: false,
             physical: shortcut.key,
             text: KeyText::EMPTY,
+            pointer: None,
         };
         assert_eq!(
             press.class(),

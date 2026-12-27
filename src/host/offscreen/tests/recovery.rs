@@ -7,7 +7,10 @@
     reason = "the view paints through wgpu, which only the gpu module names elsewhere"
 )]
 
+use crate::ui::commands::Commands;
+use crate::ui::window::Window;
 use std::convert::Infallible;
+use std::vec;
 
 use crate::gpu::gpu_paint::GpuPaint;
 use crate::gpu::gpu_paint::gpu_frame_ctx::GpuFrameCtx;
@@ -130,6 +133,8 @@ impl Scene {
 
 impl App for Scene {
     type Action = Infallible;
+
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
 
     fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
@@ -496,6 +501,14 @@ fn streamed_images_land_a_share_a_frame_and_start_again_after_a_loss() {
 
     impl App for Streams {
         type Action = Infallible;
+
+        fn update(
+            &mut self,
+            _: &Window,
+            _: vec::Drain<'_, Infallible>,
+            _: &mut Commands<Infallible>,
+        ) {
+        }
 
         fn record(&mut self, frame: Frame<'_, Infallible>) {
             let ui = frame.keep();

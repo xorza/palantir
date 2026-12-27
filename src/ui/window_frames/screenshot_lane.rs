@@ -7,11 +7,12 @@ use crate::gpu::wgpu_backend::WgpuBackend;
 use crate::gpu::wgpu_backend::render_stream::RenderStream;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::urect::URect;
+use crate::primitives::math::domain::vec2;
 use crate::window::error::ScreenshotError;
 use crate::window::screenshot::{
     MAX_PENDING_SCREENSHOTS, Screenshot, ScreenshotId, ScreenshotRequest,
 };
-use glam::UVec2;
+use glam::{UVec2, Vec2};
 use std::collections::VecDeque;
 
 /// The physical pixels of a logical `region` of `display`: edges rounded out, so every pixel
@@ -38,38 +39,107 @@ fn physical_region(region: Rect, display: Display) -> URect {
     URect::from_min_max(min, max.max(min))
 }
 
-/// A [`Capture`] with the request it answers, and the logical region and scale it was taken at.
+/// An answer on its way.
 #[derive(Debug)]
-pub(super) struct PendingScreenshot {
-    pub(super) capture: Capture,
-    pub(super) request: ScreenshotRequest,
-    pub(super) region: Rect,
-    pub(super) scale: f32,
+pub(super) enum PendingScreenshot {
+    /// A [`Capture`] with the request it answers, and the logical region and scale it was taken at.
+    Copying {
+        capture: Capture,
+        request: ScreenshotRequest,
+        region: Rect,
+        scale: f32,
+    },
+    /// The window that painted it had shrunk past the request's region:
+    /// [`ScreenshotError::EmptyRegion`], in its turn.
+    Refused(ScreenshotRequest),
+}
+
+impl PendingScreenshot {
+    const fn request(&self) -> ScreenshotRequest {
+        match *self {
+            Self::Copying { request, .. } | Self::Refused(request) => request,
+        }
+    }
+
+    /// Whether the device still has to finish it.
+    fn is_copying(&self) -> bool {
+        match self {
+            Self::Copying { capture, .. } => capture.is_pending(),
+            Self::Refused(_) => false,
+        }
+    }
+}
+
+/// What came back for one ask.
+#[derive(Debug)]
+pub(crate) enum LandedScreenshot {
+    Taken(Screenshot),
+    Refused(ScreenshotId),
+}
+
+impl LandedScreenshot {
+    pub(crate) const fn id(&self) -> ScreenshotId {
+        match self {
+            Self::Taken(image) => image.id(),
+            Self::Refused(id) => *id,
+        }
+    }
+
+    /// # Errors
+    ///
+    /// [`ScreenshotError::EmptyRegion`] for a refused one.
+    pub(crate) const fn image(&self) -> Result<&Screenshot, ScreenshotError> {
+        match self {
+            Self::Taken(image) => Ok(image),
+            Self::Refused(_) => Err(ScreenshotError::EmptyRegion),
+        }
+    }
 }
 
 /// Every image a window owes the app, at most [`MAX_PENDING_SCREENSHOTS`]: asked and not yet
-/// painted, or on its way back from the device. The app asks it directly and the frame's GPU half
-/// answers it, so no count has to say in one place what the other holds.
+/// painted, or on its way back from the device. The app asks it directly or by command and the
+/// frame's GPU half answers it, so no count has to say in one place what the other holds.
 #[derive(Debug, Default)]
 pub(crate) struct ScreenshotLane {
     /// The images asked for, one per distinct region, until a frame paints them. Each resolves
     /// against the display of that frame, so one asked before a resize, or before a frame the host
     /// did not present (an outdated swapchain), takes the window as it is then.
     pub(super) asks: Vec<ScreenshotRequest>,
-    /// Screenshots on their way back from the device, oldest first; one lands per frame.
+    /// Answers on their way, oldest first; one lands per frame.
     pub(super) pending: VecDeque<PendingScreenshot>,
-    /// The id the next new ask takes; `None` before the first.
+    /// What came back for the running frame, until the next one that paints. Boxed: rare and cold.
+    landed: Option<Box<LandedScreenshot>>,
+    /// The id the next ask takes; `None` before the first.
     next: Option<ScreenshotId>,
 }
 
 impl ScreenshotLane {
-    /// Ask for an image of the logical `region`, the whole window for `None`. A region equal to one
-    /// no frame painted yet, as a replayed record pass asks, takes that one's id.
+    /// Ask for an image of the logical `region` of `window`, all of it for `None`, from the next
+    /// frame that paints. Before a first frame `window` is empty, and no region is outside it yet. A
+    /// region equal to one no frame painted yet, as a replayed record pass asks, takes that one's id.
     ///
     /// # Errors
     ///
-    /// [`ScreenshotError::Full`] for a new ask past [`MAX_PENDING_SCREENSHOTS`].
-    pub(crate) fn ask(&mut self, region: Option<Rect>) -> Result<ScreenshotId, ScreenshotError> {
+    /// [`ScreenshotError::EmptyRegion`] for a region with no pixel of `window`, and
+    /// [`ScreenshotError::Full`] for an ask past [`MAX_PENDING_SCREENSHOTS`].
+    #[track_caller]
+    pub(crate) fn ask(
+        &mut self,
+        region: Option<Rect>,
+        window: Rect,
+    ) -> Result<ScreenshotId, ScreenshotError> {
+        if let Some(region) = region {
+            vec2::offset(region.min);
+            vec2::offset(Vec2::new(region.size.w, region.size.h));
+            let holds_none = if window.is_paint_empty() {
+                region.is_paint_empty()
+            } else {
+                region.clamp_to(window).is_paint_empty()
+            };
+            if holds_none {
+                return Err(ScreenshotError::EmptyRegion);
+            }
+        }
         if let Some(asked) = self.asks.iter().find(|asked| asked.region == region) {
             return Ok(asked.id);
         }
@@ -80,6 +150,15 @@ impl ScreenshotLane {
         self.next = Some(id.next());
         self.asks.push(ScreenshotRequest { region, id });
         Ok(id)
+    }
+
+    /// Whether the image of the ask `id` is still to come.
+    pub(crate) fn owes(&self, id: ScreenshotId) -> bool {
+        self.asks.iter().any(|asked| asked.id == id)
+            || self
+                .pending
+                .iter()
+                .any(|pending| pending.request().id == id)
     }
 
     /// Drop every ask no frame painted, for a host that paints none.
@@ -100,9 +179,7 @@ impl ScreenshotLane {
     /// Whether the device's copy of every screenshot owed has landed, or failed, so the next frame
     /// hands the oldest over.
     pub(super) fn all_landed(&self) -> bool {
-        self.pending
-            .iter()
-            .all(|pending| !pending.capture.is_pending())
+        !self.pending.iter().any(PendingScreenshot::is_copying)
     }
 
     /// Whether the window owes a frame for a screenshot, as nothing else wakes the host when one
@@ -111,41 +188,51 @@ impl ScreenshotLane {
         self.is_capturing() || self.has_pending()
     }
 
-    /// What the window kept on an earlier device is gone with it: each screenshot on its way back
-    /// from that device goes back to the asks, ahead of the asks queued since.
+    /// What the window kept on an earlier device is gone with it: each answer on its way goes back to
+    /// the asks, ahead of the asks queued since.
     pub(super) fn requeue_pending(&mut self) {
-        self.asks
-            .splice(0..0, self.pending.drain(..).map(|pending| pending.request));
+        self.asks.splice(
+            0..0,
+            self.pending.drain(..).map(|pending| pending.request()),
+        );
     }
 
-    /// The oldest screenshot the device has finished, or none. A copy the device failed, as only a
-    /// lost one does, goes back to the asks, and the next frame that paints takes it again; a
-    /// copy a lost device never finishes goes back when a new device attaches.
-    pub(super) fn take_landed(&mut self, gpu: &Gpu) -> Option<Screenshot> {
+    /// What came back for the running frame.
+    pub(crate) fn landed(&self) -> Option<&LandedScreenshot> {
+        self.landed.as_deref()
+    }
+
+    /// Land the oldest answer that has come back for the frame about to run, or none. A copy the
+    /// device failed, as only a lost one does, goes back to the asks, and the next frame that paints
+    /// takes it again; a copy a lost device never finishes goes back when a new device attaches.
+    pub(super) fn land(&mut self, gpu: &Gpu) {
+        self.landed = None;
         if !self.pending.is_empty() {
             // The map callbacks of the copies the device finished, without waiting for the rest.
             gpu.poll();
         }
         // Each failed ask is older than the asks queued since, so it goes ahead of them, in order.
         let mut requeued = 0;
-        while self
-            .pending
-            .front()
-            .is_some_and(|pending| !pending.capture.is_pending())
-        {
-            let PendingScreenshot {
-                capture,
-                request,
-                region,
-                scale,
-            } = self.pending.pop_front().expect("the front one landed");
-            if let Some(image) = capture.take() {
-                return Some(Screenshot::new(image, scale, region, request.id));
-            }
-            self.asks.insert(requeued, request);
-            requeued += 1;
+        while let Some(answer) = self.pending.pop_front_if(|answer| !answer.is_copying()) {
+            let landed = match answer {
+                PendingScreenshot::Refused(request) => LandedScreenshot::Refused(request.id),
+                PendingScreenshot::Copying {
+                    capture,
+                    request,
+                    region,
+                    scale,
+                } => {
+                    let Some(image) = capture.take() else {
+                        self.asks.insert(requeued, request);
+                        requeued += 1;
+                        continue;
+                    };
+                    LandedScreenshot::Taken(Screenshot::new(image, scale, region, request.id))
+                }
+            };
+            self.landed = Some(Box::new(landed));
+            return;
         }
-        None
     }
 
     /// Copy each image asked for out of the frame `stream` just painted on `display`.
@@ -160,16 +247,16 @@ impl ScreenshotLane {
             let region = request
                 .region
                 .map_or(window, |region| region.clamp_to(window));
-            // An ask whose region the window shrank past, or never held, has no pixel to copy: no
-            // image lands for it, as for an empty ask.
-            if region.is_paint_empty() {
-                continue;
-            }
-            self.pending.push_back(PendingScreenshot {
-                capture: backend.capture(stream, physical_region(region, display)),
-                request,
-                region,
-                scale: display.scale_factor(),
+            // The window shrank past the region, or never held it: there is no pixel to copy.
+            self.pending.push_back(if region.is_paint_empty() {
+                PendingScreenshot::Refused(request)
+            } else {
+                PendingScreenshot::Copying {
+                    capture: backend.capture(stream, physical_region(region, display)),
+                    request,
+                    region,
+                    scale: display.scale_factor(),
+                }
             });
         }
     }
@@ -193,7 +280,7 @@ mod tests {
     #[test]
     fn a_screenshot_owes_a_frame_and_a_loss_requeues_it_first() {
         let gpu = headless_test_gpu();
-        let pending = |id| PendingScreenshot {
+        let pending = |id| PendingScreenshot::Copying {
             capture: Capture::never_landing(&gpu),
             request: request(id),
             region: Rect::new(0.0, 0.0, 1.0, 1.0),

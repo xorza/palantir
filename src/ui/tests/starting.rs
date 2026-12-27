@@ -7,6 +7,7 @@ use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::preference::Preference;
 use crate::renderer::frontend::Frontend;
@@ -21,7 +22,6 @@ use crate::ui::window_settings::test_internals::Under;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel};
 use glam::{UVec2, Vec2};
-use std::cell::RefCell;
 
 #[test]
 fn empty_ui_drives_a_frame_safely() {
@@ -89,26 +89,25 @@ fn cold_start_runs_record_closure_twice_on_first_frame() {
     );
 }
 
-/// Warmup sees an empty `Input`; a pre-frame `PointerMoved` appears only in the real pass.
+/// Input ahead of the first frame waits for it: the warmup and that frame's record know where the
+/// pointer is and hold no press, and the frame after gets it, on the button it was aimed at.
 #[test]
-fn cold_start_blacks_out_input_during_warmup_pass() {
+fn input_ahead_of_the_first_frame_lands_in_the_one_after() {
+    let id = WidgetId::from_hash("early");
+    let at = Vec2::new(5.0, 5.0);
     let mut h = support::cold_ui();
-    h.hover(Vec2::new(40.0, 40.0));
-
-    let observed: RefCell<Vec<Option<Vec2>>> = RefCell::default();
-    h.frame(|ui| {
-        observed.borrow_mut().push(ui.window.input.pointer_pos());
-    });
-    let observed = observed.into_inner();
-    assert_eq!(observed.len(), 2, "warmup + real");
+    h.hover(at);
+    h.press(at, PointerButton::Left);
+    let mut seen = Vec::new();
+    let mut record = |ui: &mut Ui| {
+        let held = Button::new().id(id).size(40.0).show(ui).left.held();
+        seen.push((ui.peek_pointer_pos(), held));
+    };
+    h.step(&mut record);
+    h.step(&mut record);
     assert_eq!(
-        observed[0], None,
-        "warmup pass must see Input::new() — no pointer",
-    );
-    assert_eq!(
-        observed[1],
-        Some(Vec2::new(40.0, 40.0)),
-        "real pass must see the held pointer_pos that arrived pre-frame",
+        seen,
+        [(Some(at), false), (Some(at), false), (Some(at), true)]
     );
 }
 

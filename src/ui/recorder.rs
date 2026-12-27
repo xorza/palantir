@@ -17,7 +17,7 @@ use crate::primitives::input::ime_preedit::ImePreedit;
 use crate::primitives::input::input_policy::InputPolicy;
 use crate::primitives::input::interaction::pointer_action::PointerAction;
 use crate::primitives::input::interaction::response::Response;
-use crate::primitives::input::key_class::KeyClass;
+use crate::primitives::input::key_class::{KeyClass, KeyFilter};
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
@@ -28,7 +28,6 @@ use crate::primitives::input::watch::{KeyboardWake, PointerWake};
 use crate::primitives::layout::layout_mode::{GridDefId, ScrollbarsDefId};
 use crate::primitives::layout::track::Track;
 use crate::primitives::math::animatable::Animatable;
-use crate::primitives::math::domain::vec2;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::text::interned_str::InternedStr;
 use crate::primitives::text::text_input::TextInput;
@@ -47,6 +46,7 @@ use crate::text::probe::TextProbe;
 use crate::text::run::TextRun;
 use crate::ui::Ui;
 use crate::ui::added_shape::AddedShape;
+use crate::ui::behavior::Behavior;
 use crate::ui::frame_asks::{FrameAsks, RecordWake};
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::inspected_widget::InspectedWidget;
@@ -54,6 +54,7 @@ use crate::ui::layer_scope::LayerScope;
 use crate::ui::layout_reads::{LayoutReads, RowFit, ScrollHold};
 use crate::ui::overlay_stack::OverlayStack;
 use crate::ui::record_pass::RecordPass;
+use crate::ui::routes::{KeyMatch, On, OpenEdit, Routes, Then};
 use crate::ui::window;
 use crate::ui::window::Window;
 use crate::window::cursor_icon::CursorIcon;
@@ -81,6 +82,8 @@ pub struct Recorder {
     pub(super) forest: Forest,
     pub(super) overlays: OverlayStack,
     pub(super) layout_reads: LayoutReads,
+    /// Of the running record; empty between two.
+    pub(super) routes: Routes,
     /// Of the running record; empty between two frames, but for what is asked outside one.
     pub(super) asks: FrameAsks,
 }
@@ -103,6 +106,7 @@ impl Recorder {
             window,
             overlays: OverlayStack::default(),
             layout_reads: LayoutReads::default(),
+            routes: Routes::default(),
             asks: FrameAsks::default(),
         }
     }
@@ -124,7 +128,12 @@ impl Recorder {
             // at most asks one spare frame.
             RecordPass::Second => self.asks.relayout = false,
         }
+        self.routes.clear();
         self.forest.pre_record();
+        // The dispatch ahead of the record routed the first pass's keys.
+        if pass != RecordPass::First {
+            input.route_keys();
+        }
         input.pre_record();
         self.window.host.window_requests.begin_pass();
         self.overlays.begin_pass();
@@ -276,6 +285,27 @@ impl Recorder {
             .shortcut_granted_to(owner, shortcut.into())
     }
 
+    /// Have `behavior` take the input of the widget `id` until the next record.
+    pub(crate) fn behave<B: Behavior>(&mut self, id: WidgetId, behavior: B) {
+        self.routes.behave(id, behavior);
+    }
+
+    /// Have a strike of `keys` click the widget `id` while the focus is in it, where its scope is
+    /// granted the press.
+    pub(crate) fn activate_on(&mut self, keys: KeyFilter, id: WidgetId) {
+        let reader = self.key_reader_as(id);
+        self.routes
+            .push(On::Key(KeyMatch::Strike(keys, id), reader), Then::Click(id));
+    }
+
+    /// Have `shortcut` click the widget `id`, heard where the record stands.
+    pub(crate) fn click_on(&mut self, shortcut: Shortcut, id: WidgetId) {
+        self.watch_shortcut(shortcut);
+        let on = KeyMatch::Shortcut(shortcut, OpenEdit::Commit);
+        let reader = self.key_reader();
+        self.routes.push(On::Key(on, reader), Then::Click(id));
+    }
+
     /// A key activated the focused control `response` answers for: it reads as a click, and the
     /// control's focus ring shows. The one way a key activates a control.
     pub(crate) fn activate_by_key(&mut self, response: &mut Response) {
@@ -290,7 +320,7 @@ impl Recorder {
         self.window.input.class_struck_at(reader, class)
     }
 
-    fn key_reader(&self) -> KeyReader {
+    pub(super) fn key_reader(&self) -> KeyReader {
         KeyReader {
             plane: self.forest.cur_plane(),
             parent: self.forest.cur_parent_id(),
@@ -393,20 +423,8 @@ impl Recorder {
         &mut self,
         region: Option<Rect>,
     ) -> Result<ScreenshotId, ScreenshotError> {
-        if let Some(region) = region {
-            vec2::offset(region.min);
-            vec2::offset(Vec2::new(region.size.w, region.size.h));
-            let window = self.window.display().logical_rect();
-            let holds_none = if window.is_paint_empty() {
-                region.is_paint_empty()
-            } else {
-                region.clamp_to(window).is_paint_empty()
-            };
-            if holds_none {
-                return Err(ScreenshotError::EmptyRegion);
-            }
-        }
-        let id = self.window.host.screenshots.ask(region)?;
+        let window = self.window.display().logical_rect();
+        let id = self.window.host.screenshots.ask(region, window)?;
         self.asks.ask_next(FrameCause::Driven);
         Ok(id)
     }
@@ -606,8 +624,11 @@ impl Recorder {
     /// overlay, where a row shown in the main tree has nothing to close. Refused: a close handle
     /// passed into each body, a second route to the same close.
     #[inline]
+    #[track_caller]
     pub fn close_overlay(&mut self) {
         self.overlays.close_innermost();
+        // Its click may have met a row, which asks for no second pass; this one drops the overlay.
+        self.request_relayout();
     }
 
     /// Withdraw an [`input_scope`](crate::Configure::input_scope) this pass recorded.
@@ -723,6 +744,38 @@ impl Recorder {
     /// disabling takes what the body does, not the way out of it.
     pub(crate) fn barrier_response(&self, id: WidgetId) -> Response {
         self.window.input.response(id, self.newest_pos())
+    }
+
+    /// Say that this pass drew something to the center of the widget `id`, taken to stand `center` from
+    /// the corner of the widget `within`: a wire to a port of a node. Where this frame's layout puts it
+    /// elsewhere, the frame records again, so the wire is on its port in the frame the port moves.
+    /// `None` is a place not known yet, which any layout of the widget answers. `within` is what the
+    /// place moves with, as a dragged node carries its ports and nothing records twice; the widget
+    /// itself tracks its size. The place is the caller's to keep, for a node that is out of view and
+    /// not recorded too: ask only about a widget this pass records.
+    ///
+    /// ```
+    /// # use palantir::WidgetId;
+    /// # use palantir::glam::Vec2;
+    /// # use palantir::widget::Recorder;
+    /// # fn record(ui: &mut Recorder, node: WidgetId, port: WidgetId, kept: Option<Vec2>) {
+    /// let center = |id| ui.layout_rect(id).map(|rect| rect.center());
+    /// let corner = ui.layout_rect(node).map(|rect| rect.min);
+    /// let at = center(port).zip(corner).map(|(at, corner)| at - corner).or(kept);
+    /// ui.expect_center(port, node, at);
+    /// # }
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics outside a record pass, which has no frame to record again.
+    #[track_caller]
+    pub fn expect_center(&mut self, id: WidgetId, within: WidgetId, center: Option<Vec2>) {
+        assert!(
+            self.forest.is_recording(),
+            "Recorder::expect_center outside a record pass: no frame records again for it"
+        );
+        self.layout_reads.center(id, within, center);
     }
 
     /// Where this pass resolved its newest id, which a read of a widget most often follows.
@@ -917,6 +970,13 @@ impl Recorder {
     #[inline]
     pub const fn set_focus(&mut self, id: WidgetId) {
         self.window.input.set_focus(id);
+    }
+
+    /// Move the focus to `id` where the last frame held no widget by it.
+    pub(crate) fn focus_if_new(&mut self, id: WidgetId) {
+        if !self.forest.ids.was_shown(id) {
+            self.window.input.set_focus(id);
+        }
     }
 
     /// Leave nothing focused; same routing lag as [`Self::set_focus`].

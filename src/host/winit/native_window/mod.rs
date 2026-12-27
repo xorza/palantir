@@ -138,7 +138,7 @@ pub(super) struct OpenedWindow<A> {
     pub(super) inner_size: Option<Size>,
 }
 
-impl<A> NativeWindow<A> {
+impl<A: 'static> NativeWindow<A> {
     pub(super) fn new(opened: OpenedWindow<A>) -> Self {
         let OpenedWindow {
             window,
@@ -194,7 +194,7 @@ impl<A> NativeWindow<A> {
     }
 
     pub(super) fn ask_shot(&mut self, ask: ShotAsk) {
-        self.remote.ask_shot(self.frames.ui_mut(), ask);
+        self.remote.ask_shot(&mut self.frames, ask);
         self.pace.ask_now();
     }
 
@@ -467,7 +467,7 @@ impl<A> NativeWindow<A> {
             let RecordedFrame {
                 leads, activity, ..
             } = frame.recorded;
-            let summary = self.remote.after_frame(self.frames.ui(), &frame.recorded);
+            let summary = self.remote.after_frame(&self.frames, &frame.recorded);
             self.idle_run.note(activity, spec.now, loops);
             let slack = frame_pacing::reduced_frame_slack(facts.refresh_millihertz);
             self.pace.earliest_redraw_at = frame

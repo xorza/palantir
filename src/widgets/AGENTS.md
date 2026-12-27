@@ -63,6 +63,29 @@ API", hold here too.
   cooperate do so through a `pub(crate)` protocol documented on the widget that offers it.
   Refused: publishing those hooks, a protocol no app needs that each refactor would break.
 
+## Input
+
+- **A widget has an update of its own, `Behavior`**, run before its rows. One mechanism serves a
+  value, a widget's own state and an activation key. As iced's `Widget::update(&mut self, tree,
+  event, .., shell)`, with the widget's state in the tree and its messages in the shell
+  ([`button.rs`](https://github.com/iced-rs/iced/blob/master/widget/src/button.rs)). Masonry keeps
+  the widget's part and the app's apart as well: `on_pointer_event` changes the widget, and what it
+  hands `submit_action` goes to the app
+  ([`button.rs`](https://github.com/linebender/xilem/blob/main/masonry/src/widgets/button.rs)).
+  Refused: a closure beside a rule for values, two mechanisms for one moment.
+- **A behavior names its state and its event as types**, so it is handed its own state and no other.
+  Another widget's is `change_state`, which needs that state's type, private to its widget. While it
+  is lent, a read of the same state by id panics. Refused: a context with `with_state`, through which
+  a behavior reaches any widget.
+- **A behavior runs once for each edge that reaches it**, in the order of the edges: `WidgetInput`
+  is an enum, in the types the rows hand over, as iced and Masonry hand a widget one event. Moves
+  and scrolls are one sum already. Refused: one run a frame with all its input, a struct whose
+  fields mostly hold nothing and say no order.
+- **A press of a key carries the pointer's place**, `KeyPress::pointer`, as X11's
+  [`XKeyEvent`](https://www.x.org/releases/current/doc/libX11/libX11/libX11.html) does, for a chord
+  that acts there, a paste or a palette. Refused: `Window::pointer_pos`, which reads as the frame
+  ends.
+
 ## Behavior
 
 - **A button holds shapes and shows a selected state**, as `aria-pressed`. Refused: a container

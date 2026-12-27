@@ -146,6 +146,8 @@ pub struct Harness<A = Infallible> {
     last_press: Option<Duration>,
     pace: SettlePace,
     windows: WindowLog,
+    /// What the rows of the closures' records gave that [`Self::take_actions`] did not take yet.
+    actions: Vec<A>,
 }
 
 /// The window commands filed since the last public call that ran frames began, an open of a window
@@ -294,7 +296,8 @@ impl Harness {
 }
 
 impl<A: 'static> Harness<A> {
-    fn open(window: HeadlessWindow<A>, paint: HarnessPaint, pace: SettlePace) -> Self {
+    fn open(mut window: HeadlessWindow<A>, paint: HarnessPaint, pace: SettlePace) -> Self {
+        window.frames.verify_skips();
         Self {
             window,
             paint,
@@ -305,13 +308,32 @@ impl<A: 'static> Harness<A> {
             last_press: None,
             pace,
             windows: WindowLog::default(),
+            actions: Vec::new(),
         }
+    }
+
+    /// The actions the rows of the closures handed to this harness gave since the last call, in the
+    /// order they came. An [`App`]'s own go to its `update`.
+    pub fn take_actions(&mut self) -> Vec<A> {
+        mem::take(&mut self.actions)
+    }
+
+    /// Have `run` frame `record` as an app, whose actions are kept for [`Self::take_actions`].
+    fn with_recorded<F: FnMut(&mut Ui<A>), R>(
+        &mut self,
+        record: F,
+        run: impl FnOnce(&mut Self, &mut Recorded<F, A>) -> R,
+    ) -> R {
+        let mut app = Recorded::new(record, mem::take(&mut self.actions));
+        let out = run(self, &mut app);
+        self.actions = app.actions;
+        out
     }
 
     /// Run one frame of `record`, which runs once, twice or not at all. Runs the frames held
     /// input still owes first (rule 12).
     pub fn frame(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport {
-        self.frame_app(&mut Recorded::new(record))
+        self.with_recorded(record, Self::frame_app)
     }
 
     /// Run one frame of a whole [`App`], as a host does, after the frames held input owes.
@@ -327,7 +349,7 @@ impl<A: 'static> Harness<A> {
 
     /// Exactly one frame, delivering nothing held.
     pub fn step(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport {
-        self.step_recorded(&mut Recorded::new(record)).report()
+        self.with_recorded(record, Self::step_recorded).report()
     }
 
     /// [`Self::step`] of a whole [`App`], with the render plan and the passes behind its report.
@@ -344,17 +366,23 @@ impl<A: 'static> Harness<A> {
     #[track_caller]
     pub fn frame_value<R>(&mut self, mut record: impl FnMut(&mut Ui<A>) -> R) -> R {
         self.windows.begin();
-        self.deliver_held_input(&mut Recorded::new(|ui: &mut Ui<A>| {
-            record(ui);
-        }));
+        self.with_recorded(
+            |ui: &mut Ui<A>| {
+                record(ui);
+            },
+            |h, app| h.deliver_held_input(app),
+        );
         let mut first = None;
-        self.drive(&mut Recorded::new(|ui: &mut Ui<A>| {
-            // `record` runs on every pass: skipping it would record an empty tree.
-            let value = record(ui);
-            if ui.record_pass() == RecordPass::First {
-                first = Some(value);
-            }
-        }));
+        self.with_recorded(
+            |ui: &mut Ui<A>| {
+                // `record` runs on every pass: skipping it would record an empty tree.
+                let value = record(ui);
+                if ui.record_pass() == RecordPass::First {
+                    first = Some(value);
+                }
+            },
+            |h, app| h.drive(app),
+        );
         first.expect(
             "the frame ran no record pass: a paint animation was its only cause, as a focused \
              TextEdit's caret blink is. Feed an input or request a repaint first.",
@@ -372,10 +400,11 @@ impl<A: 'static> Harness<A> {
     /// `frames` frames of `record` whose reports go unread; two is the usual least.
     pub fn prime(&mut self, frames: u32, record: impl FnMut(&mut Ui<A>)) {
         self.windows.begin();
-        let mut app = Recorded::new(record);
-        for _ in 0..frames {
-            self.frame_after_held(&mut app);
-        }
+        self.with_recorded(record, |h, app| {
+            for _ in 0..frames {
+                h.frame_after_held(app);
+            }
+        });
     }
 
     /// Move the clock forward by `dt`; input fed after it and the next frame carry the new time.
@@ -406,11 +435,12 @@ impl<A: 'static> Harness<A> {
     pub fn advance_frames(&mut self, frames: u32, dt: Duration, record: impl FnMut(&mut Ui<A>)) {
         Self::assert_frame_dt(dt);
         self.windows.begin();
-        let mut app = Recorded::new(record);
-        for _ in 0..frames {
-            self.advance(dt);
-            self.frame_after_held(&mut app);
-        }
+        self.with_recorded(record, |h, app| {
+            for _ in 0..frames {
+                h.advance(dt);
+                h.frame_after_held(app);
+            }
+        });
     }
 
     /// Move the clock past the double-click interval, so the next press starts a new run of
@@ -1179,7 +1209,6 @@ pub(crate) mod internals {
     use crate::theme::color_scheme::ColorScheme;
     use crate::theme::error::ThemeEffectError;
     use crate::ui::Ui;
-    use crate::ui::app::Recorded;
     use crate::ui::frame_report::RecordedFrame;
     use crate::ui::window_frames::WindowFrames;
     use std::rc::Rc;
@@ -1216,7 +1245,7 @@ pub(crate) mod internals {
         }
 
         pub(crate) fn frame_recorded(&mut self, record: impl FnMut(&mut Ui<A>)) -> RecordedFrame {
-            self.frame_app_recorded(&mut Recorded::new(record))
+            self.with_recorded(record, Self::frame_app_recorded)
         }
 
         pub(crate) const fn render_buffer(&self) -> &RenderBuffer {
@@ -1311,7 +1340,7 @@ pub(crate) mod test_internals {
     use crate::scene::layer::Layer;
     use crate::scene::tree::node_id::NodeId;
     use crate::ui::Ui;
-    use crate::ui::app::{App, Recorded};
+    use crate::ui::app::App;
     use crate::ui::frame_report::{FrameReport, RecordedFrame};
     use crate::ui::loop_policy::LoopPolicy;
     use crate::ui::record_pass::RecordPass;
@@ -1362,7 +1391,7 @@ pub(crate) mod test_internals {
                 shown_again: true,
                 ..self.spec()
             };
-            let recorded = self.window.frames.record(spec, &mut Recorded::new(record));
+            let recorded = self.with_recorded(record, |h, app| h.window.frames.record(spec, app));
             self.window.frames.finish_unpainted();
             recorded.report()
         }
@@ -1439,9 +1468,12 @@ pub(crate) mod test_internals {
             mut record: impl FnMut(&mut Ui<A>) -> R,
         ) -> Passes<R> {
             self.windows.begin();
-            self.deliver_held_input(&mut Recorded::new(|ui: &mut Ui<A>| {
-                record(ui);
-            }));
+            self.with_recorded(
+                |ui: &mut Ui<A>| {
+                    record(ui);
+                },
+                |h, app| h.deliver_held_input(app),
+            );
             self.step_passes(record)
         }
 
@@ -1450,12 +1482,15 @@ pub(crate) mod test_internals {
             mut record: impl FnMut(&mut Ui<A>) -> R,
         ) -> Passes<R> {
             let mut values = Vec::new();
-            let recorded = self.drive(&mut Recorded::new(|ui: &mut Ui<A>| {
-                let value = record(ui);
-                if ui.record_pass() != RecordPass::Warmup {
-                    values.push(value);
-                }
-            }));
+            let recorded = self.with_recorded(
+                |ui: &mut Ui<A>| {
+                    let value = record(ui);
+                    if ui.record_pass() != RecordPass::Warmup {
+                        values.push(value);
+                    }
+                },
+                |h, app| h.drive(app),
+            );
             Passes { values, recorded }
         }
 
@@ -1466,7 +1501,7 @@ pub(crate) mod test_internals {
             record: impl FnMut(&mut Ui<A>),
         ) -> RecordedFrame {
             self.window.frames.invalidate_target_contents();
-            self.drive(&mut Recorded::new(record))
+            self.with_recorded(record, Self::drive)
         }
 
         /// Frames of `app` until one asks no repaint, as a session's settle runs them; the frames

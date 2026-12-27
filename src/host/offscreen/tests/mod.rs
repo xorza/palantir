@@ -32,6 +32,7 @@ use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::window::cursor_icon::CursorIcon;
 use crate::window::error::ScreenshotError;
+use crate::window::screenshot::Screenshot;
 use crate::window::waker::Waker;
 use crate::window::window_commands::WindowCommands;
 use crate::window::window_config::WindowConfig;
@@ -529,35 +530,48 @@ fn a_whole_window_ask_takes_the_window_that_paints_it() {
     );
 }
 
-/// A carried request whose region the window shrank wholly past has no pixel to copy: the
-/// frame that resolves it copies nothing, and no image lands. (40, 30) + 10 × 10 is inside
-/// 64 × 48 and outside 32 × 24.
+/// A carried request whose region the window shrank wholly past has no pixel to copy, so its frame
+/// answers it with [`ScreenshotError::EmptyRegion`], in its turn between the images asked before and
+/// after it, and the app's own ask takes the same. (40, 30) + 10 × 10 is inside 64 × 48 and outside
+/// 32 × 24.
 #[test]
-fn a_carried_request_the_window_shrank_past_lands_nothing() {
+fn a_carried_request_the_window_shrank_past_is_refused_in_its_turn() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
         .shaper(TextShaper::test_mono())
         .build();
-    let asked = Cell::new(None);
+    let mut still = |_: &mut Ui| {};
     let large = gpu.target("palantir.offscreen.capture.large", UVec2::new(64, 48));
+    host.frame(large.as_target(), &mut still);
+    let gone = Some(Rect::new(40.0, 30.0, 10.0, 10.0));
+    let corner = Rect::new(0.0, 0.0, 8.0, 8.0);
+    let asks = [None, gone, Some(corner)].map(|region| {
+        host.frames_mut()
+            .ask_screenshot(region)
+            .expect("the region has pixels in the large window")
+    });
     let spec = host.spec(large.as_target());
-    let mut asking = |ui: &mut Ui| {
-        asked.set(
-            ui.request_screenshot(Some(Rect::new(40.0, 30.0, 10.0, 10.0)))
-                .ok(),
-        );
-    };
-    let _ = host.record(spec, &mut asking);
-    let id = asked
-        .get()
-        .expect("the region has pixels in the large window");
+    let _ = host.record(spec, &mut still);
 
     let small = gpu.target("palantir.offscreen.capture.small", UVec2::new(32, 24));
-    let mut still = |_: &mut Ui| {};
     host.frame(small.as_target(), &mut still);
-    host.wait_for_gpu();
-    host.frame(small.as_target(), &mut still);
-    assert!(host.ui().screenshot_taken(id).is_none());
+    let whole = Rect::new(0.0, 0.0, 32.0, 24.0);
+    for want in [Ok(whole), Err(ScreenshotError::EmptyRegion), Ok(corner)]
+        .into_iter()
+        .zip(asks)
+        .map(|(want, id)| (id, want))
+    {
+        host.wait_for_gpu();
+        host.frame(small.as_target(), &mut still);
+        let landed: Vec<_> = asks
+            .into_iter()
+            .filter_map(|id| Some((id, host.window.frames.screenshot_taken(id)?)))
+            .map(|(id, shot)| (id, shot.map(Screenshot::region)))
+            .collect();
+        assert_eq!(landed, [want]);
+    }
+    let report = host.frame(small.as_target(), &mut still);
+    assert!(!report.repaint_requested, "nothing is owed any more");
 }
 
 mod canvas;

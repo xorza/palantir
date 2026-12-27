@@ -1,6 +1,7 @@
 //! [`EditableLabel`]: text that opens its own editor on a double click, Enter or F2.
 
 use crate::ui::recorder::Recording;
+use crate::ui::window::Window;
 use std::borrow::Cow;
 use std::rc::Rc;
 
@@ -330,8 +331,9 @@ impl<'a> EditableLabel<'a> {
     }
 
     /// Whether the label `id` shows its editor. Allocates no row.
-    pub fn is_editing(ui: &Recorder, id: WidgetId) -> bool {
-        ui.state::<EditableLabelState>(id)
+    pub fn is_editing(window: &Window, id: WidgetId) -> bool {
+        window
+            .state::<EditableLabelState>(id)
             .is_some_and(|state| state.editing)
     }
 }

@@ -32,6 +32,7 @@ use crate::theme::scrollbar::ScrollbarTheme;
 use crate::ui::layout_reads::ScrollHold;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::window::Window;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::inner_response::InnerResponse;
@@ -766,8 +767,9 @@ impl Scroll<'_> {
 impl Scroll<'_> {
     /// Where the scroll with id `id` is panned to: the viewport's top-left in content
     /// pixels at its zoom. Zero before its first frame.
-    pub fn offset(ui: &Recorder, id: WidgetId) -> Vec2 {
-        ui.state::<ScrollState>(id)
+    pub fn offset(window: &Window, id: WidgetId) -> Vec2 {
+        window
+            .state::<ScrollState>(id)
             .map_or(Vec2::ZERO, ScrollState::offset)
     }
 
@@ -788,8 +790,10 @@ impl Scroll<'_> {
 
     /// The zoom of the scroll with id `id`: one before its first frame, and for a scroll that
     /// does not zoom.
-    pub fn zoom(ui: &Recorder, id: WidgetId) -> f32 {
-        ui.state::<ScrollState>(id).map_or(1.0, ScrollState::zoom)
+    pub fn zoom(window: &Window, id: WidgetId) -> f32 {
+        window
+            .state::<ScrollState>(id)
+            .map_or(1.0, ScrollState::zoom)
     }
 
     /// Zoom the scroll with id `id` to `zoom`, read as [`Self::zoom`] reads it, holding the

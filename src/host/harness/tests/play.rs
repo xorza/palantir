@@ -1,3 +1,4 @@
+use crate::UiCommands;
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationSpec;
 use crate::common::thread as threads;
@@ -30,10 +31,12 @@ use crate::primitives::reduction::Reductions;
 use crate::renderer::row_table::SOFT_ROWS;
 use crate::shape::Shape;
 use crate::ui::app::App;
+use crate::ui::commands::Commands;
 use crate::ui::frame::Frame;
 use crate::ui::frame_report::FramePaint;
 use crate::ui::internals::Ui;
 use crate::ui::record_pass::RecordPass;
+use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::button::Button;
@@ -53,6 +56,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::time::{Duration, Instant};
+use std::vec;
 
 fn tile(ui: &mut Ui) {
     Block::new()
@@ -211,6 +215,14 @@ fn an_app_asks_its_window_to_close() {
     impl App for Editor {
         type Action = Infallible;
 
+        fn update(
+            &mut self,
+            _: &Window,
+            _: vec::Drain<'_, Infallible>,
+            _: &mut Commands<Infallible>,
+        ) {
+        }
+
         fn record(&mut self, frame: Frame<'_, Infallible>) {
             let window = frame.token();
             let ui = frame.keep();
@@ -355,6 +367,14 @@ fn a_timer_fires_between_two_clicks_of_a_play() {
     impl App for Timed {
         type Action = Infallible;
 
+        fn update(
+            &mut self,
+            _: &Window,
+            _: vec::Drain<'_, Infallible>,
+            _: &mut Commands<Infallible>,
+        ) {
+        }
+
         fn record(&mut self, frame: Frame<'_, Infallible>) {
             let ui = frame.keep();
             let now = ui.now();
@@ -412,6 +432,8 @@ fn button(ui: &mut Ui, id: &str, label: &str, pos: Vec2) -> Response {
 
 impl App for Board {
     type Action = Infallible;
+
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
 
     fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
@@ -798,6 +820,8 @@ struct Worker {
 impl App for Worker {
     type Action = Infallible;
 
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
+
     fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         self.frames += 1;
@@ -820,6 +844,8 @@ struct Stepping {
 
 impl App for Stepping {
     type Action = Infallible;
+
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
 
     fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
@@ -935,6 +961,14 @@ fn a_busy_app_that_asks_for_frames_settles_when_its_work_ends() {
 
     impl App for Spinner {
         type Action = Infallible;
+
+        fn update(
+            &mut self,
+            _: &Window,
+            _: vec::Drain<'_, Infallible>,
+            _: &mut Commands<Infallible>,
+        ) {
+        }
 
         fn record(&mut self, frame: Frame<'_, Infallible>) {
             let ui = frame.keep();
@@ -1278,7 +1312,7 @@ fn a_session_reads_with_no_frame_and_queries_with_one() {
 
     assert_eq!(
         h.session(&mut app)
-            .query(|app, _| app.text = "typed".to_owned()),
+            .query(|app, _, _| app.text = "typed".to_owned()),
         Ok(())
     );
     assert_eq!(app.text, "typed");
@@ -1294,6 +1328,18 @@ fn a_session_reads_with_no_frame_and_queries_with_one() {
         recorded + 1,
         "the frame after a query records"
     );
+
+    // Its commands act as an update's do, once it returned.
+    let leave = |_: &mut Board, window: &Window, commands: &mut UiCommands| {
+        commands.clear_focus();
+        window.focused()
+    };
+    assert_eq!(h.session(&mut app).query(leave), Ok(Some(edit())));
+    assert_eq!(h.ui().focused(), None);
+    let enter = |_: &mut Board, _: &Window, commands: &mut UiCommands| commands.focus(edit());
+    assert_eq!(h.session(&mut app).query(enter), Ok(()));
+    assert_eq!(h.ui().focused(), Some(edit()));
+    h.session(&mut app).settle().unwrap();
 
     let rendered = h.ui().render_frame_idx();
     h.advance(blink);

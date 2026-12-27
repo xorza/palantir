@@ -15,6 +15,7 @@ use crate::theme::menu_bar::MenuBarTheme;
 use crate::theme::selection::Selection;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
@@ -80,8 +81,8 @@ struct MenuBarRow {
 
 impl MenuBarRow {
     /// The menu the bar `bar` has open; allocates no row.
-    fn open_menu(ui: &Recorder, bar: WidgetId) -> Option<OpenMenu> {
-        ui.state::<Self>(bar)?.open
+    fn open_menu(window: &Window, bar: WidgetId) -> Option<OpenMenu> {
+        window.state::<Self>(bar)?.open
     }
 }
 
@@ -431,8 +432,8 @@ impl MenuBar<'static> {
     }
 
     /// Whether the bar `bar` has a menu open. Allocates no row.
-    pub fn is_open(ui: &Recorder, bar: WidgetId) -> bool {
-        MenuBarRow::open_menu(ui, bar).is_some()
+    pub fn is_open(window: &Window, bar: WidgetId) -> bool {
+        MenuBarRow::open_menu(window, bar).is_some()
     }
 
     /// The title of the bar `bar`'s menu reading `label`. Keyed by its text, so a menu added or

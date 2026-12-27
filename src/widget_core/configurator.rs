@@ -216,6 +216,22 @@ impl Configurator<'_> {
         self
     }
 
+    /// See [`Configure::autofocus`](crate::widget_core::configure::Configure::autofocus).
+    ///
+    /// # Panics
+    ///
+    /// Once the id is resolved, which has taken the focus or not by then.
+    #[inline]
+    #[track_caller]
+    pub const fn autofocus(&mut self, autofocus: bool) -> &mut Self {
+        assert!(
+            matches!(self.widget.ident, Ident::Recipe(_)),
+            "`autofocus` is set before the widget's id is resolved",
+        );
+        self.widget.node.flags.set_autofocus(autofocus);
+        self
+    }
+
     /// See [`Configure::tab_stop`](crate::widget_core::configure::Configure::tab_stop).
     #[inline]
     pub const fn tab_stop(&mut self, tab_stop: bool) -> &mut Self {

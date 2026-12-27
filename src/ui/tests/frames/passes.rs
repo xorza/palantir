@@ -1,6 +1,9 @@
 //! Pass count and replay: what triggers a second record.
 
+use crate::ui::commands::Commands;
+use crate::ui::window::Window;
 use std::convert::Infallible;
+use std::vec;
 
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::frame::Frame;
@@ -265,6 +268,8 @@ impl ClickProbe {
 impl App for ClickProbe {
     type Action = Infallible;
 
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
+
     fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         let clicked = Button::new()
@@ -304,6 +309,48 @@ fn a_click_reads_in_the_first_pass_and_the_second_has_no_edge() {
     let report = h.frame_app_recorded(&mut app);
     assert_eq!(app.reads, [(RecordPass::First, false)]);
     assert_eq!(report.processing, FrameProcessing::SingleLayout);
+}
+
+/// What a pass drew to a widget's center records again where the layout puts it elsewhere in its base:
+/// a place not known yet, and a port that moved in its node. A node that moves with its port records
+/// once, also far out, where its corner and the port's round apart, and so does a widget that is gone.
+#[test]
+fn a_center_taken_elsewhere_records_again() {
+    let (node, port) = (WidgetId::from_hash("node"), WidgetId::from_hash("port"));
+    let mut kept = None;
+    let mut passes = |h: &mut Harness, node_x: f32, port_x: Option<f32>| {
+        let mut drawn = Vec::new();
+        let report = h.step(|ui| {
+            let rects = ui.layout_rect(port).zip(ui.layout_rect(node));
+            kept = rects.map(|(port, node)| port.center() - node.min).or(kept);
+            drawn.push(kept.map(|at| at.x));
+            ui.expect_center(port, node, kept);
+            Panel::canvas().size(Sizing::FILL).show(ui, |ui| {
+                Panel::canvas()
+                    .id(node)
+                    .at((node_x, 0.0))
+                    .size(60.0)
+                    .show(ui, |ui| {
+                        if let Some(x) = port_x {
+                            Block::new().id(port).at((x, 0.0)).size(10.0).show(ui);
+                        }
+                    });
+            });
+        });
+        assert!(!report.repaint_requested);
+        drawn
+    };
+    let mut h = Harness::mono(UVec2::new(200, 100));
+    assert_eq!(passes(&mut h, 0.0, Some(20.0)), [None, Some(25.0)]);
+    assert_eq!(passes(&mut h, 0.0, Some(20.0)), [Some(25.0)]);
+    assert_eq!(passes(&mut h, 40.0, Some(20.0)), [Some(25.0)]);
+    assert_eq!(passes(&mut h, 40.0, Some(30.0)), [Some(25.0), Some(35.0)]);
+    assert_eq!(passes(&mut h, 40.0, None), [Some(35.0)]);
+    assert_eq!(passes(&mut h, 40.0, Some(30.0)), [Some(35.0)]);
+    assert_eq!(passes(&mut h, 40.0, Some(30.1)).len(), 2);
+    // 50,000.3 holds in an `f32` to 1/256 px, which the center in the node is then off by.
+    let far = passes(&mut h, 50_000.3, Some(30.1));
+    assert_eq!(far.len(), 1);
 }
 
 /// A tracked size is the widget's in the same frame: its first and one that resizes it record twice,
@@ -583,6 +630,8 @@ struct MaybeBusy<F> {
 impl<F: FnMut(&mut Ui)> App for MaybeBusy<F> {
     type Action = Infallible;
 
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
+
     fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         (self.record)(ui);
@@ -640,7 +689,7 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
                 h.frames_mut().request_frame();
             }
             if does == Does::IsQueried {
-                h.session(&mut |_: &mut Ui| {}).query(|_, _| ()).unwrap();
+                h.session(&mut |_: &mut Ui| {}).query(|_, _, _| ()).unwrap();
             }
             let mut record = |ui: &mut Ui| {
                 let y = match does {
@@ -861,6 +910,14 @@ fn a_first_pass_sees_input_that_arrived_after_a_quiescent_pass() {
     impl App for Probe {
         type Action = Infallible;
 
+        fn update(
+            &mut self,
+            _: &Window,
+            _: vec::Drain<'_, Infallible>,
+            _: &mut Commands<Infallible>,
+        ) {
+        }
+
         fn record(&mut self, frame: Frame<'_, Infallible>) {
             let ui = frame.keep();
             let response = ui.response_for(self.id);
@@ -898,6 +955,8 @@ struct CountingApp {
 impl App for CountingApp {
     type Action = Infallible;
 
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
+
     fn record(&mut self, frame: Frame<'_, Infallible>) {
         let win = frame.token();
         let ui = frame.keep();
@@ -906,7 +965,7 @@ impl App for CountingApp {
         let pass = ui.record_pass();
         self.passes.push(pass);
         match pass {
-            RecordPass::Warmup => assert_eq!(ui.peek_pointer_pos(), None, "a scratch input"),
+            RecordPass::Warmup => assert_eq!(ui.peek_pointer_pos(), self.expected_pointer),
             RecordPass::First => {
                 assert_eq!(ui.peek_pointer_pos(), self.expected_pointer);
                 assert_eq!(ui.record_frame_idx(), self.frames_begun, "one id per frame");
@@ -978,6 +1037,8 @@ struct TopReads {
 impl App for TopReads {
     type Action = Infallible;
 
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
+
     fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         self.clicks += u32::from(ui.response_for(self.first).left.clicked());
@@ -1036,6 +1097,8 @@ struct WatchProbe {
 impl App for WatchProbe {
     type Action = Infallible;
 
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
+
     fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         if self.reads_key && ui.record_pass() == RecordPass::First {
@@ -1076,6 +1139,8 @@ struct WarmProbe {
 
 impl App for WarmProbe {
     type Action = Infallible;
+
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
 
     fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
@@ -1119,6 +1184,8 @@ struct FocusProbe {
 impl App for FocusProbe {
     type Action = Infallible;
 
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
+
     fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         self.in_record.push(ui.focused());
@@ -1132,24 +1199,24 @@ impl App for FocusProbe {
     }
 }
 
-/// A Tab before the window opens counts only over a focus set by then: it moves that focus from
-/// `a` to `b` in pass A's routing, past the warmup, which reads `a`. With no focus it is dropped as
-/// it arrives, so no pass reads a move.
+/// A Tab before the window opens waits for its first frame: the warmup and that frame record as
+/// nobody pressed it, and the frame after has the focus moved, from `a` to `b`, or onto the first
+/// stop where nothing held it.
 #[test]
-fn a_tab_before_the_first_frame_moves_a_set_focus_in_its_first_pass() {
+fn a_tab_before_the_first_frame_moves_the_focus_in_the_one_after() {
     let (a, b) = (WidgetId::from_hash("stop-a"), WidgetId::from_hash("stop-b"));
     let mut h = Harness::cold(SURFACE);
     let mut app = FocusProbe::default();
     h.ui_mut().set_focus(a);
     h.key(Key::Tab);
     h.frame_app(&mut app);
-    assert_eq!(app.in_record[..2], [Some(a), Some(b)]);
+    assert_eq!(app.in_record, [a, a, b].map(Some));
 
     let mut h = Harness::cold(SURFACE);
     let mut app = FocusProbe::default();
     h.key(Key::Tab);
     h.frame_app(&mut app);
-    assert_eq!(app.in_record[..2], [None, None]);
+    assert_eq!(app.in_record, [None, None, Some(a)]);
 }
 
 /// A paint-only frame repaints the retained tree, so a move of what that tree was built under

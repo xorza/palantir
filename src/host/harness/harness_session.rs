@@ -9,7 +9,9 @@ use crate::host::harness::{Harness, device_answered};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
 use crate::ui::app::App;
+use crate::ui::commands::UiCommands;
 use crate::ui::recorder::Recorder;
+use crate::ui::window::Window;
 use crate::window::screenshot::Screenshot;
 use glam::Vec2;
 use std::time::Duration;
@@ -96,7 +98,7 @@ impl<T: App> AgentWindow<T> for HarnessSession<'_, T> {
         // event.
         h.windows.begin();
         h.deliver_held_input(self.app);
-        let asked = h.ui_mut().request_screenshot(region)?;
+        let asked = h.window.frames.ask_screenshot(region)?;
         // The frame paints the image; once the device's copy is back, the next frame lands it,
         // after any image an earlier ask is owed, one a frame.
         let first = h.ui().record_frame_idx();
@@ -104,8 +106,8 @@ impl<T: App> AgentWindow<T> for HarnessSession<'_, T> {
         for _ in 0..h.pace.settle_frames.get() {
             device_answered(h.wait_for_gpu())?;
             h.next_frame(self.app);
-            if let Some(shot) = h.ui().screenshot_taken(asked) {
-                return Ok(shot.clone());
+            if let Some(landed) = h.window.frames.screenshot_taken(asked) {
+                return Ok(landed?.clone());
             }
         }
         // The last frame's submit can find the loss.
@@ -131,12 +133,10 @@ impl<T: App> AgentWindow<T> for HarnessSession<'_, T> {
     /// changed the app.
     fn query<R: Send + 'static>(
         &mut self,
-        f: impl FnOnce(&mut T, &mut Recorder) -> R + Send + 'static,
+        f: impl FnOnce(&mut T, &Window, &mut UiCommands) -> R + Send + 'static,
     ) -> Result<R, PlayError> {
         let frames = &mut self.harness.window.frames;
-        let answer = f(self.app, frames.ui_mut());
-        frames.request_frame();
-        Ok(answer)
+        Ok(frames.between(|window, commands| f(self.app, window, commands)))
     }
 
     /// Lose the harness's device at once. The frames after it run the app and paint nothing until

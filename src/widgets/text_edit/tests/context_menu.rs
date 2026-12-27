@@ -702,6 +702,8 @@ fn an_asked_commit_leaves_the_edit_going() {
             let label = format!("{holder:?}, menu {menu}");
             let mut f = Fixture::new(holder);
             assert!(!TextEdit::request_commit(f.h.ui_mut()), "{label}: idle");
+            let owes = |f: &Fixture| TextEdit::open_field(f.h.ui());
+            assert_eq!(owes(&f), None, "{label}: idle");
             f.open();
             f.h.key(Key::Char('3'));
             f.frame();
@@ -720,9 +722,16 @@ fn an_asked_commit_leaves_the_edit_going() {
             let edit = &f.h.state::<TextEditState>(Fixture::id()).unwrap().edit;
             assert_eq!((edit.caret.byte, edit.selection), (2, None), "{label}");
 
+            assert_eq!(owes(&f), Some(Fixture::id()), "{label}");
             TextEdit::blur(f.h.ui_mut(), Fixture::id());
+            assert_eq!(
+                owes(&f),
+                Some(Fixture::id()),
+                "{label}: until it records the blur"
+            );
             assert_eq!(f.commits(2).0, 0, "{label}: the blur owes nothing");
             assert!(!f.is_open(), "{label}: closed");
+            assert_eq!(owes(&f), None, "{label}: closed");
             assert!(!TextEdit::request_commit(f.h.ui_mut()), "{label}: over");
         }
     }

@@ -1,0 +1,59 @@
+//! [`TypeSlots`]: boxed stores in the order their types first came, each found by its type once and
+//! by a plain index from then on.
+
+use rustc_hash::FxHashMap;
+use std::any::{Any, TypeId};
+
+/// One boxed store for each type a frame hands in, never dropped, so a warm frame allocates none.
+/// Bounded by the types the program has. Beside [`TypedStores`], whose reader knows the type it
+/// asks for: a reader here has the [`Slot`] alone.
+///
+/// [`TypedStores`]: crate::common::typed_stores::TypedStores
+pub(crate) struct TypeSlots<S: ?Sized> {
+    by_type: FxHashMap<TypeId, u32>,
+    stores: Vec<Box<S>>,
+}
+
+/// Where a store of [`TypeSlots`] keeps one value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Slot {
+    pub(crate) store: u32,
+    pub(crate) idx: u32,
+}
+
+impl<S: ?Sized> Default for TypeSlots<S> {
+    fn default() -> Self {
+        Self {
+            by_type: FxHashMap::default(),
+            stores: Vec::new(),
+        }
+    }
+}
+
+impl<S: ?Sized> TypeSlots<S> {
+    /// The index of the store for `T`, which `make` builds the first time.
+    pub(crate) fn store_of<T: Any>(&mut self, make: impl FnOnce() -> Box<S>) -> u32 {
+        let next = u32::try_from(self.stores.len()).expect("fewer stores than types");
+        let stores = &mut self.stores;
+        *self.by_type.entry(TypeId::of::<T>()).or_insert_with(|| {
+            stores.push(make());
+            next
+        })
+    }
+
+    pub(crate) fn get(&self, store: u32) -> &S {
+        &self.stores[store as usize]
+    }
+
+    pub(crate) fn get_mut(&mut self, store: u32) -> &mut S {
+        &mut self.stores[store as usize]
+    }
+
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = &mut S> {
+        self.stores.iter_mut().map(Box::as_mut)
+    }
+
+    pub(crate) const fn len(&self) -> usize {
+        self.stores.len()
+    }
+}

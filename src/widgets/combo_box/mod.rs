@@ -18,6 +18,7 @@ use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::menu::MenuTheme;
 use crate::theme::selection::Selection;
 use crate::ui::recorder::Recorder;
+use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
@@ -273,8 +274,8 @@ impl ComboBoxList {
     }
 
     /// `true` while the list of the combo box `id` is open.
-    pub fn is_open(ui: &Recorder, id: WidgetId) -> bool {
-        TriggerRow::<Self>::is_open(ui, id)
+    pub fn is_open(window: &Window, id: WidgetId) -> bool {
+        TriggerRow::<Self>::is_open(window, id)
     }
 }
 

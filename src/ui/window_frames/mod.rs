@@ -8,6 +8,7 @@
 //! `close_frame`. State the app's record re-asserts resets per pass in `Recorder::open_pass`; the rest
 //! is swept once per frame.
 
+pub(crate) mod dispatcher;
 mod engines;
 pub(crate) mod frame_spec;
 pub(crate) mod presenter;
@@ -23,6 +24,7 @@ use crate::display::frame_stamp::FrameStamp;
 use crate::gpu::surface::present_damage::PresentDamage;
 use crate::gpu::surface::render_target::RenderTarget;
 use crate::gpu::wgpu_backend::WgpuBackend;
+use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::input_delta::InputDelta;
 use crate::renderer::frontend::Frontend;
@@ -30,6 +32,7 @@ use crate::renderer::render_plan::RenderPlan;
 use crate::renderer::row_table::RowTable;
 use crate::ui::Ui;
 use crate::ui::app::App;
+use crate::ui::commands::UiCommands;
 use crate::ui::frame_asks::FrameAsks;
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::{FrameActivity, FramePaint, FrameProcessing, RecordedFrame};
@@ -38,6 +41,7 @@ use crate::ui::record_pass::RecordPass;
 use crate::ui::recorder::Recorder;
 use crate::ui::resources::UiResources;
 use crate::ui::window::Window;
+use crate::ui::window_frames::dispatcher::Dispatcher;
 use crate::ui::window_frames::engines::{ArrangeInput, Engines};
 use crate::ui::window_frames::frame_spec::FrameSpec;
 use crate::ui::window_frames::presenter::Presenter;
@@ -49,6 +53,8 @@ use crate::ui::window_frames::schedule::{
 };
 use crate::ui::window_frames::window_spec::WindowSpec;
 use crate::ui::window_settings::WindowSettings;
+use crate::window::error::ScreenshotError;
+use crate::window::screenshot::{Screenshot, ScreenshotId};
 use crate::window::window_commands::WindowCommands;
 #[cfg(feature = "winit")]
 use crate::window::window_place::WindowPlace;
@@ -66,9 +72,12 @@ use std::time::Duration;
 #[derive(Debug)]
 pub(crate) struct WindowFrames<A> {
     ui: Ui<A>,
+    dispatcher: Dispatcher<A>,
     engines: Engines,
     schedule: FrameSchedule,
     presenter: Presenter,
+    /// Record a frame the app asked to skip all the same, and hold it to showing what was there.
+    verify_skips: bool,
 }
 
 /// A frame as it ran, up to its close.
@@ -77,6 +86,9 @@ struct FrameRun {
     plan: FramePlan,
     /// `None` for a frame that recorded nothing.
     ran: Option<RecordRun>,
+    actions_left: bool,
+    /// The app asked to skip the record that ran all the same.
+    skipped: bool,
     busy: bool,
 }
 
@@ -85,8 +97,8 @@ struct FrameRun {
 struct RecordRun {
     processing: FrameProcessing,
     end: RecordEnd,
-    /// An overlay was cancelled in its last pass, which the next frame applies.
-    cancelled: bool,
+    /// Something it left takes the next frame, past what it asked.
+    drives: bool,
 }
 
 impl<A> Drop for WindowFrames<A> {
@@ -96,7 +108,7 @@ impl<A> Drop for WindowFrames<A> {
     }
 }
 
-impl<A> WindowFrames<A> {
+impl<A: 'static> WindowFrames<A> {
     /// The frames of the window `spec` says, over the shared `resources`, on a detached stream until
     /// the host [attaches](Self::attach) its device's. Keep one for the window's life: a new one
     /// discards the measure cache, cascade and damage baseline, forcing a full repaint.
@@ -112,9 +124,11 @@ impl<A> WindowFrames<A> {
         resources.windows().add(token);
         let mut frames = Self {
             ui: Ui::new(Window::new(token, resources.clone(), facts, waker)),
+            dispatcher: Dispatcher::default(),
             engines: Engines::new(resources.text().clone()),
             schedule: FrameSchedule::default(),
             presenter: Presenter::new(owner, strategy),
+            verify_skips: false,
         };
         if let Some(opens_at) = opens_at {
             let stamp = frames.stamp(&opens_at);
@@ -129,6 +143,39 @@ impl<A> WindowFrames<A> {
 
     pub(crate) const fn ui_mut(&mut self) -> &mut Ui<A> {
         &mut self.ui
+    }
+
+    /// Ask for an image of the next frame that paints, for whoever drives the window from outside
+    /// its app: [`Self::screenshot_taken`] gives it in the frame it lands in.
+    ///
+    /// # Errors
+    ///
+    /// [`ScreenshotLane::ask`](crate::ui::window_frames::screenshot_lane::ScreenshotLane::ask)'s.
+    #[track_caller]
+    pub(crate) fn ask_screenshot(
+        &mut self,
+        region: Option<Rect>,
+    ) -> Result<ScreenshotId, ScreenshotError> {
+        let window = self.window().display().logical_rect();
+        let id = self
+            .ui
+            .recorder
+            .window
+            .host
+            .screenshots
+            .ask(region, window)?;
+        self.schedule.ask();
+        Ok(id)
+    }
+
+    /// What the ask `id` of [`Self::ask_screenshot`] got, during the one frame it lands in; `None`
+    /// in every other frame. Answers land in the order asked, one a frame.
+    pub(crate) fn screenshot_taken(
+        &self,
+        id: ScreenshotId,
+    ) -> Option<Result<&Screenshot, ScreenshotError>> {
+        let landed = self.window().host.screenshots.landed()?;
+        (landed.id() == id).then(|| landed.image())
     }
 
     pub(crate) const fn has_pending_screenshots(&self) -> bool {
@@ -212,8 +259,7 @@ impl<A> WindowFrames<A> {
         self.presenter
             .open(ctx.backend, spec.target.format, resources.effects());
         // The oldest the device has finished: an edge of exactly this frame.
-        let landed = host.screenshots.take_landed(ctx.backend.gpu());
-        host.window_frame.screenshot = landed.map(Box::new);
+        host.screenshots.land(ctx.backend.gpu());
         let recorded = self.record(spec, app);
         #[cfg(feature = "internals")]
         let recorded = self.force(recorded);
@@ -238,12 +284,24 @@ impl<A> WindowFrames<A> {
         self.presenter.note_target(spec.target);
         let first_frame = self.window().clock.is_first_frame();
         let mut plan = self.open_frame(&spec);
+        let mut skipped = false;
+        // Only `update` takes what waits.
+        let mut actions_left = self.dispatcher.has_actions();
+        if let FramePlan::FullRecord { may_skip, .. } = plan {
+            let window = &mut self.ui.recorder.window;
+            let updated = self.dispatcher.update(app, window);
+            actions_left = updated.actions_left;
+            skipped = updated.skips && may_skip;
+            if skipped && !self.verify_skips {
+                plan = FramePlan::PaintOnly;
+            }
+        }
         let ran = match plan {
             FramePlan::PaintOnly => {
                 tracy::zone!("WindowFrames::record.paint_only");
                 // Record payloads are not cleared: the live `tree.shapes` still index into them.
                 // No record cleans up the input, so under `OnDelta` an unrouted event can land here
-                // with the sticky arrival flag set.
+                // with the sticky arrival flag set, and a skipped record's edges are spent.
                 self.ui.recorder.window.input.clear_edges();
                 None
             }
@@ -264,6 +322,8 @@ impl<A> WindowFrames<A> {
         let frame = self.close_frame(FrameRun {
             plan,
             ran,
+            actions_left,
+            skipped: skipped && self.verify_skips,
             busy: app.is_busy(),
         });
         // With no prev snapshot every painting widget is new, so the first frame can only be
@@ -324,6 +384,11 @@ impl<A> WindowFrames<A> {
         self.schedule.follow(cause);
     }
 
+    /// Hold each skipped record to what it would have shown.
+    pub(crate) const fn verify_skips(&mut self) {
+        self.verify_skips = true;
+    }
+
     /// Have the next frame run the app, for a reason from outside its records.
     pub(crate) const fn request_frame(&mut self) {
         self.schedule.ask();
@@ -361,7 +426,15 @@ impl<A> WindowFrames<A> {
             !host.window_requests.close_vetoed,
             "a veto outlived the frame that raised it",
         );
-        host.window_frame.close_requested = true;
+        host.close_requested = true;
+    }
+
+    /// Run `act` between two frames, as an [`App::update`] runs ahead of one: it reads the window,
+    /// and what it asks for is carried out as it returns. Asks for the frame that shows it.
+    pub(crate) fn between<R>(&mut self, act: impl FnOnce(&Window, &mut UiCommands) -> R) -> R {
+        let made = self.dispatcher.between(&mut self.ui.recorder.window, act);
+        self.schedule.ask();
+        made
     }
 
     /// Edit the settings the window holds, for a host whose app says none of its own, and ask for a
@@ -382,7 +455,7 @@ impl<A> WindowFrames<A> {
         let window = &mut self.ui.recorder.window;
         let token = window.token();
         let host = &mut window.host;
-        let close_requested = mem::take(&mut host.window_frame.close_requested);
+        let close_requested = mem::take(&mut host.close_requested);
         host.window_requests.drain(token, close_requested, commands)
     }
 
@@ -422,21 +495,30 @@ impl<A> WindowFrames<A> {
             input_asks: window.input.signal_since_last_frame()
                 >= window.input_policy().record_threshold(),
             close_asked: window.close_requested(),
-            image_landed: window.host.window_frame.screenshot.is_some(),
+            image_landed: window.host.screenshots.landed().is_some(),
         })
     }
 
-    /// A frame that runs the app: the first frame's warmup, one or two record passes, and the
-    /// frame's sweep. A widget that vanishes in the first pass and returns in the second keeps its
-    /// state, as the sweep comes after both.
+    /// A frame that runs the app: the first frame's warmup, one or two record passes, what they ended,
+    /// and the frame's sweep. A widget that vanishes in the first pass and returns in the second
+    /// keeps its state, as the sweep comes after both.
     fn record_frame<T: App<Action = A>>(&mut self, app: &mut T) -> RecordRun {
+        self.dispatcher.lend_rows(&mut self.ui);
+        // The cascade is empty until something records. Input that came before it waits for the
+        // frame after ([`Input`](crate::input::Input)), but for where the pointer is, which this
+        // pass's cascade routes.
         if self.window().clock.is_first_frame() {
-            self.warmup(app);
+            tracy::zone!("WindowFrames::record_pass.warmup");
+            self.record_pass(app, RecordPass::Warmup);
+            let recorder = &mut self.ui.recorder;
+            recorder.window.input.refresh_pointer_targets();
+            // Else frame 1 runs three passes instead of two.
+            recorder.asks = FrameAsks::default();
         }
-        let acted = {
+        {
             tracy::zone!("WindowFrames::record_pass.A");
-            self.record_pass(app, RecordPass::First)
-        };
+            self.record_pass(app, RecordPass::First);
+        }
         // A modal in pass A cancelled an overlay already recorded there, which no record can take
         // back, as an app decides what to show only as it records. Pass B paints it closed; left to
         // the next frame, it would stay over the modal until some input. Rare: only an app that
@@ -444,7 +526,7 @@ impl<A> WindowFrames<A> {
         let recorder = &mut self.ui.recorder;
         let relayout = recorder.asks.relayout;
         let cancel = recorder.overlays.needs_pass();
-        let double_layout = acted || relayout || cancel;
+        let double_layout = recorder.window.input.settles() || relayout || cancel;
         if double_layout {
             tracy::zone!(
                 "WindowFrames::record_pass.B",
@@ -459,8 +541,9 @@ impl<A> WindowFrames<A> {
             let input = &mut recorder.window.input;
             input.clear_edges();
             input.refresh_pointer_targets();
-            let _ = self.record_pass(app, RecordPass::Second);
+            self.record_pass(app, RecordPass::Second);
         }
+        self.dispatcher.take_rows(&mut self.ui);
 
         let Recorder {
             window,
@@ -473,6 +556,7 @@ impl<A> WindowFrames<A> {
         // next frame applies it.
         let cancelled = double_layout && overlays.needs_pass();
         let hover_moved = window.input.settle();
+        let ended = self.dispatcher.deliver_ends(window);
         let removed = forest.ids.rollover();
         self.engines.sweep(removed);
         window.memory.sweep(removed, window.clock.pass_stamp());
@@ -488,52 +572,13 @@ impl<A> WindowFrames<A> {
                 theme_epoch: window.look.theme.epoch(),
                 reductions: window.look.preferences.reductions,
             },
-            cancelled,
+            drives: cancelled || ended,
         }
-    }
-
-    /// The first frame's own pass, discarded: the cascade is empty until something records, so early
-    /// events hit-test against nothing.
-    ///
-    /// It runs against a **scratch [`Input`]** so that:
-    ///
-    /// - nothing consumes the real queues (the second pass's `Input::clear_edges` would discard a
-    ///   pre-frame click),
-    /// - no watcher fires (`watch_*` bypasses hit-testing and would see pre-frame events twice),
-    /// - no press resolves focus against an empty hit index
-    ///   ([`FocusPolicy`](crate::primitives::input::focus_policy::FocusPolicy) would read it as a
-    ///   press on nothing).
-    ///
-    /// The scratch starts with the real focus, and the real input keeps what the pass asked of it
-    /// (`set_focus`, `clear_focus`, `withdraw_input_scope`). Afterwards the real input is restored
-    /// and `pointer_pos` re-routed against the new cascade. What the pass asked of later frames is
-    /// dropped, else frame 1 runs three passes instead of two. Where the pass said another scale than
-    /// the window opened at, the input kept from before it is said again in the new one.
-    ///
-    /// [`Input`]: crate::input::Input
-    fn warmup<T: App<Action = A>>(&mut self, app: &mut T) {
-        tracy::zone!("WindowFrames::record_pass.warmup");
-        let window = &mut self.ui.recorder.window;
-        let opened_at = window.display().scale_factor();
-        let scratch = window.input.warmup_scratch();
-        let input = mem::replace(&mut window.input, scratch);
-        let _ = self.record_pass(app, RecordPass::Warmup);
-        let recorder = &mut self.ui.recorder;
-        recorder.asks = FrameAsks::default();
-        let window = &mut recorder.window;
-        let scratch = mem::replace(&mut window.input, input);
-        window.input.adopt_warmup(scratch);
-        let scale = window.display().scale_factor();
-        if scale != opened_at {
-            window.input.restate_scale(opened_at, scale);
-        }
-        window.input.refresh_pointer_targets();
     }
 
     /// One pass of `app`'s record and the layout and cascade of what it recorded, which the next pass
-    /// reads via [`Recorder::response_for`](crate::widget::Recorder::response_for). Returns whether it
-    /// saw action input, which triggers a second pass.
-    fn record_pass<T: App<Action = A>>(&mut self, app: &mut T, pass: RecordPass) -> bool {
+    /// reads via [`Recorder::response_for`](crate::widget::Recorder::response_for).
+    fn record_pass<T: App<Action = A>>(&mut self, app: &mut T, pass: RecordPass) {
         let window = self.window();
         // The scale input is kept at: before any layout, the one the window opened at.
         let kept_at = window
@@ -542,7 +587,6 @@ impl<A> WindowFrames<A> {
         self.ui.run_pass(app, pass);
         let recorder = &mut self.ui.recorder;
         let window = &mut recorder.window;
-        let acted = window.input.take_action_flag();
         let input = ArrangeInput {
             forest: &recorder.forest,
             display: window.display(),
@@ -550,13 +594,18 @@ impl<A> WindowFrames<A> {
         };
         self.engines.arrange(input, &mut window.input.arranged);
         recorder.note_arranged(kept_at);
-        acted
     }
 
     /// The frame's exit on every path: the effects its themes name, its damage, the next
     /// paint-animation wake, the clock's and the input's frame boundaries, and the report.
     fn close_frame(&mut self, run: FrameRun) -> RecordedFrame {
-        let FrameRun { plan, ran, busy } = run;
+        let FrameRun {
+            plan,
+            ran,
+            actions_left,
+            skipped,
+            busy,
+        } = run;
         let Recorder { window, forest, .. } = &mut self.ui.recorder;
         // After the app ran, so a theme it set in this frame is wanted before the frame is built, and
         // a stock theme it replaced in the warmup builds nothing.
@@ -591,11 +640,12 @@ impl<A> WindowFrames<A> {
         let owed = self.schedule.close(FrameEnd {
             clock: &window.clock,
             record: ran.map(|ran| ran.end),
+            actions_left,
             // An image that streams takes its next band from a frame, and the app shows it from one.
             drives: holds_input
                 || images.is_streaming()
                 || window.look.theme.is_moving()
-                || ran.is_some_and(|ran| ran.cancelled),
+                || ran.is_some_and(|ran| ran.drives),
             step,
             image_epoch: images.epoch(),
             frame_rate: window.look.preferences.frame_rate,
@@ -608,6 +658,16 @@ impl<A> WindowFrames<A> {
             FramePlan::PaintOnly => None,
             FramePlan::FullRecord { leads, .. } => leads,
         };
+        if skipped {
+            assert!(
+                same,
+                "`Commands::skip_record` in a frame whose record laid the window out otherwise",
+            );
+            assert!(
+                damage.is_none() || owed.stepped,
+                "`Commands::skip_record` in a frame whose record shows something else",
+            );
+        }
         let activity = if busy || !same || owed.images_moved || window.input.is_held() {
             FrameActivity::Changed
         } else if damage.is_none() {
@@ -652,7 +712,7 @@ pub(crate) mod internals {
     use crate::ui::window_frames::WindowFrames;
     use std::rc::Rc;
 
-    impl<A> WindowFrames<A> {
+    impl<A: 'static> WindowFrames<A> {
         /// Load `theme` and hold it for `scheme`.
         pub(crate) fn set_scheme_theme(
             &mut self,
@@ -716,7 +776,9 @@ pub(crate) mod internals {
         /// One record pass of `app` alone, its hashes finalized: no layout, cascade, damage or
         /// frame sweep, so a bench times record apart from the stages after it.
         pub(crate) fn record_alone<T: App<Action = A>>(&mut self, app: &mut T) {
+            self.dispatcher.lend_rows(&mut self.ui);
             self.ui.run_pass(app, RecordPass::First);
+            self.dispatcher.take_rows(&mut self.ui);
             self.ui.recorder.asks = FrameAsks::default();
         }
     }
@@ -732,7 +794,12 @@ pub(crate) mod test_internals {
     use crate::ui::window_frames::WindowFrames;
     use std::time::Duration;
 
-    impl<A> WindowFrames<A> {
+    impl<A: 'static> WindowFrames<A> {
+        /// Leave a skipped frame unrecorded, as a host does.
+        pub(crate) const fn trust_skips(&mut self) {
+            self.verify_skips = false;
+        }
+
         pub(crate) const fn render_owner(&self) -> RenderOwnerId {
             self.presenter.render_owner()
         }

@@ -10,6 +10,7 @@ use crate::scene::tree::node_id::NodeId;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::internals::Ui;
+use crate::ui::recorder::Recorder;
 use crate::ui::resources::UiResources;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
@@ -32,7 +33,7 @@ pub(super) fn blue_frame(ui: &mut Ui, salt: &'static str) -> NodeId {
         .node(ui)
 }
 
-pub(super) fn add_blink_shape(ui: &mut Ui, half: Duration) {
+pub(super) fn add_blink_shape(ui: &mut Recorder, half: Duration) {
     use crate::animation::paint_curve::PaintCurve;
     use crate::shape::Shape;
     use crate::shape::paint_animation::PaintAnimation;

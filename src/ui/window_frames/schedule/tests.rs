@@ -104,6 +104,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Discarded,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -115,6 +116,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Discarded,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -124,6 +126,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Discarded,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -139,6 +142,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -149,6 +153,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -159,6 +164,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -169,6 +175,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: None,
+                may_skip: false,
             },
             ..QUIET
         },
@@ -180,6 +187,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: None,
+                may_skip: false,
             },
             ..QUIET
         },
@@ -192,6 +200,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -203,6 +212,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -214,6 +224,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -225,6 +236,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -235,6 +247,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Carried),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -245,6 +258,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: None,
+                may_skip: false,
             },
             ..QUIET
         },
@@ -257,6 +271,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Carried),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -269,6 +284,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Discarded,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -283,6 +299,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: None,
+                may_skip: false,
             },
             ..QUIET
         },
@@ -292,6 +309,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -302,6 +320,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: true,
             },
             ..QUIET
         },
@@ -313,6 +332,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -324,6 +344,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -336,6 +357,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -348,6 +370,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -360,6 +383,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -372,6 +396,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -384,6 +409,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -399,6 +425,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -414,6 +441,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -429,6 +457,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -441,6 +470,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -451,6 +481,7 @@ fn frame_classification_covers_external_entry_facts() {
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
             ..QUIET
         },
@@ -574,6 +605,7 @@ fn recorded(clock: &WindowClock, end: RecordEnd) -> FrameEnd<'_> {
     FrameEnd {
         clock,
         record: Some(end),
+        actions_left: false,
         drives: false,
         step: None,
         image_epoch: BASELINE.image_epoch,
@@ -615,13 +647,17 @@ fn run(
     (plan, schedule.close(end(&clock)))
 }
 
-/// Each of the two runs carries [`MAX_CARRIED_FRAMES`] frames after a driven one, 8, and then no
+/// Each of the three runs carries [`MAX_CARRIED_FRAMES`] frames after a driven one, 8, and then no
 /// more. A frame that something else brings the next after, or that was driven itself, starts the
 /// count again, and so does one that left the run nothing to carry.
 #[test]
 fn a_run_carries_eight_frames_and_starts_again_where_something_else_drives() {
     type Leaves = fn(&WindowClock, bool) -> FrameEnd<'_>;
-    let runs: [(&str, Leaves); 2] = [
+    let runs: [(&str, Leaves); 3] = [
+        ("actions", |clock, carries| FrameEnd {
+            actions_left: carries,
+            ..recorded(clock, QUIET_END)
+        }),
         ("relayout", |clock, carries| {
             let asks = FrameAsks {
                 relayout: carries,
@@ -753,6 +789,7 @@ fn a_record_stands_for_the_look_its_own_settings_said() {
             FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: Some(FrameCause::Driven),
+                may_skip: false,
             },
         ),
     ] {

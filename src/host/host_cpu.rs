@@ -115,7 +115,7 @@ impl HostCpu {
     /// The frames of the window `token`, presenting by `strategy` and opening at `opens_at`
     /// ([`WindowSpec::opens_at`]), with no render stream: a host that paints
     /// [attaches](WindowFrames::attach) its device's.
-    pub(super) fn open<A>(
+    pub(super) fn open<A: 'static>(
         &mut self,
         token: WindowToken,
         strategy: PresentStrategy,

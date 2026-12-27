@@ -5,12 +5,16 @@
 
 use crate::common::thread as threads;
 use crate::driver::agent_window::AgentWindow;
+use crate::ui::commands::Commands;
+use crate::ui::window::Window;
+use palantir::Key;
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+use std::vec;
 
 use glam::{UVec2, Vec2};
 
@@ -64,6 +68,8 @@ struct Counter {
     animating: bool,
     gestures: Gestures,
     extra: bool,
+    /// Whether the letter O is down, and the modifiers held, once a test asks.
+    held: Option<(bool, Modifiers)>,
 }
 
 /// What the pad took: drags ended and the travel of the last, the scroll, each pinch, and the
@@ -85,6 +91,8 @@ fn pad_id() -> WidgetId {
 
 impl App for Counter {
     type Action = Infallible;
+
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
 
     fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
@@ -122,6 +130,9 @@ impl App for Counter {
                 gestures.pinches.push(pad.scroll.zoom.get());
             }
         });
+        if let Some(held) = &mut self.held {
+            *held = (ui.key_held(Key::Char('O')), ui.modifiers());
+        }
         if ui.shortcut_pressed(CHORD.parse::<Shortcut>().unwrap()) {
             self.gestures.chords += 1;
         }
@@ -147,7 +158,7 @@ impl Loop {
     fn frame(&mut self) {
         self.h.set_time(self.start.elapsed());
         let recorded = self.h.frame_app_recorded(&mut self.app);
-        let summary = self.remote.after_frame(self.h.ui(), &recorded);
+        let summary = self.remote.after_frame(self.h.frames(), &recorded);
         self.repaint = recorded.repaint_requested();
         if self.repaint {
             self.h.wait_for_gpu();
@@ -188,7 +199,7 @@ impl Loop {
                     self.h.on_input(event.as_event());
                     self.remote.note_sent();
                 }
-                UserEvent::Shot(WINDOW, ask) => self.remote.ask_shot(self.h.ui_mut(), ask),
+                UserEvent::Shot(WINDOW, ask) => self.remote.ask_shot(self.h.frames_mut(), ask),
                 UserEvent::LoseDevice(WINDOW, asked) => {
                     let gpu = self.h.gpu().expect("a loop that loses its device paints");
                     self.remote.run_lose_device(gpu, asked);
@@ -247,14 +258,14 @@ fn a_remote_plays_and_reads_a_live_window() {
     let mut remote = handle.remote(WINDOW).with_tick(TICK);
 
     let (clicks, frame) = remote
-        .query(|app, ui| (app.clicks, ui.record_frame_idx()))
+        .query(|app, ui, _| (app.clicks, ui.record_frame_idx()))
         .unwrap();
     assert_eq!(clicks, 0);
     assert!(frame > 0, "a frame ran before the query");
 
     let frames = remote.play(&[PlayStep::click("Press me")]).unwrap();
     assert!(frames > 0);
-    assert_eq!(remote.query(|app, _| app.clicks).unwrap(), 1);
+    assert_eq!(remote.query(|app, _, _| app.clicks).unwrap(), 1);
     let texts: Vec<String> = remote
         .widgets(Some("press"))
         .unwrap()
@@ -280,7 +291,7 @@ fn a_remote_plays_and_reads_a_live_window() {
     );
 
     assert_eq!(
-        handle.remote(WindowToken(5)).query(|_, _| ()),
+        handle.remote(WindowToken(5)).query(|_, _, _| ()),
         Err(PlayError::Disconnected)
     );
     assert_eq!(
@@ -296,7 +307,7 @@ fn a_remote_plays_and_reads_a_live_window() {
         .with_wait(Duration::from_millis(50));
     let (release, held_until) = mpsc::channel::<()>();
     assert!(matches!(
-        short.query(move |_, _| held_until.recv().ok()),
+        short.query(move |_, _, _| held_until.recv().ok()),
         Err(PlayError::NoFrame { waited }) if waited >= Duration::from_millis(50)
     ));
     // The thread is still held, so a settle sees no frame at all and says only that.
@@ -318,7 +329,7 @@ fn a_remote_plays_and_reads_a_live_window() {
     let ran = Arc::new(AtomicBool::new(false));
     let marked = Arc::clone(&ran);
     assert_eq!(
-        held.query(move |_, _| marked.store(true, Ordering::Release)),
+        held.query(move |_, _, _| marked.store(true, Ordering::Release)),
         Err(PlayError::Blocked)
     );
     let marked = Arc::clone(&ran);
@@ -326,7 +337,7 @@ fn a_remote_plays_and_reads_a_live_window() {
         held.read(move |_, _| marked.store(true, Ordering::Release)),
         Err(PlayError::Blocked)
     );
-    remote.query(|_, _| ()).unwrap();
+    remote.query(|_, _, _| ()).unwrap();
     assert!(
         !ran.load(Ordering::Acquire),
         "a query or a read given up on never runs"
@@ -337,7 +348,7 @@ fn a_remote_plays_and_reads_a_live_window() {
     );
     handle.quit();
     thread.join().unwrap();
-    assert_eq!(remote.query(|_, _| ()), Err(PlayError::Disconnected));
+    assert_eq!(remote.query(|_, _, _| ()), Err(PlayError::Disconnected));
     assert_eq!(remote.read(|_, _| ()), Err(PlayError::Disconnected));
 }
 
@@ -354,11 +365,6 @@ fn a_step_failed_by_a_held_thread_leaves_nothing_held() {
         .with_tick(TICK)
         .with_blocked(move || probe.load(Ordering::Acquire));
     let chord = Shortcut::ctrl('O');
-    let held_keys = move |remote: &mut Remote<Counter>| {
-        remote
-            .query(move |_, ui| (ui.key_held(chord.key), ui.peek_modifiers()))
-            .unwrap()
-    };
     let steps: [PlayStep; 2] = [PlayStep::Key(chord), PlayStep::KeyDown(chord)];
     for action in steps {
         held.store(true, Ordering::Release);
@@ -366,12 +372,12 @@ fn a_step_failed_by_a_held_thread_leaves_nothing_held() {
         assert_eq!(failed.step, 0, "{action:?}");
         assert_eq!(failed.source, PlayError::Blocked, "{action:?}");
         held.store(false, Ordering::Release);
+        remote
+            .query(|app, _, _| app.held = Some((true, Modifiers::CTRL)))
+            .unwrap();
         remote.settle().unwrap();
-        assert_eq!(
-            held_keys(&mut remote),
-            (false, Modifiers::NONE),
-            "{action:?}"
-        );
+        let held_keys = remote.read(|app, _| app.held).unwrap();
+        assert_eq!(held_keys, Some((false, Modifiers::NONE)), "{action:?}");
     }
     handle.quit();
     thread.join().unwrap();
@@ -478,7 +484,7 @@ fn a_settle_after_a_query_sees_what_it_changed() {
     let (handle, thread) = serve();
     let mut remote = handle.remote(WINDOW).with_tick(TICK);
     remote.settle().unwrap();
-    remote.query(|app, _| app.extra = true).unwrap();
+    remote.query(|app, _, _| app.extra = true).unwrap();
     remote.settle().unwrap();
     assert_eq!(remote.widgets(Some("Extra")).unwrap().len(), 1);
     handle.quit();
@@ -516,7 +522,7 @@ fn a_remote_loses_the_device_and_a_settle_waits_for_the_frame_after() {
 fn a_remote_answers_a_hidden_window_and_settles_a_busy_app() {
     let (handle, thread) = serve();
     let mut remote = handle.remote(WINDOW).with_tick(TICK);
-    assert_eq!(remote.query(|app, _| app.clicks).unwrap(), 0);
+    assert_eq!(remote.query(|app, _, _| app.clicks).unwrap(), 0);
     remote.settle().unwrap();
     let frame = remote.record_frame_idx();
     let sent = remote.sent;
@@ -536,7 +542,7 @@ fn a_remote_answers_a_hidden_window_and_settles_a_busy_app() {
     assert_eq!(remote.record_frame_idx(), frame);
     // A query runs between frames, a hidden window's too, so its answer outlasts the ticks that
     // give up a wait for a hidden window's frame.
-    let slow = remote.query(|app, _| {
+    let slow = remote.query(|app, _, _| {
         thread::sleep(TICK * 4);
         app.clicks
     });
@@ -551,7 +557,7 @@ fn a_remote_answers_a_hidden_window_and_settles_a_busy_app() {
 
     remote.settle().unwrap();
     handle.run_on_main(|app| app.busy = true).unwrap();
-    remote.query(|app, _| assert!(app.busy)).unwrap();
+    remote.query(|app, _, _| assert!(app.busy)).unwrap();
     // The settle asks whether the window is held at each check it makes while the app is busy,
     // so the first ask starts the work's end after the settle began.
     let (began, settle_began) = mpsc::channel();
@@ -571,7 +577,7 @@ fn a_remote_answers_a_hidden_window_and_settles_a_busy_app() {
     });
     settling.settle().unwrap();
     assert!(
-        !remote.query(|app, _| app.busy).unwrap(),
+        !remote.query(|app, _, _| app.busy).unwrap(),
         "the settle waited the work out"
     );
     work.join().unwrap();
@@ -593,7 +599,7 @@ fn a_settle_that_outlasts_its_wait_says_why() {
     let limited = |settled: Result<u32, PlayError>| matches!(settled, Err(PlayError::StillBusy { waited }) if waited >= TICK);
     remote.settle().unwrap();
     assert_eq!(remote.settle_within(Duration::ZERO), Ok(0));
-    remote.query(|app, _| app.busy = true).unwrap();
+    remote.query(|app, _, _| app.busy = true).unwrap();
     remote.wait_frame(Until::SawEvents).unwrap();
     assert!(limited(remote.settle_within(TICK)));
     remote = remote.with_wait(nothing_comes);
@@ -613,7 +619,7 @@ fn a_settle_that_outlasts_its_wait_says_why() {
         .unwrap();
     held.recv().unwrap();
     assert!(matches!(
-        remote.query(|_, _| ()),
+        remote.query(|_, _, _| ()),
         Err(PlayError::NoFrame { waited }) if waited >= nothing_comes
     ));
     let settled = remote.settle();
@@ -626,7 +632,7 @@ fn a_settle_that_outlasts_its_wait_says_why() {
     // Long enough for a frame on a loaded machine, as an unsettled window must run one.
     remote = remote.with_wait(WAIT);
     remote
-        .query(|app, _| {
+        .query(|app, _, _| {
             app.busy = false;
             app.animating = true;
         })

@@ -294,6 +294,19 @@ pub trait Configure: Sized {
         self
     }
 
+    /// Have the widget take the focus in the frame it first shows, as a field a click brings up
+    /// does. Its [`focusable`](Self::focusable) still says whether it can. Of two in one frame the
+    /// last recorded takes it. Default `false`. As HTML's
+    /// [`autofocus`](https://developer.mozilla.org/docs/Web/HTML/Reference/Global_attributes/autofocus),
+    /// where the first takes it.
+    #[inline]
+    #[must_use]
+    #[track_caller]
+    fn autofocus(mut self, autofocus: bool) -> Self {
+        self.configure().autofocus(autofocus);
+        self
+    }
+
     /// Whether Tab stops here when [`focusable`](Self::focusable). Default `true`; `false` keeps
     /// press focus but leaves the Tab order, as WPF's `IsTabStop`. Tab goes on from where it stands
     /// while it holds the focus.

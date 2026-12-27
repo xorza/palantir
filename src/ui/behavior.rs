@@ -1,0 +1,76 @@
+//! [`Behavior`]: what a widget does with its input, ahead of the record.
+
+use crate::primitives::input::interaction::click::Click;
+use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::scroll_input::ScrollInput;
+use crate::primitives::input::keyboard::key_press::KeyPress;
+use crate::primitives::input::pointer::PointerButton;
+use crate::ui::commands::UiCommands;
+use crate::ui::window::Window;
+
+/// What a widget does with its input, ahead of the record that shows it. It holds what the widget
+/// was shown with, as a slider's range, step and value, and moves the value on, so two keys in one
+/// frame add up. A widget hands one to [`Widget::respond`](crate::widget::Widget::respond) at each
+/// record.
+///
+/// A window runs it once for each edge that reaches the widget, in the order they came, each as one
+/// [`WidgetInput`]; then the app's rows, for the edge and for each event it made. As iced's
+/// `Widget::update`, with the widget's state in the tree and its messages in the shell
+/// ([`button.rs`](https://github.com/iced-rs/iced/blob/master/widget/src/button.rs)). Refused: one
+/// run a frame with all its input, a struct whose fields mostly hold nothing and say no order.
+pub trait Behavior: 'static {
+    /// What the widget keeps from frame to frame, under the id it was recorded by. While `update`
+    /// holds it, a read of it by [`Window::state`] panics.
+    type State: Default + 'static;
+
+    /// What it hands the app, as a slider its new number.
+    type Event: 'static;
+
+    /// Take one edge. The commands are carried out, in order, once the app's rows for the edge and
+    /// the events ran, ahead of the next edge.
+    fn update(
+        &mut self,
+        state: &mut Self::State,
+        input: WidgetInput<'_>,
+        window: &Window,
+        commands: &mut UiCommands,
+        events: &mut Vec<Self::Event>,
+    );
+}
+
+/// One edge that reached a widget. A disabled widget gets none but the end of what it had begun:
+/// [`Hover`](Self::Hover) and [`Focus`](Self::Focus) of `false` and a cut [`Drag`](Self::Drag).
+#[derive(Clone, Copy, Debug)]
+pub enum WidgetInput<'a> {
+    /// A button went down on it.
+    Press(PointerButton, Click),
+    /// A press ended on it with no drag, or a key of its
+    /// [`Activation`](crate::widget::Activation) acted on it.
+    Click(PointerButton, Click),
+    /// A step of a drag that began on it.
+    Drag(PointerButton, Drag),
+    /// The frame's scroll and pinch over it.
+    Scroll(ScrollInput),
+    /// The pointer came over it or left.
+    Hover(bool),
+    /// It took the focus or lost it.
+    Focus(bool),
+    /// A key its [input scope](crate::Configure::input_scope) is granted while the focus is in it, or
+    /// while it is an open overlay.
+    Key(&'a KeyPress),
+    /// The text [`UiCommands::paste_into`] read for it.
+    Pasted(&'a str),
+    /// Hand over what is being typed; the edit goes on.
+    Commit,
+}
+
+impl WidgetInput<'_> {
+    /// Whether a disabled widget still gets it, as it ends what the widget began while it was not.
+    pub(super) const fn ends(&self) -> bool {
+        match self {
+            Self::Hover(on) | Self::Focus(on) => !*on,
+            Self::Drag(_, drag) => drag.ended(),
+            _ => false,
+        }
+    }
+}

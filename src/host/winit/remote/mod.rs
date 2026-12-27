@@ -24,8 +24,10 @@ use crate::host::winit::owned_input_event::OwnedInputEvent;
 use crate::host::winit::user_event::{Asked, QueryTask, ReadTask, ShotAsk, UserEvent};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
+use crate::ui::commands::UiCommands;
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::recorder::Recorder;
+use crate::ui::window::Window;
 use crate::window::screenshot::Screenshot;
 use crate::window::window_token::WindowToken;
 
@@ -142,7 +144,7 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
         })
     }
 
-    /// Run `f` between two frames of the window with `&mut` the app and the window's `Ui`. A frame
+    /// Run `f` between two frames of the window, as an update of the app. A frame
     /// that records follows, which the next [settle](Self::settle) waits for; a hidden window runs
     /// it when it shows, so a settle meanwhile ends with [`PlayError::Hidden`]. A query given up
     /// on never runs later, unless it had begun. A panic in `f` is the window's: it ends the
@@ -155,11 +157,13 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     /// answer came within the [wait](Self::with_wait).
     fn query<R: Send + 'static>(
         &mut self,
-        f: impl FnOnce(&mut T, &mut Recorder) -> R + Send + 'static,
+        f: impl FnOnce(&mut T, &Window, &mut UiCommands) -> R + Send + 'static,
     ) -> Result<R, PlayError> {
         let window = self.window;
         self.ask(Answer::BetweenFrames, move |asked| {
-            let task: QueryTask<T> = Box::new(move |app, ui| asked.answer(|| f(app, ui)));
+            let task: QueryTask<T> = Box::new(move |app, window, commands| {
+                asked.answer(|| f(app, window, commands));
+            });
             UserEvent::Query(window, task)
         })
     }

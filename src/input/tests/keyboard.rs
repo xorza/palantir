@@ -18,16 +18,19 @@ use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::visibility::Visibility;
 use crate::scene::layer::Layer;
 use crate::ui::app::App;
+use crate::ui::commands::Commands;
 use crate::ui::frame::Frame;
 use crate::ui::internals::Ui;
 use crate::ui::recorder::Recording;
+use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use std::convert::Infallible;
+use std::vec;
 #[test]
 fn keyboard_events_do_not_perturb_scroll_state() {
-    let mut state = Input::new();
+    let mut state = Input::shown();
     let target = WidgetId::from_hash("scroll");
     state.pointer.targets.scroll = ScrollTargets::both(target);
     state.feed(InputEvent::Scroll(WheelDelta::pixels(glam::Vec2::new(
@@ -41,7 +44,7 @@ fn keyboard_events_do_not_perturb_scroll_state() {
 
 #[test]
 fn keydown_pushes_onto_frame_keys_with_current_modifiers() {
-    let mut state = Input::new();
+    let mut state = Input::shown();
     state.set_focus(forged_focus());
 
     state.feed(InputEvent::KeyDown {
@@ -53,7 +56,7 @@ fn keydown_pushes_onto_frame_keys_with_current_modifiers() {
     state.feed(InputEvent::ModifiersChanged(Modifiers::CTRL));
     state.feed(InputEvent::key_down(Key::Char('a')));
 
-    let presses = &state.keyboard.presses;
+    let presses = state.edges.presses();
     assert_eq!(presses.len(), 2);
     assert_eq!(presses[0].key, Key::Char('b'));
     assert!(!presses[0].mods.contains(Modifiers::CTRL));
@@ -415,6 +418,8 @@ struct RootReads {
 impl App for RootReads {
     type Action = Infallible;
 
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
+
     fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
         let read = ui.key_pressed(Key::Escape);
@@ -659,15 +664,15 @@ fn a_frame_shows_a_focus_its_own_record_moved() {
 
 #[test]
 fn post_record_clears_keys_but_preserves_modifiers() {
-    let mut state = Input::new();
+    let mut state = Input::shown();
     state.set_focus(forged_focus());
     state.feed(InputEvent::ModifiersChanged(Modifiers::SHIFT));
     state.feed(InputEvent::key_down(Key::ArrowLeft));
-    let buf_cap_before = state.keyboard.presses.capacity();
+    let buf_cap_before = state.edges.press_capacity();
 
     let _ = state.settle();
 
-    assert!(state.keyboard.presses.is_empty());
-    assert_eq!(state.keyboard.presses.capacity(), buf_cap_before);
+    assert!(state.edges.presses().is_empty());
+    assert_eq!(state.edges.press_capacity(), buf_cap_before);
     assert!(state.keyboard.modifiers.contains(Modifiers::SHIFT));
 }

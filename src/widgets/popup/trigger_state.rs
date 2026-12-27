@@ -7,6 +7,7 @@ use crate::primitives::input::interaction::response::Response;
 use crate::primitives::layout::anchor::Anchor;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::window::Window;
 use crate::widget_core::overlay_response::OverlayResponse;
 use crate::widgets::popup::Popup;
 use glam::Vec2;
@@ -62,13 +63,14 @@ impl<K> Default for TriggerRow<K> {
 
 impl<K: 'static> TriggerRow<K> {
     /// The state of `for_id`, a closed one when there is no row; allocates nothing.
-    fn of(ui: &Recorder, for_id: WidgetId) -> TriggerState {
-        ui.state::<Self>(for_id)
+    fn of(window: &Window, for_id: WidgetId) -> TriggerState {
+        window
+            .state::<Self>(for_id)
             .map_or_else(TriggerState::default, |row| row.0)
     }
 
-    pub(crate) fn is_open(ui: &Recorder, for_id: WidgetId) -> bool {
-        Self::of(ui, for_id).is_open()
+    pub(crate) fn is_open(window: &Window, for_id: WidgetId) -> bool {
+        Self::of(window, for_id).is_open()
     }
 
     fn set(ui: &mut Recorder, for_id: WidgetId, state: TriggerState) {

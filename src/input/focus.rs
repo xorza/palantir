@@ -25,6 +25,8 @@ pub(super) struct Focus {
     visible: bool,
     /// What [`Self::shown`] was as the last record pass opened, which its widgets read.
     read: Option<(WidgetId, bool)>,
+    /// The holder the frame's keys were routed by.
+    routed: Option<WidgetId>,
     /// Where the last [`Self::reconcile`] left focus: what an entry into an overlay this frame
     /// returns to, whichever path moved it there.
     settled: Option<WidgetId>,
@@ -61,15 +63,14 @@ impl Focus {
         self.visible
     }
 
-    /// Whether focus is within `id` now and was as this pass opened, which routed the pass's keys:
-    /// only then are they `id`'s own. Refused: the focus now alone, which hands a widget the key
+    /// Whether focus is within `id` now and was as the frame's keys were routed: only then are they
+    /// `id`'s own. Refused: the focus now alone, which hands a widget the key
     /// that moved focus to it.
     pub(super) fn holds_keys(&self, id: WidgetId, cascade: &Cascade) -> bool {
         let within = |holder: Option<WidgetId>| {
             holder.is_some_and(|holder| holder == id || cascade.is_within(holder, id))
         };
-        let routed = self.read.map(|(holder, _)| holder);
-        within(self.focused) && (routed == self.focused || within(routed))
+        within(self.focused) && (self.routed == self.focused || within(self.routed))
     }
 
     /// Whether an overlay that closes gives focus back into `ancestor`'s subtree, if nothing holds it
@@ -83,6 +84,11 @@ impl Focus {
     /// What a frame shows of the focus: the holder, and whether its ring is up.
     fn shown(&self) -> Option<(WidgetId, bool)> {
         self.focused.map(|id| (id, self.visible))
+    }
+
+    /// The frame's keys go by the focus as it stands.
+    pub(super) const fn route_keys(&mut self) {
+        self.routed = self.focused;
     }
 
     pub(super) fn begin_pass(&mut self) {
@@ -133,23 +139,6 @@ impl Focus {
 
     pub(super) const fn enter_within(&mut self, entry: FocusEntry) {
         self.entry = Some(entry);
-    }
-
-    pub(super) const fn warmup_scratch(&self) -> Self {
-        Self {
-            focused: self.focused,
-            visible: false,
-            read: None,
-            settled: None,
-            returns: Vec::new(),
-            modal_root: None,
-            entry: None,
-        }
-    }
-
-    pub(super) fn adopt_warmup(&mut self, warmup: &Self) {
-        self.focused = warmup.focused;
-        self.entry = warmup.entry.or(self.entry);
     }
 
     /// Settle focus against the frame's final cascade: drop a holder that can no longer take

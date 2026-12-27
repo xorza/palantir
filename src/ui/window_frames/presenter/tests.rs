@@ -650,7 +650,7 @@ mod output_validity_tests {
             .host
             .screenshots
             .pending
-            .push_back(PendingScreenshot {
+            .push_back(PendingScreenshot::Copying {
                 capture: Capture::never_landing(&headless_test_gpu()),
                 request: ScreenshotRequest {
                     region: None,
@@ -745,9 +745,12 @@ mod lifecycle_tests {
 
 mod record_store_tests {
     use crate::damage::DamageBase;
+    use crate::ui::commands::Commands;
     use crate::ui::frame::Frame;
+    use crate::ui::window::Window;
     use crate::ui::window_frames::presenter::tests::new_frames;
     use std::convert::Infallible;
+    use std::vec;
 
     use glam::{UVec2, Vec2};
 
@@ -790,6 +793,14 @@ mod record_store_tests {
 
     impl App for LifecycleApp {
         type Action = Infallible;
+
+        fn update(
+            &mut self,
+            _: &Window,
+            _: vec::Drain<'_, Infallible>,
+            _: &mut Commands<Infallible>,
+        ) {
+        }
 
         fn record(&mut self, frame: Frame<'_, Infallible>) {
             let win = frame.token();

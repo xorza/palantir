@@ -55,6 +55,18 @@ and so do the submodules of `primitives`:
   [`peniko`](https://docs.rs/peniko/latest/peniko/)'s brushes over both. Refused: color among the
   paints, which ties geometry and effects to them in a circle.
 
+Each host drives its windows' frames, and each window's frames own four parts that know neither the
+host nor each other, but for the schedule's plan (`src/ui/AGENTS.md`, **The parts of a window**):
+
+```text
+WinitRuntime → NativeWindow ───┐
+Harness → HeadlessWindow ──────┼→ WindowFrames ─┬→ Ui → Recorder → Window
+OffscreenHost → HeadlessWindow ┘                ├→ Dispatcher     input → actions → App::update
+                                                ├→ Engines        layout → cascade → damage
+                                                ├→ FrameSchedule  why the next frame runs
+                                                └→ Presenter      encode + compose → submit
+```
+
 A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing the subsystem:
 
 | file | covers |
@@ -64,7 +76,7 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 | `src/widgets/AGENTS.md` | widgets |
 | `src/input/AGENTS.md` | chords, labels, the wheel, activation |
 | `src/theme/AGENTS.md` | themes |
-| `src/ui/AGENTS.md` | reduced motion, transparency, power and frame rate; why a frame runs |
+| `src/ui/AGENTS.md` | actions: `App`, `Window`, `Ui`, rows, commands; reductions; the parts of a window; why a frame runs |
 | `src/host/AGENTS.md` | hosts and the harness |
 | `palantir-showcase/benches/AGENTS.md` | benches, measuring, profiling |
 | `palantir-showcase2/AGENTS.md` | the new showcase's pages, stages and samples |

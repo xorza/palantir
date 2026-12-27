@@ -2,6 +2,8 @@
 //!
 //! Pure outputs; they never reference the [`Input`](crate::input::Input) that produces them.
 
+pub(crate) mod click;
+pub(crate) mod drag;
 pub(crate) mod drag_state;
 pub(crate) mod input_delta;
 pub(crate) mod pointer_action;
@@ -11,4 +13,5 @@ pub(crate) mod pointer_edge;
 pub(crate) mod press_edge;
 pub(crate) mod response;
 pub(crate) mod scroll_delta;
+pub(crate) mod scroll_input;
 pub(crate) mod wheel_delta;

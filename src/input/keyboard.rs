@@ -1,9 +1,7 @@
-//! [`Keyboard`]: the keys down, this frame's presses and releases, and the modifiers.
+//! [`Keyboard`]: the keys down, this frame's releases, and the modifiers.
 
 use crate::input::watches::Watches;
 use crate::primitives::input::keyboard::key::Key;
-use crate::primitives::input::keyboard::key_press::KeyPress;
-use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 
 /// One press held down: the logical key it reported and the physical key it came from.
@@ -19,10 +17,9 @@ impl HeldKey {
     }
 }
 
-/// What the keyboard leaves behind between events, and this frame's edges.
+/// What the keyboard leaves behind between events, and this frame's releases.
 #[derive(Debug, Default)]
 pub(super) struct Keyboard {
-    pub(super) presses: Vec<KeyPress>,
     /// The keys down now, as the logical and physical keys of each press: two physical keys can
     /// share one logical key, as both Enter keys do, so each holds its own entry. A second press
     /// of one pair is a lost release and holds nothing more, so a host that drops releases
@@ -58,30 +55,14 @@ impl Keyboard {
     }
 
     /// The surface lost the keyboard: no modifier is down, and every held key ends, as Bevy's
-    /// `ButtonInput` reports it. Says whether that made an edge, as [`Self::release`] does.
-    pub(super) fn lose_surface(&mut self, watches: &Watches) -> bool {
+    /// `ButtonInput` reports it. Returns the keys that made an edge by it, as [`Self::release`] says.
+    pub(super) fn lose_surface(&mut self, watches: &Watches) -> &[Key] {
         self.modifiers = Modifiers::NONE;
         let before = self.released.len();
         let ended = self.held.drain(..).map(|held| held.key);
         self.released
             .extend(ended.filter(|&key| watches.watches_key(key)));
-        self.released.len() > before
-    }
-
-    /// Type `text` in place among the presses as if each character had its own key, a piece of
-    /// a key's text at a time; no modifiers.
-    pub(super) fn type_text(&mut self, text: &str) {
-        let mut piece = KeyText::EMPTY;
-        for c in text.chars() {
-            if !piece.push(c) {
-                self.presses.push(KeyPress::typed(piece));
-                piece = KeyText::EMPTY;
-                piece.push(c);
-            }
-        }
-        if !piece.is_empty() {
-            self.presses.push(KeyPress::typed(piece));
-        }
+        &self.released[before..]
     }
 
     pub(super) const fn holds_any(&self) -> bool {
@@ -97,7 +78,6 @@ impl Keyboard {
     }
 
     pub(super) fn end_frame(&mut self) {
-        self.presses.clear();
         self.released.clear();
     }
 }

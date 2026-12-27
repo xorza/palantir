@@ -41,6 +41,7 @@ use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
 use crate::theme::look::animated_look::AnimatedLook;
 use crate::theme::look::look_plan::LookPlan;
 use crate::theme::look::slot_defaults::SlotDefaults;
+use crate::ui::behavior::Behavior;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::widget_core::activation::Activation;
@@ -217,6 +218,9 @@ impl Widget {
             Ident::Recipe(recipe) => {
                 let resolved = ui.resolve_ident(recipe);
                 self.ident = Ident::Resolved(resolved);
+                if self.node.flags.take_autofocus() {
+                    ui.focus_if_new(resolved.id());
+                }
                 resolved
             }
         }
@@ -229,6 +233,14 @@ impl Widget {
         let mut response = ui.response_for(id);
         response.merge_disabled(self.node.flags.is_disabled());
         response
+    }
+
+    /// [`Self::response`], with `behavior` to take the widget's input from here on: what it makes is
+    /// what the response's [rows](Response::on_event) hand the app.
+    pub fn respond<B: Behavior>(&mut self, ui: &mut Recorder, behavior: B) -> Response<B::Event> {
+        let response = self.response(ui);
+        ui.behave(response.id, behavior);
+        response.making()
     }
 
     /// [`Self::response`] with `activation`'s keys on a focused widget folded in as one left
@@ -255,6 +267,7 @@ impl Widget {
         let scope = self.authored().input_scope().union(keys);
         self.configure().input_scope(scope);
         let mut response = self.response(ui);
+        ui.activate_on(keys, response.id);
         if !response.disabled && ui.holds_keys(response.id) {
             // By class, the classes the scope takes: a chord read would need exact modifiers,
             // and the scope would swallow a Shift+Space that acts on nothing.

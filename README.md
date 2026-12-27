@@ -96,20 +96,31 @@ wgpu = { git = "https://github.com/xorza/wgpu", rev = "6accd5dcc93b7c3580a53c945
 ```
 
 ```rust no_run
-use std::convert::Infallible;
-
 use palantir::{
-    App, Button, Configure, Frame, Panel, Sizing, Text, WindowSettings, WindowToken, WinitHost,
-    WinitHostError, fmt,
+    App, Button, Commands, Configure, Frame, Panel, Sizing, Text, Window, WindowSettings,
+    WindowToken, WinitHost, WinitHostError, fmt,
 };
+use std::vec;
 
 struct Counter { clicks: u32 }
 
+// What the person can do.
+enum Action { Count }
+
 impl App for Counter {
-    type Action = Infallible;
+    type Action = Action;
+
+    // Runs ahead of the record, so the frame shows what the actions changed.
+    fn update(&mut self, _: &Window, actions: vec::Drain<'_, Action>, _: &mut Commands<Action>) {
+        for action in actions {
+            match action {
+                Action::Count => self.clicks += 1,
+            }
+        }
+    }
 
     // `frame.token()` names the window being drawn, for an app with several.
-    fn record(&mut self, frame: Frame<'_, Infallible>) {
+    fn record(&mut self, frame: Frame<'_, Action>) {
         let ui = frame.begin(WindowSettings::default());
         Panel::vstack()
             .gap(8.0)
@@ -117,9 +128,10 @@ impl App for Counter {
             .show(ui, |ui| {
                 // `fmt!` formats into the frame's text arena — no `String`.
                 Text::new(fmt!(ui, "clicks: {}", self.clicks)).show(ui);
-                if Button::new().label("click me").show(ui).clicked() {
-                    self.clicks += 1;
-                }
+                Button::new()
+                    .label("click me")
+                    .show(ui)
+                    .on_click(ui, |_| Action::Count);
             });
     }
 }

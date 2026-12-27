@@ -3,15 +3,14 @@
 //! the contract alone, which made a cycle with `ui`.
 
 use crate::ui::Ui;
+use crate::ui::commands::Commands;
 use crate::ui::frame::Frame;
+use crate::ui::window::Window;
 use std::convert::Infallible;
-use std::marker::PhantomData;
+use std::vec;
 
-/// Application lifecycle driven by a host for each window that records.
-///
-/// Refused: retained handlers (`on_click` closures or messages, as in iced, GPUI and Flutter):
-/// they allocate per frame and add a second way for each widget. An id and [`crate::widget::Recorder::response_for`]
-/// give the same order, as egui's `read_response` does.
+/// An app, whose hooks a host runs for each window that records: [`Self::update`] writes the app and
+/// reads the window, then [`Self::record`] shows it.
 ///
 /// Every window records from the one app, so the host records each other shown window after one
 /// does: a value one window edits shows in all of them, with no wake to send. A hidden window
@@ -20,6 +19,23 @@ use std::marker::PhantomData;
 pub trait App {
     /// What the rows of its records give, as [`Ui`] names it.
     type Action: 'static;
+
+    /// Take what the person did in `window` since its last frame, each edge as the action its
+    /// [row](crate::Response#impl-Response<E>) gave for it, in the order it came, and change the
+    /// app by it. The window reads as its last frame left it, with what its widgets made of their
+    /// own input; what is wanted of it is asked for with `commands`.
+    ///
+    /// Runs ahead of the record in each frame that may have one, with an empty list too: a worker's
+    /// result, or what the host handed over, is taken here, and an app sets up here ahead of its
+    /// first record. Runs again in the same frame over what its commands brought back, 8 times at
+    /// most. As iced's `update(&mut State, Message) -> Task`
+    /// ([`application.rs`](https://github.com/iced-rs/iced/blob/master/src/application.rs)).
+    fn update(
+        &mut self,
+        window: &Window,
+        actions: vec::Drain<'_, Self::Action>,
+        commands: &mut Commands<Self::Action>,
+    );
 
     /// Build the UI of the window `frame` is for ([`Window::token`](crate::Window::token)), whose
     /// settings [open](Frame::begin) it. Runs once per [`RecordPass`](crate::RecordPass); work that
@@ -42,28 +58,32 @@ pub trait App {
 impl<F: FnMut(&mut Ui<Infallible>)> App for F {
     type Action = Infallible;
 
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
+
     fn record(&mut self, frame: Frame<'_, Self::Action>) {
         self(frame.keep());
     }
 }
 
 /// A closure as the app of a window whose rows give an `A`, for the hosts that step one frame of it.
+/// Its `update` keeps the actions for the caller.
 pub(crate) struct Recorded<F, A> {
     record: F,
-    actions: PhantomData<fn() -> A>,
+    pub(crate) actions: Vec<A>,
 }
 
 impl<A, F: FnMut(&mut Ui<A>)> Recorded<F, A> {
-    pub(crate) const fn new(record: F) -> Self {
-        Self {
-            record,
-            actions: PhantomData,
-        }
+    pub(crate) const fn new(record: F, actions: Vec<A>) -> Self {
+        Self { record, actions }
     }
 }
 
 impl<A: 'static, F: FnMut(&mut Ui<A>)> App for Recorded<F, A> {
     type Action = A;
+
+    fn update(&mut self, _: &Window, actions: vec::Drain<'_, A>, _: &mut Commands<A>) {
+        self.actions.extend(actions);
+    }
 
     fn record(&mut self, frame: Frame<'_, A>) {
         (self.record)(frame.keep());

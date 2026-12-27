@@ -156,10 +156,13 @@ mod tests {
     use crate::text::font_scope::FontScope;
     use crate::text::shaper::TextShaper;
     use crate::ui::app::App;
+    use crate::ui::commands::Commands;
     use crate::ui::frame::Frame;
+    use crate::ui::window::Window;
     use crate::window::window_config::WindowConfig;
     use crate::window::window_token::WindowToken;
     use std::convert::Infallible;
+    use std::vec;
 
     /// An app that records nothing, to name the builder's type.
     #[derive(Debug)]
@@ -167,6 +170,14 @@ mod tests {
 
     impl App for Inert {
         type Action = Infallible;
+
+        fn update(
+            &mut self,
+            _: &Window,
+            _: vec::Drain<'_, Infallible>,
+            _: &mut Commands<Infallible>,
+        ) {
+        }
 
         fn record(&mut self, _: Frame<'_, Infallible>) {}
     }

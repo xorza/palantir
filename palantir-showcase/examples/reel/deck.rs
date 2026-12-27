@@ -1,6 +1,5 @@
 //! [`Deck`]: the reel's one window, every slide a live subtree on one pan-zoom canvas.
 use crate::Ui;
-use palantir::Recording;
 use palantir::glam::Vec2;
 use palantir::{
     Align, App, Assets, Block, Border, Button, Checkbox, Chrome, ClipMode, ColorScheme, ComboBox,
@@ -9,9 +8,11 @@ use palantir::{
     Scroll, Shadow, Shape, Size, SizeSpec, Sizing, Slider, Stroke, Switch, Text, TextEdit,
     TextSteps, Theme, UiPreferences, WidgetId, WindowSettings, ZoomConfig, fmt,
 };
+use palantir::{Commands, Recording, Window};
 use std::convert::Infallible;
 use std::rc::Rc;
 use std::time::Duration;
+use std::vec;
 
 use crate::cube::{Cube, CubeHandle};
 use crate::dock::{self, Panes, Tab};
@@ -163,6 +164,8 @@ impl Deck {
 
 impl App for Deck {
     type Action = Infallible;
+
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
 
     fn record(&mut self, frame: Frame<'_, Infallible>) {
         let ui = frame.begin(self.settings.clone());

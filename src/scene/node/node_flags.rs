@@ -26,6 +26,9 @@ impl NodeFlags {
     const ARROW_MASK: u32 = 0b11 << Self::ARROW_SHIFT;
     /// The node's key scope is an overlay's claim on its layer, which cuts the planes below off.
     const BLOCKS_BELOW: u32 = 1 << 23;
+    /// The widget takes the focus as its id first shows. Out of [`Self::ALL`]: the widget
+    /// [takes](Self::take_autofocus) it as it resolves, so no node of a tree holds it.
+    const AUTOFOCUS: u32 = 1 << 24;
     const ALL: u32 = Self::SENSE_MASK
         | Self::DISABLED
         | Self::CLIP_MASK
@@ -141,6 +144,19 @@ impl NodeFlags {
     #[inline]
     pub(crate) const fn set_tab_stop(&mut self, v: bool) {
         self.bits = (self.bits & !Self::NOT_TAB_STOP) | (if v { 0 } else { Self::NOT_TAB_STOP });
+    }
+
+    #[inline]
+    pub(crate) const fn set_autofocus(&mut self, v: bool) {
+        self.bits = (self.bits & !Self::AUTOFOCUS) | (if v { Self::AUTOFOCUS } else { 0 });
+    }
+
+    /// Whether the widget takes the focus as its id first shows, asked once.
+    #[inline]
+    pub(crate) const fn take_autofocus(&mut self) -> bool {
+        let taken = self.bits & Self::AUTOFOCUS != 0;
+        self.set_autofocus(false);
+        taken
     }
 
     #[inline]

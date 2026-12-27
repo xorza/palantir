@@ -1,13 +1,14 @@
 //! [`InnerResponse`]: a widget's response beside what its body returned.
 
 use crate::primitives::input::interaction::response::Response;
+use std::convert::Infallible;
 
 /// [`Response`] plus the value returned by the body closure of widgets that
 /// take one (`Panel`/`Grid`/`Scroll`).
-#[derive(Clone, Copy, Debug)]
-pub struct InnerResponse<R> {
+#[derive(Debug)]
+pub struct InnerResponse<R, E = Infallible> {
     /// The container's own [`Response`].
-    pub response: Response,
+    pub response: Response<E>,
     /// What the body returned.
     pub inner: R,
 }

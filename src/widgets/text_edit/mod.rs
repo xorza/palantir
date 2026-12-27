@@ -6,6 +6,7 @@
 //! ([`view_state`]), and grapheme/word walks ([`unicode`]).
 
 use crate::ui::recorder::Recording;
+use crate::ui::window::Window;
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
 mod composition;
@@ -372,19 +373,21 @@ impl TextEdit<'static> {
     /// `committed` of its response, as AppKit's
     /// [`commitEditing`](https://developer.apple.com/documentation/appkit/nseditor).
     pub fn request_commit(ui: &mut Recorder) -> bool {
-        let Some(&SessionField(id)) = ui.singleton::<SessionField>() else {
+        let Some(id) = Self::open_field(ui).filter(|&id| Self::in_session(ui, id)) else {
             return false;
         };
-        let frame = ui.record_frame_idx();
-        let asked = Self::in_session(ui, id)
-            && ui
-                .state::<TextEditState>(id)
-                .is_some_and(|state| state.session.was_held(frame));
-        if asked {
-            ui.with_state::<TextEditState, _>(id, |_, state| state.session.ask_commit());
-            ui.request_repaint();
-        }
-        asked
+        ui.with_state::<TextEditState, _>(id, |_, state| state.session.ask_commit());
+        ui.request_repaint();
+        true
+    }
+
+    /// The field that has yet to hand over what was typed in it: one in an edit session, or whose
+    /// session this frame's input ended, which commits as it records.
+    pub fn open_field(window: &Window) -> Option<WidgetId> {
+        let &SessionField(id) = window.singleton::<SessionField>()?;
+        let state = window.state::<TextEditState>(id)?;
+        let open = state.session.was_held(window.record_frame_idx());
+        open.then_some(id)
     }
 
     /// Whether the field `id` is in an edit session: it holds the focus, or its own edit menu is
@@ -393,23 +396,24 @@ impl TextEdit<'static> {
     /// A widget that shows a field only while it edits closes its editor once it [is
     /// over](Self::is_over), ends a session through [`Self::blur`], and calls
     /// [`Self::forget_session`] wherever it stops recording the field.
-    pub(crate) fn in_session(ui: &Recorder, id: WidgetId) -> bool {
-        ui.focused() == Some(id) || Menu::is_open(ui, id)
+    pub(crate) fn in_session(window: &Window, id: WidgetId) -> bool {
+        window.focused() == Some(id) || Menu::is_open(window, id)
     }
 
     /// Whether the edit of a field shown only while it edits is over: `edited` says Enter or Escape
     /// ended it, or it is in no session after its frame, by a blur or because it never had one, as
     /// where another widget took its opening focus first. A commit the app
     /// [asked for](Self::request_commit) ends nothing.
-    pub(crate) fn is_over(ui: &Recorder, edited: &TextEditResponse) -> bool {
-        edited.ended.is_some() || !Self::in_session(ui, edited.response.id)
+    pub(crate) fn is_over(window: &Window, edited: &TextEditResponse) -> bool {
+        edited.ended.is_some() || !Self::in_session(window, edited.response.id)
     }
 
     /// Whether the session the field `id` held in its last pass is over and its commit is due.
-    pub(crate) fn session_ending(ui: &Recorder, id: WidgetId) -> bool {
-        ui.state::<TextEditState>(id)
-            .is_some_and(|state| state.session.was_held(ui.record_frame_idx()))
-            && !Self::in_session(ui, id)
+    pub(crate) fn session_ending(window: &Window, id: WidgetId) -> bool {
+        window
+            .state::<TextEditState>(id)
+            .is_some_and(|state| state.session.was_held(window.record_frame_idx()))
+            && !Self::in_session(window, id)
     }
 
     /// Take the focus from the field `id` and its menu, and close the menu, so the field's next

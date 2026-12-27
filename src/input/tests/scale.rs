@@ -10,8 +10,9 @@ use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::drag_state::DragState;
-use crate::primitives::input::pointer::{PointerButton, PointerKind};
+use crate::primitives::input::pointer::{PointerButton, PointerEvent, PointerKind};
 use crate::primitives::input::sense::Sense;
+use crate::primitives::input::watch::PointerWake;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
@@ -142,6 +143,27 @@ fn a_pointers_place_at_a_new_scale_reaches_its_readers() {
             "{label}"
         );
     }
+}
+
+/// A new scale is a move to a row of the pointer's moves: physical (100, 100) is (80, 80) at 1.25,
+/// which the frame after the scale's own hands over, once.
+#[test]
+fn a_row_of_moves_hears_the_place_a_new_scale_gives() {
+    let mut h = Harness::builder(UVec2::new(300, 300))
+        .actions::<PointerEvent>()
+        .mono()
+        .build();
+    let frame = |h: &mut Harness<PointerEvent>| {
+        h.frame(|ui| ui.on_pointer(PointerWake::MOVE, |event| event));
+        h.take_actions()
+    };
+    frame(&mut h);
+    h.on_input(InputEvent::PointerMoved(Vec2::splat(100.0)));
+    assert_eq!(frame(&mut h), [PointerEvent::Moved(Vec2::splat(100.0))]);
+    h.set_system_scale(scale(1.25));
+    assert_eq!(frame(&mut h), []);
+    assert_eq!(frame(&mut h), [PointerEvent::Moved(Vec2::splat(80.0))]);
+    assert_eq!(frame(&mut h), []);
 }
 
 /// A held move is said again too, and so is the press a move is measured from: pressed at 10, said

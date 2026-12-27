@@ -5,7 +5,8 @@
 //! `&ActiveEventLoop` only inside callbacks) and event dispatch. Shared host work lives in
 //! [`runtime`]; winit types are converted in [`native`] and [`input`].
 //!
-//! The app implements [`App`]: [`App::record`] may replay for warmup or relayout, and
+//! The app implements [`App`]: [`App::update`] takes what the person did ahead of each record, and
+//! [`App::record`] may replay for warmup or relayout, and
 //! [`Recorder::record_pass`](crate::widget::Recorder::record_pass) tells the passes apart. The closure given to
 //! [`WinitHostBuilder::build`] makes the app once the first window is open, with the
 //! [`Assets`] it loads through and a [`HostHandle`].
@@ -13,19 +14,28 @@
 //! Usage:
 //!
 //! ```no_run
-//! # use std::convert::Infallible;
-//! # use palantir::{Assets, Frame, LoadedTheme, Metrics, Palette, Theme};
-//! # use palantir::{WindowSettings, WindowToken, WinitHost, WinitHostError};
+//! # use std::vec::Drain;
+//! # use palantir::{Assets, Commands, Frame, LoadedTheme, Metrics, Palette, Theme};
+//! # use palantir::{Window, WindowSettings, WindowToken, WinitHost, WinitHostError};
 //! # fn demo() -> Result<(), WinitHostError> {
 //! struct MyApp {
 //!     // Loads fonts, images and effects for as long as the app runs.
 //!     assets: Assets,
 //!     theme: LoadedTheme,
 //! }
+//! enum Action {
+//!     Save,
+//! }
 //! impl palantir::App for MyApp {
-//!     type Action = Infallible;
+//!     type Action = Action;
 //!
-//!     fn record(&mut self, frame: Frame<'_, Infallible>) {
+//!     fn update(&mut self, _: &Window, actions: Drain<'_, Action>, _: &mut Commands<Action>) {
+//!         for action in actions {
+//!             // change the app
+//!         }
+//!     }
+//!
+//!     fn record(&mut self, frame: Frame<'_, Action>) {
 //!         let ui = frame.begin(WindowSettings {
 //!             dark: self.theme.clone(),
 //!             ..WindowSettings::default()

@@ -3,11 +3,13 @@
 
 use crate::action::{Action, Ui};
 use palantir::{
-    Align, App, Assets, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Configure, Corners,
-    EditEnd, FocusPolicy, FontFamily, Frame, Justify, Key, Palette, Panel, PopupTrigger, Scroll,
-    Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text, TextEdit, TextWrap, Tooltip,
-    UserScale, VAlign, Vsync, WidgetId, WindowConfig, WindowSettings, WindowToken, fmt,
+    Align, App, Assets, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Commands, Configure,
+    Corners, EditEnd, FocusPolicy, FontFamily, Frame, Justify, Key, Palette, Panel, PopupTrigger,
+    Scroll, Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text, TextEdit, TextWrap,
+    Tooltip, UserScale, VAlign, Vsync, WidgetId, Window, WindowConfig, WindowSettings, WindowToken,
+    fmt,
 };
+use std::vec;
 
 use crate::app_state::AppState;
 use crate::appearance::{Appearance, SEEDS};
@@ -668,6 +670,14 @@ impl Shell {
 
 impl App for Shell {
     type Action = Action;
+
+    fn update(
+        &mut self,
+        _: &Window,
+        _: vec::Drain<'_, Self::Action>,
+        _: &mut Commands<Self::Action>,
+    ) {
+    }
 
     fn record(&mut self, frame: Frame<'_, Action>) {
         self.app.refresh();

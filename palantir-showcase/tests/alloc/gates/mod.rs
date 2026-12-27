@@ -16,11 +16,12 @@ mod backdrop;
 mod on_gpu;
 
 use palantir::bench::scene::{BENCH_DPR, BENCH_SURFACE};
-use palantir::{App, Assets, Frame, Harness, HarnessDepth};
+use palantir::{App, Assets, Commands, Frame, Harness, HarnessDepth, Window};
 use palantir::{FramePaint, FrameReport};
 use palantir_showcase::Shell;
 use palantir_showcase2::Page;
 use std::time::Duration;
+use std::vec;
 
 use crate::harness::Audit;
 
@@ -63,6 +64,15 @@ struct Counted<S> {
 
 impl<S: App> App for Counted<S> {
     type Action = S::Action;
+
+    fn update(
+        &mut self,
+        window: &Window,
+        actions: vec::Drain<'_, S::Action>,
+        commands: &mut Commands<S::Action>,
+    ) {
+        self.app.update(window, actions, commands);
+    }
 
     fn record(&mut self, frame: Frame<'_, S::Action>) {
         self.records += 1;

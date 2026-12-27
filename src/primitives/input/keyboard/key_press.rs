@@ -5,11 +5,12 @@ use crate::primitives::input::key_class::KeyClass;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
+use glam::Vec2;
 
 /// One entry of the per-frame keyboard queue. `mods` is captured when the event was pushed: key
 /// and modifier events arrive interleaved, so snapshotting at drain time mis-attributes mods on
 /// rapid chords.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct KeyPress {
     /// The **logical** key, after layout and Shift (Shift+'a' arrives as `Char('A')`); for
     /// layout-independent matching use [`Self::physical`].
@@ -25,6 +26,9 @@ pub struct KeyPress {
     /// What this press produced to type, where `key` is what it produced to match, see
     /// [`KeyText`]; empty for a named key, a chord, or a pending dead key.
     pub text: KeyText,
+    /// Where the pointer was when the event was pushed, in the window's logical pixels, for a
+    /// command that acts there; `None` with no pointer over the window.
+    pub pointer: Option<Vec2>,
 }
 
 impl KeyPress {
@@ -33,7 +37,7 @@ impl KeyPress {
         KeyClass::of(self)
     }
 
-    /// A press that typed `text` and is no key (an IME commit); no modifiers.
+    /// A press that typed `text` and is no key (an IME commit); no modifiers and no pointer.
     pub(crate) const fn typed(text: KeyText) -> Self {
         Self {
             key: Key::Other,
@@ -41,6 +45,7 @@ impl KeyPress {
             repeat: false,
             physical: Key::Other,
             text,
+            pointer: None,
         }
     }
 
@@ -79,6 +84,7 @@ pub(crate) mod test_internals {
                 repeat: false,
                 physical: Key::Other,
                 text: KeyText::of_key(key),
+                pointer: None,
             }
         }
     }
