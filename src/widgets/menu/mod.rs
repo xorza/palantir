@@ -27,7 +27,7 @@ use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::menu_landing::MenuLanding;
 use crate::widgets::popup::Popup;
-use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerRow};
+use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerOwner};
 
 /// A menu: a popup of [`MenuItem`](crate::MenuItem) rows on [`Layer::Menu`], in the menu
 /// look, whose rows the arrow keys walk. One type with two placements, as egui's
@@ -156,19 +156,20 @@ impl Menu<'_, TriggerOwned> {
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
     ) -> Option<InnerResponse<R, OverlayClose>> {
-        self.show_as::<_, Menu<'static>, R>(ui, body)
+        self.show_as(ui, TriggerOwner::Menu, body)
     }
 
-    /// [`Self::show`] with a trigger's open state in the row of `K`, the widget that wraps the
-    /// menu, reached through that widget's own `open`, `close` and `is_open` alone.
-    pub(crate) fn show_as<U: Recording, K: 'static, R>(
+    /// [`Self::show`] with a trigger's open state kept for `owner`, the widget that wraps the menu,
+    /// reached through that widget's own `open`, `close` and `is_open` alone.
+    pub(crate) fn show_as<U: Recording, R>(
         self,
         ui: &mut U,
+        owner: TriggerOwner,
         body: impl FnOnce(&mut U) -> R,
     ) -> Option<InnerResponse<R, OverlayClose>> {
         let TriggerOwned { trigger, opens } = self.opener;
         let trigger = trigger.read(ui.recorder());
-        trigger.show::<_, K, R>(ui, opens, |ui| self.dressed(ui), body)
+        trigger.show(ui, owner, opens, |ui| self.dressed(ui), body)
     }
 
     /// Record the menu open below its trigger, for a widget that keeps the open state elsewhere, as a
@@ -184,7 +185,7 @@ impl Menu<'_, TriggerOwned> {
 
     /// Open the menu of the trigger `trigger` below it, as a click does.
     pub fn open(commands: &mut UiCommands, trigger: WidgetId) {
-        TriggerRow::<Menu<'static>>::open(commands, trigger, Opening::Below);
+        TriggerOwner::Menu.open(commands, trigger, Opening::Below);
     }
 
     /// Open the menu of the trigger `trigger` at surface-space `point`, as a right-click does, or move
@@ -196,7 +197,7 @@ impl Menu<'_, TriggerOwned> {
     #[track_caller]
     pub fn open_at(commands: &mut UiCommands, trigger: WidgetId, point: Vec2) {
         let opening = Opening::At(vec2::offset(point));
-        TriggerRow::<Menu<'static>>::open(commands, trigger, opening);
+        TriggerOwner::Menu.open(commands, trigger, opening);
     }
 
     /// The menu of the trigger `trigger`, unless its `Configure` names another.
@@ -206,17 +207,17 @@ impl Menu<'_, TriggerOwned> {
 
     /// Close the menu of the trigger `trigger`.
     pub fn close(commands: &mut UiCommands, trigger: WidgetId) {
-        TriggerRow::<Menu<'static>>::close(commands, trigger);
+        TriggerOwner::Menu.close(commands, trigger);
     }
 
     /// Close the menu of the trigger `trigger` from its record, which then shows none.
     pub(crate) fn close_now(ui: &mut Recorder, trigger: WidgetId) {
-        TriggerRow::<Menu<'static>>::close_now(ui, trigger);
+        TriggerOwner::Menu.close_now(ui, trigger);
     }
 
     /// Whether the menu of the trigger `trigger` is open. Allocates no row.
     pub fn is_open(window: &Window, trigger: WidgetId) -> bool {
-        TriggerRow::<Menu<'static>>::is_open(window, trigger)
+        TriggerOwner::Menu.is_open(window, trigger)
     }
 }
 

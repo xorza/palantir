@@ -2,8 +2,8 @@
 //! three layers that answer it.
 
 use crate::layout::axis_slot::AxisSlot;
+use crate::layout::drivers;
 use crate::layout::drivers::grid::grid_ctx::GridCtx;
-use crate::layout::drivers::{DriverOp, LayoutDriver};
 use crate::layout::engine::LayoutEngine;
 use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
 use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
@@ -175,7 +175,7 @@ impl<'a> IntrinsicPass<'a> {
         {
             IntrinsicWalk::one_axis(IntrinsicRange::ZERO)
         } else {
-            IntrinsicOp { pass: self, query }.dispatch(node, LayoutMode::from(layout.meta))
+            drivers::intrinsic(self, node, LayoutMode::from(layout.meta), query)
         };
 
         let bounds = tree.bounds(node);
@@ -194,7 +194,7 @@ impl<'a> IntrinsicPass<'a> {
     ///
     /// A run's content demands are `Size`s, so both axes fall out of one pass; see
     /// [`IntrinsicWalk`] for what the other buys.
-    fn leaf(&mut self, node: NodeId, query: IntrinsicQuery) -> IntrinsicWalk {
+    pub(crate) fn leaf(&mut self, node: NodeId, query: IntrinsicQuery) -> IntrinsicWalk {
         let (tree, interned_text) = (self.input.tree, self.input.interned_text);
         let widget_id = tree.records.widget_id()[node.idx()];
         let mut min_content = Size::ZERO;
@@ -226,25 +226,5 @@ impl<'a> IntrinsicPass<'a> {
                 max: axis.cross(max_content),
             }),
         }
-    }
-}
-
-/// The one [`DriverOp`] carrying an [`IntrinsicPass`] rather than a
-/// [`LayoutPass`](crate::layout::pass::LayoutPass).
-#[derive(Debug)]
-struct IntrinsicOp<'op, 'a> {
-    pass: &'op mut IntrinsicPass<'a>,
-    query: IntrinsicQuery,
-}
-
-impl DriverOp for IntrinsicOp<'_, '_> {
-    type Output = IntrinsicWalk;
-
-    fn run<D: LayoutDriver>(self, driver: D) -> IntrinsicWalk {
-        IntrinsicWalk::one_axis(driver.intrinsic(self.pass, self.query))
-    }
-
-    fn leaf(self, node: NodeId) -> IntrinsicWalk {
-        self.pass.leaf(node, self.query)
     }
 }

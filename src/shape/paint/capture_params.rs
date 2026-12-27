@@ -6,7 +6,6 @@ use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
 use crate::primitives::effect::backdrop_reach::BackdropReach;
 use crate::primitives::math::domain;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::half_simd::F16x4;
 use crate::primitives::paint::material::lens_optics::LensOptics;
 
@@ -91,10 +90,8 @@ impl CaptureParams {
             CaptureReach::Lens(lens) => h.write_u64(lens.as_u64()),
         }
     }
-}
 
-impl NanCheck for CaptureParams {
-    fn has_nan(&self) -> bool {
+    pub(crate) const fn has_nan(&self) -> bool {
         self.sigma.is_nan()
             || match self.reach {
                 CaptureReach::Px(px) => px.is_nan(),

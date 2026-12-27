@@ -8,7 +8,6 @@ use crate::primitives::input::interaction::response::Response;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::theme::color_picker::ColorPickerTheme;
-use crate::ui::behavior::{BehaviorCtx, Hears};
 use crate::ui::commands::UiCommands;
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
@@ -19,30 +18,11 @@ use crate::widget_core::configure::ConfigureDefaults;
 use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
-use crate::widgets::popup::trigger_row::{Opening, TriggerRow};
+use crate::widgets::popup::trigger_row::{Opening, TriggerOwner};
 
 /// The picker the panel of a button last showed.
 #[derive(Clone, Copy, Debug)]
 struct OpenPanel(WidgetId);
-
-/// Hands on what the panel makes as the button's own.
-#[derive(Debug)]
-struct PassesOn;
-
-impl Hears for PassesOn {
-    type Heard = Edit<RgbaF32>;
-    type State = ();
-    type Event = Edit<RgbaF32>;
-
-    fn hear(
-        &mut self,
-        (): &mut (),
-        edit: &Edit<RgbaF32>,
-        ctx: &mut BehaviorCtx<'_, Edit<RgbaF32>>,
-    ) {
-        ctx.events.push(*edit);
-    }
-}
 
 /// A color chip that opens a [`ColorPicker`] popup when clicked.
 ///
@@ -108,13 +88,17 @@ impl<'a> ColorButton<'a> {
             .style(slot)
             .default_size((Sizing::fixed(side), Sizing::fixed(side)))
             .show(ui);
-        PopupTrigger::on(&response)
-            .style(&slot.popup)
-            .show_as::<_, ColorButton<'static>, _>(ui, |ui| {
+        PopupTrigger::on(&response).style(&slot.popup).show_as(
+            ui,
+            TriggerOwner::ColorButton,
+            |ui: &mut Recorder| {
                 let panel = picker.show(ui).id;
                 ui.set_state(id, OpenPanel(panel));
-                ui.hear(panel, id, PassesOn);
-            });
+                ui.hear(panel, id, |(): &mut (), edit: &Edit<RgbaF32>, ctx| {
+                    ctx.events.push(*edit);
+                });
+            },
+        );
         response.making()
     }
 }
@@ -123,17 +107,17 @@ impl<'a> ColorButton<'a> {
 impl ColorButton<'static> {
     /// Open the panel of the color button `id`, e.g. from a keyboard shortcut.
     pub fn open(commands: &mut UiCommands, id: WidgetId) {
-        TriggerRow::<Self>::open(commands, id, Opening::Below);
+        TriggerOwner::ColorButton.open(commands, id, Opening::Below);
     }
 
     /// Close the panel of the color button `id`.
     pub fn close(commands: &mut UiCommands, id: WidgetId) {
-        TriggerRow::<Self>::close(commands, id);
+        TriggerOwner::ColorButton.close(commands, id);
     }
 
     /// Whether the panel of the color button `id` is open. Allocates no row.
     pub fn is_open(window: &Window, id: WidgetId) -> bool {
-        TriggerRow::<Self>::is_open(window, id)
+        TriggerOwner::ColorButton.is_open(window, id)
     }
 }
 

@@ -4,11 +4,9 @@
 use super::*;
 use crate::common::block_arena::BlockArenaCounts;
 use crate::common::content_hash::ContentHash;
-use crate::common::counters::CounterSet;
 use crate::common::generational_slab::SlabKey;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::raster::text_backend::encode::cache::internals::ChurnBench;
-use crate::gpu::raster::text_backend::encoded_counters::EncodedCounts;
 use crate::text::family_keys::FamilyKey;
 use crate::text::font_slant::FontSlant;
 use crate::text::font_weight::FontWeight;
@@ -21,12 +19,12 @@ impl ChurnBench {
     }
 
     fn counts(&self) -> EncodedCounts {
-        self.cache.counters.counts()
+        *self.cache.counters.get()
     }
 
     /// The arena's tallies: whether a saturated gesture still extends block storage.
     fn block_counts(&self) -> BlockArenaCounts {
-        self.cache.arena.counters.counts()
+        *self.cache.arena.counters.get()
     }
 }
 
@@ -133,7 +131,7 @@ fn a_reencoded_row_reclaims_its_own_block_and_the_arena_stops_growing() {
         "10 glyphs round up to a 12-slot block"
     );
 
-    let before = cache.arena.counters.counts();
+    let before = *cache.arena.counters.get();
     for frame in 1u64..=8 {
         let base = frame as u32 * 10;
         cache.insert(key(2), base..base + 4, frame);
@@ -144,7 +142,7 @@ fn a_reencoded_row_reclaims_its_own_block_and_the_arena_stops_growing() {
             "after frame {frame}: the re-encode must reuse its own block",
         );
     }
-    let delta = cache.arena.counters.counts() - before;
+    let delta = *cache.arena.counters.get() - before;
     assert_eq!(
         (delta.allocs, delta.reuses),
         (1, 7),
@@ -184,7 +182,7 @@ fn blocks_recycle_only_within_their_size_class() {
     }
     assert!(cache.map.is_empty());
 
-    let before = cache.arena.counters.counts();
+    let before = *cache.arena.counters.get();
     for (i, len) in [9u32, 5, 2].into_iter().enumerate() {
         cache.insert(key(100 + i as u32), 0..len, ENCODED_CACHE_KEEP_FRAMES + 1);
     }
@@ -193,7 +191,7 @@ fn blocks_recycle_only_within_their_size_class() {
         4 + 8 + 12,
         "no class needed a fresh block"
     );
-    let delta = cache.arena.counters.counts() - before;
+    let delta = *cache.arena.counters.get() - before;
     assert_eq!((delta.allocs, delta.reuses), (0, 3));
     assert_eq!(
         cache.map[&key(100)].span.start,
@@ -479,7 +477,7 @@ fn drifting_run_lengths_strand_a_block_in_every_class_they_leave() {
 
     // Bounded: a length returning to a class it left takes the parked block (frame 5's, free since
     // frame 36).
-    let before = cache.arena.counters.counts();
+    let before = *cache.arena.counters.get();
     for frame in 101u64..=110 {
         cache.insert(key(9999), 0..80, frame);
         cache.sweep(frame);
@@ -489,7 +487,7 @@ fn drifting_run_lengths_strand_a_block_in_every_class_they_leave() {
         80_800,
         "a returning length reuses what its class stranded",
     );
-    let delta = cache.arena.counters.counts() - before;
+    let delta = *cache.arena.counters.get() - before;
     assert_eq!(
         (delta.allocs, delta.reuses),
         (0, 10),

@@ -1,13 +1,14 @@
 //! Rounding, clamping, and the string round-trip every numeric variant takes.
 
 use crate::widgets::axis_keys::Travel;
+use crate::widgets::bound_num::sealed::Bind;
 use crate::widgets::bound_num::{BoundNum, Num, StoreRule, TravelRule, round_to_decimals};
 
 const INF: f64 = f64::INFINITY;
 
 /// Type `text` into `value`, as an editor does: text that is no number changes nothing.
-fn parse_into<'a>(value: impl Into<BoundNum<'a>>, text: &str, rule: StoreRule) -> bool {
-    let mut value = value.into();
+fn parse_into(value: &mut impl Bind, text: &str, rule: StoreRule) -> bool {
+    let mut value = value.bind();
     value
         .parse(text)
         .is_some_and(|typed| value.commit_typed(typed, rule))
@@ -47,44 +48,45 @@ fn commit_drag_snaps_rounds_clamps_and_reports_change() {
     // Float: snaps to `decimals`, unbounded is a no-op clamp; the same anchor and offset land on the same value twice.
     let mut f = 0.0_f64;
     let zero = Num::F64(0.0);
-    assert!(BoundNum::from(&mut f).commit_drag(
-        zero,
-        1.984_573_845_634_985_2,
-        StoreRule::new(-INF, INF, 3)
-    ));
+    assert!(
+        f.bind()
+            .commit_drag(zero, 1.984_573_845_634_985_2, StoreRule::new(-INF, INF, 3))
+    );
     assert_eq!(f, 1.985);
-    assert!(!BoundNum::from(&mut f).commit_drag(
-        zero,
-        1.984_573_845_634_985_2,
-        StoreRule::new(-INF, INF, 3)
-    ));
+    assert!(
+        !f.bind()
+            .commit_drag(zero, 1.984_573_845_634_985_2, StoreRule::new(-INF, INF, 3))
+    );
     let mut f = 0.0_f64;
-    assert!(BoundNum::from(&mut f).commit_drag(Num::F64(1.5), 0.25, StoreRule::new(-INF, INF, 2)));
+    assert!(
+        f.bind()
+            .commit_drag(Num::F64(1.5), 0.25, StoreRule::new(-INF, INF, 2))
+    );
     assert_eq!(f, 1.75);
     let mut f = 0.0_f64;
-    assert!(BoundNum::from(&mut f).commit_value(50.0, StoreRule::new(0.0, 10.0, 2)));
+    assert!(f.bind().commit_value(50.0, StoreRule::new(0.0, 10.0, 2)));
     assert_eq!(f, 10.0);
     // A tiny negative wiggle at a 0.0 bound is stored as +0.0 (bit-exact) with no change report.
     let mut f = 0.0_f64;
-    assert!(!BoundNum::from(&mut f).commit_value(-0.004, StoreRule::new(0.0, 1.0, 2)));
+    assert!(!f.bind().commit_value(-0.004, StoreRule::new(0.0, 1.0, 2)));
     assert_eq!(f.to_bits(), 0.0_f64.to_bits(), "-0.0 normalized to +0.0");
     let mut i = 0_i64;
-    assert!(BoundNum::from(&mut i).commit_value(7.6, StoreRule::new(-INF, INF, 3)));
+    assert!(i.bind().commit_value(7.6, StoreRule::new(-INF, INF, 3)));
     assert_eq!(i, 8);
-    assert!(!BoundNum::from(&mut i).commit_value(7.6, StoreRule::new(-INF, INF, 3)));
+    assert!(!i.bind().commit_value(7.6, StoreRule::new(-INF, INF, 3)));
     let mut i = 0_i64;
-    assert!(BoundNum::from(&mut i).commit_value(500.0, StoreRule::new(0.0, 100.0, 0)));
+    assert!(i.bind().commit_value(500.0, StoreRule::new(0.0, 100.0, 0)));
     assert_eq!(i, 100);
     // Int: a fractional bound closes in to the integers inside it (0.5..=10 holds no 0).
     let mut i = 5_i64;
-    assert!(BoundNum::from(&mut i).commit_value(-3.0, StoreRule::new(0.5, 10.0, 0)));
+    assert!(i.bind().commit_value(-3.0, StoreRule::new(0.5, 10.0, 0)));
     assert_eq!(i, 1);
     let mut i = -5_i64;
-    assert!(BoundNum::from(&mut i).commit_value(3.0, StoreRule::new(-10.0, -0.5, 0)));
+    assert!(i.bind().commit_value(3.0, StoreRule::new(-10.0, -0.5, 0)));
     assert_eq!(i, -1);
     // A range holding no integer clamps between the two either side.
     let mut i = 5_i64;
-    assert!(BoundNum::from(&mut i).commit_value(5.0, StoreRule::new(0.2, 0.8, 0)));
+    assert!(i.bind().commit_value(5.0, StoreRule::new(0.2, 0.8, 0)));
     assert_eq!(i, 1);
 }
 
@@ -93,18 +95,16 @@ fn commit_drag_snaps_rounds_clamps_and_reports_change() {
 #[test]
 fn a_float_scrub_never_stores_an_infinite_value() {
     let mut f = 1e308_f64;
-    assert!(!BoundNum::from(&mut f).commit_drag(
-        Num::F64(1e308),
-        0.0,
-        StoreRule::new(-INF, INF, 2)
-    ));
+    assert!(
+        !f.bind()
+            .commit_drag(Num::F64(1e308), 0.0, StoreRule::new(-INF, INF, 2))
+    );
     assert_eq!(f, 1e308);
     // Moving further stays finite and the sum stands exactly.
-    assert!(BoundNum::from(&mut f).commit_drag(
-        Num::F64(1e308),
-        1e307,
-        StoreRule::new(-INF, INF, 2)
-    ));
+    assert!(
+        f.bind()
+            .commit_drag(Num::F64(1e308), 1e307, StoreRule::new(-INF, INF, 2))
+    );
     assert_eq!(f, 1e308 + 1e307);
 }
 
@@ -113,23 +113,35 @@ fn a_float_scrub_never_stores_an_infinite_value() {
 #[test]
 fn an_integer_scrub_moves_the_exact_anchor() {
     let mut i = 9_007_199_254_740_993_i64;
-    let anchor = BoundNum::from(&mut i).read();
+    let anchor = i.bind().read();
     assert_eq!(anchor, Num::I64(9_007_199_254_740_993));
-    assert!(!BoundNum::from(&mut i).commit_drag(anchor, 0.0, StoreRule::new(-INF, INF, 2)));
+    assert!(
+        !i.bind()
+            .commit_drag(anchor, 0.0, StoreRule::new(-INF, INF, 2))
+    );
     assert_eq!(i, 9_007_199_254_740_993);
-    assert!(!BoundNum::from(&mut i).commit_drag(anchor, 0.4, StoreRule::new(-INF, INF, 2)));
+    assert!(
+        !i.bind()
+            .commit_drag(anchor, 0.4, StoreRule::new(-INF, INF, 2))
+    );
     assert_eq!(i, 9_007_199_254_740_993);
-    assert!(BoundNum::from(&mut i).commit_drag(anchor, 2.4, StoreRule::new(-INF, INF, 2)));
+    assert!(
+        i.bind()
+            .commit_drag(anchor, 2.4, StoreRule::new(-INF, INF, 2))
+    );
     assert_eq!(i, 9_007_199_254_740_995);
     // Travel the domain cannot hold saturates rather than wrapping.
-    assert!(BoundNum::from(&mut i).commit_drag(anchor, INF, StoreRule::new(-INF, INF, 2)));
+    assert!(
+        i.bind()
+            .commit_drag(anchor, INF, StoreRule::new(-INF, INF, 2))
+    );
     assert_eq!(i, i64::MAX);
     let mut edge = i64::MIN;
-    assert!(!BoundNum::from(&mut edge).commit_drag(
-        Num::I64(i64::MIN),
-        -3.0,
-        StoreRule::new(-INF, INF, 2)
-    ));
+    assert!(
+        !edge
+            .bind()
+            .commit_drag(Num::I64(i64::MIN), -3.0, StoreRule::new(-INF, INF, 2))
+    );
     assert_eq!(edge, i64::MIN);
 }
 
@@ -168,44 +180,41 @@ fn a_store_rule_orders_its_bounds_and_stays_usable() {
 fn bound_num_read_keeps_precision_and_anchors_a_non_finite_float_at_zero() {
     for bound in [f64::NAN, INF, -INF] {
         let mut f = bound;
-        assert_eq!(BoundNum::from(&mut f).read(), Num::F64(0.0), "{bound}");
-        let Num::F64(stored) = BoundNum::from(&mut f).stored() else {
+        assert_eq!(f.bind().read(), Num::F64(0.0), "{bound}");
+        let Num::F64(stored) = f.bind().stored() else {
             unreachable!("a float binding reads a float")
         };
         assert_eq!(stored.to_bits(), bound.to_bits(), "{bound}");
-        let anchor = BoundNum::from(&mut f).read();
-        assert!(BoundNum::from(&mut f).commit_drag(anchor, 1.5, StoreRule::new(-INF, INF, 2)));
+        let anchor = f.bind().read();
+        assert!(
+            f.bind()
+                .commit_drag(anchor, 1.5, StoreRule::new(-INF, INF, 2))
+        );
         assert_eq!(f, 1.5, "{bound}");
     }
 
     let mut f = 2.5_f64;
-    assert_eq!(BoundNum::from(&mut f).read(), Num::F64(2.5));
+    assert_eq!(f.bind().read(), Num::F64(2.5));
     let mut i = 5_i64;
-    assert_eq!(BoundNum::from(&mut i).read(), Num::I64(5));
+    assert_eq!(i.bind().read(), Num::I64(5));
     // Widening is for visual quantities only and loses the low bit of an `i64` past 2^53.
     let mut i = 9_007_199_254_740_993_i64;
-    assert_eq!(
-        BoundNum::from(&mut i).read(),
-        Num::I64(9_007_199_254_740_993)
-    );
-    assert_eq!(
-        BoundNum::from(&mut i).read().widen(),
-        9_007_199_254_740_992.0
-    );
+    assert_eq!(i.bind().read(), Num::I64(9_007_199_254_740_993));
+    assert_eq!(i.bind().read().widen(), 9_007_199_254_740_992.0);
 }
 
 #[test]
 fn bound_num_edit_text_and_parse_round_trip() {
     // Float keeps a trailing `.0` so it re-reads as a float; a fractional value survives verbatim.
     let mut f = 3.0_f64;
-    assert_eq!(BoundNum::from(&mut f).edit_text().to_string(), "3.0");
+    assert_eq!(f.bind().edit_text().to_string(), "3.0");
     let mut f = 2.5_f64;
-    let s = BoundNum::from(&mut f).edit_text().to_string();
+    let s = f.bind().edit_text().to_string();
     assert!(!parse_into(&mut f, &s, StoreRule::new(-INF, INF, 2)));
     assert_eq!(f, 2.5);
 
     let mut i = -42_i64;
-    assert_eq!(BoundNum::from(&mut i).edit_text().to_string(), "-42");
+    assert_eq!(i.bind().edit_text().to_string(), "-42");
 
     // Unparseable text leaves the value untouched.
     let mut i = 9_i64;
@@ -244,28 +253,28 @@ fn bound_num_edit_text_and_parse_round_trip() {
 fn the_32_bit_targets_store_into_their_own_width() {
     let unbounded = StoreRule::new(-INF, INF, 1);
     let mut i = i32::MAX - 1;
-    let opening = BoundNum::from(&mut i).stored();
-    assert!(BoundNum::from(&mut i).commit_drag(opening, 10.0, unbounded));
+    let opening = i.bind().stored();
+    assert!(i.bind().commit_drag(opening, 10.0, unbounded));
     assert_eq!(i, i32::MAX);
     assert!(parse_into(&mut i, "-7", unbounded));
     assert_eq!(i, -7);
-    assert!(BoundNum::from(&mut i).store(opening));
+    assert!(i.bind().store(opening));
     assert_eq!(i, i32::MAX - 1);
 
     let mut f = 0.0_f32;
-    assert!(BoundNum::from(&mut f).commit_value(0.123, unbounded));
+    assert!(f.bind().commit_value(0.123, unbounded));
     assert_eq!(f, 0.1_f32);
     assert_ne!(
         f64::from(f).to_bits(),
         0.1_f64.to_bits(),
         "an f32 holds no exact 0.1"
     );
-    let snapped = BoundNum::from(&mut f).stored();
+    let snapped = f.bind().stored();
     assert_eq!(snapped, Num::F64(f64::from(0.1_f32)));
-    assert!(BoundNum::from(&mut f).commit_value(2.0, unbounded));
-    assert!(BoundNum::from(&mut f).store(snapped));
+    assert!(f.bind().commit_value(2.0, unbounded));
+    assert!(f.bind().store(snapped));
     assert_eq!(f.to_bits(), 0.1_f32.to_bits());
-    assert_eq!(BoundNum::from(&mut f).edit_text().to_string(), "0.1");
+    assert_eq!(f.bind().edit_text().to_string(), "0.1");
 }
 
 /// A step grid runs from `min`, or from zero while `min` is unbounded, and stays inside the
@@ -322,7 +331,7 @@ fn an_integer_on_a_whole_grid_is_exact() {
     let by_one = StoreRule::new(-INF, INF, 0).step(Some(1.0));
     for (offset, want) in [(1.0, ODD + 1), (-1.0, ODD - 1), (0.0, ODD), (0.4, ODD)] {
         let mut i = ODD;
-        BoundNum::from(&mut i).commit_drag(Num::I64(ODD), offset, by_one);
+        i.bind().commit_drag(Num::I64(ODD), offset, by_one);
         assert_eq!(i, want, "{offset}");
     }
     let mut i = 0_i64;
@@ -332,7 +341,7 @@ fn an_integer_on_a_whole_grid_is_exact() {
     let by_four = StoreRule::new(0.0, 10.0, 0).step(Some(4.0));
     for (value, want) in [(1.6, 0), (2.4, 4), (9.9, 8), (-3.0, 0)] {
         let mut i = 4_i64;
-        BoundNum::from(&mut i).commit_value(value, by_four);
+        i.bind().commit_value(value, by_four);
         assert_eq!(i, want, "{value}");
     }
 
@@ -343,13 +352,13 @@ fn an_integer_on_a_whole_grid_is_exact() {
         (1e300, 9_223_372_036_854_775_800),
         (-1e300, -9_223_372_036_854_775_800),
     ] {
-        BoundNum::from(&mut i).commit_drag(Num::I64(0), offset, by_ten);
+        i.bind().commit_drag(Num::I64(0), offset, by_ten);
         assert_eq!(i, want, "{offset}");
     }
     let mut narrow = 0_i32;
     assert!(parse_into(&mut narrow, "9000000000", by_ten));
     assert_eq!(narrow, 2_147_483_640, "an i32's own last grid value");
-    BoundNum::from(&mut i).commit_drag(Num::I64(0), -1e300, by_one);
+    i.bind().commit_drag(Num::I64(0), -1e300, by_one);
     assert_eq!(i, i64::MIN, "by 1 the domain's end is a grid value");
 
     // The whole domain as a range is no other grid: its `min`, -2^63, is too far off for an `f64`
@@ -357,13 +366,13 @@ fn an_integer_on_a_whole_grid_is_exact() {
     let domain = StoreRule::new(i64::MIN as f64, -(i64::MIN as f64), 0).step(Some(1.0));
     for (from, want) in [(5, 6), (ODD, ODD + 1), (i64::MIN, i64::MIN + 1)] {
         let mut i = from;
-        BoundNum::from(&mut i).commit_drag(Num::I64(from), 1.0, domain);
+        i.bind().commit_drag(Num::I64(from), 1.0, domain);
         assert_eq!(i, want, "{from}");
     }
     // By 2^11 it is not, and -2^63 is a grid value an `i64` holds: from there to 2048 past it.
     let coarse = StoreRule::new(i64::MIN as f64, INF, 0).step(Some(2048.0));
     let mut i = i64::MIN;
-    BoundNum::from(&mut i).commit_drag(Num::I64(i64::MIN), 2047.0, coarse);
+    i.bind().commit_drag(Num::I64(i64::MIN), 2047.0, coarse);
     assert_eq!(i, i64::MIN + 2048);
 }
 
@@ -389,7 +398,7 @@ fn a_parse_drops_the_space_around_a_number() {
 fn every_write_lands_on_the_step_grid() {
     let by_five = StoreRule::new(0.0, 100.0, 2).step(Some(5.0));
     let mut i = 10_i64;
-    assert!(BoundNum::from(&mut i).commit_drag(Num::I64(10), 2.6, by_five));
+    assert!(i.bind().commit_drag(Num::I64(10), 2.6, by_five));
     assert_eq!(i, 15);
     assert!(parse_into(&mut i, "23", by_five));
     assert_eq!(i, 25);
@@ -403,7 +412,7 @@ fn every_write_lands_on_the_step_grid() {
     // and a typed 0.13 both store 0.125, which rounding to 2 decimals took off the grid to 0.13.
     let by_eighth = StoreRule::new(0.0, 1.0, 2).step(Some(0.125));
     let mut fine = 0.0_f64;
-    assert!(BoundNum::from(&mut fine).commit_drag(Num::F64(0.0), 0.12, by_eighth));
+    assert!(fine.bind().commit_drag(Num::F64(0.0), 0.12, by_eighth));
     assert_eq!(fine, 0.125);
     let mut fine_f32 = 0.0_f32;
     assert!(parse_into(&mut fine_f32, "0.13", by_eighth));
@@ -429,13 +438,13 @@ fn a_range_outside_the_slot_stores_its_nearest_end() {
             assert!(parse_into(&mut i, "7", rule), "{min} by {step:?}");
             assert_eq!(i, want, "typed, {min} by {step:?}");
             i = 5;
-            assert!(BoundNum::from(&mut i).commit_value(min, rule));
+            assert!(i.bind().commit_value(min, rule));
             assert_eq!(i, want, "Home, {min} by {step:?}");
         }
     }
     let mut f = 0.0_f32;
     let rule = StoreRule::new(1e300, 1e301, 0);
-    assert!(BoundNum::from(&mut f).commit_value(1e300, rule));
+    assert!(f.bind().commit_value(1e300, rule));
     assert_eq!(f, f32::MAX);
 }
 
@@ -467,7 +476,7 @@ fn a_typed_overflow_is_the_nearest_number_the_target_holds() {
     let (mut f, mut g) = (0.0_f32, f64::MAX);
     assert!(parse_into(&mut f, "1e300", rule));
     assert_eq!(f, f32::MAX, "an f64 past an f32");
-    assert!(!BoundNum::from(&mut g).commit_drag(Num::F64(f64::MAX), f64::MAX, rule));
+    assert!(!g.bind().commit_drag(Num::F64(f64::MAX), f64::MAX, rule));
     assert_eq!(g, f64::MAX, "a sum past an f64");
 }
 
@@ -491,7 +500,7 @@ fn a_step_never_moves_a_value_the_wrong_way() {
             end: None,
         };
         let rule = StoreRule::new(min, max, 0).step(Some(by));
-        let moved = BoundNum::from(&mut i).commit_travel(travel, keys, rule);
+        let moved = i.bind().commit_travel(travel, keys, rule);
         assert_eq!(
             moved,
             i != from,
@@ -533,7 +542,7 @@ fn an_arrow_moves_by_the_step_or_a_unit() {
         (None, 2.6, 0, 3.0, 3.0),
     ] {
         let of = |num: BoundNum<'_>| num.arrow_step(step, free, decimals);
-        assert_eq!(of(BoundNum::from(&mut i)), whole, "{step:?} {free}");
-        assert_eq!(of(BoundNum::from(&mut f)), real, "{step:?} {free}");
+        assert_eq!(of(i.bind()), whole, "{step:?} {free}");
+        assert_eq!(of(f.bind()), real, "{step:?} {free}");
     }
 }

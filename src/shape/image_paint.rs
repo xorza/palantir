@@ -116,11 +116,9 @@ impl ImagePaint {
 impl<S: ClosedShape> sealed::DrawWith<ImagePaint> for S {
     type Prepared = ImagePaint;
 
-    fn prepare(paint: ImagePaint) -> ImagePaint {
+    fn prepare(&self, paint: ImagePaint) -> ImagePaint {
         paint
     }
-
-    fn check(&self, _paint: &ImagePaint) {}
 
     fn draw<'a>(&'a self, paint: &'a ImagePaint) -> Draw<'a> {
         Draw::Closed {

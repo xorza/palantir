@@ -9,7 +9,7 @@ pub(crate) mod paint_sink;
 pub(crate) mod payload;
 
 use crate::cascade::Cascade;
-use crate::cascade::paint::PaintRows;
+use crate::cascade::paint;
 use crate::cascade::plane_backdrop::PlaneBackdrop;
 use crate::common::tracy;
 use crate::display::frame_stamp::FrameStamp;
@@ -50,10 +50,7 @@ impl FrameScene<'_> {
             .trees
             .iter_paint_order()
             .map(|(plane, _)| {
-                self.cascade.planes[plane]
-                    .paint_arena
-                    .rows
-                    .screens()
+                paint::screens(&self.cascade.planes[plane].paint_arena.rows)
                     .filter(|screen| screen.intersects(surface))
                     .count()
             })

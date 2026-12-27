@@ -8,7 +8,6 @@ use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::math::domain;
 use crate::theme::menu::MenuTheme;
 use crate::theme::tabs::TabsTheme;
-use crate::ui::behavior::{BehaviorCtx, Hears};
 use crate::ui::recorder::Recording;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
@@ -196,7 +195,13 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
                     .menu_style(menu_style)
                     .show(ui, |ui, chip| chip.show_label(ui.recorder()));
             });
-            ui.recorder().hear(strip_id, response.id, PassesOn);
+            ui.recorder().hear(
+                strip_id,
+                response.id,
+                |(): &mut (), operation: &TabOperation, ctx| {
+                    ctx.events.push(*operation);
+                },
+            );
             Panel::vstack()
                 .id(response.id.with("content"))
                 .size(SizeSpec::FILL)
@@ -230,25 +235,6 @@ impl<S, L, K> Configure for TabbedView<'_, S, L, K> {
     #[inline]
     fn configure(&mut self) -> Configurator<'_> {
         self.widget.configure()
-    }
-}
-
-/// Has what the view's strip makes be the view's own.
-#[derive(Debug)]
-struct PassesOn;
-
-impl Hears for PassesOn {
-    type Heard = TabOperation;
-    type State = ();
-    type Event = TabOperation;
-
-    fn hear(
-        &mut self,
-        (): &mut (),
-        &operation: &TabOperation,
-        ctx: &mut BehaviorCtx<'_, TabOperation>,
-    ) {
-        ctx.events.push(operation);
     }
 }
 

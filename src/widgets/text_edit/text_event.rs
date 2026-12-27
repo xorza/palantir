@@ -3,7 +3,7 @@
 use crate::primitives::input::interaction::response::Response;
 use crate::ui::Ui;
 use crate::ui::edit_end::EditEnd;
-use crate::ui::row_maps::{RowInput, RowMap};
+use crate::ui::row_maps::Made;
 use crate::widgets::text_edit::TextEdit;
 
 /// What the person did to the text of a [`TextEdit`] or an
@@ -20,36 +20,13 @@ pub enum TextEvent {
     Ended(EditEnd),
 }
 
-/// The text rows, whose closure is handed the field's text.
-struct ByText<F> {
-    on: TextEvent,
-    map: F,
-}
-
-impl<A, F: Fn(String) -> A + 'static> RowMap<A> for ByText<F> {
-    fn map(&self, input: RowInput<'_>) -> Option<A> {
-        let RowInput::Event(made) = input else {
-            unreachable!("a row runs for the edge it was made for");
-        };
-        if made.event.downcast_ref::<TextEvent>() != Some(&self.on) {
+impl TextEvent {
+    /// The text of the field that `made` this event, to own; `None` where it made another.
+    fn text_of(self, made: Made<'_>) -> Option<String> {
+        if made.event.downcast_ref() != Some(&self) {
             return None;
         }
-        TextEdit::draft(made.window, made.by).map(|text| (self.map)(text.to_owned()))
-    }
-}
-
-/// [`Response::on_end`]'s closure.
-struct ByEnd<F>(F);
-
-impl<A, F: Fn(EditEnd) -> A + 'static> RowMap<A> for ByEnd<F> {
-    fn map(&self, input: RowInput<'_>) -> Option<A> {
-        let RowInput::Event(made) = input else {
-            unreachable!("a row runs for the edge it was made for");
-        };
-        match made.event.downcast_ref::<TextEvent>() {
-            Some(&TextEvent::Ended(end)) => Some((self.0)(end)),
-            _ => None,
-        }
+        TextEdit::draft(made.window, made.by).map(str::to_owned)
     }
 }
 
@@ -74,8 +51,7 @@ impl Response<TextEvent> {
         ui: &mut Ui<A>,
         map: impl Fn(String) -> A + 'static,
     ) -> Self {
-        let on = TextEvent::Changed;
-        self.event_row(ui, ByText { on, map })
+        self.event_row(ui, move |made| TextEvent::Changed.text_of(made).map(&map))
     }
 
     /// The text once an edit that changed it is done, for a value taken whole.
@@ -84,13 +60,15 @@ impl Response<TextEvent> {
         ui: &mut Ui<A>,
         map: impl Fn(String) -> A + 'static,
     ) -> Self {
-        let on = TextEvent::Committed;
-        self.event_row(ui, ByText { on, map })
+        self.event_row(ui, move |made| TextEvent::Committed.text_of(made).map(&map))
     }
 
     /// The end of an edit, whether it changed the text or not: a search field's Enter runs what it
     /// found, its Escape closes it.
     pub fn on_end<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(EditEnd) -> A + 'static) -> Self {
-        self.event_row(ui, ByEnd(map))
+        self.event_row(ui, move |made| match *made.event.downcast_ref()? {
+            TextEvent::Ended(end) => Some(map(end)),
+            TextEvent::Changed | TextEvent::Committed => None,
+        })
     }
 }

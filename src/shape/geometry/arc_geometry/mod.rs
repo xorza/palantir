@@ -7,7 +7,6 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain::{self, is_invisible};
 use crate::primitives::math::float_hash::FloatHash;
 use crate::primitives::math::libm_ext::LibmVec2;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::line_style::LineCap;
 use crate::shape::geometry;
 use crate::shape::geometry::curve_basis::CurveBasis;
@@ -52,11 +51,11 @@ impl ArcGeometry {
             ArcExtent::Closed => h.write_u8(1),
         }
     }
-}
 
-impl NanCheck for ArcGeometry {
-    fn has_nan(&self) -> bool {
-        self.local_rect.has_nan() || self.start_angle.is_nan() || self.extent.sweep().is_nan()
+    pub(crate) fn has_nan(&self) -> bool {
+        self.local_rect.is_some_and(Rect::has_nan)
+            || self.start_angle.is_nan()
+            || self.extent.sweep().is_nan()
     }
 }
 

@@ -25,7 +25,6 @@ use crate::shape::Shape;
 use crate::theme::radio::RadioTheme;
 use crate::theme::segmented::SegmentedTheme;
 use crate::theme::text_style::TextStyle;
-use crate::theme::toggle::ToggleTheme;
 use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
@@ -33,10 +32,10 @@ use crate::ui::recorder::Recording;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
-use crate::widgets::glyph::{Glyph, Painted};
+use crate::widgets::glyph;
 use crate::widgets::radio_group::segment_option::{SegmentOption, SegmentPlace};
 use crate::widgets::radio_group::segment_track::SegmentTrack;
-use crate::widgets::toggle_row::{ToggleBox, ToggleFace, ToggleRow};
+use crate::widgets::toggle_row::{ToggleFace, ToggleRow};
 
 /// How a [`RadioGroup`]'s options draw, each with the theme slot it reads: `None` for the
 /// theme's own, `Some` for a per-instance override. The keys work alike in each, so the look
@@ -445,7 +444,7 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
     /// When the caller set the option's id, which its group sets.
     #[track_caller]
     pub fn show(self, ui: &mut Recorder) -> Response {
-        let icon = self.icon;
+        let icon = self.icon.map(glyph::icon);
         self.record(ui, icon)
     }
 
@@ -469,11 +468,15 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
             self.icon.is_none(),
             "a radio option paints one glyph: its icon or `show_with`'s"
         );
-        self.record(ui, Painted(paint))
+        self.record(ui, Some(paint))
     }
 
     #[track_caller]
-    fn record(mut self, ui: &mut Recorder, glyph: impl Glyph) -> Response {
+    fn record(
+        mut self,
+        ui: &mut Recorder,
+        glyph: Option<impl FnOnce(&mut Recorder, &TextStyle)>,
+    ) -> Response {
         let node = self.configure();
         let auto_id = node.has_auto_id();
         let own = node.widget.authored();
@@ -497,7 +500,23 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
         let shown = match widget {
             OptionWidget::Pip { mut row, slot } => {
                 row.widget.configure().id(id).tab_stop(tab_stop);
-                row.show::<Pip>(ui, slot, checked, glyph)
+                let pip = slot.toggle.box_side();
+                let face = ToggleFace {
+                    pill: Some(pip * 0.5),
+                    ..ToggleFace::square(&slot.toggle)
+                };
+                row.show(ui, face, checked, glyph, |ui, _| {
+                    if checked {
+                        let inset = domain::length_at_least(slot.dot_inset, 0.0);
+                        let dot = domain::length_at_least(pip - 2.0 * inset, 0.0);
+                        ui.add_shape(
+                            Shape::rect()
+                                .at(Rect::new(inset, inset, dot, dot))
+                                .corners(dot * 0.5),
+                            slot.toggle.indicator,
+                        );
+                    }
+                })
             }
             OptionWidget::Segment(mut segment) => {
                 segment.widget.configure().id(id).tab_stop(tab_stop);
@@ -518,36 +537,6 @@ impl<T> Configure for RadioOption<'_, '_, T> {
         match &mut self.widget {
             OptionWidget::Pip { row, .. } => row.widget.configure(),
             OptionWidget::Segment(segment) => segment.widget.configure(),
-        }
-    }
-}
-
-/// A round pip, its dot shown while checked.
-#[derive(Debug)]
-struct Pip;
-
-impl ToggleFace for Pip {
-    type Theme = RadioTheme;
-
-    fn shared(theme: &RadioTheme) -> &ToggleTheme {
-        &theme.toggle
-    }
-
-    fn pill(theme: &RadioTheme) -> Option<f32> {
-        Some(theme.toggle.box_side() * 0.5)
-    }
-
-    fn paint(ui: &mut Recorder, ToggleBox { theme, checked, .. }: ToggleBox<'_, RadioTheme>) {
-        if checked {
-            let pip = theme.toggle.box_side();
-            let inset = domain::length_at_least(theme.dot_inset, 0.0);
-            let dot = domain::length_at_least(pip - 2.0 * inset, 0.0);
-            ui.add_shape(
-                Shape::rect()
-                    .at(Rect::new(inset, inset, dot, dot))
-                    .corners(dot * 0.5),
-                theme.toggle.indicator,
-            );
         }
     }
 }

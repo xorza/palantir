@@ -3,7 +3,7 @@
 
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::color_coords::ColorCoords;
-use crate::primitives::color::color_model::ColorModel;
+use crate::primitives::color::color_model::{ColorModel, HUE_BLOCK};
 use crate::primitives::color::srgb_transfer;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::math::domain;
@@ -108,26 +108,26 @@ impl HsvCol {
     }
 }
 
-/// `N` columns of one hue side by side, a lane each, so a row of them is one loop. The hue fixes
-/// the sector; only the factors vary along the row.
+/// [`HUE_BLOCK`] columns of one hue side by side, a lane each, so a row of them is one loop. The
+/// hue fixes the sector; only the factors vary along the row.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HsvBlock<const N: usize> {
+pub(crate) struct HsvBlock {
     sector: u32,
-    down: [f32; N],
-    falling: [f32; N],
-    rising: [f32; N],
+    down: [f32; HUE_BLOCK],
+    falling: [f32; HUE_BLOCK],
+    rising: [f32; HUE_BLOCK],
 }
 
-impl<const N: usize> HsvBlock<N> {
-    /// Hue `h` at each saturation of `saturations`, at most `N`, as [`HsvCol::new`] reads them; the
-    /// lanes past them hold saturation 0.
+impl HsvBlock {
+    /// Hue `h` at each saturation of `saturations`, at most [`HUE_BLOCK`], as [`HsvCol::new`] reads
+    /// them; the lanes past them hold saturation 0.
     pub(crate) fn new(h: f32, saturations: impl IntoIterator<Item = f32>) -> Self {
         let gray = HsvCol::new(h, 0.0);
         let mut block = Self {
             sector: gray.sector,
-            down: [gray.down; N],
-            falling: [gray.falling; N],
-            rising: [gray.rising; N],
+            down: [gray.down; HUE_BLOCK],
+            falling: [gray.falling; HUE_BLOCK],
+            rising: [gray.rising; HUE_BLOCK],
         };
         for (lane, s) in saturations.into_iter().enumerate() {
             let col = HsvCol::new(h, s);

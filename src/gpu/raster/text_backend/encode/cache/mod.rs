@@ -6,6 +6,7 @@
 //! from where the pool holds the raster now, so a grow or a move needs no re-encode.
 
 use crate::common::block_arena::BlockArena;
+use crate::common::counters::TestOnly;
 use crate::common::expiry_wheel::{ExpiryWheel, TicketSeq};
 use rustc_hash::FxHashMap;
 use std::collections::hash_map::Entry;
@@ -17,7 +18,7 @@ use crate::gpu::pipeline::raster_pipeline::raster_quad::RasterQuad;
 use crate::gpu::raster::raster_atlas;
 use crate::gpu::raster::raster_pass::RasterPass;
 use crate::gpu::raster::text_backend::encode::{EncodedKey, EncodedRunKey};
-use crate::gpu::raster::text_backend::encoded_counters::EncodedCounters;
+use crate::gpu::raster::text_backend::encoded_counters::EncodedCounts;
 use crate::text::placed_glyph::GlyphRasterKey;
 use crate::text::{RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_KEEP_SPREAD_MASK};
 use glam::IVec2;
@@ -76,7 +77,7 @@ pub(crate) struct EncodedCache {
     pending: Vec<EncodedGlyph>,
     /// Which rows come due on which frame, so [`Self::sweep`] costs what expires ([`ExpiryWheel`]).
     expiry: ExpiryWheel<EncodedKey>,
-    counters: EncodedCounters,
+    counters: TestOnly<EncodedCounts>,
 }
 
 impl Default for EncodedCache {
@@ -90,7 +91,7 @@ impl Default for EncodedCache {
             expiry: ExpiryWheel::with_keep(
                 ENCODED_CACHE_KEEP_FRAMES + RENDERED_RUN_KEEP_SPREAD_MASK,
             ),
-            counters: EncodedCounters::default(),
+            counters: TestOnly::default(),
         }
     }
 }
@@ -163,7 +164,7 @@ impl EncodedCache {
             self.pending.is_empty(),
             "settle clears the pending row, so every encode starts empty",
         );
-        self.counters.encodes.bump();
+        self.counters.edit(|counts| counts.encodes += 1);
     }
 
     pub(super) fn stage(&mut self, glyph: EncodedGlyph) {
@@ -189,10 +190,10 @@ impl EncodedCache {
             // A hit files no ticket; re-read the real `last_use` and re-file a live row.
             let dies_at = dies_at(&key, row.last_use);
             if dies_at > cur_frame {
-                probe.refiles.bump();
+                probe.edit(|counts| counts.refiles += 1);
                 return Some(dies_at);
             }
-            probe.expiries.bump();
+            probe.edit(|counts| counts.expiries += 1);
             let dead = map.remove(&key).expect("read above");
             arena.release(dead.span);
             texts.release(dead.text);

@@ -3,7 +3,6 @@
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
-use crate::primitives::math::nan::NanCheck;
 use glam::Vec2;
 
 /// How an image lies in its paint rect: fit by its intrinsic size, as CSS `object-fit`, or tiled
@@ -30,6 +29,15 @@ impl ImagePlacement {
         match self {
             Self::Fit(_) => false,
             Self::Tile { .. } | Self::TileOf { .. } => true,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn has_nan(&self) -> bool {
+        match self {
+            Self::Fit(_) => false,
+            Self::Tile { offset, scale } => offset.is_nan() || scale.is_nan(),
+            Self::TileOf { size } => size.is_nan(),
         }
     }
 }
@@ -111,16 +119,5 @@ const fn centered_in(base: Rect, size: Size) -> Rect {
             base.min.y + (base.size.h - size.h) * 0.5,
         ),
         size,
-    }
-}
-
-impl NanCheck for ImagePlacement {
-    #[inline]
-    fn has_nan(&self) -> bool {
-        match self {
-            Self::Fit(_) => false,
-            Self::Tile { offset, scale } => offset.has_nan() || scale.has_nan(),
-            Self::TileOf { size } => size.has_nan(),
-        }
     }
 }

@@ -4,7 +4,6 @@ use std::hash::Hasher;
 
 use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::math::domain::is_invisible;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::border::Border;
 
 /// A lowered border: a straight-alpha color and a logical-px width, inside the shape's edge.
@@ -47,6 +46,11 @@ impl LoweredBorder {
     pub(crate) const fn normalized(self) -> Self {
         if self.is_noop() { Self::NONE } else { self }
     }
+
+    #[inline]
+    pub(crate) const fn has_nan(&self) -> bool {
+        self.width.is_nan() || self.color.has_nan()
+    }
 }
 
 impl LoweredBorder {
@@ -60,13 +64,6 @@ impl LoweredBorder {
             color: border.color.to_f16(),
         }
         .normalized()
-    }
-}
-
-impl NanCheck for LoweredBorder {
-    #[inline]
-    fn has_nan(&self) -> bool {
-        self.width.is_nan() || self.color.has_nan()
     }
 }
 

@@ -156,9 +156,9 @@ fn build_grid_intrinsics(ui: &mut Ui) {
 
 /// The subtrees `frame` restores from the cache.
 fn restored(h: &mut Harness, frame: impl FnOnce(&mut Harness)) -> u32 {
-    let before = h.frames_mut().layout_mut().cache.restores.count();
+    let before = *h.frames_mut().layout_mut().cache.restores.get();
     frame(h);
-    h.frames_mut().layout_mut().cache.restores.count() - before
+    *h.frames_mut().layout_mut().cache.restores.get() - before
 }
 
 fn bench_cache_pair(
@@ -278,12 +278,12 @@ fn bench_virtual_scroll(group: &mut CaseGroup<'_>) {
                 let _ = h.frame(|ui| build_scroll_window(ui, first));
                 first += stride;
             }
-            let before = h.frames_mut().layout_mut().cache.snapshot_rebuilds.count();
+            let before = *h.frames_mut().layout_mut().cache.snapshot_rebuilds.get();
             for _ in 0..FRAMES {
                 let _ = h.frame(|ui| build_scroll_window(ui, first));
                 first += stride;
             }
-            let rebuilds = h.frames_mut().layout_mut().cache.snapshot_rebuilds.count() - before;
+            let rebuilds = *h.frames_mut().layout_mut().cache.snapshot_rebuilds.get() - before;
             let expected = if stride == 0 { 0 } else { FRAMES };
             assert_eq!(
                 rebuilds, expected,

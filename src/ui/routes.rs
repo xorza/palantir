@@ -2,6 +2,7 @@
 
 use std::any::Any;
 use std::fmt;
+use std::marker::PhantomData;
 
 use crate::common::type_slots::{Slot, TypeSlots};
 use crate::input::Input;
@@ -15,7 +16,7 @@ use crate::primitives::input::pointer::{PointerButton, PointerEvent};
 use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::shortcut::Shortcut;
 use crate::scene::plane::Plane;
-use crate::ui::behavior::{Behavior, BehaviorCtx, Hears, WidgetInput};
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::commands::UiCommands;
 use crate::ui::window::Window;
 
@@ -234,12 +235,18 @@ impl Routes {
 
     /// Have `hears` take what the behaviors of the widget `part` make, with the state and the events
     /// of the widget `whole`.
-    pub(super) fn hear<H: Hears>(&mut self, part: WidgetId, whole: WidgetId, hears: H) {
+    pub(super) fn hear<S, H, E, F>(&mut self, part: WidgetId, whole: WidgetId, hears: F)
+    where
+        S: Default + 'static,
+        H: 'static,
+        E: 'static,
+        F: FnMut(&mut S, &H, &mut BehaviorCtx<'_, E>) + 'static,
+    {
         let store = self
             .behaviors
-            .store_of::<Hearers<H>>(|| Box::<Hearers<H>>::default());
+            .store_of::<Hearers<S, H, E, F>>(|| Box::<Hearers<S, H, E, F>>::default());
         let hearers = (self.behaviors.get_mut(store) as &mut dyn Any)
-            .downcast_mut::<Hearers<H>>()
+            .downcast_mut::<Hearers<S, H, E, F>>()
             .expect("the slot is of its type");
         let idx = u32::try_from(hearers.list.len()).expect("fewer hearers than nodes");
         hearers.list.push(hears);
@@ -364,21 +371,30 @@ impl<B: Behavior> Behaving for Behaviors<B> {
     }
 }
 
-struct Hearers<H: Hears> {
-    list: Vec<H>,
-    events: Vec<H::Event>,
+/// The closures `F` of one [`Recorder::hear`](crate::ui::recorder::Recorder::hear) call.
+struct Hearers<S, H, E, F> {
+    list: Vec<F>,
+    events: Vec<E>,
+    hears: PhantomData<fn(&mut S, &H)>,
 }
 
-impl<H: Hears> Default for Hearers<H> {
+impl<S, H, E, F> Default for Hearers<S, H, E, F> {
     fn default() -> Self {
         Self {
             list: Vec::new(),
             events: Vec::new(),
+            hears: PhantomData,
         }
     }
 }
 
-impl<H: Hears> Behaving for Hearers<H> {
+impl<S, H, E, F> Behaving for Hearers<S, H, E, F>
+where
+    S: Default + 'static,
+    H: 'static,
+    E: 'static,
+    F: FnMut(&mut S, &H, &mut BehaviorCtx<'_, E>) + 'static,
+{
     fn clear(&mut self) {
         self.list.clear();
         self.events.clear();
@@ -395,7 +411,7 @@ impl<H: Hears> Behaving for Hearers<H> {
             unreachable!("an edge goes to a behavior");
         };
         self.events.clear();
-        if let Some(heard) = event.downcast_ref::<H::Heard>() {
+        if let Some(heard) = event.downcast_ref::<H>() {
             let hearer = &mut self.list[at.slot.idx as usize];
             let events = &mut self.events;
             window.lend_state(at.whole, |window, state| {
@@ -404,7 +420,7 @@ impl<H: Hears> Behaving for Hearers<H> {
                     commands,
                     events,
                 };
-                hearer.hear(state, heard, ctx);
+                hearer(state, heard, ctx);
             });
         }
         self.events.len()

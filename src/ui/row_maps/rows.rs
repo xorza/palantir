@@ -1,8 +1,6 @@
 //! The rows an app makes: a [`Response`]'s, for the edges of its widget, and a [`Ui`]'s, for the
 //! keys, the pointer and the window.
 
-use std::marker::PhantomData;
-
 use crate::primitives::input::interaction::click::Click;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::response::Response;
@@ -13,79 +11,11 @@ use crate::primitives::input::pointer::{PointerButton, PointerEvent};
 use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::shortcut::Shortcut;
 use crate::ui::Ui;
-use crate::ui::behavior::WidgetInput;
 use crate::ui::edit::Edit;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
 use crate::ui::routes::{EdgeTaker, KeyMatch, KeyTaker, OpenEdit, Route, Taker, WidgetEdge};
-use crate::ui::row_maps::{RowInput, RowMap};
-
-/// A kind of row: the wrapper that hands its closure what `$pattern` takes out of the input.
-macro_rules! row_map {
-    ($name:ident, ($($arg:ty)?), $pattern:pat => ($($value:expr)?)) => {
-        struct $name<F>(F);
-
-        impl<A, F: Fn($($arg)?) -> A + 'static> RowMap<A> for $name<F> {
-            fn map(&self, input: RowInput<'_>) -> Option<A> {
-                let $pattern = input else {
-                    unreachable!("a row runs for the edge it was made for");
-                };
-                Some((self.0)($($value)?))
-            }
-        }
-    };
-}
-
-row_map!(ByClick, (Click), RowInput::Widget(
-    WidgetInput::Press(_, click) | WidgetInput::Click(_, click)
-) => (click));
-row_map!(ByDrag, (Drag), RowInput::Widget(WidgetInput::Drag(_, drag)) => (drag));
-row_map!(ByScroll, (ScrollInput), RowInput::Widget(WidgetInput::Scroll(scroll)) => (scroll));
-row_map!(ByLevel, (bool), RowInput::Widget(
-    WidgetInput::Hover(on) | WidgetInput::Focus(on)
-) => (on));
-row_map!(ByKey, (KeyPress), RowInput::Key(press) => (press));
-row_map!(ByPointer, (PointerEvent), RowInput::Pointer(event) => (event));
-row_map!(ByEdge, (), RowInput::Bare => ());
-
-/// [`Response::on_event`]'s closure, over the widget's events of its type.
-struct ByEvent<E, F> {
-    map: F,
-    event: PhantomData<fn(&E)>,
-}
-
-impl<A, E: 'static, F: Fn(&E) -> A + 'static> RowMap<A> for ByEvent<E, F> {
-    fn map(&self, input: RowInput<'_>) -> Option<A> {
-        let RowInput::Event(made) = input else {
-            unreachable!("a row runs for the edge it was made for");
-        };
-        made.event.downcast_ref::<E>().map(&self.map)
-    }
-}
-
-/// [`Response::on_change`]'s closure, and with `COMMIT` [`Response::on_commit`]'s: over one kind of
-/// [`Edit`].
-struct ByEdit<const COMMIT: bool, T, F> {
-    map: F,
-    value: PhantomData<fn(&T)>,
-}
-
-impl<const COMMIT: bool, A, T, F> RowMap<A> for ByEdit<COMMIT, T, F>
-where
-    T: Clone + 'static,
-    F: Fn(T) -> A + 'static,
-{
-    fn map(&self, input: RowInput<'_>) -> Option<A> {
-        let RowInput::Event(made) = input else {
-            unreachable!("a row runs for the edge it was made for");
-        };
-        match made.event.downcast_ref::<Edit<T>>()? {
-            Edit::Changed(value) if !COMMIT => Some((self.map)(value.clone())),
-            Edit::Committed(value) if COMMIT => Some((self.map)(value.clone())),
-            _ => None,
-        }
-    }
-}
+use crate::ui::row_maps::{Made, RowInput};
 
 /// A row: an edge of this widget, and the action it is to the app. Each gives the response back, so
 /// rows chain:
@@ -133,16 +63,26 @@ where
     reason = "the call makes the row, whatever becomes of the response"
 )]
 impl<E> Response<E> {
-    fn row<A: 'static>(self, ui: &mut Ui<A>, edge: WidgetEdge, map: impl RowMap<A>) -> Self {
-        let slot = ui.maps.push(map);
+    fn row<A: 'static>(
+        self,
+        ui: &mut Ui<A>,
+        edge: WidgetEdge,
+        map: impl Fn(RowInput<'_>) -> A + 'static,
+    ) -> Self {
+        let slot = ui.maps.push(move |input| Some(map(input)));
         ui.recorder
             .routes
             .push(Route::Edge(self.id, edge, EdgeTaker::Map(slot)));
         self
     }
 
-    pub(crate) fn event_row<A: 'static>(self, ui: &mut Ui<A>, map: impl RowMap<A>) -> Self {
-        let slot = ui.maps.push(map);
+    /// A row of what the widget made, which gives `None` for an event of another kind.
+    pub(crate) fn event_row<A: 'static>(
+        self,
+        ui: &mut Ui<A>,
+        map: impl Fn(Made<'_>) -> Option<A> + 'static,
+    ) -> Self {
+        let slot = ui.maps.push(move |input| map(input.event()));
         ui.recorder
             .routes
             .push(Route::Event(self.id, Taker::Map(slot)));
@@ -151,7 +91,9 @@ impl<E> Response<E> {
 
     /// A left click, or a key that acts on the widget.
     pub fn on_click<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(Click) -> A + 'static) -> Self {
-        self.row(ui, WidgetEdge::Click(PointerButton::Left), ByClick(map))
+        self.row(ui, WidgetEdge::Click(PointerButton::Left), move |input| {
+            map(input.click())
+        })
     }
 
     /// The second click of a run; [`Self::on_click`] runs for it too.
@@ -160,7 +102,7 @@ impl<E> Response<E> {
         ui: &mut Ui<A>,
         map: impl Fn(Click) -> A + 'static,
     ) -> Self {
-        self.row(ui, WidgetEdge::DoubleClick, ByClick(map))
+        self.row(ui, WidgetEdge::DoubleClick, move |input| map(input.click()))
     }
 
     /// A right click.
@@ -169,7 +111,9 @@ impl<E> Response<E> {
         ui: &mut Ui<A>,
         map: impl Fn(Click) -> A + 'static,
     ) -> Self {
-        self.row(ui, WidgetEdge::Click(PointerButton::Right), ByClick(map))
+        self.row(ui, WidgetEdge::Click(PointerButton::Right), move |input| {
+            map(input.click())
+        })
     }
 
     /// `button` went down on the widget.
@@ -179,7 +123,9 @@ impl<E> Response<E> {
         button: PointerButton,
         map: impl Fn(Click) -> A + 'static,
     ) -> Self {
-        self.row(ui, WidgetEdge::Press(button), ByClick(map))
+        self.row(ui, WidgetEdge::Press(button), move |input| {
+            map(input.click())
+        })
     }
 
     /// A step of a drag by `button` that began on the widget, which senses
@@ -190,7 +136,7 @@ impl<E> Response<E> {
         button: PointerButton,
         map: impl Fn(Drag) -> A + 'static,
     ) -> Self {
-        self.row(ui, WidgetEdge::Drag(button), ByDrag(map))
+        self.row(ui, WidgetEdge::Drag(button), move |input| map(input.drag()))
     }
 
     /// The frame's scroll and pinch over the widget, which senses
@@ -200,17 +146,17 @@ impl<E> Response<E> {
         ui: &mut Ui<A>,
         map: impl Fn(ScrollInput) -> A + 'static,
     ) -> Self {
-        self.row(ui, WidgetEdge::Scroll, ByScroll(map))
+        self.row(ui, WidgetEdge::Scroll, move |input| map(input.scroll()))
     }
 
     /// The pointer came over the widget (`true`) or left it, as [`Self::hovered`] says.
     pub fn on_hover<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(bool) -> A + 'static) -> Self {
-        self.row(ui, WidgetEdge::Hover, ByLevel(map))
+        self.row(ui, WidgetEdge::Hover, move |input| map(input.level()))
     }
 
     /// The widget took the focus (`true`) or lost it.
     pub fn on_focus<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(bool) -> A + 'static) -> Self {
-        self.row(ui, WidgetEdge::Focus, ByLevel(map))
+        self.row(ui, WidgetEdge::Focus, move |input| map(input.level()))
     }
 
     /// Have a left click, or a key that acts on the widget, close the innermost overlay recording now:
@@ -230,13 +176,7 @@ impl<E> Response<E> {
     where
         E: 'static,
     {
-        self.event_row(
-            ui,
-            ByEvent {
-                map,
-                event: PhantomData,
-            },
-        )
+        self.event_row(ui, move |made| made.event.downcast_ref::<E>().map(&map))
     }
 }
 
@@ -271,23 +211,20 @@ impl Response<OverlayClose> {
     reason = "the call makes the row, whatever becomes of the response"
 )]
 impl<T: Clone + 'static> Response<Edit<T>> {
-    fn edit_row<const COMMIT: bool, A: 'static>(
-        self,
-        ui: &mut Ui<A>,
-        map: impl Fn(T) -> A + 'static,
-    ) -> Self {
-        let value = PhantomData;
-        self.event_row(ui, ByEdit::<COMMIT, T, _> { map, value })
-    }
-
     /// The value moved, at each step of a gesture ([`Edit::Changed`]).
     pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(T) -> A + 'static) -> Self {
-        self.edit_row::<false, A>(ui, map)
+        self.event_row(ui, move |made| match made.event.downcast_ref()? {
+            Edit::Changed(value) => Some(map(T::clone(value))),
+            Edit::Committed(_) => None,
+        })
     }
 
     /// A gesture ended with the value moved: one undoable edit ([`Edit::Committed`]).
     pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(T) -> A + 'static) -> Self {
-        self.edit_row::<true, A>(ui, map)
+        self.event_row(ui, move |made| match made.event.downcast_ref()? {
+            Edit::Committed(value) => Some(map(T::clone(value))),
+            Edit::Changed(_) => None,
+        })
     }
 }
 
@@ -296,8 +233,8 @@ impl<T: Clone + 'static> Response<Edit<T>> {
 /// page is not heard under a dialog. Outside every scope it is a press no scope on the way to the
 /// focus takes: a focused button keeps its Enter.
 impl<A: 'static> Ui<A> {
-    fn key_row(&mut self, on: KeyMatch, map: impl RowMap<A>) {
-        let slot = self.maps.push(map);
+    fn key_row(&mut self, on: KeyMatch, map: impl Fn(KeyPress) -> A + 'static) {
+        let slot = self.maps.push(move |input| Some(map(input.key())));
         let reader = self.key_reader();
         self.recorder
             .routes
@@ -322,31 +259,31 @@ impl<A: 'static> Ui<A> {
         map: impl Fn(KeyPress) -> A + 'static,
     ) {
         let shortcut = shortcut.into();
-        self.key_row(KeyMatch::Shortcut(shortcut, edit), ByKey(map));
+        self.key_row(KeyMatch::Shortcut(shortcut, edit), map);
     }
 
     /// `key` went down, whatever the modifiers, OS repeats among them.
     pub fn on_key(&mut self, key: Key, map: impl Fn(KeyPress) -> A + 'static) {
-        self.key_row(KeyMatch::Key(key), ByKey(map));
+        self.key_row(KeyMatch::Key(key), map);
     }
 
     /// `key` came up, or was held as the window lost the keyboard. Not routed: a fact of the
     /// keyboard.
     pub fn on_key_release(&mut self, key: Key, map: impl Fn() -> A + 'static) {
-        let slot = self.maps.push(ByEdge(map));
+        let slot = self.maps.push(move |_| Some(map()));
         self.recorder.routes.push(Route::KeyUp(key, slot));
     }
 
     /// Every press that comes, whoever it is for, but one an overlay cuts off from the layer this
     /// is recorded in.
     pub fn on_keys(&mut self, map: impl Fn(KeyPress) -> A + 'static) {
-        self.key_row(KeyMatch::Every, ByKey(map));
+        self.key_row(KeyMatch::Every, map);
     }
 
     /// The pointer events of `wake`, wherever they land, but one an overlay cuts off from the layer
     /// this is recorded in. A frame's moves come as one, the last.
     pub fn on_pointer(&mut self, wake: PointerWake, map: impl Fn(PointerEvent) -> A + 'static) {
-        let slot = self.maps.push(ByPointer(map));
+        let slot = self.maps.push(move |input| Some(map(input.pointer())));
         let plane = self.key_reader().plane;
         self.recorder
             .routes
@@ -359,7 +296,7 @@ impl<A: 'static> Ui<A> {
     /// what is typed in it first. As iced's `exit_on_close_request(false)` with `close_requests`
     /// ([docs](https://docs.rs/iced/latest/iced/window/fn.close_requests.html)).
     pub fn on_close_request(&mut self, map: impl Fn() -> A + 'static) {
-        let slot = self.maps.push(ByEdge(map));
+        let slot = self.maps.push(move |_| Some(map()));
         self.recorder.routes.push(Route::CloseRequest(slot));
     }
 }

@@ -17,7 +17,7 @@ impl DamageCounters {
     #[inline]
     pub(crate) fn begin_pass(&mut self) {
         self.dirty.clear();
-        self.subtree_skips.reset();
+        self.subtree_skips.edit(|count| *count = 0);
     }
 
     #[inline]
@@ -29,7 +29,7 @@ impl DamageCounters {
     #[inline]
     pub(crate) fn subtree_skipped(&mut self, span: usize) {
         if span > 1 {
-            self.subtree_skips.bump();
+            self.subtree_skips.edit(|count| *count += 1);
         }
     }
 }
@@ -40,7 +40,7 @@ pub(crate) mod internals {
 
     impl DamageCounters {
         pub(crate) const fn subtree_skips(&self) -> u32 {
-            self.subtree_skips.count()
+            *self.subtree_skips.get()
         }
     }
 }

@@ -39,7 +39,8 @@ use crate::primitives::packed::half_simd::portable as arch;
 use crate::primitives::packed::half_simd::x86_64 as arch;
 
 use crate::primitives::math::domain::{EPS, MAX_LANE};
-use std::hash;
+use crate::primitives::math::lerp::Lerp;
+use std::{array, hash};
 
 /// Four f16 lanes packed in 8 B (`[u16; 4]`, align 2): the shared storage core behind `Corners`,
 /// `Spacing`, `FillAxis`, `RgbaF16` and `LoweredShadow`'s geometry. Lane meaning is the wrapper's
@@ -155,6 +156,38 @@ impl F16x4 {
     #[inline]
     pub(crate) fn lanes(self) -> [f32; 4] {
         arch::to_f32x4(self.0)
+    }
+
+    /// `f` of each lane in f32, packed back [saturating](Self::saturate_lane).
+    #[inline]
+    pub(crate) fn map(self, f: impl Fn(f32) -> f32) -> Self {
+        Self::from_lanes_saturating(self.lanes().map(f))
+    }
+
+    /// `f` of each pair of lanes in f32, packed back [saturating](Self::saturate_lane).
+    #[inline]
+    pub(crate) fn zip(self, other: Self, f: impl Fn(f32, f32) -> f32) -> Self {
+        let (a, b) = (self.lanes(), other.lanes());
+        Self::from_lanes_saturating(array::from_fn(|i| f(a[i], b[i])))
+    }
+
+    /// `self` blended to `other` lane by lane as `f32` blends, either end exact. The pack rounds a
+    /// lane to a relative 2^-11, under 0.01 px a frame below 16 px.
+    #[inline]
+    pub(crate) fn blend(self, other: Self, t: f32) -> Self {
+        if t == 0.0 {
+            self
+        } else if t == 1.0 {
+            other
+        } else {
+            self.zip(other, |a, b| f32::lerp(&a, &b, t))
+        }
+    }
+
+    /// The squared length of the four lanes as a vector.
+    #[inline]
+    pub(crate) fn magnitude_squared(self) -> f32 {
+        self.lanes().iter().map(|lane| lane * lane).sum()
     }
 
     /// Per-lane f32 multiply, each product [saturated](Self::saturate_lane) and re-quantized

@@ -409,7 +409,7 @@ impl CosmicMeasure {
             for line in 0..buffer.lines.len() {
                 buffer.line_layout(&mut self.font_system, line);
             }
-            self.cache.counters.relayouts.bump();
+            self.cache.counters.edit(|counts| counts.relayouts += 1);
         } else {
             let family = self.family_of(key);
             let attrs = attrs_named(family.name(), key.weight(), key.slant());
@@ -780,7 +780,9 @@ impl CosmicMeasure {
             .shape_until_scroll(&mut self.font_system, false);
         let advance = first_line_right(&recycled.buffer);
         self.cache.recycle(recycled);
-        self.cache.counters.ellipsis_misses.bump();
+        self.cache
+            .counters
+            .edit(|counts| counts.ellipsis_misses += 1);
         if self.ellipsis.len() == ELLIPSIS_MEMO_SLOTS {
             self.ellipsis.pop();
         }

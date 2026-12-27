@@ -27,14 +27,12 @@ pub(crate) trait ClosedShape {
 impl<S: ClosedShape, P: Into<Paint>> DrawWith<P> for S {
     type Prepared = Paint;
 
-    fn prepare(paint: P) -> Paint {
-        paint.into()
-    }
-
     #[track_caller]
-    fn check(&self, paint: &Paint) {
+    fn prepare(&self, paint: P) -> Paint {
+        let paint = paint.into();
         paint.validate();
-        self.check_fill(paint);
+        self.check_fill(&paint);
+        paint
     }
 
     fn draw<'a>(&'a self, paint: &'a Paint) -> Draw<'a> {
@@ -51,14 +49,11 @@ impl<S: ClosedShape, P: Into<Paint>> DrawWith<P> for S {
 impl<S: ClosedShape> DrawWith<MaterialPaint> for S {
     type Prepared = MaterialPaint;
 
-    fn prepare(paint: MaterialPaint) -> MaterialPaint {
-        paint
-    }
-
     #[track_caller]
-    fn check(&self, paint: &MaterialPaint) {
+    fn prepare(&self, paint: MaterialPaint) -> MaterialPaint {
         paint.validate();
         self.check_fill(&paint.paint);
+        paint
     }
 
     fn draw<'a>(&'a self, paint: &'a MaterialPaint) -> Draw<'a> {
@@ -75,13 +70,9 @@ impl<S: ClosedShape> DrawWith<MaterialPaint> for S {
 impl<S: ClosedShape> DrawWith<Material> for S {
     type Prepared = MaterialPaint;
 
-    fn prepare(material: Material) -> MaterialPaint {
-        MaterialPaint::from(material)
-    }
-
     #[track_caller]
-    fn check(&self, paint: &MaterialPaint) {
-        <Self as DrawWith<MaterialPaint>>::check(self, paint);
+    fn prepare(&self, material: Material) -> MaterialPaint {
+        <Self as DrawWith<MaterialPaint>>::prepare(self, MaterialPaint::from(material))
     }
 
     fn draw<'a>(&'a self, paint: &'a MaterialPaint) -> Draw<'a> {

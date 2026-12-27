@@ -35,7 +35,7 @@ use crate::widget_core::menu_landing::MenuLanding;
 use crate::widget_core::widget::Widget;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
-use crate::widgets::popup::trigger_row::{Opening, TriggerRow};
+use crate::widgets::popup::trigger_row::{Opening, TriggerOwner, TriggerRow};
 use crate::widgets::scroll::Scroll;
 use crate::widgets::text::Text;
 
@@ -217,7 +217,7 @@ where
             .style(self.menu_style)
             .landing(landing)
             .min_size((trigger_w, 0.0))
-            .show_as::<_, ComboBoxList, _>(ui, |ui| {
+            .show_as(ui, TriggerOwner::ComboBox, |ui: &mut Recorder| {
                 Scroll::vertical()
                     .id(list.with("rows"))
                     .size((Sizing::FILL, Sizing::HUG))
@@ -265,12 +265,12 @@ impl<T: Clone + 'static> Behavior for PicksOption<T> {
 struct OpensByKey;
 
 impl Behavior for OpensByKey {
-    type State = TriggerRow<ComboBoxList>;
+    type State = TriggerRow;
     type Event = Infallible;
 
     fn update(
         &mut self,
-        row: &mut TriggerRow<ComboBoxList>,
+        row: &mut TriggerRow,
         input: WidgetInput<'_>,
         ctx: &mut BehaviorCtx<'_, Infallible>,
     ) {
@@ -289,9 +289,9 @@ impl Behavior for OpensByKey {
         } else {
             return;
         };
-        if !row.is_shown() {
+        if !row.is_shown(TriggerOwner::ComboBox) {
             ctx.commands.acted_by_key();
-            row.put(Opening::Below, landing);
+            row.put(TriggerOwner::ComboBox, Opening::Below, landing);
         }
     }
 }
@@ -312,17 +312,17 @@ impl ComboBoxList {
 
     /// Open the list of the combo box `id`.
     pub fn open(commands: &mut UiCommands, id: WidgetId) {
-        TriggerRow::<Self>::open(commands, id, Opening::Below);
+        TriggerOwner::ComboBox.open(commands, id, Opening::Below);
     }
 
     /// Close the list of the combo box `id`.
     pub fn close(commands: &mut UiCommands, id: WidgetId) {
-        TriggerRow::<Self>::close(commands, id);
+        TriggerOwner::ComboBox.close(commands, id);
     }
 
     /// `true` while the list of the combo box `id` is open.
     pub fn is_open(window: &Window, id: WidgetId) -> bool {
-        TriggerRow::<Self>::is_open(window, id)
+        TriggerOwner::ComboBox.is_open(window, id)
     }
 }
 

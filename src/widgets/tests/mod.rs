@@ -42,7 +42,6 @@ fn chrome_setters_check_the_chrome() {
     use crate::primitives::geometry::corners::Corners;
     use crate::primitives::math::animatable::Animatable;
     use crate::primitives::math::domain;
-    use crate::primitives::packed::serde::LaneCodec;
     use crate::primitives::paint::border::Border;
     use crate::primitives::paint::shadow::Shadow;
 
@@ -56,14 +55,14 @@ fn chrome_setters_check_the_chrome() {
             Chrome::new(RgbaF32::WHITE).with_border(Border::new(RgbaF32::WHITE, -1.0)),
         ),
         (
-            <Corners as LaneCodec>::LANE_RULE,
+            Corners::LANES.rule,
             Chrome::rounded(
                 RgbaF32::WHITE,
                 Corners::lerp(&Corners::ZERO, &Corners::all(1.0), f32::NAN),
             ),
         ),
         (
-            <Corners as LaneCodec>::LANE_RULE,
+            Corners::LANES.rule,
             Chrome::rounded(
                 RgbaF32::WHITE,
                 Animatable::sub(&Corners::all(1.0), &Corners::all(2.0)),

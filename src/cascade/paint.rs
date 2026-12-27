@@ -76,34 +76,22 @@ impl PaintArena {
     }
 }
 
-/// Slice-level reads over a run of paint rows, shared by the cascade's [`PaintArena::rows`] and
-/// the damage diff's retained paints.
-pub(crate) trait PaintRows {
-    /// Rows that produce pixels, in row order.
-    fn screens(&self) -> impl Iterator<Item = Rect>;
-
-    /// Union of [`Self::screens`], [`Rect::ZERO`] when empty.
-    fn union_screens(&self) -> Rect;
-
-    /// Whether any row produces visible pixels on `surface`.
-    fn any_on_surface(&self, surface: Rect) -> bool;
+/// The rects of the `rows` that produce pixels, in row order.
+#[inline]
+pub(crate) fn screens(rows: &[Paint]) -> impl Iterator<Item = Rect> {
+    rows.iter()
+        .map(|paint| paint.screen)
+        .filter(|screen| !screen.is_paint_empty())
 }
 
-impl PaintRows for [Paint] {
-    #[inline]
-    fn screens(&self) -> impl Iterator<Item = Rect> {
-        self.iter()
-            .map(|paint| paint.screen)
-            .filter(|screen| !screen.is_paint_empty())
-    }
+/// Union of [`screens`], [`Rect::ZERO`] when empty.
+#[inline]
+pub(crate) fn union_screens(rows: &[Paint]) -> Rect {
+    screens(rows).fold(Rect::ZERO, Rect::union)
+}
 
-    #[inline]
-    fn union_screens(&self) -> Rect {
-        self.screens().fold(Rect::ZERO, Rect::union)
-    }
-
-    #[inline]
-    fn any_on_surface(&self, surface: Rect) -> bool {
-        self.screens().any(|screen| screen.intersects(surface))
-    }
+/// Whether any of `rows` produces visible pixels on `surface`.
+#[inline]
+pub(crate) fn any_on_surface(rows: &[Paint], surface: Rect) -> bool {
+    screens(rows).any(|screen| screen.intersects(surface))
 }

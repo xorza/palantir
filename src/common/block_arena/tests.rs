@@ -1,7 +1,6 @@
 //! Block allocation, recycling and class isolation.
 
 use super::*;
-use crate::common::counters::CounterSet;
 use crate::internals::panic_probe;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,7 +56,7 @@ fn a_released_block_is_the_next_one_handed_out() {
             "and it holds this round's entries, not the last one's",
         );
     }
-    let counts = arena.counters.counts();
+    let counts = *arena.counters.get();
     assert_eq!((counts.allocs, counts.reuses), (1, 5));
 }
 
@@ -89,7 +88,7 @@ fn a_block_is_only_reused_within_its_own_class() {
     assert_eq!(store(&mut arena, 500..509).start, large.start);
     assert_eq!(arena.slots.len(), 28, "both came off free lists");
 
-    let counts = arena.counters.counts();
+    let counts = *arena.counters.get();
     assert_eq!((counts.allocs, counts.reuses), (4, 2));
 }
 
@@ -154,7 +153,7 @@ fn an_empty_span_owns_no_block() {
     assert_eq!((empty.start, empty.len), (0, 0));
     assert_eq!(arena.slots.len(), 0);
     arena.release(empty);
-    assert_eq!(arena.counters.counts().allocs, 0);
+    assert_eq!(arena.counters.get().allocs, 0);
 
     // And a real store after it still starts at 0.
     assert_eq!(store(&mut arena, 0..2).start, 0);

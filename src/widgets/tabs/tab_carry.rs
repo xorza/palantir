@@ -1,7 +1,6 @@
 //! [`TabCarry`]: the tab a pointer drag carries, from the chip's drag start to its release.
 
 use std::convert::Infallible;
-use std::marker::PhantomData;
 
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag::{Drag, DragPhase};
@@ -49,28 +48,29 @@ impl<K> Default for TabCarry<K> {
     }
 }
 
-/// The state of a widget that carries a tab.
-pub(crate) trait HoldsCarry: Default + 'static {
-    fn give_up(&mut self);
-}
-
 /// Escape gives up the tab a drag carries, which the state `S` of its carrier holds.
 #[derive(Debug)]
-pub(crate) struct GivesUp<S>(PhantomData<fn(&mut S)>);
+pub(crate) struct GivesUp<S>(fn(&mut S));
 
-impl<S: HoldsCarry> GivesUp<S> {
+impl<S: Default + 'static> GivesUp<S> {
     /// Hear Escape for `carrier`, which carries a chip of `strip`: in the scope of the strip, which
     /// takes Escape meanwhile, so a dialog around it stays open; and where the record stands, for
-    /// an app that moved the focus out of the strip mid-drag.
-    pub(crate) fn on_escape(ui: &mut Recorder, strip: WidgetId, carrier: WidgetId) {
-        ui.behave(strip, carrier, Self(PhantomData));
-        ui.behave_on_shortcut(ESCAPE, carrier, Self(PhantomData));
+    /// an app that moved the focus out of the strip mid-drag. `give_up` puts the tab down in the
+    /// carrier's state.
+    pub(crate) fn on_escape(
+        ui: &mut Recorder,
+        strip: WidgetId,
+        carrier: WidgetId,
+        give_up: fn(&mut S),
+    ) {
+        ui.behave(strip, carrier, Self(give_up));
+        ui.behave_on_shortcut(ESCAPE, carrier, Self(give_up));
     }
 }
 
 const ESCAPE: Shortcut = Shortcut::key(Key::Escape);
 
-impl<S: HoldsCarry> Behavior for GivesUp<S> {
+impl<S: Default + 'static> Behavior for GivesUp<S> {
     type State = S;
     type Event = Infallible;
 
@@ -83,7 +83,7 @@ impl<S: HoldsCarry> Behavior for GivesUp<S> {
         if let WidgetInput::Key(&press) = input
             && ESCAPE.matches(press)
         {
-            state.give_up();
+            (self.0)(state);
         }
     }
 }

@@ -3,7 +3,7 @@
 //! [`NodeSnapshot`] is `Copy`, so [`PlaneWalk::classify`] decides on a copy and returns a plain
 //! [`Tier`]; deciding on a live map `Entry` would cost each arm its `&mut self`.
 
-use crate::cascade::paint::{PaintBlocks, PaintRows};
+use crate::cascade::paint::{self, PaintBlocks};
 use crate::common::content_hash::ContentHash;
 use crate::common::span::Span;
 use crate::damage;
@@ -132,7 +132,8 @@ impl PlaneWalk<'_> {
             if rows.is_empty() {
                 return Tier::Untracked;
             }
-            return if !self.frame.tree.has_children(i) && !rows.any_on_surface(self.surface) {
+            return if !self.frame.tree.has_children(i) && !paint::any_on_surface(rows, self.surface)
+            {
                 Tier::Untracked
             } else {
                 Tier::Added
@@ -166,7 +167,7 @@ impl PlaneWalk<'_> {
         let rows = self.frame.cascade.paint_arena.rows_of(i);
         let paint_span = self.paints.store(rows);
         if !self.force_full {
-            self.raw_rects.extend(rows.screens());
+            self.raw_rects.extend(paint::screens(rows));
         }
         let snapshot = self.snapshot(i, parent_key, paint_span);
         self.prev.insert(widget_id, snapshot);
@@ -198,7 +199,7 @@ impl PlaneWalk<'_> {
             self.backdrops.note_reorder();
         }
         self.raw_rects
-            .extend(self.paints.slots[prev.paint_span.range()].screens());
+            .extend(paint::screens(&self.paints.slots[prev.paint_span.range()]));
         self.prev.remove(&node.widget_id);
         self.paints.release(prev.paint_span);
         self.counters.mark_dirty(NodeId(node.i as u32));
@@ -250,7 +251,7 @@ impl PlaneWalk<'_> {
         // every flip. A pure `node_hash` flip (a child added or removed) is covered by the subtree
         // diff; the union there would re-damage every direct shape.
         if prev.cascade_input != self.frame.cascade.cascade_inputs[i] {
-            let union = self.frame.cascade.paint_arena.rows_of(i).union_screens();
+            let union = paint::union_screens(self.frame.cascade.paint_arena.rows_of(i));
             damage::push_screen(self.raw_rects, union);
         }
 
@@ -282,8 +283,9 @@ impl PlaneWalk<'_> {
             let cur = self.frame.cascade.paint_arena.rows_of(j);
             if cur.is_empty() {
                 if let Some(snap) = self.prev.remove(&widget_id) {
-                    prev_extent = prev_extent
-                        .union(self.paints.slots[snap.paint_span.range()].union_screens());
+                    prev_extent = prev_extent.union(paint::union_screens(
+                        &self.paints.slots[snap.paint_span.range()],
+                    ));
                     self.paints.release(snap.paint_span);
                     self.counters.mark_dirty(NodeId(j as u32));
                 }
@@ -294,10 +296,10 @@ impl PlaneWalk<'_> {
                 snap.offer_class = self.frame.cascade.offer_classes[j];
                 let paint_span = snap.paint_span;
                 prev_extent =
-                    prev_extent.union(self.paints.slots[paint_span.range()].union_screens());
+                    prev_extent.union(paint::union_screens(&self.paints.slots[paint_span.range()]));
                 self.paints.slots[paint_span.range()].copy_from_slice(cur);
             } else {
-                if !cur.any_on_surface(self.surface) {
+                if !paint::any_on_surface(cur, self.surface) {
                     continue;
                 }
                 let paint_span = self.paints.store(cur);

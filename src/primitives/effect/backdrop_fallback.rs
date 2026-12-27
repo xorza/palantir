@@ -3,7 +3,6 @@
 use crate::primitives::brush::Brush;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::math::lerp::Lerp;
-use crate::primitives::math::nan::NanCheck;
 
 /// What a backdrop effect paints in its place while transparency is reduced
 /// ([`Reductions::transparency`](crate::Reductions::transparency)): a [`Material`](crate::Material)'s box
@@ -66,15 +65,6 @@ impl Lerp for BackdropFallback {
             (Self::Brush(a), Self::Brush(b)) => Self::Brush(Brush::lerp(a, b, t)),
             _ if t < 0.5 => a.clone(),
             _ => b.clone(),
-        }
-    }
-}
-
-impl NanCheck for BackdropFallback {
-    fn has_nan(&self) -> bool {
-        match self {
-            Self::ThemeSurface => false,
-            Self::Brush(brush) => brush.has_nan(),
         }
     }
 }

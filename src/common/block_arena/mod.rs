@@ -15,7 +15,7 @@
 
 #[cfg(debug_assertions)]
 use crate::common::bit_set::BitSet;
-use crate::common::counters::counter_snapshot;
+use crate::common::counters::TestOnly;
 use crate::common::non_max::NonMaxU32;
 use crate::common::span::Span;
 
@@ -63,7 +63,7 @@ pub(crate) struct BlockArena<T, const GRANULE: u32> {
     /// The first granules of the free blocks, by which a second release is caught.
     #[cfg(debug_assertions)]
     free: BitSet,
-    pub(crate) counters: BlockArenaCounters,
+    pub(crate) counters: TestOnly<BlockArenaCounts>,
 }
 
 impl<T, const GRANULE: u32> Default for BlockArena<T, GRANULE> {
@@ -74,7 +74,7 @@ impl<T, const GRANULE: u32> Default for BlockArena<T, GRANULE> {
             free_links: Vec::new(),
             #[cfg(debug_assertions)]
             free: BitSet::new(),
-            counters: BlockArenaCounters::default(),
+            counters: TestOnly::default(),
         }
     }
 }
@@ -127,7 +127,7 @@ impl<T: Copy, const GRANULE: u32> BlockArena<T, GRANULE> {
     }
 
     /// Reserves a block for `len` entries, reusing a freed block of the class or extending
-    /// storage; quiet [`BlockArenaCounters::allocs`] means the working set is saturated.
+    /// storage; quiet [`BlockArenaCounts::allocs`] means the working set is saturated.
     ///
     /// `filler` fills a new block's slots until the caller writes them, and stays in those past
     /// its span, which nothing reads.
@@ -141,10 +141,10 @@ impl<T: Copy, const GRANULE: u32> BlockArena<T, GRANULE> {
             #[cfg(debug_assertions)]
             self.free.remove_range(link..link + 1);
             self.free_heads[class] = self.free_links[link];
-            self.counters.reuses.bump();
+            self.counters.edit(|counts| counts.reuses += 1);
             return head.get();
         }
-        self.counters.allocs.bump();
+        self.counters.edit(|counts| counts.allocs += 1);
         let start = self.slots.len() as u32;
         self.slots.resize(
             start as usize + block_capacity::<GRANULE>(class) as usize,
@@ -163,24 +163,32 @@ impl<T: Copy, const GRANULE: u32> BlockArena<T, GRANULE> {
     }
 }
 
-counter_snapshot! {
-    cells TestOnly, reads cfg(test);
-
-    pub(crate) struct BlockArenaCounters;
-
-    pub(crate) struct BlockArenaCounts;
-
+/// What a [`BlockArena`] did over its life.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct BlockArenaCounts {
     /// Spans that took a recycled block; `reuses` climbing while `allocs` stays flat means the
     /// working set is reached.
-    reuses: u32,
+    pub(crate) reuses: u32,
     /// Spans that extended the arena for lack of a free block; if it never settles during
     /// warm-up, lengths keep drifting across classes.
-    allocs: u32,
+    pub(crate) allocs: u32,
 }
 
 #[cfg(test)]
 pub(crate) mod test_internals {
     use super::*;
+    use std::ops::Sub;
+
+    impl Sub for BlockArenaCounts {
+        type Output = Self;
+
+        fn sub(self, before: Self) -> Self {
+            Self {
+                reuses: self.reuses - before.reuses,
+                allocs: self.allocs - before.allocs,
+            }
+        }
+    }
 
     impl<T, const GRANULE: u32> BlockArena<T, GRANULE> {
         /// Size classes currently holding a free block; a count climbing with uptime means drifting lengths.

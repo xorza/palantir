@@ -117,17 +117,11 @@ impl F32Px for f32 {
     }
 }
 
-/// [`F32Px`] applied per component, for the paint paths that snap a point.
-pub(crate) trait Vec2Ext {
-    /// Componentwise [`F32Px::fast_round`], avoiding two `roundf` calls.
-    fn fast_round(self) -> Vec2;
-}
-
-impl Vec2Ext for Vec2 {
-    #[inline]
-    fn fast_round(self) -> Vec2 {
-        Self::new(self.x.fast_round(), self.y.fast_round())
-    }
+/// Componentwise [`F32Px::fast_round`], avoiding two `roundf` calls, for the paint paths that snap
+/// a point.
+#[inline]
+pub(crate) fn fast_round(point: Vec2) -> Vec2 {
+    Vec2::new(point.x.fast_round(), point.y.fast_round())
 }
 
 /// A primitive number the shorthand `From` impls on [`Size`](crate::Size),
@@ -155,25 +149,41 @@ pub(crate) mod sealed {
         }
     }
 
-    macro_rules! impl_scalar {
-        (lossless: $($t:ty),*) => {
-            $(
-                impl Scalar for $t {
-                    fn to_f32(self) -> f32 { f32::from(self) }
-                }
-            )*
-        };
-        (rounding: $($t:ty),*) => {
-            $(
-                impl Scalar for $t {
-                    fn to_f32(self) -> f32 { self as f32 }
-                }
-            )*
-        };
+    impl Scalar for i8 {
+        fn to_f32(self) -> f32 {
+            f32::from(self)
+        }
     }
 
-    impl_scalar!(lossless: i8, i16, u8, u16);
-    impl_scalar!(rounding: i32, u32);
+    impl Scalar for i16 {
+        fn to_f32(self) -> f32 {
+            f32::from(self)
+        }
+    }
+
+    impl Scalar for u8 {
+        fn to_f32(self) -> f32 {
+            f32::from(self)
+        }
+    }
+
+    impl Scalar for u16 {
+        fn to_f32(self) -> f32 {
+            f32::from(self)
+        }
+    }
+
+    impl Scalar for i32 {
+        fn to_f32(self) -> f32 {
+            self as f32
+        }
+    }
+
+    impl Scalar for u32 {
+        fn to_f32(self) -> f32 {
+            self as f32
+        }
+    }
 }
 
 #[cfg(test)]

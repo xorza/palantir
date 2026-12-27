@@ -5,8 +5,6 @@ pub(crate) mod closed_effect;
 pub(crate) mod closed_fill;
 pub(crate) mod closed_image;
 
-use crate::renderer::frontend::paint_sink::{PaintPayload, PaintSink};
-use crate::renderer::frontend::payload::spin::Spin;
 use crate::shape::geometry::closed_geometry::PlacedClosed;
 
 /// `paint` over `geometry` in the logical frame. One type for every closed paint, generic over the
@@ -16,35 +14,4 @@ use crate::shape::geometry::closed_geometry::PlacedClosed;
 pub(crate) struct DrawClosedPayload<P> {
     pub(crate) geometry: PlacedClosed,
     pub(crate) paint: P,
-}
-
-/// What covers a closed shape in a [`DrawClosedPayload`]: it fades, says whether it paints over
-/// its shape, and names the [`PaintSink`] method that takes its draw.
-pub(crate) trait ClosedPaintPayload: Sized {
-    fn faded(self, by: f32) -> Self;
-
-    /// Whether it paints nothing over `geometry`.
-    fn is_noop(&self, geometry: PlacedClosed) -> bool;
-
-    /// Hand `draw`, turned by `spin`, to the method of `sink` that takes its paint.
-    fn paint(draw: DrawClosedPayload<Self>, spin: Option<Spin>, sink: &mut impl PaintSink);
-}
-
-impl<P: ClosedPaintPayload> PaintPayload for DrawClosedPayload<P> {
-    #[inline]
-    fn faded(self, by: f32) -> Self {
-        Self {
-            paint: self.paint.faded(by),
-            ..self
-        }
-    }
-
-    #[inline]
-    fn is_noop(&self) -> bool {
-        self.paint.is_noop(self.geometry)
-    }
-
-    fn paint(self, spin: Option<Spin>, sink: &mut impl PaintSink) {
-        P::paint(self, spin, sink);
-    }
 }

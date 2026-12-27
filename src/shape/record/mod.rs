@@ -18,7 +18,6 @@ use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::layout::align::Align;
 use crate::primitives::math::float_hash::FloatHash;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::image::image_filter::{ImageDownsample, ImageFilter};
 use crate::primitives::paint::image::image_placement::ImagePlacement;
 use crate::primitives::text::recorded_text::RecordedText;
@@ -247,6 +246,29 @@ impl ShapeRecord {
         );
         true
     }
+
+    /// The backstop behind the shape setters' checks: `Shapes::push` debug-asserts it on each
+    /// lowered record. An assertion, not a check: by here a gradient sits behind a `GradientId` and
+    /// a triangle's `radius` went through its clamp, so a clean record proves nothing. Bulk inputs
+    /// arrive as a `bbox` under the AABB NaN contract.
+    pub(crate) fn has_nan(&self) -> bool {
+        match self {
+            Self::Closed { geometry, paint } => geometry.has_nan() || paint.has_nan(),
+            Self::Stroke { geometry, stroke } => geometry.has_nan() || stroke.has_nan(),
+            Self::Text {
+                local_origin,
+                color,
+                font,
+                ..
+            } => local_origin.is_some_and(Vec2::is_nan) || color.has_nan() || font.has_nan(),
+            Self::Mesh {
+                placement,
+                tint,
+                bbox,
+                ..
+            } => placement.has_nan() || tint.has_nan() || bbox.has_nan(),
+        }
+    }
 }
 
 /// Folds a closed shape's paint into the shape hash, its discriminant first.
@@ -336,31 +358,6 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
             params: _,
             images: _,
         } => content_hash.hash(h),
-    }
-}
-
-/// The backstop behind the shape setters' checks: `Shapes::push` debug-asserts it on each lowered
-/// record. An assertion, not a check: by here a gradient sits behind a `GradientId` and a
-/// triangle's `radius` went through its clamp, so a clean record proves nothing. Bulk inputs
-/// arrive as a `bbox` under the AABB NaN contract.
-impl NanCheck for ShapeRecord {
-    fn has_nan(&self) -> bool {
-        match self {
-            Self::Closed { geometry, paint } => geometry.has_nan() || paint.has_nan(),
-            Self::Stroke { geometry, stroke } => geometry.has_nan() || stroke.has_nan(),
-            Self::Text {
-                local_origin,
-                color,
-                font,
-                ..
-            } => local_origin.has_nan() || color.has_nan() || font.has_nan(),
-            Self::Mesh {
-                placement,
-                tint,
-                bbox,
-                ..
-            } => placement.has_nan() || tint.has_nan() || bbox.has_nan(),
-        }
     }
 }
 

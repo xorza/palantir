@@ -214,6 +214,18 @@ fn an_outside_close_gives_the_keys_back_and_each_kind_keeps_its_row() {
             [()],
             "{name}: the next key reaches the main layer"
         );
+
+        h.command(this.open);
+        h.command(other.open);
+        h.command(this.close);
+        assert!(
+            !(this.is_open)(h.window()),
+            "{name}: closed beside the other"
+        );
+        assert!(
+            (other.is_open)(h.window()),
+            "{name}: its close leaves the other kind's open"
+        );
     }
 }
 

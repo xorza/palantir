@@ -2,7 +2,6 @@
 //! and its state are [`GridTrackStore`](grid_track_store::GridTrackStore)'s.
 
 use crate::common::span::Span;
-use crate::layout::drivers::LayoutDriver;
 use crate::layout::drivers::grid::grid_axis::GridAxis;
 use crate::layout::drivers::grid::grid_track_store::GridAxisId;
 use crate::layout::intrinsic::intrinsic_pass::IntrinsicPass;
@@ -11,7 +10,6 @@ use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
 use crate::layout::intrinsic::len_req::LenReq;
 use crate::layout::measured::ContentMeasure;
 use crate::layout::pass::LayoutPass;
-use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::grid_cell::GridCell;
@@ -49,13 +47,13 @@ impl Grid {
 
     /// Whether the grid has no track on an axis (`GridDef::is_empty`).
     fn is_empty(self, tree: &Tree) -> bool {
-        tree.grid_defs[usize::from(self.def)].is_empty()
+        tree.grid_defs[self.def.idx()].is_empty()
     }
 
     /// `child`'s cell held inside this grid's tracks ([`GridCell::clamped_to`]). Only a grid
     /// with tracks on both axes places cells.
     fn cell(self, tree: &Tree, child: NodeId) -> GridCell {
-        let def = tree.grid_defs[usize::from(self.def)];
+        let def = tree.grid_defs[self.def.idx()];
         // A cell addresses at most `u16::MAX` tracks, so a longer list holds it at that.
         let tracks = |span: Span| {
             NonZeroU16::new(u16::try_from(span.len).unwrap_or(u16::MAX))
@@ -88,7 +86,7 @@ impl Grid {
         round: SpanRound,
     ) -> impl Iterator<Item = (NodeId, Span)> + 't {
         let axis = grid_axis.id.axis;
-        let walks = tree.grid_defs[usize::from(self.def)].has_spans(axis);
+        let walks = tree.grid_defs[self.def.idx()].has_spans(axis);
         let flexible = round == SpanRound::Flexible;
         walks
             .then(move || {
@@ -104,7 +102,7 @@ impl Grid {
     /// This grid's tracks on `axis` and the gap between them: columns and `gap`
     /// across, rows and `line_gap` down.
     fn axis(self, tree: &Tree, axis: Axis) -> GridAxis<'_> {
-        let def = tree.grid_defs[usize::from(self.def)];
+        let def = tree.grid_defs[self.def.idx()];
         let gaps = tree.panel(self.node).gaps;
         let (span, gap) = match axis {
             Axis::X => (def.cols, gaps.gap()),
@@ -119,12 +117,6 @@ impl Grid {
             gap,
         }
     }
-}
-
-impl LayoutDriver for Grid {
-    fn outside_input(self, _tree: &Tree, _layout: &PlaneLayout) -> Option<Size> {
-        None
-    }
 
     /// WPF-style grid measure: resolves Fixed tracks, feeds each child the sum of its spanned
     /// tracks (`∞` if any is unresolved, so the child reports intrinsic), then resolves Hug tracks
@@ -133,11 +125,11 @@ impl LayoutDriver for Grid {
     /// tracks resolve at arrange, except columns a non-Hug grid commits at measure. Each grid's
     /// tracks live in `grid.track_state` for the whole pass. The solver is documented on
     /// [`GridTrackStore::resolve_axis`](crate::layout::drivers::grid::grid_track_store::GridTrackStore::resolve_axis).
-    fn measure(self, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure {
+    pub(super) fn measure(self, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure {
         measure::run(self, pass, inner_avail)
     }
 
-    fn arrange(self, pass: &mut LayoutPass<'_>, inner: Size) {
+    pub(super) fn arrange(self, pass: &mut LayoutPass<'_>, inner: Size) {
         arrange::run(self, pass, inner);
     }
 
@@ -145,7 +137,11 @@ impl LayoutDriver for Grid {
     /// spanning cell grows ([`GridAxis::distribute_span`]), spans crossing no Fill track first,
     /// summed across tracks plus gaps, as in `measure`; `Fixed` clamps to `[min, max]` and at
     /// min-content gives way to its `min`, `Hug` and `Fill` share a content floor.
-    fn intrinsic(self, pass: &mut IntrinsicPass<'_>, query: IntrinsicQuery) -> IntrinsicRange {
+    pub(super) fn intrinsic(
+        self,
+        pass: &mut IntrinsicPass<'_>,
+        query: IntrinsicQuery,
+    ) -> IntrinsicRange {
         let tree = pass.tree();
         // An empty dimension means no cells, so the grid measures `Size::ZERO` (see `measure::run`)
         // on both axes.
@@ -155,7 +151,7 @@ impl LayoutDriver for Grid {
         let axis = query.axis();
         // A span can grow a track's least past its most, which the most then follows
         // ([`GridAxis::settle`]), so a grid with spans reads both.
-        let spanned = tree.grid_defs[usize::from(self.def)].has_spans(axis);
+        let spanned = tree.grid_defs[self.def.idx()].has_spans(axis);
         let query = if spanned && query.includes(LenReq::MaxContent) {
             IntrinsicQuery::range(axis)
         } else {

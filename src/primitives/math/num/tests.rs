@@ -3,7 +3,7 @@
     reason = "test fixtures cast non-negative sizes, coordinates, indices and color channels"
 )]
 
-use crate::primitives::math::num::{F32Px, Vec2Ext, unit_to_u8};
+use crate::primitives::math::num::{self, F32Px, unit_to_u8};
 use glam::Vec2;
 
 #[test]
@@ -38,7 +38,7 @@ fn fast_round_matches_std_round() {
 
     // Componentwise, and per axis: the lanes carry different cases (up vs away-from-zero down) so a
     // swapped or duplicated component fails.
-    let v = Vec2::new(2.5, -0.5).fast_round();
+    let v = num::fast_round(Vec2::new(2.5, -0.5));
     assert_eq!(v.x.to_bits(), 3.0f32.to_bits());
     assert_eq!(v.y.to_bits(), (-1.0f32).to_bits());
 

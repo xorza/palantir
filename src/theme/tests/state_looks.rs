@@ -335,7 +335,7 @@ fn a_drag_value_editor_wears_its_chips_looks() {
 #[test]
 fn bundled_text_inherits_every_axis_but_color() {
     use crate::theme::Theme;
-    use crate::theme::theme_walk::{ThemeText, ThemeTextRef, ThemeWalk};
+    use crate::theme::theme_walk::{SlotRef, ThemeText, ThemeWalk};
 
     let mono = TextStyleOverrides {
         family: Some(FontFamily::MONO),
@@ -357,8 +357,8 @@ fn bundled_text_inherits_every_axis_but_color() {
     assert_eq!(named, expected);
     // The read-only walk visits the same slots, in the same order.
     let mut read = Vec::new();
-    theme.each_text(&mut |text| {
-        if let ThemeTextRef::Overrides(o) = text {
+    theme.each(&mut |slot| {
+        if let SlotRef::Overrides(o) = slot {
             let past_color = TextStyleOverrides { color: None, ..*o };
             if !past_color.is_empty() {
                 read.push(past_color);

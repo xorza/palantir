@@ -9,7 +9,6 @@ use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::math::domain::{self, vec2};
-use crate::primitives::packed::serde::LaneCodec;
 use ::serde::{Deserialize, Deserializer, de};
 use glam::Vec2;
 use std::fmt::Display;
@@ -73,16 +72,12 @@ fn read_optional<'de, D: Deserializer<'de>, T: Deserialize<'de> + Display + Copy
         .transpose()
 }
 
-/// Packed lanes that all keep `rule`, or the first failing lane.
-fn lanes<'de, D: Deserializer<'de>, T: Deserialize<'de> + LaneCodec>(
-    deserializer: D,
-    rule: Rule<f32>,
-) -> Result<T, D::Error> {
-    let value = T::deserialize(deserializer)?;
-    for lane in value.to_lane_array() {
-        check::<f32, D::Error>(lane, &[rule])?;
+/// `lanes` where all keep `rule`, or the first failing lane.
+fn check_lanes<E: de::Error>(lanes: [f32; 4], rule: Rule<f32>) -> Result<(), E> {
+    for lane in lanes {
+        check::<f32, E>(lane, &[rule])?;
     }
-    Ok(value)
+    Ok(())
 }
 
 /// A [length](domain::length) of at most `domain::MAX_FILE_LENGTH`, which also serves a
@@ -185,17 +180,23 @@ pub(crate) fn offset2<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec2
 
 /// A padding: every edge a [file length](domain::is_file_length).
 pub(crate) fn padding<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Spacing, D::Error> {
-    lanes(deserializer, FILE_LENGTH)
+    let padding = Spacing::deserialize(deserializer)?;
+    check_lanes(padding.to_array(), FILE_LENGTH)?;
+    Ok(padding)
 }
 
 /// A margin: every edge a [file offset](domain::is_file_offset).
 pub(crate) fn margin<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Spacing, D::Error> {
-    lanes(deserializer, FILE_OFFSET)
+    let margin = Spacing::deserialize(deserializer)?;
+    check_lanes(margin.to_array(), FILE_OFFSET)?;
+    Ok(margin)
 }
 
 /// Corner radii: every one a [file length](domain::is_file_length).
 pub(crate) fn corners<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Corners, D::Error> {
-    lanes(deserializer, FILE_LENGTH)
+    let corners = Corners::deserialize(deserializer)?;
+    check_lanes(corners.to_array(), FILE_LENGTH)?;
+    Ok(corners)
 }
 
 /// Three points (a polyline like a checkmark), each a [file offset](vec2::is_file_offset). Three

@@ -146,10 +146,6 @@ impl MaterialEffect {
         }
         true
     }
-
-    pub(crate) fn has_nan(&self) -> bool {
-        self.params().iter().any(|lane| lane.is_nan())
-    }
 }
 
 impl fmt::Debug for MaterialEffect {

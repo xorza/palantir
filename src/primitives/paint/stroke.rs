@@ -3,7 +3,6 @@
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::math::domain;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::line_style::{Dash, LineCap, LineJoin};
 
 /// A line's paint: its color, multiplied along the path by a ramp where it has one; its width,
@@ -97,11 +96,5 @@ impl Stroke {
         if let Some(dash) = self.dash {
             dash.validate();
         }
-    }
-}
-
-impl NanCheck for Stroke {
-    fn has_nan(&self) -> bool {
-        self.width.is_nan() || self.color.has_nan() || self.dash.has_nan()
     }
 }

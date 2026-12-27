@@ -17,7 +17,7 @@ use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::primitives::math::domain;
 use crate::theme::color_picker::ColorPickerTheme;
-use crate::ui::behavior::{Behavior, BehaviorCtx, Hears, WidgetInput};
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
@@ -256,7 +256,18 @@ impl PanelRecord<'_> {
             .style(self.theme)
             .id(field)
             .show(ui);
-        ui.hear(field, id, MovesAxes::Field);
+        ui.hear(
+            field,
+            id,
+            |state: &mut PickerState, edit: &Edit<ColorCoords>, ctx| match *edit {
+                Edit::Changed(at) => {
+                    let axes = state.shown.coords;
+                    let next = axes.with_saturation(at.saturation()).with_value(at.value());
+                    state.move_axes(next, ctx.events);
+                }
+                Edit::Committed(_) => state.commit(state.by, ctx.events),
+            },
+        );
         self.bars(ui, body);
         self.values_grid(ui, body.alpha_on);
         if body.pinned.is_none() {
@@ -302,7 +313,19 @@ impl PanelRecord<'_> {
                             .id(hue)
                             .size(size)
                             .show(ui);
-                        ui.hear(hue, id, MovesAxes::Hue);
+                        ui.hear(
+                            hue,
+                            id,
+                            |state: &mut PickerState, edit: &Edit<ColorCoords>, ctx| match *edit {
+                                Edit::Changed(at) => {
+                                    state.move_axes(
+                                        state.shown.coords.with_hue(at.hue()),
+                                        ctx.events,
+                                    );
+                                }
+                                Edit::Committed(_) => state.commit(state.by, ctx.events),
+                            },
+                        );
                         if body.alpha_on {
                             let alpha = id.with("alpha");
                             self.watch_hand(ui, alpha);
@@ -312,7 +335,14 @@ impl PanelRecord<'_> {
                                 .id(alpha)
                                 .size(size)
                                 .show(ui);
-                            ui.hear(alpha, id, Fades);
+                            ui.hear(
+                                alpha,
+                                id,
+                                |state: &mut PickerState, edit: &Edit<RgbaF32>, ctx| match *edit {
+                                    Edit::Changed(at) => state.fade(at.a, ctx.events),
+                                    Edit::Committed(_) => state.commit(state.by, ctx.events),
+                                },
+                            );
                         }
                     });
             });
@@ -364,7 +394,25 @@ impl PanelRecord<'_> {
                     .size(SizeSpec::FILL_W)
                     .show(ui);
             });
-        ui.hear(hex, id, NamesHex { hex });
+        // A text that spells the color shown is no edit, as `#0000ff` under `#0000FF`, and one that
+        // is no color is dropped.
+        ui.hear(
+            hex,
+            id,
+            move |state: &mut PickerState, event: &TextEvent, ctx| {
+                if matches!(event, TextEvent::Committed)
+                    && let Some(text) = TextEdit::draft(ctx.window, hex)
+                    && let Ok(typed) = text.trim().parse::<RgbaF32>()
+                {
+                    let shown = state.shown.color;
+                    let (new, old) = (typed.to_srgba8(), shown.to_srgba8());
+                    if (new.r, new.g, new.b) != (old.r, old.g, old.b) {
+                        state.name(typed.with_alpha(shown.a), ctx.events);
+                        state.commit(Hand::Picks, ctx.events);
+                    }
+                }
+            },
+        );
     }
 
     fn value_cell(&self, ui: &mut Recorder, cell: ValueCell) {
@@ -396,7 +444,14 @@ impl PanelRecord<'_> {
                     .size(SizeSpec::FILL_W)
                     .show(ui);
             });
-        ui.hear(value, self.id, SetsChannel(channel));
+        ui.hear(
+            value,
+            self.id,
+            move |state: &mut PickerState, edit: &Edit<i64>, ctx| match *edit {
+                Edit::Changed(number) => state.set_channel(channel, number, ctx.events),
+                Edit::Committed(_) => state.commit(state.by, ctx.events),
+            },
+        );
     }
 
     fn model_switch(&self, ui: &mut Recorder) {
@@ -411,7 +466,17 @@ impl PanelRecord<'_> {
                     options.option(choice).label(model_label(choice)).show(ui);
                 }
             });
-        ui.hear(switch.id, id, SwitchesModel);
+        ui.hear(
+            switch.id,
+            id,
+            |state: &mut PickerState,
+             edit: &Edit<ColorModel>,
+             _: &mut BehaviorCtx<'_, Infallible>| {
+                if let Edit::Committed(model) = *edit {
+                    state.show_in(model);
+                }
+            },
+        );
     }
 
     /// The preset or history row. Clicking a swatch picks it outright, its opacity too where the
@@ -470,136 +535,6 @@ impl Behavior for WatchesHand {
             WidgetInput::Key(_) if !DragValue::is_editing(ctx.window, self.part) => Hand::Nudges,
             _ => Hand::Picks,
         };
-    }
-}
-
-/// Moves the axes a surface owns.
-#[derive(Clone, Copy, Debug)]
-enum MovesAxes {
-    /// The saturation and the value.
-    Field,
-    Hue,
-}
-
-impl Hears for MovesAxes {
-    type Heard = Edit<ColorCoords>;
-    type State = PickerState;
-    type Event = Edit<RgbaF32>;
-
-    fn hear(
-        &mut self,
-        state: &mut PickerState,
-        edit: &Edit<ColorCoords>,
-        ctx: &mut BehaviorCtx<'_, Edit<RgbaF32>>,
-    ) {
-        match *edit {
-            Edit::Changed(at) => {
-                let axes = state.shown.coords;
-                let next = match self {
-                    Self::Field => axes.with_saturation(at.saturation()).with_value(at.value()),
-                    Self::Hue => axes.with_hue(at.hue()),
-                };
-                state.move_axes(next, ctx.events);
-            }
-            Edit::Committed(_) => state.commit(state.by, ctx.events),
-        }
-    }
-}
-
-/// Takes the opacity bar's.
-#[derive(Debug)]
-struct Fades;
-
-impl Hears for Fades {
-    type Heard = Edit<RgbaF32>;
-    type State = PickerState;
-    type Event = Edit<RgbaF32>;
-
-    fn hear(
-        &mut self,
-        state: &mut PickerState,
-        edit: &Edit<RgbaF32>,
-        ctx: &mut BehaviorCtx<'_, Edit<RgbaF32>>,
-    ) {
-        match *edit {
-            Edit::Changed(at) => state.fade(at.a, ctx.events),
-            Edit::Committed(_) => state.commit(state.by, ctx.events),
-        }
-    }
-}
-
-/// Puts the number of a value in its channel.
-#[derive(Debug)]
-struct SetsChannel(Channel);
-
-impl Hears for SetsChannel {
-    type Heard = Edit<i64>;
-    type State = PickerState;
-    type Event = Edit<RgbaF32>;
-
-    fn hear(
-        &mut self,
-        state: &mut PickerState,
-        edit: &Edit<i64>,
-        ctx: &mut BehaviorCtx<'_, Edit<RgbaF32>>,
-    ) {
-        match *edit {
-            Edit::Changed(number) => state.set_channel(self.0, number, ctx.events),
-            Edit::Committed(_) => state.commit(state.by, ctx.events),
-        }
-    }
-}
-
-/// Takes the color the hex field commits. A text that spells the color shown is no edit, as `#0000ff`
-/// under `#0000FF`, and one that is no color is dropped.
-#[derive(Debug)]
-struct NamesHex {
-    hex: WidgetId,
-}
-
-impl Hears for NamesHex {
-    type Heard = TextEvent;
-    type State = PickerState;
-    type Event = Edit<RgbaF32>;
-
-    fn hear(
-        &mut self,
-        state: &mut PickerState,
-        event: &TextEvent,
-        ctx: &mut BehaviorCtx<'_, Edit<RgbaF32>>,
-    ) {
-        if matches!(event, TextEvent::Committed)
-            && let Some(text) = TextEdit::draft(ctx.window, self.hex)
-            && let Ok(typed) = text.trim().parse::<RgbaF32>()
-        {
-            let shown = state.shown.color;
-            let (new, old) = (typed.to_srgba8(), shown.to_srgba8());
-            if (new.r, new.g, new.b) != (old.r, old.g, old.b) {
-                state.name(typed.with_alpha(shown.a), ctx.events);
-                state.commit(Hand::Picks, ctx.events);
-            }
-        }
-    }
-}
-
-/// Takes a pick of the model switch, which is no edit.
-#[derive(Debug)]
-struct SwitchesModel;
-
-impl Hears for SwitchesModel {
-    type Heard = Edit<ColorModel>;
-    type State = PickerState;
-    type Event = Infallible;
-
-    fn hear(
-        &mut self,
-        state: &mut PickerState,
-        edit: &Edit<ColorModel>,
-        _: &mut BehaviorCtx<'_, Infallible>,
-    ) {
-        if let Edit::Committed(model) = *edit {
-            state.show_in(model);
-        }
     }
 }
 

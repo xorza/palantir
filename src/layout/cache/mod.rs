@@ -328,7 +328,7 @@ impl MeasureCache {
 
     pub(super) fn end_frame(&mut self) {
         if self.cur.refresh_desc_by_id() {
-            self.snapshot_rebuilds.bump();
+            self.snapshot_rebuilds.edit(|count| *count += 1);
         }
         mem::swap(&mut self.prev, &mut self.cur);
     }

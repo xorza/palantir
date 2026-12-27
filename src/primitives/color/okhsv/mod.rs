@@ -2,7 +2,7 @@
 
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::color_coords::ColorCoords;
-use crate::primitives::color::color_model::ColorModel;
+use crate::primitives::color::color_model::{ColorModel, HUE_BLOCK};
 use crate::primitives::color::oklab::Oklab;
 use crate::primitives::color::srgb_transfer;
 use crate::primitives::color::srgba_u8::SrgbaU8;
@@ -107,18 +107,15 @@ impl OkhsvSlice {
         }
     }
 
-    /// This hue at each saturation of `saturations`, at most `N`, which clamp; the lanes past them
-    /// are black.
-    pub(crate) fn block<const N: usize>(
-        self,
-        saturations: impl IntoIterator<Item = f32>,
-    ) -> OkhsvBlock<N> {
+    /// This hue at each saturation of `saturations`, at most [`HUE_BLOCK`], which clamp; the lanes
+    /// past them are black.
+    pub(crate) fn block(self, saturations: impl IntoIterator<Item = f32>) -> OkhsvBlock {
         let mut block = OkhsvBlock {
             cos: self.cos,
             sin: self.sin,
-            l_v: [0.0; N],
-            c_v: [0.0; N],
-            scale: [0.0; N],
+            l_v: [0.0; HUE_BLOCK],
+            c_v: [0.0; HUE_BLOCK],
+            scale: [0.0; HUE_BLOCK],
         };
         for (lane, s) in saturations.into_iter().enumerate() {
             let col = self.col(s);
@@ -179,18 +176,18 @@ impl OkhsvCol {
     }
 }
 
-/// `N` columns of one hue side by side, a lane each, so a row of them is one vectorized loop.
-/// Take one from [`OkhsvSlice::block`].
+/// [`HUE_BLOCK`] columns of one hue side by side, a lane each, so a row of them is one vectorized
+/// loop. Take one from [`OkhsvSlice::block`].
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct OkhsvBlock<const N: usize> {
+pub(crate) struct OkhsvBlock {
     cos: f32,
     sin: f32,
-    l_v: [f32; N],
-    c_v: [f32; N],
-    scale: [f32; N],
+    l_v: [f32; HUE_BLOCK],
+    c_v: [f32; HUE_BLOCK],
+    scale: [f32; HUE_BLOCK],
 }
 
-impl<const N: usize> OkhsvBlock<N> {
+impl OkhsvBlock {
     /// Each lane's `OkhsvCol::color(v).to_srgba8()`, into `out`, a texel a lane from the first.
     pub(crate) fn row(&self, v: f32, out: &mut [SrgbaU8]) {
         let [r, g, b] = self.rgb(domain::fraction(v));
@@ -204,8 +201,8 @@ impl<const N: usize> OkhsvBlock<N> {
         }
     }
 
-    fn rgb(&self, value: f32) -> [[f32; N]; 3] {
-        let mut rgb = [[0.0; N]; 3];
+    fn rgb(&self, value: f32) -> [[f32; HUE_BLOCK]; 3] {
+        let mut rgb = [[0.0; HUE_BLOCK]; 3];
         let lanes = self.l_v.iter().zip(&self.c_v).zip(&self.scale);
         for (lane, ((&l_v, &c_v), &scale)) in lanes.enumerate() {
             let col = OkhsvCol {

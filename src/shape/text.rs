@@ -71,18 +71,15 @@ impl PaintedBy<RgbaF32> for TextShape<'_> {}
 impl sealed::DrawWith<RgbaF32> for TextShape<'_> {
     type Prepared = RgbaF32;
 
-    fn prepare(paint: RgbaF32) -> RgbaF32 {
-        paint
-    }
-
     /// # Panics
     ///
     /// Unless the ink is a [color](crate::widget::domain::is_color), and the font size and the
     /// line height are each a [length](crate::widget::domain::is_length).
     #[track_caller]
-    fn check(&self, color: &RgbaF32) {
+    fn prepare(&self, color: RgbaF32) -> RgbaF32 {
         color.validate();
         self.font.validate();
+        color
     }
 
     fn draw<'a>(&'a self, color: &'a RgbaF32) -> Draw<'a> {

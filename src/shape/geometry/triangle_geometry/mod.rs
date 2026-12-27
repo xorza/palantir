@@ -6,7 +6,6 @@ use crate::primitives::geometry::rect::aabb::Aabb;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain::is_invisible;
 use crate::primitives::math::float_hash::FloatHash;
-use crate::primitives::math::nan::NanCheck;
 use crate::shape::geometry::point_placement::PointPlacement;
 use glam::Vec2;
 
@@ -120,6 +119,13 @@ impl TriangleGeometry {
         self.radius.hash_visual(h);
         self.placement.hash_into(h);
     }
+
+    /// `radius` is checked apart, as the clamp to the inradius, an `f32::min`, launders a NaN.
+    pub(crate) fn has_nan(&self) -> bool {
+        self.corners.iter().any(|corner| corner.is_nan())
+            || self.radius.is_nan()
+            || self.placement.has_nan()
+    }
 }
 
 /// Whether the placed triangle `corners` paints nothing: twice its area over its longest edge squared, a
@@ -133,15 +139,6 @@ fn area_is_paint_empty([a, b, c]: [Vec2; 3]) -> bool {
         .max(ac.length_squared())
         .max(bc.length_squared());
     is_invisible(ab.perp_dot(ac).abs() / max_edge_length_squared)
-}
-
-/// `radius` is checked apart, as the clamp to the inradius, an `f32::min`, launders a NaN.
-impl NanCheck for TriangleGeometry {
-    fn has_nan(&self) -> bool {
-        self.corners.iter().any(|corner| corner.is_nan())
-            || self.radius.is_nan()
-            || self.placement.has_nan()
-    }
 }
 
 #[cfg(test)]

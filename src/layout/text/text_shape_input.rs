@@ -38,7 +38,8 @@ impl<'a> TextShapeInput<'a> {
         .expect("a recorded text run has bytes: the record drops an empty one")
     }
 
-    /// Every text shape on a leaf: the one walk behind `MeasureOp::leaf` and `intrinsic::leaf`.
+    /// Every text shape on a leaf: the one walk behind `LayoutPass::measure_leaf` and
+    /// `IntrinsicPass::leaf`.
     pub(crate) fn on_leaf(
         tree: &'a Tree,
         interned_text: &'a InternedText<'_>,

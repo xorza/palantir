@@ -10,7 +10,6 @@ use crate::effect::effect_registry::ResolvedMaterial;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::effect_id::EffectId;
 use crate::primitives::math::domain;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::half_simd::F16x4;
 use crate::primitives::paint::material::Material;
 use crate::shape::paint::capture_params::{CaptureParams, CaptureReach};
@@ -133,10 +132,8 @@ impl LoweredMaterial {
         self.capture.hash_into(h);
         h.write_u64(self.input_hash);
     }
-}
 
-impl NanCheck for LoweredMaterial {
-    fn has_nan(&self) -> bool {
+    pub(crate) const fn has_nan(&self) -> bool {
         self.capture.has_nan()
             || half::f16::from_bits(self.max_luminance).is_nan()
             || half::f16::from_bits(self.min_luminance).is_nan()

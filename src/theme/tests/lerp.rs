@@ -23,7 +23,7 @@ use crate::theme::close_shown::CloseShown;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::text_style::TextStyle;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use crate::theme::theme_walk::{ThemeTextRef, ThemeWalk};
+use crate::theme::theme_walk::{SlotRef, ThemeWalk};
 
 const RED: RgbaF32 = RgbaF32::new(1.0, 0.0, 0.0, 1.0);
 
@@ -31,11 +31,10 @@ const RED: RgbaF32 = RgbaF32::new(1.0, 0.0, 0.0, 1.0);
 fn resolved_text(theme: &Theme) -> Vec<TextStyle> {
     let ambient = theme.text;
     let mut styles = Vec::new();
-    theme.each_text(&mut |text| {
-        styles.push(match text {
-            ThemeTextRef::Style(style) => *style,
-            ThemeTextRef::Overrides(o) => o.apply(&ambient),
-        });
+    theme.each(&mut |slot| match slot {
+        SlotRef::Style(style) => styles.push(*style),
+        SlotRef::Overrides(o) => styles.push(o.apply(&ambient)),
+        SlotRef::Press(_) | SlotRef::Material(_) => {}
     });
     styles
 }

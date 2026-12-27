@@ -1,7 +1,6 @@
 //! What the table gives back: rows idle past an expiry window above the soft rows, the capacity
 //! once a quarter or less is held, and in a purge every row the frame did not draw.
 
-use crate::common::counters::CounterSet;
 use crate::renderer::row_table::test_internals::{baked, ramp, table};
 use crate::renderer::row_table::tests::support::{fill_rows, runs};
 use crate::renderer::row_table::*;
@@ -19,7 +18,7 @@ fn a_decay_takes_rows_idle_past_the_window_and_drops_the_capacity() {
     let rows = fill_rows(&mut table, 20);
     assert_eq!(table.capacity(), 32);
     runs(&mut table);
-    let before = table.counters.counts();
+    let before = *table.counters.get();
     for frame in 1..=EXPIRY_FRAMES {
         table.advance_to(frame);
         assert_eq!(fill_rows(&mut table, 4), rows[..4]);
@@ -33,7 +32,7 @@ fn a_decay_takes_rows_idle_past_the_window_and_drops_the_capacity() {
         assert_eq!(table.resident_row(&ramp(i)), Some(rows[i as usize]));
     }
     assert_eq!(runs(&mut table), []);
-    let delta = table.counters.counts() - before;
+    let delta = *table.counters.get() - before;
     assert_eq!((delta.expiries, delta.moves, delta.shrinks), (16, 15, 1));
     assert_eq!(table.index_len(), 4);
 }
@@ -57,7 +56,7 @@ fn a_decay_moves_at_most_its_bound_a_frame() {
     }
     assert_eq!(held, [(69, 128), (37, 128), (5, 16), (2, 4), (2, 4)]);
     assert_eq!(table.resident_row(&ramp(0)), Some(LutRow(1)));
-    assert_eq!(table.counters.counts().moves, 32 + 32 + 32 + 2);
+    assert_eq!(table.counters.get().moves, 32 + 32 + 32 + 2);
 }
 
 /// A decay walks at most `AGE_SCAN_MAX` rows, 1024: of 1100 ramps, row 1050's alone idle past the
@@ -72,7 +71,7 @@ fn a_decay_walks_at_most_its_bound_a_frame() {
     }
     let expired = [(); 2].map(|()| {
         table.decay();
-        table.counters.counts().expiries
+        table.counters.get().expiries
     });
     assert_eq!(expired, [0, 1]);
     assert_eq!(table.resident_row(&ramp(1049)), None);
@@ -90,7 +89,7 @@ fn a_table_under_its_soft_rows_never_decays() {
         table.decay();
     }
     assert_eq!((table.live_rows(), table.capacity()), (8, 8));
-    assert_eq!(table.counters.counts().expiries, 0);
+    assert_eq!(table.counters.get().expiries, 0);
 }
 
 /// A purge takes every row the frame did not draw at once and compacts the rest: 20 ramps from

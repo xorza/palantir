@@ -52,16 +52,13 @@ impl PaintedBy<RgbaF32> for MeshShape<'_> {}
 impl sealed::DrawWith<RgbaF32> for MeshShape<'_> {
     type Prepared = RgbaF32;
 
-    fn prepare(paint: RgbaF32) -> RgbaF32 {
-        paint
-    }
-
     /// # Panics
     ///
     /// Unless the tint is a [color](crate::widget::domain::is_color).
     #[track_caller]
-    fn check(&self, tint: &RgbaF32) {
+    fn prepare(&self, tint: RgbaF32) -> RgbaF32 {
         tint.validate();
+        tint
     }
 
     fn draw<'a>(&'a self, tint: &'a RgbaF32) -> Draw<'a> {

@@ -44,7 +44,7 @@ use crate::widget_core::widget::Widget;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::scroll::Scroll;
-use crate::widgets::tabs::tab_carry::{GivesUp, HoldsCarry, TabCarry};
+use crate::widgets::tabs::tab_carry::{GivesUp, TabCarry};
 use crate::widgets::tabs::tab_chip::TabChip;
 use crate::widgets::tabs::tab_item::TabItem;
 use crate::widgets::tabs::tab_key::TabKey;
@@ -364,7 +364,7 @@ impl<'a> TabStrip<'a> {
         };
         ui.behave(id, id, travels);
         if carrying && matches!(drag, ChipDrag::Reorder) {
-            GivesUp::<StripState>::on_escape(ui, id, id);
+            GivesUp::on_escape(ui, id, id, |state: &mut StripState| state.carry.give_up());
         }
         response.making()
     }
@@ -401,12 +401,6 @@ struct StripState {
     keys: Vec<TabKey>,
     /// Whether the overflow chevron was recorded beside them, which narrows their band.
     chevron: bool,
-}
-
-impl HoldsCarry for StripState {
-    fn give_up(&mut self) {
-        self.carry.give_up();
-    }
 }
 
 /// A click that gives `operation`: of a chip, a close button, a row of the overflow menu.

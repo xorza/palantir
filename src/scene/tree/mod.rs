@@ -392,12 +392,10 @@ impl Tree {
                 }
                 LayoutMode::Scroll(axes) => axes.hash(&mut layout_hasher),
                 LayoutMode::Grid(id) => {
-                    grid_defs[usize::from(id)].hash_visual(grid_tracks, &mut layout_hasher);
+                    grid_defs[id.idx()].hash_visual(grid_tracks, &mut layout_hasher);
                 }
                 LayoutMode::Scrollbars(id) => {
-                    scrollbar_defs[usize::from(id)]
-                        .def
-                        .hash_visual(&mut layout_hasher);
+                    scrollbar_defs[id.idx()].def.hash_visual(&mut layout_hasher);
                 }
             }
             let layout_hash = ContentHash::finish(&layout_hasher);
@@ -490,11 +488,11 @@ impl Tree {
         let mode = LayoutMode::from(cols.layout.meta);
         match mode {
             LayoutMode::Grid(id) => debug_assert!(
-                usize::from(id) < self.grid_defs.len(),
+                id.idx() < self.grid_defs.len(),
                 "LayoutMode::Grid id {id:?} references no grid_def — only Grid::show should push grid nodes",
             ),
             LayoutMode::Scrollbars(id) => debug_assert!(
-                usize::from(id) < self.scrollbar_defs.len(),
+                id.idx() < self.scrollbar_defs.len(),
                 "LayoutMode::Scrollbars id {id:?} references no scrollbar_def — only Widget::scrollbar_def installs one",
             ),
             _ => {}
@@ -507,7 +505,7 @@ impl Tree {
             // A spanning cell is never the default one, so a node of default bounds skips this.
             if let Some(def) = parent_frame.and_then(|f| f.grid) {
                 let cell = cols.bounds.grid;
-                let def = &mut self.grid_defs[usize::from(def)];
+                let def = &mut self.grid_defs[def.idx()];
                 def.spans_rows |= cell.row_span().get() > 1;
                 def.spans_cols |= cell.col_span().get() > 1;
             }

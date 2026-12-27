@@ -49,7 +49,7 @@ use crate::text::probe::TextProbe;
 use crate::text::run::TextRun;
 use crate::ui::Ui;
 use crate::ui::added_shape::AddedShape;
-use crate::ui::behavior::{Behavior, Hears};
+use crate::ui::behavior::{Behavior, BehaviorCtx};
 use crate::ui::frame_asks::{FrameAsks, RecordWake};
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::layer_scope::LayerScope;
@@ -167,9 +167,15 @@ impl Recorder {
         self.routes.push(Route::Input(part, at));
     }
 
-    /// Have `hears` take what the widget `part` makes, with the state and the events of the widget
-    /// `whole` it is a part of.
-    pub(crate) fn hear<H: Hears>(&mut self, part: WidgetId, whole: WidgetId, hears: H) {
+    /// Have `hears` take each event `H` the widget `part` makes, after the part's own behavior and
+    /// ahead of the record too, with the state `S` and the events `E` of the widget `whole` it is a
+    /// part of: a color picker hears a move of its hue bar so.
+    pub(crate) fn hear<S: Default + 'static, H: 'static, E: 'static>(
+        &mut self,
+        part: WidgetId,
+        whole: WidgetId,
+        hears: impl FnMut(&mut S, &H, &mut BehaviorCtx<'_, E>) + 'static,
+    ) {
         self.routes.hear(part, whole, hears);
     }
 
@@ -394,8 +400,7 @@ impl Recorder {
         reason = "a shape and a paint are builder values, taken by value as a builder is; the draw borrows them for the call"
     )]
     pub fn add_shape<S: PaintedBy<P>, P>(&mut self, shape: S, paint: P) -> Option<AddedShape<'_>> {
-        let paint = S::prepare(paint);
-        shape.check(&paint);
+        let paint = shape.prepare(paint);
         let draw = shape.draw(&paint);
         let reads_time = draw.reads_time();
         let resolve = Resolve {

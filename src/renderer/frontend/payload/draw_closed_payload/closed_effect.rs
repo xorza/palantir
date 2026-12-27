@@ -4,14 +4,11 @@ use crate::common::span::Span;
 use crate::primitives::identity::effect_id::EffectId;
 use crate::primitives::math::domain::is_invisible;
 use crate::renderer::backdrop_captures::BackdropTicket;
-use crate::renderer::frontend::paint_sink::PaintSink;
+use crate::renderer::frontend::paint_sink::{PaintPayload, PaintSink};
 use crate::renderer::frontend::payload::brush_source::BrushSource;
+use crate::renderer::frontend::payload::draw_closed_payload::DrawClosedPayload;
 use crate::renderer::frontend::payload::draw_closed_payload::closed_fill::ClosedFill;
-use crate::renderer::frontend::payload::draw_closed_payload::{
-    ClosedPaintPayload, DrawClosedPayload,
-};
 use crate::renderer::frontend::payload::spin::Spin;
-use crate::shape::geometry::closed_geometry::PlacedClosed;
 use crate::shape::paint::capture_params::CaptureReach;
 use crate::shape::paint::lowered_border::LoweredBorder;
 use crate::shape::paint::lowered_material::LoweredMaterial;
@@ -100,10 +97,10 @@ impl ClosedEffect {
     }
 }
 
-impl ClosedPaintPayload for ClosedEffect {
+impl PaintPayload for DrawClosedPayload<ClosedEffect> {
     #[inline]
     fn faded(self, by: f32) -> Self {
-        let read = match self.read {
+        let read = match self.paint.read {
             EffectRead::Material { capture, stage } => EffectRead::Material {
                 capture,
                 stage: MaterialStage {
@@ -114,19 +111,22 @@ impl ClosedPaintPayload for ClosedEffect {
             read @ (EffectRead::Color { .. } | EffectRead::Backdrop { .. }) => read,
         };
         Self {
-            opacity: self.opacity * by,
-            read,
+            paint: ClosedEffect {
+                opacity: self.paint.opacity * by,
+                read,
+                ..self.paint
+            },
             ..self
         }
     }
 
     /// Paints nothing over a box of no extent or at no opacity.
     #[inline]
-    fn is_noop(&self, geometry: PlacedClosed) -> bool {
-        geometry.is_paint_empty() || is_invisible(self.opacity)
+    fn is_noop(&self) -> bool {
+        self.geometry.is_paint_empty() || is_invisible(self.paint.opacity)
     }
 
-    fn paint(draw: DrawClosedPayload<Self>, spin: Option<Spin>, sink: &mut impl PaintSink) {
-        sink.effect(draw, spin);
+    fn paint(self, spin: Option<Spin>, sink: &mut impl PaintSink) {
+        sink.effect(self, spin);
     }
 }

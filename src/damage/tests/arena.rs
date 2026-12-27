@@ -6,7 +6,6 @@
 //! span's length and each row count is its own size class.
 
 use crate::cascade::paint::Paint;
-use crate::common::counters::CounterSet;
 use crate::common::span::Span;
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig, one_frame};
 use crate::primitives::color::RgbaF32;
@@ -82,7 +81,7 @@ fn a_toggling_shape_count_trades_two_blocks_forever() {
     assert_eq!(settled, 10);
     assert_eq!(free_classes(&rig), 1, "the 4-row block is parked");
 
-    let before = rig.h.frames().damage().paints().counters.counts();
+    let before = *rig.h.frames().damage().paints().counters.get();
     for f in 0..FRAMES {
         rig.frame(build(3 + f % 2));
         assert_eq!(
@@ -98,7 +97,7 @@ fn a_toggling_shape_count_trades_two_blocks_forever() {
         assert_eq!(free_classes(&rig), 1, "exactly one block sits idle");
     }
 
-    let delta = rig.h.frames().damage().paints().counters.counts() - before;
+    let delta = *rig.h.frames().damage().paints().counters.get() - before;
     assert_eq!(
         (delta.allocs, delta.reuses),
         (0, FRAMES),

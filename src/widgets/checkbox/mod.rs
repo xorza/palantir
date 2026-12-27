@@ -8,12 +8,11 @@ use crate::primitives::paint::stroke::Stroke;
 use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
 use crate::theme::checkbox::CheckboxTheme;
-use crate::theme::toggle::ToggleTheme;
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
-use crate::widgets::toggle_row::{ToggleBox, ToggleFace, ToggleRow};
+use crate::widgets::toggle_row::{ToggleFace, ToggleRow};
 
 /// Boolean toggle of a bool the app keeps. A click on the row or Space flips it, which
 /// [`on_change`](crate::Response::on_change) hands over:
@@ -67,7 +66,18 @@ impl<'a> Checkbox<'a> {
         // An `Rc` bump, so the slot outlives the `&mut Recorder`.
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.checkbox);
-        self.row.show_flip::<Check>(ui, slot, self.on)
+        let face = ToggleFace::square(&slot.toggle);
+        let on = self.on;
+        self.row.show_flip(ui, face, on, |ui, _| {
+            if on {
+                ui.add_shape(
+                    Shape::polyline(&slot.check_polyline()),
+                    Stroke::new(slot.toggle.indicator, slot.check_stroke())
+                        .with_cap(LineCap::Round)
+                        .with_join(LineJoin::Round),
+                );
+            }
+        })
     }
 }
 
@@ -75,32 +85,6 @@ impl Configure for Checkbox<'_> {
     #[inline]
     fn configure(&mut self) -> Configurator<'_> {
         self.row.widget.configure()
-    }
-}
-
-#[derive(Debug)]
-struct Check;
-
-impl ToggleFace for Check {
-    type Theme = CheckboxTheme;
-
-    fn shared(theme: &CheckboxTheme) -> &ToggleTheme {
-        &theme.toggle
-    }
-
-    fn pill(_: &CheckboxTheme) -> Option<f32> {
-        None
-    }
-
-    fn paint(ui: &mut Recorder, ToggleBox { theme, checked, .. }: ToggleBox<'_, CheckboxTheme>) {
-        if checked {
-            ui.add_shape(
-                Shape::polyline(&theme.check_polyline()),
-                Stroke::new(theme.toggle.indicator, theme.check_stroke())
-                    .with_cap(LineCap::Round)
-                    .with_join(LineJoin::Round),
-            );
-        }
     }
 }
 

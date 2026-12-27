@@ -2,7 +2,6 @@
 
 use crate::common::content_hash::ContentHash;
 use crate::primitives::color::rgba_f16::RgbaF16;
-use crate::primitives::math::nan::NanCheck;
 use crate::shape::record_store::recorded_gradients::GradientId;
 
 /// No `Hash` derive: a `Gradient`'s [`GradientId`] is a per-frame index, so a derived hash would
@@ -39,12 +38,10 @@ impl LoweredBrush {
             },
         }
     }
-}
 
-/// Gradient geometry is screened at intern time, so only the solid variant needs testing.
-impl NanCheck for LoweredBrush {
+    /// Gradient geometry is screened at intern time, so only the solid variant needs testing.
     #[inline]
-    fn has_nan(&self) -> bool {
+    pub(crate) const fn has_nan(&self) -> bool {
         match self {
             Self::Solid(color) => color.has_nan(),
             Self::Gradient { .. } => false,

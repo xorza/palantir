@@ -93,7 +93,8 @@ impl Damage {
 }
 
 /// Push one screen rect into the raw-rect buffer, dropping paint-empty rects (child markers, fully
-/// clipped shapes). A whole paint span goes through `out.extend(rows.screens())`, the same gate.
+/// clipped shapes). A whole paint span goes through `out.extend(paint::screens(rows))`, the same
+/// gate.
 #[inline]
 fn push_screen(out: &mut Vec<Rect>, screen: Rect) {
     if !screen.is_paint_empty() {

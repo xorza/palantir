@@ -132,14 +132,13 @@ pub(crate) mod internals {
 
 #[cfg(test)]
 pub(crate) mod test_internals {
-    use crate::common::counters::CounterSet;
     use crate::gpu::raster::raster_atlas::counters::AtlasCounts;
     use crate::gpu::raster::text_backend::TextBackend;
 
     impl TextBackend {
         /// The glyph atlas's eviction and growth counts so far.
         pub(crate) fn atlas_counts(&self) -> AtlasCounts {
-            self.pass.atlas.counters.counts()
+            *self.pass.atlas.counters.get()
         }
     }
 }

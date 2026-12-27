@@ -2,7 +2,6 @@
 //! gesture.
 
 use std::convert::Infallible;
-use std::marker::PhantomData;
 use std::rc::Rc;
 
 use crate::common::content_hash::ContentHash;
@@ -17,7 +16,7 @@ use crate::theme::dock::DockTheme;
 use crate::theme::menu::MenuTheme;
 use crate::theme::tabs::TabsTheme;
 use crate::ui::Ui;
-use crate::ui::behavior::{Behavior, BehaviorCtx, Hears, WidgetInput};
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
@@ -164,7 +163,7 @@ impl<'a, T: DockTab> DockView<'a, T> {
         });
         if let Some(CarriedTab { group, .. }) = carried {
             ui.with_state::<TabDrag<T>, _>(id, |_, drag| drag.target = drop);
-            GivesUp::<TabDrag<T>>::on_escape(ui, group.strip_id(id), id);
+            GivesUp::on_escape(ui, group.strip_id(id), id, TabDrag::<T>::give_up);
         }
         ui.with_state::<StripTabs<T>, _>(id, |_, strips| {
             strips.0.clear();
@@ -323,59 +322,6 @@ impl<T> Default for StripTabs<T> {
     }
 }
 
-/// Makes what a pane's strip gives an operation of the dock. The strip's tabs start at `first` of
-/// [`StripTabs`].
-#[derive(Debug)]
-struct HearsStrip<T> {
-    first: usize,
-    tab: PhantomData<fn(T)>,
-}
-
-impl<T: DockTab> Hears for HearsStrip<T> {
-    type Heard = TabOperation;
-    type State = StripTabs<T>;
-    type Event = DockOperation<T>;
-
-    fn hear(
-        &mut self,
-        strips: &mut StripTabs<T>,
-        heard: &TabOperation,
-        ctx: &mut BehaviorCtx<'_, DockOperation<T>>,
-    ) {
-        let tab_at = |slot: usize| strips.0[self.first + slot];
-        ctx.events.push(match *heard {
-            TabOperation::Activate(slot) => DockOperation::ActivateTab { tab: tab_at(slot) },
-            TabOperation::Close(slot) => DockOperation::CloseTab { tab: tab_at(slot) },
-            TabOperation::Move(_) => unreachable!("a dock carries its tabs itself"),
-        });
-    }
-}
-
-/// Makes what the divider of the split at `split` gives an operation of the dock.
-#[derive(Debug)]
-struct HearsSplit<T> {
-    split: DockPath,
-    tab: PhantomData<fn(T)>,
-}
-
-impl<T: DockTab> Hears for HearsSplit<T> {
-    type Heard = Edit<SplitSize>;
-    type State = ();
-    type Event = DockOperation<T>;
-
-    fn hear(
-        &mut self,
-        (): &mut (),
-        heard: &Edit<SplitSize>,
-        ctx: &mut BehaviorCtx<'_, DockOperation<T>>,
-    ) {
-        if let Edit::Changed(size) = *heard {
-            let split = self.split;
-            ctx.events.push(DockOperation::SetSize { split, size });
-        }
-    }
-}
-
 /// The chip whose menu a right-click last opened, kept on the dock's own id: one menu at a time,
 /// since it is modal.
 #[derive(Clone, Copy, Debug)]
@@ -478,11 +424,16 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                         };
                         self.node(ui, split.child(half), child_path);
                     });
-                let hears = HearsSplit::<T> {
-                    split: path,
-                    tab: PhantomData,
-                };
-                ui.hear(splitter, self.dock, hears);
+                ui.hear(
+                    splitter,
+                    self.dock,
+                    move |(): &mut (), edit: &Edit<SplitSize>, ctx| {
+                        if let Edit::Changed(size) = *edit {
+                            ctx.events
+                                .push(DockOperation::<T>::SetSize { split: path, size });
+                        }
+                    },
+                );
             }
         }
     }
@@ -544,11 +495,21 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                     self.tabs.chip(ui, group.tabs[chip.idx], chip);
                 });
         });
-        let hears = HearsStrip::<T> {
-            first: self.first_tab,
-            tab: PhantomData,
-        };
-        ui.hear(strip_id, self.dock, hears);
+        let first = self.first_tab;
+        ui.hear(
+            strip_id,
+            self.dock,
+            move |strips: &mut StripTabs<T>, operation: &TabOperation, ctx| {
+                let tab_at = |slot: usize| strips.0[first + slot];
+                ctx.events.push(match *operation {
+                    TabOperation::Activate(slot) => {
+                        DockOperation::ActivateTab { tab: tab_at(slot) }
+                    }
+                    TabOperation::Close(slot) => DockOperation::CloseTab { tab: tab_at(slot) },
+                    TabOperation::Move(_) => unreachable!("a dock carries its tabs itself"),
+                });
+            },
+        );
         self.first_tab += group.tabs.len();
         for &tab in &group.tabs {
             if self.tabs.draggable(tab) {

@@ -10,6 +10,7 @@ mod atlas_slot;
 pub(crate) mod counters;
 pub(crate) mod packed_metadata;
 
+use crate::common::counters::BenchOnly;
 use crate::common::expiry_wheel::ExpiryWheel;
 use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::common::keyed_slab::KeyedSlab;
@@ -21,7 +22,7 @@ use crate::gpu::atlas::page_list::PageListConfig;
 use crate::gpu::atlas::tenant::{ItemOwner, Tenant};
 use crate::gpu::pipeline::raster_pipeline::raster_quad::U_BITS;
 use crate::gpu::raster::raster_atlas::atlas_slot::{AtlasSlot, PlacedRaster, SlotPlacement};
-use crate::gpu::raster::raster_atlas::counters::AtlasCounters;
+use crate::gpu::raster::raster_atlas::counters::AtlasCounts;
 use crate::gpu::raster::raster_atlas::packed_metadata::PackedMetadata;
 use crate::primitives::paint::content_type::ContentType;
 use std::fmt::Debug;
@@ -81,7 +82,7 @@ pub(super) struct RasterAtlas<K> {
     /// no eviction reaches them, so whitespace and rejected glyphs would otherwise pile up in the
     /// slab; [`Self::find`] files nothing.
     unplaced_expiry: ExpiryWheel<K>,
-    pub(super) counters: AtlasCounters,
+    pub(super) counters: BenchOnly<AtlasCounts>,
 }
 
 impl<K: Copy + Eq + Hash + Debug> RasterAtlas<K> {
@@ -90,7 +91,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterAtlas<K> {
             tenant,
             entries: KeyedSlab::default(),
             unplaced_expiry: ExpiryWheel::with_keep(EXPIRY_FRAMES),
-            counters: AtlasCounters::default(),
+            counters: BenchOnly::default(),
         }
     }
 
@@ -102,7 +103,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterAtlas<K> {
             AtlasSlot::Placed(raster) => {
                 let Some(placement) = pool.stamp(raster.handle) else {
                     self.entries.remove(key);
-                    self.counters.evictions.bump();
+                    self.counters.edit(|counts| counts.evictions += 1);
                     return None;
                 };
                 Some(Found::Raster(SlotPlacement { raster, placement }))
@@ -163,7 +164,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterAtlas<K> {
                 evicted += 1;
             }
         }
-        self.counters.evictions.edit(|n| *n += evicted);
+        self.counters.edit(|counts| counts.evictions += evicted);
     }
 
     /// Retire the non-drawing entries due at display frame `frame`, at the end of each submit.

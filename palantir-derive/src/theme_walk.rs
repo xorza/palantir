@@ -17,12 +17,12 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
     Ok(quote! {
         impl #impl_generics #walk::ThemeWalk for #name #ty_generics #where_clause {
             #[inline]
-            fn each_text<F>(&self, f: &mut F)
+            fn each<F>(&self, f: &mut F)
             where
-                F: FnMut(#walk::ThemeTextRef<'_>),
+                F: FnMut(#walk::SlotRef<'_>),
             {
                 #(
-                    #walk::ThemeWalk::each_text(&self.#fields, f);
+                    #walk::ThemeWalk::each(&self.#fields, f);
                 )*
             }
 
@@ -43,26 +43,6 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             {
                 #(
                     #walk::ThemeWalk::zip_text_mut(&mut self.#fields, &mut other.#fields, f);
-                )*
-            }
-
-            #[inline]
-            fn each_press<F>(&self, f: &mut F)
-            where
-                F: FnMut(&crate::theme::look::press_effect::PressEffect),
-            {
-                #(
-                    #walk::ThemeWalk::each_press(&self.#fields, f);
-                )*
-            }
-
-            #[inline]
-            fn each_material<F>(&self, f: &mut F)
-            where
-                F: FnMut(&crate::primitives::paint::material::Material),
-            {
-                #(
-                    #walk::ThemeWalk::each_material(&self.#fields, f);
                 )*
             }
         }
@@ -89,13 +69,7 @@ mod tests {
             .map(|field| walked.find(field).expect(field))
             .collect();
         assert!(visits.is_sorted(), "{walked}");
-        for walk in [
-            "each_text (",
-            "each_text_mut (",
-            "zip_text_mut (",
-            "each_press (",
-            "each_material (",
-        ] {
+        for walk in ["each (", "each_text_mut (", "zip_text_mut ("] {
             assert_eq!(walked.matches(walk).count(), 3, "one {walk} call a field");
         }
 

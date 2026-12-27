@@ -14,7 +14,6 @@ use crate::primitives::math::lerp::Lerp;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::text::text_input::TextInput;
 use crate::theme::switch::SwitchTheme;
-use crate::theme::toggle::ToggleTheme;
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::widget_core::configurator::Configurator;
@@ -64,7 +63,19 @@ impl<'a> Switch<'a> {
         // An `Rc` bump, so the slot outlives the `&mut Recorder`.
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.switch);
-        self.row.show_flip::<Knob>(ui, slot, self.on)
+        let track = SwitchTrack::from_theme(slot);
+        let face = ToggleFace {
+            theme: &slot.toggle,
+            // A `Canvas`, so the knob can be absolutely positioned; the width does not depend on
+            // the border, so it resolves before the body.
+            boxed: Widget::canvas()
+                .size((Sizing::fixed(track.width()), Sizing::fixed(track.height))),
+            pill: Some(track.height * 0.5),
+        };
+        let on = self.on;
+        self.row.show_flip(ui, face, on, |ui, toggle| {
+            track.record_knob(ui, slot, on, toggle);
+        })
     }
 }
 
@@ -72,66 +83,6 @@ impl Configure for Switch<'_> {
     #[inline]
     fn configure(&mut self) -> Configurator<'_> {
         self.row.widget.configure()
-    }
-}
-
-#[derive(Debug)]
-struct Knob;
-
-impl ToggleFace for Knob {
-    type Theme = SwitchTheme;
-
-    fn shared(theme: &SwitchTheme) -> &ToggleTheme {
-        &theme.toggle
-    }
-
-    /// A `Canvas`, so the knob can be absolutely positioned; the width does not depend on the
-    /// border, so it resolves before the body.
-    fn boxed(theme: &SwitchTheme) -> Widget {
-        let track = SwitchTrack::from_theme(theme);
-        Widget::canvas().size((Sizing::fixed(track.width()), Sizing::fixed(track.height)))
-    }
-
-    fn pill(theme: &SwitchTheme) -> Option<f32> {
-        Some(SwitchTrack::from_theme(theme).height * 0.5)
-    }
-
-    fn paint(
-        ui: &mut Recorder,
-        ToggleBox {
-            id,
-            theme,
-            chrome,
-            checked,
-            disabled,
-        }: ToggleBox<'_, SwitchTheme>,
-    ) {
-        // The track's content box starts where the layout's fold of its border puts it.
-        let [border, ..] = chrome.fold_padding(Spacing::ZERO).to_array();
-        let geometry = SwitchTrack::from_theme(theme).knob(border);
-        let knob_id = id.with("knob");
-        // One row from off to on, as Flutter's `Switch` runs one position. The ends are read each
-        // frame, so a theme that moves the track or changes an ink carries the knob with it.
-        let on = ui
-            .animate(
-                AnimationRequest::new(knob_id, "on", f32::from(checked)),
-                theme.toggle.defaults.transition,
-            )
-            .value;
-        let knob_x = Lerp::lerp(&geometry.off_x, &geometry.on_x, on);
-        // A spring slides the knob past an end, but a color past an end leaves the two inks.
-        let off = if disabled {
-            &theme.knob_unchecked_disabled
-        } else {
-            &theme.knob_unchecked
-        };
-        let knob_color = Lerp::lerp(off, &theme.toggle.indicator, on.clamp(0.0, 1.0));
-        let knob_chrome = Chrome::rounded(knob_color, Corners::all(geometry.knob * 0.5));
-        Widget::leaf()
-            .id(knob_id)
-            .size((Sizing::fixed(geometry.knob), Sizing::fixed(geometry.knob)))
-            .at(Vec2::new(knob_x, geometry.knob_y))
-            .record(ui, Some(&knob_chrome), |_| {});
     }
 }
 
@@ -154,6 +105,41 @@ struct KnobGeometry {
 }
 
 impl SwitchTrack {
+    /// Records the knob inside the box of `toggle`, at its place for `on`.
+    fn record_knob(self, ui: &mut Recorder, theme: &SwitchTheme, on: bool, toggle: ToggleBox<'_>) {
+        let ToggleBox {
+            id,
+            chrome,
+            disabled,
+        } = toggle;
+        // The track's content box starts where the layout's fold of its border puts it.
+        let [border, ..] = chrome.fold_padding(Spacing::ZERO).to_array();
+        let geometry = self.knob(border);
+        let knob_id = id.with("knob");
+        // One row from off to on, as Flutter's `Switch` runs one position. The ends are read each
+        // frame, so a theme that moves the track or changes an ink carries the knob with it.
+        let position = ui
+            .animate(
+                AnimationRequest::new(knob_id, "on", f32::from(on)),
+                theme.toggle.defaults.transition,
+            )
+            .value;
+        let knob_x = Lerp::lerp(&geometry.off_x, &geometry.on_x, position);
+        // A spring slides the knob past an end, but a color past an end leaves the two inks.
+        let off = if disabled {
+            &theme.knob_unchecked_disabled
+        } else {
+            &theme.knob_unchecked
+        };
+        let knob_color = Lerp::lerp(off, &theme.toggle.indicator, position.clamp(0.0, 1.0));
+        let knob_chrome = Chrome::rounded(knob_color, Corners::all(geometry.knob * 0.5));
+        Widget::leaf()
+            .id(knob_id)
+            .size((Sizing::fixed(geometry.knob), Sizing::fixed(geometry.knob)))
+            .at(Vec2::new(knob_x, geometry.knob_y))
+            .record(ui, Some(&knob_chrome), |_| {});
+    }
+
     const fn from_theme(theme: &SwitchTheme) -> Self {
         Self {
             height: theme.toggle.box_side(),

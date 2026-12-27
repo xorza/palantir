@@ -1,28 +1,19 @@
-//! Observability for the encoded-run cache, on [`TestOnly`](crate::common::counters::TestOnly)
-//! cells.
+//! Observability for the encoded-run cache, on a [`TestOnly`](crate::common::counters::TestOnly)
+//! cell.
 //!
-//! [`EncodedCounters::encodes`] tells a frame that replayed every run from a cached template from
-//! one that re-encoded them (both emit the same instances); [`EncodedCounters::expiries`] against
+//! [`EncodedCounts::encodes`] tells a frame that replayed every run from a cached template from
+//! one that re-encoded them (both emit the same instances); [`EncodedCounts::expiries`] against
 //! resident rows shows the retention bound holding. The arena under the cache is counted by
-//! [`BlockArenaCounters`](crate::common::block_arena::BlockArenaCounters) via
-//! `EncodedCache::arena`.
+//! [`BlockArenaCounts`](crate::common::block_arena::BlockArenaCounts) via `EncodedCache::arena`.
 
-use crate::common::counters::counter_snapshot;
-
-counter_snapshot! {
-    cells TestOnly, reads cfg(test);
-
-    pub(super) struct EncodedCounters;
-
-    /// One reading of an [`EncodedCounters`]'s tallies; subtract two to get what a span of frames
-    /// did.
-    pub(crate) struct EncodedCounts;
-
+/// The encoded-run cache's tallies.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct EncodedCounts {
     /// Runs through the full miss path (glyph extraction, atlas touch or raster per glyph); zero on
     /// full replay.
-    encodes: u32,
+    pub(crate) encodes: u32,
     /// Rows dropped by the sweep because their window lapsed.
-    expiries: u32,
+    pub(crate) expiries: u32,
     /// Tickets whose row was still live, so the sweep re-filed rather than dropped.
-    refiles: u32,
+    pub(crate) refiles: u32,
 }

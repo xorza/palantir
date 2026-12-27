@@ -21,7 +21,6 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::math::domain;
-use crate::primitives::packed::serde::LaneCodec;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
@@ -208,7 +207,7 @@ fn auto_id_redirects_to_call_site() {
 #[test]
 fn spacings_validate_their_kinds_authored_or_themed() {
     type Case = (&'static str, fn() -> Panel);
-    let lane = <Spacing as LaneCodec>::LANE_RULE;
+    let lane = Spacing::LANES.rule;
     let cases: &[Case] = &[
         (domain::LENGTH_RULE, || {
             Panel::vstack().default_padding(Spacing::all(-1.0))

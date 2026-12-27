@@ -63,7 +63,7 @@ impl Scopes {
             return;
         }
         self.resolved_for = cascade.key.map(|cascade| ResolvedFor { focused, cascade });
-        self.rebuilds.bump();
+        self.rebuilds.edit(|count| *count += 1);
         self.path.clear();
         self.reader_memo = None;
         self.live.clear();
@@ -236,7 +236,7 @@ pub(crate) mod test_internals {
 
     impl Scopes {
         pub(crate) const fn rebuilds(&self) -> u32 {
-            self.rebuilds.count()
+            *self.rebuilds.get()
         }
     }
 }

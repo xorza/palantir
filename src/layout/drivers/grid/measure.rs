@@ -13,7 +13,7 @@ use crate::primitives::layout::axis::Axis;
 use crate::primitives::math::num::F32Px;
 use std::num::NonZeroU16;
 
-/// [`LayoutDriver::measure`](crate::layout::drivers::LayoutDriver::measure) for `grid`.
+/// [`drivers::measure`](crate::layout::drivers::measure) for `grid`.
 pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure {
     let tree = pass.tree();
     let node = grid.node;

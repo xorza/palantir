@@ -1,7 +1,6 @@
 use crate::internals::panic_probe;
 use crate::primitives::geometry::corners::*;
 use crate::primitives::math::domain::EPS;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::serde::test_internals::{from_ron, ron_text};
 
 #[test]
@@ -96,7 +95,7 @@ fn scaled_by_multiplies_each_corner() {
 /// refuses NaN and a negative radius.
 #[test]
 fn a_radius_past_its_lane_is_refused_where_it_is_built() {
-    let rule = <Corners as LaneCodec>::LANE_RULE;
+    let rule = Corners::LANES.rule;
     for bad in [f32::NAN, f32::INFINITY, -1.0, 65520.0] {
         for lane in 0..4 {
             let mut lanes = [1.0, 2.0, 3.0, 4.0];
@@ -134,7 +133,7 @@ fn a_nan_on_any_corner_is_screened() {
         let mut lanes = [1.0, 2.0, 3.0, 4.0];
         lanes[lane] = f32::NAN;
         assert!(
-            NanCheck::has_nan(&Corners(F16x4::from_lanes(lanes))),
+            Corners(F16x4::from_lanes(lanes)).has_nan(),
             "lane {lane} went unseen",
         );
     }
@@ -211,7 +210,7 @@ fn deserialize_rejects_a_radius_f16_cannot_hold() {
         assert_eq!(parsed.is_ok(), valid, "{input}: {parsed:?}");
         if let Err(error) = parsed {
             assert!(
-                error.to_string().contains(Corners::LANE_RULE),
+                error.to_string().contains(Corners::LANES.rule),
                 "{input}: {error}"
             );
         }

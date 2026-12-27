@@ -8,7 +8,7 @@ use crate::primitives::input::key_class::KeyClass;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerButton;
-use crate::ui::behavior::{Behavior, BehaviorCtx, Hears, WidgetInput};
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
 use crate::ui::edit_end::EditEnd;
 use crate::widgets::axis_keys::{self, AxisKeys, Travel};
@@ -271,21 +271,17 @@ pub(super) struct TypesNumber<T> {
     pub(super) rule: NumberRule,
 }
 
-impl<T: Numeric> Hears for TypesNumber<T> {
-    type Heard = TextEvent;
-    type State = DragValueState;
-    type Event = Edit<T>;
-
-    fn hear(
+impl<T: Numeric> TypesNumber<T> {
+    pub(super) fn hear(
         &mut self,
         state: &mut DragValueState,
-        event: &TextEvent,
+        event: TextEvent,
         ctx: &mut BehaviorCtx<'_, Edit<T>>,
     ) {
         let DragValueState::Editing(gesture) = state else {
             return;
         };
-        match *event {
+        match event {
             TextEvent::Changed => {
                 let mut bound = self.value.bind();
                 let gesture = gesture.get_or_insert(Gesture::from(bound.stored()));

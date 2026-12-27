@@ -75,12 +75,10 @@ pub(crate) mod sealed {
         /// What `P` becomes before the draw borrows it: a box's [`Paint`](crate::Paint), or `P`.
         type Prepared;
 
-        fn prepare(paint: P) -> Self::Prepared;
-
         /// Panics unless `paint` holds its kinds and is one this shape's pipeline draws; the shape
         /// checked its own values where it was built.
         #[track_caller]
-        fn check(&self, paint: &Self::Prepared);
+        fn prepare(&self, paint: P) -> Self::Prepared;
 
         fn draw<'a>(&'a self, paint: &'a Self::Prepared) -> Draw<'a>;
     }
@@ -218,7 +216,7 @@ pub(crate) mod test_internals {
             reductions: Reductions::NONE,
             material_fallback: RgbaF32::TRANSPARENT,
         };
-        let paint = S::prepare(paint);
+        let paint = shape.prepare(paint);
         store.record(shape.draw(&paint), resolve)
     }
 
@@ -228,14 +226,6 @@ pub(crate) mod test_internals {
             &Image::from_srgba8(UVec2::new(width, 1), vec![0; width as usize * 4]).unwrap(),
             ImageRegistry::default(),
         )
-    }
-
-    /// `paint` prepared and checked against `shape` as `Ui::add_shape` does.
-    #[track_caller]
-    pub(crate) fn check<S: DrawWith<P>, P>(shape: &S, paint: P) -> S::Prepared {
-        let paint = S::prepare(paint);
-        shape.check(&paint);
-        paint
     }
 }
 

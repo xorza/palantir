@@ -8,6 +8,9 @@ use std::mem;
 
 use crate::common::type_slots::{Slot, TypeSlots};
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::click::Click;
+use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::scroll_input::ScrollInput;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerEvent;
 use crate::ui::Ui;
@@ -45,10 +48,59 @@ pub(crate) struct Made<'a> {
     pub(crate) window: &'a Window,
 }
 
-/// A closure of a row, as the kind of its edge calls it.
-pub(crate) trait RowMap<A>: 'static {
-    /// The action; `None` where the row waits for another of its widget's events.
-    fn map(&self, input: RowInput<'_>) -> Option<A>;
+/// What a [`RowInput`] of another kind than its row's panics with.
+const WRONG_EDGE: &str = "a row runs for the edge it was made for";
+
+impl<'a> RowInput<'a> {
+    fn click(self) -> Click {
+        match self {
+            Self::Widget(WidgetInput::Press(_, click) | WidgetInput::Click(_, click)) => click,
+            _ => unreachable!("{WRONG_EDGE}"),
+        }
+    }
+
+    fn drag(self) -> Drag {
+        match self {
+            Self::Widget(WidgetInput::Drag(_, drag)) => drag,
+            _ => unreachable!("{WRONG_EDGE}"),
+        }
+    }
+
+    fn scroll(self) -> ScrollInput {
+        match self {
+            Self::Widget(WidgetInput::Scroll(scroll)) => scroll,
+            _ => unreachable!("{WRONG_EDGE}"),
+        }
+    }
+
+    /// Whether a hover or a focus came or went.
+    fn level(self) -> bool {
+        match self {
+            Self::Widget(WidgetInput::Hover(on) | WidgetInput::Focus(on)) => on,
+            _ => unreachable!("{WRONG_EDGE}"),
+        }
+    }
+
+    fn event(self) -> Made<'a> {
+        match self {
+            Self::Event(made) => made,
+            _ => unreachable!("{WRONG_EDGE}"),
+        }
+    }
+
+    fn key(self) -> KeyPress {
+        match self {
+            Self::Key(press) => press,
+            _ => unreachable!("{WRONG_EDGE}"),
+        }
+    }
+
+    fn pointer(self) -> PointerEvent {
+        match self {
+            Self::Pointer(event) => event,
+            _ => unreachable!("{WRONG_EDGE}"),
+        }
+    }
 }
 
 /// The closures of one type, with the type erased.
@@ -59,13 +111,13 @@ trait Mapping<A>: Any {
 
 struct Maps<M>(Vec<M>);
 
-impl<A: 'static, M: RowMap<A>> Mapping<A> for Maps<M> {
+impl<A: 'static, M: Fn(RowInput<'_>) -> Option<A> + 'static> Mapping<A> for Maps<M> {
     fn clear(&mut self) {
         self.0.clear();
     }
 
     fn map(&self, idx: u32, input: RowInput<'_>) -> Option<A> {
-        self.0[idx as usize].map(input)
+        self.0[idx as usize](input)
     }
 }
 
@@ -117,7 +169,9 @@ impl<A: 'static> RowMaps<A> {
         }
     }
 
-    fn push<M: RowMap<A>>(&mut self, map: M) -> Slot {
+    /// Keep the closure of a row, which gives `None` where the row waits for another of its
+    /// widget's events.
+    fn push<M: Fn(RowInput<'_>) -> Option<A> + 'static>(&mut self, map: M) -> Slot {
         let store = self
             .0
             .store_of::<Maps<M>>(|| Box::new(Maps::<M>(Vec::new())));

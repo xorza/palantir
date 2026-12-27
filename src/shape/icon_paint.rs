@@ -64,16 +64,13 @@ impl PaintedBy<IconPaint> for RectShape {}
 impl sealed::DrawWith<IconPaint> for RectShape {
     type Prepared = IconPaint;
 
-    fn prepare(paint: IconPaint) -> IconPaint {
-        paint
-    }
-
     /// # Panics
     ///
     /// Unless the rect is square-cornered, which an icon's pipeline draws.
     #[track_caller]
-    fn check(&self, _paint: &IconPaint) {
+    fn prepare(&self, paint: IconPaint) -> IconPaint {
         self.assert_plain("an icon");
+        paint
     }
 
     fn draw<'a>(&'a self, paint: &'a IconPaint) -> Draw<'a> {

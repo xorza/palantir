@@ -1,7 +1,6 @@
 //! The shared `HStack [box, label]` behind the toggle widgets.
 
 use crate::primitives::geometry::corners::Corners;
-use crate::primitives::identity::icon_handle::IconHandle;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::pointer::PointerButton;
@@ -12,6 +11,7 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::text::text_input::TextInput;
 use crate::theme::check_state::CheckState;
 use crate::theme::look::theme_slot::ThemeSlot;
+use crate::theme::text_style::TextStyle;
 use crate::theme::toggle::ToggleTheme;
 use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
@@ -19,7 +19,7 @@ use crate::ui::recorder::Recorder;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
-use crate::widgets::glyph::Glyph;
+use crate::widgets::glyph;
 use crate::widgets::text::Text;
 
 /// What [`Checkbox`](crate::Checkbox), the options of a [`RadioGroup`](crate::RadioGroup) and
@@ -32,31 +32,37 @@ pub(crate) struct ToggleRow<'a> {
     pub(crate) label: TextInput<'a>,
 }
 
-/// What sets one toggle apart from its siblings: its box and what paints inside the box.
-pub(crate) trait ToggleFace {
-    type Theme;
-    /// The part of `theme` every toggle has.
-    fn shared(theme: &Self::Theme) -> &ToggleTheme;
-    /// The box child; [`ToggleRow::show`] stamps its id and chrome onto it. A square of the
-    /// [box's side](ToggleTheme::box_side) unless the toggle draws another shape.
-    fn boxed(theme: &Self::Theme) -> Widget {
-        let side = Sizing::fixed(Self::shared(theme).box_side());
-        Widget::leaf().size((side, side))
-    }
+/// What sets one toggle apart from its siblings beside what paints inside its box.
+#[derive(Debug)]
+pub(crate) struct ToggleFace<'a> {
+    /// The part of the toggle's theme every toggle has.
+    pub(crate) theme: &'a ToggleTheme,
+    /// The box child; [`ToggleRow::show`] stamps its id and chrome onto it.
+    pub(crate) boxed: Widget,
     /// Corner radius forced onto the box chrome so the radio pip and the switch track read as
     /// pills whatever the theme sets; `None` keeps the theme's.
-    fn pill(theme: &Self::Theme) -> Option<f32>;
-    fn paint(ui: &mut Recorder, toggle: ToggleBox<'_, Self::Theme>);
+    pub(crate) pill: Option<f32>,
 }
 
+impl<'a> ToggleFace<'a> {
+    /// A square box of the [side](ToggleTheme::box_side) `theme` gives, its corners the theme's.
+    pub(crate) fn square(theme: &'a ToggleTheme) -> Self {
+        let side = Sizing::fixed(theme.box_side());
+        Self {
+            theme,
+            boxed: Widget::leaf().size((side, side)),
+            pill: None,
+        }
+    }
+}
+
+/// The box of a toggle as it records, which what paints inside it reads.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct ToggleBox<'a, T> {
-    /// The box's id derives from it.
+pub(crate) struct ToggleBox<'a> {
+    /// The toggle's, which the ids inside the box derive from.
     pub(crate) id: WidgetId,
-    pub(crate) theme: &'a T,
     /// The box's resolved chrome, as the switch insets its knob by the animating border width.
     pub(crate) chrome: &'a Chrome,
-    pub(crate) checked: bool,
     pub(crate) disabled: bool,
 }
 
@@ -90,50 +96,48 @@ impl ToggleRow<'_> {
         }
     }
 
-    /// Records the row of the toggle `F` in the look of `theme`, with `glyph` between the box and the
-    /// label (a radio option shows one). A click or Space activates it.
+    /// Records the row of the toggle `face` sets apart, `paint` drawing inside its box, with
+    /// `glyph` between the box and the label (a radio option shows one). A click or Space activates
+    /// it.
     #[track_caller]
-    pub(crate) fn show<F: ToggleFace>(
+    pub(crate) fn show(
         self,
         ui: &mut Recorder,
-        theme: &F::Theme,
+        face: ToggleFace<'_>,
         checked: bool,
-        glyph: impl Glyph,
+        glyph: Option<impl FnOnce(&mut Recorder, &TextStyle)>,
+        paint: impl FnOnce(&mut Recorder, ToggleBox<'_>),
     ) -> Response {
+        let ToggleFace { theme, boxed, pill } = face;
         let Self { mut widget, label } = self;
         let response = widget.activation_response(ui, Activation::Toggle);
         let id = response.id;
 
         let ambient = ui.theme().text;
-        let slot = F::shared(theme);
-        let plan = slot.plan(&response, CheckState::from(checked), ambient);
+        let plan = theme.plan(&response, CheckState::from(checked), ambient);
         let mut look = widget.wear(ui, plan);
-        if let Some(radius) = F::pill(theme) {
+        if let Some(radius) = pill {
             look.chrome.corners = Corners::all(radius);
         }
         // The box wears it inside the row's body, a closure, where a panic loses the caller's line.
         look.chrome.validate();
         widget
             .configure()
-            .default_gap(slot.gap)
+            .default_gap(theme.gap)
             .default_child_align(VAlign::Center);
 
         widget.record(ui, None, |ui| {
-            F::boxed(theme)
+            boxed
                 .id(id.with("box"))
                 .record(ui, Some(&look.chrome), |ui| {
-                    F::paint(
-                        ui,
-                        ToggleBox {
-                            id,
-                            theme,
-                            chrome: &look.chrome,
-                            checked,
-                            disabled: response.disabled,
-                        },
-                    );
+                    let toggle = ToggleBox {
+                        id,
+                        chrome: &look.chrome,
+                        disabled: response.disabled,
+                    };
+                    paint(ui, toggle);
                 });
-            glyph.record(ui, id.with("icon"), &look.text);
+            glyph::record(ui, id.with("icon"), &look.text, glyph);
             if !label.is_empty() {
                 Text::new(label)
                     .id(id.with("label"))
@@ -147,13 +151,15 @@ impl ToggleRow<'_> {
 
     /// [`Self::show`] for a toggle of a bool that is `on`, which an activation flips.
     #[track_caller]
-    pub(crate) fn show_flip<F: ToggleFace>(
+    pub(crate) fn show_flip(
         self,
         ui: &mut Recorder,
-        theme: &F::Theme,
+        face: ToggleFace<'_>,
         on: bool,
+        paint: impl FnOnce(&mut Recorder, ToggleBox<'_>),
     ) -> Response<Edit<bool>> {
-        let response = self.show::<F>(ui, theme, on, None::<IconHandle>);
+        let glyph = None::<fn(&mut Recorder, &TextStyle)>;
+        let response = self.show(ui, face, on, glyph, paint);
         ui.behave(response.id, response.id, Flips(on));
         response.making()
     }

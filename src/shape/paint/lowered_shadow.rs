@@ -2,7 +2,6 @@
 
 use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::half_simd::F16x4;
 use crate::primitives::paint::shadow::Shadow;
 use crate::primitives::paint::shadow::ShadowKind;
@@ -79,6 +78,11 @@ impl LoweredShadow {
         }
         .inflated(geometry.halo())
     }
+
+    #[inline]
+    pub(crate) const fn has_nan(&self) -> bool {
+        self.color.has_nan() || self.geometry_f16.has_nan()
+    }
 }
 
 impl LoweredShadow {
@@ -97,12 +101,5 @@ impl LoweredShadow {
             ]),
             inset_flag: u16::from(shadow.kind == ShadowKind::Inset),
         }
-    }
-}
-
-impl NanCheck for LoweredShadow {
-    #[inline]
-    fn has_nan(&self) -> bool {
-        self.color.has_nan() || self.geometry_f16.has_nan()
     }
 }

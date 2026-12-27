@@ -485,7 +485,7 @@ fn oscillating_tree_size_reuses_both_snapshot_buffers() {
     }
     // Only non-leaf nodes earn a descriptor, so adding and dropping a leaf leaves the id sequence the
     // same every frame. Steady-state oscillation must reuse the retained map, not refill it.
-    let rebuilds_after_warmup = h.frames().layout().cache.snapshot_rebuilds.count();
+    let rebuilds_after_warmup = *h.frames().layout().cache.snapshot_rebuilds.get();
     let mut node_capacities = [
         h.frames()
             .layout()
@@ -547,7 +547,7 @@ fn oscillating_tree_size_reuses_both_snapshot_buffers() {
         assert_eq!(desc_capacities, cur_desc_capacities);
     }
     assert_eq!(
-        h.frames().layout().cache.snapshot_rebuilds.count(),
+        *h.frames().layout().cache.snapshot_rebuilds.get(),
         rebuilds_after_warmup,
         "steady-state oscillation must reuse each buffer's descriptor map",
     );
@@ -566,7 +566,7 @@ fn oscillating_tree_size_reuses_both_snapshot_buffers() {
             });
     });
     assert_eq!(
-        h.frames().layout().cache.snapshot_rebuilds.count(),
+        *h.frames().layout().cache.snapshot_rebuilds.get(),
         rebuilds_after_warmup + 1,
         "an unseen descriptor sequence must rebuild the map",
     );

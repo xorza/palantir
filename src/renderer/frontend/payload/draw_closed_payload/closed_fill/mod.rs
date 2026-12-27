@@ -2,11 +2,9 @@
 
 use crate::primitives::brush::fill_kind::FillKind;
 use crate::primitives::packed::fill_axis::FillAxis;
-use crate::renderer::frontend::paint_sink::PaintSink;
+use crate::renderer::frontend::paint_sink::{PaintPayload, PaintSink};
 use crate::renderer::frontend::payload::brush_source::BrushSource;
-use crate::renderer::frontend::payload::draw_closed_payload::{
-    ClosedPaintPayload, DrawClosedPayload,
-};
+use crate::renderer::frontend::payload::draw_closed_payload::DrawClosedPayload;
 use crate::renderer::frontend::payload::spin::Spin;
 use crate::renderer::render_buffer::gpu_fill::GpuFill;
 use crate::shape::geometry::closed_geometry::PlacedClosed;
@@ -35,14 +33,22 @@ impl ClosedFill {
             fill_axis: fill.fill_axis(),
         }
     }
-}
 
-impl ClosedPaintPayload for ClosedFill {
     #[inline]
-    fn faded(self, by: f32) -> Self {
+    pub(crate) fn faded(self, by: f32) -> Self {
         Self {
             fill: self.fill.faded(by),
             border: self.border.faded(by),
+            ..self
+        }
+    }
+}
+
+impl PaintPayload for DrawClosedPayload<ClosedFill> {
+    #[inline]
+    fn faded(self, by: f32) -> Self {
+        Self {
+            paint: self.paint.faded(by),
             ..self
         }
     }
@@ -54,12 +60,13 @@ impl ClosedPaintPayload for ClosedFill {
     /// white (the atlas row supplies the color), and `Brush::is_noop` filters all-transparent
     /// stops before lowering.
     #[inline]
-    fn is_noop(&self, geometry: PlacedClosed) -> bool {
-        geometry.is_paint_empty() || (self.fill.is_noop() && self.border.is_noop())
+    fn is_noop(&self) -> bool {
+        let ClosedFill { fill, border, .. } = self.paint;
+        self.geometry.is_paint_empty() || (fill.is_noop() && border.is_noop())
     }
 
-    fn paint(draw: DrawClosedPayload<Self>, spin: Option<Spin>, sink: &mut impl PaintSink) {
-        sink.fill(draw, spin);
+    fn paint(self, spin: Option<Spin>, sink: &mut impl PaintSink) {
+        sink.fill(self, spin);
     }
 }
 

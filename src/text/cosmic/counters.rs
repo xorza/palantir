@@ -8,35 +8,45 @@
 //! [`CosmicMeasure`]: crate::text::cosmic::CosmicMeasure
 //! [`TextShaper::measure_calls`]: crate::text::shaper::TextShaper
 
-use crate::common::counters::counter_snapshot;
-
-counter_snapshot! {
-    cells TestOnly, reads cfg(test);
-
-    /// What the shaped-buffer cache did; counters are reached directly, as [`TestOnly`] owns the
-    /// gate.
-    ///
-    /// [`TestOnly`]: crate::common::counters::TestOnly
-    pub(crate) struct CacheCounters;
-
-    /// One reading of a [`CacheCounters`]'s tallies; subtract two to get what a span of frames
-    /// did. Copied out so a test can hold a "before" across calls.
-    pub(crate) struct CacheCounts;
-
+/// What the shaped-buffer cache did; subtract two readings to get what a span of frames did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CacheCounts {
     /// Runs actually pushed through cosmic (`set_text` plus `shape_until_scroll`), the cost the
     /// other counters explain.
-    shapes: u32,
+    pub(crate) shapes: u32,
     /// Of `shapes`, the runs laid out from another key's shaped lines, with no shaping.
-    relayouts: u32,
+    pub(crate) relayouts: u32,
     /// Lookups answered from the cache, layout-side and render-side.
-    hits: u32,
+    pub(crate) hits: u32,
     /// Entries demoted to the probation window because their reuse slot moved to a different key.
-    supersedes: u32,
+    pub(crate) supersedes: u32,
     /// Buffers dropped by the end-of-frame sweep.
-    expiries: u32,
+    pub(crate) expiries: u32,
     /// Lookups that found another text's buffer under their key, which they evicted.
-    collisions: u32,
+    pub(crate) collisions: u32,
     /// Times the "…" advance was reshaped because no slot held that face; separate from
     /// `shapes`, since the probe shapes without inserting.
-    ellipsis_misses: u32,
+    pub(crate) ellipsis_misses: u32,
+}
+
+#[cfg(test)]
+mod test_internals {
+    use crate::text::cosmic::counters::CacheCounts;
+    use std::ops::Sub;
+
+    impl Sub for CacheCounts {
+        type Output = Self;
+
+        fn sub(self, before: Self) -> Self {
+            Self {
+                shapes: self.shapes - before.shapes,
+                relayouts: self.relayouts - before.relayouts,
+                hits: self.hits - before.hits,
+                supersedes: self.supersedes - before.supersedes,
+                expiries: self.expiries - before.expiries,
+                collisions: self.collisions - before.collisions,
+                ellipsis_misses: self.ellipsis_misses - before.ellipsis_misses,
+            }
+        }
+    }
 }

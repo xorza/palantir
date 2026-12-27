@@ -43,3 +43,10 @@ fn the_narrow_widths_pack_too() {
 fn a_value_wider_than_its_field_panics_in_debug() {
     let _ = Word::new().u2(0b100);
 }
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "the fields overrun the word")]
+fn a_field_past_the_word_panics_in_debug() {
+    let _ = Word::new().u32(0).u32(0).bit(false);
+}

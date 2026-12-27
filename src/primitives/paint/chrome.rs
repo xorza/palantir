@@ -8,7 +8,6 @@ use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::lerp::Lerp;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::paint::Paint;
 use crate::primitives::paint::shadow::Shadow;
@@ -132,14 +131,6 @@ impl Chrome {
     pub const fn with_shadow(mut self, shadow: Shadow) -> Self {
         self.paint.shadow = shadow;
         self
-    }
-}
-
-/// Either part can carry a NaN; `RecordStore::lower_chrome` screens it, as a `Chrome` never
-/// passes through `Shapes::push`.
-impl NanCheck for Chrome {
-    fn has_nan(&self) -> bool {
-        self.corners.has_nan() || self.paint.has_nan()
     }
 }
 

@@ -67,7 +67,6 @@ use crate::theme::error::ThemeEffectError;
 use crate::theme::expander::ExpanderTheme;
 use crate::theme::float_material::FloatMaterial;
 use crate::theme::focus_ring::FocusRingTheme;
-use crate::theme::look::press_effect::PressEffect;
 use crate::theme::menu::MenuTheme;
 use crate::theme::menu_bar::MenuBarTheme;
 use crate::theme::metrics::Metrics;
@@ -87,7 +86,7 @@ use crate::theme::tabs::TabsTheme;
 use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style::TextStyle;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use crate::theme::theme_walk::{ThemeText, ThemeTextRef, ThemeWalk};
+use crate::theme::theme_walk::{SlotRef, ThemeText, ThemeWalk};
 use crate::theme::tooltip::TooltipTheme;
 
 /// Global theme, aggregating per-widget themes. Widgets read it from `Window::theme`.
@@ -298,12 +297,20 @@ impl Theme {
 
     /// The effect each press slot names, in field order, once per slot that names it.
     pub(crate) fn press_effects(&self, mut f: impl FnMut(EffectName<PressParams>)) {
-        self.each_press(&mut |press: &PressEffect| f(press.effect));
+        self.each(&mut |slot| {
+            if let SlotRef::Press(press) = slot {
+                f(press.effect);
+            }
+        });
     }
 
     /// Each slot's material, in field order.
     pub(crate) fn materials(&self, mut f: impl FnMut(&Material)) {
-        self.each_material(&mut f);
+        self.each(&mut |slot| {
+            if let SlotRef::Material(material) = slot {
+                f(material);
+            }
+        });
     }
 
     /// Whether `effects` paints every effect the theme names. The first slot in field order that
@@ -344,17 +351,18 @@ impl Theme {
         let scale = |px: f32| px * factor;
         let ambient = self.text.with_font_size(scale(self.text.font_size));
         let mut valid = true;
-        self.each_text(&mut |text| {
-            valid &= match text {
-                ThemeTextRef::Style(style) => {
+        self.each(&mut |slot| {
+            valid &= match slot {
+                SlotRef::Style(style) => {
                     style.with_font_size(scale(style.font_size)).metrics_valid()
                 }
-                ThemeTextRef::Overrides(o) => TextStyleOverrides {
+                SlotRef::Overrides(o) => TextStyleOverrides {
                     font_size: o.font_size.map(scale),
                     ..*o
                 }
                 .apply(&ambient)
                 .metrics_valid(),
+                SlotRef::Press(_) | SlotRef::Material(_) => true,
             };
         });
         valid

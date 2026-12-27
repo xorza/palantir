@@ -4,7 +4,6 @@
 use crate::common::hash::Hasher;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::shadow::{Shadow, ShadowKind};
 use crate::shape::geometry::box_geometry::{BoxGeometry, PlacedBox};
 use crate::shape::geometry::triangle_geometry::{PlacedTriangle, TriangleGeometry};
@@ -105,10 +104,8 @@ impl ClosedGeometry {
             }
         }
     }
-}
 
-impl NanCheck for ClosedGeometry {
-    fn has_nan(&self) -> bool {
+    pub(crate) fn has_nan(&self) -> bool {
         match self {
             Self::Box(geometry) => geometry.has_nan(),
             Self::Triangle(geometry) => geometry.has_nan(),

@@ -6,7 +6,6 @@ use crate::primitives::geometry::fit::{Fit, FitMap};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::float_hash::FloatHash;
-use crate::primitives::math::nan::NanCheck;
 use crate::shape::geometry;
 use std::hash::Hasher as _;
 
@@ -43,10 +42,8 @@ impl PointPlacement {
             rect.hash_visual(h);
         }
     }
-}
 
-impl NanCheck for PointPlacement {
-    fn has_nan(&self) -> bool {
-        self.local_rect.has_nan()
+    pub(crate) fn has_nan(&self) -> bool {
+        self.local_rect.is_some_and(Rect::has_nan)
     }
 }

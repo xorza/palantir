@@ -215,7 +215,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
     /// pixels queued for the commit, or as drawing nothing where no frame could place it, so the
     /// key is a hit and its rasterizer runs once. Nothing to draw: no image, one that covers no
     /// pixels, extents or a bearing past what a slot carries, or wider than a page, which
-    /// [`AtlasCounters::oversized`](crate::gpu::raster::raster_atlas::counters::AtlasCounters)
+    /// [`AtlasCounts::oversized`](crate::gpu::raster::raster_atlas::counters::AtlasCounts)
     /// counts. [`Filed::Full`] where this frame's items fill the pool.
     pub(super) fn file(
         &mut self,
@@ -269,7 +269,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
     /// File `key`, whose raster of `size` no page holds, as drawing nothing.
     #[cold]
     fn skip_oversized(&mut self, key: K, size: UVec2, frame: u64) -> Filed {
-        self.atlas.counters.oversized.bump();
+        self.atlas.counters.edit(|counts| counts.oversized += 1);
         log::warn!(
             "{}: skipping raster {key:?} of {}x{}, larger than an atlas page",
             self.stem,
@@ -595,7 +595,7 @@ mod tests {
         );
         let undrawn = RasterOutcome::Oversized(UVec2::new(33, 1));
         assert_eq!(pass.file(&mut pool, 7, undrawn), nothing);
-        assert_eq!(pass.atlas.counters.oversized.count(), 2);
+        assert_eq!(pass.atlas.counters.get().oversized, 2);
         for key in 3..=7 {
             assert_eq!(pass.atlas.find(&mut pool, &key), Some(Found::Nothing));
         }

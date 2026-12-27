@@ -162,7 +162,7 @@ fn an_eviction_reaches_its_tenant() {
         assert_eq!(glyphs.find(&mut pool, &key(id)), Some(want), "{id} kept");
     }
     assert_eq!(glyphs.cached_len(), 3);
-    assert_eq!(glyphs.counters.evictions.count(), 3);
+    assert_eq!(glyphs.counters.get().evictions, 3);
     for placement in &held[..3] {
         assert_eq!(pool.stamp(placement.raster.handle), None);
     }

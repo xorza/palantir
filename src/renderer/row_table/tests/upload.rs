@@ -1,6 +1,5 @@
 //! The dirty runs a flush hands the GPU, and how often a steady frame rebakes.
 
-use crate::common::counters::CounterSet;
 use crate::renderer::row_table::test_internals::{baked, distinct_gradient, ramp};
 use crate::renderer::row_table::tests::support::{assert_real_row, fill_rows, runs};
 use crate::renderer::row_table::*;
@@ -38,7 +37,7 @@ fn a_small_gap_rides_in_the_run_and_a_wide_one_splits_it() {
         table.register(&ramp(10 * i + 10));
     }
     runs(&mut table);
-    let before = table.counters.counts();
+    let before = *table.counters.get();
 
     table.dirty.mark(1);
     table.dirty.mark(3);
@@ -54,7 +53,7 @@ fn a_small_gap_rides_in_the_run_and_a_wide_one_splits_it() {
         flush.bake(row, &mut texels);
         assert_eq!(texels, baked(&ramp(i)), "row {row}");
     }
-    let delta = table.counters.counts() - before;
+    let delta = *table.counters.get() - before;
     assert_eq!(delta.bakes, 0, "no row was claimed again, only uploaded");
     assert_eq!(delta.rows_uploaded, 3);
 
@@ -76,7 +75,7 @@ fn steady_state_frames_never_rebake() {
 
     let mut table = RowTable::default();
     let rows = fill_rows(&mut table, GRADIENTS);
-    let after_warmup = table.counters.counts().bakes;
+    let after_warmup = table.counters.get().bakes;
     assert_eq!(after_warmup, GRADIENTS);
 
     for frame in 1..=FRAMES {
@@ -85,7 +84,7 @@ fn steady_state_frames_never_rebake() {
         assert_eq!(fill_rows(&mut table, GRADIENTS), rows);
     }
 
-    let counts = table.counters.counts();
+    let counts = *table.counters.get();
     assert_eq!(
         counts.bakes, after_warmup,
         "a steady-state frame must not bake"
@@ -116,7 +115,7 @@ fn churn_across_frames_evicts_past_the_soft_rows() {
     }
 
     let registrations = working_set * 4;
-    let counts = table.counters.counts();
+    let counts = *table.counters.get();
     assert_eq!(counts.registrations, registrations);
     assert_eq!(counts.growths, 4);
     assert_eq!(counts.hits, 0, "cyclic churn cannot hit");
@@ -135,7 +134,7 @@ fn every_miss_bakes_exactly_one_row() {
         seen.insert(i);
         table.register(&distinct_gradient(i).ramp);
     }
-    let counts = table.counters.counts();
+    let counts = *table.counters.get();
     assert_eq!(counts.bakes, 40, "each distinct gradient baked once");
     assert_eq!(seen.len(), 40);
     assert_eq!(counts.hits, sequence.len() as u32 - 40);

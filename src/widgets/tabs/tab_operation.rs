@@ -3,7 +3,6 @@
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::math::domain;
 use crate::ui::Ui;
-use crate::ui::row_maps::{RowInput, RowMap};
 use crate::widgets::tabs::reindex;
 use crate::widgets::tabs::tab_move::TabMove;
 
@@ -50,21 +49,6 @@ impl TabOperation {
     }
 }
 
-/// [`Response::on_activate`]'s closure.
-struct ByActivation<F>(F);
-
-impl<A, F: Fn(usize) -> A + 'static> RowMap<A> for ByActivation<F> {
-    fn map(&self, input: RowInput<'_>) -> Option<A> {
-        let RowInput::Event(made) = input else {
-            unreachable!("a row runs for the edge it was made for");
-        };
-        match made.event.downcast_ref()? {
-            TabOperation::Activate(idx) => Some((self.0)(*idx)),
-            TabOperation::Close(_) | TabOperation::Move(_) => None,
-        }
-    }
-}
-
 #[expect(
     clippy::return_self_not_must_use,
     reason = "the call makes the row, whatever becomes of the response"
@@ -85,7 +69,10 @@ impl Response<TabOperation> {
         ui: &mut Ui<A>,
         map: impl Fn(usize) -> A + 'static,
     ) -> Self {
-        self.event_row(ui, ByActivation(map))
+        self.event_row(ui, move |made| match *made.event.downcast_ref()? {
+            TabOperation::Activate(idx) => Some(map(idx)),
+            TabOperation::Close(_) | TabOperation::Move(_) => None,
+        })
     }
 }
 

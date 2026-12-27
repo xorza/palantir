@@ -10,7 +10,7 @@ use crate::ui::recorder::Recorder;
 use crate::widgets::axis_keys::{AxisEnd, Travel};
 
 /// The numeric target a value widget's one body reads and writes, whatever the number's type: an
-/// `f32`, `f64`, `i32` or `i64`, borrowed. Opaque, so `From` is the one way in.
+/// `f32`, `f64`, `i32` or `i64`, borrowed. Opaque, so [`sealed::Bind`] is the one way in.
 #[expect(
     unnameable_types,
     reason = "sealed: `sealed::Bind` names it, code outside the crate never does"
@@ -25,7 +25,7 @@ pub trait Numeric: sealed::Bind + Copy + 'static {}
 impl<T: sealed::Bind + Copy + 'static> Numeric for T {}
 
 pub(crate) mod sealed {
-    use crate::widgets::bound_num::BoundNum;
+    use crate::widgets::bound_num::{BoundNum, Repr};
 
     #[expect(
         unnameable_types,
@@ -36,19 +36,29 @@ pub(crate) mod sealed {
         fn bind(&mut self) -> BoundNum<'_>;
     }
 
-    macro_rules! impl_bind {
-        ($($t:ty),*) => {
-            $(
-                impl Bind for $t {
-                    fn bind(&mut self) -> BoundNum<'_> {
-                        BoundNum::from(self)
-                    }
-                }
-            )*
-        };
+    impl Bind for i32 {
+        fn bind(&mut self) -> BoundNum<'_> {
+            BoundNum(Repr::I32(self))
+        }
     }
 
-    impl_bind!(i32, i64, f32, f64);
+    impl Bind for i64 {
+        fn bind(&mut self) -> BoundNum<'_> {
+            BoundNum(Repr::I64(self))
+        }
+    }
+
+    impl Bind for f32 {
+        fn bind(&mut self) -> BoundNum<'_> {
+            BoundNum(Repr::F32(self))
+        }
+    }
+
+    impl Bind for f64 {
+        fn bind(&mut self) -> BoundNum<'_> {
+            BoundNum(Repr::F64(self))
+        }
+    }
 }
 
 /// The four targets a [`BoundNum`] binds.
@@ -482,30 +492,6 @@ impl fmt::Display for EditText {
 
 /// The `f64`s an `i64` holds, the whole ones among them.
 const I64_SPAN: Range<f64> = i64::MIN as f64..-(i64::MIN as f64);
-
-impl<'a> From<&'a mut i32> for BoundNum<'a> {
-    fn from(v: &'a mut i32) -> Self {
-        Self(Repr::I32(v))
-    }
-}
-
-impl<'a> From<&'a mut f32> for BoundNum<'a> {
-    fn from(v: &'a mut f32) -> Self {
-        Self(Repr::F32(v))
-    }
-}
-
-impl<'a> From<&'a mut i64> for BoundNum<'a> {
-    fn from(v: &'a mut i64) -> Self {
-        Self(Repr::I64(v))
-    }
-}
-
-impl<'a> From<&'a mut f64> for BoundNum<'a> {
-    fn from(v: &'a mut f64) -> Self {
-        Self(Repr::F64(v))
-    }
-}
 
 /// The whole step nearest `offset`; the saturating cast pins huge travel and maps
 /// NaN to 0.

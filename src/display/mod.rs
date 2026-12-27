@@ -22,7 +22,7 @@ use crate::display::system_scale::SystemScale;
 use crate::display::user_scale::UserScale;
 use crate::primitives::geometry::rect::{EdgeRounding, Rect};
 use crate::primitives::geometry::size::Size;
-use crate::primitives::math::num::Vec2Ext;
+use crate::primitives::math::num;
 
 /// Display state for the current output, read by the renderer at submit, by hosts computing the
 /// logical surface rect, and by the repaint scheduler.
@@ -104,7 +104,7 @@ impl Display {
         match self.edge_rounding() {
             EdgeRounding::WholePixels => {
                 let scale = self.scale_factor();
-                (translation * scale).fast_round() / scale
+                num::fast_round(translation * scale) / scale
             }
             EdgeRounding::Exact => translation,
         }

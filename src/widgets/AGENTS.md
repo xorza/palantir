@@ -113,14 +113,15 @@ API", hold here too.
   ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/radio/)).
 - **A part of a widget has a behavior of its own, with the whole's state and events**, as a bar's
   title or an overlay's barrier. Refused: one behavior that asks each time which part was hit.
-- **A whole hears its parts**: `Hears`, private to palantir, takes a part's events into the whole's
-  state and events ahead of the record, as a color picker's do. Refused: the whole reading its parts
-  as it records, a frame late.
+- **A whole hears its parts**: `Recorder::hear`, private to palantir, takes a closure that puts a
+  part's events into the whole's state and events ahead of the record, as a color picker's do.
+  Refused: the whole reading its parts as it records, a frame late; a trait with a struct and three
+  associated types for each few lines.
 - **A composite of an app's own takes one `map`** for its parts' clicks and its own keys: `show(ui,
-  map)`, generic over the app's action, so it serves any app. Refused: `Hears` made public, a struct
-  and an `impl` a part; a second target for the rows, `on_click(&mut ui.parts_of(&whole), ..)`, whose
-  rows give the whole's events: harder to read than the closure, and each row generic over whom it
-  gives to.
+  map)`, generic over the app's action, so it serves any app. Refused: `Recorder::hear` made public,
+  the whole's state and events in each closure; a second target for the rows,
+  `on_click(&mut ui.parts_of(&whole), ..)`, whose rows give the whole's events: harder
+  to read than the closure, and each row generic over whom it gives to.
 - **A number widget is generic over its value**, `Slider<T>` over a sealed trait for `f32`, `f64`,
   `i32` and `i64`, as egui's `Numeric`, converted at the edge so one body compiles; an `f32` is
   snapped in `f64`, then rounded once. Refused: one float type, which leaves each caller of an

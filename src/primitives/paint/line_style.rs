@@ -1,7 +1,6 @@
 //! How a stroke ends, turns and breaks: [`LineCap`], [`LineJoin`] and [`Dash`].
 
 use crate::primitives::math::domain;
-use crate::primitives::math::nan::NanCheck;
 
 /// How a [`Stroke`](crate::Stroke) ends: a line, a Bézier, an arc or a polyline.
 #[repr(u8)]
@@ -76,10 +75,8 @@ impl Dash {
         domain::length(self.on);
         domain::length(self.off);
     }
-}
 
-impl NanCheck for Dash {
-    fn has_nan(&self) -> bool {
+    pub(crate) const fn has_nan(self) -> bool {
         self.on.is_nan() || self.off.is_nan()
     }
 }

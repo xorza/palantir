@@ -2,7 +2,6 @@
 //! device.
 
 mod gpu {
-    use crate::common::counters::CounterSet;
     use crate::gpu::atlas::AtlasPool;
     use crate::gpu::atlas::atlas_format::AtlasFormat;
     use crate::gpu::device::gpu::Gpu;
@@ -121,7 +120,7 @@ mod gpu {
             assert_eq!(backend.pass.instance_count(), 0, "no quad");
             assert_eq!(backend.pass.atlas.cached_len(), 1, "the key is cached");
             assert_eq!(
-                backend.pass.atlas.counters.counts().oversized,
+                backend.pass.atlas.counters.get().oversized,
                 1,
                 "rasterized once"
             );

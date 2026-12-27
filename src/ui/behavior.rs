@@ -50,25 +50,6 @@ pub struct BehaviorCtx<'a, E> {
     pub events: &'a mut Vec<E>,
 }
 
-/// What a widget made of other widgets does with what one of them made, as a color picker with a
-/// move of its hue bar, ahead of the record too: its part's behavior ran, this runs for each event it
-/// gave.
-pub(crate) trait Hears: 'static {
-    /// What the part makes.
-    type Heard: 'static;
-    /// The whole's, as a [`Behavior::State`].
-    type State: Default + 'static;
-    /// What the whole makes.
-    type Event: 'static;
-
-    fn hear(
-        &mut self,
-        state: &mut Self::State,
-        heard: &Self::Heard,
-        ctx: &mut BehaviorCtx<'_, Self::Event>,
-    );
-}
-
 /// One edge that reached a widget. A disabled widget gets none but the end of what it had begun:
 /// [`Hover`](Self::Hover) and [`Focus`](Self::Focus) of `false`, the end of a [`Drag`](Self::Drag),
 /// a [`Release`](Self::Release) and the [`Close`](Self::Close) of an overlay.

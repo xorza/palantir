@@ -2,10 +2,6 @@
 //!
 //! Children are recorded in a fixed order (vertical track, vertical thumb, horizontal track, horizontal thumb) and an absent bar arranges zero-extent, so the child list and bar ids stay stable across an overflow toggle.
 
-use crate::layout::drivers::LayoutDriver;
-use crate::layout::intrinsic::intrinsic_pass::IntrinsicPass;
-use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
-use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
 use crate::layout::measured::ContentMeasure;
 use crate::layout::pass::LayoutPass;
 use crate::layout::plane_layout::PlaneLayout;
@@ -35,11 +31,9 @@ impl Scrollbars {
     pub(super) const fn new(node: NodeId, def: ScrollbarsDefId) -> Self {
         Self { node, def }
     }
-}
 
-impl LayoutDriver for Scrollbars {
     /// Bars never inflate their scroll: the overlay reports `ZERO`. The four leaves are still measured so their `desired` rows are written; `capture_tree` stores the plane's whole column and an unwritten row would replay stale scratch.
-    fn measure(self, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure {
+    pub(super) fn measure(self, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure {
         // `tree` reborrows independently of `pass`, so the walk and the recursion coexist.
         let tree = pass.tree();
         let mut stable_from = Size::ZERO;
@@ -53,8 +47,8 @@ impl LayoutDriver for Scrollbars {
     }
 
     /// Give each bar leaf its resolved rect, zero-extent for an absent axis; child order is the recording contract above. `inner` is the overlay's arranged size (Fill on both axes).
-    fn arrange(self, pass: &mut LayoutPass<'_>, inner: Size) {
-        let resolved = pass.tree().scrollbar_defs[usize::from(self.def)];
+    pub(super) fn arrange(self, pass: &mut LayoutPass<'_>, inner: Size) {
+        let resolved = pass.tree().scrollbar_defs[self.def.idx()];
         let def = resolved.def;
         let content = pass.scroll_content(resolved.content);
         let bar_rects = |axis: Axis| {
@@ -89,17 +83,11 @@ impl LayoutDriver for Scrollbars {
         }
     }
 
-    /// Bars are absolutely placed in a reserved gutter and never floor their scroll, so the driver
-    /// contributes nothing to a parent's intrinsic and every argument goes unread.
-    fn intrinsic(self, _pass: &mut IntrinsicPass<'_>, _query: IntrinsicQuery) -> IntrinsicRange {
-        IntrinsicRange::ZERO
-    }
-
     /// The viewport's measured content, which sizes the thumbs: a sibling's, so content that
     /// stops overflowing leaves this subtree's hash and slot untouched.
-    fn outside_input(self, tree: &Tree, layout: &PlaneLayout) -> Option<Size> {
-        let content = tree.scrollbar_defs[usize::from(self.def)].content;
-        Some(layout.scroll_content[content.idx()])
+    pub(super) fn viewport_content(self, tree: &Tree, layout: &PlaneLayout) -> Size {
+        let content = tree.scrollbar_defs[self.def.idx()].content;
+        layout.scroll_content[content.idx()]
     }
 }
 

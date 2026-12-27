@@ -14,7 +14,6 @@ use crate::layout::drivers;
 use crate::layout::drivers::grid::grid_track_store::GridTrackStore;
 use crate::layout::drivers::stack::stack_scratch::StackScratch;
 use crate::layout::drivers::wrapstack::WrapScratch;
-use crate::layout::drivers::{DriverOp, LayoutDriver};
 use crate::layout::engine::LayoutEngine;
 use crate::layout::intrinsic::intrinsic_pass::IntrinsicPass;
 use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
@@ -233,7 +232,7 @@ impl LayoutPass<'_> {
                     },
                 );
                 let root = hit.root;
-                self.engine.cache.restores.bump();
+                self.engine.cache.restores.edit(|count| *count += 1);
                 // Recorded under this offer, not the one restored with the subtree: one captured
                 // under a stale offer would miss every later lookup.
                 self.engine.scratch.measure.available[cur_start] = available;
@@ -253,7 +252,9 @@ impl LayoutPass<'_> {
             available,
             intrinsic_min,
         }
-        .resolve(|inner_avail| self.measure_dispatch(node, layout, inner_avail));
+        .resolve(|inner_avail| {
+            drivers::measure(self, node, LayoutMode::from(layout.meta), inner_avail)
+        });
 
         self.engine
             .scratch
@@ -263,20 +264,10 @@ impl LayoutPass<'_> {
         measured
     }
 
-    /// Dispatch one driver measure against the derived `inner_avail`, returning raw content size
-    /// and floor. Called once per `measure`; `NodeSlot::resolve` says why a Fill axis growing past
-    /// `available` needs no re-measure.
-    fn measure_dispatch(
-        &mut self,
-        node: NodeId,
-        layout: LayoutCore,
-        inner_avail: Size,
-    ) -> ContentMeasure {
-        MeasureOp {
-            pass: self,
-            inner_avail,
-        }
-        .dispatch(node, LayoutMode::from(layout.meta))
+    /// A leaf's size: its text, shaped in the offered width.
+    pub(super) fn measure_leaf(&mut self, node: NodeId, inner_avail: Size) -> ContentMeasure {
+        let runs = TextShapeInput::on_leaf(self.tree(), self.input.interned_text, node);
+        self.shape_text_runs(node, inner_avail.w, runs)
     }
 
     /// Top-down arrange dispatcher. `slot` is the margin-inclusive rect the parent reserved. A
@@ -292,18 +283,14 @@ impl LayoutPass<'_> {
         self.engine.scratch.local[node.idx()] = slot.min;
         let rendered = place(self.origin, slot, layout.margin);
         let mode = LayoutMode::from(layout.meta);
-        let slot_pure = drivers::outside_input(tree, self.out, node).is_none();
+        let slot_pure = drivers::outside_input(tree, self.out, node, mode).is_none();
         if slot_pure && self.replay_arranged(node, rendered) {
             return;
         }
         self.out.rect[node.idx()] = rendered;
         let inner = layout.inner_rect(rendered);
         let parent = mem::replace(&mut self.origin, inner.min);
-        ArrangeOp {
-            pass: self,
-            inner: inner.size,
-        }
-        .dispatch(node, mode);
+        drivers::arrange(self, node, mode, inner.size);
         self.origin = parent;
     }
 
@@ -311,7 +298,7 @@ impl LayoutPass<'_> {
     /// `false` means arrange normally. Sound because arrange's only output is `out.rect` and the
     /// slot origins, and the measure hit proves authoring and `desired` identical, so arrange is a
     /// pure function of the slot. That holds for drivers whose arrange stays inside their subtree;
-    /// the caller gates on [`LayoutDriver::outside_input`].
+    /// the caller gates on [`drivers::outside_input`].
     ///
     /// Two of three slot outcomes replay:
     ///
@@ -355,7 +342,7 @@ impl LayoutPass<'_> {
         dst[0] = rendered;
         // As a cold arrange sends every descendant of a grid with no cells to its inner origin.
         let places_nothing = |layout: LayoutCore| match LayoutMode::from(layout.meta) {
-            LayoutMode::Grid(def) => tree.grid_defs[usize::from(def)].is_empty(),
+            LayoutMode::Grid(def) => tree.grid_defs[def.idx()].is_empty(),
             _ => false,
         };
         if places_nothing(layouts[start]) {
@@ -483,43 +470,6 @@ impl LayoutPass<'_> {
         self.out.text_shapes.push(run.shaped);
         run
     }
-}
-
-#[derive(Debug)]
-struct MeasureOp<'op, 'pass> {
-    pass: &'op mut LayoutPass<'pass>,
-    inner_avail: Size,
-}
-
-impl DriverOp for MeasureOp<'_, '_> {
-    type Output = ContentMeasure;
-
-    fn run<D: LayoutDriver>(self, driver: D) -> ContentMeasure {
-        driver.measure(self.pass, self.inner_avail)
-    }
-
-    fn leaf(self, node: NodeId) -> ContentMeasure {
-        let Self { pass, inner_avail } = self;
-        let (tree, interned_text) = (pass.tree(), pass.input.interned_text);
-        let runs = TextShapeInput::on_leaf(tree, interned_text, node);
-        pass.shape_text_runs(node, inner_avail.w, runs)
-    }
-}
-
-#[derive(Debug)]
-struct ArrangeOp<'op, 'pass> {
-    pass: &'op mut LayoutPass<'pass>,
-    inner: Size,
-}
-
-impl DriverOp for ArrangeOp<'_, '_> {
-    type Output = ();
-
-    fn run<D: LayoutDriver>(self, driver: D) {
-        driver.arrange(self.pass, self.inner);
-    }
-
-    fn leaf(self, _node: NodeId) {}
 }
 
 /// Zeroes `rects`, each placed at `min`.

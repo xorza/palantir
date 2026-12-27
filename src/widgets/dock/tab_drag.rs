@@ -6,7 +6,7 @@ use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::widgets::dock::dock_operation::DockOperation;
 use crate::widgets::dock::dock_tab::DockTab;
 use crate::widgets::dock::pane_geometry::DropTarget;
-use crate::widgets::tabs::tab_carry::{HoldsCarry, TabCarry};
+use crate::widgets::tabs::tab_carry::TabCarry;
 
 /// A tab mid-drag, kept on the dock's own id since only the widget can act on a half-finished drag.
 ///
@@ -29,8 +29,8 @@ impl<T> Default for TabDrag<T> {
     }
 }
 
-impl<T: DockTab> HoldsCarry for TabDrag<T> {
-    fn give_up(&mut self) {
+impl<T> TabDrag<T> {
+    pub(super) fn give_up(&mut self) {
         *self = Self::default();
     }
 }

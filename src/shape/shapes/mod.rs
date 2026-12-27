@@ -5,7 +5,6 @@ use std::hash::Hash as _;
 
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
-use crate::primitives::math::nan::NanCheck;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::shape::record::ShapeRecord;
 

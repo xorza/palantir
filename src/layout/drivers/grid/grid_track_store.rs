@@ -102,7 +102,7 @@ impl GridTrackStore {
     /// cleared by [`Self::reset_for`].
     pub(super) fn debug_assert_unmeasured(&self, def: GridDefId) {
         debug_assert!(
-            self.slots[usize::from(def)]
+            self.slots[def.idx()]
                 .iter()
                 .all(|slot| slot.total.is_none()),
             "grid {def:?} measured twice on one plane; its hug accumulators would carry over",
@@ -141,11 +141,11 @@ impl GridTrackStore {
     }
 
     fn slot(&self, id: GridAxisId) -> &TrackSlot {
-        &self.slots[usize::from(id.def)][axis_idx(id.axis)]
+        &self.slots[id.def.idx()][axis_idx(id.axis)]
     }
 
     fn slot_mut(&mut self, id: GridAxisId) -> &mut TrackSlot {
-        &mut self.slots[usize::from(id.def)][axis_idx(id.axis)]
+        &mut self.slots[id.def.idx()][axis_idx(id.axis)]
     }
 
     fn range(&self, id: GridAxisId) -> Range<usize> {

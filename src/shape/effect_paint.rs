@@ -157,13 +157,10 @@ impl<U: EffectParams, K: EffectKind> fmt::Debug for EffectPaint<U, K> {
 impl<S: ClosedShape, U: EffectParams, K: EffectKind> sealed::DrawWith<EffectPaint<U, K>> for S {
     type Prepared = EffectPaint<U, K>;
 
-    fn prepare(paint: EffectPaint<U, K>) -> EffectPaint<U, K> {
-        paint
-    }
-
     #[track_caller]
-    fn check(&self, paint: &EffectPaint<U, K>) {
+    fn prepare(&self, paint: EffectPaint<U, K>) -> EffectPaint<U, K> {
         self.check_effect(K::erase(&paint.read));
+        paint
     }
 
     fn draw<'a>(&'a self, paint: &'a EffectPaint<U, K>) -> Draw<'a> {

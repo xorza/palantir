@@ -22,7 +22,7 @@ use crate::text::font_weight::FontWeight;
 use crate::text::wrap::TextWrap;
 use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use crate::ui::behavior::{Behavior, BehaviorCtx, Hears, WidgetInput};
+use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::commands::UiCommands;
 use crate::ui::edit_end::EditEnd;
 use crate::ui::recorder::Recorder;
@@ -80,27 +80,6 @@ impl Behavior for OpensEditor {
 
 /// Beside Enter, as a file manager's rename.
 const OPENS: Shortcut = Shortcut::key(Key::F2);
-
-/// Shows the label again as its editor's session ends.
-#[derive(Debug)]
-struct ClosesEditor;
-
-impl Hears for ClosesEditor {
-    type Heard = TextEvent;
-    type State = EditableLabelState;
-    type Event = Infallible;
-
-    fn hear(
-        &mut self,
-        state: &mut EditableLabelState,
-        event: &TextEvent,
-        _: &mut BehaviorCtx<'_, Infallible>,
-    ) {
-        if let TextEvent::Ended(_) = event {
-            state.editing = false;
-        }
-    }
-}
 
 /// Text that shows as a label and opens a [`TextEdit`] of itself on a double click, or on Enter or F2
 /// while it holds focus, as GTK4's `EditableLabel` does: Enter or a blur commits, Escape keeps the
@@ -317,7 +296,17 @@ impl<'a> EditableLabel<'a> {
     }
 
     fn show_editor(self, ui: &mut Recorder, id: WidgetId) -> Response<TextEvent> {
-        ui.hear(id, id, ClosesEditor);
+        ui.hear(
+            id,
+            id,
+            |state: &mut EditableLabelState,
+             event: &TextEvent,
+             _: &mut BehaviorCtx<'_, Infallible>| {
+                if let TextEvent::Ended(_) = event {
+                    state.editing = false;
+                }
+            },
+        );
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.text_edit);
         let extent = self.extent();

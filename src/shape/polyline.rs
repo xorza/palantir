@@ -151,16 +151,12 @@ impl PaintedBy<Stroke> for PolylineShape<'_> {}
 impl sealed::DrawWith<Stroke> for PolylineShape<'_> {
     type Prepared = Stroke;
 
-    fn prepare(paint: Stroke) -> Stroke {
-        paint
-    }
-
     /// # Panics
     ///
     /// Unless the stroke holds its kinds and draws no ramp and no dash, and each vertex color
     /// times the stroke's color is a color.
     #[track_caller]
-    fn check(&self, stroke: &Stroke) {
+    fn prepare(&self, stroke: Stroke) -> Stroke {
         stroke.validate();
         assert!(stroke.ramp.is_none(), "a polyline draws no ramp");
         assert!(stroke.dash.is_none(), "a polyline draws no dash");
@@ -170,6 +166,7 @@ impl sealed::DrawWith<Stroke> for PolylineShape<'_> {
                 check_color_products(colors, stroke.color);
             }
         }
+        stroke
     }
 
     fn draw<'d>(&'d self, stroke: &'d Stroke) -> Draw<'d> {

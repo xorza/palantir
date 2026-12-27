@@ -2,8 +2,6 @@
 //! [`PopupTrigger`](crate::PopupTrigger) and [`Menu`](crate::Menu).
 
 use std::convert::Infallible;
-use std::fmt;
-use std::marker::PhantomData;
 
 use glam::Vec2;
 
@@ -38,59 +36,66 @@ struct Opened {
     landing: Option<MenuLanding>,
 }
 
-/// How a trigger's popup is open, in the state map under the trigger's id. `K` is the widget that
-/// owns the row, so a trigger a [`PopupTrigger`](crate::PopupTrigger) drops a panel from and a
-/// [`Menu`](crate::Menu) raises a context menu on keeps two. A trigger has one menu row:
-/// [`Menu::context`](crate::Menu::context) and [`Menu::below`](crate::Menu::below) share it.
-pub(crate) struct TriggerRow<K> {
-    /// `None` while it is closed.
-    open: Option<Opened>,
-    of: PhantomData<fn() -> K>,
+/// The widget that keeps a trigger's popup. Each has an open state of its own, so a trigger a
+/// [`PopupTrigger`](crate::PopupTrigger) drops a panel from and a [`Menu`](crate::Menu) raises a
+/// context menu on keeps two. [`Menu::context`](crate::Menu::context) and
+/// [`Menu::below`](crate::Menu::below) share the menu's.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum TriggerOwner {
+    Popup,
+    Menu,
+    ColorButton,
+    ComboBox,
 }
 
-impl<K> Default for TriggerRow<K> {
-    fn default() -> Self {
-        Self {
-            open: None,
-            of: PhantomData,
+impl TriggerOwner {
+    const COUNT: usize = 4;
+
+    /// Whether its popup of `trigger` is open. Mints no row.
+    pub(crate) fn is_open(self, window: &Window, trigger: WidgetId) -> bool {
+        window
+            .state::<TriggerRow>(trigger)
+            .is_some_and(|row| row.is_shown(self))
+    }
+
+    pub(crate) fn open(self, commands: &mut UiCommands, trigger: WidgetId, opening: Opening) {
+        commands.change_state::<TriggerRow>(trigger, move |row| row.put(self, opening, None));
+    }
+
+    pub(crate) fn close(self, commands: &mut UiCommands, trigger: WidgetId) {
+        commands.change_state::<TriggerRow>(trigger, move |row| row.close(self));
+    }
+
+    /// Close its popup of `trigger` from its record, as one whose trigger went disabled: it is a
+    /// tree of its own and would keep taking input. Mints no row.
+    pub(crate) fn close_now(self, ui: &mut Recorder, trigger: WidgetId) {
+        if self.is_open(ui, trigger) {
+            ui.with_state::<TriggerRow, _>(trigger, |_, row| row.close(self));
         }
     }
 }
 
-impl<K> fmt::Debug for TriggerRow<K> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("TriggerRow").field(&self.open).finish()
-    }
-}
+/// How a trigger's popups are open, in the state map under the trigger's id: one entry a
+/// [`TriggerOwner`], `None` while its popup is closed.
+#[derive(Debug, Default)]
+pub(crate) struct TriggerRow([Option<Opened>; TriggerOwner::COUNT]);
 
-impl<K: 'static> TriggerRow<K> {
-    pub(crate) const fn is_shown(&self) -> bool {
-        self.open.is_some()
-    }
-
-    pub(crate) const fn put(&mut self, opening: Opening, landing: Option<MenuLanding>) {
-        self.open = Some(Opened { opening, landing });
+impl TriggerRow {
+    pub(crate) const fn is_shown(&self, owner: TriggerOwner) -> bool {
+        self.0[owner as usize].is_some()
     }
 
-    /// Mints no row.
-    pub(crate) fn is_open(window: &Window, trigger: WidgetId) -> bool {
-        window.state::<Self>(trigger).is_some_and(Self::is_shown)
+    pub(crate) const fn put(
+        &mut self,
+        owner: TriggerOwner,
+        opening: Opening,
+        landing: Option<MenuLanding>,
+    ) {
+        self.0[owner as usize] = Some(Opened { opening, landing });
     }
 
-    pub(crate) fn open(commands: &mut UiCommands, trigger: WidgetId, opening: Opening) {
-        commands.change_state::<Self>(trigger, move |row| row.put(opening, None));
-    }
-
-    pub(crate) fn close(commands: &mut UiCommands, trigger: WidgetId) {
-        commands.change_state::<Self>(trigger, |row| row.open = None);
-    }
-
-    /// Close the popup of `trigger` from its record, as one whose trigger went disabled: it is a tree
-    /// of its own and would keep taking input. Mints no row.
-    pub(crate) fn close_now(ui: &mut Recorder, trigger: WidgetId) {
-        if Self::is_open(ui, trigger) {
-            ui.with_state::<Self, _>(trigger, |_, row| row.open = None);
-        }
+    const fn close(&mut self, owner: TriggerOwner) {
+        self.0[owner as usize] = None;
     }
 }
 
@@ -104,31 +109,32 @@ pub(crate) enum OpensOn {
 }
 
 /// Opens the popup of the trigger it is given to.
-struct Opens<K> {
+#[derive(Debug)]
+struct Opens {
     on: OpensOn,
-    of: PhantomData<fn() -> K>,
+    owner: TriggerOwner,
 }
 
-impl<K: 'static> Behavior for Opens<K> {
-    type State = TriggerRow<K>;
+impl Behavior for Opens {
+    type State = TriggerRow;
     type Event = Infallible;
 
     fn update(
         &mut self,
-        row: &mut TriggerRow<K>,
+        row: &mut TriggerRow,
         input: WidgetInput<'_>,
         _: &mut BehaviorCtx<'_, Infallible>,
     ) {
         match (self.on, input) {
             (OpensOn::Click, WidgetInput::Click(PointerButton::Left, _)) => {
-                if row.is_shown() {
-                    row.open = None;
+                if row.is_shown(self.owner) {
+                    row.close(self.owner);
                 } else {
-                    row.put(Opening::Below, None);
+                    row.put(self.owner, Opening::Below, None);
                 }
             }
             (OpensOn::SecondaryClick, WidgetInput::Click(PointerButton::Right, click)) => {
-                row.put(Opening::At(click.at), None);
+                row.put(self.owner, Opening::At(click.at), None);
             }
             _ => {}
         }
@@ -136,20 +142,21 @@ impl<K: 'static> Behavior for Opens<K> {
 }
 
 /// Closes the trigger's row as the popup it is given to closes.
-struct ClosesRow<K>(PhantomData<fn() -> K>);
+#[derive(Debug)]
+struct ClosesRow(TriggerOwner);
 
-impl<K: 'static> Behavior for ClosesRow<K> {
-    type State = TriggerRow<K>;
+impl Behavior for ClosesRow {
+    type State = TriggerRow;
     type Event = Infallible;
 
     fn update(
         &mut self,
-        row: &mut TriggerRow<K>,
+        row: &mut TriggerRow,
         input: WidgetInput<'_>,
         _: &mut BehaviorCtx<'_, Infallible>,
     ) {
         if let WidgetInput::Close(_) = input {
-            row.open = None;
+            row.close(self.0);
         }
     }
 }
@@ -171,25 +178,25 @@ impl Trigger {
         }
     }
 
-    /// Record `popup` with `body` while the trigger's row is open. `opens` says which click of the
-    /// trigger opens it, `None` for one that only a call opens.
-    pub(crate) fn show<'p, U: Recording, K: 'static, R>(
+    /// Record `popup` with `body` while `owner`'s popup of the trigger is open. `opens` says which
+    /// click of the trigger opens it, `None` for one that only a call opens.
+    pub(crate) fn show<'p, U: Recording, R>(
         self,
         ui: &mut U,
+        owner: TriggerOwner,
         opens: Option<OpensOn>,
         popup: impl FnOnce(&Recorder) -> Popup<'p>,
         body: impl FnOnce(&mut U) -> R,
     ) -> Option<InnerResponse<R, OverlayClose>> {
         let recorder = ui.recorder();
         if let Some(on) = opens {
-            let of = PhantomData;
-            recorder.behave(self.id, self.id, Opens::<K> { on, of });
+            recorder.behave(self.id, self.id, Opens { on, owner });
         }
         if self.disabled {
-            TriggerRow::<K>::close_now(recorder, self.id);
+            owner.close_now(recorder, self.id);
             return None;
         }
-        let Opened { opening, landing } = recorder.state::<TriggerRow<K>>(self.id)?.open?;
+        let Opened { opening, landing } = recorder.state::<TriggerRow>(self.id)?.0[owner as usize]?;
         let popup = |ui: &Recorder| {
             let popup = popup(ui);
             match landing {
@@ -199,7 +206,7 @@ impl Trigger {
         };
         let shown = self.show_open(ui, opening, popup, body)?;
         ui.recorder()
-            .behave(shown.response.id, self.id, ClosesRow::<K>(PhantomData));
+            .behave(shown.response.id, self.id, ClosesRow(owner));
         Some(shown)
     }
 

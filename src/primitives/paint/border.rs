@@ -4,7 +4,6 @@ use crate::primitives::color::{self, RgbaF32};
 use crate::primitives::math::animatable::PX_SETTLE_EPS;
 use crate::primitives::math::domain;
 use crate::primitives::math::domain::is_invisible;
-use crate::primitives::math::nan::NanCheck;
 use palantir_derive::{Animatable, Lerp};
 
 /// A box's edge: one color and one width, painted inside the box's boundary, as CSS's `border`
@@ -69,11 +68,9 @@ impl Border {
     pub const fn new(color: RgbaF32, width: f32) -> Self {
         Self { color, width }
     }
-}
 
-impl NanCheck for Border {
     #[inline]
-    fn has_nan(&self) -> bool {
+    pub(crate) const fn has_nan(&self) -> bool {
         self.color.has_nan() || self.width.is_nan()
     }
 }

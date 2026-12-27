@@ -12,7 +12,6 @@ use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::color::{self, RgbaF32};
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::lerp::Lerp;
-use crate::primitives::math::nan::NanCheck;
 
 /// Paint source for gradient-capable fills; gradient morphs snap across variants.
 // Not `Copy`: the gradient variants carry inline stops and the recording chain threads a brush
@@ -64,6 +63,14 @@ impl Brush {
         match self {
             Self::Solid(c) => Some(*c),
             Self::Gradient(_) => None,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn has_nan(&self) -> bool {
+        match self {
+            Self::Solid(color) => color.has_nan(),
+            Self::Gradient(gradient) => gradient.has_nan(),
         }
     }
 }
@@ -182,16 +189,6 @@ impl Animatable for Brush {
                 *self = target.clone();
             }
             *velocity = Self::zero();
-        }
-    }
-}
-
-impl NanCheck for Brush {
-    #[inline]
-    fn has_nan(&self) -> bool {
-        match self {
-            Self::Solid(color) => color.has_nan(),
-            Self::Gradient(gradient) => gradient.has_nan(),
         }
     }
 }

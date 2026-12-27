@@ -5,7 +5,6 @@ use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::float_hash::FloatHash;
-use crate::primitives::math::nan::NanCheck;
 use crate::shape::geometry;
 use glam::Vec2;
 use std::hash::{Hash as _, Hasher as _};
@@ -33,11 +32,9 @@ impl BoxGeometry {
         local_rect.hash_visual(h);
         outline.hash_into(h);
     }
-}
 
-impl NanCheck for BoxGeometry {
-    fn has_nan(&self) -> bool {
-        self.local_rect.has_nan() || self.outline.has_nan()
+    pub(crate) fn has_nan(&self) -> bool {
+        self.local_rect.is_some_and(Rect::has_nan) || self.outline.has_nan()
     }
 }
 
@@ -96,10 +93,8 @@ impl BoxOutline {
             }
         }
     }
-}
 
-impl NanCheck for BoxOutline {
-    fn has_nan(&self) -> bool {
+    pub(crate) const fn has_nan(&self) -> bool {
         match self {
             Self::Rect(corners) => corners.has_nan(),
             Self::Circle => false,

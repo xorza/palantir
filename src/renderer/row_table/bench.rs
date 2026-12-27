@@ -11,12 +11,11 @@
 //! - `miss/*`: a never-seen gradient every iteration, so it misses, evicts and re-bakes
 //!   regardless of table size.
 //!
-//! Both assert against [`RowTableCounters`](super::counters::RowTableCounters) first, so a
+//! Both assert against [`RowTableCounts`](super::counters::RowTableCounts) first, so a
 //! fixture that stops doing what its name says fails loudly.
 
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
-use crate::common::counters::CounterSet;
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
@@ -49,7 +48,7 @@ fn gradient_for(seed: u32) -> ColorRamp {
 fn filled(capacity: u32) -> RowTable {
     let mut table = RowTable::new(RowTableConfig::of_device(capacity));
     let mut seed = 0u32;
-    while table.capacity() < capacity || table.counters.counts().bakes < capacity - 1 {
+    while table.capacity() < capacity || table.counters.get().bakes < capacity - 1 {
         seed += 1;
         table.register(&gradient_for(seed));
         assert!(seed < capacity * 4, "fill made no progress");
@@ -74,12 +73,12 @@ pub(crate) fn atomic(c: &mut Criterion) {
                 let resident: Vec<ColorRamp> = (capacity - WORKING_SET..capacity)
                     .map(gradient_for)
                     .collect();
-                let before = table.counters.counts().bakes;
+                let before = table.counters.get().bakes;
                 for ramp in &resident {
                     black_box(table.register(ramp));
                 }
                 assert_eq!(
-                    table.counters.counts().bakes,
+                    table.counters.get().bakes,
                     before,
                     "hit/{capacity} fixture re-baked: the working set is not resident",
                 );
@@ -98,23 +97,23 @@ pub(crate) fn atomic(c: &mut Criterion) {
                 // Churn: a never-registered gradient every iteration, so a miss is independent of
                 // table size.
                 let mut table = filled(capacity);
-                let (hits, bakes) = (table.counters.counts().hits, table.counters.counts().bakes);
+                let (hits, bakes) = (table.counters.get().hits, table.counters.get().bakes);
                 for k in 0..16 {
                     table.flush();
                     table.advance_to(table.frame() + 2);
                     black_box(table.register(&gradient_for(CHURN_BASE + k)));
                 }
                 assert_eq!(
-                    table.counters.counts().hits,
+                    table.counters.get().hits,
                     hits,
                     "miss/{capacity} fixture hit the index: the churn seeds overlap the fill",
                 );
                 assert_eq!(
-                    table.counters.counts().bakes - bakes,
+                    table.counters.get().bakes - bakes,
                     16,
                     "miss/{capacity} fixture must bake exactly once per registration",
                 );
-                let growths = table.counters.counts().growths;
+                let growths = table.counters.get().growths;
                 let mut seed = CHURN_BASE + 16;
                 b.iter(|| {
                     // A submit's flush bakes the row the last miss claimed; two frames on, past
@@ -126,7 +125,7 @@ pub(crate) fn atomic(c: &mut Criterion) {
                     black_box(table.register(&gradient_for(seed)))
                 });
                 assert_eq!(
-                    table.counters.counts().growths,
+                    table.counters.get().growths,
                     growths,
                     "miss/{capacity} grew the table: it measured a ratchet, not churn",
                 );

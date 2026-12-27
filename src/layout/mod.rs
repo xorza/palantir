@@ -1,7 +1,7 @@
 //! Layout: the measure and arrange passes over a recorded forest, and the per-plane rect tables they
 //! produce. [`LayoutEngine`](engine::LayoutEngine) owns the scratch, text system and measure cache; the
 //! finalized [`Layout`] is threaded out to cascade, encoder, hit testing and scroll refresh. Each
-//! container kind is a [`LayoutDriver`](drivers::LayoutDriver) reached through one dispatch.
+//! container kind is a module of [`drivers`], reached by a match over its mode.
 //!
 //! # Decisions
 //!

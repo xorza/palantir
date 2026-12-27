@@ -26,22 +26,22 @@ pub(crate) struct CascadeCounters {
 impl CascadeCounters {
     #[inline]
     pub(crate) fn full_rebuild(&mut self) {
-        self.full_rebuilds.bump();
+        self.full_rebuilds.edit(|count| *count += 1);
     }
 
     #[inline]
     pub(crate) fn abandoned_incremental(&mut self) {
-        self.abandoned_incrementals.bump();
+        self.abandoned_incrementals.edit(|count| *count += 1);
     }
 
     #[inline]
     pub(crate) fn repack(&mut self) {
-        self.repacks.bump();
+        self.repacks.edit(|count| *count += 1);
     }
 
     #[inline]
     pub(crate) fn refreshed_node(&mut self) {
-        self.refreshed_nodes.bump();
+        self.refreshed_nodes.edit(|count| *count += 1);
     }
 
     #[inline]
@@ -57,11 +57,11 @@ pub(crate) mod internals {
 
     impl CascadeCounters {
         pub(crate) const fn full_rebuilds(&self) -> u32 {
-            self.full_rebuilds.count()
+            *self.full_rebuilds.get()
         }
 
         pub(crate) const fn abandoned_incrementals(&self) -> u32 {
-            self.abandoned_incrementals.count()
+            *self.abandoned_incrementals.get()
         }
 
         pub(crate) const fn ran(&self) -> bool {
@@ -76,11 +76,11 @@ pub(crate) mod test_internals {
 
     impl CascadeCounters {
         pub(crate) fn repacks(&self) -> u32 {
-            self.repacks.count()
+            *self.repacks.get()
         }
 
         pub(crate) fn refreshed_nodes(&self) -> u32 {
-            self.refreshed_nodes.count()
+            *self.refreshed_nodes.get()
         }
     }
 }

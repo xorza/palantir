@@ -2,8 +2,7 @@
 
 use glam::Vec2;
 
-use crate::cascade::paint::Paint;
-use crate::cascade::paint::PaintRows;
+use crate::cascade::paint::{self, Paint};
 use crate::damage::Damage;
 use crate::damage::region::{DamageRegion, MergePolicy};
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
@@ -92,7 +91,7 @@ fn off_surface_first_seen_node_skips_prev_insert() {
         },
     ];
     assert!(
-        !straddling.any_on_surface(Rect::new(0.0, 0.0, 100.0, 100.0)),
+        !paint::any_on_surface(&straddling, Rect::new(0.0, 0.0, 100.0, 100.0)),
         "the union can cross the surface even though no paint row does",
     );
 

@@ -1,7 +1,6 @@
 //! Linear RGB in four f16 lanes: the lowered color every draw lane carries.
 
 use crate::primitives::color::RgbaF32;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::half_simd::F16x4;
 
 /// Linear-RGB color packed as four f16 lanes in 8 B (align 2), half of `RgbaF32` at display
@@ -61,6 +60,11 @@ impl RgbaF16 {
     pub(crate) const fn as_u64(self) -> u64 {
         self.0.as_u64()
     }
+
+    #[inline]
+    pub(crate) const fn has_nan(self) -> bool {
+        self.0.has_nan()
+    }
 }
 
 /// `v`, or zero when it is negative; a NaN is kept, where `f32::max` would drop it.
@@ -74,12 +78,5 @@ impl From<RgbaF16> for RgbaF32 {
     fn from(c: RgbaF16) -> Self {
         let [r, g, b, a] = c.0.lanes();
         Self { r, g, b, a }
-    }
-}
-
-impl NanCheck for RgbaF16 {
-    #[inline]
-    fn has_nan(&self) -> bool {
-        self.0.has_nan()
     }
 }

@@ -1,7 +1,7 @@
 use ::serde::de::value::{Error, MapDeserializer, SeqDeserializer};
 
 use crate::primitives::packed::serde::test_internals::{from_ron, ron_text};
-use crate::primitives::packed::serde::{LaneCodec, TwoNode, deserialize_lanes, serialize_lanes};
+use crate::primitives::packed::serde::{LaneFormat, TwoNode};
 use ::serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::iter;
 
@@ -10,35 +10,22 @@ use std::iter;
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct TestLanes([f32; 4]);
 
-impl LaneCodec for TestLanes {
-    const FIELDS: &'static [&'static str] = &["a", "b", "c", "d"];
-
-    fn from_valid_lanes(lanes: [f32; 4]) -> Self {
-        Self(lanes)
-    }
-
-    fn to_lane_array(&self) -> [f32; 4] {
-        self.0
-    }
-
-    const TWO_NODE: TwoNode = TwoNode::Alternate;
-
-    const LANE_RULE: &'static str = "a test lane must not be negative";
-
-    fn lane_is_valid(lane: f32) -> bool {
-        lane >= 0.0
-    }
-}
+const FORMAT: LaneFormat = LaneFormat {
+    fields: &["a", "b", "c", "d"],
+    two_node: TwoNode::Alternate,
+    rule: "a test lane must not be negative",
+    is_valid: |lane| lane >= 0.0,
+};
 
 impl Serialize for TestLanes {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        serialize_lanes(self, s)
+        FORMAT.serialize(self.0, s)
     }
 }
 
 impl<'de> Deserialize<'de> for TestLanes {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        deserialize_lanes(d)
+        FORMAT.deserialize(d).map(Self)
     }
 }
 
@@ -83,12 +70,12 @@ fn every_form_rejects_a_lane_the_type_cannot_hold() {
         "NaN fails `lane >= 0`"
     );
     let map = MapDeserializer::<_, Error>::new([("c", -2.0_f32)].into_iter());
-    assert!(deserialize_lanes::<TestLanes, _>(map).is_err());
+    assert!(TestLanes::deserialize(map).is_err());
 }
 
 fn deserialize_seq(values: &[f32]) -> Result<TestLanes, Error> {
     let deserializer = SeqDeserializer::new(values.iter().copied());
-    deserialize_lanes(deserializer)
+    TestLanes::deserialize(deserializer)
 }
 
 #[test]
@@ -123,23 +110,23 @@ fn sequence_lengths_preserve_supported_forms_and_reject_others() {
 fn map_defaults_missing_lanes_and_rejects_duplicate_or_unknown_fields() {
     let missing = MapDeserializer::<_, Error>::new([("a", 1.0), ("c", 3.0)].into_iter());
     assert_eq!(
-        deserialize_lanes::<TestLanes, _>(missing).unwrap(),
+        TestLanes::deserialize(missing).unwrap(),
         TestLanes([1.0, 0.0, 3.0, 0.0]),
     );
 
     let duplicate = MapDeserializer::<_, Error>::new([("a", 1.0), ("a", 2.0)].into_iter());
-    let error = deserialize_lanes::<TestLanes, _>(duplicate).unwrap_err();
+    let error = TestLanes::deserialize(duplicate).unwrap_err();
     assert_eq!(error.to_string(), "duplicate field `a`");
 
     let unknown = MapDeserializer::<_, Error>::new([("a", 1.0), ("typo", 2.0)].into_iter());
-    let error = deserialize_lanes::<TestLanes, _>(unknown).unwrap_err();
+    let error = TestLanes::deserialize(unknown).unwrap_err();
     assert_eq!(
         error.to_string(),
         "unknown field `typo`, expected one of `a`, `b`, `c`, `d`",
     );
 
     let empty = MapDeserializer::<_, Error>::new(iter::empty::<(&str, f32)>());
-    let error = deserialize_lanes::<TestLanes, _>(empty).unwrap_err();
+    let error = TestLanes::deserialize(empty).unwrap_err();
     assert_eq!(
         error.to_string(),
         "invalid length 0, expected a number, a 1-, 2-, or 4-node array, \

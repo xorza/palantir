@@ -589,7 +589,7 @@ fn a_grid_marks_the_axes_its_own_cells_span() {
         else {
             panic!("{id} is a grid");
         };
-        let def = tree.grid_defs[usize::from(def)];
+        let def = tree.grid_defs[def.idx()];
         (def.has_spans(Axis::X), def.has_spans(Axis::Y))
     };
     assert_eq!(spans("outer"), (true, false), "columns, from its wide cell");

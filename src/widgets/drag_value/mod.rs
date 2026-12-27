@@ -322,7 +322,10 @@ impl<'a, T: Numeric> DragValue<'a, T> {
 
     fn hear_typing(&self, ui: &mut Recorder, id: WidgetId) {
         let (value, rule) = (self.value, self.rule);
-        ui.hear(id, id, TypesNumber { id, value, rule });
+        let mut typing = TypesNumber { id, value, rule };
+        ui.hear(id, id, move |state, event, ctx| {
+            typing.hear(state, *event, ctx);
+        });
     }
 
     /// Edit mode: the inline `TextEdit` over the same `id`.

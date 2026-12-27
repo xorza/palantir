@@ -14,7 +14,7 @@ use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::menu_landing::MenuLanding;
 use crate::widgets::popup::Popup;
-use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerRow};
+use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerOwner};
 
 /// A [`Popup`] dropped below a trigger: a click opens it; a second click, an outside press,
 /// Escape or a widget in the body that [closes it](Response::closes_overlay) closes it. The whole
@@ -83,18 +83,19 @@ impl<'a> PopupTrigger<'a> {
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
     ) -> Option<InnerResponse<R, OverlayClose>> {
-        self.show_as::<_, PopupTrigger<'static>, R>(ui, body)
+        self.show_as(ui, TriggerOwner::Popup, body)
     }
 
-    /// [`Self::show`] with the open state in the row of `K`, the widget that wraps the trigger,
+    /// [`Self::show`] with the open state kept for `owner`, the widget that wraps the trigger,
     /// reached through that widget's own `open`, `close` and `is_open` alone.
-    pub(crate) fn show_as<U: Recording, K: 'static, R>(
+    pub(crate) fn show_as<U: Recording, R>(
         self,
         ui: &mut U,
+        owner: TriggerOwner,
         body: impl FnOnce(&mut U) -> R,
     ) -> Option<InnerResponse<R, OverlayClose>> {
         self.trigger
-            .show::<_, K, R>(ui, Some(OpensOn::Click), |_| self.popup, body)
+            .show(ui, owner, Some(OpensOn::Click), |_| self.popup, body)
     }
 }
 
@@ -107,17 +108,17 @@ impl PopupTrigger<'_> {
 
     /// Open the popup of the trigger `trigger`, e.g. from a keyboard shortcut.
     pub fn open(commands: &mut UiCommands, trigger: WidgetId) {
-        TriggerRow::<PopupTrigger<'static>>::open(commands, trigger, Opening::Below);
+        TriggerOwner::Popup.open(commands, trigger, Opening::Below);
     }
 
     /// Close the popup of the trigger `trigger`.
     pub fn close(commands: &mut UiCommands, trigger: WidgetId) {
-        TriggerRow::<PopupTrigger<'static>>::close(commands, trigger);
+        TriggerOwner::Popup.close(commands, trigger);
     }
 
     /// `true` while the popup of the trigger `trigger` is open; allocates no row.
     pub fn is_open(window: &Window, trigger: WidgetId) -> bool {
-        TriggerRow::<PopupTrigger<'static>>::is_open(window, trigger)
+        TriggerOwner::Popup.is_open(window, trigger)
     }
 }
 
