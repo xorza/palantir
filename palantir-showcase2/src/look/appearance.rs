@@ -236,13 +236,13 @@ mod tests {
         let mut h = Harness::builder(UVec2::new(64, 64)).mono().build();
         let mut assets = h.assets();
         let mut look = Appearance::new();
-        let scheme = h.ui().color_scheme();
+        let scheme = h.window().color_scheme();
         let mut apply = |look: &mut Appearance| {
             assert!(look.is_edited);
             h.edit_settings(|settings| look.apply(&mut assets, settings));
             assert!(!look.is_edited);
             h.frame(|_| {});
-            Rc::clone(h.ui().scheme_theme(scheme))
+            Rc::clone(h.window().scheme_theme(scheme))
         };
         let theme = apply(&mut look);
         assert_eq!(theme.focus_ring, look.ring(scheme));

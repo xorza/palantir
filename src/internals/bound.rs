@@ -1,11 +1,12 @@
 //! A widget over a value, run as an app whose action is the value's next one.
 
+use std::vec;
+
 use crate::ui::Ui;
 use crate::ui::app::App;
 use crate::ui::commands::Commands;
 use crate::ui::frame::Frame;
 use crate::ui::window::Window;
-use std::vec;
 
 #[derive(Debug)]
 pub(crate) struct Bound<T, F> {
@@ -28,7 +29,7 @@ impl<T: 'static, F: Fn(&mut Ui<T>, &T)> App for Bound<T, F> {
         }
     }
 
-    fn record(&mut self, frame: Frame<'_, T>) {
+    fn record(&self, frame: Frame<'_, T>) {
         (self.show)(frame.keep(), &self.value);
     }
 }

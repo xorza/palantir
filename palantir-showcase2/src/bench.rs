@@ -1,10 +1,11 @@
 //! The Settings sample as the scene palantir's frame-level benches run.
 
-use crate::action::{Action, Ui};
-use palantir::bench::scene::Scene;
-use palantir::{App, Assets, Commands, WidgetId, Window};
 use std::vec;
 
+use palantir::bench::scene::Scene;
+use palantir::{App, Assets, Commands, WidgetId, Window};
+
+use crate::action::{Action, Ui};
 use crate::app_state::MAIN_WINDOW;
 use crate::page::Page;
 use crate::samples::settings;
@@ -34,7 +35,7 @@ impl Scene for Showcase {
         self.shell.update(window, actions, commands);
     }
 
-    fn record(&mut self, ui: &mut Ui) {
+    fn record(&self, ui: &mut Ui) {
         self.shell.show(MAIN_WINDOW, ui);
     }
 
@@ -66,23 +67,23 @@ mod tests {
             .system_scale(BENCH_DPR)
             .actions()
             .build();
-        let mut scene = Showcase::open(h.assets());
+        let scene = Showcase::open(h.assets());
         h.frame(|ui| scene.record(ui));
         for id in scene.hover_targets() {
-            let rect = h.ui().response_for(id).rect.expect("the target shows");
+            let rect = h.shown().response_for(id).rect.expect("the target shows");
             h.hover(Locator::point(rect.center()));
             h.frame(|ui| scene.record(ui));
-            assert!(h.ui().response_for(id).hovered(), "{id:?}");
+            assert!(h.shown().response_for(id).hovered(), "{id:?}");
             h.click(id);
             h.frame(|ui| scene.record(ui));
         }
         let field = scene.field();
         h.click(field);
         h.frame(|ui| scene.record(ui));
-        assert_eq!(h.ui().focused(), Some(field), "the click focuses it");
+        assert_eq!(h.window().focused(), Some(field), "the click focuses it");
         let field_text = |h: &Harness<Action>| {
             let mut widgets = Vec::new();
-            h.ui().inspect(&mut widgets);
+            h.shown().inspect(&mut widgets);
             widgets
                 .into_iter()
                 .find(|widget| widget.id == field)

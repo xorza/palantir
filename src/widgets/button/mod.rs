@@ -22,10 +22,9 @@ use crate::widget_core::widget::Widget;
 ///
 /// ```
 /// # use palantir::{Button, Ui};
-/// # fn demo<A>(ui: &mut Ui<A>) {
-/// if Button::new().label("Save").show(ui).clicked() {
-///     // …
-/// }
+/// # enum Action { Save }
+/// # fn demo(ui: &mut Ui<Action>) {
+/// Button::new().label("Save").show(ui).on_click(ui, |_| Action::Save);
 /// # }
 /// ```
 #[derive(Debug)]
@@ -91,8 +90,8 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// Space and Enter on a focused button report one left click (WAI-ARIA), so `clicked()`
-    /// covers keyboard.
+    /// Space and Enter on a focused button are one left click (WAI-ARIA), so an
+    /// [`on_click`](Response::on_click) row takes the keyboard too.
     #[track_caller]
     pub fn show(self, ui: &mut Recorder) -> Response {
         self.show_with(ui, |_, _| {}).response

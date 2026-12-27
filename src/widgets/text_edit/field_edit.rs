@@ -1,5 +1,10 @@
 //! [`FieldEdit`]: what a field does with its input, ahead of the record.
 
+use std::mem;
+
+use glam::Vec2;
+
+use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::click::Click;
@@ -23,8 +28,6 @@ use crate::widgets::text_edit::field_state::TextEditState;
 use crate::widgets::text_edit::history::EditKind;
 use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_layout::{LayoutInput, TextLayout};
-use glam::Vec2;
-use std::mem;
 
 /// Edits the draft of the field `id` as its input says, over what the field was shown with.
 #[derive(Clone, Copy, Debug)]
@@ -288,9 +291,19 @@ impl Behavior for FieldEdit {
         events: &mut Vec<TextEvent>,
     ) {
         self.follow_session(state, input, window, commands, events);
-        let Some(face) = self.face.filter(|_| state.held) else {
+        let Some(face) = self.face else {
             return;
         };
+        if let WidgetInput::Scroll(turned) = input {
+            let layout = self.layout(face, state, window);
+            let view = window
+                .layout_rect(self.id)
+                .map_or(Size::ZERO, |rect| rect.deflated_by(layout.padding).size);
+            state.view.wheel += turned.delta.pan(layout.font.line_height, view);
+        }
+        if !state.held {
+            return;
+        }
         match input {
             WidgetInput::Press(PointerButton::Left, click) => {
                 self.press(face, state, click, window, events);

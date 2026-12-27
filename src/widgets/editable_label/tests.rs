@@ -1,4 +1,6 @@
-use crate::theme::Theme;
+use std::convert::Infallible;
+use std::vec;
+
 use glam::{UVec2, Vec2};
 
 use crate::host::harness::Harness;
@@ -13,6 +15,7 @@ use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::align::{Align, HAlign};
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
+use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::ui::Ui;
@@ -28,8 +31,6 @@ use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::test_internals::Typed;
 use crate::widgets::text_edit::test_internals::Typed::{Changed, Committed, Ended};
 use crate::widgets::text_edit::text_event::TextEvent;
-use std::convert::Infallible;
-use std::vec;
 
 fn record(ui: &mut Ui<Typed>, id: WidgetId, editable: bool) -> Response<TextEvent> {
     EditableLabel::new("Alpha")
@@ -49,6 +50,10 @@ fn frame(h: &mut Harness<Typed>, id: WidgetId, editable: bool) -> Vec<Typed> {
 
 fn start_editing<A: 'static>(h: &mut Harness<A>, id: WidgetId) {
     h.command(|commands| EditableLabel::start_editing(commands, id));
+}
+
+fn changed(text: &str) -> Typed {
+    Changed(text.to_owned())
 }
 
 fn committed(text: &str) -> Typed {
@@ -444,15 +449,18 @@ fn escape_keeps_the_text() {
 fn a_label_that_is_not_editable_stays_a_label() {
     let id = WidgetId::from_hash("label-locked");
     let mut h = harness();
-    frame(&mut h, id, false);
+    let locked = |ui: &mut Ui<Typed>| {
+        record(ui, id, false).on_click(ui, |_| changed("clicked"));
+    };
+    h.frame(locked);
     let hit = h.rect(id).expect("label arranged").center();
-    h.click(hit);
-    assert!(h.frame_value(|ui| record(ui, id, false).clicked()));
-    h.click(hit);
-    frame(&mut h, id, false);
+    for click in 1..=2 {
+        h.click(hit);
+        assert_eq!(h.acts(locked), [changed("clicked")], "click {click}");
+    }
     h.key(Key::Char('X'));
     h.key(Key::Enter);
-    assert_eq!(frame(&mut h, id, false), []);
+    assert_eq!(h.acts(locked), []);
     assert!(!EditableLabel::is_editing(h.ui(), id));
     assert!(
         h.rect(id.with("label")).is_some(),
@@ -466,12 +474,17 @@ fn a_label_that_is_not_editable_stays_a_label() {
 fn a_drag_on_the_label_reports_its_start() {
     let id = WidgetId::from_hash("label-drag");
     let mut h = harness();
-    frame(&mut h, id, true);
+    let moving = |ui: &mut Ui<Typed>| {
+        record(ui, id, true).on_drag(ui, PointerButton::Left, |drag| {
+            changed(&format!("{:?}", drag.phase))
+        });
+    };
+    h.frame(moving);
     let hit = h.rect(id).expect("label arranged").center();
     h.press(hit, PointerButton::Left);
-    frame(&mut h, id, true);
+    h.frame(moving);
     h.drag_to(hit + Vec2::new(40.0, 0.0));
-    assert!(h.frame_value(|ui| record(ui, id, true).left.drag.started()));
+    assert_eq!(h.acts(moving), [changed("Started")]);
 }
 
 /// `stop_editing` ends an edit from outside: `Submitted` commits the draft, as a blur does, and
@@ -537,7 +550,7 @@ fn an_editor_reopened_on_its_commit_starts_from_the_text() {
             }
         }
 
-        fn record(&mut self, frame: Frame<'_, Typed>) {
+        fn record(&self, frame: Frame<'_, Typed>) {
             record(frame.keep(), WidgetId::from_hash("label-reopen"), true);
         }
     }

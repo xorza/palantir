@@ -173,12 +173,6 @@ impl Forest {
         tree.close_node(scratch);
     }
 
-    /// Whether a record pass is in flight, i.e. some plane has a node open. Not `cur_plane()`:
-    /// [`Recorder::layer`](crate::Recording::layer) pushes a layer without opening a node in it.
-    pub(crate) fn is_recording(&self) -> bool {
-        self.scratch.iter().any(|s| !s.open_frames.is_empty())
-    }
-
     /// Record `draw` into the active node, its names resolved in `resolve`. `None`, and nothing
     /// pushed, where it paints nothing.
     #[track_caller]

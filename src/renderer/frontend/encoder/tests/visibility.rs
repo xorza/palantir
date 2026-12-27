@@ -1,5 +1,7 @@
 //! Disabled and hidden subtrees, against the hit index that mirrors them.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -8,10 +10,9 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::renderer::frontend::encoder::tests::support::{rect_with_fill, screen_rects_by_fill};
-use crate::ui::internals::Ui;
+use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
-use glam::{UVec2, Vec2};
 
 #[test]
 fn cascade_matches_hit_index_for_visible_disabled_and_hidden() {
@@ -23,56 +24,36 @@ fn cascade_matches_hit_index_for_visible_disabled_and_hidden() {
     let transform = TranslateScale::new(Vec2::new(5.0, 7.0), 2.0);
 
     let surface = UVec2::new(400, 400);
-    let build = |ui: &mut Ui| {
-        Panel::hstack()
-            .auto_id()
-            .show(ui, |ui| {
-                Panel::canvas()
-                    .id(WidgetId::from_hash("mid"))
-                    .size(200.0)
-                    .clip_rect()
-                    .transform(transform)
-                    .show(ui, |ui| {
-                        let v = Block::new()
-                            .id(WidgetId::from_hash("V"))
-                            .at((0.0, 0.0))
+    let widgets = [
+        ("V", 0.0, v_color, false, false),
+        ("D", 40.0, d_color, true, false),
+        ("H", 80.0, h_color, false, true),
+    ];
+    let build = |ui: &mut Ui<&'static str>| {
+        Panel::hstack().auto_id().show(ui, |ui| {
+            Panel::canvas()
+                .id(WidgetId::from_hash("mid"))
+                .size(200.0)
+                .clip_rect()
+                .transform(transform)
+                .show(ui, |ui| {
+                    for (name, x, color, disabled, hidden) in widgets {
+                        let block = Block::new()
+                            .id(WidgetId::from_hash(name))
+                            .at((x, 0.0))
                             .size(30.0)
-                            .chrome(Chrome::new(v_color))
+                            .chrome(Chrome::new(color))
                             .sense(Sense::CLICK)
-                            .show(ui)
-                            .left
-                            .clicked();
-                        let d = Block::new()
-                            .id(WidgetId::from_hash("D"))
-                            .at((40.0, 0.0))
-                            .size(30.0)
-                            .chrome(Chrome::new(d_color))
-                            .sense(Sense::CLICK)
-                            .disabled(true)
-                            .show(ui)
-                            .left
-                            .clicked();
-                        let h = Block::new()
-                            .id(WidgetId::from_hash("H"))
-                            .at((80.0, 0.0))
-                            .size(30.0)
-                            .chrome(Chrome::new(h_color))
-                            .sense(Sense::CLICK)
-                            .hidden()
-                            .show(ui)
-                            .left
-                            .clicked();
-                        [v, d, h]
-                    })
-                    .inner
-            })
-            .inner
+                            .disabled(disabled);
+                        let block = if hidden { block.hidden() } else { block };
+                        block.show(ui).on_click(ui, move |_| name);
+                    }
+                });
+        });
     };
 
-    let mut h = Harness::mono(surface);
-    h.frame(|ui| {
-        build(ui);
-    });
+    let mut h = Harness::acting(surface);
+    h.frame(build);
 
     let cmds = h.encode_paint();
     let drawn = screen_rects_by_fill(&cmds);
@@ -95,23 +76,22 @@ fn cascade_matches_hit_index_for_visible_disabled_and_hidden() {
     );
     assert!(h.rect(h_id).is_some());
 
-    // A frame per gesture: there is one release slot per button.
     let h_hit = h.rect(h_id).unwrap();
     for (target, expected, why) in [
-        (v_hit, [true, false, false], "the visible widget clicks"),
+        (v_hit, &["V"][..], "the visible widget clicks"),
         (
             d_hit,
-            [false, false, false],
+            &[],
             "a disabled widget absorbs its press without clicking",
         ),
         (
             h_hit,
-            [false, false, false],
+            &[],
             "a hidden widget does not click (visibility cascade)",
         ),
     ] {
-        h.click(target.min + Vec2::new(target.size.w, target.size.h) * 0.5);
-        assert_eq!(h.frame_value(build), expected, "{why}");
+        h.click(target.center());
+        assert_eq!(h.acts(build), expected, "{why}");
     }
 }
 
@@ -119,26 +99,22 @@ fn cascade_matches_hit_index_for_visible_disabled_and_hidden() {
 #[test]
 fn disabled_ancestor_propagates_disabled_flag_to_descendants() {
     let id = WidgetId::from_hash("child");
-    let mut h = Harness::mono(UVec2::new(100, 100));
-    let build = |ui: &mut Ui| {
-        Panel::vstack()
-            .auto_id()
-            .disabled(true)
-            .show(ui, |ui| {
-                Block::new()
-                    .id(id)
-                    .sense(Sense::CLICK)
-                    .size(Sizing::fixed(40.0))
-                    .show(ui)
-                    .clicked()
-            })
-            .inner
+    let mut h = Harness::acting(UVec2::new(100, 100));
+    let build = |ui: &mut Ui<()>| {
+        Panel::vstack().auto_id().disabled(true).show(ui, |ui| {
+            Block::new()
+                .id(id)
+                .sense(Sense::CLICK)
+                .size(Sizing::fixed(40.0))
+                .show(ui)
+                .on_click(ui, |_| ());
+        });
     };
-    assert!(!h.frame_value(build));
+    h.frame(build);
     let cascade = h.ui().cascade();
     assert!(cascade.entry(cascade.endpoint(id).unwrap()).disabled);
     let at = Vec2::splat(20.0);
     assert_eq!(cascade.hit_test(at, |_| true), Some(id));
     h.click(at);
-    assert!(!h.frame_value(build));
+    assert_eq!(h.acts(build), []);
 }

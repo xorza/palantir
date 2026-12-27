@@ -1,12 +1,12 @@
-//! [`Screenshot`]: an image of a frame, as [`Window::screenshot_taken`](crate::Window::screenshot_taken)
-//! hands it over, and the [`ScreenshotId`] that names the ask it answers.
+//! [`Screenshot`]: an image of a frame, and the [`ScreenshotId`] that names the ask it answers.
+
+use glam::UVec2;
 
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::paint::image::Image;
-use glam::UVec2;
 
 /// The window or a region of it as the frame painted it, asked for with
-/// [`Recorder::request_screenshot`](crate::widget::Recorder::request_screenshot).
+/// [`Commands::screenshot`](crate::Commands::screenshot).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Screenshot {
     image: Image,
@@ -15,10 +15,9 @@ pub struct Screenshot {
     id: ScreenshotId,
 }
 
-/// Names one [`Recorder::request_screenshot`](crate::widget::Recorder::request_screenshot), so two asks in one window
-/// cannot take each other's image through [`Window::screenshot_taken`](crate::Window::screenshot_taken).
+/// Names one ask for a screenshot, so two in one window cannot take each other's image.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ScreenshotId(u64);
+pub(crate) struct ScreenshotId(u64);
 
 /// How many screenshots a window owes at once, asked and not painted or on their way back from
 /// the device. Each holds up to a whole window's pixels, 31.6 MiB at 4K, so the count is bounded;

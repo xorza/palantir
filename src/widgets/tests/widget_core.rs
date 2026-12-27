@@ -18,11 +18,8 @@ use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::response::Response;
-use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::primitives::packed::serde::LaneCodec;
 use crate::primitives::paint::border::Border;
@@ -259,37 +256,24 @@ fn a_border_past_an_f16_lane_draws() {
     assert_eq!(h.render_buffer().quads.len(), 1);
 }
 
-/// `show` reads the response a widget that acts on input opens with: a sensing node disabled on
-/// this frame, before the cascade knows it, reads disabled and takes no click, as a `Button` does.
+/// A widget reads its own `disabled` and that of what is around it from this frame's record, ahead
+/// of the cascade: as it is disabled, and as it is enabled again.
 #[test]
-fn show_folds_a_nodes_own_disabled_into_its_response() {
+fn a_widget_reads_this_frames_disabled() {
     let id = WidgetId::from_hash("self-disabled");
     let mut h = Harness::mono(UVec2::new(200, 100));
     let record = |ui: &mut Ui, disabled: bool| {
-        Panel::vstack()
+        let panel = Panel::vstack()
             .id(id)
             .sense(Sense::CLICK)
-            .disabled(disabled)
-            .size((Sizing::fixed(100.0), Sizing::fixed(50.0)))
-            .show(ui, |ui| {
-                Text::new("child").auto_id().show(ui);
-            })
-            .response
+            .disabled(disabled);
+        let shown = panel.show(ui, |ui| Button::new().auto_id().show(ui).disabled);
+        [shown.response.disabled, shown.inner]
     };
-    h.frame(|ui| {
-        record(ui, false);
-    });
-    h.press(Vec2::new(50.0, 25.0), PointerButton::Left);
-    h.frame(|ui| {
-        record(ui, false);
-    });
-    h.release(PointerButton::Left);
-    let passes = h.frame_passes(|ui| record(ui, true));
-    let pass_a = passes.a();
-    assert!(
-        pass_a.disabled,
-        "the node's own flag, on the pass the cascade lags"
-    );
-    assert!(!pass_a.clicked(), "a disabled node takes no click");
-    assert_eq!(passes.count_where(Response::clicked), 0);
+    for disabled in [false, true, false] {
+        assert_eq!(
+            *h.frame_passes(|ui| record(ui, disabled)).a(),
+            [disabled; 2]
+        );
+    }
 }

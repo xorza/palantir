@@ -1,5 +1,7 @@
 //! The frame group, which every pipeline of the main pass reads at one slot.
 
+use glam::{UVec2, Vec2};
+
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::OffscreenHost;
 use crate::primitives::color::RgbaF32;
@@ -15,7 +17,6 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
-use glam::{UVec2, Vec2};
 
 /// A quad, a text run and a polyline replay in that order, through three pipelines: the frame
 /// group binds once for the pass and the atlas once past it, where the gradient group at slot 0
@@ -38,7 +39,7 @@ fn the_frame_group_binds_once_a_pass() {
             Stroke::new(RgbaF32::WHITE, 2.0),
         );
     });
-    let counts = host.ui().gpu_pass_stats().pass_counts;
+    let counts = host.window().gpu_pass_stats().pass_counts;
     assert_eq!(counts.draws, 3, "{counts:?}");
     assert_eq!(counts.pipelines, 3, "{counts:?}");
     assert_eq!(
@@ -79,7 +80,7 @@ fn shadows_and_text_share_one_atlas_group() {
             }
         });
     });
-    let counts = host.ui().gpu_pass_stats().pass_counts;
+    let counts = host.window().gpu_pass_stats().pass_counts;
     assert_eq!(
         counts.draws, 6,
         "a shadow, a fill and a run, twice: {counts:?}"

@@ -553,7 +553,7 @@ impl StripPass<'_> {
 
     /// A small glyph button wearing [`TabsTheme::close`], from its last frame's state.
     fn glyph_button(&self, ui: &Recorder, id: WidgetId) -> GlyphButton {
-        let response = ui.response_for(id);
+        let response = ui.response_here(id, false);
         let look = self.theme.close.pick(&response, Engagement::Pressed);
         GlyphButton {
             chrome: look.chrome.clone(),

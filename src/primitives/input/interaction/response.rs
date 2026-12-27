@@ -1,25 +1,24 @@
-//! [`Response`]: a widget's interaction state this frame, with its id.
+//! [`Response`]: how a widget stands this frame, with its id.
 
-use crate::primitives::geometry::rect::Rect;
-use crate::primitives::geometry::translate_scale::TranslateScale;
-use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag_state::DragState;
-use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
-use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
-use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
-use crate::primitives::input::pointer::PointerButton;
-use crate::primitives::math::domain::vec2;
-use glam::Vec2;
 use std::convert::Infallible;
 use std::fmt;
 use std::marker::PhantomData;
 
-/// A widget's interaction state this frame: where it arranged, and what the pointer and keyboard
-/// did to it. Owned, borrowing nothing, so `&mut Recorder` calls interleave with its reads and an
-/// overlay can anchor to it ([`Tooltip::on`](crate::Tooltip::on),
-/// [`Menu::context`](crate::Menu::context)). [`Recorder::response_for`](crate::widget::Recorder::response_for) probes
-/// one by id. Plain data: the docs below state what the crate produces, which a value built by
-/// hand need not keep.
+use glam::Vec2;
+
+use crate::primitives::geometry::rect::Rect;
+use crate::primitives::geometry::translate_scale::TranslateScale;
+use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::press_edge::PressEdge;
+use crate::primitives::input::interaction::press_state::PressState;
+use crate::primitives::input::pointer::PointerButton;
+
+/// How a widget stands this frame, for its look and for what is drawn around it: where it arranged,
+/// what the pointer does over it, whether it holds the focus. What a person did to it, a click or a
+/// changed value, goes to the app by a [row](Self::on_click), ahead of the record. Owned, borrowing
+/// nothing, so `&mut Recorder` calls interleave with its reads and an overlay can anchor to it
+/// ([`Tooltip::on`](crate::Tooltip::on), [`Menu::context`](crate::Menu::context)).
+/// [`Recorder::response_for`](crate::widget::Recorder::response_for) probes one by id.
 ///
 /// `disabled` is the cascaded flag (self or any ancestor), one frame stale, with the widget's own
 /// `NodeFlags::is_disabled` folded on top by `Widget::response`. `focused` is current, not stale.
@@ -56,24 +55,19 @@ pub struct Response<E = Infallible> {
     pub pointer_over: bool,
     /// Disabled: this widget or any ancestor.
     ///
-    /// **In a state the crate produces, `true` empties the interaction half:** `left`, `right`,
-    /// `middle` and `scroll` are default, so `clicked()`, `held()`, `is_pressed()` and drags read
-    /// `false` and a `!response.disabled &&` guard is dead code. `pointer_over`, `rect` and
-    /// `pointer_local` survive as geometry.
+    /// `true` empties the presses, so [`Self::is_pressed`] and [`Self::hovered`] read `false`.
+    /// `pointer_over`, `rect` and `pointer_local` survive as geometry.
     pub disabled: bool,
     /// This widget holds keyboard focus; current, not one frame stale.
     pub focused: bool,
-    /// Primary-button state (`clicked`, `held`, press runs, drags).
-    pub left: PointerButtonState,
-    /// Secondary-button state; `right.clicked` is the context-menu trigger.
-    pub right: PointerButtonState,
-    /// Middle / wheel-button state, same surface as [`Self::left`].
-    pub middle: PointerButtonState,
-    /// Wheel / touchpad / pinch deltas routed to this widget.
-    pub scroll: ScrollDelta,
-    /// This frame's click came from a key or a shortcut, so no press points anywhere
-    /// ([`Self::press_fraction`]). One frame, as [`Self::clicked`].
-    pub by_key: bool,
+    /// The primary button's press on this widget.
+    pub left: PressState,
+    /// The secondary button's.
+    pub right: PressState,
+    /// The middle or wheel button's.
+    pub middle: PressState,
+    /// What the widget's press effect follows.
+    pub(crate) press: PressEdge,
     /// The type of the events the widget makes, which says which rows it takes; holds nothing.
     pub event: PhantomData<fn() -> E>,
 }
@@ -100,8 +94,7 @@ impl<E> fmt::Debug for Response<E> {
             left,
             right,
             middle,
-            scroll,
-            by_key,
+            press,
             event: _,
         } = self;
         f.debug_struct("Response")
@@ -116,8 +109,7 @@ impl<E> fmt::Debug for Response<E> {
             .field("left", left)
             .field("right", right)
             .field("middle", middle)
-            .field("scroll", scroll)
-            .field("by_key", by_key)
+            .field("press", press)
             .finish()
     }
 }
@@ -136,8 +128,7 @@ impl<E> PartialEq for Response<E> {
             left,
             right,
             middle,
-            scroll,
-            by_key,
+            press,
             event: _,
         } = other;
         self.id == *id
@@ -151,8 +142,7 @@ impl<E> PartialEq for Response<E> {
             && self.left == *left
             && self.right == *right
             && self.middle == *middle
-            && self.scroll == *scroll
-            && self.by_key == *by_key
+            && self.press == *press
     }
 }
 
@@ -170,11 +160,10 @@ impl Response {
             pointer_over: false,
             disabled: false,
             focused: false,
-            left: PointerButtonState::IDLE,
-            right: PointerButtonState::IDLE,
-            middle: PointerButtonState::IDLE,
-            scroll: ScrollDelta::NONE,
-            by_key: false,
+            left: PressState::None,
+            right: PressState::None,
+            middle: PressState::None,
+            press: PressEdge::Idle,
             event: PhantomData,
         }
     }
@@ -195,56 +184,32 @@ impl<E> Response<E> {
             left: self.left,
             right: self.right,
             middle: self.middle,
-            scroll: self.scroll,
-            by_key: self.by_key,
+            press: self.press,
             event: PhantomData,
         }
     }
 
-    /// Folds one source of "disabled" in, dropping the interaction half once any says so.
+    /// Say whether the widget is disabled, itself or by what is around it: a disabled one shows no
+    /// press, also of one it held as it was disabled.
     ///
-    /// Three sources arrive at different times (cascade flag, this frame's ancestor scratch, the
-    /// widget's own flag, visible only to `Widget::response`); each goes through here, so a widget
-    /// disabled this frame never reports `disabled` beside `hovered` or `left.clicked()`.
-    /// Idempotent: a later `false` re-enables nothing.
-    ///
-    /// **This is the whole of what disabling does:** the cascade keeps a disabled widget in the
-    /// hit index, so input still routes to it, and emptying what it reads makes that nothing
-    /// happen.
+    /// The cascade keeps a disabled widget in the hit index, so it covers what is behind it, and
+    /// the dispatch runs no row for a press on it.
     #[inline]
-    pub(crate) const fn merge_disabled(&mut self, disabled: bool) {
-        self.disabled |= disabled;
-        if self.disabled {
+    pub(crate) const fn settle_disabled(&mut self, disabled: bool) {
+        self.disabled = disabled;
+        if disabled {
             self.clear_interaction();
         }
     }
 
-    /// Reports one left click the pointer never made: an activation key or a menu shortcut, so a
-    /// reader of `clicked()` need not know which device acted. Only over a left button with no
-    /// gesture of its own this frame: a held press keeps its gesture and makes its own click on
-    /// release, a click already counts, and a drag that stopped keeps its edge.
-    #[inline]
-    pub(crate) fn activate(&mut self) {
-        if let (
-            PointerButtonPhase::Idle | PointerButtonPhase::Up { click: None },
-            DragState::None,
-        ) = (self.left.phase, self.left.drag)
-        {
-            self.left =
-                PointerButtonState::new(PointerButtonPhase::Up { click: Some(1) }, DragState::None);
-            self.by_key = true;
-        }
-    }
-
-    /// Everything the pointer and wheel contributed this frame, back to default. Geometry stays:
-    /// `rect`, `transform`, `pointer_over` and `pointer_local`.
+    /// Every press on the widget, back to none. Geometry stays: `rect`, `transform`, `pointer_over`
+    /// and `pointer_local`.
     #[inline]
     const fn clear_interaction(&mut self) {
-        self.left = PointerButtonState::IDLE;
-        self.right = PointerButtonState::IDLE;
-        self.middle = PointerButtonState::IDLE;
-        self.scroll = ScrollDelta::NONE;
-        self.by_key = false;
+        self.left = PressState::None;
+        self.right = PressState::None;
+        self.middle = PressState::None;
+        self.press = PressEdge::Idle;
     }
 
     /// Pointer is over this widget and it can react: `pointer_over` minus disabled widgets. Derived, so the two can't disagree.
@@ -253,35 +218,20 @@ impl<E> Response<E> {
         self.pointer_over && !self.disabled
     }
 
-    /// One-frame edge: a primary-button press+release landed on the widget without latching a
-    /// drag. The activation predicate for buttons, menu rows and tabs; a disabled widget's slices
-    /// are empty, so no `disabled` guard is needed.
+    /// How a **runtime** `button` stands; for a known button read its field.
     #[inline]
-    pub const fn clicked(&self) -> bool {
-        self.left.clicked()
-    }
-
-    /// One-frame edge: this primary click completed a double; [`Self::clicked`] fires too. See
-    /// [`PointerButtonState::click_count`] for triple and beyond.
-    #[inline]
-    pub const fn double_clicked(&self) -> bool {
-        self.left.double_clicked()
-    }
-
-    /// The per-button slice for a **runtime** `button`; for a known button read its field.
-    #[inline]
-    pub const fn button(&self, button: PointerButton) -> &PointerButtonState {
+    pub const fn button(&self, button: PointerButton) -> PressState {
         match button {
-            PointerButton::Left => &self.left,
-            PointerButton::Right => &self.right,
-            PointerButton::Middle => &self.middle,
+            PointerButton::Left => self.left,
+            PointerButton::Right => self.right,
+            PointerButton::Middle => self.middle,
         }
     }
 
     /// [`Self::button`], mutably; the one way the router writes a slot, so the enum's declaration
     /// order is no silent contract.
     #[inline]
-    pub(crate) const fn button_mut(&mut self, button: PointerButton) -> &mut PointerButtonState {
+    pub(crate) const fn button_mut(&mut self, button: PointerButton) -> &mut PressState {
         match button {
             PointerButton::Left => &mut self.left,
             PointerButton::Right => &mut self.right,
@@ -289,32 +239,10 @@ impl<E> Response<E> {
         }
     }
 
-    /// Primary-button press with the pointer still over the widget ("shows pressed visuals"): `left.held && hovered`.
-    /// A level, where [`PointerButtonState::pressed`] is the press's edge.
+    /// The widget holds a primary press with the pointer still over it, which its pressed look
+    /// shows.
     #[inline]
     pub const fn is_pressed(&self) -> bool {
-        self.left.held() && self.hovered()
-    }
-
-    /// Where the primary button's gesture sits across the widget, a `0..1` share per axis, on the
-    /// press, every drag frame and the release; `None` otherwise, for a click [a key](Self::by_key)
-    /// made, while disabled, before arrangement, and in a rect with no extent on an axis, as a
-    /// collapsed widget's.
-    ///
-    /// `band` is the width of a centered knob that comes off each end (zero when the pointer is
-    /// the position), see [`domain::band_fraction`](crate::widget::domain::band_fraction).
-    /// Clamped; an axis reads 0 where `band` leaves no travel or is not finite.
-    #[inline]
-    pub fn press_fraction(&self, band: f32) -> Option<Vec2> {
-        let in_gesture = self.is_pressed() || self.left.drag.is_live() || self.left.released();
-        if self.disabled || self.by_key || !in_gesture {
-            return None;
-        }
-        let local = self.pointer_local?;
-        let rect = self.layout_rect.filter(|rect| !rect.is_paint_empty())?;
-        Some(vec2::fraction_or(
-            vec2::band_fraction(local, rect.size.into(), Vec2::splat(band)),
-            Vec2::ZERO,
-        ))
+        self.left.is_held() && self.hovered()
     }
 }

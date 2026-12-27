@@ -306,10 +306,10 @@ mod tests {
         h.click("Count from here");
         h.frame_app(&mut shell);
         let since = |shell: &mut Shell| demo::<Frames, _>(shell, |frames| frames.since);
-        let counted = FrameCounts::of(h.ui()).since(since(&mut shell));
+        let counted = FrameCounts::of(h.window()).since(since(&mut shell));
         assert_eq!((counted.recorded, counted.painted), (1, 1));
         h.frame_app(&mut shell);
-        let counted = FrameCounts::of(h.ui()).since(since(&mut shell));
+        let counted = FrameCounts::of(h.window()).since(since(&mut shell));
         assert_eq!((counted.recorded, counted.painted), (2, 2));
     }
 

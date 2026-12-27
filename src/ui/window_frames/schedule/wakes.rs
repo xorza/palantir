@@ -30,13 +30,6 @@ impl Wakes {
         self.record = wake;
     }
 
-    /// Hold `wake` too, unless a sooner one is held.
-    pub(super) fn ask_record(&mut self, wake: RecordWake) {
-        if self.record.is_none_or(|held| wake.at < held.at) {
-            self.record = Some(wake);
-        }
-    }
-
     /// The cause of the record held.
     pub(super) fn record_cause(&self) -> Option<FrameCause> {
         self.record.map(|held| held.cause)

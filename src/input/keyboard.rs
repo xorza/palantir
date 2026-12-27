@@ -1,6 +1,5 @@
-//! [`Keyboard`]: the keys down, this frame's releases, and the modifiers.
+//! [`Keyboard`]: the keys down and the modifiers.
 
-use crate::input::watches::Watches;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 
@@ -17,7 +16,7 @@ impl HeldKey {
     }
 }
 
-/// What the keyboard leaves behind between events, and this frame's releases.
+/// What the keyboard leaves behind between events.
 #[derive(Debug, Default)]
 pub(super) struct Keyboard {
     /// The keys down now, as the logical and physical keys of each press: two physical keys can
@@ -25,10 +24,7 @@ pub(super) struct Keyboard {
     /// of one pair is a lost release and holds nothing more, so a host that drops releases
     /// cannot grow the list past its keyboard. Persists across frames.
     pub(super) held: Vec<HeldKey>,
-    /// This frame's releases of the keys watched: a release no one watches wakes no frame, so kept
-    /// it would read as one of some later frame.
-    pub(super) released: Vec<Key>,
-    /// Persists across frames; updated only on `ModifiersChanged` and a focus loss.
+    /// Updated only on `ModifiersChanged` and a focus loss.
     pub(super) modifiers: Modifiers,
 }
 
@@ -40,29 +36,20 @@ impl Keyboard {
         }
     }
 
-    /// End one hold of `key`, whatever Shift did to its letter since the press, and say whether that
-    /// made an edge: it was held, and `watches` names it.
-    pub(super) fn release(&mut self, key: Key, watches: &Watches) -> bool {
+    /// End one hold of `key`, whatever Shift did to its letter since the press, and say whether it
+    /// was held.
+    pub(super) fn release(&mut self, key: Key) -> bool {
         let Some(idx) = self.held.iter().position(|held| held.key.same_key(key)) else {
             return false;
         };
         self.held.swap_remove(idx);
-        let watched = watches.watches_key(key);
-        if watched {
-            self.released.push(key);
-        }
-        watched
+        true
     }
 
-    /// The surface lost the keyboard: no modifier is down, and every held key ends, as Bevy's
-    /// `ButtonInput` reports it. Returns the keys that made an edge by it, as [`Self::release`] says.
-    pub(super) fn lose_surface(&mut self, watches: &Watches) -> &[Key] {
-        self.modifiers = Modifiers::NONE;
-        let before = self.released.len();
-        let ended = self.held.drain(..).map(|held| held.key);
-        self.released
-            .extend(ended.filter(|&key| watches.watches_key(key)));
-        &self.released[before..]
+    /// End one hold with no release, as the surface lost the keyboard: each held key ends then, as
+    /// Bevy's `ButtonInput` reports it.
+    pub(super) fn lose_hold(&mut self) -> Option<Key> {
+        self.held.pop().map(|held| held.key)
     }
 
     pub(super) const fn holds_any(&self) -> bool {
@@ -71,13 +58,5 @@ impl Keyboard {
 
     pub(super) fn is_held(&self, key: Key) -> bool {
         self.held.iter().any(|held| held.key.same_key(key))
-    }
-
-    pub(super) fn was_released(&self, key: Key) -> bool {
-        self.released.iter().any(|released| released.same_key(key))
-    }
-
-    pub(super) fn end_frame(&mut self) {
-        self.released.clear();
     }
 }

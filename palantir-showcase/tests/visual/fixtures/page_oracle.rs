@@ -7,8 +7,8 @@ use palantir::glam::{UVec2, Vec2};
 use palantir::internals::oracle::Oracle;
 use palantir::internals::seeded_rng::SeededRng;
 use palantir::{
-    AgentWindow, App, Assets, FramePaint, FrameReport, Harness, InputDelta, InputEvent,
-    InputPolicy, Key, PointerButton, PointerKind, WheelDelta,
+    AgentWindow, App, Assets, FramePaint, FrameReport, Harness, InputDelta, InputEvent, Key,
+    PointerButton, PointerKind, WheelDelta,
 };
 use palantir_showcase::Shell;
 use palantir_showcase2::Page;
@@ -67,8 +67,8 @@ impl Step {
     }
 }
 
-/// The tour open on one page, every frame of it checked. It records on every event, so an inert one
-/// gets its frame.
+/// The tour open on one page, every frame of it checked. An inert event gets its frame too, which a
+/// window on screen would not run.
 #[derive(Debug)]
 struct Session<S: App> {
     h: Harness<S::Action>,
@@ -87,9 +87,8 @@ struct Session<S: App> {
 
 impl<S: App> Session<S> {
     fn open(open: impl FnOnce(Assets) -> S) -> Self {
-        let mut h = Harness::builder(SURFACE).actions().build();
+        let h = Harness::builder(SURFACE).actions().build();
         let shell = open(h.assets());
-        h.ui_mut().set_input_policy(InputPolicy::Always);
         Self {
             h,
             shell,

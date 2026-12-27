@@ -299,7 +299,7 @@ mod tests {
     }
 
     fn listed(h: &Harness<Action>, page: Page) -> bool {
-        h.ui().response_for(item_id(page)).layout_rect.is_some()
+        h.shown().response_for(item_id(page)).layout_rect.is_some()
     }
 
     /// The tour opens with the open page's group alone; a click on a group's row opens it in place

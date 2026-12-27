@@ -1,7 +1,6 @@
 //! Keyboard focus end to end. Palantir's harness tests hold each behavior a section shows, so the
 //! page carries no list to check by hand.
 
-use palantir::widget::Recorder;
 use palantir::{
     Axis, Button, Checkbox, ColorButton, ColorPicker, ComboBox, Configure, DragValue, FocusPolicy,
     FocusRingTheme, Grid, Modal, Panel, PopupTrigger, RadioGroup, Response, SizeSpec, Sizing,
@@ -326,7 +325,6 @@ fn containment(ui: &mut Ui, k: Kit, s: &State) {
         .apis(&[
             api!(Modal::new),
             api!(PopupTrigger::on as fn(&'static Response) -> PopupTrigger<'static>),
-            api!(Recorder::focus_first_within),
         ])
         .show(ui, k, |ui| {
             scaffold::note(

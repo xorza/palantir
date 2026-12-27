@@ -123,8 +123,8 @@ impl ClipboardState {
     }
 }
 
-/// The clipboard outside the process a [`Clipboard`](crate::Clipboard) writes through first: the OS
-/// clipboard, or in this crate's tests one they script.
+/// The clipboard outside the process a [`Clipboard`](crate::clipboard::Clipboard) writes through
+/// first: the OS clipboard, or in this crate's tests one they script.
 #[derive(Debug)]
 pub(super) enum Primary {
     #[cfg(feature = "system-clipboard")]

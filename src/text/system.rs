@@ -20,10 +20,11 @@
 //! alone. In steady state rows go unconsulted (the layout measure cache skips whole subtrees),
 //! so the `text_shape/reuse_layer/*` bench (`src/text/bench.rs`) is an upper bound.
 
-use crate::primitives::layout::offer;
+use rustc_hash::FxHashMap;
 
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdSet};
 use crate::primitives::layout::align::HAlign;
+use crate::primitives::layout::offer;
 use crate::text::extent::TextExtent;
 use crate::text::key::{TextShapeKey, WrapBound};
 use crate::text::request::TextShapeRequest;
@@ -31,7 +32,6 @@ use crate::text::root::TextRoot;
 use crate::text::shaped_text::ShapedText;
 use crate::text::shaper::TextShaper;
 use crate::text::wrap::{TextWrap, WrapCommit, WrapFloor};
-use rustc_hash::FxHashMap;
 
 /// Both entry points take the run's unbounded request and derive every bounded key from it; a
 /// pre-bounded one would key a row off the wrong identity, so it is asserted.

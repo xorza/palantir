@@ -60,11 +60,6 @@ impl FramePace {
         self.next = FramePresent::Idle;
     }
 
-    /// When a frame the app drives may run, where that is past `now`.
-    pub(super) fn app_waits_until(self, now: Instant) -> Option<Instant> {
-        self.refresh_at.filter(|&at| now < at)
-    }
-
     /// Start no frame before `at`, nor before what already holds the window.
     pub(super) fn hold_until(&mut self, at: Instant) {
         self.earliest_redraw_at = self.earliest_redraw_at.max(Some(at));
@@ -136,8 +131,6 @@ mod tests {
         };
 
         let mut pace = settled(Some(refresh));
-        assert_eq!(pace.app_waits_until(t0), Some(refresh));
-        assert_eq!(pace.app_waits_until(refresh), None);
         pace.ask_for_app();
         assert_eq!(pace.due(t0), FramePresent::At(refresh));
         assert_eq!(pace.due(refresh), FramePresent::Immediate);
@@ -161,7 +154,6 @@ mod tests {
         }
 
         let mut pace = settled(None);
-        assert_eq!(pace.app_waits_until(t0), None);
         pace.ask_for_app();
         assert_eq!(pace.due(t0), FramePresent::Immediate);
     }

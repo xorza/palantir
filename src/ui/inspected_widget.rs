@@ -8,7 +8,7 @@ use crate::scene::forest::Forest;
 use crate::scene::tree::Tree;
 use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::RecordStore;
-use crate::ui::recorder::Recorder;
+use crate::ui::shown_frame::ShownFrame;
 
 /// One widget of the last frame that senses the pointer or takes focus.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,11 +32,11 @@ pub struct InspectedWidget {
 }
 
 impl InspectedWidget {
-    /// The visible interactive widgets of `ui`'s last frame whose text holds `filter`, ignoring
+    /// The visible interactive widgets of `frame` whose text holds `filter`, ignoring
     /// case, in paint order.
-    pub(crate) fn visible(ui: &Recorder, filter: Option<&str>) -> Vec<Self> {
+    pub(crate) fn visible(frame: ShownFrame<'_>, filter: Option<&str>) -> Vec<Self> {
         let mut widgets = Vec::new();
-        ui.inspect(&mut widgets);
+        frame.inspect(&mut widgets);
         let filter = filter.map(str::to_lowercase);
         widgets.retain(|widget| {
             !widget.clipped
@@ -175,7 +175,7 @@ mod tests {
         h.prime(2, &mut scene);
 
         let mut out = Vec::new();
-        h.ui().inspect(&mut out);
+        h.shown().inspect(&mut out);
         let find = |id: WidgetId| -> &InspectedWidget {
             let found: Vec<_> = out.iter().filter(|widget| widget.id == id).collect();
             assert_eq!(found.len(), 1, "{id:?} is listed once: {out:#?}");
@@ -204,11 +204,5 @@ mod tests {
         assert!(find(off).disabled && !find(save).disabled && !find(inner).disabled);
         assert!(!find(save).clipped && !find(edit).clipped);
         assert!(find(hidden).clipped, "200 units down a 40-unit scroll area");
-    }
-
-    #[test]
-    #[should_panic(expected = "inside a record pass")]
-    fn inspecting_inside_a_record_is_a_caller_error() {
-        Harness::mono(UVec2::new(40, 30)).frame(|ui| ui.inspect(&mut Vec::new()));
     }
 }

@@ -1,24 +1,28 @@
 //! A change of scale under a pointer that stands still: each kept position is said again in the new
 //! layout's logical px.
 
+use std::convert::Infallible;
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
+
 use crate::cascade::PressTarget;
 use crate::display::system_scale::SystemScale;
 use crate::host::harness::Harness;
 use crate::input::Input;
 use crate::input::capture::{Capture, DOUBLE_CLICK_INTERVAL, PressMotion};
+use crate::input::test_internals::{Heard, listen};
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
-use crate::primitives::input::interaction::drag_state::DragState;
+use crate::primitives::input::interaction::press_state::PressState;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent, PointerKind};
+use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::input::watch::PointerWake;
-use crate::ui::internals::Ui;
+use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
-use std::time::Duration;
 
 fn scale(factor: f32) -> SystemScale {
     SystemScale::new(factor).unwrap()
@@ -29,44 +33,35 @@ fn scale(factor: f32) -> SystemScale {
 /// makes a double-click.
 #[test]
 fn a_still_press_over_a_scale_change_is_a_click() {
-    let id = WidgetId::from_hash("pressed");
-    let button = |ui: &mut Ui| {
-        Button::new()
-            .id(id)
+    let button = |ui: &mut Ui<Heard>| {
+        let button = Button::new()
             .size((100.0, 40.0))
             .sense(Sense::CLICK | Sense::DRAG)
-            .show(ui)
-            .left
+            .show(ui);
+        listen(button, ui);
     };
-    let mut h = Harness::mono(UVec2::new(400, 200));
-    h.frame(|ui| {
-        button(ui);
-    });
-    h.press(Vec2::new(80.0, 20.0), PointerButton::Left);
-    h.frame(|ui| {
-        button(ui);
-    });
+    let left = PointerButton::Left;
+    let mut h = Harness::acting(UVec2::new(400, 200));
+    h.frame(button);
+    h.press(Vec2::new(80.0, 20.0), left);
+    assert_eq!(h.acts(button), [Heard::Press(left, 1)]);
     h.set_system_scale(scale(2.0));
-    h.frame(|ui| {
-        button(ui);
-    });
+    h.frame(button);
     assert_eq!(h.ui().peek_pointer_pos(), Some(Vec2::new(40.0, 10.0)));
 
-    let still = InputEvent::PointerMoved(Vec2::new(40.0, 10.0));
-    h.on_input(still);
-    let held = h.frame_passes(button);
-    assert_eq!(held.a().drag, DragState::None);
-    h.release(PointerButton::Left);
-    assert!(h.frame_passes(button).a().clicked());
+    h.on_input(InputEvent::PointerMoved(Vec2::new(40.0, 10.0)));
+    assert_eq!(h.acts(button), [], "no drag");
+    h.release(left);
+    assert_eq!(h.acts(button), [Heard::Click(left, 1)]);
 
     h.set_system_scale(scale(1.0));
-    h.frame(|ui| {
-        button(ui);
-    });
-    h.press(Vec2::new(80.0, 20.0), PointerButton::Left);
-    h.release(PointerButton::Left);
-    let doubled = [(); 2].map(|()| h.frame_passes(button).a().double_clicked());
-    assert!(doubled.contains(&true));
+    h.frame(button);
+    h.press(Vec2::new(80.0, 20.0), left);
+    h.release(left);
+    assert_eq!(
+        h.acts(button),
+        [Heard::Press(left, 2), Heard::Click(left, 2), Heard::Double]
+    );
 }
 
 /// Physical (100, 100) at scale 1.25 is (80, 80): the pointer leaves what lies at (100, 100) for
@@ -75,7 +70,7 @@ fn a_still_press_over_a_scale_change_is_a_click() {
 fn a_still_pointer_hovers_what_the_new_scale_puts_under_it() {
     let [near, far] =
         [("near", 75.0), ("far", 95.0)].map(|(name, at)| (WidgetId::from_hash(name), at));
-    let body = |ui: &mut Ui| {
+    let body = |ui: &mut Ui<Infallible>| {
         Panel::canvas().auto_id().show(ui, |ui| {
             for (id, at) in [near, far] {
                 Button::new()
@@ -110,7 +105,7 @@ fn a_pointers_place_at_a_new_scale_reaches_its_readers() {
         (false, false, false),
     ] {
         let label = format!("watch {watches}, press {presses}");
-        let mut record = |ui: &mut Ui| {
+        let mut record = |ui: &mut Ui<Infallible>| {
             Button::new().id(id).size((200.0, 200.0)).show(ui);
             if watches {
                 ui.pointer_pos()
@@ -172,10 +167,7 @@ fn a_row_of_moves_hears_the_place_a_new_scale_gives() {
 #[test]
 fn held_moves_and_captures_are_restated() {
     let mut input = Input::new();
-    let feed = |input: &mut Input, event| {
-        input.feed(event);
-    };
-    feed(&mut input, InputEvent::PointerMoved(Vec2::splat(20.0)));
+    input.feed(InputEvent::PointerMoved(Vec2::splat(20.0)));
     input.restate_scale(1.0, 2.0);
     assert_eq!(
         input.pointer_pos_after_held_input(),
@@ -211,8 +203,8 @@ fn held_moves_and_captures_are_restated() {
     let mut dragged = press();
     assert_eq!(dragged.travel_to(at(30.0)), PressMotion::Latched);
     dragged.restate(0.5);
-    let drag = dragged
-        .button_state(WidgetId::from_hash("target"), TranslateScale::IDENTITY)
-        .drag;
-    assert_eq!(drag.delta(), Some(at(5.0)));
+    assert_eq!(
+        dragged.state_on(WidgetId::from_hash("target"), TranslateScale::IDENTITY),
+        PressState::Dragged { travel: at(5.0) }
+    );
 }

@@ -1,9 +1,10 @@
 //! What closes a popup, and how long it takes to settle.
 
+use glam::Vec2;
+
 use crate::host::harness::Harness;
 use crate::internals::bound::Bound;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag_state::DragState;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
@@ -20,7 +21,6 @@ use crate::widgets::popup::Popup;
 use crate::widgets::popup::tests::support::{
     ANCHOR, BODY_H, BODY_W, DISMISSED, Heard, SURFACE, heard,
 };
-use glam::Vec2;
 
 #[test]
 fn click_inside_popup_does_not_dismiss() {
@@ -245,14 +245,14 @@ fn a_press_outside_that_slips_still_dismisses() {
             case("canceled", corner, slipped, true, false),
         ] {
             let what = format!("modal {modal}, {}", slip.label);
-            let record = |ui: &mut Ui<OverlayClose>| {
-                let edge = Block::new()
+            let record = |ui: &mut Ui<Option<OverlayClose>>| {
+                let under = Block::new()
                     .id(under)
                     .size(SizeSpec::FILL)
                     .sense(Sense::CLICK.union(Sense::DRAG))
                     .show(ui)
-                    .left;
-                let body = |ui: &mut Ui<OverlayClose>| {
+                    .on_click(ui, |_| None);
+                let body = |ui: &mut Ui<Option<OverlayClose>>| {
                     Block::new().id(content).size(100.0).show(ui);
                 };
                 let shown = if modal {
@@ -262,8 +262,8 @@ fn a_press_outside_that_slips_still_dismisses() {
                         .anchor(Anchor::at_point(Vec2::new(150.0, 150.0)))
                         .show(ui, body)
                 };
-                shown.response.on_close(ui, |how| how);
-                edge.held() || edge.clicked() || edge.drag != DragState::None
+                shown.response.on_close(ui, Some);
+                under.left.is_held()
             };
             let mut h = Harness::acting(SURFACE);
             h.prime(2, |ui| {
@@ -279,7 +279,7 @@ fn a_press_outside_that_slips_still_dismisses() {
             } else {
                 h.release(PointerButton::Left);
             }
-            let want = slip.dismisses.then_some(OverlayClose::Dismissed);
+            let want = slip.dismisses.then_some(Some(OverlayClose::Dismissed));
             assert!(!h.frame_value(record), "{what}: the end");
             assert_eq!(h.take_actions(), Vec::from_iter(want), "{what}");
         }

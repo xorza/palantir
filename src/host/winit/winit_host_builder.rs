@@ -47,7 +47,7 @@ where
     ///
     /// # Panics
     ///
-    /// As [`Recorder::open_window`](crate::widget::Recorder::open_window).
+    /// As [`UiCommands::open_window`](crate::UiCommands::open_window).
     #[track_caller]
     pub fn window(mut self, window: WindowConfig) -> Self {
         window.validate();
@@ -104,9 +104,8 @@ where
         self
     }
 
-    /// Backs every window's [`Clipboard`](crate::Clipboard) with the OS clipboard, over the
-    /// in-process buffer that stays underneath. On by default; see
-    /// [`Recorder::clipboard`](crate::widget::Recorder::clipboard).
+    /// Backs the clipboard of every window with the desktop's, over the in-process buffer that
+    /// stays underneath. On by default.
     pub const fn system_clipboard(mut self, system_clipboard: bool) -> Self {
         self.config.options.system_clipboard = system_clipboard;
         self
@@ -179,7 +178,7 @@ mod tests {
         ) {
         }
 
-        fn record(&mut self, _: Frame<'_, Infallible>) {}
+        fn record(&self, _: Frame<'_, Infallible>) {}
     }
 
     #[test]

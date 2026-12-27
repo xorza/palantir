@@ -1,5 +1,13 @@
 //! When a frame is asked for again, and what a paint-only one may skip.
 
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::convert::Infallible;
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
+
 use crate::damage::Damage;
 use crate::diagnostics::DebugOverlayConfig;
 use crate::display::user_scale::UserScale;
@@ -12,8 +20,7 @@ use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::input_policy::InputPolicy;
-use crate::primitives::input::input_policy::InputSignal;
+use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::SizeSpec;
@@ -29,6 +36,7 @@ use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
 use crate::shape::Shape;
 use crate::theme::color_scheme::ColorScheme;
+use crate::ui;
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::FramePaint;
 use crate::ui::frame_report::FrameProcessing;
@@ -42,11 +50,6 @@ use crate::ui::window_settings::WindowSettings;
 use crate::ui::window_settings::test_internals::Under;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel, text::Text};
-use glam::{UVec2, Vec2};
-use std::collections::HashSet;
-use std::convert::Infallible;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 /// Pin: enabling `frame_stats` records a Debug-layer readout, keeps damage `Partial` on a static
 /// scene, and updates `fps_ema` after two frames. The readout is a row, its chip and the text leaf,
@@ -114,7 +117,7 @@ fn frame_stats_overlay_records_partial_damage() {
 
 /// The soonest delayed repaint a record asks for is the one that wakes, as the record it starts
 /// asks again: of 500 and 1500 ms, 500, and the record there, which asks nothing, leaves none. Nor
-/// does one asked between frames, or in the discarded warmup, outlast the record after it.
+/// does one asked in the discarded warmup outlast the record after it.
 #[test]
 fn a_record_wakes_at_its_soonest_ask_and_drops_the_rest() {
     let ms = Duration::from_millis;
@@ -126,16 +129,23 @@ fn a_record_wakes_at_its_soonest_ask_and_drops_the_rest() {
     assert_eq!(report.repaint_at, Some(ms(500)));
     assert_eq!(h.set_time(ms(500)).frame(|_| {}).repaint_at, None);
 
-    h.ui_mut().request_repaint_after(ms(100));
-    assert_eq!(h.set_time(ms(510)).frame(|_| {}).repaint_at, None);
-
     let mut cold = Harness::cold(SURFACE);
     let report = cold.frame(|ui| {
-        if ui.record_pass() == RecordPass::Warmup {
+        if ui.running_pass() == RecordPass::Warmup {
             ui.request_repaint_after(ms(100));
         }
     });
     assert_eq!(report.repaint_at, None);
+}
+
+/// An ask made outside a record, where no frame would read it, is loud.
+#[test]
+#[should_panic(expected = "asked outside a record")]
+fn an_ask_between_frames_panics() {
+    let mut h = Harness::mono(SURFACE);
+    h.frame(|_| {});
+    h.ui_mut().request_repaint();
+    h.frame(|_| {});
 }
 
 /// A poll that asks for 100 ms in every record is one wake, 100 ms after the last record: records
@@ -539,12 +549,12 @@ fn a_followed_frame_leads_where_it_changed_an_image() {
     assert_eq!(follow(&mut || ()), None);
 }
 
-/// At an anim-only wake the classifier picks `PaintOnly`. Under `InputPolicy::OnDelta` an inert
-/// pointer move doesn't disqualify it; under `Always` it upgrades to `SingleLayout`. Action input
-/// (click / key / IME) always upgrades.
+/// An animation's wake paints with no record, also where the pointer moved over what takes no
+/// hover; a key a row waits for records in that frame.
 #[test]
-fn input_policy_routes_paint_only_gate() {
-    fn body(ui: &mut Ui, half: Duration) {
+fn input_nothing_takes_leaves_an_animation_frame_to_paint() {
+    let half = Duration::from_millis(500);
+    let body = |ui: &mut ui::Ui<()>| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
             .show(ui, |ui| {
@@ -554,69 +564,34 @@ fn input_policy_routes_paint_only_gate() {
                     .show(ui);
                 support::add_blink_shape(ui, half);
             });
-    }
-
-    let half = Duration::from_millis(500);
-
-    {
-        let mut h = Harness::mono(SURFACE);
-        h.ui_mut().set_input_policy(InputPolicy::OnDelta);
-        let r0 = h.frame_recorded(|ui| body(ui, half));
-        assert_eq!(r0.processing, FrameProcessing::SingleLayout);
-
-        h.hover(Vec2::new(40.0, 40.0));
-        assert_eq!(
-            h.ui().input.signal_since_last_frame(),
-            InputSignal::Inert,
-            "an inert pointer move registers as Inert",
-        );
-
-        let r1 = h.set_time(half).frame_recorded(|ui| body(ui, half));
-        assert_eq!(
-            r1.processing,
+        ui.on_key(Key::Enter, |_| ());
+    };
+    for (input, processing, acted) in [
+        (
+            InputEvent::PointerMoved(Vec2::new(40.0, 40.0)),
             FrameProcessing::PaintOnly,
-            "OnDelta + inert pointer move + anim wake → PaintOnly",
-        );
-
-        assert_eq!(h.ui().input.signal_since_last_frame(), InputSignal::None);
-    }
-
-    {
-        let mut h = Harness::mono(SURFACE);
-        h.ui_mut().set_input_policy(InputPolicy::Always);
-        let _ = h.frame(|ui| body(ui, half));
-
-        h.hover(Vec2::new(40.0, 40.0));
-        let r1 = h.set_time(half).frame_recorded(|ui| body(ui, half));
-        assert_eq!(
-            r1.processing,
+            0,
+        ),
+        (
+            InputEvent::key_down(Key::ArrowUp),
+            FrameProcessing::PaintOnly,
+            0,
+        ),
+        (
+            InputEvent::key_down(Key::Enter),
             FrameProcessing::SingleLayout,
-            "Always + any input forces SingleLayout",
-        );
-    }
-
-    {
-        use crate::primitives::identity::widget_id::WidgetId;
-        let mut h = Harness::mono(SURFACE);
-        h.ui_mut().set_input_policy(InputPolicy::OnDelta);
-        let _ = h.frame(|ui| body(ui, half));
-        h.ui_mut()
-            .window
-            .input
-            .set_focus(WidgetId::from_hash("editor"));
-
-        h.key(Key::Enter);
+            1,
+        ),
+    ] {
+        let mut h = Harness::acting(SURFACE);
         assert_eq!(
-            h.ui().input.signal_since_last_frame(),
-            InputSignal::Repaint,
-            "KeyDown with focus held must raise the signal to Repaint",
+            h.frame_recorded(body).processing,
+            FrameProcessing::SingleLayout
         );
-        let r1 = h.set_time(half).frame_recorded(|ui| body(ui, half));
-        assert_ne!(
-            r1.processing,
-            FrameProcessing::PaintOnly,
-            "OnDelta must not pick PaintOnly on action input",
-        );
+        h.on_input(input);
+        let woken = h.set_time(half).frame_recorded(body);
+        assert_eq!(woken.processing, processing, "{input:?}");
+        assert_eq!(h.take_actions().len(), acted, "{input:?}");
     }
 }
 
@@ -633,24 +608,6 @@ fn fps_ema_reads_unclamped_frame_delta() {
     assert_eq!(h.ui().clock.fps_ema(), 1.0);
     h.set_time(Duration::from_secs(3)).frame(&mut noop);
     assert_eq!(h.ui().clock.fps_ema(), 1.0f32 * 0.9 + 0.5 * 0.1);
-}
-
-/// `Ui::request_relayout` outside a record pass is a caller error, not a silently dropped no-op;
-/// inside a record it stays legal.
-#[test]
-#[should_panic(expected = "outside a record pass")]
-fn request_relayout_between_frames_is_a_caller_error() {
-    let mut h = Harness::mono(SURFACE);
-    h.frame(|_| {});
-    h.ui_mut().request_relayout();
-}
-
-/// So is a tracked size, which would be tracked by no pass.
-#[test]
-#[should_panic(expected = "Recorder::tracked_size outside a record pass")]
-fn a_tracked_size_between_frames_is_a_caller_error() {
-    let mut h = Harness::mono(SURFACE);
-    h.ui_mut().tracked_size(WidgetId::from_hash("tracked"));
 }
 
 #[test]
@@ -735,11 +692,11 @@ fn a_changed_setting_shows_in_its_own_frame_and_a_held_one_idles() {
 fn a_changed_scale_lays_out_in_its_own_frame() {
     let mut h = Harness::mono(UVec2::new(100, 60));
     let fill = WidgetId::from_hash("fill");
-    let mut seen = Vec::new();
+    let seen = RefCell::new(Vec::new());
     let mut app = Under {
         settings: WindowSettings::default(),
         record: |ui: &mut Ui| {
-            seen.push(ui.display().logical_size());
+            seen.borrow_mut().push(ui.display().logical_size());
             Block::new().id(fill).size(SizeSpec::FILL).show(ui);
         },
     };
@@ -748,6 +705,9 @@ fn a_changed_scale_lays_out_in_its_own_frame() {
     let report = h.frame_app(&mut app);
     assert_eq!(report.paint, FramePaint::Full);
     assert!(!report.repaint_requested);
-    assert_eq!(seen, [Size::new(100.0, 60.0), Size::new(80.0, 48.0)]);
+    assert_eq!(
+        *seen.borrow(),
+        [Size::new(100.0, 60.0), Size::new(80.0, 48.0)]
+    );
     assert_eq!(h.rect(fill), Some(Rect::new(0.0, 0.0, 80.0, 48.0)));
 }

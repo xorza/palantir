@@ -21,14 +21,15 @@ pub(crate) mod text_layout;
 pub(crate) mod unicode;
 mod view_state;
 
+use glam::Vec2;
+
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::KeyFilter;
+use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::input::watch::PointerWake;
 use crate::primitives::layout::align::Align;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
@@ -57,7 +58,6 @@ use crate::widgets::text_edit::paint_input::{CaretPaint, PaintInput};
 use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_geometry::{GeometryInput, TextGeometry};
 use crate::widgets::text_edit::view_state::{SeenEdit, ViewUpdateInput};
-use glam::Vec2;
 
 /// Editable text leaf: typing (see [`KeyText`](crate::KeyText)), caret motion, drag-select,
 /// multi-line, cut/copy/paste, undo/redo and escape-to-blur. It edits a draft of its own, kept under
@@ -436,17 +436,6 @@ impl Field<'_> {
         let in_session = state.held;
         let selection = state.edit.selection_range();
 
-        let wheel = if response.disabled {
-            Vec2::ZERO
-        } else {
-            response.scroll.pan(
-                layout.font.line_height,
-                response
-                    .layout_rect
-                    .map_or(Size::ZERO, |rect| rect.deflated_by(layout.padding).size),
-            )
-        };
-
         let placeholder: &str = match &self.placeholder {
             TextInput::Borrowed(text) => text,
             TextInput::Owned(text) => text,
@@ -480,7 +469,6 @@ impl Field<'_> {
         );
         let view = state.view.update(ViewUpdateInput {
             geometry,
-            wheel,
             caret,
             edit: SeenEdit {
                 caret: state.edit.caret,

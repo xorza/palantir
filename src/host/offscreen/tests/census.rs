@@ -35,7 +35,7 @@ struct Census {
 }
 
 /// `scene` painted on a 320 × 240 target until it settles, its last frame's census.
-fn census_of(mut scene: impl FnMut(&mut Ui)) -> Census {
+fn census_of(mut scene: impl Fn(&mut Ui)) -> Census {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles()).build();
     let target = gpu.target("palantir.test.census", UVec2::new(320, 240));
@@ -45,7 +45,7 @@ fn census_of(mut scene: impl FnMut(&mut Ui)) -> Census {
     host.invalidate_target_contents();
     host.frame(target.as_target(), &mut scene);
     Census {
-        counts: host.ui().gpu_pass_stats().pass_counts,
+        counts: host.window().gpu_pass_stats().pass_counts,
         closes: host.group_closes(),
     }
 }
@@ -59,10 +59,10 @@ fn card() -> Chrome {
 /// group, closed at the session's end, in 2 draws.
 #[test]
 fn a_column_of_fields() {
-    let mut texts: [String; 6] = std::array::from_fn(|i| format!("field {i}"));
+    let texts: [String; 6] = std::array::from_fn(|i| format!("field {i}"));
     let census = census_of(|ui| {
         Panel::vstack().id_salt("fields").show(ui, |ui| {
-            for (i, text) in texts.iter_mut().enumerate() {
+            for (i, text) in texts.iter().enumerate() {
                 TextEdit::new(text.as_str())
                     .id_salt(("field", i))
                     .size((Sizing::fixed(200.0), Sizing::fixed(24.0)))
@@ -156,7 +156,7 @@ fn a_clipped_canvas_of_cards_with_fields() {
     let d = mesh.add_vertex(Vec2::new(10.0, 190.0), RgbaF32::hex(0x2a3142));
     mesh.add_triangle(a, b, c);
     mesh.add_triangle(a, c, d);
-    let mut texts: [String; 4] = std::array::from_fn(|i| format!("value {i}"));
+    let texts: [String; 4] = std::array::from_fn(|i| format!("value {i}"));
     let at = [(20.0, 20.0), (150.0, 30.0), (190.0, 60.0), (40.0, 120.0)];
     let census = census_of(|ui| {
         Panel::canvas()
@@ -180,7 +180,7 @@ fn a_clipped_canvas_of_cards_with_fields() {
                         Stroke::new(RgbaF32::hex(0xffa63d), 2.0),
                     );
                 }
-                for (i, text) in texts.iter_mut().enumerate() {
+                for (i, text) in texts.iter().enumerate() {
                     Panel::vstack()
                         .id_salt(("card", i))
                         .at(at[i])

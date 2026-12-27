@@ -1,6 +1,12 @@
 //! The editor's viewport: where the text block is scrolled to, and when the caret
 //! blinks.
 
+use std::mem;
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use glam::Vec2;
+
 use crate::animation::motion_role::MotionRole;
 use crate::animation::paint_curve::PaintCurve;
 use crate::primitives::geometry::size::Size;
@@ -14,9 +20,6 @@ use crate::shape::paint_animation::PaintRepeat;
 use crate::text::text_pos::TextPos;
 use crate::widgets::scroll::scroll_state::{ScrollState, WheelPan};
 use crate::widgets::text_edit::text_geometry::TextGeometry;
-use glam::Vec2;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 const BLINK_HALF: Duration = Duration::from_millis(500);
 const BLINK_STOP_AFTER_IDLE: Duration = Duration::from_secs(30);
@@ -27,6 +30,9 @@ pub(super) struct ViewState {
     /// viewport over its own text.
     pub(super) scroll: ScrollState,
     pub(super) block_offset: Vec2,
+    /// What the wheel turned over the field and no record moved the view by yet: its range is known
+    /// once the text is shaped. In logical px, its sign the offset's.
+    pub(super) wheel: Vec2,
     pub(super) last_caret_change: Duration,
     followed: Option<Followed>,
     seen: Option<SeenEdit>,
@@ -52,7 +58,7 @@ struct Followed {
 }
 
 impl ViewState {
-    /// Fold this frame's wheel delta into the offset, then keep the caret visible. The field pans
+    /// Move the offset by what the wheel turned, then keep the caret visible. The field pans
     /// exactly one axis; the other is pinned by handing the solver no content on it. The caret
     /// pulls the view only when it moved, the buffer changed, a session just began, or the box
     /// changed under a view that still stands where the caret pulled it: following it every frame
@@ -60,6 +66,7 @@ impl ViewState {
     ///
     /// Returns the wheel axes the scroll can pan; the container behind gets the rest.
     fn update_scroll(&mut self, input: ViewUpdateInput) -> Sense {
+        let wheel = mem::take(&mut self.wheel);
         let layout = input.geometry.layout;
         let axes = if layout.multiline {
             ScrollAxes::VERTICAL
@@ -90,7 +97,7 @@ impl ViewState {
         self.scroll.apply_wheel_pan(WheelPan {
             bounds,
             axes,
-            delta: input.wheel,
+            delta: wheel,
             band: PanBand::Natural,
         });
         let offset = self.scroll.offset();
@@ -169,8 +176,6 @@ pub(super) struct ViewUpdateInput {
     /// [`caret_reserve`]:
     /// crate::widgets::text_edit::text_layout::TextLayout::caret_reserve
     pub(super) geometry: TextGeometry,
-    /// This frame's wheel delta in logical px; sign matches the offset.
-    pub(super) wheel: Vec2,
     /// The caret as shown, inside a composition while there is one.
     pub(super) caret: TextPos,
     pub(super) edit: SeenEdit,

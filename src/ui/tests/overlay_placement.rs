@@ -1,5 +1,7 @@
 //! Anchored side-layer placement through the published surface, as an outside widget would use it.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::internals::panic_probe;
 use crate::primitives::geometry::rect::Rect;
@@ -14,7 +16,6 @@ use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
-use glam::{UVec2, Vec2};
 
 const SURFACE: UVec2 = UVec2::new(400, 300);
 const BODY_W: f32 = 120.0;
@@ -141,12 +142,12 @@ fn a_layer_raised_from_an_unseen_scope_is_gone() {
         Visibility::Collapsed,
     ] {
         let seen = visibility.is_visible();
-        let mut h = Harness::mono(SURFACE);
-        let record = |ui: &mut Ui| {
-            let mut read = (false, false);
+        let mut h = Harness::acting(SURFACE);
+        let record = |ui: &mut ui::Ui<&'static str>| {
             Panel::zstack().auto_id().show(ui, |ui| {
-                read.0 = Button::new().id(below).size(80.0).show(ui).clicked();
-                read.1 = ui.shortcut_pressed(Key::F5);
+                let button = Button::new().id(below).size(80.0).show(ui);
+                button.on_click(ui, |_| "click");
+                ui.on_shortcut(Key::F5, |_| "key");
                 Panel::vstack()
                     .id(WidgetId::from_hash("owner"))
                     .visibility(visibility)
@@ -159,16 +160,18 @@ fn a_layer_raised_from_an_unseen_scope_is_gone() {
                             });
                     });
             });
-            read
         };
-        h.frame_value(record);
-        h.frame_value(record);
+        h.prime(2, record);
         h.click(Vec2::new(20.0, 20.0));
-        let clicked = h.frame_value(record).0;
+        h.frame(record);
         h.key(Key::F5);
-        let pressed = h.frame_value(record).1;
-        let read = (clicked, pressed);
-        assert_eq!(read, (!seen, !seen), "{visibility:?}: what reaches Main");
+        h.frame(record);
+        let reached: &[&str] = if seen { &[] } else { &["click", "key"] };
+        assert_eq!(
+            h.take_actions(),
+            reached,
+            "{visibility:?}: what reaches Main"
+        );
         let hits = h.ui().cascade().hit_ids().any(|id| id == inside);
         assert_eq!(hits, seen, "{visibility:?}: the button takes hits");
 

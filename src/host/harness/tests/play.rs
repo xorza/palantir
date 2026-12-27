@@ -1,7 +1,6 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::convert::Infallible;
 use std::num::NonZeroU32;
-use std::slice;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
@@ -23,6 +22,7 @@ use crate::gpu::device::gpu_wait::GpuWait;
 use crate::gpu::test_gpu::test_internals::isolated_headless_test_gpu_capped;
 use crate::gpu::test_gpu::{headless_test_gpu, isolated_headless_test_gpu};
 use crate::host::harness::harness_builder::HarnessDepth;
+use crate::host::harness::test_internals::Taking;
 use crate::host::harness::{Harness, device_answered};
 use crate::input::capture::DOUBLE_CLICK_INTERVAL;
 use crate::internals::panic_probe::assert_panics_with;
@@ -48,7 +48,6 @@ use crate::ui::commands::UiCommands;
 use crate::ui::frame::Frame;
 use crate::ui::frame_report::FramePaint;
 use crate::ui::internals::Ui;
-use crate::ui::record_pass::RecordPass;
 use crate::ui::recorder::Recorder;
 use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
@@ -140,37 +139,44 @@ fn each_frame_shows_the_window_commands_it_filed() {
         token,
         config: inspector(),
     };
-    h.frame(|ui: &mut Ui| ui.open_window(Harness::WINDOW, inspector()));
+    h.command(|commands| commands.open_window(Harness::WINDOW, inspector()));
+    h.frame(|_| {});
     assert!(h.window_commands().is_empty(), "its own window is open");
-    h.frame(|ui: &mut Ui| {
-        ui.open_window(WindowToken(3), inspector());
-        ui.close_window(WindowToken(5));
+    h.command(|commands| {
+        commands.open_window(WindowToken(3), inspector());
+        commands.close_window(WindowToken(5));
     });
+    h.frame(|_| {});
     assert_eq!(
         h.window_commands(),
         [opened(WindowToken(3)), WindowCommand::Close(WindowToken(5)),]
     );
-    h.frame(|ui: &mut Ui| ui.open_window(WindowToken(3), inspector()));
+    h.command(|commands| commands.open_window(WindowToken(3), inspector()));
+    h.frame(|_| {});
     assert!(h.window_commands().is_empty(), "already open: nothing new");
     h.frame(|_: &mut Ui| {});
     assert!(
         h.window_commands().is_empty(),
         "a quiet frame files nothing"
     );
-    h.frame(|ui: &mut Ui| ui.close_window(WindowToken(3)));
+    h.command(|commands| commands.close_window(WindowToken(3)));
+    h.frame(|_| {});
     assert_eq!(h.window_commands(), [WindowCommand::Close(WindowToken(3))]);
-    h.frame(|ui: &mut Ui| ui.open_window(WindowToken(3), inspector()));
+    h.command(|commands| commands.open_window(WindowToken(3), inspector()));
+    h.frame(|_| {});
     assert_eq!(
         h.window_commands(),
         [opened(WindowToken(3))],
         "closed, so it opens again"
     );
     for _ in 0..2 {
-        h.frame(|ui: &mut Ui| ui.close_window(WindowToken(0)));
+        h.command(|commands| commands.close_window(WindowToken(0)));
+        h.frame(|_| {});
         assert_eq!(h.window_commands(), [WindowCommand::Close(WindowToken(0))]);
     }
     for want in [&[opened(Harness::WINDOW)][..], &[]] {
-        h.frame(|ui: &mut Ui| ui.open_window(Harness::WINDOW, inspector()));
+        h.command(|commands| commands.open_window(Harness::WINDOW, inspector()));
+        h.frame(|_| {});
         assert_eq!(h.window_commands(), want, "opened once");
     }
 }
@@ -189,142 +195,93 @@ fn a_window_the_app_opened_is_open_until_it_closes_it() {
         config: inspector(),
     };
     for want in [opened(), WindowCommand::Close(window), opened()] {
-        h.frame(|ui: &mut Ui| {
-            let open = ui.is_window_open(window);
-            if ui.record_pass() == RecordPass::First {
-                seen.push(open);
-            }
+        let open = h.window().is_window_open(window);
+        seen.push(open);
+        h.command(|commands| {
             if open {
-                ui.close_window(window);
+                commands.close_window(window);
             } else {
-                ui.open_window(window, inspector());
+                commands.open_window(window, inspector());
             }
         });
+        h.frame(|_| {});
         assert_eq!(h.window_commands(), [want]);
     }
     assert_eq!(seen, [false, true, false]);
 }
 
-/// A Quit chord asks the app's own window to close as its title bar does: a settle runs on to the
-/// frame that reads the request, and the window closes unless that frame keeps it open. A request
-/// for another window is filed and asks this one nothing.
+/// An app takes the window's close request as the action its Quit chord gives, and closes the
+/// window itself, or keeps it: a request a row takes closes nothing. With no such row the window
+/// closes.
 #[test]
-fn an_app_asks_its_window_to_close() {
-    #[derive(Debug, Default)]
-    struct Editor {
-        unsaved: bool,
-        asked: u32,
-    }
-    impl App for Editor {
-        type Action = Infallible;
-
-        fn update(
-            &mut self,
-            _: &Window,
-            _: vec::Drain<'_, Infallible>,
-            _: &mut Commands<Infallible>,
-        ) {
-        }
-
-        fn record(&mut self, frame: Frame<'_, Infallible>) {
-            let window = frame.token();
-            let ui = frame.keep();
-            if ui.shortcut_pressed(Shortcut::ctrl('Q')) {
-                ui.request_close(window);
-            }
-            if ui.shortcut_pressed(Shortcut::ctrl('W')) {
-                ui.request_close(WindowToken(3));
-            }
-            if ui.close_requested() {
-                self.asked += u32::from(ui.record_pass() == RecordPass::First);
-                if self.unsaved {
-                    ui.keep_open();
+fn a_close_request_goes_to_the_row_that_takes_it() {
+    let close = [WindowCommand::Close(Harness::WINDOW)];
+    for unsaved in [false, true] {
+        let asked = Cell::new(0);
+        let mut app = Taking::new(
+            |(), window: &Window, commands: &mut Commands<()>| {
+                asked.set(asked.get() + 1);
+                if !unsaved {
+                    commands.close_window(window.token());
                 }
-            }
-        }
-    }
-    let own = Harness::WINDOW;
-    for (chord, unsaved, asked, want) in [
-        ("ctrl+q", true, 1, &[WindowCommand::RequestClose(own)][..]),
-        (
-            "ctrl+q",
-            false,
-            1,
-            &[WindowCommand::RequestClose(own), WindowCommand::Close(own)],
-        ),
-        (
-            "ctrl+w",
-            false,
-            0,
-            &[WindowCommand::RequestClose(WindowToken(3))],
-        ),
-    ] {
-        let mut app = Editor { unsaved, asked: 0 };
-        let mut h = Harness::mono(UVec2::new(64, 32));
+            },
+            |ui| {
+                ui.on_shortcut(Shortcut::ctrl('Q'), |_| ());
+                ui.on_close_request(|| ());
+            },
+        );
+        let want = if unsaved { &[][..] } else { &close };
+        let mut h = Harness::acting(UVec2::new(64, 32));
         h.frame_app(&mut app);
-        let chord: PlayStep = PlayStep::Key(chord.parse().unwrap());
-        h.session(&mut app).play(slice::from_ref(&chord)).unwrap();
-        assert_eq!(app.asked, asked, "{chord:?}, unsaved {unsaved}");
-        assert_eq!(h.window_commands(), want, "{chord:?}, unsaved {unsaved}");
+        h.session(&mut app)
+            .play(&[PlayStep::<Infallible>::Key("ctrl+q".parse().unwrap())])
+            .unwrap();
+        assert_eq!(h.window_commands(), want, "the chord, unsaved {unsaved}");
+        h.request_close();
+        h.frame_app(&mut app);
+        assert_eq!(h.window_commands(), want, "the title bar, {unsaved}");
+        assert_eq!(asked.get(), 2, "unsaved {unsaved}");
     }
-}
-
-/// An app that asks its window to close in every record, and keeps it open, is asked once: the ask
-/// made in the frame that answers a request is that request.
-#[test]
-fn a_close_asked_while_it_is_answered_is_not_asked_again() {
-    let mut asked = 0;
-    let mut app = |ui: &mut Ui| {
-        ui.request_close(Harness::WINDOW);
-        if ui.close_requested() {
-            asked += u32::from(ui.record_pass() == RecordPass::First);
-            ui.keep_open();
-        }
-    };
     let mut h = Harness::mono(UVec2::new(64, 32));
-    for _ in 0..3 {
-        h.frame_app(&mut app);
-    }
-    assert_eq!(asked, 1);
+    h.frame(|_| {});
+    h.request_close();
+    h.frame(|_| {});
+    assert_eq!(h.window_commands(), close, "no row");
 }
 
 /// One call may run several frames, as a frame after a click runs the press and the release, and a
-/// play a frame an edge: what any of them opened or closed stands until the next call. A close an
-/// app repeats each frame shows once a call, and one the app vetoes shows nowhere.
+/// play a frame an edge: what any of them opened or closed stands until the next call. A close that
+/// two of them make shows once, and one a row takes shows nowhere.
 #[test]
 fn a_call_keeps_the_window_commands_of_all_its_frames() {
-    let quit = |ui: &mut Ui| {
-        let quit = Button::new().id(WidgetId::from_hash("quit")).label("Quit");
-        if quit.show(ui).clicked() {
-            ui.close_window(Harness::WINDOW);
-        }
-    };
+    let mut app = Taking::new(
+        |(), window: &Window, commands: &mut Commands<()>| commands.close_window(window.token()),
+        |ui| {
+            let quit = Button::new().id(WidgetId::from_hash("quit")).label("Quit");
+            quit.show(ui).on_click(ui, |_| ());
+        },
+    );
     let close = [WindowCommand::Close(Harness::WINDOW)];
     let size = UVec2::new(200, 100);
 
-    // The close is asked for the first of the two frames, the press's.
-    let mut h = Harness::mono(size);
-    h.prime(2, quit);
-    h.click(Vec2::new(150.0, 80.0));
+    // The request closes in the first of the two frames, the press's; the click in the second.
+    let mut h = Harness::acting(size);
+    h.frame_app(&mut app);
+    h.click("Quit");
     h.request_close();
-    h.frame(quit);
+    h.frame_app(&mut app);
     assert_eq!(h.window_commands(), close);
-    h.frame(quit);
+    h.frame_app(&mut app);
     assert_eq!(h.window_commands(), [], "the next call files its own");
     h.request_close();
-    h.prime(3, quit);
+    h.prime(3, |_| {});
     assert_eq!(h.window_commands(), close, "a prime is one call");
     h.request_close();
-    h.frame(|ui: &mut Ui| ui.keep_open());
-    assert_eq!(h.window_commands(), []);
-    h.advance_frames(3, Duration::from_millis(16), |ui: &mut Ui| {
-        ui.close_window(Harness::WINDOW);
-    });
-    assert_eq!(h.window_commands(), close, "asked each frame, closed once");
-    h.step(quit);
-    assert_eq!(h.window_commands(), []);
-
-    let mut app = quit;
+    h.frame(|ui| ui.on_close_request(|| ()));
+    h.request_close();
+    h.frame(|ui| ui.on_close_request(|| ()));
+    assert_eq!(h.window_commands(), [], "a row of the last record takes it");
+    h.frame_app(&mut app);
     h.session(&mut app)
         .play(&[PlayStep::click("Quit")])
         .unwrap();
@@ -332,27 +289,30 @@ fn a_call_keeps_the_window_commands_of_all_its_frames() {
     h.session(&mut app).settle().unwrap();
     assert_eq!(h.window_commands(), []);
 
-    let mut app = |ui: &mut Ui| {
-        Panel::hstack().auto_id().show(ui, |ui| {
-            for (label, token) in [("A", WindowToken(3)), ("B", WindowToken(4))] {
-                let button = Button::new().id(WidgetId::from_hash(label)).label(label);
-                if button.show(ui).clicked() {
-                    ui.open_window(token, WindowConfig::new(label));
+    let windows = [("A", WindowToken(3)), ("B", WindowToken(4))];
+    let mut app = Taking::new(
+        |(title, token): (&'static str, WindowToken), _: &Window, commands: &mut Commands<_>| {
+            commands.open_window(token, WindowConfig::new(title));
+        },
+        |ui| {
+            Panel::hstack().auto_id().show(ui, |ui| {
+                for (label, token) in windows {
+                    let button = Button::new().id(WidgetId::from_hash(label)).label(label);
+                    button.show(ui).on_click(ui, move |_| (label, token));
                 }
-            }
-        });
-    };
-    let mut h = Harness::mono(size);
-    h.prime(2, app);
+            });
+        },
+    );
+    let mut h = Harness::acting(size);
+    h.frame_app(&mut app);
     let clicks = [PlayStep::click("A"), PlayStep::click("B")];
-    let opened = |token, title: &str| WindowCommand::Open {
-        token,
-        config: WindowConfig::new(title),
-    };
     h.session(&mut app).play(&clicks).unwrap();
     assert_eq!(
         h.window_commands(),
-        [opened(WindowToken(3), "A"), opened(WindowToken(4), "B")]
+        windows.map(|(title, token)| WindowCommand::Open {
+            token,
+            config: WindowConfig::new(title),
+        })
     );
 }
 
@@ -364,35 +324,38 @@ fn a_timer_fires_between_two_clicks_of_a_play() {
     #[derive(Debug, Default)]
     struct Timed {
         opens_at: Option<Duration>,
-        b: u32,
-        panel: u32,
+        clicked: Vec<&'static str>,
     }
     impl App for Timed {
-        type Action = Infallible;
+        type Action = &'static str;
 
         fn update(
             &mut self,
-            _: &Window,
-            _: vec::Drain<'_, Infallible>,
-            _: &mut Commands<Infallible>,
+            window: &Window,
+            clicked: vec::Drain<'_, &'static str>,
+            _: &mut Commands<&'static str>,
         ) {
+            for label in clicked {
+                self.clicked.push(label);
+                if label == "A" {
+                    self.opens_at = Some(window.now() + Duration::from_millis(200));
+                }
+            }
         }
 
-        fn record(&mut self, frame: Frame<'_, Infallible>) {
+        fn record(&self, frame: Frame<'_, &'static str>) {
             let ui = frame.keep();
             let now = ui.now();
             Panel::canvas()
                 .auto_id()
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
-                    if button(ui, "a", "A", Vec2::new(10.0, 10.0)).clicked() {
-                        self.opens_at = Some(now + Duration::from_millis(200));
-                    }
+                    button(ui, "a", "A", Vec2::new(10.0, 10.0)).on_click(ui, |_| "A");
                     let b = Vec2::new(10.0, 40.0);
-                    self.b += u32::from(button(ui, "b", "B", b).clicked());
+                    button(ui, "b", "B", b).on_click(ui, |_| "B");
                     match self.opens_at {
                         Some(at) if at <= now => {
-                            self.panel += u32::from(button(ui, "panel", "Panel", b).clicked());
+                            button(ui, "panel", "Panel", b).on_click(ui, |_| "Panel");
                         }
                         Some(at) => ui.request_repaint_after(at - now),
                         None => {}
@@ -401,11 +364,11 @@ fn a_timer_fires_between_two_clicks_of_a_play() {
         }
     }
     let mut app = Timed::default();
-    let mut h = Harness::mono(UVec2::new(200, 100));
+    let mut h = Harness::acting(UVec2::new(200, 100));
     h.frame_app(&mut app);
     let clicks = [PlayStep::click("A"), PlayStep::click("B")];
     h.session(&mut app).play(&clicks).unwrap();
-    assert_eq!((app.b, app.panel), (0, 1));
+    assert_eq!(app.clicked, ["A", "Panel"]);
 }
 
 /// The app a person plays: buttons 80 × 24 on a canvas, "One" at (10, 10) and two "Twin" at
@@ -458,7 +421,7 @@ impl App for Board {
         }
     }
 
-    fn record(&mut self, frame: Frame<'_, Played>) {
+    fn record(&self, frame: Frame<'_, Played>) {
         let ui = frame.keep();
         Panel::canvas()
             .auto_id()
@@ -685,10 +648,11 @@ fn play_acts_as_a_person() {
 #[test]
 fn a_long_text_after_a_tab_goes_to_the_next_field() {
     let ids = ["name", "note"].map(WidgetId::from_hash);
-    let mut fields = [String::new(), String::new()];
+    let fields = RefCell::new([String::new(), String::new()]);
     let mut app = |ui: &mut Ui| {
+        let mut fields = fields.borrow_mut();
         Panel::vstack().auto_id().show(ui, |ui| {
-            for (id, text) in ids.into_iter().zip(&mut fields) {
+            for (id, text) in ids.into_iter().zip(fields.iter_mut()) {
                 TextEdit::live(ui, id, text).show(ui);
             }
         });
@@ -702,16 +666,16 @@ fn a_long_text_after_a_tab_goes_to_the_next_field() {
             PlayStep::Type(format!("name\t{typed}")),
         ])
         .unwrap();
-    assert_eq!(fields, ["name".to_owned(), typed]);
+    assert_eq!(*fields.borrow(), ["name".to_owned(), typed]);
 }
 
 /// A step plays behind the input the harness still holds: Enter and 500 characters leave 1000 of
 /// the 1024 events waiting, and the 100 typed next land after them.
 #[test]
 fn a_step_waits_for_the_input_held_before_it() {
-    let mut text = String::new();
+    let text = RefCell::new(String::new());
     let mut app = |ui: &mut Ui| {
-        TextEdit::live(ui, edit(), &mut text).show(ui);
+        TextEdit::live(ui, edit(), &mut text.borrow_mut()).show(ui);
     };
     let mut h = Harness::mono(UVec2::new(200, 100));
     h.session(&mut app).settle().unwrap();
@@ -722,7 +686,10 @@ fn a_step_waits_for_the_input_held_before_it() {
     h.session(&mut app)
         .play(&[PlayStep::<Infallible>::Type("c".repeat(100))])
         .unwrap();
-    assert_eq!(text, format!("a{}{}", "b".repeat(500), "c".repeat(100)));
+    assert_eq!(
+        *text.borrow(),
+        format!("a{}{}", "b".repeat(500), "c".repeat(100))
+    );
 }
 
 /// A `KeyDown` step leaves its key held across steps and lets its modifiers go; a `KeyUp` step
@@ -831,7 +798,7 @@ fn an_app_that_always_repaints_is_unsettled() {
 struct Worker {
     busy: Arc<AtomicBool>,
     asked: Sender<()>,
-    frames: u32,
+    frames: Cell<u32>,
 }
 
 impl App for Worker {
@@ -839,9 +806,9 @@ impl App for Worker {
 
     fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
 
-    fn record(&mut self, frame: Frame<'_, Infallible>) {
+    fn record(&self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
-        self.frames += 1;
+        self.frames.set(self.frames.get() + 1);
         tile(ui);
     }
 
@@ -855,8 +822,8 @@ impl App for Worker {
 /// Busy work that steps once a frame and wakes the window for the next step.
 #[derive(Debug)]
 struct Stepping {
-    steps_left: u32,
-    frames: u32,
+    steps_left: Cell<u32>,
+    frames: Cell<u32>,
 }
 
 impl App for Stepping {
@@ -864,18 +831,19 @@ impl App for Stepping {
 
     fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
 
-    fn record(&mut self, frame: Frame<'_, Infallible>) {
+    fn record(&self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
-        self.frames += 1;
+        self.frames.set(self.frames.get() + 1);
         tile(ui);
-        if self.steps_left > 0 {
-            self.steps_left -= 1;
+        let left = self.steps_left.get();
+        if left > 0 {
+            self.steps_left.set(left - 1);
             ui.waker().wake();
         }
     }
 
     fn is_busy(&self) -> bool {
-        self.steps_left > 0
+        self.steps_left.get() > 0
     }
 }
 
@@ -895,7 +863,7 @@ fn a_settle_waits_for_a_busy_apps_wake() {
     let mut app = Worker {
         busy: Arc::clone(&busy),
         asked,
-        frames: 0,
+        frames: Cell::default(),
     };
     h.frame_app(&mut app);
     let waker = h.ui().waker();
@@ -906,11 +874,11 @@ fn a_settle_waits_for_a_busy_apps_wake() {
         busy.store(false, Ordering::Release);
         waker.wake();
     });
-    let before = app.frames;
+    let before = app.frames.get();
     h.session(&mut app).settle().unwrap();
     work.join().unwrap();
     assert!(!app.is_busy());
-    assert_eq!(app.frames, before + 2, "the woken frame recorded");
+    assert_eq!(app.frames.get(), before + 2, "the woken frame recorded");
     assert!(!h.has_pending_wake(), "the settle's frame took the wake");
     h.ui().waker().wake();
     assert!(h.has_pending_wake());
@@ -924,7 +892,7 @@ fn a_settle_waits_for_a_busy_apps_wake() {
     let mut app = Worker {
         busy: Arc::new(AtomicBool::new(true)),
         asked: mpsc::channel().0,
-        frames: 0,
+        frames: Cell::default(),
     };
     assert_eq!(
         stuck.session(&mut app).settle(),
@@ -940,11 +908,11 @@ fn a_settle_waits_for_a_busy_apps_wake() {
         .settle_frames(NonZeroU32::new(3).unwrap())
         .build();
     let mut app = Stepping {
-        steps_left: 10,
-        frames: 0,
+        steps_left: Cell::new(10),
+        frames: Cell::default(),
     };
     assert_eq!(progressing.session(&mut app).settle(), Ok(11));
-    assert_eq!((app.steps_left, app.frames), (0, 11));
+    assert_eq!((app.steps_left.get(), app.frames.get()), (0, 11));
 
     // Work that never ends but wakes the window each frame holds a settle for twenty background
     // waits, 20 ms at 1 ms, then fails it.
@@ -953,8 +921,8 @@ fn a_settle_waits_for_a_busy_apps_wake() {
         .background_wait(Duration::from_millis(1))
         .build();
     let mut app = Stepping {
-        steps_left: u32::MAX,
-        frames: 0,
+        steps_left: Cell::new(u32::MAX),
+        frames: Cell::default(),
     };
     match endless.session(&mut app).settle() {
         Err(PlayError::StillBusy { waited }) => {
@@ -987,7 +955,7 @@ fn a_busy_app_that_asks_for_frames_settles_when_its_work_ends() {
         ) {
         }
 
-        fn record(&mut self, frame: Frame<'_, Infallible>) {
+        fn record(&self, frame: Frame<'_, Infallible>) {
             let ui = frame.keep();
             tile(ui);
             if self.is_busy() || self.turns_on {
@@ -1049,19 +1017,19 @@ fn a_settle_with_a_limit_ends_there_and_the_next_goes_on() {
     let mut app = Worker {
         busy: Arc::clone(&busy),
         asked,
-        frames: 0,
+        frames: Cell::default(),
     };
     for limit in [limit, Duration::ZERO] {
         let settled = h.session(&mut app).settle_within(limit);
         ended(settled, limit, "a silent worker");
     }
-    assert_eq!(app.frames, 2, "each ran its one frame");
+    assert_eq!(app.frames.get(), 2, "each ran its one frame");
     busy.store(false, Ordering::Release);
     assert_eq!(h.session(&mut app).settle_within(Duration::ZERO), Ok(1));
 
     let mut stepping = Stepping {
-        steps_left: u32::MAX,
-        frames: 0,
+        steps_left: Cell::new(u32::MAX),
+        frames: Cell::default(),
     };
     ended(
         harness().session(&mut stepping).settle_within(limit),
@@ -1110,7 +1078,7 @@ fn a_lost_device_fails_a_shot_and_a_settle_on_one() {
         assert_eq!(h.session(&mut app).shot(None), Err(PlayError::DeviceLost));
     }
     assert_eq!(h.wait_for_gpu(), GpuWait::DeviceLost);
-    h.ui_mut().request_screenshot(None).unwrap();
+    h.frames_mut().ask_screenshot(None).unwrap();
     assert_eq!(h.session(&mut app).settle(), Err(PlayError::DeviceLost));
     assert!(h.is_device_lost());
 
@@ -1182,7 +1150,7 @@ fn a_shot_past_the_bound_is_refused() {
     h.session(&mut app).settle().unwrap();
     for x in 0..8u8 {
         let region = Rect::new(f32::from(x), 0.0, 1.0, 1.0);
-        h.ui_mut().request_screenshot(Some(region)).unwrap();
+        h.frames_mut().ask_screenshot(Some(region)).unwrap();
     }
     let refused = h.session(&mut app).shot(None);
     assert_eq!(refused, Err(PlayError::ScreenshotsFull));

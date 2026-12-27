@@ -16,7 +16,7 @@ AgentWindow
         fn settle(&mut self) -> Result<u32, PlayError>
         fn settle_within(&mut self, limit: Duration) -> Result<u32, PlayError>
         fn shot(&mut self, region: Option<Rect>) -> Result<Screenshot, PlayError>
-        fn read<R: Send + 'static>(&mut self, f: impl FnOnce(&A, &Recorder) -> R + Send + 'static) -> Result<R, PlayError>
+        fn read<R: Send + 'static>(&mut self, f: impl FnOnce(&A, ShownFrame<'_>) -> R + Send + 'static) -> Result<R, PlayError>
         fn query<R: Send + 'static>(&mut self, f: impl FnOnce(&mut A, &Window, &mut UiCommands) -> R + Send + 'static) -> Result<R, PlayError>
         fn lose_device(&mut self) -> Result<(), PlayError>
         fn find<X: Locate<A>>(&mut self, at: &Locator<X>) -> Result<Found, PlayError> { .. }
@@ -120,9 +120,9 @@ App
     trait App
         type Action: 'static
         fn update(&mut self, window: &Window, actions: Drain<'_, Self::Action>, commands: &mut Commands<Self::Action>)
-        fn record(&mut self, frame: Frame<'_, Self::Action>)
+        fn record(&self, frame: Frame<'_, Self::Action>)
         fn is_busy(&self) -> bool { .. }
-        impl<F: FnMut(&mut Ui<Infallible>)> App for F
+        impl<F: Fn(&mut Ui<Infallible>)> App for F
 
 ArcShape
     struct ArcShape: Clone, Copy, Debug, PaintedBy<Stroke>
@@ -287,16 +287,6 @@ ClipMode
         Rect = 1
         Rounded = 2
         pub const fn is_clip(self) -> bool
-
-Clipboard
-    struct Clipboard: Clone, Debug
-        pub fn text(&self) -> Result<Option<String>, ClipboardError>
-        pub fn set_text(&self, text: &str)
-        pub fn image(&self) -> Result<Option<Image>, ClipboardError>
-        pub fn set_image(&self, image: &Image)
-
-ClipboardError
-    struct ClipboardError: Clone, Copy, Debug, Display, Eq, Error, PartialEq
 
 CloseShown
     enum CloseShown: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, PartialEq, Serialize
@@ -721,19 +711,6 @@ DragPhase
         Moved
         Stopped
         Cut
-
-DragState
-    enum DragState: Clone, Copy, Debug, Default, PartialEq
-        None
-        Started { delta: Vec2 }
-        Active { delta: Vec2 }
-        Stopped
-        Cut
-        pub const fn delta(self) -> Option<Vec2>
-        pub const fn is_live(self) -> bool
-        pub const fn started(self) -> bool
-        pub const fn stopped(self) -> bool
-        pub const fn ended(self) -> bool
 
 DragValue
     struct DragValue<'a, T>: Configure, ConfigureDefaults (blanket)
@@ -1190,7 +1167,6 @@ Harness
             pub fn frame_app(&mut self, app: &mut impl App<Action = A>) -> FrameReport
             pub fn step(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport
             pub fn frame_value<R>(&mut self, record: impl FnMut(&mut Ui<A>) -> R) -> R
-            pub fn response_in(&mut self, id: WidgetId, record: impl FnMut(&mut Ui<A>)) -> Response
             pub fn prime(&mut self, frames: u32, record: impl FnMut(&mut Ui<A>))
             pub fn advance(&mut self, dt: Duration) -> &mut Self
             pub const fn set_time(&mut self, time: Duration) -> &mut Self
@@ -1238,8 +1214,8 @@ Harness
             pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self
             pub fn assets(&self) -> Assets
             pub fn command(&mut self, ask: impl FnOnce(&mut UiCommands))
-            pub const fn ui(&self) -> &Ui<A>
-            pub const fn ui_mut(&mut self) -> &mut Ui<A>
+            pub fn window(&self) -> &Window
+            pub const fn shown(&self) -> ShownFrame<'_>
         impl<A: Debug> Debug for Harness<A>
 
 HarnessBuilder
@@ -1409,11 +1385,6 @@ InputEvent
         ImeCommit(&'a str)
         SurfaceFocusLost
 
-InputPolicy
-    enum InputPolicy: Clone, Copy, Debug, Default, Eq, PartialEq
-        Always
-        OnDelta
-
 InspectedWidget
     struct InspectedWidget: Clone, Debug, PartialEq
         pub id: WidgetId
@@ -1531,21 +1502,6 @@ KeyText
         pub fn as_str(&self) -> &str
         pub fn is_empty(&self) -> bool
 
-KeyboardWake
-    struct KeyboardWake: BitOr, Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, PartialEq
-        pub const KEY: Self
-        pub const MODIFIER: Self
-        pub const NONE: Self
-        pub const ALL: Self
-        pub const fn is_empty(self) -> bool
-        pub const fn contains(self, other: Self) -> bool
-        pub const fn intersects(self, other: Self) -> bool
-        pub const fn union(self, other: Self) -> Self
-        pub const fn difference(self, other: Self) -> Self
-        pub const fn insert(&mut self, other: Self)
-        pub const fn remove(&mut self, other: Self)
-        pub const fn set(&mut self, other: Self, on: bool)
-
 Layer
     enum Layer: Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, Ord, PartialEq, PartialOrd
         Main = 0
@@ -1596,7 +1552,7 @@ LoadedTheme
 
 Locate
     trait Locate<A>: Clone + Debug + Send + 'static
-        fn find_all(&self, app: &A, ui: &Recorder, out: &mut Vec<Found>) -> Result<(), LocateMiss>
+        fn find_all(&self, app: &A, frame: ShownFrame<'_>, out: &mut Vec<Found>) -> Result<(), LocateMiss>
 
 LocateError
     #[non_exhaustive]
@@ -1627,7 +1583,7 @@ Locator
             pub const fn app(place: X) -> Self
             pub const fn nth(self, n: usize) -> Self
             pub fn offset(self, by: Vec2) -> Self
-            pub fn find<A>(&self, app: &A, ui: &Recorder) -> Result<Found, LocateError> where X: Locate<A>
+            pub fn find<A>(&self, app: &A, frame: ShownFrame<'_>) -> Result<Found, LocateError> where X: Locate<A>
         impl<X: Clone> Clone for Locator<X>
         impl<X: Debug> Debug for Locator<X>
         impl<X: PartialEq> PartialEq for Locator<X>
@@ -1860,9 +1816,8 @@ OffscreenHost
         impl<A: 'static> OffscreenHost<A>
             pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self
             pub fn assets(&self) -> Assets
-            pub const fn ui(&self) -> &Ui<A>
+            pub fn window(&self) -> &Window
             pub fn command(&mut self, ask: impl FnOnce(&mut UiCommands))
-            pub const fn ui_mut(&mut self) -> &mut Ui<A>
             pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta
             pub fn advance(&mut self, dt: Duration) -> &mut Self
             pub fn set_time(&mut self, time: Duration) -> &mut Self
@@ -2121,45 +2076,11 @@ PlayStep
         impl<X: Debug> Debug for PlayStep<X>
         impl<X: PartialEq> PartialEq for PlayStep<X>
 
-PointerAction
-    struct PointerAction: Clone, Copy, Debug, Eq, PartialEq
-        pub id: WidgetId
-        pub button: PointerButton
-        pub edge: PointerEdge
-
 PointerButton
     enum PointerButton: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
         Left = 0
         Right = 1
         Middle = 2
-
-PointerButtonPhase
-    enum PointerButtonPhase: Clone, Copy, Debug, Default, Eq, PartialEq
-        Idle
-        Down { count: u8 }
-        Held
-        Up { click: Option<u8> }
-
-PointerButtonState
-    struct PointerButtonState: Clone, Copy, Debug, Default, PartialEq
-        pub phase: PointerButtonPhase
-        pub drag: DragState
-        pub const IDLE: Self
-        pub const fn held(self) -> bool
-        pub const fn pressed(self) -> bool
-        pub const fn clicked(self) -> bool
-        pub const fn released(self) -> bool
-        pub const fn press_count(self) -> u8
-        pub const fn click_count(self) -> u8
-        pub const fn double_clicked(self) -> bool
-
-PointerEdge
-    enum PointerEdge: Clone, Copy, Debug, Eq, PartialEq
-        Pressed { count: u8 }
-        Clicked { count: u8 }
-        DragStarted
-        DragStopped
-        DragCut
 
 PointerEvent
     enum PointerEvent: Clone, Copy, Debug, PartialEq
@@ -2265,6 +2186,14 @@ PressParams
         pub exit_seconds: f32
         pub seed: f32
 
+PressState
+    enum PressState: Clone, Copy, Debug, Default, PartialEq
+        None
+        Held
+        Dragged { travel: Vec2 }
+        pub const fn is_held(self) -> bool
+        pub const fn travel(self) -> Option<Vec2>
+
 ProgressBar
     struct ProgressBar<'a>: Configure, ConfigureDefaults (blanket), Debug
         pub fn new(fraction: f32) -> Self
@@ -2338,12 +2267,6 @@ RasterImage
         pub size: UVec2
         pub bearing: IVec2
         pub data: &'a [u8]
-
-RecordPass
-    enum RecordPass: Clone, Copy, Debug, Default, Eq, PartialEq
-        Warmup
-        First
-        Second
 
 Recording
     trait Recording: Sealed + Sized
@@ -2432,21 +2355,16 @@ Response
         pub pointer_over: bool
         pub disabled: bool
         pub focused: bool
-        pub left: PointerButtonState
-        pub right: PointerButtonState
-        pub middle: PointerButtonState
-        pub scroll: ScrollDelta
-        pub by_key: bool
+        pub left: PressState
+        pub right: PressState
+        pub middle: PressState
         pub event: PhantomData<fn() -> E>
         impl Response
             pub const fn idle(id: WidgetId) -> Self
         impl<E> Response<E>
             pub const fn hovered(&self) -> bool
-            pub const fn clicked(&self) -> bool
-            pub const fn double_clicked(&self) -> bool
-            pub const fn button(&self, button: PointerButton) -> &PointerButtonState
+            pub const fn button(&self, button: PointerButton) -> PressState
             pub const fn is_pressed(&self) -> bool
-            pub fn press_fraction(&self, band: f32) -> Option<Vec2>
             pub fn on_click<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(Click) -> A + 'static) -> Self
             pub fn on_double_click<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(Click) -> A + 'static) -> Self
             pub fn on_secondary_click<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(Click) -> A + 'static) -> Self
@@ -2514,9 +2432,6 @@ ScreenshotError
         EmptyRegion
         Full
         impl From<ScreenshotError> for PlayError
-
-ScreenshotId
-    struct ScreenshotId: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
 
 Scroll
     struct Scroll<'a>: Configure, ConfigureDefaults (blanket), Debug
@@ -2680,6 +2595,12 @@ ShortcutMods
         pub const fn set(&mut self, other: Self, on: bool)
         pub const fn has_command(self) -> bool
         pub fn gesture(self, action: &str) -> impl Display
+
+ShownFrame
+    struct ShownFrame<'a>: Clone, Copy, Debug, Deref
+        pub fn window(self) -> &'a Window
+        pub fn inspect(self, out: &mut Vec<InspectedWidget>)
+        pub fn response_for(self, id: WidgetId) -> Response
 
 Size
     struct Size: Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Hash, Lerp, PartialEq, Pod, Serialize, Zeroable
@@ -3374,7 +3295,7 @@ Ui
             pub fn on_shortcut_with(&mut self, shortcut: impl Into<Shortcut>, edit: OpenEdit, map: impl Fn(KeyPress) -> A + 'static)
             pub fn on_key(&mut self, key: Key, map: impl Fn(KeyPress) -> A + 'static)
             pub fn on_key_release(&mut self, key: Key, map: impl Fn() -> A + 'static)
-            pub fn on_keys(&mut self, wake: KeyboardWake, map: impl Fn(KeyPress) -> A + 'static)
+            pub fn on_keys(&mut self, map: impl Fn(KeyPress) -> A + 'static)
             pub fn on_pointer(&mut self, wake: PointerWake, map: impl Fn(PointerEvent) -> A + 'static)
             pub fn on_close_request(&mut self, map: impl Fn() -> A + 'static)
         impl<A: Debug> Debug for Ui<A>
@@ -3480,7 +3401,6 @@ Window
         pub const fn is_frame_rate_reduced(&self) -> bool
         pub const fn now(&self) -> Duration
         pub const fn cursor(&self) -> CursorIcon
-        pub fn screenshot_taken(&self, id: ScreenshotId) -> Option<&Screenshot>
         pub fn geometry(&self) -> WindowGeometry
         pub fn gpu_pass_stats(&self) -> &GpuPassStats
         pub fn is_window_open(&self, token: WindowToken) -> bool
@@ -3497,14 +3417,11 @@ Window
         pub const fn render_frame_idx(&self) -> u64
         pub fn ime_area(&self) -> Option<Rect>
         pub const fn is_focus_visible(&self) -> bool
-        pub const fn input_policy(&self) -> InputPolicy
-        pub const fn close_requested(&self) -> bool
 
 WindowCommand
     enum WindowCommand: Clone, Debug, PartialEq
         Open { token: WindowToken, config: WindowConfig }
         Close(WindowToken)
-        RequestClose(WindowToken)
 
 WindowConfig
     struct WindowConfig: Clone, Debug, Default, PartialEq
@@ -3804,52 +3721,29 @@ widget::OverlaySpec
 
 widget::Recorder
     struct Recorder: Debug, Deref, Recording
-        pub const fn record_pass(&self) -> RecordPass
-        pub fn pointer_events(&mut self, wake: PointerWake) -> &[PointerEvent]
-        pub fn keyboard_events(&mut self, wake: KeyboardWake) -> &[KeyPress]
-        pub fn key_pressed(&mut self, key: Key) -> bool
         pub fn key_held(&mut self, key: Key) -> bool
-        pub fn key_released(&mut self, key: Key) -> bool
-        pub fn shortcut_pressed(&mut self, shortcut: impl Into<Shortcut>) -> bool
-        pub fn request_relayout(&mut self)
+        pub const fn request_relayout(&mut self)
         pub const fn request_cursor(&mut self, cursor: CursorIcon)
         pub const fn request_repaint(&mut self)
-        pub fn request_screenshot(&mut self, region: Option<Rect>) -> Result<ScreenshotId, ScreenshotError>
         pub fn request_repaint_after(&mut self, after: Duration)
-        pub fn open_window(&mut self, token: WindowToken, config: WindowConfig)
-        pub fn close_window(&mut self, token: WindowToken)
-        pub fn request_close(&mut self, token: WindowToken)
-        pub const fn keep_open(&mut self)
         pub fn add_shape<S: PaintedBy<P>, P>(&mut self, shape: S, paint: P) -> Option<AddedShape<'_>>
-        pub fn clipboard(&self) -> Clipboard
         pub fn fmt(&mut self, args: Arguments<'_>) -> InternedStr
         pub fn intern<'a>(&mut self, text: impl Into<TextInput<'a>>) -> InternedStr
         pub fn text(&self, text: InternedStr) -> &str
         pub fn response_for(&self, id: WidgetId) -> Response
         pub fn tracked_size(&mut self, id: WidgetId) -> Option<Size>
         pub fn expect_center(&mut self, id: WidgetId, within: WidgetId, center: Option<Vec2>)
-        pub fn set_state<S: 'static>(&mut self, id: WidgetId, value: S)
-        pub fn remove_state<S: 'static>(&mut self, id: WidgetId) -> Option<S>
-        pub fn set_singleton<S: 'static>(&mut self, value: S)
-        pub fn remove_singleton<S: 'static>(&mut self) -> Option<S>
         pub fn animate<V: Animatable>(&mut self, request: AnimationRequest<V>, spec: AnimationSpec) -> Animated<V>
         pub fn is_hover_within(&self, ancestor: WidgetId) -> bool
         pub const fn drop_target(&self) -> Option<WidgetId>
         pub fn is_drop_within(&self, ancestor: WidgetId) -> bool
-        pub fn inspect(&self, out: &mut Vec<InspectedWidget>)
         pub fn probe_text<'a>(&'a mut self, run: TextRun<'a>) -> TextProbe<'a>
-        pub fn pointer_actions(&self) -> impl Iterator<Item = PointerAction> + '_
-        pub const fn set_focus(&mut self, id: WidgetId)
-        pub const fn clear_focus(&mut self)
         pub const fn request_ime_area(&mut self, id: WidgetId, caret: Rect)
         pub fn ime_preedit(&self) -> Option<ImePreedit<'_>>
-        pub const fn focus_first_within(&mut self, ancestor: WidgetId)
-        pub const fn set_focus_within(&mut self, ancestor: WidgetId, end: TabEnd)
         pub const fn pointer_pos(&mut self) -> Option<Vec2>
         pub const fn modifiers(&mut self) -> Modifiers
         pub const fn peek_pointer_pos(&self) -> Option<Vec2>
         pub const fn peek_modifiers(&self) -> Modifiers
-        pub const fn set_input_policy(&mut self, p: InputPolicy)
 
 widget::Selection
     enum Selection: Clone, Copy, Debug, Default, DockTab (blanket), Eq, From<bool>, Hash, PartialEq
@@ -3883,8 +3777,6 @@ widget::Widget
         pub fn respond<B: Behavior>(&mut self, ui: &mut Recorder, behavior: B) -> Response<B::Event>
         pub fn activation_response(&mut self, ui: &mut Recorder, activation: Activation) -> Response
         pub fn wear(&mut self, ui: &mut Recorder, plan: LookPlan) -> AnimatedLook
-        pub fn shortcut_pressed(&mut self, ui: &mut Recorder, shortcut: impl Into<Shortcut>) -> bool
-        pub fn key_pressed(&mut self, ui: &mut Recorder, key: Key) -> bool
         pub fn record<U: Recording, R>(self, ui: &mut U, chrome: Option<&Chrome>, body: impl FnOnce(&mut U) -> R) -> R
         pub fn show<U: Recording, R>(self, ui: &mut U, chrome: Option<&Chrome>, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R>
         pub const fn authored(&self) -> Authored<'_>

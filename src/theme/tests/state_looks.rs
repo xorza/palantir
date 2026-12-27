@@ -1,9 +1,10 @@
+use std::ptr;
+
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
-use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
+use crate::primitives::input::interaction::press_state::PressState;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::paint::chrome::Chrome;
 use crate::text::font_family::FontFamily;
@@ -22,19 +23,15 @@ use crate::theme::palette::Palette;
 use crate::theme::selection::Selection;
 use crate::theme::text_style::TextStyle;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use std::ptr;
 
 /// A response hovered, pressed and disabled as the flags say.
 fn response(pointer_over: bool, pressed: bool, disabled: bool) -> Response {
     Response {
         pointer_over,
-        left: PointerButtonState {
-            phase: if pressed {
-                PointerButtonPhase::Held
-            } else {
-                PointerButtonPhase::Idle
-            },
-            ..Default::default()
+        left: if pressed {
+            PressState::Held
+        } else {
+            PressState::None
         },
         disabled,
         ..Response::idle(WidgetId::from_hash("probe"))

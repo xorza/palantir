@@ -132,13 +132,9 @@ impl<'a> MenuItem<'a> {
             .default_gap(gap);
 
         let label = ui.intern(self.label);
-        // Passive hints watch for wake-up while their parent owns dispatch.
         let shortcut = match self.shortcut {
             MenuShortcut::None => None,
-            MenuShortcut::Hint(shortcut) => {
-                ui.watch_shortcut(shortcut);
-                Some(shortcut)
-            }
+            MenuShortcut::Hint(shortcut) => Some(shortcut),
             MenuShortcut::Activate(shortcut) => {
                 ui.click_on(shortcut, id);
                 Some(shortcut)

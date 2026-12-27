@@ -4,14 +4,16 @@ use std::any::Any;
 use std::fmt;
 
 use crate::common::type_slots::{Slot, TypeSlots};
+use crate::input::Input;
 use crate::input::key_reader::KeyReader;
+use crate::input::listens::Listens;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_class::{KeyClass, KeyFilter};
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerEvent};
+use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::shortcut::Shortcut;
-use crate::primitives::input::watch::PointerWake;
 use crate::scene::plane::Plane;
 use crate::ui::behavior::{Behavior, Hears, WidgetInput};
 use crate::ui::commands::UiCommands;
@@ -26,6 +28,8 @@ use crate::ui::window::Window;
 pub(super) struct Routes {
     /// In record order.
     list: Vec<Route>,
+    /// What the [`On::Pointer`]s of the list take, as each move of the pointer asks.
+    pointer: PointerWake,
     behaviors: TypeSlots<dyn Behaving>,
 }
 
@@ -85,6 +89,8 @@ pub(super) enum KeyMatch {
     Key(Key),
     /// Every press of the reader's plane, granted or not.
     Every,
+    /// The chord, on the reader's plane, granted or not.
+    Overheard(Shortcut),
     /// A strike of a class, no repeat, while the focus is in the widget.
     Strike(KeyFilter, WidgetId),
     /// A press of a class while the focus is in the widget.
@@ -133,7 +139,7 @@ impl KeyMatch {
     /// Whether the press is one this waits for, wherever it is granted.
     pub(super) fn matches(&self, press: KeyPress) -> bool {
         match *self {
-            Self::Shortcut(shortcut, _) => shortcut.matches(press),
+            Self::Shortcut(shortcut, _) | Self::Overheard(shortcut) => shortcut.matches(press),
             Self::Key(key) => key.same_key(press.key),
             Self::Every => true,
             Self::Strike(classes, _) => {
@@ -144,17 +150,52 @@ impl KeyMatch {
             Self::Within(classes, _) => classes.takes(press.class()),
         }
     }
+
+    /// The widget the focus has to be in, for one that asks it.
+    const fn focus_holder(&self) -> Option<WidgetId> {
+        match *self {
+            Self::Strike(_, id) | Self::Within(_, id) => Some(id),
+            Self::Shortcut(..) | Self::Key(_) | Self::Every | Self::Overheard(_) => None,
+        }
+    }
+}
+
+impl Listens for Routes {
+    fn hears_press(&self, press: KeyPress, input: &Input) -> bool {
+        self.list.iter().any(|route| match route.on {
+            On::Key(on, _) => {
+                on.matches(press) && on.focus_holder().is_none_or(|id| input.focus_is_in(id))
+            }
+            On::Escape(_) => Shortcut::key(Key::Escape).matches(press),
+            On::Widget(id, WidgetEdge::Any) => input.is_granted_to(press.class(), id),
+            _ => false,
+        })
+    }
+
+    fn hears_release(&self, key: Key) -> bool {
+        self.list
+            .iter()
+            .any(|route| matches!(route.on, On::KeyUp(of) if of.same_key(key)))
+    }
+
+    fn hears_pointer(&self, event: PointerEvent) -> bool {
+        self.pointer.takes(event)
+    }
 }
 
 impl Routes {
     pub(super) fn clear(&mut self) {
         self.list.clear();
+        self.pointer = PointerWake::NONE;
         for store in self.behaviors.iter_mut() {
             store.clear();
         }
     }
 
     pub(super) fn push(&mut self, on: On, then: Then) {
+        if let On::Pointer(wake, _) = on {
+            self.pointer = self.pointer.union(wake);
+        }
         self.list.push(Route { on, then });
     }
 

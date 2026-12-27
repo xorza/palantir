@@ -261,7 +261,7 @@ mod tests {
             for &stop in stops {
                 h.key(Key::Tab);
                 h.frame_app(&mut shell);
-                assert_eq!(Stop::of(h.ui().focused()), Some(stop), "{preset}");
+                assert_eq!(Stop::of(h.window().focused()), Some(stop), "{preset}");
             }
         }
     }
@@ -274,6 +274,6 @@ mod tests {
         h.key(Shortcut::new(ShortcutMods::CTRL, Key::Enter));
         h.frame_app(&mut shell);
         assert_eq!(demo::<Focus, _>(&mut shell, |focus| focus.sent), 1);
-        assert_eq!(Stop::of(h.ui().focused()), Some(Stop::To));
+        assert_eq!(Stop::of(h.window().focused()), Some(Stop::To));
     }
 }

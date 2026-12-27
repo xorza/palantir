@@ -2,6 +2,10 @@
 //! and copies it into the backbuffer; on any other device it loads the backbuffer. The two paint
 //! the same pixels, and the backbuffer reaches the target alike by a copy and by a draw.
 
+use std::cell::Cell;
+
+use glam::{UVec2, Vec2};
+
 use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::gpu::device::backbuffer_out::BackbufferOut;
 use crate::gpu::device::pass_traffic::PassTraffic;
@@ -25,8 +29,6 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
-use glam::{UVec2, Vec2};
-use std::cell::Cell;
 
 /// A translucent tile whose color turns each frame over a shadowed block, a rounded clip, text,
 /// a mesh and a stroke off the pixel grid, so every pipeline that reads its fragment's position,
@@ -94,7 +96,7 @@ fn a_canvas_paints_what_the_backbuffer_paints() {
             .shaper(TextShaper::test_mono())
             .swapchain_present()
             .build();
-        host.ui_mut().theme_mut().window_bg = RgbaF32::BLACK;
+        host.set_window_bg(RgbaF32::BLACK);
         host.device.backend.paint_as(traffic);
         host.device.backend.put_backbuffer_by(out);
         host

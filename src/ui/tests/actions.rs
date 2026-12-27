@@ -1,5 +1,13 @@
 //! The rows of a record, the actions they give `App::update`, and the commands it asks for.
 
+use std::cell::{Cell, RefCell};
+use std::fmt;
+use std::rc::Rc;
+use std::time::Duration;
+use std::vec;
+
+use glam::{UVec2, Vec2};
+
 use crate::display::user_scale::UserScale;
 use crate::driver::agent_window::AgentWindow;
 use crate::gpu::test_gpu::headless_test_gpu;
@@ -16,10 +24,10 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent};
+use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::input::tab_end::TabEnd;
-use crate::primitives::input::watch::{KeyboardWake, PointerWake};
 use crate::primitives::layout::sizing::Sizing;
 use crate::ui::Ui;
 use crate::ui::app::App;
@@ -45,12 +53,6 @@ use crate::window::error::ScreenshotError;
 use crate::window::screenshot::Screenshot;
 use crate::window::window_commands::WindowCommand;
 use crate::window::window_token::WindowToken;
-use glam::{UVec2, Vec2};
-use std::cell::{Cell, RefCell};
-use std::fmt;
-use std::rc::Rc;
-use std::time::Duration;
-use std::vec;
 
 const SURFACE: UVec2 = UVec2::new(200, 200);
 /// Inside a 40 x 40 widget at the origin, and a spot off every widget.
@@ -77,7 +79,7 @@ struct Scripted<A, R> {
     record: R,
     /// How many actions each `update` took.
     updates: Vec<usize>,
-    records: u32,
+    records: Cell<u32>,
     /// Whether the last frame asked for another.
     asked: bool,
 }
@@ -88,13 +90,13 @@ impl<A, R> fmt::Debug for Scripted<A, R> {
     }
 }
 
-impl<A: 'static, R: FnMut(&mut Ui<A>)> Scripted<A, R> {
+impl<A: 'static, R: Fn(&mut Ui<A>)> Scripted<A, R> {
     fn new(record: R, update: impl FnMut(&Window, A, &mut Commands<A>) + 'static) -> Self {
         Self {
             update: Box::new(update),
             record,
             updates: Vec::new(),
-            records: 0,
+            records: Cell::new(0),
             asked: false,
         }
     }
@@ -102,13 +104,13 @@ impl<A: 'static, R: FnMut(&mut Ui<A>)> Scripted<A, R> {
     /// Run a frame and return what it alone did: the actions of each `update`, and the records.
     fn frame(&mut self, h: &mut Harness<A>) -> (Vec<usize>, u32) {
         self.updates.clear();
-        self.records = 0;
+        self.records.set(0);
         self.asked = h.frame_app(self).repaint_requested;
-        (self.updates.clone(), self.records)
+        (self.updates.clone(), self.records.get())
     }
 }
 
-impl<A: 'static, R: FnMut(&mut Ui<A>)> App for Scripted<A, R> {
+impl<A: 'static, R: Fn(&mut Ui<A>)> App for Scripted<A, R> {
     type Action = A;
 
     fn update(&mut self, window: &Window, actions: vec::Drain<'_, A>, commands: &mut Commands<A>) {
@@ -118,8 +120,8 @@ impl<A: 'static, R: FnMut(&mut Ui<A>)> App for Scripted<A, R> {
         }
     }
 
-    fn record(&mut self, frame: Frame<'_, A>) {
-        self.records += 1;
+    fn record(&self, frame: Frame<'_, A>) {
+        self.records.set(self.records.get() + 1);
         (self.record)(frame.keep());
     }
 }
@@ -441,7 +443,7 @@ fn a_key_that_acts_on_a_widget_is_its_click() {
 fn a_modal_cuts_the_page_s_rows_off() {
     let record = |ui: &mut Ui<String>, open: bool| {
         ui.on_shortcut(Shortcut::ctrl('S'), |_| "page".to_owned());
-        ui.on_keys(KeyboardWake::KEY, |press| format!("page {:?}", press.key));
+        ui.on_keys(|press| format!("page {:?}", press.key));
         ui.on_pointer(PointerWake::BUTTONS, |event| match event {
             PointerEvent::Pressed { .. } => "page down".to_owned(),
             _ => "page up".to_owned(),
@@ -731,7 +733,7 @@ impl App for Countdown {
         }
     }
 
-    fn record(&mut self, frame: Frame<'_, u32>) {
+    fn record(&self, frame: Frame<'_, u32>) {
         frame.keep();
     }
 }
@@ -805,7 +807,7 @@ fn a_skip_records_nothing_unless_something_moved() {
     h.click(INSIDE);
     assert_eq!(app.frame(&mut h), (vec![0, 1], 2), "a button's look moved");
     h.key(Shortcut::ctrl('K'));
-    h.ui_mut().request_repaint();
+    h.frames_mut().request_frame();
     assert_eq!(app.frame(&mut h), (vec![1], 1), "a repaint is due");
 }
 
@@ -897,7 +899,7 @@ impl App for Zoomed {
         }
     }
 
-    fn record(&mut self, frame: Frame<'_, Shot>) {
+    fn record(&self, frame: Frame<'_, Shot>) {
         let ui = frame.begin(WindowSettings {
             user_scale: self.scale,
             ..WindowSettings::default()

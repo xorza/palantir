@@ -3,11 +3,7 @@
 //! a read between two frames with none, sent input before a frame, a shot handed back in the frame
 //! it lands in, a frame summary after each frame.
 
-use crate::common::thread as threads;
-use crate::driver::agent_window::AgentWindow;
-use crate::ui::commands::Commands;
-use crate::ui::window::Window;
-use palantir::Key;
+use std::cell::Cell;
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,7 +13,10 @@ use std::time::{Duration, Instant};
 use std::vec;
 
 use glam::{UVec2, Vec2};
+use palantir::Key;
 
+use crate::common::thread as threads;
+use crate::driver::agent_window::AgentWindow;
 use crate::driver::error::{LocateError, PlayError};
 use crate::driver::locator::{Found, Locator};
 use crate::driver::play_step::PlayStep;
@@ -32,6 +31,8 @@ use crate::host::winit::remote::{Remote, Until, WAIT};
 use crate::host::winit::user_event::UserEvent;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::drag::{Drag, DragPhase};
+use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
@@ -40,7 +41,9 @@ use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::sizing::Sizing;
 use crate::ui::app::App;
+use crate::ui::commands::Commands;
 use crate::ui::frame::Frame;
+use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
@@ -69,7 +72,7 @@ struct Counter {
     gestures: Gestures,
     extra: bool,
     /// Whether the letter O is down, and the modifiers held, once a test asks.
-    held: Option<(bool, Modifiers)>,
+    held: Cell<Option<(bool, Modifiers)>>,
 }
 
 /// What the pad took: drags ended and the travel of the last, the scroll, each pinch, and the
@@ -89,53 +92,69 @@ fn pad_id() -> WidgetId {
     WidgetId::from_hash("pad")
 }
 
+/// What a person did on the [`Counter`].
+#[derive(Clone, Copy, Debug)]
+enum Did {
+    Click,
+    Drag(Drag),
+    Turn(ScrollDelta),
+    Chord,
+}
+
 impl App for Counter {
-    type Action = Infallible;
+    type Action = Did;
 
-    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
+    fn update(&mut self, _: &Window, did: vec::Drain<'_, Did>, _: &mut Commands<Did>) {
+        let gestures = &mut self.gestures;
+        for did in did {
+            match did {
+                Did::Click => self.clicks += 1,
+                Did::Drag(drag) => {
+                    gestures.travel = drag.travel;
+                    gestures.drags += u32::from(drag.phase == DragPhase::Stopped);
+                }
+                Did::Turn(delta) => {
+                    gestures.scroll += delta.wheel.pixels;
+                    if delta.zoom != ZoomFactor::ONE {
+                        gestures.pinches.push(delta.zoom.get());
+                    }
+                }
+                Did::Chord => gestures.chords += 1,
+            }
+        }
+    }
 
-    fn record(&mut self, frame: Frame<'_, Infallible>) {
+    fn record(&self, frame: Frame<'_, Did>) {
         let ui = frame.keep();
         if self.animating {
             ui.request_repaint();
         }
         Panel::vstack().auto_id().show(ui, |ui| {
-            if Button::new()
+            Button::new()
                 .id(WidgetId::from_hash("press"))
                 .label("Press me")
                 .show(ui)
-                .clicked()
-            {
-                self.clicks += 1;
-            }
+                .on_click(ui, |_| Did::Click);
             if self.extra {
                 Button::new()
                     .id(WidgetId::from_hash("extra"))
                     .label("Extra")
                     .show(ui);
             }
-            let pad = Panel::hstack()
+            Panel::hstack()
                 .id(pad_id())
                 .size((Sizing::fixed(200.0), Sizing::fixed(100.0)))
                 .sense(Sense::DRAG | Sense::SCROLL | Sense::PINCH)
                 .show(ui, |_| {})
-                .response;
-            let gestures = &mut self.gestures;
-            if let Some(delta) = pad.left.drag.delta() {
-                gestures.travel = delta;
-            }
-            gestures.drags += u32::from(pad.left.drag.stopped());
-            gestures.scroll += pad.scroll.wheel.pixels;
-            if pad.scroll.zoom.get() != 1.0 {
-                gestures.pinches.push(pad.scroll.zoom.get());
-            }
+                .response
+                .on_drag(ui, PointerButton::Left, Did::Drag)
+                .on_scroll(ui, |scroll| Did::Turn(scroll.delta));
         });
-        if let Some(held) = &mut self.held {
-            *held = (ui.key_held(Key::Char('O')), ui.modifiers());
+        if self.held.get().is_some() {
+            let held = (ui.key_held(Key::Char('O')), ui.modifiers());
+            self.held.set(Some(held));
         }
-        if ui.shortcut_pressed(CHORD.parse::<Shortcut>().unwrap()) {
-            self.gestures.chords += 1;
-        }
+        ui.on_shortcut(CHORD.parse::<Shortcut>().unwrap(), |_| Did::Chord);
     }
 
     fn is_busy(&self) -> bool {
@@ -146,7 +165,7 @@ impl App for Counter {
 /// The window's frames on real time, as the event loop runs them: the harness's clock is set
 /// to the time since the loop began before each frame and each event.
 struct Loop {
-    h: Harness,
+    h: Harness<Did>,
     app: Counter,
     remote: RemoteEnd,
     frame_log: Arc<FrameLog>,
@@ -191,7 +210,7 @@ impl Loop {
                         .run_query(&mut self.app, self.h.frames_mut(), task);
                 }
                 UserEvent::Read(WINDOW, task) => {
-                    task(&self.app, self.h.ui());
+                    task(&self.app, self.h.shown());
                     continue;
                 }
                 UserEvent::Input(WINDOW, event) => {
@@ -234,7 +253,7 @@ fn serve_at(depth: HarnessDepth) -> (HostHandle<Counter>, JoinHandle<()>) {
     };
     let thread = threads::spawn("test-loop", move || {
         let window = Loop {
-            h: Harness::builder(SIZE).depth(depth).build(),
+            h: Harness::builder(SIZE).actions().depth(depth).build(),
             app: Counter::default(),
             remote: RemoteEnd::default(),
             frame_log,
@@ -373,10 +392,10 @@ fn a_step_failed_by_a_held_thread_leaves_nothing_held() {
         assert_eq!(failed.source, PlayError::Blocked, "{action:?}");
         held.store(false, Ordering::Release);
         remote
-            .query(|app, _, _| app.held = Some((true, Modifiers::CTRL)))
+            .query(|app, _, _| app.held.set(Some((true, Modifiers::CTRL))))
             .unwrap();
         remote.settle().unwrap();
-        let held_keys = remote.read(|app, _| app.held).unwrap();
+        let held_keys = remote.read(|app, _| app.held.get()).unwrap();
         assert_eq!(held_keys, Some((false, Modifiers::NONE)), "{action:?}");
     }
     handle.quit();
@@ -728,6 +747,7 @@ fn both_players_play_each_gesture_alike() {
     ];
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(SIZE)
+        .actions()
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     let mut app = Counter::default();

@@ -6,9 +6,8 @@
 //! [`runtime`]; winit types are converted in [`native`] and [`input`].
 //!
 //! The app implements [`App`]: [`App::update`] takes what the person did ahead of each record, and
-//! [`App::record`] may replay for warmup or relayout, and
-//! [`Recorder::record_pass`](crate::widget::Recorder::record_pass) tells the passes apart. The closure given to
-//! [`WinitHostBuilder::build`] makes the app once the first window is open, with the
+//! [`App::record`] shows the app, again where the layout left a read of it untrue. The closure
+//! given to [`WinitHostBuilder::build`] makes the app once the first window is open, with the
 //! [`Assets`] it loads through and a [`HostHandle`].
 //!
 //! Usage:
@@ -35,7 +34,7 @@
 //!         }
 //!     }
 //!
-//!     fn record(&mut self, frame: Frame<'_, Action>) {
+//!     fn record(&self, frame: Frame<'_, Action>) {
 //!         let ui = frame.begin(WindowSettings {
 //!             dark: self.theme.clone(),
 //!             ..WindowSettings::default()
@@ -289,15 +288,15 @@ where
     /// [`HostHandle::is_open`] answers `false` for each, and then the app drops.
     ///
     /// Work that must land, as an export the app waits for, goes in the app's `Drop` or in the
-    /// frame that reads [`Window::close_requested`](crate::Window::close_requested), and not after this
+    /// update that takes its [`on_close_request`](crate::Ui::on_close_request), and not after this
     /// returns: the end of a session waits for the app's drop, and may end the process past it.
     /// Windows waits 5 s, and Linux 1 s.
     ///
     /// # Errors
     ///
     /// Returns event-loop failures, and the first window's window, surface, adapter or device
-    /// failures. A window [`Recorder::open_window`](crate::widget::Recorder::open_window) opens later logs its failure
-    /// and stays closed.
+    /// failures. A window [`UiCommands::open_window`](crate::UiCommands::open_window) opens later
+    /// logs its failure and stays closed.
     ///
     /// A lost device is replaced before the next frame: every window keeps its UI state and paints
     /// whole, and every registered image is not [resident](crate::ImageHandle::is_resident), as

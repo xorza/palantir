@@ -1,7 +1,6 @@
 //! A purge between frames, as the system warns of low memory, gives the glyphs, the backdrop
 //! results and the gradient rows no frame drew back, and the next frame paints as before it.
 
-use crate::primitives::paint::image::Image;
 use glam::UVec2;
 
 use crate::gpu::atlas::atlas_format::AtlasFormat;
@@ -15,6 +14,7 @@ use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::chrome::Chrome;
+use crate::primitives::paint::image::Image;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
 use crate::shape::Shape;
@@ -38,7 +38,7 @@ fn a_purge_keeps_the_last_frames_glyphs_and_paints_as_before() {
     let mut host = OffscreenHost::builder(gpu.handles())
         .shaper(TextShaper::new())
         .build();
-    host.ui_mut().theme_mut().window_bg = RgbaF32::WHITE;
+    host.set_window_bg(RgbaF32::WHITE);
     let target = gpu.target("palantir.test.purge", UVec2::new(400, 40));
     let mask_live = |host: &OffscreenHost| host.atlas_memory().uses[0].live_bytes.unwrap();
     host.frame(target.as_target(), &mut |ui: &mut Ui| {
@@ -241,7 +241,7 @@ fn a_purge_moves_items_off_a_page_no_submit_drew() {
         let mut host = OffscreenHost::builder(gpu.handles())
             .shaper(TextShaper::test_mono())
             .build();
-        host.ui_mut().theme_mut().window_bg = RgbaF32::WHITE;
+        host.set_window_bg(RgbaF32::WHITE);
         if purge {
             let pool = host.device.backend.cutout_placing().pool;
             let mut place = |side| {

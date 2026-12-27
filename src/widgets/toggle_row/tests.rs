@@ -1,3 +1,5 @@
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -10,7 +12,6 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::checkbox::Checkbox;
 use crate::widgets::radio_group::{self, RadioGroup};
 use crate::widgets::switch::Switch;
-use glam::{UVec2, Vec2};
 
 /// Each toggle lays its row out from its own slot: `padding`, `margin` and `gap` reach the row,
 /// and the box centers on the cross axis; an explicit builder value wins each.
@@ -207,6 +208,9 @@ fn space_activates_a_focused_toggle() {
     use crate::primitives::input::keyboard::key::Key;
     use crate::widgets::panel::Panel;
 
+    /// What the app's own row gives; the toggle steps to `true` alone.
+    const APPS: Edit<bool> = Edit::Committed(false);
+
     for kind in [Toggle::Checkbox, Toggle::Switch, Toggle::Radio] {
         for (key, focused, acts) in [
             (Key::Char(' '), true, true),
@@ -217,17 +221,15 @@ fn space_activates_a_focused_toggle() {
             let mut h = Harness::acting(UVec2::new(300, 100));
             let mut value = false;
             let mut frame = |h: &mut Harness<Edit<bool>>| {
-                let mut app_got = false;
-                let edits = h.frame_over(&mut value, |ui, &value| {
+                h.frame_over(&mut value, |ui, &value| {
                     Panel::vstack()
                         .id(WidgetId::from_hash("app"))
                         .input_scope(KeyFilter::ALL)
                         .show(ui, |ui| {
                             record_toggle(ui, kind, value, false);
-                            app_got |= ui.key_pressed(key);
+                            ui.on_key(key, |_| APPS);
                         });
-                });
-                (edits, app_got)
+                })
             };
             frame(&mut h);
             if focused {
@@ -235,11 +237,15 @@ fn space_activates_a_focused_toggle() {
                     .set_focus(row_id(kind, WidgetId::from_hash("toggle")));
             }
             h.key(key);
-            let edits = if acts { step(true).to_vec() } else { vec![] };
+            let want = if acts {
+                step(true).to_vec()
+            } else {
+                vec![APPS]
+            };
             assert_eq!(
                 frame(&mut h),
-                (edits, !acts),
-                "{kind:?} {key:?} focused {focused}: the edits, and the app's key"
+                want,
+                "{kind:?} {key:?} focused {focused}: the toggle's edits or the app's key"
             );
         }
     }

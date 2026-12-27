@@ -42,7 +42,7 @@ impl BarAxis {
         let track_chrome = (!theme.track.is_noop()).then(|| Chrome::rounded(theme.track, radius));
         track.record(ui, track_chrome.as_ref(), |_| {});
 
-        let fill = if self.thumb.left.drag.delta().is_some() || self.thumb.is_pressed() {
+        let fill = if self.thumb.left.travel().is_some() || self.thumb.is_pressed() {
             theme.thumb_active
         } else if self.thumb.hovered() {
             theme.thumb_hovered
@@ -71,12 +71,10 @@ impl Bars {
         let disabled = scroll.disabled;
         let axis = |track: &str, thumb: &str| {
             let (track_id, thumb_id) = (scroll_id.with(track), scroll_id.with(thumb));
-            let mut thumb = ui.response_for(thumb_id);
-            thumb.merge_disabled(disabled);
             BarAxis {
                 track_id,
                 thumb_id,
-                thumb,
+                thumb: ui.response_here(thumb_id, disabled),
             }
         };
         Self {

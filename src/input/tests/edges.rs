@@ -1,3 +1,5 @@
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::input::frame_edges::{Edge, PointerAround, PointerStep, StepKind};
 use crate::input::input_queue::MAX_HELD;
@@ -6,10 +8,9 @@ use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
-use crate::ui::internals::Ui;
+use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
-use glam::{UVec2, Vec2};
 
 fn button() -> WidgetId {
     WidgetId::from_hash("edged")
@@ -17,13 +18,14 @@ fn button() -> WidgetId {
 
 const ON_BUTTON: Vec2 = Vec2::new(10.0, 10.0);
 
-/// A button that has the focus, under the pointer.
-fn build(ui: &mut Ui) {
+/// A button that has the focus, under the pointer, and a row for Escape.
+fn build(ui: &mut Ui<()>) {
     Button::new().id(button()).size(40.0).show(ui);
+    ui.on_key(Key::Escape, |_| ());
 }
 
-fn shown() -> Harness {
-    let mut h = Harness::mono(UVec2::new(100, 100));
+fn shown() -> Harness<()> {
+    let mut h = Harness::acting(UVec2::new(100, 100));
     h.frame(build);
     h.hover(ON_BUTTON);
     h.ui_mut().set_focus(button());
@@ -51,7 +53,7 @@ const fn left(id: WidgetId, kind: StepKind) -> Edge {
     })
 }
 
-fn names(h: &Harness) -> Vec<Result<Key, StepKind>> {
+fn names(h: &Harness<()>) -> Vec<Result<Key, StepKind>> {
     h.ui()
         .input()
         .edges

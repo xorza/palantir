@@ -252,9 +252,15 @@ mod tests {
         let page = Shell::page_idx("Scroll & zoom").unwrap();
         let mut shell = Shell::open(page, h.assets());
         h.frame_app(&mut shell);
-        let offset = |h: &mut Harness<Action>| Scroll::offset(h.ui(), list_id()).y;
+        let offset = |h: &mut Harness<Action>| Scroll::offset(h.window(), list_id()).y;
         assert_eq!(offset(&mut h), 0.0);
-        let view = h.ui().response_for(list_id()).layout_rect.unwrap().size.h;
+        let view = h
+            .shown()
+            .response_for(list_id())
+            .layout_rect
+            .unwrap()
+            .size
+            .h;
         h.click("Reveal");
         h.frame_app(&mut shell);
         assert_eq!(offset(&mut h), 668.0 - view);

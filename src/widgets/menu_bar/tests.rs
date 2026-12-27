@@ -1,10 +1,11 @@
 use super::*;
+use glam::UVec2;
+
 use crate::host::harness::Harness;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::input::input_event::InputEvent;
-use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
-use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
+use crate::primitives::input::interaction::press_state::PressState;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::reduction::{Reduction, Reductions};
@@ -14,7 +15,6 @@ use crate::theme::color_scheme::ColorScheme;
 use crate::theme::palette::Palette;
 use crate::ui;
 use crate::widgets::menu::menu_item::MenuItem;
-use glam::UVec2;
 
 type Ui = ui::Ui<&'static str>;
 type Rig = Harness<&'static str>;
@@ -337,7 +337,7 @@ fn a_pick_escape_or_an_outside_click_closes_the_menu() {
     h.click(title(1));
     frame(&mut h);
     let mut listed = Vec::new();
-    h.ui().inspect(&mut listed);
+    h.shown().inspect(&mut listed);
     let redo = listed
         .iter()
         .find(|widget| widget.text == "Redo")
@@ -408,10 +408,7 @@ fn the_open_title_wears_the_open_look() {
     let hovered = &theme.unselected.hovered;
     let pressed = Response {
         pointer_over: true,
-        left: PointerButtonState {
-            phase: PointerButtonPhase::Held,
-            ..PointerButtonState::default()
-        },
+        left: PressState::Held,
         ..Response::idle(WidgetId::from_hash("probe"))
     };
     assert!(pressed.is_pressed(), "premise");

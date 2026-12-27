@@ -234,7 +234,12 @@ mod tests {
             h.frame_app(&mut shell);
             h.frame_app(&mut shell);
             let mut drag = |h: &mut Harness<Action>| {
-                let start = h.ui().response_for(view_id()).layout_rect.unwrap().center();
+                let start = h
+                    .shown()
+                    .response_for(view_id())
+                    .layout_rect
+                    .unwrap()
+                    .center();
                 h.on_input(InputEvent::PointerMoved(start));
                 h.on_input(InputEvent::PointerPressed {
                     button: PointerButton::Left,

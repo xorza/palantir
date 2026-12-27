@@ -1,11 +1,13 @@
 //! What the layers below see while a popup is open, per click-outside mode.
 
+use glam::Vec2;
+
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
-use crate::primitives::input::pointer::{PointerButton, PointerKind};
+use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::anchor::Anchor;
@@ -21,16 +23,15 @@ use crate::widgets::popup::Popup;
 use crate::widgets::popup::tests::support::{
     ANCHOR, BODY_H, BODY_W, DISMISSED, Heard, SURFACE, heard,
 };
-use glam::Vec2;
 
 /// Pointer gestures outside the popup body must be absorbed by the barrier, not leak to a `Main`
 /// widget. `None` is the control: the burst reaches `Main` there.
 #[test]
 fn outside_pointer_gestures_do_not_leak_to_main() {
     for (mode, leaks) in [(Some(ClickOutside::Block), false), (None, true)] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = Harness::acting(SURFACE);
         let bg_id = WidgetId::from_hash("scroll-bg");
-        let scene = |ui: &mut Ui| {
+        let scene = |ui: &mut Acting<&'static str>| {
             Panel::vstack()
                 .id(bg_id)
                 .size(SizeSpec::FILL)
@@ -47,35 +48,29 @@ fn outside_pointer_gestures_do_not_leak_to_main() {
                                 .size((Sizing::fixed(BODY_W), Sizing::fixed(BODY_H)))
                                 .show(ui, |_| {});
                         });
-                });
+                })
+                .response
+                .on_scroll(ui, |_| "scroll")
+                .on_drag(ui, PointerButton::Middle, |_| "drag");
         };
         h.frame(scene);
 
         let outside = Vec2::new(300.0, 300.0);
-        h.scroll_pixels(outside, Vec2::new(0.0, 25.0));
-        h.on_input(InputEvent::Scroll(WheelDelta::notches(Vec2::new(0.0, 3.0))));
-        h.on_input(InputEvent::Pinch(ZoomFactor::new(1.4).unwrap()));
-        h.on_input(InputEvent::PointerPressed {
-            button: PointerButton::Middle,
-            kind: PointerKind::Mouse,
-        });
-
-        let bg = h.response_in(bg_id, scene);
-        assert_eq!(
-            bg.scroll.wheel.pixels != Vec2::ZERO,
-            leaks,
-            "{mode:?}: scroll pixels"
-        );
-        assert_eq!(
-            bg.scroll.wheel.lines != Vec2::ZERO,
-            leaks,
-            "{mode:?}: scroll lines"
-        );
-        assert_eq!(bg.scroll.zoom.get() != 1.0, leaks, "{mode:?}: pinch zoom");
-        h.hover(outside + Vec2::new(40.0, 0.0));
-        let bg = h.response_in(bg_id, scene);
-        assert_eq!(bg.middle.drag.is_live(), leaks, "{mode:?}: middle drag");
-        h.release(PointerButton::Middle);
+        h.press(outside, PointerButton::Middle);
+        h.frame(scene);
+        for (input, edge) in [
+            (InputEvent::Scroll(WheelDelta::pixels(Vec2::Y)), "scroll"),
+            (InputEvent::Scroll(WheelDelta::notches(Vec2::Y)), "scroll"),
+            (InputEvent::Pinch(ZoomFactor::new(1.4).unwrap()), "scroll"),
+            (
+                InputEvent::PointerMoved(outside + Vec2::new(40.0, 0.0)),
+                "drag",
+            ),
+        ] {
+            h.on_input(input);
+            let want = leaks.then_some(edge);
+            assert_eq!(h.acts(scene), Vec::from_iter(want), "{mode:?}: {input:?}");
+        }
     }
 }
 
@@ -107,14 +102,14 @@ fn only_pass_through_leaves_the_keyboard_to_the_layers_below() {
         (Some(ClickOutside::Dismiss), true, false),
         (None, true, true),
     ] {
-        let mut h = Harness::mono(SURFACE);
-        let scene = |ui: &mut Ui| {
+        let mut h = Harness::acting(SURFACE);
+        let scene = |ui: &mut Acting<()>| {
             Panel::vstack()
                 .id(WidgetId::from_hash("main-bg"))
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
-                    // Read from `Main`; `F5`, not Esc, which the popup itself consumes.
-                    let saw = ui.shortcut_pressed(Key::F5);
+                    // Taken on `Main`; `F5`, not Esc, which the popup itself consumes.
+                    ui.on_shortcut(Key::F5, |_| ());
                     Popup::new()
                         .anchor(Anchor::at_point(ANCHOR))
                         .id(WidgetId::from_hash("test-popup"))
@@ -131,19 +126,14 @@ fn only_pass_through_leaves_the_keyboard_to_the_layers_below() {
                                         .show(ui);
                                 });
                         });
-                    saw
-                })
-                .inner
+                });
         };
-        h.frame(|ui| {
-            scene(ui);
-        });
+        h.frame(scene);
         h.key(Key::F5);
-        let saw = h.frame_value(scene);
-
         assert_eq!(
-            saw, main_reads_key,
-            "{mode:?}, disabled {disabled}: whether Main still reads the keyboard under the popup",
+            h.acts(scene).len(),
+            usize::from(main_reads_key),
+            "{mode:?}, disabled {disabled}: whether Main still takes the keyboard under the popup",
         );
     }
 }

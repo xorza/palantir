@@ -1,4 +1,8 @@
-//! Window requests a frame queues, and the close veto's one-frame life.
+//! What a window hands its host, and what the host's facts read as.
+
+use std::convert::Infallible;
+
+use glam::IVec2;
 
 use crate::display::system_scale::SystemScale;
 use crate::display::user_scale::UserScale;
@@ -16,7 +20,6 @@ use crate::window::window_geometry::WindowGeometry;
 use crate::window::window_place::WindowPlace;
 use crate::window::window_placement::WindowPlacement;
 use crate::window::window_token::WindowToken;
-use glam::IVec2;
 
 /// `open_window` / `close_window` requests reach the host after the frame that filed them, once:
 /// the harness drains them as a host does, and a quiet frame files nothing more.
@@ -28,10 +31,11 @@ fn window_requests_reach_the_host_after_the_frame() {
     let open = WindowToken(7);
     let close = WindowToken(3);
 
-    h.frame(|ui| {
-        ui.open_window(open, WindowConfig::new("inspector"));
-        ui.close_window(close);
+    h.command(|commands| {
+        commands.open_window(open, WindowConfig::new("inspector"));
+        commands.close_window(close);
     });
+    h.frame(|_| {});
     let filed = [
         WindowCommand::Open {
             token: open,
@@ -40,11 +44,6 @@ fn window_requests_reach_the_host_after_the_frame() {
         WindowCommand::Close(close),
     ];
     assert_eq!(h.window_commands(), filed);
-    assert!(
-        h.ui().host.window_requests.commands.as_slice().is_empty(),
-        "drained"
-    );
-
     h.frame(|_| {});
     assert!(
         h.window_commands().is_empty(),
@@ -84,52 +83,11 @@ fn window_requests_reach_the_host_after_the_frame() {
     );
 }
 
-/// The OS-close veto protocol: [`Window::close_requested`](crate::Window::close_requested) reflects the host's `close_requested` fact,
-/// [`Ui::keep_open`] sets the veto, and the host's drain after the frame resolves them: a vetoed
-/// request closes nothing, an ignored one closes the window.
+/// A close request goes with the frame that takes it, and where the window sits stays: a maximized
+/// window that returns to 640 × 360 at (−120, 48) reads so after that frame, and the next one closes
+/// nothing.
 #[test]
-fn close_request_veto_protocol() {
-    let mut h = Harness::mono(SURFACE);
-
-    assert!(
-        !h.frame_value(|ui| ui.close_requested()),
-        "no close pending ⇒ close_requested() false"
-    );
-
-    // Host signals a close; an app that vetoes keeps the window open.
-    h.request_close();
-    let requested = h.frame_value(|ui| {
-        ui.keep_open();
-        ui.close_requested()
-    });
-    assert!(requested, "host signaled close ⇒ close_requested() true");
-    assert!(
-        h.window_commands().is_empty(),
-        "a vetoed request must NOT resolve to a close"
-    );
-    assert!(
-        !h.ui().host.window_requests.close_vetoed,
-        "the drain spent the veto"
-    );
-    assert!(
-        !h.frame_value(|ui| ui.close_requested()),
-        "one frame reads one request"
-    );
-
-    // Same signal, app ignores it: a real close.
-    h.request_close();
-    assert!(h.frame_value(|ui| ui.close_requested()));
-    assert!(
-        matches!(h.window_commands(), [WindowCommand::Close(WindowToken(0))]),
-        "an un-vetoed request must resolve to a close"
-    );
-}
-
-/// What a host says of one frame goes with it, and where the window sits stays: a maximized window
-/// that returns to 640 × 360 at (−120, 48) reads so after a frame that took a close request, and
-/// the request is gone.
-#[test]
-fn the_windows_place_outlasts_a_frame_and_its_edges_do_not() {
+fn the_windows_place_outlasts_a_frame_and_its_close_request_does_not() {
     let mut h = Harness::mono(SURFACE);
     let place = WindowPlace {
         placement: WindowPlacement {
@@ -140,11 +98,11 @@ fn the_windows_place_outlasts_a_frame_and_its_edges_do_not() {
     };
     h.ui_mut().window.place = place;
     h.request_close();
-    let requested = h.frame_value(|ui| {
-        ui.keep_open();
-        ui.close_requested()
-    });
-    assert!(requested);
+    h.frame(|_| {});
+    assert_eq!(
+        h.window_commands(),
+        [WindowCommand::Close(Harness::<Infallible>::WINDOW)]
+    );
     assert_eq!(
         h.ui().geometry(),
         WindowGeometry {
@@ -152,30 +110,28 @@ fn the_windows_place_outlasts_a_frame_and_its_edges_do_not() {
             placement: place.placement,
         }
     );
-    assert!(!h.ui().close_requested());
+    h.frame(|_| {});
+    assert_eq!(h.window_commands(), []);
 }
 
-/// The `Ui` reads the host's facts at a 2x scale, where 200 physical px are 100 logical, then a
-/// close, and the shared clipboard.
+/// The window reads its size at a 2x scale, where 200 physical px are 100 logical, and the
+/// clipboard is the shared one.
 #[test]
-fn the_ui_reads_the_hosts_facts_and_the_shared_clipboard() {
+fn the_window_reads_the_hosts_facts_and_the_shared_clipboard() {
     let mut h = Harness::builder(SURFACE)
         .mono()
         .system_scale(SystemScale::new(2.0).unwrap())
         .build();
     h.frame(|_| {});
-    h.ui_mut().window.place.restored_size = Some(Size::new(320.5, 180.5));
-    assert!(!h.ui().close_requested());
-    h.request_close();
-    assert!(h.ui().close_requested());
-    assert_eq!(h.ui().geometry().inner_size, Size::new(320.5, 180.5),);
-    h.ui_mut().window.host.close_requested = false;
-
-    h.ui().clipboard().set_text("through the ui");
     assert_eq!(
-        h.ui().clipboard().text().unwrap().as_deref(),
-        Some("through the ui"),
+        h.window().geometry().inner_size,
+        Size::new(SURFACE.x as f32 / 2.0, SURFACE.y as f32 / 2.0)
     );
+    h.ui_mut().window.place.restored_size = Some(Size::new(320.5, 180.5));
+    assert_eq!(h.window().geometry().inner_size, Size::new(320.5, 180.5));
+
+    h.command(|commands| commands.copy_text("through a command"));
+    assert_eq!(h.clipboard_text().as_deref(), Some("through a command"));
 }
 
 /// `window_geometry` answers in the window manager's logical pixels, so a persisted geometry

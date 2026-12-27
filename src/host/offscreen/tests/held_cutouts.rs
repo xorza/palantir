@@ -1,6 +1,8 @@
 //! A shadow's corner tables, baked once and held in the atlas across frames, paint what a bake
 //! from a clear paints.
 
+use glam::{UVec2, Vec2};
+
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::OffscreenHost;
 use crate::primitives::color::RgbaF32;
@@ -12,7 +14,6 @@ use crate::text::shaper::TextShaper;
 use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
-use glam::{UVec2, Vec2};
 
 /// Thirty shadowed blocks of one radius and blur, and three of another, shifted `x` px right:
 /// enough of each key's corners that a table pays for its bake (`CutoutPlan`).
@@ -54,7 +55,7 @@ fn a_held_table_paints_what_a_fresh_bake_paints() {
         let mut host = OffscreenHost::builder(gpu.handles())
             .shaper(TextShaper::test_mono())
             .build();
-        host.ui_mut().theme_mut().window_bg = RgbaF32::WHITE;
+        host.set_window_bg(RgbaF32::WHITE);
         host
     };
     let size = UVec2::new(340, 240);

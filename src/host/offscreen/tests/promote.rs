@@ -1,6 +1,10 @@
 //! Which path a frame paints by, from the scene the present path reads: the share a partial frame
 //! stays partial under follows the rows and the backdrops on the surface.
 
+use std::cell::Cell;
+
+use glam::{UVec2, Vec2};
+
 use crate::damage::Damage;
 use crate::gpu::frame::submission::Route;
 use crate::gpu::test_gpu::headless_test_gpu;
@@ -18,8 +22,6 @@ use crate::ui::window_frames::presenter::present_facts::PaintPath;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
-use std::cell::Cell;
 
 /// 0.08 Mpx, on a logical window of 80,000 px² at scale 1.
 const SIZE: UVec2 = UVec2::new(400, 200);
@@ -75,18 +77,18 @@ fn path_of_a_tenth(screen: Screen) -> PaintPath {
     let target = gpu.target("palantir.test.promote", SIZE);
     let big = Cell::new(RgbaF32::hex(0x204060));
     let tiny = Cell::new(RgbaF32::hex(0x602040));
-    let mut app = |ui: &mut Ui| record(ui, screen, big.get(), tiny.get());
-    let frame = |host: &mut OffscreenHost, app: &mut dyn FnMut(&mut Ui)| {
+    let app = |ui: &mut Ui| record(ui, screen, big.get(), tiny.get());
+    let frame = |host: &mut OffscreenHost, app: &dyn Fn(&mut Ui)| {
         let mut app = |ui: &mut Ui| app(ui);
         host.frame_path(target.as_target(), &mut app)
             .expect("each frame changes something")
     };
-    let _ = frame(&mut host, &mut app);
+    let _ = frame(&mut host, &app);
     // A small change, which paints through the backbuffer and leaves it fresh.
     tiny.set(RgbaF32::hex(0x20A040));
-    let _ = frame(&mut host, &mut app);
+    let _ = frame(&mut host, &app);
     big.set(RgbaF32::hex(0xA04020));
-    frame(&mut host, &mut app)
+    frame(&mut host, &app)
 }
 
 /// The same 10 % damage, on three screens. Two rows on 0.08 Mpx read a thin scene, so a whole frame

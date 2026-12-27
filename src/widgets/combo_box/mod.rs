@@ -1,6 +1,9 @@
 //! The drop-down selector: a trigger that opens a popup list, and the
 //! open/closed flag one trigger site keeps between frames.
 
+use std::convert::Infallible;
+use std::rc::Rc;
+
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::KeyFilter;
@@ -35,8 +38,6 @@ use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::popup::trigger_row::{Opening, TriggerRow};
 use crate::widgets::scroll::Scroll;
 use crate::widgets::text::Text;
-use std::convert::Infallible;
-use std::rc::Rc;
 
 /// A dropdown selector: a button-styled trigger showing the current choice, opening a [`Menu`]
 /// list on click. A click on a row closes the list and hands that option over, as a change and a

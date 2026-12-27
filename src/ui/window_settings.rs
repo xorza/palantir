@@ -82,7 +82,7 @@ pub(crate) mod test_internals {
         pub(crate) record: F,
     }
 
-    impl<F: FnMut(&mut Ui)> App for Under<F> {
+    impl<F: Fn(&mut Ui)> App for Under<F> {
         type Action = Infallible;
 
         fn update(
@@ -93,7 +93,7 @@ pub(crate) mod test_internals {
         ) {
         }
 
-        fn record(&mut self, frame: Frame<'_, Infallible>) {
+        fn record(&self, frame: Frame<'_, Infallible>) {
             (self.record)(frame.begin(self.settings.clone()));
         }
     }

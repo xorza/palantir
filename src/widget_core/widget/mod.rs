@@ -17,10 +17,8 @@ use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::press_edge::PressEdge;
 use crate::primitives::input::interaction::response::Response;
-use crate::primitives::input::key_class::{KeyClass, KeyFilter};
-use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::layout::align::Align;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::clip_mode::ClipMode;
@@ -228,13 +226,11 @@ impl Widget {
         }
     }
 
-    /// This frame's [`Response`], resolving the identity if needed, with the widget's own
-    /// `disabled` bit folded in so it reads disabled before the cascade catches up.
+    /// This frame's [`Response`], resolving the identity if needed. `disabled` is what this frame
+    /// says of the widget and of what is around it.
     pub fn response(&mut self, ui: &mut Recorder) -> Response {
         let id = self.resolve(ui);
-        let mut response = ui.response_for(id);
-        response.merge_disabled(self.node.flags.is_disabled());
-        response
+        ui.response_here(id, self.node.flags.is_disabled())
     }
 
     /// [`Self::response`], with `behavior` to take the widget's input from here on: what it makes is
@@ -245,8 +241,8 @@ impl Widget {
         response.making()
     }
 
-    /// [`Self::response`] with `activation`'s keys on a focused widget folded in as one left
-    /// click, so `clicked()` reads the same from the pointer and the keyboard. Only those keys'
+    /// [`Self::response`] of a widget that `activation`'s keys left-click while it is focused, so a
+    /// row of its click runs for the pointer and the keyboard alike. Only those keys'
     /// classes ([`KeyFilter::SPACE`], and [`KeyFilter::ENTER`] for a button) join the
     /// [`input_scope`](Configure::input_scope), so letter shortcuts still reach an enclosing
     /// scope, as a Qt or GTK button accepts only the keys it acts on. A held key activates once, as
@@ -268,18 +264,8 @@ impl Widget {
         };
         let scope = self.authored().input_scope().union(keys);
         self.configure().input_scope(scope);
-        let mut response = self.response(ui);
+        let response = self.response(ui);
         ui.activate_on(keys, response.id);
-        if !response.disabled && ui.holds_keys(response.id) {
-            // By class, the classes the scope takes: a chord read would need exact modifiers,
-            // and the scope would swallow a Shift+Space that acts on nothing.
-            let space = ui.class_struck_as(response.id, KeyClass::Space);
-            let enter = activation == Activation::Button
-                && ui.class_struck_as(response.id, KeyClass::Enter);
-            if space || enter {
-                ui.activate_by_key(&mut response);
-            }
-        }
         response
     }
 
@@ -334,22 +320,6 @@ impl Widget {
         // Settled or not, the value is in the request; `animate_in_place` owes the repaint.
         let _ = ui.animate_in_place(&mut request, transition);
         request.target
-    }
-
-    /// Whether `shortcut` was pressed and granted to this widget, for reading keys before
-    /// opening its node. Unlike [`Recorder::shortcut_pressed`], which reads as the enclosing node, it
-    /// sees keys granted by the widget's own [`input_scope`](Configure::input_scope) even inside
-    /// another scope (a popup). Keeps the chord subscribed for the wake gate.
-    pub fn shortcut_pressed(&mut self, ui: &mut Recorder, shortcut: impl Into<Shortcut>) -> bool {
-        let id = self.resolve(ui);
-        ui.shortcut_pressed_as(id, shortcut)
-    }
-
-    /// [`Self::shortcut_pressed`] for `key` whatever the modifiers, as [`Recorder::key_pressed`]
-    /// reads it.
-    pub fn key_pressed(&mut self, ui: &mut Recorder, key: Key) -> bool {
-        let id = self.resolve(ui);
-        ui.key_pressed_as(id, key)
     }
 
     /// The live presses the look this widget [wears](Self::wear) draws, for a widget whose body

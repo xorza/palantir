@@ -1,3 +1,10 @@
+use std::convert::Infallible;
+use std::num::NonZeroU32;
+use std::rc::Rc;
+use std::time::Duration;
+
+use glam::UVec2;
+
 use crate::animation::motion_role::MotionRole;
 use crate::damage::Damage;
 use crate::diagnostics::DebugOverlayConfig;
@@ -44,11 +51,6 @@ use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::window::waker::Waker;
 use crate::window::window_token::WindowToken;
-use glam::UVec2;
-use std::convert::Infallible;
-use std::num::NonZeroU32;
-use std::rc::Rc;
-use std::time::Duration;
 
 /// What every test core is built with: bundled fonts, no GPU timing.
 const OPTIONS: HostOptions = HostOptions::new(FontScope::Bundled);
@@ -608,7 +610,7 @@ impl Pair {
         &mut self,
         window: usize,
         now: Duration,
-        app: &mut impl FnMut(&mut Ui),
+        app: &mut impl Fn(&mut Ui),
     ) -> FrameProcessing {
         let target = self.targets[window].as_target();
         let spec = FrameSpec {

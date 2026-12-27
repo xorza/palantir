@@ -1,5 +1,10 @@
 //! [`OffscreenHostBuilder`]: what an [`OffscreenHost`] is built with.
 
+use std::convert::Infallible;
+use std::marker::PhantomData;
+use std::num::NonZeroU32;
+use std::time::Duration;
+
 use crate::display::system_scale::SystemScale;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::frame::gpu_timings::FrameTiming;
@@ -12,10 +17,6 @@ use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
-use std::convert::Infallible;
-use std::marker::PhantomData;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 /// Seals offscreen policy before allocating the backend and the window's frames.
 #[derive(Debug)]
@@ -129,9 +130,8 @@ impl<A: 'static> OffscreenHostBuilder<A> {
         self
     }
 
-    /// Backs this host's [`Clipboard`](crate::Clipboard) with the OS clipboard instead of the
-    /// in-process buffer, which stays underneath. Off by default: thumbnailers and compositors
-    /// never cut text. See [`Recorder::clipboard`](crate::widget::Recorder::clipboard).
+    /// Backs this host's clipboard with the desktop's instead of the in-process buffer, which stays
+    /// underneath. Off by default: thumbnailers and compositors never cut text.
     #[cfg(feature = "system-clipboard")]
     pub const fn system_clipboard(mut self, system_clipboard: bool) -> Self {
         self.settings.options.system_clipboard = system_clipboard;

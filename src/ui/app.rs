@@ -2,12 +2,14 @@
 //! winit's `ApplicationHandler` sits beside its event loop. Refused: a top-level `app` module for
 //! the contract alone, which made a cycle with `ui`.
 
+use std::cell::RefCell;
+use std::convert::Infallible;
+use std::vec;
+
 use crate::ui::Ui;
 use crate::ui::commands::Commands;
 use crate::ui::frame::Frame;
 use crate::ui::window::Window;
-use std::convert::Infallible;
-use std::vec;
 
 /// An app, whose hooks a host runs for each window that records: [`Self::update`] writes the app and
 /// reads the window, then [`Self::record`] shows it.
@@ -37,10 +39,13 @@ pub trait App {
         commands: &mut Commands<Self::Action>,
     );
 
-    /// Build the UI of the window `frame` is for ([`Window::token`](crate::Window::token)), whose
-    /// settings [open](Frame::begin) it. Runs once per [`RecordPass`](crate::RecordPass); work that
-    /// must not replay reads [`Recorder::record_pass`](crate::widget::Recorder::record_pass) first.
-    fn record(&mut self, frame: Frame<'_, Self::Action>);
+    /// Show the app in the window `frame` is for ([`Window::token`](crate::Window::token)), whose
+    /// settings [open](Frame::begin) it. It reads the app and writes the window: a frame whose
+    /// layout left a read of this one untrue runs it once more, and a cold window's first frame
+    /// ahead of its own, so nothing but the frame may come of it. As iced's `view(&State)`
+    /// ([`application.rs`](https://github.com/iced-rs/iced/blob/master/src/application.rs)).
+    /// Refused: `&mut self`, as GPUI's `render`, with which a second record changes the app twice.
+    fn record(&self, frame: Frame<'_, Self::Action>);
 
     /// Whether work the app waits on runs off the frame and will [wake](crate::Waker) the window
     /// when it lands: true until a frame has taken the work's result in, not until the work ends,
@@ -55,26 +60,30 @@ pub trait App {
 /// A closure is the app of a host with one window: it records every window it is asked for, under
 /// the settings the window holds: the stock ones, or what a [`Harness`](crate::Harness) or an
 /// [`OffscreenHost`](crate::OffscreenHost) [edits](crate::Harness::edit_settings).
-impl<F: FnMut(&mut Ui<Infallible>)> App for F {
+impl<F: Fn(&mut Ui<Infallible>)> App for F {
     type Action = Infallible;
 
     fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
 
-    fn record(&mut self, frame: Frame<'_, Self::Action>) {
+    fn record(&self, frame: Frame<'_, Self::Action>) {
         self(frame.keep());
     }
 }
 
 /// A closure as the app of a window whose rows give an `A`, for the hosts that step one frame of it.
-/// Its `update` keeps the actions for the caller.
+/// Its `update` keeps the actions for the caller. The closure may count its records or keep what a
+/// `show` gave, as a test does, so it sits in a cell.
 pub(crate) struct Recorded<F, A> {
-    record: F,
+    record: RefCell<F>,
     pub(crate) actions: Vec<A>,
 }
 
 impl<A, F: FnMut(&mut Ui<A>)> Recorded<F, A> {
     pub(crate) const fn new(record: F, actions: Vec<A>) -> Self {
-        Self { record, actions }
+        Self {
+            record: RefCell::new(record),
+            actions,
+        }
     }
 }
 
@@ -85,7 +94,7 @@ impl<A: 'static, F: FnMut(&mut Ui<A>)> App for Recorded<F, A> {
         self.actions.extend(actions);
     }
 
-    fn record(&mut self, frame: Frame<'_, A>) {
-        (self.record)(frame.keep());
+    fn record(&self, frame: Frame<'_, A>) {
+        (self.record.borrow_mut())(frame.keep());
     }
 }

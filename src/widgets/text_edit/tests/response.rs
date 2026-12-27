@@ -1,11 +1,13 @@
 use std::fmt::Display;
 
-use crate::host::harness::test_internals::Moves;
+use crate::host::harness::test_internals::{Moves, Taking};
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::shortcut::Shortcut;
 use crate::ui;
+use crate::ui::commands::Commands;
 use crate::ui::edit_end::EditEnd;
 use crate::ui::routes::OpenEdit;
+use crate::ui::window::Window;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::text_edit::test_internals::Typed;
@@ -224,18 +226,16 @@ fn a_focused_field_yields_the_keys_it_does_not_act_on() {
     use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 
     let field = WidgetId::from_hash(EDITOR);
-    let scene = |ui: &mut Ui, buf: &mut String, probe: Shortcut| {
+    let scene = |ui: &mut ui::Ui<()>, buf: &mut String, probe: Shortcut| {
         Panel::vstack()
             .id(WidgetId::from_hash("app-root"))
             .input_scope(KeyFilter::ACCELERATOR | KeyFilter::FOCUS)
             .show(ui, |ui| {
-                let at_root = ui.shortcut_pressed(probe);
+                ui.on_shortcut(probe, |_| ());
                 TextEdit::live(ui, field, buf)
                     .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
                     .show(ui);
-                at_root
-            })
-            .inner
+            });
     };
     let shift = Modifiers::SHIFT;
     let ctrl = Modifiers::CTRL;
@@ -248,20 +248,20 @@ fn a_focused_field_yields_the_keys_it_does_not_act_on() {
         (Key::Tab, ctrl, ShortcutMods::CTRL, true),
     ] {
         let probe = Shortcut::new(probe_mods, key);
-        let mut h = Harness::new(SMALL);
+        let mut h = Harness::acting(SMALL);
         let mut buf = String::from("hello");
-        h.frame(|ui| {
-            scene(ui, &mut buf, probe);
-        });
+        h.frame(|ui| scene(ui, &mut buf, probe));
         h.ui_mut().set_focus(field);
         // Settles the scope path, which resolves against the previous frame's cascade.
-        h.frame(|ui| {
-            scene(ui, &mut buf, probe);
-        });
+        h.frame(|ui| scene(ui, &mut buf, probe));
         h.hold_modifiers(mods);
         h.key(key);
-        let at_root = h.frame_value(|ui| scene(ui, &mut buf, probe));
-        assert_eq!(at_root, reaches_root, "{key:?} under {mods:?}");
+        let at_root = h.acts(|ui| scene(ui, &mut buf, probe));
+        assert_eq!(
+            at_root.len(),
+            usize::from(reaches_root),
+            "{key:?} under {mods:?}"
+        );
         assert_eq!(
             h.ui().focused(),
             Some(field),
@@ -452,29 +452,38 @@ fn the_key_that_moved_focus_to_a_field_is_not_the_fields() {
         for field_first in [false, true] {
             for key in [Key::Char(' '), Key::Enter] {
                 let label = format!("multiline {multiline}, field first {field_first}, {key:?}");
-                let mut text = String::from("x");
-                let mut h = Harness::acting(UVec2::new(200, 200));
-                let mut record = |ui: &mut ui::Ui<Typed>, text: &String| {
-                    Panel::vstack().auto_id().show(ui, |ui| {
-                        for show_field in [field_first, !field_first] {
-                            if show_field {
-                                let edit = TextEdit::new(text.as_str()).id(field);
-                                edit.multiline(multiline).show(ui).typed(ui);
-                            } else if Button::new().id(button).show(ui).clicked() {
-                                ui.set_focus(field);
+                let mut given = Vec::new();
+                let mut app = Taking::new(
+                    |typed: Option<String>, _: &Window, commands: &mut Commands<_>| match typed {
+                        Some(text) => given.push(text),
+                        None => commands.focus(field),
+                    },
+                    |ui| {
+                        Panel::vstack().auto_id().show(ui, |ui| {
+                            for show_field in [field_first, !field_first] {
+                                if show_field {
+                                    let edit = TextEdit::new("x").id(field).multiline(multiline);
+                                    edit.show(ui)
+                                        .on_change(ui, |text| Some(text.to_owned()))
+                                        .on_commit(ui, |text| Some(text.to_owned()));
+                                } else {
+                                    Button::new().id(button).show(ui).on_click(ui, |_| None);
+                                }
                             }
-                        }
-                    });
-                };
-                h.frame_over(&mut text, &mut record);
+                        });
+                    },
+                );
+                let mut h = Harness::acting(UVec2::new(200, 200));
+                h.frame_app(&mut app);
                 h.ui_mut().set_focus(button);
-                h.frame_over(&mut text, &mut record);
+                h.frame_app(&mut app);
                 h.key(key);
                 for _ in 0..3 {
-                    assert_eq!(h.frame_over(&mut text, &mut record), [], "{label}");
+                    h.frame_app(&mut app);
                 }
                 assert_eq!(h.ui().focused(), Some(field), "{label}");
-                assert_eq!(text, "x", "{label}");
+                assert_eq!(TextEdit::draft(h.ui(), field), Some("x"), "{label}");
+                assert_eq!(given, [""; 0], "{label}");
             }
         }
     }

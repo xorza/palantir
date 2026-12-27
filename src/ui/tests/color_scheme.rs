@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use glam::UVec2;
@@ -50,16 +51,16 @@ fn a_pick_shows_in_the_frame_that_says_it() {
     h.frame(record);
     assert_eq!(h.ui().color_scheme(), Dark, "nothing reports a scheme");
 
-    let mut shown = None;
+    let shown = RefCell::new(None);
     let settings = picks(&h, Light);
     let report = h.frame_app(&mut Under {
         settings,
         record: |ui: &mut Ui| {
-            shown = Some((ui.color_scheme(), Theme::clone(ui.theme())));
+            shown.replace(Some((ui.color_scheme(), Theme::clone(ui.theme()))));
             record(ui);
         },
     });
-    assert_eq!(shown, Some((Light, support::still_theme(Light))));
+    assert_eq!(shown.take(), Some((Light, support::still_theme(Light))));
     assert_eq!(report.paint, FramePaint::Full, "another ground everywhere");
     assert!(!report.repaint_requested, "the frame shows the pick whole");
     assert!(Rc::ptr_eq(h.ui().theme(), h.ui().scheme_theme(Light)));

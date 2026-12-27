@@ -15,13 +15,15 @@
 mod backdrop;
 mod on_gpu;
 
+use std::cell::Cell;
+use std::time::Duration;
+use std::vec;
+
 use palantir::bench::scene::{BENCH_DPR, BENCH_SURFACE};
 use palantir::{App, Assets, Commands, Frame, Harness, HarnessDepth, Window};
 use palantir::{FramePaint, FrameReport};
 use palantir_showcase::Shell;
 use palantir_showcase2::Page;
-use std::time::Duration;
-use std::vec;
 
 use crate::harness::Audit;
 
@@ -59,7 +61,7 @@ fn second_showcase_cpu_frame_alloc_free() {
 #[derive(Debug)]
 struct Counted<S> {
     app: S,
-    records: u32,
+    records: Cell<u32>,
 }
 
 impl<S: App> App for Counted<S> {
@@ -74,8 +76,8 @@ impl<S: App> App for Counted<S> {
         self.app.update(window, actions, commands);
     }
 
-    fn record(&mut self, frame: Frame<'_, S::Action>) {
-        self.records += 1;
+    fn record(&self, frame: Frame<'_, S::Action>) {
+        self.records.set(self.records.get() + 1);
         self.app.record(frame);
     }
 }
@@ -87,11 +89,11 @@ fn audit_page<S: App>(label: &str, budget: u64, open: impl Fn(Assets) -> S) {
     audit_compose_frames(budget, |frontend| {
         let app = app.get_or_insert_with(|| Counted {
             app: open(frontend.assets()),
-            records: 0,
+            records: Cell::new(0),
         });
         frontend.frame_app(app)
     });
-    let recorded = app.expect("the audit ran").records;
+    let recorded = app.expect("the audit ran").records.get();
     // A page with a paint-only animation, as Materials and Motion, records in its first frames
     // alone, and the window audits its paint.
     assert!(recorded > 0, "{label} recorded no frame");

@@ -1,3 +1,8 @@
+use std::f32::consts::TAU;
+
+use glam::{UVec2, Vec2};
+use half::f16;
+
 use crate::gpu::pipeline::curve_pipeline::{
     CURVE_IDXS, CurvePipeline, IDXS_PER_INSTANCE, UNIQUE_VERTICES_PER_INSTANCE,
 };
@@ -13,9 +18,6 @@ use crate::primitives::paint::stroke::Stroke;
 use crate::renderer::render_buffer::curve_instance::SEGMENTS_PER_INSTANCE;
 use crate::shape::Shape;
 use crate::ui::internals::Ui;
-use glam::{UVec2, Vec2};
-use half::f16;
-use std::f32::consts::TAU;
 
 /// Segment `s` joins cross-sections `s` and `s + 1`, vertices `2s, 2s + 1` and `2s + 2, 2s + 3`,
 /// as two triangles of one winding: 16 segments over 34 vertices.
@@ -121,7 +123,7 @@ impl Canvas {
     }
 
     /// The red of every texel, by rows, of a frame of `scene` alone.
-    fn paint(&mut self, mut scene: impl FnMut(&mut Ui)) -> Vec<f32> {
+    fn paint(&mut self, mut scene: impl Fn(&mut Ui)) -> Vec<f32> {
         self.window.capture(&mut scene, &mut self.pixels).unwrap();
         let texels = self.pixels.as_chunks::<8>().0;
         texels

@@ -26,7 +26,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
 use crate::ui::commands::UiCommands;
 use crate::ui::frame_cause::FrameCause;
-use crate::ui::recorder::Recorder;
+use crate::ui::shown_frame::ShownFrame;
 use crate::ui::window::Window;
 use crate::window::screenshot::Screenshot;
 use crate::window::window_token::WindowToken;
@@ -125,21 +125,20 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
         })?
     }
 
-    /// Run `f` between two frames of the window, with the app and the window's `Ui`, which holds
-    /// the last frame. No frame follows and no event counts, so a hidden window answers. A read
-    /// given up on never runs later, unless it had begun. A panic in `f` is the window's, as for
-    /// [`Self::query`].
+    /// Run `f` between two frames of the window, with the app and its last frame. No frame follows
+    /// and no event counts, so a hidden window answers. A read given up on never runs later, unless
+    /// it had begun. A panic in `f` is the window's, as for [`Self::query`].
     ///
     /// # Errors
     ///
     /// As [`Self::query`].
     fn read<R: Send + 'static>(
         &mut self,
-        f: impl FnOnce(&T, &Recorder) -> R + Send + 'static,
+        f: impl FnOnce(&T, ShownFrame<'_>) -> R + Send + 'static,
     ) -> Result<R, PlayError> {
         let window = self.window;
         self.ask(Answer::BetweenFrames, move |asked| {
-            let task: ReadTask<T> = Box::new(move |app, ui| asked.answer(|| f(app, ui)));
+            let task: ReadTask<T> = Box::new(move |app, frame| asked.answer(|| f(app, frame)));
             UserEvent::Read(window, task)
         })
     }

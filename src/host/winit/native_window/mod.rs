@@ -7,7 +7,6 @@ mod recall;
 mod system_facts;
 mod visibility;
 
-use std::mem;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Instant;
@@ -51,11 +50,11 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::input::input_event::InputEvent;
 use crate::theme::color_scheme::ColorScheme;
-use crate::ui::Ui;
 use crate::ui::app::App;
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::{FrameActivity, RecordedFrame};
 use crate::ui::host_facts::HostFacts;
+use crate::ui::shown_frame::ShownFrame;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
 use crate::ui::window_frames::presenter::built_frame::{BuiltFrame, CpuFrame};
@@ -108,9 +107,6 @@ pub(super) struct NativeWindow<A> {
     frames: WindowFrames<A>,
     system_scale: SystemScale,
     pace: FramePace,
-    /// The app asked the window to close: set as the commands drain, taken by the close frame it
-    /// causes, which waits as any frame the app drives.
-    close_asked: bool,
     levels: AppliedLevels,
     visibility: Visibility,
     schedule: PresentSchedule,
@@ -155,7 +151,6 @@ impl<A: 'static> NativeWindow<A> {
             frames,
             system_scale,
             pace: FramePace::IDLE,
-            close_asked: false,
             levels: AppliedLevels::new(decorations),
             visibility: Visibility::default(),
             schedule: PresentSchedule::default(),
@@ -295,7 +290,7 @@ impl<A: 'static> NativeWindow<A> {
 
     /// The scheme the window shows.
     pub(super) fn scheme(&self) -> ColorScheme {
-        self.frames.ui().color_scheme()
+        self.frames.shown().color_scheme()
     }
 
     pub(super) fn id(&self) -> WindowId {
@@ -306,26 +301,9 @@ impl<A: 'static> NativeWindow<A> {
         self.frames.window().token()
     }
 
-    /// What the window recorded last.
-    pub(super) const fn ui(&self) -> &Ui<A> {
-        self.frames.ui()
-    }
-
-    /// Have the window run a close frame, as its app asked, once it may run a frame the app drives.
-    pub(super) const fn ask_close(&mut self) {
-        self.close_asked = true;
-    }
-
-    /// Whether a close frame the app asked for may run at `now`, spending the ask where it may.
-    pub(super) fn take_asked_close(&mut self, now: Instant) -> bool {
-        self.pace.app_waits_until(now).is_none() && mem::take(&mut self.close_asked)
-    }
-
-    /// When a close frame the app asked for may run, where it waits past `now`.
-    pub(super) fn asked_close_at(&self, now: Instant) -> Option<Instant> {
-        self.close_asked
-            .then(|| self.pace.app_waits_until(now))
-            .flatten()
+    /// The last frame the window showed.
+    pub(super) const fn shown(&self) -> ShownFrame<'_> {
+        self.frames.shown()
     }
 
     /// The content is now `inner` physical px, and whether the window is maximized may have changed
@@ -438,7 +416,7 @@ impl<A: 'static> NativeWindow<A> {
             placement: facts.placement,
             restored_size: facts.restored_size,
         });
-        // `finish` is outside the occlusion branch, so every frame reaches the drain.
+        // `finish` is outside the occlusion branch, so every frame reaches the drain that settles it.
         if turn == FrameTurn::Close {
             self.frames.request_close();
         }
@@ -595,13 +573,13 @@ impl<A: 'static> NativeWindow<A> {
     /// before the person ([`Recall`]).
     fn finish(&mut self, commands: &mut WindowCommands) {
         let kept_open = self.frames.drain_window_output(commands);
-        let cursor = self.frames.ui().cursor();
+        let cursor = self.frames.shown().cursor();
         if self.levels.set_cursor(cursor) {
             self.window.set_cursor(native::cursor(cursor));
         }
         self.set_vsync(self.frames.window().settings().vsync);
-        self.set_ime_area(self.frames.ui().placed_ime_area());
-        let color_scheme = self.frames.ui().color_scheme();
+        self.set_ime_area(self.frames.shown().placed_ime_area());
+        let color_scheme = self.frames.shown().color_scheme();
         if self.levels.set_color_scheme(color_scheme) {
             self.window
                 .set_theme(Some(native::color_scheme(color_scheme)));

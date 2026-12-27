@@ -1,9 +1,3 @@
-use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::{FormatEffects, WgpuEffectStore};
-use crate::primitives::identity::effect_id::EffectId;
-use crate::renderer::render_buffer::effect_draw_row::EffectKey;
-use crate::renderer::render_buffer::template_cover::TemplateCover;
-use crate::ui::window_settings::WindowSettings;
-use crate::ui::window_settings::test_internals::Under;
 use std::time::Duration;
 
 use glam::{UVec2, Vec2};
@@ -12,6 +6,7 @@ use crate::animation::animation_spec::AnimationSpec;
 use crate::effect::effect_source::EffectSource;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
+use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::{FormatEffects, WgpuEffectStore};
 use crate::gpu::surface::owned_target::OwnedTarget;
 use crate::gpu::test_gpu::{headless_test_gpu, isolated_headless_test_gpu};
 use crate::gpu::texel::TargetFormat;
@@ -21,10 +16,13 @@ use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::effect::lens::Lens;
 use crate::primitives::geometry::corners::Corners;
+use crate::primitives::identity::effect_id::EffectId;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
+use crate::renderer::render_buffer::effect_draw_row::EffectKey;
 use crate::renderer::render_buffer::shape_form::ShapeForm;
+use crate::renderer::render_buffer::template_cover::TemplateCover;
 use crate::shape::Shape;
 use crate::shape::effect_paint::EffectPaint;
 use crate::text::shaper::TextShaper;
@@ -34,6 +32,8 @@ use crate::theme::look::press_effect::PressEffect;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 use crate::ui::internals::Ui;
+use crate::ui::window_settings::WindowSettings;
+use crate::ui::window_settings::test_internals::Under;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 
@@ -243,7 +243,7 @@ fn a_window_theme_builds_its_press_effects_at_the_next_record() {
     host.frame(target.as_target(), &mut nothing);
     assert_eq!(ripples(&host), [false, false]);
 
-    let shown = host.ui().color_scheme();
+    let shown = host.window().color_scheme();
     let hidden = match shown {
         ColorScheme::Light => ColorScheme::Dark,
         ColorScheme::Dark => ColorScheme::Light,

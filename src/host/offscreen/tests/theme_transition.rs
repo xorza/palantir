@@ -41,7 +41,7 @@ fn a_transition_of_font_sizes_fits_one_page_and_evicts_nothing() {
         host.advance(Duration::from_millis(16));
         host.set_system_scale(SystemScale::new(2.0).unwrap())
             .frame(target.as_target(), &mut |ui: &mut Ui| scene(ui));
-        host.ui().theme().text.font_size
+        host.window().theme().text.font_size
     };
     for _ in 0..3 {
         frame(&mut host);

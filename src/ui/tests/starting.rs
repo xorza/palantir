@@ -1,5 +1,10 @@
 //! The first frames: the warm-up pass, and what an empty `Ui` still does.
 
+use std::cell::Cell;
+use std::cell::RefCell;
+
+use glam::{UVec2, Vec2};
+
 use crate::damage::Damage;
 use crate::display::Display;
 use crate::display::user_scale::UserScale;
@@ -21,7 +26,6 @@ use crate::ui::window_settings::WindowSettings;
 use crate::ui::window_settings::test_internals::Under;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel};
-use glam::{UVec2, Vec2};
 
 #[test]
 fn empty_ui_drives_a_frame_safely() {
@@ -100,7 +104,7 @@ fn input_ahead_of_the_first_frame_lands_in_the_one_after() {
     h.press(at, PointerButton::Left);
     let mut seen = Vec::new();
     let mut record = |ui: &mut Ui| {
-        let held = Button::new().id(id).size(40.0).show(ui).left.held();
+        let held = Button::new().id(id).size(40.0).show(ui).left.is_held();
         seen.push((ui.peek_pointer_pos(), held));
     };
     h.step(&mut record);
@@ -212,16 +216,23 @@ fn settings_said_at_every_record_show_from_the_first_frame() {
         ),
     ] {
         let mut h = support::cold_ui();
-        let mut seen = Vec::new();
+        let seen = RefCell::new(Vec::new());
         let mut app = Under {
             settings,
-            record: |ui: &mut Ui| seen.push((ui.display().user_scale, ui.color_scheme())),
+            record: |ui: &mut Ui| {
+                seen.borrow_mut()
+                    .push((ui.display().user_scale, ui.color_scheme()));
+            },
         };
         for frame in 1..=2 {
             let report = h.frame_app(&mut app);
             assert!(!report.repaint_requested, "{label}: frame {frame}");
         }
-        assert_eq!(seen, [want; 3], "{label}: the warmup and two frames");
+        assert_eq!(
+            *seen.borrow(),
+            [want; 3],
+            "{label}: the warmup and two frames"
+        );
     }
 }
 
@@ -231,15 +242,15 @@ fn settings_said_at_every_record_show_from_the_first_frame() {
 fn a_scale_said_in_the_first_frame_restates_the_pointer() {
     let mut h = support::cold_ui();
     h.hover(Vec2::new(30.0, 15.0));
-    let mut seen = Vec::new();
+    let seen = Cell::new(None);
     h.frame_app(&mut Under {
         settings: WindowSettings {
             user_scale: UserScale::new(1.5).unwrap(),
             ..WindowSettings::default()
         },
-        record: |ui: &mut Ui| seen.push(ui.pointer_pos()),
+        record: |ui: &mut Ui| seen.set(ui.pointer_pos()),
     });
-    assert_eq!(seen.last(), Some(&Some(Vec2::new(20.0, 10.0))));
+    assert_eq!(seen.get(), Some(Vec2::new(20.0, 10.0)));
 }
 
 /// Warm `Harness` constructors fake `prev_stamp`, giving single-record semantics.

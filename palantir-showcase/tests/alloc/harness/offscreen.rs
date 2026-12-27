@@ -19,7 +19,7 @@ impl<A: 'static> OffscreenTarget<A> {
             .time(OffscreenTime::Manual)
             .actions()
             .build();
-        host.ui_mut().theme_mut().window_bg = RgbaF32::TRANSPARENT;
+        host.set_window_bg(RgbaF32::TRANSPARENT);
         let target = gpu.target(label, surface);
         Self { host, target }
     }

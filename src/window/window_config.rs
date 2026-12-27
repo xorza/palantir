@@ -1,14 +1,15 @@
 //! The backend-agnostic options a window opens with.
 
+use glam::IVec2;
+
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain;
 use crate::primitives::paint::image::Image;
 use crate::window::window_geometry::WindowGeometry;
 use crate::window::window_placement::WindowPlacement;
-use glam::IVec2;
 
-/// Per-window options for [`Recorder::open_window`](crate::widget::Recorder::open_window) and the first window of
-/// [`WinitHostBuilder`](crate::WinitHostBuilder). Sizes are [`Size`] in logical pixels.
+/// Per-window options for [`UiCommands::open_window`](crate::UiCommands::open_window) and the first
+/// window of [`WinitHostBuilder`](crate::WinitHostBuilder). Sizes are [`Size`] in logical pixels.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[must_use]
 pub struct WindowConfig {
@@ -65,7 +66,8 @@ impl WindowConfig {
     }
 
     /// Every size this config holds, checked where the config enters a host: the fields are plain
-    /// data. [`Recorder::open_window`](crate::widget::Recorder::open_window) and the bootstrap window's builder.
+    /// data. [`UiCommands::open_window`](crate::UiCommands::open_window) and the bootstrap window's
+    /// builder.
     ///
     /// # Panics
     ///

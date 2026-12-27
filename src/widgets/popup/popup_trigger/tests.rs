@@ -1,17 +1,21 @@
+use std::vec::Drain;
+
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::layout::sizing::Sizing;
+use crate::ui;
 use crate::ui::commands::UiCommands;
 use crate::ui::internals::Ui;
+use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
-use glam::{UVec2, Vec2};
-use std::vec::Drain;
 
 const SURFACE: UVec2 = UVec2::new(400, 300);
 
@@ -160,59 +164,54 @@ fn an_outside_close_gives_the_keys_back_and_each_kind_keeps_its_row() {
         name: &'static str,
         open: fn(&mut UiCommands),
         close: fn(&mut UiCommands),
-        is_open: fn(&Ui) -> bool,
+        is_open: fn(&Window) -> bool,
     }
     let popup = Drive {
         name: "popup",
         open: |commands| PopupTrigger::open(commands, trigger_id()),
         close: |commands| PopupTrigger::close(commands, trigger_id()),
-        is_open: |ui| PopupTrigger::is_open(ui, trigger_id()),
+        is_open: |window| PopupTrigger::is_open(window, trigger_id()),
     };
     let menu = Drive {
         name: "menu",
         open: |commands| Menu::open_at(commands, trigger_id(), Vec2::new(200.0, 150.0)),
         close: |commands| Menu::close(commands, trigger_id()),
-        is_open: |ui| Menu::is_open(ui, trigger_id()),
+        is_open: |window| Menu::is_open(window, trigger_id()),
     };
     let x = Shortcut::key(Key::Char('x'));
-    let record = |ui: &mut Ui| {
-        let main_read = ui.shortcut_pressed(x);
+    let record = |ui: &mut ui::Ui<()>| {
+        ui.on_shortcut(x, |_| ());
         let trigger = Button::new().id(trigger_id()).label("open").show(ui);
         PopupTrigger::on(&trigger).show(ui, |_| ());
         Menu::context(&trigger).show(ui, |_| ());
-        main_read
     };
 
     for (this, other) in [(popup, menu), (menu, popup)] {
         let name = this.name;
-        let mut h = Harness::mono(SURFACE);
-        h.frame(|ui| {
-            record(ui);
-        });
+        let mut h = Harness::acting(SURFACE);
+        h.frame(record);
         h.command(this.open);
-        h.frame(|ui| {
-            record(ui);
-        });
-        assert!((this.is_open)(h.ui()), "{name}: open");
+        h.frame(record);
+        assert!((this.is_open)(h.window()), "{name}: open");
         assert!(
-            !(other.is_open)(h.ui()),
+            !(other.is_open)(h.window()),
             "{name}: the other kind's row stays closed"
         );
 
         h.key(Key::Char('x'));
-        assert!(
-            !h.frame_value(record),
+        assert_eq!(
+            h.acts(record),
+            [],
             "{name}: premise, the open overlay holds the keys"
         );
 
         h.command(this.close);
-        assert!(!(this.is_open)(h.ui()), "{name}: closed");
-        h.frame(|ui| {
-            record(ui);
-        });
+        assert!(!(this.is_open)(h.window()), "{name}: closed");
+        h.frame(record);
         h.key(Key::Char('x'));
-        assert!(
-            h.frame_value(record),
+        assert_eq!(
+            h.acts(record),
+            [()],
             "{name}: the next key reaches the main layer"
         );
     }
@@ -240,7 +239,7 @@ fn a_menu_reopened_by_its_own_row_stands() {
                 Menu::open_at(commands, trigger_id(), POINT);
             }
         }
-        fn record(&mut self, frame: Frame<'_, ()>) {
+        fn record(&self, frame: Frame<'_, ()>) {
             let ui = frame.keep();
             let trigger = Button::new().id(trigger_id()).label("open").show(ui);
             Menu::below(&trigger).show(ui, |ui| {

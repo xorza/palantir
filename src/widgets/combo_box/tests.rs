@@ -1,3 +1,5 @@
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::size::Size;
@@ -19,7 +21,6 @@ use crate::widgets::button::Button;
 use crate::widgets::combo_box::{ComboBox, ComboBoxList, option_id};
 use crate::widgets::menu::Menu;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
 const SURFACE: UVec2 = UVec2::new(400, 300);
 
@@ -700,7 +701,7 @@ fn the_list_and_a_context_menu_on_the_combo_do_not_collide() {
     assert!(ComboBoxList::is_open(h.ui(), id));
     assert!(Menu::is_open(h.ui(), id));
     assert_eq!(
-        h.ui().explicit_id_collision_count(),
+        h.shown().explicit_id_collision_count(),
         0,
         "two overlays, two ids"
     );

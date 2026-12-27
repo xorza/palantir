@@ -42,6 +42,7 @@ use crate::ui::window_frames::presenter::present_facts::{
     Escalation, PaintPath, PresentFacts, promote_share,
 };
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
+use crate::ui::window_frames::screenshot_lane::ScreenshotLane;
 
 /// Takes a finished frame to its target, and keeps what the next one builds on there. It reads a
 /// frame through [`FinishedFrame`] alone, so it changes nothing of the window.
@@ -59,6 +60,7 @@ pub(super) struct Presenter {
     target_marks: OverlayMarks,
     /// The captures this window's backdrops hold, which decide what a frame captures again.
     backdrop_captures: BackdropCaptures,
+    pub(super) screenshots: ScreenshotLane,
     /// What the next frame paints in place of its own damage, for a bench that measures a decision.
     #[cfg(feature = "internals")]
     pub(super) forced: internals::ForcedFrame,
@@ -74,18 +76,21 @@ impl Presenter {
             strategy,
             target_marks: OverlayMarks::default(),
             backdrop_captures: BackdropCaptures::default(),
+            screenshots: ScreenshotLane::default(),
             #[cfg(feature = "internals")]
             forced: internals::ForcedFrame::default(),
         }
     }
 
     /// Draw on `backend`'s device from now on, at startup and after a loss alike. What the window
-    /// kept on an earlier device is gone with it: the backdrop ledger starts over, and the target's
-    /// contents read invalid.
+    /// kept on an earlier device is gone with it: the backdrop ledger starts over, the target's
+    /// contents read invalid, and each screenshot on its way back goes back to the asks, ahead of
+    /// those queued since.
     pub(super) fn attach(&mut self, backend: &WgpuBackend) {
         self.stream = backend.open_stream(self.stream.owner());
         self.backdrop_captures = BackdropCaptures::default();
         self.invalidate_target_contents();
+        self.screenshots.requeue_pending();
     }
 
     /// Give back what `backend` keeps for this window, as it closes on that device.
@@ -141,8 +146,10 @@ impl Presenter {
     }
 
     /// Close a frame that paints nothing, as a host with no device runs. It keeps the damage
-    /// baseline, as no target exists to lose it.
-    pub(super) const fn finish_unpainted(&mut self) {
+    /// baseline, as no target exists to lose it, and drops the screenshots asked in it; no image
+    /// lands for them.
+    pub(super) fn finish_unpainted(&mut self) {
+        self.screenshots.drop_asks();
         self.damage_base = DamageBase::Prev;
     }
 
@@ -166,8 +173,8 @@ impl Presenter {
     }
 
     /// Ready the device ahead of a frame that paints: build the pipelines of its target's `format`,
-    /// and drop from the backdrop ledger what the shared atlas evicted, so the frame captures it
-    /// again.
+    /// land the oldest screenshot the device finished, which is an edge of exactly this frame, and
+    /// drop from the backdrop ledger what the shared atlas evicted, so the frame captures it again.
     pub(super) fn open(
         &mut self,
         backend: &mut WgpuBackend,
@@ -175,6 +182,7 @@ impl Presenter {
         effects: &EffectRegistry,
     ) {
         backend.prepare_format(format, effects);
+        self.screenshots.land(backend.gpu());
         let ledger = &mut self.backdrop_captures;
         backend.drain_evicted_backdrops(self.stream.owner(), |key| ledger.forget(key));
     }
@@ -185,7 +193,7 @@ impl Presenter {
     pub(super) fn build<'f>(
         &mut self,
         ctx: PaintCtx<'f, '_>,
-        parts: PresentParts<'_>,
+        frame: FinishedFrame<'_>,
         recorded: RecordedFrame,
     ) -> CpuFrame<'f> {
         let PaintCtx { frontend, backend } = ctx;
@@ -195,20 +203,17 @@ impl Presenter {
             placing: backend.cutout_placing(),
             display_frame,
         };
-        self.build_in(ctx, parts, recorded)
+        self.build_in(ctx, frame, recorded)
     }
 
     fn build_in<'f>(
         &mut self,
         ctx: BuildCtx<'f, '_>,
-        parts: PresentParts<'_>,
+        frame: FinishedFrame<'_>,
         mut recorded: RecordedFrame,
     ) -> CpuFrame<'f> {
         tracy::zone!();
-        let PresentParts {
-            frame, screenshots, ..
-        } = parts;
-        let capturing = screenshots.is_capturing();
+        let capturing = self.screenshots.is_capturing();
         if capturing {
             recorded.plan = Some(RenderPlan {
                 clear: frame.clear,
@@ -246,7 +251,7 @@ impl Presenter {
             self.damage_base = DamageBase::Discarded;
         }
         // In the report, as an offscreen caller has no other sign that the window owes a frame.
-        if screenshots.owes_frame() {
+        if self.screenshots.owes_frame() {
             recorded.asked = Some(FrameCause::Driven);
         }
         CpuFrame { recorded, built }
@@ -482,11 +487,7 @@ impl Presenter {
         job: PaintJob<'_>,
         parts: PresentParts<'_>,
     ) -> PresentDamage {
-        let PresentParts {
-            frame,
-            stats,
-            screenshots,
-        } = parts;
+        let PresentParts { frame, stats } = parts;
         let PaintJob {
             fitted:
                 Fitted {
@@ -531,10 +532,11 @@ impl Presenter {
             },
         );
         debug_assert!(
-            route == Route::ViaBackbuffer || !screenshots.is_capturing(),
+            route == Route::ViaBackbuffer || !self.screenshots.is_capturing(),
             "a frame with a screenshot request paints through the backbuffer"
         );
-        screenshots.capture_all(backend, &self.stream, frame.scene.stamp.display);
+        self.screenshots
+            .capture_all(backend, &self.stream, frame.scene.stamp.display);
         PresentDamage::of(&scissors, overlay, was_outlined)
     }
 }

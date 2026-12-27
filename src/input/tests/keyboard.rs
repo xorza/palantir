@@ -1,119 +1,83 @@
+use std::convert::Infallible;
+
 use crate::host::harness::Harness;
-use crate::input::Input;
-use crate::input::tests::{
-    BUTTON_SURFACE, Sample, Stream, claiming, fixed_button, forged_focus, sample_layers,
-};
+use crate::input::tests::{BUTTON_SURFACE, claiming, fixed_button, in_each_layer};
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::focus_policy::FocusPolicy;
 use crate::primitives::input::input_event::InputEvent;
-use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
-use crate::primitives::input::scroll_targets::ScrollTargets;
-use crate::primitives::input::watch::KeyboardWake;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::visibility::Visibility;
 use crate::scene::layer::Layer;
-use crate::ui::app::App;
-use crate::ui::commands::Commands;
-use crate::ui::frame::Frame;
-use crate::ui::internals::Ui;
+use crate::ui::Ui;
 use crate::ui::recorder::Recording;
-use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
-use std::convert::Infallible;
-use std::vec;
-#[test]
-fn keyboard_events_do_not_perturb_scroll_state() {
-    let mut state = Input::shown();
-    let target = WidgetId::from_hash("scroll");
-    state.pointer.targets.scroll = ScrollTargets::both(target);
-    state.feed(InputEvent::Scroll(WheelDelta::pixels(glam::Vec2::new(
-        3.0, 5.0,
-    ))));
-    let before_scroll = state.pointer.target_deltas.clone();
-    state.feed(InputEvent::key_down(Key::ArrowLeft));
-    state.feed(InputEvent::ModifiersChanged(Modifiers::NONE));
-    assert_eq!(state.pointer.target_deltas, before_scroll);
-}
 
+/// Each press reaches a row with the modifiers it came under.
 #[test]
-fn keydown_pushes_onto_frame_keys_with_current_modifiers() {
-    let mut state = Input::shown();
-    state.set_focus(forged_focus());
-
-    state.feed(InputEvent::KeyDown {
+fn a_press_carries_the_modifiers_it_came_under() {
+    let mut h = Harness::acting(glam::UVec2::new(200, 200));
+    let rows = |ui: &mut Ui<KeyPress>| ui.on_keys(|press| press);
+    h.frame(rows);
+    h.on_input(InputEvent::KeyDown {
         key: Key::Char('b'),
         repeat: true,
         physical: Key::Other,
         text: KeyText::from_char('b'),
     });
-    state.feed(InputEvent::ModifiersChanged(Modifiers::CTRL));
-    state.feed(InputEvent::key_down(Key::Char('a')));
-
-    let presses = state.edges.presses();
-    assert_eq!(presses.len(), 2);
-    assert_eq!(presses[0].key, Key::Char('b'));
-    assert!(!presses[0].mods.contains(Modifiers::CTRL));
-    assert!(presses[0].repeat);
-    assert_eq!(presses[1].key, Key::Char('a'));
-    assert!(presses[1].mods.contains(Modifiers::CTRL));
-    assert!(!presses[1].repeat);
+    h.on_input(InputEvent::ModifiersChanged(Modifiers::CTRL));
+    h.on_input(InputEvent::key_down(Key::Char('a')));
+    let presses = h.acts(rows);
+    let read: Vec<_> = presses.iter().map(|p| (p.key, p.mods, p.repeat)).collect();
+    assert_eq!(
+        read,
+        [
+            (Key::Char('b'), Modifiers::NONE, true),
+            (Key::Char('a'), Modifiers::CTRL, false)
+        ]
+    );
 }
 
-/// An app that declares **no scope at all** reads every chord: routing a chord to "the scope the
-/// reader speaks for" would silence `shortcut_pressed` for every consumer that never calls
-/// `input_scope`. A read outside every scope gets each press no scope claims, and with no scope
-/// none is claimed.
-#[test]
-fn a_tree_with_no_scopes_still_reads_every_chord() {
-    let mut h = Harness::mono(glam::UVec2::new(200, 200));
-    let bare = |ui: &mut Ui| {
-        Block::new()
-            .id(WidgetId::from_hash("plain"))
-            .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
-            .show(ui);
-    };
-    h.frame(bare);
-    press_escape(&mut h);
-    let pressed = h.frame_value(|ui| {
-        bare(ui);
-        ui.shortcut_pressed(Key::Escape)
-    });
-    assert!(pressed, "no scopes declared must not gate the chord out");
+/// A row for each layer that hears every press.
+fn key_rows(ui: &mut Ui<Layer>) {
+    in_each_layer(ui, |ui, layer| ui.on_keys(move |_| layer));
 }
 
-/// An overlay's claim silences the layers **strictly below** it and only those: one on
-/// `Layer::Popup` cuts `Main` off while its own layer and everything above keep reading. A
-/// widget's own scope there, as a button's in a toast, cuts nothing off.
+/// An overlay's claim silences the layers **strictly below** it and only those, while it is
+/// recorded: one on `Layer::Popup` cuts `Main` off while its own layer and everything above keep
+/// reading. A widget's own scope there, as a button's in a toast, cuts nothing off.
 #[test]
 fn a_claim_silences_the_layers_strictly_below_it() {
-    for claims in [true, false] {
-        let scene = if claims {
-            popup_with_claim
-        } else {
-            popup_with_widget_scope
-        };
-        let main_reads = usize::from(!claims);
-        let mut h = Harness::mono(glam::UVec2::new(200, 200));
-        // The scope is declared during the first record; its path resolves at the next.
-        h.frame(scene);
-        press_escape(&mut h);
-        let seen = sample_layers(&mut h, Stream::Keyboard, scene).layers;
+    type Scene = fn(&mut Ui<Layer>);
 
-        assert_eq!(seen[Layer::Popup.idx()], 1, "the scope's own layer reads");
-        assert_eq!(
-            seen[Layer::Main.idx()],
-            main_reads,
-            "Main under a claim reads nothing"
-        );
-        assert_eq!(seen[Layer::Modal.idx()], 1);
-        assert_eq!(seen[Layer::Tooltip.idx()], 1);
+    let above = [Layer::Popup, Layer::Modal, Layer::Tooltip];
+    let mut h = Harness::acting(glam::UVec2::new(200, 200));
+    let scenes: [(Scene, bool); 4] = [
+        (popup_with_claim, false),
+        (popup_with_widget_scope, true),
+        (popup_with_claim, false),
+        (|_| {}, true),
+    ];
+    for (scene, main) in scenes {
+        let scene = |ui: &mut Ui<Layer>| {
+            scene(ui);
+            key_rows(ui);
+        };
+        h.frame(scene);
+        h.key(Key::Escape);
+        let want: Vec<_> = main
+            .then_some(Layer::Main)
+            .into_iter()
+            .chain(above)
+            .collect();
+        assert_eq!(h.acts(scene), want);
     }
 }
 
@@ -121,54 +85,17 @@ fn a_claim_silences_the_layers_strictly_below_it() {
 /// the overlay opened last reads the keys, the one under it and `Main` read none.
 #[test]
 fn a_nested_overlays_scope_silences_its_opener() {
-    let record = |ui: &mut Ui| {
-        let mut seen = [0; 3];
-        seen[0] = ui.keyboard_events(KeyboardWake::NONE).len();
+    let scene = |ui: &mut Ui<&'static str>| {
+        ui.on_keys(|_| "main");
         popup_claim(ui, "outer", |ui| {
-            seen[1] = ui.keyboard_events(KeyboardWake::NONE).len();
-            popup_claim(ui, "inner", |ui| {
-                seen[2] = ui.keyboard_events(KeyboardWake::NONE).len();
-            });
+            ui.on_keys(|_| "outer");
+            popup_claim(ui, "inner", |ui| ui.on_keys(|_| "inner"));
         });
-        seen
     };
-    let mut h = Harness::mono(glam::UVec2::new(200, 200));
-    h.frame(|ui| {
-        record(ui);
-    });
-    press_escape(&mut h);
-    assert_eq!(h.frame_value(record), [0, 0, 1], "main, outer, inner");
-}
-
-/// The raw key stream holds a press with nothing focused only for a reader that watches
-/// `KeyboardWake::KEY`; a read with no wake gets none.
-#[test]
-fn reading_the_key_stream_with_a_key_wake_keeps_unfocused_presses() {
-    for (wake, want) in [(KeyboardWake::KEY, 1), (KeyboardWake::NONE, 0)] {
-        let mut h = Harness::mono(glam::UVec2::new(200, 200));
-        let read = |ui: &mut Ui| ui.keyboard_events(wake).len();
-        let _ = h.frame_value(read);
-        h.key(Key::Char('a'));
-        assert_eq!(h.frame_value(read), want, "{wake:?}");
-    }
-}
-
-#[test]
-fn a_scope_that_stops_recording_reopens_the_stream() {
-    let mut h = Harness::mono(glam::UVec2::new(200, 200));
-    h.frame(popup_with_claim);
-    press_escape(&mut h);
-    assert_eq!(
-        sample_layers(&mut h, Stream::Keyboard, popup_with_claim).layers[Layer::Main.idx()],
-        0
-    );
-
-    h.frame(|_| {});
-    press_escape(&mut h);
-    assert_eq!(
-        sample_layers(&mut h, Stream::Keyboard, |_| {}).layers[Layer::Main.idx()],
-        1
-    );
+    let mut h = Harness::acting(glam::UVec2::new(200, 200));
+    h.frame(scene);
+    h.key(Key::Escape);
+    assert_eq!(h.acts(scene), ["inner"]);
 }
 
 /// A layer's fallback grant is its **outermost** scope, not its last-recorded one: scopes record
@@ -176,87 +103,46 @@ fn a_scope_that_stops_recording_reopens_the_stream() {
 /// field inside it and kill them mid-edit.
 #[test]
 fn the_layer_fallback_grant_is_the_outermost_scope() {
-    let mut h = Harness::mono(glam::UVec2::new(200, 200));
-    let nested = |ui: &mut Ui| {
+    let nested = |ui: &mut Ui<&'static str>| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
             .input_scope(KeyFilter::ALL)
             .size((Sizing::fixed(60.0), Sizing::fixed(60.0)))
             .show(ui, |ui| {
-                let at_root = [
-                    ui.shortcut_pressed(Key::Escape),
-                    ui.key_pressed(Key::Escape),
-                ];
-                let at_inner = Panel::vstack()
+                ui.on_shortcut(Key::Escape, |_| "root chord");
+                ui.on_key(Key::Escape, |_| "root key");
+                Panel::vstack()
                     .id(WidgetId::from_hash("inner"))
                     .input_scope(KeyFilter::ALL)
                     .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
                     .show(ui, |ui| {
-                        [
-                            ui.shortcut_pressed(Key::Escape),
-                            ui.key_pressed(Key::Escape),
-                        ]
-                    })
-                    .inner;
-                [at_root, at_inner]
-            })
-            .inner
+                        ui.on_shortcut(Key::Escape, |_| "inner chord");
+                        ui.on_key(Key::Escape, |_| "inner key");
+                    });
+            });
     };
-    h.frame(|ui| {
-        nested(ui);
-    });
-    press_escape(&mut h);
-    let [at_root, at_inner] = h.frame_value(nested);
-
-    assert_eq!(
-        at_root, [true; 2],
-        "the outermost scope owns the layer's fallback grant"
-    );
-    assert_eq!(
-        at_inner, [false; 2],
-        "the nested scope must not shadow its container"
-    );
+    let mut h = Harness::acting(glam::UVec2::new(200, 200));
+    h.frame(nested);
+    h.key(Key::Escape);
+    assert_eq!(h.acts(nested), ["root chord", "root key"]);
 }
 
 /// One overlay closing must not unblock a layer another still holds, and the survivor must keep
 /// *reading*, whichever of the two closed.
 #[test]
 fn closing_one_of_two_scopes_on_a_layer_leaves_it_blocked() {
-    for closed in ["first", "second"] {
-        let survivor = if closed == "first" { "second" } else { "first" };
-        let mut h = Harness::mono(glam::UVec2::new(200, 200));
-        let claims = |ui: &mut Ui, ids: &[&'static str]| {
-            let mut read_by_survivor = false;
-            for &id in ids {
-                popup_claim(ui, id, |ui| {
-                    if id == survivor {
-                        read_by_survivor = ui.shortcut_pressed(Key::Escape);
-                    }
-                });
-            }
-            read_by_survivor
-        };
-        h.frame(|ui| {
-            claims(ui, &["first", "second"]);
-        });
-        h.frame(|ui| {
-            claims(ui, &[survivor]);
-        });
-
-        press_escape(&mut h);
-        let Sample {
-            layers: seen,
-            value: read_by_survivor,
-        } = sample_layers(&mut h, Stream::Keyboard, |ui| claims(ui, &[survivor]));
-        assert_eq!(
-            seen[Layer::Main.idx()],
-            0,
-            "closing {closed}: the surviving scope keeps the layer blocked",
-        );
-        assert!(
-            read_by_survivor,
-            "closing {closed}: {survivor} must own the chord its closed sibling held",
-        );
+    let claims = |ui: &mut Ui<&'static str>, ids: &[&'static str]| {
+        ui.on_keys(|_| "main");
+        for &id in ids {
+            popup_claim(ui, id, |ui| ui.on_shortcut(Key::Escape, move |_| id));
+        }
+    };
+    for survivor in ["first", "second"] {
+        let mut h = Harness::acting(glam::UVec2::new(200, 200));
+        h.frame(|ui| claims(ui, &["first", "second"]));
+        h.frame(|ui| claims(ui, &[survivor]));
+        h.key(Key::Escape);
+        assert_eq!(h.acts(|ui| claims(ui, &[survivor])), [survivor]);
     }
 }
 
@@ -264,7 +150,7 @@ fn closing_one_of_two_scopes_on_a_layer_leaves_it_blocked() {
 /// once, a frame that only moves rects does not.
 #[test]
 fn scopes_resolve_again_only_when_their_inputs_change() {
-    let scene = |ui: &mut Ui, extra: bool, width: f32| {
+    let scene = |ui: &mut Ui<Infallible>, extra: bool, width: f32| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
             .input_scope(KeyFilter::ALL)
@@ -309,15 +195,7 @@ fn scopes_resolve_again_only_when_their_inputs_change() {
     step(&mut h, "the cascade holds the new scope", 1, true);
 }
 
-/// Feed an Escape the keyboard wake-gate will deliver, focused on the fixture's `editor` block:
-/// the gate drops an unsubscribed chord with nothing focused and `settle` evicts focus on
-/// unrecorded widgets.
-fn press_escape(h: &mut Harness) {
-    h.ui_mut().set_focus(WidgetId::from_hash("editor"));
-    h.key(Key::Escape);
-}
-
-fn popup_claim(ui: &mut Ui, id: &'static str, body: impl FnOnce(&mut Ui)) {
+fn popup_claim<A: 'static>(ui: &mut Ui<A>, id: &'static str, body: impl FnOnce(&mut Ui<A>)) {
     ui.layer(Layer::Popup).show(|ui| {
         claiming(
             Panel::vstack()
@@ -328,53 +206,29 @@ fn popup_claim(ui: &mut Ui, id: &'static str, body: impl FnOnce(&mut Ui)) {
     });
 }
 
-fn popup_with_claim(ui: &mut Ui) {
+fn popup_with_claim<A: 'static>(ui: &mut Ui<A>) {
     popup_claim(ui, "overlay", |_| {});
 }
 
-#[derive(Debug)]
-struct RootReads {
-    overlay: bool,
-    read: Option<bool>,
-}
-
-impl App for RootReads {
-    type Action = Infallible;
-
-    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
-
-    fn record(&mut self, frame: Frame<'_, Infallible>) {
-        let ui = frame.keep();
-        let read = ui.key_pressed(Key::Escape);
-        self.read.get_or_insert(read);
-        if self.overlay {
-            popup_with_claim(ui);
-        }
-    }
-}
-
-/// A key read at a record's root sees a press with no scope in the way; an overlay's claim
+/// A key's row at a record's root hears a press with no scope in the way; an overlay's claim
 /// silences it.
 #[test]
-fn a_key_read_at_the_records_root_yields_to_an_overlays_claim() {
-    for (overlay, seen) in [(false, true), (true, false)] {
-        let mut h = Harness::mono(BUTTON_SURFACE);
-        let mut app = RootReads {
-            overlay,
-            read: None,
+fn a_key_row_at_the_records_root_yields_to_an_overlays_claim() {
+    for overlay in [false, true] {
+        let scene = |ui: &mut Ui<Key>| {
+            ui.on_key(Key::Escape, |press| press.key);
+            if overlay {
+                popup_with_claim(ui);
+            }
         };
-        h.frame_app(&mut app);
-        h.ui_mut().request_repaint();
-        h.frame_app(&mut app);
-        h.key_down(Key::Escape);
-        h.ui_mut().request_repaint();
-        app.read = None;
-        h.frame_app(&mut app);
-        assert_eq!(app.read, Some(seen), "overlay {overlay}");
+        let mut h = Harness::acting(BUTTON_SURFACE);
+        h.frame(scene);
+        h.key(Key::Escape);
+        assert_eq!(h.acts(scene).len(), usize::from(!overlay), "{overlay}");
     }
 }
 
-fn popup_with_widget_scope(ui: &mut Ui) {
+fn popup_with_widget_scope(ui: &mut Ui<Layer>) {
     ui.layer(Layer::Popup).show(|ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("toast-button"))
@@ -391,7 +245,7 @@ fn focus_policy_routing() {
         ("clear_drops_focus", FocusPolicy::ClearOnMiss, false),
     ];
     let editable_id = WidgetId::from_hash("editable");
-    let build = |ui: &mut Ui| {
+    let build = |ui: &mut Ui<Infallible>| {
         Panel::hstack().auto_id().show(ui, |ui| {
             fixed_button(WidgetId::from_hash("editable"))
                 .focusable(true)
@@ -428,7 +282,7 @@ fn focus_policy_routing() {
 #[test]
 fn a_press_that_hides_the_ring_asks_for_a_frame() {
     let button = WidgetId::from_hash("editable");
-    let build = |ui: &mut Ui| {
+    let build = |ui: &mut Ui<Infallible>| {
         Panel::hstack().auto_id().show(ui, |ui| {
             fixed_button(button).focusable(true).show(ui);
         });
@@ -455,7 +309,7 @@ fn clicking_non_focusable_widget_preserves_focus_under_preserve_policy() {
     let surface = glam::UVec2::new(400, 80);
     let mut h = Harness::mono(surface);
     h.edit_settings(|settings| settings.focus_policy = FocusPolicy::PreserveOnMiss);
-    let build = |ui: &mut Ui| {
+    let build = |ui: &mut Ui<Infallible>| {
         Panel::hstack().auto_id().show(ui, |ui| {
             fixed_button(WidgetId::from_hash("editable"))
                 .focusable(true)
@@ -528,7 +382,7 @@ fn invisible_or_disabled_focusable_refuses_focus() {
         ("hidden", Mode::Hidden, None),
         ("disabled", Mode::Disabled, None),
     ];
-    let record = |ui: &mut Ui, mode: &Mode| {
+    let record = |ui: &mut Ui<Infallible>, mode: &Mode| {
         Panel::hstack().auto_id().show(ui, |ui| {
             let b = fixed_button(editable).focusable(true);
             match mode {
@@ -558,7 +412,7 @@ fn invisible_or_disabled_focusable_refuses_focus() {
 #[test]
 fn a_frame_shows_a_focus_its_own_record_moved() {
     let field = WidgetId::from_hash("field");
-    let scene = |ui: &mut Ui, visibility: Visibility, asks: bool| {
+    let scene = |ui: &mut Ui<Infallible>, visibility: Visibility, asks: bool| {
         Panel::hstack().auto_id().show(ui, |ui| {
             fixed_button(field)
                 .focusable(true)
@@ -583,19 +437,4 @@ fn a_frame_shows_a_focus_its_own_record_moved() {
             assert!(!report.repaint_requested, "{visibility:?}: frame {frame}");
         }
     }
-}
-
-#[test]
-fn post_record_clears_keys_but_preserves_modifiers() {
-    let mut state = Input::shown();
-    state.set_focus(forged_focus());
-    state.feed(InputEvent::ModifiersChanged(Modifiers::SHIFT));
-    state.feed(InputEvent::key_down(Key::ArrowLeft));
-    let buf_cap_before = state.edges.press_capacity();
-
-    let _ = state.settle();
-
-    assert!(state.edges.presses().is_empty());
-    assert_eq!(state.edges.press_capacity(), buf_cap_before);
-    assert!(state.keyboard.modifiers.contains(Modifiers::SHIFT));
 }

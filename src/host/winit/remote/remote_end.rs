@@ -84,7 +84,7 @@ impl RemoteEnd {
             false
         });
         FrameSummary {
-            record_frame_idx: frames.window().record_frame_idx(),
+            record_frame_idx: frames.shown().record_frame_idx(),
             sent_events: self.sent_events,
             asked: recorded.asked,
             busy: recorded.busy,

@@ -1,5 +1,9 @@
 //! A sweep's decisions, arms and scores on hand-worked inputs.
 
+use std::collections::HashSet;
+use std::time::Duration;
+use std::vec;
+
 use crate::bench::backends::Backends;
 use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE, Scene};
 use crate::damage::bench::POLICY_CASES;
@@ -33,10 +37,6 @@ use crate::widgets::block::Block;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
-use std::collections::HashSet;
-use std::convert::Infallible;
-use std::time::Duration;
-use std::vec;
 
 const SURFACE: Rect = Rect::new(0.0, 0.0, 1280.0, 720.0);
 
@@ -799,15 +799,19 @@ struct SmallScene {
 }
 
 impl Scene for SmallScene {
-    type Action = Infallible;
+    type Action = String;
 
     fn open(_: Assets) -> Self {
         Self::default()
     }
 
-    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
+    fn update(&mut self, _: &Window, mut texts: vec::Drain<'_, String>, _: &mut Commands<String>) {
+        if let Some(text) = texts.next_back() {
+            self.text = text;
+        }
+    }
 
-    fn record(&mut self, ui: &mut Ui) {
+    fn record(&self, ui: &mut Ui<String>) {
         Panel::vstack()
             .id_salt("small-scene")
             .size(SizeSpec::FILL)
@@ -816,9 +820,11 @@ impl Scene for SmallScene {
                     Button::new().id(id).label("target").show(ui);
                 }
                 let field = self.field();
-                TextEdit::live(ui, field, &mut self.text)
+                TextEdit::new(self.text.as_str())
+                    .id(field)
                     .size((Sizing::fixed(200.0), Sizing::fixed(30.0)))
-                    .show(ui);
+                    .show(ui)
+                    .on_change(ui, str::to_owned);
             });
     }
 
@@ -839,6 +845,7 @@ impl Scene for SmallScene {
 fn a_session_repeats_on_a_stepped_clock() {
     let once = || {
         let harness = Harness::builder(BENCH_SURFACE)
+            .actions()
             .system_scale(BENCH_DPR)
             .mono()
             .build();
@@ -859,6 +866,7 @@ fn a_session_repeats_on_a_stepped_clock() {
 #[test]
 fn a_session_records_what_its_script_damages() {
     let harness = Harness::builder(BENCH_SURFACE)
+        .actions()
         .system_scale(BENCH_DPR)
         .mono()
         .build();

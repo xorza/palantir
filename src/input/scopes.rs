@@ -156,17 +156,28 @@ impl Scopes {
     /// The scope a press of `class` is granted to: the innermost on the path whose filter takes
     /// it, else the plane's outermost.
     fn grant(&self, class: KeyClass) -> Option<WidgetId> {
+        self.taker(class).or(self.outermost)
+    }
+
+    /// The innermost scope on the path whose filter takes `class`.
+    fn taker(&self, class: KeyClass) -> Option<WidgetId> {
         self.path
             .iter()
             .rfind(|row| row.filter.takes(class))
             .map(|row| row.id)
-            .or(self.outermost)
     }
 
-    /// Whether `owner` itself holds the grant of `class`: false for a scope the cascade does not hold
-    /// yet, which [`Self::reader`] would answer as what is around it.
-    pub(super) fn grants(&self, class: KeyClass, owner: WidgetId) -> bool {
-        self.grant(class) == Some(owner)
+    /// Whether a press of `class` is for `owner` itself: an overlay's own, which takes what no
+    /// scope in it does, or one its filter takes, with the focus in it as `focused` says. False for
+    /// a scope the cascade does not hold yet, which [`Self::reader`] would answer as what is around
+    /// it. Refused: the outermost fallback for every owner, which hands a field each accelerator it
+    /// leaves alone, and types into one no one entered.
+    pub(super) fn grants(&self, class: KeyClass, owner: WidgetId, focused: bool) -> bool {
+        if self.is_overlay(owner) {
+            self.grant(class) == Some(owner)
+        } else {
+            focused && self.taker(class) == Some(owner)
+        }
     }
 
     /// Whether `id` is a live scope that claims its plane from those below, as an overlay does.

@@ -1,3 +1,5 @@
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
@@ -8,10 +10,9 @@ use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
 use crate::scene::tree::node_id::NodeId;
-use crate::ui::internals::Ui;
+use crate::ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel};
-use glam::{UVec2, Vec2};
 
 /// `Panel::show` writes the clip bit and records chrome in `Tree::chrome_table`. One fixture
 /// sweeps: no surface, paint-only `From<Chrome>`, `scissor`, `clipped`, `rounded` with radius,
@@ -249,10 +250,9 @@ fn child_inside_disabled_panel_sees_disabled_at_record_time() {
 fn disabled_panel_suppresses_clicks_on_descendants() {
     use glam::Vec2;
 
-    for (disabled, clicks) in [(true, false), (false, true)] {
-        let mut h = Harness::mono(UVec2::new(400, 200));
-        let body = |ui: &mut Ui| {
-            let mut clicked = false;
+    for (disabled, clicks) in [(true, &[][..]), (false, &[()])] {
+        let mut h = Harness::acting(UVec2::new(400, 200));
+        let body = |ui: &mut ui::Ui<()>| {
             Panel::hstack().auto_id().show(ui, |ui| {
                 Panel::zstack()
                     .id(WidgetId::from_hash("locked"))
@@ -261,24 +261,17 @@ fn disabled_panel_suppresses_clicks_on_descendants() {
                     .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.2, 0.2)))
                     .disabled(disabled)
                     .show(ui, |ui| {
-                        clicked = Button::new()
+                        Button::new()
                             .id(WidgetId::from_hash("inside"))
                             .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
                             .show(ui)
-                            .left
-                            .clicked();
+                            .on_click(ui, |_| ());
                     });
             });
-            clicked
         };
-        h.frame(|ui| {
-            body(ui);
-        });
+        h.frame(body);
         h.click(Vec2::new(40.0, 40.0));
-
-        let passes = h.frame_passes(body);
-        assert_eq!(*passes.a(), clicks, "disabled = {disabled}");
-        assert_eq!(passes.count_where(|clicked| *clicked), usize::from(clicks));
+        assert_eq!(h.acts(body), clicks, "disabled = {disabled}");
     }
 }
 

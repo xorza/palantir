@@ -1,4 +1,4 @@
-//! Cloneable clipboard capability, which keeps a copy the system refused.
+//! The clipboard, which keeps a copy the system refused.
 
 mod clipboard_state;
 pub(crate) mod error;
@@ -11,24 +11,22 @@ use crate::clipboard::error::ClipboardError;
 use crate::clipboard::system_backend::SystemBackend;
 use crate::primitives::paint::image::Image;
 use std::cell::RefCell;
-use std::rc::Rc;
 
-/// The host's clipboard, a cheap `Rc` clone a widget can hold. Obtained only from
-/// [`Recorder::clipboard`](crate::widget::Recorder::clipboard). It reads and writes text or an image.
-#[derive(Clone, Debug)]
-pub struct Clipboard {
-    state: Rc<RefCell<ClipboardState>>,
+/// The host's clipboard. It reads and writes text or an image.
+#[derive(Debug)]
+pub(crate) struct Clipboard {
+    state: RefCell<ClipboardState>,
 }
 
 impl Clipboard {
-    fn new(primary: Option<Primary>) -> Self {
+    const fn new(primary: Option<Primary>) -> Self {
         Self {
-            state: Rc::new(RefCell::new(ClipboardState::new(primary))),
+            state: RefCell::new(ClipboardState::new(primary)),
         }
     }
 
     /// In-process only, for a host with no system backend to reach for.
-    pub(crate) fn memory() -> Self {
+    pub(crate) const fn memory() -> Self {
         Self::new(None)
     }
 
@@ -42,7 +40,7 @@ impl Clipboard {
     /// # Errors
     ///
     /// When the system refuses the read, unless this process holds a copy the system refused.
-    pub fn text(&self) -> Result<Option<String>, ClipboardError> {
+    pub(crate) fn text(&self) -> Result<Option<String>, ClipboardError> {
         self.state
             .borrow_mut()
             .text()
@@ -53,7 +51,7 @@ impl Clipboard {
     /// it in this process, where a read answers it until another application copies, as egui's
     /// `copy_text` reports nothing. Refused: arboard's `Err` for a write the system refused,
     /// which each caller would have to interpret.
-    pub fn set_text(&self, text: &str) {
+    pub(crate) fn set_text(&self, text: &str) {
         self.state.borrow_mut().write(Content::Text(text));
     }
 
@@ -62,13 +60,13 @@ impl Clipboard {
     /// # Errors
     ///
     /// As [`Self::text`].
-    pub fn image(&self) -> Result<Option<Image>, ClipboardError> {
+    pub(crate) fn image(&self) -> Result<Option<Image>, ClipboardError> {
         self.state.borrow_mut().image()
     }
 
     /// Replace the clipboard's contents with `image`, which other applications paste as a
     /// picture. It always lands, as [`Self::set_text`] does.
-    pub fn set_image(&self, image: &Image) {
+    pub(crate) fn set_image(&self, image: &Image) {
         self.state.borrow_mut().write(Content::Image(image));
     }
 }

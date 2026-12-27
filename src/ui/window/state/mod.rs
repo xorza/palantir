@@ -60,7 +60,7 @@ impl StateMap {
     ///
     /// While the row is lent out.
     #[track_caller]
-    pub(crate) fn try_get<T: 'static>(&self, id: WidgetId) -> Option<&T> {
+    pub(super) fn try_get<T: 'static>(&self, id: WidgetId) -> Option<&T> {
         self.stores.get::<Store<T>>()?.try_get(id)
     }
 

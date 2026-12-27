@@ -520,7 +520,7 @@ mod tests {
         let frames = crate::play(&mut h, &mut d, 0..deck::SLIDES, 10, |beat, h, d| {
             if !matches!(beat, Beat::SlideEnd { .. }) {
                 h.frame_app(d);
-                assert_eq!(h.ui().explicit_id_collision_count(), 0, "{beat:?}");
+                assert_eq!(h.shown().explicit_id_collision_count(), 0, "{beat:?}");
             }
             Ok(())
         })
@@ -538,7 +538,7 @@ mod tests {
         crate::place_camera(&mut h, deck::slide_view(0));
         h.frame_app(&mut d);
         h.frame_app(&mut d);
-        let slide = h.ui().response_for(deck::frame_id(0)).rect;
+        let slide = h.shown().response_for(deck::frame_id(0)).rect;
         assert_eq!(slide, Some(Rect::new(0.0, 0.0, 1280.0, 720.0)));
     }
 

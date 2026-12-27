@@ -3,6 +3,11 @@
 //! palantir's benches take the screen as a parameter: the one they run is the
 //! showcase's Settings sample, in a crate that depends on this one, as a real application does.
 
+use std::fmt::Debug;
+use std::vec;
+
+use glam::{UVec2, Vec2};
+
 use crate::display::system_scale::SystemScale;
 use crate::fmt;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -14,13 +19,11 @@ use crate::ui::app::App;
 use crate::ui::assets::Assets;
 use crate::ui::commands::Commands;
 use crate::ui::frame::Frame;
+use crate::ui::recorder::Recorder;
 use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
-use glam::{UVec2, Vec2};
-use std::fmt::Debug;
-use std::vec;
 
 /// Device pixel ratio of the bench surface.
 pub const BENCH_DPR: SystemScale = SystemScale::new(2.0).unwrap();
@@ -49,7 +52,7 @@ pub trait Scene: Debug {
     );
 
     /// Record the screen into `ui`, which it fills.
-    fn record(&mut self, ui: &mut Ui<Self::Action>);
+    fn record(&self, ui: &mut Ui<Self::Action>);
 
     /// Two widgets on screen the `hovering` case moves the pointer between and the damage sweep
     /// clicks. A click on one opens nothing over [`Self::field`], which the sweep clicks after.
@@ -67,9 +70,6 @@ pub(crate) struct SceneFrame<S> {
     pub(crate) scene: S,
     pub(crate) tick: u32,
     pub(crate) scroll: Vec2,
-    /// The bytes of text [`Scene::field`] recorded at the last [`Self::record`], read off the
-    /// recorded shapes, so a case sees its key land whatever the screen keeps its text in.
-    pub(crate) field_len: usize,
 }
 
 impl<S: Scene> SceneFrame<S> {
@@ -78,11 +78,10 @@ impl<S: Scene> SceneFrame<S> {
             scene: S::open(assets),
             tick: 0,
             scroll: Vec2::ZERO,
-            field_len: 0,
         }
     }
 
-    pub(crate) fn record(&mut self, ui: &mut Ui<S::Action>) {
+    pub(crate) fn record(&self, ui: &mut Ui<S::Action>) {
         Panel::zstack()
             .id_salt("bench-frame")
             .size(SizeSpec::FILL)
@@ -104,11 +103,16 @@ impl<S: Scene> SceneFrame<S> {
                             .show(ui);
                     });
             });
-        self.field_len = ui.forest().text_len_of(Plane::MAIN, self.scene.field());
+    }
+
+    /// The bytes of text [`Scene::field`] shows in the last frame `ui` recorded, read off the
+    /// recorded shapes, so a case sees its key land whatever the screen keeps its text in.
+    pub(crate) fn field_len(&self, ui: &Recorder) -> usize {
+        ui.forest().text_len_of(Plane::MAIN, self.scene.field())
     }
 
     /// The screen as an app whose record is `record`, which draws around or over it.
-    pub(crate) const fn drawn<F: FnMut(&mut Self, &mut Ui<S::Action>)>(
+    pub(crate) const fn drawn<F: Fn(&Self, &mut Ui<S::Action>)>(
         &mut self,
         record: F,
     ) -> Drawn<'_, S, F> {
@@ -131,7 +135,7 @@ impl<S: Scene> App for SceneFrame<S> {
         self.scene.update(window, actions, commands);
     }
 
-    fn record(&mut self, frame: Frame<'_, S::Action>) {
+    fn record(&self, frame: Frame<'_, S::Action>) {
         Self::record(self, frame.keep());
     }
 }
@@ -152,7 +156,7 @@ impl<S: Scene> App for Bare<'_, S> {
         self.0.update(window, actions, commands);
     }
 
-    fn record(&mut self, frame: Frame<'_, S::Action>) {
+    fn record(&self, frame: Frame<'_, S::Action>) {
         self.0.record(frame.keep());
     }
 }
@@ -163,7 +167,7 @@ pub(crate) struct Drawn<'a, S, F> {
     record: F,
 }
 
-impl<S: Scene, F: FnMut(&mut SceneFrame<S>, &mut Ui<S::Action>)> App for Drawn<'_, S, F> {
+impl<S: Scene, F: Fn(&SceneFrame<S>, &mut Ui<S::Action>)> App for Drawn<'_, S, F> {
     type Action = S::Action;
 
     fn update(
@@ -175,7 +179,7 @@ impl<S: Scene, F: FnMut(&mut SceneFrame<S>, &mut Ui<S::Action>)> App for Drawn<'
         self.frame.scene.update(window, actions, commands);
     }
 
-    fn record(&mut self, frame: Frame<'_, S::Action>) {
+    fn record(&self, frame: Frame<'_, S::Action>) {
         (self.record)(self.frame, frame.keep());
     }
 }

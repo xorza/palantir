@@ -123,6 +123,9 @@ API", hold here too.
   first shows, as HTML's `autofocus`
   ([spec](https://html.spec.whatwg.org/multipage/interaction.html#the-autofocus-attribute)).
   Refused: `opened` on a `Response`, a read that writes the focus in the record.
+- **A widget is disabled as this record says**, by its own flag and by what is around it, so one
+  enabled again looks so in its frame (`Recorder::response_here`). Refused: the last cascade's word
+  beside it, which keeps a panel dim until something else brings a frame.
 
 ## Panes and overlays
 
@@ -164,7 +167,7 @@ API", hold here too.
 ## Behavior
 
 - **A button holds shapes and shows a selected state**, as `aria-pressed`. Refused: a container
-  button; a toggle bound to `&mut bool`
+  button; a button that keeps its own state
   ([WAI-ARIA button](https://www.w3.org/WAI/ARIA/apg/patterns/button/)).
 - **A text field edits a draft of its own** and follows its value while nothing is typed. Refused: a
   `&mut String` of the app's, which the field writes in the record; a read-only field, which reaches

@@ -290,9 +290,15 @@ mod tests {
     fn reveal_brings_the_object_into_view() {
         assert_eq!(Metrics::DEFAULT.space.md, 12.0);
         let (mut h, mut shell) = opened("List");
-        let offset = |h: &Harness<Action>| Scroll::offset(h.ui(), scroll_id()).y;
+        let offset = |h: &Harness<Action>| Scroll::offset(h.window(), scroll_id()).y;
         assert_eq!(offset(&h), 0.0);
-        let view = h.ui().response_for(scroll_id()).layout_rect.unwrap().size.h;
+        let view = h
+            .shown()
+            .response_for(scroll_id())
+            .layout_rect
+            .unwrap()
+            .size
+            .h;
         h.click("Reveal");
         h.frame_app(&mut shell);
         assert_eq!(offset(&h), 2060.0 - view);
@@ -309,9 +315,9 @@ mod tests {
         let (mut h, mut shell) = opened("Map");
         h.click("+");
         h.frame_app(&mut shell);
-        assert_eq!(Scroll::zoom(h.ui(), scroll_id()), 1.25);
+        assert_eq!(Scroll::zoom(h.window(), scroll_id()), 1.25);
         h.frame_app(&mut shell);
-        let shown = h.ui().response_for(object_id(2)).rect.unwrap();
+        let shown = h.shown().response_for(object_id(2)).rect.unwrap();
         assert_eq!(shown.size.w, 72.0 * 1.25);
         h.click(shown.center());
         h.frame_app(&mut shell);
@@ -319,7 +325,7 @@ mod tests {
         assert_eq!(picked, Some(2));
         h.click("Reset");
         h.frame_app(&mut shell);
-        assert_eq!(Scroll::zoom(h.ui(), scroll_id()), 1.0);
-        assert_eq!(Scroll::offset(h.ui(), scroll_id()), Vec2::ZERO);
+        assert_eq!(Scroll::zoom(h.window(), scroll_id()), 1.0);
+        assert_eq!(Scroll::offset(h.window(), scroll_id()), Vec2::ZERO);
     }
 }

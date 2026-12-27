@@ -189,14 +189,6 @@ impl FrameSchedule {
         self.followed = self.followed.max(Some(cause));
     }
 
-    /// Take what was asked outside a record, as a host's caller may of its `Ui`.
-    pub(super) fn adopt(&mut self, asks: FrameAsks) {
-        self.asked = self.asked.max(asks.next);
-        if let Some(wake) = asks.after {
-            self.wakes.ask_record(wake);
-        }
-    }
-
     /// Decide what this frame does, spending on it what asked for a frame before it and the wakes
     /// due by now.
     pub(super) fn plan(&mut self, input: PlanInput<'_>) -> FramePlan {

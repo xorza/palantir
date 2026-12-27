@@ -1,5 +1,7 @@
 //! The disclosure control: a header that reveals or hides a body.
 
+use std::rc::Rc;
+
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_slot::AnimationSlot;
 use crate::animation::animation_spec::AnimationSpec;
@@ -27,7 +29,6 @@ use crate::widget_core::configure::Configure;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::text::Text;
-use std::rc::Rc;
 
 /// A header that reveals or hides a body, like HTML `<details>`.
 ///

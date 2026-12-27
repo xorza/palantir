@@ -1,14 +1,20 @@
 //! [`OffscreenHost`]: the headless peer of [`WinitHost`](crate::WinitHost), rendering into a
 //! caller-supplied [`RenderTarget`] with no winit and no swapchain.
 //!
-//! **One window, no window lifecycle.** A frame that records [`Recorder::open_window`](crate::widget::Recorder::open_window) or
-//! [`Recorder::close_window`](crate::widget::Recorder::close_window) leaves the command in [`OffscreenHost::window_commands`] for the caller.
+//! **One window, no window lifecycle.** An [`open_window`](UiCommands::open_window) or a
+//! [`close_window`](UiCommands::close_window) of the app leaves the command in
+//! [`OffscreenHost::window_commands`] for the caller.
 //! Window *settings* ([`Recorder::request_cursor`](crate::widget::Recorder::request_cursor),
 //! [`WindowSettings::vsync`](crate::WindowSettings::vsync)) are accepted but inert.
 //!
 //! Every rejection is a caller mistake, so `frame` panics rather than returning a `Result`.
 
 pub(crate) mod offscreen_host_builder;
+
+use std::convert::Infallible;
+use std::marker::PhantomData;
+use std::num::NonZeroU32;
+use std::time::Duration;
 
 use crate::display::system_scale::SystemScale;
 use crate::gpu::device::gpu::Gpu;
@@ -23,19 +29,15 @@ use crate::primitives::input::interaction::input_delta::InputDelta;
 use crate::primitives::reduction::Reductions;
 use crate::text::font_scope::FontScope;
 use crate::theme::color_scheme::ColorScheme;
-use crate::ui::Ui;
 use crate::ui::app::App;
 use crate::ui::assets::Assets;
 use crate::ui::commands::UiCommands;
 use crate::ui::frame_report::FrameReport;
+use crate::ui::window::Window;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::ui::window_settings::WindowSettings;
 use crate::window::window_commands::WindowCommand;
 use crate::window::window_token::WindowToken;
-use std::convert::Infallible;
-use std::marker::PhantomData;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 /// The offscreen analog of `WinitHost`, rendering into a texture.
 #[derive(Debug)]
@@ -112,9 +114,9 @@ impl<A: 'static> OffscreenHost<A> {
         Assets::new(self.window.cpu.resources.clone())
     }
 
-    /// The window's `Ui`, for what no method here reads.
-    pub const fn ui(&self) -> &Ui<A> {
-        self.window.frames.ui()
+    /// The window as its last frame left it.
+    pub fn window(&self) -> &Window {
+        self.window.frames.shown().window()
     }
 
     /// Carry out what `ask` asks for at once, as an [`App::update`] does ahead of its frame.
@@ -122,12 +124,7 @@ impl<A: 'static> OffscreenHost<A> {
         self.window.frames.command(ask);
     }
 
-    /// The window's `Ui`, to change what no method here changes.
-    pub const fn ui_mut(&mut self) -> &mut Ui<A> {
-        self.window.frames.ui_mut()
-    }
-
-    /// Delivers one input event to the window's `Ui` and reports whether it asks for a repaint,
+    /// Delivers one input event to the window and reports whether it asks for a repaint,
     /// stamped with the time the next frame reads.
     pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta {
         let now = self.time.now();
@@ -171,9 +168,8 @@ impl<A: 'static> OffscreenHost<A> {
     }
 
     /// Block until the device has finished every frame submitted so far and the copies of their
-    /// screenshots are back, also when other threads poll the same device. A screenshot asked for
-    /// then lands in the next frame, so one wait and one frame read it in
-    /// [`Window::screenshot_taken`](crate::Window::screenshot_taken). Returns how the wait ended.
+    /// screenshots are back, also when other threads poll the same device. A screenshot [asked
+    /// for](crate::Commands::screenshot) then lands in the next frame. Returns how the wait ended.
     pub fn wait_for_gpu(&self) -> GpuWait {
         self.window.wait_for_gpu(&self.device)
     }
@@ -189,9 +185,8 @@ impl<A: 'static> OffscreenHost<A> {
         self.window.is_wake_pending()
     }
 
-    /// The windows the last frame opened, closed or asked to close with [`Recorder::open_window`](crate::widget::Recorder::open_window),
-    /// [`Recorder::close_window`](crate::widget::Recorder::close_window) and [`Recorder::request_close`](crate::widget::Recorder::request_close), in call order. This host has one window and
-    /// applies none.
+    /// The windows the last frame opened and closed with [`UiCommands::open_window`] and
+    /// [`UiCommands::close_window`], in call order. This host has one window and applies none.
     pub fn window_commands(&self) -> &[WindowCommand] {
         self.window.commands.as_slice()
     }
@@ -246,7 +241,7 @@ impl<A: 'static> OffscreenHost<A> {
     /// # Panics
     ///
     /// Panics where a screenshot the frame takes passes the device's largest buffer, as
-    /// [`Recorder::request_screenshot`](crate::widget::Recorder::request_screenshot) says.
+    /// [`Commands::screenshot`](crate::Commands::screenshot) says.
     pub fn frame(
         &mut self,
         target: RenderTarget<'_>,
@@ -273,7 +268,9 @@ pub(crate) mod internals {
     use crate::gpu::atlas_memory::AtlasMemory;
     use crate::gpu::texel::TargetFormat;
     use crate::host::offscreen::OffscreenHost;
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::rect::Rect;
+    use crate::primitives::paint::image::Image;
     use crate::renderer::render_buffer::RenderBuffer;
     use crate::theme::Theme;
     use crate::theme::color_scheme::ColorScheme;
@@ -293,6 +290,11 @@ pub(crate) mod internals {
             theme: impl Into<Rc<Theme>>,
         ) -> Result<(), ThemeEffectError> {
             self.window.frames.set_scheme_theme(scheme, theme)
+        }
+
+        /// Clear each frame to `color`, whatever the theme says.
+        pub fn set_window_bg(&mut self, color: RgbaF32) {
+            self.window.frames.ui_mut().theme_mut().window_bg = color;
         }
 
         /// Have the next frame paint `damage` over a change of `changed`, whatever damage it finds.
@@ -333,6 +335,16 @@ pub(crate) mod internals {
         /// Every atlas's memory on the host's device.
         pub(crate) fn atlas_memory(&self) -> AtlasMemory {
             self.device.backend.atlas_memory()
+        }
+
+        /// The image the clipboard of the host's window holds.
+        pub fn clipboard_image(&self) -> Option<Image> {
+            self.window
+                .cpu
+                .resources
+                .clipboard()
+                .image()
+                .expect("the clipboard is in memory")
         }
 
         /// Images resident in the GPU texture cache.

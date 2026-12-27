@@ -16,7 +16,6 @@ pub(crate) mod frame_cause;
 pub(crate) mod frame_report;
 mod frame_stats_readout;
 pub(crate) mod host_facts;
-mod host_seam;
 pub(crate) mod inspected_widget;
 pub(crate) mod layer_scope;
 pub(crate) mod layout_reads;
@@ -29,10 +28,13 @@ pub(crate) mod resolved_preferences;
 pub(crate) mod resources;
 pub(crate) mod routes;
 pub(crate) mod row_maps;
+pub(crate) mod shown_frame;
 pub(crate) mod ui_preferences;
 pub(crate) mod window;
 pub(crate) mod window_frames;
 pub(crate) mod window_settings;
+
+use std::ops::{Deref, DerefMut};
 
 use crate::common::tracy;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -44,7 +46,6 @@ use crate::ui::record_pass::RecordPass;
 use crate::ui::recorder::Recorder;
 use crate::ui::row_maps::RowMaps;
 use crate::ui::window::Window;
-use std::ops::{Deref, DerefMut};
 
 /// A record in progress whose rows give an `A`, the app's [action](crate::App::Action). An app names
 /// the type once, in an alias:
@@ -74,8 +75,8 @@ impl<A> Ui<A> {
 
 impl<A: 'static> Ui<A> {
     /// One pass of `app`'s record: open it, run it under the viewport's node, and seal the tree.
-    fn run_pass<T: App<Action = A>>(&mut self, app: &mut T, pass: RecordPass) {
-        tracy::zone!("Ui::run_pass");
+    fn record_pass<T: App<Action = A>>(&mut self, app: &T, pass: RecordPass) {
+        tracy::zone!("Ui::record_pass");
         self.maps.clear();
         self.recorder.open_pass(pass);
         // Synthetic viewport root for Layer::Main; else the first user node becomes the root and

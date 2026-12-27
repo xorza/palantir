@@ -551,7 +551,7 @@ mod tests {
     }
 
     fn center(h: &Harness<Action>, id: WidgetId) -> Vec2 {
-        h.ui().response_for(id).rect.unwrap().center()
+        h.shown().response_for(id).rect.unwrap().center()
     }
 
     fn drag(h: &mut Harness<Action>, shell: &mut Shell, from: Vec2, to: Vec2) {
@@ -603,7 +603,7 @@ mod tests {
     fn a_node_moves_and_goes() {
         let (mut h, mut shell) = opened();
         let before = node(&mut shell, Kind::Mix);
-        let title = h.ui().response_for(node_id(before.id));
+        let title = h.shown().response_for(node_id(before.id));
         let at = title.rect.unwrap().min + Vec2::new(60.0, 12.0);
         let zoom = title.transform.scale();
         drag(&mut h, &mut shell, at, at + Vec2::new(20.0, -30.0));

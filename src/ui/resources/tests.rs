@@ -1,3 +1,8 @@
+use std::cell::RefCell;
+use std::num::NonZeroU32;
+
+use glam::UVec2;
+
 use crate::effect::effect_source::EffectSource;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::harness::Harness;
@@ -12,8 +17,6 @@ use crate::ui::assets::Assets;
 use crate::ui::internals::Ui;
 use crate::ui::record_pass::RecordPass;
 use crate::ui::resources::{LoadEpochs, UiResources};
-use glam::UVec2;
-use std::num::NonZeroU32;
 
 #[test]
 fn the_bundle_ceiling_gates_registration_and_is_what_assets_reports() {
@@ -98,17 +101,17 @@ fn a_load_inside_a_frame_takes_the_next_one() {
             .time(OffscreenTime::Manual)
             .build();
         let target = gpu.target("palantir.test.loads", UVec2::splat(64));
-        let [mut recorder, mut painter] = [harness.assets(), host.assets()];
+        let [recorder, painter] = [harness.assets(), host.assets()].map(RefCell::new);
         let mut frame = |loads: bool| {
-            let app = |assets: &mut Assets, ui: &Ui| {
-                if loads && ui.record_pass() == RecordPass::First {
-                    load(assets);
+            let app = |assets: &RefCell<Assets>, ui: &Ui| {
+                if loads && ui.running_pass() == RecordPass::First {
+                    load(&mut assets.borrow_mut());
                 }
             };
-            let recorded = harness.step(|ui| app(&mut recorder, ui)).repaint_requested;
+            let recorded = harness.step(|ui| app(&recorder, ui)).repaint_requested;
             (
                 recorded,
-                host.frame(target.as_target(), &mut |ui: &mut Ui| app(&mut painter, ui))
+                host.frame(target.as_target(), &mut |ui: &mut Ui| app(&painter, ui))
                     .repaint_requested,
             )
         };

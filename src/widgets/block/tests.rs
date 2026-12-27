@@ -1,3 +1,5 @@
+use glam::UVec2;
+
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
@@ -7,9 +9,9 @@ use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
 use crate::shape::paint::lowered_brush::LoweredBrush;
+use crate::ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
-use glam::UVec2;
 
 #[test]
 fn frame_paints_a_single_rounded_rect() {
@@ -65,32 +67,18 @@ fn frame_paints_a_single_rounded_rect() {
 fn frame_with_sense_click_is_clickable() {
     use glam::Vec2;
 
-    let surface = UVec2::new(200, 100);
-    let mut h = Harness::mono(surface);
-    h.frame(|ui| {
+    let scene = |ui: &mut ui::Ui<()>| {
         Panel::hstack().auto_id().show(ui, |ui| {
             Block::new()
                 .id(WidgetId::from_hash("hitbox"))
                 .size((Sizing::fixed(100.0), Sizing::fixed(50.0)))
                 .sense(Sense::CLICK)
-                .show(ui);
+                .show(ui)
+                .on_click(ui, |_| ());
         });
-    });
+    };
+    let mut h = Harness::acting(UVec2::new(200, 100));
+    h.frame(scene);
     h.click(Vec2::new(50.0, 25.0));
-
-    let clicked = h.frame_value(|ui| {
-        Panel::hstack()
-            .auto_id()
-            .show(ui, |ui| {
-                Block::new()
-                    .id(WidgetId::from_hash("hitbox"))
-                    .size((Sizing::fixed(100.0), Sizing::fixed(50.0)))
-                    .sense(Sense::CLICK)
-                    .show(ui)
-                    .left
-                    .clicked()
-            })
-            .inner
-    });
-    assert!(clicked);
+    assert_eq!(h.acts(scene), [()]);
 }

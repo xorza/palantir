@@ -29,9 +29,12 @@
 //! ([`Scene`]). Motion, transparency and power are pinned full, so no default that moves can
 //! change a number. The bench theme still snaps its state transitions, as [`bench_theme`] says.
 
-use crate::theme::color_scheme::ColorScheme;
-use crate::ui::assets::Assets;
-use crate::ui::window_frames::WindowFrames;
+use std::rc::Rc;
+use std::slice;
+use std::time::{Duration, Instant};
+
+use criterion::Criterion;
+use glam::UVec2;
 
 use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::easing::Easing;
@@ -52,17 +55,14 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::preference::Preference;
 use crate::primitives::reduction::Reduction;
 use crate::theme::Theme;
+use crate::theme::color_scheme::ColorScheme;
 use crate::theme::metrics::{Metrics, SpaceSteps, TextSteps};
 use crate::theme::palette::Palette;
-use crate::ui::Ui;
 use crate::ui::app::App;
+use crate::ui::assets::Assets;
 use crate::ui::frame_report::FramePaint;
 use crate::ui::ui_preferences::UiPreferences;
-use criterion::Criterion;
-use glam::UVec2;
-use std::rc::Rc;
-use std::slice;
-use std::time::{Duration, Instant};
+use crate::ui::window_frames::WindowFrames;
 
 const WINDOW_CLEAR: RgbaF32 = RgbaF32::BLACK;
 
@@ -289,24 +289,24 @@ impl Arm {
         }
     }
 
-    /// The input frame `n` sends `ui` before it records, after the arm puts the focus where it
-    /// types: none until the last frame resolved the widgets the arm aims at.
+    /// The input frame `n` sends the window of `frames` before it records, after the arm puts the
+    /// focus where it types: none until the last frame resolved the widgets the arm aims at.
     fn input<S: Scene>(
         self,
         state: &SceneFrame<S>,
-        ui: &mut Ui<S::Action>,
+        frames: &mut WindowFrames<S::Action>,
         n: u32,
     ) -> Option<InputEvent<'static>> {
         match self {
             Self::Hovering => {
                 let id = state.scene.hover_targets()[n as usize % 2];
-                let rect = ui.response_for(id).rect?;
+                let rect = frames.ui().rect(id)?;
                 Some(InputEvent::PointerMoved(rect.center()))
             }
             Self::Typing => {
                 let edit = state.scene.field();
-                if ui.focused() != Some(edit) {
-                    ui.set_focus(edit);
+                if frames.ui().focused() != Some(edit) {
+                    frames.command(|commands| commands.focus(edit));
                 }
                 let key = if n.is_multiple_of(2) {
                     Key::Char('x')
@@ -378,27 +378,26 @@ impl Arm {
         build: impl Fn() -> (F, Assets),
     ) where
         S: Scene,
-        F: FnMut(&mut SceneFrame<S>, u32) -> FramePaint,
+        F: FnMut(&mut SceneFrame<S>, u32) -> ArmFrame,
     {
         group.bench_function(backend.case(self.label()), |b| {
             let (mut frame, assets) = build();
             let mut state = SceneFrame::<S>::open(assets);
             let mut n = 0u32;
-            // A frame's paint, and whether the typing arm's key reached the field: a character
-            // after an even frame, none after an odd.
             let mut step = || {
                 self.advance(&mut state, n);
-                let paint = frame(&mut state, n);
-                let typed =
-                    self != Self::Typing || state.field_len == usize::from(n.is_multiple_of(2));
+                let ran = frame(&mut state, n);
                 n = n.wrapping_add(1);
-                (paint, typed)
+                ran
             };
             for _ in 0..SETTLE_FRAMES {
                 step();
             }
-            for &want in self.paints(backend) {
-                let (paint, typed) = step();
+            // The typing arm's key reaches the field: a character after an even frame, none after
+            // an odd.
+            for (i, &want) in self.paints(backend).iter().enumerate() {
+                let ArmFrame { paint, field_len } = step();
+                let typed = self != Self::Typing || field_len == usize::from(i.is_multiple_of(2));
                 assert_eq!(
                     paint,
                     want,
@@ -440,7 +439,7 @@ fn main_pass_batch<S: Scene>(c: &mut Criterion, backends: &Backends) {
                 let paint = gpu_frame(&mut host, &target, &mut state);
                 g.wait();
                 g.poll();
-                (paint, host.ui().gpu_pass_stats().last_kind(kind))
+                (paint, host.window().gpu_pass_stats().last_kind(kind))
             };
             for _ in 0..SETTLE_FRAMES {
                 frame();
@@ -486,6 +485,14 @@ fn gpu_frame<S: Scene>(
         .paint
 }
 
+/// What one frame of an arm did.
+#[derive(Clone, Copy, Debug)]
+struct ArmFrame {
+    paint: FramePaint,
+    /// [`SceneFrame::field_len`] after it.
+    field_len: usize,
+}
+
 #[derive(Debug)]
 struct GpuArm<A> {
     arm: Arm,
@@ -507,14 +514,14 @@ impl<A: 'static> GpuArm<A> {
         g: &BenchGpu,
         state: &mut SceneFrame<S>,
         n: u32,
-    ) -> FramePaint {
+    ) -> ArmFrame {
         let Self { arm, host, targets } = self;
         let target = &targets[n as usize % targets.len()];
         if arm.clock() == OffscreenTime::Manual {
             host.advance(THEMING_FRAME);
         }
         arm.prepare(host.frames_mut(), n);
-        if let Some(event) = arm.input(state, host.ui_mut(), n) {
+        if let Some(event) = arm.input(state, host.frames_mut(), n) {
             host.on_input(event);
             release(event, |up| {
                 host.on_input(up);
@@ -522,7 +529,10 @@ impl<A: 'static> GpuArm<A> {
         }
         let paint = gpu_frame(host, target, state);
         g.wait();
-        paint
+        ArmFrame {
+            paint,
+            field_len: state.field_len(host.frames_mut().ui()),
+        }
     }
 }
 
@@ -559,13 +569,17 @@ pub(crate) fn integration<S: Scene>(c: &mut Criterion, backends: &Backends) {
                         }
                         let harness = &mut h.h;
                         arm.prepare(harness.frames_mut(), n);
-                        if let Some(event) = arm.input(state, harness.ui_mut(), n) {
+                        if let Some(event) = arm.input(state, harness.frames_mut(), n) {
                             harness.on_input(event);
                             release(event, |up| {
                                 harness.on_input(up);
                             });
                         }
-                        h.frame(state)
+                        let paint = h.frame(state);
+                        ArmFrame {
+                            paint,
+                            field_len: state.field_len(h.h.frames().ui()),
+                        }
                     };
                     (frame, assets)
                 }),
@@ -602,7 +616,7 @@ fn record<S: Scene>(c: &mut Criterion) {
         let mut state = SceneFrame::<S>::open(h.assets());
         h.frame_app(&mut state);
         let mut pass = || {
-            h.frames_mut().record_alone(&mut state);
+            h.frames_mut().record_alone(&state);
         };
         pass();
         b.iter(&mut pass);
@@ -636,7 +650,7 @@ fn main_pass<S: Scene>(c: &mut Criterion, backends: &Backends) {
                 let paint = gpu_frame(&mut host, &target, &mut state);
                 g.wait();
                 g.poll();
-                (paint, host.ui().gpu_pass_stats().last_pass())
+                (paint, host.window().gpu_pass_stats().last_pass())
             };
             for _ in 0..SETTLE_FRAMES {
                 frame();

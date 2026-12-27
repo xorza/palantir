@@ -437,21 +437,21 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     }
     let id = own_id();
 
-    let mut clicks = 0;
-    press(id, Key::Char(' '), |ui: &mut Ui| {
-        let clicked = under_root(ui, |ui| Button::new().id(id).size(40.0).show(ui).clicked());
-        clicks += usize::from(clicked);
-    });
-    assert_eq!(clicks, 1, "Button");
-
-    let mut clicks = 0;
-    press(id, Key::Enter, |ui: &mut Ui| {
-        let clicked = under_root(ui, |ui| {
-            ColorSwatch::new(RgbaF32::WHITE).id(id).show(ui).clicked()
+    let clicked = press(id, Key::Char(' '), |ui| {
+        under_root(ui, |ui| {
+            let button = Button::new().id(id).size(40.0).show(ui);
+            button.on_click(ui, |_| ());
         });
-        clicks += usize::from(clicked);
     });
-    assert_eq!(clicks, 1, "ColorSwatch");
+    assert_eq!(clicked, [()], "Button");
+
+    let clicked = press(id, Key::Enter, |ui| {
+        under_root(ui, |ui| {
+            let chip = ColorSwatch::new(RgbaF32::WHITE).id(id).show(ui);
+            chip.on_click(ui, |_| ());
+        });
+    });
+    assert_eq!(clicked, [()], "ColorSwatch");
 
     let toggled = press(id, Key::Char(' '), |ui| {
         under_root(ui, |ui| {

@@ -243,7 +243,7 @@ mod tests {
             for _ in 0..2 {
                 h.frame_app(&mut shell);
             }
-            let hut = h.ui().response_for(hut_id());
+            let hut = h.shown().response_for(hut_id());
             let laid = hut.layout_rect.unwrap();
             let center = hut.transform.apply_rect(laid).center();
             h.click(center);

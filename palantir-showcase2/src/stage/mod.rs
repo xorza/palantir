@@ -316,7 +316,7 @@ pub(crate) mod test_internals {
                     shown.field
                 );
             }
-            let code = h.ui().response_for(WidgetId::from_hash(CODE));
+            let code = h.shown().response_for(WidgetId::from_hash(CODE));
             let code = code.layout_rect.expect("the page laid out");
             // The rail's 232 px and the page's 24 px of padding at each side.
             assert_eq!(code.size.w, 720.0, "{label}: {} is too wide", preset.name);

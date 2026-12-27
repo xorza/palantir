@@ -245,7 +245,7 @@ mod tests {
             self.0.update(window, actions, commands);
         }
 
-        fn record(&mut self, frame: Frame<'_, Action>) {
+        fn record(&self, frame: Frame<'_, Action>) {
             let ui = frame.begin(WindowSettings::default());
             self.0.show(INSPECTOR_WINDOW, ui);
         }

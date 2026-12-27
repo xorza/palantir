@@ -190,18 +190,16 @@ fn a_row_init_runs_for_a_new_row_alone() {
     assert_eq!(h.ui().state::<Loaded>(id).map(|l| l.theme_gap), Some(gap));
 }
 
-/// `set_singleton` stores the one `S` and `remove_singleton` takes it back, as `set_state` and
-/// `remove_state` do for a row.
+/// `set_singleton` stores the one `S`, over the one before.
 #[test]
-fn a_singleton_sets_and_removes() {
+fn a_singleton_is_set_over() {
     #[derive(Debug, PartialEq)]
     struct Shared(u32);
 
     let mut h = Harness::mono(SURFACE);
-    assert_eq!(h.ui_mut().remove_singleton::<Shared>(), None);
+    assert_eq!(h.ui().singleton::<Shared>(), None);
     h.ui_mut().set_singleton(Shared(4));
     assert_eq!(h.ui().singleton::<Shared>(), Some(&Shared(4)));
     h.ui_mut().set_singleton(Shared(7));
-    assert_eq!(h.ui_mut().remove_singleton::<Shared>(), Some(Shared(7)));
-    assert_eq!(h.ui().singleton::<Shared>(), None);
+    assert_eq!(h.ui().singleton::<Shared>(), Some(&Shared(7)));
 }

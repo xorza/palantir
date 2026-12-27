@@ -8,7 +8,6 @@ use crate::gpu::gpu_paint::gpu_views::GpuViews;
 use crate::primitives::color::RgbaF32;
 use crate::renderer::frontend::FrameScene;
 use crate::ui::recorder::Recorder;
-use crate::ui::window_frames::screenshot_lane::ScreenshotLane;
 
 /// The frame as the [`Presenter`](crate::ui::window_frames::presenter::Presenter) reads it: nothing
 /// here can change it.
@@ -23,12 +22,11 @@ pub(crate) struct FinishedFrame<'a> {
     pub(super) gpu_views: &'a GpuViews,
 }
 
-/// A finished frame, where its submit writes the GPU's times, and the images the window is asked for.
+/// A finished frame, and where its submit writes the GPU's times.
 #[derive(Debug)]
 pub(crate) struct PresentParts<'a> {
     pub(crate) frame: FinishedFrame<'a>,
     pub(super) stats: &'a mut GpuPassStats,
-    pub(super) screenshots: &'a mut ScreenshotLane,
 }
 
 impl<'a> PresentParts<'a> {
@@ -49,7 +47,6 @@ impl<'a> PresentParts<'a> {
                 gpu_views: &window.memory.gpu_views,
             },
             stats: &mut window.gpu_pass_stats,
-            screenshots: &mut window.host.screenshots,
         }
     }
 }

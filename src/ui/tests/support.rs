@@ -1,5 +1,10 @@
 //! The `Ui` a test drives, and the frames it records into.
 
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use glam::UVec2;
+
 use crate::animation::animation_spec::AnimationSpec;
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
@@ -10,13 +15,10 @@ use crate::scene::tree::node_id::NodeId;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::internals::Ui;
-use crate::ui::recorder::Recorder;
 use crate::ui::resources::UiResources;
+use crate::widget::Recorder;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
-use glam::UVec2;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 pub(super) const SURFACE: UVec2 = UVec2::new(200, 200);
 

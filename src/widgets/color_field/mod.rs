@@ -1,5 +1,7 @@
 //! The saturation/value area of a color picker, and the texture it paints itself with.
 
+use glam::Vec2;
+
 use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::color::color_model::{ColorModel, HUE_BLOCK};
 use crate::primitives::geometry::rect::Rect;
@@ -20,7 +22,6 @@ use crate::widgets::axis_keys::{AxisKeys, KeyPair, Travel, UNIT_PAGE, UNIT_STEP}
 use crate::widgets::color_surface;
 use crate::widgets::press_edit::PointedValue;
 use crate::widgets::value_area::{AreaValue, HandleAt, ValueArea};
-use glam::Vec2;
 
 /// The two-axis area of a color picker: saturation left to right, value bottom to top, at the hue
 /// of the coordinates it shows, which [`on_change`](Response::on_change) hands over moved. Exact

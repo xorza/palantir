@@ -279,11 +279,11 @@ mod tests {
         let mut shell = Shell::open(Page::Materials, h.assets());
         h.frame_app(&mut shell);
         h.frame_app(&mut shell);
-        assert!(!PopupTrigger::is_open(h.ui(), popup_button()));
-        let button = h.ui().response_for(popup_button()).layout_rect.unwrap();
+        assert!(!PopupTrigger::is_open(h.window(), popup_button()));
+        let button = h.shown().response_for(popup_button()).layout_rect.unwrap();
         h.click(button.center());
         h.frame_app(&mut shell);
         h.frame_app(&mut shell);
-        assert!(PopupTrigger::is_open(h.ui(), popup_button()));
+        assert!(PopupTrigger::is_open(h.window(), popup_button()));
     }
 }

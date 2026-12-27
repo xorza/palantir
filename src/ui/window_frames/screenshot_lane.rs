@@ -1,5 +1,9 @@
 //! [`ScreenshotLane`]: a window's screenshots, from the ask to the image.
 
+use std::collections::VecDeque;
+
+use glam::{UVec2, Vec2};
+
 use crate::display::Display;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::surface::capture::Capture;
@@ -12,8 +16,6 @@ use crate::window::error::ScreenshotError;
 use crate::window::screenshot::{
     MAX_PENDING_SCREENSHOTS, Screenshot, ScreenshotId, ScreenshotRequest,
 };
-use glam::{UVec2, Vec2};
-use std::collections::VecDeque;
 
 /// The physical pixels of a logical `region` of `display`: edges rounded out, so every pixel
 /// the region touches is in, and held inside the surface.
@@ -97,8 +99,8 @@ impl LandedScreenshot {
 }
 
 /// Every image a window owes the app, at most [`MAX_PENDING_SCREENSHOTS`]: asked and not yet
-/// painted, or on its way back from the device. The app asks it directly or by command and the
-/// frame's GPU half answers it, so no count has to say in one place what the other holds.
+/// painted, or on its way back from the device. The app's commands ask it and the frame's GPU half
+/// answers it, so no count has to say in one place what the other holds.
 #[derive(Debug, Default)]
 pub(crate) struct ScreenshotLane {
     /// The images asked for, one per distinct region, until a frame paints them. Each resolves
@@ -115,8 +117,7 @@ pub(crate) struct ScreenshotLane {
 
 impl ScreenshotLane {
     /// Ask for an image of the logical `region` of `window`, all of it for `None`, from the next
-    /// frame that paints. Before a first frame `window` is empty, and no region is outside it yet. A
-    /// region equal to one no frame painted yet, as a replayed record pass asks, takes that one's id.
+    /// frame that paints. Before a first frame `window` is empty, and no region is outside it yet.
     ///
     /// # Errors
     ///
@@ -139,9 +140,6 @@ impl ScreenshotLane {
             if holds_none {
                 return Err(ScreenshotError::EmptyRegion);
             }
-        }
-        if let Some(asked) = self.asks.iter().find(|asked| asked.region == region) {
-            return Ok(asked.id);
         }
         if self.asks.len() + self.pending.len() >= MAX_PENDING_SCREENSHOTS {
             return Err(ScreenshotError::Full);

@@ -1,15 +1,16 @@
 //! [`AgentWindow`]: the verbs an agent drives a window with, on either host.
 
+use std::time::Duration;
+
 use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Found, Locate, Locator};
 use crate::driver::play_step::PlayStep;
 use crate::primitives::geometry::rect::Rect;
 use crate::ui::commands::UiCommands;
 use crate::ui::inspected_widget::InspectedWidget;
-use crate::ui::recorder::Recorder;
+use crate::ui::shown_frame::ShownFrame;
 use crate::ui::window::Window;
 use crate::window::screenshot::Screenshot;
-use std::time::Duration;
 
 /// A window of the app `A` an agent drives as a person at it would: a [`Remote`](crate::Remote) on
 /// a live window, or a [`HarnessSession`](crate::HarnessSession) on a [`Harness`](crate::Harness)
@@ -51,7 +52,7 @@ pub trait AgentWindow<A> {
     /// The [`PlayError`] that kept the picture from landing.
     fn shot(&mut self, region: Option<Rect>) -> Result<Screenshot, PlayError>;
 
-    /// What `f` returns, run with the app and the `Ui` that holds the last frame. It asks no frame
+    /// What `f` returns, run with the app and the last frame. It asks no frame
     /// and counts as no event, so the next settle waits for nothing on its account, and a hidden
     /// window answers it. To change the app, [`Self::query`].
     ///
@@ -60,7 +61,7 @@ pub trait AgentWindow<A> {
     /// The [`PlayError`] that kept the window from answering.
     fn read<R: Send + 'static>(
         &mut self,
-        f: impl FnOnce(&A, &Recorder) -> R + Send + 'static,
+        f: impl FnOnce(&A, ShownFrame<'_>) -> R + Send + 'static,
     ) -> Result<R, PlayError>;
 
     /// What `f` returns, run between two frames as an [`App::update`](crate::App::update) runs ahead

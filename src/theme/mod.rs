@@ -43,6 +43,8 @@ mod theme_walk;
 pub(crate) mod toggle;
 pub(crate) mod tooltip;
 
+use ::serde::de::Error as _;
+
 use crate::animation::animation_spec::AnimationSpec;
 use crate::effect::effect_registry::{EffectRegistry, MaterialFit};
 use crate::primitives::color::RgbaF32;
@@ -87,7 +89,6 @@ use crate::theme::text_style::TextStyle;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 use crate::theme::theme_walk::{ThemeText, ThemeTextRef, ThemeWalk};
 use crate::theme::tooltip::TooltipTheme;
-use ::serde::de::Error as _;
 
 /// Global theme, aggregating per-widget themes. Widgets read it from `Window::theme`.
 ///
@@ -178,8 +179,7 @@ pub struct Theme {
     pub material_fallback: RgbaF32,
     /// The spec a change to this theme runs under, whether [`Assets::load_theme`](crate::Assets::load_theme)
     /// or a scheme turn brought it, as CSS reads the new values of `transition-*`
-    /// (<https://www.w3.org/TR/css-transitions-1/>). A blend holds one end's, so read it from
-    /// [`Recorder::scheme_theme`](crate::widget::Recorder::scheme_theme).
+    /// (<https://www.w3.org/TR/css-transitions-1/>). A blend holds one end's.
     #[animate(snap)]
     pub transition: AnimationSpec,
     /// Default chrome for in-tree containers (`Panel`, `Grid`) without chrome of their own. `None`

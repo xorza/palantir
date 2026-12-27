@@ -1,5 +1,8 @@
-//! [`Dispatcher`]: what a frame does ahead of its record: each edge to the behaviors and the rows of
+//! [`Dispatcher`]: what a frame does ahead of its record: each edge to the rows and the behaviors of
 //! the frame on the screen, the actions to the app's `update`, and what that asks for.
+
+use std::fmt;
+use std::mem;
 
 use crate::common::tracy;
 use crate::common::type_slots::Slot;
@@ -21,13 +24,13 @@ use crate::ui::behavior::WidgetInput;
 use crate::ui::commands::{Answer, Ask, Command, Commands, UiCommands};
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::overlay_stack::OverlayStack;
-use crate::ui::routes::{KeyMatch, On, OpenEdit, Then, WidgetEdge};
+use crate::ui::routes::{KeyMatch, On, OpenEdit, Routes, Then, WidgetEdge};
 use crate::ui::row_maps::{Made, RowInput, Rows};
 use crate::ui::window::Window;
+use crate::ui::window_frames::screenshot_lane::ScreenshotLane;
 use crate::window::error::ScreenshotError;
 use crate::window::screenshot::{Screenshot, ScreenshotId};
-use std::fmt;
-use std::mem;
+use crate::window::window_outbox::WindowOutbox;
 
 /// How many times a frame runs [`App::update`], each past the first over what the commands of the one
 /// before brought back. What the last leaves takes the next frame. As Masonry runs its passes again
@@ -73,6 +76,7 @@ pub(super) struct Dispatcher<A> {
     commands: Commands<A>,
     /// What the widgets' behaviors ask for, empty between edges.
     widget_commands: UiCommands,
+    pub(super) outbox: WindowOutbox,
     /// A widget's behavior ran this frame, which may have changed what it shows.
     behaved: bool,
 }
@@ -92,6 +96,7 @@ impl<A> Default for Dispatcher<A> {
             shots: Vec::new(),
             commands: Commands::default(),
             widget_commands: UiCommands::default(),
+            outbox: WindowOutbox::default(),
             behaved: false,
         }
     }
@@ -105,6 +110,7 @@ impl<A> fmt::Debug for Dispatcher<A> {
             .field("shots", &self.shots.len())
             .field("commands", &self.commands)
             .field("widget_commands", &self.widget_commands)
+            .field("outbox", &self.outbox)
             .finish_non_exhaustive()
     }
 }
@@ -115,10 +121,11 @@ impl<A: 'static> Dispatcher<A> {
         &mut self,
         app: &mut T,
         window: &mut Window,
+        lane: &mut ScreenshotLane,
     ) -> Updated {
         tracy::zone!("Dispatcher::update");
         self.behaved = false;
-        self.land_screenshot(window);
+        self.land_screenshot(lane);
         self.dispatch(window);
         let mut skips = true;
         for _ in 0..MAX_ROUNDS {
@@ -131,14 +138,14 @@ impl<A: 'static> Dispatcher<A> {
             app.update(window, list.drain(..), &mut self.commands);
             self.actions = list;
             skips &= self.commands.take_skip();
-            skips &= !self.carry_out(window);
+            skips &= !self.carry_out(window, lane);
             if self.actions.is_empty() {
                 break;
             }
         }
         let actions_left = self.has_actions();
         Updated {
-            skips: skips && !actions_left && !self.behaved && window.input.is_spent(),
+            skips: skips && !actions_left && !self.behaved && window.input.is_still(),
             actions_left,
         }
     }
@@ -158,6 +165,11 @@ impl<A: 'static> Dispatcher<A> {
         let made = act(window, &mut self.widget_commands);
         self.answer(window);
         made
+    }
+
+    /// What input is heard by: the rows on the screen.
+    pub(super) const fn listeners(&self) -> &Routes {
+        &self.shown.routes
     }
 
     /// Lend the record about to run the buffers of the rows before the ones on the screen.
@@ -181,19 +193,11 @@ impl<A: 'static> Dispatcher<A> {
         while let Some(edge) = window.input.edge(idx) {
             // A press routes by what the edges ahead of it left.
             window.input.resolve_scopes();
-            // A drag cut off with its widget is delivered already.
-            if !window.input.is_met(idx) {
-                let behaved = mem::take(&mut self.behaved);
-                // A widget with a behavior may read the edge in its record too.
-                if self.deliver_edge(window, edge) && !self.behaved {
-                    window.input.meet_edge(idx);
-                }
-                self.behaved |= behaved;
-            }
+            self.deliver_edge(window, edge);
             self.answer(window);
             idx += 1;
         }
-        if window.close_requested() {
+        if self.outbox.is_close_asked() {
             self.deliver_close(window);
         }
     }
@@ -236,10 +240,11 @@ impl<A: 'static> Dispatcher<A> {
             let mut idx = 0;
             while let Some(edge) = window.input.edge(idx) {
                 if self.deliver_edge(window, edge) {
-                    window.input.meet_edge(idx);
+                    window.input.drop_edge(idx);
+                } else {
+                    idx += 1;
                 }
                 self.answer(window);
-                idx += 1;
             }
             if let Some(id) = unfocused {
                 self.deliver(window, id, WidgetInput::Focus(false));
@@ -404,7 +409,7 @@ impl<A: 'static> Dispatcher<A> {
             match route.on {
                 On::Key(on, reader) if on.matches(press) => {
                     let heard = match on {
-                        KeyMatch::Every => input.hears(reader.plane),
+                        KeyMatch::Every | KeyMatch::Overheard(_) => input.hears(reader.plane),
                         KeyMatch::Strike(_, id) => {
                             input.focus_is_in(id) && input.is_granted(press, reader)
                         }
@@ -432,11 +437,12 @@ impl<A: 'static> Dispatcher<A> {
                         }
                         Then::Click(id) => {
                             let input = &mut window.input;
-                            if input.is_disabled(id) {
+                            // A held press keeps its gesture, and clicks as it lifts.
+                            if input.is_disabled(id) || input.is_pressed(id) {
                                 continue;
                             }
                             if matches!(on, KeyMatch::Strike(..)) {
-                                input.acted_by_key();
+                                input.struck(id);
                             }
                             let click = input.click_by_key(id, press.mods);
                             let click = WidgetInput::Click(PointerButton::Left, click);
@@ -550,7 +556,7 @@ impl<A: 'static> Dispatcher<A> {
         self.commit_edit(window);
         self.answer(window);
         self.deliver_bare(asks);
-        window.host.window_requests.close_vetoed = true;
+        self.outbox.veto_close();
     }
 
     /// Have the focused field hand over what is typed in it, or the one whose menu is open.
@@ -627,14 +633,14 @@ impl<A: 'static> Dispatcher<A> {
 
     /// Carry out what `update` asked for, each command with what it brings about before the next.
     /// Whether there was any.
-    fn carry_out(&mut self, window: &mut Window) -> bool {
+    fn carry_out(&mut self, window: &mut Window, lane: &mut ScreenshotLane) -> bool {
         let mut any = false;
         while let Some(command) = self.commands.next() {
             any = true;
             match command {
                 Command::Ask => {
                     let ask = self.commands.next_ask();
-                    self.run_ask(window, ask);
+                    self.run_ask(window, lane, ask);
                 }
                 command => self.run_command(window, command),
             }
@@ -643,7 +649,7 @@ impl<A: 'static> Dispatcher<A> {
         any
     }
 
-    fn run_ask(&mut self, window: &mut Window, ask: Ask<A>) {
+    fn run_ask(&mut self, window: &Window, lane: &mut ScreenshotLane, ask: Ask<A>) {
         match ask {
             Ask::Send(action) => self.actions.push(action),
             Ask::PasteText(map) => {
@@ -655,9 +661,7 @@ impl<A: 'static> Dispatcher<A> {
                 self.actions.extend(image.map(map));
             }
             Ask::Screenshot { region, map } => {
-                let shown = window.display().logical_rect();
-                let lane = &mut window.host.screenshots;
-                match lane.ask(region, shown) {
+                match lane.ask(region, window.display().logical_rect()) {
                     Ok(id) => {
                         // What the host dropped unpainted lands no more.
                         self.shots.retain(|shot| lane.owes(shot.id));
@@ -689,10 +693,10 @@ impl<A: 'static> Dispatcher<A> {
                 self.deliver(window, id, WidgetInput::Close(how));
             }
             Command::OpenWindow(token, config) => {
-                window.host.window_requests.commands.open(token, *config);
+                self.outbox.commands.open(token, *config);
             }
             Command::CloseWindow(token) => {
-                window.host.window_requests.commands.close(token);
+                self.outbox.commands.close(token);
             }
             Command::CopyText(text) => window.resources.clipboard().set_text(&text),
             Command::CopyImage(image) => window.resources.clipboard().set_image(&image),
@@ -708,9 +712,9 @@ impl<A: 'static> Dispatcher<A> {
         }
     }
 
-    /// Hand over what landed for this frame, where a command asked for it.
-    fn land_screenshot(&mut self, window: &Window) {
-        let Some(landed) = window.host.screenshots.landed() else {
+    /// Hand over what landed in `lane` for this frame, where a command asked for it.
+    fn land_screenshot(&mut self, lane: &ScreenshotLane) {
+        let Some(landed) = lane.landed() else {
             return;
         };
         let id = landed.id();

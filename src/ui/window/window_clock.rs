@@ -104,10 +104,6 @@ impl WindowClock {
         PassStamp::new(self.render_frame_idx, self.record_pass as u8)
     }
 
-    pub(crate) const fn record_pass(&self) -> RecordPass {
-        self.record_pass
-    }
-
     pub(crate) const fn stamp(&self) -> FrameStamp {
         self.stamp
     }
@@ -152,6 +148,18 @@ impl WindowClock {
     /// Replace the display the next frame lays out at, as a harness shows it before the frame.
     pub(crate) const fn set_display(&mut self, display: Display) {
         self.stamp.display = display;
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::ui::record_pass::RecordPass;
+    use crate::ui::window::window_clock::WindowClock;
+
+    impl WindowClock {
+        pub(crate) const fn record_pass(&self) -> RecordPass {
+            self.record_pass
+        }
     }
 }
 

@@ -1,29 +1,33 @@
 //! The hover tooltip: the widget, its per-trigger hover clock, and the app-global
 //! state letting a second tooltip skip the delay.
 
+use std::convert::Infallible;
+use std::rc::Rc;
+use std::time::Duration;
+
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent};
+use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::Shortcut;
-use crate::primitives::input::watch::{KeyboardWake, PointerWake};
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::text::text_input::TextInput;
 use crate::scene::layer::Layer;
 use crate::text::wrap::TextWrap;
 use crate::theme::tooltip::TooltipTheme;
-use crate::ui::recorder::Recorder;
-use crate::ui::recorder::Recording;
+use crate::ui::behavior::{Behavior, WidgetInput};
+use crate::ui::commands::UiCommands;
+use crate::ui::recorder::{Recorder, Recording};
+use crate::ui::window::Window;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
 use crate::widget_core::widget::{MaterialBox, Widget};
 use crate::widgets::text::Text;
-use std::rc::Rc;
-use std::time::Duration;
 
 /// Per-trigger state; times are Ui-time, immune to the `MAX_ANIMATION_DT` clamp on idle wakes.
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
@@ -147,7 +151,7 @@ impl<'a> Tooltip<'a> {
         let held = attached
             && PointerButton::ALL
                 .iter()
-                .any(|&button| self.trigger.button(button).held());
+                .any(|&button| self.trigger.button(button).is_held());
 
         let now = ui.now();
 
@@ -157,10 +161,11 @@ impl<'a> Tooltip<'a> {
             .state::<TooltipState>(trigger_id)
             .copied()
             .unwrap_or_default();
-        // Read on every frame the pointer rests on the trigger, so the button watch it places
-        // delivers the next frame's press.
-        let dismissed = active_trigger && dismissed(ui);
-        let state = if held || dismissed {
+        if active_trigger {
+            ui.behave_on_pointer(PointerWake::BUTTONS, trigger_id, Dismisses);
+            ui.behave_on_any_shortcut(Shortcut::key(Key::Escape), trigger_id, Dismisses);
+        }
+        let state = if held {
             TooltipState::Dismissed
         } else if !active_trigger {
             TooltipState::Idle
@@ -225,40 +230,51 @@ impl<'a> Tooltip<'a> {
             });
         }
 
-        if state != prev {
+        // Its state is `Dismissed` already where a press or Escape hid it.
+        if !visible && prev != TooltipState::Idle {
             // A neighbor that showed first this frame keeps its claim.
-            if prev == TooltipState::Visible
-                && matches!(ui.singleton(), Some(&LastTooltip::Shown { trigger, .. }) if trigger == trigger_id)
+            if matches!(ui.singleton(), Some(&LastTooltip::Shown { trigger, .. }) if trigger == trigger_id)
             {
                 ui.set_singleton(LastTooltip::HiddenAt(now));
             }
+        }
+        if state != prev {
             ui.with_state::<TooltipState, _>(trigger_id, |_, s| *s = state);
         }
         TooltipResponse { visible }
     }
 }
 
-/// Whether a press or an Escape while the pointer rests on the trigger dismisses the bubble this
-/// frame. Read only while the pointer rests on the trigger, so the button watch wakes no frame
-/// elsewhere.
+/// Hides the bubble at a press anywhere or an Escape, recorded only while the pointer rests on the
+/// trigger, so neither wakes a frame elsewhere.
 ///
-/// Escape is a fact of the plane: read whatever scope it is granted to, and taken from none, as
+/// Escape is a fact of the plane: heard whatever scope it is granted to, and taken from none, as
 /// WCAG 1.4.13 asks a way out "without moving pointer hover or keyboard focus"
 /// (<https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html>), while an overlay
 /// above keeps its own. Refused: the grant of the trigger's scope, which only the last scope of the
 /// window has; a scope of the tooltip's own, which would keep the key from the dialog under it.
-fn dismissed(ui: &mut Recorder) -> bool {
-    let pressed = ui
-        .pointer_events(PointerWake::BUTTONS)
-        .iter()
-        .any(|event| matches!(event, PointerEvent::Pressed { .. }));
-    let escape = Shortcut::key(Key::Escape);
-    ui.watch_shortcut(escape);
-    let escaped = ui
-        .keyboard_events(KeyboardWake::NONE)
-        .iter()
-        .any(|&press| escape.matches(press));
-    pressed || escaped
+#[derive(Clone, Copy, Debug)]
+struct Dismisses;
+
+impl Behavior for Dismisses {
+    type State = TooltipState;
+    type Event = Infallible;
+
+    fn update(
+        &mut self,
+        state: &mut TooltipState,
+        input: WidgetInput<'_>,
+        _: &Window,
+        _: &mut UiCommands,
+        _: &mut Vec<Infallible>,
+    ) {
+        if matches!(
+            input,
+            WidgetInput::Key(_) | WidgetInput::Pointer(PointerEvent::Pressed { .. })
+        ) {
+            *state = TooltipState::Dismissed;
+        }
+    }
 }
 
 impl Tooltip<'_> {

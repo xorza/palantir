@@ -211,7 +211,12 @@ mod tests {
         h.frame_app(&mut shell);
         h.frame_app(&mut shell);
         let value = |shell: &mut Shell| demo::<CustomWidget, _>(shell, |dial| dial.value);
-        let center = h.ui().response_for(dial_id()).layout_rect.unwrap().center();
+        let center = h
+            .shown()
+            .response_for(dial_id())
+            .layout_rect
+            .unwrap()
+            .center();
         let pull = |h: &mut Harness<Action>, shell: &mut Shell, by: f32| {
             h.press(center, PointerButton::Left);
             h.frame_app(shell);

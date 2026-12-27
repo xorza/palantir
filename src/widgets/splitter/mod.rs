@@ -181,10 +181,7 @@ impl<'a> Splitter<'a> {
         let active_color = theme.rule_active;
 
         let divider_id = id.with("divider");
-        // The cascade carries `disabled` to the divider a frame late; folded here, a splitter
-        // disabled mid-drag shows the app's size at once.
-        let mut divider = ui.recorder().response_for(divider_id);
-        divider.merge_disabled(response.disabled);
+        let divider = ui.recorder().response_here(divider_id, response.disabled);
         let axis = self.axis;
         let panes = Panes {
             first: id.with("first"),

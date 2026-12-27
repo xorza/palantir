@@ -1,5 +1,7 @@
 //! Inventory of the per-frame types whose `size`/`align` must not drift silently.
 
+use std::convert::Infallible;
+
 use crate::animation::animation_row::AnimationRow;
 use crate::cascade::cascade_input_hash::CascadeInputHash;
 use crate::cascade::paint::Paint;
@@ -10,7 +12,6 @@ use crate::common::span::Span;
 use crate::damage::node_snapshot::NodeSnapshot;
 use crate::damage::region::{CollapsedDamage, DamageRegion};
 use crate::gpu::pipeline::raster_pipeline::raster_quad::{RasterQuad, SpunRasterQuad};
-use crate::input::target_scroll_delta::TargetScrollDelta;
 use crate::layout::cache::measure_snapshot::MeasureSnapshot;
 use crate::primitives::brush::Brush;
 use crate::primitives::brush::gradient::Gradient;
@@ -105,7 +106,6 @@ use crate::widgets::switch::Switch;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::tooltip::Tooltip;
-use std::convert::Infallible;
 
 /// One inventory row: `T`'s live size and alignment beside the pinned ones.
 #[derive(Debug)]
@@ -129,12 +129,12 @@ const fn pin<T>(name: &'static str, want_size: usize, want_align: usize) -> Pin 
 
 /// Expected `size_of::<Ui>()` under `cfg(test)`, one value for both profiles: the scene's
 /// `cfg(debug_assertions)` check fields sit on each plane's `Tree`, which `Forest` heap-allocates.
-const UI_SIZE: usize = 3472;
+const UI_SIZE: usize = 3272;
 
 /// Expected `size_of::<WindowFrames>()` under `cfg(test)`, the only build this module compiles
 /// in. Test-only and bench-only cells are zero-sized in release, so read it as a drift tripwire,
 /// not the shipped footprint.
-const WINDOW_FRAMES_SIZE: usize = 7304;
+const WINDOW_FRAMES_SIZE: usize = 7232;
 
 /// The per-frame hot-struct inventory, one `pin::<Type>(name, size, align)` per row, driving
 /// [`print_hot_struct_sizes`] (`#[ignore]`; prints the live table) and
@@ -195,7 +195,7 @@ const PINS: &[Pin] = &[
     pin::<TextStyle>("theme::TextStyle", 92, 4),
     pin::<FontFamily>("text::FontFamily", 64, 1),
     // Every `show` returns one.
-    pin::<Response>("input::Response", 160, 8),
+    pin::<Response>("input::Response", 128, 8),
     // Align 2, so embedding either in `QuadInstance` keeps its alignment at 4 and
     // `Pod` free of padding.
     pin::<Spacing>("primitives::Spacing", 8, 2),
@@ -234,7 +234,7 @@ const PINS: &[Pin] = &[
     pin::<Spinner<'static>>("widgets::Spinner", 168, 8),
     pin::<Popup<'static>>("widgets::Popup", 472, 8),
     pin::<Modal<'static>>("widgets::Modal", 400, 8),
-    pin::<Tooltip<'static>>("widgets::Tooltip", 472, 8),
+    pin::<Tooltip<'static>>("widgets::Tooltip", 440, 8),
     pin::<GpuView>("widgets::GpuView", 152, 8),
     pin::<Menu<'static>>("widgets::Menu", 536, 8),
     pin::<MenuItem<'static>>("widgets::MenuItem", 176, 8),
@@ -248,7 +248,6 @@ const PINS: &[Pin] = &[
     pin::<HitRow>("cascade::HitRow", 32, 8),
     pin::<Paint>("cascade::Paint", 24, 8),
     pin::<Widget>("widget_core::Widget", 128, 8),
-    pin::<TargetScrollDelta>("input::TargetScrollDelta", 48, 8),
     pin::<DamageRegion>("damage::DamageRegion", 132, 4),
     pin::<CollapsedDamage>("damage::CollapsedDamage", 136, 4),
     pin::<NodeSnapshot>("damage::node_snapshot::NodeSnapshot", 48, 8),

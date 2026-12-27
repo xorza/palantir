@@ -7,10 +7,12 @@
     reason = "the view paints through wgpu, which only the gpu module names elsewhere"
 )]
 
-use crate::ui::commands::Commands;
-use crate::ui::window::Window;
+use std::cell::RefCell;
 use std::convert::Infallible;
+use std::rc::Rc;
 use std::vec;
+
+use glam::{UVec2, Vec2};
 
 use crate::gpu::gpu_paint::GpuPaint;
 use crate::gpu::gpu_paint::gpu_frame_ctx::GpuFrameCtx;
@@ -45,17 +47,17 @@ use crate::shape::image_paint::ImagePaint;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::ui::app::App;
+use crate::ui::assets::Assets;
+use crate::ui::commands::Commands;
 use crate::ui::frame::Frame;
 use crate::ui::frame_report::FramePaint;
 use crate::ui::internals::Ui;
+use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::gpu_view::GpuView;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
-use glam::{UVec2, Vec2};
-use std::cell::RefCell;
-use std::rc::Rc;
 
 const SIZE: UVec2 = UVec2::new(160, 120);
 
@@ -101,15 +103,15 @@ impl GpuPaint for ClearView {
 struct Scene {
     tile: RgbaF32,
     image: Image,
-    handle: Option<ImageHandle>,
-    held: Option<IconSet>,
+    handle: ImageHandle,
+    icons: IconSet,
     view: Rc<RefCell<ClearView>>,
     mesh: Mesh,
     refills: u32,
 }
 
 impl Scene {
-    fn new() -> Self {
+    fn new(mut assets: Assets) -> Self {
         let mut image = Image::blank(UVec2::new(6, 4));
         for (i, texel) in image.texels_mut().iter_mut().enumerate() {
             *texel = SrgbaU8::rgb((i * 10) as u8, 200, 255 - (i * 10) as u8);
@@ -121,9 +123,11 @@ impl Scene {
         mesh.add_triangle(a, b, c);
         Self {
             tile: RgbaF32::WHITE,
+            handle: assets.load_image(&image).unwrap(),
             image,
-            handle: None,
-            held: None,
+            icons: assets.load_icons(
+                IconTable::from_svgs([("mask", ONE_COLOR), ("color", TWO_COLORS)]).unwrap(),
+            ),
             view: Rc::default(),
             mesh,
             refills: 0,
@@ -134,27 +138,18 @@ impl Scene {
 impl App for Scene {
     type Action = Infallible;
 
-    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
-
-    fn record(&mut self, frame: Frame<'_, Infallible>) {
-        let ui = frame.keep();
-        if let Some(handle) = &self.handle
-            && !handle.is_resident()
-        {
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {
+        if !self.handle.is_resident() {
             self.refills += 1;
-            handle.update(&self.image).unwrap();
+            self.handle.update(&self.image).unwrap();
         }
-        if self.handle.is_none() {
-            self.handle = Some(ui.assets().load_image(&self.image).unwrap());
-        }
-        let icons = self.held.get_or_insert_with(|| {
-            ui.assets().load_icons(
-                IconTable::from_svgs([("mask", ONE_COLOR), ("color", TWO_COLORS)]).unwrap(),
-            )
-        });
-        let mask = icons.by_name("mask").unwrap();
-        let color = icons.by_name("color").unwrap();
-        let image = self.handle.clone().unwrap();
+    }
+
+    fn record(&self, frame: Frame<'_, Infallible>) {
+        let ui = frame.keep();
+        let mask = self.icons.by_name("mask").unwrap();
+        let color = self.icons.by_name("color").unwrap();
+        let image = self.handle.clone();
         Panel::canvas()
             .id_salt("scene")
             .size(SizeSpec::FILL)
@@ -272,9 +267,10 @@ fn assert_paints_as_fresh(
     let target = device.target("palantir.test.recovery", SIZE);
     let got = paint_twice(host, scene, &target);
     let mut fresh = host_on(device, shaper);
+    let mut fresh_scene = Scene::new(fresh.assets());
     let want = paint_twice(
         &mut fresh,
-        &mut Scene::new(),
+        &mut fresh_scene,
         &device.target("palantir.test.recovery.fresh", SIZE),
     );
     assert_eq!(got, want);
@@ -291,7 +287,7 @@ fn assert_paints_as_fresh(
 fn attaching_the_same_device_again_paints_as_before() {
     let device = headless_test_gpu();
     let mut host = host_on(&device, &TextShaper::with_fonts(FontScope::Bundled));
-    let mut scene = Scene::new();
+    let mut scene = Scene::new(host.assets());
     let target = device.target("palantir.test.recovery.again", SIZE);
     let before = paint_twice(&mut host, &mut scene, &target);
     assert_eq!(scene.refills, 0, "a first attach keeps the image resident");
@@ -308,7 +304,7 @@ fn a_host_recovers_from_a_loss_between_frames() {
     let shaper = TextShaper::with_fonts(FontScope::Bundled);
     let lost = isolated_headless_test_gpu();
     let mut host = host_on(&lost, &shaper);
-    let mut scene = Scene::new();
+    let mut scene = Scene::new(host.assets());
     let target = lost.target("palantir.test.recovery.lost", SIZE);
     host.frame(target.as_target(), &mut scene);
     lost.lose();
@@ -338,7 +334,7 @@ fn a_host_recovers_from_a_second_loss_inside_a_frame() {
     let shaper = TextShaper::with_fonts(FontScope::Bundled);
     let first = isolated_headless_test_gpu();
     let mut host = host_on(&first, &shaper);
-    let mut scene = Scene::new();
+    let mut scene = Scene::new(host.assets());
     host.frame(
         first
             .target("palantir.test.recovery.first", SIZE)
@@ -401,7 +397,8 @@ fn a_screenshot_asked_before_the_loss_lands_after_it() {
         .shaper(TextShaper::test_mono())
         .build();
     let region = Rect::new(2.0, 2.0, 8.0, 6.0);
-    let asked = RefCell::new(None);
+    let [id, whole] =
+        [Some(region), None].map(|region| host.frames_mut().ask_screenshot(region).unwrap());
     let mut app = |ui: &mut Ui| {
         Block::new()
             .id_salt("tile")
@@ -409,10 +406,6 @@ fn a_screenshot_asked_before_the_loss_lands_after_it() {
             .size(4.0)
             .chrome(Chrome::new(RgbaF32::hex(0xd23f7a)))
             .show(ui);
-        if asked.borrow().is_none() {
-            *asked.borrow_mut() =
-                Some([Some(region), None].map(|region| ui.request_screenshot(region).unwrap()));
-        }
     };
     let size = UVec2::new(16, 12);
     host.frame(
@@ -421,7 +414,6 @@ fn a_screenshot_asked_before_the_loss_lands_after_it() {
             .as_target(),
         &mut app,
     );
-    let [id, whole] = asked.borrow().expect("both asks hold pixels");
     first.lose();
 
     let second = headless_test_gpu();
@@ -429,22 +421,29 @@ fn a_screenshot_asked_before_the_loss_lands_after_it() {
     let target = second.target("palantir.test.recovery.shot", UVec2::new(20, 16));
     host.frame(target.as_target(), &mut app);
     assert!(
-        host.ui().screenshot_taken(id).is_none(),
+        host.window.frames.screenshot_taken(id).is_none(),
         "its copy is on its way"
     );
     let pixels = target.read_back();
     host.wait_for_gpu();
     host.frame(target.as_target(), &mut app);
     let shot = host
-        .ui()
+        .window
+        .frames
         .screenshot_taken(id)
-        .expect("the ask lands from the new device");
+        .expect("the ask lands from the new device")
+        .unwrap();
     assert_eq!(
         *shot.image(),
         pixels.cropped(UVec2::new(2, 2), UVec2::new(8, 6))
     );
     host.frame(target.as_target(), &mut app);
-    let shot = host.ui().screenshot_taken(whole).expect("the next one");
+    let shot = host
+        .window
+        .frames
+        .screenshot_taken(whole)
+        .expect("the next one")
+        .unwrap();
     assert_eq!(*shot.image(), pixels);
 }
 
@@ -510,7 +509,7 @@ fn streamed_images_land_a_share_a_frame_and_start_again_after_a_loss() {
         ) {
         }
 
-        fn record(&mut self, frame: Frame<'_, Infallible>) {
+        fn record(&self, frame: Frame<'_, Infallible>) {
             let ui = frame.keep();
             for (idx, handle) in self.handles.iter().enumerate() {
                 let at = Rect::new(8.0 * idx as f32, 0.0, 8.0, 8.0);

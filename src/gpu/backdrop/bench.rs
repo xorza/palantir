@@ -12,6 +12,11 @@
 //! - `integration/backdrop_frame/gpu/<scene>/<arm>`: whole frames of the backdrops' other
 //!   arrangements; see [`scenes`].
 
+use std::time::Instant;
+
+use criterion::{Bencher, Criterion, Throughput};
+use glam::{UVec2, Vec2};
+
 use crate::bench::backends::{Backend, Backends};
 use crate::bench::case_group::CaseGroup;
 use crate::bench::fixture;
@@ -40,9 +45,6 @@ use crate::ui::frame_report::FramePaint;
 use crate::ui::internals;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use criterion::{Bencher, Criterion, Throughput};
-use glam::{UVec2, Vec2};
-use std::time::Instant;
 
 const SIZES: [UVec2; 2] = [UVec2::new(1920, 1080), UVec2::new(3840, 2160)];
 const SIGMA: f32 = 10.0;
@@ -67,7 +69,7 @@ impl<S: Scene> State<S> {
         self.frame.drawn(Self::record)
     }
 
-    fn record(frame: &mut SceneFrame<S>, ui: &mut Ui<S::Action>) {
+    fn record(frame: &SceneFrame<S>, ui: &mut Ui<S::Action>) {
         Panel::zstack()
             .id_salt("backdrop-capture-bench")
             .size(SizeSpec::FILL)
@@ -119,7 +121,7 @@ impl<A: 'static> WholeFrames<A> {
     }
 
     fn frame(&mut self, gpu: &BenchGpu, target: &OwnedTarget, app: &mut impl App<Action = A>) {
-        self.clear.turn(self.host.ui_mut());
+        self.clear.turn(self.host.frames_mut().ui_mut());
         let paint = self.host.frame(target.as_target(), app).paint;
         assert_eq!(
             paint,
@@ -146,7 +148,7 @@ fn capture<S: Scene>(c: &mut Criterion, backends: &Backends, backend: Backend) {
                 frames.frame(gpu, &target, &mut state.app());
                 let backdrops = frames.host.last_render_buffer().backdrops.len();
                 assert_eq!(backdrops, 1, "one backdrop");
-                let times = frames.host.ui().gpu_pass_stats().backdrops;
+                let times = frames.host.window().gpu_pass_stats().backdrops;
                 times.captures
             };
             fixture::settle_timestamps(&mut frame);
@@ -229,7 +231,7 @@ fn composite(c: &mut Criterion, backends: &Backends, backend: Backend) {
                     assert_eq!(host.last_render_buffer().backdrops.len(), 1, "one backdrop");
                     // The main pass spans the backdrop's capture and blur, timed by
                     // `backdrop_capture` and `backdrop_blur`.
-                    let stats = host.ui().gpu_pass_stats();
+                    let stats = host.window().gpu_pass_stats();
                     let backdrop = stats.backdrops;
                     let between = backdrop.captures? + backdrop.blurs?;
                     Some(stats.last_pass()? - between)
@@ -464,7 +466,9 @@ struct SceneCase<S: Scene> {
     name: &'static str,
     surface: UVec2,
     want: (FramePaint, usize),
-    record: fn(&mut SceneFrame<S>, u32, &mut Ui<S::Action>),
+    /// The page under it scrolls each frame.
+    scrolls: bool,
+    record: fn(&SceneFrame<S>, u32, &mut Ui<S::Action>),
 }
 
 impl<S: Scene> SceneCase<S> {
@@ -473,14 +477,15 @@ impl<S: Scene> SceneCase<S> {
             name: "modal/cached",
             surface: MODAL_SURFACE,
             want: (FramePaint::Skip, 0),
+            scrolls: false,
             record: |fixture, _, ui| modal(fixture, ui),
         },
         Self {
             name: "modal/scrolling",
             surface: MODAL_SURFACE,
             want: (FramePaint::Full, 1),
-            record: |fixture, n, ui| {
-                scroll(fixture, n);
+            scrolls: true,
+            record: |fixture, _, ui| {
                 modal(fixture, ui);
             },
         },
@@ -488,8 +493,8 @@ impl<S: Scene> SceneCase<S> {
             name: "cards/scrolling",
             surface: FRAME_SURFACE,
             want: (FramePaint::Full, 8),
-            record: |fixture, n, ui| {
-                scroll(fixture, n);
+            scrolls: true,
+            record: |fixture, _, ui| {
                 over(fixture, ui, |ui| {
                     for i in 0..8 {
                         let at =
@@ -506,8 +511,8 @@ impl<S: Scene> SceneCase<S> {
             name: "cards_apart/scrolling",
             surface: FRAME_SURFACE,
             want: (FramePaint::Full, 6),
-            record: |fixture, n, ui| {
-                scroll(fixture, n);
+            scrolls: true,
+            record: |fixture, _, ui| {
                 over(fixture, ui, |ui| {
                     for i in 0..6 {
                         let at =
@@ -524,8 +529,8 @@ impl<S: Scene> SceneCase<S> {
             name: "first/scrolling",
             surface: FRAME_SURFACE,
             want: (FramePaint::Full, 0),
-            record: |fixture, n, ui| {
-                scroll(fixture, n);
+            scrolls: true,
+            record: |fixture, _, ui| {
                 first(fixture, ui);
             },
         },
@@ -533,8 +538,8 @@ impl<S: Scene> SceneCase<S> {
             name: "stacked/scrolling",
             surface: FRAME_SURFACE,
             want: (FramePaint::Full, 2),
-            record: |fixture, n, ui| {
-                scroll(fixture, n);
+            scrolls: true,
+            record: |fixture, _, ui| {
                 over(fixture, ui, |ui| {
                     ui.add_shape(Shape::rect().at(SIDEBAR), Look::Frosted.paint(FRAME_SIGMA));
                     ui.add_shape(
@@ -548,8 +553,8 @@ impl<S: Scene> SceneCase<S> {
             name: "pair_near/scrolling",
             surface: FRAME_SURFACE,
             want: (FramePaint::Full, 2),
-            record: |fixture, n, ui| {
-                scroll(fixture, n);
+            scrolls: true,
+            record: |fixture, _, ui| {
                 pair(fixture, ui, 8.0);
             },
         },
@@ -557,8 +562,8 @@ impl<S: Scene> SceneCase<S> {
             name: "pair_apart/scrolling",
             surface: FRAME_SURFACE,
             want: (FramePaint::Full, 2),
-            record: |fixture, n, ui| {
-                scroll(fixture, n);
+            scrolls: true,
+            record: |fixture, _, ui| {
                 pair(fixture, ui, 160.0);
             },
         },
@@ -566,6 +571,7 @@ impl<S: Scene> SceneCase<S> {
             name: "many/under",
             surface: FRAME_SURFACE,
             want: (FramePaint::Full, 12),
+            scrolls: false,
             record: |fixture, n, ui| {
                 over(fixture, ui, |ui| {
                     let color = if n % 2 == 1 {
@@ -590,14 +596,22 @@ impl<S: Scene> SceneCase<S> {
             },
         },
     ];
-}
 
-const fn scroll<S>(frame: &mut SceneFrame<S>, n: u32) {
-    frame.scroll = Vec2::new(0.0, (n % 64) as f32);
+    /// Frame `n` of the case over `fixture`.
+    fn app<'a>(
+        &'a self,
+        fixture: &'a mut SceneFrame<S>,
+        n: u32,
+    ) -> impl App<Action = S::Action> + 'a {
+        if self.scrolls {
+            fixture.scroll = Vec2::new(0.0, (n % 64) as f32);
+        }
+        fixture.drawn(move |fixture, ui| (self.record)(fixture, n, ui))
+    }
 }
 
 fn over<S: Scene>(
-    fixture: &mut SceneFrame<S>,
+    fixture: &SceneFrame<S>,
     ui: &mut Ui<S::Action>,
     backdrops: impl FnOnce(&mut Ui<S::Action>),
 ) {
@@ -613,7 +627,7 @@ fn over<S: Scene>(
         });
 }
 
-fn modal<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui<S::Action>) {
+fn modal<S: Scene>(fixture: &SceneFrame<S>, ui: &mut Ui<S::Action>) {
     over(fixture, ui, |ui| {
         ui.add_shape(Shape::rect(), Look::Frosted.paint(SIGMA));
     });
@@ -621,7 +635,7 @@ fn modal<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui<S::Action>) {
 
 /// Two frosted cards side by side, `gap` logical px apart: at 8 px the second's reach covers the
 /// first, at 160 px it covers nothing painted after the page.
-fn pair<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui<S::Action>, gap: f32) {
+fn pair<S: Scene>(fixture: &SceneFrame<S>, ui: &mut Ui<S::Action>, gap: f32) {
     over(fixture, ui, |ui| {
         for i in 0..2 {
             let x = 200.0 + i as f32 * (320.0 + gap);
@@ -635,7 +649,7 @@ fn pair<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui<S::Action>, gap: f32)
 
 /// A window background, which folds into the clear, then a frosted sidebar with nothing painted
 /// before it, then the page beside it.
-fn first<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui<S::Action>) {
+fn first<S: Scene>(fixture: &SceneFrame<S>, ui: &mut Ui<S::Action>) {
     Panel::zstack()
         .id_salt("backdrop-first")
         .size(SizeSpec::FILL)
@@ -684,10 +698,7 @@ fn scenes<S: Scene>(group: &mut CaseGroup<'_>, backends: &Backends, backend: Bac
             let mut n = 0u32;
             let mut frame = || {
                 n += 1;
-                host.frame(
-                    gpu,
-                    &mut fixture.drawn(|fixture, ui| (scene.record)(fixture, n, ui)),
-                )
+                host.frame(gpu, &mut scene.app(&mut fixture, n))
             };
             for _ in 0..4 {
                 frame();
@@ -726,10 +737,7 @@ pub(crate) fn drive<S: Scene>(
         let mut host = BackdropHost::new(gpu, "palantir.bench.backdrop_scene", scene.surface);
         let mut fixture = SceneFrame::<S>::open(host.host.assets());
         for n in 1..=frames {
-            host.frame(
-                gpu,
-                &mut fixture.drawn(|fixture, ui| (scene.record)(fixture, n, ui)),
-            );
+            host.frame(gpu, &mut scene.app(&mut fixture, n));
             visit(scene.name, &host.host);
         }
     }

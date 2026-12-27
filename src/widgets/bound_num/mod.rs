@@ -1,12 +1,13 @@
 //! [`Numeric`]: the numbers a value widget takes, and the target it reads and writes one through.
 
+use std::fmt;
+use std::num::IntErrorKind;
+use std::ops::{Range, RangeInclusive};
+
 use crate::primitives::math::libm_ext::Libm;
 use crate::primitives::text::interned_str::InternedStr;
 use crate::ui::recorder::Recorder;
 use crate::widgets::axis_keys::{AxisEnd, Travel};
-use std::fmt;
-use std::num::IntErrorKind;
-use std::ops::{Range, RangeInclusive};
 
 /// The numeric target a value widget's one body reads and writes, whatever the number's type: an
 /// `f32`, `f64`, `i32` or `i64`, borrowed. Opaque, so `From` is the one way in.

@@ -461,7 +461,7 @@ fn a_widget_list_holds_whole_texts() {
         Button::new().id_salt("long").label(&text).show(ui);
     });
     let mut listed = Vec::new();
-    h.ui().inspect(&mut listed);
+    h.shown().inspect(&mut listed);
     let mut out = Vec::new();
     report::widgets(&mut out, &listed).unwrap();
     let list = String::from_utf8(out).unwrap();
@@ -724,7 +724,7 @@ fn every_page_records_its_census() {
         h.session(&mut shell).settle().unwrap();
         h.resize(size + UVec2::new(2, 0));
         h.session(&mut shell).settle().unwrap();
-        let counts = main_pass_counts(h.ui());
+        let counts = main_pass_counts(h.window());
         census.push((
             page,
             [

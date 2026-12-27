@@ -643,7 +643,7 @@ impl App for Shell {
         }
     }
 
-    fn record(&mut self, frame: Frame<'_, Action>) {
+    fn record(&self, frame: Frame<'_, Action>) {
         let window = frame.token();
         let ui = frame.begin(self.app.settings.clone());
         self.show(window, ui);
@@ -912,13 +912,13 @@ mod tests {
 
         h.key(Shortcut::ctrl('K'));
         settle(&mut h, &mut shell);
-        assert_eq!(h.ui().focused(), Some(WidgetId::from_hash(SEARCH)));
+        assert_eq!(h.window().focused(), Some(WidgetId::from_hash(SEARCH)));
         h.type_text("image");
         h.key(Key::Enter);
         settle(&mut h, &mut shell);
         assert_eq!(label(&shell), "Images", "Enter opens the first page found");
         assert_eq!(
-            h.ui().focused(),
+            h.window().focused(),
             Some(PAGES[Shell::page_idx("Images").unwrap()].item_id()),
             "and focuses its item"
         );
@@ -932,7 +932,7 @@ mod tests {
         h.key(Shortcut::ctrl('K'));
         settle(&mut h, &mut shell);
         assert_eq!(
-            h.ui().focused(),
+            h.window().focused(),
             Some(WidgetId::from_hash(SEARCH)),
             "Ctrl+K from the list"
         );
@@ -1007,10 +1007,10 @@ mod tests {
         h.session(&mut shell).settle().expect("the frames settle");
         h.click(accent_id(1));
         h.session(&mut shell).settle().expect("the frames settle");
-        let scheme = h.ui().color_scheme();
+        let scheme = h.window().color_scheme();
         assert_eq!(shell.app.appearance.seed(), Some(SEEDS[0]));
         assert_eq!(
-            h.ui().theme().focus_ring.color,
+            h.window().theme().focus_ring.color,
             accent_for(SEEDS[0], scheme)
         );
     }
@@ -1026,7 +1026,7 @@ mod tests {
         let mut shell = Shell::open(0, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         let pick_the_other_scheme = |h: &mut Harness<Action>, shell: &mut Shell| {
-            let (target, label) = match h.ui().color_scheme() {
+            let (target, label) = match h.window().color_scheme() {
                 ColorScheme::Light => (ColorScheme::Dark, "Dark"),
                 ColorScheme::Dark => (ColorScheme::Light, "Light"),
             };
@@ -1034,20 +1034,20 @@ mod tests {
             // The click is delivered on one frame, and the next adopts the scheme.
             h.frame_app(shell);
             h.frame_app(shell);
-            assert_eq!(h.ui().color_scheme(), target);
+            assert_eq!(h.window().color_scheme(), target);
             assert_ne!(
-                **h.ui().theme(),
-                **h.ui().scheme_theme(target),
+                **h.window().theme(),
+                **h.window().scheme_theme(target),
                 "{label} blends in",
             );
             h.session(shell).settle().expect("the frames settle");
-            assert_eq!(**h.ui().theme(), **h.ui().scheme_theme(target));
+            assert_eq!(**h.window().theme(), **h.window().scheme_theme(target));
         };
         pick_the_other_scheme(&mut h, &mut shell);
 
         shell.app.appearance.set_ring_width(4.0);
         h.session(&mut shell).settle().expect("the frames settle");
-        assert_eq!(h.ui().theme().focus_ring.width, 4.0);
+        assert_eq!(h.window().theme().focus_ring.width, 4.0);
         pick_the_other_scheme(&mut h, &mut shell);
     }
 
@@ -1066,17 +1066,20 @@ mod tests {
         let item = PAGES[last].item_id();
         let list = WidgetId::from_hash(LIST);
         let shown =
-            |h: &mut Harness<Action>| h.ui().response_for(item).rect.map(|rect| rect.size.h);
+            |h: &mut Harness<Action>| h.shown().response_for(item).rect.map(|rect| rect.size.h);
         assert_ne!(
             shown(&mut h),
             Some(28.0),
             "the last item starts out of full view"
         );
-        let before = Scroll::offset(h.ui(), list).y;
+        let before = Scroll::offset(h.window(), list).y;
         h.key(Shortcut::new(ShortcutMods::ALT, Key::ArrowDown));
         h.session(&mut shell).settle().expect("the frames settle");
         assert_eq!(label(&shell), "App & windows");
-        assert!(Scroll::offset(h.ui(), list).y > before, "the list scrolled");
+        assert!(
+            Scroll::offset(h.window(), list).y > before,
+            "the list scrolled"
+        );
         assert_eq!(shown(&mut h), Some(28.0), "the whole item shows");
     }
 }

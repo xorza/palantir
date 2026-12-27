@@ -14,6 +14,12 @@
 //! - `scroll_stream`: pixel scrolls against a scroll target.
 //! - `mixed_stream`: interleaved moves, scroll and an occasional click, one input frame per burst.
 
+use std::array;
+use std::hint::black_box;
+
+use criterion::Criterion;
+use glam::{UVec2, Vec2};
+
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
 use crate::display::system_scale::SystemScale;
@@ -32,10 +38,6 @@ use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::text::Text;
-use criterion::Criterion;
-use glam::{UVec2, Vec2};
-use std::array;
-use std::hint::black_box;
 
 const SIZE: UVec2 = UVec2::new(1280, 800);
 const SCALE: SystemScale = SystemScale::new(2.0).unwrap();
@@ -161,9 +163,9 @@ impl Grid {
     /// Click the `i`th button of the walk, each half in an input frame of its own.
     fn click(&mut self, i: usize) {
         self.h.press(self.center(i), PointerButton::Left);
-        self.h.ui_mut().end_input_frame();
+        self.h.frames_mut().end_input_frame();
         self.h.release(PointerButton::Left);
-        self.h.ui_mut().end_input_frame();
+        self.h.frames_mut().end_input_frame();
     }
 
     fn scroll(&mut self, delta: Vec2) -> bool {
@@ -237,7 +239,7 @@ pub(crate) fn atomic(c: &mut Criterion) {
             if i.is_multiple_of(16) {
                 grid.click(i + 3);
             }
-            grid.h.ui_mut().end_input_frame();
+            grid.h.frames_mut().end_input_frame();
             i = (i + 3) % (16 * CELLS);
         });
     });

@@ -1,11 +1,17 @@
 //! The application menu bar: a row of titles, each opening its menu, one open at a time.
 
+use std::convert::Infallible;
+use std::mem;
+use std::rc::Rc;
+
+use glam::Vec2;
+
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent};
+use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::Shortcut;
-use crate::primitives::input::watch::PointerWake;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::text::text_input::TextInput;
@@ -29,10 +35,6 @@ use crate::widget_core::overlay_scope::OverlayScope;
 use crate::widget_core::widget::Widget;
 use crate::widgets::menu::Menu;
 use crate::widgets::popup::Popup;
-use glam::Vec2;
-use std::convert::Infallible;
-use std::mem;
-use std::rc::Rc;
 
 /// A row of menu titles, each opening its [`MenuItem`](crate::MenuItem) rows below it, one menu
 /// open at a time, as a desktop application's menu bar.
@@ -357,11 +359,9 @@ impl<U: Recording> MenuBarMenus<'_, U> {
             .landing(open.landing)
             .show_open(ui, |ui| {
                 let inner = body(ui);
-                // Watched from the menu's own layer, as the menu cuts the bar's off.
-                let ui = ui.recorder();
-                ui.behave_on_pointer(PointerWake::MOVE, bar, barrier);
-                ui.watch_key(Key::ArrowLeft);
-                ui.watch_key(Key::ArrowRight);
+                // Taken from the menu's own layer, as the menu cuts the bar's off.
+                ui.recorder()
+                    .behave_on_pointer(PointerWake::MOVE, bar, barrier);
                 inner
             })?;
         let ui = ui.recorder();

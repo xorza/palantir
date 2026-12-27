@@ -1,5 +1,7 @@
 //! Headless wgpu device, one-frame render and texture readback into an `Image`.
 
+use std::convert::Infallible;
+
 use palantir::glam::UVec2;
 use palantir::internals;
 use palantir::internals::{OwnedTarget, TargetSpec, TestGpu, headless_test_gpu};
@@ -8,7 +10,6 @@ use palantir::{
     ColorScheme, DebugOverlayConfig, FramePaint, Image, OffscreenHost, OffscreenTime, Palette,
     Preference, RgbaF32, SystemScale, TextShaper, Ui,
 };
-use std::convert::Infallible;
 
 use crate::fixtures::DARK_BG;
 use crate::theme;
@@ -170,7 +171,7 @@ impl<A: 'static> VisualRig<A> {
             },
         );
 
-        self.host.ui_mut().theme_mut().window_bg = self.clear;
+        self.host.set_window_bg(self.clear);
         let report = self
             .host
             .set_system_scale(self.scale)

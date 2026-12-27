@@ -1,5 +1,7 @@
 //! Where a sweep measures: a screen's content on a surface.
 
+use glam::{UVec2, Vec2};
+
 use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE, Scene, SceneFrame};
 use crate::damage::bench::sweep::policy::FrameFacts;
 use crate::damage::bench::sweep::scenario::{REFERENCE, Scenario, Scope};
@@ -18,7 +20,6 @@ use crate::ui::window_frames::presenter::present_facts::rows_per_mpx;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
-use glam::{UVec2, Vec2};
 
 /// What a frame repaints under its damage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -216,7 +217,7 @@ impl Stage {
             .collect()
     }
 
-    pub(crate) fn record<S: Scene>(&self, scene: &mut SceneFrame<S>, ui: &mut Ui<S::Action>) {
+    pub(crate) fn record<S: Scene>(&self, scene: &SceneFrame<S>, ui: &mut Ui<S::Action>) {
         match self.content {
             Content::Scene => scene.record(ui),
             Content::Dense => dense(ui),

@@ -75,7 +75,7 @@
 //! | flag | default | what it does |
 //! | --- | --- | --- |
 //! | `winit` | yes | The winit-backed [`WinitHost`]; without it only [`OffscreenHost`] exists. Implies `system-clipboard`. |
-//! | `system-clipboard` | via `winit` | Backs [`Clipboard`] with the OS clipboard; [`OffscreenHost`] opts in via [`OffscreenHostBuilder::system_clipboard`], and [`WinitHost`] opts out via [`WinitHostBuilder::system_clipboard`]. Otherwise an in-process buffer. |
+//! | `system-clipboard` | via `winit` | Backs the clipboard with the desktop's; [`OffscreenHost`] opts in via [`OffscreenHostBuilder::system_clipboard`], and [`WinitHost`] opts out via [`WinitHostBuilder::system_clipboard`]. Otherwise an in-process buffer. |
 //! | `gpu-debug-markers` | no | GPU debug groups around every draw step for RenderDoc / Xcode captures; costs two commands and a label copy per step. |
 //! | `profile-with-tracy` | no | A Tracy zone per frame pass and a frame set per window. Needs the Tracy viewer. |
 //! | `internals` | no | The `internals` module (fixtures, the headless test GPU, the reach-ins tests and benches read), and the benchmark drivers with the facade `palantir-showcase/benches` calls. Every test and bench build of this crate turns it on. **Not a supported API.** |
@@ -234,8 +234,6 @@ pub use animation::animation_spec::AnimationSpec;
 pub use animation::easing::Easing;
 pub use animation::motion_role::MotionRole;
 pub use animation::paint_curve::PaintCurve;
-pub use clipboard::Clipboard;
-pub use clipboard::error::ClipboardError;
 pub use common::content_hash::ContentHash;
 pub use common::error_chain::ErrorChain;
 pub use common::platform::{PLATFORM, Platform};
@@ -320,15 +318,10 @@ pub use primitives::identity::widget_id::WidgetId;
 pub use primitives::input::focus_policy::FocusPolicy;
 pub use primitives::input::ime_preedit::ImePreedit;
 pub use primitives::input::input_event::InputEvent;
-pub use primitives::input::input_policy::InputPolicy;
 pub use primitives::input::interaction::click::Click;
 pub use primitives::input::interaction::drag::{Drag, DragPhase};
-pub use primitives::input::interaction::drag_state::DragState;
 pub use primitives::input::interaction::input_delta::InputDelta;
-pub use primitives::input::interaction::pointer_action::PointerAction;
-pub use primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
-pub use primitives::input::interaction::pointer_button_state::PointerButtonState;
-pub use primitives::input::interaction::pointer_edge::PointerEdge;
+pub use primitives::input::interaction::press_state::PressState;
 pub use primitives::input::interaction::response::Response;
 pub use primitives::input::interaction::scroll_delta::ScrollDelta;
 pub use primitives::input::interaction::scroll_input::ScrollInput;
@@ -339,11 +332,11 @@ pub use primitives::input::keyboard::key_press::KeyPress;
 pub use primitives::input::keyboard::key_text::KeyText;
 pub use primitives::input::keyboard::modifiers::Modifiers;
 pub use primitives::input::pointer::{PointerButton, PointerEvent, PointerKind};
+pub use primitives::input::pointer_wake::PointerWake;
 pub use primitives::input::sense::Sense;
 pub use primitives::input::shortcut::error::ParseShortcutError;
 pub use primitives::input::shortcut::{Shortcut, ShortcutMods};
 pub use primitives::input::tab_end::TabEnd;
-pub use primitives::input::watch::{KeyboardWake, PointerWake};
 pub use primitives::input::zoom_factor::ZoomFactor;
 pub use primitives::layout::align::{Align, HAlign, VAlign};
 pub use primitives::layout::anchor::{Anchor, AnchorAlign};
@@ -465,9 +458,9 @@ pub use ui::inspected_widget::InspectedWidget;
 pub use ui::layer_scope::LayerScope;
 pub use ui::loop_policy::LoopPolicy;
 pub use ui::overlay_close::OverlayClose;
-pub use ui::record_pass::RecordPass;
 pub use ui::recorder::Recording;
 pub use ui::routes::OpenEdit;
+pub use ui::shown_frame::ShownFrame;
 pub use ui::ui_preferences::UiPreferences;
 pub use ui::window::Window;
 pub use ui::window_settings::WindowSettings;
@@ -536,7 +529,7 @@ pub use widgets::tooltip::Tooltip;
 pub use widgets::tooltip::TooltipResponse;
 pub use window::cursor_icon::CursorIcon;
 pub use window::error::ScreenshotError;
-pub use window::screenshot::{Screenshot, ScreenshotId};
+pub use window::screenshot::Screenshot;
 pub use window::vsync::Vsync;
 pub use window::waker::Waker;
 pub use window::window_commands::WindowCommand;

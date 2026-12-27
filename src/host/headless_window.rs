@@ -4,6 +4,10 @@
 //! [`OffscreenHost`]: crate::OffscreenHost
 //! [`Harness`]: crate::Harness
 
+use std::num::NonZeroU32;
+use std::sync::Arc;
+use std::time::Duration;
+
 use crate::display::system_scale::SystemScale;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::device::gpu_wait::GpuWait;
@@ -27,9 +31,6 @@ use crate::ui::window_frames::presenter::built_frame::CpuFrame;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::window::window_commands::WindowCommands;
 use crate::window::window_token::WindowToken;
-use std::num::NonZeroU32;
-use std::sync::Arc;
-use std::time::Duration;
 
 /// A headless host's one window: the CPU half, the window's frames, the wakes its waker sends, the
 /// display facts the host reports, and the window commands its last frame recorded. Each frame
@@ -196,6 +197,7 @@ impl<A: 'static> HeadlessWindow<A> {
             system_scale: self.system_scale,
             refresh_millihertz: self.refresh_millihertz,
             now,
+            // No window manager hides it.
             shown_again: false,
         }
     }
@@ -210,13 +212,6 @@ impl<A: 'static> HeadlessWindow<A> {
     /// time; whether a wake came.
     pub(super) fn wait_for_wake(&self, timeout: Duration) -> bool {
         self.wake.wait(timeout)
-    }
-
-    /// Ask the window to close, as its app does: the next frame reads the request, and the wake
-    /// has a settle run that frame.
-    pub(super) fn request_close(&mut self) {
-        self.frames.request_close();
-        self.wake.wake();
     }
 
     /// Report `scheme` as the system's; `None` reports none.

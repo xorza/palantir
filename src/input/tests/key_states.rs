@@ -1,35 +1,61 @@
 //! A key's three states, whatever the modifiers, beside the exact chord.
 
+use glam::UVec2;
+
 use crate::host::harness::Harness;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::shortcut::Shortcut;
-use crate::ui::internals::Ui;
-use glam::UVec2;
+use crate::ui::Ui;
 
-fn states(h: &mut Harness, key: Key) -> [bool; 3] {
-    h.frame_value(|ui: &mut Ui| [ui.key_pressed(key), ui.key_held(key), ui.key_released(key)])
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum KeyEdge {
+    Down,
+    Up,
+}
+
+/// Whether `key` went down, is held, and came up in the frame, whose record has its rows for the
+/// next.
+fn states(h: &mut Harness<KeyEdge>, key: Key) -> [bool; 3] {
+    let mut held = false;
+    let edges = h.acts(|ui| {
+        ui.on_key(key, |_| KeyEdge::Down);
+        ui.on_key_release(key, || KeyEdge::Up);
+        held = ui.key_held(key);
+    });
+    [
+        edges.contains(&KeyEdge::Down),
+        held,
+        edges.contains(&KeyEdge::Up),
+    ]
+}
+
+fn harness() -> Harness<KeyEdge> {
+    Harness::acting(UVec2::new(64, 48))
 }
 
 /// Ctrl+Esc reads as Esc pressed and held, and not as the bare chord; the next frame reads it
 /// held alone; its release reads released alone, once.
 #[test]
 fn a_key_reads_pressed_held_and_released_whatever_the_modifiers() {
-    let mut h = Harness::mono(UVec2::new(64, 48));
+    let mut chords = Harness::acting::<&'static str>(UVec2::new(64, 48));
+    let rows = |ui: &mut Ui<&'static str>| {
+        ui.on_key(Key::Escape, |_| "key");
+        ui.on_shortcut(Key::Escape, |_| "bare chord");
+        ui.on_shortcut(Shortcut::ctrl('a'), |_| "another chord");
+    };
+    chords.frame(rows);
+    chords.hold_modifiers(Modifiers::CTRL);
+    chords.key_down(Key::Escape);
+    assert_eq!(chords.acts(rows), ["key"]);
+
+    let mut h = harness();
     states(&mut h, Key::Escape);
     h.hold_modifiers(Modifiers::CTRL);
     h.key_down(Key::Escape);
-    let chord = h.frame_value(|ui: &mut Ui| {
-        [
-            ui.key_pressed(Key::Escape),
-            ui.key_held(Key::Escape),
-            ui.shortcut_pressed(Key::Escape),
-            ui.shortcut_pressed(Shortcut::ctrl('a')),
-        ]
-    });
-    assert_eq!(chord, [true, true, false, false]);
+    assert_eq!(states(&mut h, Key::Escape), [true, true, false]);
     assert_eq!(states(&mut h, Key::Escape), [false, true, false]);
     h.hold_modifiers(Modifiers::NONE);
     assert_eq!(
@@ -48,7 +74,7 @@ fn a_key_reads_pressed_held_and_released_whatever_the_modifiers() {
 /// release and holds nothing more; a release of a key never down reads nothing.
 #[test]
 fn a_hold_counts_each_press_once() {
-    let mut h = Harness::mono(UVec2::new(64, 48));
+    let mut h = harness();
     let space = Key::Char(' ');
     states(&mut h, space);
     h.key(space);
@@ -65,6 +91,7 @@ fn a_hold_counts_each_press_once() {
     h.key_up(space);
     assert_eq!(states(&mut h, space), [false, false, true], "a repeat");
 
+    states(&mut h, Key::Enter);
     h.key_down(Key::Enter);
     h.on_input(InputEvent::KeyDown {
         key: Key::Enter,
@@ -82,6 +109,7 @@ fn a_hold_counts_each_press_once() {
     h.key_up(Key::Enter);
     assert_eq!(states(&mut h, Key::Enter), [false, false, true]);
 
+    states(&mut h, Key::F2);
     h.key_down(Key::F2);
     h.key_down(Key::F2);
     states(&mut h, Key::F2);
@@ -92,6 +120,7 @@ fn a_hold_counts_each_press_once() {
         "a lost release"
     );
 
+    states(&mut h, Key::Tab);
     h.key_up(Key::Tab);
     assert_eq!(
         states(&mut h, Key::Tab),
@@ -104,7 +133,7 @@ fn a_hold_counts_each_press_once() {
 /// chord's letter does.
 #[test]
 fn a_letter_reads_whatever_shift_does_to_it() {
-    let mut h = Harness::mono(UVec2::new(64, 48));
+    let mut h = harness();
     let w = Key::Char('w');
     states(&mut h, w);
     h.hold_modifiers(Modifiers::SHIFT);
@@ -124,30 +153,31 @@ fn a_letter_reads_whatever_shift_does_to_it() {
 
 #[test]
 fn focus_loss_releases_every_held_key() {
-    let mut h = Harness::mono(UVec2::new(64, 48));
-    let both = |h: &mut Harness| {
-        h.frame_value(|ui: &mut Ui| {
-            [
-                ui.key_held(Key::Char('w')),
-                ui.key_released(Key::Char('w')),
-                ui.key_held(Key::ArrowUp),
-                ui.key_released(Key::ArrowUp),
-            ]
-        })
+    let mut h = harness();
+    let keys = [Key::Char('w'), Key::ArrowUp];
+    let both = |h: &mut Harness<KeyEdge>| {
+        let mut held = [false; 2];
+        let edges = h.acts(|ui| {
+            for key in keys {
+                ui.on_key_release(key, || KeyEdge::Up);
+            }
+            held = keys.map(|key| ui.key_held(key));
+        });
+        (held, edges.len())
     };
     both(&mut h);
     h.key_down(Key::Char('w'));
     h.key_down(Key::ArrowUp);
-    assert_eq!(both(&mut h), [true, false, true, false]);
+    assert_eq!(both(&mut h), ([true; 2], 0));
     h.on_input(InputEvent::SurfaceFocusLost);
-    assert_eq!(both(&mut h), [false, true, false, true]);
+    assert_eq!(both(&mut h), ([false; 2], 2));
 }
 
 /// A reader of a key wakes a frame on its press and its release, with nothing focused; another
 /// key's release wakes nothing.
 #[test]
 fn a_read_key_wakes_on_its_press_and_release() {
-    let mut h = Harness::mono(UVec2::new(64, 48));
+    let mut h = harness();
     let space = Key::Char(' ');
     states(&mut h, space);
     assert!(h.key_down(space).repaint_requested, "the press");
@@ -168,7 +198,7 @@ fn a_read_key_wakes_on_its_press_and_release() {
 fn an_unwatched_release_is_forgotten() {
     let q = Key::Char('q');
     for end in [InputEvent::KeyUp { key: q }, InputEvent::SurfaceFocusLost] {
-        let mut h = Harness::mono(UVec2::new(64, 48));
+        let mut h = harness();
         h.frame(|_| {});
         assert!(!h.key_down(q).repaint_requested, "{end:?}: the press");
         assert!(!h.on_input(end).repaint_requested, "{end:?}");

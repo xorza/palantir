@@ -1,6 +1,10 @@
 //! IME text: commits typed in place among key presses, split between characters, and the preedit a
 //! focused widget reads.
 
+use std::convert::Infallible;
+
+use glam::UVec2;
+
 use crate::common::span::Span;
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -8,12 +12,11 @@ use crate::primitives::input::ime_preedit::ImePreedit;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
-use crate::primitives::input::watch::KeyboardWake;
-use crate::ui::internals::Ui;
+use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
+use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
-use glam::UVec2;
 
 const SURFACE: UVec2 = UVec2::new(300, 80);
 
@@ -37,7 +40,7 @@ fn focused_field() -> FocusedField {
     FocusedField { h, buf }
 }
 
-fn record(ui: &mut Ui, buf: &mut String) {
+fn record(ui: &mut Ui<Infallible>, buf: &mut String) {
     TextEdit::live(ui, field(), buf).show(ui);
 }
 
@@ -59,7 +62,7 @@ fn a_composition_behind_tab_goes_to_the_next_field() {
     let next = WidgetId::from_hash("ime-next");
     let mut bufs = [String::new(), String::new()];
     let mut h = Harness::new(SURFACE);
-    let mut record = |ui: &mut Ui| {
+    let mut record = |ui: &mut Ui<Infallible>| {
         Panel::vstack().auto_id().show(ui, |ui| {
             for (id, buf) in [field(), next].into_iter().zip(&mut bufs) {
                 TextEdit::live(ui, id, buf).show(ui);
@@ -80,26 +83,27 @@ fn a_composition_behind_tab_goes_to_the_next_field() {
 }
 
 /// A commit longer than one press holds splits between characters (3 bytes each, four to a 14-byte
-/// press) and arrives whole, control characters dropped and held modifiers ignored: Ctrl held while
-/// an input method commits `z` types `z`.
+/// press) for a row of presses, and reaches a field whole, control characters dropped and held
+/// modifiers ignored: Ctrl held while an input method commits `z` types `z`.
 #[test]
 fn a_commit_splits_between_characters_and_types_whole() {
     let FocusedField { mut h, mut buf } = focused_field();
     let text = "日本語の文章を入力する";
     h.hold_modifiers(Modifiers::CTRL);
     h.insert_text("日本語の文章を入力する\tz\n");
-    let pieces = h.frame_value(|ui| {
-        let pieces: Vec<String> = ui
-            .keyboard_events(KeyboardWake::NONE)
-            .iter()
-            .map(|press| press.text.as_str().to_owned())
-            .collect();
-        record(ui, &mut buf);
-        pieces
-    });
-    // 11 three-byte characters and `z`: 4 + 4 + 3 characters, the third piece taking `z`.
-    assert_eq!(pieces, ["日本語の", "文章を入", "力するz"]);
+    h.frame(|ui| record(ui, &mut buf));
     assert_eq!(buf, format!("{text}z"));
+
+    let mut h = Harness::acting::<String>(SURFACE);
+    let rows = |ui: &mut Ui<String>| {
+        Block::new().id(field()).focusable(true).size(10.0).show(ui);
+        ui.on_keys(|press| press.text.as_str().to_owned());
+    };
+    h.frame(rows);
+    h.ui_mut().set_focus(field());
+    h.insert_text("日本語の文章を入力する\tz\n");
+    // 11 three-byte characters and `z`: 4 + 4 + 3 characters, the third piece taking `z`.
+    assert_eq!(h.acts(rows), ["日本語の", "文章を入", "力するz"]);
 }
 
 /// The preedit belongs to the focused widget: read as the last event left it, its cursor a byte

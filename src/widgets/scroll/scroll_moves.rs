@@ -8,7 +8,6 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::scroll_delta::page_step;
 use crate::primitives::input::interaction::scroll_input::ScrollInput;
-use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
@@ -53,20 +52,6 @@ impl ScrollMoves {
         };
         ui.behave(id, id, moves);
         ui.behave_on_keys_within(AxisKeys::SCOPE, id, moves);
-        if ui.is_focus_within(id) {
-            for key in [
-                Key::ArrowUp,
-                Key::ArrowDown,
-                Key::ArrowLeft,
-                Key::ArrowRight,
-                Key::PageUp,
-                Key::PageDown,
-                Key::Home,
-                Key::End,
-            ] {
-                ui.watch_key(key);
-            }
-        }
     }
 
     /// Take the clicks of the track `track` and the drags of the thumb `thumb` on it, the bar along

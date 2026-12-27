@@ -199,7 +199,7 @@ impl<T: App + 'static> WinitRuntime<T> {
             }
             UserEvent::Read(token, task) => {
                 if let Some(win) = self.windows.by_token(token) {
-                    task(&self.app, win.ui());
+                    task(&self.app, win.shown());
                 }
             }
             UserEvent::Shot(token, ask) => {
@@ -384,19 +384,14 @@ impl<T: App + 'static> WinitRuntime<T> {
         Ok(true)
     }
 
-    /// Apply every window's queued commands in order; a request to close is noted on its window. A
-    /// window that fails to open is logged and left closed.
+    /// Apply every window's queued commands in order. A window that fails to open is logged and
+    /// left closed.
     fn drain_window_requests(&mut self, event_loop: &ActiveEventLoop) {
         // Taken out so the creates below can borrow `self`; put back to keep the buffer.
         let mut commands = mem::take(&mut self.pending_commands);
         for command in commands.drain() {
             match command {
                 WindowCommand::Close(token) => self.close_window(token),
-                WindowCommand::RequestClose(token) => {
-                    if let Some(win) = self.windows.by_token(token) {
-                        win.ask_close();
-                    }
-                }
                 WindowCommand::Open { token, config } => {
                     if let Err(error) = self.spawn_window(event_loop, token, &config) {
                         log::error!("open_window {token:?} failed: {error}");
@@ -405,24 +400,6 @@ impl<T: App + 'static> WinitRuntime<T> {
             }
         }
         self.pending_commands = commands;
-    }
-
-    /// Run the close frame of each window its app asked to close, once the window may run a frame the
-    /// app drives; whether one ran. What those frames file waits for the next turn of the loop, and
-    /// each presents nothing, so two windows that ask each other run one a refresh.
-    ///
-    /// # Errors
-    ///
-    /// [`Self::draw`]'s.
-    fn draw_asked_closes(&mut self, now: Instant) -> Result<bool, WinitHostError> {
-        let mut ran = false;
-        for slot in self.windows.slots() {
-            if self.windows.at(slot).take_asked_close(now) {
-                self.draw(slot, FrameTurn::Close)?;
-                ran = true;
-            }
-        }
-        Ok(ran)
     }
 
     /// Where the device is lost, run the frame of each window due at `now`, which recovers it;
@@ -478,7 +455,7 @@ impl<T: App + 'static> WinitRuntime<T> {
     ///
     /// # Errors
     ///
-    /// [`Self::draw`]'s, of a window its app asked to close or one that recovers a lost device.
+    /// [`Self::draw`]'s, of a window that recovers a lost device.
     pub(super) fn next(
         &mut self,
         event_loop: &ActiveEventLoop,
@@ -493,24 +470,13 @@ impl<T: App + 'static> WinitRuntime<T> {
         if self.windows.is_empty() {
             return Ok(LoopNext::Again);
         }
-        if self.draw_asked_closes(now)? {
-            return Ok(LoopNext::Again);
-        }
         if self.draw_due_on_lost_device(now)? {
             return Ok(LoopNext::Again);
         }
         self.repaint_on_shared_change();
-        let asked_closes = self
-            .windows
-            .iter()
-            .filter_map(|win| win.asked_close_at(now))
-            .min();
         Ok(self
             .windows
             .wake(now)
-            .into_iter()
-            .chain(asked_closes)
-            .min()
             .map_or(LoopNext::Wait, LoopNext::Until))
     }
 

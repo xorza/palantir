@@ -323,7 +323,7 @@ mod tests {
         let mut shell = Shell::open(Page::Drag, h.assets());
         h.session(&mut shell).settle().unwrap();
         let center =
-            |h: &Harness<Action>, id| h.ui().response_for(id).layout_rect.unwrap().center();
+            |h: &Harness<Action>, id| h.shown().response_for(id).layout_rect.unwrap().center();
         let open = center(&h, Tray::Keep.id()) - Vec2::new(125.0, 0.0);
         for (from, to, tray) in [
             (0, open, None),

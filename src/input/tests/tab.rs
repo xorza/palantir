@@ -1,6 +1,11 @@
 //! Keyboard focus: where Tab and Shift+Tab land and in which domain, scopes that keep the press, the focus ring, overlays.
 
+use std::cell::Cell;
+
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
+use crate::host::harness::test_internals::Taking;
 use crate::internals::bound::Bound;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_class::KeyFilter;
@@ -10,12 +15,14 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::scene::layer::Layer;
 use crate::ui;
+use crate::ui::commands::Commands;
 use crate::ui::internals::Ui;
 use crate::ui::recorder::Recording;
+use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
+use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
 const SURFACE: UVec2 = UVec2::new(200, 200);
 
@@ -383,35 +390,39 @@ fn tab_wakes_a_frame_only_for_a_stop() {
     }
 }
 
-/// The key an app moves focus by is not the new holder's too: Space or Enter read by the app, which
-/// focuses a button recorded after it, clicks nothing, and the next one does.
+/// The key an app moves focus by is not the new holder's too: Space or Enter taken by a row that
+/// focuses a button clicks nothing, and the next one does.
 #[test]
 fn the_key_that_focuses_a_button_does_not_click_it() {
-    use crate::widgets::button::Button;
-
+    #[derive(Clone, Copy)]
+    enum Act {
+        Focus,
+        Click,
+    }
     for key in [Key::Char(' '), Key::Enter] {
-        let record = |ui: &mut Ui| {
-            Panel::vstack()
-                .auto_id()
-                .show(ui, |ui| {
-                    if ui.focused().is_none() && ui.key_pressed(key) {
-                        ui.set_focus(id("button"));
+        let clicks = Cell::new(0);
+        let mut app = Taking::new(
+            |act, _: &Window, commands: &mut Commands<Act>| match act {
+                Act::Focus => commands.focus(id("button")),
+                Act::Click => clicks.set(clicks.get() + 1),
+            },
+            |ui| {
+                Panel::vstack().auto_id().show(ui, |ui| {
+                    if ui.focused().is_none() {
+                        ui.on_key(key, |_| Act::Focus);
                     }
-                    Button::new().id(id("button")).show(ui).clicked()
-                })
-                .inner
-        };
-        let mut h = Harness::mono(SURFACE);
-        h.frame_value(record);
-        for (press, clicks) in [(1, 0), (2, 1)] {
+                    let button = Button::new().id(id("button")).show(ui);
+                    button.on_click(ui, |_| Act::Click);
+                });
+            },
+        );
+        let mut h = Harness::acting(SURFACE);
+        h.frame_app(&mut app);
+        for want in [0, 1] {
             h.key(key);
-            let passes = h.frame_passes(record);
-            assert_eq!(
-                passes.count_where(|&clicked| clicked),
-                clicks,
-                "{key:?} {press}"
-            );
-            assert_eq!(h.ui().focused(), Some(id("button")), "{key:?} {press}");
+            h.settled(&mut app);
+            assert_eq!(clicks.get(), want, "{key:?}");
+            assert_eq!(h.ui().focused(), Some(id("button")), "{key:?} {want}");
         }
     }
 }
@@ -424,28 +435,23 @@ fn a_scope_that_takes_focus_keeps_tab() {
         (KeyFilter::ACCELERATOR | KeyFilter::FOCUS, true),
         (KeyFilter::ACCELERATOR, false),
     ] {
-        let mut h = Harness::mono(SURFACE);
-        let mut record = |ui: &mut Ui| {
+        let record = |ui: &mut Ui<()>| {
             Panel::vstack()
                 .id(id("root"))
                 .input_scope(filter)
                 .show(ui, |ui| {
                     stop(ui, "a");
                     stop(ui, "b");
-                    ui.shortcut_pressed(Shortcut::new(ShortcutMods::NONE, Key::Tab))
-                })
-                .inner
+                    ui.on_shortcut(Shortcut::new(ShortcutMods::NONE, Key::Tab), |_| ());
+                });
         };
-        h.frame(|ui| {
-            record(ui);
-        });
+        let mut h = Harness::acting(SURFACE);
+        h.frame(record);
         h.ui_mut().set_focus(id("a"));
-        h.frame(|ui| {
-            record(ui);
-        });
+        h.frame(record);
         h.key(Key::Tab);
-        let read = h.frame_value(&mut record);
-        assert_eq!(read, keeps, "{filter:?}: the root reads Tab");
+        let taken = !h.acts(record).is_empty();
+        assert_eq!(taken, keeps, "{filter:?}: the root takes Tab");
         let want = if keeps { "a" } else { "b" };
         assert_eq!(h.ui().focused(), Some(id(want)), "{filter:?}: focus");
     }
@@ -769,36 +775,31 @@ fn arrows_walk_an_arrow_group() {
 #[test]
 fn a_key_that_moves_focus_behind_space_leaves_the_press_with_its_button() {
     use crate::primitives::layout::axis::Axis;
-    use crate::widgets::button::Button;
 
-    let record = |ui: &mut Ui| {
+    let record = |ui: &mut Ui<&'static str>| {
         Panel::vstack()
             .auto_id()
             .arrow_focus(Axis::Y)
             .show(ui, |ui| {
-                ["a", "b"].map(|name| Button::new().id(id(name)).show(ui).clicked())
-            })
-            .inner
+                for name in ["a", "b"] {
+                    let button = Button::new().id(id(name)).show(ui);
+                    button.on_click(ui, move |_| name);
+                }
+            });
     };
-    for (from, key, want, to) in [
-        ("a", Key::ArrowDown, [1, 0], "b"),
-        ("b", Key::Home, [0, 1], "a"),
-        ("a", Key::End, [1, 0], "b"),
+    for (from, key, to) in [
+        ("a", Key::ArrowDown, "b"),
+        ("b", Key::Home, "a"),
+        ("a", Key::End, "b"),
     ] {
-        let mut h = Harness::mono(SURFACE);
-        h.frame_value(record);
+        let mut h = Harness::acting(SURFACE);
+        h.frame(record);
         h.ui_mut().set_focus(id(from));
-        h.frame_value(record);
+        h.frame(record);
         h.type_text(" ");
         h.key(key);
-        let mut clicks = [0; 2];
-        for _ in 0..3 {
-            let passes = h.step_passes(record);
-            for (count, clicked) in clicks.iter_mut().zip(*passes.a()) {
-                *count += u32::from(clicked);
-            }
-        }
-        assert_eq!(clicks, want, "Space on {from}, then {key:?}");
+        h.prime(3, record);
+        assert_eq!(h.take_actions(), [from], "Space on {from}, then {key:?}");
         assert_eq!(
             h.ui().focused(),
             Some(id(to)),

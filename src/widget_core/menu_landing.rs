@@ -1,5 +1,7 @@
 //! Where focus lands in a menu the keyboard opens or enters.
 
+use std::convert::Infallible;
+
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::shortcut::Shortcut;
@@ -8,7 +10,6 @@ use crate::ui::behavior::{Behavior, WidgetInput};
 use crate::ui::commands::UiCommands;
 use crate::ui::recorder::Recorder;
 use crate::ui::window::Window;
-use std::convert::Infallible;
 
 /// The row a menu the keyboard opens focuses, as WAI-ARIA's menu button and select-only
 /// combobox move visual focus on open
@@ -41,8 +42,6 @@ impl MenuLanding {
     /// Have the first Up or Down move focus into the menu `menu`, recording now, while it holds none,
     /// as in one the pointer opened: Down to this row, Up to this [`Self::Row`] or else to the last.
     pub(crate) fn enter_by_arrow(self, ui: &mut Recorder, menu: WidgetId) {
-        ui.watch_shortcut(Key::ArrowDown);
-        ui.watch_shortcut(Key::ArrowUp);
         let landing = self;
         ui.behave(menu, menu, EntersByArrow { menu, landing });
     }

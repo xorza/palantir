@@ -1,12 +1,10 @@
 //! The offscreen host's frames, targets and screenshots.
 
-use crate::renderer::frontend::composer::paint_order::test_internals::GroupCloses;
-use crate::ui::internals::Ui;
-use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
-use crate::ui::window_frames::presenter::present_facts::PaintPath;
 use std::cell::Cell;
 
 use super::*;
+use glam::UVec2;
+
 use crate::damage::Damage;
 use crate::diagnostics::DebugOverlayConfig;
 use crate::gpu::frame::submission::Route;
@@ -20,12 +18,16 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
+use crate::renderer::frontend::composer::paint_order::test_internals::GroupCloses;
 use crate::shape::Shape;
 use crate::text::shaper::TextShaper;
 use crate::ui::host_facts::HostFacts;
+use crate::ui::internals::Ui;
 use crate::ui::resources::UiResources;
 use crate::ui::window_frames::WindowFrames;
+use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
 use crate::ui::window_frames::presenter::built_frame::{BuiltFrame, CpuFrame};
+use crate::ui::window_frames::presenter::present_facts::PaintPath;
 use crate::ui::window_frames::window_spec::WindowSpec;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
@@ -36,7 +38,6 @@ use crate::window::screenshot::Screenshot;
 use crate::window::waker::Waker;
 use crate::window::window_commands::WindowCommands;
 use crate::window::window_config::WindowConfig;
-use glam::UVec2;
 
 impl OffscreenHost {
     /// The frame `target` describes at the host's time, as [`Self::frame`] runs it.
@@ -102,23 +103,18 @@ fn frames(token: WindowToken, shared: &UiResources) -> WindowFrames<Infallible> 
     WindowFrames::new(spec, shared)
 }
 
-/// A host with no window lifecycle drains a quiet frame as a windowed one does (the veto lives a
-/// frame either way), keeps the *levels* the recorder reads back, and records no command.
+/// A host with no window lifecycle keeps the *levels* the recorder reads back over a quiet frame,
+/// and records no command.
 #[test]
-fn a_quiet_frame_records_no_command_and_clears_the_veto() {
+fn a_quiet_frame_records_no_command_and_keeps_the_cursor() {
     let shared = UiResources::isolated_mono();
     let mut quiet = frames(WindowToken(1), &shared);
-    quiet.ui_mut().keep_open();
     quiet.ui_mut().request_cursor(CursorIcon::Text);
     let mut commands = WindowCommands::default();
 
     record_window_commands(&mut quiet, &mut commands);
 
     assert!(commands.as_slice().is_empty());
-    assert!(
-        !quiet.ui().window_requests().close_vetoed,
-        "a veto against a close that was never requested must not persist"
-    );
     assert_eq!(
         quiet.ui().cursor(),
         CursorIcon::Text,
@@ -133,9 +129,10 @@ fn a_frame_records_its_window_commands_and_the_next_replaces_them() {
     let shared = UiResources::isolated_mono();
     let mut host = frames(WindowToken(1), &shared);
     let mut commands = WindowCommands::default();
-    host.ui_mut()
-        .open_window(WindowToken(9), WindowConfig::new("other"));
-    host.ui_mut().close_window(WindowToken(4));
+    host.command(|commands| {
+        commands.open_window(WindowToken(9), WindowConfig::new("other"));
+        commands.close_window(WindowToken(4));
+    });
 
     record_window_commands(&mut host, &mut commands);
     assert_eq!(
@@ -162,11 +159,11 @@ fn a_painted_frame_leaves_its_window_commands_to_read() {
         .shaper(TextShaper::test_mono())
         .build();
     let texture = gpu.target("palantir.offscreen.commands", UVec2::new(8, 8));
-    let mut app = |ui: &mut Ui| {
-        ui.open_window(WindowToken(1), WindowConfig::new("other"));
-        ui.close_window(WindowToken(2));
-    };
-    host.frame(texture.as_target(), &mut app);
+    host.frames_mut().command(|commands| {
+        commands.open_window(WindowToken(1), WindowConfig::new("other"));
+        commands.close_window(WindowToken(2));
+    });
+    host.frame(texture.as_target(), &mut |_: &mut Ui| {});
     assert_eq!(
         host.window_commands(),
         [
@@ -221,7 +218,7 @@ fn a_retained_partial_frame_repaints_the_target_in_place() {
         .shaper(TextShaper::test_mono())
         .retained_target(true)
         .build();
-    host.ui_mut().theme_mut().window_bg = RgbaF32::BLACK;
+    host.set_window_bg(RgbaF32::BLACK);
     let texture = gpu.target("palantir.offscreen.retained", UVec2::new(32, 8));
     let color = Cell::new(RgbaF32::WHITE);
     let mut app = |ui: &mut Ui| {
@@ -289,7 +286,7 @@ fn a_retained_target_keeps_no_damage_outline() {
             .shaper(TextShaper::test_mono())
             .retained_target(retained)
             .build();
-        host.ui_mut().theme_mut().window_bg = RgbaF32::BLACK;
+        host.set_window_bg(RgbaF32::BLACK);
         host
     };
     let mut retained = host(true);
@@ -439,41 +436,39 @@ fn a_screenshot_request_carries_to_the_frame_that_paints_it() {
     let mut host = OffscreenHost::builder(gpu.handles())
         .shaper(TextShaper::test_mono())
         .build();
-    let asked = Cell::new(None);
-    let scene = |ui: &mut Ui, ask: bool| {
+    let mut scene = |ui: &mut Ui| {
         Block::new()
             .id_salt("tile")
             .at((18.0, 8.0))
             .size(10.0)
             .chrome(Chrome::new(RgbaF32::hex(0xd23f7a)))
             .show(ui);
-        if ask {
-            asked.set(
-                ui.request_screenshot(Some(Rect::new(20.0, 10.0, 30.0, 20.0)))
-                    .ok(),
-            );
-        }
     };
 
     let large = gpu.target("palantir.offscreen.capture.large", UVec2::new(64, 48));
+    host.frame(large.as_target(), &mut scene);
+    let asked = host
+        .frames_mut()
+        .ask_screenshot(Some(Rect::new(20.0, 10.0, 30.0, 20.0)))
+        .expect("the region has pixels in the large window");
     let spec = host.spec(large.as_target());
-    let mut asking = |ui: &mut Ui| scene(ui, true);
-    let CpuFrame { recorded, .. } = host.record(spec, &mut asking);
+    let CpuFrame { recorded, .. } = host.record(spec, &mut scene);
     assert!(
         recorded.repaint_requested(),
         "the unpainted request asks for a frame"
     );
 
     let small = gpu.target("palantir.offscreen.capture.small", UVec2::new(32, 24));
-    let mut still = |ui: &mut Ui| scene(ui, false);
-    host.frame(small.as_target(), &mut still);
+    host.frame(small.as_target(), &mut scene);
     let target = small.read_back();
     host.wait_for_gpu();
-    host.frame(small.as_target(), &mut still);
+    host.frame(small.as_target(), &mut scene);
     let shot = host
-        .ui()
-        .screenshot_taken(asked.get().unwrap())
-        .expect("the carried request lands once the device finishes its copy");
+        .window
+        .frames
+        .screenshot_taken(asked)
+        .expect("the carried request lands once the device finishes its copy")
+        .expect("the region has pixels");
     assert_eq!(shot.region(), Rect::new(20.0, 10.0, 12.0, 14.0));
     let image = shot.image();
     assert_eq!(image.size(), UVec2::new(12, 14));
@@ -503,20 +498,25 @@ fn a_whole_window_ask_takes_the_window_that_paints_it() {
     };
     let empty = Rect::new(4.0, 4.0, 0.0, 3.0);
     assert_eq!(
-        host.ui_mut().request_screenshot(Some(empty)),
+        host.frames_mut().ask_screenshot(Some(empty)),
         Err(ScreenshotError::EmptyRegion)
     );
     for size in [UVec2::new(100, 100), UVec2::new(200, 150)] {
         let asked = host
-            .ui_mut()
-            .request_screenshot(None)
+            .frames_mut()
+            .ask_screenshot(None)
             .expect("room for one");
         let target = gpu.target("palantir.offscreen.capture.whole", size);
         host.frame(target.as_target(), &mut app);
         let pixels = target.read_back();
         host.wait_for_gpu();
         host.frame(target.as_target(), &mut app);
-        let shot = host.ui().screenshot_taken(asked).expect("it lands");
+        let shot = host
+            .window
+            .frames
+            .screenshot_taken(asked)
+            .expect("it lands")
+            .expect("the region has pixels");
         assert_eq!(
             shot.region(),
             Rect::new(0.0, 0.0, size.x as f32, size.y as f32)
@@ -525,7 +525,7 @@ fn a_whole_window_ask_takes_the_window_that_paints_it() {
     }
     let outside = Rect::new(200.0, 0.0, 10.0, 10.0);
     assert_eq!(
-        host.ui_mut().request_screenshot(Some(outside)),
+        host.frames_mut().ask_screenshot(Some(outside)),
         Err(ScreenshotError::EmptyRegion)
     );
 }
@@ -544,8 +544,7 @@ fn a_carried_request_the_window_shrank_past_is_refused_in_its_turn() {
     let large = gpu.target("palantir.offscreen.capture.large", UVec2::new(64, 48));
     host.frame(large.as_target(), &mut still);
     let gone = Some(Rect::new(40.0, 30.0, 10.0, 10.0));
-    let corner = Rect::new(0.0, 0.0, 8.0, 8.0);
-    let asks = [None, gone, Some(corner)].map(|region| {
+    let asks = [None, gone, None].map(|region| {
         host.frames_mut()
             .ask_screenshot(region)
             .expect("the region has pixels in the large window")
@@ -556,7 +555,7 @@ fn a_carried_request_the_window_shrank_past_is_refused_in_its_turn() {
     let small = gpu.target("palantir.offscreen.capture.small", UVec2::new(32, 24));
     host.frame(small.as_target(), &mut still);
     let whole = Rect::new(0.0, 0.0, 32.0, 24.0);
-    for want in [Ok(whole), Err(ScreenshotError::EmptyRegion), Ok(corner)]
+    for want in [Ok(whole), Err(ScreenshotError::EmptyRegion), Ok(whole)]
         .into_iter()
         .zip(asks)
         .map(|(want, id)| (id, want))
@@ -601,33 +600,36 @@ fn the_system_facts_seed_at_build_and_change_by_setter() {
         .system_reductions(Reductions::ALL)
         .build();
     // Before any frame, as an app reads them to set itself up.
-    assert_eq!(host.ui().color_scheme(), ColorScheme::Light);
-    assert_eq!(host.ui().reductions(), Reductions::ALL);
+    assert_eq!(host.window().color_scheme(), ColorScheme::Light);
+    assert_eq!(host.window().reductions(), Reductions::ALL);
     let texture = gpu.target("palantir.offscreen.facts", UVec2::new(8, 8));
     let mut app = |_: &mut Ui| {};
     host.frame(texture.as_target(), &mut app);
-    let display = host.ui().display();
+    let display = host.window().display();
     assert_eq!(
         (display.system_scale, display.refresh_millihertz),
         (SystemScale::new(2.0).unwrap(), NonZeroU32::new(60_000))
     );
-    assert_eq!(host.ui().system_color_scheme(), Some(ColorScheme::Light));
-    assert_eq!(host.ui().system_reductions(), Reductions::ALL);
-    assert_eq!(host.ui().reductions(), Reductions::ALL);
+    assert_eq!(
+        host.window().system_color_scheme(),
+        Some(ColorScheme::Light)
+    );
+    assert_eq!(host.window().system_reductions(), Reductions::ALL);
+    assert_eq!(host.window().reductions(), Reductions::ALL);
 
     host.set_system_scale(SystemScale::new(1.5).unwrap())
         .set_refresh_millihertz(None)
         .set_system_color_scheme(None)
         .set_system_reductions(Reductions::NONE);
     host.frame(texture.as_target(), &mut app);
-    let display = host.ui().display();
+    let display = host.window().display();
     assert_eq!(
         (display.system_scale, display.refresh_millihertz),
         (SystemScale::new(1.5).unwrap(), None)
     );
-    assert_eq!(host.ui().system_color_scheme(), None);
-    assert_eq!(host.ui().system_reductions(), Reductions::NONE);
-    assert_eq!(host.ui().reductions(), Reductions::NONE);
+    assert_eq!(host.window().system_color_scheme(), None);
+    assert_eq!(host.window().system_reductions(), Reductions::NONE);
+    assert_eq!(host.window().reductions(), Reductions::NONE);
 }
 
 /// A [`Waker`](crate::Waker) wake shows on the offscreen host as on a harness: pending until a
@@ -647,7 +649,7 @@ fn a_waker_wake_is_pending_until_a_frame_takes_it() {
         !host.wait_for_wake(Duration::ZERO),
         "a wait with none pending times out"
     );
-    host.ui().waker().wake();
+    host.window().waker().wake();
     assert!(host.has_pending_wake());
     assert!(
         host.wait_for_wake(Duration::ZERO),

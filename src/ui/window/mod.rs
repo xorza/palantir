@@ -19,11 +19,10 @@ use crate::diagnostics::gpu_pass_stats::GpuPassStats;
 use crate::display::Display;
 use crate::display::frame_stamp::FrameStamp;
 use crate::input::Input;
-use crate::input::press_rules::PressRules;
+use crate::input::listens::PressRules;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::input_policy::InputPolicy;
 use crate::primitives::reduction::Reductions;
 use crate::text::probe::TextProbe;
 use crate::text::run::TextRun;
@@ -31,7 +30,6 @@ use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::frame_report::FrameProcessing;
 use crate::ui::host_facts::HostFacts;
-use crate::ui::host_seam::HostSeam;
 use crate::ui::resources::UiResources;
 use crate::ui::window::memory::Memory;
 use crate::ui::window::window_clock::WindowClock;
@@ -39,7 +37,7 @@ use crate::ui::window::window_look::WindowLook;
 use crate::ui::window_settings::WindowSettings;
 use crate::window::cursor_icon::CursorIcon;
 use crate::window::ime_area::{ImeArea, ImeRequest};
-use crate::window::screenshot::{Screenshot, ScreenshotId};
+use crate::window::record_levels::RecordLevels;
 use crate::window::waker::Waker;
 use crate::window::window_geometry::WindowGeometry;
 use crate::window::window_place::WindowPlace;
@@ -64,7 +62,7 @@ pub struct Window {
     pub(super) facts: HostFacts,
     /// Where the host last said it sits.
     pub(super) place: WindowPlace,
-    pub(super) host: HostSeam,
+    pub(super) levels: RecordLevels,
     /// The latest GPU timing sample, published by the backend on each submit. Boxed, as the sample
     /// is cold (`internals::hot_struct_sizes`).
     pub(super) gpu_pass_stats: Box<GpuPassStats>,
@@ -88,7 +86,7 @@ impl Window {
             clock: WindowClock::default(),
             facts,
             place: WindowPlace::default(),
-            host: HostSeam::default(),
+            levels: RecordLevels::default(),
             gpu_pass_stats: Box::default(),
             waker,
         }
@@ -240,15 +238,7 @@ impl Window {
     /// The cursor requested so far this record pass.
     #[inline]
     pub const fn cursor(&self) -> CursorIcon {
-        self.host.window_requests.cursor
-    }
-
-    /// The image the ask `id` of [`Recorder::request_screenshot`](crate::widget::Recorder::request_screenshot) got, during the one frame it lands
-    /// in, as a response's `clicked` holds for the frame of the click; `None` in every other
-    /// frame. Images land in the order asked, one per frame.
-    pub fn screenshot_taken(&self, id: ScreenshotId) -> Option<&Screenshot> {
-        let landed = self.host.screenshots.landed()?;
-        (landed.id() == id).then(|| landed.image().ok()).flatten()
+        self.levels.cursor
     }
 
     /// This window's geometry for persist-and-restore: the place and the size it returns to from
@@ -462,7 +452,7 @@ impl Window {
 
     /// [`Self::ime_area`], with the widget that asked.
     pub(crate) fn placed_ime_area(&self) -> Option<ImeArea> {
-        let ImeRequest { owner, caret } = self.host.window_requests.ime?;
+        let ImeRequest { owner, caret } = self.levels.ime?;
         let rect = self.input.arranged.on_surface(owner, caret)?;
         Some(ImeArea { owner, rect })
     }
@@ -473,40 +463,6 @@ impl Window {
     pub const fn is_focus_visible(&self) -> bool {
         self.input.focus_visible()
     }
-
-    /// Which input signal gates a full record pass. See [`InputPolicy`].
-    #[inline]
-    pub const fn input_policy(&self) -> InputPolicy {
-        self.input.input_policy()
-    }
-
-    /// `true` for the frame where the OS asked to close this window, or to quit the app, as Quit on
-    /// macOS and the end of the session do, which asks every window, or where the app asked through
-    /// [`Recorder::request_close`](crate::widget::Recorder::request_close). It auto-closes after the frame
-    /// unless you call [`Recorder::keep_open`](crate::widget::Recorder::keep_open):
-    ///
-    /// ```
-    /// # use palantir::{Ui, WindowToken};
-    /// # struct App { unsaved: bool, show_quit_dialog: bool }
-    /// # impl App {
-    /// # fn demo<A>(&mut self, ui: &mut Ui<A>, win: WindowToken) {
-    /// if ui.close_requested() && self.unsaved {
-    ///     ui.keep_open();               // veto this frame's auto-close
-    ///     self.show_quit_dialog = true; // remember to prompt
-    /// }
-    /// // …later, on the dialog's "Discard"/"Save" button:
-    /// ui.close_window(win);             // close for real
-    /// # }
-    /// # }
-    /// ```
-    ///
-    /// An [`OffscreenHost`](crate::OffscreenHost) asks no close, so it is always `false` there; a
-    /// [`Harness`](crate::Harness) asks one through
-    /// [`request_close`](crate::Harness::request_close).
-    #[inline]
-    pub const fn close_requested(&self) -> bool {
-        self.host.close_requested
-    }
 }
 
 /// The state-map id the one `S` of a `Ui` lives under: of its type, so no widget id meets it.
@@ -514,13 +470,17 @@ pub(super) fn singleton_id<S: 'static>() -> WidgetId {
     WidgetId::from_hash(("palantir.singleton", TypeId::of::<S>()))
 }
 
-#[cfg(test)]
-pub(crate) mod test_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
+    use crate::theme::Theme;
+    use crate::theme::color_scheme::ColorScheme;
     use crate::ui::window::Window;
+    use std::rc::Rc;
 
     impl Window {
-        pub(crate) const fn settle_frames(&self) -> u32 {
-            self.clock.settle_frames()
+        /// This window's theme for `scheme`, shown or not.
+        pub const fn scheme_theme(&self, scheme: ColorScheme) -> &Rc<Theme> {
+            self.look.theme.get(scheme)
         }
     }
 }

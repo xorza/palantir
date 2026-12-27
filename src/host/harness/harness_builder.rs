@@ -1,6 +1,13 @@
 //! [`HarnessBuilder`]: the settings a [`Harness`] seals at build, and the [`HarnessDepth`] its frames
 //! run to.
 
+use std::convert::Infallible;
+use std::marker::PhantomData;
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use glam::UVec2;
+
 use crate::display::system_scale::SystemScale;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::frame::gpu_timings::FrameTiming;
@@ -18,11 +25,6 @@ use crate::theme::color_scheme::ColorScheme;
 use crate::ui::window_frames::frame_spec::TargetKey;
 use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::window::window_token::WindowToken;
-use glam::UVec2;
-use std::convert::Infallible;
-use std::marker::PhantomData;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 /// The label of the texture a [`HarnessDepth::Gpu`] harness paints into.
 pub(super) const TARGET_LABEL: &str = "palantir.harness";
@@ -220,9 +222,9 @@ impl<A: 'static> HarnessBuilder<A> {
         self
     }
 
-    /// Opens the window cold, as every other host does, so its first frame runs
-    /// [`RecordPass::Warmup`](crate::RecordPass::Warmup) ahead of its first pass: for an app that
-    /// sets itself up there. Warm by default, as a test counts its passes from the first frame.
+    /// Opens the window cold, as every other host does, so its first frame runs a record whose
+    /// output is discarded ahead of its own, which reads the layout that one left. Warm by default,
+    /// as a test counts its records from the first frame.
     pub const fn cold(mut self) -> Self {
         self.warm = false;
         self

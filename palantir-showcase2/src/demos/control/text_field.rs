@@ -300,7 +300,7 @@ mod tests {
             h.frame_app(&mut shell);
             let name =
                 |shell: &mut Shell| demo::<TextFields, _>(shell, |fields| fields.name.clone());
-            let field = h.ui().response_for(field_id()).layout_rect.unwrap();
+            let field = h.shown().response_for(field_id()).layout_rect.unwrap();
             h.click(field.center());
             h.frame_app(&mut shell);
             h.key(Key::End);

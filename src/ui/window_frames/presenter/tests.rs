@@ -1,6 +1,10 @@
 //! Present tests, grouped by the decision each pins: present-mode selection, output
 //! validity, record-store lifecycle.
 
+use std::convert::Infallible;
+
+use glam::UVec2;
+
 use crate::display::system_scale::SystemScale;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::pipeline::quad_pipeline::cutout_placements::{CutoutPlacements, CutoutPlacing};
@@ -20,8 +24,6 @@ use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::ui::window_frames::window_spec::WindowSpec;
 use crate::window::waker::Waker;
 use crate::window::window_token::WindowToken;
-use glam::UVec2;
-use std::convert::Infallible;
 
 /// What a host sets on a window it opens: its strategy, and the host's pixel snapping.
 #[derive(Clone, Copy, Debug)]
@@ -83,7 +85,7 @@ impl WindowFrames<Infallible> {
     fn build_with<'f>(&mut self, ctx: BuildCtx<'f, '_>, recorded: RecordedFrame) -> CpuFrame<'f> {
         let dirty = self.engines.dirty_backdrops();
         let parts = PresentParts::new(&mut self.ui.recorder, dirty);
-        self.presenter.build_in(ctx, parts, recorded)
+        self.presenter.build_in(ctx, parts.frame, recorded)
     }
 
     fn paint_at<'f, T: App<Action = Infallible>>(
@@ -345,7 +347,6 @@ mod output_validity_tests {
     use crate::primitives::geometry::rect::Rect;
     use crate::renderer::frontend::Frontend;
     use crate::renderer::render_plan::RenderPlan;
-    use crate::ui::record_pass::RecordPass;
     use crate::ui::window_frames::WindowFrames;
     use crate::ui::window_frames::frame_spec::FrameSpec;
     use crate::ui::window_frames::presenter::built_frame::BuiltFrame;
@@ -382,9 +383,7 @@ mod output_validity_tests {
         let opened = WindowToken(18);
         let mut commands = WindowCommands::default();
 
-        frames
-            .ui
-            .open_window(opened, WindowConfig::new("inspector"));
+        frames.command(|commands| commands.open_window(opened, WindowConfig::new("inspector")));
         frames.ui.request_cursor(CursorIcon::Pointer);
         frames.request_close();
 
@@ -401,26 +400,12 @@ mod output_validity_tests {
             ],
             "an un-vetoed close becomes this window's own close command"
         );
-        assert!(frames.ui.window_requests().commands.as_slice().is_empty());
-        // Drained by `append`, not `mem::take`, so the recorder keeps its buffer.
-        let capacity = frames.ui.window_requests().commands.capacity();
-        assert!(capacity > 0);
 
         frames.request_close();
-        frames.ui.keep_open();
+        frames.dispatcher.outbox.veto_close();
         let mut vetoed = WindowCommands::default();
         assert!(frames.drain_window_output(&mut vetoed), "it stays open");
         assert!(vetoed.as_slice().is_empty());
-
-        let mut settled = WindowCommands::default();
-        frames.drain_window_output(&mut settled);
-        assert!(settled.as_slice().is_empty());
-        assert!(!frames.ui.window_requests().close_vetoed);
-        assert_eq!(
-            frames.ui.window_requests().commands.capacity(),
-            capacity,
-            "draining must not hand away the recorder's buffer"
-        );
     }
 
     fn recorded(plan: Option<RenderPlan>) -> RecordedFrame {
@@ -509,34 +494,29 @@ mod output_validity_tests {
             &shared,
             config(PresentStrategy::BackbufferCopy, true),
         );
-        let mut asked = None;
-        let mut app = |ui: &mut Ui| asked = ui.request_screenshot(None).ok();
-        let _ = frames.record(spec(UVec2::new(100, 80), 1.0), &mut app);
-        assert!(asked.is_some());
+        frames.ask_screenshot(None).unwrap();
+        let _ = frames.record(spec(UVec2::new(100, 80), 1.0), &mut |_: &mut Ui| {});
         assert!(!frames.output_valid(), "a first target discards the base");
-        assert_eq!(frames.ui.window.host.screenshots.asks.len(), 1);
+        assert_eq!(frames.presenter.screenshots.asks.len(), 1);
 
         frames.finish_unpainted();
 
         assert!(frames.output_valid());
-        assert_eq!(frames.ui.window.host.screenshots.asks.len(), 0);
+        assert_eq!(frames.presenter.screenshots.asks.len(), 0);
     }
 
     /// A window owes at most `MAX_PENDING_SCREENSHOTS`, 8, images: asks of an earlier frame no
-    /// frame painted count against the next one's until a frame drops them, and a region asked
-    /// again takes no room.
+    /// frame painted count against the next one's until a frame drops them.
     #[test]
     fn screenshot_asks_past_the_bound_are_refused_until_room_frees() {
         let shared = UiResources::isolated_mono();
         let mut frontend = Frontend::for_test();
         let mut frames = frames(WindowToken(1), &shared);
-        // 6 of 8 in the first frame; the repeat takes the first's id.
         let first = ask_regions(&mut frames, 0..6);
-        assert!(first[..6].iter().all(Result::is_ok), "{first:?}");
-        assert_eq!(first[6], first[0]);
+        assert!(first.iter().all(Result::is_ok), "{first:?}");
         let _ = frames.build_alone(&mut frontend, recorded(None));
         assert_eq!(
-            frames.ui.window.host.screenshots.asks.len(),
+            frames.presenter.screenshots.asks.len(),
             6,
             "none is painted"
         );
@@ -545,11 +525,10 @@ mod output_validity_tests {
         let second = ask_regions(&mut frames, 10..13);
         assert!(second[..2].iter().all(Result::is_ok), "{second:?}");
         assert_eq!(second[2], Err(ScreenshotError::Full));
-        assert_eq!(second[3], second[0], "a repeat is no new ask");
 
         // A frame below paint drops what the window owed, which frees the room at once.
         frames.finish_unpainted();
-        assert_eq!(frames.ui.window.host.screenshots.asks.len(), 0);
+        assert_eq!(frames.presenter.screenshots.asks.len(), 0);
         let third = ask_regions(&mut frames, 20..28);
         assert!(third.iter().all(Result::is_ok), "{third:?}");
     }
@@ -559,14 +538,8 @@ mod output_validity_tests {
         asks: Range<usize>,
     ) -> Vec<Result<ScreenshotId, ScreenshotError>> {
         let region = |idx: usize| Some(Rect::new(idx as f32, 0.0, 1.0, 1.0));
-        let mut got = Vec::new();
-        let mut app = |ui: &mut Ui| {
-            if ui.record_pass() == RecordPass::First {
-                got.extend(asks.clone().map(|idx| ui.request_screenshot(region(idx))));
-                got.push(ui.request_screenshot(region(asks.start)));
-            }
-        };
-        let _ = frames.record(spec(UVec2::new(100, 80), 1.0), &mut app);
+        let got = asks.map(|idx| frames.ask_screenshot(region(idx))).collect();
+        let _ = frames.record(spec(UVec2::new(100, 80), 1.0), &mut |_: &mut Ui| {});
         got
     }
 
@@ -645,9 +618,7 @@ mod output_validity_tests {
         // A screenshot still on the device keeps the frames coming, as nothing else wakes the
         // host when it lands; a still frame asks for nothing once it has.
         frames
-            .ui
-            .window
-            .host
+            .presenter
             .screenshots
             .pending
             .push_back(PendingScreenshot::Copying {
@@ -665,7 +636,7 @@ mod output_validity_tests {
             waiting.recorded.repaint_requested(),
             "a pending screenshot asks for the next frame"
         );
-        frames.ui.window.host.screenshots.pending.clear();
+        frames.presenter.screenshots.pending.clear();
         let landed = frames.build_alone(&mut frontend, recorded(None));
         assert!(!landed.recorded.repaint_requested());
 
@@ -749,6 +720,7 @@ mod record_store_tests {
     use crate::ui::frame::Frame;
     use crate::ui::window::Window;
     use crate::ui::window_frames::presenter::tests::new_frames;
+    use std::cell::RefCell;
     use std::convert::Infallible;
     use std::vec;
 
@@ -788,7 +760,7 @@ mod record_store_tests {
 
     #[derive(Debug, Default)]
     struct LifecycleApp {
-        records: Vec<WindowToken>,
+        records: RefCell<Vec<WindowToken>>,
     }
 
     impl App for LifecycleApp {
@@ -802,9 +774,9 @@ mod record_store_tests {
         ) {
         }
 
-        fn record(&mut self, frame: Frame<'_, Infallible>) {
+        fn record(&self, frame: Frame<'_, Infallible>) {
             let win = frame.token();
-            self.records.push(win);
+            self.records.borrow_mut().push(win);
         }
     }
 
@@ -869,7 +841,7 @@ mod record_store_tests {
         let _ = window.paint_at(&mut frontend, spec(UVec2::new(112, 112), 1.0), &mut app);
 
         assert_eq!(
-            app.records,
+            *app.records.borrow(),
             [token, token],
             "cold-start warmup and visible pass share the token",
         );
@@ -1147,7 +1119,6 @@ mod cutout_census_tests {
 )]
 mod screenshot_tests {
     use crate::display::system_scale::SystemScale;
-    use std::cell::Cell;
 
     use crate::primitives::paint::image::Image;
     use glam::{UVec2, Vec2};
@@ -1172,7 +1143,7 @@ mod screenshot_tests {
     #[derive(Clone, Debug)]
     struct FrameRun {
         repaint: bool,
-        recorded: Option<Screenshot>,
+        records: u32,
     }
 
     #[derive(Clone, Copy, Debug)]
@@ -1206,16 +1177,17 @@ mod screenshot_tests {
         }
 
         fn landed(&self) -> Option<&Screenshot> {
-            self.window.ui().screenshot_taken(self.asked?)
+            let landed = self.window.frames().screenshot_taken(self.asked?)?;
+            Some(landed.expect("the region has pixels"))
         }
 
         fn frame(&mut self, frame: Frame) -> FrameRun {
-            let asked = Cell::new(self.asked);
-            let seen = Cell::new(None);
+            let mut records = 0;
+            if let Frame::Asking(region) = frame {
+                self.asked = self.window.frames_mut().ask_screenshot(region).ok();
+            }
             let mut app = |ui: &mut Ui| {
-                if let Some(shot) = asked.get().and_then(|id| ui.screenshot_taken(id)) {
-                    seen.set(Some(shot.clone()));
-                }
+                records += 1;
                 Block::new()
                     .id_salt("red")
                     .at((2.0, 2.0))
@@ -1228,16 +1200,9 @@ mod screenshot_tests {
                     .size(8.0)
                     .chrome(Chrome::new(RgbaF32::hex(0x2f6fd0)))
                     .show(ui);
-                if let Frame::Asking(region) = frame {
-                    asked.set(ui.request_screenshot(region).ok());
-                }
             };
             let repaint = self.window.frame(&mut app).repaint_requested;
-            self.asked = asked.get();
-            FrameRun {
-                repaint,
-                recorded: seen.take(),
-            }
+            FrameRun { repaint, records }
         }
 
         fn target(&self) -> Image {
@@ -1258,15 +1223,14 @@ mod screenshot_tests {
                 .expect("a finished copy lands in the next frame")
                 .clone();
             assert_eq!(
-                run.recorded.as_ref(),
-                Some(&shot),
-                "the frame it lands in records, and the app reads it there"
+                run.records, 1,
+                "the frame it lands in runs the app, which reads it there"
             );
             assert!(!run.repaint, "nothing is pending once it landed");
-            let after = self.frame(Frame::Still);
+            self.frame(Frame::Still);
             assert_eq!(
-                (after.recorded, self.landed()),
-                (None, None),
+                self.landed(),
+                None,
                 "a screenshot is an edge of the one frame it lands in"
             );
             shot
@@ -1342,7 +1306,7 @@ mod screenshot_tests {
             size: Size::new(0.0, 3.0),
         };
         assert_eq!(
-            scene.window.ui_mut().request_screenshot(Some(empty)),
+            scene.window.frames_mut().ask_screenshot(Some(empty)),
             Err(ScreenshotError::EmptyRegion),
             "an empty region asks nothing"
         );
@@ -1368,7 +1332,7 @@ mod screenshot_tests {
         let mut scene = Scene::new(wgpu::TextureFormat::Rgba8UnormSrgb, 1.0);
         let ask = |scene: &mut Scene, idx: usize| {
             let region = Rect::new(4.0 * idx as f32, 0.0, 4.0, 4.0);
-            scene.window.ui_mut().request_screenshot(Some(region))
+            scene.window.frames_mut().ask_screenshot(Some(region))
         };
         for idx in 0..8 {
             assert!(ask(&mut scene, idx).is_ok(), "{idx}");
@@ -1382,9 +1346,8 @@ mod screenshot_tests {
         assert_eq!(ask(&mut scene, 9), Err(ScreenshotError::Full));
     }
 
-    /// Two regions asked in one frame are two images, each landing in a frame of its own under
-    /// the id its ask got, in the order asked, and read by no other id; a region asked again in
-    /// the same frame, as a replayed record pass asks, is one ask.
+    /// Each ask of a frame is an image of its own, landing in a frame of its own under the id its
+    /// ask got, in the order asked, and read by no other id.
     #[test]
     fn each_ask_lands_under_its_own_id() {
         let mut scene = Scene::new(wgpu::TextureFormat::Rgba8UnormSrgb, 1.0);
@@ -1392,33 +1355,23 @@ mod screenshot_tests {
             Rect::new(0.0, 0.0, 10.0, 10.0),
             Rect::new(10.0, 0.0, 10.0, 10.0),
         );
-        let ids = Cell::new(None);
-        let mut app = |ui: &mut Ui| {
-            let mut ask = |region| {
-                ui.request_screenshot(Some(region))
-                    .expect("a region with pixels")
-            };
-            let first = ask(left);
-            let again = ask(left);
-            let second = ask(right);
-            ids.set(Some([first, again, second]));
-        };
-        scene.window.frame(&mut app);
-        let [first, again, second] = ids.get().unwrap();
-        assert_eq!(first, again, "a region asked again in one frame is one ask");
-        assert_ne!(first, second);
+        let asks = [left, left, right].map(|region| {
+            let frames = scene.window.frames_mut();
+            (frames.ask_screenshot(Some(region)).unwrap(), region)
+        });
+        scene.frame(Frame::Still);
         let mut landed = Vec::new();
         for _ in 0..4 {
             scene.window.wait_for_gpu();
             scene.frame(Frame::Still);
-            let ui = scene.window.ui();
-            for id in [first, second] {
-                if let Some(shot) = ui.screenshot_taken(id) {
-                    landed.push((id, shot.region()));
+            let frames = scene.window.frames();
+            for (id, _) in asks {
+                if let Some(shot) = frames.screenshot_taken(id) {
+                    landed.push((id, shot.unwrap().region()));
                 }
             }
         }
-        assert_eq!(landed, [(first, left), (second, right)]);
+        assert_eq!(landed, asks);
     }
 }
 

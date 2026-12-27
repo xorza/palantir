@@ -1,11 +1,31 @@
 # Actions
 
-How what a person does reaches the app: as a list of its own enum, ahead of the record.
+How what a person does reaches the app: as a list of its own enum, ahead of the record, which then
+runs once and only shows.
+
+| | the app | the window | a widget's state | hands over |
+|---|---|---|---|---|
+| `Behavior::update` | not seen | `&Window` | `&mut State`, its own | events, `UiCommands` |
+| `App::update` | `&mut self` | `&Window` | not seen | `Commands` |
+| `App::record` | `&self` | `&mut Ui` | through its widget | settings, the tree, its rows |
 
 A frame hands each edge, in order, to the edge's rows, then to its widget's behavior and the rows of
-each event that makes; then `App::update` takes the list and its commands run; then the record,
-layout and cascade.
+each event it made; then `update` takes the list and its commands run; then the record, layout and
+cascade.
 
+## Who writes what
+
+- **`update` writes the app and reads the window; the record writes the window and reads the app.**
+  `&mut self` with `&Window`, then `&self` with `&mut Ui`: the borrows say the rule, so a widget
+  shown in `update`, a focus moved in the record and an app changed in it do not compile. As iced's
+  `update(&mut State, Message) -> Task` and `view(&State)`
+  ([`application.rs`](https://github.com/iced-rs/iced/blob/master/src/application.rs)). React asks a
+  render to be pure and puts each effect in an event handler ([keeping components
+  pure](https://react.dev/learn/keeping-components-pure)), and Compose "side-effect free", as it may
+  run a function again ([mental
+  model](https://developer.android.com/develop/ui/compose/mental-model)); a relayout runs the record
+  again here too. Refused: one `&mut Window` for both, with which `update` changes what the record
+  is about to write; a panic out of phase, as GPUI's in debug builds.
 - **What `update` wants done to the window is a command**, carried out in order after it returns. A
   focus, a menu opened from a shortcut, a scroll to a row, a window: each is a widget's or the
   host's state, which has one writer, palantir. Until it returns `update` sees one frame, unchanged.
@@ -26,6 +46,88 @@ layout and cascade.
   run of such frames is a loop for `LoopPolicy`. Masonry runs its passes again the same way, to a
   static limit ([pass
   system](https://github.com/linebender/xilem/blob/main/masonry_core/src/doc/pass_system.md)).
+- **The clipboard is written and read by command**, and what is read comes back: to an app as an
+  action, to a field as `Pasted`, from its chord and its menu alike. As the DOM's paste event brings
+  its
+  [`clipboardData`](https://developer.mozilla.org/en-US/docs/Web/API/ClipboardEvent/clipboardData).
+  Refused: a handle from `Window`, with which a record could wait on another program.
+- **`record` takes `&self`**, the other half of the rule: with `&mut self` nothing would hold the
+  record off the app. A cache a record fills is a widget's state or the `update`'s. A closure as an
+  app is a `Fn`; a harness takes a `FnMut`, which it holds in a cell. Refused: `&mut self`, as
+  GPUI's `render`, which lets a second record change the app twice.
+- **A window's settings are the one way to its `Ui`**: theme, scale, preferences, vsync, handed to
+  `Frame::begin`, which takes the frame. So a widget ahead of the settings, or settings said twice,
+  does not compile. Each record states them anew, so they are a function of the app's state, as the
+  theme at the root of a Flutter tree
+  ([`MaterialApp`](https://api.flutter.dev/flutter/material/MaterialApp/theme.html)). Layout and
+  cascade read the scale after the record, so the frame that changes a setting shows it. All of it
+  is per window. Refused: a hook of its own, as iced's `theme` and `scale_factor`, a second function
+  of the same state; `ui.settings(..)`, whose order only a panic holds; a command, a second copy of
+  what the app holds.
+- **A theme is loaded, as an image is**: `Assets::load_theme(theme) -> Result<LoadedTheme,
+  ThemeEffectError>`, so no record can state one that names an effect nobody loaded.
+- **What all windows share is `Assets`, which the app owns** and whose loads take `&mut self`. So a
+  load in `record` does not compile, where it would decode a file in the middle of a frame, and
+  again in each. The host's `build` closure gives it. Not `Clone`, or a clone would open the record
+  again. Refused: a handle from `Window`, which the record reads; a third parameter of each hook, as
+  GPUI's `App`.
+- **A setting holds for the window whose record says it**, preferences and scale too, so nothing is
+  written app-wide in the middle of a frame; an app says the same in each window.
+- **What a record measures of itself stays in the window**, by `with_state`: a curve sampled from an
+  animation, a mesh built anew, a theme made from a page's knobs.
+- **What a record needs ready is readied in the update**: a page's state opened, what the clock
+  moves, what it loads; the record reads all by reference. Refused: a default built in each record,
+  which allocates; a `RefCell`, a write in the record again.
+
+## Types
+
+- **The lasting half is named `Window`**, as GPUI's, which "holds the state for a specific window"
+  ([`window.rs`](https://docs.rs/crate/gpui/0.2.2/source/src/window.rs)). It carries its token, so
+  the hooks need none beside it. The winit host's own window is `NativeWindow`. Refused: `Context`,
+  which names no owner and is `std::task`'s too; `WindowCtx`, a context of what is the window
+  itself.
+- **`Ui` derefs to its `Window` for reading alone**, with no `DerefMut`: a write is a method of the
+  recorder. Makepad's `Cx2d` derefs to its `Cx` so, though mutably
+  ([`cx_2d.rs`](https://github.com/makepad/makepad/blob/main/draw/src/cx_2d.rs)). A call out of
+  phase does not compile, so none panics.
+- **What a host, a test or an agent reads between two records is a `ShownFrame`**: the window, the
+  widgets it holds (`inspect`) and how one stands (`response_for`). Refused: these on `Window`, with
+  which `update` reads a level the edge has left; on the recorder, whose record has cleared the
+  widgets `inspect` reads.
+- **The compiler checks the action's type: `Ui<A>`**, as iced's `Element<'a, Message>`. An app names
+  it once, in an alias. Refused: a check as the row is made, which finds the mistake only when the
+  widget first shows; Makepad's actions are a `Box<dyn ActionTrait>` its reader casts
+  ([`action.rs`](https://github.com/makepad/makepad/blob/main/platform/src/action.rs)).
+- **What names no `A` is a type of its own below, `Recorder` and `UiCommands`**, which `&mut Ui<A>`
+  and `&mut Commands<A>` coerce to. So a widget without a body compiles once, in palantir; only what
+  runs a caller's body names `A`, about 40 signatures, each generic over the body already. GPUI's
+  `Context<'a, T>` derefs to its `App` so
+  ([`context.rs`](https://docs.rs/crate/gpui/0.2.2/source/src/app/context.rs)). Refused: `A` on
+  every widget, which compiles each again in each app.
+- **`Ui` owns its `Window` between records too**, and the frame cycle lends each out by phase.
+  Refused: a `Ui<'w, A>` that borrows the `Window` for one record, which writes `Ui<'_, _>` in each
+  helper and adds a pointer to each read. The harness and `OffscreenHost` hand out a `&Window` and
+  take commands.
+- **`Ui` has no default for `A`**, so a helper that forgets it says so at its own line. Refused:
+  `Ui<A = Infallible>`, where `&mut Ui` in a helper means a type no app has.
+- **What hands a record on to a body is a sealed trait's, `Recording`**, for `Recorder` and `Ui<A>`:
+  `with_state`, `with_singleton`, `layer`. The body gets back the type it was called on and may go
+  on recording. A container's `show` is generic over it, not over `A`, as palantir's own widgets put
+  a `Popup` or a `Scroll` in a bare `Recorder`. Every other method is inherent, on one type. Cost:
+  an import. Refused: one on each type, two homes for one method.
+- **A read inside a write takes a line of its own**: `let now = ui.now(); ui.request(now)`, as a
+  borrow through `DerefMut` is not two-phase. `fmt!` binds its arguments first, so it is exempt.
+  Refused: each method again on `Ui`, forwarding.
+- **One response, `Response<E>`**, whose event type says which rows it has: `on_change` on a button
+  does not compile. A level such as whether a label is being edited is a read by id, as
+  `Menu::is_open` and `Scroll::offset` are. Refused: a struct for each widget, each with its own
+  fields for the same edges.
+- **What types do not hold is short.** Two widgets with one id, and a wrong `skip_record`, panic. An
+  action whose target is gone is `update`'s to drop. A `Cell` in the app still changes under
+  `&self`, which only its author can refuse.
+- **An app with an enum for each pane wraps it in the closure**, `move |_| Action::Pane(pane,
+  PaneAction::Fit)`. Refused: a `map` over a subtree, as iced's `Element::map`, which needs the
+  subtree as a value.
 
 ## Rows and edges
 
@@ -50,6 +152,10 @@ layout and cascade.
   Refused: a closure that gives an `Option<A>`, as each row would spell `Some`.
 - **Several rows for one id and edge all run, in record order**, as listeners do on the web. A
   disabled widget's rows do not.
+- **Input that decides is an action; input that only draws is a read of the record.** A click, a
+  drag's step, a chord, a changed value reach `update` alone. Hovered, held, focused, the pointer's
+  place, the modifiers are read in the record, for a look, as CSS's `:hover` and the `Status` iced
+  hands a style.
 - **An action carries the input around it**: the modifiers, the pointer's place, the drop target. So
   `Window` has no `pointer_pos`, `modifiers` or `key_held`: `update` would read them as the frame
   ends, not as the click came. A hover or a focus that matters to the app is `on_hover` and
@@ -58,9 +164,15 @@ layout and cascade.
   rubber band or a wire that snaps needs the rects of widgets no event names, as a DOM handler
   measures a node. Refused: a rect by a command and an action, as iced's operations, a round for
   each number.
+- **A record reads no edge and binds no `&mut` value.** Refused: `if button.clicked()` and
+  `Checkbox::new(&mut bool)` beside the rows, which suit a small app, for two ways for each widget
+  and a second record of each frame with an edge, as what was drawn ahead of the read shows the
+  state before it. Cost: a form of 40 fields needs 40 cases, or one with a field id.
 - **The edges are kept in the order the queue admits them.** `Save` then a click on `Delete` in one
   frame reach `update` so, and a queue that flushes hides none. Moves and scrolls stay one sum a
   frame, at the place of the last. The list is bounded by the queue's `MAX_HELD`.
+- **palantir's own looks still read a press edge**, as a ripple starts at its point (`PressEdge`).
+  It stays crate-private.
 - **A drag steps when what lies under it changes**, with the pointer still: the layout moved the
   drop target, or a modifier went down or up. So a wire is on its port in the frame the port moves.
   As a browser sends the boundary events of a pointer over a changed page, the target worked out
@@ -68,18 +180,17 @@ layout and cascade.
   ([Chromium](https://chromium.googlesource.com/chromium/src/+/c0b6b772d6cb21316b846edabfc77127678a00d2),
   [Mozilla](https://groups.google.com/a/mozilla.org/g/dev-platform/c/lg9nYOHlnTw)). Refused: the app
   reading the drop target as it records, which writes in the record.
+- **Rows and level reads are the wake list.** An event that meets no row and moves nothing the
+  record read starts no frame. The input asks the rows (`Listens`), so it keeps no list of its own.
+  A row a press matches counts wherever the press is granted, which the dispatch decides, and an
+  open overlay's own behavior for each key granted to it. Refused: a policy that wakes on every
+  event; `on_keys` with a mask of what wakes it, as it takes every press.
 - **What a widget had begun ends at the rows it had**: a drag, the focus and the hover of a widget
   the record left out, as this record has no row for them. Its actions come in the next frame.
 - **Input that comes before a window's first frame waits for it**, but where the pointer is and the
   modifiers held, which no frame has to have shown. `update` runs with an empty list, then the
   warmup's record and the frame's. So setup has one place, and no early event meets the warmup's
   discarded rows. Refused: `update` twice in a cold frame.
-- **One response, `Response<E>`**, whose event type says which rows it has: `on_event` on a button
-  does not compile. A level is a read by id, as `Menu::is_open` and `Scroll::offset` are. Refused: a struct for each widget, each with its own
-  fields for the same edges.
-- **An app with an enum for each pane wraps it in the closure**, `move |_| Action::Pane(pane,
-  PaneAction::Fit)`. Refused: a `map` over a subtree, as iced's `Element::map`, which needs the
-  subtree as a value.
 
 ## The frame
 
@@ -89,6 +200,8 @@ layout and cascade.
   with no `close_window`, the window comes to the front. As iced's `exit_on_close_request(false)`
   with `close_requests`. A Quit in a menu gives the same action, and `close_window` closes with no
   question.
+- **A Quit closes each window by command, the one with unsaved work by its question.** Cost: a
+  window asked from another no longer comes to the front.
 - **A screenshot is a command with a closure**, whose image comes back as an action, as iced's
   `window::screenshot`. Each ask is an image of its own, also of a region asked twice.
 - **`commands.skip_record()` skips the record**, if every round asked so, no behavior and no other
@@ -99,57 +212,6 @@ layout and cascade.
   need; the app asking for each record, as GPUI's `notify`, where a forgotten call is a stale
   window. Cost: a click seldom skips, as the release changes the button's look; a refused chord
   does.
-
-# Types
-
-What lasts between frames, and what records one.
-
-- **The lasting half is named `Window`**, as GPUI's, which "holds the state for a specific window"
-  ([`window.rs`](https://docs.rs/crate/gpui/0.2.2/source/src/window.rs)). It carries its token, so
-  the hooks need none beside it. The winit host's own window is `NativeWindow`. Refused: `Context`,
-  which names no owner and is `std::task`'s too; `WindowCtx`, a context of what is the window
-  itself.
-- **`Ui` derefs to its `Window` for reading alone**, with no `DerefMut`: a write is a method of the
-  recorder. Makepad's `Cx2d` derefs to its `Cx` so, though mutably
-  ([`cx_2d.rs`](https://github.com/makepad/makepad/blob/main/draw/src/cx_2d.rs)).
-- **The compiler checks the action's type: `Ui<A>`**, as iced's `Element<'a, Message>`. An app names
-  it once, in an alias. Refused: a check as the row is made, which finds the mistake only when the
-  widget first shows; Makepad's actions are a `Box<dyn ActionTrait>` its reader casts
-  ([`action.rs`](https://github.com/makepad/makepad/blob/main/platform/src/action.rs)).
-- **What names no `A` is a type of its own below, `Recorder` and `UiCommands`**, which `&mut Ui<A>`
-  and `&mut Commands<A>` coerce to. So a widget without a body compiles once, in palantir; only what
-  runs a caller's body names `A`, about 40 signatures, each generic over the body already. GPUI's
-  `Context<'a, T>` derefs to its `App` so
-  ([`context.rs`](https://docs.rs/crate/gpui/0.2.2/source/src/app/context.rs)). Refused: `A` on
-  every widget, which compiles each again in each app.
-- **`Ui` has no default for `A`**, so a helper that forgets it says so at its own line. Refused:
-  `Ui<A = Infallible>`, where `&mut Ui` in a helper means a type no app has.
-- **What hands a record on to a body is a sealed trait's, `Recording`**, for `Recorder` and `Ui<A>`:
-  `with_state`, `with_singleton`, `layer`. The body gets back the type it was called on and may go
-  on recording. A container's `show` is generic over it, not over `A`, as palantir's own widgets put
-  a `Popup` or a `Scroll` in a bare `Recorder`. Every other method is inherent, on one type. Cost:
-  an import. Refused: one on each type, two homes for one method.
-- **A read inside a write takes a line of its own**: `let now = ui.now(); ui.request(now)`, as a
-  borrow through `DerefMut` is not two-phase. `fmt!` binds its arguments first, so it is exempt.
-  Refused: each method again on `Ui`, forwarding.
-
-# Settings
-
-How an app sets a window's look.
-
-- **A window's settings are the one way to its `Ui`**: theme, scale, preferences, vsync, handed to
-  `Frame::begin`, which takes the frame. So a widget ahead of the settings, or settings said twice,
-  does not compile. Each record states them anew, so they are a function of the app's state, as the
-  theme at the root of a Flutter tree
-  ([`MaterialApp`](https://api.flutter.dev/flutter/material/MaterialApp/theme.html)). Layout and
-  cascade read the scale after the record, so the frame that changes a setting shows it. All of it
-  is per window. Refused: a hook of its own, as iced's `theme` and `scale_factor`, a second function
-  of the same state; `ui.settings(..)`, whose order only a panic holds; a command, a second copy of
-  what the app holds.
-- **A setting holds for the window whose record says it**, preferences and scale too, so nothing is
-  written app-wide in the middle of a frame; an app says the same in each window.
-- **A theme is loaded, as an image is**: `Assets::load_theme(theme) -> Result<LoadedTheme,
-  ThemeEffectError>`, so no record can state one that names an effect nobody loaded.
 
 # Preferences
 
@@ -183,6 +245,24 @@ How a person's and a system's reductions reach a frame.
 
 What a window is made of, and which part answers for what.
 
+- **`ui`'s submodules import only those to their left**, and so do those of `window_frames`
+  (`internals::module_order` holds both):
+
+  ```text
+  {edit, edit_end, frame_cause, loop_policy, overlay_close, overlay_stack, record_pass,
+   resolved_preferences, ui_preferences}
+    → {frame_asks, frame_report, host_facts, layout_reads, resources, window_settings}
+    → {window, assets} → commands → behavior → routes
+    → {recorder, added_shape, layer_scope, row_maps, Ui, frame, app, shown_frame,
+       inspected_widget, frame_stats_readout}
+    → window_frames
+
+  {frame_spec, schedule, screenshot_lane} → {dispatcher, engines, presenter} → window_spec
+    → window_frames' root
+  ```
+
+  What records is the one group whose files name each other: a recorder, its handles and its `Ui`
+  are one concept.
 - **`WindowFrames` is a root over four parts that own their state**, `Dispatcher`, `Engines`,
   `FrameSchedule` and `Presenter`, and phases meet only there. As Flutter keeps its `BuildOwner`
   apart from the `PipelineOwner` that runs layout and paint
@@ -260,11 +340,8 @@ Why a frame runs, and what may read one.
   which a window could be told to follow nothing; a carried frame that leads no window, as its record
   reads the new hover, which another window may show.
 - **A frame owes the next one where the focus it leaves is not the one its last pass read**, whoever
-  moved it. Refused: comparing the focus around the settle alone, which misses a `set_focus` after
-  its widget recorded and counts one the settle takes back, for ever.
-- **`Ui::inspect` inside a record panics**, as the pass has cleared the widgets it reads. Refused:
-  an empty list, which reads as "no widgets"; a copy of the last frame's tree, memory and a copy a
-  frame for a call nobody makes.
+  moved it. Refused: comparing the focus around the settle alone, which misses an `autofocus`
+  recorded after a widget that read it and counts one the settle takes back, for ever.
 - **A debug mark goes with its flag, by one whole repaint.** The window knows what outline or dim
   its kept pixels carry, and discards its baseline once the flag is off. Refused: the marks in the
   damage baseline, which repaints whole when a flag turns on too, and so hides the partial frame

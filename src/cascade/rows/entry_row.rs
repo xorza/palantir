@@ -17,7 +17,7 @@ pub(crate) struct EntryRow {
     /// The cumulative ancestor transform mapping this node's layout rect into unclipped surface
     /// space, `IDENTITY` when untransformed. Surfaced via `Response::transform`.
     pub(crate) transform: TranslateScale,
-    /// Effective disabled (self or any ancestor). `Response::merge_disabled` empties a disabled
+    /// Effective disabled (self or any ancestor). `Response::settle_disabled` empties a disabled
     /// widget's response.
     pub(crate) disabled: bool,
     /// Hidden or collapsed, itself or by any ancestor.

@@ -35,16 +35,6 @@ fn memory_clipboards_roundtrip_and_are_isolated() {
     assert_eq!(second.text().unwrap(), None);
 }
 
-#[test]
-fn clones_share_one_clipboard() {
-    let first = Clipboard::memory();
-    let second = first.clone();
-
-    first.set_text("shared");
-
-    assert_eq!(second.text().unwrap().as_deref(), Some("shared"));
-}
-
 /// The error crosses the public surface, so it owes the impls a caller needs to box and print it.
 #[test]
 fn unavailable_reports_itself_as_an_error() {

@@ -1,8 +1,9 @@
+use std::vec;
+
 use palantir::{
     App, Assets, Button, Commands, Configure, Frame, HostHandle, Panel, SizeSpec, Text, Window,
     WindowSettings, WindowToken, WinitHost, WinitHostError, fmt,
 };
-use std::vec;
 
 #[derive(Debug)]
 struct Counter {
@@ -31,7 +32,7 @@ impl App for Counter {
         }
     }
 
-    fn record(&mut self, frame: Frame<'_, Action>) {
+    fn record(&self, frame: Frame<'_, Action>) {
         let ui = frame.begin(WindowSettings::default());
         Panel::vstack().gap(8.0).size(SizeSpec::HUG).show(ui, |ui| {
             // `fmt!` formats into the frame's text arena, no `String`.

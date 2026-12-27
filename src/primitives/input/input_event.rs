@@ -1,5 +1,7 @@
 //! The crate's host-facing input vocabulary.
 
+use glam::Vec2;
+
 use crate::primitives::input::ime_preedit::ImePreedit;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
@@ -7,7 +9,6 @@ use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::zoom_factor::ZoomFactor;
-use glam::Vec2;
 
 /// Palantir-native input event, independent of any windowing toolkit. Coordinates
 /// are **logical pixels**. Scalars are screened at ingress (non-finite values are
@@ -31,7 +32,7 @@ pub enum InputEvent<'a> {
     /// A button came back up.
     PointerReleased(PointerButton),
     /// The system took the press back, as it cancels a touch: the gesture is cut, not released
-    /// ([`DragState::Cut`](crate::DragState::Cut)), and nothing is clicked.
+    /// ([`DragPhase::Cut`](crate::DragPhase::Cut)), and nothing is clicked.
     PointerCanceled(PointerButton),
     /// A wheel or touchpad turn: pixel-precise (`MouseScrollDelta::PixelDelta`) or notched
     /// (`MouseScrollDelta::LineDelta`), negated so positive `y` scrolls content *down*; the

@@ -1,5 +1,8 @@
 //! The app-global shaping coordinator every window measures through.
 
+use std::cell::{Cell, RefCell, RefMut};
+use std::rc::Rc;
+
 use crate::primitives::geometry::size::Size;
 use crate::text::cosmic::CosmicMeasure;
 use crate::text::error::FontLoadError;
@@ -15,8 +18,6 @@ use crate::text::request::TextShapeRequest;
 use crate::text::root::TextRoot;
 use crate::text::run::TextRun;
 use crate::text::wrap::{WrapCommit, WrapFloor};
-use std::cell::{Cell, RefCell, RefMut};
-use std::rc::Rc;
 
 /// Shared, cloneable text shaper: the measurer every window shapes through. Single-threaded
 /// (`Rc` inside); the `RefCell` only guards against re-entry.

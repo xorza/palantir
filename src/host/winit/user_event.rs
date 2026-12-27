@@ -12,7 +12,7 @@ use crate::host::winit::system_report::WatchEvent;
 use crate::host::winit::wake_latch::WakeLatch;
 use crate::primitives::geometry::rect::Rect;
 use crate::ui::commands::UiCommands;
-use crate::ui::recorder::Recorder;
+use crate::ui::shown_frame::ShownFrame;
 use crate::ui::window::Window;
 use crate::window::screenshot::Screenshot;
 use crate::window::window_token::WindowToken;
@@ -21,9 +21,9 @@ use crate::window::window_token::WindowToken;
 pub(super) type MainTask<T> = Box<dyn FnOnce(&mut T) + Send>;
 
 /// Events delivered through [`HostHandle`](crate::HostHandle) to the event loop. Generic over `T`
-/// so [`Self::RunOnMain`] carries a typed closure. Window lifecycle is an in-frame action
-/// ([`Recorder::open_window`](crate::widget::Recorder::open_window)), so a background thread wanting a window pokes a
-/// `Repaint`.
+/// so [`Self::RunOnMain`] carries a typed closure. A window opens and closes by a frame's update
+/// ([`UiCommands::open_window`](crate::UiCommands::open_window)), so a background thread wanting a
+/// window pokes a `Repaint`.
 pub(crate) enum UserEvent<T> {
     /// Wakes the loop for one redraw of the named window; one in flight a window, which the
     /// latch holds.
@@ -78,7 +78,7 @@ pub(crate) type QueryTask<T> = Box<dyn FnOnce(&mut T, &Window, &mut UiCommands) 
 
 /// A closure the event loop runs between two frames of one window, which changes nothing and asks no
 /// frame.
-pub(crate) type ReadTask<T> = Box<dyn FnOnce(&T, &Recorder) + Send>;
+pub(crate) type ReadTask<T> = Box<dyn FnOnce(&T, ShownFrame<'_>) + Send>;
 
 /// A screenshot a remote asked of a window, and where its image goes.
 #[derive(Debug)]

@@ -1,5 +1,9 @@
 //! [`HarnessSession`]: a [`Harness`] and its app, driven as an [`AgentWindow`].
 
+use std::time::Duration;
+
+use glam::Vec2;
+
 use crate::driver::agent_window::AgentWindow;
 use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Locate, Locator, Reach};
@@ -10,11 +14,9 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
 use crate::ui::app::App;
 use crate::ui::commands::UiCommands;
-use crate::ui::recorder::Recorder;
+use crate::ui::shown_frame::ShownFrame;
 use crate::ui::window::Window;
 use crate::window::screenshot::Screenshot;
-use glam::Vec2;
-use std::time::Duration;
 
 /// A [`Harness`] with the app it runs, from [`Harness::session`]: the [`AgentWindow`] verbs, as a
 /// [`Remote`](crate::Remote) offers them on a live window. Borrowed for as long as the steps take,
@@ -37,14 +39,14 @@ impl<T: App> AgentWindow<T> for HarnessSession<'_, T> {
     ///
     /// [`StepError`], naming the step it stopped at.
     fn play<X: Locate<T>>(&mut self, steps: &[PlayStep<X>]) -> Result<u32, StepError> {
-        let first = self.harness.ui().record_frame_idx();
+        let first = self.harness.window().record_frame_idx();
         self.harness.windows.begin();
         // A locator reads the last frame, and a step's own input needs the room.
         self.harness.deliver_held_input(self.app);
         play::play_all(self, steps)?;
         Ok(play::frames_recorded(
             first,
-            self.harness.ui().record_frame_idx(),
+            self.harness.window().record_frame_idx(),
         ))
     }
 
@@ -75,7 +77,7 @@ impl<T: App> AgentWindow<T> for HarnessSession<'_, T> {
 
     /// A picture of `region`, the whole window for none, as the frame after those held input owes
     /// paints it, taken as the app's own
-    /// [`Recorder::request_screenshot`](crate::widget::Recorder::request_screenshot) takes it.
+    /// [`Commands::screenshot`](crate::Commands::screenshot) takes it.
     ///
     /// # Errors
     ///
@@ -101,7 +103,7 @@ impl<T: App> AgentWindow<T> for HarnessSession<'_, T> {
         let asked = h.window.frames.ask_screenshot(region)?;
         // The frame paints the image; once the device's copy is back, the next frame lands it,
         // after any image an earlier ask is owed, one a frame.
-        let first = h.ui().record_frame_idx();
+        let first = h.window().record_frame_idx();
         h.next_frame(self.app);
         for _ in 0..h.pace.settle_frames.get() {
             device_answered(h.wait_for_gpu())?;
@@ -115,7 +117,7 @@ impl<T: App> AgentWindow<T> for HarnessSession<'_, T> {
             return Err(PlayError::DeviceLost);
         }
         Err(PlayError::Unsettled {
-            frames_recorded: play::frames_recorded(first, h.ui().record_frame_idx()),
+            frames_recorded: play::frames_recorded(first, h.window().record_frame_idx()),
             // The picture kept the frames coming, whatever the app asked beside it.
             asked_from: None,
         })
@@ -124,9 +126,9 @@ impl<T: App> AgentWindow<T> for HarnessSession<'_, T> {
     /// `f` on the app and the last frame, at once: no frame runs and the clock holds still.
     fn read<R: Send + 'static>(
         &mut self,
-        f: impl FnOnce(&T, &Recorder) -> R + Send + 'static,
+        f: impl FnOnce(&T, ShownFrame<'_>) -> R + Send + 'static,
     ) -> Result<R, PlayError> {
-        Ok(f(self.app, self.harness.ui()))
+        Ok(f(self.app, self.harness.shown()))
     }
 
     /// `f` on the app and the last frame, at once, and the next frame records, as `f` may have
@@ -154,7 +156,7 @@ impl<T: App> AgentWindow<T> for HarnessSession<'_, T> {
 /// The session on the harness's stepped clock, as the shared rules play it.
 impl<T: App, X: Locate<T>> Stage<X> for HarnessSession<'_, T> {
     fn point(&mut self, at: &Locator<X>, reach: Reach) -> Result<Vec2, PlayError> {
-        Ok(at.point_for(self.app, self.harness.ui(), reach)?)
+        Ok(at.point_for(self.app, self.harness.shown(), reach)?)
     }
 
     fn input(&mut self, event: InputEvent<'_>) {

@@ -44,11 +44,12 @@ and so do the submodules of `primitives`:
        → {brush, identity, layout, text} → effect → {paint, input}
 ```
 
-- **The order is stated one level down only where layers exist**, in `primitives` and `gpu`; the
-  widgets are held to no import circle. matklad asks for the absence of a dependency to be called
-  out ([ARCHITECTURE.md](https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html)). Refused:
-  tiers for the widgets, a list each new one edits; the check on every folder, as `shape`, `layout`
-  and `text` hold circles inside one concept.
+- **The order is stated one level down only where layers exist**, in `primitives`, `gpu`, `ui` and
+  `ui::window_frames`; the widgets are held to no import circle. matklad asks for the absence of a
+  dependency to be called out
+  ([ARCHITECTURE.md](https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html)). Refused: tiers for
+  the widgets, a list each new one edits; the check on every folder, as `shape`, `layout` and `text`
+  hold circles inside one concept.
 - **Color is a layer of its own, below geometry and brushes**, as a colored mesh, an effect's
   parameters and a brush all hold one. Linebender splits its crates so: `color`, then
   [`kurbo`](https://docs.rs/kurbo/latest/kurbo/)'s geometry, and
@@ -218,14 +219,14 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 - **Setters** name the setting (`padding`, not `set_padding`). A boolean takes a `bool`; more
   values an enum, with a shorthand for a common one (`visibility` / `hidden`). `default_*` is a
   fallback, `start_*` a first-frame state; placement alone is a preposition (`at`, `anchor`).
-- **Getters** are the noun, never `get_*`; `Ui` state pairs `x()` / `set_x(v)`; an action is a
-  verb. A read of what the pointer or the modifiers hold wakes the frame its change lands in, and
-  has a `peek_*` twin that does not; no other read has one.
+- **Getters** are the noun, never `get_*`; a command is a verb (`focus`, `open_window`), and a
+  setting `x()` / `set_x(v)`. A read of what the pointer or the modifiers hold wakes the frame its
+  change lands in, and has a `peek_*` twin that does not; no other read has one.
 - **Conversions** as std: `as_*` views, `to_*` computes, `from_*` goes back.
 - **Predicates**: `is_*`, `has_*`, `can_*`; a third-person verb for a relation (`contains`).
-- **Participles** for this frame's edges and derived values (`clicked`, `hovered`, `scaled_by`);
-  a predicate where there is none (`DragState::is_live`). Algebra is a verb, as std names it
-  (`union`, `clamp_to`).
+- **Participles** for how a widget stands and derived values (`hovered`, `scaled_by`); a predicate
+  where there is none (`PressState::is_held`). What happened is a row, `on_*` (`on_click`). Algebra
+  is a verb, as std names it (`union`, `clamp_to`).
 - **Ids**: derived ids are `*_id` associated functions; a part's id is `id.with("part")`.
 - **Sentinels**: `NONE` holds nothing, `ZERO` is geometric, `TRANSPARENT` a color, `ONE` or
   `IDENTITY` multiplicative, `ALL` a full set, `EMPTY` empty text.

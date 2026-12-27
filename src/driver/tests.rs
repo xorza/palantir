@@ -1,3 +1,10 @@
+use std::cmp::Ordering;
+use std::convert::Infallible;
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
+
 use crate::driver::agent_window::AgentWindow;
 use crate::driver::error::{LocateError, PlayError, StepError};
 use crate::driver::locate_miss::LocateMiss;
@@ -17,7 +24,7 @@ use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::ui::internals::Ui;
-use crate::ui::recorder::Recorder;
+use crate::ui::shown_frame::ShownFrame;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::button::Button;
@@ -25,11 +32,6 @@ use crate::widgets::modal::Modal;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::text::Text;
-use glam::{UVec2, Vec2};
-use std::cmp::Ordering;
-use std::convert::Infallible;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 /// Buttons 60 × 20 on a canvas: "One" at (10, 10), "Two" at (10, 40), two "Twin" at (10, 70) and
 /// (10, 100), "Over" recorded on top of "Under" at (100, 10), a "Label" that only hovers on top of
@@ -83,7 +85,7 @@ fn primed() -> Harness {
 }
 
 fn find(h: &Harness, locator: &Locator) -> Result<Found, LocateError> {
-    locator.find(&(), h.ui())
+    locator.find(&(), h.shown())
 }
 
 fn text(text: &str) -> Locator {
@@ -220,17 +222,17 @@ fn a_locator_says_why_it_found_nothing() {
     ));
     let off = text("Off");
     assert_eq!(
-        off.point_for(&(), h.ui(), Reach::Press),
+        off.point_for(&(), h.shown(), Reach::Press),
         Err(LocateError::Disabled {
             locator: r#"Text("Off")"#.to_owned()
         })
     );
     assert_eq!(
-        off.point_for(&(), h.ui(), Reach::Hover),
+        off.point_for(&(), h.shown(), Reach::Hover),
         Ok(Vec2::new(230.0, 80.0))
     );
     assert_eq!(
-        text("One").point_for(&(), h.ui(), Reach::Press),
+        text("One").point_for(&(), h.shown(), Reach::Press),
         Ok(Vec2::new(40.0, 20.0))
     );
 }
@@ -381,7 +383,7 @@ impl Locate<Vec<Rect>> for Slot {
     fn find_all(
         &self,
         app: &Vec<Rect>,
-        _ui: &Recorder,
+        _shown: ShownFrame<'_>,
         out: &mut Vec<Found>,
     ) -> Result<(), LocateMiss> {
         match self.0.cmp(&app.len()) {
@@ -405,7 +407,7 @@ impl Locate<Vec<Rect>> for Nowhere {
     fn find_all(
         &self,
         _app: &Vec<Rect>,
-        _ui: &Recorder,
+        _shown: ShownFrame<'_>,
         _out: &mut Vec<Found>,
     ) -> Result<(), LocateMiss> {
         Ok(())
@@ -423,22 +425,25 @@ fn an_app_names_its_own_places() {
         Rect::new(20.0, 0.0, 10.0, 10.0),
     ];
     let slot = |n| Locator::app(Slot(n));
-    let ui = h.ui();
-    assert_eq!(slot(1).find(&app, ui), Ok(Found::center_of(app[1])));
+    let shown = h.shown();
+    assert_eq!(slot(1).find(&app, shown), Ok(Found::center_of(app[1])));
     assert!(matches!(
-        slot(0).find(&app, ui),
+        slot(0).find(&app, shown),
         Err(LocateError::Ambiguous { matches, .. }) if matches.len() == 2
     ));
-    assert_eq!(slot(0).nth(1).find(&app, ui), Ok(Found::center_of(app[1])));
     assert_eq!(
-        slot(2).nth(1).find(&app, ui),
+        slot(0).nth(1).find(&app, shown),
+        Ok(Found::center_of(app[1]))
+    );
+    assert_eq!(
+        slot(2).nth(1).find(&app, shown),
         Err(LocateError::NotFound {
             locator: "App(Slot(2)).nth(1)".to_owned(),
             nearest: vec!["Slot 0".to_owned(), "Slot 1".to_owned()],
         })
     );
     assert_eq!(
-        slot(3).find(&app, ui),
+        slot(3).find(&app, shown),
         Err(LocateError::Refused {
             locator: "App(Slot(3))".to_owned(),
             reason: "it was never made".to_owned(),
@@ -451,8 +456,11 @@ fn an_app_names_its_own_places() {
         })
     };
     let named = Locator::app(Nowhere);
-    assert_eq!(named.find(&app, ui), nowhere("App(Nowhere)"));
-    assert_eq!(named.nth(0).find(&app, ui), nowhere("App(Nowhere).nth(0)"));
+    assert_eq!(named.find(&app, shown), nowhere("App(Nowhere)"));
+    assert_eq!(
+        named.nth(0).find(&app, shown),
+        nowhere("App(Nowhere).nth(0)")
+    );
 }
 
 /// Each error tells the reader what to change, and quotes the locator as it is built.

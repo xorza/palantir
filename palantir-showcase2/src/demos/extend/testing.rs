@@ -135,7 +135,7 @@ impl App for Counter {
         }
     }
 
-    fn record(&mut self, frame: Frame<'_, Clicked>) {
+    fn record(&self, frame: Frame<'_, Clicked>) {
         let ui = frame.begin(WindowSettings::default());
         counter(ui, self.count, || Clicked);
     }

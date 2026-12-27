@@ -18,8 +18,8 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   Refused: a `bool` setter for each, which keeps what is set and what is read in two forms
   ([C-CUSTOM-TYPE](https://rust-lang.github.io/api-guidelines/type-safety.html)). Cost: a caller
   that moves one states the others.
-- **A closure is still an app**, a `FnMut(&mut Ui<Infallible>)` with the stock settings, so a row in
-  it does not compile.
+- **A closure is still an app**, a `Fn(&mut Ui<Infallible>)` with the stock settings, so a row in it
+  does not compile.
 - **An agent's `query` runs as an update does**: `&mut` the app, the window to read, commands to ask
   with. Refused: the window's `Recorder`, whose record is over.
 - **A harness is `Harness<A>`** and `Harness::take_actions()` hands the list over, as a test's
@@ -45,8 +45,8 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   `Harness::layout_rect` read a `Response`'s `rect` and `layout_rect`. Refused: a name of the
   harness's own for a read the `Ui` already names, which a reader maps back.
 - **A test asks a close as the desktop does**, `Harness::request_close`, and the app answers it
-  through `Ui::keep_open`, so what an app does with unsaved work has a test. Refused: a close that
-  skips the app, which no desktop makes.
+  through its `on_close_request` row, so what an app does with unsaved work has a test. Refused: a
+  close that skips the app, which no desktop makes.
 - **A system's request to quit is a close request to each window, and its answer is whether a window
   stays**: the quit Apple event on macOS, suspended until the answer, `WM_QUERYENDSESSION` on Windows,
   the Inhibit portal's query on Linux. As Qt asks inside the message and refuses where the app cancels
@@ -56,12 +56,11 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   Refused: an event of its own for the end of a session, which each app would have to answer as it
   answers a close; a reason for holding it, as palantir writes no text a person reads. Cost: a window
   with nothing to keep closes though another app may yet stop the logout.
-- **An app closes its own window by asking it**, `Ui::request_close`, wherever the window may hold
-  unsaved work: it closes as its title bar's button has it close, so the app may keep it open, and a
-  Quit chord asks each window. egui has the pair as `Close` and `CancelClose`
+- **An app closes its own window with `close_window`**, and takes a close it is asked for as an
+  action (`on_close_request`), so a Quit chord and the title bar's button bring the same one. egui
+  has the pair as `Close` and `CancelClose`
   ([`ViewportCommand`](https://docs.rs/egui/latest/egui/viewport/enum.ViewportCommand.html)).
-  Refused: a `request_quit`, which serves no "Close window" command; nothing, with which each app
-  merges the two routes by hand and one that forgets loses work.
+  Refused: a command that asks the app to close, an action it could give itself.
 - **The end of a session waits for the app's drop**, so an export the app's `Drop` waits for lands:
   Windows' `WM_ENDSESSION` is held (`OnQuery::wait_out`), and the portal's answer goes out as the
   watch drops, each within the time the system gives. So the watch is the runtime's last field.
@@ -90,10 +89,6 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   keep by hand. A second app with a server would argue for a `palantir-mcp` crate.
 - **The visual suite stays on `OffscreenHost` with a theme of its own**, as it tests presentation
   paths and no recipe or palette may move a golden.
-- **A font or an effect loaded inside a frame asks its window for the next one, from the host that ran
-  it**: `HeadlessWindow` asks its one window, and the windowed host has each follow. Refused: the ask
-  in `Assets::load_font` and `Assets::load_effect`, with which on the windowed host the next frame leads and
-  wakes every other window twice.
 - **One clock starts the frames an app drives** (`FrameClock`): its asks, delayed repaints, wakes,
   settings, asked closes and the frames that follow another window's, each of which could lead the
   next without end. A frame that presented nothing is followed a refresh later, with vsync or
@@ -126,8 +121,6 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
 - **A failed acquire retries at once only where a rebuild may mend it**, the first outdated
   swapchain of a size; any other failure backs off, from 16 ms to 500, as each retry records a whole
   frame. A window the acquire finds hidden runs none until it is shown.
-- **A close asked in the frame that answers one is that one**, so an app that asks in every record
-  and keeps its window open is asked once. Refused: a new request, which is answered without end.
 - **A window due is asked one redraw until it comes** (`WindowSet::wake_unasked`): winit joins two
   asks only until it hands them out, and two windows due together ran three frames a refresh. Each
   turn of the loop asks again. Refused: one ask alone, with which a redraw the platform dropped

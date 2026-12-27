@@ -1,6 +1,8 @@
 //! The rows an app makes: a [`Response`]'s, for the edges of its widget, and a [`Ui`]'s, for the
 //! keys, the pointer and the window.
 
+use std::marker::PhantomData;
+
 use crate::primitives::input::interaction::click::Click;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::response::Response;
@@ -8,8 +10,8 @@ use crate::primitives::input::interaction::scroll_input::ScrollInput;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent};
+use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::shortcut::Shortcut;
-use crate::primitives::input::watch::{KeyboardWake, PointerWake};
 use crate::ui::Ui;
 use crate::ui::behavior::WidgetInput;
 use crate::ui::edit::Edit;
@@ -17,7 +19,6 @@ use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
 use crate::ui::routes::{KeyMatch, On, OpenEdit, Then, WidgetEdge};
 use crate::ui::row_maps::{RowInput, RowMap};
-use std::marker::PhantomData;
 
 /// A kind of row: the wrapper that hands its closure what `$pattern` takes out of the input.
 macro_rules! row_map {
@@ -319,36 +320,30 @@ impl<A: 'static> Ui<A> {
         map: impl Fn(KeyPress) -> A + 'static,
     ) {
         let shortcut = shortcut.into();
-        self.watch_shortcut(shortcut);
         self.key_row(KeyMatch::Shortcut(shortcut, edit), ByKey(map));
     }
 
     /// `key` went down, whatever the modifiers, OS repeats among them.
     pub fn on_key(&mut self, key: Key, map: impl Fn(KeyPress) -> A + 'static) {
-        self.recorder.window.input.watch_key(key);
         self.key_row(KeyMatch::Key(key), ByKey(map));
     }
 
     /// `key` came up, or was held as the window lost the keyboard. Not routed: a fact of the
     /// keyboard.
     pub fn on_key_release(&mut self, key: Key, map: impl Fn() -> A + 'static) {
-        self.recorder.window.input.watch_key(key);
         let slot = self.maps.push(ByEdge(map));
         self.recorder.routes.push(On::KeyUp(key), Then::Map(slot));
     }
 
     /// Every press that comes, whoever it is for, but one an overlay cuts off from the layer this
-    /// is recorded in. `wake` says which to hear with nothing focused: with
-    /// [`KeyboardWake::NONE`] only those a focused widget or another row hears.
-    pub fn on_keys(&mut self, wake: KeyboardWake, map: impl Fn(KeyPress) -> A + 'static) {
-        self.recorder.window.input.watch_keyboard(wake);
+    /// is recorded in.
+    pub fn on_keys(&mut self, map: impl Fn(KeyPress) -> A + 'static) {
         self.key_row(KeyMatch::Every, ByKey(map));
     }
 
     /// The pointer events of `wake`, wherever they land, but one an overlay cuts off from the layer
     /// this is recorded in. A frame's moves come as one, the last.
     pub fn on_pointer(&mut self, wake: PointerWake, map: impl Fn(PointerEvent) -> A + 'static) {
-        self.recorder.window.input.watch_pointer(wake);
         let slot = self.maps.push(ByPointer(map));
         let plane = self.key_reader().plane;
         self.recorder

@@ -192,7 +192,7 @@ impl App for Deck {
         }
     }
 
-    fn record(&mut self, frame: Frame<'_, Action>) {
+    fn record(&self, frame: Frame<'_, Action>) {
         let ui = frame.begin(self.settings.clone());
         let ground = ui.theme().window_bg;
         Scroll::both()

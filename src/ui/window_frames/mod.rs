@@ -24,6 +24,7 @@ use crate::display::frame_stamp::FrameStamp;
 use crate::gpu::surface::present_damage::PresentDamage;
 use crate::gpu::surface::render_target::RenderTarget;
 use crate::gpu::wgpu_backend::WgpuBackend;
+use crate::input::listens::Arrival;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::input_delta::InputDelta;
@@ -40,6 +41,7 @@ use crate::ui::host_facts::HostFacts;
 use crate::ui::record_pass::RecordPass;
 use crate::ui::recorder::Recorder;
 use crate::ui::resources::UiResources;
+use crate::ui::shown_frame::ShownFrame;
 use crate::ui::window::Window;
 use crate::ui::window_frames::dispatcher::Dispatcher;
 use crate::ui::window_frames::engines::{ArrangeInput, Engines};
@@ -137,12 +139,9 @@ impl<A: 'static> WindowFrames<A> {
         frames
     }
 
-    pub(crate) const fn ui(&self) -> &Ui<A> {
-        &self.ui
-    }
-
-    pub(crate) const fn ui_mut(&mut self) -> &mut Ui<A> {
-        &mut self.ui
+    /// The frame on the screen, for a host to read between two.
+    pub(crate) const fn shown(&self) -> ShownFrame<'_> {
+        ShownFrame::new(&self.ui.recorder)
     }
 
     /// Ask for an image of the next frame that paints, for whoever drives the window from outside
@@ -157,13 +156,7 @@ impl<A: 'static> WindowFrames<A> {
         region: Option<Rect>,
     ) -> Result<ScreenshotId, ScreenshotError> {
         let window = self.window().display().logical_rect();
-        let id = self
-            .ui
-            .recorder
-            .window
-            .host
-            .screenshots
-            .ask(region, window)?;
+        let id = self.presenter.screenshots.ask(region, window)?;
         self.schedule.ask();
         Ok(id)
     }
@@ -174,25 +167,23 @@ impl<A: 'static> WindowFrames<A> {
         &self,
         id: ScreenshotId,
     ) -> Option<Result<&Screenshot, ScreenshotError>> {
-        let landed = self.window().host.screenshots.landed()?;
+        let landed = self.presenter.screenshots.landed()?;
         (landed.id() == id).then(|| landed.image())
     }
 
     pub(crate) const fn has_pending_screenshots(&self) -> bool {
-        self.window().host.screenshots.has_pending()
+        self.presenter.screenshots.has_pending()
     }
 
     /// Whether the device's copy of every screenshot owed has landed, or failed, so the next frame
     /// hands the oldest over.
     pub(crate) fn screenshots_landed(&self) -> bool {
-        self.window().host.screenshots.all_landed()
+        self.presenter.screenshots.all_landed()
     }
 
-    /// Draw on `backend`'s device from now on; see [`Presenter::attach`]. Each screenshot on its way
-    /// back from an earlier device goes back to the asks, ahead of those queued since.
+    /// Draw on `backend`'s device from now on; see [`Presenter::attach`].
     pub(crate) fn attach(&mut self, backend: &WgpuBackend) {
         self.presenter.attach(backend);
-        self.ui.recorder.window.host.screenshots.requeue_pending();
     }
 
     /// Close the window: `backend` drops what it keeps for its render owner, `GpuView` targets
@@ -253,19 +244,15 @@ impl<A: 'static> WindowFrames<A> {
         spec: FrameSpec,
         app: &mut T,
     ) -> CpuFrame<'f> {
-        let Window {
-            resources, host, ..
-        } = &mut self.ui.recorder.window;
+        let effects = self.ui.recorder.window.resources.effects();
         self.presenter
-            .open(ctx.backend, spec.target.format, resources.effects());
-        // The oldest the device has finished: an edge of exactly this frame.
-        host.screenshots.land(ctx.backend.gpu());
+            .open(ctx.backend, spec.target.format, effects);
         let recorded = self.record(spec, app);
         #[cfg(feature = "internals")]
         let recorded = self.force(recorded);
         let dirty = self.engines.dirty_backdrops();
         let parts = PresentParts::new(&mut self.ui.recorder, dirty);
-        self.presenter.build(ctx, parts, recorded)
+        self.presenter.build(ctx, parts.frame, recorded)
     }
 
     /// The stage every host runs: the app's lifecycle under the display minted from `spec`, record
@@ -289,7 +276,8 @@ impl<A: 'static> WindowFrames<A> {
         let mut actions_left = self.dispatcher.has_actions();
         if let FramePlan::FullRecord { may_skip, .. } = plan {
             let window = &mut self.ui.recorder.window;
-            let updated = self.dispatcher.update(app, window);
+            let lane = &mut self.presenter.screenshots;
+            let updated = self.dispatcher.update(app, window, lane);
             actions_left = updated.actions_left;
             skipped = updated.skips && may_skip;
             if skipped && !self.verify_skips {
@@ -300,8 +288,7 @@ impl<A: 'static> WindowFrames<A> {
             FramePlan::PaintOnly => {
                 tracy::zone!("WindowFrames::record.paint_only");
                 // Record payloads are not cleared: the live `tree.shapes` still index into them.
-                // No record cleans up the input, so under `OnDelta` an unrouted event can land here
-                // with the sticky arrival flag set, and a skipped record's edges are spent.
+                // A skipped record's edges are spent, and what moved with no one to read it is old.
                 self.ui.recorder.window.input.clear_edges();
                 None
             }
@@ -341,10 +328,8 @@ impl<A: 'static> WindowFrames<A> {
         frame
     }
 
-    /// Close a frame that paints nothing; see [`Presenter::finish_unpainted`]. It drops the
-    /// screenshots asked in it, as no image lands for them.
+    /// Close a frame that paints nothing; see [`Presenter::finish_unpainted`].
     pub(crate) fn finish_unpainted(&mut self) {
-        self.ui.recorder.window.host.screenshots.drop_asks();
         self.presenter.finish_unpainted();
     }
 
@@ -401,8 +386,12 @@ impl<A: 'static> WindowFrames<A> {
     #[inline]
     pub(crate) fn on_input(&mut self, event: InputEvent<'_>, now: Duration) -> InputDelta {
         let window = &mut self.ui.recorder.window;
-        let rules = window.press_rules();
-        window.input.on_input(event, rules, now)
+        let at = Arrival {
+            listeners: self.dispatcher.listeners(),
+            rules: window.press_rules(),
+            now,
+        };
+        window.input.on_input(event, at)
     }
 
     /// Take the host's facts, which moved, and ask for the frame that shows them. Every window is
@@ -418,15 +407,15 @@ impl<A: 'static> WindowFrames<A> {
         self.ui.recorder.window.place = place;
     }
 
-    /// Ask the app, in the frame to come, whether the window may close; it closes after that frame
-    /// unless the app [keeps it open](crate::widget::Recorder::keep_open).
+    /// Have the next frame ask the app whether the window closes; [`Self::drain_window_output`]
+    /// settles it.
     pub(crate) const fn request_close(&mut self) {
-        let host = &mut self.ui.recorder.window.host;
-        debug_assert!(
-            !host.window_requests.close_vetoed,
-            "a veto outlived the frame that raised it",
-        );
-        host.close_requested = true;
+        self.dispatcher.outbox.ask_close();
+    }
+
+    /// [`Self::between`] for what reads nothing.
+    pub(crate) fn command(&mut self, ask: impl FnOnce(&mut UiCommands)) {
+        self.between(|_, commands| ask(commands));
     }
 
     /// Run `act` between two frames, as an [`App::update`] runs ahead of one: it reads the window,
@@ -435,11 +424,6 @@ impl<A: 'static> WindowFrames<A> {
         let made = self.dispatcher.between(&mut self.ui.recorder.window, act);
         self.schedule.ask();
         made
-    }
-
-    /// [`Self::between`] for what reads nothing.
-    pub(crate) fn command(&mut self, ask: impl FnOnce(&mut UiCommands)) {
-        self.between(|_, commands| ask(commands));
     }
 
     /// Edit the settings the window holds, for a host whose app says none of its own, and ask for a
@@ -453,15 +437,11 @@ impl<A: 'static> WindowFrames<A> {
         }
     }
 
-    /// Drain this frame's window scratch into `commands` and return whether the window outlives a
-    /// close request; see
-    /// [`WindowRequests::drain`](crate::window::window_requests::WindowRequests::drain).
+    /// Move the frame's window commands into `commands` and return whether the window outlives a
+    /// close request; see [`WindowOutbox::drain`](crate::window::window_outbox::WindowOutbox::drain).
     pub(crate) fn drain_window_output(&mut self, commands: &mut WindowCommands) -> bool {
-        let window = &mut self.ui.recorder.window;
-        let token = window.token();
-        let host = &mut window.host;
-        let close_requested = mem::take(&mut host.close_requested);
-        host.window_requests.drain(token, close_requested, commands)
+        let token = self.window().token();
+        self.dispatcher.outbox.drain(token, commands)
     }
 
     /// Set the last frame's stamp. `Some` makes the next frame warm (skips warmup); `None` is a
@@ -479,8 +459,7 @@ impl<A: 'static> WindowFrames<A> {
     /// retained tree was recorded under.
     fn open_frame(&mut self, spec: &FrameSpec) -> FramePlan {
         let stamp = self.stamp(spec);
-        let Recorder { window, asks, .. } = &mut self.ui.recorder;
-        self.schedule.adopt(mem::take(asks));
+        let window = &mut self.ui.recorder.window;
         window.open_frame(stamp, spec.shown_again);
         let resources = &window.resources;
         self.engines.open_frame(resources);
@@ -496,18 +475,16 @@ impl<A: 'static> WindowFrames<A> {
                 reductions: window.look.preferences.reductions,
             },
             base: self.presenter.damage_base(),
-            // The policy names a cut on `InputSignal`'s ordered scale; the gate is the comparison.
-            input_asks: window.input.signal_since_last_frame()
-                >= window.input_policy().record_threshold(),
-            close_asked: window.close_requested(),
-            image_landed: window.host.screenshots.landed().is_some(),
+            input_asks: window.input.asks_frame(),
+            close_asked: self.dispatcher.outbox.is_close_asked(),
+            image_landed: self.presenter.screenshots.landed().is_some(),
         })
     }
 
     /// A frame that runs the app: the first frame's warmup, one or two record passes, what they ended,
     /// and the frame's sweep. A widget that vanishes in the first pass and returns in the second
     /// keeps its state, as the sweep comes after both.
-    fn record_frame<T: App<Action = A>>(&mut self, app: &mut T) -> RecordRun {
+    fn record_frame<T: App<Action = A>>(&mut self, app: &T) -> RecordRun {
         self.dispatcher.lend_rows(&mut self.ui);
         // The cascade is empty until something records. Input that came before it waits for the
         // frame after ([`Input`](crate::input::Input)), but for where the pointer is, which this
@@ -530,17 +507,14 @@ impl<A: 'static> WindowFrames<A> {
         // records the modal after the overlay takes this.
         let recorder = &mut self.ui.recorder;
         let relayout = recorder.asks.relayout;
-        let cancel = recorder.overlays.needs_pass();
-        let double_layout = recorder.window.input.settles() || relayout || cancel;
+        let double_layout = relayout || recorder.overlays.needs_pass();
         if double_layout {
             tracy::zone!(
                 "WindowFrames::record_pass.B",
                 text = if relayout {
                     "relayout"
-                } else if cancel {
-                    "overlay cancel"
                 } else {
-                    "action"
+                    "overlay cancel"
                 }
             );
             let input = &mut recorder.window.input;
@@ -560,7 +534,7 @@ impl<A: 'static> WindowFrames<A> {
         // A modal that first recorded in pass B cancelled an overlay past the frame's last pass: the
         // next frame applies it.
         let cancelled = double_layout && overlays.needs_pass();
-        let hover_moved = window.input.settle();
+        let hover_moved = window.input.settle(self.dispatcher.listeners());
         let ended = self.dispatcher.end_record(window, overlays);
         let removed = forest.ids.rollover();
         self.engines.sweep(removed);
@@ -583,13 +557,13 @@ impl<A: 'static> WindowFrames<A> {
 
     /// One pass of `app`'s record and the layout and cascade of what it recorded, which the next pass
     /// reads via [`Recorder::response_for`](crate::widget::Recorder::response_for).
-    fn record_pass<T: App<Action = A>>(&mut self, app: &mut T, pass: RecordPass) {
+    fn record_pass<T: App<Action = A>>(&mut self, app: &T, pass: RecordPass) {
         let window = self.window();
         // The scale input is kept at: before any layout, the one the window opened at.
         let kept_at = window
             .arranged_scale()
             .unwrap_or_else(|| window.display().scale_factor());
-        self.ui.run_pass(app, pass);
+        self.ui.record_pass(app, pass);
         let recorder = &mut self.ui.recorder;
         let window = &mut recorder.window;
         let input = ArrangeInput {
@@ -640,7 +614,7 @@ impl<A: 'static> WindowFrames<A> {
         // Held events apply against this frame's cascade; what input owes the frame asks for it
         // here, since no host event will.
         let rules = window.press_rules();
-        let holds_input = window.input.admit_held(rules);
+        let holds_input = window.input.admit_held(self.dispatcher.listeners(), rules);
         let images = window.resources.images();
         let owed = self.schedule.close(FrameEnd {
             clock: &window.clock,
@@ -710,6 +684,7 @@ pub(crate) mod internals {
     use crate::theme::Theme;
     use crate::theme::color_scheme::ColorScheme;
     use crate::theme::error::ThemeEffectError;
+    use crate::ui::Ui;
     use crate::ui::app::App;
     use crate::ui::frame_asks::FrameAsks;
     use crate::ui::frame_report::RecordedFrame;
@@ -727,6 +702,14 @@ pub(crate) mod internals {
             let theme = self.ui.assets().load_theme(theme)?;
             self.edit_settings(|settings| *settings.theme_mut(scheme) = theme);
             Ok(())
+        }
+
+        pub(crate) const fn ui(&self) -> &Ui<A> {
+            &self.ui
+        }
+
+        pub(crate) const fn ui_mut(&mut self) -> &mut Ui<A> {
+            &mut self.ui
         }
 
         pub(crate) const fn layout_mut(&mut self) -> &mut LayoutEngine {
@@ -778,11 +761,21 @@ pub(crate) mod internals {
                 .run(&self.ui.recorder.forest, surface, out);
         }
 
+        /// Close the input frame as the end of a frame does and return whether input owes another;
+        /// for a caller streaming input with no frame recorded between.
+        pub(crate) fn end_input_frame(&mut self) -> bool {
+            let window = &mut self.ui.recorder.window;
+            let listeners = self.dispatcher.listeners();
+            let hover_moved = window.input.settle(listeners);
+            let rules = window.press_rules();
+            window.input.admit_held(listeners, rules) || hover_moved
+        }
+
         /// One record pass of `app` alone, its hashes finalized: no layout, cascade, damage or
         /// frame sweep, so a bench times record apart from the stages after it.
-        pub(crate) fn record_alone<T: App<Action = A>>(&mut self, app: &mut T) {
+        pub(crate) fn record_alone<T: App<Action = A>>(&mut self, app: &T) {
             self.dispatcher.lend_rows(&mut self.ui);
-            self.ui.run_pass(app, RecordPass::First);
+            self.ui.record_pass(app, RecordPass::First);
             self.dispatcher.take_rows(&mut self.ui);
             self.ui.recorder.asks = FrameAsks::default();
         }
