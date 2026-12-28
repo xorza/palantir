@@ -1,0 +1,113 @@
+name: Gate
+run-name: gate (${{ inputs.os }})
+
+# `ci.yml` calls it for Linux and Windows, and starts it for macOS as a run of its own.
+on:
+  workflow_call:
+    inputs:
+      os:
+        description: The label of the runner.
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      os:
+        description: The label of the runner.
+        required: true
+        type: string
+      commit:
+        description: The commit to check. The newest of the branch where none is named.
+        type: string
+
+permissions:
+  contents: read
+
+# `xorza/rust-ci` holds the steps each repository and OS shares. Its actions read bash, and a `run`
+# gets `pipefail` only from a named shell.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  gate:
+    name: gate (${{ inputs.os }})
+    runs-on: ${{ inputs.os }}
+    # A hang in the tests ends at its step's limit.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: xorza/rust-ci/setup@49831a844bcfa8d690879c940d3ead4e013e5a75 # v2
+        with:
+          # Mesa's EGL and its software OpenGL, for the tests on the GL backend.
+          apt-packages: libxkbcommon-dev libegl1 libgl1-mesa-dri
+      - id: prepared
+        uses: xorza/rust-ci/lavapipe@49831a844bcfa8d690879c940d3ead4e013e5a75 # v2
+      # The gate of AGENTS.md, one step per command, each run past an earlier failure, so one run
+      # reports every lane. The build apart from the run, so each shows its own time.
+      - run: cargo fmt --all --check
+      - if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+        run: cargo --locked gate-lint
+      - if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+        run: cargo --locked gate-lint-nowinit
+      - if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+        run: cargo --locked gate-ship
+      - if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+        run: cargo --locked gate-ship-nowinit
+      - if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+        run: cargo --locked gate-test --no-run
+      - name: Test
+        uses: xorza/rust-ci/test@49831a844bcfa8d690879c940d3ead4e013e5a75 # v2
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+        timeout-minutes: 30
+        with:
+          command: cargo --locked gate-test
+      # The same binaries on OpenGL, the fallback of a machine with no Vulkan.
+      - name: Test on OpenGL
+        uses: xorza/rust-ci/test@49831a844bcfa8d690879c940d3ead4e013e5a75 # v2
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' && runner.os == 'Linux' }}
+        timeout-minutes: 30
+        with:
+          command: WGPU_BACKEND=gl cargo --locked gate-test
+      # In a real window, on the runner's own desktop; no case is written for Linux.
+      - name: Test in a real window
+        uses: xorza/rust-ci/test@49831a844bcfa8d690879c940d3ead4e013e5a75 # v2
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' && runner.os != 'Linux' }}
+        timeout-minutes: 15
+        with:
+          command: cargo --locked gate-window
+      # Each bench case that opens no device, once, so what a case asserts of its own scene holds.
+      - if: ${{ !cancelled() && steps.prepared.outcome == 'success' && runner.os == 'Linux' }}
+        timeout-minutes: 30
+        run: PALANTIR_BENCH_NO_GPU=1 cargo --locked bench-once
+      - if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+        run: cargo --locked gate-test-nowinit --no-run
+      - name: Test without winit
+        uses: xorza/rust-ci/test@49831a844bcfa8d690879c940d3ead4e013e5a75 # v2
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+        timeout-minutes: 30
+        with:
+          command: cargo --locked gate-test-nowinit
+      - if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+        run: cargo --locked gate-doc
+      - name: Test the doc examples
+        uses: xorza/rust-ci/test@49831a844bcfa8d690879c940d3ead4e013e5a75 # v2
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+        timeout-minutes: 30
+        with:
+          command: cargo --locked gate-doctest
+      # The committed surface must be what the tree renders: a change to the public API shows
+      # here as a diff until `docs/API_SURFACE.md` is rendered again with it.
+      - name: Compare the public API surface
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' && runner.os == 'Linux' }}
+        env:
+          # The driver's commit that the drive table's `version` takes.
+          DRIVE_REV: 50c1ff9725dce9e85a7344de0ba4ed36435dd7f7
+        run: |
+          cargo install --locked --git https://github.com/xorza/drive --rev "$DRIVE_REV"
+          cargo surface
+          git diff --exit-code -- docs/API_SURFACE.md
+      - uses: xorza/rust-ci/failure-report@49831a844bcfa8d690879c940d3ead4e013e5a75 # v2
+        if: failure()

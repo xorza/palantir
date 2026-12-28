@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [master]
+    # A push of notes alone starts no run, and so cancels none. What stays is built or compared.
+    paths: ["**", "!**/*.md", "**/README.md", "docs/API_SURFACE.md"]
   pull_request:
   workflow_dispatch:
 
@@ -14,103 +16,34 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# The driver's commit that the drive table's `version` takes.
-env:
-  DRIVE_REV: 50c1ff9725dce9e85a7344de0ba4ed36435dd7f7
-
-# `xorza/rust-ci` holds the steps each repository and OS shares. Its actions read bash, and a `run`
-# gets `pipefail` only from a named shell.
-defaults:
-  run:
-    shell: bash
-
 jobs:
   gate:
-    name: gate (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    # A hang in the tests ends at its step's limit.
-    timeout-minutes: 120
+    name: gate
     strategy:
       fail-fast: false
       matrix:
         # Each runs the GPU tests on its OS's backend: compiling one is not enough, as a backend can
         # fail only at run time.
-        os: [ubuntu-26.04, macos-26, windows-2025]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: xorza/rust-ci/setup@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
-        with:
-          # Mesa's EGL and its software OpenGL, for the tests on the GL backend.
-          apt-packages: libxkbcommon-dev libegl1 libgl1-mesa-dri
-      - uses: xorza/rust-ci/lavapipe@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
-      - uses: xorza/rust-ci/crash-capture@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
-      # The gate of AGENTS.md, one step per command, each run past an earlier failure, so one run
-      # reports every lane. The build apart from the run, so each shows its own time.
-      - run: cargo fmt --all --check
-      - if: ${{ !cancelled() }}
-        run: cargo --locked gate-lint
-      - if: ${{ !cancelled() }}
-        run: cargo --locked gate-lint-nowinit
-      - if: ${{ !cancelled() }}
-        run: cargo --locked gate-ship
-      - if: ${{ !cancelled() }}
-        run: cargo --locked gate-ship-nowinit
-      - if: ${{ !cancelled() }}
-        run: cargo --locked gate-test --no-run
-      - uses: xorza/rust-ci/test@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
-        if: ${{ !cancelled() }}
-        timeout-minutes: 30
-        with:
-          command: cargo --locked gate-test
-      # The same binaries on OpenGL, the fallback of a machine with no Vulkan.
-      - uses: xorza/rust-ci/test@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
-        timeout-minutes: 30
-        with:
-          command: WGPU_BACKEND=gl cargo --locked gate-test
-      # In a real window, on the runner's own desktop; no case is written for Linux.
-      - uses: xorza/rust-ci/test@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
-        if: ${{ !cancelled() && runner.os != 'Linux' }}
-        timeout-minutes: 15
-        with:
-          command: cargo --locked gate-window
-      # Each bench case that opens no device, once, so what a case asserts of its own scene holds.
-      - if: ${{ !cancelled() && runner.os == 'Linux' }}
-        timeout-minutes: 30
-        run: PALANTIR_BENCH_NO_GPU=1 cargo --locked bench-once
-      - if: ${{ !cancelled() }}
-        run: cargo --locked gate-test-nowinit --no-run
-      - uses: xorza/rust-ci/test@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
-        if: ${{ !cancelled() }}
-        timeout-minutes: 30
-        with:
-          command: cargo --locked gate-test-nowinit
-      - if: ${{ !cancelled() }}
-        run: cargo --locked gate-doc
-      - uses: xorza/rust-ci/test@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
-        if: ${{ !cancelled() }}
-        timeout-minutes: 30
-        with:
-          command: cargo --locked gate-doctest
-      - uses: xorza/rust-ci/failure-report@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
-        if: failure()
+        os: [ubuntu-26.04, windows-2025]
+    uses: ./.github/workflows/gate.yml
+    with:
+      os: ${{ matrix.os }}
 
-  api-surface:
-    name: public API surface
+  # The same gate as a run of its own, as GitHub often has no Mac for a job, and fails the run that
+  # holds the job. This job only warns then, and fails where the gate failed on a Mac.
+  macos:
+    name: macos
+    if: ${{ !github.event.pull_request.head.repo.fork }} # The token of a fork may start nothing.
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    # What GitHub takes to give up on a machine, some 17, and the limit of `gate.yml`.
+    timeout-minutes: 140
+    permissions:
+      actions: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xorza/rust-ci/macos@49831a844bcfa8d690879c940d3ead4e013e5a75 # v2
         with:
-          persist-credentials: false
-      - uses: xorza/rust-ci/setup@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
-      - run: cargo install --locked --git https://github.com/xorza/drive --rev "$DRIVE_REV"
-      # The committed surface must be what the tree renders: a change to the public API shows
-      # here as a diff until `docs/API_SURFACE.md` is regenerated with it.
-      - run: cargo surface
-      - run: git diff --exit-code -- docs/API_SURFACE.md
+          workflow: gate.yml
+          os: macos-26
 
   workflows:
     name: workflow checks
@@ -120,4 +53,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: xorza/rust-ci/workflow-check@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
+      - uses: xorza/rust-ci/workflow-check@49831a844bcfa8d690879c940d3ead4e013e5a75 # v2

@@ -384,6 +384,9 @@ another copy of the crates.
   `examples/palantir-showcase/benches/AGENTS.md` before measuring.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, x64 at x86-64-v3 as a local
   gate builds. Refused: a `RUSTFLAGS` env, which replaces the config's flags.
+- **The tests without `winit` run on every OS**, as those with it do. Refused: Linux alone, as clippy
+  sees that the build holds elsewhere and not that its tests pass. Cost: about a third of the time of
+  the Windows gate, for tests that are mostly the same.
 - **Every test needs a GPU adapter**; a headless machine a software Vulkan driver (lavapipe).
 - **A slow first Metal call can be the build folder**, which Metal lists: `cargo clean`.
 - **A slow `gate-doc` is the index in `target/doc`**, which rustdoc only adds to: `cargo clean
