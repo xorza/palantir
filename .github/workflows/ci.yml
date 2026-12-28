@@ -70,6 +70,12 @@ jobs:
         timeout-minutes: 30
         with:
           command: WGPU_BACKEND=gl cargo --locked gate-test
+      # In a real window, on the runner's own desktop; no case is written for Linux.
+      - uses: xorza/rust-ci/test@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
+        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        timeout-minutes: 15
+        with:
+          command: cargo --locked gate-window
       # Each bench case that opens no device, once, so what a case asserts of its own scene holds.
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         timeout-minutes: 30

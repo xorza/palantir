@@ -12,6 +12,12 @@ readme = "README.md"
 repository = "https://github.com/xorza/palantir"
 description = "The hosts of palantir: a winit window, an offscreen target and a test harness"
 
+[[test]]
+harness = false
+name = "window"
+path = "tests/window/main.rs"
+required-features = ["winit"]
+
 [dependencies]
 arboard = { workspace = true, optional = true }
 bytemuck = { workspace = true }
@@ -39,6 +45,10 @@ objc2-foundation = { workspace = true, optional = true }
 
 [target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
 zbus = { workspace = true, optional = true }
+
+# What `tests/window` turns an input method on with.
+[target.'cfg(windows)'.dev-dependencies]
+windows = { workspace = true, features = ["Win32_System_Com", "Win32_UI_TextServices"] }
 
 [features]
 internals = ["palantir-core/internals", "palantir-render/internals"]

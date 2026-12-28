@@ -377,6 +377,11 @@ another copy of the crates.
   gate to keep, for the time a software adapter takes there.
 - **A change a user can see** ends with `cargo shot2 SCRIPT` over the new showcase, or `cargo shot
   SCRIPT` over the old, `--against DIR` marking what moved; goldens are a test, never a viewer.
+- **A change in how keys, chords or the input method reach a window** runs `cargo gate-window` on
+  macOS and on Windows, which play Option chords and a Korean composition into a real window. It
+  takes the focus and turns a keyboard layout or an input method on while it runs, so the
+  gate leaves it out and CI runs it. Refused: it as an `#[ignore]`d test, which runs off the main
+  thread, where macOS opens no window.
 - **A bench change** runs `cargo bench-once`; read
   `examples/palantir-showcase/benches/AGENTS.md` before measuring.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, x64 at x86-64-v3 as a local
@@ -409,7 +414,8 @@ each crate's unit tests after its library.
   needs its own crate alone sits beside its code. Refused: a dev-dependency on a crate above, with
   which cargo links two copies of a crate, whose types differ
   ([resolver](https://doc.rust-lang.org/cargo/reference/resolver.html#dev-dependency-cycles)); a
-  `tests/` folder per crate, a link each.
+  `tests/` folder per crate, a link each. The one folder is `palantir-host`'s `tests/window`, which
+  needs the main thread, so a program of its own.
 - **A bench of what render draws with alone sits in render, beside its code**, and the bench kit
   with it, in render's `bench`; the one bench target runs them through `palantir-tests`. Render
   then opens to other crates only what they reach, and `unreachable_pub`, on wherever every feature

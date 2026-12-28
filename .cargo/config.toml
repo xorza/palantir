@@ -24,6 +24,8 @@ gate-test-nowinit = "test --workspace --exclude counter --exclude palantir-showc
 # does. A `--config` beats an env `CARGO_BUILD_BUILD_DIR`. Cost: dependency metadata built twice.
 gate-doc = 'doc --workspace --no-deps --document-private-items --all-features --keep-going --config target."cfg(all())".rustdocflags=["-D","warnings"] --config build.build-dir="{workspace-root}/target/build-doc"'
 gate-doctest = "test --workspace --doc --no-fail-fast --features internals,suite-internals,png,gpu-debug-markers"
+# On a desktop, and apart from the gate: it takes the focus while it runs.
+gate-window = "test -p palantir-host --test window --features internals,suite-internals,winit"
 visual = "test --workspace --features internals,suite-internals,png,gpu-debug-markers --test visual -- --include-ignored"
 shot = "run -p palantir-showcase -- --shot"
 shot2 = "run -p palantir-showcase2 -- --shot"

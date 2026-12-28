@@ -1,6 +1,6 @@
 # Option chords and a composition's field (2026-12-28)
 
-Checked by a throwaway app of two text fields, in a real window.
+Checked by an app of two text fields, in a real window; `cargo gate-window` holds both since.
 
 **Option on macOS**, by key events CoreGraphics makes from the active layout, put in the app's own
 event queue. With nothing focused each chord fires, on the character given; in a focused field the
@@ -21,7 +21,10 @@ got none of it, and composed its own text next.
 |---|---|
 | A click on the second field | The method commits it to the first field, a frame before the focus moves |
 | Tab | The same |
-| The app | Discarded, by `discard_composition` |
+| The app | Discarded, as the host turns the input method off and on between the two |
+
+Without that off and on, the text composing lands in the second field, as `cargo gate-window` then
+reports. Without `discard_composition` alone, this method still discards it.
 
 Not checked: Microsoft's Japanese and Chinese methods, which compose nothing without their language
 packs.

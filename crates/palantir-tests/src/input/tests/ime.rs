@@ -35,6 +35,50 @@ fn record(ui: &mut Ui<Infallible>, buf: &mut String) {
     TextEdit::live(ui, field(), buf).show(ui);
 }
 
+fn next_field() -> WidgetId {
+    WidgetId::from_hash("ime-next")
+}
+
+/// Two empty fields in a column, the first focused, settled.
+#[derive(Debug)]
+struct TwoFields {
+    h: Harness,
+    bufs: [String; 2],
+}
+
+impl TwoFields {
+    fn new() -> Self {
+        let mut fields = Self {
+            h: Harness::new(SURFACE),
+            bufs: Default::default(),
+        };
+        fields.frame();
+        fields.h.ui_mut().set_focus(field());
+        fields.frame();
+        fields
+    }
+
+    fn frame(&mut self) {
+        let Self { h, bufs } = self;
+        h.frame(|ui| {
+            Panel::vstack().auto_id().show(ui, |ui| {
+                for (id, buf) in [field(), next_field()].into_iter().zip(&mut *bufs) {
+                    TextEdit::live(ui, id, buf).show(ui);
+                }
+            });
+        });
+    }
+
+    fn compose(&mut self, text: &str) {
+        self.h
+            .on_input(InputEvent::ImePreedit(ImePreedit { text, cursor: None }));
+    }
+
+    fn composing(&self) -> Option<&str> {
+        self.h.ui().ime_preedit().map(|preedit| preedit.text)
+    }
+}
+
 /// While IME is on, typing arrives as commits, so a commit, Backspace and commit in one frame apply
 /// in that order: `a`, erased, then `b`.
 #[test]
@@ -50,27 +94,42 @@ fn commits_and_keys_type_in_arrival_order() {
 /// A composition that starts in the frame of a Tab belongs to the field Tab moves to.
 #[test]
 fn a_composition_behind_tab_goes_to_the_next_field() {
-    let next = WidgetId::from_hash("ime-next");
-    let mut bufs = [String::new(), String::new()];
-    let mut h = Harness::new(SURFACE);
-    let mut record = |ui: &mut Ui<Infallible>| {
-        Panel::vstack().auto_id().show(ui, |ui| {
-            for (id, buf) in [field(), next].into_iter().zip(&mut bufs) {
-                TextEdit::live(ui, id, buf).show(ui);
-            }
-        });
-    };
-    h.frame(&mut record);
-    h.ui_mut().set_focus(field());
-    h.frame(&mut record);
-    h.key(Key::Tab);
-    h.on_input(InputEvent::ImePreedit(ImePreedit {
-        text: "n",
-        cursor: None,
-    }));
-    h.frame(&mut record);
-    assert_eq!(h.ui().focused(), Some(next));
-    assert_eq!(h.ui().ime_preedit().map(|preedit| preedit.text), Some("n"));
+    let mut fields = TwoFields::new();
+    fields.h.key(Key::Tab);
+    fields.compose("n");
+    fields.frame();
+    assert_eq!(fields.h.ui().focused(), Some(next_field()));
+    assert_eq!(fields.composing(), Some("n"));
+}
+
+/// A click or a Tab ends a composition, and the input method commits it just ahead of what ended
+/// it: in one frame with it, the text stays in the field it was composed in, and the next
+/// composition is the other field's.
+#[test]
+fn a_commit_ahead_of_a_move_stays_in_its_field() {
+    for (name, key) in [("click", None), ("Tab", Some(Key::Tab))] {
+        let mut fields = TwoFields::new();
+        fields.compose("한");
+        fields.frame();
+        assert_eq!(fields.composing(), Some("한"), "{name}");
+
+        fields.h.insert_text("한");
+        match key {
+            Some(key) => fields.h.key(key),
+            None => fields.h.click(fields.h.center_of(next_field())),
+        };
+        fields.frame();
+        assert_eq!(fields.h.ui().focused(), Some(next_field()), "{name}");
+        assert_eq!(fields.bufs, ["한", ""], "{name}");
+        assert_eq!(fields.composing(), None, "{name}");
+
+        fields.compose("가");
+        fields.frame();
+        assert_eq!(fields.composing(), Some("가"), "{name}");
+        fields.h.insert_text("가");
+        fields.frame();
+        assert_eq!(fields.bufs, ["한", "가"], "{name}");
+    }
 }
 
 /// A commit longer than one press holds splits between characters (3 bytes each, four to a 14-byte
