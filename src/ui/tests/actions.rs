@@ -32,12 +32,13 @@ use crate::primitives::input::tab_end::TabEnd;
 use crate::primitives::layout::sizing::Sizing;
 use crate::ui::Ui;
 use crate::ui::app::App;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::commands::Commands;
 use crate::ui::frame::Frame;
 use crate::ui::frame_report::FrameProcessing;
+use crate::ui::handler::Handler;
 use crate::ui::routes::OpenEdit;
 use crate::ui::tests::support;
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::ui::window_frames::dispatcher::MAX_ROUNDS;
 use crate::ui::window_frames::schedule::carried_run::MAX_CARRIED_FRAMES;
@@ -496,31 +497,21 @@ fn a_press_carries_the_place_of_the_pointer() {
 
 /// Holds a count, which each key adds one to and hands over; Escape asks for the focus to go, and
 /// `answers` has it answer each focus it takes by giving it to another.
-#[derive(Debug)]
-struct Counting {
-    answers: Option<WidgetId>,
-}
-
-impl Behavior for Counting {
-    type State = u32;
-    type Event = u32;
-
-    fn update(&mut self, state: &mut u32, input: WidgetInput<'_>, ctx: &mut BehaviorCtx<'_, u32>) {
-        match input {
-            WidgetInput::Key(press) if press.key == Key::Escape => ctx.commands.clear_focus(),
-            WidgetInput::Key(_) => {
-                *state += 1;
-                ctx.events.push(*state);
-            }
-            WidgetInput::Pasted(text) => ctx.events.push(text.len() as u32),
-            WidgetInput::Commit => ctx.events.push(*state + 100),
-            WidgetInput::Focus(true) => {
-                if let Some(next) = self.answers {
-                    ctx.commands.focus(next);
-                }
-            }
-            _ => {}
+fn count(answers: Option<WidgetId>) -> impl Handler<u32, u32> {
+    move |state, input, ctx| match input {
+        WidgetInput::Key(press) if press.key == Key::Escape => ctx.commands.clear_focus(),
+        WidgetInput::Key(_) => {
+            *state += 1;
+            ctx.events.push(*state);
         }
+        WidgetInput::Pasted(text) => ctx.events.push(text.len() as u32),
+        WidgetInput::Commit => ctx.events.push(*state + 100),
+        WidgetInput::Focus(true) => {
+            if let Some(next) = answers {
+                ctx.commands.focus(next);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -531,7 +522,7 @@ fn counter(ui: &mut Ui<String>, id: WidgetId, answers: Option<WidgetId>) {
         .sense(Sense::CLICK)
         .focusable(true)
         .input_scope(KeyFilter::ALL);
-    let response = widget.respond(ui, Counting { answers });
+    let response = widget.respond(ui, count(answers));
     widget.record(ui, None, |_| ());
     response
         .on_event(ui, |count| format!("count {count}"))
@@ -541,7 +532,7 @@ fn counter(ui: &mut Ui<String>, id: WidgetId, answers: Option<WidgetId>) {
 /// Two keys of one frame move a widget's state two steps, each step's event given before the next
 /// key; what the widget asks for is carried out before the next edge.
 #[test]
-fn a_behavior_takes_the_edges_one_by_one() {
+fn a_handler_takes_the_edges_one_by_one() {
     let record = |ui: &mut Ui<String>| counter(ui, a(), None);
     let mut h = harness::<String>();
     h.frame(record);
@@ -560,7 +551,7 @@ fn a_behavior_takes_the_edges_one_by_one() {
 /// Two widgets that hand the focus back and forth would never end.
 #[test]
 #[should_panic(expected = "widgets answer each other's commands without end")]
-fn behaviors_that_answer_each_other_without_end_panic() {
+fn handlers_that_answer_each_other_without_end_panic() {
     let record = |ui: &mut Ui<String>| {
         counter(ui, a(), Some(b()));
         counter(ui, b(), Some(a()));
@@ -571,6 +562,54 @@ fn behaviors_that_answer_each_other_without_end_panic() {
     h.frame(record);
 }
 
+/// Has `whole` give each count of `part` as its own, by one closure whatever the two.
+fn pass_on(ui: &mut Ui<String>, part: WidgetId, whole: WidgetId) {
+    ui.handle_events(part, whole, |(): &mut (), count: &u32, ctx| {
+        ctx.events.push(*count);
+    });
+}
+
+/// A widget takes the events of its part and gives them on; one that takes its own by the same
+/// closure gets each once, and one that takes another type of event gets none.
+#[test]
+fn a_whole_gives_on_what_its_part_makes() {
+    let whole = WidgetId::from_hash("whole");
+    let record = |ui: &mut Ui<String>| {
+        counter(ui, a(), None);
+        pass_on(ui, a(), whole);
+        pass_on(ui, whole, whole);
+        ui.handle_events(a(), whole, |(): &mut (), _: &String, ctx| {
+            ctx.events.push(9_u32);
+        });
+        ui.response_for(whole)
+            .making::<u32>()
+            .on_event(ui, |count| format!("whole {count}"));
+    };
+    let mut h = harness::<String>();
+    h.frame(record);
+    h.click(INSIDE);
+    h.key(Key::Char('x'));
+    h.frame(record);
+    assert_eq!(h.take_actions(), ["focus true", "count 1", "whole 1"]);
+}
+
+/// One closure that hands events on twice in a row would lose them at the second.
+#[test]
+#[should_panic(expected = "one closure hands events on from widget to widget")]
+fn a_closure_that_hands_on_its_own_events_panics() {
+    let (whole, outer) = (WidgetId::from_hash("whole"), WidgetId::from_hash("outer"));
+    let record = |ui: &mut Ui<String>| {
+        counter(ui, a(), None);
+        pass_on(ui, a(), whole);
+        pass_on(ui, whole, outer);
+    };
+    let mut h = harness::<String>();
+    h.frame(record);
+    h.click(INSIDE);
+    h.key(Key::Char('x'));
+    h.frame(record);
+}
+
 /// A chord's row has the open edit hand over first, unless it says to leave it; a close request's
 /// row always does, and keeps the window.
 #[test]
@@ -578,7 +617,7 @@ fn a_chord_and_a_close_take_the_open_edit_first() {
     let record = |ui: &mut Ui<String>, asks: bool| {
         Panel::vstack().input_scope(KeyFilter::NONE).show(ui, |ui| {
             let mut widget = Widget::leaf().id(a()).size(40.0).focusable(true);
-            let response = widget.respond(ui, Counting { answers: None });
+            let response = widget.respond(ui, count(None));
             widget.record(ui, None, |_| ());
             response.on_event(ui, |count| format!("count {count}"));
         });

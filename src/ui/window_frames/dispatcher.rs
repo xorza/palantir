@@ -1,4 +1,4 @@
-//! [`Dispatcher`]: what a frame does ahead of its record: each edge to the rows and the behaviors of
+//! [`Dispatcher`]: what a frame does ahead of its record: each edge to the rows and the handlers of
 //! the frame on the screen, the actions to the app's `update`, and what that asks for.
 
 use std::fmt;
@@ -20,14 +20,12 @@ use crate::primitives::input::pointer::{PointerButton, PointerEvent};
 use crate::primitives::input::shortcut::Shortcut;
 use crate::ui::Ui;
 use crate::ui::app::App;
-use crate::ui::behavior::WidgetInput;
 use crate::ui::commands::{Answer, Ask, Command, Commands, UiCommands};
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::overlay_stack::OverlayStack;
-use crate::ui::routes::{
-    BehaviorAt, EdgeTaker, KeyMatch, KeyTaker, OpenEdit, Route, Routes, Taker,
-};
+use crate::ui::routes::{EdgeTaker, HandlerAt, KeyMatch, KeyTaker, OpenEdit, Route, Routes, Taker};
 use crate::ui::row_maps::{Made, RowInput, Rows};
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::ui::window_frames::screenshot_lane::ScreenshotLane;
 use crate::window::error::ScreenshotError;
@@ -40,7 +38,7 @@ use crate::window::window_outbox::WindowOutbox;
 /// ([pass system](https://github.com/linebender/xilem/blob/main/masonry_core/src/doc/pass_system.md)).
 pub(crate) const MAX_ROUNDS: usize = 8;
 
-/// How many commands one edge or one command may bring in turn, each of a widget whose behavior
+/// How many commands one edge or one command may bring in turn, each of a widget whose handler
 /// answers the one before, as a focus that moves on: past it two widgets answer each other without
 /// end, a logic error.
 const MAX_ANSWERS: usize = 256;
@@ -58,12 +56,12 @@ pub(super) struct Updated {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum KeyReaders {
     All,
-    /// The rows alone, as the behaviors got the text it is a piece of.
+    /// The rows alone, as the handlers got the text it is a piece of.
     Rows,
 }
 
 /// Hands the frame's edges to the rows on the screen and the actions they give to
-/// [`App::update`], and carries out what the behaviors and the app ask for.
+/// [`App::update`], and carries out what the handlers and the app ask for.
 pub(super) struct Dispatcher<A> {
     /// The rows on the screen.
     shown: Rows<A>,
@@ -76,11 +74,11 @@ pub(super) struct Dispatcher<A> {
     shots: Vec<Shot<A>>,
     /// What the app's `update` asks for, empty between frames.
     commands: Commands<A>,
-    /// What the widgets' behaviors ask for, empty between edges.
+    /// What the widgets' handlers ask for, empty between edges.
     widget_commands: UiCommands,
     pub(super) outbox: WindowOutbox,
-    /// A widget's behavior ran this frame, which may have changed what it shows.
-    behaved: bool,
+    /// A widget's handler ran this frame, which may have changed what it shows.
+    handled: bool,
 }
 
 /// A screenshot a command asked for, and the action its answer is.
@@ -99,7 +97,7 @@ impl<A> Default for Dispatcher<A> {
             commands: Commands::default(),
             widget_commands: UiCommands::default(),
             outbox: WindowOutbox::default(),
-            behaved: false,
+            handled: false,
         }
     }
 }
@@ -126,7 +124,7 @@ impl<A: 'static> Dispatcher<A> {
         lane: &mut ScreenshotLane,
     ) -> Updated {
         tracy::zone!("Dispatcher::update");
-        self.behaved = false;
+        self.handled = false;
         self.land_screenshot(lane);
         self.dispatch(window);
         let mut skips = true;
@@ -147,7 +145,7 @@ impl<A: 'static> Dispatcher<A> {
         }
         let actions_left = self.has_actions();
         Updated {
-            skips: skips && !actions_left && !self.behaved && window.input.is_still(),
+            skips: skips && !actions_left && !self.handled && window.input.is_still(),
             actions_left,
         }
     }
@@ -229,7 +227,7 @@ impl<A: 'static> Dispatcher<A> {
         any
     }
 
-    /// Have what a widget had begun as the record left it out end at the rows and the behavior it
+    /// Have what a widget had begun as the record left it out end at the rows and the handler it
     /// had: a drag, the focus, the hover. This frame's record has none for it. Whether anything
     /// ended.
     fn deliver_ends(&mut self, window: &mut Window) -> bool {
@@ -289,7 +287,7 @@ impl<A: 'static> Dispatcher<A> {
         }
     }
 
-    /// Run the rows of `input` on the widget `id`, then each behavior that takes it, in record order.
+    /// Run the rows of `input` on the widget `id`, then each handler that takes it, in record order.
     /// Whether there were any.
     fn deliver(&mut self, window: &mut Window, id: WidgetId, input: WidgetInput<'_>) -> bool {
         let input = match input {
@@ -323,24 +321,24 @@ impl<A: 'static> Dispatcher<A> {
             if let Route::Input(of, at) = route
                 && of == id
             {
-                self.behave(window, at, input);
+                self.handle_input(window, at, input);
                 met = true;
             }
         }
         met
     }
 
-    /// Run the behavior `at` over `input`, then the rows of each event it made.
-    fn behave(&mut self, window: &mut Window, at: BehaviorAt, input: WidgetInput<'_>) {
-        self.behaved = true;
+    /// Run the handler `at` over `input`, then the rows of each event it made.
+    fn handle_input(&mut self, window: &mut Window, at: HandlerAt, input: WidgetInput<'_>) {
+        self.handled = true;
         let commands = &mut self.widget_commands;
-        let events = self.shown.routes.run(at, input, window, commands);
+        let events = self.shown.routes.handle_input(at, input, window, commands);
         self.give_events(window, at, events);
     }
 
     /// Hand each of the `events` the last run `at` made to the rows of its widget, and to the
     /// widget it is a part of, whose own events go on so.
-    fn give_events(&mut self, window: &mut Window, at: BehaviorAt, events: usize) {
+    fn give_events(&mut self, window: &mut Window, at: HandlerAt, events: usize) {
         let by = at.whole;
         for event in 0..events {
             let mut idx = 0;
@@ -358,14 +356,14 @@ impl<A: 'static> Dispatcher<A> {
                             .maps
                             .give(slot, RowInput::Event(made), &mut self.actions);
                     }
-                    Taker::Behave(hearer) => {
+                    Taker::Handler(handler) => {
                         let commands = &mut self.widget_commands;
-                        let heard = (at, event);
+                        let from = (at, event);
                         let made = self
                             .shown
                             .routes
-                            .run_hearer(hearer, heard, window, commands);
-                        self.give_events(window, hearer, made);
+                            .handle_event(handler, from, window, commands);
+                        self.give_events(window, handler, made);
                     }
                 }
             }
@@ -435,8 +433,8 @@ impl<A: 'static> Dispatcher<A> {
                             let click = WidgetInput::Click(PointerButton::Left, click);
                             met |= self.deliver(window, id, click);
                         }
-                        KeyTaker::Behave(at) => {
-                            self.behave(window, at, WidgetInput::Key(&press));
+                        KeyTaker::Handler(at) => {
+                            self.handle_input(window, at, WidgetInput::Key(&press));
                             met = true;
                         }
                     }
@@ -454,7 +452,7 @@ impl<A: 'static> Dispatcher<A> {
                         && input.is_granted_to(press.class(), id)
                         && !input.is_disabled(id) =>
                 {
-                    self.behave(window, at, WidgetInput::Key(&press));
+                    self.handle_input(window, at, WidgetInput::Key(&press));
                     met = true;
                 }
                 _ => {}
@@ -463,7 +461,7 @@ impl<A: 'static> Dispatcher<A> {
         met
     }
 
-    /// Hand `input`, of an input method, to the behaviors a typed key would reach.
+    /// Hand `input`, of an input method, to the handlers a typed key would reach.
     fn deliver_typed(&mut self, window: &mut Window, typed: WidgetInput<'_>) -> bool {
         let mut met = false;
         let mut idx = 0;
@@ -474,7 +472,7 @@ impl<A: 'static> Dispatcher<A> {
                 && input.is_granted_to(KeyClass::Text, id)
                 && !input.is_disabled(id)
             {
-                self.behave(window, at, typed);
+                self.handle_input(window, at, typed);
                 met = true;
             }
         }
@@ -517,8 +515,8 @@ impl<A: 'static> Dispatcher<A> {
                         .maps
                         .give(slot, RowInput::Pointer(event), &mut self.actions);
                 }
-                Taker::Behave(at) => {
-                    self.behave(window, at, WidgetInput::Pointer(event));
+                Taker::Handler(at) => {
+                    self.handle_input(window, at, WidgetInput::Pointer(event));
                 }
             }
             met = true;
@@ -578,7 +576,7 @@ impl<A: 'static> Dispatcher<A> {
             if let Route::FocusIn(container, at) = route
                 && window.input.focus_is_in(container)
             {
-                self.behave(window, at, WidgetInput::Focus(true));
+                self.handle_input(window, at, WidgetInput::Focus(true));
                 met = true;
             }
         }
@@ -596,7 +594,7 @@ impl<A: 'static> Dispatcher<A> {
         }
     }
 
-    /// Carry out what the widgets' behaviors asked for, and what that has them ask in turn.
+    /// Carry out what the widgets' handlers asked for, and what that has them ask in turn.
     ///
     /// # Panics
     ///

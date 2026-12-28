@@ -159,7 +159,7 @@ impl ValueArea<'_> {
                 ui.add_shape(Shape::rect(), theme.disabled_veil);
             }
         });
-        ui.behave(id, id, PressEdit { id, value });
+        PressEdit { id, value }.take_input(ui);
         response.making()
     }
 }

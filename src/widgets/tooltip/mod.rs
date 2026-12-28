@@ -18,8 +18,9 @@ use crate::primitives::text::text_input::TextInput;
 use crate::scene::layer::Layer;
 use crate::text::wrap::TextWrap;
 use crate::theme::tooltip::TooltipTheme;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
+use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::{Recorder, Recording};
+use crate::ui::widget_input::WidgetInput;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
@@ -170,8 +171,8 @@ impl<'a> Tooltip<'a> {
             .copied()
             .unwrap_or_default();
         if active_trigger {
-            ui.behave_on_pointer(PointerWake::BUTTONS, trigger_id, Dismisses);
-            ui.behave_on_any_shortcut(Shortcut::key(Key::Escape), trigger_id, Dismisses);
+            ui.handle_pointer(PointerWake::BUTTONS, trigger_id, dismiss);
+            ui.handle_any_shortcut(Shortcut::key(Key::Escape), trigger_id, dismiss);
         }
         let state = if held {
             TooltipState::Dismissed
@@ -259,25 +260,16 @@ impl<'a> Tooltip<'a> {
 /// (<https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html>), while an overlay
 /// above keeps its own. Refused: the grant of the trigger's scope, which only the last scope of the
 /// window has; a scope of the tooltip's own, which would keep the key from the dialog under it.
-#[derive(Clone, Copy, Debug)]
-struct Dismisses;
-
-impl Behavior for Dismisses {
-    type State = TooltipState;
-    type Event = Infallible;
-
-    fn update(
-        &mut self,
-        state: &mut TooltipState,
-        input: WidgetInput<'_>,
-        _: &mut BehaviorCtx<'_, Infallible>,
+const fn dismiss(
+    state: &mut TooltipState,
+    input: WidgetInput<'_>,
+    _: &mut HandlerCtx<'_, Infallible>,
+) {
+    if matches!(
+        input,
+        WidgetInput::Key(_) | WidgetInput::Pointer(PointerEvent::Pressed { .. })
     ) {
-        if matches!(
-            input,
-            WidgetInput::Key(_) | WidgetInput::Pointer(PointerEvent::Pressed { .. })
-        ) {
-            *state = TooltipState::Dismissed;
-        }
+        *state = TooltipState::Dismissed;
     }
 }
 

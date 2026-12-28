@@ -19,9 +19,10 @@ use crate::primitives::layout::track::Track;
 use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::splitter::SplitterTheme;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
-use crate::ui::recorder::Recording;
+use crate::ui::handler::HandlerCtx;
+use crate::ui::recorder::{Recorder, Recording};
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -206,7 +207,7 @@ impl<'a> Splitter<'a> {
             size,
             first: None,
         };
-        ui.recorder().behave(divider_id, id, moves);
+        moves.take_input(ui.recorder(), id);
 
         let bar_fill = if drag.is_some() {
             Some(active_color)
@@ -367,6 +368,13 @@ struct SeamMoves {
 }
 
 impl SeamMoves {
+    /// Take the input of the divider for the splitter `id`.
+    fn take_input(mut self, ui: &mut Recorder, id: WidgetId) {
+        ui.handle_input(self.divider, id, move |held, input, ctx| {
+            self.update(held, input, ctx);
+        });
+    }
+
     /// Take the first pane to `first`. Whether that is another size.
     fn move_to(&mut self, seam: Seam, first: f32) -> bool {
         self.take(seam, seam.size_at(self.size, first))
@@ -380,17 +388,12 @@ impl SeamMoves {
         }
         moved
     }
-}
-
-impl Behavior for SeamMoves {
-    type State = Option<SeamDrag>;
-    type Event = Edit<SplitSize>;
 
     fn update(
         &mut self,
-        held: &mut Self::State,
+        held: &mut Option<SeamDrag>,
         input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, Self::Event>,
+        ctx: &mut HandlerCtx<'_, Edit<SplitSize>>,
     ) {
         let lets_go = input.ends() && ctx.window.is_disabled(self.divider);
         if lets_go || held.is_some_and(|drag| drag.of != self.of) {

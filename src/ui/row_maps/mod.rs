@@ -14,8 +14,8 @@ use crate::primitives::input::interaction::scroll_input::ScrollInput;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerEvent;
 use crate::ui::Ui;
-use crate::ui::behavior::WidgetInput;
 use crate::ui::routes::Routes;
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 
 /// Both halves of one record's rows, never apart outside the record that writes them: when each runs,
@@ -40,7 +40,7 @@ pub(crate) enum RowInput<'a> {
     Bare,
 }
 
-/// What a widget's behavior made.
+/// What a widget's handler made.
 #[derive(Clone, Copy)]
 pub(crate) struct Made<'a> {
     pub(crate) event: &'a dyn Any,

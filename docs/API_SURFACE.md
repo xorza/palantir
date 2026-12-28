@@ -3544,19 +3544,6 @@ widget::Barrier
         Root(ClickOutside)
         Surface(WidgetId, ClickOutside)
 
-widget::Behavior
-    trait Behavior: 'static
-        type State: Default + 'static
-        type Event: 'static
-        fn update(&mut self, state: &mut Self::State, input: WidgetInput<'_>, ctx: &mut BehaviorCtx<'_, Self::Event>)
-
-widget::BehaviorCtx
-    struct BehaviorCtx<'a, E>
-        pub window: &'a Window
-        pub commands: &'a mut UiCommands
-        pub events: &'a mut Vec<E>
-        impl<'a, E: Debug> Debug for BehaviorCtx<'a, E>
-
 widget::ConfigureDefaults
     trait ConfigureDefaults: Configure
         fn default_id(self, id: WidgetId) -> Self { .. }
@@ -3578,6 +3565,17 @@ widget::DOUBLE_CLICK_INTERVAL
 
 widget::DOUBLE_CLICK_RADIUS
     const DOUBLE_CLICK_RADIUS: f32
+
+widget::Handler
+    trait Handler<S, E>: FnMut(&mut S, WidgetInput<'_>, &mut HandlerCtx<'_, E>) + 'static
+        impl<S, E, F> Handler for F where F: FnMut(&mut S, WidgetInput<'_>, &mut HandlerCtx<'_, E>) + 'static
+
+widget::HandlerCtx
+    struct HandlerCtx<'a, E>
+        pub window: &'a Window
+        pub commands: &'a mut UiCommands
+        pub events: &'a mut Vec<E>
+        impl<'a, E: Debug> Debug for HandlerCtx<'a, E>
 
 widget::Lerp
     trait Lerp: Sized
@@ -3640,7 +3638,7 @@ widget::Widget
         pub fn grid() -> Self
         pub fn resolve(&mut self, ui: &mut Recorder) -> WidgetId
         pub fn response(&mut self, ui: &mut Recorder) -> Response
-        pub fn respond<B: Behavior>(&mut self, ui: &mut Recorder, behavior: B) -> Response<B::Event>
+        pub fn respond<S: Default + 'static, E: 'static>(&mut self, ui: &mut Recorder, handler: impl Handler<S, E>) -> Response<E>
         pub fn activation_response(&mut self, ui: &mut Recorder, activation: Activation) -> Response
         pub fn wear(&mut self, ui: &mut Recorder, plan: LookPlan) -> AnimatedLook
         pub fn record<U: Recording, R>(self, ui: &mut U, chrome: Option<&Chrome>, body: impl FnOnce(&mut U) -> R) -> R

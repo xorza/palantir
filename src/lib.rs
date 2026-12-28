@@ -180,14 +180,14 @@ pub mod widget {
     pub use crate::primitives::math::lerp::Lerp;
     pub use crate::theme::look::look_plan::LookPlan;
     pub use crate::theme::selection::Selection;
-    pub use crate::ui::behavior::Behavior;
-    pub use crate::ui::behavior::BehaviorCtx;
+    pub use crate::ui::handler::Handler;
+    pub use crate::ui::handler::HandlerCtx;
+    pub use crate::ui::recorder::Recorder;
     #[expect(
         clippy::module_name_repetitions,
         reason = "what a widget takes, apart from the window's own input"
     )]
-    pub use crate::ui::behavior::WidgetInput;
-    pub use crate::ui::recorder::Recorder;
+    pub use crate::ui::widget_input::WidgetInput;
     pub use crate::widget_core::activation::Activation;
     pub use crate::widget_core::configure::ConfigureDefaults;
     pub use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};

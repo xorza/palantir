@@ -49,9 +49,9 @@ use crate::text::probe::TextProbe;
 use crate::text::run::TextRun;
 use crate::ui::Ui;
 use crate::ui::added_shape::AddedShape;
-use crate::ui::behavior::{Behavior, BehaviorCtx};
 use crate::ui::frame_asks::{FrameAsks, RecordWake};
 use crate::ui::frame_cause::FrameCause;
+use crate::ui::handler::{EventHandler, Handler};
 use crate::ui::layer_scope::LayerScope;
 use crate::ui::layout_reads::{LayoutReads, RowFit, ScrollHold};
 use crate::ui::overlay_stack::OverlayStack;
@@ -160,89 +160,95 @@ impl Recorder {
         self.window.input.key_held(key)
     }
 
-    /// Have `behavior` take the input of the widget `part` until the next record, with the state and
+    /// Have `handler` take the input of the widget `part` until the next record, with the state and
     /// the events of the widget `whole` it is a part of, as a bar's title is.
-    pub(crate) fn behave<B: Behavior>(&mut self, part: WidgetId, whole: WidgetId, behavior: B) {
-        let at = self.routes.hold(whole, behavior);
-        self.routes.push(Route::Input(part, at));
-    }
-
-    /// Have `hears` take each event `H` the widget `part` makes, after the part's own behavior and
-    /// ahead of the record too, with the state `S` and the events `E` of the widget `whole` it is a
-    /// part of: a color picker hears a move of its hue bar so.
-    pub(crate) fn hear<S: Default + 'static, H: 'static, E: 'static>(
+    pub(crate) fn handle_input<S: Default + 'static, E: 'static>(
         &mut self,
         part: WidgetId,
         whole: WidgetId,
-        hears: impl FnMut(&mut S, &H, &mut BehaviorCtx<'_, E>) + 'static,
+        handler: impl Handler<S, E>,
     ) {
-        self.routes.hear(part, whole, hears);
+        let at = self.routes.hold_input(whole, handler);
+        self.routes.push(Route::Input(part, at));
     }
 
-    /// Have `behavior` take the pointer events of `wake` for the widget `whole`, wherever they land,
+    /// Have `handler` take each event `P` the widget `part` makes, after the part's own handler and
+    /// ahead of the record too, with the state `S` and the events `E` of the widget `whole` it is a
+    /// part of: a color picker takes a move of its hue bar so.
+    pub(crate) fn handle_events<S: Default + 'static, P: 'static, E: 'static>(
+        &mut self,
+        part: WidgetId,
+        whole: WidgetId,
+        handler: impl EventHandler<S, P, E>,
+    ) {
+        let taker = Taker::Handler(self.routes.hold_events(whole, handler));
+        self.routes.push(Route::Event(part, taker));
+    }
+
+    /// Have `handler` take the pointer events of `wake` for the widget `whole`, wherever they land,
     /// but one an overlay cuts off from the layer recording now.
-    pub(crate) fn behave_on_pointer<B: Behavior>(
+    pub(crate) fn handle_pointer<S: Default + 'static, E: 'static>(
         &mut self,
         wake: PointerWake,
         whole: WidgetId,
-        behavior: B,
+        handler: impl Handler<S, E>,
     ) {
-        let taker = Taker::Behave(self.routes.hold(whole, behavior));
+        let taker = Taker::Handler(self.routes.hold_input(whole, handler));
         let plane = self.forest.cur_plane();
         self.routes.push(Route::Pointer(wake, plane, taker));
     }
 
-    /// Have `behavior` take a press of `shortcut` for the widget `whole`, heard where the record
+    /// Have `handler` take a press of `shortcut` for the widget `whole`, heard where the record
     /// stands: for one with no scope of its own to be granted the key.
-    pub(crate) fn behave_on_shortcut<B: Behavior>(
+    pub(crate) fn handle_shortcut<S: Default + 'static, E: 'static>(
         &mut self,
         shortcut: Shortcut,
         whole: WidgetId,
-        behavior: B,
+        handler: impl Handler<S, E>,
     ) {
         let on = KeyMatch::Shortcut(shortcut, OpenEdit::Keep);
-        let taker = KeyTaker::Behave(self.routes.hold(whole, behavior));
+        let taker = KeyTaker::Handler(self.routes.hold_input(whole, handler));
         self.routes.push(Route::Key(on, self.key_reader(), taker));
     }
 
-    /// Have `behavior` take a press of `shortcut` for the widget `whole`, whoever it is granted to
+    /// Have `handler` take a press of `shortcut` for the widget `whole`, whoever it is granted to
     /// and taken from none, but one an overlay cuts off from the layer recording now.
-    pub(crate) fn behave_on_any_shortcut<B: Behavior>(
+    pub(crate) fn handle_any_shortcut<S: Default + 'static, E: 'static>(
         &mut self,
         shortcut: Shortcut,
         whole: WidgetId,
-        behavior: B,
+        handler: impl Handler<S, E>,
     ) {
         let on = KeyMatch::Overheard(shortcut);
-        let taker = KeyTaker::Behave(self.routes.hold(whole, behavior));
+        let taker = KeyTaker::Handler(self.routes.hold_input(whole, handler));
         self.routes.push(Route::Key(on, self.key_reader(), taker));
     }
 
-    /// Have `behavior` take, for the widget `id`, each press of `classes` while the focus is in it,
+    /// Have `handler` take, for the widget `id`, each press of `classes` while the focus is in it,
     /// that no scope between the two claims: for one with no scope of its own, whose keys are what
     /// the widgets in it leave.
-    pub(crate) fn behave_on_keys_within<B: Behavior>(
+    pub(crate) fn handle_keys_within<S: Default + 'static, E: 'static>(
         &mut self,
         classes: KeyFilter,
         id: WidgetId,
-        behavior: B,
+        handler: impl Handler<S, E>,
     ) {
         let on = KeyMatch::Within(classes, id);
-        let taker = KeyTaker::Behave(self.routes.hold(id, behavior));
+        let taker = KeyTaker::Handler(self.routes.hold_input(id, handler));
         self.routes
             .push(Route::Key(on, self.key_reader_as(id), taker));
     }
 
-    /// Have `behavior` take, for the widget `whole`, the focus as it comes to `container` or to a
+    /// Have `handler` take, for the widget `whole`, the focus as it comes to `container` or to a
     /// widget in it from anywhere, as a `WidgetInput::Focus` of `true`: the
     /// [`focusin`](https://w3c.github.io/uievents/#event-type-focusin) of the web.
-    pub(crate) fn behave_on_focus_in<B: Behavior>(
+    pub(crate) fn handle_focus_in<S: Default + 'static, E: 'static>(
         &mut self,
         container: WidgetId,
         whole: WidgetId,
-        behavior: B,
+        handler: impl Handler<S, E>,
     ) {
-        let at = self.routes.hold(whole, behavior);
+        let at = self.routes.hold_input(whole, handler);
         self.routes.push(Route::FocusIn(container, at));
     }
 
@@ -958,6 +964,11 @@ pub(crate) mod test_internals {
     use crate::ui::recorder::Recorder;
 
     impl Recorder {
+        /// How many types of handler the window's widgets have handed over.
+        pub(crate) const fn handler_types(&self) -> usize {
+            self.routes.handler_types()
+        }
+
         pub(crate) const fn running_pass(&self) -> RecordPass {
             self.window.clock.record_pass()
         }

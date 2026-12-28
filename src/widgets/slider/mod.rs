@@ -122,7 +122,7 @@ impl<'a, T: Numeric> Slider<'a, T> {
             PressEdit::show_held(ui, id, &mut moves);
         }
         let fraction = self.range.fraction_of(moves.value.bind().read().widen());
-        ui.behave(id, id, PressEdit { id, value: moves });
+        PressEdit { id, value: moves }.take_input(ui);
         record(self.widget, ui, theme, &response, fraction);
         response.making()
     }

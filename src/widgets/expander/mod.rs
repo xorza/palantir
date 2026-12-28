@@ -19,10 +19,10 @@ use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
 use crate::theme::expander::ExpanderTheme;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::commands::UiCommands;
 use crate::ui::edit::Edit;
-use crate::ui::recorder::Recording;
+use crate::ui::recorder::{Recorder, Recording};
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
@@ -140,8 +140,7 @@ impl<'a> Expander<'a> {
             let plan = t.plan(&state, ambient);
             let look = header.wear(ui.recorder(), plan);
 
-            ui.recorder()
-                .behave(header_id, header_id, Toggles { start_open });
+            toggle_on_click(ui.recorder(), header_id, start_open);
             // An open one keeps a row, which `is_open` reads, its body among the readers; one that never
             // opened mints none.
             if open && stored.is_none_or(|s| s.open.is_none()) {
@@ -290,28 +289,15 @@ struct ExpanderState {
     shown: bool,
 }
 
-/// Flips the section.
-#[derive(Debug)]
-struct Toggles {
-    start_open: bool,
-}
-
-impl Behavior for Toggles {
-    type State = ExpanderState;
-    type Event = Edit<bool>;
-
-    fn update(
-        &mut self,
-        state: &mut ExpanderState,
-        input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, Edit<bool>>,
-    ) {
+/// Flip the section of the header `id` as it is clicked.
+fn toggle_on_click(ui: &mut Recorder, id: WidgetId, start_open: bool) {
+    ui.handle_input(id, id, move |state: &mut ExpanderState, input, ctx| {
         if let WidgetInput::Click(PointerButton::Left, _) = input {
-            let open = !state.open.unwrap_or(self.start_open);
+            let open = !state.open.unwrap_or(start_open);
             state.open = Some(open);
             Edit::step(open, ctx.events);
         }
-    }
+    });
 }
 
 #[cfg(test)]

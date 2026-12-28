@@ -79,25 +79,36 @@ API", hold here too.
 
 ## Input and values
 
-- **A widget has an update of its own, `Behavior`**, run before its rows. One mechanism serves a
-  value, a widget's own state and an activation key. As iced's `Widget::update(&mut self, tree,
-  event, .., shell)`, with the widget's state in the tree and its messages in the shell
+- **A widget handles its input ahead of the record**, before its rows, by a closure it hands
+  `Widget::respond`. One mechanism serves a value, a widget's own state and an activation key. As
+  iced's `Widget::update(&mut self, tree, event, .., shell)`, with the widget's state in the tree
+  and its messages in the shell
   ([`button.rs`](https://github.com/iced-rs/iced/blob/master/widget/src/button.rs)). Masonry keeps
   the widget's part and the app's apart as well: `on_pointer_event` changes the widget, and what it
   hands `submit_action` goes to the app
   ([`button.rs`](https://github.com/linebender/xilem/blob/main/masonry/src/widgets/button.rs)).
-  Refused: a closure beside a rule for values, two mechanisms for one moment.
-- **A behavior names its state and its event as types**, so it is handed its own state and no other.
+  Refused: a rule for values beside it, two mechanisms for one moment; a trait with a state and an
+  event type, a struct and an implementation for each click a widget reports, beside the closure
+  that takes a part's events. A long handler is a struct whose method the closure calls.
+- **A handler's first parameter is its widget's state**, so it is handed its own and no other.
   Another widget's is `change_state`, which needs that state's type, private to its widget: `Menu`
   opens a menu by `Menu::open`. While it is lent, a read of the same state by id panics. Refused: a
-  context with `with_state`, through which a behavior reaches any widget.
-- **What a behavior works with beside its state and input is one `BehaviorCtx`**: the window, the
-  commands, its events. Most read one or two of the three, and a helper under a behavior passes the
-  one on. The fields are public, so a behavior borrows them apart. As Masonry's `EventCtx`
+  context with `with_state`, through which a handler reaches any widget.
+- **What a handler works with beside its state and input is one `HandlerCtx`**: the window, the
+  commands, its events. Most read one or two of the three, and a helper under a handler passes the
+  one on. The fields are public, so a handler borrows them apart. As Masonry's `EventCtx`
   ([`widget.rs`](https://github.com/linebender/xilem/blob/main/masonry_core/src/core/widget.rs)).
   Refused: an argument for each, as the seven of iced's `Widget::update`
   ([`widget.rs`](https://github.com/iced-rs/iced/blob/master/core/src/widget.rs)).
-- **A behavior runs once for each edge that reaches it**, in the order of the edges: `WidgetInput`
+- **`Handler<S, E>` names the closure**, so a signature says whose state and which events and no
+  more; `EventHandler<S, P, E>` that of `handle_events`, over a part's events `P`. Each is a trait
+  over `FnMut` that every fitting closure has, as Rust has no stable
+  [trait alias](https://doc.rust-lang.org/unstable-book/language-features/trait-alias.html).
+  Refused: a type alias of a `Box<dyn FnMut>`, an allocation for each widget in each frame.
+- **A container that runs its caller's body hands its closure over in a fn of its own**, over
+  `&mut Recorder`: written in the generic `show`, it is one more type, with a store of its own, for
+  each body.
+- **A handler runs once for each edge that reaches it**, in the order of the edges: `WidgetInput`
   is an enum, in the types the rows hand over, as iced and Masonry hand a widget one event. Moves
   and scrolls are one sum already. Refused: one run a frame with all its input, a struct whose
   fields mostly hold nothing and say no order.
@@ -118,14 +129,14 @@ API", hold here too.
 - **An arrow in a radio group focuses and clicks its target**, by command, so the pick runs the
   option's own rows, as a browser fires `click` on a radio an arrow picks
   ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/radio/)).
-- **A part of a widget has a behavior of its own, with the whole's state and events**, as a bar's
-  title or an overlay's barrier. Refused: one behavior that asks each time which part was hit.
-- **A whole hears its parts**: `Recorder::hear`, private to palantir, takes a closure that puts a
-  part's events into the whole's state and events ahead of the record, as a color picker's do.
-  Refused: the whole reading its parts as it records, a frame late; a trait with a struct and three
-  associated types for each few lines.
+- **A part of a widget has a handler of its own, with the whole's state and events**, as a bar's
+  title or an overlay's barrier: `Recorder::handle_input(part, whole, ..)`, private to palantir.
+  Refused: one handler that asks each time which part was hit.
+- **A whole handles its parts' events** by the same closure over an event in place of the input,
+  `Recorder::handle_events(part, whole, ..)`, private too, as a color picker does its hue bar's.
+  Refused: the whole reading its parts as it records, a frame late.
 - **A composite of an app's own takes one `map`** for its parts' clicks and its own keys: `show(ui,
-  map)`, generic over the app's action, so it serves any app. Refused: `Recorder::hear` made public,
+  map)`, generic over the app's action, so it serves any app. Refused: `handle_events` made public,
   the whole's state and events in each closure; a second target for the rows,
   `on_click(&mut ui.parts_of(&whole), ..)`, whose rows give the whole's events: harder
   to read than the closure, and each row generic over whom it gives to.

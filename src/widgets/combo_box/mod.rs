@@ -22,10 +22,11 @@ use crate::theme::button::ButtonTheme;
 use crate::theme::combo_box::ComboBoxTheme;
 use crate::theme::menu::MenuTheme;
 use crate::theme::selection::Selection;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::commands::UiCommands;
 use crate::ui::edit::Edit;
+use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
@@ -146,7 +147,7 @@ where
         let landing = shown.map_or(MenuLanding::First, |pick| {
             MenuLanding::Row(option_id(list, pick))
         });
-        ui.behave(id, id, OpensByKey);
+        ui.handle_input(id, id, open_by_key);
 
         // Trigger chrome from the button theme, as in `Button`; one handle, as `record` owns `ui`.
         let theme = Rc::clone(ui.theme());
@@ -215,7 +216,11 @@ where
                             let row = option_id(list, idx);
                             let selected = shown == Some(idx);
                             if !selected {
-                                ui.behave(row, id, PicksOption(option));
+                                ui.handle_input(row, id, move |(): &mut (), input, ctx| {
+                                    if let WidgetInput::Click(PointerButton::Left, _) = input {
+                                        Edit::step(option.clone(), ctx.events);
+                                    }
+                                });
                             }
                             MenuItem::new(label)
                                 .id(row)
@@ -230,54 +235,26 @@ where
     }
 }
 
-/// Hands over the option of the row it is of.
-#[derive(Debug)]
-struct PicksOption<T>(T);
-
-impl<T: Clone + 'static> Behavior for PicksOption<T> {
-    type State = ();
-    type Event = Edit<T>;
-
-    fn update(&mut self, (): &mut (), input: WidgetInput<'_>, ctx: &mut BehaviorCtx<'_, Edit<T>>) {
-        if let WidgetInput::Click(PointerButton::Left, _) = input {
-            Edit::step(self.0.clone(), ctx.events);
-        }
-    }
-}
-
 /// Opens the list on the key of a closed combo box, each on its row.
-#[derive(Debug)]
-struct OpensByKey;
-
-impl Behavior for OpensByKey {
-    type State = TriggerRow;
-    type Event = Infallible;
-
-    fn update(
-        &mut self,
-        row: &mut TriggerRow,
-        input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, Infallible>,
-    ) {
-        let WidgetInput::Key(&press) = input else {
-            return;
-        };
-        let struck = |shortcut: Shortcut| shortcut.matches(press);
-        let landing = if struck(Shortcut::key(Key::ArrowDown))
-            || struck(Shortcut::new(ShortcutMods::ALT, Key::ArrowDown))
-        {
-            None
-        } else if struck(Shortcut::key(Key::ArrowUp)) || struck(Shortcut::key(Key::Home)) {
-            Some(MenuLanding::First)
-        } else if struck(Shortcut::key(Key::End)) {
-            Some(MenuLanding::Last)
-        } else {
-            return;
-        };
-        if !row.is_shown(TriggerOwner::ComboBox) {
-            ctx.commands.acted_by_key();
-            row.put(TriggerOwner::ComboBox, Opening::Below, landing);
-        }
+fn open_by_key(row: &mut TriggerRow, input: WidgetInput<'_>, ctx: &mut HandlerCtx<'_, Infallible>) {
+    let WidgetInput::Key(&press) = input else {
+        return;
+    };
+    let struck = |shortcut: Shortcut| shortcut.matches(press);
+    let landing = if struck(Shortcut::key(Key::ArrowDown))
+        || struck(Shortcut::new(ShortcutMods::ALT, Key::ArrowDown))
+    {
+        None
+    } else if struck(Shortcut::key(Key::ArrowUp)) || struck(Shortcut::key(Key::Home)) {
+        Some(MenuLanding::First)
+    } else if struck(Shortcut::key(Key::End)) {
+        Some(MenuLanding::Last)
+    } else {
+        return;
+    };
+    if !row.is_shown(TriggerOwner::ComboBox) {
+        ctx.commands.acted_by_key();
+        row.put(TriggerOwner::ComboBox, Opening::Below, landing);
     }
 }
 

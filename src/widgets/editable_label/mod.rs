@@ -22,10 +22,11 @@ use crate::text::font_weight::FontWeight;
 use crate::text::wrap::TextWrap;
 use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::commands::UiCommands;
 use crate::ui::edit_end::EditEnd;
+use crate::ui::handler::{Handler, HandlerCtx};
 use crate::ui::recorder::Recorder;
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
 use crate::widget_core::widget::Widget;
@@ -40,27 +41,14 @@ struct EditableLabelState {
     editing: bool,
 }
 
-/// Opens the editor of the label `id`.
-#[derive(Debug)]
-struct OpensEditor {
-    id: WidgetId,
-}
-
-impl Behavior for OpensEditor {
-    type State = EditableLabelState;
-    type Event = Infallible;
-
-    fn update(
-        &mut self,
-        state: &mut EditableLabelState,
-        input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, Infallible>,
-    ) {
+/// What opens the editor of the label `id`.
+fn opens_editor(id: WidgetId) -> impl Handler<EditableLabelState, Infallible> {
+    move |state, input, ctx| {
         let opens = match input {
             WidgetInput::Click(PointerButton::Left, click) => click.count == 2,
             WidgetInput::Key(&press) => {
                 !press.repeat
-                    && ctx.window.focused() == Some(self.id)
+                    && ctx.window.focused() == Some(id)
                     && (press.class() == KeyClass::Enter || OPENS.matches(press))
             }
             // The editor was asked for since the last record, and did not show.
@@ -72,7 +60,7 @@ impl Behavior for OpensEditor {
         };
         if opens {
             state.editing = true;
-            ctx.commands.focus(self.id);
+            ctx.commands.focus(id);
         }
     }
 }
@@ -248,8 +236,8 @@ impl<'a> EditableLabel<'a> {
     ) -> Response<TextEvent> {
         let id = response.id;
         if editable {
-            ui.behave(id, id, OpensEditor { id });
-            ui.behave_on_shortcut(OPENS, id, OpensEditor { id });
+            ui.handle_input(id, id, opens_editor(id));
+            ui.handle_shortcut(OPENS, id, opens_editor(id));
         }
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.text_edit);
@@ -295,12 +283,12 @@ impl<'a> EditableLabel<'a> {
     }
 
     fn show_editor(self, ui: &mut Recorder, id: WidgetId) -> Response<TextEvent> {
-        ui.hear(
+        ui.handle_events(
             id,
             id,
             |state: &mut EditableLabelState,
              event: &TextEvent,
-             _: &mut BehaviorCtx<'_, Infallible>| {
+             _: &mut HandlerCtx<'_, Infallible>| {
                 if let TextEvent::Ended(_) = event {
                     state.editing = false;
                 }

@@ -2,7 +2,8 @@
 
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::pointer::PointerButton;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
+use crate::ui::handler::HandlerCtx;
+use crate::ui::widget_input::WidgetInput;
 use crate::widgets::dock::dock_operation::DockOperation;
 use crate::widgets::dock::dock_tab::DockTab;
 use crate::widgets::dock::pane_geometry::DropTarget;
@@ -29,39 +30,29 @@ impl<T> Default for TabDrag<T> {
     }
 }
 
-impl<T> TabDrag<T> {
+impl<T: DockTab> TabDrag<T> {
     pub(super) fn give_up(&mut self) {
         *self = Self::default();
     }
-}
 
-/// Carries `tab`, by a drag of its chip `chip`, to the drop shown as it lets go.
-#[derive(Debug)]
-pub(super) struct CarriesTab<T> {
-    pub(super) chip: WidgetId,
-    pub(super) tab: T,
-}
-
-impl<T: DockTab> Behavior for CarriesTab<T> {
-    type State = TabDrag<T>;
-    type Event = DockOperation<T>;
-
-    fn update(
+    /// Carry `tab`, by a drag of its chip `chip`, to the drop shown as it lets go.
+    pub(super) fn carry_tab(
         &mut self,
-        held: &mut TabDrag<T>,
+        tab: T,
+        chip: WidgetId,
         input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, DockOperation<T>>,
+        ctx: &mut HandlerCtx<'_, DockOperation<T>>,
     ) {
         let WidgetInput::Drag(PointerButton::Left, drag) = input else {
             return;
         };
-        let let_go = held.carry.follow(self.tab, drag, self.chip, ctx.window);
-        if held.carry.carried().is_some() {
+        let let_go = self.carry.follow(tab, drag, chip, ctx.window);
+        if self.carry.carried().is_some() {
             return;
         }
-        if let Some(target) = held.target.take().filter(|_| let_go) {
+        if let Some(target) = self.target.take().filter(|_| let_go) {
             ctx.events.push(DockOperation::MoveTab {
-                tab: self.tab,
+                tab,
                 to: target.drop(),
             });
         }

@@ -235,7 +235,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
             rule: self.rule,
             editable: self.editable,
         };
-        ui.behave(id, id, drag);
+        drag.take_input(ui);
         if !response.disabled {
             self.show_reached(ui, id);
         }
@@ -282,7 +282,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
                     text_align: Some(self.text_align),
                 };
                 TextEdit::stand_by(ui, id, face);
-                self.hear_typing(ui, id);
+                self.handle_typing(ui, id);
             }
         }
 
@@ -318,11 +318,11 @@ impl<'a, T: Numeric> DragValue<'a, T> {
         }
     }
 
-    fn hear_typing(&self, ui: &mut Recorder, id: WidgetId) {
+    fn handle_typing(&self, ui: &mut Recorder, id: WidgetId) {
         let (value, rule) = (self.value, self.rule);
         let mut typing = TypesNumber { id, value, rule };
-        ui.hear(id, id, move |state, event, ctx| {
-            typing.hear(state, *event, ctx);
+        ui.handle_events(id, id, move |state, event, ctx| {
+            typing.handle(state, *event, ctx);
         });
     }
 
@@ -333,7 +333,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
         id: WidgetId,
         prev_rect: Option<Rect>,
     ) -> Response<Edit<T>> {
-        self.hear_typing(ui, id);
+        self.handle_typing(ui, id);
         // The editor wears the chip's looks and box, or the field resizes on click; an unstyled
         // `TextEdit` would wear `theme.text_edit`.
         let editor = self

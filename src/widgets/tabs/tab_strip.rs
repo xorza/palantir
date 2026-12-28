@@ -32,10 +32,11 @@ use crate::theme::menu::MenuTheme;
 use crate::theme::selection::Selection;
 use crate::theme::tabs::TabsTheme;
 use crate::theme::text_style::TextStyle;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
+use crate::ui::handler::HandlerCtx;
 use crate::ui::layout_reads::RowFit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -45,7 +46,7 @@ use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::bars::BarMode;
-use crate::widgets::tabs::tab_carry::{GivesUp, TabCarry};
+use crate::widgets::tabs::tab_carry::{self, TabCarry};
 use crate::widgets::tabs::tab_chip::TabChip;
 use crate::widgets::tabs::tab_item::TabItem;
 use crate::widgets::tabs::tab_key::TabKey;
@@ -363,9 +364,11 @@ impl<'a> TabStrip<'a> {
             len: items.len(),
             selected,
         };
-        ui.behave(id, id, travels);
+        travels.take_input(ui, id);
         if carrying && matches!(drag, ChipDrag::Reorder) {
-            GivesUp::on_escape(ui, id, id, |state: &mut StripState| state.carry.give_up());
+            tab_carry::give_up_on_escape(ui, id, id, |state: &mut StripState| {
+                state.carry.give_up();
+            });
         }
         response.making()
     }
@@ -404,24 +407,14 @@ struct StripState {
     chevron: bool,
 }
 
-/// A click that gives `operation`: of a chip, a close button, a row of the overflow menu.
-#[derive(Debug)]
-struct Gives(TabOperation);
-
-impl Behavior for Gives {
-    type State = ();
-    type Event = TabOperation;
-
-    fn update(
-        &mut self,
-        (): &mut (),
-        input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, TabOperation>,
-    ) {
+/// Have a click of `part` of `strip` give `operation`: of a chip, a close button, a row of the
+/// overflow menu.
+fn give_on_click(ui: &mut Recorder, part: WidgetId, strip: WidgetId, operation: TabOperation) {
+    ui.handle_input(part, strip, move |(): &mut (), input, ctx| {
         if let WidgetInput::Click(PointerButton::Left, _) = input {
-            ctx.events.push(self.0);
+            ctx.events.push(operation);
         }
-    }
+    });
 }
 
 /// Carries the chip `key`, at `slot` of `strip`, to where its drag lets it go.
@@ -432,15 +425,20 @@ struct Carries {
     key: TabKey,
 }
 
-impl Behavior for Carries {
-    type State = StripState;
-    type Event = TabOperation;
+impl Carries {
+    /// Take the drags of the chip.
+    fn take_input(self, ui: &mut Recorder) {
+        let chip = TabStrip::chip_id(self.strip, self.key);
+        ui.handle_input(chip, self.strip, move |state, input, ctx| {
+            self.update(state, input, ctx);
+        });
+    }
 
     fn update(
-        &mut self,
+        &self,
         state: &mut StripState,
         input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, TabOperation>,
+        ctx: &mut HandlerCtx<'_, TabOperation>,
     ) {
         let WidgetInput::Drag(PointerButton::Left, drag) = input else {
             return;
@@ -471,6 +469,13 @@ struct Travels {
 }
 
 impl Travels {
+    /// Take the keys of the strip `strip`.
+    fn take_input(mut self, ui: &mut Recorder, strip: WidgetId) {
+        ui.handle_input(strip, strip, move |(): &mut (), input, ctx| {
+            self.update(input, ctx);
+        });
+    }
+
     /// The chip `press` lands on; `None` for a key that is none of the strip's.
     fn target(&self, press: KeyPress) -> Option<usize> {
         let last = self.len.checked_sub(1)?;
@@ -490,18 +495,8 @@ impl Travels {
             None
         }
     }
-}
 
-impl Behavior for Travels {
-    type State = ();
-    type Event = TabOperation;
-
-    fn update(
-        &mut self,
-        (): &mut (),
-        input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, TabOperation>,
-    ) {
+    fn update(&mut self, input: WidgetInput<'_>, ctx: &mut HandlerCtx<'_, TabOperation>) {
         if let WidgetInput::Key(&press) = input
             && let Some(target) = self.target(press)
             && self.selected != Some(target)
@@ -662,13 +657,13 @@ impl StripPass<'_> {
         });
 
         let (ui, strip) = (ui.recorder(), self.strip);
-        ui.behave(chip_id, strip, Gives(TabOperation::Activate(slot)));
+        give_on_click(ui, chip_id, strip, TabOperation::Activate(slot));
         if close.is_some() {
-            ui.behave(close_id, strip, Gives(TabOperation::Close(slot)));
+            give_on_click(ui, close_id, strip, TabOperation::Close(slot));
         }
         if item.draggable && matches!(self.drag, ChipDrag::Reorder) {
             let key = item.key;
-            ui.behave(chip_id, strip, Carries { strip, slot, key });
+            Carries { strip, slot, key }.take_input(ui);
         }
     }
 
@@ -741,7 +736,7 @@ impl StripPass<'_> {
             .show(ui, |ui| {
                 for (i, item) in items.iter().enumerate() {
                     let row = button_id.with(item.key);
-                    ui.behave(row, strip, Gives(TabOperation::Activate(i)));
+                    give_on_click(ui, row, strip, TabOperation::Activate(i));
                     MenuItem::new(item.label)
                         .id(row)
                         .style(row_style)

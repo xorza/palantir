@@ -173,7 +173,7 @@ impl<E> Response<E> {
 
     /// What the widget makes, whole: a [`DockOperation`](crate::DockOperation) of a dock, a
     /// [`TabOperation`](crate::TabOperation) of a tab strip, or what the
-    /// [`Behavior`](crate::widget::Behavior) of a widget of your own hands over.
+    /// [handler](crate::widget::Widget::respond) of a widget of your own hands over.
     pub fn on_event<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(E) -> A + 'static) -> Self
     where
         E: Clone + 'static,

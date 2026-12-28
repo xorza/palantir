@@ -78,7 +78,7 @@ const PRIMITIVES_ORDER: [&[&str]; 8] = [
 ];
 
 /// `ui`'s submodules in order, as `src/ui/AGENTS.md` draws it.
-const UI_ORDER: [&[&str]; 8] = [
+const UI_ORDER: [&[&str]; 9] = [
     &[
         "edit",
         "edit_end",
@@ -100,7 +100,8 @@ const UI_ORDER: [&[&str]; 8] = [
     ],
     &["window", "assets"],
     &["commands"],
-    &["behavior"],
+    &["widget_input"],
+    &["handler"],
     &["routes"],
     &UI_RECORDS,
     &["window_frames"],

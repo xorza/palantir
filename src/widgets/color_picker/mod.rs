@@ -17,10 +17,11 @@ use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::primitives::math::domain;
 use crate::theme::color_picker::ColorPickerTheme;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
+use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -254,7 +255,7 @@ impl PanelRecord<'_> {
             .style(self.theme)
             .id(field)
             .show(ui);
-        ui.hear(
+        ui.handle_events(
             field,
             id,
             |state: &mut PickerState, edit: &Edit<ColorCoords>, ctx| match *edit {
@@ -311,7 +312,7 @@ impl PanelRecord<'_> {
                             .id(hue)
                             .size(size)
                             .show(ui);
-                        ui.hear(
+                        ui.handle_events(
                             hue,
                             id,
                             |state: &mut PickerState, edit: &Edit<ColorCoords>, ctx| match *edit {
@@ -333,7 +334,7 @@ impl PanelRecord<'_> {
                                 .id(alpha)
                                 .size(size)
                                 .show(ui);
-                            ui.hear(
+                            ui.handle_events(
                                 alpha,
                                 id,
                                 |state: &mut PickerState, edit: &Edit<RgbaF32>, ctx| match *edit {
@@ -394,7 +395,7 @@ impl PanelRecord<'_> {
             });
         // A text that spells the color shown is no edit, as `#0000ff` under `#0000FF`, and one that
         // is no color is dropped.
-        ui.hear(
+        ui.handle_events(
             hex,
             id,
             move |state: &mut PickerState, event: &TextEvent, ctx| {
@@ -442,7 +443,7 @@ impl PanelRecord<'_> {
                     .size(SizeSpec::FILL_W)
                     .show(ui);
             });
-        ui.hear(
+        ui.handle_events(
             value,
             self.id,
             move |state: &mut PickerState, edit: &Edit<i64>, ctx| match *edit {
@@ -464,12 +465,12 @@ impl PanelRecord<'_> {
                     options.option(choice).label(model_label(choice)).show(ui);
                 }
             });
-        ui.hear(
+        ui.handle_events(
             switch.id,
             id,
             |state: &mut PickerState,
              edit: &Edit<ColorModel>,
-             _: &mut BehaviorCtx<'_, Infallible>| {
+             _: &mut HandlerCtx<'_, Infallible>| {
                 if let Edit::Committed(model) = *edit {
                     state.show_in(model);
                 }
@@ -497,71 +498,35 @@ impl PanelRecord<'_> {
                         .style(self.theme)
                         .id(swatch)
                         .show(ui);
-                    let picks = PicksSwatch {
-                        color: *color,
-                        with_alpha: body.alpha_on,
-                    };
-                    ui.behave(swatch, id, picks);
+                    let (color, with_alpha) = (*color, body.alpha_on);
+                    ui.handle_input(swatch, id, move |state: &mut PickerState, input, ctx| {
+                        if let WidgetInput::Click(PointerButton::Left, _) = input {
+                            let color = if with_alpha {
+                                color
+                            } else {
+                                color.with_alpha(state.shown.color.a)
+                            };
+                            state.name(color, ctx.events);
+                            state.commit(Hand::Picks, ctx.events);
+                        }
+                    });
                 }
             });
     }
 
-    /// Have the picker see what moves its `part`, ahead of the part itself: its behavior goes in
-    /// before the part's own.
+    /// Have the picker note whether a key's step moves its `part`, or a pointer or a typed value,
+    /// ahead of the part itself: its handler goes in before the part's own.
     fn watch_hand(&self, ui: &mut Recorder, part: WidgetId) {
-        ui.behave(part, self.id, WatchesHand { part });
-    }
-}
-
-/// Notes whether a key's step moves `part`, or a pointer or a typed value.
-#[derive(Debug)]
-struct WatchesHand {
-    part: WidgetId,
-}
-
-impl Behavior for WatchesHand {
-    type State = PickerState;
-    type Event = Infallible;
-
-    fn update(
-        &mut self,
-        state: &mut PickerState,
-        input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, Infallible>,
-    ) {
-        state.by = match input {
-            WidgetInput::Key(_) if !DragValue::is_editing(ctx.window, self.part) => Hand::Nudges,
-            _ => Hand::Picks,
-        };
-    }
-}
-
-/// Picks the color of a clicked swatch.
-#[derive(Debug)]
-struct PicksSwatch {
-    color: RgbaF32,
-    with_alpha: bool,
-}
-
-impl Behavior for PicksSwatch {
-    type State = PickerState;
-    type Event = Edit<RgbaF32>;
-
-    fn update(
-        &mut self,
-        state: &mut PickerState,
-        input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, Edit<RgbaF32>>,
-    ) {
-        if let WidgetInput::Click(PointerButton::Left, _) = input {
-            let color = if self.with_alpha {
-                self.color
-            } else {
-                self.color.with_alpha(state.shown.color.a)
-            };
-            state.name(color, ctx.events);
-            state.commit(Hand::Picks, ctx.events);
-        }
+        ui.handle_input(
+            part,
+            self.id,
+            move |state: &mut PickerState, input, ctx: &mut HandlerCtx<'_, Infallible>| {
+                state.by = match input {
+                    WidgetInput::Key(_) if !DragValue::is_editing(ctx.window, part) => Hand::Nudges,
+                    _ => Hand::Picks,
+                };
+            },
+        );
     }
 }
 

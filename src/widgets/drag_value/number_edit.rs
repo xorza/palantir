@@ -8,9 +8,11 @@ use crate::primitives::input::key_class::KeyClass;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerButton;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
 use crate::ui::edit_end::EditEnd;
+use crate::ui::handler::HandlerCtx;
+use crate::ui::recorder::Recorder;
+use crate::ui::widget_input::WidgetInput;
 use crate::widgets::axis_keys::{self, AxisKeys, Travel};
 use crate::widgets::bound_num::{Num, Numeric, StoreRule, TravelRule};
 use crate::widgets::text_edit::TextEdit;
@@ -160,7 +162,7 @@ impl<T: Numeric> NumberDrag<T> {
         &mut self,
         press: KeyPress,
         state: &mut DragValueState,
-        ctx: &mut BehaviorCtx<'_, Edit<T>>,
+        ctx: &mut HandlerCtx<'_, Edit<T>>,
     ) {
         let erases = matches!(press.key, Key::Backspace | Key::Delete);
         match press.class() {
@@ -197,17 +199,19 @@ impl<T: Numeric> NumberDrag<T> {
             }
         }
     }
-}
 
-impl<T: Numeric> Behavior for NumberDrag<T> {
-    type State = DragValueState;
-    type Event = Edit<T>;
+    /// Take the input of the chip.
+    pub(super) fn take_input(mut self, ui: &mut Recorder) {
+        ui.handle_input(self.id, self.id, move |state, input, ctx| {
+            self.update(state, input, ctx);
+        });
+    }
 
     fn update(
         &mut self,
         state: &mut DragValueState,
         input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, Edit<T>>,
+        ctx: &mut HandlerCtx<'_, Edit<T>>,
     ) {
         let window = ctx.window;
         match input {
@@ -272,11 +276,11 @@ pub(super) struct TypesNumber<T> {
 }
 
 impl<T: Numeric> TypesNumber<T> {
-    pub(super) fn hear(
+    pub(super) fn handle(
         &mut self,
         state: &mut DragValueState,
         event: TextEvent,
-        ctx: &mut BehaviorCtx<'_, Edit<T>>,
+        ctx: &mut HandlerCtx<'_, Edit<T>>,
     ) {
         let DragValueState::Editing(gesture) = state else {
             return;

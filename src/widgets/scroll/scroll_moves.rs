@@ -13,8 +13,9 @@ use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::axis::Axis;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
+use crate::ui::handler::Handler;
 use crate::ui::recorder::Recorder;
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widgets::axis_keys::{AxisEnd, AxisKeys, Travel};
 use crate::widgets::scroll::PanZoom;
@@ -49,8 +50,8 @@ impl ScrollMoves {
             viewport,
             part: Part::View,
         };
-        ui.behave(id, id, moves);
-        ui.behave_on_keys_within(AxisKeys::SCOPE, id, moves);
+        ui.handle_input(id, id, moves.handler());
+        ui.handle_keys_within(AxisKeys::SCOPE, id, moves.handler());
     }
 
     /// Take the clicks of the track `track` and the drags of the thumb `thumb` on it, the bar along
@@ -63,8 +64,12 @@ impl ScrollMoves {
         thumb: WidgetId,
     ) {
         for (id, part) in [(track, Part::Track(axis)), (thumb, Part::Thumb(axis))] {
-            ui.behave(id, viewport.id, Self { viewport, part });
+            ui.handle_input(id, viewport.id, Self { viewport, part }.handler());
         }
+    }
+
+    fn handler(self) -> impl Handler<ScrollState, Infallible> {
+        move |state, input, ctx| self.update(state, input, ctx.window)
     }
 
     /// Pan or zoom by the wheel, never both: a matching modifier turns notches into a zoom factor
@@ -161,19 +166,8 @@ impl ScrollMoves {
             state.apply_track_page(axis, thumb, axis.main_v(at));
         }
     }
-}
 
-impl Behavior for ScrollMoves {
-    type State = ScrollState;
-    type Event = Infallible;
-
-    fn update(
-        &mut self,
-        state: &mut ScrollState,
-        input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, Infallible>,
-    ) {
-        let window = ctx.window;
+    fn update(&self, state: &mut ScrollState, input: WidgetInput<'_>, window: &Window) {
         match (self.part, input) {
             (Part::View, WidgetInput::Scroll(input)) => self.scroll(state, window, input),
             (Part::View, WidgetInput::Key(&press)) => self.key(state, window, press),

@@ -16,15 +16,16 @@ use crate::theme::dock::DockTheme;
 use crate::theme::menu::MenuTheme;
 use crate::theme::tabs::TabsTheme;
 use crate::ui::Ui;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
+use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::widget_input::WidgetInput;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 use crate::widgets::dock::allowed_splits::AllowedSplits;
-use crate::widgets::dock::dock_focus::{DockFocus, FollowsFocus};
+use crate::widgets::dock::dock_focus::{self, DockFocus};
 use crate::widgets::dock::dock_node::{DockNode, NodeIdx};
 use crate::widgets::dock::dock_operation::DockOperation;
 use crate::widgets::dock::dock_path::DockPath;
@@ -33,7 +34,7 @@ use crate::widgets::dock::dock_tab::{self, DockTab};
 use crate::widgets::dock::dock_tabs::{DockTabMenu, DockTabs};
 use crate::widgets::dock::pane_geometry::DropTarget;
 use crate::widgets::dock::pane_geometry::PaneGeometry;
-use crate::widgets::dock::tab_drag::{CarriesTab, TabDrag};
+use crate::widgets::dock::tab_drag::TabDrag;
 use crate::widgets::dock::tab_group::TabGroup;
 use crate::widgets::dock::tab_group::TabGroupId;
 use crate::widgets::menu::Menu;
@@ -41,7 +42,7 @@ use crate::widgets::panel::Panel;
 use crate::widgets::splitter::Splitter;
 use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
-use crate::widgets::tabs::tab_carry::GivesUp;
+use crate::widgets::tabs::tab_carry;
 use crate::widgets::tabs::tab_item::{TabItem, TabItemBuf};
 use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::tabs::tab_operation::TabOperation;
@@ -163,7 +164,7 @@ impl<'a, T: DockTab> DockView<'a, T> {
         });
         if let Some(CarriedTab { group, .. }) = carried {
             ui.with_state::<TabDrag<T>, _>(id, |_, drag| drag.target = drop);
-            GivesUp::on_escape(ui, group.strip_id(id), id, TabDrag::<T>::give_up);
+            tab_carry::give_up_on_escape(ui, group.strip_id(id), id, TabDrag::<T>::give_up);
         }
         ui.with_state::<StripTabs<T>, _>(id, |_, strips| {
             strips.0.clear();
@@ -333,30 +334,6 @@ impl<T> Default for TabMenu<T> {
     }
 }
 
-/// Opens the menu of a tab on a right-click of its chip.
-#[derive(Debug)]
-struct OpensTabMenu<T> {
-    chip: WidgetId,
-    target: TabMenuTarget<T>,
-}
-
-impl<T: DockTab> Behavior for OpensTabMenu<T> {
-    type State = TabMenu<T>;
-    type Event = Infallible;
-
-    fn update(
-        &mut self,
-        menu: &mut TabMenu<T>,
-        input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, Infallible>,
-    ) {
-        if let WidgetInput::Click(PointerButton::Right, click) = input {
-            menu.0 = Some(self.target);
-            Menu::open_at(ctx.commands, self.chip, click.at);
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug)]
 struct TabMenuTarget<T> {
     tab: T,
@@ -424,7 +401,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                         };
                         self.node(ui, split.child(half), child_path);
                     });
-                ui.hear(
+                ui.handle_events(
                     splitter,
                     self.dock,
                     move |(): &mut (), edit: &Edit<SplitSize>, ctx| {
@@ -440,7 +417,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
 
     fn group(&mut self, ui: &mut Ui<D::Action>, group: &TabGroup<T>) {
         let dock = self.dock;
-        FollowsFocus::<T>::into_pane_of(ui, dock, group.id);
+        dock_focus::follow_into_pane::<T>(ui, dock, group.id);
         Panel::vstack()
             .id(group.id.pane_id(dock))
             .size(SizeSpec::FILL)
@@ -496,7 +473,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                 });
         });
         let first = self.first_tab;
-        ui.hear(
+        ui.handle_events(
             strip_id,
             self.dock,
             move |strips: &mut StripTabs<T>, operation: &TabOperation, ctx| {
@@ -514,7 +491,9 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
         for &tab in &group.tabs {
             if self.tabs.draggable(tab) {
                 let chip = TabStrip::chip_id(strip_id, TabKey::of(tab));
-                ui.behave(chip, self.dock, CarriesTab { chip, tab });
+                ui.handle_input(chip, self.dock, move |held: &mut TabDrag<T>, input, ctx| {
+                    held.carry_tab(tab, chip, input, ctx);
+                });
             }
         }
         // Only where the app declares a menu, as an empty one would still eat the next click.
@@ -525,7 +504,16 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                     group: group.id,
                 };
                 let chip = target.chip(self.dock);
-                ui.behave(chip, self.dock, OpensTabMenu { chip, target });
+                ui.handle_input(
+                    chip,
+                    self.dock,
+                    move |menu: &mut TabMenu<T>, input, ctx: &mut HandlerCtx<'_, Infallible>| {
+                        if let WidgetInput::Click(PointerButton::Right, click) = input {
+                            menu.0 = Some(target);
+                            Menu::open_at(ctx.commands, chip, click.at);
+                        }
+                    },
+                );
             }
         }
     }

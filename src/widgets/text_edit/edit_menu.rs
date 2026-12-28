@@ -3,10 +3,11 @@
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::pointer::PointerButton;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit_end::EditEnd;
+use crate::ui::handler::HandlerCtx;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::menu::Menu;
@@ -49,12 +50,27 @@ impl EditMenu {
                 }
                 let row = row.show(ui);
                 let action = item.action;
-                ui.behave(row.id, field.id, EditMenuRow { action, field });
+                ui.handle_input(
+                    row.id,
+                    field.id,
+                    move |state: &mut TextEditState, input, ctx| {
+                        if let WidgetInput::Click(PointerButton::Left, _) = input
+                            && state.held
+                        {
+                            field.run(action, state, ctx);
+                        }
+                    },
+                );
             }
         });
         if let Some(menu) = menu {
-            let menu = menu.response.id;
-            ui.behave(menu, field.id, Self { menu, field });
+            let menu = Self {
+                menu: menu.response.id,
+                field,
+            };
+            ui.handle_input(menu.menu, field.id, move |state, input, ctx| {
+                menu.update(state, input, ctx);
+            });
         }
     }
 
@@ -67,17 +83,12 @@ impl EditMenu {
     pub(super) fn holds_session(window: &Window, id: WidgetId) -> bool {
         Menu::is_open(window, id) && window.layout_rect(id).is_some()
     }
-}
-
-impl Behavior for EditMenu {
-    type State = TextEditState;
-    type Event = TextEvent;
 
     fn update(
-        &mut self,
+        &self,
         state: &mut TextEditState,
         input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, TextEvent>,
+        ctx: &mut HandlerCtx<'_, TextEvent>,
     ) {
         let window = ctx.window;
         if !state.held {
@@ -103,31 +114,6 @@ impl Behavior for EditMenu {
                 }
             }
             _ => {}
-        }
-    }
-}
-
-/// One row of the menu.
-#[derive(Debug)]
-struct EditMenuRow {
-    action: EditAction,
-    field: FieldEdit,
-}
-
-impl Behavior for EditMenuRow {
-    type State = TextEditState;
-    type Event = TextEvent;
-
-    fn update(
-        &mut self,
-        state: &mut TextEditState,
-        input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, TextEvent>,
-    ) {
-        if let WidgetInput::Click(PointerButton::Left, _) = input
-            && state.held
-        {
-            self.field.run(self.action, state, ctx);
         }
     }
 }

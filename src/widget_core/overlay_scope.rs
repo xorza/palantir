@@ -7,10 +7,11 @@ use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::layout::visibility::Visibility;
 use crate::scene::layer::Layer;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
+use crate::ui::handler::HandlerCtx;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::widget_input::WidgetInput;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::inner_response::InnerResponse;
@@ -183,7 +184,7 @@ impl OverlayScope {
                 _ => {}
             }
         }
-        ui.behave(self.owner, self.owner, Closes);
+        ui.handle_input(self.owner, self.owner, hand_over_close);
         InnerResponse {
             response: ui.response_for(self.owner).making(),
             inner,
@@ -192,22 +193,9 @@ impl OverlayScope {
 }
 
 /// Hands the app how its overlay closes.
-#[derive(Debug)]
-struct Closes;
-
-impl Behavior for Closes {
-    type State = ();
-    type Event = OverlayClose;
-
-    fn update(
-        &mut self,
-        (): &mut (),
-        input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, OverlayClose>,
-    ) {
-        if let WidgetInput::Close(how) = input {
-            ctx.events.push(how);
-        }
+fn hand_over_close((): &mut (), input: WidgetInput<'_>, ctx: &mut HandlerCtx<'_, OverlayClose>) {
+    if let WidgetInput::Close(how) = input {
+        ctx.events.push(how);
     }
 }
 

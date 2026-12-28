@@ -1,10 +1,7 @@
 //! [`DockFocus`]: what keeps the keyboard focus and a dock's focused group together, whichever
 //! moved.
 
-use std::marker::PhantomData;
-
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::recorder::Recorder;
 use crate::ui::window::Window;
 use crate::widgets::dock::dock_operation::DockOperation;
@@ -84,40 +81,19 @@ impl DockFocus {
     }
 }
 
-/// Focuses `group` as the keyboard focus comes into its pane.
-#[derive(Debug)]
-pub(super) struct FollowsFocus<T> {
-    group: TabGroupId,
-    tab: PhantomData<fn(T)>,
-}
-
-impl<T: DockTab> FollowsFocus<T> {
-    pub(super) fn into_pane_of(ui: &mut Recorder, dock: WidgetId, group: TabGroupId) {
-        let follows = Self {
-            group,
-            tab: PhantomData,
-        };
-        ui.behave_on_focus_in(group.pane_id(dock), dock, follows);
-    }
-}
-
-impl<T: DockTab> Behavior for FollowsFocus<T> {
-    type State = DockFocus;
-    type Event = DockOperation<T>;
-
-    fn update(
-        &mut self,
-        focus: &mut DockFocus,
-        _: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, DockOperation<T>>,
-    ) {
-        let group = Some(self.group);
-        // One given back by an overlay came from here: an operation may have moved the group since.
-        if focus.held != group && focus.focused != group {
-            focus.focused = group;
-            ctx.events
-                .push(DockOperation::FocusGroup { group: self.group });
-        }
-        focus.held = group;
-    }
+/// Focus `group` of the dock `dock` as the keyboard focus comes into its pane.
+pub(super) fn follow_into_pane<T: DockTab>(ui: &mut Recorder, dock: WidgetId, group: TabGroupId) {
+    ui.handle_focus_in(
+        group.pane_id(dock),
+        dock,
+        move |focus: &mut DockFocus, _, ctx| {
+            // One given back by an overlay came from here: an operation may have moved the group
+            // since.
+            if focus.held != Some(group) && focus.focused != Some(group) {
+                focus.focused = Some(group);
+                ctx.events.push(DockOperation::<T>::FocusGroup { group });
+            }
+            focus.held = Some(group);
+        },
+    );
 }

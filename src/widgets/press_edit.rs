@@ -6,8 +6,10 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::math::domain::vec2;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
+use crate::ui::handler::HandlerCtx;
+use crate::ui::recorder::Recorder;
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 
 /// A value a place on its widget stands for, with what decides which: a slider's range and step.
@@ -55,6 +57,13 @@ impl<P: PointedValue> PressEdit<P> {
         }
     }
 
+    /// Take the input of the widget.
+    pub(crate) fn take_input(mut self, ui: &mut Recorder) {
+        ui.handle_input(self.id, self.id, move |held, input, ctx| {
+            self.update(held, input, ctx);
+        });
+    }
+
     fn point(&mut self, window: &Window, local: Vec2) {
         // A widget with no extent, as a collapsed one, names no place.
         let Some(rect) = window
@@ -67,17 +76,12 @@ impl<P: PointedValue> PressEdit<P> {
         let share = vec2::band_fraction(local, rect.size.into(), band);
         self.value.point(vec2::fraction_or(share, Vec2::ZERO));
     }
-}
-
-impl<P: PointedValue> Behavior for PressEdit<P> {
-    type State = Option<Held<P::Value>>;
-    type Event = Edit<P::Value>;
 
     fn update(
         &mut self,
-        held: &mut Self::State,
+        held: &mut Option<Held<P::Value>>,
         input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, Self::Event>,
+        ctx: &mut HandlerCtx<'_, Edit<P::Value>>,
     ) {
         let window = ctx.window;
         if input.ends() && window.is_disabled(self.id) {

@@ -9,7 +9,7 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerEvent;
 
-/// The rows and the behaviors of the frame on the screen, as the input asks them which edges anyone
+/// The rows and the handlers of the frame on the screen, as the input asks them which edges anyone
 /// waits for: one no one does is dropped as it comes and starts no frame. A trait, as the rows are
 /// `ui`'s, above this module.
 pub(crate) trait Listens {

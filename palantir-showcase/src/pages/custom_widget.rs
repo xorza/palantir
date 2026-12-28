@@ -5,7 +5,7 @@
 //! beside the demo is what shows it reaches no further.
 
 use palantir::glam::Vec2;
-use palantir::widget::{Behavior, BehaviorCtx, Recorder, Widget, WidgetInput};
+use palantir::widget::{Recorder, Widget, WidgetInput};
 use palantir::{
     AddedShape, Align, Chrome, Configure, Corners, DragValue, Engagement, Grid, Key, KeyFilter,
     LineCap, LineJoin, Panel, PolylineShape, Response, RgbaF32, Sense, Shape, SizeSpec, Sizing,
@@ -73,7 +73,7 @@ fn page(ui: &mut Ui, k: Kit, s: &State) {
 
 fn demo(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Stepper")
-        .apis(&[api!(Widget::hstack), api!(type Behavior)])
+        .apis(&[api!(Widget::hstack), api!(type WidgetInput)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -177,7 +177,7 @@ fn surface(ui: &mut Ui, k: Kit) {
             "a Tab stop, with the framework's ring",
         ),
         (
-            api!(type Behavior),
+            api!(type WidgetInput),
             "what ↑ ↓ Home End do, ahead of the record",
         ),
         (
@@ -277,22 +277,16 @@ impl StepKeys {
             max: end,
         }
     }
-}
 
-impl Behavior for StepKeys {
-    type State = ();
-    type Event = Turn;
-
-    fn update(&mut self, (): &mut (), input: WidgetInput<'_>, ctx: &mut BehaviorCtx<'_, Turn>) {
-        if let WidgetInput::Key(press) = input {
-            ctx.events.push(match press.key {
-                Key::ArrowUp => self.by(self.step),
-                Key::ArrowDown => self.by(-self.step),
-                Key::Home => self.to(self.min),
-                Key::End => self.to(self.max),
-                _ => return,
-            });
-        }
+    /// What `key` asks; `None` for one that is none of the stepper's.
+    const fn turn(self, key: Key) -> Option<Turn> {
+        Some(match key {
+            Key::ArrowUp => self.by(self.step),
+            Key::ArrowDown => self.by(-self.step),
+            Key::Home => self.to(self.min),
+            Key::End => self.to(self.max),
+            _ => return None,
+        })
     }
 }
 
@@ -334,7 +328,14 @@ impl Stepper {
         map: impl Fn(Turn) -> A + Copy + 'static,
     ) -> Response<Turn> {
         let keys = self.keys;
-        let response = self.widget.respond(ui, keys).on_event(ui, map);
+        let response = self
+            .widget
+            .respond(ui, move |(): &mut (), input, ctx| {
+                if let WidgetInput::Key(press) = input {
+                    ctx.events.extend(keys.turn(press.key));
+                }
+            })
+            .on_event(ui, map);
         let id = response.id;
         let button = |ui: &mut palantir::Ui<A>, name: &str, glyph: Glyph, by: i32| {
             StepButton {

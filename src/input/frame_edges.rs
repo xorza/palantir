@@ -36,7 +36,7 @@ pub(crate) enum Edge {
     Pointer(PointerStep),
     Scroll(ScrollStep),
     Key(KeyPress),
-    /// Text an input method committed, whole, for a behavior; its [`Piece`](Self::Piece)s follow.
+    /// Text an input method committed, whole, for a handler; its [`Piece`](Self::Piece)s follow.
     Text(Span),
     /// What one press can carry of the committed text ahead of it, for a row of presses.
     Piece(KeyPress),

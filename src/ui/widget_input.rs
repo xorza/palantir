@@ -1,54 +1,12 @@
-//! [`Behavior`]: what a widget does with its input, ahead of the record.
+//! [`WidgetInput`]: what a widget's handler takes, ahead of the record.
 
 use crate::primitives::input::interaction::click::Click;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::scroll_input::ScrollInput;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent};
-use crate::ui::commands::UiCommands;
 use crate::ui::edit_end::EditEnd;
 use crate::ui::overlay_close::OverlayClose;
-use crate::ui::window::Window;
-
-/// What a widget does with its input, ahead of the record that shows it. It holds what the widget
-/// was shown with, as a slider's range, step and value, and moves the value on, so two keys in one
-/// frame add up. A widget hands one to [`Widget::respond`](crate::widget::Widget::respond) at each
-/// record.
-///
-/// A window runs it once for each edge that reaches the widget, in the order they came, each as one
-/// [`WidgetInput`], after the app's rows for the edge and ahead of those for each event it made. As
-/// iced's `Widget::update`, with the widget's state in the tree and its messages in the shell
-/// ([`button.rs`](https://github.com/iced-rs/iced/blob/master/widget/src/button.rs)). Refused: one
-/// run a frame with all its input, a struct whose fields mostly hold nothing and say no order.
-pub trait Behavior: 'static {
-    /// What the widget keeps from frame to frame, under the id it was recorded by. While `update`
-    /// holds it, a read of it by [`Window::state`] panics.
-    type State: Default + 'static;
-
-    /// What it hands the app, as a slider its new number.
-    type Event: 'static;
-
-    /// Take one edge.
-    fn update(
-        &mut self,
-        state: &mut Self::State,
-        input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, Self::Event>,
-    );
-}
-
-/// What a [`Behavior`] works with beside its state and the edge. The fields are public so a behavior
-/// borrows them apart.
-#[derive(Debug)]
-pub struct BehaviorCtx<'a, E> {
-    /// The layout of the last frame, and the input up to this edge.
-    pub window: &'a Window,
-    /// What the behavior asks for, carried out in order once the app's rows for the edge and the
-    /// events ran, ahead of the next edge.
-    pub commands: &'a mut UiCommands,
-    /// What it hands the app, in order.
-    pub events: &'a mut Vec<E>,
-}
 
 /// One edge that reached a widget. A disabled widget gets none but the end of what it had begun:
 /// [`Hover`](Self::Hover) and [`Focus`](Self::Focus) of `false`, the end of a [`Drag`](Self::Drag),
@@ -81,7 +39,7 @@ pub enum WidgetInput<'a> {
     /// An input method began to compose, where a typed key would be granted: what it shows meanwhile
     /// is [`Recorder::ime_preedit`](crate::widget::Recorder::ime_preedit).
     Compose,
-    /// The text [`UiCommands::paste_into`] read for it.
+    /// The text [`UiCommands::paste_into`](crate::UiCommands::paste_into) read for it.
     Pasted(&'a str),
     /// Hand over what is being typed; the edit goes on.
     Commit,

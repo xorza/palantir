@@ -10,11 +10,12 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::anchor::Anchor;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::commands::UiCommands;
+use crate::ui::handler::HandlerCtx;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::menu_landing::MenuLanding;
@@ -108,59 +109,6 @@ pub(crate) enum OpensOn {
     SecondaryClick,
 }
 
-/// Opens the popup of the trigger it is given to.
-#[derive(Debug)]
-struct Opens {
-    on: OpensOn,
-    owner: TriggerOwner,
-}
-
-impl Behavior for Opens {
-    type State = TriggerRow;
-    type Event = Infallible;
-
-    fn update(
-        &mut self,
-        row: &mut TriggerRow,
-        input: WidgetInput<'_>,
-        _: &mut BehaviorCtx<'_, Infallible>,
-    ) {
-        match (self.on, input) {
-            (OpensOn::Click, WidgetInput::Click(PointerButton::Left, _)) => {
-                if row.is_shown(self.owner) {
-                    row.close(self.owner);
-                } else {
-                    row.put(self.owner, Opening::Below, None);
-                }
-            }
-            (OpensOn::SecondaryClick, WidgetInput::Click(PointerButton::Right, click)) => {
-                row.put(self.owner, Opening::At(click.at), None);
-            }
-            _ => {}
-        }
-    }
-}
-
-/// Closes the trigger's row as the popup it is given to closes.
-#[derive(Debug)]
-struct ClosesRow(TriggerOwner);
-
-impl Behavior for ClosesRow {
-    type State = TriggerRow;
-    type Event = Infallible;
-
-    fn update(
-        &mut self,
-        row: &mut TriggerRow,
-        input: WidgetInput<'_>,
-        _: &mut BehaviorCtx<'_, Infallible>,
-    ) {
-        if let WidgetInput::Close(_) = input {
-            row.close(self.0);
-        }
-    }
-}
-
 /// What a popup reads of its trigger.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Trigger {
@@ -191,7 +139,7 @@ impl Trigger {
     ) -> Option<InnerResponse<R, OverlayClose>> {
         let recorder = ui.recorder();
         if let Some(on) = opens {
-            recorder.behave(self.id, self.id, Opens { on, owner });
+            self.open_by_click(recorder, owner, on);
         }
         if self.disabled {
             owner.close_now(recorder, self.id);
@@ -206,9 +154,43 @@ impl Trigger {
             }
         };
         let shown = self.show_open(ui, opening, popup, body)?;
-        ui.recorder()
-            .behave(shown.response.id, self.id, ClosesRow(owner));
+        self.close_with(ui.recorder(), owner, shown.response.id);
         Some(shown)
+    }
+
+    /// Open `owner`'s popup on the click `on` of the trigger.
+    fn open_by_click(self, ui: &mut Recorder, owner: TriggerOwner, on: OpensOn) {
+        ui.handle_input(
+            self.id,
+            self.id,
+            move |row: &mut TriggerRow, input, _: &mut HandlerCtx<'_, Infallible>| match (on, input)
+            {
+                (OpensOn::Click, WidgetInput::Click(PointerButton::Left, _)) => {
+                    if row.is_shown(owner) {
+                        row.close(owner);
+                    } else {
+                        row.put(owner, Opening::Below, None);
+                    }
+                }
+                (OpensOn::SecondaryClick, WidgetInput::Click(PointerButton::Right, click)) => {
+                    row.put(owner, Opening::At(click.at), None);
+                }
+                _ => {}
+            },
+        );
+    }
+
+    /// Close the row of `owner` as its popup `popup` closes.
+    fn close_with(self, ui: &mut Recorder, owner: TriggerOwner, popup: WidgetId) {
+        ui.handle_input(
+            popup,
+            self.id,
+            move |row: &mut TriggerRow, input, _: &mut HandlerCtx<'_, Infallible>| {
+                if let WidgetInput::Close(_) = input {
+                    row.close(owner);
+                }
+            },
+        );
     }
 
     /// Record `popup` with `body`, open as `opening` says; `None` below a trigger with no rect.

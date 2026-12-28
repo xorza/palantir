@@ -6,7 +6,7 @@
 //! # What a frame does
 //!
 //! 1. **The input since the last frame meets the frame on the screen**: each edge runs the rows and
-//!    the behaviors of its widget there, so input means nothing before a first frame.
+//!    the handlers of its widget there, so input means nothing before a first frame.
 //! 2. **[`App::update`] takes the actions they gave.** A closure has none: a harness keeps what its
 //!    rows give for [`Harness::take_actions`].
 //! 3. **[`App::record`] shows the app**, once, and again where the layout left a read of it untrue:

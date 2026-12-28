@@ -5,11 +5,11 @@ runs once and only shows.
 
 | | the app | the window | a widget's state | hands over |
 |---|---|---|---|---|
-| `Behavior::update` | not seen | `&Window` | `&mut State`, its own | events, `UiCommands` |
+| a widget's handler | not seen | `&Window` | `&mut State`, its own | events, `UiCommands` |
 | `App::update` | `&mut self` | `&Window` | not seen | `Commands` |
 | `App::record` | `&self` | `&mut Ui` | through its widget | settings, the tree, its rows |
 
-A frame hands each edge, in order, to the edge's rows, then to its widget's behavior and the rows of
+A frame hands each edge, in order, to the edge's rows, then to its widget's handler and the rows of
 each event it made; then `update` takes the list and its commands run; then the record, layout and
 cascade.
 
@@ -36,7 +36,7 @@ cascade.
   a write to the record's side from `update`; the focus as a field of the app the record reads, as
   SwiftUI's [`@FocusState`](https://developer.apple.com/documentation/swiftui/focusstate), two
   owners of one focus that a person's Tab and the app both move.
-- **A behavior's commands are carried out as it returns, `update`'s as `update` does.** So the edge
+- **A handler's commands are carried out as it returns, `update`'s as `update` does.** So the edge
   after a paste, or after a focus a widget moved, meets what they left.
 - **Commands go to an out-param, not a return value.** The list is kept, so a frame allocates
   nothing. Refused: iced's returned `Task`, a boxed stream.
@@ -114,7 +114,10 @@ cascade.
   `with_state`, `with_singleton`, `layer`. The body gets back the type it was called on and may go
   on recording. A container's `show` is generic over it, not over `A`, as palantir's own widgets put
   a `Popup` or a `Scroll` in a bare `Recorder`. Every other method is inherent, on one type. Cost:
-  an import. Refused: one on each type, two homes for one method.
+  an import, and `ui.recorder()` where code generic over it calls the rest, as only a named type
+  derefs. Refused: one on each type, two homes for one method; `DerefMut` as its supertrait in place
+  of `recorder()`, which only `&mut Recorder` could meet, so each widget with no body records
+  through a `&mut &mut Recorder`.
 - **A read inside a write takes a line of its own**: `let now = ui.now(); ui.request(now)`, as a
   borrow through `DerefMut` is not two-phase. `fmt!` binds its arguments first, so it is exempt.
   Refused: each method again on `Ui`, forwarding.
@@ -191,7 +194,7 @@ cascade.
 - **Rows and level reads are the wake list.** An event that meets no row and moves nothing the
   record read starts no frame. The input asks the rows (`Listens`), so it keeps no list of its own.
   A row a press matches counts wherever the press is granted, which the dispatch decides, and an
-  open overlay's own behavior for each key granted to it. Refused: a policy that wakes on every
+  open overlay's own handler for each key granted to it. Refused: a policy that wakes on every
   event; `on_keys` with a mask of what wakes it, as it takes every press.
 - **What a widget had begun ends at the rows it had**: a drag, the focus and the hover of a widget
   the record left out, as this record has no row for them. Its actions come in the next frame.
@@ -212,7 +215,7 @@ cascade.
   window asked from another no longer comes to the front.
 - **A screenshot is a command with a closure**, whose image comes back as an action, as iced's
   `window::screenshot`. Each ask is an image of its own, also of a region asked twice.
-- **`commands.skip_record()` skips the record**, if every round asked so, no behavior and no other
+- **`commands.skip_record()` skips the record**, if every round asked so, no handler and no other
   command ran, no hover, press, focus or watched level moved, and no repaint, animation or change of
   scheme is due. The other windows then do not follow either. An app that never calls it is always
   right. A harness records anyway and panics where the cascade's key or the damage differs, so a
@@ -260,7 +263,7 @@ What a window is made of, and which part answers for what.
   {edit, edit_end, frame_cause, loop_policy, overlay_close, overlay_stack, record_pass,
    resolved_preferences, ui_preferences}
     → {frame_asks, frame_report, host_facts, layout_reads, resources, window_settings}
-    → {window, assets} → commands → behavior → routes
+    → {window, assets} → commands → widget_input → handler → routes
     → {recorder, added_shape, layer_scope, row_maps, Ui, frame, app, shown_frame,
        inspected_widget, frame_stats_readout}
     → window_frames

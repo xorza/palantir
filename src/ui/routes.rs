@@ -1,8 +1,7 @@
-//! [`Routes`]: where each edge of a recorded frame goes: a widget's behavior, or a row of the app.
+//! [`Routes`]: where each edge of a recorded frame goes: a widget's handler, or a row of the app.
 
 use std::any::Any;
 use std::fmt;
-use std::marker::PhantomData;
 
 use crate::common::type_slots::{Slot, TypeSlots};
 use crate::input::Input;
@@ -16,8 +15,9 @@ use crate::primitives::input::pointer::{PointerButton, PointerEvent};
 use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::shortcut::Shortcut;
 use crate::scene::plane::Plane;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::commands::UiCommands;
+use crate::ui::handler::{EventHandler, Handler, HandlerCtx};
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 
 /// What a record routed: kept until the next record, as the tree is, over paint-only frames too, so
@@ -30,7 +30,7 @@ pub(super) struct Routes {
     list: Vec<Route>,
     /// What the [`Route::Pointer`]s of the list take, as each move of the pointer asks.
     pointer: PointerWake,
-    behaviors: TypeSlots<dyn Behaving>,
+    handlers: TypeSlots<dyn Handling>,
 }
 
 impl fmt::Debug for Routes {
@@ -48,8 +48,8 @@ pub(super) enum Route {
     /// One edge of a widget.
     Edge(WidgetId, WidgetEdge, EdgeTaker),
     /// Whatever input reaches a widget.
-    Input(WidgetId, BehaviorAt),
-    /// What a widget's behavior hands over.
+    Input(WidgetId, HandlerAt),
+    /// What a widget's handler hands over.
     Event(WidgetId, Taker),
     Key(KeyMatch, KeyReader, KeyTaker),
     KeyUp(Key, Slot),
@@ -64,14 +64,14 @@ pub(super) enum Route {
     Escape(WidgetId),
     CloseRequest(Slot),
     /// The focus came to this widget or into its subtree.
-    FocusIn(WidgetId, BehaviorAt),
+    FocusIn(WidgetId, HandlerAt),
 }
 
-/// Who takes an event of a widget, or a watched pointer event: a row, or a behavior or a hearer.
+/// Who takes an event of a widget, or a watched pointer event: a row, or a handler.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Taker {
     Map(Slot),
-    Behave(BehaviorAt),
+    Handler(HandlerAt),
 }
 
 /// Who takes one edge of a widget: a row, or the overlay it asks to close.
@@ -81,17 +81,17 @@ pub(super) enum EdgeTaker {
     Close(WidgetId),
 }
 
-/// Who takes a press of a key: a row, a behavior, or the widget it clicks.
+/// Who takes a press of a key: a row, a handler, or the widget it clicks.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum KeyTaker {
     Map(Slot),
-    Behave(BehaviorAt),
+    Handler(HandlerAt),
     Click(WidgetId),
 }
 
-/// A behavior or a hearer, and the widget whose state and events it has.
+/// A handler of input or of events, and the widget whose state and events it has.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct BehaviorAt {
+pub(super) struct HandlerAt {
     slot: Slot,
     pub(super) whole: WidgetId,
 }
@@ -216,7 +216,7 @@ impl Routes {
     pub(super) fn clear(&mut self) {
         self.list.clear();
         self.pointer = PointerWake::NONE;
-        for store in self.behaviors.iter_mut() {
+        for store in self.handlers.iter_mut() {
             store.clear();
         }
     }
@@ -228,45 +228,58 @@ impl Routes {
         self.list.push(route);
     }
 
-    /// Hold `behavior` for the route that runs it, with the state and the events of the widget
-    /// `whole`.
-    pub(super) fn hold<B: Behavior>(&mut self, whole: WidgetId, behavior: B) -> BehaviorAt {
-        let store = self
-            .behaviors
-            .store_of::<Behaviors<B>>(|| Box::<Behaviors<B>>::default());
-        let behaviors = (self.behaviors.get_mut(store) as &mut dyn Any)
-            .downcast_mut::<Behaviors<B>>()
+    /// Hold `handler` for the route of input that runs it, with the state and the events of the
+    /// widget `whole`.
+    pub(super) fn hold_input<S: Default + 'static, E: 'static>(
+        &mut self,
+        whole: WidgetId,
+        mut handler: impl Handler<S, E>,
+    ) -> HandlerAt {
+        self.keep(whole, move |came, run: &mut Run<'_, E>| {
+            let Came::Input(input) = came else {
+                unreachable!("a route of input gives input");
+            };
+            run.with_state(|state, ctx| handler(state, input, ctx));
+        })
+    }
+
+    /// [`Self::hold_input`] for a route of the events another widget makes, which skips one that is
+    /// no `P`.
+    pub(super) fn hold_events<S: Default + 'static, P: 'static, E: 'static>(
+        &mut self,
+        whole: WidgetId,
+        mut handler: impl EventHandler<S, P, E>,
+    ) -> HandlerAt {
+        self.keep(whole, move |came, run: &mut Run<'_, E>| {
+            let Came::Event(event) = came else {
+                unreachable!("a route of events gives events");
+            };
+            if let Some(event) = event.downcast_ref::<P>() {
+                run.with_state(|state, ctx| handler(state, event, ctx));
+            }
+        })
+    }
+
+    fn keep<E, F>(&mut self, whole: WidgetId, handler: F) -> HandlerAt
+    where
+        E: 'static,
+        F: FnMut(Came<'_>, &mut Run<'_, E>) + 'static,
+    {
+        let store = self.handlers.store_of::<Handlers<E, F>>(|| {
+            Box::new(Handlers::<E, F> {
+                list: Vec::new(),
+                events: Vec::new(),
+            })
+        });
+        let handlers = (self.handlers.get_mut(store) as &mut dyn Any)
+            .downcast_mut::<Handlers<E, F>>()
             .expect("the slot is of its type");
-        let idx = u32::try_from(behaviors.list.len()).expect("fewer behaviors than nodes");
-        behaviors.list.push(behavior);
-        BehaviorAt {
+        let idx = u32::try_from(handlers.list.len()).expect("fewer handlers than nodes");
+        handlers.list.push(handler);
+        HandlerAt {
             slot: Slot { store, idx },
             whole,
         }
-    }
-
-    /// Have `hears` take what the behaviors of the widget `part` make, with the state and the events
-    /// of the widget `whole`.
-    pub(super) fn hear<S, H, E, F>(&mut self, part: WidgetId, whole: WidgetId, hears: F)
-    where
-        S: Default + 'static,
-        H: 'static,
-        E: 'static,
-        F: FnMut(&mut S, &H, &mut BehaviorCtx<'_, E>) + 'static,
-    {
-        let store = self
-            .behaviors
-            .store_of::<Hearers<S, H, E, F>>(|| Box::<Hearers<S, H, E, F>>::default());
-        let hearers = (self.behaviors.get_mut(store) as &mut dyn Any)
-            .downcast_mut::<Hearers<S, H, E, F>>()
-            .expect("the slot is of its type");
-        let idx = u32::try_from(hearers.list.len()).expect("fewer hearers than nodes");
-        hearers.list.push(hears);
-        let slot = Slot { store, idx };
-        self.push(Route::Event(
-            part,
-            Taker::Behave(BehaviorAt { slot, whole }),
-        ));
     }
 
     pub(super) fn get(&self, idx: usize) -> Option<Route> {
@@ -277,136 +290,105 @@ impl Routes {
         self.list.iter().copied()
     }
 
-    /// Run the behavior `at`; its events stay in the store until the next run of its type. Returns
+    /// Run the handler `at`; its events stay in the store until the next run of its type. Returns
     /// how many it made.
-    pub(super) fn run(
+    pub(super) fn handle_input(
         &mut self,
-        at: BehaviorAt,
+        at: HandlerAt,
         input: WidgetInput<'_>,
         window: &mut Window,
         commands: &mut UiCommands,
     ) -> usize {
-        self.behaviors
+        self.handlers
             .get_mut(at.slot.store)
-            .run(at, Reached::Input(input), window, commands)
+            .run(at, Came::Input(input), window, commands)
     }
 
-    /// Run the hearer `at` over the `idx`th event the last run of `from` made. Returns how many
+    /// Run the handler `at` over the `idx`th event the last run of `from` made. Returns how many
     /// events it made in turn.
-    pub(super) fn run_hearer(
+    pub(super) fn handle_event(
         &mut self,
-        at: BehaviorAt,
-        (from, idx): (BehaviorAt, usize),
+        at: HandlerAt,
+        (from, idx): (HandlerAt, usize),
         window: &mut Window,
         commands: &mut UiCommands,
     ) -> usize {
-        // A widget whose editor records under its own id would hear itself.
+        // A widget whose editor records under its own id would take its own events.
         if at.slot.store == from.slot.store {
+            debug_assert_eq!(
+                at.whole, from.whole,
+                "one closure hands events on from widget to widget, which loses them"
+            );
             return 0;
         }
-        let [hearer, part] = self.behaviors.get_two(at.slot.store, from.slot.store);
-        hearer.run(at, Reached::Event(part.event(idx)), window, commands)
+        let [handler, part] = self.handlers.get_two(at.slot.store, from.slot.store);
+        handler.run(at, Came::Event(part.event(idx)), window, commands)
     }
 
-    /// The `idx`th event the last run of a behavior of the type of `at` made.
-    pub(super) fn event(&self, at: BehaviorAt, idx: usize) -> &dyn Any {
-        self.behaviors.get(at.slot.store).event(idx)
+    /// The `idx`th event the last run of a handler of the type of `at` made.
+    pub(super) fn event(&self, at: HandlerAt, idx: usize) -> &dyn Any {
+        self.handlers.get(at.slot.store).event(idx)
     }
 }
 
-/// What reached a behavior or a hearer.
+/// What came to a handler.
 #[derive(Clone, Copy)]
-enum Reached<'a> {
+enum Came<'a> {
     Input(WidgetInput<'a>),
     Event(&'a dyn Any),
 }
 
-/// The behaviors, or the hearers, of one type a record made, with the type erased.
-trait Behaving: Any {
+/// What a handler runs with.
+struct Run<'a, E> {
+    whole: WidgetId,
+    window: &'a mut Window,
+    commands: &'a mut UiCommands,
+    events: &'a mut Vec<E>,
+}
+
+impl<E> Run<'_, E> {
+    /// Lend `body` the state of the whole.
+    fn with_state<S: Default + 'static>(
+        &mut self,
+        body: impl FnOnce(&mut S, &mut HandlerCtx<'_, E>),
+    ) {
+        let Self {
+            whole,
+            window,
+            commands,
+            events,
+        } = self;
+        window.lend_state(*whole, |window, state| {
+            let ctx = &mut HandlerCtx {
+                window,
+                commands,
+                events,
+            };
+            body(state, ctx);
+        });
+    }
+}
+
+/// The handlers of one type a record made, with the type erased.
+trait Handling: Any {
     fn clear(&mut self);
     fn run(
         &mut self,
-        at: BehaviorAt,
-        reached: Reached<'_>,
+        at: HandlerAt,
+        came: Came<'_>,
         window: &mut Window,
         commands: &mut UiCommands,
     ) -> usize;
     fn event(&self, idx: usize) -> &dyn Any;
 }
 
-struct Behaviors<B: Behavior> {
-    list: Vec<B>,
-    events: Vec<B::Event>,
-}
-
-impl<B: Behavior> Default for Behaviors<B> {
-    fn default() -> Self {
-        Self {
-            list: Vec::new(),
-            events: Vec::new(),
-        }
-    }
-}
-
-impl<B: Behavior> Behaving for Behaviors<B> {
-    fn clear(&mut self) {
-        self.list.clear();
-        self.events.clear();
-    }
-
-    fn run(
-        &mut self,
-        at: BehaviorAt,
-        reached: Reached<'_>,
-        window: &mut Window,
-        commands: &mut UiCommands,
-    ) -> usize {
-        let Reached::Input(input) = reached else {
-            unreachable!("an event goes to a hearer");
-        };
-        self.events.clear();
-        let behavior = &mut self.list[at.slot.idx as usize];
-        let events = &mut self.events;
-        window.lend_state(at.whole, |window, state| {
-            let ctx = &mut BehaviorCtx {
-                window,
-                commands,
-                events,
-            };
-            behavior.update(state, input, ctx);
-        });
-        self.events.len()
-    }
-
-    fn event(&self, idx: usize) -> &dyn Any {
-        &self.events[idx]
-    }
-}
-
-/// The closures `F` of one [`Recorder::hear`](crate::ui::recorder::Recorder::hear) call.
-struct Hearers<S, H, E, F> {
+struct Handlers<E, F> {
     list: Vec<F>,
+    /// What the last run made.
     events: Vec<E>,
-    hears: PhantomData<fn(&mut S, &H)>,
 }
 
-impl<S, H, E, F> Default for Hearers<S, H, E, F> {
-    fn default() -> Self {
-        Self {
-            list: Vec::new(),
-            events: Vec::new(),
-            hears: PhantomData,
-        }
-    }
-}
-
-impl<S, H, E, F> Behaving for Hearers<S, H, E, F>
-where
-    S: Default + 'static,
-    H: 'static,
-    E: 'static,
-    F: FnMut(&mut S, &H, &mut BehaviorCtx<'_, E>) + 'static,
-{
+impl<E: 'static, F: FnMut(Came<'_>, &mut Run<'_, E>) + 'static> Handling for Handlers<E, F> {
     fn clear(&mut self) {
         self.list.clear();
         self.events.clear();
@@ -414,31 +396,34 @@ where
 
     fn run(
         &mut self,
-        at: BehaviorAt,
-        reached: Reached<'_>,
+        at: HandlerAt,
+        came: Came<'_>,
         window: &mut Window,
         commands: &mut UiCommands,
     ) -> usize {
-        let Reached::Event(event) = reached else {
-            unreachable!("an edge goes to a behavior");
-        };
         self.events.clear();
-        if let Some(heard) = event.downcast_ref::<H>() {
-            let hearer = &mut self.list[at.slot.idx as usize];
-            let events = &mut self.events;
-            window.lend_state(at.whole, |window, state| {
-                let ctx = &mut BehaviorCtx {
-                    window,
-                    commands,
-                    events,
-                };
-                hearer(state, heard, ctx);
-            });
-        }
+        let run = &mut Run {
+            whole: at.whole,
+            window,
+            commands,
+            events: &mut self.events,
+        };
+        self.list[at.slot.idx as usize](came, run);
         self.events.len()
     }
 
     fn event(&self, idx: usize) -> &dyn Any {
         &self.events[idx]
+    }
+}
+
+#[cfg(test)]
+mod test_internals {
+    use crate::ui::routes::Routes;
+
+    impl Routes {
+        pub(crate) const fn handler_types(&self) -> usize {
+            self.handlers.len()
+        }
     }
 }

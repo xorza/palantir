@@ -149,8 +149,8 @@ impl<A> Commands<A> {
     }
 }
 
-/// The commands that name no action: all that a [`Behavior`](crate::widget::Behavior) and a call
-/// such as [`Menu::open`](crate::Menu::open) need.
+/// The commands that name no action: all that a widget's handler and a call such as
+/// [`Menu::open`](crate::Menu::open) need.
 #[derive(Debug, Default)]
 pub struct UiCommands {
     list: VecDeque<Command>,
@@ -242,7 +242,7 @@ impl UiCommands {
         self.change(|window| window.input.acted_by_key());
     }
 
-    /// Click the widget `id` as a key that acts on it does, whose rows and behavior take the click.
+    /// Click the widget `id` as a key that acts on it does, whose rows and handler take the click.
     pub(crate) fn click(&mut self, id: WidgetId) {
         self.push(Command::Click(id));
     }

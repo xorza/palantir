@@ -13,12 +13,15 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent};
+use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::layout::align::Align;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::probe::{Caret, TextProbe};
 use crate::text::text_pos::TextPos;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit_end::EditEnd;
+use crate::ui::handler::HandlerCtx;
+use crate::ui::recorder::Recorder;
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widgets::text_edit::edit_action::EditAction;
 use crate::widgets::text_edit::edit_menu::EditMenu;
@@ -94,7 +97,7 @@ impl FieldEdit {
         face: Face,
         state: &mut TextEditState,
         click: Click,
-        ctx: &mut BehaviorCtx<'_, TextEvent>,
+        ctx: &mut HandlerCtx<'_, TextEvent>,
     ) {
         let hit = self.hit(face, state, ctx.window, click.local);
         // A press that brings the focus places the caret first, so its release selects all; a drag
@@ -122,7 +125,7 @@ impl FieldEdit {
         face: Face,
         state: &mut TextEditState,
         local: Vec2,
-        ctx: &mut BehaviorCtx<'_, TextEvent>,
+        ctx: &mut HandlerCtx<'_, TextEvent>,
     ) {
         if state.edit.drag_anchor.is_none() || state.composition.is_active() {
             return;
@@ -133,7 +136,7 @@ impl FieldEdit {
         });
     }
 
-    fn release(&self, state: &mut TextEditState, ctx: &mut BehaviorCtx<'_, TextEvent>) {
+    fn release(&self, state: &mut TextEditState, ctx: &mut HandlerCtx<'_, TextEvent>) {
         state.act(self.rules, ctx.window.now(), ctx.events, |editor| {
             editor.release();
         });
@@ -164,7 +167,7 @@ impl FieldEdit {
         &self,
         action: EditAction,
         state: &mut TextEditState,
-        ctx: &mut BehaviorCtx<'_, TextEvent>,
+        ctx: &mut HandlerCtx<'_, TextEvent>,
     ) {
         self.act_by_key(state, ctx.window, ctx.events, |editor| {
             action.exec(editor, ctx.commands, self.id);
@@ -176,7 +179,7 @@ impl FieldEdit {
         face: Face,
         press: KeyPress,
         state: &mut TextEditState,
-        ctx: &mut BehaviorCtx<'_, TextEvent>,
+        ctx: &mut HandlerCtx<'_, TextEvent>,
     ) {
         let window = ctx.window;
         if types(press) {
@@ -229,7 +232,7 @@ impl FieldEdit {
     }
 
     /// End the session while the field holds the focus.
-    fn end(&self, end: EditEnd, state: &mut TextEditState, ctx: &mut BehaviorCtx<'_, TextEvent>) {
+    fn end(&self, end: EditEnd, state: &mut TextEditState, ctx: &mut HandlerCtx<'_, TextEvent>) {
         state.end(end, ctx.events);
         if self.presence == Presence::Always {
             ctx.commands.clear_focus();
@@ -241,7 +244,7 @@ impl FieldEdit {
         &self,
         state: &mut TextEditState,
         input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, TextEvent>,
+        ctx: &mut HandlerCtx<'_, TextEvent>,
     ) {
         match input {
             WidgetInput::Focus(true) if !state.held && self.presence == Presence::Always => {
@@ -260,17 +263,26 @@ impl FieldEdit {
             _ => {}
         }
     }
-}
 
-impl Behavior for FieldEdit {
-    type State = TextEditState;
-    type Event = TextEvent;
+    /// Take the input of the field.
+    pub(super) fn take_input(self, ui: &mut Recorder) {
+        ui.handle_input(self.id, self.id, move |state, input, ctx| {
+            self.update(state, input, ctx);
+        });
+    }
+
+    /// Take each move of the pointer too, wherever it lands.
+    pub(super) fn take_moves(self, ui: &mut Recorder) {
+        ui.handle_pointer(PointerWake::MOVE, self.id, move |state, input, ctx| {
+            self.update(state, input, ctx);
+        });
+    }
 
     fn update(
-        &mut self,
+        &self,
         state: &mut TextEditState,
         input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, TextEvent>,
+        ctx: &mut HandlerCtx<'_, TextEvent>,
     ) {
         let window = ctx.window;
         self.follow_session(state, input, ctx);

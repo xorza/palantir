@@ -43,7 +43,7 @@ use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
 use crate::theme::look::animated_look::AnimatedLook;
 use crate::theme::look::look_plan::LookPlan;
 use crate::theme::look::slot_defaults::SlotDefaults;
-use crate::ui::behavior::Behavior;
+use crate::ui::handler::Handler;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::widget_core::activation::Activation;
@@ -250,11 +250,40 @@ impl Widget {
         ui.response_here(id, self.node.flags.is_disabled())
     }
 
-    /// [`Self::response`], with `behavior` to take the widget's input from here on: what it makes is
-    /// what the response's [rows](Response::on_event) hand the app.
-    pub fn respond<B: Behavior>(&mut self, ui: &mut Recorder, behavior: B) -> Response<B::Event> {
+    /// [`Self::response`], with `handler` to take the widget's input from here on: what it does with
+    /// it, ahead of the record that shows it. The events `E` it makes are what the response's
+    /// [rows](Response::on_event) hand the app.
+    ///
+    /// ```
+    /// # use palantir::widget::{Recorder, Widget, WidgetInput};
+    /// # use palantir::{Key, Response};
+    /// # fn demo(widget: &mut Widget, ui: &mut Recorder, mut count: i32) -> Response<i32> {
+    /// widget.respond(ui, move |(): &mut (), input, ctx| {
+    ///     if let WidgetInput::Key(press) = input
+    ///         && press.key == Key::ArrowUp
+    ///     {
+    ///         count += 1;
+    ///         ctx.events.push(count);
+    ///     }
+    /// })
+    /// # }
+    /// ```
+    ///
+    /// The window runs it once for each edge that reaches the widget, in the order they came, after
+    /// the app's rows for the edge and ahead of those for each event it made. It owns what the widget
+    /// was shown with, as a slider's range, step and value, and moves the value on, so two keys in
+    /// one frame add up. One that makes no event says so: `ctx: &mut HandlerCtx<'_, Infallible>`.
+    ///
+    /// `S` is what the widget keeps from frame to frame, under the id it was recorded by, `()` for
+    /// nothing. While the handler holds it, a read of it by [`Window::state`](crate::Window::state)
+    /// panics.
+    pub fn respond<S: Default + 'static, E: 'static>(
+        &mut self,
+        ui: &mut Recorder,
+        handler: impl Handler<S, E>,
+    ) -> Response<E> {
         let response = self.response(ui);
-        ui.behave(response.id, response.id, behavior);
+        ui.handle_input(response.id, response.id, handler);
         response.making()
     }
 

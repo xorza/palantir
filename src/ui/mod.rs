@@ -4,7 +4,6 @@
 pub(crate) mod added_shape;
 pub(crate) mod app;
 pub(crate) mod assets;
-pub(crate) mod behavior;
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
 pub(crate) mod commands;
@@ -15,6 +14,7 @@ mod frame_asks;
 pub(crate) mod frame_cause;
 pub(crate) mod frame_report;
 mod frame_stats_readout;
+pub(crate) mod handler;
 pub(crate) mod host_facts;
 pub(crate) mod inspected_widget;
 pub(crate) mod layer_scope;
@@ -30,6 +30,7 @@ pub(crate) mod routes;
 pub(crate) mod row_maps;
 pub(crate) mod shown_frame;
 pub(crate) mod ui_preferences;
+pub(crate) mod widget_input;
 pub(crate) mod window;
 pub(crate) mod window_frames;
 pub(crate) mod window_settings;

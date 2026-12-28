@@ -12,9 +12,9 @@ use crate::primitives::text::text_input::TextInput;
 use crate::theme::selection::Selection;
 use crate::theme::text_style::TextStyle;
 use crate::theme::toggle::ToggleTheme;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
+use crate::ui::widget_input::WidgetInput;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -64,27 +64,6 @@ pub(crate) struct ToggleBox<'a> {
     /// The box's resolved chrome, as the switch insets its knob by the animating border width.
     pub(crate) chrome: &'a Chrome,
     pub(crate) disabled: bool,
-}
-
-/// Flips the bool it holds: each activation is a whole edit.
-#[derive(Debug)]
-struct Flips(bool);
-
-impl Behavior for Flips {
-    type State = ();
-    type Event = Edit<bool>;
-
-    fn update(
-        &mut self,
-        (): &mut (),
-        input: WidgetInput<'_>,
-        ctx: &mut BehaviorCtx<'_, Edit<bool>>,
-    ) {
-        if let WidgetInput::Click(PointerButton::Left, _) = input {
-            self.0 = !self.0;
-            Edit::step(self.0, ctx.events);
-        }
-    }
 }
 
 impl ToggleRow<'_> {
@@ -155,12 +134,17 @@ impl ToggleRow<'_> {
         self,
         ui: &mut Recorder,
         face: ToggleFace<'_>,
-        on: bool,
+        mut on: bool,
         paint: impl FnOnce(&mut Recorder, ToggleBox<'_>),
     ) -> Response<Edit<bool>> {
         let glyph = None::<fn(&mut Recorder, &TextStyle)>;
         let response = self.show(ui, face, on, glyph, paint);
-        ui.behave(response.id, response.id, Flips(on));
+        ui.handle_input(response.id, response.id, move |(): &mut (), input, ctx| {
+            if let WidgetInput::Click(PointerButton::Left, _) = input {
+                on = !on;
+                Edit::step(on, ctx.events);
+            }
+        });
         response.making()
     }
 }

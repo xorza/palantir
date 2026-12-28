@@ -8,7 +8,7 @@ use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::math::domain;
 use crate::theme::menu::MenuTheme;
 use crate::theme::tabs::TabsTheme;
-use crate::ui::recorder::Recording;
+use crate::ui::recorder::{Recorder, Recording};
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::inner_response::InnerResponse;
@@ -187,13 +187,7 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
                     .menu_style(menu_style)
                     .show(ui, |ui, chip| chip.show_label(ui.recorder()));
             });
-            ui.recorder().hear(
-                strip_id,
-                response.id,
-                |(): &mut (), operation: &TabOperation, ctx| {
-                    ctx.events.push(*operation);
-                },
-            );
+            pass_on(ui.recorder(), strip_id, response.id);
             Panel::vstack()
                 .id(response.id.with("content"))
                 .size(SizeSpec::FILL)
@@ -228,6 +222,13 @@ impl<S, L, K> Configure for TabbedView<'_, S, L, K> {
     fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
+}
+
+/// Have the view `view` give what its strip does as its own.
+fn pass_on(ui: &mut Recorder, strip: WidgetId, view: WidgetId) {
+    ui.handle_events(strip, view, |(): &mut (), operation: &TabOperation, ctx| {
+        ctx.events.push(*operation);
+    });
 }
 
 fn idx_key<S>(idx: usize, _: &S) -> TabKey {

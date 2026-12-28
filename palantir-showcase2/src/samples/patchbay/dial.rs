@@ -3,7 +3,7 @@
 use std::f32::consts::PI;
 
 use palantir::glam::Vec2;
-use palantir::widget::{Behavior, BehaviorCtx, Widget, WidgetInput};
+use palantir::widget::{Widget, WidgetInput};
 use palantir::{
     Chrome, Configure, DragPhase, Key, KeyFilter, LineCap, PointerButton, Rect, Response, Sense,
     Shape, Size, Stroke,
@@ -46,8 +46,24 @@ impl Dial {
     /// Record it; its response makes the value it is turned to.
     pub(super) fn show(self, ui: &mut Ui, k: Kit) -> Response<f32> {
         let mut dial = self.widget;
-        let response = dial.respond(ui, Turn { value: self.value });
         let share = self.value;
+        let mut value = self.value;
+        // `held` is the value the drag began at, which its whole travel turns from.
+        let response = dial.respond(ui, move |held: &mut f32, input, ctx| {
+            let to = match input {
+                WidgetInput::Drag(PointerButton::Left, drag) => {
+                    if drag.phase == DragPhase::Started {
+                        *held = value;
+                    }
+                    *held - drag.travel.y / TRAVEL
+                }
+                WidgetInput::Key(press) if press.key == Key::ArrowUp => value + STEP,
+                WidgetInput::Key(press) if press.key == Key::ArrowDown => value - STEP,
+                _ => return,
+            };
+            value = to.clamp(0.0, 1.0);
+            ctx.events.push(value);
+        });
         let round = Chrome::rounded(k.t.raised, 0.5 * self.size);
         dial.record(ui, Some(&round), |ui| {
             let width = 0.1 * self.size;
@@ -58,39 +74,6 @@ impl Dial {
             ui.add_shape(Shape::arc(FROM, share * SWEEP).at(arc), ring(k.t.ink));
         });
         response
-    }
-}
-
-/// How a dial at `value` answers.
-#[derive(Debug)]
-struct Turn {
-    value: f32,
-}
-
-/// The value the drag began at, which its whole travel turns from.
-#[derive(Clone, Copy, Debug, Default)]
-struct Held {
-    value: f32,
-}
-
-impl Behavior for Turn {
-    type State = Held;
-    type Event = f32;
-
-    fn update(&mut self, held: &mut Held, input: WidgetInput<'_>, ctx: &mut BehaviorCtx<'_, f32>) {
-        let to = match input {
-            WidgetInput::Drag(PointerButton::Left, drag) => {
-                if drag.phase == DragPhase::Started {
-                    held.value = self.value;
-                }
-                held.value - drag.travel.y / TRAVEL
-            }
-            WidgetInput::Key(press) if press.key == Key::ArrowUp => self.value + STEP,
-            WidgetInput::Key(press) if press.key == Key::ArrowDown => self.value - STEP,
-            _ => return,
-        };
-        self.value = to.clamp(0.0, 1.0);
-        ctx.events.push(self.value);
     }
 }
 

@@ -6,8 +6,9 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag::{Drag, DragPhase};
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::shortcut::Shortcut;
-use crate::ui::behavior::{Behavior, BehaviorCtx, WidgetInput};
+use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 
 /// The tab a drag carries, by `K`, the key its owner finds it by: a strip's reorder and a dock's
@@ -48,42 +49,26 @@ impl<K> Default for TabCarry<K> {
     }
 }
 
-/// Escape gives up the tab a drag carries, which the state `S` of its carrier holds.
-#[derive(Debug)]
-pub(crate) struct GivesUp<S>(fn(&mut S));
-
-impl<S: Default + 'static> GivesUp<S> {
-    /// Hear Escape for `carrier`, which carries a chip of `strip`: in the scope of the strip, which
-    /// takes Escape meanwhile, so a dialog around it stays open; and where the record stands, for
-    /// an app that moved the focus out of the strip mid-drag. `give_up` puts the tab down in the
-    /// carrier's state.
-    pub(crate) fn on_escape(
-        ui: &mut Recorder,
-        strip: WidgetId,
-        carrier: WidgetId,
-        give_up: fn(&mut S),
-    ) {
-        ui.behave(strip, carrier, Self(give_up));
-        ui.behave_on_shortcut(ESCAPE, carrier, Self(give_up));
-    }
+/// Have Escape give up the tab `carrier` carries by a drag, a chip of `strip`: in the scope of the
+/// strip, which takes Escape meanwhile, so a dialog around it stays open; and where the record
+/// stands, for an app that moved the focus out of the strip mid-drag. `give_up` puts the tab down in
+/// the carrier's state.
+pub(crate) fn give_up_on_escape<S: Default + 'static>(
+    ui: &mut Recorder,
+    strip: WidgetId,
+    carrier: WidgetId,
+    give_up: fn(&mut S),
+) {
+    let gives_up =
+        move |state: &mut S, input: WidgetInput<'_>, _: &mut HandlerCtx<'_, Infallible>| {
+            if let WidgetInput::Key(&press) = input
+                && ESCAPE.matches(press)
+            {
+                give_up(state);
+            }
+        };
+    ui.handle_input(strip, carrier, gives_up);
+    ui.handle_shortcut(ESCAPE, carrier, gives_up);
 }
 
 const ESCAPE: Shortcut = Shortcut::key(Key::Escape);
-
-impl<S: Default + 'static> Behavior for GivesUp<S> {
-    type State = S;
-    type Event = Infallible;
-
-    fn update(
-        &mut self,
-        state: &mut S,
-        input: WidgetInput<'_>,
-        _: &mut BehaviorCtx<'_, Infallible>,
-    ) {
-        if let WidgetInput::Key(&press) = input
-            && ESCAPE.matches(press)
-        {
-            (self.0)(state);
-        }
-    }
-}
