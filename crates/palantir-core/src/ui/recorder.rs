@@ -51,7 +51,7 @@ use crate::ui::added_shape::AddedShape;
 use crate::ui::frame_asks::{FrameAsks, RecordWake};
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::layer_scope::LayerScope;
-use crate::ui::layout_reads::{LayoutReads, RowFit, ScrollHold};
+use crate::ui::layout_reads::{LayoutReads, PannedContent, RowFit, ScrollHold};
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::overlay_stack::OverlayStack;
 use crate::ui::record_pass::RecordPass;
@@ -283,6 +283,15 @@ impl Recorder {
         let overflows = fit.overflows(&self.window.input.arranged);
         self.layout_reads.fit(fit, overflows);
         overflows
+    }
+
+    /// The view `panned` has in its widget's box of the last layout, `None` before the first; this
+    /// frame records again if its layout gives another box and the content pans in either.
+    #[doc(hidden)]
+    pub fn hold_view(&mut self, panned: PannedContent) -> Option<Size> {
+        let size = self.window.input.arranged.size(panned.widget);
+        self.layout_reads.view(panned, size);
+        size.map(|size| panned.view(size))
     }
 
     /// Record this frame again if its layout moves `widget`, which an overlay hangs from.
@@ -718,8 +727,17 @@ impl Recorder {
     #[inline]
     #[track_caller]
     pub const fn request_ime_area(&mut self, id: WidgetId, caret: Rect) {
+        self.request_ime_area_in(id, id, caret);
+    }
+
+    /// [`Self::request_ime_area`] for the widget `owner`, with `caret` from the origin of the layout
+    /// rect of `part`, a widget in it.
+    #[doc(hidden)]
+    #[inline]
+    #[track_caller]
+    pub const fn request_ime_area_in(&mut self, owner: WidgetId, part: WidgetId, caret: Rect) {
         caret.validate();
-        self.window.levels.ime = Some(ImeRequest { owner: id, caret });
+        self.window.levels.ime = Some(ImeRequest { owner, part, caret });
     }
 
     /// The input method's uncommitted text, for the focused widget to draw at its caret: what its

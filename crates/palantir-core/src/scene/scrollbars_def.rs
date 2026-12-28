@@ -132,6 +132,13 @@ impl ScrollBounds {
         }
     }
 
+    /// Whether unzoomed content moves at all: one that fits its view rests at one offset, so no other
+    /// view it fits changes what it shows.
+    pub(crate) fn pans(self) -> bool {
+        let OffsetBounds { lo, hi } = self.offsets(1.0, PanBand::Natural);
+        lo != hi
+    }
+
     /// Where a scroll at `offset` rests: in the natural band, clamped into it. One that zooms keeps
     /// its offset wherever some of the content shows, as a zoom about the pointer leaves it past
     /// the band, and comes back into the band along an axis where none does.

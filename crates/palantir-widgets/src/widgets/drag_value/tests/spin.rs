@@ -9,6 +9,8 @@ use crate::widgets::drag_value::tests::support::{Settings, TYPED, deferred_frame
 use crate::widgets::edit::Edit;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
+use crate::widgets::text_edit::field_state::TextEditState;
+use palantir_core::parts::MAX_HELD;
 use palantir_core::suite_internals::Moves;
 use palantir_core::{
     Commands, Configure, InputEvent, Key, KeyText, Modifiers, PointerButton, WidgetId, Window,
@@ -134,6 +136,30 @@ fn typing_into_the_focused_chip_replaces_the_value() {
     h.key(Key::ArrowUp);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     assert_eq!(canonical, 7.01);
+}
+
+/// A stall that fills the input queue lands all of it in one frame, a press among it on an editor
+/// that a key of the same frame opened and no layout holds yet: at the chip's left edge the caret
+/// goes before the 7.
+#[test]
+fn a_press_lands_in_an_editor_opened_in_its_frame() {
+    let id = WidgetId::from_hash("dv-spin-press");
+    let mut h = Harness::acting(SURFACE);
+    let mut canonical = 5.0_f64;
+    deferred_frame(&mut h, id, &mut canonical, TYPED);
+    h.ui_mut().set_focus(id);
+    deferred_frame(&mut h, id, &mut canonical, TYPED);
+    let edge = h.point_in(id, Vec2::new(2.0, 20.0));
+    h.key(Key::Char('7'));
+    h.key(Key::Char('8'));
+    h.press(edge, PointerButton::Left);
+    for _ in 0..MAX_HELD {
+        h.key(Key::Other);
+    }
+    deferred_frame(&mut h, id, &mut canonical, TYPED);
+    assert_eq!(TextEdit::draft(h.ui(), id), Some("78"));
+    let state = h.state::<TextEditState>(id).unwrap();
+    assert_eq!(state.edit.caret.byte, 0);
 }
 
 /// Backspace and Delete on a focused chip open its editor empty, the value held at 7 and nothing

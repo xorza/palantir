@@ -136,6 +136,15 @@ do not compare.
   `DamageEngine::compute` 3.7 % of local `frame/cpu/scrolling`. A scroll moves every paint rect
   under the viewport by one translation, and the refresh computes each again in screen space,
   spread over the tree-item walk and the rect math.
+- **The frame follows the node count** (apple, 2026-12-28, the first page at the build of
+  2026-11-11 against this one): 257 nodes to 298, and `atomic/record/cpu/frame` 18.6 to 21.7 µs, 72
+  and 73 ns a node. The pill of a segmented group is five nodes a group, 25 on the page, and a
+  segment's label a node of its own, 15. A resize had grown by a second record too, 54.6 to 76.4 µs
+  in `cpu/resizing`, as each field that fills its width read its size: 54.7 since a field holds only
+  the view its text pans in.
+- **A layout's output hash waited on itself**: three words a node through one hasher, each after
+  the multiply of the one before. A hasher a column runs the three side by side, `atomic/layout`
+  `cached` 2.22 to 1.85 µs, `forced_miss` 32.9 to 32.4 (apple).
 - **An action frame records twice** (`typing`: two passes, and a full cascade rebuild as `""`
   and `"x"` differ by one shape).
 - **The theming frame is a resize frame** since the shape store: `cpu/theming` 288 µs against
@@ -622,6 +631,9 @@ do not compare.
 
 ## Open
 
+- **A segment with no glyph as one node**, its label a shape on it, as `Button` draws its own: 12
+  nodes fewer on the first page, about 4 % of its record by the cost of a node. Not measured. It
+  waits for a workload with many segments, as an option's `justify` would have to place a shape.
 - **A depth-ordered opaque pass on Apple GPUs** (run 10; since the shape templates, see
   "Rejected"): with no quad blending the fanless's
   `frame/gpu/scrolling` ran 12.4 % faster and its main pass 19.6 % (diagnostic); the handheld, windows

@@ -8,7 +8,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::math::domain::EPS;
-use crate::scene::scrollbars_def::{PanBand, ScrollbarsDef};
+use crate::scene::scrollbars_def::{PanBand, ScrollBounds, ScrollbarsDef};
 
 /// How far, in logical px, a widget may stand from where a pass took it to be with nothing to record
 /// again: a center is a difference of two places on the surface, which an `f32` holds to 1/128 px at
@@ -18,14 +18,15 @@ const PLACE_SLACK: f32 = 1.0 / 32.0;
 
 /// What this pass took from the layout before it that its own layout may leave false. Cleared as a
 /// pass opens, capacity kept. At most one hold a scroll away from its start, one anchor an open
-/// overlay, one size a widget that records from its own, one fit a tab strip, and one center a widget
-/// that something is drawn to.
+/// overlay, one size a widget that records from its own, one fit a tab strip, one view a text field,
+/// and one center a widget that something is drawn to.
 #[derive(Debug, Default)]
 pub(crate) struct LayoutReads {
     scrolls: Vec<ScrollHold>,
     anchors: Vec<AnchorRead>,
     sizes: Vec<SizeRead>,
     fits: Vec<FitRead>,
+    views: Vec<ViewRead>,
     centers: Vec<CenterRead>,
 }
 
@@ -81,12 +82,30 @@ struct FitRead {
     overflows: bool,
 }
 
+/// Content whose size the record knows, panned in the box of the widget that holds it.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug)]
+pub struct PannedContent {
+    pub widget: WidgetId,
+    /// What the widget's box keeps around the view.
+    pub padding: Spacing,
+    pub content: Size,
+}
+
+/// The size the content's widget had; `None` before its first layout.
+#[derive(Clone, Copy, Debug)]
+struct ViewRead {
+    panned: PannedContent,
+    size: Option<Size>,
+}
+
 impl LayoutReads {
     pub(crate) fn clear(&mut self) {
         self.scrolls.clear();
         self.anchors.clear();
         self.sizes.clear();
         self.fits.clear();
+        self.views.clear();
         self.centers.clear();
     }
 
@@ -104,6 +123,10 @@ impl LayoutReads {
 
     pub(crate) fn fit(&mut self, fit: RowFit, overflows: bool) {
         self.fits.push(FitRead { fit, overflows });
+    }
+
+    pub(crate) fn view(&mut self, panned: PannedContent, size: Option<Size>) {
+        self.views.push(ViewRead { panned, size });
     }
 
     pub(crate) fn center(&mut self, widget: WidgetId, within: WidgetId, center: Option<Vec2>) {
@@ -130,6 +153,7 @@ impl LayoutReads {
                 .fits
                 .iter()
                 .any(|read| read.fit.overflows(arranged) != read.overflows)
+            || self.views.iter().any(|read| read.is_stale(arranged))
             || self.centers.iter().any(|read| read.is_stale(arranged))
     }
 }
@@ -143,6 +167,33 @@ impl CenterRead {
                 self.center
                     .is_none_or(|taken| (now - taken).abs().max_element() > PLACE_SLACK)
             })
+    }
+}
+
+impl PannedContent {
+    /// The view the content has in a widget of `size`.
+    pub(crate) fn view(self, size: Size) -> Size {
+        size.deflated_by(self.padding)
+    }
+
+    fn pans_in(self, size: Size) -> bool {
+        ScrollBounds {
+            content: self.content,
+            viewport: self.view(size),
+            content_margin: Spacing::ZERO,
+        }
+        .pans()
+    }
+}
+
+impl ViewRead {
+    /// Another size changes nothing for content that fits in both.
+    fn is_stale(self, arranged: &Arranged) -> bool {
+        let now = arranged.size(self.panned.widget);
+        now != self.size
+            && [self.size, now]
+                .into_iter()
+                .any(|size| size.is_none_or(|size| self.panned.pans_in(size)))
     }
 }
 

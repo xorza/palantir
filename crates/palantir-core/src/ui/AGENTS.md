@@ -352,9 +352,10 @@ Why a frame runs, and what may read one.
   which leaves an idle one on the old picture; the images' epoch in `LoadEpochs`, with which an
   update in every record keeps even a single window running, as a font loaded each frame does.
 - **A stale read of the last layout asks for a relayout, in one place** (`LayoutReads`): a scroll's
-  clamp, an overlay's anchor, whether a tab strip's chips fit, the size a text field wraps for, a
-  color texture is built at and a dock hands a tab's body, and the center of a widget something is
-  drawn to are checked against the layout the pass made. Flutter does the same for a scroll, whose
+  clamp, an overlay's anchor, whether a tab strip's chips fit, the view a text field's text pans
+  in, the size a multi-line one wraps for, a color texture is built at and a dock hands a tab's
+  body, and the center of a widget something is drawn to are checked against the layout the pass
+  made. Flutter does the same for a scroll, whose
   viewport is laid out again where `applyContentDimensions` returns false
   ([docs](https://api.flutter.dev/flutter/widgets/ScrollPosition/applyContentDimensions.html)).
   Refused: clamping in the cascade, which leaves the state, the bars and the hit test on another
@@ -367,6 +368,13 @@ Why a frame runs, and what may read one.
   once the resize ends; a text field that tracks its size only where it wraps, scrolls, holds the
   focus or is not aligned to the start, as a state the list missed would show a frame late. Cost:
   such a widget's first frame, and each frame of a drag that resizes one, records twice.
+- **A single-line field sees its box only through the scroll of its text** (`Recorder::hold_view`):
+  it states how large its text is and gets the view back, and the frame records again where the
+  text pans in the old view or the new one, by the bounds the scroll itself settles in. Text that
+  fits in both shows alike in both, so a resize records once. Where the text stands is the
+  layout's: a click and the input method's caret read the text's own node. Refused: the field's
+  size read as it records, which records each frame of a resize twice; the text's offset kept by
+  the field, a second answer to what the layout places, stale once the field takes another size.
 - **The input method's caret is asked for in its widget's space, and the frame's own layout places
   it** (`Ui::request_ime_area`), as Flutter gives the engine the caret beside the field's transform
   after layout

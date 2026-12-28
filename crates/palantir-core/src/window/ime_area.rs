@@ -8,7 +8,9 @@ use crate::primitives::identity::widget_id::WidgetId;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ImeRequest {
     pub(crate) owner: WidgetId,
-    /// The caret from the origin of the owner's layout rect, before the transforms around it.
+    /// The owner, or a widget in it that the caret moves with.
+    pub(crate) part: WidgetId,
+    /// The caret from the origin of the part's layout rect, before the transforms around it.
     pub(crate) caret: Rect,
 }
 

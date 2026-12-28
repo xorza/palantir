@@ -1,6 +1,7 @@
 //! A 2D extent in logical pixels: a magnitude, not a position.
 
 use crate::common::hash::word::Word;
+use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::math::animatable::{Animatable, PX_SETTLE_EPS};
 use crate::primitives::math::domain;
 use crate::primitives::math::float_hash::{self, FloatHash};
@@ -94,6 +95,17 @@ impl Size {
         Self {
             w: self.w.max(other.w),
             h: self.h.max(other.h),
+        }
+    }
+
+    /// Less `s` on each side, clamped at zero.
+    #[doc(hidden)]
+    #[inline]
+    pub fn deflated_by(self, s: Spacing) -> Self {
+        let [l, t, r, b] = s.to_array();
+        Self {
+            w: (self.w - (l + r)).max(0.0),
+            h: (self.h - (t + b)).max(0.0),
         }
     }
 

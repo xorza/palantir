@@ -126,7 +126,7 @@ pub use crate::ui::frame_asks::{FrameAsks, RecordWake};
 pub use crate::ui::frame_cause::FrameCause;
 pub use crate::ui::frame_report::{FrameActivity, FrameProcessing, RecordedFrame};
 pub use crate::ui::host_facts::HostFacts;
-pub use crate::ui::layout_reads::{RowFit, ScrollHold};
+pub use crate::ui::layout_reads::{PannedContent, RowFit, ScrollHold};
 pub use crate::ui::record_pass::RecordPass;
 pub use crate::ui::resources::{LoadEpochs, UiResources};
 pub use crate::ui::routing::dispatcher::Dispatcher;

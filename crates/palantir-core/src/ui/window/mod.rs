@@ -474,8 +474,8 @@ impl Window {
     /// [`Self::ime_area`], with the widget that asked.
     #[doc(hidden)]
     pub fn placed_ime_area(&self) -> Option<ImeArea> {
-        let ImeRequest { owner, caret } = self.levels.ime?;
-        let rect = self.input.arranged.on_surface(owner, caret)?;
+        let ImeRequest { owner, part, caret } = self.levels.ime?;
+        let rect = self.input.arranged.on_surface(part, caret)?;
         Some(ImeArea { owner, rect })
     }
 

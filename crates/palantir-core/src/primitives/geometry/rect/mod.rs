@@ -282,13 +282,10 @@ impl Rect {
     /// Inset by `s` on each side, clamping the size at zero.
     #[inline]
     pub fn deflated_by(self, s: Spacing) -> Self {
-        let [l, t, r, b] = s.to_array();
+        let [l, t, _, _] = s.to_array();
         Self {
             min: Vec2::new(self.min.x + l, self.min.y + t),
-            size: Size::new(
-                (self.size.w - (l + r)).max(0.0),
-                (self.size.h - (t + b)).max(0.0),
-            ),
+            size: self.size.deflated_by(s),
         }
     }
 

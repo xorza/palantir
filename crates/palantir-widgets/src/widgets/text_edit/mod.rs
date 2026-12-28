@@ -31,7 +31,7 @@ use crate::widgets::text_edit::paint_input::{CaretPaint, PaintInput};
 use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_geometry::{GeometryInput, TextGeometry};
 use crate::widgets::text_edit::view_state::{SeenEdit, ViewUpdateInput};
-use palantir_core::parts::{On, ScrollAxes, domain};
+use palantir_core::parts::{On, PannedContent, ScrollAxes, domain};
 use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
 use palantir_core::{
     Align, ClipMode, Configure, FontFamily, FontSlant, FontWeight, KeyFilter, PointerWake,
@@ -413,9 +413,13 @@ impl Field<'_> {
             // A press selects from its first move on, short of the threshold a drag starts at.
             ui.handle(On::Pointer(PointerWake::MOVE), id, edit, FieldEdit::update);
         }
-        // The text wraps, aligns and scrolls in the box of the last layout.
-        ui.tracked_size(id);
-        let layout = edit.layout(face, state, ui);
+        // A single line has no use for its width here: `hold_view` below says what its box changes.
+        let wraps_in = if self.multiline {
+            ui.tracked_size(id)
+        } else {
+            None
+        };
+        let layout = edit.layout(face, wraps_in);
         EditMenu::show(ui, &response, state, edit);
 
         let takes_keys = ui.holds_keys(id);
@@ -456,8 +460,14 @@ impl Field<'_> {
             },
             &mut state.selection_rects,
         );
+        let viewport = ui.hold_view(PannedContent {
+            widget: id,
+            padding,
+            content: geometry.scroll_content(),
+        });
         let view = state.view.update(ViewUpdateInput {
             geometry,
+            viewport,
             caret,
             edit: SeenEdit {
                 caret: state.edit.caret,
@@ -468,21 +478,15 @@ impl Field<'_> {
             now,
         });
         if takes_keys {
-            // The caret in the field's own space, at the scroll its follow just settled.
+            // The caret in the block's own space, at the scroll its follow just settled.
             let caret = geometry.caret_pos;
             let local = Rect::new(caret.x, caret.y_top, caret_width, caret.line_height);
-            let scrolled = state
+            let caret = state
                 .view
                 .scroll
                 .transform(Vec2::ZERO, ui.display())
                 .apply_rect(local);
-            let [left, top, _, _] = layout.padding.to_array();
-            let origin = Vec2::new(left, top) + geometry.block_offset;
-            let caret = Rect {
-                min: scrolled.min + origin,
-                size: scrolled.size,
-            };
-            ui.request_ime_area(id, caret);
+            ui.request_ime_area_in(id, FieldEdit::block_id(id), caret);
         }
         let sense = self.widget.authored().sense();
         self.widget
@@ -491,7 +495,7 @@ impl Field<'_> {
         let text_color = look.text.color;
         PaintInput {
             chrome: look.chrome,
-            block_id: id.with("text-block"),
+            block_id: FieldEdit::block_id(id),
             text,
             preedit_underline: composing.then_some(caret_width),
             placeholder,

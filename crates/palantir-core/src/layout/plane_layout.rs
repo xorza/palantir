@@ -99,12 +99,68 @@ impl PlaneLayout {
                     Size::new(w, floor.h)
                 }),
             );
+        // A hasher a column, as the lanes of xxHash: in one, each word waits for the word before it.
+        let [mut mins, mut sizes, mut classes] = [const { Hasher::new() }; 3];
+        for (rect, class) in iter::zip(&self.rect, &self.offer_classes) {
+            rect.min.hash_visual(&mut mins);
+            rect.size.hash_visual(&mut sizes);
+            class.hash(&mut classes);
+        }
         let mut h = Hasher::new();
         h.write_usize(self.rect.len());
-        for (rect, class) in iter::zip(&self.rect, &self.offer_classes) {
-            rect.hash_visual(&mut h);
-            class.hash(&mut h);
+        for column in [mins, sizes, classes] {
+            h.write_u64(column.finish());
         }
         self.output_hash = ContentHash::finish(&h);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::layout::measure_cols::MeasureCols;
+    use crate::layout::plane_layout::PlaneLayout;
+    use crate::primitives::geometry::rect::Rect;
+    use crate::primitives::geometry::size::Size;
+
+    /// A node's place, its size and the offer it was measured at each change the hash alone, and so
+    /// does which node has which: the cascade reads a kept hash as a layout kept whole.
+    #[test]
+    fn the_output_hash_tells_each_column_and_its_order() {
+        let hash = |nodes: &[(Rect, f32)]| {
+            let mut measure = MeasureCols::default();
+            measure.resize_for(nodes.len());
+            for (available, &(_, offer)) in measure.available.iter_mut().zip(nodes) {
+                *available = Size::new(offer, offer);
+            }
+            let mut plane = PlaneLayout {
+                rect: nodes.iter().map(|&(rect, _)| rect).collect(),
+                ..PlaneLayout::default()
+            };
+            plane.finish(&measure);
+            plane.output_hash()
+        };
+        let at = |x: f32, w: f32| Rect::new(x, 0.0, w, 10.0);
+        let base = [(at(0.0, 50.0), 100.0), (at(60.0, 30.0), 200.0)];
+        assert_eq!(hash(&base), hash(&base));
+        for (label, nodes) in [
+            ("moved", [(at(0.0, 50.0), 100.0), (at(61.0, 30.0), 200.0)]),
+            ("resized", [(at(0.0, 50.0), 100.0), (at(60.0, 31.0), 200.0)]),
+            ("offer", [(at(0.0, 50.0), 100.0), (at(60.0, 30.0), 201.0)]),
+            (
+                "places swapped",
+                [(at(60.0, 50.0), 100.0), (at(0.0, 30.0), 200.0)],
+            ),
+            (
+                "sizes swapped",
+                [(at(0.0, 30.0), 100.0), (at(60.0, 50.0), 200.0)],
+            ),
+            (
+                "offers swapped",
+                [(at(0.0, 50.0), 200.0), (at(60.0, 30.0), 100.0)],
+            ),
+        ] {
+            assert_ne!(hash(&nodes), hash(&base), "{label}");
+        }
+        assert_ne!(hash(&base[..1]), hash(&base), "a node fewer");
     }
 }

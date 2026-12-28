@@ -51,26 +51,45 @@ pub(crate) struct Face {
 }
 
 impl FieldEdit {
-    /// The field's text in the box of the last layout.
-    pub(super) fn layout(&self, face: Face, state: &TextEditState, window: &Window) -> TextLayout {
+    /// The node that holds the text of the field `id`, a child the layout engine places.
+    pub(super) fn block_id(id: WidgetId) -> WidgetId {
+        id.with("text-block")
+    }
+
+    /// The field's text as the last layout wraps it.
+    fn laid_out(&self, face: Face, window: &Window) -> TextLayout {
+        let size = window.layout_rect(self.id).map(|rect| rect.size);
+        self.layout(face, size)
+    }
+
+    /// The field's text in a box of `size`.
+    pub(super) fn layout(&self, face: Face, size: Option<Size>) -> TextLayout {
         TextLayout::resolve(LayoutInput {
-            rect: window.layout_rect(self.id),
+            size,
             padding: face.padding,
             caret_width: face.caret_width,
             font: face.font,
             multiline: self.rules.multiline,
             text_align: face.text_align,
-            prev_block_offset: state.view.block_offset,
         })
     }
 
     /// The place in the draft under `local`, a point of the field's own space.
     fn hit(&self, face: Face, state: &TextEditState, window: &Window, local: Vec2) -> TextPos {
-        let layout = self.layout(face, state, window);
-        let [pad_l, pad_t, _, _] = layout.padding.to_array();
-        // The probe shapes the text unscrolled, so the scroll and the block's offset go back in.
-        let at =
-            local - Vec2::new(pad_l, pad_t) - layout.prev_block_offset + state.view.scroll.offset();
+        let layout = self.laid_out(face, window);
+        let corner = |id| window.layout_rect(id).map(|rect| rect.min);
+        // A field that stands by, open but not shown yet, has no block: its text is taken to start
+        // at the padding.
+        let block = if let Some(block) = corner(Self::block_id(self.id))
+            && let Some(field) = corner(self.id)
+        {
+            block - field
+        } else {
+            let [left, top, _, _] = layout.padding.to_array();
+            Vec2::new(left, top)
+        };
+        // The probe shapes the text unscrolled, from the block's corner.
+        let at = local - block + state.view.scroll.offset();
         let point = Vec2::new(at.x, if layout.multiline { at.y } else { 0.0 });
         let composition = &state.composition;
         match composition.painted_over(&state.draft) {
@@ -186,7 +205,7 @@ impl FieldEdit {
             self.run(action, state, ctx);
             return;
         }
-        let layout = self.layout(face, state, window);
+        let layout = self.laid_out(face, window);
         let mut cancels = false;
         self.act_by_key(state, window, ctx.events, |editor| {
             match apply_key(editor, press) {
@@ -263,10 +282,10 @@ impl FieldEdit {
             return;
         };
         if let WidgetInput::Scroll(turned) = input {
-            let layout = self.layout(face, state, window);
+            let layout = self.laid_out(face, window);
             let view = window
                 .layout_rect(self.id)
-                .map_or(Size::ZERO, |rect| rect.deflated_by(layout.padding).size);
+                .map_or(Size::ZERO, |rect| rect.size.deflated_by(layout.padding));
             state.view.wheel += turned.delta.pan(layout.font.line_height, view);
         }
         if !state.held {

@@ -125,17 +125,6 @@ fn the_first_frame_aligns_like_the_ones_after_it() {
         let mut h = Harness::mono(NARROW);
         let mut buf = String::from("abcd");
         let node = warmup_then(&mut h, &mut buf, Some(Align::CENTER), None);
-        // The offset stored for hit-testing is where the block landed, its lead included.
-        let stored = h
-            .state::<TextEditState>(edit_id())
-            .unwrap()
-            .view
-            .block_offset;
-        let placed = block_at(h.ui(), node) - Vec2::new(PAD_L, PAD_T);
-        assert_eq!(
-            stored, placed,
-            "stored {stored:?} is not where the block was placed, {placed:?}"
-        );
         shape_origins(h.ui(), node)
             .text
             .expect("text shape emitted")
@@ -292,33 +281,97 @@ fn placeholder_uses_own_measured_size_for_alignment() {
         o.x,
         PAD_L + dx
     );
-    // The offset stored for hit-testing is that same placement.
-    let stored = h
-        .state::<TextEditState>(edit_id())
-        .unwrap()
-        .view
-        .block_offset;
-    let placed = block_at(h.ui(), node) - Vec2::new(PAD_L, PAD_T);
-    assert_eq!(
-        stored, placed,
-        "stored {stored:?} is not where the block was placed, {placed:?}"
-    );
 }
 
+/// A click lands in the text where the frame it was aimed at laid it out. "abcd" of 32 px starts at
+/// 9 + (259 - 32) = 236 at the right and at 9 + 227 / 2 + 1.5 = 124 in the middle, and a click 10 px
+/// in, past the start of 'b' by less than half of it, lands before it.
 #[test]
-fn click_compensates_for_right_align() {
-    // Right-aligned "abcd" starts at 9 + (259 - 32) = 236, so 'b' spans 244..252, and a click at
-    // 246, past its start by less than half of it, lands before it.
-    let mut h = Harness::mono(NARROW);
-    let mut buf = String::from("abcd");
-    frame(&mut h, &mut buf, Some(Align::RIGHT), None);
-    frame(&mut h, &mut buf, Some(Align::RIGHT), None);
-    h.press(Vec2::new(246.0, 20.0), PointerButton::Left);
-    frame(&mut h, &mut buf, Some(Align::RIGHT), None);
-    h.release(PointerButton::Left);
-    let id = WidgetId::from_hash("align-ed");
-    let caret = h.state::<TextEditState>(id).unwrap().edit.caret.byte;
-    assert_eq!(caret, 1);
+fn a_click_lands_in_aligned_text() {
+    for (align, start) in [
+        (Align::LEFT, 9.0),
+        (Align::CENTER, 124.0),
+        (Align::RIGHT, 236.0),
+    ] {
+        let mut h = Harness::mono(NARROW);
+        let mut buf = String::from("abcd");
+        frame(&mut h, &mut buf, Some(align), None);
+        h.press(Vec2::new(start + 10.0, 20.0), PointerButton::Left);
+        frame(&mut h, &mut buf, Some(align), None);
+        h.release(PointerButton::Left);
+        let caret = h.state::<TextEditState>(edit_id()).unwrap().edit.caret.byte;
+        assert_eq!(caret, 1, "{align:?}");
+    }
+}
+
+/// **A field shows itself whole in the frame that resizes it, and records twice only where that
+/// moves its text.** "abcd" and its caret's room take 35 px, and the field's padding 18: they fit a
+/// field of 53 and pan in one of 52. The layout places what fits, so the frame needs one record; the
+/// frame after shows the same.
+#[test]
+fn a_resized_field_records_again_only_where_its_text_pans() {
+    let shown = |h: &mut Harness, align: Align| {
+        let mut passes = 0;
+        let node = h.frame_value(|ui| {
+            passes += 1;
+            TextEdit::live(ui, edit_id(), &mut String::from("abcd"))
+                .text_align(align)
+                .size((Sizing::FILL, Sizing::fixed(EDIT_H)))
+                .show(ui)
+                .node(ui)
+        });
+        let state = h.state::<TextEditState>(edit_id()).unwrap();
+        let look = (
+            block_at(h.ui(), node).x,
+            state.view.scroll.offset().x,
+            h.ui().ime_area().map(|caret| caret.min.x),
+        );
+        (look, passes)
+    };
+    for align in [Align::LEFT, Align::CENTER, Align::RIGHT] {
+        for focused in [false, true] {
+            let mut h = Harness::mono(UVec2::new(200, 100));
+            if focused {
+                h.ui_mut().set_focus(edit_id());
+            }
+            shown(&mut h, align);
+            if focused {
+                h.key(Key::End);
+            }
+            shown(&mut h, align);
+            for (width, records) in [
+                (150, 1),
+                (53, 1),
+                (52, 2),
+                (40, 2),
+                (52, 2),
+                (53, 2),
+                (200, 1),
+            ] {
+                h.resize(UVec2::new(width, 100));
+                let label = format!("{align:?}, focused {focused}, {width} px");
+                let (look, passes) = shown(&mut h, align);
+                assert_eq!(passes, records, "{label}");
+                assert_eq!(shown(&mut h, align), (look, 1), "{label}: the frame after");
+
+                let slack = (width as f32 - 2.0 * PAD_L - TEXT_W_4CH - 2.0 * CARET_W).max(0.0);
+                let block = match align {
+                    Align::LEFT => PAD_L,
+                    Align::CENTER => PAD_L + slack * 0.5 + CARET_W,
+                    _ => PAD_L + slack,
+                };
+                assert_eq!(look.0, block, "{label}");
+                let past = (TEXT_W_4CH + 2.0 * CARET_W + 2.0 * PAD_L - width as f32).max(0.0);
+                // The caret stands at the end of the text, so the view pans by all that is past it.
+                let (scroll, caret) = if focused {
+                    (past, Some(block + TEXT_W_4CH - past))
+                } else {
+                    (0.0, None)
+                };
+                assert_eq!((look.1, look.2), (scroll, caret), "{label}");
+            }
+        }
+    }
 }
 
 #[test]
@@ -444,9 +497,14 @@ fn a_multiline_block_aligns_in_the_field() {
             } else {
                 assert_eq!(run.expect("text").x, PAD_L + text_x, "{align:?}");
             }
-            let stored = h.state::<TextEditState>(edit_id()).unwrap();
-            let placed = block_at(h.ui(), node) - Vec2::new(PAD_L, PAD_T);
-            assert_eq!(stored.view.block_offset, placed, "{align:?}: hit tests");
+            // A click past the start of the second glyph, 8 px in, by less than half of it.
+            if !text.is_empty() {
+                let at = Vec2::new(PAD_L + text_x + 10.0, PAD_T + 9.0);
+                h.press(at, PointerButton::Left);
+                h.frame_value(&mut record);
+                let caret = h.state::<TextEditState>(edit_id()).unwrap().edit.caret;
+                assert_eq!(caret.byte, 1, "{align:?}: hit tests");
+            }
         }
     }
 }

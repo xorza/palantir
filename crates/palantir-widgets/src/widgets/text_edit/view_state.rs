@@ -22,7 +22,6 @@ pub(super) struct ViewState {
     /// The [`ScrollState`] a [`Scroll`](crate::Scroll) viewport keeps: a field is a scrolling
     /// viewport over its own text.
     pub(super) scroll: ScrollState,
-    pub(super) block_offset: Vec2,
     /// What the wheel turned over the field and no record moved the view by yet: its range is known
     /// once the text is shaped. In logical px, its sign the offset's.
     pub(super) wheel: Vec2,
@@ -66,7 +65,7 @@ impl ViewState {
         } else {
             ScrollAxes::HORIZONTAL
         };
-        let Some(viewport) = layout.inner.map(|rect| rect.size) else {
+        let Some(viewport) = input.viewport else {
             self.scroll = ScrollState::default();
             // No box yet, so no overflow to read: claim the axis the field pans.
             return if layout.multiline {
@@ -77,12 +76,7 @@ impl ViewState {
         };
         let caret = input.geometry.caret_pos;
         let bounds = ScrollBounds {
-            // The caret's room past the last glyph scrolls with it.
-            content: if layout.multiline {
-                Size::new(0.0, input.geometry.content_size.h)
-            } else {
-                Size::new(input.geometry.content_size.w + layout.caret_reserve(), 0.0)
-            },
+            content: input.geometry.scroll_content(),
             viewport,
             content_margin: Spacing::ZERO,
         };
@@ -131,7 +125,6 @@ impl ViewState {
             self.last_caret_change = input.now;
         }
         self.seen = Some(input.edit);
-        self.block_offset = input.geometry.block_offset;
         // The idle cutoff is the anim's to apply: blink wakes paint without recording, so this
         // line would stop running long before it.
         let caret_animation = input.edit.in_session.then_some(
@@ -162,13 +155,11 @@ pub(super) struct ViewUpdate {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ViewUpdateInput {
-    /// This pass's measured geometry, carried whole so the view reserves caret room through the
-    /// same [`caret_reserve`] the content size uses, and no caller can pair a caret from one
+    /// This pass's measured geometry, carried whole so no caller can pair a caret from one
     /// measurement with a content size from another.
-    ///
-    /// [`caret_reserve`]:
-    /// crate::widgets::text_edit::text_layout::TextLayout::caret_reserve
     pub(super) geometry: TextGeometry,
+    /// The view over the text, `None` before the field is arranged.
+    pub(super) viewport: Option<Size>,
     /// The caret as shown, inside a composition while there is one.
     pub(super) caret: TextPos,
     pub(super) edit: SeenEdit,

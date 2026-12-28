@@ -2,8 +2,6 @@
 
 use std::ops::Range;
 
-use glam::Vec2;
-
 use crate::widgets::text_edit::text_layout::TextLayout;
 use palantir_core::parts::TextPos;
 use palantir_core::widget::Recorder;
@@ -27,9 +25,6 @@ pub(super) struct GeometryInput<'a> {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct TextGeometry {
     pub(super) layout: TextLayout,
-    /// Block position inside the inner rect, from last pass's rect (arrange has not run). Stored
-    /// back into `ViewState` as next frame's [`TextLayout::prev_block_offset`].
-    pub(super) block_offset: Vec2,
     pub(super) content_size: Size,
     /// [`Self::content_size`], or the placeholder's size for an empty run with one.
     pub(super) display_size: Size,
@@ -63,21 +58,22 @@ impl TextGeometry {
         } else {
             measured
         };
-        // Same align, block box and lead as the block node, so next frame's hit-test offset
-        // matches the placement.
-        let block = layout.text_align.place_in(
-            Rect {
-                min: Vec2::ZERO,
-                size: layout.inner_size(),
-            },
-            layout.block_size(placeholder_measured),
-        );
         Self {
             layout,
-            block_offset: block.min + Vec2::new(layout.caret_lead(), 0.0),
             content_size: measured,
             display_size: placeholder_measured,
             caret_pos,
+        }
+    }
+
+    /// What the view pans over: one axis, with nothing on the other. The caret's room past the last
+    /// glyph scrolls with a single line.
+    pub(super) fn scroll_content(&self) -> Size {
+        let Size { w, h } = self.content_size;
+        if self.layout.multiline {
+            Size::new(0.0, h)
+        } else {
+            Size::new(w + self.layout.caret_reserve(), 0.0)
         }
     }
 }

@@ -182,21 +182,21 @@ drained before the next iteration.
 | **CPU pipeline**    |                   |                               |                            |                                             |
 | `cached`            |           21.6 µs |                       85.0 µs |                    51.7 µs |                                     22.5 µs |
 | `hovering`          |           25.5 µs |                        106 µs |                    64.8 µs |                                     27.1 µs |
-| `partial`           |           33.9 µs |                        142 µs |                    87.4 µs |                                     34.0 µs |
-| `alternating`       |           39.3 µs |                        160 µs |                     138 µs |                                     38.7 µs |
-| `scrolling`         |           44.0 µs |                        170 µs |                    99.0 µs |                                     42.6 µs |
-| `resizing`          |           77.1 µs |                        212 µs |                     127 µs |                                     52.5 µs |
-| `typing`            |           44.7 µs |                        251 µs |                     154 µs |                                     63.8 µs |
-| `theming`           |           84.4 µs |                        362 µs |                     224 µs |                                     99.2 µs |
+| `partial`           |           33.4 µs |                        142 µs |                    87.4 µs |                                     34.0 µs |
+| `alternating`       |           38.9 µs |                        160 µs |                     138 µs |                                     38.7 µs |
+| `scrolling`         |           43.8 µs |                        170 µs |                    99.0 µs |                                     42.6 µs |
+| `resizing`          |           54.7 µs |                        212 µs |                     127 µs |                                     52.5 µs |
+| `typing`            |           44.1 µs |                        251 µs |                     154 µs |                                     63.8 µs |
+| `theming`           |           80.6 µs |                        362 µs |                     224 µs |                                     99.2 µs |
 | **CPU + GPU frame** |                   |                               |                            |                                             |
-| `cached`            |           21.8 µs |                       86.9 µs |                    66.9 µs |                                     22.7 µs |
+| `cached`            |           21.7 µs |                       86.9 µs |                    66.9 µs |                                     22.7 µs |
 | `hovering`          |            273 µs |                       2.42 ms |                     661 µs |                                      140 µs |
 | `partial`           |            281 µs |                       2.70 ms |                     753 µs |                                      152 µs |
-| `alternating`       |            337 µs |                       5.41 ms |                    1.04 ms |                                      156 µs |
-| `scrolling`         |            301 µs |                       4.20 ms |                     797 µs |                                      171 µs |
-| `resizing`          |            348 µs |                       4.29 ms |                     930 µs |                                      185 µs |
+| `alternating`       |            336 µs |                       5.41 ms |                    1.04 ms |                                      156 µs |
+| `scrolling`         |            302 µs |                       4.20 ms |                     797 µs |                                      171 µs |
+| `resizing`          |            314 µs |                       4.29 ms |                     930 µs |                                      185 µs |
 | `typing`            |            289 µs |                       2.60 ms |                     894 µs |                                      197 µs |
-| `theming`           |            392 µs |                       5.13 ms |                    1.57 ms |                                      373 µs |
+| `theming`           |            389 µs |                       5.13 ms |                    1.57 ms |                                      373 µs |
 
 - **Scenarios.** `cached` changes nothing, so layout hits its cache and
   damage skips the paint. `hovering` moves the pointer between two widgets,
@@ -211,9 +211,9 @@ drained before the next iteration.
   run, pinned to one core, on older builds: the Raspberry Pi 5 on
   2026-11-11, the Steam Deck and Intel before that. So the columns do not
   compare machines exactly. From the build of 2026-11-11 to this one, the
-  CPU pipeline on the Apple M5 went from 49.7 to 77.1 µs for `resizing`, as
-  a text field whose size changes records again in the same frame, and from
-  57.6 to 44.7 µs for `typing`; the other scenarios take 8 to 11% longer.
+  CPU pipeline on the Apple M5 went from 57.6 to 44.1 µs for `typing`, and
+  the other scenarios take 6 to 10% longer, as the page has more nodes: each
+  segmented row now slides a pill under its options.
 - **Build.** An aarch64 build sets no flag; an x86 build sets
   `-C target-cpu=x86-64-v3` (see
   [Recommended build flag](#recommended-build-flag)).

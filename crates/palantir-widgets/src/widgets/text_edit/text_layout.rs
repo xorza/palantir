@@ -1,37 +1,32 @@
 //! What is known about an editor's text box before the shape probe runs.
 
-use glam::Vec2;
-
 use palantir_core::parts::extent;
-use palantir_core::{Align, GlyphFont, HAlign, Rect, Size, Spacing, TextRun, TextWrap, VAlign};
+use palantir_core::{Align, GlyphFont, HAlign, Size, Spacing, TextRun, TextWrap, VAlign};
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct LayoutInput {
-    pub(super) rect: Option<Rect>,
+    /// The field's layout size, in whose width a multi-line one wraps; `None` before it is arranged.
+    pub(super) size: Option<Size>,
     pub(super) padding: Spacing,
     pub(super) caret_width: f32,
     pub(super) font: GlyphFont,
     pub(super) multiline: bool,
     pub(super) text_align: Option<Align>,
-    pub(super) prev_block_offset: Vec2,
 }
 
-/// The text box and shaping parameters known before the shape probe runs. The input pass
-/// hit-tests against this (last frame's layout); probe output lands in
+/// The shaping parameters known before the shape probe runs, the same for a record and for the input
+/// that hit-tests the last one; probe output lands in
 /// [`TextGeometry`](crate::widgets::text_edit::text_geometry::TextGeometry).
 #[derive(Clone, Copy, Debug)]
 pub(super) struct TextLayout {
     pub(super) font: GlyphFont,
     pub(super) padding: Spacing,
     pub(super) multiline: bool,
+    /// Where a multi-line field wraps; `None` for a single line, and before the field is arranged.
+    wrap_width: Option<f32>,
     pub(super) text_align: Align,
     /// The caret's drawn width, clamped.
     pub(super) caret_room: f32,
-    /// The field's rect less padding; `None` before it is arranged.
-    pub(super) inner: Option<Rect>,
-    /// Where the shaped block sat when last painted; a click this frame was aimed at that
-    /// layout, so hit-testing offsets by this.
-    pub(super) prev_block_offset: Vec2,
 }
 
 impl TextLayout {
@@ -62,17 +57,11 @@ impl TextLayout {
         caret_lead(self.caret_reserve(), self.text_align.halign())
     }
 
-    /// [`Self::inner`]'s extent, zero before the first arrange (the scroll view wants the absence
-    /// instead).
-    pub(super) fn inner_size(&self) -> Size {
-        self.inner.map_or(Size::ZERO, |rect| rect.size)
-    }
-
     /// This field's shaping parameters as the run
     /// [`Recorder::probe_text`](palantir_core::widget::Recorder::probe_text) shapes: a multi-line
     /// field wraps at its inner width less [`Self::caret_reserve`], so the caret at the end of a
     /// full row stays inside; a single line is unbounded.
-    pub(super) fn run<'a>(&self, text: &'a str) -> TextRun<'a> {
+    pub(super) const fn run<'a>(&self, text: &'a str) -> TextRun<'a> {
         TextRun {
             text,
             font: self.font,
@@ -82,18 +71,17 @@ impl TextLayout {
                 TextWrap::SingleLine
             },
             align: Align::new(self.text_align.halign(), VAlign::Auto),
-            max_width: self
-                .inner
-                .filter(|_| self.multiline)
-                .map(|rect| (rect.size.w - self.caret_reserve()).max(0.0)),
+            max_width: self.wrap_width,
         }
     }
 
     pub(super) fn resolve(input: LayoutInput) -> Self {
         let caret_room = caret_room(input.caret_width);
-        // One deflation, so the wrap width and measured box agree; a raw subtraction would give
-        // an over-constrained field a negative wrap width.
-        let inner = input.rect.map(|rect| rect.deflated_by(input.padding));
+        // Each inset clamps at zero, or an over-constrained field has a negative wrap width.
+        let wrap_width = input.size.filter(|_| input.multiline).map(|size| {
+            let inner = size.deflated_by(input.padding);
+            (inner.w - caret_reserve(caret_room)).max(0.0)
+        });
         let text_align = input.text_align.unwrap_or(if input.multiline {
             Align::TOP_LEFT
         } else {
@@ -103,10 +91,9 @@ impl TextLayout {
             font: input.font,
             padding: input.padding,
             multiline: input.multiline,
+            wrap_width,
             text_align,
             caret_room,
-            inner,
-            prev_block_offset: input.prev_block_offset,
         }
     }
 }
