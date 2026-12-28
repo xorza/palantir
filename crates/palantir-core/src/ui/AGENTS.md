@@ -364,8 +364,9 @@ Why a frame runs, and what may read one.
   (`Ui::tracked_size`), or draws to one's center says where it took it to be
   (`Recorder::expect_center`); every read of `Response::layout_rect` tracked, with which a hit test
   or a drag that reads one records twice for nothing; the frame after for it, which nothing asks for
-  once the resize ends. Cost: such a widget's first frame, and each frame of a drag that resizes
-  one, records twice.
+  once the resize ends; a text field that tracks its size only where it wraps, scrolls, holds the
+  focus or is not aligned to the start, as a state the list missed would show a frame late. Cost:
+  such a widget's first frame, and each frame of a drag that resizes one, records twice.
 - **The input method's caret is asked for in its widget's space, and the frame's own layout places
   it** (`Ui::request_ime_area`), as Flutter gives the engine the caret beside the field's transform
   after layout

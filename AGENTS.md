@@ -20,6 +20,10 @@ rendering**.
   records, or in the pass that reads it, so the frame that brings a change shows it whole. A
   relayout, a second record pass, another frame or a repaint past what changed stays only where it
   is the idiomatic answer, with a comment at the site.
+- **Nothing shows a frame late.** Where a layout leaves false what a pass read, the frame records
+  again before it paints; the second pass is the price, and it is paid. A design whose missed case
+  shows a frame late is refused, however much time it saves. What waits for the next frame all the
+  same, as a hover that the layout moved, says why where it is decided.
 - **Docs are starting positions**, this file included. When one contradicts the user's intent or
   the code, flag the conflict and ask.
 
