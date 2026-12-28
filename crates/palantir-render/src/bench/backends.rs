@@ -1,7 +1,8 @@
 //! The backends a case runs on: the CPU always, the GPU when the host has an adapter.
 
 use crate::bench::case_group::BetweenCases;
-use palantir_render::internals::{BenchAdapter, BenchGpu, CopyPitch, Timing};
+use crate::device::copy_pitch::CopyPitch;
+use crate::gpu::bench_gpu::{BenchAdapter, BenchGpu, Timing};
 use std::cell::OnceCell;
 use std::env;
 
@@ -76,7 +77,7 @@ impl Backends {
     }
 
     /// The CPU alone.
-    pub(crate) const fn none() -> Self {
+    pub const fn none() -> Self {
         Self::of(None)
     }
 
@@ -117,13 +118,13 @@ impl Backends {
     }
 
     /// The backends a GPU-only case runs on: the GPU, when there is one.
-    pub(crate) fn gpu(&self) -> Option<Backend> {
+    pub fn gpu(&self) -> Option<Backend> {
         self.adapter.map(|_| Backend::Gpu)
     }
 
     /// The backend a case reading a frame's pass time runs on: the GPU, when its adapter writes
     /// timestamps, as a frame is timed by nothing else.
-    pub(crate) fn pass_timed_gpu(&self) -> Option<Backend> {
+    pub fn pass_timed_gpu(&self) -> Option<Backend> {
         self.adapter
             .filter(|adapter| adapter.timestamps)
             .map(|_| Backend::Gpu)
@@ -131,7 +132,7 @@ impl Backends {
 
     /// The backend a case reading the frame's own backdrop timings runs on: the GPU, when its
     /// adapter writes timestamps between passes, where the frame writes them.
-    pub(crate) fn encoder_timed_gpu(&self) -> Option<Backend> {
+    pub fn encoder_timed_gpu(&self) -> Option<Backend> {
         self.adapter
             .filter(|adapter| adapter.encoder_timestamps)
             .map(|_| Backend::Gpu)
@@ -144,7 +145,7 @@ impl Backends {
 
     /// The backend a case timing one batch inside the pass runs on: the GPU, when its adapter
     /// writes in-pass timestamps.
-    pub(crate) fn batch_timed_gpu(&self) -> Option<Backend> {
+    pub fn batch_timed_gpu(&self) -> Option<Backend> {
         self.adapter
             .filter(|adapter| adapter.pass_timestamps)
             .map(|_| Backend::Gpu)
@@ -152,7 +153,7 @@ impl Backends {
 }
 
 impl Backend {
-    pub(crate) const fn id(self) -> &'static str {
+    pub const fn id(self) -> &'static str {
         match self {
             Self::Cpu => "cpu",
             Self::Gpu => "gpu",

@@ -105,7 +105,7 @@ pub(crate) mod suite_internals {
 
     impl ReadbackStaging {
         /// A one-texel staging whose map never lands, as one the device is still running.
-        pub fn never_landing(gpu: &Gpu) -> Self {
+        pub(crate) fn never_landing(gpu: &Gpu) -> Self {
             let staging = Self::new(gpu, "palantir.staging.test", UVec2::ONE, 4);
             Self {
                 read: ReadBuffer::never_landing(gpu, staging.read.buffer().size()),

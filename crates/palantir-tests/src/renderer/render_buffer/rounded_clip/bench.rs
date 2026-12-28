@@ -18,11 +18,8 @@
 use criterion::Criterion;
 use glam::{UVec2, Vec2};
 
-use crate::bench::backends::{Backend, Backends};
-use crate::bench::case_group::CaseGroup;
 use crate::bench::fixture;
 use crate::bench::fixture::AlternatingClear;
-use crate::bench::kind::{Kind, Scale};
 use palantir_core::internals::Ui;
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir_core::{
@@ -30,6 +27,9 @@ use palantir_core::{
     ImagePaint, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke, TranslateScale, fmt,
 };
 use palantir_host::{Harness, HarnessDepth};
+use palantir_render::bench::backends::{Backend, Backends};
+use palantir_render::bench::case_group::CaseGroup;
+use palantir_render::bench::kind::{Kind, Scale};
 use palantir_render::internals::{BenchGpu, Timing};
 use palantir_widgets::{Panel, Text};
 

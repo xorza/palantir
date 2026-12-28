@@ -26,7 +26,7 @@ use std::mem::offset_of;
 /// [`CutoutPlacements`].
 #[doc(hidden)]
 #[derive(Debug)]
-pub struct CutoutTables {
+pub(crate) struct CutoutTables {
     bake_pipeline: wgpu::RenderPipeline,
     tables: DynamicBuffer<BakeInstance>,
     corners: DynamicBuffer<CornerTables>,
@@ -67,7 +67,7 @@ struct StagedBake {
 
 #[doc(hidden)]
 impl CutoutTables {
-    pub fn new(gpu: &Gpu, shader: &wgpu::ShaderModule) -> Self {
+    pub(crate) fn new(gpu: &Gpu, shader: &wgpu::ShaderModule) -> Self {
         let bake_layout = gpu.pipeline_layout("palantir.quad.cutouts.pipeline_layout", &[]);
         let bake_pipeline = PipelineRecipe {
             vertex_entry: "vs_cutout_bake",
@@ -128,7 +128,7 @@ impl CutoutTables {
     /// target, a pass over the staging target a round fits and a copy each onto its page
     /// (`StagingTarget`). The staging and the instances step down with frames that bake nothing
     /// too.
-    pub fn bake(&mut self, ctx: &mut GpuCtx<'_>, textures: &AtlasTextures) {
+    pub(crate) fn bake(&mut self, ctx: &mut GpuCtx<'_>, textures: &AtlasTextures) {
         if self.traffic == PassTraffic::WholeTarget {
             self.plan_staging(ctx.gpu);
         }
@@ -318,6 +318,9 @@ pub(crate) mod internals {
         }
     }
 }
+
+#[cfg(feature = "internals")]
+pub(crate) mod bench;
 
 #[cfg(test)]
 mod tests;

@@ -167,7 +167,7 @@ struct SpunCut {
 }
 
 #[derive(Debug)]
-pub struct RasterPass<K> {
+pub(crate) struct RasterPass<K> {
     pub atlas: RasterAtlas<K>,
     uploads: RasterUploads,
     instances: Vec<RasterQuad>,

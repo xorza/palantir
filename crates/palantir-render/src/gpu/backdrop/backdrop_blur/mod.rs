@@ -26,7 +26,7 @@ mod blur_layout;
 
 /// The format of every level past the capture and of the blurred result: float, so a blur keeps
 /// the energy of bright detail and a 16-bit mantissa leaves no band an 8-bit target can show.
-pub const LEVEL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+pub(crate) const LEVEL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 /// The shape of the residual's loop, which only speed tells apart: one loop that mirrors each
 /// read where the window crosses the level's edge, or one loop for a window inside the level and
@@ -79,7 +79,7 @@ const _: () = assert!(size_of::<ParamsSlot>() == PARAMS_SLOT_BYTES);
 /// One blur: what it blurs, where, and where its result lands.
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
-pub struct BlurJob {
+pub(crate) struct BlurJob {
     pub plan: BlurPlan,
     pub surface: UVec2,
     pub format: TargetFormat,
@@ -94,7 +94,7 @@ pub struct BlurJob {
 
 #[doc(hidden)]
 impl BlurJob {
-    pub const fn dst_rect(self) -> URect {
+    pub(crate) const fn dst_rect(self) -> URect {
         let apron = self.plan.apron();
         URect {
             min: self.dst_origin,
@@ -110,13 +110,13 @@ impl BlurJob {
 /// in.
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
-pub struct ResultTarget<'v> {
+pub(crate) struct ResultTarget<'v> {
     pub texture: &'v wgpu::Texture,
     pub view: &'v wgpu::TextureView,
 }
 
 #[derive(Debug)]
-pub struct Sampled {
+pub(crate) struct Sampled {
     pub held: ViewedTexture,
     group: wgpu::BindGroup,
 }
@@ -124,7 +124,7 @@ pub struct Sampled {
 /// The surface's pixels behind a batch's backdrops (level 0) from the batch's capture origin,
 /// grown to the largest batch seen so every window shares one.
 #[derive(Debug)]
-pub struct CaptureTarget {
+pub(crate) struct CaptureTarget {
     format: TargetFormat,
     filtering: Filtering,
     /// Held while a frame of the current expiry window read it; the step-down drops it with its
@@ -133,7 +133,7 @@ pub struct CaptureTarget {
 }
 
 impl CaptureTarget {
-    pub fn target(&self) -> &Sampled {
+    pub(crate) fn target(&self) -> &Sampled {
         self.texture
             .get()
             .expect("a kept capture holds its texture")
@@ -305,7 +305,7 @@ const fn scratch_spec(size: UVec2) -> SampledSpec {
 /// where none read it, so one full-screen backdrop does not hold its textures for the session.
 #[doc(hidden)]
 #[derive(Debug)]
-pub struct BackdropBlur {
+pub(crate) struct BackdropBlur {
     filtered: SourcePasses,
     loaded: SourcePasses,
     vertical: wgpu::RenderPipeline,
@@ -342,7 +342,7 @@ impl BackdropBlur {
         constants: SHADER_CONSTANTS,
     };
 
-    pub fn new(gpu: &Gpu, sampler: &wgpu::Sampler) -> Self {
+    pub(crate) fn new(gpu: &Gpu, sampler: &wgpu::Sampler) -> Self {
         Self::with_loop(gpu, sampler, ResidualLoop::of(&gpu.device.adapter_info()))
     }
 
@@ -962,7 +962,7 @@ pub(crate) mod internals {
         }
 
         /// The capture a surface of `size` and `format` renders into, grown to fit.
-        pub fn capture_view(
+        pub(crate) fn capture_view(
             &mut self,
             gpu: &Gpu,
             format: TargetFormat,
@@ -975,13 +975,21 @@ pub(crate) mod internals {
         /// Blur each of `jobs` from its capture into its slot of `dst`, a `LEVEL_FORMAT` target
         /// every job's destination names. The capture must hold each job's region grown by its
         /// plan's reach.
-        pub fn run(&mut self, ctx: &mut GpuCtx<'_>, jobs: &[BlurJob], dst: ResultTarget<'_>) {
+        pub(crate) fn run(
+            &mut self,
+            ctx: &mut GpuCtx<'_>,
+            jobs: &[BlurJob],
+            dst: ResultTarget<'_>,
+        ) {
             let all = 0..jobs.len();
             self.prepare(ctx, jobs, iter::once(all.clone()), None);
             self.encode(ctx.encoder, all, None, |_| dst);
         }
     }
 }
+
+#[cfg(feature = "internals")]
+pub(crate) mod bench;
 
 #[cfg(test)]
 mod tests;

@@ -403,14 +403,19 @@ it on, through those that build a test. No crate dev-depends on itself: the edge
 each crate's unit tests after its library.
 
 - **`palantir-tests` holds the tests that need a crate above their own**, most of which lay out
-  widgets through `Harness`, and every bench, each at the place of the code it covers: a folder
-  mirrors its crate's. One library, its tests linked once
+  widgets through `Harness`, and the benches that need one, each at the place of the code it covers:
+  a folder mirrors its crate's. One library, its tests linked once
   ([matklad](https://matklad.github.io/2021/02/27/delete-cargo-integration-tests.html)). A test that
   needs its own crate alone sits beside its code. Refused: a dev-dependency on a crate above, with
   which cargo links two copies of a crate, whose types differ
   ([resolver](https://doc.rust-lang.org/cargo/reference/resolver.html#dev-dependency-cycles)); a
-  `tests/` folder per crate, a link each; benches in the crates, which gives each published one
-  criterion.
+  `tests/` folder per crate, a link each.
+- **A bench of what render draws with alone sits in render, beside its code**, and the bench kit
+  with it, in render's `bench`; the one bench target runs them through `palantir-tests`. Render
+  then opens to other crates only what they reach, and `unreachable_pub`, on wherever every feature
+  is, finds the rest. The cost is criterion as an optional dependency, behind `internals`, which no
+  app turns on. Refused: every bench in `palantir-tests`, for which render opened its passes, atlases
+  and composer to every crate; a bench target for render, a second release link.
 - **`palantir-widgets` tests itself through `palantir-host`**, and the host's tests that drive
   widgets the reverse: neither depends on the other as it ships. The two dev-dependencies are paths
   with no version, which `cargo publish` strips.

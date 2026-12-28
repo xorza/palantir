@@ -2,9 +2,6 @@
 //! animating theme slot pays while it retargets, under each kind of motion; the tick of a look at
 //! rest; and the call a static theme makes, with no motion.
 
-use crate::bench::backends::Backend;
-use crate::bench::case_group::CaseGroup;
-use crate::bench::kind::{Kind, Scale};
 use criterion::{Criterion, Throughput};
 use palantir_core::internals::{AnimationClock, AnimationMap, AnimationMapTyped};
 use palantir_core::parts::PassStamp;
@@ -12,6 +9,9 @@ use palantir_core::{
     AnimatedLook, AnimationRequest, AnimationSlot, AnimationSpec, Chrome, ColorScheme, Easing,
     RgbaF32, TextStyle, WidgetId,
 };
+use palantir_render::bench::backends::Backend;
+use palantir_render::bench::case_group::CaseGroup;
+use palantir_render::bench::kind::{Kind, Scale};
 use std::hint::black_box;
 use std::time::Duration;
 

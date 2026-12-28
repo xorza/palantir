@@ -5,9 +5,15 @@
 //! version. Depend on [`palantir`](https://docs.rs/palantir).
 #![warn(missing_docs)]
 #![expect(
-    unreachable_pub,
     unnameable_types,
-    reason = "what the tests and benches of other crates reach is exported under `internals` alone"
+    reason = "what the tests of other crates reach is exported under `internals` alone"
+)]
+#![cfg_attr(
+    not(feature = "suite-internals"),
+    expect(
+        unreachable_pub,
+        reason = "what the tests of other crates reach is exported under a feature: with both on, the lint holds each `pub` to a caller outside"
+    )
 )]
 
 pub(crate) mod common;
@@ -15,6 +21,10 @@ pub(crate) mod device;
 pub(crate) mod gpu;
 pub(crate) mod renderer;
 
+/// The bench kit, and the benches of this crate alone. **Not a supported API.**
+#[cfg(feature = "internals")]
+#[doc(hidden)]
+pub mod bench;
 /// What only the tests and benches of other crates reach. **Not a supported API.**
 #[cfg(feature = "internals")]
 #[doc(hidden)]

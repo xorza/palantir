@@ -14,15 +14,23 @@
 
 use crate::bench::backends::{Backend, Backends};
 use crate::bench::kind::{Kind, Scale};
+use crate::device::copy_pitch::CopyPitch;
+use crate::device::gpu::Gpu;
+use crate::device::gpu_wait::GpuWait;
+use crate::gpu::atlas::atlas_format::AtlasFormat;
+use crate::gpu::atlas::atlas_textures::move_draw::{MoveDraw, MoveRect, MoveRun};
+use crate::gpu::atlas::atlas_textures::texture_format;
+use crate::gpu::bench_gpu::{BenchGpu, Timing};
+use crate::gpu::resource::gpu_ctx::{GpuCtx, RowCopy};
+use crate::gpu::resource::upload_staging::UploadStaging;
+use crate::gpu::resource::wgpu_image_store::{BAND_USAGE, FRAME_SHARE_BYTES, USAGE};
+use crate::gpu::surface::texel_readback::TexelReadback;
+use crate::gpu::texel;
+use crate::gpu::texel::TargetSpec;
+use crate::renderer::row_table::bake::LUT_ROW_TEXELS;
 use criterion::{BatchSize, Criterion, Throughput};
 use glam::UVec2;
 use palantir_core::parts::RgbaF16;
-use palantir_render::internals::{
-    AtlasFormat, BAND_USAGE, BenchGpu, CopyPitch, FRAME_SHARE_BYTES, GpuCtx, LUT_ROW_TEXELS,
-    MoveDraw, MoveRect, MoveRun, RowCopy, TargetSpec, TexelReadback, Timing, USAGE, UploadStaging,
-    texel, texture_format,
-};
-use palantir_render::{Gpu, GpuWait};
 use std::ops::Range;
 
 pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {

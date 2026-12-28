@@ -1865,6 +1865,7 @@ name = "palantir-render"
 version = "1.0.0"
 dependencies = [
  "bytemuck",
+ "criterion",
  "glam",
  "half",
  "hashbrown 0.17.2",

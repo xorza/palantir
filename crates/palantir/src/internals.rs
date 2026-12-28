@@ -6,6 +6,7 @@ pub use palantir_core::internals::{
 };
 pub use palantir_core::parts::{PassCounts, TEXT_SCALE_STEP};
 pub use palantir_host::internals::recorded_app;
+pub use palantir_render::bench;
 pub use palantir_render::internals::{
     BenchGpu, TargetSpec, TestGpu, Timing, headless_test_adapter, headless_test_gpu,
     isolated_headless_test_gpu,

@@ -7,14 +7,21 @@
 
 use crate::bench::backends::Backends;
 use crate::bench::kind::{Kind, Scale};
+use crate::device::pass_traffic::PassTraffic;
+use crate::gpu::atlas::atlas_format::{AtlasFormat, PerFormat};
+use crate::gpu::atlas::atlas_textures::AtlasTextures;
+use crate::gpu::atlas::page_list::PageListConfig;
+use crate::gpu::atlas::{AtlasPool, PoolConfig};
+use crate::gpu::bench_gpu::{PassTimer, Timing};
+use crate::gpu::pipeline::quad_pipeline::QuadPipeline;
+use crate::gpu::pipeline::quad_pipeline::cutout_placements::CutoutPlacements;
+use crate::gpu::pipeline::quad_pipeline::cutout_placements::CutoutPlacing;
+use crate::gpu::pipeline::quad_pipeline::cutout_plan::{BakeTable, CutoutKey};
+use crate::gpu::pipeline::quad_pipeline::cutout_tables::CutoutTables;
+use crate::gpu::resource::gpu_ctx::GpuCtx;
+use crate::gpu::resource::upload_staging::UploadStaging;
 use criterion::{Criterion, Throughput};
 use glam::U16Vec2;
-use palantir_render::internals::{
-    AtlasFormat, AtlasPool, AtlasTextures, BakeTable, CutoutKey, CutoutPlacements, CutoutTables,
-    GpuCtx, PageListConfig, PassTimer, PassTraffic, PerFormat, PoolConfig, QuadPipeline, Timing,
-    UploadStaging,
-};
-use palantir_render::parts::CutoutPlacing;
 use std::time::Duration;
 
 /// A table's side at `(8, 16)`, `floor((8 + 2 · 64.5) · 10 / 16) + 2`, which its neighbors share.

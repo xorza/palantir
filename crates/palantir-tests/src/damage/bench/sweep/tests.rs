@@ -4,7 +4,6 @@ use std::collections::HashSet;
 use std::time::Duration;
 use std::vec;
 
-use crate::bench::backends::Backends;
 use crate::bench::scene::Scene;
 use crate::damage::bench::POLICY_CASES;
 use crate::damage::bench::sweep::args::SweepArgs;
@@ -27,6 +26,7 @@ use palantir_core::{
 };
 use palantir_host::Harness;
 use palantir_host::internals::{PresentFacts, PresentStrategy, promote_share, rows_per_mpx};
+use palantir_render::bench::backends::Backends;
 use palantir_render::parts::{FrameScene, Route};
 use palantir_widgets::{Block, Button, Panel, TextEdit};
 

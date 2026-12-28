@@ -36,10 +36,7 @@ use std::time::{Duration, Instant};
 use criterion::Criterion;
 use glam::UVec2;
 
-use crate::bench::backends::{Backend, Backends};
-use crate::bench::case_group::CaseGroup;
 use crate::bench::fixture;
-use crate::bench::kind::{Kind, Scale};
 use crate::bench::scene::{Scene, SceneFrame};
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir_core::{
@@ -48,6 +45,9 @@ use palantir_core::{
 };
 use palantir_host::internals::WindowFrames;
 use palantir_host::{Harness, HarnessDepth, OffscreenHost, OffscreenTime};
+use palantir_render::bench::backends::{Backend, Backends};
+use palantir_render::bench::case_group::CaseGroup;
+use palantir_render::bench::kind::{Kind, Scale};
 use palantir_render::internals::{BenchGpu, Timing};
 use palantir_render::parts::OwnedTarget;
 

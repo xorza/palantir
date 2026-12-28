@@ -14,21 +14,36 @@
 
 use crate::bench::backends::{Backend, Backends};
 use crate::bench::kind::{Kind, Scale};
+use crate::device::gpu::Gpu;
+use crate::gpu::atlas::atlas_format::{AtlasFormat, PerFormat};
+use crate::gpu::atlas::atlas_textures::AtlasTextures;
+use crate::gpu::atlas::page_list::PageListConfig;
+use crate::gpu::atlas::page_list::move_budget::MoveBudget;
+use crate::gpu::atlas::row_texture::RowTexture;
+use crate::gpu::atlas::{AtlasPool, PoolConfig};
+use crate::gpu::bench_gpu::{BenchGpu, TARGET_FORMAT, Timing};
+use crate::gpu::pipeline::atlas_binding::{AtlasGroup, AtlasSlots};
+use crate::gpu::pipeline::clip_variant::Clipping;
+use crate::gpu::pipeline::frame_variant::FrameVariant;
+use crate::gpu::pipeline::pass_recorder::PassRecorder;
+use crate::gpu::pipeline::raster_pipeline::{RasterDraws, RasterPipeline, RasterVariants};
+use crate::gpu::pipeline::viewport_push::ViewportPush;
+use crate::gpu::raster::text_backend::encode::cache::internals::{ChurnBench, SweepBench};
+use crate::gpu::raster::text_backend::{TextBackend, TextBatchInput};
+use crate::gpu::resource::color_pass;
+use crate::gpu::resource::frame_group::FrameGroup;
+use crate::gpu::resource::gpu_ctx::GpuCtx;
+use crate::gpu::resource::texture_binding::TextureBinding;
+use crate::gpu::resource::upload_staging::UploadStaging;
+use crate::renderer::render_buffer::clip_chain::ClipChain;
+use crate::renderer::render_buffer::text_draw_row::{TextClip, TextDrawRow};
+use crate::renderer::row_table::RowTableConfig;
 use criterion::{Criterion, Throughput};
 use glam::{UVec2, Vec2};
 use palantir_core::parts::{
     RENDERED_RUN_KEEP_FRAMES, RecordStore, RgbaF16, ShapedTextRef, TEXT_SCALE_STEP, URect, wgsl,
 };
 use palantir_core::{Align, GlyphFont, TextRun, TextShaper, TextWrap};
-use palantir_render::Gpu;
-use palantir_render::internals::{
-    AtlasFormat, AtlasGroup, AtlasPool, AtlasSlots, AtlasTextures, BenchGpu, ChurnBench, ClipChain,
-    Clipping, FrameGroup, FrameVariant, GpuCtx, MoveBudget, PageListConfig, PassRecorder,
-    PerFormat, PoolConfig, RasterDraws, RasterPipeline, RasterVariants, RowTableConfig, RowTexture,
-    SweepBench, TARGET_FORMAT, TextBackend, TextBatchInput, TextClip, TextDrawRow, Timing,
-    UploadStaging, ViewportPush, color_pass,
-};
-use palantir_render::parts::TextureBinding;
 use std::hint::black_box;
 use std::mem;
 use std::slice;

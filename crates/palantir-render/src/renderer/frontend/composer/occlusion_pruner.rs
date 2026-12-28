@@ -160,7 +160,7 @@ pub(crate) mod suite_internals {
     use palantir_core::suite_internals::heap;
 
     impl OcclusionPruner {
-        pub const fn scratch_bytes(&self) -> usize {
+        pub(crate) const fn scratch_bytes(&self) -> usize {
             let Self {
                 opaque_in_group,
                 tiles,
@@ -176,7 +176,7 @@ pub(crate) mod test_internals {
     use crate::renderer::frontend::composer::occlusion_pruner::OcclusionPruner;
 
     impl OcclusionPruner {
-        pub fn contains_tests(&self) -> u32 {
+        pub(crate) fn contains_tests(&self) -> u32 {
             self.contains_tests.count()
         }
     }

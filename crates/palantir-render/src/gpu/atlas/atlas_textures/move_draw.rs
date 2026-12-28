@@ -20,7 +20,7 @@ use std::ops::Range;
 #[doc(hidden)]
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct MoveRect {
+pub(crate) struct MoveRect {
     pub src: [u32; 2],
     pub dst: [u32; 2],
     pub size: [u32; 2],
@@ -94,7 +94,7 @@ fn fs(in: MoveOut) -> @location(0) vec4<f32> {
 /// built on the first move of that list, and a commit's rectangles in one buffer that decays as
 /// per-frame scratch does (`src/gpu/AGENTS.md`, GPU memory).
 #[derive(Debug)]
-pub struct MoveDraw {
+pub(crate) struct MoveDraw {
     shader: wgpu::ShaderModule,
     layout: wgpu::BindGroupLayout,
     pipeline_layout: wgpu::PipelineLayout,
@@ -110,7 +110,7 @@ pub struct MoveDraw {
 /// One run of moves a draw records: from `source` onto `dst`, page `page` of `format`'s list.
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
-pub struct MoveRun<'a> {
+pub(crate) struct MoveRun<'a> {
     pub format: AtlasFormat,
     pub page: usize,
     pub source: &'a wgpu::TextureView,
@@ -119,7 +119,7 @@ pub struct MoveRun<'a> {
 
 #[doc(hidden)]
 impl MoveDraw {
-    pub fn new(gpu: &Gpu) -> Self {
+    pub(crate) fn new(gpu: &Gpu) -> Self {
         let layout = gpu
             .device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -171,7 +171,12 @@ impl MoveDraw {
     /// Records `run`, which [`Self::stage`] gathered, on `encoder`: one pass over its destination,
     /// which keeps the page's other texels, and one instanced draw. The source's group is made per
     /// run, as moves come only on the frames a drain runs.
-    pub fn record(&mut self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, run: MoveRun<'_>) {
+    pub(crate) fn record(
+        &mut self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        run: MoveRun<'_>,
+    ) {
         let MoveRun {
             format,
             page,
@@ -234,7 +239,12 @@ pub(crate) mod internals {
     impl MoveDraw {
         /// Stage `rects` through `ctx` as the next commit's one run, onto page 0 of `format`'s
         /// list, as a bench moves rectangles no pool planned.
-        pub fn stage_run(&mut self, ctx: &mut GpuCtx<'_>, format: AtlasFormat, rects: &[MoveRect]) {
+        pub(crate) fn stage_run(
+            &mut self,
+            ctx: &mut GpuCtx<'_>,
+            format: AtlasFormat,
+            rects: &[MoveRect],
+        ) {
             self.staged.clear();
             self.staged.extend_from_slice(rects);
             self.runs = PerFormat::default();

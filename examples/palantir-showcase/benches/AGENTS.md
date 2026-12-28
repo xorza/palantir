@@ -2,9 +2,10 @@
 
 The one target `palantir` runs `bench::main`: every criterion case, or the study its first argument
 names, `damage-sweep` or `atlas-memory`, which `cargo bench-all` leaves out. Refused: a target per
-study, a release link each, which cargo runs in parallel. Each driver sits in a `bench.rs` of
-`palantir-tests`, at the place of the code it measures, and its `src/bench/mod.rs` states the rules:
-the kinds, the ids, one number a case, and the sampling policy.
+study, a release link each, which cargo runs in parallel. Each driver sits in a `bench.rs`: beside
+the code it measures where that is render's and needs no crate above, else in `palantir-tests`, at
+the place of that code. `src/bench/mod.rs` of `palantir-tests` states the rules, the kinds, the ids
+and one number a case, and `bench` of `palantir-render` holds what enforces them.
 
 **CI runs each CPU case once, on Linux** (`PALANTIR_BENCH_NO_GPU=1 cargo bench-once`): 14 s to build
 after the tests and 1.4 s to run on a laptop, so a premise that no longer holds is found in the

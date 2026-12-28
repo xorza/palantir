@@ -5,18 +5,18 @@ use criterion::{Bencher, BenchmarkGroup, Throughput};
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Whether code runs between the cases of [`crate::bench::run`]: in a group's own body, which
+/// Whether code runs between the cases of `bench::run`: in a group's own body, which
 /// every run executes, as opposed to a case closure. A static, as criterion hands a case closure
 /// no context to carry it to [`Backends::device`](crate::bench::backends::Backends::device).
 static BETWEEN_CASES: AtomicBool = AtomicBool::new(false);
 
-/// While alive, sets whether code runs [between cases](BETWEEN_CASES), and puts the setting back
+/// While alive, sets whether code runs between cases, and puts the setting back
 /// when dropped.
 #[derive(Debug)]
-pub(crate) struct BetweenCases(bool);
+pub struct BetweenCases(bool);
 
 impl BetweenCases {
-    pub(crate) fn set(between: bool) -> Self {
+    pub fn set(between: bool) -> Self {
         Self(BETWEEN_CASES.swap(between, Ordering::Relaxed))
     }
 

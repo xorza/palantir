@@ -92,16 +92,17 @@ const STAGED_BYTES: u32 = 1 << 20;
 /// clears the whole texture before it ([`BAND_USAGE`]). As Unity's async upload pipeline moves
 /// textures within a time slice and a buffer a frame
 /// ([settings](https://docs.unity3d.com/ScriptReference/QualitySettings-asyncUploadTimeSlice.html)).
-pub const FRAME_SHARE_BYTES: u32 = 8 << 20;
+pub(crate) const FRAME_SHARE_BYTES: u32 = 8 << 20;
 
 /// What an image's texture is used for: sampled, and written by the queue.
-pub const USAGE: wgpu::TextureUsages =
+pub(crate) const USAGE: wgpu::TextureUsages =
     wgpu::TextureUsages::TEXTURE_BINDING.union(wgpu::TextureUsages::COPY_DST);
 
 /// [`USAGE`] for a texture that fills in bands. wgpu clears a texture whole before its first partial
 /// write, through a pass where it is a render target and through copies of zeros where it is not,
 /// which take longer (`docs/research/2026-12-25-image-bands.md`).
-pub const BAND_USAGE: wgpu::TextureUsages = USAGE.union(wgpu::TextureUsages::RENDER_ATTACHMENT);
+pub(crate) const BAND_USAGE: wgpu::TextureUsages =
+    USAGE.union(wgpu::TextureUsages::RENDER_ATTACHMENT);
 
 impl Default for WgpuImageStore {
     fn default() -> Self {

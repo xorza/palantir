@@ -204,7 +204,7 @@ pub(crate) mod suite_internals {
     use palantir_core::suite_internals::heap;
 
     impl QuadRuns {
-        pub const fn scratch_bytes(&self) -> usize {
+        pub(crate) const fn scratch_bytes(&self) -> usize {
             let Self {
                 runs,
                 prev,

@@ -14,35 +14,30 @@
 //! a fixture that stops doing what its name says fails the case. Each case records one number:
 //! wall time, or, where the doc says so, the device or pass time it reads back through
 //! `iter_custom`.
+//!
+//! The kit that holds a case to this, and the benches of what the renderer draws with alone, are
+//! in [`palantir_render::bench`].
 
-pub mod backends;
-pub mod case_group;
 pub(crate) mod fixture;
-pub mod kind;
 pub mod scene;
 mod study;
 
-use crate::bench::backends::Backends;
-use crate::bench::case_group::BetweenCases;
 use crate::bench::scene::Scene;
 use crate::bench::study::{Invocation, Study};
 use crate::cascade;
 use crate::gpu::backdrop;
-use crate::gpu::backdrop::backdrop_blur;
-use crate::gpu::frame::schedule;
-use crate::gpu::pipeline::quad_pipeline::cutout_tables;
 use crate::gpu::pipeline::{curve_pipeline, effect_pipeline, image_pipeline};
-use crate::gpu::raster::text_backend;
 use crate::layout::cache as measure_cache;
 use crate::primitives::packed::half_simd;
 use crate::renderer::frontend;
-use crate::renderer::frontend::composer;
 use crate::renderer::render_buffer::rounded_clip;
-use crate::renderer::row_table;
 use crate::scene::tree::paint_animations;
 use crate::widgets::{color_field, text_edit};
 use crate::{animation, damage, gpu, input, layout, text, ui};
 use criterion::Criterion;
+use palantir_render::bench as render;
+use palantir_render::bench::backends::Backends;
+use palantir_render::bench::case_group::BetweenCases;
 use std::env;
 use std::process::ExitCode;
 
@@ -79,15 +74,11 @@ fn run<S: Scene>(c: &mut Criterion, backends: &Backends) {
 
     animation::bench::atomic(c);
     backdrop::bench::atomic::<S>(c, backends);
-    backdrop_blur::bench::atomic(c, backends);
     color_field::bench::atomic(c);
-    composer::bench::atomic(c);
     curve_pipeline::bench::atomic(c, backends);
-    cutout_tables::bench::atomic(c, backends);
     damage::bench::atomic(c);
     effect_pipeline::bench::atomic(c, backends);
     frontend::bench::atomic::<S>(c);
-    row_table::bench::atomic(c);
     half_simd::bench::atomic(c);
     cascade::bench::atomic::<S>(c);
     image_pipeline::bench::atomic(c, backends);
@@ -95,14 +86,11 @@ fn run<S: Scene>(c: &mut Criterion, backends: &Backends) {
     layout::bench::atomic::<S>(c);
     paint_animations::bench::atomic(c);
     gpu::bench::atomic(c, backends);
-    gpu::resource::bench::atomic(c, backends);
-    gpu::resource::shelf_packer::bench::atomic(c);
     rounded_clip::bench::atomic(c, backends);
-    schedule::bench::atomic(c);
-    text_backend::bench::atomic(c, backends);
     text_edit::bench::atomic(c);
     text::bench::atomic(c);
     ui::bench::atomic::<S>(c, backends);
+    render::atomic(c, backends);
 
     backdrop::bench::integration::<S>(c, backends);
     damage::bench::integration(c);

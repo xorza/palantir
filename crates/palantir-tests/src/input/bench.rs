@@ -20,14 +20,14 @@ use std::hint::black_box;
 use criterion::Criterion;
 use glam::{UVec2, Vec2};
 
-use crate::bench::backends::Backend;
-use crate::bench::kind::{Kind, Scale};
 use palantir_core::internals::Ui;
 use palantir_core::parts::Libm;
 use palantir_core::{
     Configure, InputEvent, PointerButton, Sense, SizeSpec, SystemScale, WheelDelta, WidgetId,
 };
 use palantir_host::Harness;
+use palantir_render::bench::backends::Backend;
+use palantir_render::bench::kind::{Kind, Scale};
 use palantir_widgets::{Block, Button, Panel, Scroll, Text};
 
 const SIZE: UVec2 = UVec2::new(1280, 800);

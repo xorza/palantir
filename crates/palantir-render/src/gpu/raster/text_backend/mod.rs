@@ -29,7 +29,7 @@ use palantir_core::{GlyphRasterKey, TextShaper};
 /// One text batch to prepare: its rows, the frame's raster scale, and the text they resolve against.
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
-pub struct TextBatchInput<'a> {
+pub(crate) struct TextBatchInput<'a> {
     /// The batch's index in the frame; batches arrive in order.
     pub idx: usize,
     pub runs: &'a [TextDrawRow],
@@ -39,7 +39,7 @@ pub struct TextBatchInput<'a> {
 
 #[doc(hidden)]
 #[derive(Debug)]
-pub struct TextBackend {
+pub(crate) struct TextBackend {
     shaper: TextShaper,
     encoder: TextEncoder,
     pub pass: RasterPass<GlyphRasterKey>,
@@ -49,7 +49,7 @@ pub struct TextBackend {
 impl TextBackend {
     /// Build the format-independent text resources; per-format pipelines come from
     /// [`FormatPipelines`](crate::gpu::pipeline::format_pipelines::FormatPipelines).
-    pub fn new(gpu: &Gpu, shaper: TextShaper) -> Self {
+    pub(crate) fn new(gpu: &Gpu, shaper: TextShaper) -> Self {
         Self {
             shaper,
             encoder: TextEncoder::default(),
@@ -58,7 +58,7 @@ impl TextBackend {
     }
 
     /// Append-mode prepare: the batch's runs into the batch it opens ([`TextEncoder::encode_batch`]).
-    pub fn prepare_batch(&mut self, pool: &mut AtlasPool, batch: TextBatchInput<'_>) {
+    pub(crate) fn prepare_batch(&mut self, pool: &mut AtlasPool, batch: TextBatchInput<'_>) {
         self.pass.open_batch(batch.idx);
         self.encoder
             .encode_batch(pool, &mut self.pass, &self.shaper, batch);
@@ -83,12 +83,12 @@ impl TextBackend {
     }
 
     /// Whether this frame turns a glyph, which draws through the spun raster pipeline.
-    pub const fn turns_rasters(&self) -> bool {
+    pub(crate) const fn turns_rasters(&self) -> bool {
         self.pass.turns()
     }
 
     /// Upload this frame's quads and any rasters queued for the pool's pages, after its commit.
-    pub fn flush(&mut self, ctx: &mut GpuCtx<'_>, textures: &AtlasTextures) {
+    pub(crate) fn flush(&mut self, ctx: &mut GpuCtx<'_>, textures: &AtlasTextures) {
         self.pass.flush(ctx, textures);
     }
 
@@ -97,7 +97,7 @@ impl TextBackend {
         self.pass.purge();
     }
 
-    pub fn render_batch<'a>(
+    pub(crate) fn render_batch<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,
         batch_idx: usize,
@@ -116,14 +116,14 @@ pub(crate) mod internals {
         /// One frame boundary as a window's submit and its next record pass drive it, for harnesses
         /// with no `Ui`: the drain and this side's sweep at the clock the frame prepared at, then
         /// the shared text clock ticks.
-        pub fn tick_frame(&mut self, pool: &mut AtlasPool) {
+        pub(crate) fn tick_frame(&mut self, pool: &mut AtlasPool) {
             self.drop_evicted(pool);
             self.end_frame(pool);
             self.shaper.tick_frame();
         }
 
         /// [`Self::tick_frame`] of a frame that never flushed: its queued rasters go with it.
-        pub fn tick_unflushed_frame(&mut self, pool: &mut AtlasPool) {
+        pub(crate) fn tick_unflushed_frame(&mut self, pool: &mut AtlasPool) {
             self.tick_frame(pool);
             self.pass.discard_uploads();
         }
@@ -137,11 +137,14 @@ pub(crate) mod suite_internals {
 
     impl TextBackend {
         /// The glyph atlas's eviction and growth counts so far.
-        pub const fn atlas_counts(&self) -> AtlasCounts {
+        pub(crate) const fn atlas_counts(&self) -> AtlasCounts {
             *self.pass.atlas.counters.get()
         }
     }
 }
+
+#[cfg(feature = "internals")]
+pub(crate) mod bench;
 
 #[cfg(test)]
 mod tests;

@@ -6,7 +6,7 @@ use palantir_core::ColorRamp;
 use palantir_core::parts::{RampColors, RgbaF16};
 
 #[doc(hidden)]
-pub const LUT_ROW_TEXELS: usize = 256;
+pub(crate) const LUT_ROW_TEXELS: usize = 256;
 pub(crate) type LutRowTexels = [RgbaF16; LUT_ROW_TEXELS];
 
 // The table uploads a row as 2048 bytes of `[r, g, b, a]` f16 lanes, which the shaders read.

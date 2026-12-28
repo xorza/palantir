@@ -1,4 +1,4 @@
-//! Capturing [`PaintSink`] for tests and benches: [`PaintCapture`] holds the call sequence as
+//! Capturing `PaintSink` for tests and benches: [`PaintCapture`] holds the call sequence as
 //! owned values, and [`PaintCapture::replay`] feeds it to another sink so the compose bench can
 //! time compose alone. "Capture", not "record", which the crate spends on authoring. It sits below
 //! the `draw` no-op gate, so equal captures mean equal painted operations.
@@ -17,7 +17,7 @@ use crate::renderer::frontend::payload::push_clip_payload::PushClipPayload;
 use crate::renderer::frontend::payload::spin::Spin;
 use palantir_core::TranslateScale;
 
-/// One recorded [`PaintSink`] call.
+/// One recorded `PaintSink` call.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PaintCall {
     PushClip(PushClipPayload),

@@ -10,7 +10,7 @@ use std::iter;
 /// A staging buffer sized for one texture's texels. Its owner keeps it, so a recording that copies
 /// every frame back makes one buffer, not one a frame.
 #[derive(Debug)]
-pub struct TexelReadback {
+pub(crate) struct TexelReadback {
     staging: ReadbackStaging,
 }
 
@@ -21,7 +21,7 @@ impl TexelReadback {
     ///
     /// For a texture made without `COPY_SRC`, or in a format with blocks of more than one texel
     /// or of more than one aspect.
-    pub fn new(gpu: &Gpu, texture: &wgpu::Texture) -> Self {
+    pub(crate) fn new(gpu: &Gpu, texture: &wgpu::Texture) -> Self {
         let format = texture.format();
         assert!(
             texture.usage().contains(wgpu::TextureUsages::COPY_SRC),
@@ -48,7 +48,7 @@ impl TexelReadback {
     /// Every texel of `texture`'s first layer as the texture holds it, copied back and waited for:
     /// `texels` takes the rows top down with no padding between them. Returns how the wait ended;
     /// `texels` is left empty unless [`GpuWait::Done`].
-    pub fn read(&self, gpu: &Gpu, texture: &wgpu::Texture, texels: &mut Vec<u8>) -> GpuWait {
+    pub(crate) fn read(&self, gpu: &Gpu, texture: &wgpu::Texture, texels: &mut Vec<u8>) -> GpuWait {
         let size = self.staging.size();
         debug_assert_eq!(
             texel::size(texture),

@@ -5,7 +5,7 @@ use crate::gpu::texel::TargetSpec;
 
 /// A texture and its default view, made together and replaced together.
 #[derive(Debug)]
-pub struct ViewedTexture {
+pub(crate) struct ViewedTexture {
     pub texture: wgpu::Texture,
     pub(crate) view: wgpu::TextureView,
 }

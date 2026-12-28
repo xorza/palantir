@@ -8,11 +8,11 @@ use std::fmt::Display;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-use crate::bench::backends::Backends;
 use crate::bench::scene::Scene;
 use crate::gpu::backdrop;
 use crate::ui;
 use palantir_host::OffscreenHost;
+use palantir_render::bench::backends::Backends;
 use palantir_render::internals::{AtlasMemory, AtlasUse, Bytes, Timing};
 
 /// Frames of a run under `cargo atlas-memory`: four seconds at 60 Hz, past each arm's settling.

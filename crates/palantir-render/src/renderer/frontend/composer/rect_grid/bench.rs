@@ -10,10 +10,11 @@
 
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
+use crate::renderer::frontend::composer::rect_grid::RectGrid;
+use crate::renderer::frontend::composer::tile_index::{TILE_CAP, TILE_SIZE};
 use criterion::{Criterion, Throughput};
 use glam::UVec2;
 use palantir_core::parts::URect;
-use palantir_render::internals::{RectGrid, TILE_CAP, TILE_SIZE};
 use std::hint::black_box;
 
 /// The pathology the overflow chains exist for and no real frame reaches: a row of tiles each over

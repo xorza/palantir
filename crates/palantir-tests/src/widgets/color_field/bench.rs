@@ -4,11 +4,11 @@
 //! cusp once per field; HSV is six comparisons and three multiplies. A 208 × 160 field at scale 1.5
 //! is 312 × 240 physical, reduced by the divisor.
 
-use crate::bench::backends::Backend;
-use crate::bench::kind::{Kind, Scale};
 use criterion::Criterion;
 use glam::UVec2;
 use palantir_core::{ColorModel, Image};
+use palantir_render::bench::backends::Backend;
+use palantir_render::bench::kind::{Kind, Scale};
 use palantir_widgets::internals::fill;
 use std::hint::black_box;
 

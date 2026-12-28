@@ -11,7 +11,7 @@ use std::time::Duration;
 /// One composer, output buffer and record store reused by every [`Self::compose`], so
 /// multi-frame tests and the bench exercise production's buffer reuse.
 #[derive(Debug)]
-pub struct ComposeRig {
+pub(crate) struct ComposeRig {
     pub(crate) composer: Composer,
     pub out: RenderBuffer,
     pub store: RecordStore,
@@ -20,7 +20,7 @@ pub struct ComposeRig {
 
 impl ComposeRig {
     /// A rig at the deviceless test texture cap.
-    pub fn new(display: Display) -> Self {
+    pub(crate) fn new(display: Display) -> Self {
         Self::with_texture_limit(display, TEST_TEXTURE_LIMIT)
     }
 
@@ -36,7 +36,7 @@ impl ComposeRig {
     }
 
     /// Compose `recorded` as one frame into [`Self::out`].
-    pub fn compose(&mut self, recorded: &PaintCapture) {
+    pub(crate) fn compose(&mut self, recorded: &PaintCapture) {
         self.composer
             .begin(
                 FrameStamp::new(self.display, Duration::ZERO),

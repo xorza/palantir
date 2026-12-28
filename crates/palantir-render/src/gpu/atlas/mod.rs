@@ -309,18 +309,18 @@ pub(crate) mod test_internals {
     use crate::gpu::atlas::tenant::Tenant;
 
     impl Evictions {
-        pub fn handles(&self, tenant: Tenant) -> Vec<AtlasHandle> {
+        pub(crate) fn handles(&self, tenant: Tenant) -> Vec<AtlasHandle> {
             self.queues[tenant as usize]
                 .iter()
                 .map(|evicted: &Evicted| evicted.handle)
                 .collect()
         }
 
-        pub fn evicted(&self, tenant: Tenant) -> &[Evicted] {
+        pub(crate) fn evicted(&self, tenant: Tenant) -> &[Evicted] {
             &self.queues[tenant as usize]
         }
 
-        pub fn evicted_scratch(&self, tenant: Tenant) -> &[EvictedScratch] {
+        pub(crate) fn evicted_scratch(&self, tenant: Tenant) -> &[EvictedScratch] {
             &self.scratch[tenant as usize]
         }
     }

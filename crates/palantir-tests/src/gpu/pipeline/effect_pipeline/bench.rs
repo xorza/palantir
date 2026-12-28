@@ -18,10 +18,8 @@
 use criterion::Criterion;
 use glam::Vec2;
 
-use crate::bench::backends::Backends;
 use crate::bench::fixture;
 use crate::bench::fixture::AlternatingClear;
-use crate::bench::kind::{Kind, Scale};
 use palantir_core::internals::Ui;
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir_core::parts::LoweredShadowGeometry;
@@ -30,6 +28,8 @@ use palantir_core::{
     Shadow, Shape, SizeSpec,
 };
 use palantir_host::{Harness, HarnessDepth};
+use palantir_render::bench::backends::Backends;
+use palantir_render::bench::kind::{Kind, Scale};
 use palantir_render::internals::{BenchGpu, Timing};
 use palantir_widgets::Panel;
 

@@ -7,7 +7,7 @@ use crate::gpu::pipeline::clip_variant::Clipping;
 /// whether its draws name rounded clips, and the open page slots its raster and shadow draws read.
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FrameVariant {
+pub(crate) struct FrameVariant {
     pub clipping: Clipping,
     pub slots: AtlasSlots,
 }
@@ -20,7 +20,7 @@ pub struct VariantTarget {
 
 #[doc(hidden)]
 impl FrameVariant {
-    pub const fn target(self, format: wgpu::TextureFormat) -> VariantTarget {
+    pub(crate) const fn target(self, format: wgpu::TextureFormat) -> VariantTarget {
         VariantTarget {
             format,
             variant: self,

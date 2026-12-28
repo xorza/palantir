@@ -18,7 +18,7 @@ use std::iter;
 use std::time::Duration;
 
 #[doc(hidden)]
-pub const TARGET_FORMAT: TargetFormat = TargetFormat::RGBA8_SRGB;
+pub(crate) const TARGET_FORMAT: TargetFormat = TargetFormat::RGBA8_SRGB;
 
 /// The adapter policy every bench device opens with, and [`BenchGpu::probe`] picks by.
 const BENCH_POWER: PowerPreference = PowerPreference::HighPerformance;
@@ -149,13 +149,13 @@ impl BenchGpu {
 /// timestamps written between passes, which split nothing on a tiler, or on the CPU clock from
 /// submit to the queue's work-done callback where the device writes none there (Metal).
 #[derive(Debug)]
-pub struct PassTimer {
+pub(crate) struct PassTimer {
     timings: GpuTimings,
 }
 
 #[doc(hidden)]
 impl PassTimer {
-    pub fn new(gpu: &BenchGpu) -> Self {
+    pub(crate) fn new(gpu: &BenchGpu) -> Self {
         let timings = GpuTimings::for_runs(
             &gpu.gpu,
             gpu.gpu.queue.get_timestamp_period(),
@@ -169,7 +169,7 @@ impl PassTimer {
     /// # Panics
     ///
     /// Panics if the run's time does not read back once the device is idle.
-    pub fn time(
+    pub(crate) fn time(
         &mut self,
         gpu: &BenchGpu,
         record: impl FnOnce(&mut wgpu::CommandEncoder),

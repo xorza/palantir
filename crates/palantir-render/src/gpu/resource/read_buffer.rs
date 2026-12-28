@@ -77,7 +77,7 @@ pub(crate) mod suite_internals {
 
     impl ReadBuffer {
         /// A buffer of `size` bytes whose map never lands, as one the device is still copying for.
-        pub fn never_landing(gpu: &Gpu, size: u64) -> Self {
+        pub(crate) fn never_landing(gpu: &Gpu, size: u64) -> Self {
             Self {
                 map: MapState::never_landing(),
                 ..Self::new(gpu, "palantir.read_buffer.test", size)

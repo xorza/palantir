@@ -110,7 +110,7 @@ impl BackdropSlot {
 /// `vec3` padded to WGSL's 16-byte alignment.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct SpectrumCell {
+pub(crate) struct SpectrumCell {
     weight: [f32; 4],
     cumulative: [f32; 4],
     moment: [f32; 4],

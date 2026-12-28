@@ -12,7 +12,7 @@ use crate::renderer::render_buffer::rounded_clip::RoundedClip;
 /// Owned by the backend beside the instance buffers, as every window's submit uploads its own
 /// before its passes.
 #[derive(Debug)]
-pub struct FrameGroup {
+pub(crate) struct FrameGroup {
     binding: TextureBinding,
     clips: DynamicBuffer<RoundedClip>,
     group: wgpu::BindGroup,
@@ -24,7 +24,7 @@ pub struct FrameGroup {
 /// The row texture's view as the frame group binds it, and which texture it views, which a table
 /// that grew or halved makes again.
 #[derive(Clone, Copy, Debug)]
-pub struct RowView<'a> {
+pub(crate) struct RowView<'a> {
     pub(crate) view: &'a wgpu::TextureView,
     pub(crate) generation: u64,
 }
@@ -39,7 +39,7 @@ struct Bound {
 #[doc(hidden)]
 impl FrameGroup {
     /// The group over `rows` and an empty pool.
-    pub fn new(gpu: &Gpu, binding: TextureBinding, rows: RowView<'_>) -> Self {
+    pub(crate) fn new(gpu: &Gpu, binding: TextureBinding, rows: RowView<'_>) -> Self {
         let clips = DynamicBuffer::storage(gpu, "palantir.frame.clips", 16);
         let group = binding.frame_group(gpu, rows.view, &clips.buffer);
         let bound = Bound {
@@ -79,7 +79,7 @@ impl FrameGroup {
         }
     }
 
-    pub const fn group(&self) -> &wgpu::BindGroup {
+    pub(crate) const fn group(&self) -> &wgpu::BindGroup {
         &self.group
     }
 }

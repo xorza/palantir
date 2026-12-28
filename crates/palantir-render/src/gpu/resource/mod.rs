@@ -4,6 +4,8 @@
 //! texture with its view, the frame group, the shelf packer, the staging target a whole-target device draws page writes into,
 //! and `GpuView` targets.
 
+#[cfg(feature = "internals")]
+pub(crate) mod bench;
 pub(crate) mod color_pass;
 pub(crate) mod decaying_texture;
 pub(crate) mod dynamic_buffer;

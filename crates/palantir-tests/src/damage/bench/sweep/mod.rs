@@ -39,7 +39,6 @@ pub(crate) mod stage;
 #[cfg(test)]
 mod tests;
 
-use crate::bench::backends::Backends;
 use crate::bench::scene::Scene;
 use crate::damage::bench::sweep::args::{SweepArgs, USAGE};
 use crate::damage::bench::sweep::arms::Arms;
@@ -53,6 +52,7 @@ use crate::damage::bench::sweep::score::{ScenarioCosts, StageResults, score};
 use crate::damage::bench::sweep::stage::Stage;
 use crate::ui::bench::TIMING;
 use palantir_core::ErrorChain;
+use palantir_render::bench::backends::Backends;
 use palantir_render::internals::BenchGpu;
 use std::error::Error;
 use std::io::{self, Write};

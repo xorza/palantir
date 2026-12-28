@@ -9,9 +9,6 @@ use std::hint::black_box;
 
 use criterion::Criterion;
 
-use crate::bench::backends::{Backend, Backends};
-use crate::bench::case_group::CaseGroup;
-use crate::bench::kind::{Kind, Scale};
 use crate::bench::scene::Scene;
 use crate::damage::bench::sweep::player::{PlayedFrame, Player};
 use crate::damage::bench::sweep::policy::Policy;
@@ -26,6 +23,9 @@ use palantir_core::{
     Chrome, Configure, Rect, RgbaF32, Shape, SizeSpec, Sizing, SystemScale, WidgetId,
 };
 use palantir_host::Harness;
+use palantir_render::bench::backends::{Backend, Backends};
+use palantir_render::bench::case_group::CaseGroup;
+use palantir_render::bench::kind::{Kind, Scale};
 use palantir_widgets::{Block, Panel};
 
 const SURFACE: glam::UVec2 = glam::UVec2::new(1280, 800);

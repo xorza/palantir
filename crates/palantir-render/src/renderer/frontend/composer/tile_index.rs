@@ -10,11 +10,11 @@ use glam::UVec2;
 
 /// Physical-pixel size of one tile; an entry registers into every tile it spans. 64 px was the
 /// measured optimum on `rect_grid/realistic`.
-pub const TILE_SIZE: u32 = 64;
+pub(crate) const TILE_SIZE: u32 = 64;
 
 /// Per-tile inline capacity, from the densest observed workload (max occupancy 3). A tile past it
 /// chains the rest.
-pub const TILE_CAP: usize = 8;
+pub(crate) const TILE_CAP: usize = 8;
 
 /// The most tiles an entry is listed in: one spanning more goes in the large lane, which every
 /// query walks, so a viewport-wide entry costs one push, not one per tile (2040 at 4K).
@@ -46,7 +46,7 @@ pub(super) struct TileSpan {
 /// `rect_grid/realistic` ran 32 % slower
 /// (`docs/research/2026-10-27-gpu-upload-and-binder.md`, "One tile index").
 #[derive(Debug, Default)]
-pub struct TileIndex {
+pub(crate) struct TileIndex {
     cols: u32,
     rows: u32,
     /// Per-tile occupancy (`0..=TILE_CAP`), row-major `lens[ty * cols + tx]`, parallel to `slots`.
@@ -199,7 +199,7 @@ pub(crate) mod internals {
 
     impl TileIndex {
         /// Ids listed inline in tile `tile`, and in its overflow chain.
-        pub fn tile_load(&self, tile: usize) -> [usize; 2] {
+        pub(crate) fn tile_load(&self, tile: usize) -> [usize; 2] {
             let mut chained = 0;
             let mut link = self.overflow_heads[tile];
             while link != NO_OVERFLOW {
@@ -216,7 +216,7 @@ pub(crate) mod suite_internals {
     use crate::renderer::frontend::composer::tile_index::TileIndex;
 
     impl TileIndex {
-        pub const fn scratch_bytes(&self) -> usize {
+        pub(crate) const fn scratch_bytes(&self) -> usize {
             use palantir_core::suite_internals::heap;
             let Self {
                 cols: _,
@@ -235,10 +235,17 @@ pub(crate) mod suite_internals {
                 + heap::vec_bytes(touched)
                 + heap::vec_bytes(large)
         }
+    }
+}
 
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::renderer::frontend::composer::tile_index::TileIndex;
+
+    impl TileIndex {
         /// Tiles the storage holds, the high-water mark of every viewport; `lens`, `slots` and
         /// `overflow_heads` stay parallel.
-        pub fn tile_capacity(&self) -> usize {
+        pub(crate) fn tile_capacity(&self) -> usize {
             assert!(
                 self.lens.len() == self.slots.len()
                     && self.slots.len() == self.overflow_heads.len()

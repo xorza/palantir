@@ -78,7 +78,7 @@
 //! | `system-clipboard` | via `winit` | Backs the clipboard with the desktop's; [`OffscreenHost`] opts in via [`OffscreenHostBuilder::system_clipboard`], and [`WinitHost`] opts out via [`WinitHostBuilder::system_clipboard`]. Otherwise an in-process buffer. |
 //! | `gpu-debug-markers` | no | GPU debug groups around every draw step for RenderDoc / Xcode captures; costs two commands and a label copy per step. |
 //! | `profile-with-tracy` | no | A Tracy zone per frame pass and a frame set per window. Needs the Tracy viewer. |
-//! | `internals` | no | The `internals` module (fixtures, the headless test GPU, the reach-ins tests and benches read), and the benchmark drivers with the facade `examples/palantir-showcase/benches` calls. Every test and bench build of this crate turns it on. **Not a supported API.** |
+//! | `internals` | no | The `internals` module (fixtures, the headless test GPU, the reach-ins tests and benches read, and the bench kit). Every test and bench build of this crate turns it on. **Not a supported API.** |
 //! | `png` | no | Reads and writes an [`Image`] as a PNG, and adds the `golden` module for golden-image tests of suites that draw through Palantir. |
 //!
 //! # Color

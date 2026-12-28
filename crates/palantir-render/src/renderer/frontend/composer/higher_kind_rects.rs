@@ -65,7 +65,7 @@ pub(crate) mod suite_internals {
     use crate::renderer::frontend::composer::rect_grid::RectGrid;
 
     impl HigherKindRects {
-        pub fn scratch_bytes(&self) -> usize {
+        pub(crate) fn scratch_bytes(&self) -> usize {
             let Self { tiers, union: _ } = self;
             tiers.iter().map(RectGrid::scratch_bytes).sum()
         }

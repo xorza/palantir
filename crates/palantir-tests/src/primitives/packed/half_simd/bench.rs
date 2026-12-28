@@ -12,11 +12,11 @@
 //! A loop over a constant input has its conversion hoisted by LICM, and a per-iteration
 //! `black_box` costs more than the conversion; both made the arms read identical.
 
-use crate::bench::backends::Backend;
-use crate::bench::kind::{Kind, Scale};
 use criterion::{Criterion, Throughput};
 use half::f16;
 use palantir_core::parts::F16x4;
+use palantir_render::bench::backends::Backend;
+use palantir_render::bench::kind::{Kind, Scale};
 use std::hint::black_box;
 
 /// Conversions per iteration, batched as one is under criterion's timer resolution.

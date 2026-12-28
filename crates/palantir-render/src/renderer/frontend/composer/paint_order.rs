@@ -624,7 +624,7 @@ pub(crate) mod suite_internals {
     }
 
     impl PaintOrder {
-        pub fn scratch_bytes(&self) -> usize {
+        pub(crate) fn scratch_bytes(&self) -> usize {
             let Self {
                 batch:
                     BatchState {
@@ -660,7 +660,7 @@ pub(crate) mod suite_internals {
                 + runs.scratch_bytes()
         }
 
-        pub const fn group_closes(&self) -> GroupCloses {
+        pub(crate) const fn group_closes(&self) -> GroupCloses {
             let tally = self.closes.get();
             GroupCloses {
                 paint_order: tally.of(GroupClose::PaintOrder),
@@ -676,7 +676,7 @@ pub(crate) mod test_internals {
     use crate::renderer::frontend::composer::paint_order::PaintOrder;
 
     impl PaintOrder {
-        pub fn contains_tests(&self) -> u32 {
+        pub(crate) fn contains_tests(&self) -> u32 {
             self.occlusion.contains_tests()
         }
     }

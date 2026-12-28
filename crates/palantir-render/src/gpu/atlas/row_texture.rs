@@ -23,7 +23,7 @@ const _: () = assert!(
 
 /// The texture the pool's row table uploads into, which the frame group binds.
 #[derive(Debug)]
-pub struct RowTexture {
+pub(crate) struct RowTexture {
     /// 256 cols × N rows of `Rgba16Float` linear values (8-bit would band dark stops);
     /// [`Self::upload`] fills it and replaces it when the table grew or shrank.
     held: ViewedTexture,
@@ -46,7 +46,7 @@ fn create_texture(gpu: &Gpu, rows: u32) -> ViewedTexture {
 
 #[doc(hidden)]
 impl RowTexture {
-    pub fn new(gpu: &Gpu, rows: u32) -> Self {
+    pub(crate) fn new(gpu: &Gpu, rows: u32) -> Self {
         Self {
             held: create_texture(gpu, rows),
             generation: 0,
@@ -55,7 +55,7 @@ impl RowTexture {
 
     /// The view the frame group binds and the texture it views, which change where the table grows
     /// or shrinks.
-    pub const fn row_view(&self) -> RowView<'_> {
+    pub(crate) const fn row_view(&self) -> RowView<'_> {
         RowView {
             view: &self.held.view,
             generation: self.generation,

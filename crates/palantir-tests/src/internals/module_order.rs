@@ -38,7 +38,7 @@ const CORE_OUTSIDE: [&str; 5] = ["golden", "internals", "parts", "suite_internal
 
 const RENDER_ORDER: [&[&str]; 3] = [&["common"], &["renderer", "device"], &["gpu"]];
 
-const RENDER_OUTSIDE: [&str; 3] = ["internals", "parts", "suite_internals"];
+const RENDER_OUTSIDE: [&str; 4] = ["bench", "internals", "parts", "suite_internals"];
 
 const HOSTS_ORDER: [&[&str]; 2] = [&["driver"], &["host"]];
 

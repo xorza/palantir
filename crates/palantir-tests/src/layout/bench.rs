@@ -7,14 +7,14 @@ use std::hint::black_box;
 
 use criterion::Criterion;
 
-use crate::bench::backends::Backend;
-use crate::bench::kind::{Kind, Scale};
 use crate::bench::scene::{Scene, SceneFrame};
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir_core::internals::{Plane, Ui};
 use palantir_core::parts::Layout;
 use palantir_core::{Configure, GridCell, Track};
 use palantir_host::Harness;
+use palantir_render::bench::backends::Backend;
+use palantir_render::bench::kind::{Kind, Scale};
 use palantir_widgets::{Block, Grid};
 
 pub(crate) fn atomic<S: Scene>(c: &mut Criterion) {

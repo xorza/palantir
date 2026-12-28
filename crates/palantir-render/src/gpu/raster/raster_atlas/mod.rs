@@ -73,7 +73,7 @@ pub(super) struct RasterRequest {
 }
 
 #[derive(Debug)]
-pub struct RasterAtlas<K> {
+pub(crate) struct RasterAtlas<K> {
     tenant: Tenant,
     /// What each key draws; a raster's pool item carries its entry's slot as its tag.
     entries: KeyedSlab<K, AtlasSlot>,

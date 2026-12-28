@@ -14,6 +14,7 @@ description = "The wgpu renderer of palantir"
 
 [dependencies]
 bytemuck = { workspace = true }
+criterion = { workspace = true, optional = true }
 glam = { workspace = true }
 half = { workspace = true }
 hashbrown = { workspace = true }
@@ -31,7 +32,7 @@ ron = { workspace = true }
 
 [features]
 gpu-debug-markers = []
-internals = ["palantir-core/internals"]
+internals = ["dep:criterion", "palantir-core/internals"]
 suite-internals = ["internals", "palantir-core/suite-internals"]
 
 [lints]

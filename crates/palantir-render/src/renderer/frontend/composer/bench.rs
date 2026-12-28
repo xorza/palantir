@@ -11,7 +11,28 @@
 
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
+use crate::internals::compose_rig::ComposeRig;
+use crate::internals::paint_capture::PaintCapture;
+use crate::renderer::backdrop_captures::{BackdropTicket, TicketResult};
 use crate::renderer::frontend::composer::rect_grid;
+use crate::renderer::frontend::paint_sink::{DrawAnimation, PaintSink};
+use crate::renderer::frontend::payload::brush_source::BrushSource;
+use crate::renderer::frontend::payload::draw_closed_payload::DrawClosedPayload;
+use crate::renderer::frontend::payload::draw_closed_payload::closed_effect::{
+    ClosedEffect, EffectCaptureDraw,
+};
+use crate::renderer::frontend::payload::draw_closed_payload::closed_fill::ClosedFill;
+use crate::renderer::frontend::payload::draw_closed_payload::closed_image::ClosedImage;
+use crate::renderer::frontend::payload::draw_mesh_payload::DrawMeshPayload;
+use crate::renderer::frontend::payload::draw_stroke_payload::{
+    DrawStrokePayload, PolylinePath, StrokePath,
+};
+use crate::renderer::frontend::payload::draw_text_payload::DrawTextPayload;
+use crate::renderer::frontend::payload::push_clip_payload::PushClipPayload;
+use crate::renderer::render_buffer::backdrop_row::BackdropCapture;
+use crate::renderer::render_buffer::draw_run::Lane;
+use crate::renderer::render_buffer::gpu_fill::GpuFill;
+use crate::renderer::render_buffer::image_flags::ImageFlags;
 use criterion::{Criterion, Throughput};
 use glam::{UVec2, Vec2};
 use palantir_core::parts::{
@@ -20,12 +41,6 @@ use palantir_core::parts::{
 };
 use palantir_core::{
     Corners, CubicBezier, Display, LineCap, LineJoin, Rect, RgbaF32, Spacing, Span, WidgetId,
-};
-use palantir_render::internals::{
-    BackdropCapture, BackdropTicket, BrushSource, ClosedEffect, ClosedFill, ClosedImage,
-    ComposeRig, DrawAnimation, DrawClosedPayload, DrawMeshPayload, DrawStrokePayload,
-    DrawTextPayload, EffectCaptureDraw, GpuFill, ImageFlags, Lane, PaintCapture, PaintSink,
-    PolylinePath, PushClipPayload, StrokePath, TicketResult,
 };
 use std::hint::black_box;
 

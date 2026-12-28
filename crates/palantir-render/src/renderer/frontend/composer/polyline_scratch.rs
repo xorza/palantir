@@ -214,7 +214,7 @@ pub(crate) mod suite_internals {
     use palantir_core::suite_internals::heap;
 
     impl PolylineScratch {
-        pub const fn scratch_bytes(&self) -> usize {
+        pub(crate) const fn scratch_bytes(&self) -> usize {
             let Self {
                 points,
                 kept,
@@ -235,7 +235,7 @@ pub(crate) mod test_internals {
     use glam::Vec2;
 
     impl PolylineScratch {
-        pub fn dirs(&self) -> &[Vec2] {
+        pub(crate) fn dirs(&self) -> &[Vec2] {
             &self.dirs
         }
     }

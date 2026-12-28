@@ -62,7 +62,7 @@ use palantir_core::TranslateScale;
 /// what a sink implements, each draw with its paint animation's turn, `None` when still; the
 /// provided [`Self::draw`] gate is what the encoder paints through, and no sink overrides it.
 #[doc(hidden)]
-pub trait PaintSink {
+pub(crate) trait PaintSink {
     /// Push a clip region. `payload.corners` is zero for a rect clip.
     fn push_clip(&mut self, payload: PushClipPayload);
 
@@ -126,14 +126,14 @@ pub trait PaintSink {
 /// `PaintMod`, the cursor's sample, which holds the rotation and the time, not the pivot a draw
 /// turns about.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DrawAnimation {
+pub(crate) struct DrawAnimation {
     pub(crate) alpha: f32,
     pub(crate) spin: Option<Spin>,
 }
 
 impl DrawAnimation {
     /// No fade and no turn.
-    pub const STILL: Self = Self {
+    pub(crate) const STILL: Self = Self {
         alpha: 1.0,
         spin: None,
     };
@@ -141,7 +141,7 @@ impl DrawAnimation {
 
 /// A lowered draw: it fades, says whether it paints, and names the [`PaintSink`] method that
 /// takes it, so one gate ([`PaintSink::draw`]) serves every kind.
-pub trait PaintPayload: Sized {
+pub(crate) trait PaintPayload: Sized {
     fn faded(self, by: f32) -> Self;
 
     /// Whether it paints nothing, the one correctness gate (module docs, tier 3).

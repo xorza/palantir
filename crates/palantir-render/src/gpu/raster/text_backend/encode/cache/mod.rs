@@ -342,7 +342,7 @@ pub(crate) mod internals {
     /// Churn harness: `runs` rows re-keyed every frame, as a zoom (fresh `scale_q`) or resize drag
     /// (fresh `max_w_q`) does. Not modeled on `x_bin`: a pan cycles its 4 values and re-hits.
     #[derive(Debug, Default)]
-    pub struct ChurnBench {
+    pub(crate) struct ChurnBench {
         pub(super) cache: EncodedCache,
         frame: u64,
         runs: u32,
@@ -350,7 +350,7 @@ pub(crate) mod internals {
     }
 
     impl ChurnBench {
-        pub fn new(runs: u32, glyphs_per_row: u32) -> Self {
+        pub(crate) fn new(runs: u32, glyphs_per_row: u32) -> Self {
             Self {
                 cache: EncodedCache::default(),
                 frame: 0,
@@ -361,7 +361,7 @@ pub(crate) mod internals {
 
         /// One gesture frame: every run mints a never-reused key and encodes; the sweep runs.
         /// Returns the resident row count.
-        pub fn churn_frame(&mut self) -> usize {
+        pub(crate) fn churn_frame(&mut self) -> usize {
             self.frame += 1;
             for run in 0..self.runs {
                 for glyph in 0..self.glyphs_per_row {
@@ -389,7 +389,7 @@ pub(crate) mod internals {
             self.cache.map.len()
         }
 
-        pub const fn arena_len(&self) -> usize {
+        pub(crate) const fn arena_len(&self) -> usize {
             self.cache.arena.slots.len()
         }
     }
@@ -400,14 +400,14 @@ pub(crate) mod internals {
     /// Sweep harness for the `encoded_cache_sweep` benchmark: `rows` live rows of
     /// `glyphs_per_row`.
     #[derive(Debug, Default)]
-    pub struct SweepBench {
+    pub(crate) struct SweepBench {
         cache: EncodedCache,
         frame: u64,
     }
 
     impl SweepBench {
         /// Build one row per frame so expiry tickets land on distinct buckets.
-        pub fn new(rows: u32, glyphs_per_row: u32) -> Self {
+        pub(crate) fn new(rows: u32, glyphs_per_row: u32) -> Self {
             let mut cache = EncodedCache::default();
             let mut frame = 0;
             for row in 0..rows {
@@ -447,7 +447,7 @@ pub(crate) mod internals {
         /// One steady-state `end_frame` sweep: the clock advances, a few tickets re-file, nothing
         /// expires. The frame must advance per call; a repeat is a no-op under a deadline wheel.
         /// Returns the surviving row count.
-        pub fn sweep_steady(&mut self) -> usize {
+        pub(crate) fn sweep_steady(&mut self) -> usize {
             self.frame += 1;
             self.cache.sweep(self.frame);
             self.cache.map.len()

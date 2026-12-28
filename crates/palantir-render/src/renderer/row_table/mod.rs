@@ -477,13 +477,13 @@ pub(crate) mod test_internals {
     use palantir_core::{ColorRamp, Gradient, RgbaF32, SrgbaU8};
 
     /// Row 0's texel: linear (1, 0, 1, 1), which the sRGB framebuffer encodes to `#ff00ff`.
-    pub fn magenta() -> RgbaF16 {
+    pub(crate) fn magenta() -> RgbaF16 {
         RgbaF16::new(1.0, 0.0, 1.0, 1.0)
     }
 
     /// A gradient whose stops are distinct for every `i` below 2^24 (`i`'s three low bytes are the
     /// first stop's color). Only the ramp keys a row, so varying geometry would silently reuse one.
-    pub fn distinct_gradient(i: u32) -> Gradient {
+    pub(crate) fn distinct_gradient(i: u32) -> Gradient {
         assert!(i < 1 << 24, "{i} does not fit three color bytes");
         let [r, g, b, _] = i.to_le_bytes();
         Gradient::horizontal([
@@ -493,18 +493,18 @@ pub(crate) mod test_internals {
     }
 
     /// [`distinct_gradient`]'s ramp.
-    pub fn ramp(i: u32) -> ColorRamp {
+    pub(crate) fn ramp(i: u32) -> ColorRamp {
         distinct_gradient(i).ramp
     }
 
     /// `ramp`'s row, as a flush bakes it.
-    pub fn baked(ramp: &ColorRamp) -> LutRowTexels {
+    pub(crate) fn baked(ramp: &ColorRamp) -> LutRowTexels {
         let mut row = [RgbaF16::TRANSPARENT; bake::LUT_ROW_TEXELS];
         bake::row(ramp, &mut row);
         row
     }
 
-    pub fn table(first: u32, soft: u32, max: u32) -> RowTable {
+    pub(crate) fn table(first: u32, soft: u32, max: u32) -> RowTable {
         RowTable::new(RowTableConfig {
             first_rows: first,
             soft_rows: soft,
@@ -512,6 +512,9 @@ pub(crate) mod test_internals {
         })
     }
 }
+
+#[cfg(feature = "internals")]
+pub(crate) mod bench;
 
 #[cfg(test)]
 mod tests;

@@ -9,14 +9,18 @@
 
 use crate::bench::backends::Backends;
 use crate::bench::kind::{Kind, Scale};
+use crate::gpu::atlas::atlas_format::AtlasFormat;
+use crate::gpu::atlas::page_list::PageListConfig;
+use crate::gpu::atlas::scratch_cache::ScratchId;
+use crate::gpu::backdrop::backdrop_blur::{BackdropBlur, BlurJob, LEVEL_FORMAT, ResultTarget};
+use crate::gpu::bench_gpu::{BenchGpu, PassTimer, TARGET_FORMAT, Timing};
+use crate::gpu::pipeline::effect_pipeline::backdrop_groups::ResultTexture;
+use crate::gpu::resource::gpu_ctx::GpuCtx;
+use crate::gpu::resource::texture_binding::TextureBinding;
+use crate::gpu::resource::upload_staging::UploadStaging;
 use criterion::{Bencher, Criterion, Throughput};
 use glam::UVec2;
 use palantir_core::parts::{BlurPlan, URect};
-use palantir_render::internals::{
-    AtlasFormat, BackdropBlur, BenchGpu, BlurJob, GpuCtx, LEVEL_FORMAT, PageListConfig, PassTimer,
-    ResultTarget, ResultTexture, ScratchId, TARGET_FORMAT, Timing, UploadStaging,
-};
-use palantir_render::parts::TextureBinding;
 use std::time::Duration;
 
 const SIGMAS: [(u32, u8); 5] = [(1, 0), (4, 0), (16, 2), (48, 4), (160, 6)];

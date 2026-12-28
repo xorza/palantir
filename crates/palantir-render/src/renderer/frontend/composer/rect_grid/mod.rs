@@ -26,7 +26,7 @@ const LINEAR_RECTS: usize = 32;
 /// at length. Refused: an eager index for text and a lazy one per tier, two policies over one
 /// `TileIndex` tuned and tested apart.
 #[derive(Debug, Default)]
-pub struct RectGrid {
+pub(crate) struct RectGrid {
     rects: Vec<URect>,
     /// Union AABB of every rect: an O(1) pre-reject for [`Self::any_overlap`]. Zero-sized means
     /// empty.
@@ -44,13 +44,13 @@ pub struct RectGrid {
 #[doc(hidden)]
 impl RectGrid {
     /// Drops every rect, and gives the tiles the `viewport` they take on their first index.
-    pub fn start_frame(&mut self, viewport: UVec2) {
+    pub(crate) fn start_frame(&mut self, viewport: UVec2) {
         self.clear();
         self.unshaped = Some(viewport);
         self.intersect_tests.reset();
     }
 
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.rects.clear();
         self.union = URect::ZERO;
         if self.indexed > 0 {
@@ -59,7 +59,7 @@ impl RectGrid {
         }
     }
 
-    pub fn push(&mut self, r: URect) {
+    pub(crate) fn push(&mut self, r: URect) {
         if r.is_paint_empty() {
             return;
         }
@@ -74,7 +74,7 @@ impl RectGrid {
     /// `true` if any rect intersects `q`, returning on the first hit. The union reject inline,
     /// since every draw asks it of the sets above its own; the scan behind it out of line.
     #[inline]
-    pub fn any_overlap(&mut self, q: URect) -> bool {
+    pub(crate) fn any_overlap(&mut self, q: URect) -> bool {
         !q.is_paint_empty() && self.union.intersects(q) && self.any_overlap_inside(q)
     }
 
@@ -109,7 +109,7 @@ pub(crate) mod suite_internals {
     use palantir_core::suite_internals::heap;
 
     impl RectGrid {
-        pub const fn scratch_bytes(&self) -> usize {
+        pub(crate) const fn scratch_bytes(&self) -> usize {
             let Self {
                 rects,
                 union: _,
@@ -120,16 +120,26 @@ pub(crate) mod suite_internals {
             } = self;
             tiles.scratch_bytes() + heap::vec_bytes(rects)
         }
+    }
+}
 
-        pub const fn tile_bytes(&self) -> usize {
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::renderer::frontend::composer::rect_grid::RectGrid;
+
+    impl RectGrid {
+        pub(crate) const fn tile_bytes(&self) -> usize {
             self.tiles.scratch_bytes()
         }
 
-        pub const fn intersect_tests(&self) -> u32 {
+        pub(crate) const fn intersect_tests(&self) -> u32 {
             self.intersect_tests.count()
         }
     }
 }
+
+#[cfg(feature = "internals")]
+pub(crate) mod bench;
 
 #[cfg(test)]
 mod tests;

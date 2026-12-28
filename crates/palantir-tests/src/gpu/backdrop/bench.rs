@@ -17,11 +17,8 @@ use std::time::Instant;
 use criterion::{Bencher, Criterion, Throughput};
 use glam::{UVec2, Vec2};
 
-use crate::bench::backends::{Backend, Backends};
-use crate::bench::case_group::CaseGroup;
 use crate::bench::fixture;
 use crate::bench::fixture::AlternatingClear;
-use crate::bench::kind::{Kind, Scale};
 use crate::bench::scene::{Scene, SceneFrame};
 use palantir_core::internals;
 use palantir_core::parts::BlurPlan;
@@ -31,6 +28,9 @@ use palantir_core::{
 };
 use palantir_host::internals::recorded_app;
 use palantir_host::{Harness, HarnessDepth, OffscreenHost};
+use palantir_render::bench::backends::{Backend, Backends};
+use palantir_render::bench::case_group::CaseGroup;
+use palantir_render::bench::kind::{Kind, Scale};
 use palantir_render::internals::{BenchGpu, Timing};
 use palantir_render::parts::OwnedTarget;
 use palantir_widgets::Panel;

@@ -8,7 +8,7 @@ use crate::renderer::render_buffer::text_draw_row::TextDrawRow;
 use glam::{IVec2, Vec2};
 use palantir_core::parts::{F32Px, RgbaF16, SubpixelOrigin, TextShapeKey};
 
-pub mod cache;
+pub(crate) mod cache;
 pub(super) mod encoder;
 
 /// Cache-hit identity for an encoded run: what places its glyphs. The color is not in it, as a

@@ -21,7 +21,7 @@ use palantir_core::parts::wgsl;
 /// The two pipeline pairs one swapchain format draws raster quads with, for each pair of mask and
 /// color [`PageSlots`], at `slots_idx`.
 #[derive(Debug)]
-pub struct RasterVariants {
+pub(crate) struct RasterVariants {
     /// Unturned quads, drawn texel for texel.
     flat: [ClipVariant; SLOT_PAIRS],
     /// [`SpunRasterQuad`]s, turned and filtered.
@@ -38,7 +38,7 @@ const fn slots_idx(slots: AtlasSlots) -> usize {
 
 impl RasterVariants {
     /// No pipeline built.
-    pub const NONE: Self = Self {
+    pub(crate) const NONE: Self = Self {
         flat: [const { ClipVariant::NONE }; SLOT_PAIRS],
         spun: [const { ClipVariant::NONE }; SLOT_PAIRS],
     };
@@ -63,7 +63,7 @@ impl RasterVariants {
 
     /// The pair a frame of `clipping` over `slots` binds, which its census built, the spun half
     /// where it turns a raster, drawing through `atlas`, the pool's atlas group.
-    pub const fn pair<'a>(
+    pub(crate) const fn pair<'a>(
         &'a self,
         clipping: Clipping,
         slots: AtlasSlots,
@@ -88,7 +88,7 @@ pub(crate) enum RasterForm {
 /// Which raster pipelines a frame draws through. A turned raster is a raster, so a frame that
 /// draws the spun pipeline draws the flat one too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RasterDraws {
+pub(crate) enum RasterDraws {
     /// No text or icon.
     None,
     /// Text or icons, none turned.
@@ -99,7 +99,7 @@ pub enum RasterDraws {
 
 #[doc(hidden)]
 impl RasterDraws {
-    pub const fn of(rasters: bool, turned: bool) -> Self {
+    pub(crate) const fn of(rasters: bool, turned: bool) -> Self {
         match (rasters, turned) {
             (false, _) => Self::None,
             (true, false) => Self::Flat,
@@ -120,7 +120,7 @@ impl RasterDraws {
 
 /// The pipelines and the atlas group one raster draw binds.
 #[derive(Clone, Copy, Debug)]
-pub struct RasterPipelinePair<'a> {
+pub(crate) struct RasterPipelinePair<'a> {
     pub(crate) flat: &'a Pipeline,
     /// `None` in a frame that turns no raster, which builds no spun pipeline.
     pub(crate) spun: Option<&'a Pipeline>,
@@ -130,7 +130,7 @@ pub struct RasterPipelinePair<'a> {
 
 /// Shader and pipeline layout, built once for every raster tenant.
 #[derive(Debug)]
-pub struct RasterPipeline {
+pub(crate) struct RasterPipeline {
     shader: wgpu::ShaderModule,
     pipeline_layout: wgpu::PipelineLayout,
 }
@@ -146,7 +146,7 @@ impl RasterPipeline {
 
     /// The program over `layout`, the main pass's shared one, whose atlas group the rasters read
     /// their pages through.
-    pub fn new(gpu: &Gpu, layout: &wgpu::PipelineLayout) -> Self {
+    pub(crate) fn new(gpu: &Gpu, layout: &wgpu::PipelineLayout) -> Self {
         Self {
             shader: Self::SHADER.module(gpu),
             pipeline_layout: layout.clone(),
@@ -198,7 +198,7 @@ pub(crate) mod internals {
 
     impl RasterPipeline {
         /// Builds what `variants` lacks of `draws`, with no backend around it.
-        pub fn ensure(
+        pub(crate) fn ensure(
             &self,
             variants: &mut RasterVariants,
             gpu: &Gpu,

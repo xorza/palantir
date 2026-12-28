@@ -2,12 +2,12 @@
 //! scan every shape pays to learn it is still, at a count far past a real frame's so a per-shape
 //! regression shows.
 
-use crate::bench::backends::Backend;
-use crate::bench::kind::{Kind, Scale};
 use criterion::{Criterion, Throughput};
 use palantir_core::internals::{PaintAnimationEntry, PaintAnimations};
 use palantir_core::parts::NodeId;
 use palantir_core::{PaintAnimation, PaintCurve, PaintRepeat};
+use palantir_render::bench::backends::Backend;
+use palantir_render::bench::kind::{Kind, Scale};
 use std::hint::black_box;
 use std::num::NonZeroU32;
 use std::time::Duration;

@@ -19,14 +19,17 @@
 
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
+use crate::gpu::frame::schedule::RunSpan;
+use crate::gpu::frame::schedule::internals::WalkCounts;
+use crate::renderer::render_buffer::RenderBuffer;
+use crate::renderer::render_buffer::draw_run::{DrawRun, Lane};
+use crate::renderer::render_buffer::fill_form::FillForm;
+use crate::renderer::render_buffer::paint_tier::PaintTier;
+use crate::renderer::render_buffer::quad_draw_row::{QuadDrawRow, QuadInstance, QuadKey};
 use criterion::{Criterion, Throughput};
 use glam::UVec2;
 use palantir_core::parts::URect;
 use palantir_core::{Display, Span};
-use palantir_render::internals::{
-    DrawRun, FillForm, Lane, PaintTier, QuadDrawRow, QuadInstance, QuadKey, RunSpan, WalkCounts,
-};
-use palantir_render::parts::RenderBuffer;
 use std::hint::black_box;
 
 const VIEWPORT: u32 = 1024;

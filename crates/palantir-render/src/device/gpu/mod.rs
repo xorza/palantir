@@ -286,7 +286,7 @@ pub(crate) mod internals {
         }
 
         /// This handle copies rows at `pitch`; other clones keep their own. Only
-        /// [`CopyPitch::Aligned`] runs on every device.
+        /// `CopyPitch::Aligned` runs on every device.
         pub const fn copy_at(&mut self, pitch: CopyPitch) {
             self.copy_pitch = pitch;
         }

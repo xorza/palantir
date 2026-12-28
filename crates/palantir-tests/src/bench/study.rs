@@ -2,10 +2,10 @@
 //! with command lines of their own that share the target and so its one release link, and how a
 //! command line picks a run.
 
-use crate::bench::backends::Backend;
 use crate::bench::scene::Scene;
 use crate::damage;
 use crate::gpu::atlas_memory;
+use palantir_render::bench::backends::Backend;
 use std::process::ExitCode;
 
 /// A study, named by the first argument of the bench target's command line.
@@ -92,8 +92,8 @@ impl Invocation {
 
 #[cfg(test)]
 mod tests {
-    use crate::bench::backends::Backend;
     use crate::bench::study::{Invocation, Study};
+    use palantir_render::bench::backends::Backend;
     use std::process::ExitCode;
 
     fn of(args: &[&str]) -> Invocation {

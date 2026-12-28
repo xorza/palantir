@@ -95,12 +95,12 @@ impl OwnedTarget {
 
     /// Every texel as the texture holds it, in its own format, copied back and waited for:
     /// `texels` takes the rows top down, unpadded. Returns how the wait ended, as
-    /// [`TexelReadback::read`] says. The staging buffer stays for the next copy, also after a
+    /// `TexelReadback::read` says. The staging buffer stays for the next copy, also after a
     /// failed one, whose pending map the read aborts.
     ///
     /// # Panics
     ///
-    /// As [`TexelReadback::new`].
+    /// As `TexelReadback::new`.
     pub fn copy_texels(&mut self, texels: &mut Vec<u8>) -> GpuWait {
         self.readback
             .get_or_insert_with(|| TexelReadback::new(&self.gpu, &self.held.texture))

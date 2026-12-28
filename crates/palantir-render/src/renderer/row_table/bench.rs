@@ -16,10 +16,10 @@
 
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
+use crate::renderer::row_table::RowTable;
+use crate::renderer::row_table::RowTableConfig;
 use criterion::{Criterion, Throughput};
 use palantir_core::{ColorRamp, RgbaF32, SrgbaU8};
-use palantir_render::internals::RowTableConfig;
-use palantir_render::parts::RowTable;
 use std::hint::black_box;
 
 const CAPACITIES: [u32; 2] = [256, 2048];

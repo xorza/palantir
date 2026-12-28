@@ -7,13 +7,13 @@ use std::hint::black_box;
 use criterion::Criterion;
 use glam::{UVec2, Vec2};
 
-use crate::bench::backends::Backend;
-use crate::bench::kind::{Kind, Scale};
 use crate::bench::scene::{Scene, SceneFrame};
 use palantir_core::internals::{EntryRow, HitRow};
 use palantir_core::parts::{Cascade, CascadeEngine, CascadeSource};
 use palantir_core::{Display, Rect, Sense, SystemScale, TranslateScale, WidgetId};
 use palantir_host::Harness;
+use palantir_render::bench::backends::Backend;
+use palantir_render::bench::kind::{Kind, Scale};
 
 const ENTRY_COUNT: usize = 8192;
 /// Tile pitch for the hit fixture's disjoint rects, and how many fit a row; `TILE` leaves a 2 px

@@ -37,7 +37,7 @@ use std::mem;
 #[doc(hidden)]
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
-pub struct BakeTable {
+pub(crate) struct BakeTable {
     pub table: u32,
     pub r: f32,
     pub sigma: f32,

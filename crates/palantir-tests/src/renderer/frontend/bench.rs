@@ -7,9 +7,6 @@ use std::time::Instant;
 use criterion::{Criterion, Throughput};
 use glam::{UVec2, Vec2};
 
-use crate::bench::backends::Backend;
-use crate::bench::case_group::CaseGroup;
-use crate::bench::kind::{Kind, Scale};
 use crate::bench::scene::{Scene, SceneFrame};
 use palantir_core::internals::Ui;
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
@@ -19,6 +16,9 @@ use palantir_core::{
     Stroke,
 };
 use palantir_host::{Harness, HarnessDepth};
+use palantir_render::bench::backends::Backend;
+use palantir_render::bench::case_group::CaseGroup;
+use palantir_render::bench::kind::{Kind, Scale};
 use palantir_widgets::{Block, Panel};
 
 const ROWS: usize = 1_024;

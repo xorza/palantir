@@ -1,6 +1,3 @@
-use crate::bench::backends::Backend;
-use crate::bench::case_group::CaseGroup;
-use crate::bench::kind::{Kind, Scale};
 use criterion::{Criterion, Throughput};
 use palantir_core::internals::{
     FamilyKeys, LineFit, PROBATION_KEEP_FRAMES, RunBinding, ShapingFont, TextRunSlot, TextSystem,
@@ -11,6 +8,9 @@ use palantir_core::{
     Align, FontFamily, FontSlant, FontWeight, GlyphFont, HAlign, TextRun, TextShaper, TextWrap,
     VAlign, WidgetId,
 };
+use palantir_render::bench::backends::Backend;
+use palantir_render::bench::case_group::CaseGroup;
+use palantir_render::bench::kind::{Kind, Scale};
 use std::hint::black_box;
 
 const TEXT: &str = "A long property label used to exercise character-precise truncation across many previously unseen widths.";

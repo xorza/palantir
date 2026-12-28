@@ -102,11 +102,11 @@ pub(crate) mod suite_internals {
     use crate::renderer::frontend::composer::paint_order::suite_internals::GroupCloses;
 
     impl Composer {
-        pub const fn group_closes(&self) -> GroupCloses {
+        pub(crate) const fn group_closes(&self) -> GroupCloses {
             self.order.group_closes()
         }
 
-        pub fn scratch_bytes(&self) -> usize {
+        pub(crate) fn scratch_bytes(&self) -> usize {
             let Self {
                 clip,
                 transform,
@@ -121,6 +121,9 @@ pub(crate) mod suite_internals {
         }
     }
 }
+
+#[cfg(feature = "internals")]
+pub(crate) mod bench;
 
 #[cfg(test)]
 mod tests;

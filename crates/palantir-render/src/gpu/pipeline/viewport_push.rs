@@ -10,7 +10,7 @@ use glam::{UVec2, Vec2};
 #[doc(hidden)]
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct ViewportPush {
+pub(crate) struct ViewportPush {
     pub size: Vec2,
     /// The surface pixel the target's pixel 0 is: zero, but on a damage canvas.
     pub origin: Vec2,

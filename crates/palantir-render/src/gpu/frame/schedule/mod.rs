@@ -30,7 +30,7 @@ pub(crate) enum RenderStep {
 /// barrier breaks the main pass to copy what was painted.
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RunSpan {
+pub(crate) struct RunSpan {
     pub from: u32,
     /// `None` paints every run from `from`.
     pub barrier: Option<u32>,
@@ -159,20 +159,20 @@ pub(crate) mod internals {
     /// What one schedule walk emitted: the step total and the scissor transitions
     /// `PassState` deduplicates.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-    pub struct WalkCounts {
+    pub(crate) struct WalkCounts {
         pub(crate) steps: usize,
         pub scissors: usize,
     }
 
     impl RunSpan {
-        pub const ALL: Self = Self {
+        pub(crate) const ALL: Self = Self {
             from: 0,
             barrier: None,
         };
     }
 
     impl WalkCounts {
-        pub fn of(buffer: &RenderBuffer, damage: Option<URect>, runs: RunSpan) -> Self {
+        pub(crate) fn of(buffer: &RenderBuffer, damage: Option<URect>, runs: RunSpan) -> Self {
             let mut counts = Self::default();
             let schedule = Schedule {
                 buffer,
@@ -190,6 +190,9 @@ pub(crate) mod internals {
         }
     }
 }
+
+#[cfg(feature = "internals")]
+pub(crate) mod bench;
 
 #[cfg(test)]
 mod tests;

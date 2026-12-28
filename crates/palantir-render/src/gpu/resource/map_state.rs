@@ -20,7 +20,7 @@ const GENERATIONS: u32 = u32::MAX >> 2;
 /// Each map is a generation of its own: the callback of an earlier map, as one an unmap aborted
 /// that lands after the next map began, finds another generation and changes nothing.
 #[derive(Debug)]
-pub struct MapState(Arc<AtomicU32>);
+pub(crate) struct MapState(Arc<AtomicU32>);
 
 impl Default for MapState {
     fn default() -> Self {
@@ -30,13 +30,13 @@ impl Default for MapState {
 
 impl MapState {
     /// No map in flight.
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self(Arc::new(AtomicU32::new(IDLE)))
     }
 
     /// Start mapping `buffer`, the one this state is kept with, for reading, once the submits
     /// that fill it are made.
-    pub fn map_read(&self, buffer: &wgpu::Buffer) {
+    pub(crate) fn map_read(&self, buffer: &wgpu::Buffer) {
         let generation = ((self.0.load(Ordering::Acquire) >> 2) + 1) & GENERATIONS;
         let tag = generation << 2;
         self.0.store(tag | PENDING, Ordering::Release);
@@ -76,12 +76,12 @@ impl MapState {
     /// failure; one the driver lost may never run it, as wgpu-core's `maintain` returns before the
     /// mappings once its fence read fails. A reader that waits for it also checks
     /// [`Gpu::is_lost`](crate::Gpu::is_lost), as `wait_until` does.
-    pub fn is_pending(&self) -> bool {
+    pub(crate) fn is_pending(&self) -> bool {
         self.status() == PENDING
     }
 
     /// Whether the callback ran and the buffer is mapped.
-    pub fn is_mapped(&self) -> bool {
+    pub(crate) fn is_mapped(&self) -> bool {
         self.status() == MAPPED
     }
 
@@ -93,23 +93,14 @@ impl MapState {
 
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
-    use crate::gpu::resource::map_state::{FAILED, MAPPED, MapState, PENDING};
+    use crate::gpu::resource::map_state::{MapState, PENDING};
     use std::sync::Arc;
     use std::sync::atomic::AtomicU32;
 
     impl MapState {
         /// A map whose callback never runs, as one the device is still copying for.
-        pub fn never_landing() -> Self {
+        pub(crate) fn never_landing() -> Self {
             Self(Arc::new(AtomicU32::new(PENDING)))
-        }
-
-        /// A map whose callback ran: mapped, or failed.
-        pub fn landed(mapped: bool) -> Self {
-            Self(Arc::new(AtomicU32::new(if mapped {
-                MAPPED
-            } else {
-                FAILED
-            })))
         }
     }
 }
@@ -154,5 +145,23 @@ mod tests {
             "the aborted map's callback left the next one be"
         );
         buffer.unmap();
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::gpu::resource::map_state::{FAILED, MAPPED, MapState};
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicU32;
+
+    impl MapState {
+        /// A map whose callback ran: mapped, or failed.
+        pub(crate) fn landed(mapped: bool) -> Self {
+            Self(Arc::new(AtomicU32::new(if mapped {
+                MAPPED
+            } else {
+                FAILED
+            })))
+        }
     }
 }

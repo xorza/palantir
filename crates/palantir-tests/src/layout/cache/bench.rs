@@ -18,9 +18,6 @@ use std::hint::black_box;
 
 use criterion::Criterion;
 
-use crate::bench::backends::Backend;
-use crate::bench::case_group::CaseGroup;
-use crate::bench::kind::{Kind, Scale};
 use crate::internals::cache_fixture::{
     BROAD_DEPTH, BROAD_FANOUT, BroadChange, build_broad, build_broad_variant, build_deep,
 };
@@ -30,6 +27,9 @@ use palantir_core::{
     TextStyle, TextWrap, Track,
 };
 use palantir_host::Harness;
+use palantir_render::bench::backends::Backend;
+use palantir_render::bench::case_group::CaseGroup;
+use palantir_render::bench::kind::{Kind, Scale};
 use palantir_widgets::{Block, Grid, Panel, Text};
 
 const LIST_GROUPS: usize = 50;

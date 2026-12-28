@@ -11,7 +11,7 @@ use std::ops::Range;
 /// merges with the empty shelves beside it, and a rectangle too tall for every shelf class takes
 /// the shortest empty shelf that holds it, split to its height, as étagère's shelf allocator does.
 #[derive(Debug)]
-pub struct ShelfPacker {
+pub(crate) struct ShelfPacker {
     edge: u16,
     /// Sorted by `y`; together they cover `0..top`.
     shelves: Vec<Shelf>,
@@ -43,7 +43,7 @@ impl ShelfPacker {
     /// The largest edge a packer counts, in texels.
     pub(crate) const MAX_EDGE: u32 = u16::MAX as u32;
 
-    pub const fn new(edge: u16) -> Self {
+    pub(crate) const fn new(edge: u16) -> Self {
         Self {
             edge,
             shelves: Vec::new(),
@@ -68,7 +68,7 @@ impl ShelfPacker {
     /// The top-left of a free rectangle of `size`, now taken; `None` when nothing has room. The
     /// lowest shelf with a wide enough span wins, then a new shelf, then the shortest empty shelf
     /// that holds it, split to its height.
-    pub fn allocate(&mut self, size: U16Vec2) -> Option<U16Vec2> {
+    pub(crate) fn allocate(&mut self, size: U16Vec2) -> Option<U16Vec2> {
         let (w, h) = (size.x, size.y);
         debug_assert!(w > 0 && h > 0, "a rectangle with no texels owns no room");
         if w > self.edge || h > self.edge {
@@ -155,7 +155,7 @@ impl ShelfPacker {
 
     /// Return the rectangle of `width` at `origin`, as [`Self::allocate`] placed it. Empty shelves
     /// merge, and those at the bottom go back to the unclaimed rows.
-    pub fn deallocate(&mut self, origin: U16Vec2, width: u16) {
+    pub(crate) fn deallocate(&mut self, origin: U16Vec2, width: u16) {
         let shelf = self.shelf_at(origin.y);
         debug_assert_eq!(
             self.shelves[shelf].y, origin.y,
@@ -306,6 +306,9 @@ const fn shelf_height(h: u16) -> u16 {
         None => u16::MAX,
     }
 }
+
+#[cfg(feature = "internals")]
+pub(crate) mod bench;
 
 #[cfg(test)]
 mod tests;

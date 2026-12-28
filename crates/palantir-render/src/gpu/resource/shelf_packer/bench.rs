@@ -9,9 +9,9 @@
 
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
+use crate::gpu::resource::shelf_packer::ShelfPacker;
 use criterion::{Criterion, Throughput};
 use glam::U16Vec2;
-use palantir_render::internals::ShelfPacker;
 use std::hint::black_box;
 
 const SIDE: u16 = 4096;

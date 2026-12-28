@@ -17,7 +17,8 @@ use std::mem::offset_of;
 use std::ops::Range;
 
 /// The number [`wgsl::SHAPE_TEMPLATE`] takes, which each includer lists among its constants.
-pub const CONSTANT: ShaderConstant = ShaderConstant::uint("ARC_SEGMENTS", wgsl::ARC_SEGMENTS);
+pub(crate) const CONSTANT: ShaderConstant =
+    ShaderConstant::uint("ARC_SEGMENTS", wgsl::ARC_SEGMENTS);
 
 // `palantir_outer_point` writes the arc's directions as closed forms for two segments.
 const _: () = assert!(wgsl::ARC_SEGMENTS == 2);

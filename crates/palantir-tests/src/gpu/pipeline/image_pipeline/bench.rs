@@ -13,15 +13,15 @@ use criterion::{Criterion, Throughput};
 use glam::UVec2;
 use glam::Vec2;
 
-use crate::bench::backends::Backends;
 use crate::bench::fixture;
-use crate::bench::kind::{Kind, Scale};
 use palantir_core::internals::Ui;
 use palantir_core::{
     BatchKind, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint,
     RgbaF32, Shape, SizeSpec,
 };
 use palantir_host::Harness;
+use palantir_render::bench::backends::Backends;
+use palantir_render::bench::kind::{Kind, Scale};
 use palantir_render::internals::{BenchGpu, Timing};
 use palantir_widgets::Panel;
 

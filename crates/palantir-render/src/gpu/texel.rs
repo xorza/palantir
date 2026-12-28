@@ -130,7 +130,7 @@ pub(crate) fn size(texture: &wgpu::Texture) -> UVec2 {
 }
 
 /// A 2D extent of `size` texels; depth is always one.
-pub const fn extent(size: UVec2) -> wgpu::Extent3d {
+pub(crate) const fn extent(size: UVec2) -> wgpu::Extent3d {
     wgpu::Extent3d {
         width: size.x,
         height: size.y,
@@ -139,7 +139,7 @@ pub const fn extent(size: UVec2) -> wgpu::Extent3d {
 }
 
 /// The texel at `at` of a texture's first layer, as a copy names it.
-pub const fn origin(at: UVec2) -> wgpu::Origin3d {
+pub(crate) const fn origin(at: UVec2) -> wgpu::Origin3d {
     wgpu::Origin3d {
         x: at.x,
         y: at.y,

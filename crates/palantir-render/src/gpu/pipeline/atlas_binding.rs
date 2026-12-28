@@ -25,7 +25,7 @@ const SLOT_OVERRIDES: [&str; 2] = ["PALANTIR_MASK_SLOTS", "PALANTIR_COLOR_SLOTS"
 
 /// The open slots of the lists the atlas group binds, after the pool's commit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AtlasSlots {
+pub(crate) struct AtlasSlots {
     pub(crate) mask: PageSlots,
     pub(crate) color: PageSlots,
 }
@@ -37,7 +37,7 @@ impl AtlasSlots {
         color: PageSlots::FIRST,
     };
 
-    pub fn of(pool: &AtlasPool) -> Self {
+    pub(crate) fn of(pool: &AtlasPool) -> Self {
         let [mask, color] = ATLAS_LISTS.map(|format| pool.list(format).slots());
         Self { mask, color }
     }
@@ -58,7 +58,7 @@ impl AtlasSlots {
 
 #[doc(hidden)]
 #[derive(Debug)]
-pub struct AtlasGroup {
+pub(crate) struct AtlasGroup {
     layout: wgpu::BindGroupLayout,
     group: wgpu::BindGroup,
     bound: [u64; 2],
@@ -67,7 +67,7 @@ pub struct AtlasGroup {
 #[doc(hidden)]
 impl AtlasGroup {
     /// The layout has no sampler, as the shaders read each texel by index and filter by hand.
-    pub fn new(gpu: &Gpu, textures: &AtlasTextures) -> Self {
+    pub(crate) fn new(gpu: &Gpu, textures: &AtlasTextures) -> Self {
         let entries: Vec<_> = (0..ATLAS_LISTS.len() * MAX_PAGES)
             .map(|binding| texture_binding::texture_entry(binding as u32, Filtering::Loaded))
             .collect();
@@ -86,7 +86,7 @@ impl AtlasGroup {
 
     /// Makes the group again where `textures` changed a page view; call after the pool's commit
     /// and before any draw or bake of the frame.
-    pub fn follow(&mut self, gpu: &Gpu, textures: &AtlasTextures) {
+    pub(crate) fn follow(&mut self, gpu: &Gpu, textures: &AtlasTextures) {
         let bound = generations(textures);
         if bound != self.bound {
             self.group = bind(gpu, &self.layout, textures);
@@ -94,7 +94,7 @@ impl AtlasGroup {
         }
     }
 
-    pub const fn group(&self) -> &wgpu::BindGroup {
+    pub(crate) const fn group(&self) -> &wgpu::BindGroup {
         &self.group
     }
 
@@ -102,7 +102,11 @@ impl AtlasGroup {
     /// layout and with it the immediates the viewport rides in. A family that reads no page binds
     /// this group all the same, which the recorder elides while it stays bound
     /// (`src/gpu/AGENTS.md`, Shapes).
-    pub fn pipeline_layout(&self, gpu: &Gpu, textures: &TextureBinding) -> wgpu::PipelineLayout {
+    pub(crate) fn pipeline_layout(
+        &self,
+        gpu: &Gpu,
+        textures: &TextureBinding,
+    ) -> wgpu::PipelineLayout {
         gpu.pipeline_layout(
             "palantir.main.pipeline_layout",
             &[Some(textures.frame_layout()), Some(&self.layout)],

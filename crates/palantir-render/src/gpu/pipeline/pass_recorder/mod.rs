@@ -8,7 +8,7 @@ use std::ops::Range;
 
 /// The calls a pass takes. wgpu records every one and drivers do not dedupe, so the
 /// [`PassRecorder`] elides repeated state. A trait so the elision is testable without a device.
-pub trait PassState {
+pub(crate) trait PassState {
     type Pipeline;
     /// Compared by the object it names.
     type Layout: PartialEq;
@@ -79,7 +79,7 @@ const BUFFER_SLOTS: usize = 2;
 /// The viewport rides in immediate data, which wgpu clears when the pipeline layout changes, so
 /// it is pushed again exactly then (the rule `IMMEDIATES_BYTES` states).
 #[derive(Debug)]
-pub struct PassRecorder<'a, S: PassState = wgpu::RenderPass<'a>> {
+pub(crate) struct PassRecorder<'a, S: PassState = wgpu::RenderPass<'a>> {
     pass: S,
     viewport: ViewportPush,
     pipeline: Option<&'a S::Pipeline>,
@@ -98,7 +98,7 @@ struct IndexBinding<'a, B> {
 
 #[doc(hidden)]
 impl<'a, S: PassState> PassRecorder<'a, S> {
-    pub const fn new(pass: S, viewport: ViewportPush) -> Self {
+    pub(crate) const fn new(pass: S, viewport: ViewportPush) -> Self {
         Self {
             pass,
             viewport,
@@ -129,7 +129,7 @@ impl<'a, S: PassState> PassRecorder<'a, S> {
         }
     }
 
-    pub fn group(&mut self, idx: u32, group: &'a S::Group) {
+    pub(crate) fn group(&mut self, idx: u32, group: &'a S::Group) {
         let slot = &mut self.groups[idx as usize];
         if !same(*slot, group) {
             self.pass.set_bind_group(idx, group);
