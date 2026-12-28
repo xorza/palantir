@@ -14,6 +14,18 @@ pub(crate) struct LoweredBorder {
 }
 
 impl LoweredBorder {
+    /// `border` lowered: its color quantized to f16, and normalized on the way in, as a record's
+    /// raw bytes are a hash key, and `-0.0`, a sub-`EPS` hair or invisible ink would each hash
+    /// apart while painting nothing. A named method, not `From`, as it loses both.
+    #[inline]
+    pub(crate) fn lower(border: Border) -> Self {
+        Self {
+            width: border.width,
+            color: border.color.to_f16(),
+        }
+        .normalized()
+    }
+
     #[inline]
     pub(crate) fn faded(self, by: f32) -> Self {
         Self {
@@ -50,20 +62,6 @@ impl LoweredBorder {
     #[inline]
     pub(crate) const fn has_nan(&self) -> bool {
         self.width.is_nan() || self.color.has_nan()
-    }
-}
-
-impl LoweredBorder {
-    /// `border` lowered: its color quantized to f16, and normalized on the way in, as a record's
-    /// raw bytes are a hash key, and `-0.0`, a sub-`EPS` hair or invisible ink would each hash
-    /// apart while painting nothing. A named method, not `From`, as it loses both.
-    #[inline]
-    pub(crate) fn lower(border: Border) -> Self {
-        Self {
-            width: border.width,
-            color: border.color.to_f16(),
-        }
-        .normalized()
     }
 }
 

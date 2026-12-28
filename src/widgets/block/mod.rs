@@ -29,9 +29,7 @@ impl Block {
         let chrome = self.chrome;
         self.widget.show(ui, chrome.as_ref(), |_| {}).response
     }
-}
 
-impl Block {
     /// Paint `chrome`. `Block` is unthemed, so unset paints nothing.
     ///
     /// # Panics

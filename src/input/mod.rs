@@ -1231,10 +1231,7 @@ impl Input {
             PressEdge::Idle
         }
     }
-}
 
-/// Read by a harness to know what it already fed.
-impl Input {
     /// Whether input waits for a later frame (one change of a kind per frame).
     pub(crate) const fn has_held_input(&self) -> bool {
         !self.queue.is_empty()

@@ -118,11 +118,7 @@ pub(crate) mod test_internals {
             );
             FamilyKeys::default()
         }
-    }
 
-    /// Builders for the one or two overrides a case wants; only tests override a field or bind a
-    /// width.
-    impl TestShape {
         pub(crate) fn font_size(self, font_size: f32) -> Self {
             Self {
                 font: GlyphFont {

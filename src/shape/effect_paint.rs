@@ -84,6 +84,21 @@ impl<U: EffectParams, K: EffectKind> EffectPaint<U, K> {
         }
         self
     }
+
+    fn erased(&self) -> ErasedEffectPaint<'_> {
+        let Self {
+            name,
+            params,
+            read,
+            images,
+        } = self;
+        ErasedEffectPaint {
+            name: name.checked(),
+            params: bytemuck::bytes_of(params),
+            read: K::erase(read),
+            images,
+        }
+    }
 }
 
 impl<U: EffectParams> EffectPaint<U, ColorEffect> {
@@ -182,23 +197,6 @@ impl<U: EffectParams, K: EffectKind> PaintedBy<EffectPaint<U, K>> for CircleShap
 /// and palantir clips the effect to the triangle. [`Recorder::add_shape`](crate::widget::Recorder::add_shape) panics
 /// on one that paints past the triangle: its halo would need corners the effect reads none of.
 impl<U: EffectParams, K: EffectKind> PaintedBy<EffectPaint<U, K>> for TriangleShape {}
-
-impl<U: EffectParams, K: EffectKind> EffectPaint<U, K> {
-    fn erased(&self) -> ErasedEffectPaint<'_> {
-        let Self {
-            name,
-            params,
-            read,
-            images,
-        } = self;
-        ErasedEffectPaint {
-            name: name.checked(),
-            params: bytemuck::bytes_of(params),
-            read: K::erase(read),
-            images,
-        }
-    }
-}
 
 /// An [`EffectPaint`] with its parameter type and kind erased, as a [`Draw`] holds it, so its
 /// lowering compiles once.

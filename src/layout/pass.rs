@@ -106,7 +106,6 @@ impl<'a> LayoutPass<'a> {
     }
 }
 
-/// Scratch and column access, one method per thing a driver legitimately touches.
 impl LayoutPass<'_> {
     #[inline]
     pub(super) fn desired(&self, node: NodeId) -> Size {
@@ -176,9 +175,7 @@ impl LayoutPass<'_> {
     const fn intrinsic_pass(&mut self) -> IntrinsicPass<'_> {
         IntrinsicPass::new(self.engine, self.input)
     }
-}
 
-impl LayoutPass<'_> {
     /// Bottom-up measure dispatcher; drivers call back here to recurse. Stores each node's
     /// resolved size and floor.
     ///

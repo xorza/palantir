@@ -1295,6 +1295,47 @@ pub(crate) mod test_internals {
     /// its palette. Every other harness keeps the stock theme, as a host does.
     const FIXTURE_FONT_SIZE: f32 = 16.0;
 
+    impl Harness {
+        /// A window of `size` that shapes with the mono fallback at [`FIXTURE_FONT_SIZE`], whose
+        /// metrics this crate's tests compute by hand.
+        pub(crate) fn mono(size: UVec2) -> Self {
+            Self::acting(size)
+        }
+
+        /// [`Self::mono`], whose records give `A`.
+        pub(crate) fn acting<A: 'static>(size: UVec2) -> Harness<A> {
+            Self::builder(size)
+                .actions()
+                .mono()
+                .build()
+                .with_fixture_font_size()
+        }
+
+        /// [`Self::mono`] with a cold recorder: frame 1 runs the warmup pass.
+        pub(crate) fn cold(size: UVec2) -> Self {
+            Self::builder(size)
+                .mono()
+                .cold()
+                .build()
+                .with_fixture_font_size()
+        }
+
+        /// A recording window of `size` over `resources`, which other harnesses may share as
+        /// windows of one host: it takes the first token none of them holds.
+        pub(crate) fn from_resources(resources: UiResources, size: UVec2) -> Self {
+            Self::acting_over(resources, size)
+        }
+
+        /// [`Self::from_resources`], whose records give `A`.
+        pub(crate) fn acting_over<A: 'static>(resources: UiResources, size: UVec2) -> Harness<A> {
+            let token = (0..u64::MAX)
+                .map(WindowToken)
+                .find(|token| !resources.windows().contains(*token))
+                .expect("a free token");
+            Self::builder(size).actions().build_over(resources, token)
+        }
+    }
+
     impl<A: 'static> Harness<A> {
         /// Exactly one frame, delivering nothing held.
         pub(crate) fn step(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport {
@@ -1349,50 +1390,7 @@ pub(crate) mod test_internals {
                 }
             });
         }
-    }
 
-    impl Harness {
-        /// A window of `size` that shapes with the mono fallback at [`FIXTURE_FONT_SIZE`], whose
-        /// metrics this crate's tests compute by hand.
-        pub(crate) fn mono(size: UVec2) -> Self {
-            Self::acting(size)
-        }
-
-        /// [`Self::mono`], whose records give `A`.
-        pub(crate) fn acting<A: 'static>(size: UVec2) -> Harness<A> {
-            Self::builder(size)
-                .actions()
-                .mono()
-                .build()
-                .with_fixture_font_size()
-        }
-
-        /// [`Self::mono`] with a cold recorder: frame 1 runs the warmup pass.
-        pub(crate) fn cold(size: UVec2) -> Self {
-            Self::builder(size)
-                .mono()
-                .cold()
-                .build()
-                .with_fixture_font_size()
-        }
-
-        /// A recording window of `size` over `resources`, which other harnesses may share as
-        /// windows of one host: it takes the first token none of them holds.
-        pub(crate) fn from_resources(resources: UiResources, size: UVec2) -> Self {
-            Self::acting_over(resources, size)
-        }
-
-        /// [`Self::from_resources`], whose records give `A`.
-        pub(crate) fn acting_over<A: 'static>(resources: UiResources, size: UVec2) -> Harness<A> {
-            let token = (0..u64::MAX)
-                .map(WindowToken)
-                .find(|token| !resources.windows().contains(*token))
-                .expect("a free token");
-            Self::builder(size).actions().build_over(resources, token)
-        }
-    }
-
-    impl<A: 'static> Harness<A> {
         /// The actions the rows of the last frame's record give for the input since, in the frame
         /// that `record` shows.
         pub(crate) fn acts(&mut self, record: impl FnMut(&mut Ui<A>)) -> Vec<A> {
@@ -1604,6 +1602,28 @@ pub(crate) mod test_internals {
             };
             Encoder::default().capture(self.ui().frame_scene(), plan, &mut RowTable::default())
         }
+
+        /// Run a frame of an app that shows `state` and moves it by its actions, which are handed
+        /// back in the order they came.
+        pub(crate) fn frame_over<S>(
+            &mut self,
+            state: &mut S,
+            mut record: impl FnMut(&mut Ui<A>, &S),
+        ) -> Vec<A>
+        where
+            A: Moves<S>,
+        {
+            let mut app = Taking::new(
+                (state, Vec::new()),
+                |(state, taken), action: A, _, _| {
+                    action.apply(state);
+                    taken.push(action);
+                },
+                |ui, (state, _)| record(ui, state),
+            );
+            self.frame_app(&mut app);
+            app.state.1
+        }
     }
 
     /// An action of a test's app, which moves its state `S` ahead of the record.
@@ -1681,30 +1701,6 @@ pub(crate) mod test_internals {
 
         fn record(&self, frame: Frame<'_, A>) {
             (self.record.borrow_mut())(frame.keep(), &self.state);
-        }
-    }
-
-    impl<A: 'static> Harness<A> {
-        /// Run a frame of an app that shows `state` and moves it by its actions, which are handed
-        /// back in the order they came.
-        pub(crate) fn frame_over<S>(
-            &mut self,
-            state: &mut S,
-            mut record: impl FnMut(&mut Ui<A>, &S),
-        ) -> Vec<A>
-        where
-            A: Moves<S>,
-        {
-            let mut app = Taking::new(
-                (state, Vec::new()),
-                |(state, taken), action: A, _, _| {
-                    action.apply(state);
-                    taken.push(action);
-                },
-                |ui, (state, _)| record(ui, state),
-            );
-            self.frame_app(&mut app);
-            app.state.1
         }
     }
 

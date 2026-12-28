@@ -127,39 +127,6 @@ pub(crate) struct Deck {
     cube: CubeHandle,
 }
 
-impl Deck {
-    /// The deck at the reel's start, its window held to the stock dark theme.
-    pub(crate) fn new(assets: Assets) -> Self {
-        Self {
-            assets,
-            settings: WindowSettings {
-                preferences: UiPreferences {
-                    scheme: Preference::Fixed(ColorScheme::Dark),
-                    ..UiPreferences::default()
-                },
-                ..WindowSettings::default()
-            },
-            now: Duration::ZERO,
-            slide_start: Duration::ZERO,
-            cursor: SLIDE / 2.0,
-            click: None,
-            counter: 0,
-            flash: None,
-            switch: false,
-            slider: 0.25,
-            combo: BLENDS[0],
-            name: String::new(),
-            check: true,
-            dock: dock::state(),
-            cube: Cube::handle(),
-        }
-    }
-
-    const fn local(&self) -> f32 {
-        self.now.saturating_sub(self.slide_start).as_secs_f32()
-    }
-}
-
 /// What the slides' widgets hand over.
 #[derive(Debug)]
 pub(crate) enum Action {
@@ -229,6 +196,37 @@ fn muted(ui: &Ui) -> RgbaF32 {
 const ACCENT: RgbaF32 = RgbaF32::hex(0x6d8cff);
 
 impl Deck {
+    /// The deck at the reel's start, its window held to the stock dark theme.
+    pub(crate) fn new(assets: Assets) -> Self {
+        Self {
+            assets,
+            settings: WindowSettings {
+                preferences: UiPreferences {
+                    scheme: Preference::Fixed(ColorScheme::Dark),
+                    ..UiPreferences::default()
+                },
+                ..WindowSettings::default()
+            },
+            now: Duration::ZERO,
+            slide_start: Duration::ZERO,
+            cursor: SLIDE / 2.0,
+            click: None,
+            counter: 0,
+            flash: None,
+            switch: false,
+            slider: 0.25,
+            combo: BLENDS[0],
+            name: String::new(),
+            check: true,
+            dock: dock::state(),
+            cube: Cube::handle(),
+        }
+    }
+
+    const fn local(&self) -> f32 {
+        self.now.saturating_sub(self.slide_start).as_secs_f32()
+    }
+
     fn slide(&self, k: usize, ui: &mut Ui) {
         match k {
             0 => self.title(ui),

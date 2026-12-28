@@ -10,6 +10,9 @@ use std::rc::Rc;
 pub(crate) struct FamilyKey(u16);
 
 impl FamilyKey {
+    /// [`FontFamily::SANS`]'s key, the first a table seeds.
+    const SANS: Self = Self(0);
+
     pub(crate) const fn get(self) -> u16 {
         self.0
     }
@@ -39,11 +42,6 @@ struct Table {
     last: FamilyKey,
     /// Whether a family past the bound was answered with [`FamilyKey::SANS`], logged once.
     full: bool,
-}
-
-impl FamilyKey {
-    /// [`FontFamily::SANS`]'s key, the first a table seeds.
-    const SANS: Self = Self(0);
 }
 
 impl Default for FamilyKeys {

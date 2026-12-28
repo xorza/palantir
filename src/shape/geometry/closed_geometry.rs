@@ -41,6 +41,14 @@ impl PlacedClosed {
             Self::Triangle(_) => false,
         }
     }
+
+    /// The shape's covering rect, which its gradient, image and effect span.
+    pub(crate) fn bounds(self) -> Rect {
+        match self {
+            Self::Box(placed) => placed.rect,
+            Self::Triangle(placed) => placed.bbox(),
+        }
+    }
 }
 
 impl ClosedGeometry {
@@ -109,16 +117,6 @@ impl ClosedGeometry {
         match self {
             Self::Box(geometry) => geometry.has_nan(),
             Self::Triangle(geometry) => geometry.has_nan(),
-        }
-    }
-}
-
-impl PlacedClosed {
-    /// The shape's covering rect, which its gradient, image and effect span.
-    pub(crate) fn bounds(self) -> Rect {
-        match self {
-            Self::Box(placed) => placed.rect,
-            Self::Triangle(placed) => placed.bbox(),
         }
     }
 }

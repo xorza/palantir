@@ -21,6 +21,23 @@ pub(crate) enum ImagePlacement {
     TileOf { size: Vec2 },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct FitRect {
+    pub(crate) rect: Rect,
+    pub(crate) uv_min: Vec2,
+    pub(crate) uv_size: Vec2,
+}
+
+impl FitRect {
+    const fn whole(rect: Rect) -> Self {
+        Self {
+            rect,
+            uv_min: Vec2::ZERO,
+            uv_size: Vec2::ONE,
+        }
+    }
+}
+
 impl ImagePlacement {
     pub(crate) const FILL: Self = Self::Fit(Fit::Fill);
 
@@ -40,26 +57,7 @@ impl ImagePlacement {
             Self::TileOf { size } => size.is_nan(),
         }
     }
-}
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct FitRect {
-    pub(crate) rect: Rect,
-    pub(crate) uv_min: Vec2,
-    pub(crate) uv_size: Vec2,
-}
-
-impl FitRect {
-    const fn whole(rect: Rect) -> Self {
-        Self {
-            rect,
-            uv_min: Vec2::ZERO,
-            uv_size: Vec2::ONE,
-        }
-    }
-}
-
-impl ImagePlacement {
     /// Place an image of `intrinsic` logical px in `base`. The one resolver: the encoder draws with
     /// it and the cascade bounds damage by its `rect`. `Cover` and `Natural` crop by UV, as an
     /// image has texels to drop, where a shape's overflows, so an image never paints past `base`.

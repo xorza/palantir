@@ -88,9 +88,7 @@ impl Panel {
     pub fn canvas() -> Self {
         Self::auto(Widget::canvas())
     }
-}
 
-impl Panel {
     /// Paints `chrome`. Unset, the theme's `panel_chrome` fills in; [`Chrome::NONE`] suppresses
     /// that.
     ///

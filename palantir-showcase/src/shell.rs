@@ -586,9 +586,7 @@ impl Shell {
                 }
             });
     }
-}
 
-impl Shell {
     /// Record `window` whole under the settings it holds, for a bench or a test that draws around
     /// it.
     pub fn show(&self, window: WindowToken, ui: &mut Ui) {

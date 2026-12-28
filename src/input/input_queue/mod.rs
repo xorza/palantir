@@ -325,9 +325,7 @@ impl InputQueue {
     pub(super) fn pop_front(&mut self) {
         self.pending.pop_front();
     }
-}
 
-impl InputQueue {
     /// Where the pointer is once every held event has landed, `live` being where it is now; `None`
     /// off the window.
     pub(super) fn pointer_pos_after(&self, live: Option<Vec2>) -> Option<Vec2> {
