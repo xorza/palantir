@@ -1,11 +1,14 @@
 //! Shapes added straight to a node: rects, lines, polylines, curves,
 //! arcs and triangles, and the order they paint in.
 
+use std::time::Duration;
+
 use palantir::glam::{UVec2, Vec2};
-use palantir::internals::Ui;
+use palantir::internals::{HiddenFragments, Ui};
 use palantir::{
-    Block, Border, Chrome, ColorRamp, Configure, Corners, CubicBezier, Gradient, Image, LineCap,
-    LineJoin, Paint, Panel, QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke,
+    Block, Border, Chrome, ClipMode, ColorRamp, Configure, Corners, CubicBezier, Gradient, Image,
+    LineCap, LineJoin, Paint, PaintAnimation, Panel, QuadraticBezier, Rect, RgbaF32, Shape,
+    SizeSpec, Sizing, Stroke,
 };
 
 use crate::fixtures;
@@ -417,8 +420,6 @@ fn past_half() -> [(Vec2, Corners); 6] {
 /// The cases of [`a_template_matches_the_one_quad_form`], one to a cell, all off the pixel grid
 /// and translucent, so a pixel shaded twice or missed moves its value.
 fn template_sweep(ui: &mut Ui) {
-    use palantir::PaintAnimation;
-    use std::time::Duration;
     const CELL: f32 = 72.0;
     const COLS: usize = 8;
     let fill = RgbaF32::srgba(0.2, 0.55, 0.9, 0.7);
@@ -556,6 +557,71 @@ fn a_template_matches_the_one_quad_form() {
             .image
     });
     goldens::assert_within("template_against_one_quad", &template, &one_quad, 3);
+}
+
+/// Opaque boxes over and under each other and a translucent one, rounded, bordered, turned and off
+/// the pixel grid, two of them under a rounded clip that cuts one, give the same pixels with their
+/// cores drawn apart as drawn whole, bit for bit: a core's coverage is 1, so blending it adds
+/// nothing.
+#[test]
+fn a_core_drawn_apart_gives_the_same_pixels() {
+    let solid = |r: f32, g: f32, b: f32| Paint::from(RgbaF32::srgb(r, g, b));
+    let edge = Border::new(RgbaF32::srgba(1.0, 0.6, 0.1, 0.5), 3.0);
+    let add = |ui: &mut Ui, [x, y, w, h]: [f32; 4], corners: f32, paint: Paint| {
+        let rect = Shape::rect().at(Rect::new(x, y, w, h)).corners(corners);
+        ui.add_shape(rect, paint);
+    };
+    let scene = |ui: &mut Ui| {
+        fixtures::canvas(ui, |ui| {
+            let glass = Paint::from(RgbaF32::srgba(0.1, 0.9, 0.4, 0.5));
+            let bordered = solid(0.7, 0.2, 0.3).with_border(edge);
+            add(ui, [10.3, 10.6, 900.0, 900.0], 24.0, solid(0.2, 0.3, 0.5));
+            add(ui, [40.5, 30.2, 600.0, 300.0], 12.0, bordered);
+            add(ui, [60.0, 50.0, 300.0, 700.0], 0.0, glass);
+            add(ui, [90.7, 400.1, 700.0, 250.0], 20.0, solid(0.9, 0.9, 0.8));
+            add(ui, [30.0, 800.0, 5.0, 5.0], 2.5, solid(1.0, 1.0, 1.0));
+            ui.add_shape(
+                Shape::rect()
+                    .at(Rect::new(420.0, 520.0, 400.0, 300.0))
+                    .corners(9.0),
+                solid(0.3, 0.7, 0.7).with_border(edge),
+            )
+            .expect("the box paints")
+            .animate(PaintAnimation::turn(0.07, 0.07).with_period(Duration::from_secs(1)));
+        });
+    };
+    let clipped = |ui: &mut Ui| {
+        Panel::zstack()
+            .auto_id()
+            .size(SizeSpec::FILL)
+            .padding(0.0)
+            .chrome(Chrome::rounded(RgbaF32::srgba(0.4, 0.4, 0.1, 0.5), 40.0))
+            .clip(ClipMode::Rounded)
+            .show(ui, |ui| {
+                add(ui, [0.0, 0.0, 600.0, 600.0], 0.0, solid(0.2, 0.3, 0.5));
+                add(ui, [650.4, 500.2, 300.0, 300.0], 8.0, solid(0.9, 0.9, 0.8));
+            });
+    };
+    // `draws` are the main pass's, whole then apart.
+    let assert_same = |label: &str, scene: &dyn Fn(&mut Ui), draws: [u32; 2]| {
+        let [whole, apart] = [HiddenFragments::Shaded, HiddenFragments::Dropped].map(|hidden| {
+            let mut rig = VisualRig::unsnapped(UVec2::splat(1000));
+            rig.host.hide_fragments_as(hidden);
+            let image = rig.clear(RgbaF32::srgb(0.1, 0.1, 0.12)).frame(scene).image;
+            (image, rig.host.window().gpu_pass_stats().pass_counts.draws)
+        });
+        assert_eq!([whole.1, apart.1], draws, "{label}");
+        assert!(
+            whole.0.as_srgba8() == apart.0.as_srgba8(),
+            "{label}: the pixels moved"
+        );
+    };
+    // One run of six boxes, against a core and a rim for each of the four large opaque ones, the
+    // translucent one and the small one.
+    assert_same("open", &scene, [1, 10]);
+    // One run of the chrome and both boxes, against the run of the chrome and the box the clip
+    // cuts, then a core and a rim.
+    assert_same("under a rounded clip", &clipped, [1, 3]);
 }
 
 /// Under a thick border the arc of a box with a radius past half a side meets its neighbor's edge

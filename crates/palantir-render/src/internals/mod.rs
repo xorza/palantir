@@ -6,6 +6,7 @@ pub(crate) mod paint_capture;
 
 pub use crate::common::expiry_window::EXPIRY_FRAMES;
 pub use crate::device::backbuffer_out::BackbufferOut;
+pub use crate::device::hidden_fragments::HiddenFragments;
 pub use crate::device::pass_traffic::PassTraffic;
 pub use crate::gpu::atlas::atlas_format::{AtlasFormat, PerFormat};
 pub use crate::gpu::atlas::atlas_textures::AtlasTextures;

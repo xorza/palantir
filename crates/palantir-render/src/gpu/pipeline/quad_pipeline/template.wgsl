@@ -95,3 +95,13 @@ fn template_color(in: TemplateOut) -> vec4<f32> {
         in.border_width,
     );
 }
+
+// The interior of a large opaque solid box (`QuadDraw::Core`): of the varyings it reads the fill
+// alone, as nothing cuts it and no edge reaches it.
+@fragment
+fn fs_core(@location(3) @interpolate(flat) fill_packed: vec2<u32>) -> @location(0) vec4<f32> {
+    let fill = unpack_f16x4(fill_packed);
+    return palantir_template_fill(
+        PALANTIR_REGION_INTERIOR, vec2<f32>(), 0.0, 0.0, fill, vec4<f32>(), 0.0,
+    );
+}

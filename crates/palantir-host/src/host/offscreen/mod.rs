@@ -258,7 +258,7 @@ pub(crate) mod internals {
         ColorScheme, Image, Rect, RgbaF32, Theme, ThemeEffectError, WindowSettings,
     };
     use palantir_render::TargetFormat;
-    use palantir_render::internals::AtlasMemory;
+    use palantir_render::internals::{AtlasMemory, HiddenFragments};
     use palantir_render::parts::RenderBuffer;
     use std::rc::Rc;
 
@@ -316,6 +316,11 @@ pub(crate) mod internals {
         /// suite's reference.
         pub fn disable_shape_template(&mut self) {
             self.device.backend.disable_shape_template();
+        }
+
+        /// Draws as a device that treats hidden fragments as `hidden` says.
+        pub const fn hide_fragments_as(&mut self, hidden: HiddenFragments) {
+            self.device.backend.hide_fragments_as(hidden);
         }
 
         /// Whether the shared backend has built a pipeline set for `format`.

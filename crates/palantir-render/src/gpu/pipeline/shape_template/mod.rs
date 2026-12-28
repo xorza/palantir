@@ -152,6 +152,15 @@ impl TemplateIdxs {
         }
     }
 
+    /// Draw the interior alone of a box's template for each of `instances`: what
+    /// [`TemplateCover::Rim`] leaves undrawn.
+    pub(crate) fn draw_interior<'a>(&'a self, rec: &mut PassRecorder<'a>, instances: Range<u32>) {
+        rec.index(&self.buffer, wgpu::IndexFormat::Uint16);
+        let whole = Self::range(ShapeForm::Box, TemplateCover::Whole);
+        let rim = Self::range(ShapeForm::Box, TemplateCover::Rim);
+        rec.draw_indexed(rim.end..whole.end, 0, instances);
+    }
+
     /// Where `cover` of `form`'s template lies in the buffer: the interior's triangles last, so a
     /// rim is the whole less them.
     const fn range(form: ShapeForm, cover: TemplateCover) -> Range<u32> {

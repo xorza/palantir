@@ -6,6 +6,7 @@ use crate::device::copy_pitch::CopyPitch;
 use crate::device::device_health::DeviceHealth;
 use crate::device::device_requirements::IMMEDIATES_BYTES;
 use crate::device::gpu_wait::GpuWait;
+use crate::device::hidden_fragments::HiddenFragments;
 use crate::device::pass_traffic::PassTraffic;
 use crate::device::pipeline_builds::PipelineBuilds;
 use std::iter;
@@ -44,6 +45,7 @@ pub struct Gpu {
     health: DeviceHealth,
     pass_traffic: PassTraffic,
     backbuffer_out: BackbufferOut,
+    hidden_fragments: HiddenFragments,
     copy_pitch: CopyPitch,
     pipeline_builds: PipelineBuilds,
 }
@@ -62,6 +64,7 @@ impl Gpu {
             health: DeviceHealth::watch(&device),
             pass_traffic: PassTraffic::of(&info),
             backbuffer_out: BackbufferOut::of(&info),
+            hidden_fragments: HiddenFragments::of(&info),
             copy_pitch: CopyPitch::of(device.features()),
             pipeline_builds: PipelineBuilds::of(&info),
             device,
@@ -166,6 +169,10 @@ impl Gpu {
 
     pub(crate) const fn backbuffer_out(&self) -> BackbufferOut {
         self.backbuffer_out
+    }
+
+    pub(crate) const fn hidden_fragments(&self) -> HiddenFragments {
+        self.hidden_fragments
     }
 
     #[doc(hidden)]
@@ -281,6 +288,7 @@ impl Gpu {
 pub(crate) mod internals {
     use crate::device::copy_pitch::CopyPitch;
     use crate::device::gpu::{Gpu, WAIT_TIMEOUT};
+    use crate::device::hidden_fragments::HiddenFragments;
 
     impl Gpu {
         /// Block until the device has finished every submission made before the call, for at most
@@ -288,6 +296,12 @@ pub(crate) mod internals {
         /// returns; see [`Self::wait_until`].
         pub fn wait(&self) {
             let _ = self.drain(None, WAIT_TIMEOUT);
+        }
+
+        /// This handle reads as a device that treats hidden fragments as `hidden` says; other
+        /// clones keep their own.
+        pub const fn hide_fragments_as(&mut self, hidden: HiddenFragments) {
+            self.hidden_fragments = hidden;
         }
 
         /// This handle copies rows at `pitch`; other clones keep their own. Only

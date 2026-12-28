@@ -8,56 +8,67 @@ use palantir_core::internals::Ui;
 use palantir_core::{ColorScheme, Gradient, Metrics, Palette, RgbaF32, Shape, TextShaper, Theme};
 use palantir_render::TargetFormat;
 use palantir_render::internals::{
-    Clipping, FillBrush, FillForm, PageSlots, QuadDraw, ShapeForm, headless_test_gpu,
+    Clipping, FillBrush, FillForm, HiddenFragments, PageSlots, QuadDraw, ShapeForm,
+    headless_test_gpu,
 };
 
 /// A format's set starts with both halves of what most apps draw, every shadow among them, so the
-/// first menu compiles nothing. A triangle's gradient waits for the first frame that draws one,
-/// which builds the half it binds alone.
+/// first menu compiles nothing, and a large fill's core only where the device drops hidden
+/// fragments, as no other draws one. A triangle's gradient waits for the first frame that draws
+/// one, which builds the half it binds alone.
 #[test]
 fn the_first_frame_builds_what_most_apps_draw() {
     let gpu = headless_test_gpu();
-    let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
-        .build();
     let target = gpu.target("palantir.test.lazy_pipelines", UVec2::new(80, 80));
-    let built = |host: &OffscreenHost, clipping: Clipping| -> Vec<QuadDraw> {
-        let quad = &host
-            .device
-            .backend
-            .format_pipelines(TargetFormat::RGBA8_SRGB)
-            .quad;
-        QuadDraw::ALL
-            .into_iter()
-            .filter(|&draw| quad.is_built(draw, clipping, PageSlots::FIRST))
-            .collect()
-    };
     let gradient = QuadDraw::Fill(FillForm::new(ShapeForm::Triangle, FillBrush::Gradient));
-    let common: Vec<QuadDraw> = QuadDraw::ALL
-        .into_iter()
-        .filter(|&draw| draw != gradient)
-        .collect();
+    for hidden in [HiddenFragments::Shaded, HiddenFragments::Dropped] {
+        let mut handles = gpu.handles();
+        handles.hide_fragments_as(hidden);
+        let mut host = OffscreenHost::builder(handles)
+            .shaper(TextShaper::test_mono())
+            .build();
+        let built = |host: &OffscreenHost, clipping: Clipping| -> Vec<QuadDraw> {
+            let quad = &host
+                .device
+                .backend
+                .format_pipelines(TargetFormat::RGBA8_SRGB)
+                .quad;
+            QuadDraw::ALL
+                .into_iter()
+                .filter(|&draw| quad.is_built(draw, clipping, PageSlots::FIRST))
+                .collect()
+        };
+        let drawn: Vec<QuadDraw> = QuadDraw::ALL
+            .into_iter()
+            .filter(|&draw| draw != QuadDraw::Core || hidden == HiddenFragments::Dropped)
+            .collect();
+        let common: Vec<QuadDraw> = drawn
+            .iter()
+            .copied()
+            .filter(|&draw| draw != gradient)
+            .collect();
 
-    host.frame(
-        target.as_target(),
-        &mut recorded_app(|ui: &mut Ui| {
-            ui.add_shape(Shape::rect(), RgbaF32::WHITE);
-        }),
-    );
-    assert_eq!(built(&host, Clipping::Off), common);
-    assert_eq!(built(&host, Clipping::On), common);
+        host.frame(
+            target.as_target(),
+            &mut recorded_app(|ui: &mut Ui| {
+                ui.add_shape(Shape::rect(), RgbaF32::WHITE);
+            }),
+        );
+        assert_eq!(built(&host, Clipping::Off), common, "{hidden:?}");
+        assert_eq!(built(&host, Clipping::On), common, "{hidden:?}");
 
-    host.frame(
-        target.as_target(),
-        &mut recorded_app(|ui: &mut Ui| {
-            ui.add_shape(
-                Shape::triangle(Vec2::ZERO, Vec2::new(40.0, 0.0), Vec2::new(0.0, 40.0)),
-                Gradient::linear(0.0, [RgbaF32::WHITE, RgbaF32::BLACK]),
-            );
-        }),
-    );
-    assert_eq!(built(&host, Clipping::Off), QuadDraw::ALL);
-    assert_eq!(built(&host, Clipping::On), common);
+        host.frame(
+            target.as_target(),
+            &mut recorded_app(|ui: &mut Ui| {
+                ui.add_shape(
+                    Shape::triangle(Vec2::ZERO, Vec2::new(40.0, 0.0), Vec2::new(0.0, 40.0)),
+                    Gradient::linear(0.0, [RgbaF32::WHITE, RgbaF32::BLACK]),
+                );
+            }),
+        );
+        assert_eq!(built(&host, Clipping::Off), drawn, "{hidden:?}");
+        assert_eq!(built(&host, Clipping::On), common, "{hidden:?}");
+    }
 }
 
 /// The blur's pipelines build at the first frame of a theme whose floats read what lies under

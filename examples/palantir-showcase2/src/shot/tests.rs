@@ -4,7 +4,7 @@ use std::time::Duration;
 use std::{env, fs, process};
 
 use palantir::glam::{UVec2, Vec2};
-use palantir::internals::{headless_test_gpu, main_pass_counts};
+use palantir::internals::{HiddenFragments, headless_test_gpu, main_pass_counts};
 use palantir::{
     AgentWindow, Button, ColorScheme, Configure, ErrorChain, Harness, HarnessDepth, Image, Key,
     Locator, Palette, PlayStep, PointerButton, Rect, Shortcut, ShortcutMods, SrgbaU8, SystemScale,
@@ -708,13 +708,14 @@ const CENSUS: [(Page, [u32; 7]); 37] = [
 /// The census: the calls each page's main pass records, at the bench window's logical size,
 /// repainted whole by a resize of 2 px, as `docs/research/2026-11-10-draw-calls.md` counts them:
 /// a change to batching moves these. At scale 1, which draws what scale 2 does over a quarter of
-/// the pixels.
+/// the pixels, and as a GPU that draws a large fill whole, so every GPU counts alike.
 #[test]
 fn every_page_records_its_census() {
-    let gpu = headless_test_gpu();
+    let mut gpu = headless_test_gpu().handles();
+    gpu.hide_fragments_as(HiddenFragments::Shaded);
     let size = UVec2::new(1280, 720);
     let mut h = Harness::builder(size)
-        .depth(HarnessDepth::gpu(gpu.handles()))
+        .depth(HarnessDepth::gpu(gpu))
         .actions()
         .build();
     let mut census = Vec::new();

@@ -190,13 +190,13 @@ drained before the next iteration.
 | `theming`           |           80.6 µs |                        362 µs |                     224 µs |                                     99.2 µs |
 | **CPU + GPU frame** |                   |                               |                            |                                             |
 | `cached`            |           21.7 µs |                       86.9 µs |                    66.9 µs |                                     22.7 µs |
-| `hovering`          |            273 µs |                       2.42 ms |                     661 µs |                                      140 µs |
-| `partial`           |            281 µs |                       2.70 ms |                     753 µs |                                      152 µs |
-| `alternating`       |            336 µs |                       5.41 ms |                    1.04 ms |                                      156 µs |
-| `scrolling`         |            302 µs |                       4.20 ms |                     797 µs |                                      171 µs |
-| `resizing`          |            314 µs |                       4.29 ms |                     930 µs |                                      185 µs |
-| `typing`            |            289 µs |                       2.60 ms |                     894 µs |                                      197 µs |
-| `theming`           |            389 µs |                       5.13 ms |                    1.57 ms |                                      373 µs |
+| `hovering`          |            265 µs |                       2.42 ms |                     661 µs |                                      140 µs |
+| `partial`           |            277 µs |                       2.70 ms |                     753 µs |                                      152 µs |
+| `alternating`       |            322 µs |                       5.41 ms |                    1.04 ms |                                      156 µs |
+| `scrolling`         |            284 µs |                       4.20 ms |                     797 µs |                                      171 µs |
+| `resizing`          |            286 µs |                       4.29 ms |                     930 µs |                                      185 µs |
+| `typing`            |            286 µs |                       2.60 ms |                     894 µs |                                      197 µs |
+| `theming`           |            362 µs |                       5.13 ms |                    1.57 ms |                                      373 µs |
 
 - **Scenarios.** `cached` changes nothing, so layout hits its cache and
   damage skips the paint. `hovering` moves the pointer between two widgets,

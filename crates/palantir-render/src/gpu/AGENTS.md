@@ -42,6 +42,16 @@ How palantir draws, from the renderer's instance streams through wgpu: the decis
   one paint, pinned per form, as Skia Graphite pairs a RenderStep with a paint key and WebRender a
   quad with a pattern. Refused: every paint behind one dynamic branch, whose registers VideoCore
   cannot afford; a pipeline per shape kind.
+- **A large opaque fill draws its core with no blend, its rim after it** (`QuadDraw::Core`), in
+  paint order, where the device drops hidden fragments (`HiddenFragments`): on Apple's GPUs alpha
+  blending makes a fragment non-opaque, and what lies under an opaque one is rejected before it
+  shades ([WWDC20 10632](https://developer.apple.com/videos/play/wwdc2020/10632/)). Only from 65536
+  px², as each costs two pipeline switches. A device that shades what is hidden draws the fill
+  whole, as the added draws cost an AMD iGPU 2 to 3 % of a whole repaint; the pixels are the same,
+  and the fact is one condition of the one path. Refused: the split on every device, for that cost;
+  a run's cores grouped into one draw, which gains Apple's GPU no more and costs AMD's the same;
+  Skia Graphite's depth-ordered opaque pass, whose depth attachment, depth state in every pipeline
+  and depth value an instance are left little to win (`docs/PERF.md`, Rejected).
 - **Antialiasing is an interpolated distance**, or one `length` in a corner's ring. Refused:
   coverage as a vertex attribute, exact on straight edges only; MSAA.
 - **Shared WGSL has one copy, under the `palantir_` prefix** the effect contract reserves.

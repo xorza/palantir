@@ -3,6 +3,7 @@
 //! they bind).
 
 use crate::device::gpu::Gpu;
+use crate::device::hidden_fragments::HiddenFragments;
 use crate::gpu::pipeline::atlas_binding::AtlasSlots;
 use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
 use crate::gpu::pipeline::curve_pipeline::CurvePipeline;
@@ -83,22 +84,26 @@ enum PipelineAsk {
 }
 
 impl PipelineCensus {
-    /// What most apps draw: boxes and circles, triangles of one color, every shadow, meshes,
-    /// images in a rect, curves, text and icons.
-    fn common(clipping: Clipping) -> Self {
+    /// What most apps draw: boxes and circles, triangles of one color, every shadow, meshes, images
+    /// in a rect, curves, text and icons, and a large fill's core where the device takes one.
+    fn common(clipping: Clipping, hidden: HiddenFragments) -> Self {
+        let quads = QuadDraws::from([
+            QuadDraw::Fill(FillForm::BOX_SOLID),
+            QuadDraw::Fill(FillForm::new(ShapeForm::Box, FillBrush::Gradient)),
+            QuadDraw::Fill(FillForm::new(ShapeForm::Triangle, FillBrush::Solid)),
+            QuadDraw::Shadow(ShadowEntry::General),
+            QuadDraw::Shadow(ShadowEntry::Tables),
+            QuadDraw::Shadow(ShadowEntry::TablesWide),
+        ]);
         Self {
             variant: FrameVariant {
                 clipping,
                 slots: AtlasSlots::FIRST,
             },
-            quads: QuadDraws::from([
-                QuadDraw::Fill(FillForm::BOX_SOLID),
-                QuadDraw::Fill(FillForm::new(ShapeForm::Box, FillBrush::Gradient)),
-                QuadDraw::Fill(FillForm::new(ShapeForm::Triangle, FillBrush::Solid)),
-                QuadDraw::Shadow(ShadowEntry::General),
-                QuadDraw::Shadow(ShadowEntry::Tables),
-                QuadDraw::Shadow(ShadowEntry::TablesWide),
-            ]),
+            quads: match hidden {
+                HiddenFragments::Shaded => quads,
+                HiddenFragments::Dropped => quads.with(QuadDraw::Core),
+            },
             meshes: true,
             images: [true, false, false],
             curves: true,
@@ -146,7 +151,11 @@ impl FormatPipelines {
             curve: ClipVariant::NONE,
             raster: RasterVariants::NONE,
         };
-        pipelines.ensure(gpu, programs, &Clipping::ALL.map(PipelineCensus::common));
+        pipelines.ensure(
+            gpu,
+            programs,
+            &Clipping::ALL.map(|clipping| PipelineCensus::common(clipping, gpu.hidden_fragments())),
+        );
         pipelines
     }
 

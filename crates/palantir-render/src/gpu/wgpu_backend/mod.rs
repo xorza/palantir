@@ -464,7 +464,7 @@ impl WgpuBackend {
     }
 
     /// The pipelines this frame draws through and the set of `format` lacks, built before its
-    /// passes borrow it: the pre-clear and the overlays draw solid quads.
+    /// passes borrow it: the pre-clear, the overlays and a core's rim draw solid quads.
     fn ensure_pipelines(
         &mut self,
         format: TargetFormat,
@@ -833,6 +833,7 @@ fn wgpu_color(clear: RgbaF16) -> wgpu::Color {
 #[doc(hidden)]
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
+    use crate::device::hidden_fragments::HiddenFragments;
     use crate::gpu::atlas::atlas_format::AtlasFormat;
     use crate::gpu::atlas_memory::{AtlasMemory, AtlasUse};
     use crate::gpu::pipeline::format_pipelines::FormatPipelines;
@@ -898,6 +899,11 @@ pub(crate) mod internals {
         pub fn disable_shape_template(&mut self) {
             self.programs.quad.disable_shape_template();
             self.rebuild_pipelines();
+        }
+
+        /// Draw as a device that treats hidden fragments as `hidden` says, whatever the device is.
+        pub const fn hide_fragments_as(&mut self, hidden: HiddenFragments) {
+            self.gpu.hide_fragments_as(hidden);
         }
 
         fn rebuild_pipelines(&mut self) {

@@ -1,6 +1,8 @@
 //! How a frame painted in the backbuffer reaches a target that takes a copy, which decides what a
 //! partial frame's last step costs.
 
+use crate::device::apple_gpu;
+
 /// How `Backbuffer::present_onto`
 /// puts the backbuffer on a target that takes a copy as well as a draw. A target that takes no
 /// copy, a GLES swapchain image, always takes the draw.
@@ -19,44 +21,14 @@ pub enum BackbufferOut {
 }
 
 impl BackbufferOut {
-    /// The draw on an Apple GPU, which Metal reports by memoryless storage, the copy elsewhere.
+    /// The draw on an Apple GPU, the copy elsewhere.
     /// Refused: the draw on every device whose transient attachments save memory, the other tilers
     /// among them, which nobody measured.
     pub(crate) fn of(info: &wgpu::AdapterInfo) -> Self {
-        if info.backend == wgpu::Backend::Metal && info.transient_saves_memory == Some(true) {
+        if apple_gpu::is_apple_gpu(info) {
             Self::Draw
         } else {
             Self::Copy
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::device::backbuffer_out::BackbufferOut;
-
-    /// Metal with memoryless storage (an Apple GPU) draws; Metal without it (an Intel or AMD GPU
-    /// in a Mac) copies, as does every other backend, a Vulkan device with transient attachments
-    /// included.
-    #[test]
-    fn an_apple_gpu_draws_the_backbuffer_out() {
-        let info = |backend, transient| wgpu::AdapterInfo {
-            transient_saves_memory: transient,
-            ..wgpu::AdapterInfo::new(wgpu::DeviceType::IntegratedGpu, backend)
-        };
-        for (backend, transient, want) in [
-            (wgpu::Backend::Metal, Some(true), BackbufferOut::Draw),
-            (wgpu::Backend::Metal, Some(false), BackbufferOut::Copy),
-            (wgpu::Backend::Metal, None, BackbufferOut::Copy),
-            (wgpu::Backend::Vulkan, Some(true), BackbufferOut::Copy),
-            (wgpu::Backend::Vulkan, None, BackbufferOut::Copy),
-            (wgpu::Backend::Gl, Some(true), BackbufferOut::Copy),
-        ] {
-            assert_eq!(
-                BackbufferOut::of(&info(backend, transient)),
-                want,
-                "{backend:?} {transient:?}"
-            );
         }
     }
 }

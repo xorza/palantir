@@ -7,6 +7,8 @@ pub(crate) mod cutout_tables;
 pub(crate) mod quad_draw;
 
 use crate::device::gpu::Gpu;
+#[cfg(feature = "internals")]
+use crate::device::hidden_fragments::HiddenFragments;
 use crate::gpu::atlas::atlas_textures::AtlasTextures;
 use crate::gpu::atlas::page_slots::PageSlots;
 use crate::gpu::pipeline::atlas_binding::{ATLAS_GROUP, ATLAS_PAGES};
@@ -18,7 +20,7 @@ use crate::gpu::pipeline::quad_pipeline::cutout_placements::CutoutPlacements;
 use crate::gpu::pipeline::quad_pipeline::cutout_plan::CutoutPlan;
 use crate::gpu::pipeline::quad_pipeline::cutout_tables::CutoutTables;
 use crate::gpu::pipeline::quad_pipeline::quad_draw::ShadowEntry;
-use crate::gpu::pipeline::quad_pipeline::quad_draw::{QuadDraw, QuadDraws, ShapeCells};
+use crate::gpu::pipeline::quad_pipeline::quad_draw::{DrawInput, QuadDraw, QuadDraws, ShapeCells};
 use crate::gpu::pipeline::runs::Runs;
 use crate::gpu::pipeline::shape_template::{self, TemplateIdxs};
 use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
@@ -39,6 +41,7 @@ use std::ops::Range;
 const fn draw_label(draw: QuadDraw) -> &'static str {
     match draw {
         QuadDraw::Fill(form) => FILL_LABELS[form.idx() as usize],
+        QuadDraw::Core => "palantir.quad.pipeline.box_core",
         QuadDraw::Shadow(ShadowEntry::General) => "palantir.quad.pipeline.shadow",
         QuadDraw::Shadow(ShadowEntry::Tables) => "palantir.quad.pipeline.shadow_tables",
         QuadDraw::Shadow(ShadowEntry::TablesWide) => "palantir.quad.pipeline.shadow_tables_wide",
@@ -52,11 +55,13 @@ const FILL_LABELS: [&str; FillForm::ALL.len()] = [
     "palantir.quad.pipeline.triangle_gradient",
 ];
 
-/// Every quad pipeline one swapchain format needs: one per fill form, which reads no page, and
-/// one per shadow entry and set of open mask-page slots its cutout tables lie on.
+/// Every quad pipeline one swapchain format needs: one per fill form and one for a large fill's
+/// core, none of which reads a page, and one per shadow entry and set of open mask-page slots its
+/// cutout tables lie on.
 #[derive(Debug)]
 pub struct QuadVariants {
     fills: [ClipVariant; FillForm::ALL.len()],
+    core: ClipVariant,
     /// By [`ShadowEntry`], then the open mask slots' [`PageSlots::idx`]. Every entry reads the
     /// baked cutouts ([`CutoutTables`]), the general one for a shadow whose corners mix tabled
     /// and untabled; apart from `fs` to keep the blur integral out of other quads.
@@ -66,12 +71,14 @@ pub struct QuadVariants {
 impl QuadVariants {
     pub(crate) const NONE: Self = Self {
         fills: [const { ClipVariant::NONE }; FillForm::ALL.len()],
+        core: ClipVariant::NONE,
         shadows: [const { [const { ClipVariant::NONE }; PageSlots::COUNT] }; ShadowEntry::COUNT],
     };
 
     pub(super) const fn variant(&self, draw: QuadDraw, slots: PageSlots) -> &ClipVariant {
         match draw {
             QuadDraw::Fill(form) => &self.fills[form.idx() as usize],
+            QuadDraw::Core => &self.core,
             QuadDraw::Shadow(entry) => &self.shadows[entry as usize][slots.idx()],
         }
     }
@@ -83,6 +90,7 @@ impl QuadVariants {
     ) -> &mut ClipVariant {
         match draw {
             QuadDraw::Fill(form) => &mut self.fills[form.idx() as usize],
+            QuadDraw::Core => &mut self.core,
             QuadDraw::Shadow(entry) => &mut self.shadows[entry as usize][slots.idx()],
         }
     }
@@ -313,6 +321,23 @@ impl QuadPipeline {
                     ..PipelineRecipe::color(label, &self.shader, &self.layout, format)
                 },
             ),
+            QuadDraw::Core => {
+                let form = FillForm::BOX_SOLID;
+                clipping.build(
+                    gpu,
+                    &PipelineRecipe {
+                        vertex_entry: "vs_template",
+                        fragment_entry: "fs_core",
+                        constants: &[
+                            ("SHAPE_FORM", f64::from(form.shape() as u32)),
+                            ("FILL_BRUSH", f64::from(form.brush() as u32)),
+                        ],
+                        vertex_buffers: &instance,
+                        blend: None,
+                        ..PipelineRecipe::color(label, &self.shader, &self.layout, format)
+                    },
+                )
+            }
             QuadDraw::Shadow(entry) => {
                 let (fragment_entry, series) = match entry {
                     ShadowEntry::General => ("fs_shadow", false),
@@ -368,9 +393,17 @@ impl QuadPipeline {
             .upload_parts(ctx, &[quads.instance(), &self.tail]);
         self.taken = quad_draw::fill(
             &mut self.draws,
-            quads.key(),
-            cutouts.entries(),
-            self.shadow_cells,
+            DrawInput {
+                quads,
+                entries: cutouts.entries(),
+                shadow_cells: self.shadow_cells,
+                hidden: match self.shape_cells {
+                    ShapeCells::Template => ctx.gpu.hidden_fragments(),
+                    // One quad has no interior to draw apart.
+                    #[cfg(feature = "internals")]
+                    ShapeCells::OneQuad => HiddenFragments::Shaded,
+                },
+            },
         );
     }
 
@@ -417,6 +450,16 @@ impl QuadPipeline {
         self.bind(rec, pipelines.quad(draw));
         let instances = instances.u32_range();
         match draw {
+            // One by one: the next core paints over this one's rim.
+            QuadDraw::Core => {
+                let rim = pipelines.quad(QuadDraw::Fill(FillForm::BOX_SOLID));
+                for at in instances {
+                    self.bind(rec, pipelines.quad(QuadDraw::Core));
+                    idxs.draw_interior(rec, at..at + 1);
+                    self.bind(rec, rim);
+                    idxs.draw(rec, ShapeForm::Box, TemplateCover::Rim, at..at + 1);
+                }
+            }
             QuadDraw::Fill(form) => {
                 self.draw_shapes(rec, idxs, self.shape_cells, form.shape(), instances);
             }

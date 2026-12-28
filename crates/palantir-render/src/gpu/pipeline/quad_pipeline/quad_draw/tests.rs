@@ -1,10 +1,28 @@
+use crate::device::hidden_fragments::HiddenFragments;
 use crate::gpu::pipeline::quad_pipeline::quad_draw::ShadowEntry;
-use crate::gpu::pipeline::quad_pipeline::quad_draw::{self, QuadDraw, ShapeCells};
+use crate::gpu::pipeline::quad_pipeline::quad_draw::{
+    self, DrawInput, QuadDraw, QuadDraws, ShapeCells,
+};
 use crate::gpu::pipeline::runs::{Run, Runs};
+use crate::renderer::render_buffer::clip_chain::ClipChain;
 use crate::renderer::render_buffer::fill_form::{FillBrush, FillForm};
-use crate::renderer::render_buffer::quad_draw_row::QuadKey;
+use crate::renderer::render_buffer::quad_draw_row::{
+    QuadDrawRow, QuadDrawRows, QuadInstance, QuadKey,
+};
 use crate::renderer::render_buffer::shape_form::ShapeForm;
-use palantir_core::Span;
+use palantir_core::{Rect, RgbaF32, Span};
+
+fn rows(quads: &[(QuadKey, QuadInstance)]) -> QuadDrawRows {
+    let mut rows = QuadDrawRows::default();
+    for &(key, instance) in quads {
+        rows.push(QuadDrawRow {
+            key,
+            scissor: None,
+            instance,
+        });
+    }
+    rows
+}
 
 /// One draw per quad: a shadow takes its entry, or the general one drawn whole, a fill its form.
 /// A group's span splits into one run per draw, so two shadows of one entry share a run and two
@@ -30,8 +48,18 @@ fn each_quad_draws_through_its_form_or_its_shadow_entry() {
         ShadowEntry::General,
     ];
     let solid = QuadDraw::Fill(FillForm::BOX_SOLID);
+    let quads = rows(&keys.map(|key| (key, QuadInstance::default())));
+    let fill_draws = |draws: &mut Vec<QuadDraw>, shadow_cells| -> QuadDraws {
+        let input = DrawInput {
+            quads: &quads,
+            entries: &entries,
+            shadow_cells,
+            hidden: HiddenFragments::Dropped,
+        };
+        quad_draw::fill(draws, input)
+    };
     let mut draws = Vec::new();
-    let taken = quad_draw::fill(&mut draws, &keys, &entries, ShapeCells::Template);
+    let taken = fill_draws(&mut draws, ShapeCells::Template);
     assert_eq!(taken.iter().len(), 4);
     assert_eq!(
         taken.iter().collect::<Vec<_>>(),
@@ -70,7 +98,7 @@ fn each_quad_draws_through_its_form_or_its_shadow_entry() {
         ]
     );
 
-    let taken = quad_draw::fill(&mut draws, &keys, &entries, ShapeCells::OneQuad);
+    let taken = fill_draws(&mut draws, ShapeCells::OneQuad);
     let general = QuadDraw::Shadow(ShadowEntry::General);
     assert_eq!(
         taken.iter().collect::<Vec<_>>(),
@@ -87,8 +115,82 @@ fn each_quad_draws_through_its_form_or_its_shadow_entry() {
     );
 }
 
-/// Each draw's index is its place in `ALL`: the four fill forms, then the three shadow entries, so
-/// each pipeline slot and each bit of a `QuadDraws` is one draw's.
+/// On a device that drops hidden fragments, a solid box draws its core apart from 65536 px² on,
+/// whatever its sides, and only where it hides what is under it: opaque, with no rounded clip. A
+/// gradient, a triangle and a shadow of that size take their own draws. On a device that shades
+/// them each quad draws whole.
+#[test]
+fn a_large_opaque_box_draws_its_core_apart() {
+    let boxed = |w: f32, h: f32, alpha: f32| QuadInstance {
+        fill: RgbaF32::srgba(1.0, 1.0, 1.0, alpha).to_f16(),
+        ..QuadInstance::of_rect(Rect::new(3.0, 5.0, w, h))
+    };
+    let large = boxed(256.0, 256.0, 1.0);
+    let mut clipped = large;
+    clipped.header.clip = ClipChain::new(Span::new(0, 1));
+    let solid = FillForm::BOX_SOLID;
+    let gradient = FillForm::new(ShapeForm::Box, FillBrush::Gradient);
+    let triangle = FillForm::new(ShapeForm::Triangle, FillBrush::Solid);
+    let whole = QuadDraw::Fill;
+    let general = QuadDraw::Shadow(ShadowEntry::General);
+    // Each quad, its draw whole, and its draw where hidden fragments drop.
+    let cases = [
+        (QuadKey::Fill(solid), large, whole(solid), QuadDraw::Core),
+        (
+            QuadKey::Fill(solid),
+            boxed(1024.0, 64.0, 1.0),
+            whole(solid),
+            QuadDraw::Core,
+        ),
+        (
+            QuadKey::Fill(solid),
+            boxed(256.0, 255.0, 1.0),
+            whole(solid),
+            whole(solid),
+        ),
+        (
+            QuadKey::Fill(solid),
+            boxed(256.0, 256.0, 0.99),
+            whole(solid),
+            whole(solid),
+        ),
+        (QuadKey::Fill(solid), clipped, whole(solid), whole(solid)),
+        (
+            QuadKey::Fill(gradient),
+            large,
+            whole(gradient),
+            whole(gradient),
+        ),
+        (
+            QuadKey::Fill(triangle),
+            large,
+            whole(triangle),
+            whole(triangle),
+        ),
+        (QuadKey::Shadow, large, general, general),
+    ];
+    let quads = rows(&cases.map(|(key, quad, _, _)| (key, quad)));
+    let draws_where = |hidden| {
+        let mut draws = Vec::new();
+        let input = DrawInput {
+            quads: &quads,
+            entries: &[ShadowEntry::General; 8],
+            shadow_cells: ShapeCells::Template,
+            hidden,
+        };
+        let taken = quad_draw::fill(&mut draws, input);
+        (draws, taken.iter().any(|draw| draw == QuadDraw::Core))
+    };
+    let (draws, takes_core) = draws_where(HiddenFragments::Shaded);
+    assert_eq!(draws, cases.map(|case| case.2));
+    assert!(!takes_core);
+    let (draws, takes_core) = draws_where(HiddenFragments::Dropped);
+    assert_eq!(draws, cases.map(|case| case.3));
+    assert!(takes_core);
+}
+
+/// Each draw's index is its place in `ALL`: the four fill forms, the core, then the shadow entries,
+/// so each pipeline slot and each bit of a `QuadDraws` is one draw's.
 #[test]
 fn each_draw_indexes_its_place() {
     for (at, draw) in QuadDraw::ALL.into_iter().enumerate() {
@@ -97,6 +199,7 @@ fn each_draw_indexes_its_place() {
     assert_eq!(
         QuadDraw::ALL[4..],
         [
+            QuadDraw::Core,
             QuadDraw::Shadow(ShadowEntry::General),
             QuadDraw::Shadow(ShadowEntry::Tables),
             QuadDraw::Shadow(ShadowEntry::TablesWide),
