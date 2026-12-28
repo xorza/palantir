@@ -413,13 +413,8 @@ impl Field<'_> {
             // A press selects from its first move on, short of the threshold a drag starts at.
             ui.handle(On::Pointer(PointerWake::MOVE), id, edit, FieldEdit::update);
         }
-        // A single line has no use for its width here: `hold_view` below says what its box changes.
-        let wraps_in = if self.multiline {
-            ui.tracked_size(id)
-        } else {
-            None
-        };
-        let layout = edit.layout(face, wraps_in);
+        // In the box of the last layout; `hold_view` below says what another one changes.
+        let layout = edit.laid_out(face, ui);
         EditMenu::show(ui, &response, state, edit);
 
         let takes_keys = ui.holds_keys(id);
@@ -464,6 +459,7 @@ impl Field<'_> {
             widget: id,
             padding,
             content: geometry.scroll_content(),
+            wraps: self.multiline,
         });
         let view = state.view.update(ViewUpdateInput {
             geometry,

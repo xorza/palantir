@@ -145,6 +145,9 @@ do not compare.
 - **A layout's output hash waited on itself**: three words a node through one hasher, each after
   the multiply of the one before. A hasher a column runs the three side by side, `atomic/layout`
   `cached` 2.22 to 1.85 µs, `forced_miss` 32.9 to 32.4 (apple).
+- **A multi-line field resized in height alone** recorded twice, though its text wraps in its width:
+  `atomic/text_edit/cpu/resized_multiline_height` 2.28 to 1.52 µs since its height counts only where
+  it scrolls, `resized_multiline_width` 2.27 as before (apple, 2026-12-28).
 - **An action frame records twice** (`typing`: two passes, and a full cascade rebuild as `""`
   and `"x"` differ by one shape).
 - **The theming frame is a resize frame** since the shape store: `cpu/theming` 288 µs against
@@ -372,6 +375,11 @@ do not compare.
   bind group a frame, as each acquire is a new texture.
 - **`LoadOp::DontCare` on the blit**: wgpu-core refuses it under
   `InstanceFlags::STRICT_WEBGPU_COMPLIANCE`, which a device the app opened can carry unseen.
+- **A depth-ordered opaque pass** (Skia Graphite's; apple, 2026-12-28): no fill blending at all, its
+  ceiling, takes 6.7 % off `frame/gpu/scrolling`, and cores of the large fills alone take 4.3 % with
+  no depth attachment, no depth state in every pipeline and no depth value an instance (Open, "A
+  large opaque fill's core without blending"). What is left for it is 5 to 12 µs a frame, before its
+  own cost.
 - **No blending for opaque quad interiors** (Skia Graphite's depth-ordered opaque pass, or
   core-and-ring quads): a ceiling of −40 µs of a 436 µs pass on the AMD iGPU under RADV; on Windows'
   AMD iGPU and the handheld turning quad blending off moves no frame (run 10). The fanless reads otherwise (Open).
@@ -634,16 +642,24 @@ do not compare.
 - **A segment with no glyph as one node**, its label a shape on it, as `Button` draws its own: 12
   nodes fewer on the first page, about 4 % of its record by the cost of a node. Not measured. It
   waits for a workload with many segments, as an option's `justify` would have to place a shape.
-- **A depth-ordered opaque pass on Apple GPUs** (run 10; since the shape templates, see
-  "Rejected"): with no quad blending the fanless's
-  `frame/gpu/scrolling` ran 12.4 % faster and its main pass 19.6 % (diagnostic); the handheld, windows
-  and local moved within their floors. Realizing it exactly takes each opaque quad's core drawn
-  first with a depth value, so the later draws, the quad's own blended edge among them, skip the
-  pixels it covers (Skia Graphite's opaque pass): a depth attachment, a depth state in every
-  pipeline and a value per instance. A core-and-ring split with
-  no depth puts a pipeline switch after each such quad. Not spiked. On the intel, blending off takes
-  8.6 % off `frame/gpu/scrolling`'s device wait, of which the opaque interiors are most, as the
-  showcase's sidebar and its two large cards hold 1.8 of the frame's 2.3 MP of quads.
+- **A large opaque fill's core without blending** (apple, 2026-12-28, one binary, forward and back;
+  a trial, not in the tree): an unclipped solid box of full alpha over a set area draws its
+  template's interior through a pipeline with no blend, then its rim blended, in paint order. Apple's
+  GPU then drops what a core covers with no depth buffer. The interior's coverage is 1, so the pixels
+  are the same: each page of the first showcase at 2800 × 2000, byte for byte, with every such
+  fill split.
+
+  | split | cores | `main_pass/gpu/scrolling` | `frame/gpu/scrolling` | `resizing` | `alternating` |
+  | --- | --- | --- | --- | --- | --- |
+  | none | 0 | 93.3 µs | 302.7 µs | 313.7 µs | 336.1 µs |
+  | from 65536 px² | 4 | 80.9 µs | 289.6 µs | 296.8 µs | 325.9 µs |
+  | from 4096 px² | 27 | 83.0 µs | 295.9 µs | 313.9 µs | 335.5 µs |
+  | every one | 54 | 86.0 µs | 308.8 µs | 334.0 µs | 349.5 µs |
+  | no fill blends, edges wrong | | | 282.3 µs | 285.3 µs | 321.3 µs |
+
+  Any bar from 32768 to 262144 px² gives the same. Each split costs two pipeline switches, so few
+  large fills gain and many small ones lose. Not measured on another GPU; there turning quad blending
+  off moved no frame but the intel's `frame/gpu/scrolling`, 8.6 % off its device wait.
 - **The partial frame's copy-out**: 16 to 33 % of a partial frame on every host, and 75 % on the
   intel, whose GPU writes about 8 pixels a clock at 300 MHz; on the board the whole of it, as its
   partial frames do not draw (run 12). wgpu hands out

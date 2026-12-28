@@ -90,6 +90,8 @@ pub struct PannedContent {
     /// What the widget's box keeps around the view.
     pub padding: Spacing,
     pub content: Size,
+    /// Whether the content was wrapped in the view's width, so another width makes other content.
+    pub wraps: bool,
 }
 
 /// The size the content's widget had; `None` before its first layout.
@@ -187,11 +189,16 @@ impl PannedContent {
 }
 
 impl ViewRead {
-    /// Another size changes nothing for content that fits in both.
+    /// Another size changes nothing for content that fits in both, unless it wraps and the width is
+    /// another.
     fn is_stale(self, arranged: &Arranged) -> bool {
         let now = arranged.size(self.panned.widget);
-        now != self.size
-            && [self.size, now]
+        if now == self.size {
+            return false;
+        }
+        let width = |size: Option<Size>| size.map(|size| size.w);
+        (self.panned.wraps && width(now) != width(self.size))
+            || [self.size, now]
                 .into_iter()
                 .any(|size| size.is_none_or(|size| self.panned.pans_in(size)))
     }

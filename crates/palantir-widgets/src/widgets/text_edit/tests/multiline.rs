@@ -293,3 +293,44 @@ fn a_field_wraps_for_the_width_of_its_own_frame() {
     }
     assert_eq!((one, two), (30.0, 49.0));
 }
+
+/// A field records again for another width, which its text may wrap in otherwise, and for another
+/// height only where the text pans in the old one or the new. Two lines of 14 px text and the
+/// field's 5 px of padding and border on each side take 43.59375, and with the caret at their end a
+/// lower field scrolls by what it lacks. The frame after shows the same.
+#[test]
+fn a_field_records_again_for_a_height_only_where_its_text_pans() {
+    let id = WidgetId::from_hash("grows");
+    let shown = |h: &mut Harness, width: f32, height: f32| {
+        let mut passes = 0;
+        h.frame(|ui| {
+            passes += 1;
+            TextEdit::live(ui, id, &mut String::from("one\ntwo"))
+                .multiline(true)
+                .size((width, height))
+                .show(ui);
+        });
+        let scroll = h.state::<TextEditState>(id).unwrap().view.scroll.offset();
+        (scroll.y, passes)
+    };
+    let mut h = Harness::new(UVec2::new(300, 200));
+    h.ui_mut().set_focus(id);
+    shown(&mut h, 200.0, 80.0);
+    h.ui_mut().with_state::<TextEditState, _>(id, |_, state| {
+        state.edit.caret = TextPos::downstream(7);
+    });
+    shown(&mut h, 200.0, 80.0);
+    for (width, height, scroll, records) in [
+        (200.0, 60.0, 0.0, 1),
+        (200.0, 44.0, 0.0, 1),
+        (200.0, 43.0, 0.59375, 2),
+        (200.0, 30.0, 13.59375, 2),
+        (200.0, 60.0, 0.0, 2),
+        (201.0, 60.0, 0.0, 2),
+        (201.0, 70.0, 0.0, 1),
+    ] {
+        let label = format!("{width} x {height}");
+        assert_eq!(shown(&mut h, width, height), (scroll, records), "{label}");
+        assert_eq!(shown(&mut h, width, height), (scroll, 1), "{label}: after");
+    }
+}

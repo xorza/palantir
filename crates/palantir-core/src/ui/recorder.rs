@@ -286,7 +286,8 @@ impl Recorder {
     }
 
     /// The view `panned` has in its widget's box of the last layout, `None` before the first; this
-    /// frame records again if its layout gives another box and the content pans in either.
+    /// frame records again if its layout gives another box and the content pans in either, or if it
+    /// wraps and the width is another.
     #[doc(hidden)]
     pub fn hold_view(&mut self, panned: PannedContent) -> Option<Size> {
         let size = self.window.input.arranged.size(panned.widget);

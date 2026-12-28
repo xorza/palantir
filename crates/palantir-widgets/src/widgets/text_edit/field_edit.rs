@@ -57,15 +57,9 @@ impl FieldEdit {
     }
 
     /// The field's text as the last layout wraps it.
-    fn laid_out(&self, face: Face, window: &Window) -> TextLayout {
-        let size = window.layout_rect(self.id).map(|rect| rect.size);
-        self.layout(face, size)
-    }
-
-    /// The field's text in a box of `size`.
-    pub(super) fn layout(&self, face: Face, size: Option<Size>) -> TextLayout {
+    pub(super) fn laid_out(&self, face: Face, window: &Window) -> TextLayout {
         TextLayout::resolve(LayoutInput {
-            size,
+            size: window.layout_rect(self.id).map(|rect| rect.size),
             padding: face.padding,
             caret_width: face.caret_width,
             font: face.font,
