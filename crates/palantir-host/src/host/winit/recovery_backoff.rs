@@ -1,7 +1,7 @@
 //! [`RecoveryBackoff`]: when a host tries again to attach a device after a recovery failed, and
 //! when it stops.
 
-use palantir_core::parts::DeviceFloor;
+use palantir_render::parts::DeviceFloor;
 use std::time::{Duration, Instant};
 
 /// First wait after a failed attempt: a reset still running refuses an adapter for a while.
@@ -96,7 +96,7 @@ impl RecoveryBackoff {
 #[cfg(test)]
 mod tests {
     use crate::host::winit::recovery_backoff::{GIVE_UP_AFTER, RETRY_MIN, RecoveryBackoff};
-    use palantir_core::parts::DeviceFloor;
+    use palantir_render::parts::DeviceFloor;
     use std::time::{Duration, Instant};
 
     /// The wait doubles from 100 ms and holds at 1 s: 100, 200, 400, 800, 1000, 1000, 1000 ms.

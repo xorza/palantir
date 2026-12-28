@@ -60,7 +60,7 @@ const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
 impl GpuPaint for DepthTriangle {
     fn init(&mut self, ctx: &GpuInitCtx<'_>) {
-        let device = ctx.gpu.device();
+        let device = ctx.device;
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("visual.gpu_view.triangle.shader"),
             source: wgpu::ShaderSource::Wgsl(TRIANGLE_SHADER.into()),
@@ -70,8 +70,8 @@ impl GpuPaint for DepthTriangle {
             bind_group_layouts: &[],
             immediate_size: 0,
         });
-        self.pipeline = Some(ctx.gpu.device().create_render_pipeline(
-            &wgpu::RenderPipelineDescriptor {
+        self.pipeline = Some(
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("visual.gpu_view.triangle.pipeline"),
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
@@ -101,8 +101,8 @@ impl GpuPaint for DepthTriangle {
                 multisample: wgpu::MultisampleState::default(),
                 multiview_mask: None,
                 cache: None,
-            },
-        ));
+            }),
+        );
     }
 
     fn paint(&mut self, ctx: &mut GpuFrameCtx<'_>) {
@@ -112,7 +112,7 @@ impl GpuPaint for DepthTriangle {
         // Depth matches the target texture, which can be larger than `physical_size`, like the cube.
         let target_size = ctx.target.texture().size();
         if self.depth.as_ref().map(|(_, size)| *size) != Some(target_size) {
-            let texture = ctx.gpu.device().create_texture(&wgpu::TextureDescriptor {
+            let texture = ctx.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("visual.gpu_view.triangle.depth"),
                 size: target_size,
                 mip_level_count: 1,

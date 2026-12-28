@@ -2,10 +2,9 @@
 //! and reach-ins. **Not a supported API**; it breaks without notice.
 
 pub use palantir_core::internals::{
-    BENCH_DPR, BENCH_SURFACE, SHAPED_BUFFER_RING_FRAMES, SeededRng, TEXT_SCALE_STEP, Ui,
-    main_pass_counts,
+    BENCH_DPR, BENCH_SURFACE, SHAPED_BUFFER_RING_FRAMES, SeededRng, Ui, main_pass_counts,
 };
-pub use palantir_core::parts::PassCounts;
+pub use palantir_core::parts::{PassCounts, TEXT_SCALE_STEP};
 pub use palantir_host::internals::recorded_app;
 pub use palantir_render::internals::{
     BenchGpu, TargetSpec, TestGpu, Timing, headless_test_adapter, headless_test_gpu,

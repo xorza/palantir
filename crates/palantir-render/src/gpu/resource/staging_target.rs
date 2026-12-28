@@ -1,17 +1,18 @@
 //! [`StagingTarget`]: the small render target a device whose passes move their whole target draws
 //! a frame's writes to its pages into, which copies then take onto the pages.
 
+use crate::common::expiry_window::ExpiryWindow;
+use crate::device::gpu::Gpu;
 use crate::gpu::resource::color_pass;
 use crate::gpu::resource::decaying_texture::DecayingTexture;
 use crate::gpu::resource::viewed_texture::ViewedTexture;
 use crate::gpu::texel::{TargetSpec, TexelRegion};
 use glam::UVec2;
-use palantir_core::Gpu;
-use palantir_core::parts::{ExpiryWindow, URect};
+use palantir_core::parts::URect;
 
 /// A render target a frame's small writes to large textures land in first, each copied onto its
 /// texture after, for a device whose passes load and store their whole target
-/// ([`PassTraffic::WholeTarget`](palantir_core::parts::PassTraffic::WholeTarget)). A
+/// ([`PassTraffic::WholeTarget`](crate::device::pass_traffic::PassTraffic::WholeTarget)). A
 /// pass over a page for a few texels loads and stores all of them, 2.2 to 5.1 ms on V3D at 2048²,
 /// where a copy takes only its rectangle (`src/gpu/AGENTS.md`, Atlases). Every pass over it
 /// clears it. It grows to a frame's need and steps down to the peak of an expiry window, going
@@ -127,10 +128,10 @@ pub(crate) mod internals {
 
 #[cfg(test)]
 mod tests {
+    use crate::common::expiry_window::EXPIRY_FRAMES;
     use crate::gpu::resource::staging_target::StagingTarget;
     use crate::gpu::test_gpu::headless_test_gpu;
     use glam::UVec2;
-    use palantir_core::parts::EXPIRY_FRAMES;
 
     /// A staging grows in granules to a frame's need, keeps its texture through a window whose
     /// peak it holds, steps down after one with a smaller peak, and goes after one that drew

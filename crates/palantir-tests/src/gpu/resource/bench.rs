@@ -16,13 +16,13 @@ use crate::bench::backends::{Backend, Backends};
 use crate::bench::kind::{Kind, Scale};
 use criterion::{BatchSize, Criterion, Throughput};
 use glam::UVec2;
-use palantir_core::parts::{CopyPitch, RgbaF16};
-use palantir_core::{Gpu, GpuWait};
+use palantir_core::parts::RgbaF16;
 use palantir_render::internals::{
-    AtlasFormat, BAND_USAGE, BenchGpu, FRAME_SHARE_BYTES, GpuCtx, LUT_ROW_TEXELS, MoveDraw,
-    MoveRect, MoveRun, RowCopy, TargetSpec, TexelReadback, Timing, USAGE, UploadStaging, texel,
-    texture_format,
+    AtlasFormat, BAND_USAGE, BenchGpu, CopyPitch, FRAME_SHARE_BYTES, GpuCtx, LUT_ROW_TEXELS,
+    MoveDraw, MoveRect, MoveRun, RowCopy, TargetSpec, TexelReadback, Timing, USAGE, UploadStaging,
+    texel, texture_format,
 };
+use palantir_render::{Gpu, GpuWait};
 use std::ops::Range;
 
 pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {

@@ -11,9 +11,8 @@ use crate::host::winit::error::WinitHostError;
 use crate::host::winit::handle::{EventSender, HostHandle};
 use crate::host::winit::user_event::UserEvent;
 use crate::host::winit::{Bootstrap, HostDriver, HostPhase, WinitHost, platform};
-use palantir_core::{
-    App, Assets, FontScope, LoopPolicy, PowerPreference, TextShaper, WindowConfig, WindowToken,
-};
+use palantir_core::{App, Assets, FontScope, LoopPolicy, TextShaper, WindowConfig, WindowToken};
+use palantir_render::PowerPreference;
 use palantir_render::parts::FrameTiming;
 
 /// Startup configuration for [`WinitHost`].
@@ -146,9 +145,9 @@ where
 mod tests {
     use crate::host::winit::WinitHost;
     use palantir_core::{
-        App, Commands, FontScope, Frame, PowerPreference, TextShaper, Window, WindowConfig,
-        WindowToken,
+        App, Commands, FontScope, Frame, TextShaper, Window, WindowConfig, WindowToken,
     };
+    use palantir_render::PowerPreference;
     use palantir_render::parts::FrameTiming;
     use std::convert::Infallible;
     use std::vec;

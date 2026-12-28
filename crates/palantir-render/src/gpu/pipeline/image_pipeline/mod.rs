@@ -6,6 +6,7 @@
 //! [`GpuViewTargets`]. Both build against one binding shape, so a view composite binds like an
 //! image.
 
+use crate::device::gpu::Gpu;
 use crate::gpu::pipeline::frame_variant::VariantTarget;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::pipeline::runs::Runs;
@@ -22,8 +23,8 @@ use crate::renderer::render_buffer::image_flags::ImageFlags;
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::template_cover::TemplateCover;
 use glam::Vec2;
+use palantir_core::Span;
 use palantir_core::parts::{TextureId, wgsl};
-use palantir_core::{Gpu, Span};
 use rustc_hash::FxHashMap;
 use std::mem::offset_of;
 

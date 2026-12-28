@@ -1,6 +1,10 @@
 //! [`PageList`]: the pages of one texel format, the items packed on them, and the textures of
 //! their own it hands items too large for a page.
 
+use crate::common::clock_sweep;
+use crate::common::clock_sweep::{AGE_EVICTIONS_MAX, AGE_SCAN_MAX, ClockSweep, Verdict};
+use crate::common::expiry_window::EXPIRY_FRAMES;
+use crate::common::generational_slab::{GenerationalSlab, SlabKey};
 use crate::gpu::atlas::Evictions;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::atlas_handle::{Allocation, AtlasHandle, Evicted, Placement};
@@ -12,10 +16,6 @@ use crate::gpu::atlas::scratch_cache::ScratchCache;
 use crate::gpu::atlas::tenant::ItemOwner;
 use crate::gpu::resource::shelf_packer::ShelfPacker;
 use glam::{U16Vec2, UVec2};
-use palantir_core::parts::{
-    AGE_EVICTIONS_MAX, AGE_SCAN_MAX, ClockSweep, EXPIRY_FRAMES, GenerationalSlab, SlabKey, Verdict,
-    clock_sweep,
-};
 use std::ops::Range;
 
 pub(crate) mod move_budget;

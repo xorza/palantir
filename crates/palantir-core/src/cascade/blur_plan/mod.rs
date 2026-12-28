@@ -9,7 +9,7 @@
 //!   the composite reads that level through a cubic B-spline (Sigg and Hadwiger), or texel for
 //!   texel at level 0. Each stage keeps an impulse's mean and adds a known variance at every phase
 //!   (Marsden's identity for the B-spline), so the residual's taps are solved to the exact
-//!   remainder, cut at `ShadowGeometry::REACH_SIGMAS`; the whole stays within 0.31 % of a
+//!   remainder, cut at `LoweredShadowGeometry::REACH_SIGMAS`; the whole stays within 0.31 % of a
 //!   Gaussian's peak. Refused: a half-resolution capture, whose box moves an impulse's mean with
 //!   its phase (15.7 % of the peak at σ 2); dual Kawase, whose strength steps by iteration count;
 //!   bilinear upscaling, which shows the lattice.
@@ -30,7 +30,7 @@
 
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::math::libm_ext::Libm;
-use crate::shape::paint::lowered_shadow::ShadowGeometry;
+use crate::shape::paint::lowered_shadow::LoweredShadowGeometry;
 use glam::UVec2;
 
 /// A backdrop blur's stages, each of whose variances is fixed, and the residual Gaussian that takes
@@ -182,7 +182,7 @@ impl BlurPlan {
 const MAX_STEPS: u32 = 64;
 
 /// The taps a side a residual of `variance` texel² takes: its σ cut at
-/// `ShadowGeometry::REACH_SIGMAS`, none for no residual.
+/// `LoweredShadowGeometry::REACH_SIGMAS`, none for no residual.
 #[expect(
     clippy::cast_sign_loss,
     reason = "a multiple of a square root is not negative"
@@ -191,7 +191,7 @@ fn residual_radius(variance: f64) -> usize {
     if variance == 0.0 {
         return 0;
     }
-    let reach = f64::from(ShadowGeometry::REACH_SIGMAS) * variance.sqrt();
+    let reach = f64::from(LoweredShadowGeometry::REACH_SIGMAS) * variance.sqrt();
     (reach.ceil() as usize).clamp(1, BlurPlan::MAX_RADIUS)
 }
 

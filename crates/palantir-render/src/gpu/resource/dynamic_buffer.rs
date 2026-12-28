@@ -5,9 +5,10 @@
 //! scratch: one frame of a million glyph quads leaves no 32 MiB buffer for the window's life. No
 //! content-hash dedup: a belt memcpy is cheaper than FxHash of the same bytes.
 
+use crate::common::expiry_window::ExpiryWindow;
+use crate::device::gpu::FilledBuffer;
+use crate::device::gpu::Gpu;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
-use palantir_core::Gpu;
-use palantir_core::parts::{ExpiryWindow, FilledBuffer};
 use std::marker::PhantomData;
 use tinyvec::ArrayVec;
 
@@ -132,7 +133,7 @@ impl<T: bytemuck::Pod> DynamicBuffer<T> {
 
     /// Writes `parts` one after another from offset 0 of a buffer of `wanted` items: a new one
     /// where `wanted` moved, created holding the bytes
-    /// ([`Gpu::create_filled_buffer`](palantir_core::Gpu::create_filled_buffer)), with no
+    /// ([`Gpu::create_filled_buffer`](crate::Gpu::create_filled_buffer)), with no
     /// belt staging copy or `copy_buffer_to_buffer`.
     fn upload(&mut self, ctx: &mut GpuCtx<'_>, parts: &[&[T]], wanted: usize) {
         if wanted != self.capacity {
@@ -208,11 +209,11 @@ const fn grown_capacity(needed_len: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use crate::common::expiry_window::EXPIRY_FRAMES;
+    use crate::device::gpu_wait::GpuWait;
     use crate::gpu::resource::dynamic_buffer::{BufferSpec, DynamicBuffer, grown_capacity};
     use crate::gpu::resource::map_state::MapState;
     use crate::gpu::test_gpu::{headless_test_gpu, isolated_headless_test_gpu};
-    use palantir_core::GpuWait;
-    use palantir_core::parts::EXPIRY_FRAMES;
 
     /// A buffer grows to the next power of two of an upload, keeps it through the expiry window
     /// that upload fell in, steps down to the next window's peak at its end, 10 items to 16, and

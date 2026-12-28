@@ -9,10 +9,10 @@ use crate::bench::backends::Backends;
 use crate::bench::kind::{Kind, Scale};
 use criterion::{Criterion, Throughput};
 use glam::U16Vec2;
-use palantir_core::parts::PassTraffic;
 use palantir_render::internals::{
     AtlasFormat, AtlasPool, AtlasTextures, BakeTable, CutoutKey, CutoutPlacements, CutoutTables,
-    GpuCtx, PageListConfig, PassTimer, PerFormat, PoolConfig, QuadPipeline, Timing, UploadStaging,
+    GpuCtx, PageListConfig, PassTimer, PassTraffic, PerFormat, PoolConfig, QuadPipeline, Timing,
+    UploadStaging,
 };
 use palantir_render::parts::CutoutPlacing;
 use std::time::Duration;

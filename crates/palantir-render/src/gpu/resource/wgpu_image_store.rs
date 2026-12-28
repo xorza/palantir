@@ -1,6 +1,7 @@
 //! GPU textures and bind groups for registered images, created, rewritten and
 //! freed as the registry asks.
 
+use crate::device::gpu::Gpu;
 use crate::gpu::resource::effect_image_groups::{EffectImageGroups, EffectImages};
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::gpu::resource::viewed_texture::ViewedTexture;
@@ -8,7 +9,7 @@ use crate::gpu::texel;
 use crate::gpu::texel::TargetSpec;
 use glam::UVec2;
 use palantir_core::parts::{BenchOnly, ImageStore, TextureId, TextureLimit};
-use palantir_core::{Gpu, Image, ImageSizeError, RgbaF32, SrgbaU8};
+use palantir_core::{Image, ImageSizeError, RgbaF32, SrgbaU8};
 use rustc_hash::FxHashMap;
 use std::array;
 use std::cell::{Cell, Ref, RefCell, RefMut};

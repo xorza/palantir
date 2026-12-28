@@ -1,12 +1,13 @@
 //! [`Capture`]: a region of a texture on its way back from the device.
 
+use crate::device::gpu::Gpu;
 use crate::gpu::pipeline::blit_pipeline;
 use crate::gpu::resource::readback_staging::ReadbackStaging;
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::gpu::texel;
 use crate::gpu::texel::TargetSpec;
+use palantir_core::Image;
 use palantir_core::parts::URect;
-use palantir_core::{Gpu, Image};
 use std::iter;
 
 const BYTES_PER_PIXEL: u32 = 4;
@@ -193,9 +194,9 @@ impl Capture {
 #[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
+    use crate::device::gpu::Gpu;
     use crate::gpu::resource::readback_staging::ReadbackStaging;
     use crate::gpu::surface::capture::{Capture, ChannelOrder};
-    use palantir_core::Gpu;
 
     impl Capture {
         pub fn never_landing(gpu: &Gpu) -> Self {

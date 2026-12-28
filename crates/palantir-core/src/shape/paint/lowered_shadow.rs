@@ -18,13 +18,13 @@ pub struct LoweredShadow {
 
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
-pub struct ShadowGeometry {
+pub struct LoweredShadowGeometry {
     pub offset: Vec2,
     pub blur: f32,
     pub spread: f32,
 }
 
-impl ShadowGeometry {
+impl LoweredShadowGeometry {
     #[doc(hidden)]
     #[inline]
     pub const fn from_lanes([x, y, blur, spread]: [f32; 4]) -> Self {
@@ -77,8 +77,8 @@ impl LoweredShadow {
     }
 
     #[inline]
-    pub fn geometry(self) -> ShadowGeometry {
-        ShadowGeometry::from_lanes(self.geometry_f16.lanes())
+    pub fn geometry(self) -> LoweredShadowGeometry {
+        LoweredShadowGeometry::from_lanes(self.geometry_f16.lanes())
     }
 
     #[inline]
@@ -86,8 +86,8 @@ impl LoweredShadow {
         self.inset_flag != 0
     }
 
-    /// A drop shadow is the offset source inflated by its [halo](ShadowGeometry::halo), an inset
-    /// one stays inside the source.
+    /// A drop shadow is the offset source inflated by its [halo](LoweredShadowGeometry::halo), an
+    /// inset one stays inside the source.
     pub(crate) fn paint_rect(self, source: Rect) -> Rect {
         if self.inset() {
             return source;

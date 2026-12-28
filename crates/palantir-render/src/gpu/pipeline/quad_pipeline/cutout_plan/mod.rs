@@ -29,7 +29,7 @@ use crate::renderer::render_buffer::shadow_instance::{ShadowInstance, ShadowKind
 use crate::renderer::repaint_scissors::RepaintScissors;
 use bytemuck::{Pod, Zeroable};
 use glam::{U16Vec2, UVec2, Vec2};
-use palantir_core::parts::{AA_HALF_WIDTH, ShadowGeometry, URect, corners};
+use palantir_core::parts::{AA_HALF_WIDTH, LoweredShadowGeometry, URect, corners};
 use palantir_core::{Rect, Size};
 use std::cmp::Reverse;
 use std::mem;
@@ -91,7 +91,7 @@ impl CutoutCorner {
         reason = "a side is at most `MAX_SIDE`, exact in f32"
     )]
     fn texels(&self, seen: Rect, sigma: f32, side: u32) -> TexelSpan {
-        let reach = ShadowGeometry::REACH_SIGMAS * sigma + AA_HALF_WIDTH;
+        let reach = LoweredShadowGeometry::REACH_SIGMAS * sigma + AA_HALF_WIDTH;
         let scale = CutoutPlan::TEXELS_PER_SIGMA / sigma;
         let a = (seen.min - self.center) * self.sign;
         let b = (seen.max() - self.center) * self.sign;
@@ -479,7 +479,7 @@ impl CutoutPlan {
     )]
     fn side(key: CutoutKey) -> u32 {
         let sigma = key.sigma();
-        let reach = ShadowGeometry::REACH_SIGMAS * sigma + AA_HALF_WIDTH;
+        let reach = LoweredShadowGeometry::REACH_SIGMAS * sigma + AA_HALF_WIDTH;
         ((key.r() + 2.0 * reach) * (Self::TEXELS_PER_SIGMA / sigma)) as u32 + 2
     }
 
@@ -569,7 +569,7 @@ impl CutoutPlan {
         }
         let shadow = ShadowBox::of(quad);
         let center = quad.header.rect.center() + shadow.center;
-        let reach = ShadowGeometry::REACH_SIGMAS * sigma + AA_HALF_WIDTH;
+        let reach = LoweredShadowGeometry::REACH_SIGMAS * sigma + AA_HALF_WIDTH;
         let (lo, hi) = (center - shadow.half, center + shadow.half);
         // Each square runs `r + reach` inward and `reach` outward.
         let span = |edge: f32, r: f32, inward: f32| {
@@ -622,7 +622,8 @@ impl ShadowBox {
         let [x, y, sigma, spread] = quad.geometry.lanes();
         let half = Vec2::new(quad.header.rect.size.w, quad.header.rect.size.h) * 0.5;
         let (center, half, spread) = if quad.kind == ShadowKind::DROP {
-            let source = half - Vec2::splat(ShadowGeometry::REACH_SIGMAS * sigma + spread.max(0.0));
+            let source =
+                half - Vec2::splat(LoweredShadowGeometry::REACH_SIGMAS * sigma + spread.max(0.0));
             (
                 Vec2::ZERO,
                 (source + Vec2::splat(spread)).max(Vec2::ZERO),

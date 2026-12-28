@@ -2,6 +2,8 @@
 //! per-instance stream `vs_shadow` reads. The CPU half is [`CutoutPlan`], which places its tables
 //! through the shared [`CutoutPlacements`].
 
+use crate::device::gpu::Gpu;
+use crate::device::pass_traffic::PassTraffic;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::atlas_textures::{self, AtlasTextures};
 use crate::gpu::pipeline::atlas_binding::ATLAS_GROUP;
@@ -17,8 +19,7 @@ use crate::gpu::resource::shelf_packer::ShelfPacker;
 use crate::gpu::resource::staging_target::StagingTarget;
 use bytemuck::{Pod, Zeroable};
 use glam::{IVec2, UVec2, Vec2};
-use palantir_core::Gpu;
-use palantir_core::parts::{PassTraffic, URect};
+use palantir_core::parts::URect;
 use std::mem::offset_of;
 
 /// The bake pipeline and this frame's tables; where each key's table sits is the backend's

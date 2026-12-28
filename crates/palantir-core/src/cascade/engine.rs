@@ -6,7 +6,7 @@ use crate::cascade::cascade_input_hash::CascadeInputHash;
 use crate::cascade::cascade_key::{CascadeKey, CascadeReuse};
 use crate::cascade::cascade_source::CascadeSource;
 use crate::cascade::counters::CascadeCounters;
-use crate::cascade::paint::Paint;
+use crate::cascade::paint::PaintRow;
 use crate::cascade::paint_rect::{self, PaintRectCtx};
 use crate::cascade::plane_cascade::PlaneCascade;
 use crate::cascade::rows::arrow_group_row::ArrowGroupRow;
@@ -288,7 +288,7 @@ pub struct CascadeEngine {
     stack: Vec<Frame>,
     /// One node's rows on the incremental path, cleared per node, so the buffer never holds more
     /// than one node.
-    paint_rows: Vec<Paint>,
+    paint_rows: Vec<PaintRow>,
     pub counters: CascadeCounters,
 }
 
@@ -680,12 +680,12 @@ pub(crate) mod internals {
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::cascade::engine::CascadeEngine;
-    use crate::cascade::paint::Paint;
+    use crate::cascade::paint::PaintRow;
     use crate::internals::heap;
 
     impl CascadeEngine {
         /// The last node's rows the incremental walk recomputed.
-        pub fn paint_rows(&self) -> &[Paint] {
+        pub fn paint_rows(&self) -> &[PaintRow] {
             &self.paint_rows
         }
 

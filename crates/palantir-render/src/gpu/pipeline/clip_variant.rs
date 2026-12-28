@@ -1,7 +1,7 @@
 //! A color pipeline and its twin that takes the rounded clips.
 
+use crate::device::gpu::Gpu;
 use crate::gpu::resource::pipeline_recipe::{Pipeline, PipelineRecipe};
-use palantir_core::Gpu;
 
 /// Whether a frame's draws name rounded clips; picks the half of a [`ClipVariant`] its passes bind.
 #[doc(hidden)]
@@ -38,7 +38,7 @@ impl Clipping {
 }
 
 /// A color render pipeline in two halves built from one recipe: with `PALANTIR_CLIPS` off, which
-/// `primitives/wgsl/frame.wgsl` reads to fold a clip coverage of 1 away, and on. A frame whose
+/// `effect/wgsl/frame.wgsl` reads to fold a clip coverage of 1 away, and on. A frame whose
 /// draws name no rounded clip binds the first, as the clip's code cost such a frame 16 to 23 % of
 /// its main pass on an Apple GPU (`docs/PERF.md`, "The clip folded away where no draw names
 /// one"). Speed alone: both halves give the same pixels for a draw of no chain.

@@ -9,6 +9,7 @@ use crate::widgets::edit::Edit;
 use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
 use palantir_core::parts::{On, domain};
+use palantir_core::widget::domain::is_invisible;
 use palantir_core::widget::{ConfigureDefaults, HandlerCtx, Widget, WidgetInput};
 use palantir_core::{
     Axis, Chrome, ClipMode, Configure, ContentHash, CursorIcon, DragPhase, GridCell, KeyFilter,
@@ -280,7 +281,7 @@ impl Panes {
         let floor = |pane| Some(self.axis.main(window.content_floor(pane)?));
         let first = extent(self.first)?;
         let span = first + extent(self.second)?;
-        (!domain::is_invisible(span)).then_some(Seam {
+        (!is_invisible(span)).then_some(Seam {
             first,
             span,
             floors,

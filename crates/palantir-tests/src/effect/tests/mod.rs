@@ -15,16 +15,17 @@ use palantir_core::internals::{
 use palantir_core::parts::{
     CaptureReach, ChangesSince, EffectChange, EffectId, EffectModule, EffectRegistry, KindId,
 };
-use palantir_core::suite_internals::{assert_panics_with, srgb_reference};
+use palantir_core::suite_internals::{panic_probe, srgb_reference};
 use palantir_core::{
     BackdropEffect, BackdropReach, Chrome, ColorEffect, Configure, EffectError, EffectName,
     EffectPaint, EffectParam, EffectParams, EffectSource, EntryMismatch, FramePaint, FrostedParams,
-    GlassParams, Gpu, Image, ImageHandle, Lens, Material, MaterialEffect, MotionRole, Paint,
+    GlassParams, Image, ImageHandle, Lens, Material, MaterialEffect, MotionRole, Paint,
     PaintAnimation, PaintRepeat, ParamMismatch, ParamType, Preference, PressEffect, PressParams,
     Rect, ReducedEffect, Reduction, Reductions, RgbaF32, Shape, SizeSpec, SrgbaU8, Theme,
     ThemeEffectError, UiPreferences,
 };
 use palantir_host::{Harness, HarnessDepth};
+use palantir_render::Gpu;
 use palantir_render::internals::{
     EffectCaptureDraw, EffectRead, PaintCall, headless_test_gpu, isolated_headless_test_gpu,
 };

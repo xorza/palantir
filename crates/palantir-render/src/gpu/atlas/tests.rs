@@ -1,6 +1,8 @@
 //! The pool against a reference model over a long seeded run of inserts, releases, draws, pins and
 //! frames.
 
+use crate::common::clock_sweep::GRACE_FRAMES;
+use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::atlas_handle::{Allocation, AtlasHandle, Placement};
 use crate::gpu::atlas::page_list::page::Page;
@@ -10,7 +12,6 @@ use crate::gpu::atlas::tenant::Tenant;
 use crate::gpu::atlas::{AtlasPool, error::AtlasError};
 use glam::{U16Vec2, UVec2};
 use palantir_core::internals::SeededRng;
-use palantir_core::parts::{EXPIRY_FRAMES, GRACE_FRAMES};
 use std::collections::BTreeMap;
 use std::ops::Range;
 

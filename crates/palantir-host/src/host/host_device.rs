@@ -9,10 +9,10 @@ use std::rc::Rc;
 use crate::host::host_cpu::HostCpu;
 use crate::host::window_frames::presenter::built_frame::BuiltFrame;
 use palantir_core::parts::TextureLimit;
-use palantir_core::{DeviceRequirements, Gpu};
 use palantir_render::parts::{
     BackendResources, FrameTiming, TextureBinding, WgpuBackend, WgpuImageStore,
 };
+use palantir_render::{DeviceRequirements, Gpu};
 
 /// The one [`WgpuBackend`] every window of a host renders through, and what each device's backend
 /// is built from.

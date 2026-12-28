@@ -4,7 +4,7 @@ use crate::animation::tests::support::{self, SLOT};
 use glam::Vec2;
 use palantir_core::internals::AnimationMapTyped;
 use palantir_core::parts::{Libm, MAX_ANIMATION_DT};
-use palantir_core::suite_internals::{domain, panic_probe};
+use palantir_core::suite_internals::{assert_close, panic_probe};
 use palantir_core::widget::Lerp;
 use palantir_core::{AnimationRequest, AnimationSpec, Easing, PaintCurve, RgbaF32, Size};
 use std::time::Duration;
@@ -82,7 +82,7 @@ fn one_floor_animates_a_small_change_under_either_motion() {
             "duration" => f64::from(delta * 0.016),
             _ => f64::from(delta) * spring_travel,
         };
-        domain::assert_close(
+        assert_close(
             moving.value,
             expected,
             1e-10,
@@ -115,7 +115,7 @@ fn one_floor_animates_a_small_change_under_either_motion() {
     let lightness = |c: RgbaF32| f64::from(c.r).libm_cbrt();
     let expected =
         (lightness(rest) + (lightness(hover) - lightness(rest)) * spring_travel).libm_powi(3);
-    domain::assert_close(
+    assert_close(
         moving.value.r,
         expected,
         1e-8,

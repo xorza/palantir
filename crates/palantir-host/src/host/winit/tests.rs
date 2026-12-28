@@ -17,7 +17,8 @@ use crate::host::winit::system_report::WatchEvent;
 use crate::host::winit::user_event::UserEvent;
 use crate::host::winit::wake_latch::WakeLatch;
 use crate::host::winit::{Bootstrap, HostPhase, finish_run, platform};
-use palantir_core::{GpuRequestError, Ui, WindowToken};
+use palantir_core::{Ui, WindowToken};
+use palantir_render::GpuRequestError;
 use palantir_render::parts::{
     Acquired, FirstWindow, HostGpuConfig, SurfaceManager, SurfaceStartup, TargetContents,
 };

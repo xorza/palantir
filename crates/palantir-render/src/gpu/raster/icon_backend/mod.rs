@@ -6,6 +6,7 @@
 //! raster warmed earlier would have to guess it, and one deferred would leave the frame without the
 //! icon.
 
+use crate::device::gpu::Gpu;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_textures::AtlasTextures;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
@@ -15,7 +16,6 @@ use crate::gpu::raster::raster_atlas::Found;
 use crate::gpu::raster::raster_pass::{Filed, RasterPass, RasterTenant};
 use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::renderer::render_buffer::icon_draw_row::IconDrawRow;
-use palantir_core::Gpu;
 use palantir_core::parts::{IconRasterKey, IconRasterizer, IconRegistry};
 
 #[derive(Debug)]

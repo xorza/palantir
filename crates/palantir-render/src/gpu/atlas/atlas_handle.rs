@@ -1,9 +1,9 @@
 //! [`AtlasHandle`]: an item of the pool, [`Placement`], where it sits now, and [`Allocation`],
 //! both for a new item.
 
+use crate::common::generational_slab::SlabKey;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use glam::U16Vec2;
-use palantir_core::parts::SlabKey;
 
 /// An item a tenant holds: its list, and its key in the list's slab. A move keeps the handle; a
 /// release or an eviction removes the key, so a handle kept past it reads as stale.

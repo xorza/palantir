@@ -1029,8 +1029,8 @@ mod cutout_census_tests {
 }
 
 /// Screenshots through the public offscreen path: a frame asks, a later frame holds the image,
-/// and the image is the frame's pixels, which [`Gpu::read_back`](palantir_core::Gpu::read_back) of
-/// the target gives independently.
+/// and the image is the frame's pixels, which `Harness::read_back` gives on
+/// its own.
 #[expect(
     clippy::disallowed_types,
     reason = "the targets are made in the formats under test, which only wgpu names"

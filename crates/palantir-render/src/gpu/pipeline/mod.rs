@@ -18,8 +18,8 @@ mod runs;
 pub(crate) mod shape_template;
 pub(crate) mod viewport_push;
 
+use crate::device::device_requirements::IMMEDIATES_BYTES;
 use crate::gpu::pipeline::viewport_push::ViewportPush;
-use palantir_core::parts::IMMEDIATES_BYTES;
 
 const _: () = assert!(
     ViewportPush::BYTES as u32 == IMMEDIATES_BYTES,

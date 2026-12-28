@@ -1,12 +1,13 @@
 //! Where a frame's blurs lie in the textures they share, worked out with no device.
 
+use crate::device::pass_traffic::PassTraffic;
 use crate::gpu::backdrop::backdrop_blur::BlurJob;
 use crate::gpu::pipeline::effect_pipeline::backdrop_groups::ResultTexture;
 use crate::gpu::resource::decaying_texture::Extent;
 use crate::gpu::resource::shelf_packer::ShelfPacker;
 use crate::gpu::texel::TargetFormat;
 use glam::UVec2;
-use palantir_core::parts::{PassTraffic, URect};
+use palantir_core::parts::URect;
 use std::ops::Range;
 
 /// The places of a frame's jobs in the capture, the levels and the scratch, apart from the passes

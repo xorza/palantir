@@ -1045,7 +1045,8 @@ Gpu
 
 GpuFrameCtx
     struct GpuFrameCtx<'a>: Debug
-        pub gpu: &'a Gpu
+        pub device: &'a Device
+        pub queue: &'a Queue
         pub encoder: &'a mut CommandEncoder
         pub target: &'a TextureView
         pub physical_size: UVec2
@@ -1057,7 +1058,8 @@ GpuFrameCtx
 
 GpuInitCtx
     struct GpuInitCtx<'a>: Debug
-        pub gpu: &'a Gpu
+        pub device: &'a Device
+        pub queue: &'a Queue
         pub target_format: TextureFormat
         pub text: &'a TextShaper
 

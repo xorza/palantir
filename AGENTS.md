@@ -41,16 +41,16 @@ Within a crate a top-level module imports only modules to its left, by its full 
 ```text
 core    common → primitives → {animation, text, display, window, clipboard, image_registry,
                                diagnostics, effect}
-               → {shape, icons, device} → scene → layout → cascade → {damage, input}
+               → {shape, icons, gpu_paint} → scene → layout → cascade → {damage, input}
                → theme → ui → widget_core
-render  renderer → gpu
+render  common → {renderer, device} → gpu
 host    driver → host
 ```
 
 and so do the submodules of `primitives`:
 
 ```text
-{math, wgsl, preference, reduction} → packed → color → geometry → file
+{math, preference, reduction} → packed → color → geometry → file
        → {brush, identity, layout, text} → effect → {paint, input}
 ```
 
@@ -101,7 +101,16 @@ and so do the submodules of `primitives`:
   items private there; the presenter hands the record its damage base, its screenshots and its debug
   marks, so that is another design.
 - **The system clipboard is the host's**, behind core's `SystemClipboard`, as egui and iced keep
-  arboard in their winit crates. `GpuPaint` is core's with wgpu, as `Window` keeps the callbacks.
+  arboard in their winit crates.
+- **The device is render's, and `GpuPaint` alone is core's with wgpu**, as `Window` keeps the
+  callbacks: a paint gets wgpu's own `device` and `queue`, as
+  [egui-wgpu](https://github.com/emilk/egui/blob/main/crates/egui-wgpu/src/renderer.rs) and
+  [iced](https://github.com/iced-rs/iced/blob/master/wgpu/src/primitive.rs) hand theirs. Refused:
+  `Gpu` in the two contexts, which brings the device's request, requirements and health into core
+  for one field; the callbacks behind `Any`, for a core with no wgpu, which moves a mismatch to run
+  time.
+- **The WGSL that pipelines and effects share is core's, in `effect::wgsl`**, as the contract an
+  effect is checked against at its load includes it; what the pipelines alone include is render's.
 - **Core and render have no `winit` feature**: what only a window reaches, as `SurfaceError`,
   compiles there always, and `palantir` gates its re-export. Refused: a feature of each crate for a
   few items that need no dependency.
@@ -179,9 +188,9 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 - **A crate stays for what palantir should not write**: the GPU, windows, text shaping, SVG and
   the clipboard. The system's settings and its memory pressure are read here, one `SystemWatch` a
   platform, as the power-saver mode already needed a file for each. What palantir needs a small
-  part of is written here, as `common::executor`, `common::bit_set`, the `Soa` derive and the glyph
-  rasterizer over skrifa's outlines are, where a crate costs more of the tree than its code saves.
-  Refused: a git dependency, which `cargo publish` refuses.
+  part of is written here, as `executor`, `bit_set`, the `Soa` derive and the glyph rasterizer over
+  skrifa's outlines are, where a crate costs more of the tree than its code saves. Refused: a git
+  dependency, which `cargo publish` refuses.
 - **A thread starts through `common::thread`**, which names it; `clippy.toml` refuses the direct
   calls. One thread waits for everything a platform's `SystemWatch` follows, and none where the
   system calls back by itself, as macOS does. Refused: a thread for each source, which sleeps
@@ -402,9 +411,9 @@ each crate's unit tests after its library.
   ([resolver](https://doc.rust-lang.org/cargo/reference/resolver.html#dev-dependency-cycles)); a
   `tests/` folder per crate, a link each; benches in the crates, which gives each published one
   criterion.
-- **`palantir-widgets` tests itself through `palantir-host`**, and the host's few tests with widgets
-  the reverse: neither depends on the other as it ships. The two dev-dependencies are paths with no
-  version, which `cargo publish` strips.
+- **`palantir-widgets` tests itself through `palantir-host`**, and the host's tests that drive
+  widgets the reverse: neither depends on the other as it ships. The two dev-dependencies are paths
+  with no version, which `cargo publish` strips.
 - **A reach-in to private items** sits at the end of its file, in the module its callers name:
   - `internals` under `#[cfg(feature = "internals")]`, for a bench or another crate's test;
   - `suite_internals` under `#[cfg(feature = "suite-internals")]`, for another crate's tests alone,

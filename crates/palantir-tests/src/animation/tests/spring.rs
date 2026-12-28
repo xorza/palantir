@@ -4,7 +4,7 @@
 use crate::animation::tests::support::{self, Release, SLOT};
 use palantir_core::internals::{AnimationClock, AnimationMapTyped, AnimationMotion, Spring};
 use palantir_core::parts::{Libm, PassStamp};
-use palantir_core::suite_internals::domain;
+use palantir_core::suite_internals::assert_close;
 use palantir_core::widget::Animatable;
 use palantir_core::{AnimationKey, AnimationRequest, AnimationSpec, Easing, RgbaF32};
 
@@ -97,13 +97,13 @@ fn closed_form_matches_the_analytic_solution_in_every_damping_regime() {
         );
         let step = spring.step(&1.0_f32, &0.0, 0.1);
         assert!(!step.settled, "{label}: a unit displacement is not settled");
-        domain::assert_close(
+        assert_close(
             step.offset,
             expect_pos,
             1e-6,
             "f32 transition coefficients against the analytic position",
         );
-        domain::assert_close(
+        assert_close(
             step.velocity,
             expect_velocity,
             1e-5,
@@ -138,7 +138,7 @@ fn travel_does_not_depend_on_how_the_frames_partition_it() {
     assert!((185.0..190.0).contains(&once), "fixture sanity: got {once}");
     for steps in [2, 10, 100] {
         let split = travel(steps);
-        domain::assert_close(
+        assert_close(
             split,
             once,
             0.01,
@@ -167,8 +167,8 @@ fn the_critically_damped_boundary_has_no_seam() {
         // would hold its width as the offset shrinks.
         let bound = 0.007 * f64::from(offset) + 6e-8;
         let why = "the damping offset times the slope, plus an ulp";
-        domain::assert_close(under, critical, bound, why);
-        domain::assert_close(over, critical, bound, why);
+        assert_close(under, critical, bound, why);
+        assert_close(over, critical, bound, why);
     }
 }
 
@@ -229,7 +229,7 @@ fn spring_step_at_max_dt_stays_bounded() {
     // 0.1 + 13 sin 0.1)` ≈ 279.96.
     let t = f64::from(0.1f32);
     let expected = 80.0 + 320.0 * (-13.0 * t).libm_exp() * (t.libm_cos() + 13.0 * t.libm_sin());
-    domain::assert_close(r.value, expected, 1e-4, "a few f32 ulps at 280");
+    assert_close(r.value, expected, 1e-4, "a few f32 ulps at 280");
 }
 
 /// A frame may run `build` twice; the integrator advances once a frame.

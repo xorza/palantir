@@ -1,11 +1,11 @@
 //! [`ScratchCache`]: the textures of their own a list hands an item too large for a page.
 
+use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::gpu::atlas::Evictions;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::error::AtlasError;
 use crate::gpu::atlas::tenant::ItemOwner;
 use glam::UVec2;
-use palantir_core::parts::EXPIRY_FRAMES;
 
 /// The least side [`approx_side`] gives, Skia's `kMinApproxSize`.
 const APPROX_MIN: u32 = 16;

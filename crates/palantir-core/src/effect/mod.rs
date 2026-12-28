@@ -22,6 +22,7 @@ pub(crate) mod effect_registry;
 pub(crate) mod effect_source;
 pub(crate) mod error;
 pub(crate) mod stock;
+pub(crate) mod wgsl;
 
 /// The most bytes an instance's parameters hold, so one storage buffer row serves any effect.
 pub(crate) const MAX_PARAMS_SIZE: usize = 256;

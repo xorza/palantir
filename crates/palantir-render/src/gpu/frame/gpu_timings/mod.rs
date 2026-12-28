@@ -28,10 +28,11 @@ mod query_tracer;
 #[cfg(feature = "internals")]
 mod wall_clock_tracer;
 
+use crate::device::gpu::Gpu;
 use crate::gpu::frame::gpu_timings::query_tracer::QueryTracer;
 use crate::gpu::frame::main_segment::MainSegment;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
-use palantir_core::{BatchKind, Gpu, GpuPassStats};
+use palantir_core::{BatchKind, GpuPassStats};
 
 /// Whether the backend times the frames it submits, which a host opts into.
 #[doc(hidden)]
@@ -156,9 +157,9 @@ impl GpuTimings {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
+    use crate::device::gpu::Gpu;
     use crate::gpu::frame::gpu_timings::GpuTimings;
     use crate::gpu::frame::gpu_timings::wall_clock_tracer::WallClockTracer;
-    use palantir_core::Gpu;
 
     impl GpuTimings {
         /// The timings of a run of passes a bench times between [`Mark::RunStart`] and

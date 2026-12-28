@@ -23,10 +23,10 @@ use crate::host::offscreen::offscreen_host_builder::OffscreenHostBuilder;
 use crate::host::realtime_clock::RealtimeClock;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
 use palantir_core::{
-    App, Assets, ColorScheme, FontScope, FrameReport, Gpu, GpuWait, InputDelta, InputEvent,
-    Reductions, SystemScale, UiCommands, Window, WindowCommand, WindowToken,
+    App, Assets, ColorScheme, FontScope, FrameReport, InputDelta, InputEvent, Reductions,
+    SystemScale, UiCommands, Window, WindowCommand, WindowToken,
 };
-use palantir_render::RenderTarget;
+use palantir_render::{Gpu, GpuWait, RenderTarget};
 
 /// The offscreen analog of `WinitHost`, rendering into a texture.
 #[derive(Debug)]

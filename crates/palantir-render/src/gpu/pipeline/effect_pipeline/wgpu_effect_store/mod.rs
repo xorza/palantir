@@ -1,12 +1,12 @@
 //! The pipelines of the effects a host loaded, built where a use becomes known.
 
+use crate::device::gpu::Gpu;
 use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
 use crate::gpu::pipeline::effect_pipeline::effect_device::{EffectDevice, EffectTarget};
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::renderer::render_buffer::effect_draw_row::EffectKey;
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::template_cover::TemplateCover;
-use palantir_core::Gpu;
 use palantir_core::parts::{BitSet, ChangesSince, EffectChange, EffectId, EffectRegistry, KindId};
 use std::mem;
 

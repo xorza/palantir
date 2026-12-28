@@ -5,7 +5,7 @@ use palantir_core::parts::AA_HALF_WIDTH;
 use palantir_core::{Corners, Rect};
 
 /// Physical-px rounded-clip geometry, which the fragment stage reads as `PalantirClip`
-/// (`primitives/wgsl/frame.wgsl`), uploaded as it is. `mask_rect` is the clip's full rect, **not**
+/// (`effect/wgsl/frame.wgsl`), uploaded as it is. `mask_rect` is the clip's full rect, **not**
 /// clamped to viewport or ancestor scissor, so corner curves stay anchored at the true edges when
 /// partially off-screen.
 #[doc(hidden)]

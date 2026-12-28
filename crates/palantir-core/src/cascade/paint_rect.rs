@@ -1,6 +1,6 @@
 //! How much of the screen one node's paint can reach, and the damage that comes to.
 
-use crate::cascade::paint::Paint;
+use crate::cascade::paint::PaintRow;
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::span::Span;
@@ -88,7 +88,7 @@ fn run_state(anchor: TextAnchor, padding: Spacing, shaped: ShapedText) -> Conten
 /// One node's rows as they are pushed, and the screen union of those that produce pixels.
 #[derive(Debug)]
 struct PaintSpan<'a> {
-    rows: &'a mut Vec<Paint>,
+    rows: &'a mut Vec<PaintRow>,
     /// Seeded at `Rect::ZERO`, `Rect::union`'s identity: a node painting nothing folds to zero and
     /// a fully-clipped shape cannot drag the extent to the clip edge.
     union: Rect,
@@ -101,14 +101,14 @@ impl PaintSpan<'_> {
     #[inline]
     fn push(&mut self, screen: Rect, hash: ContentHash) {
         self.union = self.union.union(screen);
-        self.rows.push(Paint { screen, hash });
+        self.rows.push(PaintRow { screen, hash });
     }
 
     /// Push a row that produces no pixels of its own (an invisible chrome, a child marker) without
     /// touching the union.
     #[inline]
     fn push_unpainted(&mut self, hash: ContentHash) {
-        self.rows.push(Paint {
+        self.rows.push(PaintRow {
             screen: Rect::ZERO,
             hash,
         });
@@ -166,7 +166,7 @@ impl PaintRectCtx<'_> {
     /// clip-only container, where it adds that container's visible rect: the encoder culls on it,
     /// while damage must not invent pixels. [`PaintSpan::push`] keeps union and rows in lockstep;
     /// child markers bypass it, and the clip-only branch is the one fold-without-push.
-    pub(super) fn compute_paint_rect(self, rows: &mut Vec<Paint>) -> NodePaint {
+    pub(super) fn compute_paint_rect(self, rows: &mut Vec<PaintRow>) -> NodePaint {
         let Self {
             tree,
             layout,

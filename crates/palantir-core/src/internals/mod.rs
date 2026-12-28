@@ -17,7 +17,6 @@ pub(crate) mod srgb_reference;
 
 use crate::diagnostics::gpu_pass_stats::PassCounts;
 use crate::display::system_scale::SystemScale;
-use crate::text;
 use crate::ui::window::Window;
 use glam::UVec2;
 
@@ -30,7 +29,7 @@ pub use crate::cascade::PressTarget;
 pub use crate::cascade::cascade_input_hash::CascadeInputHash;
 pub use crate::cascade::engine::CascadeCtx;
 pub use crate::cascade::internals::OwnedPaint;
-pub use crate::cascade::paint::Paint;
+pub use crate::cascade::paint::PaintRow;
 pub use crate::cascade::rows::entry_row::EntryRow;
 pub use crate::cascade::rows::focus_row::FocusRow;
 pub use crate::cascade::rows::hit_row::HitRow;
@@ -96,6 +95,10 @@ pub use crate::ui::internals::Ui;
 pub use crate::ui::window::state::LENT_ROW;
 pub use crate::widget_core::press_list::PressList;
 
+pub mod arrow {
+    pub use crate::primitives::geometry::arrow::points;
+}
+
 pub mod color {
     pub use crate::primitives::color::CHANNEL_RULE;
 }
@@ -122,9 +125,6 @@ pub mod rect {
 pub mod stock {
     pub use crate::effect::stock::{effects, glass_wgsl};
 }
-
-/// The raster-scale quantum, so the allocation suite's scale ramp steps one rung a frame.
-pub const TEXT_SCALE_STEP: f32 = text::TEXT_SCALE_STEP;
 
 /// The calls the main pass of `window` recorded on its last painted frame, after the
 /// recorder's elision: what a change to batching moves.

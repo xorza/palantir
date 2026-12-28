@@ -89,8 +89,6 @@
 //! and animation run in linear, and the sRGB encode happens on the GPU at swapchain
 //! write, so sRGB values put into [`RgbaF32`] directly come out wrong.
 
-#[cfg(feature = "winit")]
-pub use palantir_core::SurfaceError;
 #[cfg(feature = "png")]
 pub use palantir_core::golden;
 pub use palantir_core::{
@@ -100,14 +98,13 @@ pub use palantir_core::{
     CircleShape, Click, ClickOutside, ClipMode, CloseShown, ColorCoords, ColorEffect, ColorModel,
     ColorPickerTheme, ColorRamp, ColorScheme, ComboBoxTheme, Commands, Configure, ConicGeometry,
     ContentHash, ContentType, Corners, CubicBezier, CursorIcon, CurveShape, Dash,
-    DebugOverlayConfig, DeviceRequirements, DeviceRequirementsError, Display, DockTheme, Drag,
-    DragPhase, DragValueTheme, Easing, EditEnd, EffectError, EffectKind, EffectName, EffectPaint,
-    EffectParam, EffectParams, EffectSource, Engagement, EntryMismatch, ErrorChain, ExpanderTheme,
-    Fit, FloatMaterial, FocusPolicy, FocusRingTheme, FontFamily, FontLoadError, FontScope,
-    FontSlant, FontWeight, Frame, FramePaint, FrameReport, FrostedParams, GlassParams, GlyphFont,
-    GlyphLine, GlyphRasterKey, Gpu, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuPassStats,
-    GpuRequestError, GpuWait, Gradient, GradientGeometry, GradientStops, GridCell, HAlign,
-    IconHandle, IconPaint, IconSet, IconTable, IconTableError, Image, ImageDataError,
+    DebugOverlayConfig, Display, DockTheme, Drag, DragPhase, DragValueTheme, Easing, EditEnd,
+    EffectError, EffectKind, EffectName, EffectPaint, EffectParam, EffectParams, EffectSource,
+    Engagement, EntryMismatch, ErrorChain, ExpanderTheme, Fit, FloatMaterial, FocusPolicy,
+    FocusRingTheme, FontFamily, FontLoadError, FontScope, FontSlant, FontWeight, Frame, FramePaint,
+    FrameReport, FrostedParams, GlassParams, GlyphFont, GlyphLine, GlyphRasterKey, GpuFrameCtx,
+    GpuInitCtx, GpuPaint, GpuPassStats, Gradient, GradientGeometry, GradientStops, GridCell,
+    HAlign, IconHandle, IconPaint, IconSet, IconTable, IconTableError, Image, ImageDataError,
     ImageDownsample, ImageFilter, ImageHandle, ImagePaint, ImageSizeError, ImePreedit,
     InnerResponse, InputDelta, InputEvent, InspectedWidget, InternedStr, Interpolation, Justify,
     Key, KeyClass, KeyFilter, KeyPress, KeyText, Layer, LayerScope, Lens, LineCap, LineJoin,
@@ -116,20 +113,20 @@ pub use palantir_core::{
     MotionRole, Number, OpenEdit, OverlayClose, PLATFORM, Paint, PaintAnimation, PaintCurve,
     PaintRepeat, PaintedBy, Palette, ParamMismatch, ParamType, ParamValue, ParseColorError,
     ParseShortcutError, PipelineStats, PlacedGlyph, Platform, PointerButton, PointerEvent,
-    PointerKind, PointerWake, PolylineShape, PopupTheme, PowerPreference, Preference, PressEffect,
-    PressParams, PressState, ProgressBarTheme, QuadraticBezier, RadialGeometry, RadioTheme,
-    RadiusSteps, RasterImage, Recording, Rect, RectShape, ReducedEffect, Reduction, Reductions,
-    RequestedGpu, Response, RgbaF32, Screenshot, ScreenshotError, ScrollDelta, ScrollInput,
-    ScrollbarTheme, SegmentedTheme, Sense, SeparatorTheme, Shadow, ShadowGeometry, ShadowKind,
-    Shape, Shortcut, ShortcutMods, ShownFrame, Size, SizeSpec, Sizing, SliderColors, SliderTheme,
-    SlotDefaults, SpaceSteps, Spacing, Span, SpanRangeError, SpinnerTheme, SplitterTheme, Spread,
-    SrgbaU8, StatefulLook, Stop, Stroke, StrokeSteps, SvgParseError, SwitchTheme, SystemScale,
-    TabEnd, TabsTheme, TextEditTheme, TextGlyphs, TextInput, TextProbe, TextRun, TextShape,
-    TextShaper, TextSteps, TextStyle, TextStyleOverrides, TextWrap, Theme, ThemeEffectError,
-    ToAction, ToggleTheme, TooltipTheme, Track, TranslateScale, TriangleShape, Ui, UiCommands,
-    UiPreferences, UserScale, VAlign, Visibility, Vsync, Waker, WgslError, WheelDelta, WidgetId,
-    WidgetLook, Window, WindowCommand, WindowConfig, WindowGeometry, WindowPlacement,
-    WindowSettings, WindowToken, ZoomFactor, bytemuck, fmt, glam, wgpu, widget,
+    PointerKind, PointerWake, PolylineShape, PopupTheme, Preference, PressEffect, PressParams,
+    PressState, ProgressBarTheme, QuadraticBezier, RadialGeometry, RadioTheme, RadiusSteps,
+    RasterImage, Recording, Rect, RectShape, ReducedEffect, Reduction, Reductions, Response,
+    RgbaF32, Screenshot, ScreenshotError, ScrollDelta, ScrollInput, ScrollbarTheme, SegmentedTheme,
+    Sense, SeparatorTheme, Shadow, ShadowGeometry, ShadowKind, Shape, Shortcut, ShortcutMods,
+    ShownFrame, Size, SizeSpec, Sizing, SliderColors, SliderTheme, SlotDefaults, SpaceSteps,
+    Spacing, Span, SpanRangeError, SpinnerTheme, SplitterTheme, Spread, SrgbaU8, StatefulLook,
+    Stop, Stroke, StrokeSteps, SvgParseError, SwitchTheme, SystemScale, TabEnd, TabsTheme,
+    TextEditTheme, TextGlyphs, TextInput, TextProbe, TextRun, TextShape, TextShaper, TextSteps,
+    TextStyle, TextStyleOverrides, TextWrap, Theme, ThemeEffectError, ToAction, ToggleTheme,
+    TooltipTheme, Track, TranslateScale, TriangleShape, Ui, UiCommands, UiPreferences, UserScale,
+    VAlign, Visibility, Vsync, Waker, WgslError, WheelDelta, WidgetId, WidgetLook, Window,
+    WindowCommand, WindowConfig, WindowGeometry, WindowPlacement, WindowSettings, WindowToken,
+    ZoomFactor, bytemuck, fmt, glam, wgpu, widget,
 };
 pub use palantir_host::{
     AgentWindow, AppQuery, AppRead, Found, Harness, HarnessBuilder, HarnessDepth, HarnessSession,
@@ -140,7 +137,12 @@ pub use palantir_host::{
 pub use palantir_host::{
     HostHandle, HostHandleError, Remote, WinitHost, WinitHostBuilder, WinitHostError,
 };
-pub use palantir_render::{RenderTarget, TargetFormat};
+#[cfg(feature = "winit")]
+pub use palantir_render::SurfaceError;
+pub use palantir_render::{
+    DeviceRequirements, DeviceRequirementsError, Gpu, GpuRequestError, GpuWait, PowerPreference,
+    RenderTarget, RequestedGpu, TargetFormat,
+};
 pub use palantir_widgets::{
     AllowedSplits, BarMode, Block, Button, Checkbox, ColorButton, ColorField, ColorPicker,
     ColorStrip, ColorSwatch, ComboBox, DockDrop, DockError, DockLayout, DockOperation, DockPath,

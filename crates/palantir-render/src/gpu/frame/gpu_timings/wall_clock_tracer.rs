@@ -1,8 +1,9 @@
 //! The tracer of a bench's run of passes on a device that writes no timestamps between them: timed
 //! on the CPU clock, from its submit to the queue's work-done callback, which the bench waits for.
 
+use crate::device::gpu::Gpu;
 use palantir_core::parts::BackdropTimes;
-use palantir_core::{BatchKind, Gpu, GpuPassStats};
+use palantir_core::{BatchKind, GpuPassStats};
 use std::array;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Acquire, Ordering::Release};
@@ -82,10 +83,11 @@ impl WallClockTracer {
 
 #[cfg(test)]
 mod tests {
+    use crate::device::gpu_wait::GpuWait;
     use crate::gpu::frame::gpu_timings::wall_clock_tracer::{PENDING, WallClockTracer};
     use crate::gpu::test_gpu::headless_test_gpu;
     use palantir_core::parts::BackdropTimes;
-    use palantir_core::{BatchKind, GpuPassStats, GpuWait};
+    use palantir_core::{BatchKind, GpuPassStats};
     use std::sync::atomic::Ordering::Acquire;
     use std::time::Duration;
 

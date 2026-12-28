@@ -6,12 +6,13 @@ disallowed-types = [
     { path = "std::thread::Builder", reason = "spawn a named thread through `common::thread`" },
     { path = "std::thread::LocalKey", reason = "state lives on an owner and travels by parameter" },
     { path = "rustc_hash::FxHasher", reason = "hash through `common::hash::Hasher`, the one wrapper of it" },
-    # wgpu belongs to `device` of `palantir-core` and `gpu` of `palantir-render`, whose `mod.rs` files
-    # expect `clippy::disallowed_types` for every file under them; everywhere else a device, a
-    # texture or a format travels as one of palantir's own handles (`Gpu`, `RenderTarget`,
-    # `TargetFormat`). Clippy resolves each entry to one type by exact path, with no wildcard, so the
-    # list follows the tree: the test `internals::wgpu_guard` of `palantir-tests` fails on a wgpu type
-    # or trait the crates name that the list leaves out, and on an entry no file names.
+    # wgpu belongs to `device` and `gpu` of `palantir-render`, and to `gpu_paint` of
+    # `palantir-core`, what an app paints through it; their `mod.rs` files expect
+    # `clippy::disallowed_types` for every file under them. Everywhere else a device, a texture or a
+    # format travels as one of palantir's own handles (`Gpu`, `RenderTarget`, `TargetFormat`).
+    # Clippy resolves each entry to one type by exact path, with no wildcard, so the list follows
+    # the tree: the test `internals::wgpu_guard` of `palantir-tests` fails on a wgpu type or trait
+    # the crates name that the list leaves out, and on an entry no file names.
     { path = "wgpu::Adapter", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::AdapterInfo", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::AddressMode", reason = "wgpu belongs to `device` and `gpu`" },

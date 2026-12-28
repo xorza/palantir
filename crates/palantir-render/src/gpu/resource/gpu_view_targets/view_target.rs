@@ -1,12 +1,12 @@
 //! One framework-owned off-screen target for a composited `GpuView`.
 
+use crate::device::gpu::Gpu;
 use crate::gpu::render_owner_id::RenderOwnerId;
 use crate::gpu::resource::gpu_view_targets::TARGET_FORMAT;
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::gpu::texel::TargetSpec;
 use crate::renderer::render_buffer::render_target_draw::ViewStamp;
 use glam::UVec2;
-use palantir_core::Gpu;
 use std::time::Duration;
 
 #[derive(Debug)]

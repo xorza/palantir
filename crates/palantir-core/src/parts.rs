@@ -13,16 +13,10 @@ pub use crate::clipboard::error::ClipboardError;
 pub use crate::clipboard::system_clipboard::{Content, SystemClipboard};
 pub use crate::common::bit_set::BitSet;
 pub use crate::common::block_arena::BlockArena;
-pub use crate::common::clock_sweep::{
-    AGE_EVICTIONS_MAX, AGE_SCAN_MAX, ClockSweep, GRACE_FRAMES, Verdict,
-};
 pub use crate::common::counters::{BenchOnly, TestOnly};
 pub use crate::common::expiry_wheel::{ExpiryWheel, TicketSeq};
-pub use crate::common::expiry_window::{EXPIRY_FRAMES, ExpiryWindow};
 pub use crate::common::flag_set::flag_set;
-pub use crate::common::generational_slab::{GenerationalSlab, SlabKey};
 pub use crate::common::hash::Hasher;
-pub use crate::common::keyed_slab::KeyedSlab;
 pub use crate::common::sync::{CondvarExt, MutexExt};
 pub use crate::common::tracy::FrameSet;
 pub use crate::damage::dirty_backdrops::DirtyBackdrops;
@@ -31,18 +25,6 @@ pub use crate::damage::frame_baseline::FrameBaseline;
 pub use crate::damage::region::{CollapsedDamage, DAMAGE_RECT_CAP, DamageRegion};
 pub use crate::damage::render_plan::RenderPlan;
 pub use crate::damage::{Damage, DamageBase};
-pub use crate::device::backbuffer_out::BackbufferOut;
-pub use crate::device::copy_pitch::CopyPitch;
-pub use crate::device::device_floor::DeviceFloor;
-pub use crate::device::device_requirements::IMMEDIATES_BYTES;
-pub use crate::device::error::SurfaceStartError;
-pub use crate::device::gpu::FilledBuffer;
-pub use crate::device::gpu_instance::GpuInstance;
-pub use crate::device::gpu_paint::gpu_paint_ref::GpuPaintRef;
-pub use crate::device::gpu_paint::gpu_views::{GpuViews, RecordedView, ViewContent};
-pub use crate::device::pass_traffic::PassTraffic;
-pub use crate::device::requested_gpu::GpuRequest;
-pub use crate::device::tiler_family::TilerFamily;
 pub use crate::diagnostics::gpu_pass_stats::{BackdropTimes, PassCounts};
 pub use crate::display::frame_stamp::FrameStamp;
 pub use crate::effect::MAX_IMAGE_SLOTS;
@@ -51,6 +33,8 @@ pub use crate::effect::contract::{
 };
 pub use crate::effect::effect_module::EffectModule;
 pub use crate::effect::effect_registry::{ChangesSince, EffectChange, EffectRegistry};
+pub use crate::gpu_paint::gpu_paint_ref::GpuPaintRef;
+pub use crate::gpu_paint::gpu_views::{GpuViews, RecordedView, ViewContent};
 pub use crate::icons::icon_raster_key::IconRasterKey;
 pub use crate::icons::icon_rasterizer::IconRasterizer;
 pub use crate::icons::icon_registry::IconRegistry;
@@ -94,7 +78,6 @@ pub use crate::primitives::paint::material::lens_optics::{
 };
 pub use crate::primitives::paint::raster_image::RasterOutcome;
 pub use crate::primitives::text::interned_text::InternedText;
-pub use crate::primitives::wgsl::{FRAME_GROUP, SHAPE_TEMPLATE};
 pub use crate::scene::forest::Forest;
 pub use crate::scene::node::Node;
 pub use crate::scene::node::node_mode::NodeMode;
@@ -120,7 +103,7 @@ pub use crate::shape::paint::lowered_brush::LoweredBrush;
 pub use crate::shape::paint::lowered_material::LoweredMaterial;
 pub use crate::shape::paint::lowered_paint::LoweredPaint;
 pub use crate::shape::paint::lowered_ring::LoweredRing;
-pub use crate::shape::paint::lowered_shadow::{LoweredShadow, ShadowGeometry};
+pub use crate::shape::paint::lowered_shadow::{LoweredShadow, LoweredShadowGeometry};
 pub use crate::shape::paint::lowered_stroke::LoweredStroke;
 pub use crate::shape::record::{ShapeRecord, TextAnchor};
 pub use crate::shape::record_store::RecordStore;
@@ -161,11 +144,7 @@ pub mod antialias {
 }
 
 pub mod arrow {
-    pub use crate::primitives::geometry::arrow::{points, rotated};
-}
-
-pub mod clock_sweep {
-    pub use crate::common::clock_sweep::GRACE_FRAMES;
+    pub use crate::primitives::geometry::arrow::rotated;
 }
 
 pub mod contract {
@@ -178,17 +157,13 @@ pub mod corners {
 
 pub mod domain {
     pub use crate::primitives::math::domain::{
-        fraction_or, idx, is_approx_zero, is_invisible, is_length, length, length_at_least,
-        positive, power_of_two_in, share_of,
+        fraction_or, idx, is_approx_zero, length, length_at_least, positive, power_of_two_in,
+        share_of,
     };
 
     pub mod f64 {
         pub use crate::primitives::math::domain::f64::{bounds, positive, range};
     }
-}
-
-pub mod executor {
-    pub use crate::common::executor::block_on;
 }
 
 pub mod extent {
@@ -214,7 +189,7 @@ pub mod text {
 }
 
 pub mod thread {
-    pub use crate::common::thread::spawn;
+    pub use crate::common::thread::{map_each, spawn};
 }
 
 pub mod tracy {
@@ -232,8 +207,8 @@ pub mod vec2 {
 }
 
 pub mod wgsl {
-    pub use crate::primitives::wgsl::{
-        ANTIALIAS, ARC_SEGMENTS, ATLAS_PAGES, CLIP_DEPTH_BITS, COLOR, COMPOSITE, FRAME,
-        FRAME_GROUP, GRADIENT_FILL, GRADIENT_LUT, SDF, SHAPE_TEMPLATE, TURN, VIEWPORT,
+    pub use crate::effect::wgsl::{
+        ANTIALIAS, ARC_SEGMENTS, CLIP_DEPTH_BITS, COLOR, COMPOSITE, FRAME, FRAME_GROUP,
+        GRADIENT_FILL, GRADIENT_LUT, SDF, SHAPE_TEMPLATE, TURN, VIEWPORT,
     };
 }

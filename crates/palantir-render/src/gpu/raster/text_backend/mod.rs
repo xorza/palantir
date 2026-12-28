@@ -14,6 +14,7 @@
 pub(crate) mod encode;
 mod encoded_counters;
 
+use crate::device::gpu::Gpu;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_textures::AtlasTextures;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
@@ -23,7 +24,7 @@ use crate::gpu::raster::text_backend::encode::encoder::TextEncoder;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::renderer::render_buffer::text_draw_row::TextDrawRow;
 use palantir_core::parts::InternedText;
-use palantir_core::{GlyphRasterKey, Gpu, TextShaper};
+use palantir_core::{GlyphRasterKey, TextShaper};
 
 /// One text batch to prepare: its rows, the frame's raster scale, and the text they resolve against.
 #[doc(hidden)]

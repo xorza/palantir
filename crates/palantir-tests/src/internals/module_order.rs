@@ -22,7 +22,7 @@ const CORE_ORDER: [&[&str]; 11] = [
         "diagnostics",
         "effect",
     ],
-    &["shape", "icons", "device"],
+    &["shape", "icons", "gpu_paint"],
     &["scene"],
     &["layout"],
     &["cascade"],
@@ -36,7 +36,7 @@ const CORE_ORDER: [&[&str]; 11] = [
 /// only exports the modules' items.
 const CORE_OUTSIDE: [&str; 5] = ["golden", "internals", "parts", "suite_internals", "widget"];
 
-const RENDER_ORDER: [&[&str]; 2] = [&["renderer"], &["gpu"]];
+const RENDER_ORDER: [&[&str]; 3] = [&["common"], &["renderer", "device"], &["gpu"]];
 
 const RENDER_OUTSIDE: [&str; 3] = ["internals", "parts", "suite_internals"];
 
@@ -65,7 +65,7 @@ const GPU_OUTSIDE: [&str; 5] = ["mod", "tests", "bench", "test_gpu", "bench_gpu"
 
 /// `primitives`' submodules in order, as `AGENTS.md` draws it.
 const PRIMITIVES_ORDER: [&[&str]; 8] = [
-    &["math", "wgsl", "preference", "reduction"],
+    &["math", "preference", "reduction"],
     &["packed"],
     &["color"],
     &["geometry"],

@@ -1,9 +1,10 @@
 //! [`TexelReadback`]: a texture's texels copied back whole, through a staging buffer kept for the
 //! next copy.
 
+use crate::device::gpu::Gpu;
+use crate::device::gpu_wait::GpuWait;
 use crate::gpu::resource::readback_staging::ReadbackStaging;
 use crate::gpu::texel;
-use palantir_core::{Gpu, GpuWait};
 use std::iter;
 
 /// A staging buffer sized for one texture's texels. Its owner keeps it, so a recording that copies
@@ -86,11 +87,11 @@ impl TexelReadback {
 
 #[cfg(test)]
 mod tests {
+    use crate::device::gpu_wait::GpuWait;
     use crate::gpu::surface::texel_readback::TexelReadback;
     use crate::gpu::test_gpu::{headless_test_gpu, isolated_headless_test_gpu};
     use crate::gpu::texel::TargetSpec;
     use glam::UVec2;
-    use palantir_core::GpuWait;
 
     /// A readback reads, unmaps and leaves its map idle, so the next read of the kept buffer
     /// maps it again and reads the texels written since: a 3 × 2 texture cleared to red, then

@@ -2,6 +2,8 @@
 //! text: the constant it substitutes, the indices it draws, and the attributes of the
 //! [`ShapeHeader`] its instance opens with.
 
+use crate::device::gpu::FilledBuffer;
+use crate::device::gpu::Gpu;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::resource::pipeline_recipe::vertex_attr;
 use crate::gpu::resource::shader_body::ShaderConstant;
@@ -9,8 +11,8 @@ use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::shape_header::ShapeHeader;
 use crate::renderer::render_buffer::template_cover::TemplateCover;
 use glam::Vec2;
-use palantir_core::parts::{FilledBuffer, wgsl};
-use palantir_core::{Gpu, Rect};
+use palantir_core::Rect;
+use palantir_core::parts::wgsl;
 use std::mem::offset_of;
 use std::ops::Range;
 

@@ -24,7 +24,7 @@ use crate::bench::fixture::AlternatingClear;
 use crate::bench::kind::{Kind, Scale};
 use palantir_core::internals::Ui;
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
-use palantir_core::parts::ShadowGeometry;
+use palantir_core::parts::LoweredShadowGeometry;
 use palantir_core::{
     BatchKind, Configure, EffectName, EffectPaint, EffectSource, FramePaint, Paint, Rect, RgbaF32,
     Shadow, Shape, SizeSpec,
@@ -191,7 +191,7 @@ fn record(ui: &mut Ui, arm: GlowArm) {
     let shadow = Shadow::drop(
         RgbaF32::new(0.0, 0.0, 0.0, 0.6),
         Vec2::ZERO,
-        REACH / ShadowGeometry::REACH_SIGMAS,
+        REACH / LoweredShadowGeometry::REACH_SIGMAS,
     );
     Panel::canvas()
         .id_salt("effect-bench")

@@ -1,6 +1,7 @@
 //! Where each `(r, σ)` cutout table lives in the pool's mask pages, and which of its texels are
 //! baked.
 
+use crate::common::keyed_slab::KeyedSlab;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::atlas_handle::{AtlasHandle, Evicted};
@@ -8,7 +9,6 @@ use crate::gpu::atlas::error::AtlasError;
 use crate::gpu::atlas::tenant::{ItemOwner, Tenant};
 use crate::gpu::pipeline::quad_pipeline::cutout_plan::{BakeTable, CutoutKey, CutoutPlan};
 use glam::{U16Vec2, UVec2};
-use palantir_core::parts::KeyedSlab;
 
 /// The table each cutout key holds in the pool's mask pages, lent by the backend to each
 /// window's `CutoutPlan` for the frame it plans, as glyphon lends one `TextAtlas` to each

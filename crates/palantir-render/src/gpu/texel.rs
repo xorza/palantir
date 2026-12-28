@@ -1,7 +1,7 @@
 //! The texel geometry a texture copy and a texture descriptor name, and a target's texel format.
 
+use crate::device::gpu::Gpu;
 use glam::UVec2;
-use palantir_core::Gpu;
 use palantir_core::parts::URect;
 
 /// What a texture is made as, an [`OwnedTarget`](crate::gpu::surface::owned_target::OwnedTarget)

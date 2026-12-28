@@ -4,11 +4,12 @@ use std::num::NonZeroU32;
 
 use glam::UVec2;
 
+use crate::device::gpu::Gpu;
 use crate::gpu::surface::present_damage::PresentDamage;
 use crate::gpu::surface::render_target::RenderTarget;
 use crate::gpu::texel::TargetFormat;
+use palantir_core::Vsync;
 use palantir_core::parts::tracy;
-use palantir_core::{Gpu, Vsync};
 
 /// A window's swapchain, from
 /// [`SurfaceManager::make_surface`](crate::gpu::surface::surface_manager::SurfaceManager::make_surface).

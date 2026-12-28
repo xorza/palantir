@@ -14,11 +14,9 @@ use crate::host::host_core::HostCore;
 use crate::host::host_cpu::HostCpu;
 use crate::host::window_frames::frame_spec::TargetKey;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
-use palantir_core::{
-    ColorScheme, FontScope, Gpu, Reductions, SystemScale, TextShaper, WindowToken,
-};
-use palantir_render::TargetFormat;
+use palantir_core::{ColorScheme, FontScope, Reductions, SystemScale, TextShaper, WindowToken};
 use palantir_render::parts::{FrameTiming, OwnedTarget, RowTable};
+use palantir_render::{Gpu, TargetFormat};
 
 /// The label of the texture a [`HarnessDepth::Gpu`] harness paints into.
 pub(super) const TARGET_LABEL: &str = "palantir.harness";
@@ -230,7 +228,7 @@ impl<A: 'static> HarnessBuilder<A> {
     ///
     /// As each setter says; at [`HarnessDepth::Gpu`], when either side of the size is zero or past
     /// the device's largest 2D texture, or the device cannot run Palantir's pipelines
-    /// ([`DeviceRequirements`](palantir_core::DeviceRequirements)).
+    /// ([`DeviceRequirements`](palantir_render::DeviceRequirements)).
     #[track_caller]
     pub fn build(self) -> Harness<A> {
         let options = &self.settings.options;

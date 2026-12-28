@@ -7,7 +7,6 @@ mod key_states;
 mod keyboard;
 mod response_state;
 mod scale;
-mod scroll;
 mod scroll_routing;
 mod tab;
 mod trickle;

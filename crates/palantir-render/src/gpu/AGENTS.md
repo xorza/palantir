@@ -1,7 +1,7 @@
 # Rendering
 
 How palantir draws, from the renderer's instance streams through wgpu: the decisions any change to
-`renderer`, `gpu` or the shared WGSL in `primitives::wgsl` keeps. Measurements behind them are in
+`renderer`, `gpu` or the shared WGSL in `effect::wgsl` keeps. Measurements behind them are in
 `docs/PERF.md` and `docs/research/`.
 
 ## Module order

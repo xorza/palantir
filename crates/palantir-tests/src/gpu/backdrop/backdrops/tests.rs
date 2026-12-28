@@ -1,12 +1,12 @@
 use crate::gpu::backdrop::tests::CLEAR;
 use glam::{UVec2, Vec2};
-use palantir_core::parts::{BackdropKey, BlurPlan, EXPIRY_FRAMES, URect};
+use palantir_core::parts::{BackdropKey, BlurPlan, URect};
 use palantir_core::{Display, RgbaF32, SrgbaU8};
 use palantir_render::TargetFormat;
 use palantir_render::internals::{
     AtlasFormat, AtlasPool, AtlasTextures, BackdropFrame, BackdropRow, BackdropSource, Backdrops,
-    Kept, MoveBudget, PageListConfig, PerFormat, PoolConfig, RESULTS, ResultKey, ResultTexture,
-    RowTableConfig, Tenant, TestGpu, headless_test_gpu, held_clear,
+    EXPIRY_FRAMES, Kept, MoveBudget, PageListConfig, PerFormat, PoolConfig, RESULTS, ResultKey,
+    ResultTexture, RowTableConfig, Tenant, TestGpu, headless_test_gpu, held_clear,
 };
 use palantir_render::parts::{RenderBuffer, RenderOwnerId, RenderOwners, TextureBinding};
 

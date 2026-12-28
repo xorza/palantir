@@ -1,7 +1,8 @@
 use std::error::Error;
 
 use crate::host::winit::error::{HostHandleError, WinitHostError};
-use palantir_core::{DeviceRequirementsError, GpuRequestError, SurfaceError, WindowToken};
+use palantir_core::WindowToken;
+use palantir_render::{DeviceRequirementsError, GpuRequestError, SurfaceError};
 use winit::error;
 
 #[test]

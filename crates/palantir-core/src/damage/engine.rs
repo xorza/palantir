@@ -74,7 +74,7 @@ impl DamageEngine {
     /// - [`Damage::Full`]: coverage above it, a [`DamageBase::Discarded`] base, or a moved [`FrameBaseline`].
     ///
     /// `self.prev` is rolled forward in the same pass; entries in `removed` are dropped afterwards.
-    /// Rects are in **screen space** (`Paint.screen`), matching where the GPU paints.
+    /// Rects are in **screen space** (`PaintRow.screen`), matching where the GPU paints.
     pub fn compute(
         &mut self,
         input: DamageInput<'_>,
@@ -288,7 +288,7 @@ pub(crate) mod internals {
 #[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
-    use crate::cascade::paint::{self, Paint};
+    use crate::cascade::paint::{self, PaintRow};
     use crate::damage::engine::DamageEngine;
     use crate::damage::node_snapshot::NodeSnapshot;
     use crate::internals::heap;
@@ -334,7 +334,7 @@ pub(crate) mod suite_internals {
         }
 
         /// The paint rows retained for `widget_id` last frame, in row order.
-        pub fn prev_paint_rows(&self, widget_id: WidgetId) -> &[Paint] {
+        pub fn prev_paint_rows(&self, widget_id: WidgetId) -> &[PaintRow] {
             let snap = self
                 .prev
                 .get(&widget_id)

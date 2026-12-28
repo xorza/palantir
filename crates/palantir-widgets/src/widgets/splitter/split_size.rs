@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::widgets::splitter::split_half::SplitHalf;
 use palantir_core::Track;
 use palantir_core::parts::domain;
+use palantir_core::widget::domain::is_length;
 
 /// How a split shares its extent along its axis between its two panes: the value a
 /// [`Splitter`](crate::Splitter) shows, and each split of a [`DockState`](crate::DockState).
@@ -43,7 +44,7 @@ impl SplitSize {
             Self::Ratio(ratio) => Self::Ratio(domain::fraction_or(ratio, 0.5)),
             Self::Fixed { half, px } => Self::Fixed {
                 half,
-                px: if domain::is_length(px) { px } else { 0.0 },
+                px: if is_length(px) { px } else { 0.0 },
             },
         }
     }

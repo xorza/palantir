@@ -5,8 +5,6 @@ pub(crate) mod cascade;
 mod common;
 pub(crate) mod damage;
 #[cfg(test)]
-mod device;
-#[cfg(test)]
 mod effect;
 pub(crate) mod gpu;
 pub(crate) mod input;

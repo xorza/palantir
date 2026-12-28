@@ -1,6 +1,7 @@
 //! The bake into a mask page against the cutout it tabulates.
 
 use super::*;
+use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::tenant::Tenant;
 use crate::gpu::pipeline::quad_pipeline::QuadPipeline;
@@ -8,7 +9,7 @@ use crate::gpu::pipeline::quad_pipeline::cutout_placements::CutoutPlacing;
 use crate::gpu::pipeline::quad_pipeline::cutout_plan::CutoutKey;
 use crate::gpu::test_gpu::{TestGpu, headless_test_gpu};
 use glam::U16Vec2;
-use palantir_core::parts::{AA_HALF_WIDTH, EXPIRY_FRAMES, ShadowGeometry};
+use palantir_core::parts::{AA_HALF_WIDTH, LoweredShadowGeometry};
 use std::iter;
 
 /// What the bake's `CUTOUT_BAKE_NODES` midpoint nodes may err from the integral (`cutout_bake.wgsl`).
@@ -101,7 +102,8 @@ fn a_baked_table_holds_the_cutout_it_tabulates() {
         let (ox, oy) = (origin.x as usize, origin.y as usize);
         let side = CutoutPlan::table_side(bake.table) as usize;
         let (r, sigma) = (f64::from(bake.r), f64::from(bake.sigma));
-        let reach = f64::from(ShadowGeometry::REACH_SIGMAS) * sigma + f64::from(AA_HALF_WIDTH);
+        let reach =
+            f64::from(LoweredShadowGeometry::REACH_SIGMAS) * sigma + f64::from(AA_HALF_WIDTH);
         let h = sigma / f64::from(CutoutPlan::TEXELS_PER_SIGMA);
         let mut worst = 0.0_f64;
         let mut deepest = 0.0_f64;

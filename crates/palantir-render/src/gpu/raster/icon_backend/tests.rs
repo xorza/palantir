@@ -2,6 +2,7 @@
 //! device.
 
 mod gpu {
+    use crate::device::gpu::Gpu;
     use crate::gpu::atlas::AtlasPool;
     use crate::gpu::atlas::atlas_format::AtlasFormat;
     use crate::gpu::raster::icon_backend::IconBackend;
@@ -12,7 +13,7 @@ mod gpu {
     use glam::{IVec2, UVec2, Vec2};
     use palantir_core::internals::{IconId, IconSetId};
     use palantir_core::parts::{IconRasterKey, IconRegistry, RgbaF16};
-    use palantir_core::{Gpu, IconSet, IconTable};
+    use palantir_core::{IconSet, IconTable};
 
     /// A backend over `icons`.
     fn icon_backend(gpu: &Gpu, icons: &IconRegistry) -> IconBackend {

@@ -2,6 +2,8 @@
 //! see `CurveInstance::kind`). One `draw_indexed` per curve run covers its rows; an immutable
 //! index buffer subdivides each instance into [`SEGMENTS_PER_INSTANCE`] chords.
 
+use crate::device::gpu::FilledBuffer;
+use crate::device::gpu::Gpu;
 use crate::gpu::pipeline::frame_variant::VariantTarget;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
@@ -11,8 +13,8 @@ use crate::gpu::resource::shader_body::{ShaderBody, ShaderConstant};
 use crate::renderer::render_buffer::curve_caps::CurveCaps;
 use crate::renderer::render_buffer::curve_instance::{CurveInstance, SEGMENTS_PER_INSTANCE};
 use crate::renderer::render_buffer::curve_kind::CurveKind;
-use palantir_core::parts::{FillKind, FilledBuffer, MITER_LIMIT, wgsl};
-use palantir_core::{Gpu, LineCap, Span};
+use palantir_core::parts::{FillKind, MITER_LIMIT, wgsl};
+use palantir_core::{LineCap, Span};
 use std::mem::offset_of;
 
 #[doc(hidden)]

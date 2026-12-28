@@ -327,9 +327,9 @@ impl PlaneWalk<'_> {
         );
     }
 
-    /// Screen extent per row of `node`'s paint span: chrome and shapes keep their `Paint.screen`; a
-    /// child marker's zero rect becomes its subtree's painted extent. One cursor advances across
-    /// rows and the `TreeItems` stream.
+    /// Screen extent per row of `node`'s paint span: chrome and shapes keep their
+    /// `PaintRow.screen`; a child marker's zero rect becomes its subtree's painted extent. One
+    /// cursor advances across rows and the `TreeItems` stream.
     fn build_row_extents(&mut self, node: NodeId) {
         let arena = &self.frame.cascade.paint_arena;
         let node_span = arena.node_spans[node.idx()];

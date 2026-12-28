@@ -89,7 +89,7 @@ pub struct CubeRenderer {
 
 impl CubeRenderer {
     pub fn init(&mut self, ctx: &GpuInitCtx<'_>) {
-        let device = ctx.gpu.device();
+        let device = ctx.device;
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("showcase.cube.shader"),
             source: wgpu::ShaderSource::Wgsl(SHADER.into()),
@@ -137,8 +137,7 @@ impl CubeRenderer {
             immediate_size: 0,
         });
         let pipeline = ctx
-            .gpu
-            .device()
+            .device
             .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("showcase.cube.pipeline"),
                 layout: Some(&layout),
@@ -213,7 +212,7 @@ impl CubeRenderer {
         let target_size = ctx.target.texture().size();
         let need_depth = gpu.depth.as_ref().map(|depth| depth.size) != Some(target_size);
         if need_depth {
-            let texture = ctx.gpu.device().create_texture(&wgpu::TextureDescriptor {
+            let texture = ctx.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("showcase.cube.depth"),
                 size: target_size,
                 mip_level_count: 1,
@@ -232,8 +231,7 @@ impl CubeRenderer {
         }
         let depth_view = &gpu.depth.as_ref().expect("depth just ensured").view;
 
-        ctx.gpu
-            .queue()
+        ctx.queue
             .write_buffer(&gpu.uniform, 0, bytemuck::cast_slice(&mvp.to_cols_array()));
 
         let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

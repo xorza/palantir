@@ -18,13 +18,13 @@ use palantir_core::internals::Ui;
 use palantir_core::parts::{Damage, FrameProcessing, URect};
 use palantir_core::suite_internals::{ONE_COLOR, Under};
 use palantir_core::{
-    Assets, Chrome, Configure, DebugOverlayConfig, FontScope, FramePaint, Gpu, IconPaint, IconSet,
+    Assets, Chrome, Configure, DebugOverlayConfig, FontScope, FramePaint, IconPaint, IconSet,
     IconTable, Image, ImagePaint, MotionRole, PaintAnimation, Rect, RgbaF32, Shadow, Shape,
     SizeSpec, SrgbaU8, TextShaper, Waker, WindowSettings, WindowToken,
 };
-use palantir_render::TargetFormat;
 use palantir_render::internals::{headless_test_gpu, isolated_headless_test_gpu};
 use palantir_render::parts::{FrameTiming, OwnedTarget, PresentDamage, Route};
+use palantir_render::{Gpu, TargetFormat};
 use palantir_widgets::{Block, Panel};
 
 /// What every test core is built with: bundled fonts, no GPU timing.

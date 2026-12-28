@@ -17,16 +17,17 @@
 //! - [`Interpolation::Oklab`](palantir_core::Interpolation::Oklab):
 //!   stops converted to Oklab once. Perceptually uniform; the CSS Color 4 default.
 
+use crate::common::clock_sweep::{
+    AGE_EVICTIONS_MAX, AGE_SCAN_MAX, ClockSweep, GRACE_FRAMES, Verdict,
+};
+use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::renderer::row_table::bake::LutRowTexels;
 use crate::renderer::row_table::counters::RowTableCounts;
 use crate::renderer::row_table::dirty_rows::DirtyRows;
 use crate::renderer::row_table::lut_row::LutRow;
 use hashbrown::HashTable;
 use palantir_core::ColorRamp;
-use palantir_core::parts::{
-    AGE_EVICTIONS_MAX, AGE_SCAN_MAX, BenchOnly, ClockSweep, EXPIRY_FRAMES, GRACE_FRAMES, Hasher,
-    RgbaF16, Verdict,
-};
+use palantir_core::parts::{BenchOnly, Hasher, RgbaF16};
 use std::hash::{Hash as _, Hasher as _};
 use std::ops::Range;
 

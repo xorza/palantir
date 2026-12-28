@@ -4,7 +4,7 @@ use crate::gpu::pipeline::shape_template::{
 use crate::gpu::resource::shader_body::ShaderBody;
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::template_cover::TemplateCover;
-use palantir_core::parts::SHAPE_TEMPLATE;
+use palantir_core::parts::wgsl;
 use std::collections::BTreeSet;
 
 /// A box's template is 4 rings of 5 triangles, 4 bands of 4 and an interior fan of 10, over
@@ -224,7 +224,7 @@ fn the_indexed_template_draws_the_triangles_it_drew_before() {
     let shader = ShaderBody {
         label: "palantir.template",
         wgsl: BEFORE,
-        includes: &[SHAPE_TEMPLATE],
+        includes: &[wgsl::SHAPE_TEMPLATE],
         constants: &[shape_template::CONSTANT],
     };
     let got: Vec<[[f32; 4]; 4]> = shader.probe("", &inputs);
@@ -338,7 +338,7 @@ fn a_halos_outlines_place_its_chains() {
     let shader = ShaderBody {
         label: "palantir.template",
         wgsl: "",
-        includes: &[SHAPE_TEMPLATE],
+        includes: &[wgsl::SHAPE_TEMPLATE],
         constants: &[shape_template::CONSTANT],
     };
     let got: Vec<[[f32; 4]; 2]> = shader.probe(OUTLINES_PROBE, &inputs);
@@ -398,7 +398,7 @@ fn two_arcs_past_a_sharp_corner_meet_at_its_deep_point() {
     let shader = ShaderBody {
         label: "palantir.template",
         wgsl: "",
-        includes: &[SHAPE_TEMPLATE],
+        includes: &[wgsl::SHAPE_TEMPLATE],
         constants: &[shape_template::CONSTANT],
     };
     let got: Vec<[f32; 4]> = shader.probe(DEEP_PROBE, &inputs);
@@ -406,6 +406,74 @@ fn two_arcs_past_a_sharp_corner_meet_at_its_deep_point() {
         assert!(
             got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 2e-3),
             "{got:?}, want {want:?}"
+        );
+    }
+}
+
+const TEMPLATE_PROBE: &str = "
+@group(0) @binding(14) var<storage, read> probe_in: array<array<vec4<f32>, 3>>;
+@group(0) @binding(15) var<storage, read_write> probe_out: array<array<vec4<f32>, 2>>;
+@compute @workgroup_size(1)
+fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
+    let q = probe_in[id.x];
+    let region = u32(q[0].x);
+    probe_out[id.x] = array<vec4<f32>, 2>(
+        palantir_template_fill(region, q[0].yz, q[0].w, 10.0, q[1], q[2], 0.5),
+        vec4<f32>(palantir_template_coverage(region, q[0].yz, q[0].w, 10.0)),
+    );
+}
+";
+
+/// A template fragment's fill and coverage read its region, on the GPU, each value hand-computed
+/// from the coverage `0.5 − d`, clamped, at the distance `d` its region reads: none in the
+/// interior, a band's `edge_coords.x`, a ring's `|edge_coords| − ring_r`. The interior takes the
+/// premultiplied fill `(0.1, 0.2, 0.3, 0.5)` and full coverage at an `edge_coords` a band would
+/// read as 5 px out, nothing. A band reads `edge_coords.x` alone: at `(0, 9)` the box at `d = 0`,
+/// as `a_boxs_fill_and_border_weigh_by_area` of `shader_body` has it,
+/// `(0.275, 0.05, 0.075, 0.375)` and coverage 0.5, and at `(−0.25, 0)` `(0.3, 0.1, 0.15, 0.5)` and 0.75. A ring at `(3, 4)` of radius 5 is at
+/// `d = 0` too, where a band would read 3 px out; of radius 4.75 at `d = 0.25`: `o = 0.25`,
+/// `i = 0`, the band's `(0.55, 0.1, 0.15, 0.75) · 0.25 = (0.1375, 0.025, 0.0375, 0.1875)` and
+/// coverage 0.25. Within 1e-6, the rounding of the f32 products.
+#[test]
+fn a_template_fragment_reads_its_region() {
+    const INTERIOR: f32 = 0.0;
+    const BAND: f32 = 1.0;
+    const RING: f32 = 2.0;
+    let fill = [0.2, 0.4, 0.6, 0.5];
+    let border = [1.0, 0.0, 0.0, 0.5];
+    let at_edge = [0.275, 0.05, 0.075, 0.375];
+    // `(region, edge_coords, ring_r)`, then the fill and the coverage.
+    let cases = [
+        ([INTERIOR, 5.0, 0.0, 0.0], [0.1, 0.2, 0.3, 0.5], 1.0),
+        ([BAND, 0.0, 9.0, 0.0], at_edge, 0.5),
+        ([BAND, -0.25, 0.0, 0.0], [0.3, 0.1, 0.15, 0.5], 0.75),
+        ([RING, 3.0, 4.0, 5.0], at_edge, 0.5),
+        (
+            [RING, 3.0, 4.0, 4.75],
+            [0.1375, 0.025, 0.0375, 0.1875],
+            0.25,
+        ),
+    ];
+    let shader = ShaderBody {
+        label: "palantir.template",
+        wgsl: "",
+        includes: &[wgsl::SHAPE_TEMPLATE],
+        constants: &[shape_template::CONSTANT],
+    };
+    let inputs: Vec<[[f32; 4]; 3]> = cases.iter().map(|&(at, ..)| [at, fill, border]).collect();
+    let got: Vec<[[f32; 4]; 2]> = shader.probe(TEMPLATE_PROBE, &inputs);
+    for ((at, want_fill, want_coverage), [got_fill, got_coverage]) in cases.iter().zip(got) {
+        assert!(
+            got_fill
+                .iter()
+                .zip(want_fill)
+                .all(|(g, w)| (g - w).abs() <= 1e-6),
+            "{at:?}: fill {got_fill:?} against {want_fill:?}",
+        );
+        assert!(
+            (got_coverage[0] - want_coverage).abs() <= 1e-6,
+            "{at:?}: coverage {} against {want_coverage}",
+            got_coverage[0],
         );
     }
 }

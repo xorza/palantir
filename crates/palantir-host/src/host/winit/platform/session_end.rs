@@ -215,8 +215,8 @@ mod tests {
 
     use crate::host::winit::platform::session_end::{SessionEnd, SessionState, Step, ask};
     use crate::host::winit::quit_answer::{QuitAnswer, QuitReply};
-    use palantir_core::parts::executor;
     use palantir_core::parts::thread;
+    use palantir_render::internals::executor;
 
     /// The portal's three states; no state, one past them and one of another type state nothing.
     #[test]

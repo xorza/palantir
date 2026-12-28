@@ -1,6 +1,9 @@
 //! The backdrop blur's passes on the device: each job's capture through its tents to the last
 //! level, then the residual Gaussian across and down into the job's slot of the destination.
 
+use crate::common::expiry_window::ExpiryWindow;
+use crate::device::gpu::Gpu;
+use crate::device::tiler_family::TilerFamily;
 use crate::gpu::backdrop::backdrop_blur::blur_layout::{
     BlurLayout, BlurNeeds, LaidJob, LevelZeroFrom, LevelsExtent,
 };
@@ -16,8 +19,7 @@ use crate::gpu::resource::texture_binding::{self, Filtering};
 use crate::gpu::resource::viewed_texture::ViewedTexture;
 use crate::gpu::texel::{self, TargetFormat, TargetSpec, TexelRegion};
 use glam::{IVec2, UVec2};
-use palantir_core::Gpu;
-use palantir_core::parts::{BlurPlan, ExpiryWindow, TilerFamily, URect};
+use palantir_core::parts::{BlurPlan, URect};
 use std::ops::Range;
 
 mod blur_layout;
@@ -299,7 +301,7 @@ const fn scratch_spec(size: UVec2) -> SampledSpec {
 /// The device side of the backdrop blur: its pipelines, the capture, the levels and the scratch
 /// the passes write. Textures grow to the largest batch seen, with slack, so a steady frame
 /// allocates nothing. Each steps down to what the last
-/// [`EXPIRY_FRAMES`](palantir_core::parts::EXPIRY_FRAMES) display frames read and goes
+/// [`EXPIRY_FRAMES`](crate::common::expiry_window::EXPIRY_FRAMES) display frames read and goes
 /// where none read it, so one full-screen backdrop does not hold its textures for the session.
 #[doc(hidden)]
 #[derive(Debug)]
@@ -485,7 +487,7 @@ impl BackdropBlur {
 
     /// Lay out `jobs` in `batches` (the jobs [`Self::encode`] records together), make room for
     /// them once at the most a batch reads, end an expiry window every
-    /// [`EXPIRY_FRAMES`](palantir_core::parts::EXPIRY_FRAMES) display frames, and write
+    /// [`EXPIRY_FRAMES`](crate::common::expiry_window::EXPIRY_FRAMES) display frames, and write
     /// their parameters, ahead of the copies and passes. `target` is the one the main pass paints,
     /// where the jobs read it in place of a capture; [`Self::encode`] takes the same.
     pub(crate) fn prepare(
@@ -935,13 +937,13 @@ const SHADER_CONSTANTS: &[ShaderConstant] = &[ShaderConstant::uint(
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
+    use crate::device::gpu::Gpu;
     use crate::gpu::atlas_memory::AtlasUse;
     use crate::gpu::backdrop::backdrop_blur::{BackdropBlur, BlurJob, ResultTarget};
     use crate::gpu::resource::gpu_ctx::GpuCtx;
     use crate::gpu::resource::staging_target::StagingTarget;
     use crate::gpu::texel::TargetFormat;
     use glam::UVec2;
-    use palantir_core::Gpu;
     use std::iter;
 
     impl BackdropBlur {

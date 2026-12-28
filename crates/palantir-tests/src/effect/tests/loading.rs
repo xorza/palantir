@@ -391,7 +391,7 @@ fn a_backdrop_effects_reach_is_its_sources_over_each_paints_parameters() {
         .load(RING, &ring(ring_wgsl(RING_PARAMS, RING_ENTRY)))
         .unwrap();
     let ring_id = registry.id_of_name(RING);
-    assert_panics_with("a backdrop effect keeps its reach", || {
+    panic_probe::assert_panics_with("a backdrop effect keeps its reach", || {
         registry.reach_of(ring_id, &[0; 32])
     });
 }
@@ -480,7 +480,7 @@ fn a_reload_keeps_the_image_count() {
     };
     let mut h = Harness::mono(UVec2::new(8, 8));
     h.assets().load_effect(ours, source()).unwrap();
-    assert_panics_with(
+    panic_probe::assert_panics_with(
         "effect `ours` was loaded with 0 images and is loaded again with 1",
         || h.assets().load_effect(ours, source().image_slots(1)),
     );
@@ -688,9 +688,9 @@ fn a_name_used_with_other_types_panics() {
         .load(RING, &ring(ring_wgsl(RING_PARAMS, RING_ENTRY)))
         .unwrap();
     let untyped: EffectName<()> = EffectName::named("ring").unwrap();
-    assert_panics_with("effect `ring` was loaded as", || registry.contains(untyped));
+    panic_probe::assert_panics_with("effect `ring` was loaded as", || registry.contains(untyped));
     let backdrop: EffectName<Ring, BackdropEffect> = EffectName::named("ring").unwrap();
-    assert_panics_with("BackdropEffect", || {
+    panic_probe::assert_panics_with("BackdropEffect", || {
         registry.load(backdrop, &EffectSource::new("not read"))
     });
     let same: EffectName<Ring, ColorEffect> = EffectName::named("ring").unwrap();
@@ -704,7 +704,7 @@ fn a_name_used_with_other_types_panics() {
         edge: 0.0,
         r#speed: 0.0,
     };
-    assert_panics_with("no effect is loaded under `ring`", || {
+    panic_probe::assert_panics_with("no effect is loaded under `ring`", || {
         h.frame(|ui| {
             ui.add_shape(Shape::rect(), EffectPaint::new(RING, params));
         });
@@ -715,7 +715,7 @@ fn a_name_used_with_other_types_panics() {
     registry
         .load(untyped_thin, &EffectSource::new(plain))
         .unwrap();
-    assert_panics_with("effect `thin ring` was loaded as", || {
+    panic_probe::assert_panics_with("effect `thin ring` was loaded as", || {
         registry.load(
             RING,
             &ring(ring_wgsl(RING_PARAMS, RING_ENTRY)).power_saver(ReducedEffect::Other(THIN_RING)),

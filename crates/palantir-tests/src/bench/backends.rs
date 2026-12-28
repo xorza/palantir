@@ -1,8 +1,7 @@
 //! The backends a case runs on: the CPU always, the GPU when the host has an adapter.
 
 use crate::bench::case_group::BetweenCases;
-use palantir_core::parts::CopyPitch;
-use palantir_render::internals::{BenchAdapter, BenchGpu, Timing};
+use palantir_render::internals::{BenchAdapter, BenchGpu, CopyPitch, Timing};
 use std::cell::OnceCell;
 use std::env;
 

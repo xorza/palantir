@@ -1,12 +1,12 @@
 //! The [`ViewportPush`] carrier for `palantir_immediates.viewport_size` and
 //! `palantir_immediates.frag_origin`, the whole of the shared immediates
-//! ([`IMMEDIATES_BYTES`](palantir_core::parts::IMMEDIATES_BYTES)).
+//! ([`IMMEDIATES_BYTES`](crate::device::device_requirements::IMMEDIATES_BYTES)).
 
 use crate::renderer::render_buffer::RenderBuffer;
 use glam::{UVec2, Vec2};
 
 /// The viewport size and the fragment origin as they appear in the shared immediates (16 bytes,
-/// offset 0; see `PalantirImmediates` in `primitives::wgsl::VIEWPORT`).
+/// offset 0; see `PalantirImmediates` in `effect::wgsl::VIEWPORT`).
 #[doc(hidden)]
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]

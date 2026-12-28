@@ -8,8 +8,9 @@ use crate::host::host_cpu::HostCpu;
 use crate::host::host_device::{BackendSpec, HostDevice};
 use crate::host::host_options::HostOptions;
 use crate::host::system_preferences::SystemPreferences;
+use palantir_core::TextShaper;
 use palantir_core::parts::{EffectRegistry, ImageRegistry, UiResources};
-use palantir_core::{Gpu, TextShaper};
+use palantir_render::Gpu;
 use palantir_render::parts::WgpuImageStore;
 
 /// A host's two halves, each its own type, so a host that always paints holds a device by

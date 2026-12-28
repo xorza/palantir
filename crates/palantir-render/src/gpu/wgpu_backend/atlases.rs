@@ -1,10 +1,10 @@
 //! [`Atlases`]: the atlas pool with its GPU half.
 
+use crate::device::gpu::Gpu;
 use crate::gpu::atlas::atlas_textures::AtlasTextures;
 use crate::gpu::atlas::{AtlasPool, PoolConfig};
 use crate::gpu::pipeline::atlas_binding::AtlasGroup;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
-use palantir_core::Gpu;
 
 /// The pool, its textures and the group that binds them, committed in one order
 /// (`src/gpu/AGENTS.md`, Atlases).

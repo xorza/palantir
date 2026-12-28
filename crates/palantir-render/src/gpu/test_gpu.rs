@@ -1,8 +1,10 @@
 //! Shared headless GPU lifecycle for feature-gated tests.
 
+use crate::device::device_requirements::DeviceRequirements;
+use crate::device::power_preference::PowerPreference;
 use glam::UVec2;
+use palantir_core::ErrorChain;
 use palantir_core::parts::MutexExt;
-use palantir_core::{DeviceRequirements, ErrorChain, PowerPreference};
 use std::env;
 use std::ffi::c_int;
 use std::fs::{File, OpenOptions};
@@ -11,10 +13,12 @@ use std::mem;
 use std::ops::Deref;
 use std::sync::Mutex;
 
+use crate::device::error::GpuRequestError;
+use crate::device::gpu::Gpu;
+use crate::device::gpu_instance::GpuInstance;
+use crate::device::requested_gpu::GpuRequest;
 use crate::gpu::surface::owned_target::OwnedTarget;
 use crate::gpu::texel::TargetFormat;
-use palantir_core::parts::{GpuInstance, GpuRequest};
-use palantir_core::{Gpu, GpuRequestError};
 
 /// HighPerformance, as the benches use: with several adapters, goldens must record the one users
 /// see.
@@ -306,8 +310,8 @@ pub(crate) mod test_internals {
     use crate::gpu::surface::texel_readback::TexelReadback;
     use crate::gpu::test_gpu::TestGpu;
 
-    use palantir_core::GpuWait;
-    use palantir_core::parts::CopyPitch;
+    use crate::device::copy_pitch::CopyPitch;
+    use crate::device::gpu_wait::GpuWait;
 
     impl TestGpu {
         pub(crate) fn clear(&self, texture: &wgpu::Texture, color: wgpu::Color) {

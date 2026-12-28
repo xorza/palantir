@@ -72,10 +72,9 @@ fn a_chain_prints_each_cause_on_its_own_line() {
 #[test]
 fn no_exported_chain_prints_a_message_twice() {
     use palantir_core::parts::EffectRegistry;
-    use palantir_core::{
-        DeviceRequirementsError, EffectName, EffectSource, GpuRequestError, IconTable,
-    };
+    use palantir_core::{EffectName, EffectSource, IconTable};
     use palantir_host::{LocateError, PlayError, StepError};
+    use palantir_render::{DeviceRequirementsError, GpuRequestError};
 
     let locate = || LocateError::OffScreen {
         locator: "Text(\"Save\")".to_owned(),

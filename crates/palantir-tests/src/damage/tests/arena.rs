@@ -6,7 +6,7 @@
 //! span's length and each row count is its own size class.
 
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig, one_frame};
-use palantir_core::internals::{Paint, Ui};
+use palantir_core::internals::{PaintRow, Ui};
 use palantir_core::{Chrome, Configure, Rect, RgbaF32, Shape, Span, WidgetId};
 use palantir_widgets::Panel;
 
@@ -43,7 +43,7 @@ fn span_of(rig: &Rig, id: &'static str) -> Span {
     rig.h.frames().damage().prev()[&WidgetId::from_hash(id)].paint_span
 }
 
-fn rows_of<'h>(rig: &'h Rig, id: &'static str) -> &'h [Paint] {
+fn rows_of<'h>(rig: &'h Rig, id: &'static str) -> &'h [PaintRow] {
     rig.h
         .frames()
         .damage()

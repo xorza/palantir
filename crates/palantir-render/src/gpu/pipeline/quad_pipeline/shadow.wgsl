@@ -42,7 +42,7 @@ const CUTOUT_PAGE_SHIFT: u32 = /*{CUTOUT_PAGE_SHIFT}*/;
 const NO_CUTOUT_TABLE: u32 = /*{NO_CUTOUT_TABLE}*/;
 
 // Baked corner cutouts, one square table per `(r, σ)` in the pool's mask pages, read through the
-// atlas group (`primitives/wgsl/atlas_pages.wgsl`) and filtered by hand. Bound to the shadow
+// atlas group (`pipeline/atlas_pages.wgsl`) and filtered by hand. Bound to the shadow
 // pipeline only.
 
 // Whether a shadow draws as its template, leaving out where it paints nothing and taking the

@@ -13,6 +13,7 @@ use crate::widgets::scroll::Scroll;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
 use palantir_core::internals::Ui;
+use palantir_core::internals::arrow::points;
 use palantir_core::parts::arrow;
 use palantir_core::suite_internals::assert_close;
 use palantir_core::widget::ConfigureDefaults;
@@ -388,7 +389,7 @@ fn a_focused_header_at_rest_takes_a_round_ring() {
 fn a_quarter_turn_points_the_arrow_at_the_label() {
     let size = Size::new(8.0, 8.0);
     assert_eq!(
-        arrow::points(size),
+        points(size),
         [
             Vec2::new(0.0, 0.0),
             Vec2::new(4.0, 8.0),

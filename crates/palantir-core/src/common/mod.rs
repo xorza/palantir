@@ -6,18 +6,13 @@
 
 pub(crate) mod bit_set;
 pub(crate) mod block_arena;
-pub(crate) mod clock_sweep;
 pub(crate) mod content_hash;
 pub(crate) mod counters;
 pub(crate) mod error_chain;
-pub(crate) mod executor;
 pub(crate) mod expiry_wheel;
-pub(crate) mod expiry_window;
 pub(crate) mod flag_set;
-pub(crate) mod generational_slab;
 pub(crate) mod hash;
 pub(crate) mod id_counter;
-pub(crate) mod keyed_slab;
 pub(crate) mod non_max;
 pub(crate) mod platform;
 pub(crate) mod span;

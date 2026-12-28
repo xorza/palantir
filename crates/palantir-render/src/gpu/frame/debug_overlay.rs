@@ -12,7 +12,7 @@ use crate::gpu::resource::pipeline_recipe::Pipeline;
 use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::render_buffer::quad_draw_row::QuadInstance;
 use glam::Vec2;
-use palantir_core::parts::{DAMAGE_RECT_CAP, Damage, EdgeRounding, FRAME_GROUP, RgbaF16};
+use palantir_core::parts::{DAMAGE_RECT_CAP, Damage, EdgeRounding, RgbaF16, wgsl};
 use palantir_core::{Rect, RgbaF32};
 use std::ops::Range;
 use tinyvec::ArrayVec;
@@ -45,7 +45,7 @@ pub(crate) struct OverlayDraw<'a> {
 impl<'a> OverlayDraw<'a> {
     pub(crate) fn quads(self, pass: wgpu::RenderPass<'a>, instances: Range<u32>) {
         let mut rec = PassRecorder::new(pass, self.viewport);
-        rec.group(FRAME_GROUP, self.frame_group);
+        rec.group(wgsl::FRAME_GROUP, self.frame_group);
         rec.group(ATLAS_GROUP, self.atlas);
         self.quad
             .draw_boxes(&mut rec, self.pipeline, self.idxs, instances);

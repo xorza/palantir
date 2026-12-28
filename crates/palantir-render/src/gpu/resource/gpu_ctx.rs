@@ -1,11 +1,11 @@
 //! Per-frame GPU handles bundled so callers thread one `&mut GpuCtx`, built right after the main
 //! encoder; dropping it releases the borrows.
 
+use crate::device::copy_pitch::CopyPitch;
+use crate::device::gpu::Gpu;
 use crate::gpu::resource::upload_staging::{StagedBytes, UploadStaging};
 use crate::gpu::texel;
 use glam::UVec2;
-use palantir_core::Gpu;
-use palantir_core::parts::CopyPitch;
 
 #[doc(hidden)]
 #[derive(Debug)]
@@ -15,7 +15,7 @@ pub struct GpuCtx<'a> {
     pub(crate) encoder: &'a mut wgpu::CommandEncoder,
     /// The backend's display frame, one round in which each live render owner submits once:
     /// the clock every piece of per-frame scratch ages against
-    /// ([`ExpiryWindow`](palantir_core::parts::ExpiryWindow)).
+    /// ([`ExpiryWindow`](crate::common::expiry_window::ExpiryWindow)).
     pub(crate) frame: u64,
 }
 

@@ -6,16 +6,16 @@ use palantir_core::internals::Ui;
 use palantir_core::suite_internals::Under;
 use palantir_core::{
     AnimationSpec, Chrome, ClipMode, ColorScheme, Configure, EffectName, EffectPaint, EffectSource,
-    Gpu, Lens, Material, Metrics, Palette, PressEffect, RgbaF32, Shape, SrgbaU8, TextShaper, Theme,
+    Lens, Material, Metrics, Palette, PressEffect, RgbaF32, Shape, SrgbaU8, TextShaper, Theme,
     WindowSettings,
 };
 use palantir_host::internals::recorded_app;
 use palantir_host::{OffscreenHost, OffscreenTime};
-use palantir_render::TargetFormat;
 use palantir_render::internals::{
     Clipping, ShapeForm, headless_test_gpu, isolated_headless_test_gpu,
 };
 use palantir_render::parts::OwnedTarget;
+use palantir_render::{Gpu, TargetFormat};
 use palantir_widgets::Panel;
 
 const BLUE: EffectName<()> = EffectName::named("blue").expect("the name fits");

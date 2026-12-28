@@ -32,10 +32,11 @@ use crate::bench::fixture;
 use crate::bench::kind::{Kind, Scale};
 use palantir_core::internals::Ui;
 use palantir_core::{
-    Chrome, ClipMode, ColorScheme, Configure, Fit, FramePaint, GpuWait, Image, ImageHandle,
-    ImagePaint, Rect, RgbaF32, Shape, SizeSpec, TextStyle,
+    Chrome, ClipMode, ColorScheme, Configure, Fit, FramePaint, Image, ImageHandle, ImagePaint,
+    Rect, RgbaF32, Shape, SizeSpec, TextStyle,
 };
 use palantir_host::Harness;
+use palantir_render::GpuWait;
 use palantir_render::internals::{BenchGpu, Lane, Timing};
 use palantir_widgets::{Panel, Text};
 

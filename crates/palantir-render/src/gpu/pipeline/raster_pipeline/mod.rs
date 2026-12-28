@@ -5,8 +5,9 @@
 
 pub(crate) mod raster_quad;
 
+use crate::device::gpu::Gpu;
 use crate::gpu::atlas::page_slots::PageSlots;
-use crate::gpu::pipeline::atlas_binding::{ATLAS_GROUP, AtlasSlots};
+use crate::gpu::pipeline::atlas_binding::{ATLAS_GROUP, ATLAS_PAGES, AtlasSlots};
 use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
 use crate::gpu::pipeline::frame_variant::VariantTarget;
 use crate::gpu::pipeline::raster_pipeline::raster_quad::{
@@ -15,7 +16,6 @@ use crate::gpu::pipeline::raster_pipeline::raster_quad::{
 use crate::gpu::pipeline::raster_pipeline::raster_quad::{RasterQuad, SpunRasterQuad};
 use crate::gpu::resource::pipeline_recipe::{Pipeline, PipelineRecipe};
 use crate::gpu::resource::shader_body::{ShaderBody, ShaderConstant};
-use palantir_core::Gpu;
 use palantir_core::parts::wgsl;
 
 /// The two pipeline pairs one swapchain format draws raster quads with, for each pair of mask and
@@ -140,7 +140,7 @@ impl RasterPipeline {
     pub(crate) const SHADER: ShaderBody = ShaderBody {
         label: "palantir.raster.shader",
         wgsl: include_str!("shader.wgsl"),
-        includes: &[wgsl::FRAME, wgsl::ATLAS_PAGES],
+        includes: &[wgsl::FRAME, ATLAS_PAGES],
         constants: SHADER_CONSTANTS,
     };
 
@@ -192,9 +192,9 @@ const SHADER_CONSTANTS: &[ShaderConstant] = &[
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
+    use crate::device::gpu::Gpu;
     use crate::gpu::pipeline::frame_variant::VariantTarget;
     use crate::gpu::pipeline::raster_pipeline::{RasterDraws, RasterPipeline, RasterVariants};
-    use palantir_core::Gpu;
 
     impl RasterPipeline {
         /// Builds what `variants` lacks of `draws`, with no backend around it.

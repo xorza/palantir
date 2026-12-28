@@ -2,6 +2,7 @@
 //! shaders, buffers and atlases stay shared (an sRGB and an HDR window differ only in which set
 //! they bind).
 
+use crate::device::gpu::Gpu;
 use crate::gpu::pipeline::atlas_binding::AtlasSlots;
 use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
 use crate::gpu::pipeline::curve_pipeline::CurvePipeline;
@@ -19,7 +20,6 @@ use crate::gpu::resource::pipeline_recipe::Pipeline;
 use crate::renderer::render_buffer::effect_draw_row::EffectKey;
 use crate::renderer::render_buffer::fill_form::{FillBrush, FillForm};
 use crate::renderer::render_buffer::shape_form::ShapeForm;
-use palantir_core::Gpu;
 
 /// All render pipelines for one swapchain format, keyed in the backend by
 /// [`TargetFormat`](crate::gpu::texel::TargetFormat).

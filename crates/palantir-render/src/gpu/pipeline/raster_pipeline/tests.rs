@@ -1,5 +1,6 @@
 //! The raster program reads the page a quad names under every set of open slots it is built for.
 
+use crate::device::gpu::FilledBuffer;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::atlas_textures::AtlasTextures;
@@ -22,7 +23,7 @@ use crate::gpu::texel;
 use crate::renderer::render_buffer::clip_chain::ClipChain;
 use glam::{IVec2, U16Vec2, UVec2, Vec2};
 use palantir_core::ContentType;
-use palantir_core::parts::{FRAME_GROUP, FilledBuffer, RgbaF16};
+use palantir_core::parts::{RgbaF16, wgsl};
 
 /// The side of every page and item here: one item fills a page.
 const SIDE: u16 = 16;
@@ -159,7 +160,7 @@ fn a_quad_reads_its_page_under_every_set_of_slots() {
                     origin: Vec2::ZERO,
                 },
             );
-            rec.group(FRAME_GROUP, frame.group());
+            rec.group(wgsl::FRAME_GROUP, frame.group());
             rec.pipeline(variants.pair(Clipping::Off, slots, group.group()).flat);
             rec.group(ATLAS_GROUP, group.group());
             rec.vertex(0, &instances);

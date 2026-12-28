@@ -15,7 +15,7 @@ const GENERATIONS: u32 = u32::MAX >> 2;
 /// Where a staging buffer's read map stands, kept with the buffer and reused by each of its maps,
 /// so a map allocates nothing. Its callback writes it inside a device poll, on whichever thread
 /// polls, so a reader that blocks waits for it through
-/// [`Gpu::wait_until`](palantir_core::Gpu::wait_until).
+/// [`Gpu::wait_until`](crate::Gpu::wait_until).
 ///
 /// Each map is a generation of its own: the callback of an earlier map, as one an unmap aborted
 /// that lands after the next map began, finds another generation and changes nothing.
@@ -75,7 +75,7 @@ impl MapState {
     /// Whether the map callback has yet to run. A device its owner destroyed runs it with a
     /// failure; one the driver lost may never run it, as wgpu-core's `maintain` returns before the
     /// mappings once its fence read fails. A reader that waits for it also checks
-    /// [`Gpu::is_lost`](palantir_core::Gpu::is_lost), as `wait_until` does.
+    /// [`Gpu::is_lost`](crate::Gpu::is_lost), as `wait_until` does.
     pub fn is_pending(&self) -> bool {
         self.status() == PENDING
     }
@@ -116,9 +116,9 @@ pub(crate) mod suite_internals {
 
 #[cfg(test)]
 mod tests {
+    use crate::device::gpu_wait::GpuWait;
     use crate::gpu::resource::map_state::MapState;
     use crate::gpu::test_gpu::isolated_headless_test_gpu;
-    use palantir_core::GpuWait;
 
     /// One state serves every map of its buffer: idle, pending, mapped, idle again once cleared,
     /// and mapped again by the next map. A map an unmap aborted lands as no later map: its callback

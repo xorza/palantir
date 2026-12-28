@@ -1,6 +1,6 @@
 //! [`MoveBudget`]: what a display frame's moves may take.
 
-use palantir_core::parts::PassTraffic;
+use crate::device::pass_traffic::PassTraffic;
 
 /// What a display frame's moves may still take, across the lists: WebRender's compaction
 /// `area_threshold` of texels, 512², and a count of moves, each of which costs a copy-command

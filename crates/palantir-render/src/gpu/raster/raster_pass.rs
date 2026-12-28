@@ -3,6 +3,7 @@
 //! what fills the instance buffer. Each tenant has its own instance and keys over the one atlas
 //! pool, and both draw through the one atlas group (`src/gpu/AGENTS.md`, Atlases).
 
+use crate::device::gpu::Gpu;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::atlas_handle::Placement;
@@ -21,8 +22,8 @@ use crate::gpu::resource::gpu_ctx::{GpuCtx, RowCopy};
 use crate::renderer::render_buffer::clip_chain::ClipChain;
 use crate::renderer::render_buffer::row_spin::RowSpin;
 use glam::{UVec2, Vec2};
+use palantir_core::Span;
 use palantir_core::parts::{LibmVec2, RasterOutcome, URect};
-use palantir_core::{Gpu, Span};
 use std::fmt::Debug;
 use std::hash::Hash;
 use std::ops::Range;

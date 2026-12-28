@@ -1,10 +1,10 @@
+use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::gpu::atlas::Evictions;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::error::AtlasError;
 use crate::gpu::atlas::scratch_cache::{EvictedScratch, ScratchCache, approx_side};
 use crate::gpu::atlas::tenant::{ItemOwner, Tenant};
 use glam::UVec2;
-use palantir_core::parts::EXPIRY_FRAMES;
 
 fn cache() -> ScratchCache {
     ScratchCache::new(AtlasFormat::Rgba16F, 16384)

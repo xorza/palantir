@@ -2,7 +2,7 @@
 
 use crate::animation::AnimationMap;
 use crate::animation::pass_stamp::PassStamp;
-use crate::device::gpu_paint::gpu_views::GpuViews;
+use crate::gpu_paint::gpu_views::GpuViews;
 use crate::primitives::identity::widget_id::WidgetIdSet;
 use crate::ui::window::state::StateMap;
 

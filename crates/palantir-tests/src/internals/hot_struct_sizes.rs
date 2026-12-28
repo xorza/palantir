@@ -5,7 +5,7 @@ use std::convert::Infallible;
 use palantir_core::internals::{
     AnimationRow, BoundsExtras, CascadeInputHash, ChromeRow, Draw, EntryRow, ExtrasIdx, HitRow,
     IdEntry, LayoutCore, MAX_STOPS, MeasureSnapshot, NodeFlags, NodeRecord, NodeSnapshot,
-    PackedLayoutMeta, Paint, PanelExtras, RecordedText, Ui,
+    PackedLayoutMeta, PaintRow, PanelExtras, RecordedText, Ui,
 };
 use palantir_core::parts::{
     CollapsedDamage, DamageRegion, LayoutMode, LoweredBorder, LoweredPaint, LoweredShadow,
@@ -170,7 +170,7 @@ const PINS: &[Pin] = &[
     pin::<CascadeInputHash>("cascade::CascadeInputHash", 8, 8),
     pin::<EntryRow>("cascade::EntryRow", 32, 4),
     pin::<HitRow>("cascade::HitRow", 32, 8),
-    pin::<Paint>("cascade::Paint", 24, 8),
+    pin::<PaintRow>("cascade::PaintRow", 24, 8),
     pin::<Widget>("widget_core::Widget", 128, 8),
     pin::<DamageRegion>("damage::DamageRegion", 132, 4),
     pin::<CollapsedDamage>("damage::CollapsedDamage", 136, 4),

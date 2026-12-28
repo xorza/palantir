@@ -5,8 +5,9 @@ use crate::driver::error::PlayError;
 use crate::host::window_frames::WindowFrames;
 use crate::host::winit::frame_summary::FrameSummary;
 use crate::host::winit::user_event::{Asked, QueryTask, ShotAsk};
+use palantir_core::Screenshot;
 use palantir_core::parts::{RecordedFrame, ScreenshotId};
-use palantir_core::{Gpu, Screenshot};
+use palantir_render::Gpu;
 
 /// What one window answers its remotes with: the screenshots they asked that have not landed, one
 /// at most for each remote that still waits, and how many sent events it applied, which each

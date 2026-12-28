@@ -3,7 +3,7 @@
 use glam::Vec2;
 
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
-use palantir_core::internals::{MergePolicy, Paint, Ui, paint};
+use palantir_core::internals::{MergePolicy, PaintRow, Ui, paint};
 use palantir_core::parts::{Damage, DamageRegion};
 use palantir_core::{Chrome, Configure, Rect, RgbaF32, SizeSpec, TranslateScale, WidgetId};
 use palantir_widgets::{Block, Panel};
@@ -73,11 +73,11 @@ fn fully_off_surface_rect_is_dropped_from_region() {
 #[test]
 fn off_surface_first_seen_node_skips_prev_insert() {
     let straddling = [
-        Paint {
+        PaintRow {
             screen: Rect::new(-20.0, 0.0, 10.0, 10.0),
             ..Default::default()
         },
-        Paint {
+        PaintRow {
             screen: Rect::new(110.0, 0.0, 10.0, 10.0),
             ..Default::default()
         },

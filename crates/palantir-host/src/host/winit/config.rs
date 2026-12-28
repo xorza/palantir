@@ -4,7 +4,8 @@
 //! [`WinitHost`]: super::WinitHost
 
 use crate::host::host_options::HostOptions;
-use palantir_core::{FontScope, PowerPreference, WindowConfig};
+use palantir_core::{FontScope, WindowConfig};
+use palantir_render::PowerPreference;
 use palantir_render::parts::HostGpuConfig;
 
 /// The first window's [`WindowConfig`] plus the app-global GPU settings fixed at launch and shared

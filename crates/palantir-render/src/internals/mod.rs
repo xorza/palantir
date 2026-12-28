@@ -4,6 +4,10 @@
 pub(crate) mod compose_rig;
 pub(crate) mod paint_capture;
 
+pub use crate::common::expiry_window::EXPIRY_FRAMES;
+pub use crate::device::backbuffer_out::BackbufferOut;
+pub use crate::device::copy_pitch::CopyPitch;
+pub use crate::device::pass_traffic::PassTraffic;
 pub use crate::gpu::atlas::atlas_format::{AtlasFormat, PerFormat};
 pub use crate::gpu::atlas::atlas_textures::move_draw::{MoveDraw, MoveRect, MoveRun};
 pub use crate::gpu::atlas::atlas_textures::{AtlasTextures, texture_format};
@@ -105,6 +109,10 @@ pub use crate::renderer::row_table::{RowTableConfig, SOFT_ROWS};
 
 pub mod color_pass {
     pub use crate::gpu::resource::color_pass::begin;
+}
+
+pub mod executor {
+    pub use crate::common::executor::block_on;
 }
 
 pub mod repaint_scissors {

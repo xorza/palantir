@@ -2,9 +2,9 @@
 //! an eviction reaching it, its keys forgotten, and the expiry of its empty entries.
 
 use super::*;
+use crate::common::generational_slab::SlabKey;
 use crate::gpu::atlas::atlas_handle::{AtlasHandle, Placement};
 use glam::{I16Vec2, IVec2, U16Vec2, UVec2};
-use palantir_core::parts::SlabKey;
 
 /// The atlas is generic over its key, so its tests use the cheapest one that satisfies the bounds.
 type TestKey = u16;

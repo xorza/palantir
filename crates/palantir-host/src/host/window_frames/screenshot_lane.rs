@@ -5,7 +5,8 @@ use std::collections::VecDeque;
 use glam::{UVec2, Vec2};
 
 use palantir_core::parts::{MAX_PENDING_SCREENSHOTS, ScreenshotId, ScreenshotRequest, URect, vec2};
-use palantir_core::{Display, Gpu, Rect, Screenshot, ScreenshotError};
+use palantir_core::{Display, Rect, Screenshot, ScreenshotError};
+use palantir_render::Gpu;
 use palantir_render::parts::{Capture, RenderStream, WgpuBackend};
 
 /// The physical pixels of a logical `region` of `display`: edges rounded out, so every pixel

@@ -9,6 +9,7 @@
 
 mod view_target;
 
+use crate::device::gpu::Gpu;
 use crate::gpu::debug_marker;
 use crate::gpu::render_owner_id::RenderOwnerId;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
@@ -16,7 +17,7 @@ use crate::gpu::resource::gpu_view_targets::view_target::{AllocatedTarget, ViewT
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::renderer::render_buffer::render_target_draw::{FrameViews, RenderTargetDraw};
 use palantir_core::parts::{GpuViews, TextureId, tracy};
-use palantir_core::{Gpu, GpuFrameCtx, GpuInitCtx, TextShaper};
+use palantir_core::{GpuFrameCtx, GpuInitCtx, TextShaper};
 use rustc_hash::FxHashMap;
 use std::collections::hash_map::Entry;
 use std::time::Duration;
@@ -94,7 +95,8 @@ impl GpuViewTargets {
                 tracy::zone!("GpuView::init");
                 debug_marker::push(ctx.encoder, "palantir.gpu_view.init");
                 paint.init(&GpuInitCtx {
-                    gpu: ctx.gpu,
+                    device: ctx.gpu.device(),
+                    queue: ctx.gpu.queue(),
                     target_format: TARGET_FORMAT,
                     text,
                 });
@@ -107,7 +109,8 @@ impl GpuViewTargets {
             tracy::zone!("GpuView::paint");
             debug_marker::push(ctx.encoder, "palantir.gpu_view.paint");
             paint.paint(&mut GpuFrameCtx {
-                gpu: ctx.gpu,
+                device: ctx.gpu.device(),
+                queue: ctx.gpu.queue(),
                 encoder: ctx.encoder,
                 target: &target.texture.view,
                 physical_size: draw.used,

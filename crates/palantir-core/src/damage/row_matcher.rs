@@ -1,6 +1,6 @@
 //! Pairing one node's paint rows against last frame's, and turning the unpaired into damage.
 
-use crate::cascade::paint::{Paint, PaintBlocks};
+use crate::cascade::paint::{PaintBlocks, PaintRow};
 use crate::common::content_hash::ContentHash;
 use crate::common::non_max::NonMaxU32;
 use crate::common::span::Span;
@@ -75,7 +75,7 @@ pub(super) struct RowMatcher {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct PaintsChange<'a> {
     pub(super) prev: Span,
-    pub(super) cur: &'a [Paint],
+    pub(super) cur: &'a [PaintRow],
 }
 
 impl RowMatcher {
@@ -93,7 +93,7 @@ impl RowMatcher {
     ///
     /// Slow path: exact `(screen, hash)` pairs first (no damage), then a same-`hash` unclaimed prev
     /// row means a move (both rects damaged), else an add. Unclaimed prev rows are removals.
-    /// Hash-only matching exists because sub-pixel wobble on `Paint.screen` breaks strict `==`.
+    /// Hash-only matching exists because sub-pixel wobble on `PaintRow.screen` breaks strict `==`.
     ///
     /// Order check: swapped exact pairs still flip their overlap. This leg only reports it; the
     /// caller emits the overlap, which needs tree context.
@@ -154,7 +154,7 @@ impl RowMatcher {
     ///
     /// Leaves both keyed lists sorted by `(key, row)`: ascending rows claim ascending indices, and
     /// hash-major `PaintKey` lets [`Self::emit_moves_and_adds`] re-merge on hash alone.
-    fn reset_for(&mut self, prev: &[Paint], cur: &[Paint]) {
+    fn reset_for(&mut self, prev: &[PaintRow], cur: &[PaintRow]) {
         self.prev_matched.clear();
         self.prev_matched.resize(prev.len(), false);
         self.matched_pos.clear();
@@ -187,7 +187,7 @@ impl RowMatcher {
 
     /// Phase 2: exact `(screen, hash)` pairs anywhere in the span. Emits no damage. Needs the
     /// sorted lists from [`Self::reset_for`].
-    fn claim_exact(&mut self, prev: &[Paint], cur: &[Paint]) {
+    fn claim_exact(&mut self, prev: &[PaintRow], cur: &[PaintRow]) {
         let (mut prev_idx, mut cur_idx) = (0, 0);
         while prev_idx < self.prev_keyed.len() && cur_idx < self.cur_keyed.len() {
             let (prev_key, prev_row) = self.prev_keyed[prev_idx];
@@ -220,8 +220,8 @@ impl RowMatcher {
     fn emit_moves_and_adds(
         &mut self,
         out: &mut Vec<Rect>,
-        prev: &[Paint],
-        cur: &[Paint],
+        prev: &[PaintRow],
+        cur: &[PaintRow],
         places: &mut RowPlaces<'_>,
     ) -> Option<u32> {
         let of = places.of;
@@ -264,7 +264,7 @@ impl RowMatcher {
         moved_from
     }
 
-    fn emit_removals(&self, out: &mut Vec<Rect>, prev: &[Paint], places: &mut RowPlaces<'_>) {
+    fn emit_removals(&self, out: &mut Vec<Rect>, prev: &[PaintRow], places: &mut RowPlaces<'_>) {
         for (row, p) in prev.iter().enumerate() {
             if !self.prev_matched[row] {
                 if places.backdrops.is_on() {
@@ -320,8 +320,8 @@ fn shifted_from(prev_row: u32, cur_row: u32) -> Option<u32> {
 }
 
 /// Sort key: hash-major (one order serves both the exact and move passes), then the screen rect's
-/// bits with `-0.0` normalized. Key-equal rows are confirmed with `Paint ==` so NaN screens cannot
-/// false-pair.
+/// bits with `-0.0` normalized. Key-equal rows are confirmed with `PaintRow ==` so NaN screens
+/// cannot false-pair.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct PaintKey {
     hash: ContentHash,
@@ -329,7 +329,7 @@ struct PaintKey {
 }
 
 impl PaintKey {
-    fn of(p: &Paint) -> Self {
+    fn of(p: &PaintRow) -> Self {
         // `f + 0.0` folds -0.0 onto +0.0 and leaves every other bit pattern, NaN included, unchanged.
         let n = |f: f32| (f + 0.0).to_bits();
         Self {

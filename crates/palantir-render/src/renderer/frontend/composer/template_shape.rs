@@ -8,7 +8,7 @@ use crate::renderer::render_buffer::clip_chain::ClipChain;
 use crate::renderer::render_buffer::shape_header::ShapeHeader;
 use glam::Vec2;
 use palantir_core::parts::{
-    EdgeRounding, F32Px, PlacedBox, PlacedClosed, PlacedTriangle, ShadowGeometry,
+    EdgeRounding, F32Px, LoweredShadowGeometry, PlacedBox, PlacedClosed, PlacedTriangle,
 };
 use palantir_core::widget::domain::is_invisible;
 use palantir_core::{Corners, Rect};
@@ -48,7 +48,11 @@ impl TemplateShape {
     /// The box a drop shadow of `geometry` covers, cast from this unturned box: moved by its offset
     /// and grown by its halo, its lanes in physical px, and not snapped again, so the source inside
     /// it lies on the same pixels as the fill.
-    pub(super) fn drop_shadow(self, geometry: ShadowGeometry, lowering: &Lowering<'_>) -> Self {
+    pub(super) fn drop_shadow(
+        self,
+        geometry: LoweredShadowGeometry,
+        lowering: &Lowering<'_>,
+    ) -> Self {
         let grown = Rect {
             min: self.rect.physical.min + geometry.offset,
             size: self.rect.physical.size,

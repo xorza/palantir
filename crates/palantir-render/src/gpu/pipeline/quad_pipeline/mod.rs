@@ -6,9 +6,10 @@ pub(crate) mod cutout_plan;
 pub(crate) mod cutout_tables;
 pub(crate) mod quad_draw;
 
+use crate::device::gpu::Gpu;
 use crate::gpu::atlas::atlas_textures::AtlasTextures;
 use crate::gpu::atlas::page_slots::PageSlots;
-use crate::gpu::pipeline::atlas_binding::ATLAS_GROUP;
+use crate::gpu::pipeline::atlas_binding::{ATLAS_GROUP, ATLAS_PAGES};
 use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
 use crate::gpu::pipeline::format_pipelines::PassPipelines;
 use crate::gpu::pipeline::frame_variant::{FrameVariant, VariantTarget};
@@ -30,8 +31,8 @@ use crate::renderer::render_buffer::shadow_instance::{ShadowInstance, ShadowKind
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::template_cover::TemplateCover;
 use glam::Vec2;
-use palantir_core::parts::{FillKind, RgbaF16, ShadowGeometry, wgsl};
-use palantir_core::{Gpu, Rect, Span, Spread};
+use palantir_core::parts::{FillKind, LoweredShadowGeometry, RgbaF16, wgsl};
+use palantir_core::{Rect, Span, Spread};
 use std::mem::offset_of;
 use std::ops::Range;
 
@@ -183,7 +184,7 @@ impl QuadPipeline {
         wgsl: include_str!("quad.wgsl"),
         includes: &[
             wgsl::FRAME,
-            wgsl::ATLAS_PAGES,
+            ATLAS_PAGES,
             wgsl::GRADIENT_LUT,
             wgsl::GRADIENT_FILL,
             include_str!("paint.wgsl"),
@@ -529,7 +530,7 @@ const SHADER_CONSTANTS: &[ShaderConstant] = &[
     // `Pad` isn't pinned: it is `palantir_apply_spread`'s fallback, also right for unknown modes.
     ShaderConstant::uint("SPREAD_REPEAT", Spread::Repeat as u32),
     ShaderConstant::uint("SPREAD_REFLECT", Spread::Reflect as u32),
-    ShaderConstant::float("SHADOW_REACH_SIGMAS", ShadowGeometry::REACH_SIGMAS),
+    ShaderConstant::float("SHADOW_REACH_SIGMAS", LoweredShadowGeometry::REACH_SIGMAS),
     ShaderConstant::float("CUTOUT_MIN_SIGMA", CutoutPlan::MIN_SIGMA),
     ShaderConstant::float("FILTER_SERIES_MIN_SIGMA", CutoutPlan::SERIES_MIN_SIGMA),
     ShaderConstant::float("CUTOUT_TEXELS_PER_SIGMA", CutoutPlan::TEXELS_PER_SIGMA),
@@ -568,12 +569,12 @@ pub(crate) mod internals {
 
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
+    use crate::device::gpu::Gpu;
     use crate::gpu::atlas::page_slots::PageSlots;
     use crate::gpu::pipeline::clip_variant::Clipping;
     use crate::gpu::pipeline::frame_variant::{FrameVariant, VariantTarget};
     use crate::gpu::pipeline::quad_pipeline::quad_draw::QuadDraw;
     use crate::gpu::pipeline::quad_pipeline::{QuadPipeline, QuadVariants};
-    use palantir_core::Gpu;
 
     impl QuadVariants {
         pub const fn is_built(&self, draw: QuadDraw, clipping: Clipping, slots: PageSlots) -> bool {

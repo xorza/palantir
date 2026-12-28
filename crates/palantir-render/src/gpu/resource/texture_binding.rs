@@ -3,7 +3,7 @@
 
 use std::array;
 
-use palantir_core::Gpu;
+use crate::device::gpu::Gpu;
 use palantir_core::parts::MAX_IMAGE_SLOTS;
 
 /// How a shader reads a texture: through a filtering sampler, or texel by texel for a format no
@@ -33,8 +33,8 @@ pub struct TextureBinding {
     /// backdrop effect alike: the result texture, a sampler, the slot table and the lens spectrum.
     backdrops: wgpu::BindGroupLayout,
     /// The frame group every color pipeline reads at
-    /// [`FRAME_GROUP`](palantir_core::parts::FRAME_GROUP): the gradient rows, its sampler and
-    /// the frame's rounded clips (`primitives/wgsl/frame.wgsl`).
+    /// [`FRAME_GROUP`](palantir_core::parts::wgsl::FRAME_GROUP): the gradient rows, its sampler and
+    /// the frame's rounded clips (`effect/wgsl/frame.wgsl`).
     frame: wgpu::BindGroupLayout,
     /// Linear within a mip, nearest between, clamped on all axes. Safe because no user passes a
     /// coordinate outside `0..1`: the gradient shader applies

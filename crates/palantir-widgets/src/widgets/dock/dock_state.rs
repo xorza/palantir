@@ -26,6 +26,7 @@ use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::tabs::reindex;
 use palantir_core::parts::domain;
+use palantir_core::widget::domain::is_length;
 use std::mem;
 
 /// Split-ratio clamp: neither pane drops below a tenth of the split.
@@ -330,7 +331,7 @@ impl<T: DockTab> DockState<T> {
             SplitSize::Ratio(ratio) => Some(SplitSize::Ratio(
                 domain::fraction_or(ratio, 0.5).clamp(RATIO_MIN, RATIO_MAX),
             )),
-            SplitSize::Fixed { px, .. } => domain::is_length(px).then_some(size),
+            SplitSize::Fixed { px, .. } => is_length(px).then_some(size),
         }
     }
 
@@ -585,7 +586,7 @@ impl<T: DockTab> DockState<T> {
             }
             let held = match s.size {
                 SplitSize::Ratio(ratio) => (RATIO_MIN..=RATIO_MAX).contains(&ratio),
-                SplitSize::Fixed { px, .. } => domain::is_length(px),
+                SplitSize::Fixed { px, .. } => is_length(px),
             };
             if !held {
                 return Err(DockError::SplitSize { size: s.size });

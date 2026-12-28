@@ -40,15 +40,17 @@ use crate::host::winit::user_event::{Asked, QueryTask, ShotAsk};
 use crate::host::winit::window_set::Paced;
 use crate::host::winit::{native, platform};
 use palantir_core::parts::{
-    DeviceFloor, FrameActivity, FrameCause, FrameSet, HostFacts, ImeArea, RecordedFrame,
-    SurfaceStartError, WindowCommands, WindowPlace, frame_pacing, tracy,
+    FrameActivity, FrameCause, FrameSet, HostFacts, ImeArea, RecordedFrame, WindowCommands,
+    WindowPlace, frame_pacing, tracy,
 };
 use palantir_core::{
-    App, ColorScheme, Gpu, InputEvent, PLATFORM, Rect, ShownFrame, Size, SystemScale, Vsync,
+    App, ColorScheme, InputEvent, PLATFORM, Rect, ShownFrame, Size, SystemScale, Vsync,
     WindowPlacement, WindowToken,
 };
+use palantir_render::Gpu;
 use palantir_render::parts::{
-    Acquired, SurfaceFrame, SurfaceManager, TargetContents, WgpuBackend, WindowSurface,
+    Acquired, DeviceFloor, SurfaceFrame, SurfaceManager, SurfaceStartError, TargetContents,
+    WgpuBackend, WindowSurface,
 };
 
 /// Why a window's frame runs now.

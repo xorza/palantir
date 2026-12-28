@@ -4,6 +4,7 @@
 use std::array;
 use std::mem::offset_of;
 
+use crate::device::gpu::Gpu;
 use crate::gpu::pipeline::clip_variant::Clipping;
 use crate::gpu::pipeline::shape_template;
 use crate::gpu::resource::pipeline_recipe::{self, Pipeline, PipelineRecipe, vertex_attr};
@@ -11,7 +12,6 @@ use crate::gpu::resource::texture_binding::{self, TextureBinding};
 use crate::renderer::render_buffer::effect_draw_row::{EffectInstance, EffectKey};
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::template_cover::TemplateCover;
-use palantir_core::Gpu;
 use palantir_core::parts::MAX_IMAGE_SLOTS;
 #[cfg(doc)]
 use palantir_core::parts::{BACKDROPS_GROUP, IMAGES_GROUP, WORDS_GROUP};

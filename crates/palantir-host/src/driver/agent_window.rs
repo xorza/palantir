@@ -83,7 +83,7 @@ pub trait AgentWindow<A> {
     fn query<R: Send + 'static>(&mut self, f: impl AppQuery<A, R>) -> Result<R, PlayError>;
 
     /// Lose the graphics device the window paints with, as a GPU hang does, through
-    /// [`Gpu::lose`](palantir_core::Gpu::lose): every window on the device loses it. A
+    /// [`Gpu::lose`](palantir_render::Gpu::lose): every window on the device loses it. A
     /// [`WinitHost`](crate::WinitHost) opens a new one before the window's next frame, which the
     /// next [settle](Self::settle) waits for, and at the fourth loss within a minute ends with
     /// [`DeviceKeptLost`](crate::WinitHostError::DeviceKeptLost); a [`Harness`](crate::Harness)

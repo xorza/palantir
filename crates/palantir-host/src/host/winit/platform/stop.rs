@@ -56,8 +56,8 @@ mod tests {
     use std::task::Poll;
 
     use crate::host::winit::platform::stop::Stop;
-    use palantir_core::parts::executor;
     use palantir_core::parts::thread as threads;
+    use palantir_render::internals::executor;
 
     /// Work that finishes gives its output; a stop raised first never polls the work; a stop
     /// raised from another thread while the work waits wakes the waiting task, which drops the

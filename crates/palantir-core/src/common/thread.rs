@@ -38,7 +38,7 @@ pub fn spawn<T: Send + 'static>(
     clippy::disallowed_methods,
     reason = "the one route the ban sends every other file through"
 )]
-pub(crate) fn map_each<T: Sync, R: Send>(
+pub fn map_each<T: Sync, R: Send>(
     name: &'static str,
     items: &[T],
     f: impl Fn(&T) -> R + Sync,

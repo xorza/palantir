@@ -1,5 +1,5 @@
-//! The guard that keeps wgpu inside `device` and `gpu`: `clippy.toml` lists every wgpu type the
-//! crates name, as clippy matches each entry by exact path.
+//! The guard that keeps wgpu inside `device`, `gpu` and `gpu_paint`: `clippy.toml` lists every wgpu
+//! type the crates name, as clippy matches each entry by exact path.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -93,7 +93,7 @@ fn source_files(dir: &Path, files: &mut Vec<String>) {
 
 /// Every wgpu type and trait a source of palantir's crates names is in `clippy.toml`'s
 /// `disallowed-types`, and every wgpu entry there names one: a type the list misses is free to
-/// leave `device` and `gpu`, and an entry nothing names is a stale one.
+/// leave those modules, and an entry nothing names is a stale one.
 #[test]
 fn clippy_guards_every_wgpu_type_the_crates_name() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));

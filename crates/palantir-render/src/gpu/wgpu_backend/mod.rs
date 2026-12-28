@@ -50,6 +50,8 @@
 //! The frame's timings close just before `encoder.finish()` ([`GpuTimings::finish`]); `after_submit`
 //! publishes any earlier frame that landed.
 
+use crate::device::gpu::Gpu;
+use crate::device::pass_traffic::PassTraffic;
 use crate::gpu::atlas::page_list::PURGE_ROUNDS_MAX;
 use crate::gpu::atlas::row_texture::RowTexture;
 use crate::gpu::backdrop::backdrops::{BackdropFrame, Backdrops};
@@ -97,8 +99,8 @@ use crate::renderer::render_buffer::fill_form::FillForm;
 use crate::renderer::render_buffer::paint_tier::PaintTier;
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::repaint_scissors::{PartialScissors, RepaintScissors};
-use palantir_core::parts::{BackdropKey, EffectRegistry, PassTraffic, RgbaF16, URect, tracy};
-use palantir_core::{Gpu, RgbaF32};
+use palantir_core::RgbaF32;
+use palantir_core::parts::{BackdropKey, EffectRegistry, RgbaF16, URect, tracy};
 use rustc_hash::FxHashMap;
 use std::iter;
 use std::rc::Rc;
@@ -918,6 +920,8 @@ pub(crate) mod internals {
 #[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
+    use crate::device::backbuffer_out::BackbufferOut;
+    use crate::device::pass_traffic::PassTraffic;
     use crate::gpu::atlas::atlas_format::AtlasFormat;
     use crate::gpu::atlas::page_list::MAX_PAGES;
     use crate::gpu::atlas::page_list::PageList;
@@ -929,7 +933,6 @@ pub(crate) mod suite_internals {
     use crate::gpu::texel::TargetFormat;
     use crate::gpu::wgpu_backend::WgpuBackend;
     use crate::renderer::row_table::RowTable;
-    use palantir_core::parts::{BackbufferOut, PassTraffic};
     use std::rc::Rc;
 
     impl WgpuBackend {

@@ -24,13 +24,13 @@ use crate::host::winit::system_report::{SystemReport, WatchEvent};
 use crate::host::winit::user_event::UserEvent;
 use crate::host::winit::window_set::{WindowSet, WindowSlot};
 use crate::host::winit::{Bootstrap, native};
-use palantir_core::parts::{
-    DeviceFloor, FontScan, LoadEpochs, SurfaceStartError, WindowCommands, WindowPlace, tracy,
-};
+use palantir_core::parts::{FontScan, LoadEpochs, WindowCommands, WindowPlace, tracy};
 use palantir_core::{
     App, Assets, ColorScheme, SystemScale, WindowCommand, WindowConfig, WindowToken,
 };
-use palantir_render::parts::{FirstWindow, SurfaceManager, SurfaceStartup, WindowSurface};
+use palantir_render::parts::{
+    DeviceFloor, FirstWindow, SurfaceManager, SurfaceStartError, SurfaceStartup, WindowSurface,
+};
 
 pub(super) struct WinitRuntime<T: App + 'static> {
     app: T,

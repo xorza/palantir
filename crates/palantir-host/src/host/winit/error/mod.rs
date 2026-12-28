@@ -3,7 +3,8 @@
 use std::error::Error;
 use std::fmt::{Display, Formatter};
 
-use palantir_core::{GpuRequestError, SurfaceError, WindowToken};
+use palantir_core::WindowToken;
+use palantir_render::{GpuRequestError, SurfaceError};
 use std::fmt;
 use winit::error;
 

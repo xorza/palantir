@@ -10,7 +10,8 @@ use crate::host::host_core::HostCore;
 use crate::host::offscreen::{HostTime, OffscreenHost, OffscreenTime};
 use crate::host::realtime_clock::RealtimeClock;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
-use palantir_core::{ColorScheme, FontScope, Gpu, Reductions, SystemScale, TextShaper};
+use palantir_core::{ColorScheme, FontScope, Reductions, SystemScale, TextShaper};
+use palantir_render::Gpu;
 use palantir_render::parts::FrameTiming;
 
 /// Seals offscreen policy before allocating the backend and the window's frames.
@@ -138,7 +139,7 @@ impl<A: 'static> OffscreenHostBuilder<A> {
     /// # Panics
     ///
     /// Panics if the device cannot run Palantir's pipelines, see
-    /// [`DeviceRequirements`](palantir_core::DeviceRequirements).
+    /// [`DeviceRequirements`](palantir_render::DeviceRequirements).
     pub fn build(self) -> OffscreenHost<A> {
         let options = &self.settings.options;
         let fonts = options.fonts;

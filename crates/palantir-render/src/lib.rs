@@ -10,6 +10,8 @@
     reason = "what the tests and benches of other crates reach is exported under `internals` alone"
 )]
 
+pub(crate) mod common;
+pub(crate) mod device;
 pub(crate) mod gpu;
 pub(crate) mod renderer;
 
@@ -25,5 +27,11 @@ pub mod parts;
 #[doc(hidden)]
 pub mod suite_internals;
 
+pub use device::device_requirements::DeviceRequirements;
+pub use device::error::{DeviceRequirementsError, GpuRequestError, SurfaceError};
+pub use device::gpu::Gpu;
+pub use device::gpu_wait::GpuWait;
+pub use device::power_preference::PowerPreference;
+pub use device::requested_gpu::RequestedGpu;
 pub use gpu::surface::render_target::RenderTarget;
 pub use gpu::texel::TargetFormat;

@@ -1,11 +1,11 @@
 //! [`DamageCanvas`]: the small color target a partial frame paints its damage into on a device
 //! whose pass loads and stores every tile of its attachments
-//! ([`PassTraffic::WholeTarget`](palantir_core::parts::PassTraffic::WholeTarget)).
+//! ([`PassTraffic::WholeTarget`](crate::device::pass_traffic::PassTraffic::WholeTarget)).
 
+use crate::device::gpu::Gpu;
 use crate::gpu::resource::viewed_texture::ViewedTexture;
 use crate::gpu::texel::{self, TargetSpec, TexelRegion};
 use glam::UVec2;
-use palantir_core::Gpu;
 use palantir_core::parts::URect;
 
 /// The side a canvas's rect and its size snap out to: the largest tile V3D and Mali use, so the

@@ -8,12 +8,18 @@ use std::sync::Arc;
 use glam::UVec2;
 use wgpu::rwh::HasDisplayHandle;
 
+use crate::device::device_floor::DeviceFloor;
+use crate::device::device_requirements::DeviceRequirements;
+use crate::device::error::SurfaceStartError;
+use crate::device::error::{GpuRequestError, SurfaceError};
+use crate::device::gpu::Gpu;
+use crate::device::gpu_instance::GpuInstance;
+use crate::device::power_preference::PowerPreference;
+use crate::device::requested_gpu::GpuRequest;
+use crate::device::requested_gpu::RequestedGpu;
 use crate::gpu::frame::gpu_timings::FrameTiming;
 use crate::gpu::surface::window_surface::{WindowSurface, swapchain_mode};
-use palantir_core::parts::{DeviceFloor, GpuInstance, GpuRequest, SurfaceStartError};
-use palantir_core::{
-    DeviceRequirements, Gpu, GpuRequestError, PowerPreference, RequestedGpu, SurfaceError, Vsync,
-};
+use palantir_core::Vsync;
 
 /// The compositor renders into the surface texture.
 const REQUIRED_SURFACE_USAGES: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMENT;

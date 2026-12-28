@@ -1,5 +1,7 @@
 //! One render owner's side of the device: what its frames keep there between them.
 
+use crate::common::expiry_window::EXPIRY_FRAMES;
+use crate::device::gpu::Gpu;
 use crate::gpu::backdrop::backdrop_blur::TargetSource;
 use crate::gpu::backdrop::backdrops::FrameBackbuffer;
 use crate::gpu::frame::gpu_timings::GpuTimings;
@@ -14,8 +16,6 @@ use crate::gpu::surface::render_target::RenderTarget;
 use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::repaint_scissors::RepaintScissors;
 use glam::UVec2;
-use palantir_core::Gpu;
-use palantir_core::parts::EXPIRY_FRAMES;
 
 /// What one render owner's frames keep on the device: the backbuffer holding the last frame
 /// painted through it, the shadow cutouts its frames plan, and the queries its frames are timed

@@ -1,10 +1,10 @@
 //! Drawing the retained backbuffer onto a target that cannot be copied into.
 
+use crate::device::gpu::Gpu;
 use crate::gpu::resource::color_pass;
 use crate::gpu::resource::pipeline_recipe::PipelineRecipe;
 use crate::gpu::resource::shader_body::ShaderBody;
 use crate::gpu::resource::texture_binding::TextureBinding;
-use palantir_core::Gpu;
 use rustc_hash::FxHashMap;
 
 /// The backbuffer blit: one shader module and layout, and a pipeline per target format asked for,

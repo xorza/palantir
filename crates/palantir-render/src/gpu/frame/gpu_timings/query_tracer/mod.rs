@@ -17,12 +17,13 @@
 //! submitted before the CPU learned it completed, as the value written before it (wgpu #9414);
 //! resolving after the work-done callback reads right on every backend.
 
+use crate::device::gpu::Gpu;
 use crate::gpu::frame::gpu_timings::{BackdropPhase, Mark};
 use crate::gpu::frame::main_segment::MainSegment;
 use crate::gpu::resource::map_state::MapState;
 use crate::gpu::resource::read_buffer::ReadBuffer;
 use palantir_core::parts::BackdropTimes;
-use palantir_core::{BatchKind, Gpu, GpuPassStats, PipelineStats};
+use palantir_core::{BatchKind, GpuPassStats, PipelineStats};
 use std::array;
 use std::mem;
 use std::ops::Range;

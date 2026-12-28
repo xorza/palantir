@@ -1,12 +1,13 @@
 //! [`OwnedTarget`]: a render target texture made on a [`Gpu`] and kept with it, for the hosts,
 //! harnesses and benches that own the texture they draw into.
 
+use crate::device::gpu::Gpu;
+use crate::device::gpu_wait::GpuWait;
 use crate::gpu::resource::viewed_texture::ViewedTexture;
 use crate::gpu::surface::render_target::RenderTarget;
 use crate::gpu::surface::texel_readback::TexelReadback;
 use crate::gpu::texel::{self, TargetFormat, TargetSpec};
 use glam::UVec2;
-use palantir_core::{Gpu, GpuWait};
 
 /// A single-sample 2D texture and the device it lives on.
 #[derive(Debug)]
@@ -110,10 +111,11 @@ impl OwnedTarget {
 #[doc(hidden)]
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
+    use crate::device::gpu_wait::GpuWait;
     use crate::gpu::surface::capture::ChannelOrder;
     use crate::gpu::surface::owned_target::OwnedTarget;
     use crate::gpu::surface::texel_readback::TexelReadback;
-    use palantir_core::{GpuWait, Image};
+    use palantir_core::Image;
 
     impl OwnedTarget {
         /// The pixels in RGBA order, copied back from the device and waited for: a BGRA texture is

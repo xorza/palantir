@@ -1,7 +1,7 @@
 //! [`ReadBuffer`]: a buffer the CPU reads back, kept with the state of its read map.
 
+use crate::device::gpu::Gpu;
 use crate::gpu::resource::map_state::MapState;
-use palantir_core::Gpu;
 
 /// A `MAP_READ` buffer a copy fills, and where its read map stands: the two travel together, so
 /// no reader pairs a buffer with another's state.
@@ -71,9 +71,9 @@ impl ReadBuffer {
 
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
+    use crate::device::gpu::Gpu;
     use crate::gpu::resource::map_state::MapState;
     use crate::gpu::resource::read_buffer::ReadBuffer;
-    use palantir_core::Gpu;
 
     impl ReadBuffer {
         /// A buffer of `size` bytes whose map never lands, as one the device is still copying for.

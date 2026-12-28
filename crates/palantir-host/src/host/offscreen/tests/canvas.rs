@@ -9,12 +9,11 @@ use glam::{UVec2, Vec2};
 use crate::host::offscreen::OffscreenHost;
 use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
-use palantir_core::parts::{BackbufferOut, EXPIRY_FRAMES, PassTraffic};
 use palantir_core::{
     Chrome, ClipMode, Configure, Corners, FramePaint, Mesh, Paint, Rect, RgbaF32, Shadow, Shape,
     SizeSpec, Stroke, TextShaper,
 };
-use palantir_render::internals::headless_test_gpu;
+use palantir_render::internals::{BackbufferOut, EXPIRY_FRAMES, PassTraffic, headless_test_gpu};
 use palantir_widgets::{Block, Panel, Text};
 
 /// A translucent tile whose color turns each frame over a shadowed block, a rounded clip, text,

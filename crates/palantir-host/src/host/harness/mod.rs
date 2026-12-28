@@ -75,13 +75,13 @@ use crate::host::host_device::HostDevice;
 use crate::host::window_frames::frame_spec::{FrameSpec, TargetKey};
 use palantir_core::parts::{FrameCause, MAX_ANIMATION_DT, RecordedFrame, WindowDirectory};
 use palantir_core::{
-    App, Assets, ColorScheme, FrameReport, Gpu, GpuWait, InputDelta, InputEvent, InspectedWidget,
-    Modifiers, PointerButton, PointerKind, Rect, Reductions, Sense, Shortcut, ShortcutMods,
-    ShownFrame, SystemScale, Ui, UiCommands, WheelDelta, WidgetId, Window, WindowCommand,
-    WindowSettings, WindowToken, ZoomFactor,
+    App, Assets, ColorScheme, FrameReport, InputDelta, InputEvent, InspectedWidget, Modifiers,
+    PointerButton, PointerKind, Rect, Reductions, Sense, Shortcut, ShortcutMods, ShownFrame,
+    SystemScale, Ui, UiCommands, WheelDelta, WidgetId, Window, WindowCommand, WindowSettings,
+    WindowToken, ZoomFactor,
 };
-use palantir_render::TargetFormat;
 use palantir_render::parts::{OwnedTarget, RowTable};
+use palantir_render::{Gpu, GpuWait, TargetFormat};
 
 /// One window with no desktop: its frames, its input and its clock, stepped by the caller. See
 /// the module doc for the rules a frame follows.

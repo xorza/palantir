@@ -20,14 +20,15 @@ use crate::host::harness::{Harness, device_answered};
 use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
 use palantir_core::parts::{MAX_PENDING_SCREENSHOTS, thread as threads};
-use palantir_core::suite_internals::assert_panics_with;
+use palantir_core::suite_internals::panic_probe;
 use palantir_core::widget::{DOUBLE_CLICK_INTERVAL, Recorder};
 use palantir_core::{
     AnimationRequest, AnimationSpec, App, Chrome, ClipMode, Commands, Configure, Frame, FramePaint,
-    GpuWait, Gradient, Key, Modifiers, PointerButton, Rect, Reductions, Response, RgbaF32, Shape,
-    Shortcut, ShortcutMods, SizeSpec, SrgbaU8, SystemScale, UiCommands, WheelDelta, WidgetId,
-    Window, WindowCommand, WindowConfig, WindowToken,
+    Gradient, Key, Modifiers, PointerButton, Rect, Reductions, Response, RgbaF32, Shape, Shortcut,
+    ShortcutMods, SizeSpec, SrgbaU8, SystemScale, UiCommands, WheelDelta, WidgetId, Window,
+    WindowCommand, WindowConfig, WindowToken,
 };
+use palantir_render::GpuWait;
 use palantir_render::internals::{SOFT_ROWS, headless_test_gpu, isolated_headless_test_gpu};
 use palantir_render::suite_internals::isolated_headless_test_gpu_capped;
 use palantir_widgets::{Block, Button, Panel, TextEdit};
@@ -73,7 +74,7 @@ fn each_depth_builds_what_it_names() {
     }
     let mut recording = Harness::builder(UVec2::new(64, 32)).mono().build();
     recording.frame(tile);
-    assert_panics_with("builds no draw list", || recording.paint_full());
+    panic_probe::assert_panics_with("builds no draw list", || recording.paint_full());
 }
 
 /// A window that composes and paints nothing counts a display frame a compose, so its row table
@@ -1081,7 +1082,7 @@ fn a_recovery_onto_a_device_too_small_for_the_window_panics() {
         .depth(HarnessDepth::gpu(headless_test_gpu().handles()))
         .build();
     let small = isolated_headless_test_gpu_capped(2048);
-    assert_panics_with(
+    panic_probe::assert_panics_with(
         "a target's size is 1..=2048 physical pixels per side, got [2049, 1]",
         || h.recover(small.handles()),
     );

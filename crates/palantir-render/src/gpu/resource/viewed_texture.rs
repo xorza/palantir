@@ -1,7 +1,7 @@
 //! [`ViewedTexture`]: a texture with its view.
 
+use crate::device::gpu::Gpu;
 use crate::gpu::texel::TargetSpec;
-use palantir_core::Gpu;
 
 /// A texture and its default view, made together and replaced together.
 #[derive(Debug)]

@@ -1,12 +1,12 @@
 //! [`ReadbackStaging`]: a buffer a texture region is copied into and read back from.
 
+use crate::device::gpu::Gpu;
 use crate::gpu::resource::map_state::MapState;
 use crate::gpu::resource::read_buffer::ReadBuffer;
 use glam::UVec2;
-use palantir_core::Gpu;
 
 /// A buffer that holds `size` texels of `texel` bytes, its rows at the device's
-/// [`CopyPitch`](palantir_core::parts::CopyPitch) stride as a texture-to-buffer copy
+/// [`CopyPitch`](crate::device::copy_pitch::CopyPitch) stride as a texture-to-buffer copy
 /// lays them, and the state of its read map. [`Capture`](crate::gpu::surface::capture::Capture) and
 /// [`TexelReadback`](crate::gpu::surface::texel_readback::TexelReadback) read back through it.
 #[derive(Debug)]
@@ -98,10 +98,10 @@ impl ReadbackStaging {
 
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
+    use crate::device::gpu::Gpu;
     use crate::gpu::resource::read_buffer::ReadBuffer;
     use crate::gpu::resource::readback_staging::ReadbackStaging;
     use glam::UVec2;
-    use palantir_core::Gpu;
 
     impl ReadbackStaging {
         /// A one-texel staging whose map never lands, as one the device is still running.

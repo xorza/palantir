@@ -28,7 +28,7 @@ use crate::renderer::render_buffer::paint_tier::PaintTier;
 use crate::renderer::repaint_scissors::{PartialScissors, RepaintScissors};
 use glam::UVec2;
 use palantir_core::BatchKind;
-use palantir_core::parts::{FRAME_GROUP, KindId, PassCounts, URect, tracy};
+use palantir_core::parts::{KindId, PassCounts, URect, tracy, wgsl};
 use std::time::{Duration, Instant};
 
 /// Where a frame's main pass paints, with what it paints through, built once per frame: the
@@ -332,7 +332,7 @@ impl<'a> FramePainter<'a> {
         // One for the pass: what a scissor replay leaves bound stays bound for the next, the frame
         // group first of all, which every pipeline of the pass reads at the same slot.
         let mut rec = PassRecorder::new(pass, self.viewport.with_origin(origin));
-        rec.group(FRAME_GROUP, self.backend.frame_group.group());
+        rec.group(wgsl::FRAME_GROUP, self.backend.frame_group.group());
         let mut ctx = DrawCtx {
             rec: &mut rec,
             timings: &mut *timings,

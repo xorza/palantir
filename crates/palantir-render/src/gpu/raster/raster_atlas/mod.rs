@@ -10,6 +10,8 @@ mod atlas_slot;
 pub(crate) mod counters;
 pub(crate) mod packed_metadata;
 
+use crate::common::expiry_window::EXPIRY_FRAMES;
+use crate::common::keyed_slab::KeyedSlab;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::atlas_handle::Evicted;
@@ -21,7 +23,7 @@ use crate::gpu::raster::raster_atlas::atlas_slot::{AtlasSlot, PlacedRaster, Slot
 use crate::gpu::raster::raster_atlas::counters::AtlasCounts;
 use crate::gpu::raster::raster_atlas::packed_metadata::PackedMetadata;
 use palantir_core::ContentType;
-use palantir_core::parts::{BenchOnly, EXPIRY_FRAMES, ExpiryWheel, KeyedSlab};
+use palantir_core::parts::{BenchOnly, ExpiryWheel};
 use std::fmt::Debug;
 use std::hash::Hash;
 

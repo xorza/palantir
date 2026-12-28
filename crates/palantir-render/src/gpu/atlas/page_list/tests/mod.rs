@@ -4,8 +4,8 @@
 mod decay;
 
 use super::*;
+use crate::device::pass_traffic::PassTraffic;
 use crate::gpu::atlas::tenant::Tenant;
-use palantir_core::parts::PassTraffic;
 
 impl PageList {
     fn draining(&self) -> Option<usize> {

@@ -1,13 +1,13 @@
 //! The off-screen color target the backbuffer-copy path renders into.
 
+use crate::device::backbuffer_out::BackbufferOut;
+use crate::device::gpu::Gpu;
 use crate::gpu::pipeline::blit_pipeline;
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::gpu::resource::viewed_texture::ViewedTexture;
 use crate::gpu::surface::render_target::RenderTarget;
 use crate::gpu::texel::{self, TargetSpec};
 use glam::UVec2;
-use palantir_core::Gpu;
-use palantir_core::parts::BackbufferOut;
 
 /// Persistent off-screen color target for the backbuffer-copy path; keeping
 /// last frame's pixels is what lets `LoadOp::Load` work for incremental damage.

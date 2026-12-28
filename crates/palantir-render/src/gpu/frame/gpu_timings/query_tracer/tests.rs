@@ -1,3 +1,5 @@
+use crate::device::device_requirements::DeviceRequirements;
+use crate::device::gpu_wait::GpuWait;
 use crate::gpu::frame::gpu_timings::query_tracer::{
     BACKDROP_IDX, COPY_OUT_IDX, FrameRecord, LAG_FRAMES, MAX_TIMESTAMPS, Publisher, QUERY_COUNT,
     QueryTracer, SlotState, maps_landed,
@@ -7,7 +9,7 @@ use crate::gpu::frame::main_segment::MainSegment;
 use crate::gpu::resource::map_state::MapState;
 use crate::gpu::test_gpu;
 use palantir_core::parts::BackdropTimes;
-use palantir_core::{BatchKind, DeviceRequirements, GpuPassStats, GpuWait};
+use palantir_core::{BatchKind, GpuPassStats};
 use std::sync::atomic::Ordering::Acquire;
 use std::time::Duration;
 

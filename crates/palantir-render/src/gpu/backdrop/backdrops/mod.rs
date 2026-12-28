@@ -16,6 +16,9 @@
 //!   which V3D compiles in full, the B-spline five times: 619 → 1340 instructions, and the board's
 //!   `modal/scrolling` +6.9 % (`docs/research/2026-11-12-atlas-pool-measurements.md`).
 
+use crate::common::keyed_slab::KeyedSlab;
+use crate::device::gpu::FilledBuffer;
+use crate::device::gpu::Gpu;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::atlas_handle::{AtlasHandle, Evicted, Placement};
@@ -36,10 +39,8 @@ use crate::gpu::texel::TargetFormat;
 use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::render_buffer::backdrop_row::{BackdropRow, BackdropSource, MaterialLook};
 use glam::{UVec2, Vec2};
-use palantir_core::parts::{
-    BackdropKey, BackdropKeys, FilledBuffer, KeyedSlab, RgbaF16, SPECTRUM_SAMPLES,
-};
-use palantir_core::{Gpu, RgbaF32};
+use palantir_core::RgbaF32;
+use palantir_core::parts::{BackdropKey, BackdropKeys, RgbaF16, SPECTRUM_SAMPLES};
 use std::ops::Range;
 
 /// How a backdrop's composite finds its result and, for a material, holds and covers it, as

@@ -3,6 +3,8 @@
 
 pub(crate) mod move_draw;
 
+use crate::device::gpu::Gpu;
+use crate::device::pass_traffic::PassTraffic;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_format::{AtlasFormat, PerFormat};
 use crate::gpu::atlas::atlas_textures::move_draw::{MoveDraw, MoveRun};
@@ -12,8 +14,7 @@ use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::gpu::resource::viewed_texture::ViewedTexture;
 use crate::gpu::texel::{self, TargetSpec, TexelRegion};
 use glam::UVec2;
-use palantir_core::Gpu;
-use palantir_core::parts::{PassTraffic, URect};
+use palantir_core::parts::URect;
 
 /// The texture format of `format`'s pages: color pages are linear, the raster shader decoding
 /// their sRGB, so a move copies their bytes exactly on every backend (`src/gpu/AGENTS.md`,

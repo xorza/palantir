@@ -1,13 +1,13 @@
 //! The frame group: what every color pipeline of the main pass reads at one slot.
 
+use crate::device::gpu::Gpu;
 use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::renderer::render_buffer::rounded_clip::RoundedClip;
-use palantir_core::Gpu;
 
-/// The group every color pipeline reads at [`FRAME_GROUP`](palantir_core::parts::FRAME_GROUP),
-/// which the main pass binds once: the gradient rows and the frame's rounded clips, the pool each
+/// The group every color pipeline reads at
+/// [`FRAME_GROUP`](palantir_core::parts::wgsl::FRAME_GROUP), which the main pass binds once: the gradient rows and the frame's rounded clips, the pool each
 /// draw's [`ClipChain`](crate::renderer::render_buffer::clip_chain::ClipChain) names a run of.
 /// Owned by the backend beside the instance buffers, as every window's submit uploads its own
 /// before its passes.

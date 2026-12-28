@@ -326,7 +326,7 @@ fn a_triangles_halo_panics() {
         pad1: 0,
         pad2: 0,
     };
-    assert_panics_with("a triangle's effect has no halo", || {
+    panic_probe::assert_panics_with("a triangle's effect has no halo", || {
         h.frame(|ui| {
             ui.add_shape(
                 Shape::triangle(Vec2::ZERO, Vec2::new(4.0, 4.0), Vec2::new(0.0, 4.0)),
@@ -792,7 +792,7 @@ fn reduced_power_paints_each_alternative() {
 fn an_effect_that_cannot_paint_panics() {
     let missing: EffectName<Blend> = EffectName::named("missing").unwrap();
     let h = Harness::mono(UVec2::new(16, 16));
-    assert_panics_with(
+    panic_probe::assert_panics_with(
         "no effect is loaded under `missing`, the power-saver alternative of `blend`: load it \
          first",
         || {
@@ -807,7 +807,7 @@ fn an_effect_that_cannot_paint_panics() {
     h.assets()
         .load_effect(untyped, EffectSource::new(plain))
         .unwrap();
-    assert_panics_with("effect `missing` was loaded as", || {
+    panic_probe::assert_panics_with("effect `missing` was loaded as", || {
         h.assets().load_effect(
             BLEND,
             EffectSource::new(BLEND_WGSL).power_saver(ReducedEffect::Other(missing)),
@@ -815,7 +815,7 @@ fn an_effect_that_cannot_paint_panics() {
     });
 
     let mut h = blend_window();
-    assert_panics_with("drives no channel", || {
+    panic_probe::assert_panics_with("drives no channel", || {
         h.frame(|ui| {
             if let Some(shape) = ui.add_shape(Shape::rect(), RgbaF32::WHITE) {
                 shape.animate(PaintAnimation::clock());
@@ -1075,7 +1075,7 @@ fn an_effect_paint_binds_as_many_images_as_its_effect_declares() {
                 ..Reductions::NONE
             });
             let red = h.assets().load_image(&solid(0xff0000)).unwrap();
-            assert_panics_with(panic, || {
+            panic_probe::assert_panics_with(panic, || {
                 h.frame(|ui| {
                     ui.add_shape(
                         Shape::rect(),
@@ -1095,7 +1095,7 @@ fn an_effect_paint_binds_as_many_images_as_its_effect_declares() {
     h.assets()
         .load_effect(single, EffectSource::new(one_image).image_slots(1))
         .unwrap();
-    assert_panics_with(
+    panic_probe::assert_panics_with(
         "effect `single` binds 1 images, and `pair`, which paints in its place, 2",
         || {
             h.assets()
@@ -1107,7 +1107,7 @@ fn an_effect_paint_binds_as_many_images_as_its_effect_declares() {
     h.assets()
         .load_effect(PAIR, pair().power_saver(ReducedEffect::Other(twin)))
         .unwrap();
-    assert_panics_with(
+    panic_probe::assert_panics_with(
         "effect `twin` was loaded with 2 images and is loaded again with 1",
         || {
             h.assets()
@@ -1330,7 +1330,7 @@ fn a_backdrop_effect_paints_its_fallback_while_transparency_is_reduced() {
     }
     // A name nothing loaded is a logic error in every mode, a use that paints nothing included.
     let gone = EffectName::<Shift, BackdropEffect>::named("gone").unwrap();
-    assert_panics_with("no effect is loaded under `gone`", || {
+    panic_probe::assert_panics_with("no effect is loaded under `gone`", || {
         h.frame(|ui| {
             ui.add_shape(
                 Shape::rect(),
@@ -1469,7 +1469,7 @@ fn each_reduction_paints_its_alternative_in_order() {
     assert_eq!(painted(&mut h), app(0), "motion over power");
 
     let gone: EffectName<Blend> = EffectName::named("gone").unwrap();
-    assert_panics_with(
+    panic_probe::assert_panics_with(
         "no effect is loaded under `gone`, the reduced-motion alternative of `base`",
         || {
             h.assets().load_effect(

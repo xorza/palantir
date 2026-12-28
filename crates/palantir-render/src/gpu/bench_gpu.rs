@@ -2,12 +2,18 @@
 //! which `Backends` holds for the run. Separate from
 //! [`crate::gpu::test_gpu`], whose interprocess lock a bench must not block behind.
 
+use crate::device::copy_pitch::CopyPitch;
+use crate::device::device_requirements::DeviceRequirements;
+use crate::device::gpu::Gpu;
+use crate::device::gpu_instance::GpuInstance;
+use crate::device::power_preference::PowerPreference;
+use crate::device::requested_gpu::GpuRequest;
+use crate::device::requested_gpu::RequestedGpu;
 use crate::gpu::frame::gpu_timings::{GpuTimings, Mark};
 use crate::gpu::surface::owned_target::OwnedTarget;
 use crate::gpu::texel::TargetFormat;
 use glam::UVec2;
-use palantir_core::parts::{CopyPitch, GpuInstance, GpuRequest};
-use palantir_core::{DeviceRequirements, Gpu, GpuPassStats, PowerPreference, RequestedGpu};
+use palantir_core::GpuPassStats;
 use std::iter;
 use std::time::Duration;
 

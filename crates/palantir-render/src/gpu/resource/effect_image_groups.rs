@@ -144,7 +144,7 @@ mod tests {
     use crate::gpu::resource::effect_image_groups::{EffectImageGroups, EffectImages, MAX_GROUPS};
     use crate::gpu::test_gpu::headless_test_gpu;
     use palantir_core::parts::TextureId;
-    use palantir_core::suite_internals::assert_panics_with;
+    use palantir_core::suite_internals::panic_probe;
 
     fn set(ids: &[u64]) -> EffectImages {
         EffectImages::new(&ids.iter().copied().map(TextureId).collect::<Vec<_>>())
@@ -158,7 +158,7 @@ mod tests {
         assert_eq!(set(&[]).ids(), []);
         assert_eq!(set(&[1, 2, 3, 4]).ids().len(), 4);
         assert_ne!(set(&[3, 1]), set(&[1, 3]));
-        assert_panics_with("at most 4 images, not 5", || set(&[1, 2, 3, 4, 5]));
+        panic_probe::assert_panics_with("at most 4 images, not 5", || set(&[1, 2, 3, 4, 5]));
     }
 
     /// A set's group is made once and kept: a second frame makes none; a set whose image is not

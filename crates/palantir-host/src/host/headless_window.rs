@@ -18,11 +18,9 @@ use crate::host::window_frames::frame_spec::{FrameSpec, TargetKey};
 use crate::host::window_frames::presenter::built_frame::CpuFrame;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
 use palantir_core::parts::{FrameCause, LoadEpochs, RecordedFrame, WindowCommands};
-use palantir_core::{
-    App, ColorScheme, FontScope, Gpu, GpuWait, Reductions, SystemScale, WindowToken,
-};
-use palantir_render::RenderTarget;
+use palantir_core::{App, ColorScheme, FontScope, Reductions, SystemScale, WindowToken};
 use palantir_render::parts::RowTable;
+use palantir_render::{Gpu, GpuWait, RenderTarget};
 
 /// A headless host's one window: the CPU half, the window's frames, the wakes its waker sends, the
 /// display facts the host reports, and the window commands its last frame recorded. Each frame

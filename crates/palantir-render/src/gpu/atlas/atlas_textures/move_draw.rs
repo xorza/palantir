@@ -1,6 +1,7 @@
 //! [`MoveDraw`]: a list's moves drawn onto their destination page, one instanced draw per run of a
 //! source and a destination, as WebRender's `ps_copy` moves texture-cache items.
 
+use crate::device::gpu::Gpu;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_format::{AtlasFormat, PerFormat};
 use crate::gpu::atlas::atlas_textures::texture_format;
@@ -11,7 +12,6 @@ use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::gpu::resource::pipeline_recipe::{self, PipelineRecipe, vertex_attr};
 use crate::gpu::resource::shader_body::ShaderBody;
 use crate::gpu::resource::texture_binding::{self, Filtering};
-use palantir_core::Gpu;
 use std::mem::offset_of;
 use std::ops::Range;
 

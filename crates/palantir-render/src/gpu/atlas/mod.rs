@@ -12,6 +12,7 @@ pub(crate) mod row_texture;
 pub(crate) mod scratch_cache;
 pub(crate) mod tenant;
 
+use crate::device::pass_traffic::PassTraffic;
 use crate::gpu::atlas::atlas_format::{AtlasFormat, PerFormat};
 use crate::gpu::atlas::atlas_handle::{Allocation, AtlasHandle, Evicted, Placement};
 use crate::gpu::atlas::error::AtlasError;
@@ -21,7 +22,6 @@ use crate::gpu::atlas::scratch_cache::{EvictedScratch, ScratchId};
 use crate::gpu::atlas::tenant::{ItemOwner, Tenant};
 use crate::renderer::row_table::{RowTable, RowTableConfig};
 use glam::UVec2;
-use palantir_core::parts::PassTraffic;
 use std::vec::Drain;
 
 /// What a pool is made with: each list's constants and the row table's, the device's largest
@@ -263,9 +263,9 @@ pub(crate) mod suite_internals {
     use crate::gpu::atlas::page_list::PageListConfig;
     use crate::gpu::atlas::page_list::move_budget::MoveBudget;
 
+    use crate::device::pass_traffic::PassTraffic;
     use crate::gpu::atlas::{AtlasPool, PoolConfig};
     use crate::renderer::row_table::RowTableConfig;
-    use palantir_core::parts::PassTraffic;
 
     impl AtlasPool {
         /// The pool of a device whose largest texture edge is `device_edge`, at the starting

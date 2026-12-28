@@ -1,7 +1,7 @@
 //! The render-pipeline descriptor recipe every pipeline module builds through, so descriptor flags
 //! can't drift.
 
-use palantir_core::Gpu;
+use crate::device::gpu::Gpu;
 
 /// Render-pipeline recipe. Callers supply what varies (label, shader, layout, entry points,
 /// override constants, vertex buffers, topology, color format, writes, blend); [`Self::build`]

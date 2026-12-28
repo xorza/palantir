@@ -2,6 +2,7 @@
 //! again empty; scratch made and dropped; the bytes on both halves alike.
 
 use super::*;
+use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::gpu::atlas::PoolConfig;
 use crate::gpu::atlas::page_list::PageListConfig;
 use crate::gpu::atlas::page_list::move_budget::MoveBudget;
@@ -9,7 +10,6 @@ use crate::gpu::atlas::tenant::Tenant;
 use crate::gpu::test_gpu::{TestGpu, headless_test_gpu};
 use crate::renderer::row_table::RowTableConfig;
 use glam::U16Vec2;
-use palantir_core::parts::EXPIRY_FRAMES;
 use std::ptr;
 
 fn pool() -> AtlasPool {

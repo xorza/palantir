@@ -1,9 +1,10 @@
 //! [`RowTexture`]: the texture of the pool's gradient rows, owned by
 //! [`WgpuBackend`](crate::gpu::wgpu_backend::WgpuBackend), whose group is the frame group every
-//! color pipeline reads at [`FRAME_GROUP`](palantir_core::parts::FRAME_GROUP): rows, not atlas
-//! items, so every color pipeline reads them branch-free (`src/gpu/AGENTS.md`, Atlases). Its CPU
-//! half is the pool's [`RowTable`](crate::renderer::row_table::RowTable).
+//! color pipeline reads at [`FRAME_GROUP`](palantir_core::parts::wgsl::FRAME_GROUP): rows, not
+//! atlas items, so every color pipeline reads them branch-free (`src/gpu/AGENTS.md`, Atlases). Its
+//! CPU half is the pool's [`RowTable`](crate::renderer::row_table::RowTable).
 
+use crate::device::gpu::Gpu;
 use crate::gpu::resource::frame_group::RowView;
 use crate::gpu::resource::gpu_ctx::{GpuCtx, Staged};
 use crate::gpu::resource::viewed_texture::ViewedTexture;
@@ -11,7 +12,6 @@ use crate::gpu::texel::TargetSpec;
 use crate::renderer::row_table::FlushedRows;
 use crate::renderer::row_table::bake::LUT_ROW_TEXELS;
 use glam::UVec2;
-use palantir_core::Gpu;
 use palantir_core::parts::RgbaF16;
 
 const ROW_PITCH: u32 = (LUT_ROW_TEXELS * size_of::<RgbaF16>()) as u32;
@@ -154,12 +154,13 @@ pub(crate) mod internals {
 
 #[cfg(test)]
 mod tests {
+    use crate::common::expiry_window::EXPIRY_FRAMES;
     use crate::gpu::atlas::row_texture::{ROW_PITCH, RowTexture};
     use crate::gpu::test_gpu::{TestGpu, headless_test_gpu};
     use crate::renderer::row_table::RowTable;
     use crate::renderer::row_table::bake::LutRowTexels;
     use crate::renderer::row_table::test_internals::{baked, magenta, ramp, table};
-    use palantir_core::parts::{EXPIRY_FRAMES, RgbaF16};
+    use palantir_core::parts::RgbaF16;
 
     /// Uploads what `table` owes into `texture` on a frame's encoder of its own, waits for it, and
     /// reads back each row.

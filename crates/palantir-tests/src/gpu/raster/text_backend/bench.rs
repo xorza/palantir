@@ -17,10 +17,10 @@ use crate::bench::kind::{Kind, Scale};
 use criterion::{Criterion, Throughput};
 use glam::{UVec2, Vec2};
 use palantir_core::parts::{
-    FRAME_GROUP, RENDERED_RUN_KEEP_FRAMES, RecordStore, RgbaF16, ShapedTextRef, TEXT_SCALE_STEP,
-    URect,
+    RENDERED_RUN_KEEP_FRAMES, RecordStore, RgbaF16, ShapedTextRef, TEXT_SCALE_STEP, URect, wgsl,
 };
-use palantir_core::{Align, GlyphFont, Gpu, TextRun, TextShaper, TextWrap};
+use palantir_core::{Align, GlyphFont, TextRun, TextShaper, TextWrap};
+use palantir_render::Gpu;
 use palantir_render::internals::{
     AtlasFormat, AtlasGroup, AtlasPool, AtlasSlots, AtlasTextures, BenchGpu, ChurnBench, ClipChain,
     Clipping, FrameGroup, FrameVariant, GpuCtx, MoveBudget, PageListConfig, PassRecorder,
@@ -313,7 +313,7 @@ impl Fixture {
                 origin: Vec2::ZERO,
             },
         );
-        rec.group(FRAME_GROUP, self.frame.group());
+        rec.group(wgsl::FRAME_GROUP, self.frame.group());
         let pipelines = self.pipelines.pair(
             Clipping::Off,
             AtlasSlots::of(&self.pool),

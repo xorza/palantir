@@ -4,7 +4,7 @@
 use crate::animation::tests::support::{self, SLOT};
 use palantir_core::internals::AnimationMapTyped;
 use palantir_core::parts::Libm;
-use palantir_core::suite_internals::domain;
+use palantir_core::suite_internals::assert_close;
 use palantir_core::{AnimationKey, AnimationRequest, AnimationSpec, Easing};
 use std::time::Duration;
 
@@ -125,7 +125,7 @@ fn each_target_starts_the_model_it_comes_with() {
     );
     let t = f64::from(0.016_f32);
     let from_rest = 2.0 - 1.625 * (-13.0 * t).libm_exp() * (t.libm_cos() + 13.0 * t.libm_sin());
-    domain::assert_close(
+    assert_close(
         spring_result.value,
         from_rest,
         2.4e-7,

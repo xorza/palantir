@@ -1,4 +1,4 @@
-//! The per-paint-row arena: one [`Paint`] per pixel-producing contribution, plus the per-node
+//! The per-paint-row arena: one [`PaintRow`] per pixel-producing contribution, plus the per-node
 //! index into it. Split from the rest of the cascade because only damage's per-shape legs and
 //! the paint-animation wake read it.
 
@@ -12,7 +12,7 @@ use crate::scene::tree::paint_animations::PaintAnimationEntry;
 /// order. Child markers put shape/child interleave into the span so damage sees z-order changes
 /// as row reorders.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Paint {
+pub struct PaintRow {
     /// Screen-space rect after the transform the row paints under and its clip.
     /// Child markers carry `Rect::ZERO`.
     pub screen: Rect,
@@ -23,13 +23,13 @@ pub struct Paint {
 
 /// The damage arena, not `PaintArena::rows`. Exact fit: paint spans are a handful of rows, and a
 /// larger granule measurably cost cache density on `damage/workload/shape_churn_*`.
-pub(crate) type PaintBlocks = BlockArena<Paint, 1>;
+pub(crate) type PaintBlocks = BlockArena<PaintRow, 1>;
 
-/// Per-plane paint state: the [`Paint`] arena plus a per-node index into it.
+/// Per-plane paint state: the [`PaintRow`] arena plus a per-node index into it.
 #[derive(Debug, Default)]
 pub struct PaintArena {
     /// One row per chrome contribution, direct shape, or child marker, in pre-order paint order.
-    pub rows: Vec<Paint>,
+    pub rows: Vec<PaintRow>,
     /// Per-node [`Span`] into [`Self::rows`]; an empty span means the node paints nothing.
     pub node_spans: Vec<Span>,
 }
@@ -38,7 +38,7 @@ impl PaintArena {
     /// The rows node `i` painted. On the arena so the damage walk can hold the slice without
     /// borrowing itself.
     #[inline]
-    pub fn rows_of(&self, i: usize) -> &[Paint] {
+    pub fn rows_of(&self, i: usize) -> &[PaintRow] {
         &self.rows[self.node_spans[i].range()]
     }
 
@@ -78,7 +78,7 @@ impl PaintArena {
 
 /// The rects of the `rows` that produce pixels, in row order.
 #[inline]
-pub fn screens(rows: &[Paint]) -> impl Iterator<Item = Rect> {
+pub fn screens(rows: &[PaintRow]) -> impl Iterator<Item = Rect> {
     rows.iter()
         .map(|paint| paint.screen)
         .filter(|screen| !screen.is_paint_empty())
@@ -86,12 +86,12 @@ pub fn screens(rows: &[Paint]) -> impl Iterator<Item = Rect> {
 
 /// Union of [`screens`], [`Rect::ZERO`] when empty.
 #[inline]
-pub(crate) fn union_screens(rows: &[Paint]) -> Rect {
+pub(crate) fn union_screens(rows: &[PaintRow]) -> Rect {
     screens(rows).fold(Rect::ZERO, Rect::union)
 }
 
 /// Whether any of `rows` produces visible pixels on `surface`.
 #[inline]
-pub fn any_on_surface(rows: &[Paint], surface: Rect) -> bool {
+pub fn any_on_surface(rows: &[PaintRow], surface: Rect) -> bool {
     screens(rows).any(|screen| screen.intersects(surface))
 }

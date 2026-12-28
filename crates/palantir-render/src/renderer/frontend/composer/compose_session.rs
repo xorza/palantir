@@ -48,8 +48,9 @@ use crate::renderer::render_buffer::template_cover::TemplateCover;
 use crate::renderer::render_buffer::text_draw_row::{TextClip, TextDrawRow};
 use glam::{UVec2, Vec2};
 use palantir_core::parts::{
-    AA_HALF_WIDTH, CurveBasis, EdgeRounding, LibmVec2, LoweredBorder, PlacedBox, PlacedClosed,
-    PlacedStroke, PolylineColorSpan, RecordStore, ShadowGeometry, StrokeJoints, URect, text,
+    AA_HALF_WIDTH, CurveBasis, EdgeRounding, LibmVec2, LoweredBorder, LoweredShadowGeometry,
+    PlacedBox, PlacedClosed, PlacedStroke, PolylineColorSpan, RecordStore, StrokeJoints, URect,
+    text,
 };
 use palantir_core::widget::domain::EPS;
 use palantir_core::{Corners, Rect, Spacing, Span, TranslateScale};
@@ -190,7 +191,10 @@ impl PaintSink for ComposeSession<'_> {
         let shape = if p.shadow.inset() {
             source
         } else {
-            source.drop_shadow(ShadowGeometry::from_lanes(geometry.lanes()), &lowering)
+            source.drop_shadow(
+                LoweredShadowGeometry::from_lanes(geometry.lanes()),
+                &lowering,
+            )
         }
         .turned(spin, &lowering);
         let Some(visible) = self.ordering().admit(Lane::Quad, shape.rect.urect) else {
@@ -834,7 +838,7 @@ impl ComposeSession<'_> {
     /// Opaque-cover annotation, for the occlusion pruner, of the quad just pushed. A solid box
     /// only ([`DrawClosedPayload::is_solid_box`]); a turned quad covers no axis-aligned rect. An
     /// opaque fill reaches under the border, so any border's band is opaque
-    /// (`primitives/wgsl/composite.wgsl`). The clip in force keeps the cover to what it shows: the
+    /// (`effect/wgsl/composite.wgsl`). The clip in force keeps the cover to what it shows: the
     /// scissor to what it passes, the rounded clips to what they leave whole
     /// ([`RoundedClip::covered`]).
     fn record_opaque_cover(&mut self, p: &DrawClosedPayload<ClosedFill>, shape: &TemplateShape) {

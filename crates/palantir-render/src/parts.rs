@@ -1,5 +1,7 @@
 //! What only another palantir crate names. **Not a supported API**; it breaks without notice.
 
+pub use crate::device::device_floor::DeviceFloor;
+pub use crate::device::error::SurfaceStartError;
 pub use crate::gpu::frame::gpu_timings::FrameTiming;
 pub use crate::gpu::frame::submission::{FrameOverlay, Route, Submission};
 pub use crate::gpu::pipeline::quad_pipeline::cutout_placements::CutoutPlacing;

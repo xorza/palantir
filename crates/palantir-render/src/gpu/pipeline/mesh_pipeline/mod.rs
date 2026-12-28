@@ -3,6 +3,7 @@
 //! per-vertex pos+color and per-instance transform+tint. The vertex stream uploads each frame
 //! beside a parallel instance buffer of per-draw state.
 
+use crate::device::gpu::Gpu;
 use crate::gpu::pipeline::frame_variant::VariantTarget;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
@@ -10,8 +11,8 @@ use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::gpu::resource::pipeline_recipe::{self, Pipeline, PipelineRecipe, vertex_attr};
 use crate::gpu::resource::shader_body::ShaderBody;
 use crate::renderer::render_buffer::mesh_draw_row::{MeshDraw, MeshInstance};
+use palantir_core::Span;
 use palantir_core::parts::{MeshVertex, wgsl};
-use palantir_core::{Gpu, Span};
 use std::mem::offset_of;
 
 /// One frame's mesh geometry and per-draw state, uploaded together because an instance indexes a
@@ -190,10 +191,10 @@ const INSTANCE_LAYOUT: wgpu::VertexBufferLayout<'static> = pipeline_recipe::vert
 
 #[cfg(test)]
 mod tests {
+    use crate::common::expiry_window::EXPIRY_FRAMES;
     use crate::gpu::pipeline::mesh_pipeline::{MeshPipeline, MeshUpload};
     use crate::gpu::test_gpu::headless_test_gpu;
     use bytemuck::Zeroable;
-    use palantir_core::parts::EXPIRY_FRAMES;
     use palantir_core::suite_internals::panic_probe;
 
     /// Frames whose meshes are all culled step the buffers down to what they were made at, though

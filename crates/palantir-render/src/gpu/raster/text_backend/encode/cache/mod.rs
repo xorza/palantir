@@ -335,8 +335,9 @@ const _: () = assert!(
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use super::*;
+    use crate::common::generational_slab::SlabKey;
     use crate::gpu::atlas::atlas_format::AtlasFormat;
-    use palantir_core::parts::{SlabKey, TextShapeKey};
+    use palantir_core::parts::TextShapeKey;
 
     /// Churn harness: `runs` rows re-keyed every frame, as a zoom (fresh `scale_q`) or resize drag
     /// (fresh `max_w_q`) does. Not modeled on `x_bin`: a pan cycles its 4 values and re-hits.

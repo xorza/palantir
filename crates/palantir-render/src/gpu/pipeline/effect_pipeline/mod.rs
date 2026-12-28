@@ -6,6 +6,7 @@ pub(crate) mod backdrop_groups;
 mod effect_device;
 pub(crate) mod wgpu_effect_store;
 
+use crate::device::gpu::Gpu;
 use crate::gpu::pipeline::effect_pipeline::backdrop_groups::BackdropGroups;
 use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::WgpuEffectStore;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
@@ -17,8 +18,8 @@ use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::gpu::resource::pipeline_recipe::Pipeline;
 use crate::gpu::resource::wgpu_image_store::WgpuImageStore;
 use crate::renderer::render_buffer::effect_draw_row::{EffectInstance, EffectKey};
+use palantir_core::Span;
 use palantir_core::parts::{BACKDROPS_GROUP, IMAGES_GROUP, KindId, TextureId, WORDS_GROUP};
-use palantir_core::{Gpu, Span};
 
 /// One frame's effects: instances, parameter words, the group the words bind through, and each
 /// draw's images. The pipelines are the store's, reached through `PassPipelines`.
