@@ -124,6 +124,13 @@ pub(super) fn discard_composition(window: &WinitWindow) {
     }
 }
 
+/// Have the input method, on in `window`, start anew for another field: the composition ends, and the
+/// method stays on. Refused: turning it off and on, after which it passes a key by now and then on
+/// a busy machine, though it says it is on.
+pub(super) fn restart_ime(window: &WinitWindow) {
+    discard_composition(window);
+}
+
 /// Bring `window`, not minimized, before the person.
 pub(super) fn bring_to_front(window: &WinitWindow) {
     window.focus_window();

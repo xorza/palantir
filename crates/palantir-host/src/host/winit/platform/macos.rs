@@ -119,6 +119,14 @@ pub(super) fn discard_composition(window: &WinitWindow) {
     }
 }
 
+/// Have the input method, on in `window`, start anew for another field: off and on, which clears
+/// winit's copy of the marked text. On the main thread.
+pub(super) fn restart_ime(window: &WinitWindow) {
+    discard_composition(window);
+    window.set_ime_allowed(false);
+    window.set_ime_allowed(true);
+}
+
 /// Bring `window`, not minimized, before the person, out of an app hidden with ⌘H too. Refused:
 /// winit's `focus_window`, which does nothing for a window not on screen, as one of a hidden app is
 /// until after the unhide returns. On the main thread.

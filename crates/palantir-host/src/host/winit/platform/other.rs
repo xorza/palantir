@@ -52,6 +52,13 @@ pub(super) const fn key_under_shift(_physical: PhysicalKey) -> Option<Key> {
 /// Nothing to do: turning winit's input method off is all that is known to end a composition.
 pub(super) const fn discard_composition(_window: &WinitWindow) {}
 
+/// Have the input method, on in `window`, start anew for another field: off and on, which ends the
+/// composition ([`discard_composition`]).
+pub(super) fn restart_ime(window: &WinitWindow) {
+    window.set_ime_allowed(false);
+    window.set_ime_allowed(true);
+}
+
 /// Bring `window`, not minimized, before the person.
 pub(super) fn bring_to_front(window: &WinitWindow) {
     window.focus_window();

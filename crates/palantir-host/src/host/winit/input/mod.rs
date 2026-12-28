@@ -1,7 +1,7 @@
 //! Translation from winit events into Palantir's native input vocabulary.
 
 use glam::Vec2;
-use winit::event::Ime;
+use winit::event::{Ime, TouchPhase, WindowEvent};
 use winit::keyboard::{Key as WinitKey, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 
 use crate::host::winit::input::wheel_steps::{WheelSteps, WheelTravel};
@@ -150,6 +150,17 @@ struct KeyDownFacts<'a> {
     text: Option<&'a str>,
     repeat: bool,
     is_synthetic: bool,
+}
+
+/// Whether the app or a widget may move the focus as it answers `event`: a click, a tap or a key's
+/// press. Not a finger's travel or a key held down, which share a frame where frames are slow.
+pub(super) fn may_move_focus(event: &WindowEvent) -> bool {
+    match event {
+        WindowEvent::MouseInput { .. } => true,
+        WindowEvent::Touch(touch) => touch.phase != TouchPhase::Moved,
+        WindowEvent::KeyboardInput { event, .. } => event.state.is_pressed() && !event.repeat,
+        _ => false,
+    }
 }
 
 /// An IME event as the crate's. A disabled input method ends composing (the

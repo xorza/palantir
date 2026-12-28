@@ -5,7 +5,9 @@ use std::convert::Infallible;
 
 use glam::UVec2;
 
-use palantir_core::{Configure, ImePreedit, InputEvent, Key, Modifiers, Span, Ui, WidgetId};
+use palantir_core::{
+    Configure, ImePreedit, InputEvent, Key, Modifiers, PointerButton, Span, Ui, WidgetId,
+};
 use palantir_host::Harness;
 use palantir_widgets::{Block, Panel, TextEdit};
 
@@ -129,6 +131,63 @@ fn a_commit_ahead_of_a_move_stays_in_its_field() {
         fields.h.insert_text("가");
         fields.frame();
         assert_eq!(fields.bufs, ["한", "가"], "{name}");
+    }
+}
+
+/// The focus is moving from what may move it, a click, a Tab or the app, until a frame has recorded
+/// its holder; typed text, a composition and a move of the pointer leave it where it is.
+#[test]
+fn the_focus_moves_until_a_frame_records_its_holder() {
+    type Step = fn(&mut TwoFields);
+    let steps: [(&str, Step, bool); 7] = [
+        (
+            "typed text",
+            |f| {
+                f.h.insert_text("a");
+            },
+            false,
+        ),
+        ("a composition", |f| f.compose("n"), false),
+        (
+            "a pointer over the other field",
+            |f| {
+                f.h.hover(f.h.center_of(next_field()));
+            },
+            false,
+        ),
+        (
+            "a press on the other field",
+            |f| {
+                f.h.press(f.h.center_of(next_field()), PointerButton::Left);
+            },
+            true,
+        ),
+        (
+            "a click on its own field",
+            |f| {
+                f.h.click(f.h.center_of(field()));
+            },
+            true,
+        ),
+        (
+            "Tab",
+            |f| {
+                f.h.key(Key::Tab);
+            },
+            true,
+        ),
+        ("the app", |f| f.h.ui_mut().set_focus(next_field()), true),
+    ];
+    for (name, step, moving) in steps {
+        let mut fields = TwoFields::new();
+        let is_moving = |fields: &TwoFields| fields.h.window().input.focus_is_moving();
+        assert!(!is_moving(&fields), "{name}, before");
+        step(&mut fields);
+        assert_eq!(is_moving(&fields), moving, "{name}");
+        // A press and its release take a frame each.
+        fields.frame();
+        fields.frame();
+        assert!(!is_moving(&fields), "{name}, recorded");
     }
 }
 

@@ -26,6 +26,7 @@ use crate::host::winit::frame_clock::FrameClock;
 use crate::host::winit::frame_pace::FramePace;
 use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::frame_summary::FrameSummary;
+use crate::host::winit::input;
 use crate::host::winit::input::translator::Translator;
 use crate::host::winit::native_window::applied_levels::{AppliedLevels, ImeChange};
 use crate::host::winit::native_window::idle_run::IdleRun;
@@ -59,6 +60,9 @@ pub(super) enum FrameTurn {
     /// The platform's redraw: skipped while the window is hidden, and while its
     /// [`FramePace`] holds it.
     Redraw,
+    /// Input that may move the focus: runs ahead of the redraw and of a hold, which the next key does
+    /// not wait for, and presents. Skipped while the window is hidden.
+    Input,
     /// The platform or the app asks the window to close: always runs, as only the app can veto, and
     /// presents nothing, as a hidden window's redraw may never come and its acquire may block.
     /// Refused: a redraw asked for the request, which a Wayland compositor withholds from a covered
@@ -74,6 +78,7 @@ impl FrameTurn {
     const fn runs(self, hidden: bool, held: bool) -> bool {
         match self {
             Self::Redraw => !hidden && !held,
+            Self::Input => !hidden,
             Self::Close => true,
         }
     }
@@ -182,8 +187,8 @@ impl<A: 'static> NativeWindow<A> {
     }
 
     /// Take `event` whole: its input goes to the frames, a wheel notch by `wheel_lines`, the lines
-    /// the desktop's settings scroll it. Returns the turn it asks for, where it is a redraw or a
-    /// close, which needs the host's device and the app.
+    /// the desktop's settings scroll it. Returns the turn it asks for at once, which needs the
+    /// host's device and the app.
     pub(super) fn on_event(
         &mut self,
         event: &WindowEvent,
@@ -215,9 +220,17 @@ impl<A: 'static> NativeWindow<A> {
                 }
             }
             WindowEvent::Ime(Ime::Enabled) => self.on_ime_enabled(),
+            _ if input::may_move_focus(event) && self.focus_is_moving() => {
+                return Some(FrameTurn::Input);
+            }
             _ => {}
         }
         None
+    }
+
+    /// Whether the focus, which the input method stands by, may be another once a frame ran.
+    pub(super) fn focus_is_moving(&self) -> bool {
+        self.frames.window().input.focus_is_moving()
     }
 
     /// Give the frames the input in `event`; whether it asks for a repaint.
@@ -476,7 +489,9 @@ impl<A: 'static> NativeWindow<A> {
         let CpuFrame { recorded, built } = frame;
         let outcome = match (device.to_submit(built), turn) {
             (None, _) => AcquireOutcome::Skipped,
-            (Some(built), FrameTurn::Redraw) => self.acquire_and_present(device, built),
+            (Some(built), FrameTurn::Redraw | FrameTurn::Input) => {
+                self.acquire_and_present(device, built)
+            }
             (Some(_), FrameTurn::Close) => AcquireOutcome::Withheld,
         };
         let decision = self.schedule.after(outcome);
@@ -585,14 +600,18 @@ impl<A: 'static> NativeWindow<A> {
         let Some(change) = self.levels.set_ime_area(area, scale) else {
             return;
         };
-        if matches!(change, ImeChange::Restart(_) | ImeChange::Disable) {
-            platform::discard_composition(&self.window);
-            self.window.set_ime_allowed(false);
-        }
         let area = match change {
-            ImeChange::Disable => return,
-            ImeChange::Enable(rect) | ImeChange::Restart(rect) => {
+            ImeChange::Disable => {
+                platform::discard_composition(&self.window);
+                self.window.set_ime_allowed(false);
+                return;
+            }
+            ImeChange::Enable(rect) => {
                 self.window.set_ime_allowed(true);
+                rect
+            }
+            ImeChange::Restart(rect) => {
+                platform::restart_ime(&self.window);
                 rect
             }
             ImeChange::Move(rect) => rect,

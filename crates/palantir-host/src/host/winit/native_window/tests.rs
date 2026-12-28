@@ -124,8 +124,9 @@ fn applied_levels_report_only_changes() {
     }
 }
 
-/// A redraw runs in a window that shows and is past its hold, and in no other; a close request runs
-/// in each, as skipping it would close a hidden document with no prompt, or leave it open.
+/// A redraw runs in a window that shows and is past its hold, and in no other; input that may move
+/// the focus runs through a hold, as the next key does not wait for it; a close request runs in
+/// each, as skipping it would close a hidden document with no prompt, or leave it open.
 #[test]
 fn a_close_request_runs_where_a_redraw_is_skipped() {
     use crate::host::winit::native_window::FrameTurn;
@@ -135,6 +136,11 @@ fn a_close_request_runs_where_a_redraw_is_skipped() {
             assert_eq!(
                 FrameTurn::Redraw.runs(hidden, held),
                 !hidden && !held,
+                "hidden {hidden}, held {held}",
+            );
+            assert_eq!(
+                FrameTurn::Input.runs(hidden, held),
+                !hidden,
                 "hidden {hidden}, held {held}",
             );
             assert!(

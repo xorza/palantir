@@ -29,9 +29,7 @@ pub(super) enum ImeChange {
     Enable(Rect),
     /// Move it to this area, its composition with it.
     Move(Rect),
-    /// End its composition, another widget's, and turn it on again beside this area, as Wayland
-    /// asks each time the focused text input changes, "including within the current surface"
-    /// (<https://wayland.app/protocols/text-input-unstable-v3>).
+    /// End its composition, another widget's, and have it start anew beside this area.
     Restart(Rect),
     /// Turn it off.
     Disable,

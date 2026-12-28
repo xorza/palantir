@@ -129,6 +129,11 @@ impl InputQueue {
         MAX_HELD - self.pending.len()
     }
 
+    /// Whether typed text that comes now waits for a frame.
+    pub(super) fn holds_keys(&self) -> bool {
+        !self.is_empty() || !self.admits(&InputEvent::ImeCommit(""))
+    }
+
     /// Whether `event` may apply this frame: it changes no level an earlier event of the frame was
     /// read against. Records nothing; the caller checks the queue is empty first, and notes what
     /// the event changed once it applies.

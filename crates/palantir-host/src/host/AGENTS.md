@@ -119,6 +119,15 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   little late turns into a dropped frame. Cost: an app without vsync cannot time its record on a
   still picture; on Windows, while a title bar is held still, an animation that paints nothing stops
   until the next event, as a timer does there (`WinitRuntime::wake_due`).
+- **The input method moves with the focus, before the system hands out the next key**: a click, a tap
+  or a key that may move the focus runs its frame as it arrives (`WinitRuntime::settle_focus`), not
+  at the redraw, which Windows sends once no input waits. As Win32's
+  [`SetFocus`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setfocus)
+  sends the field its `WM_SETFOCUS`. It runs through the hold of a reduced frame rate: a few frames
+  more for each press. Refused: the input method moved at the press by a mark on each widget that
+  takes text, as Qt's `WA_InputMethodEnabled`, which misses Tab and a focus the app moves; keys held
+  back until the redraw, as the input method has read them by then. Cost: a redraw asked before the
+  click still comes, and shows the same frame again.
 - **An app that keeps a window running for nothing panics**, in every build, and the message names
   the line that asked (`LoopPolicy`, `IdleRun`); so do a relayout and a hover loop. An app that must
   not end so picks `LoopPolicy::Log` at launch, as Bevy panics on an error by default and lets the

@@ -500,6 +500,12 @@ impl Input {
         self.asks_frame
     }
 
+    /// Whether a key that comes now may go to another widget than the one the last frame showed
+    /// focused: the focus moved since, or what came may move it, as a click the app answers.
+    pub fn focus_is_moving(&self) -> bool {
+        self.focus.moved_since_read() || self.queue.holds_keys()
+    }
+
     /// Move keyboard focus to `id` now. See [`UiCommands::focus`](crate::UiCommands::focus).
     #[inline]
     pub const fn set_focus(&mut self, id: WidgetId) {

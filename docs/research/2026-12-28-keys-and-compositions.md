@@ -21,10 +21,19 @@ got none of it, and composed its own text next.
 |---|---|
 | A click on the second field | The method commits it to the first field, a frame before the focus moves |
 | Tab | The same |
-| The app | Discarded, as the host turns the input method off and on between the two |
+| The app | Discarded, by `discard_composition` |
 
-Without that off and on, the text composing lands in the second field, as `cargo gate-window` then
-reports. Without `discard_composition` alone, this method still discards it.
+Without that call, the text composing lands in the second field, as `cargo gate-window` then reports.
+
+**Off and on between two fields, on a busy machine.** While the host turned the input method off and
+on there, 5 of 14 runs typed one key as its Latin letter, with the method on, open and in Hangul mode
+by every reading, and the next key composed.
+
+**A key right behind the move**, by `SendInput` with no wait between: while the host moved the input
+method at the frame after the click, 5 of 5 runs lost the key. The method composed it for the field
+left, and that frame's turning it off and on threw it away. With no field focused before, the method
+was still off and the key came as `r`. With the frame run as the click arrives, the key composes in
+the field clicked, for a click and for Tab.
 
 Not checked: Microsoft's Japanese and Chinese methods, which compose nothing without their language
 packs.

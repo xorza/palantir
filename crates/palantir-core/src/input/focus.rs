@@ -96,6 +96,11 @@ impl Focus {
         self.read = self.shown();
     }
 
+    /// Whether the last record pass read another holder than the one now.
+    pub(super) fn moved_since_read(&self) -> bool {
+        self.read.map(|(id, _)| id) != self.focused
+    }
+
     pub(super) const fn move_to(&mut self, next: Option<WidgetId>, cause: FocusCause) {
         self.focused = next;
         match cause {

@@ -68,6 +68,13 @@ enum Move {
     AppThenClick,
 }
 
+/// When the second field's first key comes: once the window shows the move, or right behind it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum NextKey {
+    Waits,
+    AtOnce,
+}
+
 pub(crate) fn check(mut desk: Desk) {
     let window = open_window();
     // SAFETY: the window is open until the check ends.
@@ -94,15 +101,18 @@ pub(crate) fn check(mut desk: Desk) {
     );
     let _listed = KoreanListed::new(&mut desk);
     turn_korean_on(&mut desk);
-    for (by, stays) in [
-        (Move::Click, "한"),
-        (Move::Tab, "한"),
-        (Move::App, ""),
-        (Move::AppThenClick, ""),
+    for (by, stays, next_key) in [
+        (Move::Click, "한", NextKey::Waits),
+        (Move::Click, "한", NextKey::AtOnce),
+        (Move::Tab, "한", NextKey::Waits),
+        (Move::Tab, "한", NextKey::AtOnce),
+        (Move::App, "", NextKey::Waits),
+        (Move::AppThenClick, "", NextKey::Waits),
+        (Move::AppThenClick, "", NextKey::AtOnce),
     ] {
         // The input method answers in its own time, so once is no proof.
         for round in 0..3 {
-            let step = format!("{by:?}, round {round}");
+            let step = format!("{by:?}, the next key {next_key:?}, round {round}");
             desk.start(Some(0), &[]);
             assert!(desk.remote.read(|_, _| write_hangul()).unwrap(), "{step}");
             let mut shown = Shown {
@@ -127,7 +137,9 @@ pub(crate) fn check(mut desk: Desk) {
             }
             shown.focused = Some(1);
             stays.clone_into(&mut shown.texts[0]);
-            desk.expect(&format!("{step}, moved"), &shown);
+            if next_key == NextKey::Waits {
+                desk.expect(&format!("{step}, moved"), &shown);
+            }
             compose(&mut desk, &step, &shown, &SECOND);
             press(VK_RETURN);
             "가".clone_into(&mut shown.texts[1]);

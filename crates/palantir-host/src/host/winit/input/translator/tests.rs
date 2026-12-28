@@ -5,6 +5,7 @@ use winit::event::{
 };
 use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 
+use crate::host::winit::input::may_move_focus;
 use crate::host::winit::input::translator::Translator;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use palantir_core::{InputEvent, Key, PLATFORM, Platform, PointerButton, PointerKind, WheelDelta};
@@ -256,6 +257,23 @@ fn feed<'e>(
 ) {
     emitted.clear();
     translator.translate(event, 2.0, one_line, |event| emitted.push(event));
+}
+
+/// A click and a tap may move the focus, either end of them; where the pointer or a finger goes may
+/// not. A key's press, which winit lets no test make, is `tests/window`'s.
+#[test]
+fn a_click_and_a_tap_may_move_the_focus() {
+    for (event, may) in [
+        (mouse(ElementState::Pressed, MouseButton::Left), true),
+        (mouse(ElementState::Released, MouseButton::Left), true),
+        (touch(1, TouchPhase::Started, 1.0, 1.0), true),
+        (touch(1, TouchPhase::Moved, 1.0, 1.0), false),
+        (touch(1, TouchPhase::Ended, 1.0, 1.0), true),
+        (cursor_moved(1.0, 1.0), false),
+        (WindowEvent::Focused(true), false),
+    ] {
+        assert_eq!(may_move_focus(&event), may, "{event:?}");
+    }
 }
 
 /// A tap is a click: one finger is the left button, pressed and released where it

@@ -83,6 +83,15 @@ pub(super) const fn key_under_shift(_physical: PhysicalKey) -> Option<Key> {
 /// input context on X11, which each end its composition.
 pub(super) const fn discard_composition(_window: &WinitWindow) {}
 
+/// Have the input method, on in `window`, start anew for another field: off and on, which ends the
+/// composition ([`discard_composition`]), and which Wayland asks for each time the focused text
+/// input changes, "including within the current surface"
+/// (<https://wayland.app/protocols/text-input-unstable-v3>).
+pub(super) fn restart_ime(window: &WinitWindow) {
+    window.set_ime_allowed(false);
+    window.set_ime_allowed(true);
+}
+
 /// Bring `window`, not minimized, before the person.
 pub(super) fn bring_to_front(window: &WinitWindow) {
     window.focus_window();

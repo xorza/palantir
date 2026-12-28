@@ -32,6 +32,10 @@ use palantir_render::parts::{
     DeviceFloor, FirstWindow, SurfaceManager, SurfaceStartError, SurfaceStartup, WindowSurface,
 };
 
+/// The most frames one event runs to settle the focus: one reads what the person did before it, one
+/// has the app answer it, and one records the field that took the focus.
+const FOCUS_FRAMES_MAX: u32 = 3;
+
 pub(super) struct WinitRuntime<T: App + 'static> {
     app: T,
     surfaces: SurfaceManager,
@@ -235,8 +239,10 @@ impl<T: App + 'static> WinitRuntime<T> {
         let wheel_lines = self.system.wheel_lines();
         let win = self.windows.at(slot);
         let was_hidden = win.is_hidden();
-        if let Some(turn) = win.on_event(event, wheel_lines) {
-            self.draw(slot, turn)?;
+        match win.on_event(event, wheel_lines) {
+            Some(FrameTurn::Input) => self.settle_focus(slot)?,
+            Some(turn) => self.draw(slot, turn)?,
+            None => {}
         }
         let win = self.windows.at(slot);
         if win.is_hidden() != was_hidden {
@@ -245,6 +251,22 @@ impl<T: App + 'static> WinitRuntime<T> {
                 .set_hidden(win.token(), win.is_hidden());
         }
         self.wake_due(Instant::now());
+        Ok(())
+    }
+
+    /// Run the frames that settle where the focus of the window at `slot` goes, so the input method
+    /// stands by the right field before the system takes its next key.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::draw`]'s.
+    fn settle_focus(&mut self, slot: WindowSlot) -> Result<(), WinitHostError> {
+        for _ in 0..FOCUS_FRAMES_MAX {
+            self.draw(slot, FrameTurn::Input)?;
+            if !self.windows.at(slot).focus_is_moving() {
+                break;
+            }
+        }
         Ok(())
     }
 

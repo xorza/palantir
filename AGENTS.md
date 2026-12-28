@@ -379,8 +379,8 @@ another copy of the crates.
   SCRIPT` over the old, `--against DIR` marking what moved; goldens are a test, never a viewer.
 - **A change in how keys, chords or the input method reach a window** runs `cargo gate-window` on
   macOS and on Windows, which play Option chords and a Korean composition into a real window. It
-  takes the focus and turns a keyboard layout or an input method on while it runs, so the
-  gate leaves it out and CI runs it. Refused: it as an `#[ignore]`d test, which runs off the main
+  takes the focus and turns a keyboard layout or an input method on while it runs, so the gate
+  leaves it out and CI runs it on both. Refused: it as an `#[ignore]`d test, which runs off the main
   thread, where macOS opens no window.
 - **A bench change** runs `cargo bench-once`; read
   `examples/palantir-showcase/benches/AGENTS.md` before measuring.
