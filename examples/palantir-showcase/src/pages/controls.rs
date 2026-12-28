@@ -8,7 +8,7 @@ use palantir::{
     AnimationSpec, Axis, Border, Button, ButtonTheme, Checkbox, Chrome, ComboBox, Configure,
     DragValue, Expander, ExpanderTheme, Panel, ProgressBar, RadioGroup, RgbaF32, Separator,
     SizeSpec, Sizing, Slider, SlotDefaults, Spinner, StatefulLook, Switch, Text, TextEdit,
-    TextStyleOverrides, Tooltip, WidgetLook, fmt,
+    TextStyleOverrides, Tooltip, WidgetId, WidgetLook, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -38,6 +38,20 @@ enum Updates {
     Automatic,
     Ask,
     Never,
+}
+
+/// The form's field, its checkbox and its first button, on screen at the first scroll, which a
+/// bench's input aims at.
+pub(crate) fn device_name_id() -> WidgetId {
+    WidgetId::from_hash("showcase::controls::device_name")
+}
+
+pub(crate) fn metered_id() -> WidgetId {
+    WidgetId::from_hash("showcase::controls::metered")
+}
+
+pub(crate) fn apply_id() -> WidgetId {
+    WidgetId::from_hash("showcase::controls::apply")
 }
 
 /// What a person does at the form, past its fields.
@@ -213,6 +227,7 @@ fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
         .show(ui, |ui| {
             group(ui, k, "DEVICE");
             TextEdit::new(&s.device_name)
+                .id(device_name_id())
                 .size(SizeSpec::FILL_W)
                 .show(ui)
                 .on_change(ui, |v| {
@@ -241,6 +256,7 @@ fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
                             Action::set(|pages| &mut pages.controls.bluetooth, v)
                         });
                     Checkbox::new(s.metered)
+                        .id(metered_id())
                         .label("Treat as metered")
                         .show(ui)
                         .on_change(ui, |v| Action::set(|pages| &mut pages.controls.metered, v));
@@ -299,6 +315,7 @@ fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
             Separator::horizontal().show(ui);
             Panel::hstack().gap(M.space.sm).show(ui, |ui| {
                 Button::new()
+                    .id(apply_id())
                     .label("Apply")
                     .style(&themes.accent)
                     .show(ui)

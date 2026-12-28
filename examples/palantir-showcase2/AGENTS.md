@@ -64,8 +64,8 @@ reaches palantir's public API alone. `cargo shot2 SCRIPT` takes its pictures.
   from the frame that set it moving, so a rest is no jump.
 - **A widget that reads the pointer without sensing it reads `Ui::pointer_pos`**, which asks for a
   frame on each move; `Response::pointer_local` alone asks for none.
-- **Settings holds still at rest**: palantir's frame benches run over it. So nothing on it moves
-  unasked, its two hover targets open nothing, and its field starts empty.
+- **Settings holds still at rest**, so nothing on it moves unasked: the allocator's gates of a still
+  frame run over it.
 - **Every page is played by tests**: palantir's oracles over random sessions, the allocator's budget
   of zero a frame, and each demo's knobs at random. A page that cannot keep a rule states its own
   budget there.

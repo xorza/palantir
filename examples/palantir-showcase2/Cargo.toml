@@ -23,14 +23,13 @@ test = false
 [dependencies]
 bytemuck = { workspace = true }
 palantir = { workspace = true, features = ["winit", "png"] }
-palantir-tests = { workspace = true, optional = true }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
 palantir = { workspace = true, features = ["internals"] }
 
 [features]
-internals = ["dep:palantir-tests", "palantir/internals"]
+internals = ["palantir/internals"]
 profile-with-tracy = ["palantir/profile-with-tracy"]
 
 [lints]

@@ -453,8 +453,9 @@ each crate's unit tests after its library.
   and holds the benches and the integration tests, which run both crates' pages. Refused: the new one
   in the old one's place, which gives up its pages as test scenes. Cost: a change palantir forces on
   a tour lands in both.
-- **The frame benches run over the new showcase's Settings sample**, so a number comes from a screen
-  a person opens; it holds still at rest, and has a field and two widgets to hover. The page holds no
-  bench code. Refused: a screen kept for the benches alone, which nobody opens.
+- **The frame benches run over the first showcase's first page**, so a number comes from a screen a
+  person opens; it holds still at rest, and has a field and two widgets to hover. The page holds no
+  bench code. Refused: the new showcase's Settings sample, whose numbers compare with none of the
+  machines measured before; a screen kept for the benches alone, which nobody opens.
 - **One oracle per property**, over every column it covers, and **one fixture per costly
   resource**, built once per test. No real sleep where the code takes a clock or a waker.

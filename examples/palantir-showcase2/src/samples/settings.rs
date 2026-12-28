@@ -195,17 +195,8 @@ pub(crate) fn name_id() -> WidgetId {
     WidgetId::from_hash("showcase::settings::name")
 }
 
-/// The field that starts empty, a box and a button: what a bench's input aims at.
-pub(crate) fn owner_id() -> WidgetId {
-    WidgetId::from_hash("showcase::settings::owner")
-}
-
 pub(crate) fn remote_id() -> WidgetId {
     WidgetId::from_hash("showcase::settings::remote")
-}
-
-pub(crate) fn parks_id() -> WidgetId {
-    WidgetId::from_hash("showcase::settings::parks")
 }
 
 pub(crate) fn reset_id() -> WidgetId {
@@ -287,7 +278,6 @@ fn mount(ui: &mut Ui, k: Kit, draft: &Config) {
         });
         labeled(ui, k, "Owner", |ui| {
             TextEdit::new(&draft.owner)
-                .id(owner_id())
                 .placeholder("optional")
                 .size(SizeSpec::FILL_W)
                 .show(ui)
@@ -394,7 +384,6 @@ fn upkeep(ui: &mut Ui, k: Kit, draft: &Config) {
             .on_change(ui, |v| set(ConfigChange::Updates(v)));
     });
     Switch::new(draft.parks)
-        .id(parks_id())
         .label("Park the mount at dawn")
         .show(ui)
         .on_change(ui, |v| set(ConfigChange::Parks(v)));

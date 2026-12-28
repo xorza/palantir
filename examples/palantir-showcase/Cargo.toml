@@ -36,6 +36,7 @@ required-features = ["internals"]
 [dependencies]
 bytemuck = { workspace = true }
 palantir = { workspace = true, features = ["winit", "png"] }
+palantir-tests = { workspace = true, optional = true }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
@@ -46,7 +47,7 @@ palantir-showcase2 = { path = "../palantir-showcase2", features = ["internals"] 
 palantir-tests = { workspace = true }
 
 [features]
-internals = ["palantir/internals"]
+internals = ["dep:palantir-tests", "palantir/internals"]
 profile-with-tracy = ["palantir/profile-with-tracy"]
 
 [lints]

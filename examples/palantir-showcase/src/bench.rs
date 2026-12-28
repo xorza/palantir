@@ -1,4 +1,4 @@
-//! The Settings sample as the scene palantir's frame-level benches run.
+//! The tour's first page as the scene palantir's frame-level benches run.
 
 use std::vec;
 
@@ -6,12 +6,10 @@ use palantir::{App, Assets, Commands, WidgetId, Window};
 use palantir_tests::bench::scene::Scene;
 
 use crate::action::{Action, Ui};
-use crate::app_state::MAIN_WINDOW;
-use crate::page::Page;
-use crate::samples::settings;
-use crate::shell::Shell;
+use crate::pages::controls;
+use crate::shell::{MAIN_WINDOW, Shell};
 
-/// The Settings sample, the rail beside it, as a person opens the tour.
+/// The Controls page, the rail beside it, as a person opens the tour.
 #[derive(Debug)]
 pub struct Showcase {
     shell: Shell,
@@ -21,8 +19,9 @@ impl Scene for Showcase {
     type Action = Action;
 
     fn open(assets: Assets) -> Self {
+        let page = Shell::page_idx("Controls").expect("the tour has a Controls page");
         Self {
-            shell: Shell::open(Page::Settings, assets),
+            shell: Shell::open(page, assets),
         }
     }
 
@@ -40,11 +39,11 @@ impl Scene for Showcase {
     }
 
     fn hover_targets(&self) -> [WidgetId; 2] {
-        [settings::remote_id(), settings::parks_id()]
+        [controls::metered_id(), controls::apply_id()]
     }
 
     fn field(&self) -> WidgetId {
-        settings::owner_id()
+        controls::device_name_id()
     }
 }
 
@@ -91,7 +90,7 @@ mod tests {
                 .expect("the field shows")
                 .text
         };
-        assert_eq!(field_text(&h), "optional", "the empty field shows its hint");
+        assert_eq!(field_text(&h), "", "the field starts empty");
         h.key(Key::Char('x'));
         h.frame(|ui| scene.record(ui));
         assert_eq!(field_text(&h), "x", "the key lands");

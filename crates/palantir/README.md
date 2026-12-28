@@ -171,24 +171,32 @@ builds a dial entirely against the published API.
 
 ## Performance
 
-The `frame` bench drives the showcase's Settings sample on a 2560×1440 surface at
+The `frame` bench drives the first showcase's first page on a 2560×1440 surface at
 2× scale. Each scenario runs two ways: the deviceless **CPU pipeline** (record →
 measure → arrange → cascade → damage → encode + compose), and the full
 public path through `OffscreenHost`, the **CPU + GPU frame**, with the GPU
 drained before the next iteration.
 
-On an Apple M5, through Metal:
-
-| Scenario      | CPU pipeline | CPU + GPU frame |
-| ------------- | -----------: | --------------: |
-| `cached`      |      12.2 µs |         12.4 µs |
-| `hovering`    |      14.8 µs |          295 µs |
-| `partial`     |      21.7 µs |          281 µs |
-| `alternating` |      24.7 µs |          328 µs |
-| `scrolling`   |      27.2 µs |          307 µs |
-| `resizing`    |      49.2 µs |          305 µs |
-| `typing`      |      41.0 µs |          280 µs |
-| `theming`     |      57.7 µs |          358 µs |
+|                     | Apple M5<br>Metal | Raspberry Pi 5<br>V3D, Vulkan | Steam Deck<br>RADV, Vulkan | Intel i9-13980HX<br>RTX 4090 Laptop, Vulkan |
+| ------------------- | ----------------: | ----------------------------: | -------------------------: | ------------------------------------------: |
+| **CPU pipeline**    |                   |                               |                            |                                             |
+| `cached`            |           21.6 µs |                       85.0 µs |                    51.7 µs |                                     22.5 µs |
+| `hovering`          |           25.5 µs |                        106 µs |                    64.8 µs |                                     27.1 µs |
+| `partial`           |           33.9 µs |                        142 µs |                    87.4 µs |                                     34.0 µs |
+| `alternating`       |           39.3 µs |                        160 µs |                     138 µs |                                     38.7 µs |
+| `scrolling`         |           44.0 µs |                        170 µs |                    99.0 µs |                                     42.6 µs |
+| `resizing`          |           77.1 µs |                        212 µs |                     127 µs |                                     52.5 µs |
+| `typing`            |           44.7 µs |                        251 µs |                     154 µs |                                     63.8 µs |
+| `theming`           |           84.4 µs |                        362 µs |                     224 µs |                                     99.2 µs |
+| **CPU + GPU frame** |                   |                               |                            |                                             |
+| `cached`            |           21.8 µs |                       86.9 µs |                    66.9 µs |                                     22.7 µs |
+| `hovering`          |            273 µs |                       2.42 ms |                     661 µs |                                      140 µs |
+| `partial`           |            281 µs |                       2.70 ms |                     753 µs |                                      152 µs |
+| `alternating`       |            337 µs |                       5.41 ms |                    1.04 ms |                                      156 µs |
+| `scrolling`         |            301 µs |                       4.20 ms |                     797 µs |                                      171 µs |
+| `resizing`          |            348 µs |                       4.29 ms |                     930 µs |                                      185 µs |
+| `typing`            |            289 µs |                       2.60 ms |                     894 µs |                                      197 µs |
+| `theming`           |            392 µs |                       5.13 ms |                    1.57 ms |                                      373 µs |
 
 - **Scenarios.** `cached` changes nothing, so layout hits its cache and
   damage skips the paint. `hovering` moves the pointer between two widgets,
@@ -198,14 +206,19 @@ On an Apple M5, through Metal:
   measure runs again. `typing` types a character into a focused field, then
   deletes it. `theming` blends two themes at a new phase every frame, so text
   reshapes and rasterizes anew.
-- **Run.** Each number is the lower median of two full runs, unpinned,
-  measured on 2026-12-25. They compare with no earlier number here, as the
-  screen was another: this one is 160 nodes.
+- **Run.** The Apple M5 column is the lower median of two full runs,
+  unpinned, measured on 2026-12-28. The others are the median of one full
+  run, pinned to one core, on older builds: the Raspberry Pi 5 on
+  2026-11-11, the Steam Deck and Intel before that. So the columns do not
+  compare machines exactly. From the build of 2026-11-11 to this one, the
+  CPU pipeline on the Apple M5 went from 49.7 to 77.1 µs for `resizing`, as
+  a text field whose size changes records again in the same frame, and from
+  57.6 to 44.7 µs for `typing`; the other scenarios take 8 to 11% longer.
 - **Build.** An aarch64 build sets no flag; an x86 build sets
   `-C target-cpu=x86-64-v3` (see
   [Recommended build flag](#recommended-build-flag)).
 
-The bench screen, the showcase's Settings sample:
+The bench screen, the first showcase's first page:
 
 ![Frame bench screen](https://raw.githubusercontent.com/xorza/palantir/master/docs/media/frame_bench.png)
 

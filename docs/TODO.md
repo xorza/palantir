@@ -32,7 +32,6 @@
 ## Measure
 
 - `atomic/image_band` on a desktop GPU ([facts](research/2026-12-25-image-bands.md))
-- README frame table: Raspberry Pi 5, Steam Deck, NVIDIA laptop
 
 ## Check by hand
 

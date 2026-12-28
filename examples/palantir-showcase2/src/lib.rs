@@ -13,8 +13,6 @@
 
 mod action;
 mod app_state;
-#[cfg(feature = "internals")]
-pub mod bench;
 mod catalog;
 mod checks;
 pub mod cube_renderer;
