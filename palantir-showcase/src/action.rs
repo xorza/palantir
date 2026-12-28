@@ -4,6 +4,7 @@ use palantir::{RgbaF32, WidgetId};
 
 use crate::appearance::AppearanceAction;
 use crate::knob_action::KnobAction;
+use crate::page_states::PageStates;
 use crate::pages::controls::ControlsAction;
 use crate::pages::dock::DockAction;
 use crate::pages::focus::FocusAction;
@@ -42,15 +43,12 @@ pub enum Action {
 
 impl Action {
     /// A page's own field takes `value`, as a widget over it hands it.
-    pub(crate) fn set<S: Default + 'static, T: 'static>(
-        field: fn(&mut S) -> &mut T,
-        value: T,
-    ) -> Self {
-        Self::knob(move |state| *field(state) = value)
+    pub(crate) fn set<T: 'static>(field: fn(&mut PageStates) -> &mut T, value: T) -> Self {
+        Self::knob(move |pages| *field(pages) = value)
     }
 
     /// [`Self::set`] for a value no plain field takes: a place of an array, a step of a number.
-    pub(crate) fn knob<S: Default + 'static>(change: impl FnOnce(&mut S) + 'static) -> Self {
+    pub(crate) fn knob(change: impl FnOnce(&mut PageStates) + 'static) -> Self {
         Self::Knob(KnobAction::new(change))
     }
 }

@@ -31,11 +31,6 @@ pub(crate) fn popup_button() -> WidgetId {
 
 const LIVE_BOX: Rect = Rect::new(22.0, 52.0, 160.0, 100.0);
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<LiveBackdrop>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Looks")
         .apis(&[
@@ -155,7 +150,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
 }
 
 #[derive(Debug)]
-struct LiveBackdrop {
+pub(crate) struct LiveBackdrop {
     blur: f32,
     fill: f32,
     /// Whether the floor holds the ink; off, the label reads only as well as the page under it.
@@ -184,7 +179,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                  lifts whatever shows through, so the label keeps 4.5:1 at any setting; switch it \
                  off to see the label sink into the dark stripes.",
             );
-            let l = app.pages.get::<LiveBackdrop>();
+            let l = &app.pages.materials;
             Knob {
                 label: "blur",
                 range: 0.0..=40.0,
@@ -192,7 +187,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                 unit: " px",
             }
             .show(ui, k, l.blur)
-            .on_change(ui, |v| Action::set(|s: &mut LiveBackdrop| &mut s.blur, v));
+            .on_change(ui, |v| Action::set(|pages| &mut pages.materials.blur, v));
             Knob {
                 label: "fill",
                 range: 0.0..=0.9,
@@ -200,14 +195,14 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                 unit: "",
             }
             .show(ui, k, l.fill)
-            .on_change(ui, |v| Action::set(|s: &mut LiveBackdrop| &mut s.fill, v));
+            .on_change(ui, |v| Action::set(|pages| &mut pages.materials.fill, v));
             let ink = RgbaF32::hex(0x14161a);
             let fill = RgbaF32::WHITE.with_alpha(l.fill);
             scaffold::row(ui, |ui| {
                 Switch::new(l.hold)
                     .label("Hold the ink")
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|s: &mut LiveBackdrop| &mut s.hold, v));
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.materials.hold, v));
             });
             let frosted = Material::frosted(l.blur);
             let material = if l.hold {

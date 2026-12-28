@@ -12,7 +12,6 @@ use palantir::{
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::appearance::AppearanceAction;
-use crate::page_states::PageStates;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::{Kit, Swatches};
@@ -20,7 +19,7 @@ use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
 
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     picked: RgbaF32,
     port: RgbaF32,
     accent: RgbaF32,
@@ -45,19 +44,14 @@ impl Default for State {
 const RECENT: usize = 12;
 
 /// Put `color` first in the row the second panel shows.
-pub(crate) fn keep(pages: &mut PageStates, color: RgbaF32) {
-    let recent = &mut pages.state::<State>().recent;
+pub(crate) fn keep(state: &mut State, color: RgbaF32) {
+    let recent = &mut state.recent;
     recent.truncate(RECENT - 1);
     recent.insert(0, color);
 }
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<State>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    let state = app.pages.get::<State>();
+    let state = &app.pages.colors;
     Section::new("Picker")
         .apis(&[api!(ColorPicker::alpha), api!(ColorPicker::swatches)])
         .show(ui, k, |ui| {
@@ -74,14 +68,14 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                         .alpha(true)
                         .swatches(SwatchRow::History)
                         .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.picked, v))
+                        .on_change(ui, |v| Action::set(|pages| &mut pages.colors.picked, v))
                         .on_commit(ui, Action::KeepColor);
                 });
                 panel(ui, k, |ui| {
                     ColorPicker::new(state.accent)
                         .swatches(SwatchRow::Fixed(&state.recent))
                         .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.accent, v));
+                        .on_change(ui, |v| Action::set(|pages| &mut pages.colors.accent, v));
                 });
             });
             // The first panel's color as the tour's accent seed, solved per scheme.
@@ -115,7 +109,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                     panel(ui, k, |ui| {
                         ColorField::new(state.parts)
                             .show(ui)
-                            .on_change(ui, |v| Action::set(|s: &mut State| &mut s.parts, v));
+                            .on_change(ui, |v| Action::set(|pages| &mut pages.colors.parts, v));
                     });
                     panel(ui, k, |ui| {
                         Panel::vstack()
@@ -125,7 +119,9 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                                 ColorStrip::hue(state.parts)
                                     .size((Sizing::FILL, 14.0))
                                     .show(ui)
-                                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.parts, v));
+                                    .on_change(ui, |v| {
+                                        Action::set(|pages| &mut pages.colors.parts, v)
+                                    });
                                 ColorSwatch::new(state.parts.to_color())
                                     .size(40.0)
                                     .show(ui);
@@ -133,7 +129,9 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                                     .texel_size(16)
                                     .size((Sizing::FILL, 80.0))
                                     .show(ui)
-                                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.parts, v));
+                                    .on_change(ui, |v| {
+                                        Action::set(|pages| &mut pages.colors.parts, v)
+                                    });
                             });
                     });
                 });
@@ -155,7 +153,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                         .swatches(SwatchRow::History),
                 )
                 .show(ui)
-                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.port, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.colors.port, v));
                 ColorSwatch::new(state.port).show(ui);
             });
         });

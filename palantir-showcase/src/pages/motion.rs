@@ -37,14 +37,14 @@ pub enum MotionAction {
 impl MotionAction {
     pub(crate) fn apply(self, app: &mut AppState) {
         match self {
-            Self::Toggle => app.pages.state::<Bars>().toggle(app.now),
-            Self::Carry(card, drag) => app.pages.state::<Cards>().carry(card, drag),
+            Self::Toggle => app.pages.motion_bars.toggle(app.now),
+            Self::Carry(card, drag) => app.pages.motion_cards.carry(card, drag),
         }
     }
 }
 
 #[derive(Debug)]
-struct Bars {
+pub(crate) struct Bars {
     wide: bool,
     duration_ms: f32,
     /// The last toggle's run, which the plots' dots ride.
@@ -120,16 +120,10 @@ const CARDS: [Card; 3] = [
     },
 ];
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<Bars>();
-    app.pages.open::<Cards>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     spinner(ui, k);
     easing(ui, k, app);
-    drag(ui, k, app.pages.get());
+    drag(ui, k, &app.pages.motion_cards);
     turn(ui, k, &app.turn);
 }
 
@@ -306,7 +300,7 @@ fn easing(ui: &mut Ui, k: Kit, app: &AppState) {
                  all the other way. Each request's motion is essential, so the bars move under \
                  reduced motion too, where a decorative one snaps to its end.",
             );
-            let s = app.pages.get::<Bars>();
+            let s = &app.pages.motion_bars;
             scaffold::row(ui, |ui| {
                 Button::new()
                     .label("Toggle")
@@ -319,7 +313,9 @@ fn easing(ui: &mut Ui, k: Kit, app: &AppState) {
                     unit: " ms",
                 }
                 .show(ui, k, s.duration_ms)
-                .on_change(ui, |v| Action::set(|s: &mut Bars| &mut s.duration_ms, v));
+                .on_change(ui, |v| {
+                    Action::set(|pages| &mut pages.motion_bars.duration_ms, v)
+                });
             });
             let target = if s.wide { 420.0 } else { 80.0 };
             let duration = Duration::from_secs_f32(s.duration_ms / 1000.0);
@@ -444,7 +440,7 @@ fn drag(ui: &mut Ui, k: Kit, cards: &Cards) {
 
 /// Where the cards lie.
 #[derive(Debug)]
-struct Cards {
+pub(crate) struct Cards {
     at: [Vec2; CARDS.len()],
     held: Option<Held>,
 }

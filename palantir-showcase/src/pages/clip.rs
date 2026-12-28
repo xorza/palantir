@@ -24,12 +24,6 @@ const CARD: f32 = 200.0;
 const SPILL: f32 = 18.0;
 const CELL: f32 = CARD + 2.0 * SPILL;
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<TransformKnobs>();
-    app.pages.open::<LiveClip>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     live(ui, k, app);
     Section::new("Clip modes")
@@ -98,7 +92,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                 "A TranslateScale on a container moves and scales everything under it, stroke \
                  widths included. Nested transforms compose.",
             );
-            let t = app.pages.get::<TransformKnobs>();
+            let t = &app.pages.clip_transform;
             let knobs: [(_, Field, _, _, _, _); 3] = [
                 ("move x", |t| &mut t.dx, t.dx, -40.0..=80.0, 2.0, " px"),
                 ("move y", |t| &mut t.dy, t.dy, -40.0..=80.0, 2.0, " px"),
@@ -112,7 +106,9 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                     unit,
                 }
                 .show(ui, k, value)
-                .on_change(ui, move |v| Action::set(field, v));
+                .on_change(ui, move |v| {
+                    Action::knob(move |pages| *field(&mut pages.clip_transform) = v)
+                });
             }
             let transform = TranslateScale::new(Vec2::new(t.dx, t.dy), t.scale);
             scaffold::tiles(ui, |ui| {
@@ -436,7 +432,7 @@ fn spiller_of(color: RgbaF32) -> impl FnOnce(&mut Ui) {
 }
 
 #[derive(Debug)]
-struct TransformKnobs {
+pub(crate) struct TransformKnobs {
     dx: f32,
     dy: f32,
     scale: f32,
@@ -517,7 +513,7 @@ static MODES: [(&str, ClipMode); 3] = [
 ];
 
 #[derive(Debug)]
-struct LiveClip {
+pub(crate) struct LiveClip {
     mode: (&'static str, ClipMode),
     padding: f32,
 }
@@ -541,13 +537,13 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                 "Pick a clip mode and pad the card: the clip follows the content rect, and the \
                  rounded mask its corners.",
             );
-            let l = app.pages.get::<LiveClip>();
+            let l = &app.pages.clip_live;
             scaffold::row(ui, |ui| {
                 Text::new("clip").style(&k.t.caption()).show(ui);
                 ComboBox::new(&l.mode, MODES, |mode| mode.0)
                     .size((120.0, Sizing::HUG))
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|s: &mut LiveClip| &mut s.mode, v));
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.clip_live.mode, v));
                 Knob {
                     label: "padding",
                     range: 0.0..=48.0,
@@ -555,7 +551,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                     unit: " px",
                 }
                 .show(ui, k, l.padding)
-                .on_change(ui, |v| Action::set(|s: &mut LiveClip| &mut s.padding, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.clip_live.padding, v));
             });
             ClipCard {
                 label: "the knobs' card",

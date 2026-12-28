@@ -14,11 +14,6 @@ use crate::scaffold::kit::{Kit, Swatches};
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<LiveTriangle>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     live(ui, k, app);
     Section::new("Triangles")
@@ -166,7 +161,7 @@ fn gradient_quad(ui: &mut Ui, k: Kit) {
 }
 
 #[derive(Debug)]
-struct LiveTriangle {
+pub(crate) struct LiveTriangle {
     radius: f32,
     border: f32,
 }
@@ -190,7 +185,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                 "Round the corners and widen the border: the same instanced quad draws every \
                  value, its coverage from the signed distance field.",
             );
-            let l = app.pages.get::<LiveTriangle>();
+            let l = &app.pages.shapes;
             Knob {
                 label: "radius",
                 range: 0.0..=40.0,
@@ -198,7 +193,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                 unit: " px",
             }
             .show(ui, k, l.radius)
-            .on_change(ui, |v| Action::set(|s: &mut LiveTriangle| &mut s.radius, v));
+            .on_change(ui, |v| Action::set(|pages| &mut pages.shapes.radius, v));
             Knob {
                 label: "border",
                 range: 0.0..=12.0,
@@ -206,7 +201,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                 unit: " px",
             }
             .show(ui, k, l.border)
-            .on_change(ui, |v| Action::set(|s: &mut LiveTriangle| &mut s.border, v));
+            .on_change(ui, |v| Action::set(|pages| &mut pages.shapes.border, v));
             let (radius, border) = (l.radius, l.border);
             DemoCell::new("the knobs' triangle").show(ui, k, |ui| {
                 ui.add_shape(

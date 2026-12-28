@@ -19,11 +19,6 @@ use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<WrapKnobs>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Stacks")
         .apis(&[
@@ -76,7 +71,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                  Narrow the box to wrap more; the gap spaces siblings in a line, and the line \
                  gap spaces the lines.",
             );
-            let w = app.pages.get::<WrapKnobs>();
+            let w = &app.pages.containers;
             Knob {
                 label: "width",
                 range: 120.0..=1000.0,
@@ -84,7 +79,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                 unit: " px",
             }
             .show(ui, k, w.width)
-            .on_change(ui, |v| Action::set(|s: &mut WrapKnobs| &mut s.width, v));
+            .on_change(ui, |v| Action::set(|pages| &mut pages.containers.width, v));
             Knob {
                 label: "gap",
                 range: 0.0..=32.0,
@@ -92,7 +87,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                 unit: " px",
             }
             .show(ui, k, w.gap)
-            .on_change(ui, |v| Action::set(|s: &mut WrapKnobs| &mut s.gap, v));
+            .on_change(ui, |v| Action::set(|pages| &mut pages.containers.gap, v));
             Knob {
                 label: "line gap",
                 range: 0.0..=32.0,
@@ -100,7 +95,9 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                 unit: " px",
             }
             .show(ui, k, w.line_gap)
-            .on_change(ui, |v| Action::set(|s: &mut WrapKnobs| &mut s.line_gap, v));
+            .on_change(ui, |v| {
+                Action::set(|pages| &mut pages.containers.line_gap, v)
+            });
             Panel::vstack()
                 .size((w.width, Sizing::HUG))
                 .padding(M.space.lg)
@@ -219,7 +216,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
 }
 
 #[derive(Debug)]
-struct WrapKnobs {
+pub(crate) struct WrapKnobs {
     width: f32,
     gap: f32,
     line_gap: f32,

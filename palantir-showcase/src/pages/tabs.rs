@@ -10,7 +10,6 @@ use palantir::{
 
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
-use crate::page_states::PageStates;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
@@ -34,7 +33,7 @@ enum Edit {
 }
 
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     page: usize,
     /// The view's pages, in their order, which a close, a drag and "+" change.
     pages: Vec<&'static str>,
@@ -57,8 +56,7 @@ pub enum TabsAction {
 }
 
 impl TabsAction {
-    pub(crate) fn apply(self, pages: &mut PageStates) {
-        let state = pages.state::<State>();
+    pub(crate) fn apply(self, state: &mut State) {
         match self {
             Self::Add(page) => state.add(page),
             Self::Operate(operation) => state.operate(operation),
@@ -111,13 +109,8 @@ impl Default for State {
     }
 }
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<State>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    let s = app.pages.get::<State>();
+    let s = &app.pages.tabs;
     Section::new("Tabbed view")
         .apis(&[api!(type TabbedView)])
         .show(ui, k, |ui| {
@@ -185,7 +178,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                         .selected_idx(s.overflowing)
                         .overflow(TabOverflow::Menu)
                         .show(ui, |ui, chip| chip.show_label(ui))
-                        .on_activate(ui, |i| Action::set(|s: &mut State| &mut s.overflowing, i));
+                        .on_activate(ui, |i| Action::set(|pages| &mut pages.tabs.overflowing, i));
                 });
             scaffold::readout(ui, k, "showing", MANY[s.overflowing]);
         });

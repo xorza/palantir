@@ -10,6 +10,7 @@ use crate::job::Job;
 use crate::page_states::PageStates;
 use crate::pages::colors;
 use crate::pages::effects;
+use crate::pages::gpu_view;
 use crate::pages::icons::Icons;
 use crate::pages::images::Sources;
 use crate::pages::motion::TurnSources;
@@ -85,25 +86,26 @@ impl AppState {
             Action::Appearance(action) => self.appearance.update(action),
             Action::Windows(action) => action.apply(self, commands),
             Action::Controls(action) => action.apply(self),
-            Action::Dock(action) => action.apply(&mut self.pages),
+            Action::Dock(action) => action.apply(&mut self.pages.dock),
             Action::Focus(action) => action.apply(self, commands),
-            Action::GpuView(action) => action.apply(self),
+            Action::GpuView(action) => action.apply(&self.pages.gpu_view, self.now),
             Action::Motion(action) => action.apply(self),
             Action::Scroll(action) => action.apply(commands),
-            Action::Tabs(action) => action.apply(&mut self.pages),
-            Action::TextInput(action) => action.apply(&mut self.pages, commands),
-            Action::KeepColor(color) => colors::keep(&mut self.pages, color),
+            Action::Tabs(action) => action.apply(&mut self.pages.tabs),
+            Action::TextInput(action) => action.apply(&mut self.pages.text_input, commands),
+            Action::KeepColor(color) => colors::keep(&mut self.pages.colors, color),
             Action::Tick { ticks, bit } => scaffold::tick(commands, ticks, bit),
             Action::Knob(action) => action.apply(&mut self.pages),
         }
     }
 
-    /// Ready the state for a record: the themes stand for the look's edits, an image a new device
-    /// does not hold is written again, and the job's steps are taken in.
+    /// Ready the state for a record: the themes take the look's edits, an image a new device does
+    /// not hold is written again, the cube paints for this frame, and the job's steps are taken in.
     pub(crate) fn refresh(&mut self) {
         self.appearance.apply(&mut self.assets, &mut self.settings);
         self.images.refill(&mut self.assets);
         self.turn.refill(&mut self.assets);
+        gpu_view::show_at(&self.pages.gpu_view, self.now);
         if let Some(job) = &mut self.job {
             job.take();
         }

@@ -26,11 +26,6 @@ const YELLOW: RgbaF32 = RgbaF32::hex(0xfacc15);
 const RED: RgbaF32 = RgbaF32::hex(0xff5e44);
 const GREEN: RgbaF32 = RgbaF32::hex(0x46c46c);
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<LiveGradient>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Linear")
         .apis(&[
@@ -104,7 +99,7 @@ static SPACES: [(&str, Interpolation); 2] = [
 ];
 
 #[derive(Debug)]
-struct LiveGradient {
+pub(crate) struct LiveGradient {
     from: RgbaF32,
     to: RgbaF32,
     angle: f32,
@@ -132,20 +127,20 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                 "Pick two stops, turn the axis and change the space they blend in: red to green \
                  through linear RGB passes a muddy midpoint Oklab avoids.",
             );
-            let l = app.pages.get::<LiveGradient>();
+            let l = &app.pages.gradients;
             scaffold::row(ui, |ui| {
                 ColorButton::new(ColorPicker::new(l.from))
                     .id_salt("from")
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.from, v));
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.gradients.from, v));
                 ColorButton::new(ColorPicker::new(l.to))
                     .id_salt("to")
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.to, v));
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.gradients.to, v));
                 ComboBox::new(&l.space, SPACES, |space| space.0)
                     .size((120.0, Sizing::HUG))
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.space, v));
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.gradients.space, v));
             });
             Knob {
                 label: "angle",
@@ -154,7 +149,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                 unit: "°",
             }
             .show(ui, k, l.angle)
-            .on_change(ui, |v| Action::set(|s: &mut LiveGradient| &mut s.angle, v));
+            .on_change(ui, |v| Action::set(|pages| &mut pages.gradients.angle, v));
             let space = l.space.1;
             let brush =
                 Gradient::linear((l.angle).to_radians(), [l.from, l.to]).with_interpolation(space);

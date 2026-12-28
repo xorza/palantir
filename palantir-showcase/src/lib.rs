@@ -108,7 +108,7 @@ pub mod internals {
         pub fn new(label: &str, scheme: ColorScheme, palette: Palette, assets: Assets) -> Self {
             let page = Shell::page_idx(label).expect("the tour has the page");
             let mut app = AppState::new(page, assets);
-            Shell::prepare(&mut app);
+            app.refresh();
             Self {
                 app,
                 kits: Kits::default(),

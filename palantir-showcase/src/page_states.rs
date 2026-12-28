@@ -1,37 +1,56 @@
 //! [`PageStates`]: what each page keeps.
 
-use std::any::{Any, TypeId};
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::rc::Rc;
 
-/// One state for each type a page asks for, which starts from its default: a page's state is its
-/// own, so no table lists them.
+use crate::pages::clip;
+use crate::pages::colors;
+use crate::pages::containers;
+use crate::pages::controls;
+use crate::pages::custom_widget;
+use crate::pages::dock;
+use crate::pages::focus;
+use crate::pages::gpu_view;
+use crate::pages::gradients;
+use crate::pages::icons;
+use crate::pages::images;
+use crate::pages::materials;
+use crate::pages::motion;
+use crate::pages::overlays;
+use crate::pages::scroll;
+use crate::pages::shadows;
+use crate::pages::shapes;
+use crate::pages::sizing;
+use crate::pages::strokes;
+use crate::pages::tabs;
+use crate::pages::text;
+use crate::pages::text_input;
+
+/// What the pages keep, in the order of the rail. Each type's fields are private to its page.
 #[derive(Debug, Default)]
-pub(crate) struct PageStates(HashMap<TypeId, Box<dyn Any>>);
-
-impl PageStates {
-    /// Have a state of type `S`, as a page asks ahead of its records, which only read.
-    pub(crate) fn open<S: Default + 'static>(&mut self) {
-        self.state::<S>();
-    }
-
-    /// The state a page [opened](Self::open).
-    ///
-    /// # Panics
-    ///
-    /// When no page did.
-    pub(crate) fn get<S: 'static>(&self) -> &S {
-        self.0
-            .get(&TypeId::of::<S>())
-            .expect("the page opens its state ahead of its records")
-            .downcast_ref()
-            .expect("kept under its own type")
-    }
-
-    pub(crate) fn state<S: Default + 'static>(&mut self) -> &mut S {
-        self.0
-            .entry(TypeId::of::<S>())
-            .or_insert_with(|| Box::new(S::default()))
-            .downcast_mut()
-            .expect("kept under its own type")
-    }
+pub(crate) struct PageStates {
+    pub(crate) controls: controls::State,
+    pub(crate) colors: colors::State,
+    pub(crate) tabs: tabs::State,
+    pub(crate) dock: dock::State,
+    pub(crate) custom_widget: custom_widget::State,
+    pub(crate) overlays: overlays::State,
+    pub(crate) text_input: text_input::Page,
+    pub(crate) focus: focus::State,
+    pub(crate) sizing: sizing::Playground,
+    pub(crate) containers: containers::WrapKnobs,
+    pub(crate) text: text::State,
+    pub(crate) clip_transform: clip::TransformKnobs,
+    pub(crate) clip_live: clip::LiveClip,
+    pub(crate) scroll: scroll::State,
+    pub(crate) shapes: shapes::LiveTriangle,
+    pub(crate) strokes: strokes::LiveStroke,
+    pub(crate) gradients: gradients::LiveGradient,
+    pub(crate) shadows: shadows::LiveShadow,
+    pub(crate) materials: materials::LiveBackdrop,
+    pub(crate) icons: icons::LiveIcon,
+    pub(crate) images: images::LiveImage,
+    pub(crate) motion_bars: motion::Bars,
+    pub(crate) motion_cards: motion::Cards,
+    pub(crate) gpu_view: Rc<RefCell<gpu_view::Cube>>,
 }

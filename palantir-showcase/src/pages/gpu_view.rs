@@ -29,10 +29,10 @@ pub enum GpuViewAction {
 }
 
 impl GpuViewAction {
-    pub(crate) fn apply(self, app: &mut AppState) {
-        let mut cube = app.pages.state::<Rc<RefCell<Cube>>>().borrow_mut();
+    pub(crate) fn apply(self, cube: &RefCell<Cube>, now: Duration) {
+        let mut cube = cube.borrow_mut();
         match self {
-            Self::Spin(turning) => cube.spin.set_turning(turning, app.now),
+            Self::Spin(turning) => cube.spin.set_turning(turning, now),
             Self::Orbit(drag) => cube.orbit(drag),
         }
     }
@@ -40,7 +40,7 @@ impl GpuViewAction {
 
 /// The app's persistent renderer; `'static` so it can live behind the framework's `Rc<RefCell<…>>`.
 #[derive(Debug)]
-struct Cube {
+pub(crate) struct Cube {
     renderer: CubeRenderer,
     spin: Spin,
     /// The frame's time, for its paint.
@@ -145,15 +145,13 @@ impl GpuPaint for Cube {
     }
 }
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    let now = app.now;
-    let cube = app.pages.state::<Rc<RefCell<Cube>>>();
+/// Have the cube paint for the frame at `now`.
+pub(crate) fn show_at(cube: &RefCell<Cube>, now: Duration) {
     cube.borrow_mut().now = now;
 }
 
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    view(ui, k, app.pages.get::<Rc<RefCell<Cube>>>());
+    view(ui, k, &app.pages.gpu_view);
 }
 
 fn view_id() -> WidgetId {
@@ -201,15 +199,13 @@ fn view(ui: &mut Ui, k: Kit, cube: &Rc<RefCell<Cube>>) {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
-    use std::rc::Rc;
     use std::time::Duration;
 
     use crate::action::Action;
     use palantir::glam::{UVec2, Vec2};
     use palantir::{Harness, InputEvent, PointerButton, PointerKind};
 
-    use crate::pages::gpu_view::{Cube, Spin, Turn, view_id};
+    use crate::pages::gpu_view::{Spin, Turn, view_id};
     use crate::shell::Shell;
 
     /// Turned on after a rest of 60 s the cube goes on from the angle it had, 0.6 rad a second:
@@ -268,7 +264,7 @@ mod tests {
                 }
                 h.on_input(InputEvent::PointerReleased(PointerButton::Left));
                 h.frame_app(&mut shell);
-                shell.app.pages.get::<Rc<RefCell<Cube>>>().borrow().turn
+                shell.app.pages.gpu_view.borrow().turn
             };
             let near = |turn: Turn, yaw: f32, pitch: f32| {
                 assert!((turn.yaw - yaw).abs() < 1e-5, "{moves} moves: {turn:?}");

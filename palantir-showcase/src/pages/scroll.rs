@@ -41,7 +41,7 @@ impl ScrollAction {
 }
 
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     h: SplitSize,
     v: SplitSize,
     clicked: Option<Cell>,
@@ -77,13 +77,8 @@ struct Cell {
     col: u32,
 }
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<State>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    split_panes(ui, k, app.pages.get::<State>());
+    split_panes(ui, k, &app.pages.scroll);
 }
 
 fn split_panes(ui: &mut Ui, k: Kit, s: &State) {
@@ -92,7 +87,7 @@ fn split_panes(ui: &mut Ui, k: Kit, s: &State) {
             .range(0.0..=f64::from(ITEMS - 1))
             .size((64.0, Sizing::HUG))
             .show(ui)
-            .on_change(ui, |v| Action::set(|s: &mut State| &mut s.reveal, v));
+            .on_change(ui, |v| Action::set(|pages| &mut pages.scroll.reveal, v));
         let n = u32::try_from(s.reveal).expect("the field's range holds an index");
         Button::new()
             .label("Reveal")
@@ -145,10 +140,10 @@ fn split_panes(ui: &mut Ui, k: Kit, s: &State) {
                                 .show(ui, grid);
                         }),
                     })
-                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.v, v));
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.scroll.v, v));
             }
         })
-        .on_change(ui, |h| Action::set(|s: &mut State| &mut s.h, h));
+        .on_change(ui, |h| Action::set(|pages| &mut pages.scroll.h, h));
 
     scaffold::row(ui, |ui| {
         let sizes = fmt!(ui, "row {}  column {}", Shown(s.h), Shown(s.v));
@@ -224,7 +219,7 @@ fn grid(ui: &mut Ui) {
                         .size((56.0, 32.0))
                         .show(ui)
                         .on_click(ui, move |_| {
-                            Action::set(|s: &mut State| &mut s.clicked, Some(cell))
+                            Action::set(|pages| &mut pages.scroll.clicked, Some(cell))
                         });
                 }
             });
@@ -250,7 +245,7 @@ mod tests {
     use palantir::glam::UVec2;
     use palantir::{Harness, Metrics, Scroll};
 
-    use crate::pages::scroll::{State, list_id};
+    use crate::pages::scroll::list_id;
     use crate::shell::Shell;
 
     /// Reveal pans the list the least that shows item 20, the field's start: its end, at
@@ -279,7 +274,7 @@ mod tests {
         h.frame_app(&mut shell);
         assert_eq!(offset(&mut h), 668.0 - view);
 
-        shell.app.pages.state::<State>().reveal = 0;
+        shell.app.pages.scroll.reveal = 0;
         h.click("Reveal");
         h.frame_app(&mut shell);
         assert_eq!(offset(&mut h), 0.0);

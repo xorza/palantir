@@ -47,7 +47,7 @@ impl FocusAction {
     pub(crate) fn apply(self, app: &mut AppState, commands: &mut UiCommands) {
         match self {
             Self::Note { name, gained } => {
-                let focused = &mut app.pages.state::<State>().focused;
+                let focused = &mut app.pages.focus.focused;
                 if gained {
                     *focused = Some(name);
                 } else if *focused == Some(name) {
@@ -63,7 +63,7 @@ impl FocusAction {
 }
 
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     name: String,
     email: String,
     subscribe: bool,
@@ -114,13 +114,8 @@ fn form_id() -> WidgetId {
     WidgetId::from_hash("showcase::focus::form")
 }
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<State>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    page(ui, k, app.pages.get::<State>(), app);
+    page(ui, k, &app.pages.focus, app);
 }
 
 fn page(ui: &mut Ui, k: Kit, s: &State, app: &AppState) {
@@ -193,31 +188,31 @@ fn form(ui: &mut Ui, k: Kit, s: &State) {
                 .grid_cell((0, 1))
                 .size(SizeSpec::FILL_W)
                 .show(ui)
-                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.name, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.name, v));
             note(ui, "Name", r);
             let r = TextEdit::new(&s.email)
                 .placeholder("ada@example.com")
                 .grid_cell((1, 1))
                 .size(SizeSpec::FILL_W)
                 .show(ui)
-                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.email, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.email, v));
             note(ui, "Email", r);
             let r = Checkbox::new(s.subscribe)
                 .label("Send me the newsletter")
                 .grid_cell((2, 1))
                 .show(ui)
-                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.subscribe, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.subscribe, v));
             note(ui, "Newsletter", r);
             let r = Switch::new(s.dark)
                 .label("Dark")
                 .grid_cell((3, 1))
                 .show(ui)
-                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.dark, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.dark, v));
             note(ui, "Theme", r);
             let r = Slider::new(s.volume, 0.0..=1.0)
                 .grid_cell((4, 1))
                 .show(ui)
-                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.volume, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.volume, v));
             note(ui, "Volume", r);
             RadioGroup::new(&s.size)
                 .axis(Axis::X)
@@ -233,12 +228,12 @@ fn form(ui: &mut Ui, k: Kit, s: &State) {
                         note(ui, label, r);
                     }
                 })
-                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.size, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.size, v));
             let r = ComboBox::new(&s.plan, PLANS, |text| *text)
                 .grid_cell((6, 1))
                 .size((160.0, Sizing::HUG))
                 .show(ui)
-                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.plan, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.plan, v));
             note(ui, "Plan", r);
             let r = DragValue::new(s.seats)
                 .range(1.0..=50.0)
@@ -246,7 +241,7 @@ fn form(ui: &mut Ui, k: Kit, s: &State) {
                 .grid_cell((7, 1))
                 .size((100.0, Sizing::HUG))
                 .show(ui)
-                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.seats, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.seats, v));
             note(ui, "Seats", r);
             Panel::hstack()
                 .gap(M.space.sm)
@@ -315,10 +310,10 @@ fn arrow_groups(ui: &mut Ui, k: Kit, s: &State) {
                         .placeholder("search")
                         .size((160.0, Sizing::HUG))
                         .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.search, v));
+                        .on_change(ui, |v| Action::set(|pages| &mut pages.focus.search, v));
                     note(ui, "search", r);
                     let r = Button::new().label("Clear").show(ui).on_click(ui, |_| {
-                        Action::set(|s: &mut State| &mut s.search, String::new())
+                        Action::set(|pages| &mut pages.focus.search, String::new())
                     });
                     note(ui, "Clear", r);
                 });
@@ -335,7 +330,7 @@ fn arrow_groups(ui: &mut Ui, k: Kit, s: &State) {
                             .label(*label)
                             .size(SizeSpec::FILL_W)
                             .show(ui)
-                            .on_click(ui, move |_| Action::set(|s: &mut State| &mut s.picked, i));
+                            .on_click(ui, move |_| Action::set(|pages| &mut pages.focus.picked, i));
                         note(ui, label, r);
                     }
                 });
@@ -362,7 +357,7 @@ fn containment(ui: &mut Ui, k: Kit, s: &State) {
                 let r = Button::new().label("Open dialog").show(ui);
                 note(ui, "Open dialog", r);
                 r.on_click(ui, |_| {
-                    Action::set(|s: &mut State| &mut s.dialog_open, true)
+                    Action::set(|pages| &mut pages.focus.dialog_open, true)
                 });
                 let trigger = Button::new().label("Filters ▾").show(ui);
                 note(ui, "Filters ▾", trigger);
@@ -377,7 +372,7 @@ fn containment(ui: &mut Ui, k: Kit, s: &State) {
                                 .label(label)
                                 .show(ui)
                                 .on_change(ui, move |on| {
-                                    Action::knob(move |s: &mut State| s.filters[i] = on)
+                                    Action::knob(move |pages| pages.focus.filters[i] = on)
                                 });
                         }
                         Button::new().label("Done").show(ui).closes_overlay(ui);
@@ -400,7 +395,7 @@ fn dialog(ui: &mut Ui, k: Kit, s: &State) {
                     .placeholder("new name")
                     .size(SizeSpec::FILL_W)
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.dialog_note, v));
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.focus.dialog_note, v));
                 scaffold::row(ui, |ui| {
                     Button::new().label("Cancel").show(ui).closes_overlay(ui);
                     Button::new().label("Rename").show(ui).closes_overlay(ui);
@@ -408,7 +403,7 @@ fn dialog(ui: &mut Ui, k: Kit, s: &State) {
             });
     });
     shown.response.on_close(ui, |_| {
-        Action::set(|s: &mut State| &mut s.dialog_open, false)
+        Action::set(|pages| &mut pages.focus.dialog_open, false)
     });
 }
 
@@ -433,7 +428,7 @@ fn programmatic(ui: &mut Ui, k: Kit, s: &State) {
                     .select_all_on_focus(true)
                     .size((180.0, Sizing::HUG))
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.target, v));
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.focus.target, v));
                 let id = field.id;
                 note(ui, "the target field", field);
                 Button::new()

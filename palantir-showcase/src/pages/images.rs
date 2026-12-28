@@ -141,11 +141,6 @@ impl Sources {
     }
 }
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<LiveImage>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     live(ui, k, app);
     let src = &app.images;
@@ -338,7 +333,7 @@ impl Placement {
 }
 
 #[derive(Debug, Default)]
-struct LiveImage {
+pub(crate) struct LiveImage {
     placement: Placement,
     nearest: bool,
 }
@@ -353,17 +348,17 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                 "Fit a 4×4 sprite to a wide rect and pick how a magnified texel samples: Linear \
                  blends its neighbors, Nearest keeps it a block.",
             );
-            let l = app.pages.get::<LiveImage>();
+            let l = &app.pages.images;
             scaffold::row(ui, |ui| {
                 Text::new("fit").style(&k.t.caption()).show(ui);
                 ComboBox::new(&l.placement, Placement::ALL, |placement| placement.label())
                     .size((120.0, Sizing::HUG))
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|s: &mut LiveImage| &mut s.placement, v));
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.images.placement, v));
                 Switch::new(l.nearest)
                     .label("Nearest")
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|s: &mut LiveImage| &mut s.nearest, v));
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.images.nearest, v));
             });
             let placement = l.placement;
             let filter = if l.nearest {

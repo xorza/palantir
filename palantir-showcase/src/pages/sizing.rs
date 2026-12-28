@@ -21,11 +21,6 @@ use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<Playground>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     playground(ui, k, app);
     scaffold::cols(ui, |ui, col| match col {
@@ -308,7 +303,7 @@ static JUSTIFIES: [(&str, Justify); 5] = [
 ];
 
 #[derive(Debug)]
-struct Playground {
+pub(crate) struct Playground {
     sizing: [(&'static str, Sizing); 3],
     padding: f32,
     gap: f32,
@@ -338,7 +333,7 @@ fn playground(ui: &mut Ui, k: Kit, app: &AppState) {
                 "Pick each child's sizing and the row's padding, gap and justification. Fill \
                  children share what is left, so Justify moves only what Fill leaves unclaimed.",
             );
-            let p = app.pages.get::<Playground>();
+            let p = &app.pages.sizing;
             scaffold::row(ui, |ui| {
                 for (i, (sizing, name)) in p.sizing.iter().zip(["A", "B", "C"]).enumerate() {
                     Text::new(name).style(&k.t.caption()).show(ui);
@@ -347,7 +342,7 @@ fn playground(ui: &mut Ui, k: Kit, app: &AppState) {
                         .size((110.0, Sizing::HUG))
                         .show(ui)
                         .on_change(ui, move |sizing| {
-                            Action::knob(move |p: &mut Playground| p.sizing[i] = sizing)
+                            Action::knob(move |pages| pages.sizing.sizing[i] = sizing)
                         });
                 }
                 Text::new("justify").style(&k.t.caption()).show(ui);
@@ -355,7 +350,7 @@ fn playground(ui: &mut Ui, k: Kit, app: &AppState) {
                     .id_salt("justify")
                     .size((140.0, Sizing::HUG))
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|s: &mut Playground| &mut s.justify, v));
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.sizing.justify, v));
             });
             scaffold::row(ui, |ui| {
                 Knob {
@@ -365,7 +360,7 @@ fn playground(ui: &mut Ui, k: Kit, app: &AppState) {
                     unit: " px",
                 }
                 .show(ui, k, p.padding)
-                .on_change(ui, |v| Action::set(|s: &mut Playground| &mut s.padding, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.sizing.padding, v));
                 Knob {
                     label: "gap",
                     range: 0.0..=40.0,
@@ -373,7 +368,7 @@ fn playground(ui: &mut Ui, k: Kit, app: &AppState) {
                     unit: " px",
                 }
                 .show(ui, k, p.gap)
-                .on_change(ui, |v| Action::set(|s: &mut Playground| &mut s.gap, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.sizing.gap, v));
             });
             let justify = p.justify.1;
             Panel::hstack()

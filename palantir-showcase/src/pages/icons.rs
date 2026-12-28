@@ -104,11 +104,6 @@ impl Icons {
     }
 }
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<LiveIcon>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     live(ui, k, app);
     let icons = &app.icons;
@@ -221,7 +216,7 @@ const SIZES: [(f32, &str); 5] = [
 
 /// The live icon's knobs: its size and its tint.
 #[derive(Debug)]
-struct LiveIcon {
+pub(crate) struct LiveIcon {
     size: f32,
     tint: Option<RgbaF32>,
 }
@@ -246,7 +241,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                 "Size the outline and tint it: each size is a raster of its own, never a scaled \
                  copy, and a single-color icon takes the whole tint.",
             );
-            let l = app.pages.get::<LiveIcon>();
+            let l = &app.pages.icons;
             let tint = l.tint.unwrap_or(k.t.ink);
             scaffold::row(ui, |ui| {
                 Knob {
@@ -256,12 +251,12 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                     unit: " px",
                 }
                 .show(ui, k, l.size)
-                .on_change(ui, |v| Action::set(|s: &mut LiveIcon| &mut s.size, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.icons.size, v));
                 Text::new("tint").style(&k.t.caption()).show(ui);
                 ColorButton::new(ColorPicker::new(tint))
                     .show(ui)
                     .on_change(ui, |tint| {
-                        Action::set(|s: &mut LiveIcon| &mut s.tint, Some(tint))
+                        Action::set(|pages| &mut pages.icons.tint, Some(tint))
                     });
             });
             let px = l.size;

@@ -10,7 +10,6 @@ use palantir::{
 
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
-use crate::page_states::PageStates;
 use crate::scaffold;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::tokens::M;
@@ -35,8 +34,7 @@ pub enum DockAction {
 }
 
 impl DockAction {
-    pub(crate) fn apply(self, pages: &mut PageStates) {
-        let state = pages.state::<State>();
+    pub(crate) fn apply(self, state: &mut State) {
         match self {
             Self::Operate(operation) => state.operate(operation),
             Self::Reopen(tab) => state.dock.apply(DockOperation::OpenTab { tab }),
@@ -70,7 +68,7 @@ impl Tab {
 }
 
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     dock: DockState<Tab>,
     /// The last operation a gesture asked of the arrangement, for the log.
     last: Option<DockOperation<Tab>>,
@@ -150,7 +148,7 @@ impl DockTabs for Panes {
                     Tab::Layers => {
                         ColorPicker::new(self.color)
                             .show(ui)
-                            .on_change(ui, |v| Action::set(|s: &mut State| &mut s.color, v));
+                            .on_change(ui, |v| Action::set(|pages| &mut pages.dock.color, v));
                     }
                     Tab::History => {
                         let last = describe(ui, self.last);
@@ -202,13 +200,8 @@ impl DockTabs for Panes {
     }
 }
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<State>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    let s = app.pages.get::<State>();
+    let s = &app.pages.dock;
     reopen_row(ui, k, s);
     Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
         let mut panes = Panes {

@@ -22,11 +22,6 @@ fn card_corners() -> Corners {
     Corners::all(12.0)
 }
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<LiveShadow>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     live(ui, k, app);
     Section::new("Elevation")
@@ -232,7 +227,7 @@ fn chrome_translucent() -> Chrome {
 }
 
 #[derive(Debug)]
-struct LiveShadow {
+pub(crate) struct LiveShadow {
     offset: f32,
     blur: f32,
     spread: f32,
@@ -260,7 +255,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                 k,
                 "Move the light: offset, blur, spread and darkness of one card's shadow.",
             );
-            let l = app.pages.get::<LiveShadow>();
+            let l = &app.pages.shadows;
             let knobs: [(_, Field, _, _, _, _); 4] = [
                 (
                     "offset",
@@ -289,7 +284,9 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                     unit,
                 }
                 .show(ui, k, value)
-                .on_change(ui, move |v| Action::set(field, v));
+                .on_change(ui, move |v| {
+                    Action::knob(move |pages| *field(&mut pages.shadows) = v)
+                });
             }
             let shadow = Shadow::drop(
                 RgbaF32::BLACK.with_alpha(l.alpha),

@@ -29,7 +29,7 @@ enum Side {
 }
 
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     choice: Option<&'static str>,
     side: Side,
     align: AnchorAlign,
@@ -57,13 +57,8 @@ impl Default for State {
     }
 }
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<State>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    let s = app.pages.get::<State>();
+    let s = &app.pages.overlays;
     dropped_menu_section(ui, k, s);
     material_section(ui, k);
     anchor_section(ui, k, s);
@@ -109,7 +104,7 @@ fn dropped_menu_section(ui: &mut Ui, k: Kit, s: &State) {
                                 .id_salt(label)
                                 .show(ui)
                                 .on_click(ui, move |_| {
-                                    Action::set(|s: &mut State| &mut s.choice, Some(label))
+                                    Action::set(|pages| &mut pages.overlays.choice, Some(label))
                                 });
                         }
                     });
@@ -144,7 +139,9 @@ fn anchor_section(ui: &mut Ui, k: Kit, s: &State) {
                     options.option(value).label(label).show(ui);
                 }
             })
-            .on_change(ui, |side| Action::set(|s: &mut State| &mut s.side, side));
+            .on_change(ui, |side| {
+                Action::set(|pages| &mut pages.overlays.side, side)
+            });
             scaffold::row(ui, |ui| {
                 scaffold::radio_row(ui, &s.align, |ui, options| {
                     for (value, label) in [
@@ -155,11 +152,13 @@ fn anchor_section(ui: &mut Ui, k: Kit, s: &State) {
                         options.option(value).label(label).show(ui);
                     }
                 })
-                .on_change(ui, |align| Action::set(|s: &mut State| &mut s.align, align));
+                .on_change(ui, |align| {
+                    Action::set(|pages| &mut pages.overlays.align, align)
+                });
                 Checkbox::new(s.anchored)
                     .label("show")
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.anchored, v));
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.overlays.anchored, v));
             });
             Panel::hstack()
                 .size((Sizing::FILL, 150.0))
@@ -211,7 +210,9 @@ fn modal_section(ui: &mut Ui, k: Kit, s: &State, look: &Appearance) {
                     Button::new()
                         .label("Delete all…")
                         .show(ui)
-                        .on_click(ui, |_| Action::set(|s: &mut State| &mut s.asking, true));
+                        .on_click(ui, |_| {
+                            Action::set(|pages| &mut pages.overlays.asking, true)
+                        });
                     scaffold::readout(ui, k, "last answer", s.answer.unwrap_or("—"));
                 });
             });
@@ -232,13 +233,15 @@ fn modal_section(ui: &mut Ui, k: Kit, s: &State, look: &Appearance) {
                 .style(style)
                 .show(ui)
                 .on_click(ui, move |_| {
-                    Action::set(|s: &mut State| &mut s.answer, Some(label))
+                    Action::set(|pages| &mut pages.overlays.answer, Some(label))
                 })
                 .closes_overlay(ui);
         }
     })
     .response
-    .on_close(ui, |_| Action::set(|s: &mut State| &mut s.asking, false));
+    .on_close(ui, |_| {
+        Action::set(|pages| &mut pages.overlays.asking, false)
+    });
 }
 
 fn tooltip_section(ui: &mut Ui, k: Kit, s: &State) {
@@ -272,7 +275,9 @@ fn tooltip_section(ui: &mut Ui, k: Kit, s: &State) {
                         .step(100.0)
                         .size((120.0, Sizing::HUG))
                         .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.tip_delay_ms, v));
+                        .on_change(ui, |v| {
+                            Action::set(|pages| &mut pages.overlays.tip_delay_ms, v)
+                        });
                     let delay = fmt!(ui, "{:.0} ms", s.tip_delay_ms);
                     Text::new(delay).style(&k.t.mono(k.t.ink)).show(ui);
                     Text::new("width").style(&k.t.caption()).show(ui);
@@ -280,7 +285,9 @@ fn tooltip_section(ui: &mut Ui, k: Kit, s: &State) {
                         .step(20.0)
                         .size((120.0, Sizing::HUG))
                         .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.tip_width, v));
+                        .on_change(ui, |v| {
+                            Action::set(|pages| &mut pages.overlays.tip_width, v)
+                        });
                     let width = fmt!(ui, "{:.0} px", s.tip_width);
                     Text::new(width).style(&k.t.mono(k.t.ink)).show(ui);
                 });
@@ -414,7 +421,7 @@ struct DemoMenu<'a> {
 /// Records `row`, whose pick is `label`.
 fn menu_item(ui: &mut Ui, row: MenuItem<'_>, label: &'static str) {
     row.show(ui).on_click(ui, move |_| {
-        Action::set(|s: &mut State| &mut s.action, Some(label))
+        Action::set(|pages| &mut pages.overlays.action, Some(label))
     });
 }
 

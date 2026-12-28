@@ -90,8 +90,6 @@ pub(crate) struct Page {
     flow: Flow,
     /// The page's file, from the repository's root.
     source: &'static str,
-    /// Ready what the page keeps, ahead of its records.
-    prepare: fn(&mut AppState),
     /// Every page takes the app state; pages that ignore it take `_`.
     build: fn(&mut Ui, &AppState, Kit),
 }
@@ -181,7 +179,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &["click", "drag", "Space", "←→"],
         flow: Flow::Scroll,
         source: source!(controls),
-        prepare: pages::controls::prepare,
         build: |ui, app, k| pages::controls::build(ui, k, app),
     },
     Page {
@@ -191,7 +188,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &["drag", "Esc"],
         flow: Flow::Scroll,
         source: source!(colors),
-        prepare: pages::colors::prepare,
         build: |ui, app, k| pages::colors::build(ui, k, app),
     },
     Page {
@@ -201,7 +197,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &["←→", "Home", "End", "Ctrl+Tab", "wheel"],
         flow: Flow::Scroll,
         source: source!(tabs),
-        prepare: pages::tabs::prepare,
         build: |ui, app, k| pages::tabs::build(ui, k, app),
     },
     Page {
@@ -211,7 +206,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &["drag chip", "drag divider", "right-click"],
         flow: Flow::Fill,
         source: source!(dock),
-        prepare: pages::dock::prepare,
         build: |ui, app, k| pages::dock::build(ui, k, app),
     },
     Page {
@@ -221,7 +215,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &["click", "Tab", "↑↓"],
         flow: Flow::Scroll,
         source: source!(custom_widget),
-        prepare: pages::custom_widget::prepare,
         build: |ui, app, k| pages::custom_widget::build(ui, k, app),
     },
     Page {
@@ -231,7 +224,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &["click", "hover", "right-click", "Esc"],
         flow: Flow::Scroll,
         source: source!(overlays),
-        prepare: pages::overlays::prepare,
         build: |ui, app, k| pages::overlays::build(ui, k, app),
     },
     Page {
@@ -241,7 +233,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &["type", "Enter", "Esc", "Shift+arrows", "IME"],
         flow: Flow::Scroll,
         source: source!(text_input),
-        prepare: pages::text_input::prepare,
         build: |ui, app, k| pages::text_input::build(ui, k, app),
     },
     Page {
@@ -251,7 +242,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &["Tab", "Shift+Tab", "←→↑↓", "Enter", "Space", "Esc"],
         flow: Flow::Scroll,
         source: source!(focus),
-        prepare: pages::focus::prepare,
         build: |ui, app, k| pages::focus::build(ui, k, app),
     },
     Page {
@@ -261,7 +251,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(sizing),
-        prepare: pages::sizing::prepare,
         build: |ui, app, k| pages::sizing::build(ui, k, app),
     },
     Page {
@@ -271,7 +260,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &["drag", "resize window"],
         flow: Flow::Scroll,
         source: source!(containers),
-        prepare: pages::containers::prepare,
         build: |ui, app, k| pages::containers::build(ui, k, app),
     },
     Page {
@@ -281,7 +269,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &["drag"],
         flow: Flow::Scroll,
         source: source!(text),
-        prepare: pages::text::prepare,
         build: |ui, app, k| pages::text::build(ui, k, app),
     },
     Page {
@@ -291,7 +278,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(clip),
-        prepare: pages::clip::prepare,
         build: |ui, app, k| pages::clip::build(ui, k, app),
     },
     Page {
@@ -308,7 +294,6 @@ pub(crate) const PAGES: &[Page] = &[
         ],
         flow: Flow::Fill,
         source: source!(scroll),
-        prepare: pages::scroll::prepare,
         build: |ui, app, k| pages::scroll::build(ui, k, app),
     },
     Page {
@@ -318,7 +303,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(shapes),
-        prepare: pages::shapes::prepare,
         build: |ui, app, k| pages::shapes::build(ui, k, app),
     },
     Page {
@@ -328,7 +312,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(strokes),
-        prepare: pages::strokes::prepare,
         build: |ui, app, k| pages::strokes::build(ui, k, app),
     },
     Page {
@@ -338,7 +321,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(gradients),
-        prepare: pages::gradients::prepare,
         build: |ui, app, k| pages::gradients::build(ui, k, app),
     },
     Page {
@@ -348,7 +330,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(shadows),
-        prepare: pages::shadows::prepare,
         build: |ui, app, k| pages::shadows::build(ui, k, app),
     },
     Page {
@@ -358,7 +339,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(materials),
-        prepare: pages::materials::prepare,
         build: |ui, app, k| pages::materials::build(ui, k, app),
     },
     Page {
@@ -368,7 +348,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(mod effects),
-        prepare: |_| {},
         build: |ui, _, k| pages::effects::build(ui, k),
     },
     Page {
@@ -378,7 +357,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &["Ctrl +", "Ctrl −"],
         flow: Flow::Scroll,
         source: source!(icons),
-        prepare: pages::icons::prepare,
         build: |ui, app, k| pages::icons::build(ui, k, app),
     },
     Page {
@@ -388,7 +366,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(images),
-        prepare: pages::images::prepare,
         build: |ui, app, k| pages::images::build(ui, k, app),
     },
     Page {
@@ -398,7 +375,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &["click", "drag"],
         flow: Flow::Scroll,
         source: source!(motion),
-        prepare: pages::motion::prepare,
         build: |ui, app, k| pages::motion::build(ui, k, app),
     },
     Page {
@@ -408,7 +384,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &["drag"],
         flow: Flow::Fill,
         source: source!(gpu_view),
-        prepare: pages::gpu_view::prepare,
         build: |ui, app, k| pages::gpu_view::build(ui, k, app),
     },
     Page {
@@ -419,7 +394,6 @@ pub(crate) const PAGES: &[Page] = &[
         keys: &["F8", "close window"],
         flow: Flow::Scroll,
         source: source!(windows),
-        prepare: |_| {},
         build: |ui, app, k| pages::windows::build(ui, k, app),
     },
 ];
@@ -441,7 +415,7 @@ impl Shell {
             app: AppState::new(page, assets),
             kits: Kits::default(),
         };
-        Self::prepare(&mut shell.app);
+        shell.app.refresh();
         shell
     }
 
@@ -453,12 +427,6 @@ impl Shell {
 
     pub(crate) fn page_labels() -> impl Iterator<Item = &'static str> {
         PAGES.iter().map(|page| page.label)
-    }
-
-    /// Ready `app` for a record of its page.
-    pub(crate) fn prepare(app: &mut AppState) {
-        app.refresh();
-        (PAGES[app.route.active].prepare)(app);
     }
 
     fn build(&self, ui: &mut Ui) {
@@ -621,7 +589,7 @@ impl App for Shell {
         for action in actions {
             self.app.update(action, commands);
         }
-        Self::prepare(&mut self.app);
+        self.app.refresh();
         if mem::take(&mut self.app.route.reveal) {
             let item = PAGES[self.app.route.active].item_id();
             Scroll::reveal(commands, WidgetId::from_hash(LIST), item);

@@ -9,7 +9,7 @@ use palantir::widget::{Recorder, Widget, WidgetInput};
 use palantir::{
     AddedShape, Align, Chrome, Configure, Corners, DragValue, Engagement, Grid, Key, KeyFilter,
     LineCap, LineJoin, Panel, PolylineShape, Response, RgbaF32, Sense, Shape, SizeSpec, Sizing,
-    Stroke, Text, Track, VAlign, WidgetId, Window, fmt,
+    Stroke, Text, ToAction, Track, VAlign, WidgetId, Window, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -31,7 +31,7 @@ const RING_ROOM: f32 = 3.0;
 const GLYPH_INSET: f32 = 8.0;
 
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     volume: i32,
     count: i32,
     lo: i64,
@@ -51,13 +51,8 @@ impl Default for State {
     }
 }
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<State>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    page(ui, k, app.pages.get::<State>());
+    page(ui, k, &app.pages.custom_widget);
 }
 
 fn volume_id() -> WidgetId {
@@ -88,12 +83,12 @@ fn demo(ui: &mut Ui, k: Kit, s: &State) {
                         .range(s.lo as i32, s.hi as i32)
                         .step(s.step as i32)
                         .show(ui, |turn| {
-                            Action::knob(move |s: &mut State| turn.apply(&mut s.volume))
+                            Action::knob(move |pages| turn.apply(&mut pages.custom_widget.volume))
                         });
                 });
                 labeled(ui, k, "count", |ui| {
                     Stepper::new(s.count).range(-10, 10).show(ui, |turn| {
-                        Action::knob(move |s: &mut State| turn.apply(&mut s.count))
+                        Action::knob(move |pages| turn.apply(&mut pages.custom_widget.count))
                     });
                 });
             });
@@ -120,7 +115,9 @@ fn demo(ui: &mut Ui, k: Kit, s: &State) {
                     .range(range)
                     .size((64.0, Sizing::HUG))
                     .show(ui)
-                    .on_change(ui, move |v| Action::set(knob, v));
+                    .on_change(ui, move |v| {
+                        Action::knob(move |pages| *knob(&mut pages.custom_widget) = v)
+                    });
             }
         });
         scaffold::well(ui, k, |ui| {
@@ -325,7 +322,7 @@ impl Stepper {
     fn show<A: 'static>(
         mut self,
         ui: &mut palantir::Ui<A>,
-        map: impl Fn(Turn) -> A + Copy + 'static,
+        map: impl ToAction<Turn, A> + Copy,
     ) -> Response<Turn> {
         let keys = self.keys;
         let response = self
@@ -426,7 +423,7 @@ mod tests {
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, Harness, Key};
 
-    use crate::pages::custom_widget::{State, StepKeys, volume_id};
+    use crate::pages::custom_widget::{StepKeys, volume_id};
     use crate::shell::Shell;
 
     /// A step lands in the range from inside it, past either end and from a value outside it, by
@@ -465,7 +462,7 @@ mod tests {
         let page = Shell::page_idx("Custom widget").expect("the tour has the page");
         let mut shell = Shell::open(page, h.assets());
         h.session(&mut shell).settle().unwrap();
-        let volume = |shell: &Shell| shell.app.pages.get::<State>().volume;
+        let volume = |shell: &Shell| shell.app.pages.custom_widget.volume;
         for (sign, to) in [("plus", 55), ("plus", 60), ("minus", 55)] {
             h.click(volume_id().with(sign));
             h.frame_app(&mut shell);

@@ -51,7 +51,7 @@ pub enum ControlsAction {
 
 impl ControlsAction {
     pub(crate) fn apply(self, app: &mut AppState) {
-        let state = app.pages.state::<State>();
+        let state = &mut app.pages.controls;
         match self {
             Self::Sync => state.syncing = Some(app.now),
             Self::Reset => *state = State::default(),
@@ -60,7 +60,7 @@ impl ControlsAction {
 }
 
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     device_name: String,
     airplane: bool,
     wifi: bool,
@@ -107,11 +107,6 @@ impl State {
     }
 }
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<State>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     let themes = Themes {
         accent: app.appearance.accent_button(ui.color_scheme()),
@@ -119,7 +114,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
         danger: danger_style(k, &ui.theme().button),
     };
 
-    let s = app.pages.get::<State>();
+    let s = &app.pages.controls;
     scaffold::cols(ui, |ui, col| match col {
         Col::Left => Section::new("Settings form")
             .apis(&[api!(Panel::disabled)])
@@ -167,7 +162,9 @@ fn disclosure(ui: &mut Ui, k: Kit, s: &State) {
                     TextEdit::new(&s.skipped_note)
                         .size(SizeSpec::FILL_W)
                         .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.skipped_note, v));
+                        .on_change(ui, |v| {
+                            Action::set(|pages| &mut pages.controls.skipped_note, v)
+                        });
                 });
             Expander::new("Keeps its body")
                 .start_open(true)
@@ -176,7 +173,9 @@ fn disclosure(ui: &mut Ui, k: Kit, s: &State) {
                     TextEdit::new(&s.kept_note)
                         .size(SizeSpec::FILL_W)
                         .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.kept_note, v));
+                        .on_change(ui, |v| {
+                            Action::set(|pages| &mut pages.controls.kept_note, v)
+                        });
                 });
             scaffold::note(
                 ui,
@@ -216,14 +215,16 @@ fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
             TextEdit::new(&s.device_name)
                 .size(SizeSpec::FILL_W)
                 .show(ui)
-                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.device_name, v));
+                .on_change(ui, |v| {
+                    Action::set(|pages| &mut pages.controls.device_name, v)
+                });
 
             Separator::horizontal().show(ui);
             group(ui, k, "NETWORK");
             Switch::new(s.airplane)
                 .label("Airplane mode")
                 .show(ui)
-                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.airplane, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.controls.airplane, v));
             Panel::vstack()
                 .size(SizeSpec::FILL_W)
                 .gap(M.space.md)
@@ -232,21 +233,23 @@ fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
                     Switch::new(s.wifi)
                         .label("Wi-Fi")
                         .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.wifi, v));
+                        .on_change(ui, |v| Action::set(|pages| &mut pages.controls.wifi, v));
                     Switch::new(s.bluetooth)
                         .label("Bluetooth")
                         .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.bluetooth, v));
+                        .on_change(ui, |v| {
+                            Action::set(|pages| &mut pages.controls.bluetooth, v)
+                        });
                     Checkbox::new(s.metered)
                         .label("Treat as metered")
                         .show(ui)
-                        .on_change(ui, |v| Action::set(|s: &mut State| &mut s.metered, v));
+                        .on_change(ui, |v| Action::set(|pages| &mut pages.controls.metered, v));
                     scaffold::row(ui, |ui| {
                         Text::new("Region").style(&k.t.caption()).show(ui);
                         ComboBox::new(&s.region, REGIONS, |text| *text)
                             .size((170.0, Sizing::HUG))
                             .show(ui)
-                            .on_change(ui, |v| Action::set(|s: &mut State| &mut s.region, v));
+                            .on_change(ui, |v| Action::set(|pages| &mut pages.controls.region, v));
                     });
                 });
 
@@ -264,7 +267,7 @@ fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
                         options.option(value).label(label).show(ui);
                     }
                 })
-                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.updates, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.controls.updates, v));
 
             Separator::horizontal().show(ui);
             group(ui, k, "AUDIO & VIDEO");
@@ -272,7 +275,7 @@ fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
                 Slider::new(s.volume, 0.0..=1.0)
                     .size((Sizing::fill(1.0), Sizing::HUG))
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.volume, v));
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.controls.volume, v));
                 let volume = fmt!(ui, "{:.0}%", s.volume * 100.0);
                 Text::new(volume)
                     .style(&k.t.caption())
@@ -287,7 +290,7 @@ fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
                     .suffix(" fps")
                     .size((110.0, Sizing::HUG))
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|s: &mut State| &mut s.fps, v));
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.controls.fps, v));
                 Text::new("drag to scrub, click to type")
                     .style(&k.t.caption())
                     .show(ui);
@@ -392,7 +395,7 @@ fn side(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
                     unit: "",
                 }
                 .show(ui, k, s.progress)
-                .on_change(ui, |v| Action::set(|s: &mut State| &mut s.progress, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.controls.progress, v));
                 ProgressBar::new(s.progress).show(ui);
             });
         });
@@ -469,7 +472,7 @@ mod tests {
         Theme,
     };
 
-    use crate::pages::controls::{State, animated_expander};
+    use crate::pages::controls::animated_expander;
     use crate::shell::Shell;
 
     /// Apply runs a sync of 1.5 s, 15 frames of 100 ms, under reduced motion too, and again after.
@@ -485,7 +488,7 @@ mod tests {
             shell.app.settings.preferences.motion = Preference::Fixed(motion);
             h.frame_app(&mut shell);
             h.frame_app(&mut shell);
-            let synced = |shell: &Shell| shell.app.pages.get::<State>().synced(shell.app.now);
+            let synced = |shell: &Shell| shell.app.pages.controls.synced(shell.app.now);
             for _ in 0..2 {
                 h.click("Apply");
                 h.frame_app(&mut shell);

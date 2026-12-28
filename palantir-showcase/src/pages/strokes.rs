@@ -17,11 +17,6 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<LiveStroke>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     live(ui, k, app);
     Section::new("Width")
@@ -306,7 +301,7 @@ static CAPS: [(&str, LineCap); 3] = [
 ];
 
 #[derive(Debug)]
-struct LiveStroke {
+pub(crate) struct LiveStroke {
     width: f32,
     join: (&'static str, LineJoin),
     cap: (&'static str, LineCap),
@@ -327,7 +322,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
         .apis(&[api!(type LineJoin), api!(type LineCap)])
         .show(ui, k, |ui| {
             scaffold::note(ui, k, "Set the width, the join and the cap of one zigzag.");
-            let l = app.pages.get::<LiveStroke>();
+            let l = &app.pages.strokes;
             scaffold::row(ui, |ui| {
                 Knob {
                     label: "width",
@@ -336,19 +331,19 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
                     unit: " px",
                 }
                 .show(ui, k, l.width)
-                .on_change(ui, |v| Action::set(|s: &mut LiveStroke| &mut s.width, v));
+                .on_change(ui, |v| Action::set(|pages| &mut pages.strokes.width, v));
                 Text::new("join").style(&k.t.caption()).show(ui);
                 ComboBox::new(&l.join, JOINS, |join| join.0)
                     .id_salt("join")
                     .size((100.0, Sizing::HUG))
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|s: &mut LiveStroke| &mut s.join, v));
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.strokes.join, v));
                 Text::new("cap").style(&k.t.caption()).show(ui);
                 ComboBox::new(&l.cap, CAPS, |cap| cap.0)
                     .id_salt("cap")
                     .size((100.0, Sizing::HUG))
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|s: &mut LiveStroke| &mut s.cap, v));
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.strokes.cap, v));
             });
             let (join, cap) = (l.join.1, l.cap.1);
             let width = l.width;

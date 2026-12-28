@@ -19,8 +19,8 @@ impl Debug for KnobAction {
 }
 
 impl KnobAction {
-    pub(crate) fn new<S: Default + 'static>(change: impl FnOnce(&mut S) + 'static) -> Self {
-        Self(Box::new(|pages| change(pages.state())))
+    pub(crate) fn new(change: impl FnOnce(&mut PageStates) + 'static) -> Self {
+        Self(Box::new(change))
     }
 
     pub(crate) fn apply(self, pages: &mut PageStates) {

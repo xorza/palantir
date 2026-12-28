@@ -22,7 +22,7 @@ const PARAGRAPH: &str = "The quick brown fox jumps over the lazy dog. \
     How vexingly quick daft zebras jump!";
 
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     width: f32,
     font_size: f32,
 }
@@ -36,13 +36,8 @@ impl Default for State {
     }
 }
 
-/// What the page keeps, ahead of its records.
-pub(crate) fn prepare(app: &mut AppState) {
-    app.pages.open::<State>();
-}
-
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    let s = app.pages.get::<State>();
+    let s = &app.pages.text;
     scaffold::cols(ui, |ui, col| match col {
         Col::Left => wrapping(ui, k, s),
         Col::Right => compositions(ui, k),
@@ -75,7 +70,7 @@ fn wrapping(ui: &mut Ui, k: Kit, s: &State) {
                 unit: " px",
             }
             .show(ui, k, s.width)
-            .on_change(ui, |v| Action::set(|s: &mut State| &mut s.width, v));
+            .on_change(ui, |v| Action::set(|pages| &mut pages.text.width, v));
             Knob {
                 label: "font size",
                 range: 10.0..=24.0,
@@ -83,7 +78,7 @@ fn wrapping(ui: &mut Ui, k: Kit, s: &State) {
                 unit: " px",
             }
             .show(ui, k, s.font_size)
-            .on_change(ui, |v| Action::set(|s: &mut State| &mut s.font_size, v));
+            .on_change(ui, |v| Action::set(|pages| &mut pages.text.font_size, v));
             WrapPanel {
                 id: "live",
                 width: s.width,
