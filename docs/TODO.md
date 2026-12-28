@@ -49,5 +49,3 @@ Steps in [hand-checks.md](hand-checks.md).
 fn is_busy(&self) -> bool {
         false
     }
-
-behaviour and hear complexity - exlain
