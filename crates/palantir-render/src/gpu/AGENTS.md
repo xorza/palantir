@@ -261,12 +261,12 @@ Facts and sources: `docs/research/2026-11-12-atlas-pools.md` and
   one pins and the last frame did not draw goes, scratch held or idle that frame did not draw
   goes, as one full-window glass holds tens of MiB, the blur's own textures and each staging target
   go, up to about 80 MB for a glass over 3840 × 2160, every gradient row that frame did not draw
-  goes and the table compacts and shrinks, each window's canvases and a backbuffer a direct frame
-  left stale go, a target's bytes each, and the pages drain and shrink
-  with no budget, committed at once, round after round as each drain's moves land before the next
-  is planned, after a commit of what waits, as a build whose submit was dropped may have opened a
-  page with no texture yet, so the memory returns with no frame to wait for; a stutter traded for
-  the process not being killed, as Chromium's memory-pressure listeners and GLib's
+  goes and the table compacts and shrinks, each upload chunk no submit holds goes, each window's
+  canvases and a backbuffer a direct frame left stale go, a target's bytes each, and the pages
+  drain and shrink with no budget, committed at once, round after round as each drain's moves land
+  before the next is planned, after a commit of what waits, as a build whose submit was dropped may
+  have opened a page with no texture yet, so the memory returns with no frame to wait for; a stutter
+  traded for the process not being killed, as Chromium's memory-pressure listeners and GLib's
   `GMemoryMonitor` advice to free caches. A watch a platform, no crate past the platform's: macOS's
   libdispatch memory-pressure source, Linux's portal `MemoryMonitor`, Windows's
   `CreateMemoryResourceNotification`.
@@ -280,6 +280,20 @@ Facts and sources: `docs/research/2026-11-12-atlas-pools.md` and
   a window of frames; a cache shrinks to its budget once its live set fits. Refused: a high-water
   mark for the window's life, which one 4K glass material holds for good; an image streamed in
   bands through one buffer, a GPU wait per band to bound a peak that lasts one submit.
+- **Upload staging is a pool of our own that decays as scratch does** (`UploadStaging`): it grows at
+  once, and steps down to the most chunks a window of frames had out together, one chunk a submit
+  and never one in use, so no frame waits or frees a burst whole. Three chunks stay, one a frame
+  fills, one the GPU reads and one whose map has yet to land: 3 MiB for the backend's life, which
+  spares an app that types a letter and then scrolls from making any. Facts and what others do:
+  `docs/research/2026-12-24-upload-staging.md`. Refused: `wgpu::util::StagingBelt`, which keeps
+  every chunk, and whose `discard_free_chunks` frees nothing here; a trim added to the wgpu fork,
+  as a published crate builds on upstream; a new belt after a burst, which throws away the chunks
+  every frame uses; Impeller's trim to each frame's use, which makes a chunk again wherever two
+  frames differ; smaller chunks, which leave more uploads to a buffer of their own.
+- **A buffer write past a chunk goes chunk by chunk** (`GpuCtx::write`), so an instance stream over
+  1 MiB takes the kept chunks each frame. A buffer of its own is left to rows a texture copy reads
+  whole. Refused: that buffer for every upload past a chunk, made again each frame: 3 MiB took
+  277 µs against 44 (an Apple laptop, Metal).
 - **What was written to an image is submitted by the next display frame**, ahead of the bands that
   frame writes, which go with its own submit: wgpu holds a write's staging until the queue's next
   submit ([`write_buffer`](https://docs.rs/wgpu/latest/wgpu/struct.Queue.html#method.write_buffer)),

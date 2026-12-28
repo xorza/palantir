@@ -89,13 +89,14 @@ for an app that already owns its window and event loop.
 
 Palantir draws with Vulkan or Metal, and with OpenGL on a machine that has
 neither, as a single-board computer without a Vulkan driver. wgpu 31.0.1 draws
-wrong on OpenGL, so an app for such a machine takes the fixed one in its root
-`Cargo.toml`:
+wrong on OpenGL, and panics where an offscreen host waits on a device just lost,
+so an app for such a machine, or one that recovers offscreen, takes the fixed one
+in its root `Cargo.toml`:
 
 ```toml
 [patch.crates-io]
-naga = { git = "https://github.com/xorza/wgpu", rev = "6accd5dcc93b7c3580a53c9454f15fd358f76b8d" }
-wgpu = { git = "https://github.com/xorza/wgpu", rev = "6accd5dcc93b7c3580a53c9454f15fd358f76b8d" }
+naga = { git = "https://github.com/xorza/wgpu", rev = "89354b46a07558058a4cf3b83a92aef6471724ec" }
+wgpu = { git = "https://github.com/xorza/wgpu", rev = "89354b46a07558058a4cf3b83a92aef6471724ec" }
 ```
 
 ```rust no_run

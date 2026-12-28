@@ -18,7 +18,6 @@
 
 - material for texts and strokes?
 - optimal resolve strategies
-- shrink upload staging after a burst ([facts](research/2026-12-24-upload-staging.md))
 
 ## Widgets
 

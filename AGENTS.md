@@ -167,10 +167,10 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   window, an NVIDIA context held at OpenGL 3.3, which has no compute, a device that fails to open
   where OpenGL is too old for compute, textures with mips refused as targets below OpenGL 4.2,
   texture copies that take over 100 ms on NVIDIA, and a GPU reset or a failed swap not told as a
-  loss. The patch goes with the first release that holds
-  them. Refused: `git` beside `version` on the dependency, as an app that uses wgpu too then holds
-  two of it. Cost: cargo reads a patch from the root workspace alone, so an app that runs on OpenGL
-  states it too.
+  loss; and, on every backend, a wait that ends the process on a device it finds lost. The patch
+  goes with the first release that holds them. Refused: `git` beside `version` on the dependency, as
+  an app that uses wgpu too then holds two of it. Cost: cargo reads a patch from the root workspace
+  alone, so an app that runs on OpenGL, or paints offscreen, states it too.
 - **Vulkan, Metal and GL; no Direct3D**, by the owner's choice. A machine with neither Vulkan nor a
   GL whose fragment shaders read storage buffers gets a refusal that names why; compute is not asked
   for, as no pipeline here uses it. CI runs Mesa's lavapipe on Windows, as

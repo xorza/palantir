@@ -35,13 +35,35 @@ impl<'a> GpuCtx<'a> {
         }
     }
 
-    /// Schedule a belt-backed copy from staging to `dst@offset`. Empty `bytes` is a no-op; `offset`
-    /// and length must be multiples of `COPY_BUFFER_ALIGNMENT` (4).
+    /// Schedule a belt-backed copy from staging to `dst@offset`, a copy a chunk's worth, so the
+    /// chunks the belt keeps serve a write of any length. Empty `bytes` is a no-op; `offset` and
+    /// length must be multiples of `COPY_BUFFER_ALIGNMENT` (4). Dropped on a lost device, as
+    /// [`Self::stage`] says.
     pub(crate) fn write(&mut self, dst: &wgpu::Buffer, offset: u64, bytes: &[u8]) {
-        let Some(mut view) = self.write_view(dst, offset, bytes.len() as u64) else {
-            return;
-        };
-        view.copy_from_slice(bytes);
+        debug_assert!(
+            offset.is_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT),
+            "a buffer copy starts on a multiple of `COPY_BUFFER_ALIGNMENT`"
+        );
+        debug_assert!(
+            (bytes.len() as u64).is_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT),
+            "a buffer copy is a multiple of `COPY_BUFFER_ALIGNMENT` long"
+        );
+        let mut at = offset;
+        for piece in bytes.chunks(self.staging.chunk_bytes() as usize) {
+            let len = piece.len() as u64;
+            let Some(Staged {
+                mut view,
+                buffer,
+                offset: from,
+                encoder,
+            }) = self.stage(len, wgpu::COPY_BUFFER_ALIGNMENT)
+            else {
+                return;
+            };
+            encoder.copy_buffer_to_buffer(buffer, from, dst, at, len);
+            view.copy_from_slice(piece);
+            at += len;
+        }
     }
 
     /// `bytes` of mapped belt staging at an offset aligned to `alignment`, for a copy the caller
@@ -132,35 +154,6 @@ impl<'a> GpuCtx<'a> {
                 }
             }
         }
-    }
-
-    /// [`Self::write`] without the source slice: the mapped staging bytes, for a caller composing
-    /// in place (one memcpy, not two). Unwritten bytes keep the belt chunk's old contents and must
-    /// never be read. `None` as [`Self::stage`] gives it.
-    ///
-    /// Not `StagingBelt::write_buffer`, which panics where an allocation does not map.
-    fn write_view(
-        &mut self,
-        dst: &wgpu::Buffer,
-        offset: u64,
-        bytes: u64,
-    ) -> Option<wgpu::BufferViewMut> {
-        debug_assert!(
-            offset.is_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT),
-            "a buffer copy starts on a multiple of `COPY_BUFFER_ALIGNMENT`"
-        );
-        debug_assert!(
-            bytes.is_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT),
-            "a buffer copy is a multiple of `COPY_BUFFER_ALIGNMENT` long"
-        );
-        let Staged {
-            view,
-            buffer,
-            offset: from,
-            encoder,
-        } = self.stage(bytes, wgpu::COPY_BUFFER_ALIGNMENT)?;
-        encoder.copy_buffer_to_buffer(buffer, from, dst, offset, bytes);
-        Some(view)
     }
 }
 

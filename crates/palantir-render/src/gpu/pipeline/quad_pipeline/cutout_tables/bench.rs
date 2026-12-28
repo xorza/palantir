@@ -68,14 +68,13 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
                 .collect();
             let mut textures = AtlasTextures::new(&gpu.gpu);
             let mut timer = PassTimer::new(gpu);
-            let mut belt = UploadStaging::new(&gpu.gpu.device, 1 << 16);
+            let mut belt = UploadStaging::new(1 << 16);
             let handles = gpu.handles();
             timer.time(gpu, |encoder| {
                 let mut ctx = GpuCtx::new(&handles, &mut belt, encoder, 0);
                 textures.commit(&mut ctx, &mut pool);
-                belt.finish();
+                belt.finish(encoder, 0);
             });
-            belt.recall();
             assert_eq!(
                 textures
                     .page_texture(AtlasFormat::R8, 0)
@@ -87,13 +86,11 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
             let mut frame = 0;
             let mut once = || {
                 frame += 1;
-                let elapsed = timer.time(gpu, |encoder| {
+                timer.time(gpu, |encoder| {
                     let mut ctx = GpuCtx::new(&handles, &mut belt, encoder, frame);
                     tables.bake(&mut ctx, &textures);
-                    belt.finish();
-                });
-                belt.recall();
-                elapsed
+                    belt.finish(encoder, frame);
+                })
             };
             once();
             bencher.iter_custom(|iters| (0..iters).map(|_| once()).sum::<Duration>());

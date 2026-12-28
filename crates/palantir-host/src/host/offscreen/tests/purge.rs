@@ -11,6 +11,7 @@ use palantir_core::{
     Chrome, Configure, Gradient, Image, Material, Paint, Rect, RgbaF32, Shape, SizeSpec, SrgbaU8,
     TextShaper,
 };
+use palantir_render::GpuWait;
 use palantir_render::internals::{AtlasFormat, Tenant, TestGpu, headless_test_gpu};
 use palantir_widgets::{Block, Panel, Text};
 
@@ -42,7 +43,10 @@ fn a_purge_keeps_the_last_frames_glyphs_and_paints_as_before() {
     );
     let before = target.read_back();
     let both = mask_live(&host);
+    assert_eq!(host.wait_for_gpu(), GpuWait::Done);
+    assert_ne!(host.device.backend.upload_chunks(), 0);
     host.device.backend.purge_atlases();
+    assert_eq!(host.device.backend.upload_chunks(), 0, "all were back");
     let kept = mask_live(&host);
     assert!(0 < kept && kept < both, "kept {kept} of {both} bytes");
     host.frame(

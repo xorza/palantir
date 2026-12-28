@@ -31,6 +31,7 @@ disallowed-types = [
     { path = "wgpu::BlendOperation", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::BlendState", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::Buffer", reason = "wgpu belongs to `device` and `gpu`" },
+    { path = "wgpu::BufferAsyncError", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::BufferBinding", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::BufferBindingType", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::BufferDescriptor", reason = "wgpu belongs to `device` and `gpu`" },
@@ -103,6 +104,7 @@ disallowed-types = [
     { path = "wgpu::ShaderSource", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::ShaderStages", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::StoreOp", reason = "wgpu belongs to `device` and `gpu`" },
+    { path = "wgpu::SubmissionIndex", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::Surface", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::SurfaceCapabilities", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::SurfaceColorSpace", reason = "wgpu belongs to `device` and `gpu`" },
@@ -235,8 +237,9 @@ disallowed-methods = [
     { path = "criterion::BenchmarkGroup::warm_up_time", reason = "set a group's sampling through `Scale`" },
     { path = "criterion::BenchmarkGroup::measurement_time", reason = "set a group's sampling through `Scale`" },
     { path = "criterion::BenchmarkGroup::sampling_mode", reason = "set a group's sampling through `Scale`" },
-    # wgpu makes a poll fatal on a lost device: `Gpu::poll` runs the callbacks through a submit,
-    # whose error wgpu drops, and `Gpu::wait` is the one blocking poll, behind the health check.
+    # A release of wgpu makes a poll fatal on a lost device: `Gpu::poll` runs the callbacks through a
+    # submit, whose error wgpu drops, and `Gpu::drain` is the one blocking poll, behind the health
+    # check.
     { path = "wgpu::Device::poll", reason = "poll through `Gpu::poll` or `Gpu::wait`" },
     { path = "wgpu::Instance::poll_all", reason = "poll through `Gpu::poll` or `Gpu::wait`" },
     # winit's Windows loop waits by the control flow once more before it reads the exit.

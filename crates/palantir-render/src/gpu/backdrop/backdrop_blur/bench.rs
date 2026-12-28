@@ -174,18 +174,16 @@ fn time_jobs(
     dst: ResultTarget<'_>,
 ) {
     let mut timer = PassTimer::new(gpu);
-    let mut belt = UploadStaging::new(&gpu.gpu.device, 1 << 16);
+    let mut belt = UploadStaging::new(1 << 16);
     let handles = gpu.handles();
     let mut frame = 0;
     let mut once = || {
         frame += 1;
-        let elapsed = timer.time(gpu, |encoder| {
+        timer.time(gpu, |encoder| {
             let mut ctx = GpuCtx::new(&handles, &mut belt, encoder, frame);
             blur.run(&mut ctx, jobs, dst);
-            belt.finish();
-        });
-        belt.recall();
-        elapsed
+            belt.finish(encoder, frame);
+        })
     };
     once();
     bencher.iter_custom(|iters| (0..iters).map(|_| once()).sum::<Duration>());

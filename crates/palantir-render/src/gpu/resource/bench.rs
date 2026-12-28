@@ -90,7 +90,7 @@ impl Fixture {
         });
         Self {
             texture,
-            belt: UploadStaging::new(&gpu.device, 1 << 20),
+            belt: UploadStaging::new(1 << 20),
             source: vec![0u8; (rows * ROW_BYTES) as usize],
         }
     }
@@ -143,9 +143,8 @@ fn gradient_upload(c: &mut Criterion, backends: &Backends, backend: Backend) {
                         rows: &source
                             [(run.start * ROW_BYTES) as usize..(run.end * ROW_BYTES) as usize],
                     }));
-                    belt.finish();
+                    belt.finish(&encoder, 0);
                     gpu.queue.submit([encoder.finish()]);
-                    belt.recall();
                     bench.wait();
                 });
             });
@@ -237,7 +236,7 @@ impl PagePair {
             source,
             dst,
             draw: MoveDraw::new(gpu),
-            belt: UploadStaging::new(&gpu.device, 1 << 16),
+            belt: UploadStaging::new(1 << 16),
             zeros: vec![0; bytes],
         }
     }
@@ -269,7 +268,7 @@ impl PagePair {
             Mover::Draw => {
                 let mut ctx = GpuCtx::new(gpu, &mut self.belt, encoder, 0);
                 self.draw.stage_run(&mut ctx, self.format, moves);
-                self.belt.finish_and_recall_on_submit(encoder);
+                self.belt.finish(encoder, 0);
                 self.draw.record(
                     gpu,
                     encoder,
@@ -563,7 +562,7 @@ fn row_upload(c: &mut Criterion, backends: &Backends, backend: Backend) {
                         }
                         .texture(&gpu);
                         let raster = vec![0x55u8; (side * side * format.texel_bytes()) as usize];
-                        let belt = UploadStaging::new(&gpu.device, 1 << 20);
+                        let belt = UploadStaging::new(1 << 20);
                         (gpu, page, belt, raster)
                     });
                     let cols = MOVE_PAGE / side;
@@ -579,9 +578,8 @@ fn row_upload(c: &mut Criterion, backends: &Backends, backend: Backend) {
                             size: UVec2::splat(side),
                             rows: raster,
                         }));
-                        belt.finish();
+                        belt.finish(&encoder, 0);
                         gpu.queue.submit([encoder.finish()]);
-                        belt.recall();
                         bench.wait();
                     });
                 });

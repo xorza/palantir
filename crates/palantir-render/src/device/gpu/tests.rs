@@ -20,18 +20,20 @@ fn invalid_buffer(device: &wgpu::Device) {
 
 /// A compute pipeline with an empty entry point, for a build that compiles a shader. A healthy
 /// device reads healthy and still panics on a validation error, as wgpu's default handler
-/// does. Once lost, it reads lost, the same error goes unreported, and `wait` and `poll`
-/// return at once.
+/// does. Once lost, it reads lost, the same error goes unreported, and `wait`, `poll`
+/// and a wait for one submit return at once.
 #[test]
 fn a_lost_device_reads_lost_and_reports_nothing() {
     let gpu = isolated_headless_test_gpu();
     assert!(!gpu.is_lost());
     panic_probe::assert_panics_with("wgpu error", || invalid_buffer(&gpu.device));
+    let submit = gpu.queue.submit([]).expect("a healthy device submits");
     gpu.lose();
     assert!(gpu.is_lost());
     invalid_buffer(&gpu.device);
     gpu.wait();
     gpu.poll();
+    assert_eq!(gpu.handles().wait_for(submit), GpuWait::DeviceLost);
 }
 
 /// The error of a refused call comes back and ends nothing: a texture of no width, which wgpu

@@ -100,6 +100,13 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   by which every app carries what its tests alone ask. Cost: each driver writes its own wait.
 - **No MCP server in palantir**: an async runtime and a fast-moving dependency, or a protocol to
   keep by hand. A second app with a server would argue for a `palantir-mcp` crate.
+- **A headless host has at most three frames in flight** (`WgpuBackend::make_room`), the limit a
+  window has of its swapchain, as each frame holds its staging until the GPU is done with it: 3 s of
+  an animation that ran ahead held 104 MiB. The frame past it waits for the oldest, so a run goes at
+  the GPU's pace. Refused: a limit inside the upload staging, which would block a window's event
+  loop; a wait for every frame, which leaves the GPU idle while the next one records; a loop that
+  polls for the oldest, whose empty submits queue on the GPU it waits for, and whose sleeps leave
+  that GPU idle (`docs/research/2026-12-24-upload-staging.md`).
 - **The visual suite stays on `OffscreenHost` with a theme of its own**, as it tests presentation
   paths and no recipe or palette may move a golden.
 - **One clock starts the frames an app drives** (`FrameClock`): its asks, delayed repaints, wakes,

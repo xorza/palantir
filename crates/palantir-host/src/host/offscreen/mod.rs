@@ -215,7 +215,8 @@ impl<A: 'static> OffscreenHost<A> {
     /// Runs one offscreen application frame against `target`, filling it even when the UI is
     /// unchanged. The target may change between calls, unless the builder promised
     /// [`OffscreenHostBuilder::retained_target`]. [`Self::WINDOW`] goes to [`App::record`], with
-    /// the semantics of [`crate::WinitHost`]. On a lost device it paints nothing.
+    /// the semantics of [`crate::WinitHost`]. On a lost device it paints nothing. With three frames
+    /// in flight, this one among them, it blocks until the GPU is done with the oldest.
     ///
     /// The app's scale multiplies onto the host's [system scale](Self::set_system_scale). The
     /// caller paces the frames by the report: the next when

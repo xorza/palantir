@@ -1,4 +1,4 @@
-//! [`MapState`]: where a staging buffer's read map stands.
+//! [`MapState`]: where a staging buffer's map stands.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -12,7 +12,7 @@ const FAILED: u32 = 3;
 /// The generations a state counts before it wraps.
 const GENERATIONS: u32 = u32::MAX >> 2;
 
-/// Where a staging buffer's read map stands, kept with the buffer and reused by each of its maps,
+/// Where a staging buffer's map stands, kept with the buffer and reused by each of its maps,
 /// so a map allocates nothing. Its callback writes it inside a device poll, on whichever thread
 /// polls, so a reader that blocks waits for it through
 /// [`Gpu::wait_until`](crate::Gpu::wait_until).
@@ -37,24 +37,39 @@ impl MapState {
     /// Start mapping `buffer`, the one this state is kept with, for reading, once the submits
     /// that fill it are made.
     pub(crate) fn map_read(&self, buffer: &wgpu::Buffer) {
+        buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, self.begin());
+    }
+
+    /// Start mapping `buffer`, the one this state is kept with, for writing, once the submit of
+    /// `encoder` is made and done.
+    pub(crate) fn map_write_on_submit(
+        &self,
+        encoder: &wgpu::CommandEncoder,
+        buffer: &wgpu::Buffer,
+    ) {
+        encoder.map_buffer_on_submit(buffer, wgpu::MapMode::Write, .., self.begin());
+    }
+
+    /// The next map, pending until the callback this returns runs.
+    fn begin(&self) -> impl FnOnce(Result<(), wgpu::BufferAsyncError>) + Send + use<> {
         let generation = ((self.0.load(Ordering::Acquire) >> 2) + 1) & GENERATIONS;
         let tag = generation << 2;
         self.0.store(tag | PENDING, Ordering::Release);
         let state = Arc::clone(&self.0);
-        buffer
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |result| {
-                let done = if result.is_ok() { MAPPED } else { FAILED };
-                // A failed exchange is a later map's state, which this callback must not touch.
-                state
-                    .compare_exchange(
-                        tag | PENDING,
-                        tag | done,
-                        Ordering::AcqRel,
-                        Ordering::Acquire,
-                    )
-                    .ok();
-            });
+        move |result| {
+            let done = if result.is_ok() { MAPPED } else { FAILED };
+            // A failed exchange is a later map's state, which this callback must not touch.
+            state
+                .compare_exchange(
+                    tag | PENDING,
+                    tag | done,
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                )
+                .ok();
+        }
     }
 
     /// Back to no map in flight, once the buffer was read and unmapped, or its map failed.

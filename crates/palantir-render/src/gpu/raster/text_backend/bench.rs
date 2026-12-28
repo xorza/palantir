@@ -240,7 +240,7 @@ impl Fixture {
             group,
             display_frame: 0,
             frame,
-            belt: UploadStaging::new(&g.gpu.device, 1 << 20),
+            belt: UploadStaging::new(1 << 20),
             store,
             runs,
             target: g
@@ -297,9 +297,8 @@ impl Fixture {
             self.backend.flush(&mut ctx, &self.atlas);
         }
         self.draw(&mut encoder, batches.len());
-        self.belt.finish();
+        self.belt.finish(&encoder, 0);
         self.gpu.queue.submit([encoder.finish()]);
-        self.belt.recall();
         self.gpu.wait();
         self.pool.end_submit();
         self.backend.tick_frame(&mut self.pool);

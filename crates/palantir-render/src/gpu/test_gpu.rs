@@ -276,7 +276,7 @@ pub(crate) mod suite_internals {
         /// Run `encode` on an encoder and a staging belt of its own, then finish, submit and wait: one
         /// frame of GPU work a test sets up alone. Returns what `encode` returns.
         pub fn frame<R>(&self, encode: impl FnOnce(&mut GpuCtx<'_>) -> R) -> R {
-            let mut belt = UploadStaging::new(&self.gpu.device, 1 << 16);
+            let mut belt = UploadStaging::new(1 << 16);
             let mut encoder = self
                 .gpu
                 .device
@@ -285,7 +285,7 @@ pub(crate) mod suite_internals {
                 .frames
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let encoded = encode(&mut GpuCtx::new(self, &mut belt, &mut encoder, frame));
-            belt.finish_and_recall_on_submit(&encoder);
+            belt.finish(&encoder, frame);
             self.gpu.queue.submit([encoder.finish()]);
             self.wait();
             encoded

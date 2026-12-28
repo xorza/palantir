@@ -87,7 +87,7 @@ impl Gpu {
     /// loss. Unlike a driver's loss, it does not end the process in a blocking wait.
     pub fn lose(&self) {
         self.device.destroy();
-        let _ = self.drain(WAIT_TIMEOUT);
+        let _ = self.drain(None, WAIT_TIMEOUT);
         debug_assert!(self.is_lost(), "the lost callback ran");
     }
 
@@ -225,7 +225,7 @@ impl Gpu {
         timeout: Duration,
     ) -> GpuWait {
         let deadline = Instant::now() + timeout;
-        let drained = self.drain(timeout);
+        let drained = self.drain(None, timeout);
         if drained != GpuWait::Done {
             return drained;
         }
@@ -242,23 +242,28 @@ impl Gpu {
         GpuWait::Done
     }
 
-    /// The blocking wait behind [`Self::wait_until`]: wgpu's `PollType::Wait`, as wgpu's examples
-    /// and Zed's readback wait.
+    /// Block until the device has finished `submit` and run its callbacks, for at most
+    /// [`WAIT_TIMEOUT`]: a frame's wait, which leaves the submits after it in flight. Refused:
+    /// [`Self::poll`] in a loop, whose empty submits queue behind the work it waits for.
+    pub(crate) fn wait_for(&self, submit: wgpu::SubmissionIndex) -> GpuWait {
+        self.drain(Some(submit), WAIT_TIMEOUT)
+    }
+
+    /// The blocking wait behind the others, until `submit` is done, or with `None` every submission
+    /// made: wgpu's `PollType::Wait`, as wgpu's examples and Zed's readback wait.
     ///
-    /// The wait is fatal on a device it finds lost, so only a caller that asks to block reaches
-    /// it: an offscreen host's `wait_for_gpu`, a read-back, [`Self::lose`], a bench, a test. A
-    /// device its owner destroyed is not lost to the driver, so the wait returns and runs its lost
-    /// callback.
+    /// On a device it finds lost, the wgpu palantir is built with completes the work and returns
+    /// (`AGENTS.md`, "wgpu comes patched"); a release of wgpu ends the process there.
     #[expect(
         clippy::disallowed_methods,
         reason = "the one blocking wait, behind the health check"
     )]
-    fn drain(&self, timeout: Duration) -> GpuWait {
+    fn drain(&self, submit: Option<wgpu::SubmissionIndex>, timeout: Duration) -> GpuWait {
         if self.is_lost() {
             return GpuWait::DeviceLost;
         }
         let waited = self.device.poll(wgpu::PollType::Wait {
-            submission_index: None,
+            submission_index: submit,
             timeout: Some(timeout),
         });
         if self.is_lost() {
@@ -282,7 +287,7 @@ pub(crate) mod internals {
         /// `WAIT_TIMEOUT`; at once on a lost device. A map callback can still be on its way when it
         /// returns; see [`Self::wait_until`].
         pub fn wait(&self) {
-            let _ = self.drain(WAIT_TIMEOUT);
+            let _ = self.drain(None, WAIT_TIMEOUT);
         }
 
         /// This handle copies rows at `pitch`; other clones keep their own. Only

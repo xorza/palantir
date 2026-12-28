@@ -159,6 +159,7 @@ impl<A: 'static> HeadlessWindow<A> {
             built,
         } = self.frames.paint(self.cpu.paint_ctx(device), spec, app);
         if let Some(built) = device.to_submit(built) {
+            device.backend.make_room();
             let _ = self.frames.submit(&mut device.backend, target, built);
         }
         self.follow_loads(before, &mut recorded);

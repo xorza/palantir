@@ -563,6 +563,7 @@ mod census;
 mod font_load;
 mod forced_frame;
 mod frame_group;
+mod frames_in_flight;
 mod held_cutouts;
 mod image_streams;
 mod lazy_pipelines;

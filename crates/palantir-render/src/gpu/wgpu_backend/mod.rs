@@ -35,8 +35,8 @@
 //! The main encoder opens before the first upload, and every dynamic-buffer upload
 //! routes through `staging`, which records its copies on that encoder instead of
 //! a Metal blit encoder per `queue.write_buffer`. wgpu serializes in record order, so
-//! copies land before the passes that read them. `finish_and_recall_on_submit` must
-//! precede `encoder.finish()`.
+//! copies land before the passes that read them. `UploadStaging::finish` must precede
+//! `encoder.finish()`.
 //!
 //! # The clear
 //!
@@ -93,6 +93,7 @@ use crate::gpu::wgpu_backend::backend_resources::BackendResources;
 use crate::gpu::wgpu_backend::display_frames::DisplayFrames;
 use crate::gpu::wgpu_backend::frame_painter::{FramePainter, FrameTarget};
 use crate::gpu::wgpu_backend::render_stream::{RenderStream, StreamPasses};
+use crate::gpu::wgpu_backend::submits_in_flight::SubmitsInFlight;
 use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::render_buffer::draw_run::Lane;
 use crate::renderer::render_buffer::fill_form::FillForm;
@@ -110,6 +111,7 @@ pub(crate) mod backend_resources;
 mod display_frames;
 mod frame_painter;
 pub(crate) mod render_stream;
+mod submits_in_flight;
 
 /// Wgpu renderer owning its device/queue handles, pipelines and text backend.
 /// The text side holds the same [`TextShaper`](palantir_core::TextShaper) the
@@ -120,6 +122,7 @@ pub struct WgpuBackend {
     /// Routes per-frame dynamic-buffer uploads onto the main encoder, collapsing N
     /// `queue.write_buffer` calls (each a Metal blit encoder) into one.
     staging: UploadStaging,
+    submits: SubmitsInFlight,
     /// The display frame every submit's per-frame scratch ages against.
     frames: DisplayFrames,
     /// The texture of the pool's gradient rows, which the frame group every color pipeline reads
@@ -201,7 +204,7 @@ impl WgpuBackend {
         let icon = IconBackend::new(&gpu, resources.icons.clone());
         let debug = DebugOverlay::default();
         // 1 MiB chunks, above the resize-drag upload peak, so steady state uses 1-2 chunks.
-        let staging = UploadStaging::new(&gpu.device, 1 << 20);
+        let staging = UploadStaging::new(1 << 20);
         let timestamp_period = gpu.queue.get_timestamp_period();
         // A device whose timestamps have no period times frames on the CPU clock.
         let timing = (timing == FrameTiming::On).then(|| TimingSupport {
@@ -215,6 +218,7 @@ impl WgpuBackend {
         Self {
             gpu,
             staging,
+            submits: SubmitsInFlight::new(),
             frames: DisplayFrames::default(),
             gradient,
             atlases,
@@ -410,7 +414,7 @@ impl WgpuBackend {
         .record(&mut encoder, timings);
 
         timings.finish(&mut encoder);
-        self.staging.finish_and_recall_on_submit(&encoder);
+        self.staging.finish(&encoder, frame);
         self.send(encoder);
         // Every frame, timing on or off, as it costs two `Instant::now()` calls.
         let stats = submission.stats;
@@ -665,7 +669,7 @@ impl WgpuBackend {
     /// frame submitted at this size and format (`FrameSchedule::plan` forces `Full`
     /// otherwise), so a missing or mismatched backbuffer crashes rather than present
     /// undefined pixels.
-    pub fn copy_backbuffer_to_surface(&self, stream: &RenderStream, target: RenderTarget<'_>) {
+    pub fn copy_backbuffer_to_surface(&mut self, stream: &RenderStream, target: RenderTarget<'_>) {
         let backbuffer = stream
             .backbuffer()
             .expect("a skip follows a frame painted through the backbuffer");
@@ -752,6 +756,7 @@ impl WgpuBackend {
         self.programs.quad.purge();
         self.text.purge();
         self.icon.purge();
+        self.staging.purge();
     }
 
     /// Makes the atlas textures follow the pool between two frames, on the pool's display frame and
@@ -763,12 +768,8 @@ impl WgpuBackend {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("palantir.atlas.purge"),
             });
-        let mut ctx = GpuCtx::new(
-            &self.gpu,
-            &mut self.staging,
-            &mut encoder,
-            self.atlases.pool.frame(),
-        );
+        let frame = self.atlases.pool.frame();
+        let mut ctx = GpuCtx::new(&self.gpu, &mut self.staging, &mut encoder, frame);
         self.atlases.commit(&mut ctx);
         match rows {
             RowUpload::Skip => {}
@@ -776,13 +777,22 @@ impl WgpuBackend {
                 .gradient
                 .upload(&mut ctx, self.atlases.pool.rows_mut().flush()),
         }
-        self.staging.finish_and_recall_on_submit(&encoder);
+        self.staging.finish(&encoder, frame);
         self.send(encoder);
     }
 
+    /// Block until at most two submits are in flight, for a host whose target holds it back by no
+    /// swapchain: each holds its staging until the GPU is done with it.
+    pub fn make_room(&mut self) {
+        self.submits.make_room(&self.gpu);
+    }
+
     /// Submit what `encoder` recorded, and with it every image write before it.
-    fn send(&self, encoder: wgpu::CommandEncoder) {
-        self.gpu.queue.submit(iter::once(encoder.finish()));
+    fn send(&mut self, encoder: wgpu::CommandEncoder) {
+        // A lost device submits nothing.
+        if let Some(submit) = self.gpu.queue.submit(iter::once(encoder.finish())) {
+            self.submits.push(submit);
+        }
         self.image_store.note_submitted();
     }
 
@@ -936,6 +946,11 @@ pub(crate) mod suite_internals {
     use std::rc::Rc;
 
     impl WgpuBackend {
+        /// The upload staging's chunks, wherever they are.
+        pub const fn upload_chunks(&self) -> usize {
+            self.staging.chunks()
+        }
+
         /// The registered images, which the next device's backend holds too.
         pub const fn image_store(&self) -> &Rc<WgpuImageStore> {
             &self.image_store

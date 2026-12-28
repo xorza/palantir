@@ -252,6 +252,7 @@ mod tests {
     /// A buffer holds its parts back to back, through the grow that makes a new buffer holding
     /// them and through the belt write into a kept one: 3 then 2 items grow a 2-item buffer to 8
     /// and hold `1 2 3 4 5`; 2 then 1 into the same 8 hold `6 7 8`, the rest left as it was.
+    /// A write past a belt chunk, 40,000 items of 4 bytes against 64 KiB, lands whole across them.
     #[test]
     fn a_buffer_holds_its_parts_through_a_grow_and_a_write() {
         let gpu = isolated_headless_test_gpu();
@@ -286,6 +287,12 @@ mod tests {
         gpu.frame(|ctx| buffer.upload_parts(ctx, &[&[6, 7], &[8]]));
         assert_eq!(buffer.capacity(), 8, "kept");
         assert_eq!(read(&buffer)[..5], [6, 7, 8, 4, 5]);
+
+        gpu.frame(|ctx| buffer.upload_instances(ctx, &vec![0; 40_000]));
+        let items: Vec<u32> = (1..=40_000).collect();
+        gpu.frame(|ctx| buffer.upload_parts(ctx, &[&items[..3], &items[3..]]));
+        assert_eq!(buffer.capacity(), 65_536, "kept");
+        assert!(read(&buffer)[..40_000] == items, "each item in its place");
     }
 
     #[test]
