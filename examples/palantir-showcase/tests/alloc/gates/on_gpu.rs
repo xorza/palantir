@@ -1,0 +1,176 @@
+//! The gates whose cost is partly the driver's rather than palantir's.
+//!
+//! Every wgpu submission allocates, and how much is the adapter's call: the scale ramp spends 396
+//! blocks a frame on a high-end NVIDIA laptop GPU, 1059 on Mesa's lavapipe and 1759 on Apple's
+//! Metal. Validation accounts for none of it.
+//!
+//! Neither gate reads a strict zero. The still-tree gate pins the tree to the adapter's
+//! empty-scene floor through the same target, so CI runs it everywhere. The ramp's ceiling is
+//! adapter-specific, so it is `#[ignore]`d and run by hand on the measured adapter.
+
+use palantir::glam::UVec2;
+use palantir::internals::BENCH_DPR;
+use palantir::internals::{TEXT_SCALE_STEP, TestGpu, isolated_headless_test_gpu};
+use palantir::{Configure, Grid, IconPaint, Panel, Shape, SizeSpec, Track, TranslateScale, Ui};
+use palantir_showcase2::{MAIN_WINDOW, Page, Shell};
+
+use crate::fixtures::parked_icons::ParkedIcons;
+use crate::gates::{MEASURE_FRAMES, WARMUP_FRAMES};
+use crate::harness::offscreen::OffscreenTarget;
+use crate::harness::{Audit, Report};
+
+/// Surface for both GPU gates, smaller than the CPU one: the first pins the driver's per-frame
+/// floor, which scales with submissions, not node count. Shared so the ramp reads against it.
+const RENDER_SURFACE: UVec2 = UVec2::new(1280, 800);
+
+/// Offscreen frames of `scene` on `target`, warmed and measured with no ceiling.
+fn device_frames<A: 'static>(
+    gpu: &TestGpu,
+    target: &mut OffscreenTarget<A>,
+    mut scene: impl FnMut(&mut Ui<A>),
+) -> Report {
+    Audit::new()
+        .warmup(WARMUP_FRAMES)
+        .frames(MEASURE_FRAMES)
+        .budget(u64::MAX)
+        .run_settled_frames(
+            || {
+                let _ = target.frame(BENCH_DPR, &mut scene);
+            },
+            || gpu.wait(),
+        )
+}
+
+/// The adapter's per-frame floor on `target`: an empty scene's modal count. Every submission
+/// allocates (command encoder and buffer Arcs, the in-flight `Vec` push, `wgpu_hal` pass scratch),
+/// and the offscreen path submits its backbuffer copy every frame.
+///
+/// The floor holds for `target` alone: the copy's texture tracker grows to each texture's index,
+/// so the count depends on where the device placed the backbuffer and target among live textures
+/// (an Apple laptop read 25 or 28). Compare only against frames drawn through the same target.
+fn empty_floor<A: 'static>(gpu: &TestGpu, target: &mut OffscreenTarget<A>) -> u64 {
+    let floor = device_frames(gpu, target, |_| {}).mode;
+    // A floor of zero means the gate has stopped measuring.
+    assert!(
+        floor > 0,
+        "an empty frame counted no allocation — the wgpu submission path \
+         allocates, so this gate is no longer watching it",
+    );
+    floor
+}
+
+/// A still tree damages nothing, so its frames must cost the device what an empty scene's do
+/// through the same target: palantir's skipped-paint path is heap-free.
+///
+/// Compared on the mode, not the worst frame: wgpu pools its encoders and tracking vectors, so a
+/// rare frame lands a few blocks higher inside `create_command_encoder` and `submit`. The host
+/// leaves `collect_gpu_stats` off, so no per-frame timestamp or pipeline-statistics query runs.
+#[test]
+fn still_tree_frame_costs_the_empty_floor() {
+    let gpu = isolated_headless_test_gpu();
+    let mut target = OffscreenTarget::new(
+        &gpu,
+        "palantir.alloc_gate.still_tree.target",
+        RENDER_SURFACE,
+    );
+    let floor = empty_floor(&gpu, &mut target);
+    let shell = Shell::open(Page::Settings, target.assets());
+    let tree = device_frames(&gpu, &mut target, |ui| {
+        shell.show(MAIN_WINDOW, ui);
+    });
+    assert_eq!(
+        tree.mode, floor,
+        "the still tree's frames over the empty floor"
+    );
+}
+
+/// Icons the ramp draws: enough that a per-raster regression reads as a
+/// multiple, few enough that glyphs still dominate as in a real UI.
+const RAMP_ICONS: u16 = 5;
+
+/// Frames the ramp measures, one raster rung each. Short on purpose: the zoom
+/// carries content off the surface, so the glyph count falls (over 384 frames
+/// the mean drops from 478 to 334 with the same worst frame). The costly
+/// frames are the early ones that hold the whole tree.
+const RAMP_FRAMES: usize = 64;
+
+/// Per-frame ceiling for the ramp, against a measured worst frame of 400 and a mean of 350.
+///
+/// Not zero: every frame misses every glyph and icon it draws (swash scales an outline per glyph,
+/// resvg renders at an unseen size, both atlases insert). Shaping hits, since the rung is a raster
+/// scale that `TextShapeKey` does not carry. The glyph set is fixed (the four bundled faces), so
+/// the headroom is the driver's frame-to-frame spread on this adapter, 398 to 404 over repeated
+/// runs.
+///
+/// It pins the per-miss cost: one more allocation per glyph lifts it by the glyph count. Both
+/// rasterizers use retained scratch. It does not reach atlas pressure: eviction needs the mask
+/// side full, and a zoom that fills it has carried most of the tree off the surface, so this
+/// exercises growth and the miss path, not `RasterAtlas::evict_one`'s cascade.
+const RAMP_BLOCKS_PER_FRAME_MAX: u64 = 510;
+
+/// A continuous zoom: the raster scale steps one [`TEXT_SCALE_STEP`] rung a frame, so every glyph
+/// and icon resolves to a key neither atlas holds.
+///
+/// Other audits paint at a fixed scale, which leaves glyph rasterization, the SVG rasterizer, both
+/// atlas insert paths and the encoded-run cache's miss path unmeasured. A moving scale also
+/// damages the whole surface, so this is the one audit that encodes and composes a full tree. The
+/// warmup ramps too, or the window would measure the steady state.
+#[test]
+#[ignore = "its ceiling holds on one adapter only: `cargo gate-test scale_ramp -- --ignored` on it"]
+fn scale_ramp_rasterizes_at_a_flat_cost_per_frame() {
+    let gpu = isolated_headless_test_gpu();
+    let mut target = OffscreenTarget::new(
+        &gpu,
+        "palantir.alloc_gate.scale_ramp.target",
+        RENDER_SURFACE,
+    );
+
+    let mut icons = ParkedIcons::new();
+    let shell = Shell::open(Page::Settings, target.assets());
+    let mut zoom = 1.0f32;
+
+    let floor = empty_floor(&gpu, &mut target);
+    let report = Audit::new()
+        .warmup(WARMUP_FRAMES)
+        .frames(RAMP_FRAMES)
+        .budget(RAMP_BLOCKS_PER_FRAME_MAX)
+        .run_settled_frames(
+            || {
+                zoom += TEXT_SCALE_STEP;
+                target.frame(BENCH_DPR, |ui| {
+                    let chip = icons.chip(ui);
+                    Panel::vstack()
+                        .auto_id()
+                        .size(SizeSpec::FILL)
+                        .transform(TranslateScale::from_scale(zoom))
+                        .show(ui, |ui| {
+                            Grid::new()
+                                .id_salt("icons")
+                                .cols(&[Track::HUG; RAMP_ICONS as usize])
+                                .rows(&[Track::HUG])
+                                .show(ui, |ui| {
+                                    for c in 0..RAMP_ICONS {
+                                        Panel::zstack().id_salt(c).grid_cell((0, c)).show(
+                                            ui,
+                                            |ui| {
+                                                ui.add_shape(Shape::rect(), IconPaint::new(chip));
+                                            },
+                                        );
+                                    }
+                                });
+                            shell.show(MAIN_WINDOW, ui);
+                        });
+                });
+            },
+            || gpu.wait(),
+        );
+
+    // A ramp that stopped missing would cost what a still frame does.
+    assert!(
+        report.mode > floor,
+        "most frames counted {} blocks, no more than the empty floor of {floor} \
+         — the ramp is no longer missing, so this gate is not watching the \
+         rasterization path",
+        report.mode,
+    );
+}

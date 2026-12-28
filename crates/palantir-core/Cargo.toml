@@ -1,0 +1,53 @@
+[package]
+name = "palantir-core"
+version = "1.0.0"
+authors = ["xxorza <xxorza@gmail.com>"]
+categories = ["gui", "graphics"]
+documentation = "https://docs.rs/palantir-core"
+edition = "2024"
+exclude = ["AGENTS.md", "CLAUDE.md", "assets/fonts/test/"]
+keywords = ["palantir", "gui", "ui", "wgpu", "graphics"]
+# The bundled fonts in `assets/fonts` are OFL.
+license = "(MIT OR Apache-2.0) AND OFL-1.1"
+readme = "README.md"
+repository = "https://github.com/xorza/palantir"
+description = "The core of palantir: what an app describes its UI with, and the passes over it"
+
+[package.metadata.docs.rs]
+features = ["png"]
+
+[dependencies]
+bytemuck = { workspace = true }
+cosmic-text = { workspace = true }
+foldhash = { workspace = true }
+glam = { workspace = true }
+half = { workspace = true }
+libm = { workspace = true }
+log = { workspace = true }
+naga = { workspace = true }
+palantir-derive = { workspace = true }
+png = { workspace = true }
+resvg = { workspace = true }
+rustc-hash = { workspace = true }
+serde = { workspace = true }
+skrifa = { workspace = true }
+tinyvec = { workspace = true }
+tracy-client = { workspace = true, optional = true }
+unicode-linebreak = { workspace = true }
+unicode-segmentation = { workspace = true }
+wgpu = { workspace = true }
+
+[dev-dependencies]
+ron = { workspace = true }
+static_assertions = { workspace = true }
+
+[features]
+internals = []
+# Reading and writing an `Image` as a PNG, and `golden`, which compares images through it.
+png = []
+profile-with-tracy = ["dep:tracy-client"]
+# What a value kept only for tests gives, on top of `internals`: `common::counters`.
+suite-internals = ["internals"]
+
+[lints]
+workspace = true

@@ -1,0 +1,246 @@
+//! Gradients: one [`Gradient`] over the [`GradientGeometry`] that tells linear, radial and conic
+//! apart; everything else is shared.
+
+use crate::common::hash::word::Word;
+use crate::primitives::brush::fill_kind::FillKind;
+use crate::primitives::brush::gradient::color_ramp::ColorRamp;
+use crate::primitives::brush::gradient::conic_geometry::ConicGeometry;
+use crate::primitives::brush::gradient::gradient_geometry::GradientGeometry;
+use crate::primitives::brush::gradient::linear_geometry::LinearGeometry;
+use crate::primitives::brush::gradient::radial_geometry::RadialGeometry;
+use crate::primitives::math::float_hash;
+use crate::primitives::packed::fill_axis::FillAxis;
+use glam::Vec2;
+use std::f32::consts::FRAC_PI_2;
+use std::hash;
+
+pub(crate) mod color_ramp;
+pub(crate) mod conic_geometry;
+pub(crate) mod gradient_geometry;
+pub(crate) mod linear_geometry;
+pub(crate) mod radial_geometry;
+pub(crate) mod stops;
+
+#[repr(u8)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, ::serde::Serialize, ::serde::Deserialize,
+)]
+#[serde(deny_unknown_fields)]
+/// How a radial gradient fills past its radius.
+pub enum Spread {
+    /// Clamp to nearest edge stop. CSS default.
+    #[default]
+    Pad = 0,
+    /// Tile 0..1 across the surface.
+    Repeat = 1,
+    /// Tile mirrored, every other one: 0..1 from its start, then back, as
+    /// [SVG 2](https://www.w3.org/TR/SVG2/pservers.html#LinearGradientElementSpreadMethodAttribute)
+    /// defines `reflect`.
+    Reflect = 2,
+}
+
+/// Color space the interpolation runs in; stop colors are unchanged.
+#[repr(u8)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, ::serde::Serialize, ::serde::Deserialize,
+)]
+#[serde(deny_unknown_fields)]
+pub enum Interpolation {
+    /// Perceptually uniform; the CSS Color 4 default. Avoids the muddy midpoint of complementary
+    /// pairs.
+    #[default]
+    Oklab,
+    /// Linear-RGB. Cheapest, but dips at the midpoint of saturated complementary pairs.
+    Linear,
+}
+
+/// A gradient of any kind: `geometry` maps each fill point to a value in `0..=1`, and `ramp` maps
+/// the value to a color. One type over an enum of the three geometries, as peniko's `Gradient`
+/// holds its `GradientKind`
+/// ([peniko](https://docs.rs/peniko/latest/peniko/struct.Gradient.html)). Refused: a type per
+/// kind, generic over a sealed geometry trait, which exports a name per kind and gives `Brush` a
+/// variant per kind.
+///
+/// **Not `Copy`**: the inline [`GradientStops`](crate::GradientStops) made implicit copies
+/// expensive through the recording chain (see `Brush`). `.clone()` is one memcpy.
+#[derive(Clone, Debug, PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[must_use]
+pub struct Gradient {
+    /// Where the gradient runs.
+    pub geometry: GradientGeometry,
+    /// The colors along that axis.
+    pub ramp: ColorRamp,
+}
+
+impl Gradient {
+    /// A gradient over `geometry` through `ramp`: `ramp` an array of colors spread evenly, an
+    /// array of [`Stop`](crate::Stop)s placed where they say, or a [`ColorRamp`]. The
+    /// kinds' constructors land here.
+    ///
+    /// # Panics
+    ///
+    /// As [`ColorRamp::evenly`] of colors and [`ColorRamp::new`] of stops.
+    #[track_caller]
+    pub fn new(geometry: GradientGeometry, ramp: impl Into<ColorRamp>) -> Self {
+        Self {
+            geometry,
+            ramp: ramp.into(),
+        }
+    }
+
+    /// A linear gradient along `angle` radians ([`LinearGeometry`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::new`].
+    #[track_caller]
+    pub fn linear(angle: f32, ramp: impl Into<ColorRamp>) -> Self {
+        Self::new(GradientGeometry::Linear(LinearGeometry { angle }), ramp)
+    }
+
+    /// Left to right, angle 0, as Compose's `Brush.horizontalGradient`.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::new`].
+    #[track_caller]
+    pub fn horizontal(ramp: impl Into<ColorRamp>) -> Self {
+        Self::linear(0.0, ramp)
+    }
+
+    /// Top to bottom, angle π/2, as Compose's `Brush.verticalGradient`.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::new`].
+    #[track_caller]
+    pub fn vertical(ramp: impl Into<ColorRamp>) -> Self {
+        Self::linear(FRAC_PI_2, ramp)
+    }
+
+    /// A radial gradient out from `center` to `radius`, padded past it; a [`RadialGeometry`] in
+    /// [`Self::new`] takes another [`Spread`].
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::new`].
+    #[track_caller]
+    pub fn radial(center: Vec2, radius: Vec2, ramp: impl Into<ColorRamp>) -> Self {
+        Self::new(
+            GradientGeometry::Radial(RadialGeometry {
+                center,
+                radius,
+                spread: Spread::Pad,
+            }),
+            ramp,
+        )
+    }
+
+    /// The inscribed ellipse: from the center out to each side's midpoint.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::new`].
+    #[track_caller]
+    pub fn centered_radial(ramp: impl Into<ColorRamp>) -> Self {
+        Self::radial(Vec2::splat(0.5), Vec2::splat(0.5), ramp)
+    }
+
+    /// A sweep around `center` from `start_angle` radians, one turn through the ramp
+    /// ([`ConicGeometry`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::new`].
+    #[track_caller]
+    pub fn conic(center: Vec2, start_angle: f32, ramp: impl Into<ColorRamp>) -> Self {
+        Self::new(
+            GradientGeometry::Conic(ConicGeometry {
+                center,
+                start_angle,
+            }),
+            ramp,
+        )
+    }
+
+    /// About the center, from angle 0, pointing right.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::new`].
+    #[track_caller]
+    pub fn centered_conic(ramp: impl Into<ColorRamp>) -> Self {
+        Self::conic(Vec2::splat(0.5), 0.0, ramp)
+    }
+
+    /// Override the color space interpolation runs in.
+    pub const fn with_interpolation(mut self, interpolation: Interpolation) -> Self {
+        self.ramp.interpolation = interpolation;
+        self
+    }
+
+    /// Paints nothing visible when every stop is transparent.
+    #[inline]
+    pub const fn is_noop(&self) -> bool {
+        self.ramp.is_noop()
+    }
+
+    #[doc(hidden)]
+    pub fn axis(&self) -> FillAxis {
+        FillAxis::from_lanes(self.geometry.axis_lanes())
+    }
+
+    #[doc(hidden)]
+    pub const fn fill_kind(&self) -> FillKind {
+        match self.geometry {
+            GradientGeometry::Linear(_) => FillKind::LINEAR,
+            GradientGeometry::Radial(RadialGeometry { spread, .. }) => FillKind::radial(spread),
+            GradientGeometry::Conic(_) => FillKind::CONIC,
+        }
+    }
+
+    /// Stop offsets and colors are integer-encoded, so the geometry is the only place a NaN can
+    /// hide.
+    #[inline]
+    pub(crate) fn has_nan(&self) -> bool {
+        self.geometry.has_nan()
+    }
+}
+
+/// The kind, interpolation, spread and a lone angle in one word, each point in one more, then the
+/// stops. Exact but for signed zeros, as no part of a gradient is a length in px; the atlas keys on
+/// the kind-agnostic [`ColorRamp`] alone.
+impl hash::Hash for Gradient {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        let point = |p: Vec2| {
+            Word::new()
+                .u32(float_hash::eq_bits(p.x))
+                .u32(float_hash::eq_bits(p.y))
+                .get()
+        };
+        let head = Word::new().u8(self.ramp.interpolation as u8);
+        match self.geometry {
+            GradientGeometry::Linear(LinearGeometry { angle }) => {
+                state.write_u64(head.u2(0).u32(float_hash::eq_bits(angle)).get());
+            }
+            GradientGeometry::Radial(RadialGeometry {
+                center,
+                radius,
+                spread,
+            }) => {
+                state.write_u64(head.u2(1).u8(spread as u8).get());
+                state.write_u64(point(center));
+                state.write_u64(point(radius));
+            }
+            GradientGeometry::Conic(ConicGeometry {
+                center,
+                start_angle,
+            }) => {
+                state.write_u64(head.u2(2).u32(float_hash::eq_bits(start_angle)).get());
+                state.write_u64(point(center));
+            }
+        }
+        self.ramp.stops.hash(state);
+    }
+}

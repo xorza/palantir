@@ -1,9 +1,10 @@
 # Public API surface
 
-Every item the crate exports, rendered as its declaration from rustdoc JSON
-(`cargo drive surface`), sorted by path. The surface is the union of a build with
-no features and one build per public feature; a tag names the builds an item or a
-line needs or loses. `internals` is the crate's own test surface and is left out.
+Every item the crate exports, those of the workspace crates it builds on among them,
+rendered as its declaration from rustdoc JSON (`cargo drive surface`), sorted by path.
+The surface is the union of a build with no features and one build per public feature;
+a tag names the builds an item or a line needs or loses. `internals` is the crate's own
+test surface and is left out.
 
 ```text
 AddedShape
@@ -23,7 +24,7 @@ AgentWindow
         fn widgets(&mut self, filter: Option<&str>) -> Result<Vec<InspectedWidget>, PlayError> { .. }
 
 Align
-    struct Align: Clone, Copy, Debug, Default, DockTab (blanket), Eq, From<(HAlign, VAlign)>, From<HAlign>, From<VAlign>, Hash, PartialEq
+    struct Align: Clone, Copy, Debug, Default, Eq, From<(HAlign, VAlign)>, From<HAlign>, From<VAlign>, Hash, PartialEq
         pub const fn new(h: HAlign, v: VAlign) -> Self
         pub const fn halign(self) -> HAlign
         pub const fn valign(self) -> VAlign
@@ -85,7 +86,7 @@ AnimatedLook
         pub text: TextStyle
 
 AnimationKey
-    struct AnimationKey: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
+    struct AnimationKey: Clone, Copy, Debug, Eq, Hash, PartialEq
         pub fn of(cause: impl Hash) -> Self
 
 AnimationRequest
@@ -102,7 +103,7 @@ AnimationRequest
         impl<T: Debug + Animatable> Debug for AnimationRequest<T>
 
 AnimationSlot
-    struct AnimationSlot: Clone, Copy, Debug, DockTab (blanket), Eq, From<&'static str>, Hash, PartialEq
+    struct AnimationSlot: Clone, Copy, Debug, Eq, From<&'static str>, Hash, PartialEq
         pub const fn new(name: &'static str) -> Self
 
 AnimationSpec
@@ -150,12 +151,12 @@ Assets
         pub fn load_theme(&mut self, theme: impl Into<Rc<Theme>>) -> Result<LoadedTheme, ThemeEffectError>
 
 Axis
-    enum Axis: Clone, Copy, Debug, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
+    enum Axis: Clone, Copy, Debug, Deserialize<'de>, Eq, Hash, PartialEq, Serialize
         X
         Y
 
 BackdropEffect
-    struct BackdropEffect: Clone, Copy, Debug, DockTab (blanket), EffectKind, Eq, Hash, PartialEq
+    struct BackdropEffect: Clone, Copy, Debug, EffectKind, Eq, Hash, PartialEq
 
 BackdropFallback
     enum BackdropFallback: Clone, Debug, Default, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -288,7 +289,7 @@ ClickOutside
         Dismiss
 
 ClipMode
-    enum ClipMode: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, Ord, PartialEq, PartialOrd, Serialize
+    enum ClipMode: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize
         None = 0
         Rect = 1
         Rounded = 2
@@ -323,7 +324,7 @@ ColorCoords
         pub const fn with_value(self, v: f32) -> Self
 
 ColorEffect
-    struct ColorEffect: Clone, Copy, Debug, DockTab (blanket), EffectKind, Eq, Hash, PartialEq
+    struct ColorEffect: Clone, Copy, Debug, EffectKind, Eq, Hash, PartialEq
 
 ColorField
     struct ColorField<'a>: Configure, ConfigureDefaults (blanket), Debug
@@ -333,7 +334,7 @@ ColorField
         pub fn show(self, ui: &mut Recorder) -> Response<Edit<ColorCoords>>
 
 ColorModel
-    enum ColorModel: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
+    enum ColorModel: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, PartialEq, Serialize
         Okhsv
         Hsv
         pub const ALL: [Self; 2]
@@ -372,7 +373,7 @@ ColorPickerTheme
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
 
 ColorRamp
-    struct ColorRamp: Clone, Copy, Debug, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
+    struct ColorRamp: Clone, Copy, Debug, Deserialize<'de>, Eq, Hash, PartialEq, Serialize
         pub stops: GradientStops
         pub interpolation: Interpolation
         pub fn new(stops: impl IntoIterator<Item = Stop>) -> Self
@@ -384,7 +385,7 @@ ColorRamp
         impl<const N: usize> From<[Stop; N]> for ColorRamp
 
 ColorScheme
-    enum ColorScheme: Clone, Copy, Debug, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
+    enum ColorScheme: Clone, Copy, Debug, Deserialize<'de>, Eq, Hash, PartialEq, Serialize
         Light
         Dark
         pub const FALLBACK: Self
@@ -474,7 +475,7 @@ ConicGeometry
         pub start_angle: f32
 
 ContentHash
-    struct ContentHash: Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, NoUninit, Ord, PartialEq, PartialOrd
+    struct ContentHash: Clone, Copy, Debug, Default, Eq, Hash, NoUninit, Ord, PartialEq, PartialOrd
 
 ContentType
     enum ContentType: Clone, Copy, Debug, Eq, PartialEq
@@ -482,7 +483,7 @@ ContentType
         Color = 1
 
 Corners
-    struct Corners: Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, Lerp, PartialEq, Pod, Serialize, Zeroable
+    struct Corners: Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, Lerp, PartialEq, Pod, Serialize, Zeroable
         pub const ZERO: Self
         pub fn to_array(self) -> [f32; 4]
         pub fn top_left(self) -> f32
@@ -755,6 +756,7 @@ Edit
     enum Edit<T>
         Changed(T)
         Committed(T)
+        impl<T: Clone + 'static> ValueEvent for Edit<T>
         impl<T: Clone> Clone for Edit<T>
         impl<T: Copy> Copy for Edit<T>
         impl<T: Debug> Debug for Edit<T>
@@ -804,7 +806,7 @@ EffectKind
     trait EffectKind: Kind
 
 EffectName
-    struct EffectName<U: EffectParams, K: EffectKind = ColorEffect>: DockTab (blanket)
+    struct EffectName<U: EffectParams, K: EffectKind = ColorEffect>
         impl<U: EffectParams, K: EffectKind> EffectName<U, K>
             pub const MAX_NAME_LEN: usize
             pub const fn named(name: &str) -> Option<Self>
@@ -848,7 +850,8 @@ EffectParam
         pub ty: ParamType
 
 EffectParams
-    pub use palantir_derive::EffectParams as EffectParams
+    trait EffectParams: Pod
+        const FIELDS: &'static [EffectParam]
 
 EffectSource
     struct EffectSource<U: EffectParams, K: EffectKind = ColorEffect>
@@ -907,7 +910,7 @@ ExpanderTheme
         pub fn plan(&self, response: &Response, text: TextStyle) -> LookPlan
 
 Fit
-    enum Fit: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
+    enum Fit: Clone, Copy, Debug, Eq, Hash, PartialEq
         Natural = 0
         Fill = 1
         Contain = 2
@@ -932,7 +935,7 @@ FocusRingTheme
         pub const fn from_parts(p: &Palette, m: &Metrics) -> Self
 
 FontFamily
-    struct FontFamily: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
+    struct FontFamily: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, PartialEq, Serialize
         pub const MAX_NAME_LEN: usize
         pub const SANS: Self
         pub const MONO: Self
@@ -950,12 +953,12 @@ FontScope
         System
 
 FontSlant
-    enum FontSlant: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
+    enum FontSlant: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, PartialEq, Serialize
         Normal = 0
         Italic = 1
 
 FontWeight
-    struct FontWeight: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, Ord, PartialEq, PartialOrd, Serialize
+    struct FontWeight: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize
         pub const THIN: Self
         pub const EXTRA_LIGHT: Self
         pub const LIGHT: Self
@@ -1029,7 +1032,7 @@ GlyphPaint
         impl<F> GlyphPaint for F where F: FnOnce(&mut Recorder, &TextStyle)
 
 GlyphRasterKey
-    struct GlyphRasterKey: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
+    struct GlyphRasterKey: Clone, Copy, Debug, Eq, Hash, PartialEq
 
 Gpu
     struct Gpu: Clone, Debug
@@ -1041,7 +1044,6 @@ Gpu
         pub fn is_lost(&self) -> bool
 
 GpuFrameCtx
-    #[non_exhaustive]
     struct GpuFrameCtx<'a>: Debug
         pub gpu: &'a Gpu
         pub encoder: &'a mut CommandEncoder
@@ -1054,7 +1056,6 @@ GpuFrameCtx
         pub dt: Duration
 
 GpuInitCtx
-    #[non_exhaustive]
     struct GpuInitCtx<'a>: Debug
         pub gpu: &'a Gpu
         pub target_format: TextureFormat
@@ -1080,6 +1081,7 @@ GpuRequestError
         RequestAdapter { source: RequestAdapterError }
         Requirements { source: DeviceRequirementsError }
         RequestDevice { source: RequestDeviceError }
+        impl From<GpuRequestError> for SurfaceStartError
 
 GpuView
     struct GpuView: Configure, ConfigureDefaults (blanket), Debug
@@ -1118,7 +1120,7 @@ GradientGeometry
         Conic(ConicGeometry)
 
 GradientStops
-    struct GradientStops: Clone, Copy, Debug, Deref, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
+    struct GradientStops: Clone, Copy, Debug, Deref, Deserialize<'de>, Eq, Hash, PartialEq, Serialize
         pub fn new(stops: impl IntoIterator<Item = Stop>) -> Self
         impl<'a> IntoIterator for &'a GradientStops
 
@@ -1131,7 +1133,7 @@ Grid
         pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R>
 
 GridCell
-    struct GridCell: Clone, Copy, Debug, Default, DockTab (blanket), Eq, From<(u16, u16)>, Hash, PartialEq
+    struct GridCell: Clone, Copy, Debug, Default, Eq, From<(u16, u16)>, Hash, PartialEq
         pub const fn at(row: u16, col: u16) -> Self
         pub const fn with_span(self, row_span: NonZeroU16, col_span: NonZeroU16) -> Self
         pub const fn row(self) -> u16
@@ -1141,7 +1143,7 @@ GridCell
         pub const fn along(axis: Axis, main: u16) -> Self
 
 HAlign
-    enum HAlign: Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, PartialEq
+    enum HAlign: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
         Auto = 0
         Left = 1
         Center = 2
@@ -1383,12 +1385,12 @@ InternedStr
         impl From<InternedStr> for TextInput<'_>
 
 Interpolation
-    enum Interpolation: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
+    enum Interpolation: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, PartialEq, Serialize
         Oklab
         Linear
 
 Justify
-    enum Justify: Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, PartialEq
+    enum Justify: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
         Start
         Center
         End
@@ -1396,7 +1398,7 @@ Justify
         SpaceAround
 
 Key
-    enum Key: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
+    enum Key: Clone, Copy, Debug, Eq, Hash, PartialEq
         ArrowLeft
         ArrowRight
         ArrowUp
@@ -1428,7 +1430,7 @@ Key
         impl From<Key> for Shortcut
 
 KeyClass
-    enum KeyClass: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
+    enum KeyClass: Clone, Copy, Debug, Eq, Hash, PartialEq
         Text
         Space
         Enter
@@ -1441,7 +1443,7 @@ KeyClass
         Accelerator
 
 KeyFilter
-    struct KeyFilter: BitOr, Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, PartialEq
+    struct KeyFilter: BitOr, Clone, Copy, Debug, Default, Eq, Hash, PartialEq
         pub const TEXT: Self
         pub const EDIT: Self
         pub const CARET: Self
@@ -1485,7 +1487,7 @@ KeyText
         pub fn is_empty(&self) -> bool
 
 Layer
-    enum Layer: Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, Ord, PartialEq, PartialOrd
+    enum Layer: Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd
         Main = 0
         Popup = 1
         Modal = 2
@@ -1514,13 +1516,13 @@ Lens
         pub const WINDOW_GLASS: Self
 
 LineCap
-    enum LineCap: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
+    enum LineCap: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, PartialEq, Serialize
         Butt = 0
         Square = 1
         Round = 2
 
 LineJoin
-    enum LineJoin: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
+    enum LineJoin: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, PartialEq, Serialize
         Miter = 0
         Bevel = 1
         Round = 2
@@ -1752,7 +1754,7 @@ ModalTheme
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
 
 Modifiers
-    struct Modifiers: BitOr, Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, PartialEq
+    struct Modifiers: BitOr, Clone, Copy, Debug, Default, Eq, Hash, PartialEq
         pub const CTRL: Self
         pub const SHIFT: Self
         pub const ALT: Self
@@ -1933,7 +1935,7 @@ ParamMismatch
         Size { wgsl: u32, rust: usize }
 
 ParamType
-    enum ParamType: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
+    enum ParamType: Clone, Copy, Debug, Eq, Hash, PartialEq
         F32
         I32
         U32
@@ -1978,7 +1980,7 @@ PlacedGlyph
         pub physical_pos: IVec2
 
 Platform
-    enum Platform: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
+    enum Platform: Clone, Copy, Debug, Eq, Hash, PartialEq
         Mac
         Windows
         Linux
@@ -2026,7 +2028,7 @@ PlayStep
         impl<X: PartialEq> PartialEq for PlayStep<X>
 
 PointerButton
-    enum PointerButton: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
+    enum PointerButton: Clone, Copy, Debug, Eq, Hash, PartialEq
         Left = 0
         Right = 1
         Middle = 2
@@ -2041,12 +2043,12 @@ PointerEvent
         Left
 
 PointerKind
-    enum PointerKind: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
+    enum PointerKind: Clone, Copy, Debug, Eq, Hash, PartialEq
         Mouse
         Touch
 
 PointerWake
-    struct PointerWake: BitOr, Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, PartialEq
+    struct PointerWake: BitOr, Clone, Copy, Debug, Default, Eq, Hash, PartialEq
         pub const BUTTONS: Self
         pub const MOVE: Self
         pub const SCROLL: Self
@@ -2098,12 +2100,12 @@ PopupTrigger
         pub fn is_open(window: &Window, trigger: WidgetId) -> bool
 
 PowerPreference
-    enum PowerPreference: Clone, Copy, Debug, Default, DockTab (blanket), Eq, From<PowerPreference>, Hash, PartialEq
+    enum PowerPreference: Clone, Copy, Debug, Default, Eq, From<PowerPreference>, Hash, PartialEq
         LowPower
         HighPerformance
 
 Preference
-    enum Preference<T>: Default, DockTab (blanket)
+    enum Preference<T>: Default
         System
         Fixed(T)
         impl<'de, T> Deserialize<'de> where T: Deserialize<'de>
@@ -2265,7 +2267,7 @@ ReducedEffect
         impl<U: EffectParams, K: EffectKind> PartialEq for ReducedEffect<U, K>
 
 Reduction
-    enum Reduction: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
+    enum Reduction: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, PartialEq, Serialize
         Unreduced
         Reduced
         pub const fn is_reduced(self) -> bool
@@ -2322,14 +2324,10 @@ Response
             pub fn on_event<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<E, A>) -> Self where E: Clone + 'static
         impl Response<OverlayClose>
             pub fn on_close<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<OverlayClose, A>) -> Self
-        impl<T: Clone + 'static> Response<Edit<T>>
-            pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<T, A>) -> Self
-            pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<T, A>) -> Self
-        impl Response<TabOperation>
-            pub fn on_activate<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<usize, A>) -> Self
-        impl Response<TextEvent>
-            pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<String, A>) -> Self
-            pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<String, A>) -> Self
+        impl<E: ValueEvent> Response<E>
+            pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<E::Value, A>) -> Self
+            pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<E::Value, A>) -> Self
+        impl<E: EndEvent> Response<E>
             pub fn on_end<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<EditEnd, A>) -> Self
         impl<E> Clone for Response<E>
         impl<E> Copy for Response<E>
@@ -2373,7 +2371,6 @@ ScreenshotError
     enum ScreenshotError: Clone, Copy, Debug, Display, Eq, Error, PartialEq
         EmptyRegion
         Full
-        impl From<ScreenshotError> for PlayError
 
 Scroll
     struct Scroll<'a>: Configure, ConfigureDefaults (blanket), Debug
@@ -2432,7 +2429,7 @@ SegmentedTheme
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
 
 Sense
-    struct Sense: BitOr, Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, PartialEq
+    struct Sense: BitOr, Clone, Copy, Debug, Default, Eq, Hash, PartialEq
         pub const HOVER: Self
         pub const CLICK: Self
         pub const DRAG: Self
@@ -2490,7 +2487,7 @@ ShadowGeometry
         pub blur: f32
 
 ShadowKind
-    enum ShadowKind: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
+    enum ShadowKind: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, PartialEq, Serialize
         Drop
         Inset
 
@@ -2508,7 +2505,7 @@ Shape
         pub const fn mesh(mesh: &Mesh) -> MeshShape<'_>
 
 Shortcut
-    struct Shortcut: Clone, Copy, Debug, Display, DockTab (blanket), Eq, From<Key>, FromStr, Hash, PartialEq
+    struct Shortcut: Clone, Copy, Debug, Display, Eq, From<Key>, FromStr, Hash, PartialEq
         pub mods: ShortcutMods
         pub key: Key
         pub const fn new(mods: ShortcutMods, key: Key) -> Self
@@ -2517,7 +2514,7 @@ Shortcut
         pub fn matches(self, press: KeyPress) -> bool
 
 ShortcutMods
-    struct ShortcutMods: BitOr, Clone, Copy, Debug, Default, Display, DockTab (blanket), Eq, FromStr, Hash, PartialEq
+    struct ShortcutMods: BitOr, Clone, Copy, Debug, Default, Display, Eq, FromStr, Hash, PartialEq
         pub const CTRL: Self
         pub const SHIFT: Self
         pub const ALT: Self
@@ -2624,7 +2621,7 @@ SpaceSteps
         pub xl: f32
 
 Spacing
-    struct Spacing: Add, Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, Lerp, PartialEq, Pod, Serialize, Zeroable
+    struct Spacing: Add, Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, Lerp, PartialEq, Pod, Serialize, Zeroable
         pub const ZERO: Self
         pub fn to_array(self) -> [f32; 4]
         pub fn left(self) -> f32
@@ -2709,13 +2706,13 @@ SplitterTheme
         pub const fn from_parts(p: &Palette, m: &Metrics) -> Self
 
 Spread
-    enum Spread: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
+    enum Spread: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, PartialEq, Serialize
         Pad = 0
         Repeat = 1
         Reflect = 2
 
 SrgbaU8
-    struct SrgbaU8: Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, PartialEq, Pod, Zeroable
+    struct SrgbaU8: Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Pod, Zeroable
         pub r: u8
         pub g: u8
         pub b: u8
@@ -2781,6 +2778,7 @@ SurfaceError  [features: winit]
         Incompatible
         MissingSrgb
         MissingUsages { missing: TextureUsages }
+        impl From<SurfaceError> for SurfaceStartError
 
 SvgParseError
     struct SvgParseError: Debug, Display, Error
@@ -2874,7 +2872,7 @@ TabMove
         pub fn apply<T>(self, items: &mut [T])
 
 TabOperation
-    enum TabOperation: Clone, Copy, Debug, Eq, PartialEq
+    enum TabOperation: Clone, Copy, Debug, Eq, PartialEq, ValueEvent
         Activate(usize)
         Close(usize)
         Move(TabMove)
@@ -2944,7 +2942,7 @@ TabsTheme
         pub fn plan(&self, response: &Response, selection: Selection, text: TextStyle) -> LookPlan
 
 TargetFormat
-    struct TargetFormat: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
+    struct TargetFormat: Clone, Copy, Debug, Eq, Hash, PartialEq
         pub const RGBA8_SRGB: Self
         pub const RGBA16_FLOAT: Self
         pub fn new(format: TextureFormat) -> Self
@@ -3000,7 +2998,7 @@ TextEditTheme
         pub fn plan(&self, response: &Response, text: TextStyle) -> LookPlan
 
 TextEvent
-    enum TextEvent: Clone, Copy, Debug, Eq, PartialEq
+    enum TextEvent: Clone, Copy, Debug, EndEvent, Eq, PartialEq, ValueEvent
         Changed
         Committed
         Ended(EditEnd)
@@ -3100,7 +3098,7 @@ TextStyleOverrides
         pub const fn italic(self) -> Self
 
 TextWrap
-    enum TextWrap: Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, PartialEq
+    enum TextWrap: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
         SingleLine
         Scroll
         Truncate
@@ -3257,7 +3255,7 @@ UiCommands
         pub fn paste_into(&mut self, id: WidgetId)
 
 UiPreferences
-    struct UiPreferences: Clone, Copy, Debug, Default, Deserialize<'de>, DockTab (blanket), Eq, Hash, PartialEq, Serialize
+    struct UiPreferences: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, PartialEq, Serialize
         pub scheme: Preference<ColorScheme>
         pub motion: Preference<Reduction>
         pub transparency: Preference<Reduction>
@@ -3277,7 +3275,7 @@ UserScale
         pub const fn percent(self) -> u32
 
 VAlign
-    enum VAlign: Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, PartialEq
+    enum VAlign: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
         Auto = 0
         Top = 1
         Center = 2
@@ -3286,7 +3284,7 @@ VAlign
         impl From<VAlign> for Align
 
 Visibility
-    enum Visibility: Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, Ord, PartialEq, PartialOrd
+    enum Visibility: Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd
         Visible = 0
         Hidden = 1
         Collapsed = 2
@@ -3318,11 +3316,10 @@ WheelDelta
         pub const fn notches(notches: Vec2) -> Self
 
 WidgetId
-    struct WidgetId: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, NoUninit, PartialEq
+    struct WidgetId: Clone, Copy, Debug, Eq, Hash, NoUninit, PartialEq
         pub fn from_hash(h: impl Hash) -> Self
         pub fn with(self, h: impl Hash) -> Self
         pub fn auto() -> Self
-        impl<X> From<WidgetId> for Locator<X>
 
 WidgetLook
     struct WidgetLook: Clone, Debug, Default, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -3405,7 +3402,7 @@ WindowSettings
         pub const fn theme_mut(&mut self, scheme: ColorScheme) -> &mut LoadedTheme
 
 WindowToken
-    struct WindowToken: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
+    struct WindowToken: Clone, Copy, Debug, Eq, Hash, PartialEq
         pub 0: u64
 
 WinitHost  [features: winit]
@@ -3471,13 +3468,13 @@ ZoomPivot
         Center
 
 bytemuck
-    pub use bytemuck as bytemuck
+    pub use palantir_core::bytemuck as bytemuck
 
 fmt
     macro fmt!
 
 glam
-    pub use glam as glam
+    pub use palantir_core::glam as glam
 
 golden  [features: png]
     mod
@@ -3507,7 +3504,7 @@ golden::Tolerance  [features: png]
         pub fn diff(self, actual: &Image, expected: &Image) -> DiffReport
 
 wgpu
-    pub use wgpu as wgpu
+    pub use palantir_core::wgpu as wgpu
 
 widget
     mod
@@ -3582,6 +3579,10 @@ widget::DOUBLE_CLICK_INTERVAL
 widget::DOUBLE_CLICK_RADIUS
     const DOUBLE_CLICK_RADIUS: f32
 
+widget::EndEvent
+    trait EndEvent: 'static
+        fn ended(&self) -> Option<EditEnd>
+
 widget::Handler
     type Handler<P, S, E> = fn(&mut P, &mut S, WidgetInput<'_>, &mut HandlerCtx<'_, E>)
 
@@ -3619,7 +3620,6 @@ widget::Recorder
         pub const fn request_repaint(&mut self)
         pub fn request_repaint_after(&mut self, after: Duration)
         pub fn add_shape<S: PaintedBy<P>, P>(&mut self, shape: S, paint: P) -> Option<AddedShape<'_>>
-        pub fn fmt(&mut self, args: Arguments<'_>) -> InternedStr
         pub fn intern<'a>(&mut self, text: impl Into<TextInput<'a>>) -> InternedStr
         pub fn text(&self, text: InternedStr) -> &str
         pub fn response_for(&self, id: WidgetId) -> Response
@@ -3635,9 +3635,15 @@ widget::Recorder
         pub const fn modifiers(&mut self) -> Modifiers
 
 widget::Selection
-    enum Selection: Clone, Copy, Debug, Default, DockTab (blanket), Eq, From<bool>, Hash, PartialEq
+    enum Selection: Clone, Copy, Debug, Default, Eq, From<bool>, Hash, PartialEq
         Unselected
         Selected
+
+widget::ValueEvent
+    trait ValueEvent: 'static
+        type Value
+        fn changed(&self, id: WidgetId, window: &Window) -> Option<Self::Value>
+        fn committed(&self, id: WidgetId, window: &Window) -> Option<Self::Value>
 
 widget::Widget
     struct Widget: Configure, ConfigureDefaults (blanket), Debug
@@ -3729,9 +3735,11 @@ widget::domain::is_refractive_index
 
 ## Public but not exported
 
-Items declared `pub` that no path from the crate root reaches. A caller cannot name
-them; each one is either dead surface or a type that leaks through a signature.
+Items declared `pub` that no path from the crate root reaches: each of the crate's own,
+and of a workspace crate it builds on, those an exported declaration names. A caller
+cannot name them; each one is either dead surface or a type that leaks through a
+signature.
 
 ```text
-struct     palantir::widgets::bound_num::BoundNum
+(none)
 ```

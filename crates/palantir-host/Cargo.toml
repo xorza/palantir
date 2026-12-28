@@ -1,0 +1,63 @@
+[package]
+name = "palantir-host"
+version = "1.0.0"
+authors = ["xxorza <xxorza@gmail.com>"]
+categories = ["gui"]
+documentation = "https://docs.rs/palantir-host"
+edition = "2024"
+exclude = ["AGENTS.md", "CLAUDE.md"]
+keywords = ["palantir", "gui", "ui", "wgpu", "graphics"]
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+repository = "https://github.com/xorza/palantir"
+description = "The hosts of palantir: a winit window, an offscreen target and a test harness"
+
+[dependencies]
+arboard = { workspace = true, optional = true }
+bytemuck = { workspace = true }
+glam = { workspace = true }
+half = { workspace = true }
+log = { workspace = true }
+palantir-core = { workspace = true }
+palantir-render = { workspace = true }
+wgpu = { workspace = true }
+winit = { workspace = true, optional = true }
+
+# The widgets by their path alone, which `cargo publish` strips: they depend on this crate for
+# their own tests in turn.
+[dev-dependencies]
+palantir-widgets = { path = "../palantir-widgets", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, optional = true }
+
+# The system's settings (`host/winit/platform/`).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { workspace = true, optional = true }
+objc2-app-kit = { workspace = true, optional = true }
+objc2-foundation = { workspace = true, optional = true }
+
+[target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
+zbus = { workspace = true, optional = true }
+
+[features]
+internals = ["palantir-core/internals", "palantir-render/internals"]
+system-clipboard = ["dep:arboard"]
+suite-internals = [
+    "internals",
+    "palantir-core/suite-internals",
+    "palantir-render/suite-internals",
+    "palantir-widgets/suite-internals",
+]
+winit = [
+    "dep:winit",
+    "system-clipboard",
+    "dep:windows",
+    "dep:objc2",
+    "dep:objc2-app-kit",
+    "dep:objc2-foundation",
+    "dep:zbus",
+]
+
+[lints]
+workspace = true

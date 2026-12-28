@@ -1,0 +1,209 @@
+//! GPU side of native parametric strokes (cubic beziers, arcs, polyline segments, join billboards;
+//! see `CurveInstance::kind`). One `draw_indexed` per curve run covers its rows; an immutable
+//! index buffer subdivides each instance into [`SEGMENTS_PER_INSTANCE`] chords.
+
+use crate::gpu::pipeline::frame_variant::VariantTarget;
+use crate::gpu::pipeline::pass_recorder::PassRecorder;
+use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
+use crate::gpu::resource::gpu_ctx::GpuCtx;
+use crate::gpu::resource::pipeline_recipe::{self, Pipeline, PipelineRecipe, vertex_attr};
+use crate::gpu::resource::shader_body::{ShaderBody, ShaderConstant};
+use crate::renderer::render_buffer::curve_caps::CurveCaps;
+use crate::renderer::render_buffer::curve_instance::{CurveInstance, SEGMENTS_PER_INSTANCE};
+use crate::renderer::render_buffer::curve_kind::CurveKind;
+use palantir_core::parts::{FillKind, FilledBuffer, MITER_LIMIT, wgsl};
+use palantir_core::{Gpu, LineCap, Span};
+use std::mem::offset_of;
+
+#[doc(hidden)]
+pub const IDXS_PER_INSTANCE: u32 = 6 * SEGMENTS_PER_INSTANCE;
+#[doc(hidden)]
+pub const UNIQUE_VERTICES_PER_INSTANCE: u16 = 2 * (SEGMENTS_PER_INSTANCE as u16 + 1);
+#[doc(hidden)]
+pub const CURVE_IDXS: [u16; IDXS_PER_INSTANCE as usize] = curve_idxs();
+
+const fn curve_idxs() -> [u16; IDXS_PER_INSTANCE as usize] {
+    let mut idxs = [0; IDXS_PER_INSTANCE as usize];
+    let mut segment = 0;
+    while segment < SEGMENTS_PER_INSTANCE as u16 {
+        let vertex = 2 * segment;
+        let offset = 6 * segment as usize;
+        idxs[offset] = vertex;
+        idxs[offset + 1] = vertex + 2;
+        idxs[offset + 2] = vertex + 1;
+        idxs[offset + 3] = vertex + 1;
+        idxs[offset + 4] = vertex + 2;
+        idxs[offset + 5] = vertex + 3;
+        segment += 1;
+    }
+    idxs
+}
+
+const _: () = {
+    assert!(IDXS_PER_INSTANCE == 96);
+    assert!(UNIQUE_VERTICES_PER_INSTANCE == 34);
+};
+
+#[doc(hidden)]
+#[derive(Debug)]
+pub struct CurvePipeline {
+    instances: DynamicBuffer<CurveInstance>,
+    shader: wgpu::ShaderModule,
+    layout: wgpu::PipelineLayout,
+    idx_buffer: wgpu::Buffer,
+}
+
+#[doc(hidden)]
+impl CurvePipeline {
+    pub const SHADER: ShaderBody = ShaderBody {
+        label: "palantir.curve.shader",
+        wgsl: include_str!("shader.wgsl"),
+        includes: &[wgsl::FRAME, wgsl::GRADIENT_LUT],
+        constants: SHADER_CONSTANTS,
+    };
+
+    pub(crate) fn new(gpu: &Gpu, layout: &wgpu::PipelineLayout) -> Self {
+        let idxs: &[u8] = bytemuck::cast_slice(&CURVE_IDXS);
+        let idx_buffer = gpu.create_filled_buffer(
+            FilledBuffer {
+                label: "palantir.curve.indices",
+                size: (idxs.len() as u64).next_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT),
+                usage: wgpu::BufferUsages::INDEX,
+            },
+            &[idxs],
+        );
+        Self {
+            instances: DynamicBuffer::vertex(gpu, "palantir.curve.instances", 64),
+            shader: Self::SHADER.module(gpu),
+            layout: layout.clone(),
+            idx_buffer,
+        }
+    }
+
+    /// The half of the color pipeline `target` binds, per format.
+    pub(super) fn build(&self, gpu: &Gpu, target: VariantTarget) -> Pipeline {
+        target.variant.clipping.build(
+            gpu,
+            &PipelineRecipe {
+                vertex_buffers: &[Some(INSTANCE_LAYOUT)],
+                ..PipelineRecipe::color(
+                    "palantir.curve.pipeline",
+                    &self.shader,
+                    &self.layout,
+                    target.format,
+                )
+            },
+        )
+    }
+
+    pub(crate) fn upload(&mut self, ctx: &mut GpuCtx<'_>, instances: &[CurveInstance]) {
+        self.instances.upload_instances(ctx, instances);
+    }
+
+    pub(crate) fn draw_batch<'a>(
+        &'a self,
+        rec: &mut PassRecorder<'a>,
+        pipeline: &'a Pipeline,
+        instances: Span,
+    ) {
+        if instances.len == 0 {
+            return;
+        }
+        rec.pipeline(pipeline);
+        rec.vertex(0, &self.instances.buffer);
+        rec.index(&self.idx_buffer, wgpu::IndexFormat::Uint16);
+        rec.draw_indexed(0..IDXS_PER_INSTANCE, 0, instances.u32_range());
+    }
+}
+
+const CURVE_INSTANCE_ATTRS: [wgpu::VertexAttribute; 13] = [
+    vertex_attr(
+        0,
+        wgpu::VertexFormat::Float32x2,
+        offset_of!(CurveInstance, p0),
+    ),
+    vertex_attr(
+        1,
+        wgpu::VertexFormat::Float32x2,
+        offset_of!(CurveInstance, p1),
+    ),
+    vertex_attr(
+        2,
+        wgpu::VertexFormat::Float32x2,
+        offset_of!(CurveInstance, p2),
+    ),
+    vertex_attr(
+        3,
+        wgpu::VertexFormat::Float32x2,
+        offset_of!(CurveInstance, p3),
+    ),
+    // Spans the adjacent `t0` and `t1`.
+    vertex_attr(
+        4,
+        wgpu::VertexFormat::Float32x2,
+        offset_of!(CurveInstance, t0),
+    ),
+    vertex_attr(
+        5,
+        wgpu::VertexFormat::Float32,
+        offset_of!(CurveInstance, width),
+    ),
+    vertex_attr(
+        6,
+        wgpu::VertexFormat::Float16x4,
+        offset_of!(CurveInstance, color0),
+    ),
+    vertex_attr(
+        7,
+        wgpu::VertexFormat::Float16x4,
+        offset_of!(CurveInstance, color1),
+    ),
+    vertex_attr(
+        8,
+        wgpu::VertexFormat::Uint32,
+        offset_of!(CurveInstance, caps),
+    ),
+    vertex_attr(
+        9,
+        wgpu::VertexFormat::Uint32,
+        offset_of!(CurveInstance, fill_kind),
+    ),
+    vertex_attr(
+        10,
+        wgpu::VertexFormat::Uint32,
+        offset_of!(CurveInstance, fill_lut_row),
+    ),
+    vertex_attr(
+        11,
+        wgpu::VertexFormat::Uint32,
+        offset_of!(CurveInstance, kind),
+    ),
+    vertex_attr(
+        12,
+        wgpu::VertexFormat::Uint32,
+        offset_of!(CurveInstance, clip),
+    ),
+];
+
+const INSTANCE_LAYOUT: wgpu::VertexBufferLayout<'static> = pipeline_recipe::vertex_layout(
+    size_of::<CurveInstance>(),
+    wgpu::VertexStepMode::Instance,
+    &CURVE_INSTANCE_ATTRS,
+);
+
+const SHADER_CONSTANTS: &[ShaderConstant] = &[
+    ShaderConstant::uint("SEGMENTS_PER_INSTANCE", SEGMENTS_PER_INSTANCE),
+    ShaderConstant::float("MITER_LIMIT", MITER_LIMIT),
+    ShaderConstant::uint("CAP_MASK", CurveCaps::CAP_MASK),
+    ShaderConstant::uint("CAP_AT_START", CurveCaps::AT_START),
+    ShaderConstant::uint("CAP_AT_END", CurveCaps::AT_END),
+    ShaderConstant::uint("CAP_BUTT", LineCap::Butt as u32),
+    ShaderConstant::uint("CAP_ROUND", LineCap::Round as u32),
+    ShaderConstant::uint("KIND_ARC", CurveKind::ARC.bits()),
+    ShaderConstant::uint("KIND_SEGMENT", CurveKind::SEGMENT.bits()),
+    ShaderConstant::uint("KIND_JOIN_ROUND", CurveKind::JOIN_ROUND.bits()),
+    ShaderConstant::uint("KIND_JOIN_BEVEL", CurveKind::JOIN_BEVEL.bits()),
+    ShaderConstant::uint("KIND_JOIN_MITER", CurveKind::JOIN_MITER.bits()),
+    ShaderConstant::uint("FILL_TAG_MASK", FillKind::TAG_MASK),
+    ShaderConstant::uint("FILL_RAMP", FillKind::TAG_RAMP),
+];

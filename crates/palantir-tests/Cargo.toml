@@ -1,0 +1,42 @@
+[package]
+name = "palantir-tests"
+version = "1.0.0"
+authors = ["xxorza <xxorza@gmail.com>"]
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+repository = "https://github.com/xorza/palantir"
+description = "The tests and benches of palantir that need more than their own crate"
+
+[lib]
+bench = false
+
+[dependencies]
+bytemuck = { workspace = true }
+criterion = { workspace = true }
+glam = { workspace = true }
+half = { workspace = true }
+log = { workspace = true }
+naga = { workspace = true }
+palantir = { workspace = true, features = ["internals"] }
+palantir-core = { workspace = true }
+palantir-derive = { workspace = true }
+palantir-host = { workspace = true }
+palantir-render = { workspace = true }
+palantir-widgets = { workspace = true }
+rustc-hash = { workspace = true }
+wgpu = { workspace = true }
+
+[features]
+gpu-debug-markers = ["palantir/gpu-debug-markers"]
+png = ["palantir/png"]
+suite-internals = [
+    "palantir-core/suite-internals",
+    "palantir-host/suite-internals",
+    "palantir-render/suite-internals",
+    "palantir-widgets/suite-internals",
+]
+winit = ["palantir/winit"]
+
+[lints]
+workspace = true

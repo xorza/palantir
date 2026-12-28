@@ -1,0 +1,118 @@
+//! Palantir's stock effects: the two press ripples and the two materials, loaded by every registry
+//! from its start under names in palantir's reserved prefix, so a theme names them as an app's.
+
+use std::sync::LazyLock;
+
+use crate::effect::effect_module::EffectModule;
+use crate::effect::effect_source::{EffectSource, ReducedEffect};
+use crate::primitives::effect::backdrop_reach::BackdropReach;
+use crate::primitives::effect::effect_kind::{BackdropEffect, ColorEffect, EffectKind};
+use crate::primitives::effect::effect_name::EffectName;
+use crate::primitives::effect::effect_params::EffectParams;
+use crate::primitives::effect::frosted_params::FrostedParams;
+use crate::primitives::effect::glass_params::GlassParams;
+use crate::primitives::effect::press_params::PressParams;
+use crate::primitives::paint::material::lens_optics::{
+    LINE_C, LINE_D, LINE_F, SPECTRUM_RED, SPECTRUM_SAMPLES, SPECTRUM_VIOLET,
+};
+
+/// Each stock effect with its source and module, checked once a process through
+/// [`EffectSource::check`] as an app's effect is, so every registry takes the module instead of
+/// parsing and validating the WGSL again, as the `regex` crate's documentation compiles a pattern
+/// once into a static. Refused: checking at build time, a second load path that skips the check an
+/// app's effect takes.
+pub fn effects() -> &'static StockEffects {
+    static EFFECTS: LazyLock<StockEffects> = LazyLock::new(StockEffects::check);
+    &EFFECTS
+}
+
+/// The stock effects by their parameter types, in load order: an alternative before what names it.
+#[derive(Debug)]
+pub struct StockEffects {
+    pub press: [StockEffect<PressParams, ColorEffect>; 2],
+    pub frosted: StockEffect<FrostedParams, BackdropEffect>,
+    pub glass: StockEffect<GlassParams, BackdropEffect>,
+}
+
+#[derive(Debug)]
+pub struct StockEffect<U: EffectParams, K: EffectKind> {
+    pub(crate) name: EffectName<U, K>,
+    pub source: EffectSource<U, K>,
+    pub module: EffectModule,
+}
+
+impl StockEffects {
+    /// Each stock effect, checked.
+    ///
+    /// # Panics
+    ///
+    /// When a stock effect fails its contract, a logic error of palantir's.
+    fn check() -> Self {
+        Self {
+            press: [
+                StockEffect::check(
+                    EffectName::RIPPLE,
+                    EffectSource::new(concat!(
+                        include_str!("press.wgsl"),
+                        include_str!("ripple.wgsl")
+                    )),
+                ),
+                StockEffect::check(
+                    EffectName::SPARKLE,
+                    EffectSource::new(concat!(
+                        include_str!("press.wgsl"),
+                        include_str!("sparkle.wgsl")
+                    ))
+                    .power_saver(ReducedEffect::Other(EffectName::RIPPLE)),
+                ),
+            ],
+            frosted: StockEffect::check(
+                EffectName::FROSTED,
+                EffectSource::new(concat!(
+                    include_str!("material.wgsl"),
+                    include_str!("frosted.wgsl")
+                )),
+            ),
+            glass: StockEffect::check(
+                EffectName::GLASS,
+                EffectSource::new(glass_wgsl()).reach(|input| BackdropReach::Lens(input.lens)),
+            ),
+        }
+    }
+}
+
+impl<U: EffectParams, K: EffectKind> StockEffect<U, K> {
+    /// `source` under `name`, with the module checking it makes.
+    ///
+    /// # Panics
+    ///
+    /// When `source` fails its contract.
+    fn check(name: EffectName<U, K>, source: EffectSource<U, K>) -> Self {
+        let module = source.check().unwrap_or_else(|error| {
+            panic!(
+                "stock effect `{}` fails its contract: {error:?}",
+                name.name()
+            )
+        });
+        Self {
+            name,
+            source,
+            module,
+        }
+    }
+}
+
+/// The glass's WGSL, with the optics' constants the Rust types own.
+pub fn glass_wgsl() -> String {
+    format!(
+        "{}{}",
+        include_str!("material.wgsl"),
+        include_str!("glass.wgsl")
+    )
+    .replace("/*{LINE_D}*/", &format!("{LINE_D:?}"))
+    .replace("/*{LINE_F}*/", &format!("{LINE_F:?}"))
+    .replace("/*{LINE_C}*/", &format!("{LINE_C:?}"))
+    .replace("/*{SPECTRUM_RED}*/", &format!("{SPECTRUM_RED:?}"))
+    .replace("/*{SPECTRUM_VIOLET}*/", &format!("{SPECTRUM_VIOLET:?}"))
+    .replace("/*{SPECTRUM_SAMPLES}*/", &format!("{SPECTRUM_SAMPLES}u"))
+}

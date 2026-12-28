@@ -1,0 +1,311 @@
+//! [`EffectDevice`]: the layouts and the instance layout every effect's pipeline builds over, and
+//! the build of one.
+
+use std::array;
+use std::mem::offset_of;
+
+use crate::gpu::pipeline::clip_variant::Clipping;
+use crate::gpu::pipeline::shape_template;
+use crate::gpu::resource::pipeline_recipe::{self, Pipeline, PipelineRecipe, vertex_attr};
+use crate::gpu::resource::texture_binding::{self, TextureBinding};
+use crate::renderer::render_buffer::effect_draw_row::{EffectInstance, EffectKey};
+use crate::renderer::render_buffer::shape_form::ShapeForm;
+use crate::renderer::render_buffer::template_cover::TemplateCover;
+use palantir_core::Gpu;
+use palantir_core::parts::MAX_IMAGE_SLOTS;
+#[cfg(doc)]
+use palantir_core::parts::{BACKDROPS_GROUP, IMAGES_GROUP, WORDS_GROUP};
+use palantir_core::parts::{EffectId, EffectModule, HALO_OVERRIDE, KindId, TRIANGLE_OVERRIDE};
+
+/// The layouts every effect's pipeline builds over: the frame group (with the gradient rows a
+/// material's box reads), the images at [`IMAGES_GROUP`], a backdrop effect's results at
+/// [`BACKDROPS_GROUP`], the parameter words at [`WORDS_GROUP`], and the immediates.
+#[derive(Debug)]
+pub(crate) struct EffectDevice {
+    pub(crate) group: wgpu::BindGroupLayout,
+    /// A color effect's layout, at each count of image slots from 0.
+    color: [wgpu::PipelineLayout; MAX_IMAGE_SLOTS as usize + 1],
+    /// A backdrop effect's layout, at each count of image slots from 0.
+    backdrop: [wgpu::PipelineLayout; MAX_IMAGE_SLOTS as usize + 1],
+}
+
+impl EffectDevice {
+    pub(crate) fn new(gpu: &Gpu, binding: &TextureBinding) -> Self {
+        let group = gpu
+            .device
+            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("palantir.effect.bind_group_layout"),
+                entries: &[texture_binding::storage_entry(0)],
+            });
+        let images = |slots: usize| match u8::try_from(slots).unwrap() {
+            0 => None,
+            slots => Some(binding.images_layout(slots)),
+        };
+        let color = array::from_fn(|slots| {
+            gpu.pipeline_layout(
+                "palantir.effect.pipeline_layout",
+                &[
+                    Some(binding.frame_layout()),
+                    images(slots),
+                    None,
+                    Some(&group),
+                ],
+            )
+        });
+        let backdrop = array::from_fn(|slots| {
+            gpu.pipeline_layout(
+                "palantir.effect.backdrop.pipeline_layout",
+                &[
+                    Some(binding.frame_layout()),
+                    images(slots),
+                    Some(binding.backdrop_layout()),
+                    Some(&group),
+                ],
+            )
+        });
+        Self {
+            group,
+            color,
+            backdrop,
+        }
+    }
+
+    fn pipeline(&self, module: &EffectModule) -> &wgpu::PipelineLayout {
+        let layouts = match module.kind {
+            KindId::Color => &self.color,
+            KindId::Backdrop => &self.backdrop,
+        };
+        &layouts[usize::from(module.image_slots)]
+    }
+
+    /// `module`'s text compiled once per effect, as the forms differ only in override constants.
+    pub(crate) fn shader(gpu: &Gpu, effect: EffectId, module: &EffectModule) -> wgpu::ShaderModule {
+        gpu.device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(&format!("palantir.effect.{}", effect.0)),
+                source: wgpu::ShaderSource::Wgsl(module.text.as_str().into()),
+            })
+    }
+
+    /// The half of an effect's pipeline `target` names, its one stage pinned to its form. A
+    /// backdrop effect also draws a material's box and dithers the result before an 8-bit sRGB
+    /// target stores it.
+    ///
+    /// # Panics
+    ///
+    /// For a [`ShapeForm::Rect`], as an effect draws its shape's template.
+    pub(crate) fn build(&self, gpu: &Gpu, target: EffectTarget<'_>) -> Pipeline {
+        let EffectTarget {
+            module,
+            shader,
+            key:
+                EffectKey {
+                    effect,
+                    form,
+                    cover,
+                },
+            format,
+            clipping,
+        } = target;
+        assert!(
+            form != ShapeForm::Rect,
+            "an effect draws its shape's template"
+        );
+        assert!(
+            module.kind == KindId::Color || cover == TemplateCover::Whole,
+            "a halo is a color effect's"
+        );
+        let pinned = |on: bool| f64::from(u8::from(on));
+        let shape = [
+            (TRIANGLE_OVERRIDE, pinned(form == ShapeForm::Triangle)),
+            (HALO_OVERRIDE, pinned(cover == TemplateCover::Rim)),
+        ];
+        let backdrop = [
+            shape[0],
+            shape[1],
+            (
+                "PALANTIR_DITHER_SRGB8",
+                pinned(format.has_srgb_suffix() && format.target_pixel_byte_cost() == Some(4)),
+            ),
+        ];
+        // Only the material path, which a backdrop effect alone holds, declares the dither.
+        let constants: &[(&str, f64)] = match module.kind {
+            KindId::Color => &shape,
+            KindId::Backdrop => &backdrop,
+        };
+        let label = format!("palantir.effect.{}.{form:?}.{cover:?}", effect.0);
+        let recipe = PipelineRecipe {
+            vertex_entry: "palantir_vs",
+            fragment_entry: "palantir_fs",
+            vertex_buffers: &[Some(INSTANCE_LAYOUT)],
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            blend: Some(BLEND),
+            constants,
+            ..PipelineRecipe::color(&label, shader, self.pipeline(module), format)
+        };
+        clipping.build(gpu, &recipe)
+    }
+}
+
+/// `src·One + dst·Src1` on every channel: the effect's `color` plus what is under it weighted by
+/// its `under`, giving over, add, multiply and screen through one pipeline, with the coverage
+/// applied exactly as the blend is linear in it. Refused: a pipeline per blend mode (Godot's
+/// render modes); source-over alone, which sends multiply and screen through a copy, as wgpu
+/// has no framebuffer fetch (wgpu#10148).
+const BLEND: wgpu::BlendState = wgpu::BlendState {
+    color: wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::One,
+        dst_factor: wgpu::BlendFactor::Src1,
+        operation: wgpu::BlendOperation::Add,
+    },
+    alpha: wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::One,
+        dst_factor: wgpu::BlendFactor::Src1,
+        operation: wgpu::BlendOperation::Add,
+    },
+};
+
+const INSTANCE_ATTRS: [wgpu::VertexAttribute; 12] = {
+    let h = shape_template::HEADER_ATTRS;
+    let at = shape_template::HEADER_LOCATIONS;
+    [
+        h[0],
+        h[1],
+        h[2],
+        h[3],
+        h[4],
+        h[5],
+        vertex_attr(
+            at,
+            wgpu::VertexFormat::Float32x3,
+            offset_of!(EffectInstance, time),
+        ),
+        vertex_attr(
+            at + 1,
+            wgpu::VertexFormat::Uint32,
+            offset_of!(EffectInstance, params),
+        ),
+        vertex_attr(
+            at + 2,
+            wgpu::VertexFormat::Uint32,
+            offset_of!(EffectInstance, backdrop_idx),
+        ),
+        vertex_attr(
+            at + 3,
+            wgpu::VertexFormat::Uint32,
+            offset_of!(EffectInstance, flags),
+        ),
+        vertex_attr(
+            at + 4,
+            wgpu::VertexFormat::Float32,
+            offset_of!(EffectInstance, border_width),
+        ),
+        vertex_attr(
+            at + 5,
+            wgpu::VertexFormat::Float32,
+            offset_of!(EffectInstance, reach),
+        ),
+    ]
+};
+
+const _: () = {
+    assert!(offset_of!(EffectInstance, header) == 0);
+    assert!(
+        offset_of!(EffectInstance, opacity) == offset_of!(EffectInstance, time) + size_of::<f32>()
+    );
+    assert!(
+        offset_of!(EffectInstance, scale) == offset_of!(EffectInstance, opacity) + size_of::<f32>()
+    );
+};
+
+const INSTANCE_LAYOUT: wgpu::VertexBufferLayout<'static> = pipeline_recipe::vertex_layout(
+    size_of::<EffectInstance>(),
+    wgpu::VertexStepMode::Instance,
+    &INSTANCE_ATTRS,
+);
+
+/// What one of an effect's pipelines is built for: the effect and form `key` names, from `module`
+/// through its compiled `shader`, against `format`, the half of its
+/// [`ClipVariant`](crate::gpu::pipeline::clip_variant::ClipVariant) `clipping` binds.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct EffectTarget<'a> {
+    pub(crate) module: &'a EffectModule,
+    pub(crate) shader: &'a wgpu::ShaderModule,
+    pub(crate) key: EffectKey,
+    pub(crate) format: wgpu::TextureFormat,
+    pub(crate) clipping: Clipping,
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::gpu::pipeline::clip_variant::Clipping;
+    use crate::gpu::pipeline::effect_pipeline::effect_device::{EffectDevice, EffectTarget};
+    use crate::gpu::resource::texture_binding::TextureBinding;
+    use crate::gpu::test_gpu::headless_test_gpu;
+    use crate::renderer::render_buffer::effect_draw_row::EffectKey;
+    use crate::renderer::render_buffer::shape_form::ShapeForm;
+    use crate::renderer::render_buffer::template_cover::TemplateCover;
+    use palantir_core::internals::{ContractSpec, ParamsLayout, contract};
+    use palantir_core::parts::{EffectId, KindId};
+    use palantir_core::suite_internals::panic_probe;
+
+    /// A color and a backdrop effect each build a box and a triangle, clipless and clipped; a
+    /// rect's one quad is refused. A color effect builds its halo, and a backdrop effect's is
+    /// refused.
+    #[test]
+    fn an_effect_builds_each_form_it_draws() {
+        let gpu = headless_test_gpu();
+        let device = EffectDevice::new(&gpu, &TextureBinding::new(&gpu));
+        let spec = |kind| ContractSpec {
+            kind,
+            params: ParamsLayout {
+                fields: &[],
+                size: 0,
+            },
+            image_slots: 0,
+        };
+        for kind in [KindId::Color, KindId::Backdrop] {
+            let module = contract::check(
+                "fn effect(input: EffectInput) -> EffectOutput {
+                    return effect_over(vec4<f32>(1.0));
+                }",
+                spec(kind),
+            )
+            .unwrap();
+            let shader = EffectDevice::shader(&gpu, EffectId(0), &module);
+            let covered = |form, cover, clipping| EffectTarget {
+                module: &module,
+                shader: &shader,
+                key: EffectKey {
+                    effect: EffectId(0),
+                    form,
+                    cover,
+                },
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                clipping,
+            };
+            for form in [ShapeForm::Box, ShapeForm::Triangle] {
+                for clipping in Clipping::ALL {
+                    device.build(&gpu, covered(form, TemplateCover::Whole, clipping));
+                }
+            }
+            panic_probe::assert_panics_with("an effect draws its shape's template", || {
+                device.build(
+                    &gpu,
+                    covered(ShapeForm::Rect, TemplateCover::Whole, Clipping::Off),
+                );
+            });
+            let rim = covered(ShapeForm::Box, TemplateCover::Rim, Clipping::Off);
+            match kind {
+                KindId::Color => {
+                    device.build(&gpu, rim);
+                }
+                KindId::Backdrop => {
+                    panic_probe::assert_panics_with("a halo is a color effect's", || {
+                        device.build(&gpu, rim);
+                    });
+                }
+            }
+        }
+    }
+}

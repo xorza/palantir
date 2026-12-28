@@ -1,0 +1,170 @@
+//! [`StagingTarget`]: the small render target a device whose passes move their whole target draws
+//! a frame's writes to its pages into, which copies then take onto the pages.
+
+use crate::gpu::resource::color_pass;
+use crate::gpu::resource::decaying_texture::DecayingTexture;
+use crate::gpu::resource::viewed_texture::ViewedTexture;
+use crate::gpu::texel::{TargetSpec, TexelRegion};
+use glam::UVec2;
+use palantir_core::Gpu;
+use palantir_core::parts::{ExpiryWindow, URect};
+
+/// A render target a frame's small writes to large textures land in first, each copied onto its
+/// texture after, for a device whose passes load and store their whole target
+/// ([`PassTraffic::WholeTarget`](palantir_core::parts::PassTraffic::WholeTarget)). A
+/// pass over a page for a few texels loads and stores all of them, 2.2 to 5.1 ms on V3D at 2048²,
+/// where a copy takes only its rectangle (`src/gpu/AGENTS.md`, Atlases). Every pass over it
+/// clears it. It grows to a frame's need and steps down to the peak of an expiry window, going
+/// where none drew into it (`src/gpu/AGENTS.md`, GPU memory). Refused: a render area limited to
+/// the written texels, which wgpu does not expose; a compute pass storing the texels, a second
+/// form of each draw and storage on every page.
+#[derive(Debug)]
+pub(crate) struct StagingTarget {
+    label: &'static str,
+    format: wgpu::TextureFormat,
+    target: DecayingTexture<ViewedTexture>,
+    window: ExpiryWindow,
+}
+
+impl StagingTarget {
+    pub(crate) const fn new(label: &'static str, format: wgpu::TextureFormat) -> Self {
+        Self {
+            label,
+            format,
+            target: DecayingTexture::new(),
+            window: ExpiryWindow::NEW,
+        }
+    }
+
+    /// Hold at least `size` texels, made again larger, each edge rounded up to a granule and held
+    /// to the device's edge, where it holds less.
+    pub(crate) fn reserve(&mut self, gpu: &Gpu, size: UVec2) {
+        let made = self.maker(gpu);
+        let ceiling = gpu.max_texture_dimension().get();
+        self.target.reserve(size, ceiling, made);
+    }
+
+    fn maker<'a>(&self, gpu: &'a Gpu) -> impl Fn(UVec2) -> ViewedTexture + use<'a> {
+        let (label, format) = (self.label, self.format);
+        move |size| {
+            let spec = TargetSpec {
+                label,
+                size,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            };
+            ViewedTexture::new(gpu, spec)
+        }
+    }
+
+    pub(crate) fn size(&self) -> UVec2 {
+        self.target.extent()
+    }
+
+    pub(crate) fn begin_pass<'e>(
+        &self,
+        encoder: &'e mut wgpu::CommandEncoder,
+    ) -> wgpu::RenderPass<'e> {
+        let target = self
+            .target
+            .get()
+            .expect("a staging is reserved before a pass");
+        color_pass::begin(
+            encoder,
+            self.label,
+            &target.view,
+            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+        )
+    }
+
+    /// Copy its texels `from` onto `to` at `at`, after the pass that drew them.
+    pub(crate) fn copy_to(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        from: URect,
+        to: &wgpu::Texture,
+        at: UVec2,
+    ) {
+        let target = self
+            .target
+            .get()
+            .expect("a staging is reserved before a copy");
+        TexelRegion {
+            texture: &target.texture,
+            rect: from,
+        }
+        .copy_onto(encoder, to, at);
+    }
+
+    /// Drop the texture between two frames, as the system runs short of memory.
+    pub(crate) fn purge(&mut self) {
+        self.target.purge();
+    }
+
+    /// At the end of the expiry window display frame `frame` closes, make the texture again at the
+    /// window's peak, which each [`Self::reserve`] notes, or drop it where no frame drew into it.
+    pub(crate) fn decay(&mut self, gpu: &Gpu, frame: u64) {
+        if !self.window.ends(frame) {
+            return;
+        }
+        let made = self.maker(gpu);
+        let ceiling = gpu.max_texture_dimension().get();
+        self.target.step_down(ceiling, made);
+    }
+}
+
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
+    use crate::gpu::resource::staging_target::StagingTarget;
+
+    impl StagingTarget {
+        /// `None` before its first reserve or after a window that drew nothing.
+        pub(crate) fn texture(&self) -> Option<&wgpu::Texture> {
+            self.target.get().map(|target| &target.texture)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::gpu::resource::staging_target::StagingTarget;
+    use crate::gpu::test_gpu::headless_test_gpu;
+    use glam::UVec2;
+    use palantir_core::parts::EXPIRY_FRAMES;
+
+    /// A staging grows in granules to a frame's need, keeps its texture through a window whose
+    /// peak it holds, steps down after one with a smaller peak, and goes after one that drew
+    /// nothing: 300 × 40 takes 512 × 256; a window of 600 × 40 grows it to 768 × 256 at once; a
+    /// window of peak 300 × 40 makes it 512 × 256 at its end, the next of that peak keeps it.
+    #[test]
+    fn a_staging_grows_to_need_and_steps_down_to_a_window_s_peak() {
+        let gpu = headless_test_gpu();
+        let mut staging = StagingTarget::new("test.staging", wgpu::TextureFormat::R8Unorm);
+        assert_eq!(staging.size(), UVec2::ZERO);
+        let small = UVec2::new(300, 40);
+        let wide = UVec2::new(600, 40);
+        let mut frame = 0;
+        let mut window = |staging: &mut StagingTarget, need: UVec2| {
+            for _ in 0..EXPIRY_FRAMES {
+                staging.reserve(&gpu, need);
+                staging.decay(&gpu, frame);
+                frame += 1;
+            }
+        };
+        staging.reserve(&gpu, small);
+        assert_eq!(staging.size(), UVec2::new(512, 256));
+        window(&mut staging, wide);
+        assert_eq!(staging.size(), UVec2::new(768, 256));
+        window(&mut staging, small);
+        assert_eq!(staging.size(), UVec2::new(512, 256), "stepped down");
+        let kept = staging.texture().cloned();
+        window(&mut staging, small);
+        assert_eq!(
+            staging.texture().cloned(),
+            kept,
+            "a window at its size keeps it"
+        );
+        window(&mut staging, UVec2::ZERO);
+        assert!(staging.texture().is_none(), "a window of none drops it");
+    }
+}

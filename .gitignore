@@ -2,8 +2,8 @@
 **/tmp/
 **/.tmp/
 **/.DS_Store
-palantir-showcase/tests/visual/golden/
-palantir-showcase/tests/visual/output/
+examples/palantir-showcase/tests/visual/golden/
+examples/palantir-showcase/tests/visual/output/
 .claude/scheduled_tasks.lock
 docs/screens
 dhat-heap.json

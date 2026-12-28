@@ -1,0 +1,129 @@
+//! One backdrop of a frame: what its capture reads and where its result comes from.
+
+use crate::renderer::render_buffer::gpu_fill::GpuFill;
+use crate::renderer::row_table::lut_row::LutRow;
+use palantir_core::Rect;
+use palantir_core::parts::{BackdropKey, BlurPlan, FillAxis, FillKind, RgbaF16, URect};
+
+/// What a backdrop's result is: the backdrop, the screen its capture reads, its blur, and the
+/// texels the result covers. The backdrop ledger decides it before a frame encodes.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BackdropCapture {
+    /// The backdrop across frames, which its cached blur keys on.
+    pub key: BackdropKey,
+    /// The physical px the backdrop's capture reads, inside the surface.
+    pub footprint: URect,
+    pub plan: BlurPlan,
+    /// The texels of the plan's last level the result covers: its held capture's, or this
+    /// frame's where it takes a new one.
+    pub region: URect,
+}
+
+/// A backdrop the composer met: its captured result, by the capture the backdrop ledger decided
+/// and where it comes from this frame. Its effect instance's `backdrop` indexes
+/// [`RenderBuffer::backdrops`](crate::renderer::render_buffer::RenderBuffer::backdrops).
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BackdropRow {
+    /// The physical rect the composite reads, a read past it reading its edge: a backdrop
+    /// effect's rect grown by its reach, or a material's footprint.
+    pub reads: Rect,
+    /// What a material's stage holds its result to and lays over it; `None` for an app's backdrop
+    /// effect, which reads it as it likes.
+    pub look: Option<MaterialLook>,
+    pub capture: BackdropCapture,
+    pub source: BackdropSource,
+}
+
+/// What a material's stage does to what its effect shows, lengths in physical px: the luminance
+/// bound, and the solid fill and the border over it, each faded by a paint animation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MaterialLook {
+    /// The highest relative luminance the material shows under its fill.
+    pub(crate) max_luminance: f32,
+    /// The lowest relative luminance the material shows under its fill; 0 for none.
+    pub(crate) min_luminance: f32,
+    /// The box's fill: a straight linear color, or the multiplier on the gradient its lanes name.
+    pub(crate) fill: GpuFill,
+    /// The gradient's geometry in the box's 0..1 frame; zero for a solid.
+    pub(crate) fill_axis: FillAxis,
+    /// Straight alpha, linear.
+    pub(crate) border_color: RgbaF16,
+    pub(crate) border_width: f32,
+}
+
+impl MaterialLook {
+    pub(crate) const PLAIN: Self = Self {
+        max_luminance: 65504.0,
+        min_luminance: 0.0,
+        fill: GpuFill {
+            color: RgbaF16::TRANSPARENT,
+            kind: FillKind::SOLID,
+            lut_row: LutRow::FALLBACK,
+        },
+        fill_axis: FillAxis::ZERO,
+        border_color: RgbaF16::TRANSPARENT,
+        border_width: 0.0,
+    };
+}
+
+/// Where a backdrop's result comes from on one frame, as the composer sets it from its
+/// [`BackdropTicket`](crate::renderer::backdrop_captures::BackdropTicket).
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BackdropSource {
+    /// Its held result serves.
+    Held,
+    /// It captures the pixels painted before it out of the target and blurs them, repainting its
+    /// footprint on a partial frame. The main pass breaks after `runs[..barrier]` to copy it.
+    Capture { barrier: u32 },
+    /// Nothing is painted before it, so its backdrop is the clear, which a blur leaves as it is:
+    /// it neither captures nor blurs.
+    Clear,
+    /// A later opaque quad over the whole surface folded into the clear and dropped the draw. It
+    /// shows nothing and neither captures nor blurs.
+    Hidden,
+}
+
+#[doc(hidden)]
+impl BackdropSource {
+    pub const fn is_new(self) -> bool {
+        matches!(self, Self::Capture { .. } | Self::Clear)
+    }
+}
+
+#[doc(hidden)]
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::renderer::render_buffer::backdrop_row::{
+        BackdropCapture, BackdropRow, BackdropSource, MaterialLook,
+    };
+    use palantir_core::parts::{BackdropKey, BlurPlan, URect};
+
+    impl BackdropRow {
+        /// Backdrop `i` of the owner `"backdrop"`, reading `footprint` blurred by `plan`: no
+        /// luminance bound, fill or border; its region is `footprint` on the lattice.
+        pub fn fixture(i: u32, footprint: URect, plan: BlurPlan) -> Self {
+            Self {
+                reads: footprint.into(),
+                look: Some(MaterialLook::PLAIN),
+                capture: BackdropCapture {
+                    key: BackdropKey::fixture(i),
+                    footprint,
+                    plan,
+                    region: plan
+                        .region(footprint, footprint.max())
+                        .expect("a fixture's footprint paints"),
+                },
+                source: BackdropSource::Held,
+            }
+        }
+
+        #[must_use]
+        pub const fn with_source(mut self, source: BackdropSource) -> Self {
+            self.source = source;
+            self
+        }
+    }
+}

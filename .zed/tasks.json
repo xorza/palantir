@@ -8,5 +8,25 @@
         "use_new_terminal": false,
         "allow_concurrent_runs": false,
         "reveal": "always"
+    },
+    {
+        "label": "Run first showcase",
+        "command": "cargo",
+        "args": ["run", "--profile", "release-dev", "-p", "palantir-showcase"],
+        "env": { "RUST_BACKTRACE": "1" },
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "Run counter",
+        "command": "cargo",
+        "args": ["run", "--profile", "release-dev", "-p", "counter"],
+        "env": { "RUST_BACKTRACE": "1" },
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
     }
 ]

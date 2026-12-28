@@ -1,0 +1,42 @@
+[package]
+name = "palantir-widgets"
+version = "1.0.0"
+authors = ["xxorza <xxorza@gmail.com>"]
+categories = ["gui"]
+documentation = "https://docs.rs/palantir-widgets"
+edition = "2024"
+exclude = ["AGENTS.md", "CLAUDE.md"]
+keywords = ["palantir", "gui", "ui", "wgpu", "graphics"]
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+repository = "https://github.com/xorza/palantir"
+description = "The widgets of palantir"
+
+[dependencies]
+bytemuck = { workspace = true }
+glam = { workspace = true }
+palantir-core = { workspace = true }
+palantir-derive = { workspace = true }
+serde = { workspace = true }
+tinyvec = { workspace = true }
+unicode-segmentation = { workspace = true }
+
+# The host by its path alone, which `cargo publish` strips: it depends on this crate for its own
+# tests in turn.
+[dev-dependencies]
+palantir-host = { path = "../palantir-host", default-features = false }
+palantir-render = { workspace = true }
+ron = { workspace = true }
+static_assertions = { workspace = true }
+
+[features]
+internals = ["palantir-core/internals"]
+suite-internals = [
+    "internals",
+    "palantir-core/suite-internals",
+    "palantir-host/suite-internals",
+    "palantir-render/suite-internals",
+]
+
+[lints]
+workspace = true

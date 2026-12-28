@@ -1,0 +1,167 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
+use glam::UVec2;
+
+use crate::image_registry::ImageRegistry;
+use crate::image_registry::error::ImageSizeError;
+use crate::primitives::identity::texture_id::TextureId;
+use crate::primitives::paint::image::Image;
+
+/// RAII owner of a registered image's GPU texture, from
+/// [`Assets::load_image`](crate::Assets::load_image) or [`Assets::stream_image`](crate::Assets::stream_image); the
+/// texture lives until the last clone drops.
+/// Reference it from [`ImagePaint`](crate::ImagePaint) each frame. Not `Copy`.
+#[must_use = "hold the ImageHandle to keep its GPU texture alive — \
+              discarding it (e.g. ignoring load_image's return) frees \
+              the texture, so the image never renders"]
+#[derive(Clone, Debug)]
+pub struct ImageHandle {
+    inner: Rc<ImageToken>,
+}
+
+#[derive(Debug)]
+struct ImageToken {
+    id: TextureId,
+    size: UVec2,
+    /// Counts updates, so the shape hash and damage move when a texture is rewritten under the
+    /// same id. Shared with the store while the image streams, which counts its landing.
+    generation: Rc<Cell<u32>>,
+    registry: ImageRegistry,
+}
+
+impl Drop for ImageToken {
+    fn drop(&mut self) {
+        self.registry.free(self.id);
+    }
+}
+
+impl ImageHandle {
+    #[doc(hidden)]
+    pub fn new(id: TextureId, image: &Image, registry: ImageRegistry) -> Self {
+        registry
+            .write(id, image)
+            .expect("registration measured the image against this device's limit");
+        Self {
+            inner: Rc::new(ImageToken {
+                id,
+                size: image.size,
+                generation: Rc::default(),
+                registry,
+            }),
+        }
+    }
+
+    /// An image whose texels land over the next frames ([`ImageStore::stream`]).
+    ///
+    /// [`ImageStore::stream`]: crate::image_registry::image_store::ImageStore::stream
+    #[doc(hidden)]
+    pub fn stream(id: TextureId, image: Image, registry: ImageRegistry) -> Self {
+        let size = image.size;
+        let generation = Rc::default();
+        registry.stream(id, image, Rc::clone(&generation));
+        Self {
+            inner: Rc::new(ImageToken {
+                id,
+                size,
+                generation,
+                registry,
+            }),
+        }
+    }
+
+    /// Stable per-registration id (never `TextureId(0)`), keying the GPU texture store and damage
+    /// hash.
+    #[inline]
+    #[doc(hidden)]
+    pub fn id(&self) -> TextureId {
+        self.inner.id
+    }
+
+    /// Pixel size.
+    #[inline]
+    pub fn size(&self) -> UVec2 {
+        self.inner.size
+    }
+
+    #[inline]
+    #[doc(hidden)]
+    pub fn generation(&self) -> u32 {
+        self.inner.generation.get()
+    }
+
+    /// Overwrites the texture with `image`'s texels and repaints every shape drawing it, keeping
+    /// the id; call before recording the shape, in the frame the change must show. Every window
+    /// runs another frame for an update, so with two windows that each update an image in every
+    /// frame, both keep running: update an image when its texels change.
+    ///
+    /// # Errors
+    ///
+    /// A device attached after a loss is smaller than the one the image registered on, and `image`
+    /// exceeds its 2D texture limit: the image paints nothing and stays not
+    /// [resident](Self::is_resident).
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `image` is the registered size (a 2×3 and 3×2 image have equal byte counts,
+    /// so wgpu would accept the write and scramble the rows).
+    #[track_caller]
+    #[doc(hidden)]
+    pub fn update(&self, image: &Image) -> Result<(), ImageSizeError> {
+        assert_eq!(
+            image.size, self.inner.size,
+            "an image update must match the registered size",
+        );
+        self.inner.registry.write(self.inner.id, image)?;
+        self.inner
+            .generation
+            .set(self.inner.generation.get().wrapping_add(1));
+        self.inner.registry.move_epoch();
+        Ok(())
+    }
+
+    /// Whether the device attached now holds the image's texture. A lost device takes every
+    /// texture with it, and the image paints nothing until [`Assets::update_image`](crate::Assets::update_image) fills it again, so an
+    /// app that keeps the texels calls it when this is `false`. An image that
+    /// [streams](crate::Assets::stream_image) reads `false` until its last band lands, and one the
+    /// device was lost under lands on the next. Always `true` for a recorder with no device.
+    pub fn is_resident(&self) -> bool {
+        self.inner.registry.holds(self.inner.id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::image_registry::ImageRegistry;
+    use crate::image_registry::image_handle::ImageHandle;
+    use crate::primitives::identity::texture_id::TextureId;
+    use crate::primitives::paint::image::Image;
+    use glam::UVec2;
+
+    #[test]
+    fn every_update_bumps_the_generation_without_a_gpu() {
+        let image = Image::blank(UVec2::ONE);
+        let handle = ImageHandle::new(TextureId(1), &image, ImageRegistry::default());
+        let clone = handle.clone();
+        assert_eq!(handle.generation(), 0);
+        handle.update(&image).unwrap();
+        assert_eq!(clone.generation(), 1);
+        clone.update(&image).unwrap();
+        assert_eq!(handle.generation(), 2);
+        assert!(
+            handle.is_resident(),
+            "a recorder with no device holds every image"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "an image update must match the registered size")]
+    fn an_update_of_another_size_panics() {
+        let handle = ImageHandle::new(
+            TextureId(1),
+            &Image::blank(UVec2::splat(2)),
+            ImageRegistry::default(),
+        );
+        handle.update(&Image::blank(UVec2::new(2, 3))).ok();
+    }
+}

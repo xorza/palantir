@@ -1,0 +1,140 @@
+//! Mesh payload spans and per-draw GPU instance data.
+
+use crate::renderer::render_buffer::clip_chain::ClipChain;
+use glam::Vec2;
+use palantir_core::Span;
+use palantir_core::parts::RgbaF16;
+use palantir_derive::Soa;
+
+/// One mesh draw within a group; vertex and index slices live in the recording's
+/// [`RecordStore::mesh_vertices`](palantir_core::parts::RecordStore::mesh_vertices) and
+/// `mesh_idxs`, transform and tint in [`MeshDrawRow::instance`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct MeshDraw {
+    pub(crate) vertices: Span,
+    pub(crate) idxs: Span,
+}
+
+/// One mesh draw row; SoA lets the backend upload `rows.instance()` in one write.
+#[derive(Soa, Clone, Copy, Debug, PartialEq)]
+#[soa(MeshDrawRows)]
+pub struct MeshDrawRow {
+    pub(crate) draw: MeshDraw,
+    pub(crate) instance: MeshInstance,
+}
+
+/// Per-mesh GPU state in a `step_mode: Instance` buffer:
+/// `physical = x_axis · pos.x + y_axis · pos.y + translate`, a linear map that fits, turns and
+/// scales at once, and `out_color = vertex.color * tint`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct MeshInstance {
+    pub(crate) translate: Vec2,
+    /// Where a vertex's unit x lands: `scale · fit.x · (cos, sin)` of the turn.
+    pub(crate) x_axis: Vec2,
+    /// Where a vertex's unit y lands: `scale · fit.y · (−sin, cos)` of the turn.
+    pub(crate) y_axis: Vec2,
+    pub(crate) tint: RgbaF16,
+    /// The rounded clips that cut the mesh.
+    pub(crate) clip: ClipChain,
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::renderer::render_buffer::mesh_draw_row::{
+        MeshDraw, MeshDrawRow, MeshDrawRows, MeshInstance,
+    };
+    use bytemuck::Zeroable as _;
+    use glam::Vec2;
+    use palantir_core::Span;
+
+    /// A row told apart by `at`: its spans start there and its instance moves there.
+    fn row(at: u32) -> MeshDrawRow {
+        MeshDrawRow {
+            draw: MeshDraw {
+                vertices: Span::new(at, 3),
+                idxs: Span::new(10 * at, 6),
+            },
+            instance: MeshInstance {
+                translate: Vec2::splat(at as f32),
+                ..MeshInstance::zeroed()
+            },
+        }
+    }
+
+    /// The columns hold each row a field a column, in order, through every way in and out: built,
+    /// pushed, extended, truncated, iterated both ways, written and cloned.
+    #[test]
+    fn the_columns_hold_each_row_a_field_a_column() {
+        let mut rows = MeshDrawRows::from([row(0), row(1)]);
+        rows.push(row(2));
+        rows.push(row(3));
+        rows.extend([row(4), row(5)]);
+        assert_eq!(rows.len(), 6);
+        assert_eq!(rows.iter().len(), 6);
+        assert!(rows.iter().eq((0..6).map(row)));
+        assert!(rows.iter().rev().eq((0..6).rev().map(row)));
+        let starts: Vec<u32> = rows.draw().iter().map(|draw| draw.vertices.start).collect();
+        assert_eq!(starts, [0, 1, 2, 3, 4, 5]);
+        assert_eq!(rows.instance()[5].translate, Vec2::splat(5.0));
+
+        rows.truncate(9);
+        assert_eq!(rows.len(), 6, "a longer truncate keeps every row");
+        rows.truncate(3);
+        let cols = rows.cols_mut();
+        cols.draw.swap(0, 2);
+        cols.instance.swap(0, 2);
+        cols.draw[1] = row(7).draw;
+        let written = [
+            row(2),
+            MeshDrawRow {
+                draw: row(7).draw,
+                ..row(1)
+            },
+            row(0),
+        ];
+        assert!(rows.iter().eq(written));
+        let clone = rows.clone();
+        assert!(clone.iter().eq(written));
+        assert_eq!((&rows).into_iter().collect::<MeshDrawRows>().len(), 3);
+        assert_eq!(
+            format!("{:?}", MeshDrawRows::from([row(1)])),
+            format!(
+                "MeshDrawRows {{ draw: [{:?}], instance: [{:?}] }}",
+                row(1).draw,
+                row(1).instance
+            ),
+        );
+
+        rows.clear();
+        assert!(rows.is_empty());
+        assert_eq!(rows.iter().next(), None);
+        assert_eq!(rows.instance().len(), 0);
+        assert!(clone.iter().eq(written), "a clone keeps its own buffers");
+    }
+
+    /// Every row survives each growth of the buffers, which a push, an extend whose iterator hides
+    /// its length and a push onto a clone, full at 500, each cause: 1000 rows grow them from 4
+    /// through 8, 16 … 1024, and every row reads back where it went.
+    #[test]
+    fn every_row_survives_the_buffers_growing() {
+        let mut rows = MeshDrawRows::default();
+        for at in 0..500 {
+            rows.push(row(at));
+        }
+        let mut clone = rows.clone();
+        rows.extend((500..1000).filter(|_| true).map(row));
+        assert_eq!(rows.len(), 1000);
+        assert!(rows.iter().eq((0..1000).map(row)));
+        assert!(
+            rows.instance()
+                .iter()
+                .map(|instance| instance.translate)
+                .eq((0..1000).map(|at| Vec2::splat(at as f32)))
+        );
+
+        clone.push(row(3000));
+        assert_eq!(clone.len(), 501);
+        assert!(clone.iter().eq((0..500).chain([3000]).map(row)));
+    }
+}

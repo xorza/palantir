@@ -1,0 +1,47 @@
+[package]
+name = "palantir"
+version = "1.0.0"
+authors = ["xxorza <xxorza@gmail.com>"]
+categories = ["gui", "graphics", "rendering::engine"]
+documentation = "https://docs.rs/palantir"
+edition = "2024"
+exclude = ["AGENTS.md", "CLAUDE.md"]
+keywords = ["gui", "ui", "immediate-mode", "wgpu", "graphics"]
+# `palantir-core` bundles fonts that are OFL.
+license = "(MIT OR Apache-2.0) AND OFL-1.1"
+readme = "README.md"
+repository = "https://github.com/xorza/palantir"
+description = "An immediate-mode GUI library with WPF-style two-pass layout and a wgpu renderer"
+
+# The public features beside the default: `png`'s items and its `golden` module are public API.
+# `internals` is the tests', `gpu-debug-markers` changes no surface, and `profile-with-tracy` opens
+# a socket.
+[package.metadata.docs.rs]
+features = ["png"]
+
+[lib]
+bench = false
+
+[dependencies]
+palantir-core = { workspace = true }
+palantir-host = { workspace = true }
+palantir-render = { workspace = true }
+palantir-widgets = { workspace = true }
+
+[features]
+default = ["winit"]
+gpu-debug-markers = ["palantir-render/gpu-debug-markers"]
+internals = [
+    "palantir-core/internals",
+    "palantir-host/internals",
+    "palantir-render/internals",
+    "palantir-widgets/internals",
+]
+# Reading and writing an `Image` as a PNG, and `golden`, which compares images through it.
+png = ["palantir-core/png"]
+profile-with-tracy = ["palantir-core/profile-with-tracy"]
+system-clipboard = ["palantir-host/system-clipboard"]
+winit = ["palantir-host/winit"]
+
+[lints]
+workspace = true

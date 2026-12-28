@@ -1,0 +1,86 @@
+//! The clip in force during a compose pass, and the stack it comes off.
+
+use palantir_core::parts::URect;
+use palantir_core::{Rect, Span};
+
+/// One clip level: the resolved scissor plus the rounded-clip chain that travels with it, so a
+/// `PopClip` restores both.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ClipFrame {
+    pub(super) scissor: URect,
+    /// Outer→inner chain of rounded clips for this frame's subtree, a span into
+    /// `RenderBuffer.rounded_clips`, which each draw under it carries. A rounded push extends the
+    /// parent chain; a rect push inherits it. Empty = no rounded ancestor.
+    pub(super) chain: Span,
+    /// The rect every clip of `chain` covers whole ([`RoundedClip::covered`]), empty for no
+    /// chain: a draw whose pixel centers lie inside it takes no clip.
+    ///
+    /// [`RoundedClip::covered`]: crate::renderer::render_buffer::rounded_clip::RoundedClip::covered
+    pub(super) whole: Rect,
+}
+
+/// The nested clips a compose walk has open, innermost last. Scratch bounded by tree depth
+/// (typically <8) and kept across frames for its capacity. A clip closes no group: each draw takes
+/// the scissor its run needs.
+#[derive(Debug, Default)]
+pub(super) struct ClipStack {
+    frames: Vec<ClipFrame>,
+}
+
+impl ClipStack {
+    /// The clip in force: the stack top, or none at the root.
+    ///
+    /// **Derived, not cached.** A mirror of the top would need reassigning in lockstep with every
+    /// push and pop, and readers would split across it; the stack is the only owner.
+    pub(super) fn top(&self) -> Option<ClipFrame> {
+        self.frames.last().copied()
+    }
+
+    pub(super) fn scissor(&self) -> Option<URect> {
+        self.top().map(|frame| frame.scissor)
+    }
+
+    pub(super) fn chain(&self) -> Span {
+        self.top().map_or_else(Span::default, |frame| frame.chain)
+    }
+
+    pub(super) fn push(&mut self, frame: ClipFrame) {
+        self.frames.push(frame);
+    }
+
+    /// Panics on a `PopClip` with no matching push, a malformed paint stream.
+    pub(super) fn pop(&mut self) {
+        self.frames
+            .pop()
+            .expect("PopClip without matching PushClip");
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.frames.clear();
+    }
+
+    /// `bounds` held inside the clip in force: the pixels a draw of that extent can reach,
+    /// paint-empty exactly when the draw is culled. Every shape-draw site shares this reject and
+    /// registers the rect it returns as occupied: text's batch bounds are the union of its runs'
+    /// clipped bounds, and the quad and higher tiers order against what they paint, not what they
+    /// would have painted unclipped.
+    pub(super) fn clamped(&self, bounds: URect) -> URect {
+        match self.scissor() {
+            Some(scissor) => bounds.clamp_to(scissor),
+            None => bounds,
+        }
+    }
+}
+
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::renderer::frontend::composer::clip_stack::ClipStack;
+    use palantir_core::suite_internals::heap;
+
+    impl ClipStack {
+        pub const fn scratch_bytes(&self) -> usize {
+            let Self { frames } = self;
+            heap::vec_bytes(frames)
+        }
+    }
+}

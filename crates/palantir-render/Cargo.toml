@@ -1,0 +1,38 @@
+[package]
+name = "palantir-render"
+version = "1.0.0"
+authors = ["xxorza <xxorza@gmail.com>"]
+categories = ["graphics", "rendering::engine"]
+documentation = "https://docs.rs/palantir-render"
+edition = "2024"
+exclude = ["AGENTS.md", "CLAUDE.md"]
+keywords = ["palantir", "gui", "ui", "wgpu", "graphics"]
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+repository = "https://github.com/xorza/palantir"
+description = "The wgpu renderer of palantir"
+
+[dependencies]
+bytemuck = { workspace = true }
+glam = { workspace = true }
+half = { workspace = true }
+hashbrown = { workspace = true }
+libm = { workspace = true }
+log = { workspace = true }
+naga = { workspace = true }
+palantir-core = { workspace = true }
+palantir-derive = { workspace = true }
+rustc-hash = { workspace = true }
+tinyvec = { workspace = true }
+wgpu = { workspace = true }
+
+[dev-dependencies]
+ron = { workspace = true }
+
+[features]
+gpu-debug-markers = []
+internals = ["palantir-core/internals"]
+suite-internals = ["internals", "palantir-core/suite-internals"]
+
+[lints]
+workspace = true

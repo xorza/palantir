@@ -1,0 +1,327 @@
+//! Command-recording benchmark: the host CPU cost of translating one frame's `RenderStep` stream
+//! into wgpu commands inside the main pass of `WgpuBackend::submit`.
+//!
+//! This cost scales with draw-step count, not pixels, and no other benchmark sees it. Every arm is
+//! a pair painting the same content, one paying per item and one paying once; the difference is
+//! the headroom for a change that collapses bind / draw / state-set count.
+//!
+//! - `groups/per_item` vs `groups/single`: N rects, each cut by its cell's clip and so a quad run
+//!   under a scissor of its own, against the same N unclipped, folded into one run.
+//! - `rounded/per_item` vs `groups/per_item`: the same cells under rounded clips; what a rounded
+//!   clip adds to a rect clip's run.
+//! - `images/distinct` vs `images/shared`: N textures against one. `distinct` is the control that
+//!   must not regress.
+//! - `text/per_group` vs `text/single`: N clipped text cells, each run cut by its cell's clip on
+//!   the CPU so all join one batch, against N unclipped runs in one batch: what the cut costs the
+//!   pass.
+//!
+//! Method: GPU instrumentation stays off so no timestamp writes land in the measured pass. Each arm
+//! renders `WARMUP_FRAMES`, then criterion times `last_main_pass_cpu` per frame through
+//! `iter_custom`. Whole-frame wall time is never reported: it moves the opposite way across the
+//! `groups` pair.
+
+use std::hint::black_box;
+use std::time::Duration;
+
+use criterion::{Criterion, Throughput};
+use glam::UVec2;
+use glam::Vec2;
+
+use crate::bench::backends::Backends;
+use crate::bench::fixture;
+use crate::bench::kind::{Kind, Scale};
+use palantir_core::internals::Ui;
+use palantir_core::{
+    Chrome, ClipMode, ColorScheme, Configure, Fit, FramePaint, GpuWait, Image, ImageHandle,
+    ImagePaint, Rect, RgbaF32, Shape, SizeSpec, TextStyle,
+};
+use palantir_host::Harness;
+use palantir_render::internals::{BenchGpu, Lane, Timing};
+use palantir_widgets::{Panel, Text};
+
+const PHYSICAL: UVec2 = UVec2::new(512, 512);
+/// Cells per axis. `GRID * GRID` items tile the viewport with no gaps, so dirty rects merge past
+/// `FULL_REPAINT_THRESHOLD` and every frame stays a single `Full` walk; `Fixture::frame` asserts
+/// it.
+const GRID: usize = 16;
+const ITEMS: usize = GRID * GRID;
+const CELL: f32 = PHYSICAL.x as f32 / GRID as f32;
+const CELL_RADIUS: f32 = 8.0;
+/// Wider than its cell, as a clip gives a quad a run of its own only where it cuts the quad.
+const RECT_WIDTH: f32 = CELL + 1.0;
+const TEXEL: u32 = 8;
+/// Text-arm run content. Must shape wider than `CELL` so a clipped cell cuts it in X on the CPU.
+/// The default `SingleLine` overflows rather than wraps.
+const LABEL: &str = "Palantir record pass";
+/// Frames rendered before sampling, enough to settle the glyph atlas, image bind-group cache and
+/// buffer growth.
+const WARMUP_FRAMES: usize = 64;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Workload {
+    GroupPerItem,
+    RoundedPerItem,
+    SingleGroup,
+    ImagesDistinct,
+    ImagesShared,
+    TextPerGroup,
+    TextSingleBatch,
+}
+
+impl Workload {
+    const ALL: [Self; 7] = [
+        Self::GroupPerItem,
+        Self::RoundedPerItem,
+        Self::SingleGroup,
+        Self::ImagesDistinct,
+        Self::ImagesShared,
+        Self::TextPerGroup,
+        Self::TextSingleBatch,
+    ];
+
+    const fn label(self) -> &'static str {
+        match self {
+            Self::GroupPerItem => "groups/per_item",
+            Self::RoundedPerItem => "rounded/per_item",
+            Self::SingleGroup => "groups/single",
+            Self::ImagesDistinct => "images/distinct",
+            Self::ImagesShared => "images/shared",
+            Self::TextPerGroup => "text/per_group",
+            Self::TextSingleBatch => "text/single",
+        }
+    }
+
+    /// How each cell clips. Only the per-item arms do: a clip gives each rect its own scissor and
+    /// cuts `LABEL` in X on the CPU. The image pair is unclipped so it differs only in
+    /// `TextureId` repeats.
+    const fn clip(self) -> ClipMode {
+        match self {
+            Self::GroupPerItem | Self::TextPerGroup => ClipMode::Rect,
+            Self::RoundedPerItem => ClipMode::Rounded,
+            Self::SingleGroup
+            | Self::ImagesDistinct
+            | Self::ImagesShared
+            | Self::TextSingleBatch => ClipMode::None,
+        }
+    }
+
+    /// The runs and text runs the arm's frame composes: a rect its clip cuts is a quad run, an
+    /// unclipped frame folds into one run, every text run joins one batch.
+    const fn expected(self) -> Counts {
+        let (runs, text_runs) = match self {
+            Self::GroupPerItem | Self::RoundedPerItem => (ITEMS, 0),
+            Self::SingleGroup | Self::ImagesDistinct | Self::ImagesShared => (1, 0),
+            Self::TextPerGroup | Self::TextSingleBatch => (1, 1),
+        };
+        Counts { runs, text_runs }
+    }
+
+    /// Textures the image arms register: `ImagesDistinct` one per item, `ImagesShared` one for
+    /// all.
+    const fn textures(self) -> usize {
+        match self {
+            Self::ImagesDistinct => ITEMS,
+            Self::ImagesShared => 1,
+            _ => 0,
+        }
+    }
+}
+
+/// Device without `TIMESTAMP_QUERY`, so a future default cannot write timestamps into the timed
+/// pass.
+const TIMING: Timing = Timing::Bare;
+
+fn texels(seed: usize) -> Vec<u8> {
+    let tone = (seed % 251) as u8;
+    let mut pixels = Vec::with_capacity((TEXEL * TEXEL * 4) as usize);
+    for _ in 0..TEXEL * TEXEL {
+        pixels.extend_from_slice(&[tone, 255 - tone, 128, 255]);
+    }
+    pixels
+}
+
+fn cell_origin(i: usize) -> Vec2 {
+    Vec2::new((i % GRID) as f32 * CELL, (i / GRID) as f32 * CELL)
+}
+
+const fn tint(phase: bool) -> RgbaF32 {
+    if phase {
+        RgbaF32::WHITE
+    } else {
+        RgbaF32::srgb(0.85, 0.9, 1.0)
+    }
+}
+
+#[derive(Debug)]
+struct Scene<'a> {
+    handles: &'a [ImageHandle],
+    workload: Workload,
+    color: RgbaF32,
+}
+
+impl Scene<'_> {
+    fn record(&self, ui: &mut Ui) {
+        let Self {
+            handles,
+            workload,
+            color,
+        } = *self;
+        let style = TextStyle::stock(ColorScheme::Dark).with_color(color);
+        Panel::canvas()
+            .id_salt("record-bench-root")
+            .size(SizeSpec::FILL)
+            .show(ui, |ui| {
+                for i in 0..ITEMS {
+                    let cell = Panel::zstack()
+                        .id_salt(("record-bench-cell", i))
+                        .at(cell_origin(i))
+                        .size(CELL)
+                        .clip(workload.clip());
+                    let cell = if workload.clip() == ClipMode::Rounded {
+                        cell.chrome(Chrome::rounded(RgbaF32::TRANSPARENT, CELL_RADIUS))
+                    } else {
+                        cell
+                    };
+                    cell.show(ui, |ui| match workload {
+                        Workload::GroupPerItem
+                        | Workload::RoundedPerItem
+                        | Workload::SingleGroup => {
+                            ui.add_shape(
+                                Shape::rect().at(Rect::new(0.0, 0.0, RECT_WIDTH, CELL)),
+                                color,
+                            );
+                        }
+                        Workload::ImagesDistinct | Workload::ImagesShared => {
+                            ui.add_shape(
+                                Shape::rect(),
+                                ImagePaint::new(handles[i % handles.len()].clone())
+                                    .fit(Fit::Fill)
+                                    .tint(color),
+                            );
+                        }
+                        Workload::TextPerGroup | Workload::TextSingleBatch => {
+                            Text::new(LABEL).style(&style).show(ui);
+                        }
+                    });
+                }
+            });
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Counts {
+    runs: usize,
+    text_runs: usize,
+}
+
+#[derive(Debug)]
+struct Fixture {
+    window: Harness,
+    handles: Vec<ImageHandle>,
+    workload: Workload,
+    phase: bool,
+}
+
+impl Fixture {
+    fn new(gpu: &BenchGpu, workload: Workload) -> Self {
+        let window = fixture::plain_window(gpu, PHYSICAL, false);
+        let handles = (0..workload.textures())
+            .map(|seed| {
+                window
+                    .assets()
+                    .load_image(
+                        &Image::from_srgba8(UVec2::new(TEXEL, TEXEL), texels(seed)).unwrap(),
+                    )
+                    .expect("benchmark image fits every supported GPU")
+            })
+            .collect();
+        Self {
+            window,
+            handles,
+            workload,
+            phase: false,
+        }
+    }
+
+    fn frame(&mut self) {
+        self.phase = !self.phase;
+        let Self {
+            window,
+            handles,
+            workload,
+            phase,
+        } = self;
+        let scene = Scene {
+            handles,
+            workload: *workload,
+            color: tint(*phase),
+        };
+        let mut app = |ui: &mut Ui| scene.record(ui);
+        let report = window.frame(&mut app);
+        // A `Partial` frame walks the schedule once per damage rect, so the numbers would not
+        // compare.
+        assert_eq!(
+            report.paint,
+            FramePaint::Full,
+            "{} must repaint fully every frame",
+            workload.label()
+        );
+        // Drain so the staging belt recalls chunks (its map callback fires only on a poll). `Wait`
+        // not `Poll`: frames in flight bias recording.
+        assert_eq!(window.wait_for_gpu(), GpuWait::Done, "the frame drains");
+    }
+
+    fn counts(&self) -> Counts {
+        let buffer = self.window.render_buffer();
+        Counts {
+            runs: buffer.runs.len(),
+            text_runs: buffer
+                .runs
+                .iter()
+                .filter(|run| run.lane == Lane::Text)
+                .count(),
+        }
+    }
+
+    fn record_time(&self) -> Duration {
+        self.window
+            .ui()
+            .gpu_pass_stats()
+            .last_main_pass_cpu()
+            .expect("the main pass publishes its CPU time on every submitted frame")
+    }
+}
+
+/// `atomic/record_pass/gpu/<workload>`: one frame's `RenderStep` stream translated into wgpu
+/// commands, timed by the pass's own CPU clock, not the frame's wall time. The draw-list shape
+/// is checked first. Per item.
+pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
+    let Some(backend) = backends.gpu() else {
+        return;
+    };
+    let mut group = Kind::Atomic.group(c, "record_pass", Scale::Sample);
+    group.throughput(Throughput::Elements(ITEMS as u64));
+    for workload in Workload::ALL {
+        group.bench_function(backend.case(workload.label()), |bencher| {
+            let mut fixture = Fixture::new(backends.device(TIMING), workload);
+            for _ in 0..WARMUP_FRAMES {
+                fixture.frame();
+            }
+            assert_eq!(
+                fixture.counts(),
+                workload.expected(),
+                "{}",
+                workload.label()
+            );
+            bencher.iter_custom(|iters| {
+                let mut total = Duration::ZERO;
+                for _ in 0..iters {
+                    fixture.frame();
+                    total += black_box(fixture.record_time());
+                }
+                total
+            });
+        });
+    }
+    group.finish();
+}

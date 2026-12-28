@@ -1,0 +1,21 @@
+[package]
+name = "counter"
+version = "1.0.0"
+authors = ["xxorza <xxorza@gmail.com>"]
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+repository = "https://github.com/xorza/palantir"
+description = "The smallest palantir app: a label, and a button that counts"
+
+[[bin]]
+bench = false
+name = "counter"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+palantir = { workspace = true, features = ["winit"] }
+
+[lints]
+workspace = true

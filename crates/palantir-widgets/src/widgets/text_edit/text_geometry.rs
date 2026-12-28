@@ -1,0 +1,83 @@
+//! The editor's text layout plus everything only the shape probe answers.
+
+use std::ops::Range;
+
+use glam::Vec2;
+
+use crate::widgets::text_edit::text_layout::TextLayout;
+use palantir_core::parts::TextPos;
+use palantir_core::widget::Recorder;
+use palantir_core::{Caret, Rect, Size};
+
+#[derive(Clone, Copy, Debug)]
+struct Probed {
+    measured: Size,
+    caret_pos: Caret,
+}
+
+#[derive(Debug)]
+pub(super) struct GeometryInput<'a> {
+    pub(super) layout: TextLayout,
+    pub(super) text: &'a str,
+    pub(super) placeholder: &'a str,
+    pub(super) caret: TextPos,
+    pub(super) selection: Option<Range<usize>>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct TextGeometry {
+    pub(super) layout: TextLayout,
+    /// Block position inside the inner rect, from last pass's rect (arrange has not run). Stored
+    /// back into `ViewState` as next frame's [`TextLayout::prev_block_offset`].
+    pub(super) block_offset: Vec2,
+    pub(super) content_size: Size,
+    /// [`Self::content_size`], or the placeholder's size for an empty run with one.
+    pub(super) display_size: Size,
+    pub(super) caret_pos: Caret,
+}
+
+impl TextGeometry {
+    pub(super) fn resolve(
+        ui: &mut Recorder,
+        input: GeometryInput<'_>,
+        selection_rects: &mut Vec<Rect>,
+    ) -> Self {
+        let layout = input.layout;
+        // Scoped: the content probe's exclusive shaper borrow must end before the next probe.
+        let Probed {
+            measured,
+            caret_pos,
+        } = {
+            let probe = ui.probe_text(layout.run(input.text));
+            match input.selection {
+                Some(selection) => probe.selection_rects(selection, selection_rects),
+                None => selection_rects.clear(),
+            }
+            Probed {
+                measured: probe.size(),
+                caret_pos: probe.caret(input.caret),
+            }
+        };
+        let placeholder_measured = if input.text.is_empty() && !input.placeholder.is_empty() {
+            ui.probe_text(layout.run(input.placeholder)).size()
+        } else {
+            measured
+        };
+        // Same align, block box and lead as the block node, so next frame's hit-test offset
+        // matches the placement.
+        let block = layout.text_align.place_in(
+            Rect {
+                min: Vec2::ZERO,
+                size: layout.inner_size(),
+            },
+            layout.block_size(placeholder_measured),
+        );
+        Self {
+            layout,
+            block_offset: block.min + Vec2::new(layout.caret_lead(), 0.0),
+            content_size: measured,
+            display_size: placeholder_measured,
+            caret_pos,
+        }
+    }
+}

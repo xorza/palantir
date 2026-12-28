@@ -1,0 +1,158 @@
+#![cfg_attr(
+    feature = "winit",
+    expect(
+        rustdoc::bare_urls,
+        reason = "the README's showcase recording is a bare GitHub attachment URL, the only form GitHub expands into an inline player"
+    )
+)]
+// Documents every exported item. Set here, as the workspace's `[lints]` would reach the tests and
+// the examples too.
+#![warn(missing_docs)]
+// The README's counter example builds a `WinitHost`, so it is a doctest only with that feature.
+#![cfg_attr(feature = "winit", doc = include_str!("../README.md"))]
+// Winit-host links go unresolved without the feature; other broken links still show.
+#![cfg_attr(
+    not(feature = "winit"),
+    expect(
+        rustdoc::broken_intra_doc_links,
+        reason = "the winit-only docs stay whole in this build, so their links go unresolved"
+    )
+)]
+//!
+//! # Where to start
+//!
+//! - [`App`] is the lifecycle trait; its [`record`](App::record) runs every frame
+//!   and describes the whole UI from scratch.
+//! - [`WinitHost`] owns the event loop, windows and GPU device; [`OffscreenHost`]
+//!   renders into a `wgpu::Texture` you supply.
+//! - [`Ui`] is the recorder handed to `record`; [`Ui::layer`] switches which
+//!   [`Layer`] arena (main / popup / modal / menu / tooltip / debug / pointer) receives records.
+//! - Widgets are builders ended by `show(ui)`: [`Button`], [`Text`], [`TextEdit`],
+//!   [`Slider`], [`Checkbox`], [`ComboBox`], [`Scroll`], [`Popup`], [`Modal`] and
+//!   more. Containers are [`Panel`] (h/v/z-stack and canvas) and [`Grid`].
+//! - [`Configure`] carries the settings every node shares (identity, size, padding, margin,
+//!   alignment, visibility). It is a trait, so it must be in scope.
+//! - [`Theme`] is the one serializable style tree.
+//! - [`GpuView`] hands a widget-sized `wgpu` render target to your [`GpuPaint`].
+//! - [`widget`] is the other half of the surface: what a widget of your own is
+//!   built from.
+//!
+//! # Sizing
+//!
+//! Layout is a WPF-style two pass (measure, then arrange); [`Sizing`] is its
+//! vocabulary:
+//!
+//! - [`Sizing::fixed`] is an exact extent, allowed to exceed the parent.
+//! - [`Sizing::HUG`] is `min(content, available)`, floored at the largest
+//!   non-shrinkable thing inside (a fixed descendant, an explicit minimum, the
+//!   longest unbreakable word).
+//! - [`Sizing::fill`] takes the leftover, split by weight; a sibling whose floor
+//!   exceeds its share freezes at the floor and the rest re-divide.
+//!
+//! Children clamp to their parent; a parent never grows to fit a child.
+//!
+//! # Styling
+//!
+//! Three doors, widest first.
+//!
+//! - **[`Theme`]** is the whole style tree, one per [`ColorScheme`]
+//!   ([`Assets::load_theme`] makes one for [`WindowSettings`]; [`UiPreferences::scheme`]
+//!   picks which shows; [`Theme::transition`] blends a change), with per-widget bundles
+//!   ([`Theme::button`], [`Theme::slider`]).
+//! - **`style(&…Theme)`** overrides the bundle for one call site; it takes an
+//!   `Option`, so `.style(overrides.as_ref())` works.
+//! - **A per-axis setter** ([`Text::color`], [`Separator::color`],
+//!   [`Spinner::stroke_width`], [`Modal::scrim`]) overrides one field.
+//!
+//! The third door exists only where an axis has one meaning: [`Separator`] draws one rule, but
+//! [`Slider`] has a track, fill and knob and [`Button`] a color per state, so those take the
+//! bundle. [`Chrome`] follows the same rule: widgets with one panel behind them have `chrome()`
+//! ([`Panel`], [`Grid`], [`Block`], [`Scroll`], [`Popup`],
+//! [`PopupTrigger`], [`Modal`], [`Tooltip`], [`Menu`]).
+//!
+//! # Feature flags
+//!
+//! | flag | default | what it does |
+//! | --- | --- | --- |
+//! | `winit` | yes | The winit-backed [`WinitHost`]; without it only [`OffscreenHost`] exists. Implies `system-clipboard`. |
+//! | `system-clipboard` | via `winit` | Backs the clipboard with the desktop's; [`OffscreenHost`] opts in via [`OffscreenHostBuilder::system_clipboard`], and [`WinitHost`] opts out via [`WinitHostBuilder::system_clipboard`]. Otherwise an in-process buffer. |
+//! | `gpu-debug-markers` | no | GPU debug groups around every draw step for RenderDoc / Xcode captures; costs two commands and a label copy per step. |
+//! | `profile-with-tracy` | no | A Tracy zone per frame pass and a frame set per window. Needs the Tracy viewer. |
+//! | `internals` | no | The `internals` module (fixtures, the headless test GPU, the reach-ins tests and benches read), and the benchmark drivers with the facade `examples/palantir-showcase/benches` calls. Every test and bench build of this crate turns it on. **Not a supported API.** |
+//! | `png` | no | Reads and writes an [`Image`] as a PNG, and adds the `golden` module for golden-image tests of suites that draw through Palantir. |
+//!
+//! # Color
+//!
+//! [`RgbaF32`] holds **straight-alpha linear RGB**. The constructors
+//! ([`RgbaF32::srgb`], [`RgbaF32::hex`], [`RgbaF32::from_srgba8`]) read sRGB and
+//! linearize; [`RgbaF32::new`] takes values already linear. Blending, anti-aliasing
+//! and animation run in linear, and the sRGB encode happens on the GPU at swapchain
+//! write, so sRGB values put into [`RgbaF32`] directly come out wrong.
+
+#[cfg(feature = "winit")]
+pub use palantir_core::SurfaceError;
+#[cfg(feature = "png")]
+pub use palantir_core::golden;
+pub use palantir_core::{
+    AddedShape, Align, Anchor, AnchorAlign, Animated, AnimatedLook, AnimationKey, AnimationRequest,
+    AnimationSlot, AnimationSpec, App, ArcShape, Assets, Axis, BackdropEffect, BackdropFallback,
+    BackdropReach, BatchKind, Border, Brush, ButtonTheme, Caret, CheckboxTheme, Chrome,
+    CircleShape, Click, ClickOutside, ClipMode, CloseShown, ColorCoords, ColorEffect, ColorModel,
+    ColorPickerTheme, ColorRamp, ColorScheme, ComboBoxTheme, Commands, Configure, ConicGeometry,
+    ContentHash, ContentType, Corners, CubicBezier, CursorIcon, CurveShape, Dash,
+    DebugOverlayConfig, DeviceRequirements, DeviceRequirementsError, Display, DockTheme, Drag,
+    DragPhase, DragValueTheme, Easing, EditEnd, EffectError, EffectKind, EffectName, EffectPaint,
+    EffectParam, EffectParams, EffectSource, Engagement, EntryMismatch, ErrorChain, ExpanderTheme,
+    Fit, FloatMaterial, FocusPolicy, FocusRingTheme, FontFamily, FontLoadError, FontScope,
+    FontSlant, FontWeight, Frame, FramePaint, FrameReport, FrostedParams, GlassParams, GlyphFont,
+    GlyphLine, GlyphRasterKey, Gpu, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuPassStats,
+    GpuRequestError, GpuWait, Gradient, GradientGeometry, GradientStops, GridCell, HAlign,
+    IconHandle, IconPaint, IconSet, IconTable, IconTableError, Image, ImageDataError,
+    ImageDownsample, ImageFilter, ImageHandle, ImagePaint, ImageSizeError, ImePreedit,
+    InnerResponse, InputDelta, InputEvent, InspectedWidget, InternedStr, Interpolation, Justify,
+    Key, KeyClass, KeyFilter, KeyPress, KeyText, Layer, LayerScope, Lens, LineCap, LineJoin,
+    LinearGeometry, LoadedTheme, LoopPolicy, Material, MaterialEffect, MaterialPaint, MenuBarTheme,
+    MenuItemTheme, MenuLanding, MenuTheme, Mesh, MeshShape, Metrics, ModalTheme, Modifiers,
+    MotionRole, Number, OpenEdit, OverlayClose, PLATFORM, Paint, PaintAnimation, PaintCurve,
+    PaintRepeat, PaintedBy, Palette, ParamMismatch, ParamType, ParamValue, ParseColorError,
+    ParseShortcutError, PipelineStats, PlacedGlyph, Platform, PointerButton, PointerEvent,
+    PointerKind, PointerWake, PolylineShape, PopupTheme, PowerPreference, Preference, PressEffect,
+    PressParams, PressState, ProgressBarTheme, QuadraticBezier, RadialGeometry, RadioTheme,
+    RadiusSteps, RasterImage, Recording, Rect, RectShape, ReducedEffect, Reduction, Reductions,
+    RequestedGpu, Response, RgbaF32, Screenshot, ScreenshotError, ScrollDelta, ScrollInput,
+    ScrollbarTheme, SegmentedTheme, Sense, SeparatorTheme, Shadow, ShadowGeometry, ShadowKind,
+    Shape, Shortcut, ShortcutMods, ShownFrame, Size, SizeSpec, Sizing, SliderColors, SliderTheme,
+    SlotDefaults, SpaceSteps, Spacing, Span, SpanRangeError, SpinnerTheme, SplitterTheme, Spread,
+    SrgbaU8, StatefulLook, Stop, Stroke, StrokeSteps, SvgParseError, SwitchTheme, SystemScale,
+    TabEnd, TabsTheme, TextEditTheme, TextGlyphs, TextInput, TextProbe, TextRun, TextShape,
+    TextShaper, TextSteps, TextStyle, TextStyleOverrides, TextWrap, Theme, ThemeEffectError,
+    ToAction, ToggleTheme, TooltipTheme, Track, TranslateScale, TriangleShape, Ui, UiCommands,
+    UiPreferences, UserScale, VAlign, Visibility, Vsync, Waker, WgslError, WheelDelta, WidgetId,
+    WidgetLook, Window, WindowCommand, WindowConfig, WindowGeometry, WindowPlacement,
+    WindowSettings, WindowToken, ZoomFactor, bytemuck, fmt, glam, wgpu, widget,
+};
+pub use palantir_host::{
+    AgentWindow, AppQuery, AppRead, Found, Harness, HarnessBuilder, HarnessDepth, HarnessSession,
+    Locate, LocateError, LocateMiss, Locator, OffscreenHost, OffscreenHostBuilder, OffscreenTime,
+    PlayError, PlayStep, StepError,
+};
+#[cfg(feature = "winit")]
+pub use palantir_host::{
+    HostHandle, HostHandleError, Remote, WinitHost, WinitHostBuilder, WinitHostError,
+};
+pub use palantir_render::{RenderTarget, TargetFormat};
+pub use palantir_widgets::{
+    AllowedSplits, BarMode, Block, Button, Checkbox, ColorButton, ColorField, ColorPicker,
+    ColorStrip, ColorSwatch, ComboBox, DockDrop, DockError, DockLayout, DockOperation, DockPath,
+    DockState, DockTab, DockTabMenu, DockTabs, DockView, DragValue, Edit, EditableLabel, Expander,
+    GlyphPaint, GpuView, Grid, Menu, MenuBar, MenuBarMenus, MenuItem, MenuSeparator, Modal,
+    Numeric, Panel, Popup, PopupTrigger, ProgressBar, RadioGroup, RadioLook, RadioOption,
+    RadioOptions, Scroll, Separator, Slider, Spinner, SplitHalf, SplitSide, SplitSize, Splitter,
+    SwatchRow, Switch, TabAddress, TabChip, TabGroup, TabGroupId, TabItem, TabKey, TabMove,
+    TabOperation, TabOverflow, TabStrip, TabbedView, Text, TextEdit, TextEvent, Tooltip,
+    TooltipResponse, ZoomConfig, ZoomModifier, ZoomPivot,
+};
+
+/// Everything that does not ship. **Not a supported API.**
+#[cfg(feature = "internals")]
+pub mod internals;

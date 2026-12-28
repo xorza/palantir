@@ -1,0 +1,193 @@
+//! The headless adapter and device every GPU bench driver runs on: one per [`Timing`] flavor,
+//! which `Backends` holds for the run. Separate from
+//! [`crate::gpu::test_gpu`], whose interprocess lock a bench must not block behind.
+
+use crate::gpu::frame::gpu_timings::{GpuTimings, Mark};
+use crate::gpu::surface::owned_target::OwnedTarget;
+use crate::gpu::texel::TargetFormat;
+use glam::UVec2;
+use palantir_core::parts::{CopyPitch, GpuInstance, GpuRequest};
+use palantir_core::{DeviceRequirements, Gpu, GpuPassStats, PowerPreference, RequestedGpu};
+use std::iter;
+use std::time::Duration;
+
+#[doc(hidden)]
+pub const TARGET_FORMAT: TargetFormat = TargetFormat::RGBA8_SRGB;
+
+/// The adapter policy every bench device opens with, and [`BenchGpu::probe`] picks by.
+const BENCH_POWER: PowerPreference = PowerPreference::HighPerformance;
+
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BenchAdapter {
+    /// Whether it writes timestamps, which a frame's pass time needs.
+    pub timestamps: bool,
+    /// Whether it writes timestamps inside a render pass, which a batch's own GPU time needs.
+    pub pass_timestamps: bool,
+    /// Whether it writes timestamps between passes, which the frame's backdrop timings read.
+    pub encoder_timestamps: bool,
+    pub copy_pitch: CopyPitch,
+}
+
+/// Whether the device has the timestamp and pipeline-statistics features `GpuTimings` reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Timing {
+    /// Requests whichever timestamp and pipeline-statistics features the adapter has.
+    Instrumented,
+    /// [`Self::Instrumented`] without in-pass timestamps: a tiler splits the pass at each (a
+    /// VideoCore GPU reloads the target).
+    PassOnly,
+    /// Requests none, for a driver timing a pass the queries would write into.
+    Bare,
+}
+
+/// A headless device and the adapter facts drivers report.
+#[doc(hidden)]
+#[derive(Debug)]
+pub struct BenchGpu {
+    pub gpu: Gpu,
+    pub(crate) info: wgpu::AdapterInfo,
+    timing_features: wgpu::Features,
+}
+
+#[doc(hidden)]
+impl BenchGpu {
+    /// The device of `timing`, its adapter and instrumentation said once on stderr: a missing
+    /// feature silently empties a timing.
+    #[expect(
+        clippy::print_stderr,
+        reason = "a bench reports the device it measures on, which criterion does not"
+    )]
+    pub fn open(timing: Timing) -> Self {
+        let timing_features = match timing {
+            Timing::Instrumented => DeviceRequirements::GPU_STATS_FEATURES,
+            Timing::PassOnly => DeviceRequirements::GPU_STATS_FEATURES
+                .difference(wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES),
+            Timing::Bare => wgpu::Features::empty(),
+        };
+        let gpu = RequestedGpu::headless_with(BENCH_POWER, timing_features)
+            .expect("lease headless bench gpu");
+        let timing_features = gpu.gpu.device.features() & timing_features;
+        let info = gpu.adapter.get_info();
+        let gpu = Self {
+            gpu: gpu.gpu,
+            info,
+            timing_features,
+        };
+        eprintln!("palantir benches: {timing:?} device, {}", gpu.summary());
+        gpu
+    }
+
+    /// The adapter the bench devices open on, picked as [`Self::open`] does without opening a
+    /// device; `None` when the host has none.
+    pub fn probe() -> Option<BenchAdapter> {
+        let request = GpuRequest {
+            label: "palantir.bench.probe",
+            power_preference: BENCH_POWER,
+            optional: wgpu::Features::empty(),
+            compatible_surface: None,
+        };
+        let features = GpuInstance::headless(|instance| request.adapter(&instance))
+            .ok()?
+            .features();
+        Some(BenchAdapter {
+            timestamps: features.contains(wgpu::Features::TIMESTAMP_QUERY),
+            pass_timestamps: features.contains(
+                wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES,
+            ),
+            encoder_timestamps: features.contains(
+                wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS,
+            ),
+            copy_pitch: CopyPitch::of(features),
+        })
+    }
+
+    /// A `size` render target named `label`, in the swapchain's format.
+    pub fn target(&self, label: &str, size: UVec2) -> OwnedTarget {
+        OwnedTarget::window(&self.gpu, label, size, TARGET_FORMAT)
+    }
+
+    pub fn poll(&self) {
+        self.gpu.poll();
+    }
+
+    /// Blocks until all submissions drain, keeping GPU work inside the measured window.
+    pub fn wait(&self) {
+        self.gpu.wait();
+    }
+
+    /// The device's handles, for a host on it.
+    pub fn handles(&self) -> Gpu {
+        self.gpu.clone()
+    }
+
+    fn summary(&self) -> String {
+        format!(
+            "adapter={} backend={:?} TIMESTAMP_QUERY={} INSIDE_PASSES={} INSIDE_ENCODERS={} \
+             PIPELINE_STATS={}",
+            self.info.name,
+            self.info.backend,
+            self.timing_features
+                .contains(wgpu::Features::TIMESTAMP_QUERY),
+            self.timing_features
+                .contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES),
+            self.timing_features
+                .contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS),
+            self.timing_features
+                .contains(wgpu::Features::PIPELINE_STATISTICS_QUERY),
+        )
+    }
+}
+
+/// The device time of a run of whole passes, read through the device's `GpuTimings`: from
+/// timestamps written between passes, which split nothing on a tiler, or on the CPU clock from
+/// submit to the queue's work-done callback where the device writes none there (Metal).
+#[derive(Debug)]
+pub struct PassTimer {
+    timings: GpuTimings,
+}
+
+#[doc(hidden)]
+impl PassTimer {
+    pub fn new(gpu: &BenchGpu) -> Self {
+        let timings = GpuTimings::for_runs(
+            &gpu.gpu,
+            gpu.gpu.queue.get_timestamp_period(),
+            gpu.timing_features,
+        );
+        Self { timings }
+    }
+
+    /// The device time of what `record` encodes, submitted alone and waited for.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the run's time does not read back once the device is idle.
+    pub fn time(
+        &mut self,
+        gpu: &BenchGpu,
+        record: impl FnOnce(&mut wgpu::CommandEncoder),
+    ) -> Duration {
+        let Gpu { device, queue, .. } = &gpu.gpu;
+        let encoder = |label| {
+            device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(label) })
+        };
+        let mut sink = GpuPassStats::default();
+        let mut run = encoder("palantir.bench.pass_timer");
+        self.timings.encoder_mark(&mut run, Mark::RunStart);
+        record(&mut run);
+        self.timings.encoder_mark(&mut run, Mark::RunEnd);
+        self.timings.finish(&mut run);
+        queue.submit(iter::once(run.finish()));
+        self.timings.after_submit(&gpu.gpu, &mut sink);
+        gpu.wait();
+        let mut readback = encoder("palantir.bench.pass_timer.readback");
+        self.timings.resolve_done(&mut readback);
+        queue.submit(iter::once(readback.finish()));
+        self.timings.after_submit(&gpu.gpu, &mut sink);
+        gpu.wait();
+        self.timings.after_submit(&gpu.gpu, &mut sink);
+        sink.last_pass()
+            .expect("a run's time reads back once the device is idle")
+    }
+}

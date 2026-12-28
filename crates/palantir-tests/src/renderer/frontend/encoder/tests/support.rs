@@ -1,0 +1,99 @@
+//! Reading a `PaintCapture` back: what counts as a rect, a shadow, a clip pair.
+
+use palantir_core::parts::{PlacedBox, PlacedClosed, RgbaF16};
+use palantir_core::{Rect, RgbaF32, TranslateScale};
+use palantir_render::internals::{
+    ClosedFill, DrawClosedPayload, DrawShadowPayload, PaintCall, PaintCapture,
+};
+
+/// A plain rectangle draw: a fill over a box.
+pub(super) fn as_rect(call: &PaintCall) -> Option<&DrawClosedPayload<ClosedFill>> {
+    match call {
+        PaintCall::Fill(p, _) if matches!(p.geometry, PlacedClosed::Box(_)) => Some(p),
+        _ => None,
+    }
+}
+
+pub(super) fn as_shadow(call: &PaintCall) -> Option<&DrawShadowPayload> {
+    match call {
+        PaintCall::Shadow(p, _) => Some(p),
+        _ => None,
+    }
+}
+
+pub(super) fn count_draw_rects(cmds: &PaintCapture) -> usize {
+    cmds.calls.iter().filter(|c| as_rect(c).is_some()).count()
+}
+
+/// The fill of each plain rect drawn, in paint order: which draws a filter let through.
+pub(super) fn drawn_fills(cmds: &PaintCapture) -> Vec<RgbaF16> {
+    cmds.calls
+        .iter()
+        .filter_map(as_rect)
+        .map(|p| p.paint.fill.color)
+        .collect()
+}
+
+/// The screen rect of the quad found filled with `color`, compared bit for bit.
+pub(super) fn rect_with_fill(drawn: &[(RgbaF16, Rect)], color: RgbaF32) -> Option<Rect> {
+    let color = color.to_f16();
+    drawn
+        .iter()
+        .find(|(fill, _)| *fill == color)
+        .map(|(_, rect)| *rect)
+}
+
+pub(super) fn screen_rects_by_fill(cmds: &PaintCapture) -> Vec<(RgbaF16, Rect)> {
+    let mut t = TranslateScale::IDENTITY;
+    let mut t_stack: Vec<TranslateScale> = Vec::new();
+    let mut clip: Option<Rect> = None;
+    let mut clip_stack: Vec<Option<Rect>> = Vec::new();
+    let mut out = Vec::new();
+    for command in &cmds.calls {
+        match command {
+            PaintCall::PushTransform(child) => {
+                t_stack.push(t);
+                t = t.compose(*child);
+            }
+            PaintCall::PopTransform => t = t_stack.pop().expect("balanced PushTransform/Pop"),
+            PaintCall::PushClip(p) => {
+                let screen = t.apply_rect(p.rect);
+                let intersected = match clip {
+                    Some(c) => screen.clamp_to(c),
+                    None => screen,
+                };
+                clip_stack.push(clip);
+                clip = Some(intersected);
+            }
+            PaintCall::PopClip => clip = clip_stack.pop().expect("balanced PushClip/Pop"),
+            call if as_rect(call).is_some() => {
+                let p = as_rect(call).unwrap();
+                let screen = t.apply_rect(quad_rect(p));
+                let visible = match clip {
+                    Some(c) => screen.clamp_to(c),
+                    None => screen,
+                };
+                out.push((p.paint.fill.color, visible));
+            }
+            PaintCall::Fill(_, _)
+            | PaintCall::Shadow(_, _)
+            | PaintCall::Text(_, _)
+            | PaintCall::Mesh(_, _)
+            | PaintCall::Stroke(_, _)
+            | PaintCall::Image { .. }
+            | PaintCall::Icon(_, _)
+            | PaintCall::Effect(_, _) => {}
+        }
+    }
+    assert!(t_stack.is_empty(), "transform stack unbalanced");
+    assert!(clip_stack.is_empty(), "clip stack unbalanced");
+    out
+}
+
+#[track_caller]
+pub(super) fn quad_rect(p: &DrawClosedPayload<ClosedFill>) -> Rect {
+    match p.geometry {
+        PlacedClosed::Box(PlacedBox { rect, .. }) => rect,
+        PlacedClosed::Triangle(_) => panic!("expected box geometry, got a triangle"),
+    }
+}

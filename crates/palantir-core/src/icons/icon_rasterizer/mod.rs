@@ -1,0 +1,168 @@
+//! SVG to pixels: the resident parsed-document cache and the raster call an atlas
+//! miss falls through to.
+
+use crate::icons::icon_raster_key::IconRasterKey;
+use crate::icons::icon_table::IconTable;
+use crate::icons::svg_facts;
+use crate::primitives::identity::icon_ref::IconRef;
+use crate::primitives::identity::icon_set_id::IconSetId;
+use crate::primitives::paint::content_type::ContentType;
+use crate::primitives::paint::raster_image::RasterImage;
+use glam::IVec2;
+use resvg::tiny_skia;
+use resvg::usvg;
+use rustc_hash::FxHashMap;
+use std::fmt;
+
+/// Resident parsed documents. Past this, a parse retires the one longest unused. A ceiling rather
+/// than a frame window: the atlas caches the pixels, so the map is consulted only when both
+/// caches miss.
+const MAX_PARSED_TREES: usize = 128;
+
+#[derive(Debug)]
+struct ParsedIcon {
+    tree: usvg::Tree,
+    /// [`IconRasterizer::uses`] at the last rasterize; use order, so two icons drawn on one frame
+    /// still rank.
+    last_use: u64,
+}
+
+/// Turns an icon into pixels at an exact physical size, driven on atlas misses. Behind it sit
+/// parsed [`usvg::Tree`]s (built on first rasterize, keyed by [`IconRef`], dropped by
+/// [`Self::forget_sets`], capped at `MAX_PARSED_TREES`) and two scratch buffers every raster
+/// renders through, so re-rasterizing allocates nothing after the first frame at its largest size.
+#[derive(Default)]
+pub struct IconRasterizer {
+    trees: FxHashMap<IconRef, ParsedIcon>,
+    uses: u64,
+    rgba: Vec<u8>,
+    /// Atlas-ready bytes: coverage for a tintable icon, straight RGBA otherwise.
+    out: Vec<u8>,
+}
+
+impl fmt::Debug for IconRasterizer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("IconRasterizer")
+            .field("parsed", &self.trees.len())
+            .field(
+                "scratch_bytes",
+                &(self.rgba.capacity() + self.out.capacity()),
+            )
+            .finish_non_exhaustive()
+    }
+}
+
+impl IconRasterizer {
+    /// Rasterize `key`, handing back the image over this rasterizer's retained buffer (the shape
+    /// `CosmicMeasure::rasterize_glyph` answers in); the pixels live until the next rasterize.
+    /// `None` means the size was unrepresentable.
+    pub fn rasterize(&mut self, table: &IconTable, key: IconRasterKey) -> Option<RasterImage<'_>> {
+        self.uses += 1;
+        // Room is made before the probe so the ceiling counts the entry about to land.
+        if self.trees.len() >= MAX_PARSED_TREES && !self.trees.contains_key(&key.icon) {
+            self.retire_least_used();
+        }
+        // Destructured so the parsed tree (borrowed from `trees`) and the scratch buffers are held
+        // at once.
+        let Self {
+            trees,
+            uses,
+            rgba,
+            out,
+        } = self;
+        let def = table.def(key.icon.icon);
+        let entry = trees.entry(key.icon).or_insert_with(|| ParsedIcon {
+            tree: svg_facts::parse(table.svg_bytes(key.icon.icon))
+                .expect("the set was built from this parse"),
+            last_use: *uses,
+        });
+        entry.last_use = *uses;
+        let tree = &entry.tree;
+
+        let px = key.size();
+        let bytes = usize::from(px.x)
+            .checked_mul(usize::from(px.y))?
+            .checked_mul(4)?;
+        // `clear` then `resize`: resvg composites over what it is given, and `resize` zeroes only
+        // the new tail.
+        rgba.clear();
+        rgba.resize(bytes, 0);
+        let mut pixmap = tiny_skia::PixmapMut::from_bytes(
+            rgba.as_mut_slice(),
+            u32::from(px.x),
+            u32::from(px.y),
+        )?;
+
+        // The tree's own size, not the def's viewBox: resvg renders in it.
+        let tree_size = tree.size();
+        let transform = tiny_skia::Transform::from_scale(
+            f32::from(px.x) / tree_size.width(),
+            f32::from(px.y) / tree_size.height(),
+        );
+        resvg::render(tree, transform, &mut pixmap);
+
+        out.clear();
+        let rendered = pixmap.as_ref();
+        let pixels = rendered.pixels();
+        let content = if def.tintable {
+            // Coverage only: a tintable icon has one paint color, which the draw supplies.
+            out.reserve_exact(pixels.len());
+            out.extend(pixels.iter().map(|texel| texel.alpha()));
+            ContentType::Mask
+        } else {
+            out.reserve_exact(bytes);
+            for texel in pixels {
+                let straight = texel.demultiply();
+                out.extend_from_slice(&[
+                    straight.red(),
+                    straight.green(),
+                    straight.blue(),
+                    straight.alpha(),
+                ]);
+            }
+            ContentType::Color
+        };
+        Some(RasterImage {
+            content,
+            size: px.as_uvec2(),
+            bearing: IVec2::ZERO,
+            data: out,
+        })
+    }
+
+    /// Drop the parse that has gone longest without a rasterize. Linear, but reached only by a
+    /// call about to parse an SVG.
+    fn retire_least_used(&mut self) {
+        let Some(&coldest) = self
+            .trees
+            .iter()
+            .min_by_key(|(_, parsed)| parsed.last_use)
+            .map(|(icon, _)| icon)
+        else {
+            return;
+        };
+        self.trees.remove(&coldest);
+    }
+
+    /// Drop the parses held for every set in `sets`, whose last [`IconSet`](crate::IconSet) has
+    /// gone; the scratch buffer stays. Takes every doomed set at once because `retain` walks the
+    /// map's raw table, which never shrinks, so the walk is the cost.
+    pub fn forget_sets(&mut self, sets: &[IconSetId]) {
+        self.trees.retain(|icon, _| !sets.contains(&icon.set));
+    }
+}
+
+#[doc(hidden)]
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::icons::icon_rasterizer::IconRasterizer;
+
+    impl IconRasterizer {
+        pub fn parsed_count(&self) -> usize {
+            self.trees.len()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -27,14 +27,24 @@ rendering**.
 
 Each frame rebuilds the tree and runs **record → layout → cascade → damage → encode + compose →
 paint**, one top-level module per step. Color is linear-RGB f32 on the CPU; the GPU encodes sRGB
-at the swapchain write. A top-level module imports only modules to its left, by its full
-`crate::` path (`internals::module_order` tests it):
+at the swapchain write. The compiler holds the order of the crates:
 
 ```text
-common → primitives → {animation, text, display, window, clipboard, image_registry,
-                       diagnostics, effect}
-       → {shape, icons} → scene → layout → cascade → {damage, input}
-       → renderer → {gpu, theme} → ui → widget_core → {widgets, driver} → host
+palantir-core ─┬→ palantir-render ──→ palantir-host ─┬→ palantir    re-exports alone
+               ├→ palantir-widgets ──────────────────┤
+               └→ (palantir-host)                    └→ palantir-tests    unpublished
+```
+
+Within a crate a top-level module imports only modules to its left, by its full `crate::` path
+(`internals::module_order` of `palantir-tests` tests it):
+
+```text
+core    common → primitives → {animation, text, display, window, clipboard, image_registry,
+                               diagnostics, effect}
+               → {shape, icons, device} → scene → layout → cascade → {damage, input}
+               → theme → ui → widget_core
+render  renderer → gpu
+host    driver → host
 ```
 
 and so do the submodules of `primitives`:
@@ -44,9 +54,9 @@ and so do the submodules of `primitives`:
        → {brush, identity, layout, text} → effect → {paint, input}
 ```
 
-- **The order is stated one level down only where layers exist**, in `primitives`, `gpu`, `ui` and
-  `ui::window_frames`; the widgets are held to no import circle. matklad asks for the absence of a
-  dependency to be called out
+- **The order is stated one level down only where layers exist**, in `primitives`, `gpu`, `ui`,
+  `host` and `host::window_frames`; the widgets are held to no import circle. matklad asks for the
+  absence of a dependency to be called out
   ([ARCHITECTURE.md](https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html)). Refused: tiers for
   the widgets, a list each new one edits; the check on every folder, as `shape`, `layout` and `text`
   hold circles inside one concept.
@@ -56,9 +66,55 @@ and so do the submodules of `primitives`:
   [`peniko`](https://docs.rs/peniko/latest/peniko/)'s brushes over both. Refused: color among the
   paints, which ties geometry and effects to them in a circle.
 
+### Crates
+
+- **Four crates and a facade.** `palantir-widgets` and `palantir-render` do not see each other, and
+  `palantir-host` names no widget. `ui`, `theme` and `widget_core` stay in core, as
+  [`masonry_core`](https://github.com/linebender/xilem/tree/main/masonry_core) holds the app, the
+  passes and the widget base, so `Response` stays one type. Refused: one crate, where any module
+  calls any `pub(crate)` item; the winit host apart, as egui, iced and masonry have it, one more
+  crate that hides nothing more here and can be cut later on its own; `ui` and `gpu` apart as well,
+  which hides 4 % more and turns 300 items more `pub`
+  ([facts](docs/research/2026-12-28-crates.md)).
+- **`palantir` re-exports the four by name and holds no code**, as
+  [iced](https://github.com/iced-rs/iced/blob/master/src/lib.rs) and
+  [masonry](https://github.com/linebender/xilem/blob/main/masonry/src/lib.rs) do: an app keeps one
+  dependency. An item is listed in its crate and here. Refused: an app on core, widgets and host by
+  name, which spreads the split over every import and the derives' paths; a glob, which exports what
+  nobody chose.
+- **`crates/` holds the library, its derive and its tests, `examples/` the apps built on it**, each
+  a package named as its folder, as [iced](https://github.com/iced-rs/iced/tree/master/examples) and
+  [ratatui](https://github.com/ratatui/ratatui/tree/main/examples) keep theirs. Refused: the
+  showcases in `crates/`, as egui has its demo crates, among what an app depends on; `counter` as an
+  example target of `palantir`, a second place for the same kind of thing.
+- **The four promise no stability**: `palantir` pins them with `=`, and their READMEs say so, as
+  Slint's [`i-slint-core`](https://docs.rs/i-slint-core).
+- **What only another palantir crate names is under `parts`**, a `#[doc(hidden)]` module of core and
+  of render, by name. A method or a field of an app's type that another crate needs is
+  `#[doc(hidden)] pub`. Refused: plain `pub`, 220 more things for an app to read past; internal
+  traits, one per type and an import at each use.
+- **A type the app never names is `#[doc(hidden)]` where it is declared**, so `missing_docs` still
+  asks a doc of each item an app reads. Refused: the lint off in core and render, whose items the
+  facade re-exports with no check of their docs; a doc on each hidden field, which restates its
+  name.
+- **`window_frames` is the host's whole.** Refused: its record half in core, which keeps some 35
+  items private there; the presenter hands the record its damage base, its screenshots and its debug
+  marks, so that is another design.
+- **The system clipboard is the host's**, behind core's `SystemClipboard`, as egui and iced keep
+  arboard in their winit crates. `GpuPaint` is core's with wgpu, as `Window` keeps the callbacks.
+- **Core and render have no `winit` feature**: what only a window reaches, as `SurfaceError`,
+  compiles there always, and `palantir` gates its re-export. Refused: a feature of each crate for a
+  few items that need no dependency.
+- **An example is tested in the crate it documents**, whose hidden lines import by that crate's own
+  name, as [bevy's](https://docs.rs/bevy_ecs) do, and a doc names a crate above in plain code, which
+  no link reaches. Refused: a dev-dependency on `palantir`, a circle that builds each crate's unit
+  tests after all the others.
+
+### The parts of a frame
+
 Each host drives its windows' frames, and each window's frames own five parts that know neither the
 host nor each other, but for the schedule's plan and the dispatcher the rounds run
-(`src/ui/AGENTS.md`, **The parts of a window**):
+(`crates/palantir-core/src/ui/AGENTS.md`, **The parts of a window**):
 
 ```text
 WinitRuntime → NativeWindow ───┐
@@ -74,15 +130,15 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 
 | file | covers |
 | --- | --- |
-| `src/gpu/AGENTS.md` | rendering, `renderer` included: shapes on the GPU, the rounded clip, GPU memory, the swapchain, device loss |
-| `src/shape/AGENTS.md` | shapes and their paints, effects |
-| `src/widgets/AGENTS.md` | widgets |
-| `src/input/AGENTS.md` | chords, labels, the wheel, activation |
-| `src/theme/AGENTS.md` | themes |
-| `src/ui/AGENTS.md` | actions: `App`, `Window`, `Ui`, rows, commands; reductions; the parts of a window; why a frame runs |
-| `src/host/AGENTS.md` | hosts and the harness |
-| `palantir-showcase/benches/AGENTS.md` | benches, measuring, profiling |
-| `palantir-showcase2/AGENTS.md` | the new showcase's pages, stages and samples |
+| `crates/palantir-render/src/gpu/AGENTS.md` | rendering, `renderer` included: shapes on the GPU, the rounded clip, GPU memory, the swapchain, device loss |
+| `crates/palantir-core/src/shape/AGENTS.md` | shapes and their paints, effects |
+| `crates/palantir-widgets/src/widgets/AGENTS.md` | widgets |
+| `crates/palantir-core/src/input/AGENTS.md` | chords, labels, the wheel, activation |
+| `crates/palantir-core/src/theme/AGENTS.md` | themes |
+| `crates/palantir-core/src/ui/AGENTS.md` | actions: `App`, `Window`, `Ui`, rows, commands; reductions; the parts of a window; why a frame runs |
+| `crates/palantir-host/src/host/AGENTS.md` | hosts and the harness |
+| `examples/palantir-showcase/benches/AGENTS.md` | benches, measuring, profiling |
+| `examples/palantir-showcase2/AGENTS.md` | the new showcase's pages, stages and samples |
 
 ## Platforms
 
@@ -305,19 +361,21 @@ another copy of the crates.
 - **A public API change** runs `cargo surface`; what it writes goes in the change's commit.
 - **A rendering change** runs `cargo visual [filter]`, the visual suite with its goldens. They are
   local to an adapter: run the unchanged tree first and rewrite stale ones with `UPDATE_GOLDEN=1`;
-  a failure leaves its images in `palantir-showcase/tests/visual/output/<name>/`.
+  a failure leaves its images in `examples/palantir-showcase/tests/visual/output/<name>/`.
 - **The gate runs the visual tests that need no golden**, on every system: those that probe pixels
   or hold one render to another, the only check that a partial repaint equals a full one pixel for
   pixel. A test that draws a golden is `#[ignore]`d. Refused: a Windows lane without them, a second
   gate to keep, for the time a software adapter takes there.
 - **A change a user can see** ends with `cargo shot2 SCRIPT` over the new showcase, or `cargo shot
   SCRIPT` over the old, `--against DIR` marking what moved; goldens are a test, never a viewer.
-- **A bench change** runs `cargo bench-once`; read `palantir-showcase/benches/AGENTS.md` before
-  measuring.
+- **A bench change** runs `cargo bench-once`; read
+  `examples/palantir-showcase/benches/AGENTS.md` before measuring.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, x64 at x86-64-v3 as a local
   gate builds. Refused: a `RUSTFLAGS` env, which replaces the config's flags.
 - **Every test needs a GPU adapter**; a headless machine a software Vulkan driver (lavapipe).
 - **A slow first Metal call can be the build folder**, which Metal lists: `cargo clean`.
+- **A slow `gate-doc` is the index in `target/doc`**, which rustdoc only adds to: `cargo clean
+  --doc`.
 - **`--all-features` is clippy's alone**, as `profile-with-tracy` opens a socket in tests.
 - **A manifest follows the Rust style guide's
   [Cargo.toml conventions](https://doc.rust-lang.org/nightly/style-guide/cargo.html)**: keys
@@ -330,22 +388,40 @@ another copy of the crates.
 
 ## Non-shipping code
 
-`internals` is the one feature for tests and benches, on through every alias that builds a test,
-a bench or an example, by `--all-features` or `--features internals`. No crate dev-depends on
-itself: the edge made cargo build each crate's unit tests after its library.
+Two features open what does not ship. `internals` is on through every alias that builds a test, a
+bench or an example, by `--all-features` or `--features internals`; `suite-internals`, which turns
+it on, through those that build a test. No crate dev-depends on itself: the edge made cargo build
+each crate's unit tests after its library.
 
+- **`palantir-tests` holds the tests that need a crate above their own**, most of which lay out
+  widgets through `Harness`, and every bench, each at the place of the code it covers: a folder
+  mirrors its crate's. One library, its tests linked once
+  ([matklad](https://matklad.github.io/2021/02/27/delete-cargo-integration-tests.html)). A test that
+  needs its own crate alone sits beside its code. Refused: a dev-dependency on a crate above, with
+  which cargo links two copies of a crate, whose types differ
+  ([resolver](https://doc.rust-lang.org/cargo/reference/resolver.html#dev-dependency-cycles)); a
+  `tests/` folder per crate, a link each; benches in the crates, which gives each published one
+  criterion.
+- **`palantir-widgets` tests itself through `palantir-host`**, and the host's few tests with widgets
+  the reverse: neither depends on the other as it ships. The two dev-dependencies are paths with no
+  version, which `cargo publish` strips.
 - **A reach-in to private items** sits at the end of its file, in the module its callers name:
-  `internals` under `#[cfg(feature = "internals")]` for a bench or another crate's test,
-  `test_internals` under `#[cfg(test)]` for tests of other files, and the private `tests` where the
-  file's own tests alone call it; never `any(…)`. The methods of a helper type stay together, unless
-  one needs the other gate. Refused: one module with a gate on each test-only item, which puts one
-  on each `use` behind it too; one `internals` under the feature for both, as a helper that reads a
-  `TestOnly` counter does not compile in a bench build; every helper in `tests`, which opens it to
+  - `internals` under `#[cfg(feature = "internals")]`, for a bench or another crate's test;
+  - `suite_internals` under `#[cfg(feature = "suite-internals")]`, for another crate's tests alone,
+    as one that reads a `TestOnly` counter, which a bench build does not hold;
+  - `test_internals` under `#[cfg(test)]`, for tests of other files of the crate;
+  - the private `tests`, where the file's own tests alone call it.
+
+  Never `any(…)`. What another crate reaches is `pub`, and each crate's own `internals` and
+  `suite_internals` list it by name, so a shipped build hides it. The methods of a helper type stay
+  together, unless one needs the other gate. Refused: one module with a gate on each test-only item,
+  which puts one on each `use` behind it too; one `internals` under one feature for all, as a
+  `TestOnly` helper does not compile in a bench build; every helper in `tests`, which opens it to
   the crate and leaves files a `tests` that holds no test.
-- **`crate::internals`** holds the shared fixtures, **`bench.rs`** sits beside the code it
-  measures, and **`crate::golden`** compares images under `feature = "png"`. The test and
-  bench GPUs sit in `gpu`, which `clippy.toml` keeps the wgpu types in; a process holds one test
-  GPU instance (`gpu::test_gpu`).
+- **A crate's `internals`** holds the fixtures it shares, **`bench.rs`** sits at the place of the
+  code it measures, and core's **`golden`** compares images under `feature = "png"`. The test and
+  bench GPUs sit in render's `gpu`, which `clippy.toml` keeps the wgpu types in; a process holds one
+  test GPU instance (`gpu::test_gpu`).
 - **Items code outside the crate calls are `pub`**; the rest are `pub(crate)`.
 - **A showcase is a crate**, as egui's
   [`egui_demo_lib`](https://docs.rs/crate/egui_demo_lib/0.34.0/source/README.md): it reaches the

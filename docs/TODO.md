@@ -5,7 +5,6 @@
 - accessibility through AccessKit
 - prototype: build content once its size is known, no relayout
 - built-in widgets on the public API alone
-- split into crates: core, renderer, host, widgets
 
 ## API
 

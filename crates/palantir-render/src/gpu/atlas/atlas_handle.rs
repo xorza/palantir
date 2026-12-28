@@ -1,0 +1,44 @@
+//! [`AtlasHandle`]: an item of the pool, [`Placement`], where it sits now, and [`Allocation`],
+//! both for a new item.
+
+use crate::gpu::atlas::atlas_format::AtlasFormat;
+use glam::U16Vec2;
+use palantir_core::parts::SlabKey;
+
+/// An item a tenant holds: its list, and its key in the list's slab. A move keeps the handle; a
+/// release or an eviction removes the key, so a handle kept past it reads as stale.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct AtlasHandle {
+    pub(crate) format: AtlasFormat,
+    pub(crate) key: SlabKey,
+}
+
+/// An item the pool evicted, as its tenant drains it: its handle, stale now, and the tag the
+/// tenant allocated it under, which names the tenant's own entry, as WebRender's
+/// `CacheEntry::user_data` does, so no tenant keeps a map from handle to entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Evicted {
+    pub(crate) handle: AtlasHandle,
+    pub(crate) tag: u32,
+}
+
+/// Where an item sits: its page, the slot of the list's binding a draw reads it through, and its
+/// rectangle there, in texels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Placement {
+    pub page: u8,
+    pub(crate) origin: U16Vec2,
+    pub size: U16Vec2,
+}
+
+impl Placement {
+    pub(crate) fn texels(self) -> u64 {
+        u64::from(self.size.x) * u64::from(self.size.y)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Allocation {
+    pub handle: AtlasHandle,
+    pub(crate) placement: Placement,
+}

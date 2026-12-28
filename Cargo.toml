@@ -1,144 +1,6 @@
-[package]
-name = "palantir"
-version = "1.0.0"
-authors = ["xxorza <xxorza@gmail.com>"]
-categories = ["gui", "graphics", "rendering::engine"]
-documentation = "https://docs.rs/palantir"
-edition = "2024"
-exclude = [
-    ".cargo/",
-    ".github/",
-    ".gitignore",
-    ".tmp/",
-    ".zed/",
-    "AGENTS.md",
-    "CLAUDE.md",
-    "assets/fonts/test/",
-    "assets/logo/",
-    "docs/",
-]
-keywords = ["gui", "ui", "immediate-mode", "wgpu", "graphics"]
-# The bundled fonts in `assets/fonts` are OFL.
-license = "(MIT OR Apache-2.0) AND OFL-1.1"
-readme = "README.md"
-repository = "https://github.com/xorza/palantir"
-description = "An immediate-mode GUI library with WPF-style two-pass layout and a wgpu renderer"
-
-# The public features beside the default: `png`'s items and its `golden` module are public API.
-# `internals` is the tests', `gpu-debug-markers` changes no surface, and `profile-with-tracy` opens
-# a socket.
-[package.metadata.docs.rs]
-features = ["png"]
-
-[lib]
-bench = false
-
-[[example]]
-name = "counter"
-required-features = ["winit"]
-
-[dependencies]
-arboard = { workspace = true, optional = true }
-bytemuck = { workspace = true }
-cosmic-text = { workspace = true }
-criterion = { workspace = true, optional = true }
-foldhash = { workspace = true }
-glam = { workspace = true }
-half = { workspace = true }
-hashbrown = { workspace = true }
-libm = { workspace = true }
-log = { workspace = true }
-naga = { workspace = true }
-palantir-derive = { workspace = true }
-png = { workspace = true }
-resvg = { workspace = true }
-rustc-hash = { workspace = true }
-serde = { workspace = true }
-skrifa = { workspace = true }
-tinyvec = { workspace = true }
-tracy-client = { workspace = true, optional = true }
-unicode-linebreak = { workspace = true }
-unicode-segmentation = { workspace = true }
-wgpu = { workspace = true }
-winit = { workspace = true, optional = true }
-
-[dev-dependencies]
-ron = { workspace = true }
-static_assertions = { workspace = true }
-
-[target.'cfg(windows)'.dependencies]
-windows = { workspace = true, optional = true }
-
-# The system's settings (`host/winit/platform/`).
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2 = { workspace = true, optional = true }
-objc2-app-kit = { workspace = true, optional = true }
-objc2-foundation = { workspace = true, optional = true }
-
-[target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
-zbus = { workspace = true, optional = true }
-
-[features]
-default = ["winit"]
-gpu-debug-markers = []
-internals = ["dep:criterion"]
-# Reading and writing an `Image` as a PNG, and `golden`, which compares images through it.
-png = []
-profile-with-tracy = ["dep:tracy-client"]
-system-clipboard = ["dep:arboard"]
-winit = [
-    "dep:winit",
-    "system-clipboard",
-    "dep:windows",
-    "dep:objc2",
-    "dep:objc2-app-kit",
-    "dep:objc2-foundation",
-    "dep:zbus",
-]
-
-[lints]
-workspace = true
-
-# wgpu 31.0.1 with fixes of its GL backend (AGENTS.md "Platforms"), and the naga it holds, so the
-# tree has one. `cargo publish` drops both.
-[patch.crates-io]
-naga = { git = "https://github.com/xorza/wgpu", rev = "89354b46a07558058a4cf3b83a92aef6471724ec" }
-wgpu = { git = "https://github.com/xorza/wgpu", rev = "89354b46a07558058a4cf3b83a92aef6471724ec" }
-
-# 1, not the usual 0: the owner's choice, kept on the 2026-10 review.
-[profile.dev]
-debug = "line-tables-only"
-lto = "off"
-opt-level = 1
-split-debuginfo = "unpacked"
-
-[profile.dev.package."*"]
-debug = false
-opt-level = 3
-
-# `objc2` debug assertions allocate on every Metal message send.
-[profile.dev.package.objc2]
-debug-assertions = false
-
-[profile.release]
-codegen-units = 1
-debug = "full"
-lto = "thin"
-panic = "abort"
-split-debuginfo = "off"
-
-[profile.bench]
-debug = "line-tables-only"
-
-[profile.release-dev]
-codegen-units = 16
-debug = "line-tables-only"
-incremental = true
-inherits = "release"
-lto = false
-
 [workspace]
-members = ["palantir-derive", "palantir-showcase", "palantir-showcase2"]
+members = ["crates/*", "examples/*"]
+resolver = "3"
 
 [workspace.dependencies]
 backtrace = { version = "0.3", default-features = false, features = ["std"] }
@@ -151,8 +13,13 @@ libm = { version = "0.2", default-features = false, features = ["arch"] }
 log = { version = "0.4", default-features = false }
 naga = { version = "31.0", default-features = false, features = ["wgsl-in"] }
 objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
-palantir = { path = ".", default-features = false }
-palantir-derive = { path = "palantir-derive", version = "=1.0.0", default-features = false }
+palantir = { path = "crates/palantir", default-features = false }
+palantir-core = { path = "crates/palantir-core", version = "=1.0.0", default-features = false }
+palantir-derive = { path = "crates/palantir-derive", version = "=1.0.0", default-features = false }
+palantir-host = { path = "crates/palantir-host", version = "=1.0.0", default-features = false }
+palantir-render = { path = "crates/palantir-render", version = "=1.0.0", default-features = false }
+palantir-tests = { path = "crates/palantir-tests", default-features = false }
+palantir-widgets = { path = "crates/palantir-widgets", version = "=1.0.0", default-features = false }
 png = { version = "0.18", default-features = false }
 proc-macro2 = { version = "1.0", default-features = false, features = ["proc-macro"] }
 quote = { version = "1.0", default-features = false, features = ["proc-macro"] }
@@ -368,4 +235,42 @@ unescaped_backticks = "warn"
 # The driver serves `cargo surface` alone, which writes `docs/API_SURFACE.md` for CI to
 # compare with the tree; the gate is plain cargo (AGENTS.md "Verification").
 [workspace.metadata.drive]
-version = "0.2.7"
+version = "0.2.8"
+
+# wgpu 31.0.1 with fixes of its GL backend (AGENTS.md "Platforms"), and the naga it holds, so the
+# tree has one. `cargo publish` drops both.
+[patch.crates-io]
+naga = { git = "https://github.com/xorza/wgpu", rev = "89354b46a07558058a4cf3b83a92aef6471724ec" }
+wgpu = { git = "https://github.com/xorza/wgpu", rev = "89354b46a07558058a4cf3b83a92aef6471724ec" }
+
+# 1, not the usual 0: the owner's choice, kept on the 2026-10 review.
+[profile.dev]
+debug = "line-tables-only"
+lto = "off"
+opt-level = 1
+split-debuginfo = "unpacked"
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 3
+
+# `objc2` debug assertions allocate on every Metal message send.
+[profile.dev.package.objc2]
+debug-assertions = false
+
+[profile.release]
+codegen-units = 1
+debug = "full"
+lto = "thin"
+panic = "abort"
+split-debuginfo = "off"
+
+[profile.bench]
+debug = "line-tables-only"
+
+[profile.release-dev]
+codegen-units = 16
+debug = "line-tables-only"
+incremental = true
+inherits = "release"
+lto = false

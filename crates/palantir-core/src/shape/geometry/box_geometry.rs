@@ -1,0 +1,106 @@
+//! [`BoxGeometry`]: where a rect's or a circle's box lies in its owner, and the box it places.
+
+use crate::common::hash::Hasher;
+use crate::primitives::geometry::corners::Corners;
+use crate::primitives::geometry::rect::Rect;
+use crate::primitives::geometry::size::Size;
+use crate::primitives::math::float_hash::FloatHash;
+use crate::shape::geometry;
+use glam::Vec2;
+use std::hash::{Hash as _, Hasher as _};
+
+/// Where a box lies: `local_rect = None` lays it out in the owner's arranged rect, `Some(r)` in
+/// owner-relative coords, under the owner's clip but outside its pan transform; and its outline in
+/// that rect.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BoxGeometry {
+    pub local_rect: Option<Rect>,
+    pub outline: BoxOutline,
+}
+
+impl BoxGeometry {
+    pub(crate) fn place(self, owner_size: Size) -> PlacedBox {
+        self.outline
+            .place(geometry::layout_rect(self.local_rect, owner_size))
+    }
+
+    pub(crate) fn hash_into(self, h: &mut Hasher) {
+        let Self {
+            local_rect,
+            outline,
+        } = self;
+        local_rect.hash_visual(h);
+        outline.hash_into(h);
+    }
+
+    pub(crate) fn has_nan(&self) -> bool {
+        self.local_rect.is_some_and(Rect::has_nan) || self.outline.has_nan()
+    }
+}
+
+/// A box's boundary: a rounded rect, or the largest circle centered in its rect.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoxOutline {
+    Rect(Corners),
+    Circle,
+}
+
+/// A box placed: the rect its quad covers and that rect's corner radii.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlacedBox {
+    pub rect: Rect,
+    pub corners: Corners,
+}
+
+impl PlacedBox {
+    pub(crate) fn translated(self, by: Vec2) -> Self {
+        Self {
+            rect: Rect {
+                min: self.rect.min + by,
+                size: self.rect.size,
+            },
+            corners: self.corners,
+        }
+    }
+}
+
+impl BoxOutline {
+    pub(crate) fn hash_into(self, h: &mut Hasher) {
+        match self {
+            Self::Rect(corners) => {
+                h.write_u8(0);
+                corners.hash(h);
+            }
+            Self::Circle => h.write_u8(1),
+        }
+    }
+
+    /// The box this outline makes in `rect`: the rect itself with its corners, or the square
+    /// centered in it, its side the shorter of the two, rounded by half that side.
+    pub(crate) fn place(self, rect: Rect) -> PlacedBox {
+        match self {
+            Self::Rect(corners) => PlacedBox { rect, corners },
+            Self::Circle => {
+                let side = rect.size.w.min(rect.size.h);
+                let square = Rect {
+                    min: rect.min + 0.5 * Vec2::new(rect.size.w - side, rect.size.h - side),
+                    size: Size::new(side, side),
+                };
+                PlacedBox {
+                    rect: square,
+                    corners: Corners::saturating([0.5 * side; 4]),
+                }
+            }
+        }
+    }
+
+    pub(crate) const fn has_nan(&self) -> bool {
+        match self {
+            Self::Rect(corners) => corners.has_nan(),
+            Self::Circle => false,
+        }
+    }
+}
