@@ -7,10 +7,9 @@ rules, wall time.
 
 ## Support
 
-- **wgpu-hal 31 reports the feature on Vulkan, Metal and GL always, and on DX12 with
-  `UnrestrictedBufferTextureCopyPitchSupported`.** wgpu-core then checks `bytes_per_row` and the
-  buffer offset against the texel's block copy size alone (`validate_texture_buffer_copy`). The
-  three hosts below report it.
+- **wgpu-hal 31 reports the feature on Vulkan, Metal and GL always.** wgpu-core then checks
+  `bytes_per_row` and the buffer offset against the texel's block copy size alone
+  (`validate_texture_buffer_copy`). The three hosts below report it.
 
 ## `atomic/row_upload` (candidate only, one build)
 

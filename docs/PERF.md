@@ -359,9 +359,8 @@ do not compare.
 - **Captures: every capturing frame through the backbuffer**: −6 % on the fanless's `cards_apart`,
   +12 % on the AMD iGPU's `pair_near/scrolling`. Kept only where the captures add up to the surface.
 - **Captures: sample the swapchain image**: wgpu 30 offers a sampled surface usage only on
-  Vulkan (wgpu-hal 30.0.1 `metal/adapter.rs:474`, `dx12/adapter.rs:1360`,
-  `gles/adapter.rs:1379`), and there it costs a bind group a frame, as each acquire is a new
-  texture.
+  Vulkan (wgpu-hal 30.0.1 `metal/adapter.rs:474`, `gles/adapter.rs:1379`), and there it costs a
+  bind group a frame, as each acquire is a new texture.
 - **`LoadOp::DontCare` on the blit**: wgpu-core refuses it under
   `InstanceFlags::STRICT_WEBGPU_COMPLIANCE`, which a device the app opened can carry unseen.
 - **No blending for opaque quad interiors** (Skia Graphite's depth-ordered opaque pass, or
@@ -665,8 +664,8 @@ do not compare.
 - **A triangle's glass keeps the lens's whole reach**: `LensOptics::margin` bounds a sample by a
   rounded rect's chords, which a triangle's corner breaks. A bound of its own would take the
   capture back to what it reads.
-- **A direct frame still copies its captures**: no sampled swapchain on Metal or DX12
-  (Rejected). Skipping every copy took the fanless 5 to 12 % off the frames that capture.
+- **A direct frame still copies its captures**: no sampled swapchain on Metal (Rejected).
+  Skipping every copy took the fanless 5 to 12 % off the frames that capture.
 - **A backdrop's break test reads one bounding box** of what was painted since the break, so an
   L-shaped layout breaks anew though no draw touches the footprint; no bench has one.
 - **Shadow coverage per instance**: `filter_cdf_series` takes `1 / σ` and `h²/6` per pixel; the

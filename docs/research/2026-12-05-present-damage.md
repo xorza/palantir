@@ -13,7 +13,7 @@ Facts behind `src/gpu/AGENTS.md`'s *A present names the pixels its frame changed
 - **wgpu-hal** passes them on in Vulkan as `VkPresentRegionsKHR` where the device has
   `VK_KHR_incremental_present` (`vulkan/swapchain/native.rs`), and in EGL to
   `eglSwapBuffersWithDamageKHR` or `EXT`, flipped to EGL's bottom-left origin (`gles/egl.rs`).
-  Metal, DX12, WGL, the web and Vulkan through DXGI ignore them.
+  Metal, WGL and the web ignore them.
 
 ## Vulkan, `VK_KHR_incremental_present`
 

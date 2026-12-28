@@ -177,8 +177,8 @@ mod tests {
         for (asked, compiled) in [
             (Backends::VULKAN, VULKAN_GL),
             (Backends::GL, VULKAN_GL),
-            (Backends::DX12, VULKAN_GL),
-            (Backends::DX12 | Backends::GL, VULKAN_GL),
+            (Backends::METAL, VULKAN_GL),
+            (Backends::METAL | Backends::GL, VULKAN_GL),
             (Backends::all(), Backends::METAL),
             (Backends::empty(), VULKAN_GL),
         ] {

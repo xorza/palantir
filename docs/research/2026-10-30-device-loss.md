@@ -25,9 +25,9 @@ the cargo registry. Paths are relative to each crate's `src/`.
 
 ## What wgpu 30 does
 
-- **Every backend but GL reports a loss.** `DeviceError::Lost` is returned by the Vulkan, DX12 and
-  Metal backends (wgpu-hal `vulkan/mod.rs`, `dx12/device.rs`, `metal/device.rs`). GL returns it
-  only for a buffer that does not map and a shader it cannot link or remap (`gles/device.rs`,
+- **Vulkan and Metal report a loss, GL does not.** `DeviceError::Lost` is returned by the Vulkan and
+  Metal backends (wgpu-hal `vulkan/mod.rs`, `metal/device.rs`). GL returns it only for a
+  buffer that does not map and a shader it cannot link or remap (`gles/device.rs`,
   `gles/adapter.rs`), and never asks the context whether it was reset (`glGetGraphicsResetStatus`).
   The fork's GL backend does, see "OpenGL after a reset" below.
 - **A loss runs the lost callback first.** wgpu-core `Device::handle_hal_error` calls `lose`
@@ -83,10 +83,6 @@ the cargo registry. Paths are relative to each crate's `src/`.
   cached tiles" and refills lazily ([#54349](https://github.com/zed-industries/zed/pull/54349)).
   It panicked before ([#42114](https://github.com/zed-industries/zed/pull/42114)).
   Its images stay in RAM as CPU data, so the atlas can refill.
-- **DirectX (DeviceResources)** tells the app: `IDeviceNotify::OnDeviceLost`, then
-  `OnDeviceRestored`, after which the app makes its device resources again
-  ([DirectXTK](https://github.com/microsoft/DirectXTK/wiki/Using-DeviceResources),
-  [Microsoft](https://learn.microsoft.com/previous-versions/windows/apps/dn458383(v=win.10))).
 - **Android GL** tells the renderer through `onSurfaceCreated`, where it reloads its textures
   ([GLSurfaceView.Renderer](https://developer.android.com/reference/kotlin/android/opengl/GLSurfaceView.Renderer)).
 - **Chromium** ends the GPU process where a driver cannot recover

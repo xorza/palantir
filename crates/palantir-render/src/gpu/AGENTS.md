@@ -330,7 +330,7 @@ Facts and sources: `docs/research/2026-10-29-swapchain.md`.
 - **A present names the pixels its frame changed** (`PresentDamage`): a partial frame its repaint
   scissors, any other frame, or one whose debug overlay reaches past them, the whole target, as
   GTK hands Vulkan and EGL the region it painted; Mesa passes it on as a Wayland buffer damage or an
-  X11 Present update area, and Metal and DX12 ignore it. A line of text changing every frame kept
+  X11 Present update area, and Metal ignores it. A line of text changing every frame kept
   an Intel laptop's GPU busy 55 % of the time under KWin, against 71 % with no hint
   (`docs/research/2026-12-05-present-damage.md`). Cost: wgpu copies the rects into a `Vec` each
   partial present. Refused: no hint, which makes a compositor take every pixel of every frame.
@@ -343,7 +343,7 @@ Facts and sources: `docs/research/2026-10-30-device-loss.md`.
   stays. Refused: a panic, which a TDR turns into a crash (MDN `GPUDevice.lost`, Zed PR #50898).
 - **A recovery runs the first attach again** through the calls startup makes, and device-bound
   state is made again by its constructors. Refused: a recovery path of its own, or a `reset` on
-  each type, which drift (Zed PR #54349, DirectX DeviceResources).
+  each type, which drift (Zed PR #54349).
 - **A minute takes at most three new devices** (`RecoveryBackoff`), each counted as it is attached:
   a frame that hangs the GPU is painted again on each, and Windows crashes the computer past 5 resets
   in 60 s

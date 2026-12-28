@@ -9,7 +9,7 @@ pub(crate) enum PipelineBuilds {
     SideBySide,
     /// One after another. OpenGL has one context, which wgpu hands from thread to thread under a
     /// lock whose wait times out, after 1 s on Windows, and panics: less than a run of cold
-    /// compiles may take. Direct3D 12's FXC frees cached blobs across threads.
+    /// compiles may take.
     InTurn,
 }
 
@@ -38,15 +38,14 @@ impl PipelineBuilds {
 mod tests {
     use crate::device::pipeline_builds::PipelineBuilds;
 
-    /// Only the backends that compile on several threads safely do: OpenGL and Direct3D 12 build
-    /// one after another.
+    /// Only the backends that compile on several threads safely do: OpenGL builds one after
+    /// another.
     #[test]
     fn a_backend_builds_side_by_side_where_it_is_safe() {
         for (backend, builds) in [
             (wgpu::Backend::Metal, PipelineBuilds::SideBySide),
             (wgpu::Backend::Vulkan, PipelineBuilds::SideBySide),
             (wgpu::Backend::Gl, PipelineBuilds::InTurn),
-            (wgpu::Backend::Dx12, PipelineBuilds::InTurn),
         ] {
             let info = wgpu::AdapterInfo::new(wgpu::DeviceType::Other, backend);
             assert_eq!(PipelineBuilds::of(&info), builds, "{backend:?}");

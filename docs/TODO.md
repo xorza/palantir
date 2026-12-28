@@ -19,7 +19,6 @@
 - material for texts and strokes?
 - optimal resolve strategies
 - shrink upload staging after a burst ([facts](research/2026-12-24-upload-staging.md))
-- Direct3D 12 through DXC, if it avoids the FXC bug
 
 ## Widgets
 

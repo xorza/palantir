@@ -15,8 +15,8 @@ use std::iter;
 /// What the bake's `CUTOUT_BAKE_NODES` midpoint nodes may err from the integral (`cutout_bake.wgsl`).
 const NODES_ERROR: f64 = 3e-4;
 
-/// What storing a texel in 8 bits may add: D3D's float-to-UNORM rule allows 0.6 of a step, past
-/// the half step of rounding to nearest, as Dawn's tests hold every backend to it.
+/// What storing a texel in 8 bits may add: 0.6 of a step, past the half step of rounding to
+/// nearest, as Dawn's tests allow every backend.
 const STORE_ERROR: f64 = 0.6 / 255.0;
 
 /// Midpoint nodes of the reference integral: its error falls as the square of the node count,

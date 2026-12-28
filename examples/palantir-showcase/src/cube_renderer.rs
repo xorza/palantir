@@ -201,7 +201,7 @@ impl CubeRenderer {
             );
             let crop =
                 Mat4::from_scale((full / shown).extend(1.0)) * Mat4::from_translation(-center_ndc);
-            // wgpu wants [0,1] clip depth (DirectX/Metal/Vulkan), so use the `directx` RH perspective.
+            // `directx` is glam's module for WebGPU's clip space: y up, depth in [0, 1].
             let proj = directx::perspective(45f32.to_radians(), full.x / full.y, 0.1, 100.0);
             let view = view::look_at_mat4(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO, Vec3::Y);
             crop * proj * view * model

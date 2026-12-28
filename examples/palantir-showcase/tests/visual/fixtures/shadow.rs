@@ -650,12 +650,12 @@ impl CutoutCase {
 
 /// What one corner's cutout may differ by between a table and the shaded form, in coverage: the
 /// table's bilinear error (6e-4, `CUTOUT_TEXELS_PER_SIGMA`), its bake's nodes (3e-4,
-/// `CUTOUT_BAKE_NODES`), its texels' 8-bit store (0.6 of a step, D3D's float-to-UNORM rule, as
-/// `cutout_tables`' tests hold it), and the shaded form's nodes (0.0011, `CUTOUT_NODES`).
+/// `CUTOUT_BAKE_NODES`), its texels' 8-bit store (0.6 of a step, as `cutout_tables`'
+/// tests hold it), and the shaded form's nodes (0.0011, `CUTOUT_NODES`).
 const CUTOUT_ERROR: f32 = 6e-4 + 3e-4 + 0.6 / 255.0 + 1.1e-3;
 
 /// The linear light an sRGB byte stood for before its store, which moves a value by up to 0.6
-/// of a step (D3D's float-to-UNORM rule).
+/// of a step, as `cutout_tables`' tests hold it.
 fn stored_span(byte: u8) -> [f32; 2] {
     let decode = |level: f32| RgbaF32::srgb(level.clamp(0.0, 255.0) / 255.0, 0.0, 0.0).r;
     [decode(f32::from(byte) - 0.6), decode(f32::from(byte) + 0.6)]

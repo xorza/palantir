@@ -55,8 +55,8 @@ impl TilerFamily {
 mod tests {
     use crate::device::tiler_family::TilerFamily;
 
-    /// The vendor id decides, DXGI's Qualcomm id among them; a name decides only under no vendor
-    /// or Mesa's, so an Nvidia device named like a Mali stays none.
+    /// The vendor id decides; a name decides only under no vendor or Mesa's, so an Nvidia device
+    /// named like a Mali stays none.
     #[test]
     fn a_vendor_or_a_name_settles_the_family() {
         let info = |vendor, name: &str| wgpu::AdapterInfo {
