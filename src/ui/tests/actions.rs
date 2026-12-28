@@ -149,7 +149,7 @@ fn every_row(ui: &mut Ui<String>) {
         .on_scroll(ui, |s| format!("scroll {}", s.delta.wheel.pixels.y));
     ui.on_shortcut(Shortcut::ctrl('S'), |_| "save".to_owned());
     ui.on_key(Key::Home, |press| format!("home {}", press.repeat));
-    ui.on_key_release(Key::Home, || "home up".to_owned());
+    ui.on_key_release(Key::Home, |()| "home up".to_owned());
 }
 
 /// Each row runs for its own edge alone, in the frame of the edge, and each edge gives its rows in
@@ -643,7 +643,7 @@ fn a_chord_and_a_close_take_the_open_edit_first() {
         ui.on_shortcut(Shortcut::ctrl('S'), |_| "save".to_owned());
         ui.on_shortcut_with(Shortcut::ctrl('P'), OpenEdit::Keep, |_| "zoom".to_owned());
         if asks {
-            ui.on_close_request(|| "close".to_owned());
+            ui.on_close_request(|()| "close".to_owned());
         }
     };
     let mut h = harness::<String>();

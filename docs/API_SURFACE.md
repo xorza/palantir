@@ -3237,10 +3237,10 @@ Ui
             pub fn on_shortcut(&mut self, shortcut: impl Into<Shortcut>, map: impl ToAction<KeyPress, A>)
             pub fn on_shortcut_with(&mut self, shortcut: impl Into<Shortcut>, edit: OpenEdit, map: impl ToAction<KeyPress, A>)
             pub fn on_key(&mut self, key: Key, map: impl ToAction<KeyPress, A>)
-            pub fn on_key_release(&mut self, key: Key, map: impl Fn() -> A + 'static)
+            pub fn on_key_release(&mut self, key: Key, map: impl ToAction<(), A>)
             pub fn on_keys(&mut self, map: impl ToAction<KeyPress, A>)
             pub fn on_pointer(&mut self, wake: PointerWake, map: impl ToAction<PointerEvent, A>)
-            pub fn on_close_request(&mut self, map: impl Fn() -> A + 'static)
+            pub fn on_close_request(&mut self, map: impl ToAction<(), A>)
         impl<A: Debug> Debug for Ui<A>
 
 UiCommands

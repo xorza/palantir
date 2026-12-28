@@ -373,11 +373,11 @@ impl MenuBar<'static> {
     /// does not show opens nothing.
     pub fn open(commands: &mut UiCommands, bar: WidgetId, label: &str) {
         let next = Self::title_id(bar, label);
-        commands.focus_where(move |window| {
-            let open = MenuBarRow::open_menu(window, bar)?;
-            (open.carries_focus(window) && window.rect(next).is_some()).then_some(next)
-        });
-        commands.change_state_in::<MenuBarRow>(bar, move |window, row| {
+        commands.change_state_in::<MenuBarRow>(bar, move |row, window, commands| {
+            let carries = row.open.is_some_and(|open| open.carries_focus(window));
+            if carries && window.rect(next).is_some() {
+                commands.focus(next);
+            }
             if !row.is_at(next) {
                 row.open(window, next, MenuLanding::First);
             }

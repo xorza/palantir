@@ -183,7 +183,7 @@ fn rows_alloc_free() {
                 .on_hover(ui, |on| none(&format!("hover {on}")));
         }
         ui.on_shortcut(Shortcut::ctrl('S'), |_| none("save"));
-        ui.on_close_request(|| none("close"));
+        ui.on_close_request(|()| none("close"));
     });
 }
 

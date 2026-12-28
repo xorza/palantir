@@ -51,8 +51,4 @@ fn is_busy(&self) -> bool {
     }
 
 
-Smaller cleanups to do along the way
-
-- Each on_click closure is wrapped in two more inside palantir. Typed rows need neither, and seven "wrong edge" panics go too.
-- Seven focus commands are boxed closures and can be plain enum cases.
-- Two handlers only pass an event on to the parent widget. A "forward" route can replace them.
+refactor event passing logic

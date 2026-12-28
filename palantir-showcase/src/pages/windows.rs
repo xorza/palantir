@@ -187,7 +187,7 @@ fn close(app: &mut AppState, commands: &mut UiCommands) {
 /// Wire into the main window's frame after the page content: with changes pending a close of the
 /// window asks in a dialog; the window closes for real on Discard or Save & Close.
 pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &AppState) {
-    ui.on_close_request(|| Action::Windows(WindowsAction::Close));
+    ui.on_close_request(|()| Action::Windows(WindowsAction::Close));
     if app.exit.asks {
         let accent = app.appearance.accent_button(ui.color_scheme());
         let shown = Dialog {

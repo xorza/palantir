@@ -667,10 +667,7 @@ impl<A: 'static> Dispatcher<A> {
             Command::EndEdit(id, end) => {
                 self.deliver(window, id, WidgetInput::End(end));
             }
-            Command::Change(change) => {
-                change(window);
-                self.tell_focus(window);
-            }
+            Command::Change(change) => change(window, &mut self.widget_commands),
             Command::Focus(to) => {
                 to.apply(&mut window.input);
                 self.tell_focus(window);

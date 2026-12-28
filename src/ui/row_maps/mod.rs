@@ -4,6 +4,7 @@ pub(crate) mod rows;
 
 use std::any::Any;
 use std::fmt;
+use std::marker::PhantomData;
 use std::mem;
 
 use crate::common::type_slots::{Slot, TypeSlots};
@@ -31,26 +32,43 @@ pub(super) struct RowInput<'a> {
     pub(super) window: &'a Window,
 }
 
-/// The closure of a row, which gives `None` where the row waits for another of its widget's events.
-trait RowMap<A>: Fn(RowInput<'_>) -> Option<A> + 'static {}
-
-impl<A, F> RowMap<A> for F where F: Fn(RowInput<'_>) -> Option<A> + 'static {}
-
 /// The closures of one type, with the type erased.
 trait Mapping<A>: Any {
     fn clear(&mut self);
+    /// The action of the row `idx`; `None` where it waits for another of its widget's events.
     fn map(&self, idx: u32, input: RowInput<'_>) -> Option<A>;
 }
 
-struct Maps<M>(Vec<M>);
+/// Closures `M` of one type, each over the `T` its edge hands over.
+struct Maps<T, M> {
+    list: Vec<M>,
+    takes: PhantomData<fn(T)>,
+}
 
-impl<A: 'static, M: RowMap<A>> Mapping<A> for Maps<M> {
+impl<T: Clone + 'static, A, M: ToAction<T, A>> Mapping<A> for Maps<T, M> {
     fn clear(&mut self) {
-        self.0.clear();
+        self.list.clear();
     }
 
     fn map(&self, idx: u32, input: RowInput<'_>) -> Option<A> {
-        self.0[idx as usize](input)
+        let given = T::clone(input.event.get());
+        Some(self.list[idx as usize](given))
+    }
+}
+
+/// Closures `M` of one type, each over the event `E` and the window.
+struct EventMaps<E, M> {
+    list: Vec<M>,
+    takes: PhantomData<fn(E)>,
+}
+
+impl<E: 'static, A, M: EventToAction<E, A>> Mapping<A> for EventMaps<E, M> {
+    fn clear(&mut self) {
+        self.list.clear();
+    }
+
+    fn map(&self, idx: u32, input: RowInput<'_>) -> Option<A> {
+        self.list[idx as usize](input.event.get(), input.window)
     }
 }
 
@@ -103,26 +121,43 @@ impl<A: 'static> RowMaps<A> {
     }
 
     /// Keep the closure of a row over the `T` its edge hands over.
-    fn push_map<T: Clone + 'static>(&mut self, map: impl ToAction<T, A>) -> Slot {
-        self.push(move |input| Some(map(T::clone(input.event.get()))))
+    fn push_map<T: Clone + 'static, M: ToAction<T, A>>(&mut self, map: M) -> Slot {
+        let takes = PhantomData;
+        let (store, maps) = self.0.store_of::<Maps<T, M>>(
+            || {
+                Box::new(Maps::<T, M> {
+                    list: Vec::new(),
+                    takes,
+                })
+            },
+            |store| store,
+        );
+        keep(&mut maps.list, store, map)
     }
 
     /// Keep the closure of a row over the event `E`, which reads the window too.
-    fn push_event<E: 'static>(&mut self, map: impl EventToAction<E, A>) -> Slot {
-        self.push(move |input| map(input.event.get(), input.window))
-    }
-
-    fn push<M: RowMap<A>>(&mut self, map: M) -> Slot {
-        let (store, maps) = self
-            .0
-            .store_of::<Maps<M>>(|| Box::new(Maps::<M>(Vec::new())), |store| store);
-        let idx = u32::try_from(maps.0.len()).expect("fewer rows than nodes");
-        maps.0.push(map);
-        Slot { store, idx }
+    fn push_event<E: 'static, M: EventToAction<E, A>>(&mut self, map: M) -> Slot {
+        let takes = PhantomData;
+        let (store, maps) = self.0.store_of::<EventMaps<E, M>>(
+            || {
+                Box::new(EventMaps::<E, M> {
+                    list: Vec::new(),
+                    takes,
+                })
+            },
+            |store| store,
+        );
+        keep(&mut maps.list, store, map)
     }
 
     /// Run the row at `slot`, its action after the others in `out`.
     pub(super) fn give(&self, slot: Slot, input: RowInput<'_>, out: &mut Vec<A>) {
         out.extend(self.0.get(slot.store).map(slot.idx, input));
     }
+}
+
+fn keep<M>(list: &mut Vec<M>, store: u32, map: M) -> Slot {
+    let idx = u32::try_from(list.len()).expect("fewer rows than nodes");
+    list.push(map);
+    Slot { store, idx }
 }

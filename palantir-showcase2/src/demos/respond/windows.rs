@@ -41,7 +41,7 @@ impl Demo for Windows {
                 api!(UiCommands::open_window),
                 api!(Window::is_window_open),
                 api!(UiCommands::close_window),
-                api!(Ui::on_close_request as fn(_, fn() -> Action)),
+                api!(Ui::on_close_request as fn(_, fn(()) -> Action)),
                 api!(WindowConfig::with_inner_size),
             ],
         }),
@@ -211,7 +211,7 @@ fn close(app: &mut AppState, commands: &mut UiCommands) {
 
 /// Answer the main window's close, after the page: with work unsaved it stays, and a dialog asks.
 pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &AppState) {
-    ui.on_close_request(|| Action::Windows(WindowsAction::Close));
+    ui.on_close_request(|()| Action::Windows(WindowsAction::Close));
     if !app.asks_to_close {
         return;
     }

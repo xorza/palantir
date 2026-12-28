@@ -157,10 +157,19 @@ pub struct UiCommands {
     list: VecDeque<Command>,
 }
 
+/// A change of what a widget keeps as an `S`, by the window as it stands then, which may ask for
+/// more: a name for each closure or fn of that shape. Nothing implements it by hand.
+pub(crate) trait StateChange<S>: FnOnce(&mut S, &Window, &mut UiCommands) + 'static {}
+
+impl<S, F> StateChange<S> for F where F: FnOnce(&mut S, &Window, &mut UiCommands) + 'static {}
+
+/// A [`StateChange`] with its state's type erased.
+type WindowChange = Box<dyn FnOnce(&mut Window, &mut UiCommands)>;
+
 /// One thing asked for.
 pub(super) enum Command {
-    /// A change of what a widget keeps, or of the focus by what the window holds then.
-    Change(Box<dyn FnOnce(&mut Window)>),
+    /// A change of what a widget keeps, which may ask for more.
+    Change(WindowChange),
     Focus(FocusMove),
     CommitEdit,
     EndEdit(WidgetId, EditEnd),
@@ -256,15 +265,6 @@ impl UiCommands {
         self.push(Command::Focus(FocusMove::WithinByKey(ancestor, end)));
     }
 
-    /// [`Self::focus`] on what `find` finds in the window as it stands then.
-    pub(crate) fn focus_where(&mut self, find: impl FnOnce(&Window) -> Option<WidgetId> + 'static) {
-        self.change(move |window| {
-            if let Some(id) = find(window) {
-                window.input.set_focus(id);
-            }
-        });
-    }
-
     /// A key acted on the focused widget: its ring shows.
     pub(crate) fn acted_by_key(&mut self) {
         self.push(Command::Focus(FocusMove::ActedByKey));
@@ -278,10 +278,6 @@ impl UiCommands {
     /// Tell the overlay `id` to close, as `how` says.
     pub(crate) fn close_overlay(&mut self, id: WidgetId, how: OverlayClose) {
         self.push(Command::CloseOverlay(id, how));
-    }
-
-    fn change(&mut self, change: impl FnOnce(&mut Window) + 'static) {
-        self.push(Command::Change(Box::new(change)));
     }
 
     /// Have the open field hand over what is typed in it; the edit goes on. A shortcut's row does so
@@ -308,16 +304,18 @@ impl UiCommands {
         id: WidgetId,
         change: impl FnOnce(&mut S) + 'static,
     ) {
-        self.change_state_in(id, |_, state| change(state));
+        self.change_state_in(id, |state, _, _| change(state));
     }
 
-    /// [`Self::change_state`], which reads the window as it stands then.
+    /// [`Self::change_state`] by a [`StateChange`], which reads the window and asks for more.
     pub(crate) fn change_state_in<S: Default + 'static>(
         &mut self,
         id: WidgetId,
-        change: impl FnOnce(&Window, &mut S) + 'static,
+        change: impl StateChange<S>,
     ) {
-        self.change(move |window| window.lend_state(id, change));
+        self.push(Command::Change(Box::new(move |window, commands| {
+            window.lend_state(id, |window, state| change(state, window, commands));
+        })));
     }
 
     /// Open a window addressed by `token`, unique among live windows. The host applies every

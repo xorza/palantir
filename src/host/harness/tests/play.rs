@@ -230,7 +230,7 @@ fn a_close_request_goes_to_the_row_that_takes_it() {
             },
             |ui, ()| {
                 ui.on_shortcut(Shortcut::ctrl('Q'), |_| ());
-                ui.on_close_request(|| ());
+                ui.on_close_request(|()| ());
             },
         );
         let want = if unsaved { &[][..] } else { &close };
@@ -283,9 +283,9 @@ fn a_call_keeps_the_window_commands_of_all_its_frames() {
     h.prime(3, |_| {});
     assert_eq!(h.window_commands(), close, "a prime is one call");
     h.request_close();
-    h.frame(|ui| ui.on_close_request(|| ()));
+    h.frame(|ui| ui.on_close_request(|()| ()));
     h.request_close();
-    h.frame(|ui| ui.on_close_request(|| ()));
+    h.frame(|ui| ui.on_close_request(|()| ()));
     assert_eq!(h.window_commands(), [], "a row of the last record takes it");
     h.frame_app(&mut app);
     h.session(&mut app)

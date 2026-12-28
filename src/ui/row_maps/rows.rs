@@ -258,8 +258,8 @@ impl<A: 'static> Ui<A> {
 
     /// `key` came up, or was held as the window lost the keyboard. Not routed: a fact of the
     /// keyboard.
-    pub fn on_key_release(&mut self, key: Key, map: impl Fn() -> A + 'static) {
-        let slot = self.maps.push(move |_| Some(map()));
+    pub fn on_key_release(&mut self, key: Key, map: impl ToAction<(), A>) {
+        let slot = self.maps.push_map(map);
         self.recorder.routes.push(Route::KeyUp(key, slot));
     }
 
@@ -284,8 +284,8 @@ impl<A: 'static> Ui<A> {
     /// app [closes](crate::UiCommands::close_window) it; with none it closes. The open edit hands over
     /// what is typed in it first. As iced's `exit_on_close_request(false)` with `close_requests`
     /// ([docs](https://docs.rs/iced/latest/iced/window/fn.close_requests.html)).
-    pub fn on_close_request(&mut self, map: impl Fn() -> A + 'static) {
-        let slot = self.maps.push(move |_| Some(map()));
+    pub fn on_close_request(&mut self, map: impl ToAction<(), A>) {
+        let slot = self.maps.push_map(map);
         self.recorder.routes.push(Route::CloseRequest(slot));
     }
 }

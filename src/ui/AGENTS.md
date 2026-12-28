@@ -168,6 +168,8 @@ cascade.
   stands for, with one blanket impl, as stable Rust has no alias for a bound
   ([RFC 1733](https://rust-lang.github.io/rfcs/1733-trait-alias.html)). Refused: a name for a
   short closure of one place, or for a body, `FnOnce(&mut U) -> R`, which reads as itself.
+- **Each row takes a closure of one argument**, `|()|` where its edge says no more than that it
+  came, as a key's release or a close request. Refused: `||` for those, a second shape of row.
 - **A closure gives the action itself.** Refused: one that gives an `Into` of it, from which the
   compiler cannot infer a closure's type at every call.
 - **A closure always gives an action.** One that means nothing here is an action `update` drops.
