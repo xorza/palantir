@@ -13,14 +13,12 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent};
-use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::layout::align::Align;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::probe::{Caret, TextProbe};
 use crate::text::text_pos::TextPos;
 use crate::ui::edit_end::EditEnd;
 use crate::ui::handler::HandlerCtx;
-use crate::ui::recorder::Recorder;
 use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widgets::text_edit::edit_action::EditAction;
@@ -264,22 +262,8 @@ impl FieldEdit {
         }
     }
 
-    /// Take the input of the field.
-    pub(super) fn take_input(self, ui: &mut Recorder) {
-        ui.handle_input(self.id, self.id, move |state, input, ctx| {
-            self.update(state, input, ctx);
-        });
-    }
-
-    /// Take each move of the pointer too, wherever it lands.
-    pub(super) fn take_moves(self, ui: &mut Recorder) {
-        ui.handle_pointer(PointerWake::MOVE, self.id, move |state, input, ctx| {
-            self.update(state, input, ctx);
-        });
-    }
-
-    fn update(
-        &self,
+    pub(super) fn update(
+        &mut self,
         state: &mut TextEditState,
         input: WidgetInput<'_>,
         ctx: &mut HandlerCtx<'_, TextEvent>,

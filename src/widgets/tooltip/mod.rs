@@ -171,8 +171,8 @@ impl<'a> Tooltip<'a> {
             .copied()
             .unwrap_or_default();
         if active_trigger {
-            ui.handle_pointer(PointerWake::BUTTONS, trigger_id, dismiss);
-            ui.handle_any_shortcut(Shortcut::key(Key::Escape), trigger_id, dismiss);
+            ui.handle_pointer(PointerWake::BUTTONS, trigger_id, (), dismiss);
+            ui.handle_any_shortcut(Shortcut::key(Key::Escape), trigger_id, (), dismiss);
         }
         let state = if held {
             TooltipState::Dismissed
@@ -261,6 +261,7 @@ impl<'a> Tooltip<'a> {
 /// above keeps its own. Refused: the grant of the trigger's scope, which only the last scope of the
 /// window has; a scope of the tooltip's own, which would keep the key from the dialog under it.
 const fn dismiss(
+    (): &mut (),
     state: &mut TooltipState,
     input: WidgetInput<'_>,
     _: &mut HandlerCtx<'_, Infallible>,

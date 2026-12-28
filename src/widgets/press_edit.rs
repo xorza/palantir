@@ -8,7 +8,6 @@ use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::math::domain::vec2;
 use crate::ui::edit::Edit;
 use crate::ui::handler::HandlerCtx;
-use crate::ui::recorder::Recorder;
 use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 
@@ -57,13 +56,6 @@ impl<P: PointedValue> PressEdit<P> {
         }
     }
 
-    /// Take the input of the widget.
-    pub(crate) fn take_input(mut self, ui: &mut Recorder) {
-        ui.handle_input(self.id, self.id, move |held, input, ctx| {
-            self.update(held, input, ctx);
-        });
-    }
-
     fn point(&mut self, window: &Window, local: Vec2) {
         // A widget with no extent, as a collapsed one, names no place.
         let Some(rect) = window
@@ -77,7 +69,7 @@ impl<P: PointedValue> PressEdit<P> {
         self.value.point(vec2::fraction_or(share, Vec2::ZERO));
     }
 
-    fn update(
+    pub(crate) fn update(
         &mut self,
         held: &mut Option<Held<P::Value>>,
         input: WidgetInput<'_>,

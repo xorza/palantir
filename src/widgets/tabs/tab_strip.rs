@@ -364,7 +364,7 @@ impl<'a> TabStrip<'a> {
             len: items.len(),
             selected,
         };
-        travels.take_input(ui, id);
+        ui.handle_input(id, id, travels, Travels::update);
         if carrying && matches!(drag, ChipDrag::Reorder) {
             tab_carry::give_up_on_escape(ui, id, id, |state: &mut StripState| {
                 state.carry.give_up();
@@ -410,11 +410,16 @@ struct StripState {
 /// Have a click of `part` of `strip` give `operation`: of a chip, a close button, a row of the
 /// overflow menu.
 fn give_on_click(ui: &mut Recorder, part: WidgetId, strip: WidgetId, operation: TabOperation) {
-    ui.handle_input(part, strip, move |(): &mut (), input, ctx| {
-        if let WidgetInput::Click(PointerButton::Left, _) = input {
-            ctx.events.push(operation);
-        }
-    });
+    ui.handle_input(
+        part,
+        strip,
+        operation,
+        |operation, (): &mut (), input, ctx| {
+            if let WidgetInput::Click(PointerButton::Left, _) = input {
+                ctx.events.push(*operation);
+            }
+        },
+    );
 }
 
 /// Carries the chip `key`, at `slot` of `strip`, to where its drag lets it go.
@@ -426,16 +431,8 @@ struct Carries {
 }
 
 impl Carries {
-    /// Take the drags of the chip.
-    fn take_input(self, ui: &mut Recorder) {
-        let chip = TabStrip::chip_id(self.strip, self.key);
-        ui.handle_input(chip, self.strip, move |state, input, ctx| {
-            self.update(state, input, ctx);
-        });
-    }
-
     fn update(
-        &self,
+        &mut self,
         state: &mut StripState,
         input: WidgetInput<'_>,
         ctx: &mut HandlerCtx<'_, TabOperation>,
@@ -469,13 +466,6 @@ struct Travels {
 }
 
 impl Travels {
-    /// Take the keys of the strip `strip`.
-    fn take_input(mut self, ui: &mut Recorder, strip: WidgetId) {
-        ui.handle_input(strip, strip, move |(): &mut (), input, ctx| {
-            self.update(input, ctx);
-        });
-    }
-
     /// The chip `press` lands on; `None` for a key that is none of the strip's.
     fn target(&self, press: KeyPress) -> Option<usize> {
         let last = self.len.checked_sub(1)?;
@@ -496,7 +486,12 @@ impl Travels {
         }
     }
 
-    fn update(&mut self, input: WidgetInput<'_>, ctx: &mut HandlerCtx<'_, TabOperation>) {
+    fn update(
+        &mut self,
+        (): &mut (),
+        input: WidgetInput<'_>,
+        ctx: &mut HandlerCtx<'_, TabOperation>,
+    ) {
         if let WidgetInput::Key(&press) = input
             && let Some(target) = self.target(press)
             && self.selected != Some(target)
@@ -663,7 +658,12 @@ impl StripPass<'_> {
         }
         if item.draggable && matches!(self.drag, ChipDrag::Reorder) {
             let key = item.key;
-            Carries { strip, slot, key }.take_input(ui);
+            ui.handle_input(
+                chip_id,
+                strip,
+                Carries { strip, slot, key },
+                Carries::update,
+            );
         }
     }
 

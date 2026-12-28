@@ -4,25 +4,13 @@ use crate::ui::commands::UiCommands;
 use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 
-/// What takes a widget's input: a name for each closure or fn over the widget's state `S`, the
-/// input, and what to answer with, events `E` among it. Nothing implements it by hand.
-pub trait Handler<S, E>: FnMut(&mut S, WidgetInput<'_>, &mut HandlerCtx<'_, E>) + 'static {}
+/// What takes a widget's input: a fn, most often a method of `P`, what the widget was shown with,
+/// as a slider's range, step and value. It works on the widget's state `S` and answers with events
+/// `E`, and moves `P` on, so two keys in one frame add up.
+pub type Handler<P, S, E> = fn(&mut P, &mut S, WidgetInput<'_>, &mut HandlerCtx<'_, E>);
 
-impl<S, E, F> Handler<S, E> for F where
-    F: FnMut(&mut S, WidgetInput<'_>, &mut HandlerCtx<'_, E>) + 'static
-{
-}
-
-/// [`Handler`] of the events `P` a part of the widget makes, in place of input.
-pub(crate) trait EventHandler<S, P, E>:
-    FnMut(&mut S, &P, &mut HandlerCtx<'_, E>) + 'static
-{
-}
-
-impl<S, P, E, F> EventHandler<S, P, E> for F where
-    F: FnMut(&mut S, &P, &mut HandlerCtx<'_, E>) + 'static
-{
-}
+/// [`Handler`] of the events `V` a part of the widget makes, in place of input.
+pub(crate) type EventHandler<P, S, V, E> = fn(&mut P, &mut S, &V, &mut HandlerCtx<'_, E>);
 
 /// What a handler of a widget works with beside the widget's state and the edge. The fields are
 /// public so a handler borrows them apart.

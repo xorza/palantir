@@ -28,6 +28,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::KeyFilter;
+use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::Align;
 use crate::primitives::layout::clip_mode::ClipMode;
@@ -330,7 +331,7 @@ impl TextEdit<'static> {
             filter: KeyFilter::TEXT_FIELD | KeyFilter::ESCAPE,
             presence: Presence::WhileEditing,
         };
-        edit.take_input(ui);
+        ui.handle_input(id, id, edit, FieldEdit::update);
     }
 
     /// Drop the session of the field `id` with nothing committed, as its widget stops showing it.
@@ -411,7 +412,7 @@ impl Field<'_> {
             filter,
             presence: self.presence,
         };
-        edit.take_input(ui);
+        ui.handle_input(id, id, edit, FieldEdit::update);
         let Some(face) = face else {
             // It records no menu, so none may stay open.
             EditMenu::close_now(ui, id);
@@ -428,7 +429,7 @@ impl Field<'_> {
         };
         if state.edit.drag_anchor.is_some() {
             // A press selects from its first move on, short of the threshold a drag starts at.
-            edit.take_moves(ui);
+            ui.handle_pointer(PointerWake::MOVE, id, edit, FieldEdit::update);
         }
         // The text wraps, aligns and scrolls in the box of the last layout.
         ui.tracked_size(id);

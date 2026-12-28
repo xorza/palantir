@@ -5,7 +5,6 @@ use crate::primitives::input::interaction::response::Response;
 use crate::ui::recorder::Recording;
 mod caller_line;
 mod deferred_commit;
-mod handlers;
 mod responses;
 mod style_override;
 mod theme_file_values;

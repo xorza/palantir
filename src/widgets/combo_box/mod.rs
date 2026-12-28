@@ -147,7 +147,7 @@ where
         let landing = shown.map_or(MenuLanding::First, |pick| {
             MenuLanding::Row(option_id(list, pick))
         });
-        ui.handle_input(id, id, open_by_key);
+        ui.handle_input(id, id, (), open_by_key);
 
         // Trigger chrome from the button theme, as in `Button`; one handle, as `record` owns `ui`.
         let theme = Rc::clone(ui.theme());
@@ -216,11 +216,7 @@ where
                             let row = option_id(list, idx);
                             let selected = shown == Some(idx);
                             if !selected {
-                                ui.handle_input(row, id, move |(): &mut (), input, ctx| {
-                                    if let WidgetInput::Click(PointerButton::Left, _) = input {
-                                        Edit::step(option.clone(), ctx.events);
-                                    }
-                                });
+                                ui.handle_input(row, id, option, pick_on_click);
                             }
                             MenuItem::new(label)
                                 .id(row)
@@ -235,8 +231,25 @@ where
     }
 }
 
+/// Pick `option` as its row is clicked.
+fn pick_on_click<T: Clone>(
+    option: &mut T,
+    (): &mut (),
+    input: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, Edit<T>>,
+) {
+    if let WidgetInput::Click(PointerButton::Left, _) = input {
+        Edit::step(option.clone(), ctx.events);
+    }
+}
+
 /// Opens the list on the key of a closed combo box, each on its row.
-fn open_by_key(row: &mut TriggerRow, input: WidgetInput<'_>, ctx: &mut HandlerCtx<'_, Infallible>) {
+fn open_by_key(
+    (): &mut (),
+    row: &mut TriggerRow,
+    input: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, Infallible>,
+) {
     let WidgetInput::Key(&press) = input else {
         return;
     };

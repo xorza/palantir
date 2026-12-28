@@ -114,7 +114,7 @@ impl Stepper {
         let keys = self.keys;
         let response = self
             .widget
-            .respond(ui, move |(): &mut (), input, ctx| {
+            .respond(ui, keys, |keys, (): &mut (), input, ctx| {
                 if let WidgetInput::Key(press) = input {
                     ctx.events.extend(keys.turn(press.key));
                 }

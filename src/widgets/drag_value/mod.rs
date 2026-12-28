@@ -235,7 +235,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
             rule: self.rule,
             editable: self.editable,
         };
-        drag.take_input(ui);
+        ui.handle_input(id, id, drag, NumberDrag::update);
         if !response.disabled {
             self.show_reached(ui, id);
         }
@@ -320,10 +320,8 @@ impl<'a, T: Numeric> DragValue<'a, T> {
 
     fn handle_typing(&self, ui: &mut Recorder, id: WidgetId) {
         let (value, rule) = (self.value, self.rule);
-        let mut typing = TypesNumber { id, value, rule };
-        ui.handle_events(id, id, move |state, event, ctx| {
-            typing.handle(state, *event, ctx);
-        });
+        let typing = TypesNumber { id, value, rule };
+        ui.handle_events(id, id, typing, TypesNumber::update);
     }
 
     /// Edit mode: the inline `TextEdit` over the same `id`.

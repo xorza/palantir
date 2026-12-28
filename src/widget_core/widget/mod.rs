@@ -255,35 +255,48 @@ impl Widget {
     /// [rows](Response::on_event) hand the app.
     ///
     /// ```
-    /// # use palantir::widget::{Recorder, Widget, WidgetInput};
+    /// # use palantir::widget::{HandlerCtx, Recorder, Widget, WidgetInput};
     /// # use palantir::{Key, Response};
-    /// # fn demo(widget: &mut Widget, ui: &mut Recorder, mut count: i32) -> Response<i32> {
-    /// widget.respond(ui, move |(): &mut (), input, ctx| {
-    ///     if let WidgetInput::Key(press) = input
-    ///         && press.key == Key::ArrowUp
-    ///     {
-    ///         count += 1;
-    ///         ctx.events.push(count);
+    /// struct Counter { count: i32 }
+    ///
+    /// impl Counter {
+    ///     fn show(self, widget: &mut Widget, ui: &mut Recorder) -> Response<i32> {
+    ///         widget.respond(ui, self, Self::update)
     ///     }
-    /// })
-    /// # }
+    ///
+    ///     fn update(
+    ///         &mut self,
+    ///         (): &mut (),
+    ///         input: WidgetInput<'_>,
+    ///         ctx: &mut HandlerCtx<'_, i32>,
+    ///     ) {
+    ///         if let WidgetInput::Key(press) = input
+    ///             && press.key == Key::ArrowUp
+    ///         {
+    ///             self.count += 1;
+    ///             ctx.events.push(self.count);
+    ///         }
+    ///     }
+    /// }
     /// ```
     ///
     /// The window runs it once for each edge that reaches the widget, in the order they came, after
-    /// the app's rows for the edge and ahead of those for each event it made. It owns what the widget
-    /// was shown with, as a slider's range, step and value, and moves the value on, so two keys in
-    /// one frame add up. One that makes no event says so: `ctx: &mut HandlerCtx<'_, Infallible>`.
+    /// the app's rows for the edge and ahead of those for each event it made. `props` is what the
+    /// widget was shown with, as a slider's range, step and value: the handler moves the value on,
+    /// so two keys in one frame add up. One that makes no event says so: `HandlerCtx<'_,
+    /// Infallible>`.
     ///
     /// `S` is what the widget keeps from frame to frame, under the id it was recorded by, `()` for
     /// nothing. While the handler holds it, a read of it by [`Window::state`](crate::Window::state)
     /// panics.
-    pub fn respond<S: Default + 'static, E: 'static>(
+    pub fn respond<P: 'static, S: Default + 'static, E: 'static>(
         &mut self,
         ui: &mut Recorder,
-        handler: impl Handler<S, E>,
+        props: P,
+        handler: Handler<P, S, E>,
     ) -> Response<E> {
         let response = self.response(ui);
-        ui.handle_input(response.id, response.id, handler);
+        ui.handle_input(response.id, response.id, props, handler);
         response.making()
     }
 

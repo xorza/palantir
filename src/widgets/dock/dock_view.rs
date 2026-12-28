@@ -34,7 +34,7 @@ use crate::widgets::dock::dock_tab::{self, DockTab};
 use crate::widgets::dock::dock_tabs::{DockTabMenu, DockTabs};
 use crate::widgets::dock::pane_geometry::DropTarget;
 use crate::widgets::dock::pane_geometry::PaneGeometry;
-use crate::widgets::dock::tab_drag::TabDrag;
+use crate::widgets::dock::tab_drag::{DragChip, TabDrag};
 use crate::widgets::dock::tab_group::TabGroup;
 use crate::widgets::dock::tab_group::TabGroupId;
 use crate::widgets::menu::Menu;
@@ -346,6 +346,34 @@ impl<T: DockTab> TabMenuTarget<T> {
     }
 }
 
+/// Open the menu of the tab `target` where a right click hits its chip `chip`.
+fn open_tab_menu<T: DockTab>(
+    &mut (target, chip): &mut (TabMenuTarget<T>, WidgetId),
+    menu: &mut TabMenu<T>,
+    input: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, Infallible>,
+) {
+    if let WidgetInput::Click(PointerButton::Right, click) = input {
+        menu.0 = Some(target);
+        Menu::open_at(ctx.commands, chip, click.at);
+    }
+}
+
+/// Give what the strip whose tabs start at `first` does as the dock's own.
+fn operate_strip<T: DockTab>(
+    first: &mut usize,
+    strips: &mut StripTabs<T>,
+    operation: &TabOperation,
+    ctx: &mut HandlerCtx<'_, DockOperation<T>>,
+) {
+    let tab_at = |slot: usize| strips.0[*first + slot];
+    ctx.events.push(match *operation {
+        TabOperation::Activate(slot) => DockOperation::ActivateTab { tab: tab_at(slot) },
+        TabOperation::Close(slot) => DockOperation::CloseTab { tab: tab_at(slot) },
+        TabOperation::Move(_) => unreachable!("a dock carries its tabs itself"),
+    });
+}
+
 /// Where a dock lets a carried tab split a pane.
 #[derive(Clone, Copy, Debug)]
 struct SplitRules {
@@ -404,10 +432,10 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                 ui.handle_events(
                     splitter,
                     self.dock,
-                    move |(): &mut (), edit: &Edit<SplitSize>, ctx| {
+                    path,
+                    |&mut split, (): &mut (), edit: &Edit<SplitSize>, ctx| {
                         if let Edit::Changed(size) = *edit {
-                            ctx.events
-                                .push(DockOperation::<T>::SetSize { split: path, size });
+                            ctx.events.push(DockOperation::<T>::SetSize { split, size });
                         }
                     },
                 );
@@ -473,27 +501,12 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                 });
         });
         let first = self.first_tab;
-        ui.handle_events(
-            strip_id,
-            self.dock,
-            move |strips: &mut StripTabs<T>, operation: &TabOperation, ctx| {
-                let tab_at = |slot: usize| strips.0[first + slot];
-                ctx.events.push(match *operation {
-                    TabOperation::Activate(slot) => {
-                        DockOperation::ActivateTab { tab: tab_at(slot) }
-                    }
-                    TabOperation::Close(slot) => DockOperation::CloseTab { tab: tab_at(slot) },
-                    TabOperation::Move(_) => unreachable!("a dock carries its tabs itself"),
-                });
-            },
-        );
+        ui.handle_events(strip_id, self.dock, first, operate_strip::<T>);
         self.first_tab += group.tabs.len();
         for &tab in &group.tabs {
             if self.tabs.draggable(tab) {
                 let chip = TabStrip::chip_id(strip_id, TabKey::of(tab));
-                ui.handle_input(chip, self.dock, move |held: &mut TabDrag<T>, input, ctx| {
-                    held.carry_tab(tab, chip, input, ctx);
-                });
+                ui.handle_input(chip, self.dock, DragChip { tab, chip }, DragChip::update);
             }
         }
         // Only where the app declares a menu, as an empty one would still eat the next click.
@@ -504,16 +517,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                     group: group.id,
                 };
                 let chip = target.chip(self.dock);
-                ui.handle_input(
-                    chip,
-                    self.dock,
-                    move |menu: &mut TabMenu<T>, input, ctx: &mut HandlerCtx<'_, Infallible>| {
-                        if let WidgetInput::Click(PointerButton::Right, click) = input {
-                            menu.0 = Some(target);
-                            Menu::open_at(ctx.commands, chip, click.at);
-                        }
-                    },
-                );
+                ui.handle_input(chip, self.dock, (target, chip), open_tab_menu);
             }
         }
     }

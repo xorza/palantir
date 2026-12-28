@@ -160,24 +160,7 @@ impl Trigger {
 
     /// Open `owner`'s popup on the click `on` of the trigger.
     fn open_by_click(self, ui: &mut Recorder, owner: TriggerOwner, on: OpensOn) {
-        ui.handle_input(
-            self.id,
-            self.id,
-            move |row: &mut TriggerRow, input, _: &mut HandlerCtx<'_, Infallible>| match (on, input)
-            {
-                (OpensOn::Click, WidgetInput::Click(PointerButton::Left, _)) => {
-                    if row.is_shown(owner) {
-                        row.close(owner);
-                    } else {
-                        row.put(owner, Opening::Below, None);
-                    }
-                }
-                (OpensOn::SecondaryClick, WidgetInput::Click(PointerButton::Right, click)) => {
-                    row.put(owner, Opening::At(click.at), None);
-                }
-                _ => {}
-            },
-        );
+        ui.handle_input(self.id, self.id, ByClick { owner, on }, ByClick::update);
     }
 
     /// Close the row of `owner` as its popup `popup` closes.
@@ -185,9 +168,10 @@ impl Trigger {
         ui.handle_input(
             popup,
             self.id,
-            move |row: &mut TriggerRow, input, _: &mut HandlerCtx<'_, Infallible>| {
+            owner,
+            |owner, row: &mut TriggerRow, input, _: &mut HandlerCtx<'_, Infallible>| {
                 if let WidgetInput::Close(_) = input {
-                    row.close(owner);
+                    row.close(*owner);
                 }
             },
         );
@@ -210,5 +194,35 @@ impl Trigger {
             Opening::At(point) => Anchor::at_point(point),
         };
         Some(popup().anchor(anchor).show(ui, body))
+    }
+}
+
+/// Opens the popup of `owner` on the click `on` of its trigger.
+#[derive(Debug)]
+struct ByClick {
+    owner: TriggerOwner,
+    on: OpensOn,
+}
+
+impl ByClick {
+    const fn update(
+        &mut self,
+        row: &mut TriggerRow,
+        input: WidgetInput<'_>,
+        _: &mut HandlerCtx<'_, Infallible>,
+    ) {
+        match (self.on, input) {
+            (OpensOn::Click, WidgetInput::Click(PointerButton::Left, _)) => {
+                if row.is_shown(self.owner) {
+                    row.close(self.owner);
+                } else {
+                    row.put(self.owner, Opening::Below, None);
+                }
+            }
+            (OpensOn::SecondaryClick, WidgetInput::Click(PointerButton::Right, click)) => {
+                row.put(self.owner, Opening::At(click.at), None);
+            }
+            _ => {}
+        }
     }
 }

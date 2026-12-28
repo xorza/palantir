@@ -1,11 +1,9 @@
 //! The assembled color picker: the panel and its rows of controls.
 
-use std::convert::Infallible;
 use std::num::NonZeroU16;
 use std::rc::Rc;
 
 use crate::primitives::color::RgbaF32;
-use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::color::color_model::ColorModel;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
@@ -27,7 +25,7 @@ use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 use crate::widgets::color_field::ColorField;
-use crate::widgets::color_picker::picker_state::{Channel, Hand, PickerState, Shade};
+use crate::widgets::color_picker::picker_state::{Channel, Hand, PickerInput, PickerState, Shade};
 use crate::widgets::color_picker::swatch_row::SwatchRow;
 use crate::widgets::color_strip::ColorStrip;
 use crate::widgets::color_surface;
@@ -255,18 +253,7 @@ impl PanelRecord<'_> {
             .style(self.theme)
             .id(field)
             .show(ui);
-        ui.handle_events(
-            field,
-            id,
-            |state: &mut PickerState, edit: &Edit<ColorCoords>, ctx| match *edit {
-                Edit::Changed(at) => {
-                    let axes = state.shown.coords;
-                    let next = axes.with_saturation(at.saturation()).with_value(at.value());
-                    state.move_axes(next, ctx.events);
-                }
-                Edit::Committed(_) => state.commit(state.by, ctx.events),
-            },
-        );
+        self.take(ui, field, PickerInput::Field);
         self.bars(ui, body);
         self.values_grid(ui, body.alpha_on);
         if body.pinned.is_none() {
@@ -312,19 +299,7 @@ impl PanelRecord<'_> {
                             .id(hue)
                             .size(size)
                             .show(ui);
-                        ui.handle_events(
-                            hue,
-                            id,
-                            |state: &mut PickerState, edit: &Edit<ColorCoords>, ctx| match *edit {
-                                Edit::Changed(at) => {
-                                    state.move_axes(
-                                        state.shown.coords.with_hue(at.hue()),
-                                        ctx.events,
-                                    );
-                                }
-                                Edit::Committed(_) => state.commit(state.by, ctx.events),
-                            },
-                        );
+                        self.take(ui, hue, PickerInput::Hue);
                         if body.alpha_on {
                             let alpha = id.with("alpha");
                             self.watch_hand(ui, alpha);
@@ -334,14 +309,7 @@ impl PanelRecord<'_> {
                                 .id(alpha)
                                 .size(size)
                                 .show(ui);
-                            ui.handle_events(
-                                alpha,
-                                id,
-                                |state: &mut PickerState, edit: &Edit<RgbaF32>, ctx| match *edit {
-                                    Edit::Changed(at) => state.fade(at.a, ctx.events),
-                                    Edit::Committed(_) => state.commit(state.by, ctx.events),
-                                },
-                            );
+                            self.take(ui, alpha, PickerInput::Alpha);
                         }
                     });
             });
@@ -393,25 +361,7 @@ impl PanelRecord<'_> {
                     .size(SizeSpec::FILL_W)
                     .show(ui);
             });
-        // A text that spells the color shown is no edit, as `#0000ff` under `#0000FF`, and one that
-        // is no color is dropped.
-        ui.handle_events(
-            hex,
-            id,
-            move |state: &mut PickerState, event: &TextEvent, ctx| {
-                if matches!(event, TextEvent::Committed)
-                    && let Some(text) = TextEdit::draft(ctx.window, hex)
-                    && let Ok(typed) = text.trim().parse::<RgbaF32>()
-                {
-                    let shown = state.shown.color;
-                    let (new, old) = (typed.to_srgba8(), shown.to_srgba8());
-                    if (new.r, new.g, new.b) != (old.r, old.g, old.b) {
-                        state.name(typed.with_alpha(shown.a), ctx.events);
-                        state.commit(Hand::Picks, ctx.events);
-                    }
-                }
-            },
-        );
+        ui.handle_events(hex, id, hex, take_hex);
     }
 
     fn value_cell(&self, ui: &mut Recorder, cell: ValueCell) {
@@ -446,9 +396,9 @@ impl PanelRecord<'_> {
         ui.handle_events(
             value,
             self.id,
-            move |state: &mut PickerState, edit: &Edit<i64>, ctx| match *edit {
-                Edit::Changed(number) => state.set_channel(channel, number, ctx.events),
-                Edit::Committed(_) => state.commit(state.by, ctx.events),
+            channel,
+            |&mut channel, state: &mut PickerState, edit: &Edit<i64>, ctx| {
+                state.update(PickerInput::Channel(channel, *edit), ctx.events);
             },
         );
     }
@@ -465,17 +415,7 @@ impl PanelRecord<'_> {
                     options.option(choice).label(model_label(choice)).show(ui);
                 }
             });
-        ui.handle_events(
-            switch.id,
-            id,
-            |state: &mut PickerState,
-             edit: &Edit<ColorModel>,
-             _: &mut HandlerCtx<'_, Infallible>| {
-                if let Edit::Committed(model) = *edit {
-                    state.show_in(model);
-                }
-            },
-        );
+        self.take(ui, switch.id, PickerInput::Model);
     }
 
     /// The preset or history row. Clicking a swatch picks it outright, its opacity too where the
@@ -498,35 +438,78 @@ impl PanelRecord<'_> {
                         .style(self.theme)
                         .id(swatch)
                         .show(ui);
-                    let (color, with_alpha) = (*color, body.alpha_on);
-                    ui.handle_input(swatch, id, move |state: &mut PickerState, input, ctx| {
-                        if let WidgetInput::Click(PointerButton::Left, _) = input {
-                            let color = if with_alpha {
-                                color
-                            } else {
-                                color.with_alpha(state.shown.color.a)
-                            };
-                            state.name(color, ctx.events);
-                            state.commit(Hand::Picks, ctx.events);
-                        }
-                    });
+                    let picked = PickerInput::Swatch {
+                        color: *color,
+                        alpha_on: body.alpha_on,
+                    };
+                    ui.handle_input(
+                        swatch,
+                        id,
+                        picked,
+                        |picked, state: &mut PickerState, input, ctx| {
+                            if let WidgetInput::Click(PointerButton::Left, _) = input {
+                                state.update(*picked, ctx.events);
+                            }
+                        },
+                    );
                 }
             });
     }
 
-    /// Have the picker note whether a key's step moves its `part`, or a pointer or a typed value,
-    /// ahead of the part itself: its handler goes in before the part's own.
-    fn watch_hand(&self, ui: &mut Recorder, part: WidgetId) {
-        ui.handle_input(
+    /// Have the picker take each `V` its `part` makes, as the `case` of its input it is.
+    fn take<V: Copy + 'static>(
+        &self,
+        ui: &mut Recorder,
+        part: WidgetId,
+        case: fn(V) -> PickerInput,
+    ) {
+        ui.handle_events(
             part,
             self.id,
-            move |state: &mut PickerState, input, ctx: &mut HandlerCtx<'_, Infallible>| {
-                state.by = match input {
-                    WidgetInput::Key(_) if !DragValue::is_editing(ctx.window, part) => Hand::Nudges,
-                    _ => Hand::Picks,
-                };
+            case,
+            |case, state: &mut PickerState, event: &V, ctx| {
+                state.update(case(*event), ctx.events);
             },
         );
+    }
+
+    /// Have the picker note how its `part` is moved, ahead of the part itself: its handler goes in
+    /// before the part's own.
+    fn watch_hand(&self, ui: &mut Recorder, part: WidgetId) {
+        ui.handle_input(part, self.id, part, note_hand);
+    }
+}
+
+/// Tell a key's step of `part` from a pointer's move of it or a typed value.
+fn note_hand(
+    part: &mut WidgetId,
+    state: &mut PickerState,
+    input: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, Edit<RgbaF32>>,
+) {
+    let hand = match input {
+        WidgetInput::Key(_) if !DragValue::is_editing(ctx.window, *part) => Hand::Nudges,
+        _ => Hand::Picks,
+    };
+    state.update(PickerInput::Hand(hand), ctx.events);
+}
+
+/// Take the color typed in the field `hex`; a text that is no color is dropped.
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "an `EventHandler` takes any event by reference"
+)]
+fn take_hex(
+    hex: &mut WidgetId,
+    state: &mut PickerState,
+    event: &TextEvent,
+    ctx: &mut HandlerCtx<'_, Edit<RgbaF32>>,
+) {
+    if matches!(event, TextEvent::Committed)
+        && let Some(text) = TextEdit::draft(ctx.window, *hex)
+        && let Ok(typed) = text.trim().parse::<RgbaF32>()
+    {
+        state.update(PickerInput::Hex(typed), ctx.events);
     }
 }
 

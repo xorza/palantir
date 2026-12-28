@@ -437,6 +437,21 @@ fn the_hex_field_commits_a_typed_color_and_nothing_else() {
         Some("#FF8800"),
         "the draft dropped"
     );
+
+    // Between two bytes, so the shown text spells a color a hair off this one.
+    let between = RgbaF32::new(0.3, 0.6, 0.1, 1.0);
+    color = between;
+    frame(&mut h, id, &mut color);
+    let shown = TextEdit::draft(h.ui(), hex).expect("the field shows");
+    let text = shown.to_lowercase();
+    assert_ne!(
+        text, shown,
+        "premise: another text, or the field commits none"
+    );
+    let spelled = text.parse::<RgbaF32>().expect("a color");
+    assert_ne!(spelled, between, "premise");
+    retype(&mut h, &mut color, &text, Key::Enter).assert_signals(false, false, "between bytes");
+    assert_eq!(color, between, "bit for bit");
 }
 
 /// A gesture that leaves the color as it was reports nothing and adds no swatch: a click on the

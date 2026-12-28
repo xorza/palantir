@@ -13,7 +13,7 @@ use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::axis::Axis;
-use crate::ui::handler::Handler;
+use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
 use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
@@ -50,8 +50,8 @@ impl ScrollMoves {
             viewport,
             part: Part::View,
         };
-        ui.handle_input(id, id, moves.handler());
-        ui.handle_keys_within(AxisKeys::SCOPE, id, moves.handler());
+        ui.handle_input(id, id, moves, Self::update);
+        ui.handle_keys_within(AxisKeys::SCOPE, id, moves, Self::update);
     }
 
     /// Take the clicks of the track `track` and the drags of the thumb `thumb` on it, the bar along
@@ -64,12 +64,8 @@ impl ScrollMoves {
         thumb: WidgetId,
     ) {
         for (id, part) in [(track, Part::Track(axis)), (thumb, Part::Thumb(axis))] {
-            ui.handle_input(id, viewport.id, Self { viewport, part }.handler());
+            ui.handle_input(id, viewport.id, Self { viewport, part }, Self::update);
         }
-    }
-
-    fn handler(self) -> impl Handler<ScrollState, Infallible> {
-        move |state, input, ctx| self.update(state, input, ctx.window)
     }
 
     /// Pan or zoom by the wheel, never both: a matching modifier turns notches into a zoom factor
@@ -167,7 +163,13 @@ impl ScrollMoves {
         }
     }
 
-    fn update(&self, state: &mut ScrollState, input: WidgetInput<'_>, window: &Window) {
+    fn update(
+        &mut self,
+        state: &mut ScrollState,
+        input: WidgetInput<'_>,
+        ctx: &mut HandlerCtx<'_, Infallible>,
+    ) {
+        let window = ctx.window;
         match (self.part, input) {
             (Part::View, WidgetInput::Scroll(input)) => self.scroll(state, window, input),
             (Part::View, WidgetInput::Key(&press)) => self.key(state, window, press),

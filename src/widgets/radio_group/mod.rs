@@ -132,7 +132,7 @@ impl<T: PartialEq + Clone + 'static> RadioGroup<'_, T> {
     ) -> Response<Edit<T>> {
         let response = self.widget.response(ui.recorder());
         let id = response.id;
-        walk_by_key(ui.recorder(), id);
+        ui.recorder().handle_input(id, id, id, walk_by_key);
         // An `Rc` bump, so the slots outlive the `&mut Recorder` the record takes.
         let theme = Rc::clone(ui.recorder().theme());
         let Self {
@@ -225,28 +225,51 @@ impl<T> Configure for RadioGroup<'_, T> {
     }
 }
 
-/// Take the keys of the group `group`: an arrow, Home or End moves the focus to an option and clicks
-/// it, as a browser clicks the radio an arrow lands on, so a pick has one way in.
-fn walk_by_key(ui: &mut Recorder, group: WidgetId) {
-    ui.handle_input(
-        group,
-        group,
-        move |memory: &mut GroupMemory, input, ctx: &mut HandlerCtx<'_, Infallible>| {
-            let WidgetInput::Key(&press) = input else {
-                return;
-            };
-            if !Shortcut::key(press.key).matches(press) {
-                return;
-            }
-            let focused = (0..memory.skipped.len())
-                .find(|&idx| ctx.window.is_focus_within(option_id(group, idx as u32)));
-            if let Some(target) = focused.and_then(|at| memory.reached_by(press.key, at)) {
-                let option = option_id(group, target);
-                ctx.commands.focus_by_key(option);
-                ctx.commands.click(option);
-            }
-        },
-    );
+/// An arrow, Home or End moves the focus to an option of `group` and clicks it, as a browser clicks
+/// the radio an arrow lands on, so a pick has one way in.
+fn walk_by_key(
+    group: &mut WidgetId,
+    memory: &mut GroupMemory,
+    input: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, Infallible>,
+) {
+    let WidgetInput::Key(&press) = input else {
+        return;
+    };
+    if !Shortcut::key(press.key).matches(press) {
+        return;
+    }
+    let focused = (0..memory.skipped.len())
+        .find(|&idx| ctx.window.is_focus_within(option_id(*group, idx as u32)));
+    if let Some(target) = focused.and_then(|at| memory.reached_by(press.key, at)) {
+        let option = option_id(*group, target);
+        ctx.commands.focus_by_key(option);
+        ctx.commands.click(option);
+    }
+}
+
+/// An option of a group, which a click checks.
+#[derive(Debug)]
+struct Pick<T> {
+    idx: u32,
+    value: T,
+}
+
+impl<T: Clone> Pick<T> {
+    fn update(
+        &mut self,
+        memory: &mut GroupMemory,
+        input: WidgetInput<'_>,
+        ctx: &mut HandlerCtx<'_, Edit<T>>,
+    ) {
+        // The checked one stays.
+        if let WidgetInput::Click(PointerButton::Left, _) = input
+            && memory.checked != Some(self.idx)
+        {
+            memory.checked = Some(self.idx);
+            Edit::step(self.value.clone(), ctx.events);
+        }
+    }
 }
 
 pub(crate) fn option_id(group: WidgetId, idx: u32) -> WidgetId {
@@ -478,19 +501,7 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
                 segment.show(ui, checked, glyph)
             }
         };
-        // The checked one stays.
-        ui.handle_input(
-            id,
-            options.group,
-            move |memory: &mut GroupMemory, input, ctx| {
-                if let WidgetInput::Click(PointerButton::Left, _) = input
-                    && memory.checked != Some(idx)
-                {
-                    memory.checked = Some(idx);
-                    Edit::step(value.clone(), ctx.events);
-                }
-            },
-        );
+        ui.handle_input(id, options.group, Pick { idx, value }, Pick::update);
         if checked {
             options.checked = Some(idx);
         }

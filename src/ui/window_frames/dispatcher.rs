@@ -23,8 +23,11 @@ use crate::ui::app::App;
 use crate::ui::commands::{Answer, Ask, Command, Commands, UiCommands};
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::overlay_stack::OverlayStack;
-use crate::ui::routes::{EdgeTaker, HandlerAt, KeyMatch, KeyTaker, OpenEdit, Route, Routes, Taker};
-use crate::ui::row_maps::{Made, RowInput, Rows};
+use crate::ui::routes::{
+    EdgeTaker, ErasedEvent, HandlerAt, KeyMatch, KeyTaker, OpenEdit, PointerTaker, Route, Routes,
+    Taker,
+};
+use crate::ui::row_maps::{RowInput, Rows};
 use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::ui::window_frames::screenshot_lane::ScreenshotLane;
@@ -282,7 +285,7 @@ impl<A: 'static> Dispatcher<A> {
                 met
             }
             Edge::Compose => self.deliver_typed(window, WidgetInput::Compose),
-            Edge::KeyUp(key) => self.deliver_key_up(key),
+            Edge::KeyUp(key) => self.deliver_key_up(window, key),
             Edge::Watched(event) => self.deliver_watched(window, event),
         }
     }
@@ -300,13 +303,12 @@ impl<A: 'static> Dispatcher<A> {
         for route in self.shown.routes.iter() {
             if let Route::Edge(of, edge, taker) = route
                 && of == id
-                && edge.meets(&input)
+                && let Some(event) = edge.event(&input)
             {
                 match taker {
                     EdgeTaker::Map(slot) => {
-                        self.shown
-                            .maps
-                            .give(slot, RowInput::Widget(input), &mut self.actions);
+                        let given = RowInput { event, window };
+                        self.shown.maps.give(slot, given, &mut self.actions);
                     }
                     EdgeTaker::Close(overlay) => self
                         .widget_commands
@@ -336,37 +338,38 @@ impl<A: 'static> Dispatcher<A> {
         self.give_events(window, at, events);
     }
 
-    /// Hand each of the `events` the last run `at` made to the rows of its widget, and to the
-    /// widget it is a part of, whose own events go on so.
+    /// Hand each of the `events` the last run `at` made to who takes it of its widget.
     fn give_events(&mut self, window: &mut Window, at: HandlerAt, events: usize) {
-        let by = at.whole;
-        for event in 0..events {
-            let source = self.shown.routes.event(at, event).source(by);
-            let mut idx = 0;
-            while let Some(route) = self.shown.routes.get(idx) {
-                idx += 1;
-                let taker = match route {
-                    Route::Event(of, taker) if of == source => taker,
-                    _ => continue,
-                };
-                match taker {
-                    Taker::Map(slot) => {
-                        let event = self.shown.routes.event(at, event);
-                        let made = Made { event, window };
-                        self.shown
-                            .maps
-                            .give(slot, RowInput::Event(made), &mut self.actions);
-                    }
-                    Taker::Handler(handler) => {
-                        let commands = &mut self.widget_commands;
-                        let from = (at, event);
-                        let made = self
-                            .shown
-                            .routes
-                            .handle_event(handler, from, window, commands);
-                        self.give_events(window, handler, made);
-                    }
+        for idx in 0..events {
+            self.give_event(window, (at, idx), at.whole);
+        }
+    }
+
+    /// Hand an event, the `idx`th the last run `at` made, to the rows and the handlers that take it
+    /// of the widget `by`, and to the widget `by` is a part of, whose own events go on so.
+    fn give_event(&mut self, window: &mut Window, made: (HandlerAt, usize), by: WidgetId) {
+        let (at, idx) = made;
+        let source = self.shown.routes.event(at, idx).source(by);
+        let mut next = 0;
+        while let Some(route) = self.shown.routes.get(next) {
+            next += 1;
+            let taker = match route {
+                Route::Event(of, taker) if of == source => taker,
+                _ => continue,
+            };
+            match taker {
+                Taker::Map(slot) => {
+                    let event = self.shown.routes.event(at, idx);
+                    let given = RowInput { event, window };
+                    self.shown.maps.give(slot, given, &mut self.actions);
                 }
+                Taker::Handler(handler) => {
+                    let commands = &mut self.widget_commands;
+                    let routes = &mut self.shown.routes;
+                    let events = routes.handle_event(handler, made, window, commands);
+                    self.give_events(window, handler, events);
+                }
+                Taker::Whole(whole) => self.give_event(window, made, whole),
             }
         }
     }
@@ -416,9 +419,9 @@ impl<A: 'static> Dispatcher<A> {
                     }
                     match taker {
                         KeyTaker::Map(slot) => {
-                            self.shown
-                                .maps
-                                .give(slot, RowInput::Key(press), &mut self.actions);
+                            let event = ErasedEvent(&press);
+                            let given = RowInput { event, window };
+                            self.shown.maps.give(slot, given, &mut self.actions);
                             met = true;
                         }
                         KeyTaker::Click(id) => {
@@ -480,20 +483,22 @@ impl<A: 'static> Dispatcher<A> {
         met
     }
 
-    fn deliver_key_up(&mut self, key: Key) -> bool {
-        self.deliver_bare(|route| match route {
+    fn deliver_key_up(&mut self, window: &Window, key: Key) -> bool {
+        self.deliver_bare(window, |route| match route {
             Route::KeyUp(of, slot) if of.same_key(key) => Some(slot),
             _ => None,
         })
     }
 
     /// Run the rows `row_of` finds, whose edge says no more than that it came.
-    fn deliver_bare(&mut self, row_of: impl Fn(Route) -> Option<Slot>) -> bool {
+    fn deliver_bare(&mut self, window: &Window, row_of: impl Fn(Route) -> Option<Slot>) -> bool {
         let mut met = false;
         for slot in self.shown.routes.iter().filter_map(row_of) {
-            self.shown
-                .maps
-                .give(slot, RowInput::Bare, &mut self.actions);
+            let given = RowInput {
+                event: ErasedEvent(&()),
+                window,
+            };
+            self.shown.maps.give(slot, given, &mut self.actions);
             met = true;
         }
         met
@@ -511,12 +516,14 @@ impl<A: 'static> Dispatcher<A> {
                 continue;
             }
             match taker {
-                Taker::Map(slot) => {
-                    self.shown
-                        .maps
-                        .give(slot, RowInput::Pointer(event), &mut self.actions);
+                PointerTaker::Map(slot) => {
+                    let given = RowInput {
+                        event: ErasedEvent(&event),
+                        window,
+                    };
+                    self.shown.maps.give(slot, given, &mut self.actions);
                 }
-                Taker::Handler(at) => {
+                PointerTaker::Handler(at) => {
                     self.handle_input(window, at, WidgetInput::Pointer(event));
                 }
             }
@@ -536,7 +543,7 @@ impl<A: 'static> Dispatcher<A> {
         }
         self.commit_edit(window);
         self.answer(window);
-        self.deliver_bare(asks);
+        self.deliver_bare(window, asks);
         self.outbox.veto_close();
     }
 
@@ -662,6 +669,10 @@ impl<A: 'static> Dispatcher<A> {
             }
             Command::Change(change) => {
                 change(window);
+                self.tell_focus(window);
+            }
+            Command::Focus(to) => {
+                to.apply(&mut window.input);
                 self.tell_focus(window);
             }
             Command::Click(id) => {

@@ -79,7 +79,7 @@ API", hold here too.
 
 ## Input and values
 
-- **A widget handles its input ahead of the record**, before its rows, by a closure it hands
+- **A widget handles its input ahead of the record**, before its rows, by a fn it hands
   `Widget::respond`. One mechanism serves a value, a widget's own state and an activation key. As
   iced's `Widget::update(&mut self, tree, event, .., shell)`, with the widget's state in the tree
   and its messages in the shell
@@ -88,9 +88,13 @@ API", hold here too.
   hands `submit_action` goes to the app
   ([`button.rs`](https://github.com/linebender/xilem/blob/main/masonry/src/widgets/button.rs)).
   Refused: a rule for values beside it, two mechanisms for one moment; a trait with a state and an
-  event type, a struct and an implementation for each click a widget reports, beside the closure
-  that takes a part's events. A long handler is a struct whose method the closure calls.
-- **A handler's first parameter is its widget's state**, so it is handed its own and no other.
+  event type, a struct and an implementation for each click a widget reports.
+- **A handler is a named fn over data**, `respond(ui, slider, Slider::update)`: what the widget was
+  shown with, by value, beside a plain `fn` pointer, `Handler<P, S, E>`. So the record says which fn
+  runs, a search finds it, and it reads from the top as any method. A short one that captures
+  nothing is written in place, as such a closure is a `fn` too. Refused: a closure that captures,
+  whose logic sits nested in the layout code and has a type of its own for each body around it.
+- **A handler has its widget's state as a parameter**, so it is handed its own and no other.
   Another widget's is `change_state`, which needs that state's type, private to its widget: `Menu`
   opens a menu by `Menu::open`. While it is lent, a read of the same state by id panics. Refused: a
   context with `with_state`, through which a handler reaches any widget.
@@ -100,14 +104,6 @@ API", hold here too.
   ([`widget.rs`](https://github.com/linebender/xilem/blob/main/masonry_core/src/core/widget.rs)).
   Refused: an argument for each, as the seven of iced's `Widget::update`
   ([`widget.rs`](https://github.com/iced-rs/iced/blob/master/core/src/widget.rs)).
-- **`Handler<S, E>` names the closure**, so a signature says whose state and which events and no
-  more; `EventHandler<S, P, E>` that of `handle_events`, over a part's events `P`. Each is a trait
-  over `FnMut` that every fitting closure has, as Rust has no stable
-  [trait alias](https://doc.rust-lang.org/unstable-book/language-features/trait-alias.html).
-  Refused: a type alias of a `Box<dyn FnMut>`, an allocation for each widget in each frame.
-- **A container that runs its caller's body hands its closure over in a fn of its own**, over
-  `&mut Recorder`: written in the generic `show`, it is one more type, with a store of its own, for
-  each body.
 - **A handler runs once for each edge that reaches it**, in the order of the edges: `WidgetInput`
   is an enum, in the types the rows hand over, as iced and Masonry hand a widget one event. Moves
   and scrolls are one sum already. Refused: one run a frame with all its input, a struct whose
@@ -132,12 +128,19 @@ API", hold here too.
 - **A part of a widget has a handler of its own, with the whole's state and events**, as a bar's
   title or an overlay's barrier: `Recorder::handle_input(part, whole, ..)`, private to palantir.
   Refused: one handler that asks each time which part was hit.
-- **A whole handles its parts' events** by the same closure over an event in place of the input,
-  `Recorder::handle_events(part, whole, ..)`, private too, as a color picker does its hue bar's.
-  Refused: the whole reading its parts as it records, a frame late.
+- **A whole handles its parts' events** by the same kind of fn over an event in place of the input,
+  `Recorder::handle_events(part, whole, ..)`, private too. Refused: the whole reading its parts as
+  it records, a frame late.
+- **Parts that change one state meet in one `update`**, over an enum with a case for what each
+  gives: `PickerInput` of the color picker, `BarPart` of the menu bar. The part names its case as it
+  is recorded, and one `match` says all that happens to the state. The dock's parts each keep a
+  state of their own, so each has its fn.
+- **A whole that gives its part's event as its own passes it on by a route**,
+  `Recorder::pass_events`, as a tabbed view does its strip's. Refused: a handler that pushes what it
+  is handed.
 - **A composite of an app's own takes one `map`** for its parts' clicks and its own keys: `show(ui,
   map)`, generic over the app's action, so it serves any app. Refused: `handle_events` made public,
-  the whole's state and events in each closure; a second target for the rows,
+  the whole's state and events in each handler; a second target for the rows,
   `on_click(&mut ui.parts_of(&whole), ..)`, whose rows give the whole's events: harder
   to read than the closure, and each row generic over whom it gives to.
 - **A number widget is generic over its value**, `Slider<T>` over a sealed trait for `f32`, `f64`,

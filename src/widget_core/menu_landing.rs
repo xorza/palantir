@@ -41,28 +41,31 @@ impl MenuLanding {
     /// Have the first Up or Down move focus into the menu `menu`, recording now, while it holds none,
     /// as in one the pointer opened: Down to this row, Up to this [`Self::Row`] or else to the last.
     pub(crate) fn enter_by_arrow(self, ui: &mut Recorder, menu: WidgetId) {
-        ui.handle_input(
-            menu,
-            menu,
-            move |(): &mut (), input, ctx: &mut HandlerCtx<'_, Infallible>| {
-                let WidgetInput::Key(&press) = input else {
-                    return;
-                };
-                let down = Shortcut::key(Key::ArrowDown).matches(press);
-                if !down && !Shortcut::key(Key::ArrowUp).matches(press) {
-                    return;
-                }
-                if ctx.window.is_focus_within(menu) {
-                    return;
-                }
-                match self {
-                    Self::Row(row) => ctx.commands.focus_by_key(row),
-                    Self::First if down => ctx.commands.focus_within_by_key(menu, TabEnd::First),
-                    Self::First | Self::Last => {
-                        ctx.commands.focus_within_by_key(menu, TabEnd::Last);
-                    }
-                }
-            },
-        );
+        ui.handle_input(menu, menu, (self, menu), enter);
+    }
+}
+
+fn enter(
+    &mut (landing, menu): &mut (MenuLanding, WidgetId),
+    (): &mut (),
+    input: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, Infallible>,
+) {
+    let WidgetInput::Key(&press) = input else {
+        return;
+    };
+    let down = Shortcut::key(Key::ArrowDown).matches(press);
+    if !down && !Shortcut::key(Key::ArrowUp).matches(press) {
+        return;
+    }
+    if ctx.window.is_focus_within(menu) {
+        return;
+    }
+    match landing {
+        MenuLanding::Row(row) => ctx.commands.focus_by_key(row),
+        MenuLanding::First if down => ctx.commands.focus_within_by_key(menu, TabEnd::First),
+        MenuLanding::First | MenuLanding::Last => {
+            ctx.commands.focus_within_by_key(menu, TabEnd::Last);
+        }
     }
 }

@@ -21,7 +21,7 @@ use crate::theme::menu::MenuTheme;
 use crate::theme::menu_bar::MenuBarTheme;
 use crate::theme::selection::Selection;
 use crate::ui::commands::UiCommands;
-use crate::ui::handler::{Handler, HandlerCtx};
+use crate::ui::handler::HandlerCtx;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recording;
 use crate::ui::widget_input::WidgetInput;
@@ -139,19 +139,14 @@ enum BarPart {
 }
 
 impl BarPart {
-    /// What takes the input of this part.
-    fn handler(self) -> impl Handler<MenuBarRow, Infallible> {
-        move |row, input, ctx| self.update(row, input, ctx)
-    }
-
     fn update(
-        self,
+        &mut self,
         row: &mut MenuBarRow,
         input: WidgetInput<'_>,
         ctx: &mut HandlerCtx<'_, Infallible>,
     ) {
         let window = ctx.window;
-        match (self, input) {
+        match (*self, input) {
             (Self::Bar(landing), WidgetInput::Key(_)) => {
                 let focused = window.focused().filter(|focus| row.titles.contains(focus));
                 if let Some(title) = focused
@@ -283,7 +278,7 @@ impl<'a> MenuBar<'a> {
             ] {
                 let opens = BarPart::Bar(landing);
                 ui.recorder()
-                    .handle_shortcut(Shortcut::key(key), bar, opens.handler());
+                    .handle_shortcut(Shortcut::key(key), bar, opens, BarPart::update);
             }
             body(&mut MenuBarMenus {
                 ui,
@@ -333,7 +328,7 @@ impl<U: Recording> MenuBarMenus<'_, U> {
         let mut widget = Widget::leaf().id(title).sense(Sense::CLICK).focusable(true);
         let response = widget.activation_response(ui.recorder(), Activation::Button);
         ui.recorder()
-            .handle_input(title, bar, BarPart::Title(title).handler());
+            .handle_input(title, bar, BarPart::Title(title), BarPart::update);
         let open = MenuBarRow::open_menu(ui.recorder(), bar).filter(|open| open.title == title);
         let menu = Menu::menu_id(title);
         // A modal opened after the menu closes it in this pass, so the title drops its open look too.
@@ -362,12 +357,12 @@ impl<U: Recording> MenuBarMenus<'_, U> {
                 let inner = body(ui);
                 // Taken from the menu's own layer, as the menu cuts the bar's off.
                 ui.recorder()
-                    .handle_pointer(PointerWake::MOVE, bar, barrier.handler());
+                    .handle_pointer(PointerWake::MOVE, bar, barrier, BarPart::update);
                 inner
             })?;
         let ui = ui.recorder();
-        ui.handle_input(menu, bar, BarPart::Menu(title).handler());
-        ui.handle_input(Popup::barrier_id(menu), bar, barrier.handler());
+        ui.handle_input(menu, bar, BarPart::Menu(title), BarPart::update);
+        ui.handle_input(Popup::barrier_id(menu), bar, barrier, BarPart::update);
         Some(shown)
     }
 }

@@ -3583,8 +3583,7 @@ widget::DOUBLE_CLICK_RADIUS
     const DOUBLE_CLICK_RADIUS: f32
 
 widget::Handler
-    trait Handler<S, E>: FnMut(&mut S, WidgetInput<'_>, &mut HandlerCtx<'_, E>) + 'static
-        impl<S, E, F> Handler for F where F: FnMut(&mut S, WidgetInput<'_>, &mut HandlerCtx<'_, E>) + 'static
+    type Handler<P, S, E> = fn(&mut P, &mut S, WidgetInput<'_>, &mut HandlerCtx<'_, E>)
 
 widget::HandlerCtx
     struct HandlerCtx<'a, E>
@@ -3654,7 +3653,7 @@ widget::Widget
         pub fn grid() -> Self
         pub fn resolve(&mut self, ui: &mut Recorder) -> WidgetId
         pub fn response(&mut self, ui: &mut Recorder) -> Response
-        pub fn respond<S: Default + 'static, E: 'static>(&mut self, ui: &mut Recorder, handler: impl Handler<S, E>) -> Response<E>
+        pub fn respond<P: 'static, S: Default + 'static, E: 'static>(&mut self, ui: &mut Recorder, props: P, handler: Handler<P, S, E>) -> Response<E>
         pub fn activation_response(&mut self, ui: &mut Recorder, activation: Activation) -> Response
         pub fn wear(&mut self, ui: &mut Recorder, plan: LookPlan) -> AnimatedLook
         pub fn record<U: Recording, R>(self, ui: &mut U, chrome: Option<&Chrome>, body: impl FnOnce(&mut U) -> R) -> R

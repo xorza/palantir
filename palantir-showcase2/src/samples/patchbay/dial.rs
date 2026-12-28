@@ -3,7 +3,7 @@
 use std::f32::consts::PI;
 
 use palantir::glam::Vec2;
-use palantir::widget::{Widget, WidgetInput};
+use palantir::widget::{HandlerCtx, Widget, WidgetInput};
 use palantir::{
     Chrome, Configure, DragPhase, Key, KeyFilter, LineCap, PointerButton, Rect, Response, Sense,
     Shape, Size, Stroke,
@@ -47,23 +47,7 @@ impl Dial {
     pub(super) fn show(self, ui: &mut Ui, k: Kit) -> Response<f32> {
         let mut dial = self.widget;
         let share = self.value;
-        let mut value = self.value;
-        // `held` is the value the drag began at, which its whole travel turns from.
-        let response = dial.respond(ui, move |held: &mut f32, input, ctx| {
-            let to = match input {
-                WidgetInput::Drag(PointerButton::Left, drag) => {
-                    if drag.phase == DragPhase::Started {
-                        *held = value;
-                    }
-                    *held - drag.travel.y / TRAVEL
-                }
-                WidgetInput::Key(press) if press.key == Key::ArrowUp => value + STEP,
-                WidgetInput::Key(press) if press.key == Key::ArrowDown => value - STEP,
-                _ => return,
-            };
-            value = to.clamp(0.0, 1.0);
-            ctx.events.push(value);
-        });
+        let response = dial.respond(ui, self.value, turn);
         let round = Chrome::rounded(k.t.raised, 0.5 * self.size);
         dial.record(ui, Some(&round), |ui| {
             let width = 0.1 * self.size;
@@ -75,6 +59,23 @@ impl Dial {
         });
         response
     }
+}
+
+/// Turn `value` by what comes; `held` is what the drag began at, which its whole travel turns from.
+fn turn(value: &mut f32, held: &mut f32, input: WidgetInput<'_>, ctx: &mut HandlerCtx<'_, f32>) {
+    let to = match input {
+        WidgetInput::Drag(PointerButton::Left, drag) => {
+            if drag.phase == DragPhase::Started {
+                *held = *value;
+            }
+            *held - drag.travel.y / TRAVEL
+        }
+        WidgetInput::Key(press) if press.key == Key::ArrowUp => *value + STEP,
+        WidgetInput::Key(press) if press.key == Key::ArrowDown => *value - STEP,
+        _ => return,
+    };
+    *value = to.clamp(0.0, 1.0);
+    ctx.events.push(*value);
 }
 
 impl Configure for Dial {

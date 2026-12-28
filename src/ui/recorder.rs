@@ -57,7 +57,8 @@ use crate::ui::layout_reads::{LayoutReads, RowFit, ScrollHold};
 use crate::ui::overlay_stack::OverlayStack;
 use crate::ui::record_pass::RecordPass;
 use crate::ui::routes::{
-    EdgeTaker, EventSource, KeyMatch, KeyTaker, OpenEdit, Route, Routes, Taker, WidgetEdge,
+    EdgeTaker, EventSource, KeyMatch, KeyTaker, OpenEdit, PointerTaker, Route, Routes, Taker,
+    WidgetEdge,
 };
 use crate::ui::window;
 use crate::ui::window::Window;
@@ -160,82 +161,99 @@ impl Recorder {
         self.window.input.key_held(key)
     }
 
-    /// Have `handler` take the input of the widget `part` until the next record, with the state and
-    /// the events of the widget `whole` it is a part of, as a bar's title is.
-    pub(crate) fn handle_input<S: Default + 'static, E: 'static>(
+    /// Have `handler` take the input of the widget `part` until the next record, with `props`, what
+    /// the widget was shown with, and the state and the events of the widget `whole` it is a part
+    /// of, as a bar's title is.
+    pub(crate) fn handle_input<P: 'static, S: Default + 'static, E: 'static>(
         &mut self,
         part: WidgetId,
         whole: WidgetId,
-        handler: impl Handler<S, E>,
+        props: P,
+        handler: Handler<P, S, E>,
     ) {
-        let at = self.routes.hold_input(whole, handler);
+        let at = self.routes.hold_input(whole, props, handler);
         self.routes.push(Route::Input(part, at));
     }
 
-    /// Have `handler` take each event `P` the widget `part` makes, after the part's own handler and
+    /// Have `handler` take each event `V` the widget `part` makes, after the part's own handler and
     /// ahead of the record too, with the state `S` and the events `E` of the widget `whole` it is a
     /// part of: a color picker takes a move of its hue bar so.
-    pub(crate) fn handle_events<S: Default + 'static, P: 'static, E: 'static>(
+    pub(crate) fn handle_events<P: 'static, S: Default + 'static, V: 'static, E: 'static>(
         &mut self,
         part: WidgetId,
         whole: WidgetId,
-        handler: impl EventHandler<S, P, E>,
+        props: P,
+        handler: EventHandler<P, S, V, E>,
     ) {
-        let taker = Taker::Handler(self.routes.hold_events(whole, handler));
+        let taker = Taker::Handler(self.routes.hold_events(whole, props, handler));
         self.routes
-            .push(Route::Event(EventSource::of::<P>(part), taker));
+            .push(Route::Event(EventSource::of::<V>(part), taker));
+    }
+
+    /// Have each event `E` the widget `part` makes be one the widget `whole` it is a part of makes,
+    /// as a tabbed view gives what its strip does.
+    pub(crate) fn pass_events<E: 'static>(&mut self, part: WidgetId, whole: WidgetId) {
+        debug_assert_ne!(part, whole, "a widget would pass its events to itself");
+        self.routes.push(Route::Event(
+            EventSource::of::<E>(part),
+            Taker::Whole(whole),
+        ));
     }
 
     /// Have `handler` take the pointer events of `wake` for the widget `whole`, wherever they land,
     /// but one an overlay cuts off from the layer recording now.
-    pub(crate) fn handle_pointer<S: Default + 'static, E: 'static>(
+    pub(crate) fn handle_pointer<P: 'static, S: Default + 'static, E: 'static>(
         &mut self,
         wake: PointerWake,
         whole: WidgetId,
-        handler: impl Handler<S, E>,
+        props: P,
+        handler: Handler<P, S, E>,
     ) {
-        let taker = Taker::Handler(self.routes.hold_input(whole, handler));
+        let taker = PointerTaker::Handler(self.routes.hold_input(whole, props, handler));
         let plane = self.forest.cur_plane();
         self.routes.push(Route::Pointer(wake, plane, taker));
     }
 
     /// Have `handler` take a press of `shortcut` for the widget `whole`, heard where the record
     /// stands: for one with no scope of its own to be granted the key.
-    pub(crate) fn handle_shortcut<S: Default + 'static, E: 'static>(
+    pub(crate) fn handle_shortcut<P: 'static, S: Default + 'static, E: 'static>(
         &mut self,
         shortcut: Shortcut,
         whole: WidgetId,
-        handler: impl Handler<S, E>,
+        props: P,
+        handler: Handler<P, S, E>,
     ) {
         let on = KeyMatch::Shortcut(shortcut, OpenEdit::Keep);
-        let taker = KeyTaker::Handler(self.routes.hold_input(whole, handler));
+        let taker = KeyTaker::Handler(self.routes.hold_input(whole, props, handler));
         self.routes.push(Route::Key(on, self.key_reader(), taker));
     }
 
     /// Have `handler` take a press of `shortcut` for the widget `whole`, whoever it is granted to
     /// and taken from none, but one an overlay cuts off from the layer recording now.
-    pub(crate) fn handle_any_shortcut<S: Default + 'static, E: 'static>(
+    pub(crate) fn handle_any_shortcut<P: 'static, S: Default + 'static, E: 'static>(
         &mut self,
         shortcut: Shortcut,
         whole: WidgetId,
-        handler: impl Handler<S, E>,
+        props: P,
+        handler: Handler<P, S, E>,
     ) {
         let on = KeyMatch::Overheard(shortcut);
-        let taker = KeyTaker::Handler(self.routes.hold_input(whole, handler));
+        let taker = KeyTaker::Handler(self.routes.hold_input(whole, props, handler));
         self.routes.push(Route::Key(on, self.key_reader(), taker));
     }
 
     /// Have `handler` take, for the widget `id`, each press of `classes` while the focus is in it,
     /// that no scope between the two claims: for one with no scope of its own, whose keys are what
     /// the widgets in it leave.
-    pub(crate) fn handle_keys_within<S: Default + 'static, E: 'static>(
+    pub(crate) fn handle_keys_within<P: 'static, S: Default + 'static, E: 'static>(
         &mut self,
         classes: KeyFilter,
         id: WidgetId,
-        handler: impl Handler<S, E>,
+        props: P,
+        handler: Handler<P, S, E>,
     ) {
         let on = KeyMatch::Within(classes, id);
-        let taker = KeyTaker::Handler(self.routes.hold_input(id, handler));
+        let taker = KeyTaker::Handler(self.routes.hold_input(id, props, handler));
         self.routes
             .push(Route::Key(on, self.key_reader_as(id), taker));
     }
@@ -243,13 +261,14 @@ impl Recorder {
     /// Have `handler` take, for the widget `whole`, the focus as it comes to `container` or to a
     /// widget in it from anywhere, as a `WidgetInput::Focus` of `true`: the
     /// [`focusin`](https://w3c.github.io/uievents/#event-type-focusin) of the web.
-    pub(crate) fn handle_focus_in<S: Default + 'static, E: 'static>(
+    pub(crate) fn handle_focus_in<P: 'static, S: Default + 'static, E: 'static>(
         &mut self,
         container: WidgetId,
         whole: WidgetId,
-        handler: impl Handler<S, E>,
+        props: P,
+        handler: Handler<P, S, E>,
     ) {
-        let at = self.routes.hold_input(whole, handler);
+        let at = self.routes.hold_input(whole, props, handler);
         self.routes.push(Route::FocusIn(container, at));
     }
 
@@ -965,11 +984,6 @@ pub(crate) mod test_internals {
     use crate::ui::recorder::Recorder;
 
     impl Recorder {
-        /// How many types of handler the window's widgets have handed over.
-        pub(crate) const fn handler_types(&self) -> usize {
-            self.routes.handler_types()
-        }
-
         pub(crate) const fn running_pass(&self) -> RecordPass {
             self.window.clock.record_pass()
         }

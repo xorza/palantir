@@ -34,23 +34,31 @@ impl<T: DockTab> TabDrag<T> {
     pub(super) fn give_up(&mut self) {
         *self = Self::default();
     }
+}
 
-    /// Carry `tab`, by a drag of its chip `chip`, to the drop shown as it lets go.
-    pub(super) fn carry_tab(
+/// The chip `chip` of `tab`, which a drag carries to the drop shown as it lets go.
+#[derive(Debug)]
+pub(super) struct DragChip<T> {
+    pub(super) tab: T,
+    pub(super) chip: WidgetId,
+}
+
+impl<T: DockTab> DragChip<T> {
+    pub(super) fn update(
         &mut self,
-        tab: T,
-        chip: WidgetId,
+        held: &mut TabDrag<T>,
         input: WidgetInput<'_>,
         ctx: &mut HandlerCtx<'_, DockOperation<T>>,
     ) {
+        let Self { tab, chip } = *self;
         let WidgetInput::Drag(PointerButton::Left, drag) = input else {
             return;
         };
-        let let_go = self.carry.follow(tab, drag, chip, ctx.window);
-        if self.carry.carried().is_some() {
+        let let_go = held.carry.follow(tab, drag, chip, ctx.window);
+        if held.carry.carried().is_some() {
             return;
         }
-        if let Some(target) = self.target.take().filter(|_| let_go) {
+        if let Some(target) = held.target.take().filter(|_| let_go) {
             ctx.events.push(DockOperation::MoveTab {
                 tab,
                 to: target.drop(),

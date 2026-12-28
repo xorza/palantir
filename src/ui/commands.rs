@@ -6,6 +6,7 @@ use std::fmt;
 use std::mem;
 use std::ops::{Deref, DerefMut};
 
+use crate::input::Input;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::tab_end::TabEnd;
@@ -158,8 +159,9 @@ pub struct UiCommands {
 
 /// One thing asked for.
 pub(super) enum Command {
-    /// A change of the focus or of what a widget keeps.
+    /// A change of what a widget keeps, or of the focus by what the window holds then.
     Change(Box<dyn FnOnce(&mut Window)>),
+    Focus(FocusMove),
     CommitEdit,
     EndEdit(WidgetId, EditEnd),
     Click(WidgetId),
@@ -174,10 +176,36 @@ pub(super) enum Command {
     Ask,
 }
 
+/// A change of the keyboard focus, or of whether its ring shows.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum FocusMove {
+    To(WidgetId),
+    Clear,
+    Within(WidgetId, TabEnd),
+    ToByKey(WidgetId),
+    WithinByKey(WidgetId, TabEnd),
+    /// The focus stays, and its ring shows.
+    ActedByKey,
+}
+
+impl FocusMove {
+    pub(super) const fn apply(self, input: &mut Input) {
+        match self {
+            Self::To(id) => input.set_focus(id),
+            Self::Clear => input.clear_focus(),
+            Self::Within(ancestor, end) => input.set_focus_within(ancestor, end),
+            Self::ToByKey(id) => input.move_focus_by_key(id),
+            Self::WithinByKey(ancestor, end) => input.enter_focus_by_key(ancestor, end),
+            Self::ActedByKey => input.acted_by_key(),
+        }
+    }
+}
+
 impl fmt::Debug for Command {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Change(_) => "Change",
+            Self::Focus(_) => "Focus",
             Self::CommitEdit => "CommitEdit",
             Self::EndEdit(..) => "EndEdit",
             Self::Click(_) => "Click",
@@ -205,27 +233,27 @@ impl UiCommands {
     /// Move the keyboard focus to `id`, whatever the [`FocusPolicy`](crate::FocusPolicy). A widget
     /// that cannot take it, one not focusable, disabled or hidden, loses it as the frame ends.
     pub fn focus(&mut self, id: WidgetId) {
-        self.change(move |window| window.input.set_focus(id));
+        self.push(Command::Focus(FocusMove::To(id)));
     }
 
     /// Leave nothing focused.
     pub fn clear_focus(&mut self) {
-        self.change(|window| window.input.clear_focus());
+        self.push(Command::Focus(FocusMove::Clear));
     }
 
     /// Move the focus to the Tab stop at `end` under `ancestor`, as the frame's record leaves them.
     pub fn focus_within(&mut self, ancestor: WidgetId, end: TabEnd) {
-        self.change(move |window| window.input.set_focus_within(ancestor, end));
+        self.push(Command::Focus(FocusMove::Within(ancestor, end)));
     }
 
     /// [`Self::focus`] for a key a widget read as a move of focus: the ring shows.
     pub(crate) fn focus_by_key(&mut self, id: WidgetId) {
-        self.change(move |window| window.input.move_focus_by_key(id));
+        self.push(Command::Focus(FocusMove::ToByKey(id)));
     }
 
     /// [`Self::focus_within`] for a key a widget read as a move of focus: the ring shows.
     pub(crate) fn focus_within_by_key(&mut self, ancestor: WidgetId, end: TabEnd) {
-        self.change(move |window| window.input.enter_focus_by_key(ancestor, end));
+        self.push(Command::Focus(FocusMove::WithinByKey(ancestor, end)));
     }
 
     /// [`Self::focus`] on what `find` finds in the window as it stands then.
@@ -239,7 +267,7 @@ impl UiCommands {
 
     /// A key acted on the focused widget: its ring shows.
     pub(crate) fn acted_by_key(&mut self) {
-        self.change(|window| window.input.acted_by_key());
+        self.push(Command::Focus(FocusMove::ActedByKey));
     }
 
     /// Click the widget `id` as a key that acts on it does, whose rows and handler take the click.

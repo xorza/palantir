@@ -184,7 +184,7 @@ impl OverlayScope {
                 _ => {}
             }
         }
-        ui.handle_input(self.owner, self.owner, hand_over_close);
+        ui.handle_input(self.owner, self.owner, (), hand_over_close);
         InnerResponse {
             response: ui.response_for(self.owner).making(),
             inner,
@@ -193,7 +193,12 @@ impl OverlayScope {
 }
 
 /// Hands the app how its overlay closes.
-fn hand_over_close((): &mut (), input: WidgetInput<'_>, ctx: &mut HandlerCtx<'_, OverlayClose>) {
+fn hand_over_close(
+    (): &mut (),
+    (): &mut (),
+    input: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, OverlayClose>,
+) {
     if let WidgetInput::Close(how) = input {
         ctx.events.push(how);
     }

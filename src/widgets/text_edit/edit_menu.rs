@@ -49,18 +49,7 @@ impl EditMenu {
                     row = row.shortcut_hint(shortcut);
                 }
                 let row = row.show(ui);
-                let action = item.action;
-                ui.handle_input(
-                    row.id,
-                    field.id,
-                    move |state: &mut TextEditState, input, ctx| {
-                        if let WidgetInput::Click(PointerButton::Left, _) = input
-                            && state.held
-                        {
-                            field.run(action, state, ctx);
-                        }
-                    },
-                );
+                ui.handle_input(row.id, field.id, (field, item.action), run_on_click);
             }
         });
         if let Some(menu) = menu {
@@ -68,9 +57,7 @@ impl EditMenu {
                 menu: menu.response.id,
                 field,
             };
-            ui.handle_input(menu.menu, field.id, move |state, input, ctx| {
-                menu.update(state, input, ctx);
-            });
+            ui.handle_input(menu.menu, field.id, menu, Self::update);
         }
     }
 
@@ -85,7 +72,7 @@ impl EditMenu {
     }
 
     fn update(
-        &self,
+        &mut self,
         state: &mut TextEditState,
         input: WidgetInput<'_>,
         ctx: &mut HandlerCtx<'_, TextEvent>,
@@ -115,5 +102,19 @@ impl EditMenu {
             }
             _ => {}
         }
+    }
+}
+
+/// Run `action` on `field` as its row is clicked.
+fn run_on_click(
+    (field, action): &mut (FieldEdit, EditAction),
+    state: &mut TextEditState,
+    input: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, TextEvent>,
+) {
+    if let WidgetInput::Click(PointerButton::Left, _) = input
+        && state.held
+    {
+        field.run(*action, state, ctx);
     }
 }

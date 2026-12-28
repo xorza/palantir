@@ -54,7 +54,7 @@ pub(super) enum Route {
     Event(EventSource, Taker),
     Key(KeyMatch, KeyReader, KeyTaker),
     KeyUp(Key, Slot),
-    Pointer(PointerWake, Plane, Taker),
+    Pointer(PointerWake, Plane, PointerTaker),
     /// A press of any button that began and ended on `barrier` closes `overlay`, also a disabled
     /// one.
     Outside {
@@ -75,13 +75,23 @@ pub(super) struct EventSource {
     event: TypeId,
 }
 
-/// An event a handler made, its type erased between the handler and what takes it.
+/// What an edge hands over, a click or the event a handler made, its type erased on the way to what
+/// takes it.
 #[derive(Clone, Copy)]
-pub(super) struct ErasedEvent<'a>(&'a dyn Any);
+pub(super) struct ErasedEvent<'a>(pub(super) &'a dyn Any);
 
-/// Who takes an event of a widget, or a watched pointer event: a row, or a handler.
+/// Who takes an event of a widget: a row, a handler, or the widget it is a part of, whose own event
+/// it is then.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Taker {
+    Map(Slot),
+    Handler(HandlerAt),
+    Whole(WidgetId),
+}
+
+/// Who takes a watched pointer event: a row, or a handler.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum PointerTaker {
     Map(Slot),
     Handler(HandlerAt),
 }
@@ -167,26 +177,37 @@ impl<'a> ErasedEvent<'a> {
         }
     }
 
-    /// The event as the `E` its route names.
+    /// The event as the `E` its route waits for.
     pub(super) fn get<E: 'static>(self) -> &'a E {
         self.0
             .downcast_ref()
-            .expect("a route names the type of its events")
+            .expect("a route hands over the type it waits for")
     }
 }
 
 impl WidgetEdge {
-    pub(super) const fn meets(self, input: &WidgetInput<'_>) -> bool {
-        match (self, input) {
-            (Self::Press(want), WidgetInput::Press(button, _))
-            | (Self::Click(want), WidgetInput::Click(button, _))
-            | (Self::Drag(want), WidgetInput::Drag(button, _)) => want.idx() == button.idx(),
-            (Self::DoubleClick, WidgetInput::Click(PointerButton::Left, click)) => click.count == 2,
-            (Self::Scroll, WidgetInput::Scroll(_))
-            | (Self::Hover, WidgetInput::Hover(_))
-            | (Self::Focus, WidgetInput::Focus(_)) => true,
-            _ => false,
-        }
+    /// What `input` hands a row of this edge; `None` where it is another edge.
+    pub(super) fn event<'a>(self, input: &'a WidgetInput<'_>) -> Option<ErasedEvent<'a>> {
+        let event: &dyn Any = match (self, input) {
+            (Self::Press(want), WidgetInput::Press(button, click))
+            | (Self::Click(want), WidgetInput::Click(button, click))
+                if want.idx() == button.idx() =>
+            {
+                click
+            }
+            (Self::DoubleClick, WidgetInput::Click(PointerButton::Left, click))
+                if click.count == 2 =>
+            {
+                click
+            }
+            (Self::Drag(want), WidgetInput::Drag(button, drag)) if want.idx() == button.idx() => {
+                drag
+            }
+            (Self::Scroll, WidgetInput::Scroll(scroll)) => scroll,
+            (Self::Hover, WidgetInput::Hover(on)) | (Self::Focus, WidgetInput::Focus(on)) => on,
+            _ => return None,
+        };
+        Some(ErasedEvent(event))
     }
 }
 
@@ -266,43 +287,34 @@ impl Routes {
         self.list.push(route);
     }
 
-    /// Hold `handler` for the route of input that runs it, with the state and the events of the
-    /// widget `whole`.
-    pub(super) fn hold_input<S: Default + 'static, E: 'static>(
+    /// Hold `handler` for the route of input that runs it, with what the widget was shown with and
+    /// the state and the events of the widget `whole`.
+    pub(super) fn hold_input<P: 'static, S: Default + 'static, E: 'static>(
         &mut self,
         whole: WidgetId,
-        mut handler: impl Handler<S, E>,
+        props: P,
+        handler: Handler<P, S, E>,
     ) -> HandlerAt {
-        self.keep(whole, move |came, run: &mut Run<'_, E>| {
-            let Came::Input(input) = came else {
-                unreachable!("a route of input gives input");
-            };
-            run.with_state(|state, ctx| handler(state, input, ctx));
-        })
+        self.hold::<P, Handler<P, S, E>, E>(whole, props, handler)
     }
 
-    /// [`Self::hold_input`] for a route of the events `P` another widget makes.
-    pub(super) fn hold_events<S: Default + 'static, P: 'static, E: 'static>(
+    /// [`Self::hold_input`] for a route of the events `V` another widget makes.
+    pub(super) fn hold_events<P: 'static, S: Default + 'static, V: 'static, E: 'static>(
         &mut self,
         whole: WidgetId,
-        mut handler: impl EventHandler<S, P, E>,
+        props: P,
+        handler: EventHandler<P, S, V, E>,
     ) -> HandlerAt {
-        self.keep(whole, move |came, run: &mut Run<'_, E>| {
-            let Came::Event(event) = came else {
-                unreachable!("a route of events gives events");
-            };
-            run.with_state(|state, ctx| handler(state, event.get::<P>(), ctx));
-        })
+        self.hold::<P, EventHandler<P, S, V, E>, E>(whole, props, handler)
     }
 
-    fn keep<E, F>(&mut self, whole: WidgetId, handler: F) -> HandlerAt
+    fn hold<P, F, E>(&mut self, whole: WidgetId, props: P, handler: F) -> HandlerAt
     where
-        E: 'static,
-        F: HeldHandler<E>,
+        Handlers<P, F, E>: Handling,
     {
-        let (store, handlers) = self.handlers.store_of::<Handlers<E, F>>(
+        let (store, handlers) = self.handlers.store_of::<Handlers<P, F, E>>(
             || {
-                Box::new(Handlers::<E, F> {
+                Box::new(Handlers::<P, F, E> {
                     list: Vec::new(),
                     events: Vec::new(),
                 })
@@ -310,7 +322,7 @@ impl Routes {
             |store| store,
         );
         let idx = u32::try_from(handlers.list.len()).expect("fewer handlers than nodes");
-        handlers.list.push(handler);
+        handlers.list.push((props, handler));
         HandlerAt {
             slot: Slot { store, idx },
             whole,
@@ -348,14 +360,11 @@ impl Routes {
         window: &mut Window,
         commands: &mut UiCommands,
     ) -> usize {
-        // A widget whose editor records under its own id would take its own events.
-        if at.slot.store == from.slot.store {
-            debug_assert_eq!(
-                at.whole, from.whole,
-                "one closure hands events on from widget to widget, which loses them"
-            );
-            return 0;
-        }
+        // Its run clears the events it reads. One that only gives them on is a [`Taker::Whole`].
+        assert_ne!(
+            at.slot.store, from.slot.store,
+            "a handler of events makes another type of them than it takes"
+        );
         let [handler, part] = self.handlers.get_two(at.slot.store, from.slot.store);
         handler.run(at, Came::Event(part.event(idx)), window, commands)
     }
@@ -373,42 +382,6 @@ enum Came<'a> {
     Event(ErasedEvent<'a>),
 }
 
-/// What a handler runs with.
-struct Run<'a, E> {
-    whole: WidgetId,
-    window: &'a mut Window,
-    commands: &'a mut UiCommands,
-    events: &'a mut Vec<E>,
-}
-
-impl<E> Run<'_, E> {
-    /// Lend `body` the state of the whole.
-    fn with_state<S: Default + 'static>(
-        &mut self,
-        body: impl FnOnce(&mut S, &mut HandlerCtx<'_, E>),
-    ) {
-        let Self {
-            whole,
-            window,
-            commands,
-            events,
-        } = self;
-        window.lend_state(*whole, |window, state| {
-            let ctx = &mut HandlerCtx {
-                window,
-                commands,
-                events,
-            };
-            body(state, ctx);
-        });
-    }
-}
-
-/// A handler as [`Routes`] holds it, its state's type and its event's behind the closure.
-trait HeldHandler<E>: FnMut(Came<'_>, &mut Run<'_, E>) + 'static {}
-
-impl<E, F> HeldHandler<E> for F where F: FnMut(Came<'_>, &mut Run<'_, E>) + 'static {}
-
 /// The handlers of one type a record made, with the type erased.
 trait Handling: Any {
     fn clear(&mut self);
@@ -422,13 +395,39 @@ trait Handling: Any {
     fn event(&self, idx: usize) -> ErasedEvent<'_>;
 }
 
-struct Handlers<E, F> {
-    list: Vec<F>,
+/// Handlers `F` of one type, each with what its widget was shown with.
+struct Handlers<P, F, E> {
+    list: Vec<(P, F)>,
     /// What the last run made.
     events: Vec<E>,
 }
 
-impl<E: 'static, F: HeldHandler<E>> Handling for Handlers<E, F> {
+impl<P, F: Copy, E> Handlers<P, F, E> {
+    /// Run the handler `at` as `call` says, with the state of its whole. Returns how many events it
+    /// made.
+    fn run_with<S: Default + 'static>(
+        &mut self,
+        at: HandlerAt,
+        window: &mut Window,
+        commands: &mut UiCommands,
+        call: impl FnOnce(F, &mut P, &mut S, &mut HandlerCtx<'_, E>),
+    ) -> usize {
+        let Self { list, events } = self;
+        events.clear();
+        let (props, handler) = &mut list[at.slot.idx as usize];
+        window.lend_state(at.whole, |window, state| {
+            let ctx = &mut HandlerCtx {
+                window,
+                commands,
+                events,
+            };
+            call(*handler, props, state, ctx);
+        });
+        self.events.len()
+    }
+}
+
+impl<P: 'static, S: Default + 'static, E: 'static> Handling for Handlers<P, Handler<P, S, E>, E> {
     fn clear(&mut self) {
         self.list.clear();
         self.events.clear();
@@ -441,15 +440,12 @@ impl<E: 'static, F: HeldHandler<E>> Handling for Handlers<E, F> {
         window: &mut Window,
         commands: &mut UiCommands,
     ) -> usize {
-        self.events.clear();
-        let run = &mut Run {
-            whole: at.whole,
-            window,
-            commands,
-            events: &mut self.events,
+        let Came::Input(input) = came else {
+            unreachable!("a route of input gives input");
         };
-        self.list[at.slot.idx as usize](came, run);
-        self.events.len()
+        self.run_with(at, window, commands, |handler, props, state, ctx| {
+            handler(props, state, input, ctx);
+        })
     }
 
     fn event(&self, idx: usize) -> ErasedEvent<'_> {
@@ -457,13 +453,30 @@ impl<E: 'static, F: HeldHandler<E>> Handling for Handlers<E, F> {
     }
 }
 
-#[cfg(test)]
-mod test_internals {
-    use crate::ui::routes::Routes;
+impl<P: 'static, S: Default + 'static, V: 'static, E: 'static> Handling
+    for Handlers<P, EventHandler<P, S, V, E>, E>
+{
+    fn clear(&mut self) {
+        self.list.clear();
+        self.events.clear();
+    }
 
-    impl Routes {
-        pub(crate) const fn handler_types(&self) -> usize {
-            self.handlers.len()
-        }
+    fn run(
+        &mut self,
+        at: HandlerAt,
+        came: Came<'_>,
+        window: &mut Window,
+        commands: &mut UiCommands,
+    ) -> usize {
+        let Came::Event(event) = came else {
+            unreachable!("a route of events gives events");
+        };
+        self.run_with(at, window, commands, |handler, props, state, ctx| {
+            handler(props, state, event.get::<V>(), ctx);
+        })
+    }
+
+    fn event(&self, idx: usize) -> ErasedEvent<'_> {
+        ErasedEvent(&self.events[idx])
     }
 }

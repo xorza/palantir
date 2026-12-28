@@ -21,7 +21,8 @@ use crate::shape::Shape;
 use crate::theme::expander::ExpanderTheme;
 use crate::ui::commands::UiCommands;
 use crate::ui::edit::Edit;
-use crate::ui::recorder::{Recorder, Recording};
+use crate::ui::handler::HandlerCtx;
+use crate::ui::recorder::Recording;
 use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
@@ -140,7 +141,8 @@ impl<'a> Expander<'a> {
             let plan = t.plan(&state, ambient);
             let look = header.wear(ui.recorder(), plan);
 
-            toggle_on_click(ui.recorder(), header_id, start_open);
+            ui.recorder()
+                .handle_input(header_id, header_id, start_open, toggle_on_click);
             // An open one keeps a row, which `is_open` reads, its body among the readers; one that never
             // opened mints none.
             if open && stored.is_none_or(|s| s.open.is_none()) {
@@ -289,15 +291,18 @@ struct ExpanderState {
     shown: bool,
 }
 
-/// Flip the section of the header `id` as it is clicked.
-fn toggle_on_click(ui: &mut Recorder, id: WidgetId, start_open: bool) {
-    ui.handle_input(id, id, move |state: &mut ExpanderState, input, ctx| {
-        if let WidgetInput::Click(PointerButton::Left, _) = input {
-            let open = !state.open.unwrap_or(start_open);
-            state.open = Some(open);
-            Edit::step(open, ctx.events);
-        }
-    });
+/// Flip the section of a header as it is clicked.
+fn toggle_on_click(
+    start_open: &mut bool,
+    state: &mut ExpanderState,
+    input: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, Edit<bool>>,
+) {
+    if let WidgetInput::Click(PointerButton::Left, _) = input {
+        let open = !state.open.unwrap_or(*start_open);
+        state.open = Some(open);
+        Edit::step(open, ctx.events);
+    }
 }
 
 #[cfg(test)]

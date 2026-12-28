@@ -2,7 +2,9 @@
 //! moved.
 
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
+use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widgets::dock::dock_operation::DockOperation;
 use crate::widgets::dock::dock_state::DockState;
@@ -83,17 +85,20 @@ impl DockFocus {
 
 /// Focus `group` of the dock `dock` as the keyboard focus comes into its pane.
 pub(super) fn follow_into_pane<T: DockTab>(ui: &mut Recorder, dock: WidgetId, group: TabGroupId) {
-    ui.handle_focus_in(
-        group.pane_id(dock),
-        dock,
-        move |focus: &mut DockFocus, _, ctx| {
-            // One given back by an overlay came from here: an operation may have moved the group
-            // since.
-            if focus.held != Some(group) && focus.focused != Some(group) {
-                focus.focused = Some(group);
-                ctx.events.push(DockOperation::<T>::FocusGroup { group });
-            }
-            focus.held = Some(group);
-        },
-    );
+    ui.handle_focus_in(group.pane_id(dock), dock, group, focus_group::<T>);
+}
+
+fn focus_group<T: DockTab>(
+    group: &mut TabGroupId,
+    focus: &mut DockFocus,
+    _: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, DockOperation<T>>,
+) {
+    let group = *group;
+    // One given back by an overlay came from here: an operation may have moved the group since.
+    if focus.held != Some(group) && focus.focused != Some(group) {
+        focus.focused = Some(group);
+        ctx.events.push(DockOperation::FocusGroup { group });
+    }
+    focus.held = Some(group);
 }

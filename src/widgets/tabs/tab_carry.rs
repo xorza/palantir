@@ -59,16 +59,21 @@ pub(crate) fn give_up_on_escape<S: Default + 'static>(
     carrier: WidgetId,
     give_up: fn(&mut S),
 ) {
-    let gives_up =
-        move |state: &mut S, input: WidgetInput<'_>, _: &mut HandlerCtx<'_, Infallible>| {
-            if let WidgetInput::Key(&press) = input
-                && ESCAPE.matches(press)
-            {
-                give_up(state);
-            }
-        };
-    ui.handle_input(strip, carrier, gives_up);
-    ui.handle_shortcut(ESCAPE, carrier, gives_up);
+    ui.handle_input(strip, carrier, give_up, put_down);
+    ui.handle_shortcut(ESCAPE, carrier, give_up, put_down);
+}
+
+fn put_down<S>(
+    give_up: &mut fn(&mut S),
+    state: &mut S,
+    input: WidgetInput<'_>,
+    _: &mut HandlerCtx<'_, Infallible>,
+) {
+    if let WidgetInput::Key(&press) = input
+        && ESCAPE.matches(press)
+    {
+        give_up(state);
+    }
 }
 
 const ESCAPE: Shortcut = Shortcut::key(Key::Escape);

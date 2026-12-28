@@ -11,7 +11,6 @@ use crate::primitives::input::pointer::PointerButton;
 use crate::ui::edit::Edit;
 use crate::ui::edit_end::EditEnd;
 use crate::ui::handler::HandlerCtx;
-use crate::ui::recorder::Recorder;
 use crate::ui::widget_input::WidgetInput;
 use crate::widgets::axis_keys::{self, AxisKeys, Travel};
 use crate::widgets::bound_num::{Num, Numeric, StoreRule, TravelRule};
@@ -200,14 +199,7 @@ impl<T: Numeric> NumberDrag<T> {
         }
     }
 
-    /// Take the input of the chip.
-    pub(super) fn take_input(mut self, ui: &mut Recorder) {
-        ui.handle_input(self.id, self.id, move |state, input, ctx| {
-            self.update(state, input, ctx);
-        });
-    }
-
-    fn update(
+    pub(super) fn update(
         &mut self,
         state: &mut DragValueState,
         input: WidgetInput<'_>,
@@ -276,16 +268,20 @@ pub(super) struct TypesNumber<T> {
 }
 
 impl<T: Numeric> TypesNumber<T> {
-    pub(super) fn handle(
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "an `EventHandler` takes any event by reference"
+    )]
+    pub(super) fn update(
         &mut self,
         state: &mut DragValueState,
-        event: TextEvent,
+        event: &TextEvent,
         ctx: &mut HandlerCtx<'_, Edit<T>>,
     ) {
         let DragValueState::Editing(gesture) = state else {
             return;
         };
-        match event {
+        match *event {
             TextEvent::Changed => {
                 let mut bound = self.value.bind();
                 let gesture = gesture.get_or_insert(Gesture::from(bound.stored()));

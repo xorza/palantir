@@ -2,7 +2,7 @@
 
 use std::f32::consts::PI;
 
-use palantir::widget::{HandlerCtx, Widget, WidgetInput};
+use palantir::widget::{Handler, HandlerCtx, Widget, WidgetInput};
 use palantir::{
     Align, Border, Chrome, Configure, DragPhase, Key, KeyFilter, LineCap, Panel, PointerButton,
     Rect, Sense, Shape, Stroke, WidgetId, fmt,
@@ -19,7 +19,31 @@ use crate::stage::change;
 use crate::stage::inspector::{Inspector, Number, field};
 use crate::stage::{self, Demo, Preset};
 
-type DialHandler = fn(&mut i32, WidgetInput<'_>, &mut HandlerCtx<'_, i32>);
+/// What the dial shows, and turns by: up is more, two pixels to one.
+#[derive(Debug)]
+struct Turned {
+    value: i32,
+    step: i32,
+}
+
+impl Turned {
+    /// `held` is the value as the drag began, which its whole travel turns from.
+    fn update(&mut self, held: &mut i32, input: WidgetInput<'_>, ctx: &mut HandlerCtx<'_, i32>) {
+        let to = match input {
+            WidgetInput::Drag(PointerButton::Left, drag) => {
+                if drag.phase == DragPhase::Started {
+                    *held = self.value;
+                }
+                *held - (0.5 * drag.travel.y) as i32
+            }
+            WidgetInput::Key(press) if press.key == Key::ArrowUp => self.value + self.step,
+            WidgetInput::Key(press) if press.key == Key::ArrowDown => self.value - self.step,
+            _ => return,
+        };
+        self.value = to.clamp(0, 100);
+        ctx.events.push(self.value);
+    }
+}
 
 #[derive(Debug)]
 pub(crate) struct CustomWidget {
@@ -47,7 +71,7 @@ impl Demo for CustomWidget {
             seen_in: &[Page::Patchbay],
             apis: &[
                 api!(Widget::leaf),
-                api!(Widget::respond as fn(_, _, DialHandler) -> _),
+                api!(Widget::respond as fn(_, _, Turned, Handler<Turned, i32, i32>) -> _),
                 api!(type WidgetInput),
                 api!(type Configure),
                 api!(Widget::record as fn(_, _, _, fn(&mut Ui))),
@@ -111,24 +135,12 @@ impl Demo for CustomWidget {
                 .sense(Sense::DRAG)
                 .focusable(true)
                 .input_scope(KeyFilter::CARET);
-            // Up turns it up, two pixels to one, from `held`, the value as the drag began.
-            let (mut value, step) = (self.value, self.step);
-            dial.respond(ui, move |held: &mut i32, input, ctx| {
-                let to = match input {
-                    WidgetInput::Drag(PointerButton::Left, drag) => {
-                        if drag.phase == DragPhase::Started {
-                            *held = value;
-                        }
-                        *held - (0.5 * drag.travel.y) as i32
-                    }
-                    WidgetInput::Key(press) if press.key == Key::ArrowUp => value + step,
-                    WidgetInput::Key(press) if press.key == Key::ArrowDown => value - step,
-                    _ => return,
-                };
-                value = to.clamp(0, 100);
-                ctx.events.push(value);
-            })
-            .on_event(ui, Self::turn_to);
+            let turned = Turned {
+                value: self.value,
+                step: self.step,
+            };
+            dial.respond(ui, turned, Turned::update)
+                .on_event(ui, Self::turn_to);
             let share = self.value as f32 / 100.0;
             let label = fmt!(ui, "{}", self.value);
             dial.record(ui, Some(&face(k, self.size)), |ui| {

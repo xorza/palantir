@@ -13,6 +13,7 @@ use crate::theme::selection::Selection;
 use crate::theme::text_style::TextStyle;
 use crate::theme::toggle::ToggleTheme;
 use crate::ui::edit::Edit;
+use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
 use crate::ui::widget_input::WidgetInput;
 use crate::widget_core::activation::Activation;
@@ -135,18 +136,21 @@ impl ToggleRow<'_> {
         self,
         ui: &mut Recorder,
         face: ToggleFace<'_>,
-        mut on: bool,
+        on: bool,
         paint: impl FnOnce(&mut Recorder, ToggleBox<'_>),
     ) -> Response<Edit<bool>> {
         let glyph = None::<fn(&mut Recorder, &TextStyle)>;
         let response = self.show(ui, face, on, glyph, paint);
-        ui.handle_input(response.id, response.id, move |(): &mut (), input, ctx| {
-            if let WidgetInput::Click(PointerButton::Left, _) = input {
-                on = !on;
-                Edit::step(on, ctx.events);
-            }
-        });
+        ui.handle_input(response.id, response.id, on, flip);
         response.making()
+    }
+}
+
+/// Flip a toggle that is `on` as it is clicked.
+fn flip(on: &mut bool, (): &mut (), input: WidgetInput<'_>, ctx: &mut HandlerCtx<'_, Edit<bool>>) {
+    if let WidgetInput::Click(PointerButton::Left, _) = input {
+        *on = !*on;
+        Edit::step(*on, ctx.events);
     }
 }
 

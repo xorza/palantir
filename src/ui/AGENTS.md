@@ -145,7 +145,8 @@ cascade.
 - **A closure, not a value.** It runs only when hit, so an action may own a `String` and a frame
   builds none. iced has both, `on_press` and `on_press_with`, the second for a message slow to make
   ([`button.rs`](https://github.com/iced-rs/iced/blob/master/widget/src/button.rs)). It is
-  `'static`: it takes ids, never a borrow of the app.
+  `'static`: it takes ids, never a borrow of the app. Refused: a row that takes the action itself
+  beside one that takes a closure, two forms of each row, and an action that has to be `Clone`.
 - **Closures of one type share one `Vec`**, found by `TypeId` as `TypedStores` finds a widget's
   state, so a warm frame allocates nothing and no `unsafe` is needed. Refused: a `Box` a row, 8.6 ns
   against 2.9 to make one (1000 rows of 40 types, on a laptop, 2026-12-24).
@@ -160,9 +161,11 @@ cascade.
   [`on_input`](https://docs.rs/iced/latest/iced/widget/text_input/struct.TextInput.html#method.on_input).
   Refused: a `&str`, which each app copies itself. Cost: a copy an edit, for a closure that only
   reads.
-- **A closure that comes back has a name for its shape**, `impl ToAction<Click, A>` for a row and
-  `impl Handler<S, E>` for a handler: a trait over the `Fn` it stands for, with one blanket impl, as
-  stable Rust has no alias for a bound
+- **What an edge hands over is one erased value**, a click or an event a widget made, which the row
+  reads as the type its route promises. Refused: an enum of the kinds of input, which each row
+  unpacks and panics on the others.
+- **A row's closure has a name for its shape**, `impl ToAction<Click, A>`: a trait over the `Fn` it
+  stands for, with one blanket impl, as stable Rust has no alias for a bound
   ([RFC 1733](https://rust-lang.github.io/rfcs/1733-trait-alias.html)). Refused: a name for a
   short closure of one place, or for a body, `FnOnce(&mut U) -> R`, which reads as itself.
 - **A closure gives the action itself.** Refused: one that gives an `Into` of it, from which the

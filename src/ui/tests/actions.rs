@@ -35,7 +35,7 @@ use crate::ui::app::App;
 use crate::ui::commands::Commands;
 use crate::ui::frame::Frame;
 use crate::ui::frame_report::FrameProcessing;
-use crate::ui::handler::Handler;
+use crate::ui::handler::HandlerCtx;
 use crate::ui::routes::OpenEdit;
 use crate::ui::tests::support;
 use crate::ui::widget_input::WidgetInput;
@@ -497,8 +497,13 @@ fn a_press_carries_the_place_of_the_pointer() {
 
 /// Holds a count, which each key adds one to and hands over; Escape asks for the focus to go, and
 /// `answers` has it answer each focus it takes by giving it to another.
-fn count(answers: Option<WidgetId>) -> impl Handler<u32, u32> {
-    move |state, input, ctx| match input {
+fn count(
+    answers: &mut Option<WidgetId>,
+    state: &mut u32,
+    input: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, u32>,
+) {
+    match input {
         WidgetInput::Key(press) if press.key == Key::Escape => ctx.commands.clear_focus(),
         WidgetInput::Key(_) => {
             *state += 1;
@@ -507,7 +512,7 @@ fn count(answers: Option<WidgetId>) -> impl Handler<u32, u32> {
         WidgetInput::Pasted(text) => ctx.events.push(text.len() as u32),
         WidgetInput::Commit => ctx.events.push(*state + 100),
         WidgetInput::Focus(true) => {
-            if let Some(next) = answers {
+            if let Some(next) = *answers {
                 ctx.commands.focus(next);
             }
         }
@@ -522,7 +527,7 @@ fn counter(ui: &mut Ui<String>, id: WidgetId, answers: Option<WidgetId>) {
         .sense(Sense::CLICK)
         .focusable(true)
         .input_scope(KeyFilter::ALL);
-    let response = widget.respond(ui, count(answers));
+    let response = widget.respond(ui, answers, count);
     widget.record(ui, None, |_| ());
     response
         .on_event(ui, |count| format!("count {count}"))
@@ -562,34 +567,30 @@ fn handlers_that_answer_each_other_without_end_panic() {
     h.frame(record);
 }
 
-/// Has `whole` give each count of `part` as its own, by one closure whatever the two.
-fn pass_on(ui: &mut Ui<String>, part: WidgetId, whole: WidgetId) {
-    ui.handle_events(part, whole, |(): &mut (), count: &u32, ctx| {
-        ctx.events.push(*count);
-    });
-}
-
-/// A widget takes the events of its part and gives them on; one that takes its own by the same
-/// closure gets each once, and one that takes another type of event gets none. A widget that makes
-/// two types has a row for each.
+/// A widget takes the events of its part, of each type apart, and gives on as its own those it
+/// passes, through as many wholes as pass them, all in the order recorded: the outer takes it ahead
+/// of the row recorded last. A widget that makes two types has a row for each.
 #[test]
 fn a_whole_gives_on_what_its_part_makes() {
-    let whole = WidgetId::from_hash("whole");
+    let (whole, outer) = (WidgetId::from_hash("whole"), WidgetId::from_hash("outer"));
     let record = |ui: &mut Ui<String>| {
         counter(ui, a(), None);
-        pass_on(ui, a(), whole);
-        pass_on(ui, whole, whole);
-        ui.handle_events(a(), whole, |(): &mut (), _: &String, ctx| {
+        ui.pass_events::<u32>(a(), whole);
+        ui.pass_events::<u32>(whole, outer);
+        ui.handle_events(a(), whole, (), |(), (): &mut (), _: &String, ctx| {
             ctx.events.push(9_u32);
         });
-        ui.handle_events(a(), whole, |(): &mut (), count: &u32, ctx| {
-            ctx.events.push(*count == 1);
+        ui.handle_events(a(), whole, 1, |first, (): &mut (), count: &u32, ctx| {
+            ctx.events.push(*count == *first);
         });
         ui.response_for(whole)
             .making::<u32>()
             .on_event(ui, |count| format!("whole {count}"))
             .making::<bool>()
             .on_event(ui, |first| format!("whole first {first}"));
+        ui.response_for(outer)
+            .making::<u32>()
+            .on_event(ui, |count| format!("outer {count}"));
     };
     let mut h = harness::<String>();
     h.frame(record);
@@ -598,19 +599,28 @@ fn a_whole_gives_on_what_its_part_makes() {
     h.frame(record);
     assert_eq!(
         h.take_actions(),
-        ["focus true", "count 1", "whole 1", "whole first true"]
+        [
+            "focus true",
+            "count 1",
+            "outer 1",
+            "whole 1",
+            "whole first true"
+        ]
     );
 }
 
-/// One closure that hands events on twice in a row would lose them at the second.
+/// The run of a handler clears the events it would read.
 #[test]
-#[should_panic(expected = "one closure hands events on from widget to widget")]
-fn a_closure_that_hands_on_its_own_events_panics() {
+#[should_panic(expected = "a handler of events makes another type of them than it takes")]
+fn a_handler_over_the_events_of_its_own_kind_panics() {
     let (whole, outer) = (WidgetId::from_hash("whole"), WidgetId::from_hash("outer"));
     let record = |ui: &mut Ui<String>| {
         counter(ui, a(), None);
-        pass_on(ui, a(), whole);
-        pass_on(ui, whole, outer);
+        for (part, whole) in [(a(), whole), (whole, outer)] {
+            ui.handle_events(part, whole, (), |(), (): &mut (), count: &u32, ctx| {
+                ctx.events.push(*count);
+            });
+        }
     };
     let mut h = harness::<String>();
     h.frame(record);
@@ -626,7 +636,7 @@ fn a_chord_and_a_close_take_the_open_edit_first() {
     let record = |ui: &mut Ui<String>, asks: bool| {
         Panel::vstack().input_scope(KeyFilter::NONE).show(ui, |ui| {
             let mut widget = Widget::leaf().id(a()).size(40.0).focusable(true);
-            let response = widget.respond(ui, count(None));
+            let response = widget.respond(ui, None, count);
             widget.record(ui, None, |_| ());
             response.on_event(ui, |count| format!("count {count}"));
         });
@@ -708,7 +718,7 @@ fn commands_run_in_order_in_their_frame() {
     assert_eq!(h.window_commands(), [WindowCommand::Close(WindowToken(3))]);
 }
 
-/// Moves the focus to the last stop under a panel.
+/// Moves the focus to the last stop under a panel, with no ring, as no key of the panel moved it.
 #[test]
 fn a_command_enters_a_subtree_by_its_last_stop() {
     let panel = WidgetId::from_hash("panel");
@@ -728,6 +738,7 @@ fn a_command_enters_a_subtree_by_its_last_stop() {
     h.key(Shortcut::ctrl('G'));
     app.frame(&mut h);
     assert_eq!(h.ui().focused(), Some(b()));
+    assert!(!h.ui().is_focus_visible());
 }
 
 /// An action that sends another in each round runs [`MAX_ROUNDS`] times a frame, the rest left for

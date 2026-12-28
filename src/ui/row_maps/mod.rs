@@ -7,14 +7,9 @@ use std::fmt;
 use std::mem;
 
 use crate::common::type_slots::{Slot, TypeSlots};
-use crate::primitives::input::interaction::click::Click;
-use crate::primitives::input::interaction::drag::Drag;
-use crate::primitives::input::interaction::scroll_input::ScrollInput;
-use crate::primitives::input::keyboard::key_press::KeyPress;
-use crate::primitives::input::pointer::PointerEvent;
 use crate::ui::Ui;
 use crate::ui::routes::{ErasedEvent, Routes};
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::to_action::{EventToAction, ToAction};
 use crate::ui::window::Window;
 
 /// Both halves of one record's rows, never apart outside the record that writes them: when each runs,
@@ -28,77 +23,12 @@ pub(super) struct Rows<A> {
 /// say when each runs. The closures of one type share one `Vec`, so a warm frame allocates none.
 pub(super) struct RowMaps<A>(TypeSlots<dyn Mapping<A>>);
 
-/// What a row's closure is made from.
+/// What a row's closure is run with: what its edge hands over, `()` for one that says no more than
+/// that it came, and the window as it stands.
 #[derive(Clone, Copy)]
-pub(super) enum RowInput<'a> {
-    Widget(WidgetInput<'a>),
-    Event(Made<'a>),
-    Key(KeyPress),
-    Pointer(PointerEvent),
-    /// An edge that says no more than that it came.
-    Bare,
-}
-
-/// What a widget's handler made.
-#[derive(Clone, Copy)]
-pub(super) struct Made<'a> {
+pub(super) struct RowInput<'a> {
     pub(super) event: ErasedEvent<'a>,
     pub(super) window: &'a Window,
-}
-
-/// What a [`RowInput`] of another kind than its row's panics with.
-const WRONG_EDGE: &str = "a row runs for the edge it was made for";
-
-impl<'a> RowInput<'a> {
-    fn click(self) -> Click {
-        match self {
-            Self::Widget(WidgetInput::Press(_, click) | WidgetInput::Click(_, click)) => click,
-            _ => unreachable!("{WRONG_EDGE}"),
-        }
-    }
-
-    fn drag(self) -> Drag {
-        match self {
-            Self::Widget(WidgetInput::Drag(_, drag)) => drag,
-            _ => unreachable!("{WRONG_EDGE}"),
-        }
-    }
-
-    fn scroll(self) -> ScrollInput {
-        match self {
-            Self::Widget(WidgetInput::Scroll(scroll)) => scroll,
-            _ => unreachable!("{WRONG_EDGE}"),
-        }
-    }
-
-    /// Whether a hover or a focus came or went.
-    fn level(self) -> bool {
-        match self {
-            Self::Widget(WidgetInput::Hover(on) | WidgetInput::Focus(on)) => on,
-            _ => unreachable!("{WRONG_EDGE}"),
-        }
-    }
-
-    fn event(self) -> Made<'a> {
-        match self {
-            Self::Event(made) => made,
-            _ => unreachable!("{WRONG_EDGE}"),
-        }
-    }
-
-    fn key(self) -> KeyPress {
-        match self {
-            Self::Key(press) => press,
-            _ => unreachable!("{WRONG_EDGE}"),
-        }
-    }
-
-    fn pointer(self) -> PointerEvent {
-        match self {
-            Self::Pointer(event) => event,
-            _ => unreachable!("{WRONG_EDGE}"),
-        }
-    }
 }
 
 /// The closure of a row, which gives `None` where the row waits for another of its widget's events.
@@ -172,7 +102,16 @@ impl<A: 'static> RowMaps<A> {
         }
     }
 
-    /// Keep the closure of a row.
+    /// Keep the closure of a row over the `T` its edge hands over.
+    fn push_map<T: Clone + 'static>(&mut self, map: impl ToAction<T, A>) -> Slot {
+        self.push(move |input| Some(map(T::clone(input.event.get()))))
+    }
+
+    /// Keep the closure of a row over the event `E`, which reads the window too.
+    fn push_event<E: 'static>(&mut self, map: impl EventToAction<E, A>) -> Slot {
+        self.push(move |input| map(input.event.get(), input.window))
+    }
+
     fn push<M: RowMap<A>>(&mut self, map: M) -> Slot {
         let (store, maps) = self
             .0

@@ -89,9 +89,7 @@ impl<'a> ColorButton<'a> {
             |ui: &mut Recorder| {
                 let panel = picker.show(ui).id;
                 ui.set_state(id, OpenPanel(panel));
-                ui.handle_events(panel, id, |(): &mut (), edit: &Edit<RgbaF32>, ctx| {
-                    ctx.events.push(*edit);
-                });
+                ui.pass_events::<Edit<RgbaF32>>(panel, id);
             },
         );
         response.making()

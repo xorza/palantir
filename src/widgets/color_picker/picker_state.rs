@@ -20,7 +20,7 @@ pub(super) struct PickerState {
     /// Whether `shown` was read from the app's color yet.
     seeded: bool,
     /// What moves the part the last input reached.
-    pub(super) by: Hand,
+    by: Hand,
     pub(super) history: History,
 }
 
@@ -56,6 +56,26 @@ pub(super) enum Hand {
     Picks,
     /// A key's step, which would fill the row with near-identical shades.
     Nudges,
+}
+
+/// What a part of the panel gives.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum PickerInput {
+    /// How the part the next input comes from is moved.
+    Hand(Hand),
+    /// The saturation and value field.
+    Field(Edit<ColorCoords>),
+    Hue(Edit<ColorCoords>),
+    Alpha(Edit<RgbaF32>),
+    Channel(Channel, Edit<i64>),
+    /// The color typed in the hex field, which spells no opacity.
+    Hex(RgbaF32),
+    /// A clicked swatch, picked with its opacity where the panel edits one.
+    Swatch {
+        color: RgbaF32,
+        alpha_on: bool,
+    },
+    Model(Edit<ColorModel>),
 }
 
 /// One channel value of the panel.
@@ -131,7 +151,52 @@ impl PickerState {
         }
     }
 
-    pub(super) fn show_in(&mut self, model: ColorModel) {
+    /// Take what a part gave, and tell in `edits` what became of the color.
+    pub(super) fn update(&mut self, input: PickerInput, edits: &mut Vec<Edit<RgbaF32>>) {
+        match input {
+            PickerInput::Hand(hand) => self.by = hand,
+            PickerInput::Field(Edit::Changed(at)) => {
+                let coords = self.shown.coords;
+                let next = coords
+                    .with_saturation(at.saturation())
+                    .with_value(at.value());
+                self.move_axes(next, edits);
+            }
+            PickerInput::Hue(Edit::Changed(at)) => {
+                self.move_axes(self.shown.coords.with_hue(at.hue()), edits);
+            }
+            PickerInput::Alpha(Edit::Changed(at)) => self.fade(at.a, edits),
+            PickerInput::Channel(channel, Edit::Changed(number)) => {
+                self.set_channel(channel, number, edits);
+            }
+            PickerInput::Field(Edit::Committed(_))
+            | PickerInput::Hue(Edit::Committed(_))
+            | PickerInput::Alpha(Edit::Committed(_))
+            | PickerInput::Channel(_, Edit::Committed(_)) => self.commit(self.by, edits),
+            PickerInput::Hex(typed) => {
+                let shown = self.shown.color;
+                let (new, old) = (typed.to_srgba8(), shown.to_srgba8());
+                // A text that spells the color shown is no edit, as `#0000ff` under `#0000FF`.
+                if (new.r, new.g, new.b) != (old.r, old.g, old.b) {
+                    self.name(typed.with_alpha(shown.a), edits);
+                    self.commit(Hand::Picks, edits);
+                }
+            }
+            PickerInput::Swatch { color, alpha_on } => {
+                let color = if alpha_on {
+                    color
+                } else {
+                    color.with_alpha(self.shown.color.a)
+                };
+                self.name(color, edits);
+                self.commit(Hand::Picks, edits);
+            }
+            PickerInput::Model(Edit::Committed(model)) => self.show_in(model),
+            PickerInput::Model(Edit::Changed(_)) => {}
+        }
+    }
+
+    fn show_in(&mut self, model: ColorModel) {
         self.shown.show_in(model);
         self.settled.show_in(model);
     }
@@ -139,7 +204,7 @@ impl PickerState {
     /// Show `next`, one step of a gesture. The settled axes give the settled color, which may lie
     /// outside the model, and axes that make the color they made leave it alone, as a hue does over
     /// black or gray, which the conversion gives back an ulp off.
-    pub(super) fn move_axes(&mut self, next: ColorCoords, edits: &mut Vec<Edit<RgbaF32>>) {
+    fn move_axes(&mut self, next: ColorCoords, edits: &mut Vec<Edit<RgbaF32>>) {
         let alpha = self.shown.color.a;
         let color = if next == self.settled.coords {
             self.settled.color.with_alpha(alpha)
@@ -158,7 +223,7 @@ impl PickerState {
     }
 
     /// Show `color`, which a part named outright.
-    pub(super) fn name(&mut self, color: RgbaF32, edits: &mut Vec<Edit<RgbaF32>>) {
+    fn name(&mut self, color: RgbaF32, edits: &mut Vec<Edit<RgbaF32>>) {
         if color == self.shown.color {
             return;
         }
@@ -173,7 +238,7 @@ impl PickerState {
         self.show(next, edits);
     }
 
-    pub(super) fn fade(&mut self, alpha: f32, edits: &mut Vec<Edit<RgbaF32>>) {
+    fn fade(&mut self, alpha: f32, edits: &mut Vec<Edit<RgbaF32>>) {
         let color = self.shown.color.with_alpha(alpha);
         self.show(
             Shade {
@@ -186,12 +251,7 @@ impl PickerState {
 
     /// Put `number` in `channel` and leave the others exactly as they are. A number that reads as the
     /// settled one is the settled value, with the digits the chip hides.
-    pub(super) fn set_channel(
-        &mut self,
-        channel: Channel,
-        number: i64,
-        edits: &mut Vec<Edit<RgbaF32>>,
-    ) {
+    fn set_channel(&mut self, channel: Channel, number: i64, edits: &mut Vec<Edit<RgbaF32>>) {
         let settled = channel.number(&self.settled) == number;
         let from = self.settled;
         let share = |held: f32| {
@@ -238,7 +298,7 @@ impl PickerState {
 
     /// End the gesture `by` moved: a commit where the color left the settled one. Axes that moved
     /// under one color settle too, so black keeps the hue it was given.
-    pub(super) fn commit(&mut self, by: Hand, edits: &mut Vec<Edit<RgbaF32>>) {
+    fn commit(&mut self, by: Hand, edits: &mut Vec<Edit<RgbaF32>>) {
         if self.shown.color != self.settled.color {
             edits.push(Edit::Committed(self.shown.color));
             if by == Hand::Picks {
