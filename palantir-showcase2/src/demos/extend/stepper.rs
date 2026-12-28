@@ -5,7 +5,7 @@ use palantir::glam::Vec2;
 use palantir::widget::{Recorder, Widget, WidgetInput};
 use palantir::{
     Align, Chrome, Configure, Corners, Engagement, Key, KeyFilter, LineCap, LineJoin, Response,
-    RgbaF32, Sense, Shape, Stroke, Text, Ui, VAlign, WidgetId, fmt,
+    RgbaF32, Sense, Shape, Stroke, Text, ToAction, Ui, VAlign, WidgetId, fmt,
 };
 
 use crate::look::tokens::M;
@@ -109,7 +109,7 @@ impl Stepper {
     pub(crate) fn show<A: 'static>(
         mut self,
         ui: &mut Ui<A>,
-        map: impl Fn(Turn) -> A + Copy + 'static,
+        map: impl ToAction<Turn, A> + Copy,
     ) -> Response<Turn> {
         let keys = self.keys;
         let response = self

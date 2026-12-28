@@ -18,13 +18,13 @@ use crate::text::wrap::TextWrap;
 use crate::theme::look::WidgetLook;
 use crate::theme::segmented::SegmentedTheme;
 use crate::theme::selection::Selection;
-use crate::theme::text_style::TextStyle;
 use crate::ui::recorder::Recorder;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 use crate::widgets::glyph;
+use crate::widgets::glyph::GlyphPaint;
 use crate::widgets::text::Text;
 
 const REST_INK: AnimationSlot = AnimationSlot::new("rest_ink");
@@ -70,7 +70,7 @@ impl<'o> SegmentOption<'o> {
         self,
         ui: &mut Recorder,
         checked: bool,
-        glyph: Option<impl FnOnce(&mut Recorder, &TextStyle)>,
+        glyph: Option<impl GlyphPaint>,
     ) -> Response {
         let Self {
             mut widget,

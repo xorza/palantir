@@ -9,7 +9,7 @@ use winit::keyboard::PhysicalKey;
 use winit::window::{Window as WinitWindow, WindowAttributes};
 
 use crate::host::winit::input::wheel_steps::WheelSteps;
-use crate::host::winit::system_report::WatchEvent;
+use crate::host::winit::system_report::WatchSink;
 use crate::primitives::input::keyboard::key::Key;
 
 pub(super) const fn configure_event_loop<T: 'static>(_builder: &mut EventLoopBuilder<T>) {}
@@ -63,7 +63,7 @@ pub(super) struct SystemWatch;
 
 impl SystemWatch {
     /// Follow nothing: the fallback shows, power stays full, and no warning or quit request comes.
-    pub(super) fn follow(_send: impl Fn(WatchEvent) + Clone + Send + Sync + 'static) -> Self {
+    pub(super) fn follow(_send: impl WatchSink) -> Self {
         Self
     }
 }

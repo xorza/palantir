@@ -3,6 +3,7 @@
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::math::domain;
 use crate::ui::Ui;
+use crate::ui::to_action::ToAction;
 use crate::widgets::tabs::reindex;
 use crate::widgets::tabs::tab_move::TabMove;
 
@@ -55,12 +56,8 @@ impl TabOperation {
 )]
 impl Response<TabOperation> {
     /// A tab was picked, by its slot: all a strip of fixed tabs gives.
-    pub fn on_activate<A: 'static>(
-        self,
-        ui: &mut Ui<A>,
-        map: impl Fn(usize) -> A + 'static,
-    ) -> Self {
-        self.event_row(ui, move |made| match *made.event.downcast_ref()? {
+    pub fn on_activate<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<usize, A>) -> Self {
+        self.event_row(ui, move |operation, _| match *operation {
             TabOperation::Activate(idx) => Some(map(idx)),
             TabOperation::Close(_) | TabOperation::Move(_) => None,
         })

@@ -26,7 +26,7 @@ impl<T: Clone> Edit<T> {
 pub(crate) mod test_internals {
     use crate::host::harness::Harness;
     use crate::host::harness::test_internals::Moves;
-    use crate::ui::Ui;
+    use crate::host::harness::test_internals::ShowState;
     use crate::ui::edit::Edit;
 
     /// The edits one frame gave.
@@ -73,7 +73,7 @@ pub(crate) mod test_internals {
         pub(crate) fn frame_live(
             &mut self,
             value: &mut T,
-            record: impl FnMut(&mut Ui<Edit<T>>, &T),
+            record: impl ShowState<T, Edit<T>>,
         ) -> Given<T> {
             Given(self.frame_over(value, record))
         }
@@ -82,7 +82,7 @@ pub(crate) mod test_internals {
         pub(crate) fn frame_deferred(
             &mut self,
             value: &mut T,
-            mut record: impl FnMut(&mut Ui<Edit<T>>, &T),
+            mut record: impl ShowState<T, Edit<T>>,
         ) -> Given<T> {
             Given(self.frame_over(&mut Deferred(value), |ui, value| record(ui, &*value.0)))
         }

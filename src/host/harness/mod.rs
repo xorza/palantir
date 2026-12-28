@@ -1608,7 +1608,7 @@ pub(crate) mod test_internals {
         pub(crate) fn frame_over<S>(
             &mut self,
             state: &mut S,
-            mut record: impl FnMut(&mut Ui<A>, &S),
+            mut record: impl ShowState<S, A>,
         ) -> Vec<A>
         where
             A: Moves<S>,
@@ -1638,6 +1638,16 @@ pub(crate) mod test_internals {
         }
     }
 
+    /// What an app's update does to its state with an action.
+    pub(crate) trait TakeAction<S, A>: FnMut(&mut S, A, &Window, &mut Commands<A>) {}
+
+    impl<S, A, F> TakeAction<S, A> for F where F: FnMut(&mut S, A, &Window, &mut Commands<A>) {}
+
+    /// What an app of the action `A` shows of its state.
+    pub(crate) trait ShowState<S, A>: FnMut(&mut Ui<A>, &S) {}
+
+    impl<S, A, F> ShowState<S, A> for F where F: FnMut(&mut Ui<A>, &S) {}
+
     /// An app of a state and two closures: what its update does to the state with an action, and
     /// what it shows of it.
     pub(crate) struct Taking<S, A, T, R> {
@@ -1658,8 +1668,8 @@ pub(crate) mod test_internals {
     impl<S, A, T, R> Taking<S, A, T, R>
     where
         A: 'static,
-        T: FnMut(&mut S, A, &Window, &mut Commands<A>),
-        R: FnMut(&mut Ui<A>, &S),
+        T: TakeAction<S, A>,
+        R: ShowState<S, A>,
     {
         pub(crate) const fn new(state: S, take: T, record: R) -> Self {
             Self {
@@ -1674,7 +1684,7 @@ pub(crate) mod test_internals {
     /// The update of an app whose action is its next state.
     type Replace<V> = fn(&mut V, V, &Window, &mut Commands<V>);
 
-    impl<V: 'static, R: FnMut(&mut Ui<V>, &V)> Taking<V, V, Replace<V>, R> {
+    impl<V: 'static, R: ShowState<V, V>> Taking<V, V, Replace<V>, R> {
         pub(crate) const fn replacing(state: V, record: R) -> Self {
             Self::new(state, |state, next, _, _| *state = next, record)
         }
@@ -1683,8 +1693,8 @@ pub(crate) mod test_internals {
     impl<S, A, T, R> App for Taking<S, A, T, R>
     where
         A: 'static,
-        T: FnMut(&mut S, A, &Window, &mut Commands<A>),
-        R: FnMut(&mut Ui<A>, &S),
+        T: TakeAction<S, A>,
+        R: ShowState<S, A>,
     {
         type Action = A;
 

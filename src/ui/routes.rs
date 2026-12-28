@@ -1,6 +1,6 @@
 //! [`Routes`]: where each edge of a recorded frame goes: a widget's handler, or a row of the app.
 
-use std::any::Any;
+use std::any::{Any, TypeId};
 use std::fmt;
 
 use crate::common::type_slots::{Slot, TypeSlots};
@@ -49,8 +49,9 @@ pub(super) enum Route {
     Edge(WidgetId, WidgetEdge, EdgeTaker),
     /// Whatever input reaches a widget.
     Input(WidgetId, HandlerAt),
-    /// What a widget's handler hands over.
-    Event(WidgetId, Taker),
+    /// What a widget's handler hands over, of one type: a widget may make events of several, as a
+    /// number field its own and its editor's.
+    Event(EventSource, Taker),
     Key(KeyMatch, KeyReader, KeyTaker),
     KeyUp(Key, Slot),
     Pointer(PointerWake, Plane, Taker),
@@ -66,6 +67,17 @@ pub(super) enum Route {
     /// The focus came to this widget or into its subtree.
     FocusIn(WidgetId, HandlerAt),
 }
+
+/// The events of one type a widget makes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct EventSource {
+    widget: WidgetId,
+    event: TypeId,
+}
+
+/// An event a handler made, its type erased between the handler and what takes it.
+#[derive(Clone, Copy)]
+pub(super) struct ErasedEvent<'a>(&'a dyn Any);
 
 /// Who takes an event of a widget, or a watched pointer event: a row, or a handler.
 #[derive(Clone, Copy, Debug)]
@@ -135,6 +147,32 @@ pub enum OpenEdit {
     Commit,
     /// It is left alone, for a chord that reads no value: a zoom must not apply half a number.
     Keep,
+}
+
+impl EventSource {
+    pub(super) const fn of<E: 'static>(widget: WidgetId) -> Self {
+        Self {
+            widget,
+            event: TypeId::of::<E>(),
+        }
+    }
+}
+
+impl<'a> ErasedEvent<'a> {
+    /// The routes `widget` makes it for.
+    pub(super) fn source(self, widget: WidgetId) -> EventSource {
+        EventSource {
+            widget,
+            event: self.0.type_id(),
+        }
+    }
+
+    /// The event as the `E` its route names.
+    pub(super) fn get<E: 'static>(self) -> &'a E {
+        self.0
+            .downcast_ref()
+            .expect("a route names the type of its events")
+    }
 }
 
 impl WidgetEdge {
@@ -243,8 +281,7 @@ impl Routes {
         })
     }
 
-    /// [`Self::hold_input`] for a route of the events another widget makes, which skips one that is
-    /// no `P`.
+    /// [`Self::hold_input`] for a route of the events `P` another widget makes.
     pub(super) fn hold_events<S: Default + 'static, P: 'static, E: 'static>(
         &mut self,
         whole: WidgetId,
@@ -254,26 +291,24 @@ impl Routes {
             let Came::Event(event) = came else {
                 unreachable!("a route of events gives events");
             };
-            if let Some(event) = event.downcast_ref::<P>() {
-                run.with_state(|state, ctx| handler(state, event, ctx));
-            }
+            run.with_state(|state, ctx| handler(state, event.get::<P>(), ctx));
         })
     }
 
     fn keep<E, F>(&mut self, whole: WidgetId, handler: F) -> HandlerAt
     where
         E: 'static,
-        F: FnMut(Came<'_>, &mut Run<'_, E>) + 'static,
+        F: HeldHandler<E>,
     {
-        let store = self.handlers.store_of::<Handlers<E, F>>(|| {
-            Box::new(Handlers::<E, F> {
-                list: Vec::new(),
-                events: Vec::new(),
-            })
-        });
-        let handlers = (self.handlers.get_mut(store) as &mut dyn Any)
-            .downcast_mut::<Handlers<E, F>>()
-            .expect("the slot is of its type");
+        let (store, handlers) = self.handlers.store_of::<Handlers<E, F>>(
+            || {
+                Box::new(Handlers::<E, F> {
+                    list: Vec::new(),
+                    events: Vec::new(),
+                })
+            },
+            |store| store,
+        );
         let idx = u32::try_from(handlers.list.len()).expect("fewer handlers than nodes");
         handlers.list.push(handler);
         HandlerAt {
@@ -326,7 +361,7 @@ impl Routes {
     }
 
     /// The `idx`th event the last run of a handler of the type of `at` made.
-    pub(super) fn event(&self, at: HandlerAt, idx: usize) -> &dyn Any {
+    pub(super) fn event(&self, at: HandlerAt, idx: usize) -> ErasedEvent<'_> {
         self.handlers.get(at.slot.store).event(idx)
     }
 }
@@ -335,7 +370,7 @@ impl Routes {
 #[derive(Clone, Copy)]
 enum Came<'a> {
     Input(WidgetInput<'a>),
-    Event(&'a dyn Any),
+    Event(ErasedEvent<'a>),
 }
 
 /// What a handler runs with.
@@ -369,6 +404,11 @@ impl<E> Run<'_, E> {
     }
 }
 
+/// A handler as [`Routes`] holds it, its state's type and its event's behind the closure.
+trait HeldHandler<E>: FnMut(Came<'_>, &mut Run<'_, E>) + 'static {}
+
+impl<E, F> HeldHandler<E> for F where F: FnMut(Came<'_>, &mut Run<'_, E>) + 'static {}
+
 /// The handlers of one type a record made, with the type erased.
 trait Handling: Any {
     fn clear(&mut self);
@@ -379,7 +419,7 @@ trait Handling: Any {
         window: &mut Window,
         commands: &mut UiCommands,
     ) -> usize;
-    fn event(&self, idx: usize) -> &dyn Any;
+    fn event(&self, idx: usize) -> ErasedEvent<'_>;
 }
 
 struct Handlers<E, F> {
@@ -388,7 +428,7 @@ struct Handlers<E, F> {
     events: Vec<E>,
 }
 
-impl<E: 'static, F: FnMut(Came<'_>, &mut Run<'_, E>) + 'static> Handling for Handlers<E, F> {
+impl<E: 'static, F: HeldHandler<E>> Handling for Handlers<E, F> {
     fn clear(&mut self) {
         self.list.clear();
         self.events.clear();
@@ -412,8 +452,8 @@ impl<E: 'static, F: FnMut(Came<'_>, &mut Run<'_, E>) + 'static> Handling for Han
         self.events.len()
     }
 
-    fn event(&self, idx: usize) -> &dyn Any {
-        &self.events[idx]
+    fn event(&self, idx: usize) -> ErasedEvent<'_> {
+        ErasedEvent(&self.events[idx])
     }
 }
 

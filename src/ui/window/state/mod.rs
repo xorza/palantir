@@ -1,6 +1,6 @@
 //! Cross-frame widget state: dense `Vec<Option<T>>` stores indexed by `WidgetId` in a
-//! [`TypedStores`], one boxed store per distinct `T`. Allocation-free after warmup; no `Any`
-//! downcast on the hot path.
+//! [`TypedStores`], one boxed store per distinct `T`. Allocation-free after warmup; each lend, return
+//! and read looks its store up by type.
 //!
 //! A row is lent out by [`StateMap::lend`] and returned by [`StateMap::put`], so no `T::default()`
 //! is built per lend. A row is keyed by `(WidgetId, T)`: one id holds one row of each `T`.

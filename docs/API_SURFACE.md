@@ -16,8 +16,8 @@ AgentWindow
         fn settle(&mut self) -> Result<u32, PlayError>
         fn settle_within(&mut self, limit: Duration) -> Result<u32, PlayError>
         fn shot(&mut self, region: Option<Rect>) -> Result<Screenshot, PlayError>
-        fn read<R: Send + 'static>(&mut self, f: impl FnOnce(&A, ShownFrame<'_>) -> R + Send + 'static) -> Result<R, PlayError>
-        fn query<R: Send + 'static>(&mut self, f: impl FnOnce(&mut A, &Window, &mut UiCommands) -> R + Send + 'static) -> Result<R, PlayError>
+        fn read<R: Send + 'static>(&mut self, f: impl AppRead<A, R>) -> Result<R, PlayError>
+        fn query<R: Send + 'static>(&mut self, f: impl AppQuery<A, R>) -> Result<R, PlayError>
         fn lose_device(&mut self) -> Result<(), PlayError>
         fn find<X: Locate<A>>(&mut self, at: &Locator<X>) -> Result<Found, PlayError> { .. }
         fn widgets(&mut self, filter: Option<&str>) -> Result<Vec<InspectedWidget>, PlayError> { .. }
@@ -122,6 +122,14 @@ App
         fn update(&mut self, window: &Window, actions: Drain<'_, Self::Action>, commands: &mut Commands<Self::Action>)
         fn record(&self, frame: Frame<'_, Self::Action>)
         fn is_busy(&self) -> bool { .. }
+
+AppQuery
+    trait AppQuery<A, R>: FnOnce(&mut A, &Window, &mut UiCommands) -> R + Send + 'static
+        impl<A, R, F> AppQuery for F where F: FnOnce(&mut A, &Window, &mut UiCommands) -> R + Send + 'static
+
+AppRead
+    trait AppRead<A, R>: FnOnce(&A, ShownFrame<'_>) -> R + Send + 'static
+        impl<A, R, F> AppRead for F where F: FnOnce(&A, ShownFrame<'_>) -> R + Send + 'static
 
 ArcShape
     struct ArcShape: Clone, Copy, Debug, PaintedBy<Stroke>
@@ -1015,6 +1023,10 @@ GlyphLine
         pub text: &'a str
         pub font: GlyphFont
         pub raster_factor: f32
+
+GlyphPaint
+    trait GlyphPaint: FnOnce(&mut Recorder, &TextStyle)
+        impl<F> GlyphPaint for F where F: FnOnce(&mut Recorder, &TextStyle)
 
 GlyphRasterKey
     struct GlyphRasterKey: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
@@ -2176,7 +2188,7 @@ RadioOption
             pub fn label(self, label: impl Into<TextInput<'o>>) -> Self
             pub const fn icon(self, icon: IconHandle) -> Self
             pub fn show(self, ui: &mut Recorder) -> Response
-            pub fn show_with(self, ui: &mut Recorder, paint: impl FnOnce(&mut Recorder, &TextStyle)) -> Response
+            pub fn show_with(self, ui: &mut Recorder, paint: impl GlyphPaint) -> Response
         impl<'o, 'g, T: Debug> Debug for RadioOption<'o, 'g, T>
 
 RadioOptions
@@ -2298,27 +2310,27 @@ Response
         impl<E> Response<E>
             pub const fn hovered(&self) -> bool
             pub const fn is_pressed(&self) -> bool
-            pub fn on_click<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(Click) -> A + 'static) -> Self
-            pub fn on_double_click<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(Click) -> A + 'static) -> Self
-            pub fn on_right_click<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(Click) -> A + 'static) -> Self
-            pub fn on_press<A: 'static>(self, ui: &mut Ui<A>, button: PointerButton, map: impl Fn(Click) -> A + 'static) -> Self
-            pub fn on_drag<A: 'static>(self, ui: &mut Ui<A>, button: PointerButton, map: impl Fn(Drag) -> A + 'static) -> Self
-            pub fn on_scroll<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(ScrollInput) -> A + 'static) -> Self
-            pub fn on_hover<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(bool) -> A + 'static) -> Self
-            pub fn on_focus<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(bool) -> A + 'static) -> Self
+            pub fn on_click<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<Click, A>) -> Self
+            pub fn on_double_click<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<Click, A>) -> Self
+            pub fn on_right_click<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<Click, A>) -> Self
+            pub fn on_press<A: 'static>(self, ui: &mut Ui<A>, button: PointerButton, map: impl ToAction<Click, A>) -> Self
+            pub fn on_drag<A: 'static>(self, ui: &mut Ui<A>, button: PointerButton, map: impl ToAction<Drag, A>) -> Self
+            pub fn on_scroll<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<ScrollInput, A>) -> Self
+            pub fn on_hover<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<bool, A>) -> Self
+            pub fn on_focus<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<bool, A>) -> Self
             pub fn closes_overlay(self, ui: &mut Recorder) -> Self
-            pub fn on_event<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(E) -> A + 'static) -> Self where E: Clone + 'static
+            pub fn on_event<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<E, A>) -> Self where E: Clone + 'static
         impl Response<OverlayClose>
-            pub fn on_close<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(OverlayClose) -> A + 'static) -> Self
+            pub fn on_close<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<OverlayClose, A>) -> Self
         impl<T: Clone + 'static> Response<Edit<T>>
-            pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(T) -> A + 'static) -> Self
-            pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(T) -> A + 'static) -> Self
+            pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<T, A>) -> Self
+            pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<T, A>) -> Self
         impl Response<TabOperation>
-            pub fn on_activate<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(usize) -> A + 'static) -> Self
+            pub fn on_activate<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<usize, A>) -> Self
         impl Response<TextEvent>
-            pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(String) -> A + 'static) -> Self
-            pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(String) -> A + 'static) -> Self
-            pub fn on_end<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(EditEnd) -> A + 'static) -> Self
+            pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<String, A>) -> Self
+            pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<String, A>) -> Self
+            pub fn on_end<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<EditEnd, A>) -> Self
         impl<E> Clone for Response<E>
         impl<E> Copy for Response<E>
         impl<E> Debug for Response<E>
@@ -3141,6 +3153,10 @@ ThemeEffectError
         NotMaterial(MaterialEffect)
         MaterialParams { effect: MaterialEffect, want: u8, got: u8 }
 
+ToAction
+    trait ToAction<T, A>: Fn(T) -> A + 'static
+        impl<T, A, F> ToAction for F where F: Fn(T) -> A + 'static
+
 ToggleTheme
     struct ToggleTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
         pub unchecked: StatefulLook
@@ -3218,12 +3234,12 @@ TriangleShape
 Ui
     struct Ui<A>: Deref, DerefMut, Recording
         impl<A: 'static> Ui<A>
-            pub fn on_shortcut(&mut self, shortcut: impl Into<Shortcut>, map: impl Fn(KeyPress) -> A + 'static)
-            pub fn on_shortcut_with(&mut self, shortcut: impl Into<Shortcut>, edit: OpenEdit, map: impl Fn(KeyPress) -> A + 'static)
-            pub fn on_key(&mut self, key: Key, map: impl Fn(KeyPress) -> A + 'static)
+            pub fn on_shortcut(&mut self, shortcut: impl Into<Shortcut>, map: impl ToAction<KeyPress, A>)
+            pub fn on_shortcut_with(&mut self, shortcut: impl Into<Shortcut>, edit: OpenEdit, map: impl ToAction<KeyPress, A>)
+            pub fn on_key(&mut self, key: Key, map: impl ToAction<KeyPress, A>)
             pub fn on_key_release(&mut self, key: Key, map: impl Fn() -> A + 'static)
-            pub fn on_keys(&mut self, map: impl Fn(KeyPress) -> A + 'static)
-            pub fn on_pointer(&mut self, wake: PointerWake, map: impl Fn(PointerEvent) -> A + 'static)
+            pub fn on_keys(&mut self, map: impl ToAction<KeyPress, A>)
+            pub fn on_pointer(&mut self, wake: PointerWake, map: impl ToAction<PointerEvent, A>)
             pub fn on_close_request(&mut self, map: impl Fn() -> A + 'static)
         impl<A: Debug> Debug for Ui<A>
 

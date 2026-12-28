@@ -24,7 +24,6 @@ use crate::scene::node::node_mode::NodeMode;
 use crate::shape::Shape;
 use crate::theme::radio::RadioTheme;
 use crate::theme::segmented::SegmentedTheme;
-use crate::theme::text_style::TextStyle;
 use crate::ui::edit::Edit;
 use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
@@ -33,6 +32,7 @@ use crate::ui::widget_input::WidgetInput;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::glyph;
+use crate::widgets::glyph::GlyphPaint;
 use crate::widgets::radio_group::segment_option::{SegmentOption, SegmentPlace};
 use crate::widgets::radio_group::segment_track::SegmentTrack;
 use crate::widgets::toggle_row::{ToggleFace, ToggleRow};
@@ -422,11 +422,7 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
     /// When the caller set the option's id, which its group sets, or an [icon](Self::icon), as
     /// an option paints one glyph.
     #[track_caller]
-    pub fn show_with(
-        self,
-        ui: &mut Recorder,
-        paint: impl FnOnce(&mut Recorder, &TextStyle),
-    ) -> Response {
+    pub fn show_with(self, ui: &mut Recorder, paint: impl GlyphPaint) -> Response {
         assert!(
             self.icon.is_none(),
             "a radio option paints one glyph: its icon or `show_with`'s"
@@ -435,11 +431,7 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
     }
 
     #[track_caller]
-    fn record(
-        mut self,
-        ui: &mut Recorder,
-        glyph: Option<impl FnOnce(&mut Recorder, &TextStyle)>,
-    ) -> Response {
+    fn record(mut self, ui: &mut Recorder, glyph: Option<impl GlyphPaint>) -> Response {
         let node = self.configure();
         let auto_id = node.has_auto_id();
         let own = node.authored();

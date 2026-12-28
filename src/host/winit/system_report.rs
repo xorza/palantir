@@ -31,6 +31,12 @@ pub(crate) enum WatchEvent {
     QuitAsked(QuitReply),
 }
 
+/// What takes each [`WatchEvent`], from any thread the platform tells on, a copy for each of its
+/// watches.
+pub(super) trait WatchSink: Fn(WatchEvent) + Clone + Send + Sync + 'static {}
+
+impl<F> WatchSink for F where F: Fn(WatchEvent) + Clone + Send + Sync + 'static {}
+
 /// The settings that changed.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum SystemReport {

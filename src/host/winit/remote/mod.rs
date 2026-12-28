@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use glam::Vec2;
 
 use crate::driver::agent_window::AgentWindow;
+use crate::driver::agent_window::{AppQuery, AppRead};
 use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Locate, Locator, Reach};
 use crate::driver::play::{self, BUSY_SETTLE_WAITS, Stage};
@@ -24,10 +25,7 @@ use crate::host::winit::owned_input_event::OwnedInputEvent;
 use crate::host::winit::user_event::{Asked, QueryTask, ReadTask, ShotAsk, UserEvent};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
-use crate::ui::commands::UiCommands;
 use crate::ui::frame_cause::FrameCause;
-use crate::ui::shown_frame::ShownFrame;
-use crate::ui::window::Window;
 use crate::window::screenshot::Screenshot;
 use crate::window::window_token::WindowToken;
 
@@ -132,10 +130,7 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     /// # Errors
     ///
     /// As [`Self::query`].
-    fn read<R: Send + 'static>(
-        &mut self,
-        f: impl FnOnce(&T, ShownFrame<'_>) -> R + Send + 'static,
-    ) -> Result<R, PlayError> {
+    fn read<R: Send + 'static>(&mut self, f: impl AppRead<T, R>) -> Result<R, PlayError> {
         let window = self.window;
         self.ask(Answer::BetweenFrames, move |asked| {
             let task: ReadTask<T> = Box::new(move |app, frame| asked.answer(|| f(app, frame)));
@@ -154,10 +149,7 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     /// [`PlayError::Disconnected`] when the window is not open or the loop ended,
     /// [`PlayError::Blocked`] at once while its thread is held, and [`PlayError::NoFrame`] when no
     /// answer came within the [wait](Self::with_wait).
-    fn query<R: Send + 'static>(
-        &mut self,
-        f: impl FnOnce(&mut T, &Window, &mut UiCommands) -> R + Send + 'static,
-    ) -> Result<R, PlayError> {
+    fn query<R: Send + 'static>(&mut self, f: impl AppQuery<T, R>) -> Result<R, PlayError> {
         let window = self.window;
         self.ask(Answer::BetweenFrames, move |asked| {
             let task: QueryTask<T> = Box::new(move |app, window, commands| {

@@ -7,14 +7,13 @@ use std::fmt;
 use std::mem;
 
 use crate::common::type_slots::{Slot, TypeSlots};
-use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::click::Click;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::scroll_input::ScrollInput;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerEvent;
 use crate::ui::Ui;
-use crate::ui::routes::Routes;
+use crate::ui::routes::{ErasedEvent, Routes};
 use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
 
@@ -31,7 +30,7 @@ pub(super) struct RowMaps<A>(TypeSlots<dyn Mapping<A>>);
 
 /// What a row's closure is made from.
 #[derive(Clone, Copy)]
-pub(crate) enum RowInput<'a> {
+pub(super) enum RowInput<'a> {
     Widget(WidgetInput<'a>),
     Event(Made<'a>),
     Key(KeyPress),
@@ -42,10 +41,9 @@ pub(crate) enum RowInput<'a> {
 
 /// What a widget's handler made.
 #[derive(Clone, Copy)]
-pub(crate) struct Made<'a> {
-    pub(crate) event: &'a dyn Any,
-    pub(crate) by: WidgetId,
-    pub(crate) window: &'a Window,
+pub(super) struct Made<'a> {
+    pub(super) event: ErasedEvent<'a>,
+    pub(super) window: &'a Window,
 }
 
 /// What a [`RowInput`] of another kind than its row's panics with.
@@ -103,6 +101,11 @@ impl<'a> RowInput<'a> {
     }
 }
 
+/// The closure of a row, which gives `None` where the row waits for another of its widget's events.
+trait RowMap<A>: Fn(RowInput<'_>) -> Option<A> + 'static {}
+
+impl<A, F> RowMap<A> for F where F: Fn(RowInput<'_>) -> Option<A> + 'static {}
+
 /// The closures of one type, with the type erased.
 trait Mapping<A>: Any {
     fn clear(&mut self);
@@ -111,7 +114,7 @@ trait Mapping<A>: Any {
 
 struct Maps<M>(Vec<M>);
 
-impl<A: 'static, M: Fn(RowInput<'_>) -> Option<A> + 'static> Mapping<A> for Maps<M> {
+impl<A: 'static, M: RowMap<A>> Mapping<A> for Maps<M> {
     fn clear(&mut self) {
         self.0.clear();
     }
@@ -169,15 +172,11 @@ impl<A: 'static> RowMaps<A> {
         }
     }
 
-    /// Keep the closure of a row, which gives `None` where the row waits for another of its
-    /// widget's events.
-    fn push<M: Fn(RowInput<'_>) -> Option<A> + 'static>(&mut self, map: M) -> Slot {
-        let store = self
+    /// Keep the closure of a row.
+    fn push<M: RowMap<A>>(&mut self, map: M) -> Slot {
+        let (store, maps) = self
             .0
-            .store_of::<Maps<M>>(|| Box::new(Maps::<M>(Vec::new())));
-        let maps = (self.0.get_mut(store) as &mut dyn Any)
-            .downcast_mut::<Maps<M>>()
-            .expect("the slot is of its type");
+            .store_of::<Maps<M>>(|| Box::new(Maps::<M>(Vec::new())), |store| store);
         let idx = u32::try_from(maps.0.len()).expect("fewer rows than nodes");
         maps.0.push(map);
         Slot { store, idx }

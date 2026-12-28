@@ -101,7 +101,7 @@ const UI_ORDER: [&[&str]; 9] = [
     &["window", "assets"],
     &["commands"],
     &["widget_input"],
-    &["handler"],
+    &["handler", "to_action"],
     &["routes"],
     &UI_RECORDS,
     &["window_frames"],

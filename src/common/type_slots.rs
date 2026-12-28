@@ -32,14 +32,23 @@ impl<S: ?Sized> Default for TypeSlots<S> {
 }
 
 impl<S: ?Sized> TypeSlots<S> {
-    /// The index of the store for `T`, which `make` builds the first time.
-    pub(crate) fn store_of<T: Any>(&mut self, make: impl FnOnce() -> Box<S>) -> u32 {
+    /// The store `T` and its index; `make` builds it the first time. `as_any` is the coercion
+    /// `|store| store`, which stable Rust has no bound for.
+    pub(crate) fn store_of<T: Any>(
+        &mut self,
+        make: impl FnOnce() -> Box<S>,
+        as_any: fn(&mut S) -> &mut dyn Any,
+    ) -> (u32, &mut T) {
         let next = u32::try_from(self.stores.len()).expect("fewer stores than types");
         let stores = &mut self.stores;
-        *self.by_type.entry(TypeId::of::<T>()).or_insert_with(|| {
+        let idx = *self.by_type.entry(TypeId::of::<T>()).or_insert_with(|| {
             stores.push(make());
             next
-        })
+        });
+        let store = as_any(&mut stores[idx as usize])
+            .downcast_mut()
+            .expect("the store is of the type it is found by");
+        (idx, store)
     }
 
     pub(crate) fn get(&self, store: u32) -> &S {

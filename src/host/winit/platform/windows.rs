@@ -45,7 +45,7 @@ use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::handoff::Handoff;
 use crate::host::winit::platform::low_memory::{LowMemory, Woke};
 use crate::host::winit::platform::session_query::{OnQuery, QUERY_TIMEOUT, QueryEvent};
-use crate::host::winit::system_report::{DesktopSettings, SystemReport, WatchEvent};
+use crate::host::winit::system_report::{DesktopSettings, SystemReport, WatchEvent, WatchSink};
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::reduction::Reduction;
 use crate::theme::color_scheme::ColorScheme;
@@ -275,7 +275,7 @@ impl SystemWatch {
     /// there too while memory is low, at most once a
     /// [`LOW_MEMORY_COOLDOWN`](low_memory::LOW_MEMORY_COOLDOWN), and as a sign-out or a shutdown
     /// asks, whose answer holds it.
-    pub(super) fn follow(send: impl Fn(WatchEvent) + Clone + Send + Sync + 'static) -> Self {
+    pub(super) fn follow(send: impl WatchSink) -> Self {
         let thread_id = Arc::new(Handoff::new());
         let held = Arc::clone(&thread_id);
         let (queries, events) = mpsc::channel();

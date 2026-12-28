@@ -20,6 +20,7 @@ use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 use crate::widgets::glyph;
+use crate::widgets::glyph::GlyphPaint;
 use crate::widgets::text::Text;
 
 /// What [`Checkbox`](crate::Checkbox), the options of a [`RadioGroup`](crate::RadioGroup) and
@@ -84,7 +85,7 @@ impl ToggleRow<'_> {
         ui: &mut Recorder,
         face: ToggleFace<'_>,
         checked: bool,
-        glyph: Option<impl FnOnce(&mut Recorder, &TextStyle)>,
+        glyph: Option<impl GlyphPaint>,
         paint: impl FnOnce(&mut Recorder, ToggleBox<'_>),
     ) -> Response {
         let ToggleFace { theme, boxed, pill } = face;

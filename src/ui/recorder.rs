@@ -57,7 +57,7 @@ use crate::ui::layout_reads::{LayoutReads, RowFit, ScrollHold};
 use crate::ui::overlay_stack::OverlayStack;
 use crate::ui::record_pass::RecordPass;
 use crate::ui::routes::{
-    EdgeTaker, KeyMatch, KeyTaker, OpenEdit, Route, Routes, Taker, WidgetEdge,
+    EdgeTaker, EventSource, KeyMatch, KeyTaker, OpenEdit, Route, Routes, Taker, WidgetEdge,
 };
 use crate::ui::window;
 use crate::ui::window::Window;
@@ -182,7 +182,8 @@ impl Recorder {
         handler: impl EventHandler<S, P, E>,
     ) {
         let taker = Taker::Handler(self.routes.hold_events(whole, handler));
-        self.routes.push(Route::Event(part, taker));
+        self.routes
+            .push(Route::Event(EventSource::of::<P>(part), taker));
     }
 
     /// Have `handler` take the pointer events of `wake` for the widget `whole`, wherever they land,

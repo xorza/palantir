@@ -341,17 +341,18 @@ impl<A: 'static> Dispatcher<A> {
     fn give_events(&mut self, window: &mut Window, at: HandlerAt, events: usize) {
         let by = at.whole;
         for event in 0..events {
+            let source = self.shown.routes.event(at, event).source(by);
             let mut idx = 0;
             while let Some(route) = self.shown.routes.get(idx) {
                 idx += 1;
                 let taker = match route {
-                    Route::Event(of, taker) if of == by => taker,
+                    Route::Event(of, taker) if of == source => taker,
                     _ => continue,
                 };
                 match taker {
                     Taker::Map(slot) => {
                         let event = self.shown.routes.event(at, event);
-                        let made = Made { event, by, window };
+                        let made = Made { event, window };
                         self.shown
                             .maps
                             .give(slot, RowInput::Event(made), &mut self.actions);

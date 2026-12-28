@@ -149,6 +149,10 @@ cascade.
 - **Closures of one type share one `Vec`**, found by `TypeId` as `TypedStores` finds a widget's
   state, so a warm frame allocates nothing and no `unsafe` is needed. Refused: a `Box` a row, 8.6 ns
   against 2.9 to make one (1000 rows of 40 types, on a laptop, 2026-12-24).
+- **An event route names the type of its events**, beside the widget that makes them, as GPUI keeps a
+  `TypeId` with each listener ([`app.rs`](https://docs.rs/crate/gpui/0.2.2/source/src/app.rs)): one
+  widget may make several, and a taker of another type does not run. Refused: the widget alone, so
+  that each taker tries a downcast and drops a wrong type in silence.
 - **A key row keeps the place it was recorded at**, its `KeyReader`, as a press is granted by plane
   and scope. Refused: the id of the focused widget alone, which lets a chord through a modal.
 - **A text row hands its closure a `String`**, so a case of the action's enum is the closure:
@@ -156,6 +160,11 @@ cascade.
   [`on_input`](https://docs.rs/iced/latest/iced/widget/text_input/struct.TextInput.html#method.on_input).
   Refused: a `&str`, which each app copies itself. Cost: a copy an edit, for a closure that only
   reads.
+- **A closure that comes back has a name for its shape**, `impl ToAction<Click, A>` for a row and
+  `impl Handler<S, E>` for a handler: a trait over the `Fn` it stands for, with one blanket impl, as
+  stable Rust has no alias for a bound
+  ([RFC 1733](https://rust-lang.github.io/rfcs/1733-trait-alias.html)). Refused: a name for a
+  short closure of one place, or for a body, `FnOnce(&mut U) -> R`, which reads as itself.
 - **A closure gives the action itself.** Refused: one that gives an `Into` of it, from which the
   compiler cannot infer a closure's type at every call.
 - **A closure always gives an action.** One that means nothing here is an action `update` drops.

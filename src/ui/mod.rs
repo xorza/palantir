@@ -29,6 +29,7 @@ pub(crate) mod resources;
 pub(crate) mod routes;
 pub(crate) mod row_maps;
 pub(crate) mod shown_frame;
+pub(crate) mod to_action;
 pub(crate) mod ui_preferences;
 pub(crate) mod widget_input;
 pub(crate) mod window;

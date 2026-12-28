@@ -5,6 +5,7 @@ use std::time::Duration;
 use glam::Vec2;
 
 use crate::driver::agent_window::AgentWindow;
+use crate::driver::agent_window::{AppQuery, AppRead};
 use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Locate, Locator, Reach};
 use crate::driver::play::{self, Stage};
@@ -13,9 +14,6 @@ use crate::host::harness::{Harness, device_answered};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
 use crate::ui::app::App;
-use crate::ui::commands::UiCommands;
-use crate::ui::shown_frame::ShownFrame;
-use crate::ui::window::Window;
 use crate::window::screenshot::Screenshot;
 
 /// A [`Harness`] with the app it runs, from [`Harness::session`]: the [`AgentWindow`] verbs, as a
@@ -124,19 +122,13 @@ impl<T: App> AgentWindow<T> for HarnessSession<'_, T> {
     }
 
     /// `f` on the app and the last frame, at once: no frame runs and the clock holds still.
-    fn read<R: Send + 'static>(
-        &mut self,
-        f: impl FnOnce(&T, ShownFrame<'_>) -> R + Send + 'static,
-    ) -> Result<R, PlayError> {
+    fn read<R: Send + 'static>(&mut self, f: impl AppRead<T, R>) -> Result<R, PlayError> {
         Ok(f(self.app, self.harness.shown()))
     }
 
     /// `f` on the app and the last frame, at once, and the next frame records, as `f` may have
     /// changed the app.
-    fn query<R: Send + 'static>(
-        &mut self,
-        f: impl FnOnce(&mut T, &Window, &mut UiCommands) -> R + Send + 'static,
-    ) -> Result<R, PlayError> {
+    fn query<R: Send + 'static>(&mut self, f: impl AppQuery<T, R>) -> Result<R, PlayError> {
         let frames = &mut self.harness.window.frames;
         Ok(frames.between(|window, commands| f(self.app, window, commands)))
     }

@@ -23,7 +23,7 @@ pub(crate) mod dock;
 pub(crate) mod drag_value;
 pub(crate) mod editable_label;
 pub(crate) mod expander;
-mod glyph;
+pub(crate) mod glyph;
 pub(crate) mod gpu_view;
 pub(crate) mod grid;
 pub(crate) mod menu;

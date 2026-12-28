@@ -12,6 +12,21 @@ use crate::ui::shown_frame::ShownFrame;
 use crate::ui::window::Window;
 use crate::window::screenshot::Screenshot;
 
+/// What [`AgentWindow::read`] runs: a name for each closure that reads the app `A` and the last
+/// frame, sent to the window's thread. Nothing implements it by hand.
+pub trait AppRead<A, R>: FnOnce(&A, ShownFrame<'_>) -> R + Send + 'static {}
+
+impl<A, R, F> AppRead<A, R> for F where F: FnOnce(&A, ShownFrame<'_>) -> R + Send + 'static {}
+
+/// What [`AgentWindow::query`] runs: [`AppRead`] for a closure that writes the app and commands its
+/// window.
+pub trait AppQuery<A, R>: FnOnce(&mut A, &Window, &mut UiCommands) -> R + Send + 'static {}
+
+impl<A, R, F> AppQuery<A, R> for F where
+    F: FnOnce(&mut A, &Window, &mut UiCommands) -> R + Send + 'static
+{
+}
+
 /// A window of the app `A` an agent drives as a person at it would: a [`Remote`](crate::Remote) on
 /// a live window, or a [`HarnessSession`](crate::HarnessSession) on a [`Harness`](crate::Harness)
 /// and its app. One set of verbs, so a driver writes each step once for both hosts. They differ
@@ -59,10 +74,7 @@ pub trait AgentWindow<A> {
     /// # Errors
     ///
     /// The [`PlayError`] that kept the window from answering.
-    fn read<R: Send + 'static>(
-        &mut self,
-        f: impl FnOnce(&A, ShownFrame<'_>) -> R + Send + 'static,
-    ) -> Result<R, PlayError>;
+    fn read<R: Send + 'static>(&mut self, f: impl AppRead<A, R>) -> Result<R, PlayError>;
 
     /// What `f` returns, run between two frames as an [`App::update`](crate::App::update) runs ahead
     /// of one: it writes the app, reads the window as the last frame left it, and its commands are
@@ -72,10 +84,7 @@ pub trait AgentWindow<A> {
     /// # Errors
     ///
     /// The [`PlayError`] that kept the window from answering.
-    fn query<R: Send + 'static>(
-        &mut self,
-        f: impl FnOnce(&mut A, &Window, &mut UiCommands) -> R + Send + 'static,
-    ) -> Result<R, PlayError>;
+    fn query<R: Send + 'static>(&mut self, f: impl AppQuery<A, R>) -> Result<R, PlayError>;
 
     /// Lose the graphics device the window paints with, as a GPU hang does, through
     /// [`Gpu::lose`](crate::Gpu::lose): every window on the device loses it. A

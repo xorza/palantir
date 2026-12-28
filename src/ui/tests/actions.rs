@@ -570,7 +570,8 @@ fn pass_on(ui: &mut Ui<String>, part: WidgetId, whole: WidgetId) {
 }
 
 /// A widget takes the events of its part and gives them on; one that takes its own by the same
-/// closure gets each once, and one that takes another type of event gets none.
+/// closure gets each once, and one that takes another type of event gets none. A widget that makes
+/// two types has a row for each.
 #[test]
 fn a_whole_gives_on_what_its_part_makes() {
     let whole = WidgetId::from_hash("whole");
@@ -581,16 +582,24 @@ fn a_whole_gives_on_what_its_part_makes() {
         ui.handle_events(a(), whole, |(): &mut (), _: &String, ctx| {
             ctx.events.push(9_u32);
         });
+        ui.handle_events(a(), whole, |(): &mut (), count: &u32, ctx| {
+            ctx.events.push(*count == 1);
+        });
         ui.response_for(whole)
             .making::<u32>()
-            .on_event(ui, |count| format!("whole {count}"));
+            .on_event(ui, |count| format!("whole {count}"))
+            .making::<bool>()
+            .on_event(ui, |first| format!("whole first {first}"));
     };
     let mut h = harness::<String>();
     h.frame(record);
     h.click(INSIDE);
     h.key(Key::Char('x'));
     h.frame(record);
-    assert_eq!(h.take_actions(), ["focus true", "count 1", "whole 1"]);
+    assert_eq!(
+        h.take_actions(),
+        ["focus true", "count 1", "whole 1", "whole first true"]
+    );
 }
 
 /// One closure that hands events on twice in a row would lose them at the second.

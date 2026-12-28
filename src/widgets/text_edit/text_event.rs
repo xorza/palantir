@@ -3,7 +3,7 @@
 use crate::primitives::input::interaction::response::Response;
 use crate::ui::Ui;
 use crate::ui::edit_end::EditEnd;
-use crate::ui::row_maps::Made;
+use crate::ui::to_action::ToAction;
 use crate::widgets::text_edit::TextEdit;
 
 /// What the person did to the text of a [`TextEdit`] or an
@@ -18,16 +18,6 @@ pub enum TextEvent {
     Committed,
     /// The edit ended; what it changed is committed ahead of this.
     Ended(EditEnd),
-}
-
-impl TextEvent {
-    /// The text of the field that `made` this event, to own; `None` where it made another.
-    fn text_of(self, made: Made<'_>) -> Option<String> {
-        if made.event.downcast_ref() != Some(&self) {
-            return None;
-        }
-        TextEdit::draft(made.window, made.by).map(str::to_owned)
-    }
 }
 
 /// The rows of a text field:
@@ -45,28 +35,36 @@ impl TextEvent {
     reason = "the call makes the row, whatever becomes of the response"
 )]
 impl Response<TextEvent> {
-    /// Each edit of the text, for a value that follows it as it is typed.
-    pub fn on_change<A: 'static>(
+    /// A row that hands over the text of the field as it makes `on`.
+    fn text_row<A: 'static>(
         self,
         ui: &mut Ui<A>,
-        map: impl Fn(String) -> A + 'static,
+        on: TextEvent,
+        map: impl ToAction<String, A>,
     ) -> Self {
-        self.event_row(ui, move |made| TextEvent::Changed.text_of(made).map(&map))
+        let id = self.id;
+        self.event_row(ui, move |event, window| {
+            if *event != on {
+                return None;
+            }
+            TextEdit::draft(window, id).map(|text| map(text.to_owned()))
+        })
+    }
+
+    /// Each edit of the text, for a value that follows it as it is typed.
+    pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<String, A>) -> Self {
+        self.text_row(ui, TextEvent::Changed, map)
     }
 
     /// The text once an edit that changed it is done, for a value taken whole.
-    pub fn on_commit<A: 'static>(
-        self,
-        ui: &mut Ui<A>,
-        map: impl Fn(String) -> A + 'static,
-    ) -> Self {
-        self.event_row(ui, move |made| TextEvent::Committed.text_of(made).map(&map))
+    pub fn on_commit<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<String, A>) -> Self {
+        self.text_row(ui, TextEvent::Committed, map)
     }
 
     /// The end of an edit, whether it changed the text or not: a search field's Enter runs what it
     /// found, its Escape closes it.
-    pub fn on_end<A: 'static>(self, ui: &mut Ui<A>, map: impl Fn(EditEnd) -> A + 'static) -> Self {
-        self.event_row(ui, move |made| match *made.event.downcast_ref()? {
+    pub fn on_end<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<EditEnd, A>) -> Self {
+        self.event_row(ui, move |event, _| match *event {
             TextEvent::Ended(end) => Some(map(end)),
             TextEvent::Changed | TextEvent::Committed => None,
         })
