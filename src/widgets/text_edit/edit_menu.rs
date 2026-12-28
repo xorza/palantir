@@ -4,10 +4,11 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::pointer::PointerButton;
 use crate::ui::edit_end::EditEnd;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::menu::Menu;
@@ -49,7 +50,12 @@ impl EditMenu {
                     row = row.shortcut_hint(shortcut);
                 }
                 let row = row.show(ui);
-                ui.handle_input(row.id, field.id, (field, item.action), run_on_click);
+                ui.handle(
+                    On::Input(row.id),
+                    field.id,
+                    (field, item.action),
+                    run_on_click,
+                );
             }
         });
         if let Some(menu) = menu {
@@ -57,7 +63,7 @@ impl EditMenu {
                 menu: menu.response.id,
                 field,
             };
-            ui.handle_input(menu.menu, field.id, menu, Self::update);
+            ui.handle(On::Input(menu.menu), field.id, menu, Self::update);
         }
     }
 

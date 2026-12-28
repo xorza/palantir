@@ -6,9 +6,10 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::input::tab_end::TabEnd;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
 
 /// The row a menu the keyboard opens focuses, as WAI-ARIA's menu button and select-only
 /// combobox move visual focus on open
@@ -41,7 +42,7 @@ impl MenuLanding {
     /// Have the first Up or Down move focus into the menu `menu`, recording now, while it holds none,
     /// as in one the pointer opened: Down to this row, Up to this [`Self::Row`] or else to the last.
     pub(crate) fn enter_by_arrow(self, ui: &mut Recorder, menu: WidgetId) {
-        ui.handle_input(menu, menu, (self, menu), enter);
+        ui.handle(On::Input(menu), menu, (self, menu), enter);
     }
 }
 

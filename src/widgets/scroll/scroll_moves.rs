@@ -13,9 +13,10 @@ use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::axis::Axis;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::{KeyMatch, On};
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widgets::axis_keys::{AxisEnd, AxisKeys, Travel};
 use crate::widgets::scroll::PanZoom;
@@ -50,8 +51,13 @@ impl ScrollMoves {
             viewport,
             part: Part::View,
         };
-        ui.handle_input(id, id, moves, Self::update);
-        ui.handle_keys_within(AxisKeys::SCOPE, id, moves, Self::update);
+        ui.handle(On::Input(id), id, moves, Self::update);
+        ui.handle(
+            On::Key(KeyMatch::Within(AxisKeys::SCOPE, id)),
+            id,
+            moves,
+            Self::update,
+        );
     }
 
     /// Take the clicks of the track `track` and the drags of the thumb `thumb` on it, the bar along
@@ -64,7 +70,12 @@ impl ScrollMoves {
         thumb: WidgetId,
     ) {
         for (id, part) in [(track, Part::Track(axis)), (thumb, Part::Thumb(axis))] {
-            ui.handle_input(id, viewport.id, Self { viewport, part }, Self::update);
+            ui.handle(
+                On::Input(id),
+                viewport.id,
+                Self { viewport, part },
+                Self::update,
+            );
         }
     }
 

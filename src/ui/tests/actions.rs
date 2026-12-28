@@ -35,13 +35,13 @@ use crate::ui::app::App;
 use crate::ui::commands::Commands;
 use crate::ui::frame::Frame;
 use crate::ui::frame_report::FrameProcessing;
-use crate::ui::handler::HandlerCtx;
-use crate::ui::routes::OpenEdit;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::OpenEdit;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::ui::tests::support;
-use crate::ui::widget_input::WidgetInput;
 use crate::ui::window::Window;
-use crate::ui::window_frames::dispatcher::MAX_ROUNDS;
 use crate::ui::window_frames::schedule::carried_run::MAX_CARRIED_FRAMES;
+use crate::ui::window_frames::update_rounds::MAX_ROUNDS;
 use crate::ui::window_settings::WindowSettings;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -551,6 +551,37 @@ fn a_handler_takes_the_edges_one_by_one() {
     h.frame(record);
     assert_eq!(h.take_actions(), ["count 1", "count 2", "focus false"]);
     assert_eq!(h.state::<u32>(a()), Some(&2));
+}
+
+/// The rows of an edge run ahead of the handler that takes the same edge, though a widget makes its
+/// handler first, and the rows of what the handler makes of it after. One `fn` for the clicks of two
+/// buttons runs once for each.
+#[test]
+fn the_rows_of_an_edge_run_ahead_of_its_handler() {
+    fn clicked(_: Click) -> &'static str {
+        "clicked"
+    }
+    let record = |ui: &mut Ui<&'static str>| {
+        let mut widget = Widget::leaf().id(a()).size(40.0).sense(Sense::CLICK);
+        let response = widget.respond(ui, (), |(), (): &mut (), input, ctx| {
+            if let WidgetInput::Click(PointerButton::Left, _) = input {
+                ctx.events.push("made");
+            }
+        });
+        widget.record(ui, None, |_| ());
+        response
+            .on_event(ui, |made| made)
+            .on_click(ui, clicked)
+            .on_right_click(ui, clicked);
+    };
+    let mut h = harness::<&'static str>();
+    h.frame(record);
+    h.click(INSIDE);
+    h.frame(record);
+    assert_eq!(h.take_actions(), ["clicked", "made"]);
+    h.right_click(INSIDE);
+    h.frame(record);
+    assert_eq!(h.take_actions(), ["clicked"]);
 }
 
 /// Two widgets that hand the focus back and forth would never end.

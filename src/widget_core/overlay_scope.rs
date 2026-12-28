@@ -7,11 +7,12 @@ use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::layout::visibility::Visibility;
 use crate::scene::layer::Layer;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::inner_response::InnerResponse;
@@ -184,7 +185,7 @@ impl OverlayScope {
                 _ => {}
             }
         }
-        ui.handle_input(self.owner, self.owner, (), hand_over_close);
+        ui.handle(On::Input(self.owner), self.owner, (), hand_over_close);
         InnerResponse {
             response: ui.response_for(self.owner).making(),
             inner,

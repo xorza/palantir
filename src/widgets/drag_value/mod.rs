@@ -32,6 +32,7 @@ use crate::ui::commands::UiCommands;
 use crate::ui::edit::Edit;
 use crate::ui::edit_end::EditEnd;
 use crate::ui::recorder::{Recorder, Recording};
+use crate::ui::routing::route::On;
 use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -235,7 +236,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
             rule: self.rule,
             editable: self.editable,
         };
-        ui.handle_input(id, id, drag, NumberDrag::update);
+        ui.handle(On::Input(id), id, drag, NumberDrag::update);
         if !response.disabled {
             self.show_reached(ui, id);
         }

@@ -78,7 +78,7 @@ const PRIMITIVES_ORDER: [&[&str]; 8] = [
 ];
 
 /// `ui`'s submodules in order, as `src/ui/AGENTS.md` draws it.
-const UI_ORDER: [&[&str]; 9] = [
+const UI_ORDER: [&[&str]; 7] = [
     &[
         "edit",
         "edit_end",
@@ -100,9 +100,7 @@ const UI_ORDER: [&[&str]; 9] = [
     ],
     &["window", "assets"],
     &["commands"],
-    &["widget_input"],
-    &["handler", "to_action"],
-    &["routes"],
+    &["routing"],
     &UI_RECORDS,
     &["window_frames"],
 ];
@@ -118,7 +116,7 @@ const UI_RECORDS: [&str; 11] = [
     "layer_scope",
     "mod",
     "recorder",
-    "row_maps",
+    "rows",
     "shown_frame",
     "Ui",
 ];
@@ -127,7 +125,7 @@ const UI_RECORDS: [&str; 11] = [
 /// every part, and no part names the root.
 const WINDOW_FRAMES_ORDER: [&[&str]; 4] = [
     &["frame_spec", "schedule", "screenshot_lane"],
-    &["dispatcher", "engines", "presenter"],
+    &["engines", "presenter", "update_rounds"],
     &["window_spec"],
     &["mod"],
 ];
@@ -532,14 +530,14 @@ fn the_gpu_scan_finds_an_edge_against_its_order() {
 #[test]
 fn the_ui_scan_lets_what_records_name_itself_alone() {
     let text = "use crate::ui::Ui;\n\
-                use crate::ui::row_maps::a::A;\n\
+                use crate::ui::rows::a::A;\n\
                 use crate::ui::window::Window;\n\
                 use crate::ui::window_frames::b::B;\n";
     for (module, against) in [
         ("recorder", ["window_frames"].as_slice()),
         ("mod", &["window_frames"]),
-        ("window", &["Ui", "row_maps", "window_frames"]),
-        ("routes", &["Ui", "row_maps", "window_frames"]),
+        ("window", &["Ui", "rows", "window_frames"]),
+        ("routing", &["Ui", "rows", "window_frames"]),
         ("window_frames", &[]),
     ] {
         assert_eq!(edges_against_order(UI, module, text), against, "{module}");

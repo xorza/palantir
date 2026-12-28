@@ -6,9 +6,10 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag::{Drag, DragPhase};
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::shortcut::Shortcut;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::{KeyMatch, On, OpenEdit};
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::ui::window::Window;
 
 /// The tab a drag carries, by `K`, the key its owner finds it by: a strip's reorder and a dock's
@@ -59,8 +60,13 @@ pub(crate) fn give_up_on_escape<S: Default + 'static>(
     carrier: WidgetId,
     give_up: fn(&mut S),
 ) {
-    ui.handle_input(strip, carrier, give_up, put_down);
-    ui.handle_shortcut(ESCAPE, carrier, give_up, put_down);
+    ui.handle(On::Input(strip), carrier, give_up, put_down);
+    ui.handle(
+        On::Key(KeyMatch::Shortcut(ESCAPE, OpenEdit::Keep)),
+        carrier,
+        give_up,
+        put_down,
+    );
 }
 
 fn put_down<S>(

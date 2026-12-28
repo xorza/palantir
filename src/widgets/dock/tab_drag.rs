@@ -2,8 +2,8 @@
 
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::pointer::PointerButton;
-use crate::ui::handler::HandlerCtx;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::widgets::dock::dock_operation::DockOperation;
 use crate::widgets::dock::dock_tab::DockTab;
 use crate::widgets::dock::pane_geometry::DropTarget;

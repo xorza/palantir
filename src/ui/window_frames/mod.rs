@@ -8,12 +8,12 @@
 //! `close_frame`. State the app's record re-asserts resets per pass in `Recorder::open_pass`; the rest
 //! is swept once per frame.
 
-pub(crate) mod dispatcher;
 mod engines;
 pub(crate) mod frame_spec;
 pub(crate) mod presenter;
 pub(crate) mod schedule;
 pub(crate) mod screenshot_lane;
+pub(crate) mod update_rounds;
 pub(crate) mod window_spec;
 
 use crate::common::tracy;
@@ -41,9 +41,9 @@ use crate::ui::host_facts::HostFacts;
 use crate::ui::record_pass::RecordPass;
 use crate::ui::recorder::Recorder;
 use crate::ui::resources::UiResources;
+use crate::ui::routing::dispatcher::Dispatcher;
 use crate::ui::shown_frame::ShownFrame;
 use crate::ui::window::Window;
-use crate::ui::window_frames::dispatcher::Dispatcher;
 use crate::ui::window_frames::engines::{ArrangeInput, Engines};
 use crate::ui::window_frames::frame_spec::FrameSpec;
 use crate::ui::window_frames::presenter::Presenter;
@@ -53,6 +53,7 @@ use crate::ui::window_frames::presenter::paint_ctx::PaintCtx;
 use crate::ui::window_frames::schedule::{
     FrameEnd, FramePlan, FrameSchedule, PlanInput, RecordBaseline, RecordEnd,
 };
+use crate::ui::window_frames::update_rounds::UpdateRounds;
 use crate::ui::window_frames::window_spec::WindowSpec;
 use crate::ui::window_settings::WindowSettings;
 use crate::window::error::ScreenshotError;
@@ -75,6 +76,7 @@ use std::time::Duration;
 pub(crate) struct WindowFrames<A> {
     ui: Ui<A>,
     dispatcher: Dispatcher<A>,
+    rounds: UpdateRounds<A>,
     engines: Engines,
     schedule: FrameSchedule,
     presenter: Presenter,
@@ -127,6 +129,7 @@ impl<A: 'static> WindowFrames<A> {
         let mut frames = Self {
             ui: Ui::new(Window::new(token, resources.clone(), facts, waker)),
             dispatcher: Dispatcher::default(),
+            rounds: UpdateRounds::default(),
             engines: Engines::new(resources.text().clone()),
             schedule: FrameSchedule::default(),
             presenter: Presenter::new(owner, strategy),
@@ -273,11 +276,11 @@ impl<A: 'static> WindowFrames<A> {
         let mut plan = self.open_frame(&spec);
         let mut skipped = false;
         // Only `update` takes what waits.
-        let mut actions_left = self.dispatcher.has_actions();
+        let mut actions_left = !self.dispatcher.actions.is_empty();
         if let FramePlan::FullRecord { may_skip, .. } = plan {
             let window = &mut self.ui.recorder.window;
             let lane = &mut self.presenter.screenshots;
-            let updated = self.dispatcher.update(app, window, lane);
+            let updated = self.rounds.run(app, window, &mut self.dispatcher, lane);
             actions_left = updated.actions_left;
             skipped = updated.skips && may_skip;
             if skipped && !self.verify_skips {
@@ -485,7 +488,8 @@ impl<A: 'static> WindowFrames<A> {
     /// and the frame's sweep. A widget that vanishes in the first pass and returns in the second
     /// keeps its state, as the sweep comes after both.
     fn record_frame<T: App<Action = A>>(&mut self, app: &T) -> RecordRun {
-        self.dispatcher.lend_rows(&mut self.ui);
+        self.dispatcher
+            .lend(&mut self.ui.recorder.routes, &mut self.ui.rows);
         // The cascade is empty until something records. Input that came before it waits for the
         // frame after ([`Input`](crate::input::Input)), but for where the pointer is, which this
         // pass's cascade routes.
@@ -522,7 +526,8 @@ impl<A: 'static> WindowFrames<A> {
             input.refresh_pointer_targets();
             self.record_pass(app, RecordPass::Second);
         }
-        self.dispatcher.take_rows(&mut self.ui);
+        self.dispatcher
+            .take(&mut self.ui.recorder.routes, &mut self.ui.rows);
 
         let Recorder {
             window,
@@ -774,9 +779,11 @@ pub(crate) mod internals {
         /// One record pass of `app` alone, its hashes finalized: no layout, cascade, damage or
         /// frame sweep, so a bench times record apart from the stages after it.
         pub(crate) fn record_alone<T: App<Action = A>>(&mut self, app: &T) {
-            self.dispatcher.lend_rows(&mut self.ui);
+            self.dispatcher
+                .lend(&mut self.ui.recorder.routes, &mut self.ui.rows);
             self.ui.record_pass(app, RecordPass::First);
-            self.dispatcher.take_rows(&mut self.ui);
+            self.dispatcher
+                .take(&mut self.ui.recorder.routes, &mut self.ui.rows);
             self.ui.recorder.asks = FrameAsks::default();
         }
     }

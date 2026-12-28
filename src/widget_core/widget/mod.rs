@@ -43,9 +43,10 @@ use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
 use crate::theme::look::animated_look::AnimatedLook;
 use crate::theme::look::look_plan::LookPlan;
 use crate::theme::look::slot_defaults::SlotDefaults;
-use crate::ui::handler::Handler;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::routing::handler::Handler;
+use crate::ui::routing::route::On;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -296,7 +297,7 @@ impl Widget {
         handler: Handler<P, S, E>,
     ) -> Response<E> {
         let response = self.response(ui);
-        ui.handle_input(response.id, response.id, props, handler);
+        ui.handle(On::Input(response.id), response.id, props, handler);
         response.making()
     }
 

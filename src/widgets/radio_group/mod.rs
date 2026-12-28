@@ -25,10 +25,11 @@ use crate::shape::Shape;
 use crate::theme::radio::RadioTheme;
 use crate::theme::segmented::SegmentedTheme;
 use crate::ui::edit::Edit;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::glyph;
@@ -132,7 +133,7 @@ impl<T: PartialEq + Clone + 'static> RadioGroup<'_, T> {
     ) -> Response<Edit<T>> {
         let response = self.widget.response(ui.recorder());
         let id = response.id;
-        ui.recorder().handle_input(id, id, id, walk_by_key);
+        ui.recorder().handle(On::Input(id), id, id, walk_by_key);
         // An `Rc` bump, so the slots outlive the `&mut Recorder` the record takes.
         let theme = Rc::clone(ui.recorder().theme());
         let Self {
@@ -501,7 +502,12 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
                 segment.show(ui, checked, glyph)
             }
         };
-        ui.handle_input(id, options.group, Pick { idx, value }, Pick::update);
+        ui.handle(
+            On::Input(id),
+            options.group,
+            Pick { idx, value },
+            Pick::update,
+        );
         if checked {
             options.checked = Some(idx);
         }

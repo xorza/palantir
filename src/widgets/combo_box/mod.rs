@@ -24,9 +24,10 @@ use crate::theme::menu::MenuTheme;
 use crate::theme::selection::Selection;
 use crate::ui::commands::UiCommands;
 use crate::ui::edit::Edit;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
@@ -147,7 +148,7 @@ where
         let landing = shown.map_or(MenuLanding::First, |pick| {
             MenuLanding::Row(option_id(list, pick))
         });
-        ui.handle_input(id, id, (), open_by_key);
+        ui.handle(On::Input(id), id, (), open_by_key);
 
         // Trigger chrome from the button theme, as in `Button`; one handle, as `record` owns `ui`.
         let theme = Rc::clone(ui.theme());
@@ -216,7 +217,7 @@ where
                             let row = option_id(list, idx);
                             let selected = shown == Some(idx);
                             if !selected {
-                                ui.handle_input(row, id, option, pick_on_click);
+                                ui.handle(On::Input(row), id, option, pick_on_click);
                             }
                             MenuItem::new(label)
                                 .id(row)

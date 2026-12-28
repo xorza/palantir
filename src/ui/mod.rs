@@ -14,7 +14,6 @@ mod frame_asks;
 pub(crate) mod frame_cause;
 pub(crate) mod frame_report;
 mod frame_stats_readout;
-pub(crate) mod handler;
 pub(crate) mod host_facts;
 pub(crate) mod inspected_widget;
 pub(crate) mod layer_scope;
@@ -26,12 +25,10 @@ pub(crate) mod record_pass;
 pub(crate) mod recorder;
 pub(crate) mod resolved_preferences;
 pub(crate) mod resources;
-pub(crate) mod routes;
-pub(crate) mod row_maps;
+pub(crate) mod routing;
+mod rows;
 pub(crate) mod shown_frame;
-pub(crate) mod to_action;
 pub(crate) mod ui_preferences;
-pub(crate) mod widget_input;
 pub(crate) mod window;
 pub(crate) mod window_frames;
 pub(crate) mod window_settings;
@@ -46,7 +43,7 @@ use crate::ui::app::App;
 use crate::ui::frame::Frame;
 use crate::ui::record_pass::RecordPass;
 use crate::ui::recorder::Recorder;
-use crate::ui::row_maps::RowMaps;
+use crate::ui::routing::row_store::RowStore;
 use crate::ui::window::Window;
 
 /// A record in progress whose rows give an `A`, the app's [action](crate::App::Action). An app names
@@ -63,14 +60,15 @@ use crate::ui::window::Window;
 #[derive(Debug)]
 pub struct Ui<A> {
     recorder: Recorder,
-    maps: RowMaps<A>,
+    /// Of the running record; empty between two.
+    rows: RowStore<A>,
 }
 
 impl<A> Ui<A> {
     fn new(window: Window) -> Self {
         Self {
             recorder: Recorder::new(window),
-            maps: RowMaps::default(),
+            rows: RowStore::default(),
         }
     }
 }
@@ -79,7 +77,7 @@ impl<A: 'static> Ui<A> {
     /// One pass of `app`'s record: open it, run it under the viewport's node, and seal the tree.
     fn record_pass<T: App<Action = A>>(&mut self, app: &T, pass: RecordPass) {
         tracy::zone!("Ui::record_pass");
-        self.maps.clear();
+        self.rows.clear();
         self.recorder.open_pass(pass);
         // Synthetic viewport root for Layer::Main; else the first user node becomes the root and
         // layout forces its rect to the surface, overriding its `Sizing` / `Sense`.

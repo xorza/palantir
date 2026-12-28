@@ -2,9 +2,10 @@
 //! moved.
 
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widgets::dock::dock_operation::DockOperation;
 use crate::widgets::dock::dock_state::DockState;
@@ -85,7 +86,12 @@ impl DockFocus {
 
 /// Focus `group` of the dock `dock` as the keyboard focus comes into its pane.
 pub(super) fn follow_into_pane<T: DockTab>(ui: &mut Recorder, dock: WidgetId, group: TabGroupId) {
-    ui.handle_focus_in(group.pane_id(dock), dock, group, focus_group::<T>);
+    ui.handle(
+        On::FocusIn(group.pane_id(dock)),
+        dock,
+        group,
+        focus_group::<T>,
+    );
 }
 
 fn focus_group<T: DockTab>(

@@ -7,8 +7,8 @@ use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::math::domain::vec2;
 use crate::ui::edit::Edit;
-use crate::ui::handler::HandlerCtx;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::ui::window::Window;
 
 /// A value a place on its widget stands for, with what decides which: a slider's range and step.
@@ -193,6 +193,31 @@ mod tests {
         assert_eq!(frame(&mut h, &mut value), [Committed(0.8)], "release");
         assert_eq!(value, 0.8);
         assert_eq!(frame(&mut h, &mut value), [], "after it");
+    }
+
+    /// One `fn` for both rows is still two rows: the change comes with the press alone, and the
+    /// commit with the release alone.
+    #[test]
+    fn one_fn_for_the_change_and_the_commit_runs_for_each_once() {
+        let mut h = Harness::acting(UVec2::new(118, 18));
+        let mut frame = |input: fn(&mut Harness<Option<f64>>)| {
+            input(&mut h);
+            h.frame(|ui| {
+                Slider::new(0.0, 0.0..=1.0)
+                    .size((118.0, 18.0))
+                    .id(slider())
+                    .show(ui)
+                    .on_change(ui, Some)
+                    .on_commit(ui, Some);
+            });
+            h.take_actions()
+        };
+        assert_eq!(frame(|_| ()), []);
+        let press = |h: &mut Harness<_>| _ = h.press(Vec2::new(59.0, 9.0), PointerButton::Left);
+        assert_eq!(frame(press), [Some(0.5)], "press");
+        assert_eq!(frame(|_| ()), [], "held still");
+        let release = |h: &mut Harness<_>| _ = h.release(PointerButton::Left);
+        assert_eq!(frame(release), [Some(0.5)], "release");
     }
 
     /// A commit is of a change, as HTML's `change` event is: a click on the spot the value holds

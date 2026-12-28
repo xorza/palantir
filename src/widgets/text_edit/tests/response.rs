@@ -6,7 +6,7 @@ use crate::primitives::input::shortcut::Shortcut;
 use crate::ui;
 use crate::ui::commands::Commands;
 use crate::ui::edit_end::EditEnd;
-use crate::ui::routes::OpenEdit;
+use crate::ui::routing::route::OpenEdit;
 use crate::ui::window::Window;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::editable_label::EditableLabel;

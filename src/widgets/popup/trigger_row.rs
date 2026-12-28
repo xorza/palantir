@@ -11,11 +11,12 @@ use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::anchor::Anchor;
 use crate::ui::commands::UiCommands;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::menu_landing::MenuLanding;
@@ -160,13 +161,18 @@ impl Trigger {
 
     /// Open `owner`'s popup on the click `on` of the trigger.
     fn open_by_click(self, ui: &mut Recorder, owner: TriggerOwner, on: OpensOn) {
-        ui.handle_input(self.id, self.id, ByClick { owner, on }, ByClick::update);
+        ui.handle(
+            On::Input(self.id),
+            self.id,
+            ByClick { owner, on },
+            ByClick::update,
+        );
     }
 
     /// Close the row of `owner` as its popup `popup` closes.
     fn close_with(self, ui: &mut Recorder, owner: TriggerOwner, popup: WidgetId) {
-        ui.handle_input(
-            popup,
+        ui.handle(
+            On::Input(popup),
             self.id,
             owner,
             |owner, row: &mut TriggerRow, input, _: &mut HandlerCtx<'_, Infallible>| {

@@ -161,9 +161,39 @@ cascade.
   [`on_input`](https://docs.rs/iced/latest/iced/widget/text_input/struct.TextInput.html#method.on_input).
   Refused: a `&str`, which each app copies itself. Cost: a copy an edit, for a closure that only
   reads.
-- **What an edge hands over is one erased value**, a click or an event a widget made, which the row
-  reads as the type its route promises. Refused: an enum of the kinds of input, which each row
-  unpacks and panics on the others.
+- **What comes to a row or a handler is one enum, `Came`**, as iced hands a widget one
+  [`Event`](https://docs.rs/crate/iced_core/0.14.0/source/src/event.rs), and only an event a widget
+  made is a `&dyn Any` in it, as an app picks its type. A read of the wrong kind panics, in the one
+  method of `Came` for each kind. Refused: a click and a key as `&dyn Any` too, a cast where
+  palantir knows the type; an enum of all events, which an app's own widget cannot join.
+- **A row's closure goes in one that reads what came**, written in the method that makes the row.
+  Refused: the app's closure beside a plain `fn` that reads for it, one for each store. A store is
+  found by the closure's type, and `.on_change(ui, Some).on_commit(ui, Some)` gives two rows of one,
+  so the second would read as the first.
+- **A route is what it waits for, where it was recorded, and one `Taker`**, a row, a handler, a
+  whole, an overlay to close or a widget to click, and the dispatcher has one way to give. The
+  pairs that can meet are one table in `Route::new`, debug-asserted as the record makes the route,
+  not once its edge comes. Refused: an enum of takers for each kind of edge, which has the compiler
+  hold the table, for four enums and a loop of the dispatcher for each; a place kept by a key's
+  route alone, which takes a second enum of what a widget may wait for.
+- **A handler has two shapes, over input and over an event.** Refused: one, generic over what it
+  takes, which needs a trait with a lifetime of its own to name `WidgetInput<'_>`.
+- **The rows of an edge run ahead of the widget's handler**, though the handler is recorded first: a
+  click is the app's before the widget's answer to it.
+- **An event is passed on by its place** (`Given`) and read where it is taken. Refused: a borrow of
+  it handed down, which holds the store of its maker while the next handler has to run in it.
+- **No code is kept but what the next edges need, and all of it is.** Refused: a record for each
+  edge with nothing drawn, as Unity's IMGUI, whose `OnGUI` is called ["one call per
+  event"](https://docs.unity3d.com/ScriptReference/MonoBehaviour.OnGUI.html), with which nothing is
+  kept or erased. An edge then meets the app of now and not the one on the screen, as `HostHandle`
+  runs tasks over `&mut App` between frames; a field the record left out has no code left to commit
+  what is typed in it; and a click after a scroll in one frame may find its row gone. Refused too: a
+  widget as an object with an `on_event` method, as Masonry and GTK, a trait and a box for each.
+- **A change of a widget's state by command is a `Box<dyn FnOnce>`**, one for each `Menu::open` or
+  `Scroll::scroll_to` and none for a frame, as Masonry's
+  [`mutate_later`](https://docs.rs/crate/masonry_core/latest/source/src/core/contexts.rs). Refused:
+  an enum of the changes, which names every widget in `ui`; a store for each closure type, more
+  machinery for a rare call.
 - **A row's closure has a name for its shape**, `impl ToAction<Click, A>`: a trait over the `Fn` it
   stands for, with one blanket impl, as stable Rust has no alias for a bound
   ([RFC 1733](https://rust-lang.github.io/rfcs/1733-trait-alias.html)). Refused: a name for a
@@ -277,31 +307,37 @@ What a window is made of, and which part answers for what.
   {edit, edit_end, frame_cause, loop_policy, overlay_close, overlay_stack, record_pass,
    resolved_preferences, ui_preferences}
     → {frame_asks, frame_report, host_facts, layout_reads, resources, window_settings}
-    → {window, assets} → commands → widget_input → handler → routes
-    → {recorder, added_shape, layer_scope, row_maps, Ui, frame, app, shown_frame,
+    → {window, assets} → commands → routing
+    → {recorder, added_shape, layer_scope, rows, Ui, frame, app, shown_frame,
        inspected_widget, frame_stats_readout}
     → window_frames
 
-  {frame_spec, schedule, screenshot_lane} → {dispatcher, engines, presenter} → window_spec
+  {frame_spec, schedule, screenshot_lane} → {engines, presenter, update_rounds} → window_spec
     → window_frames' root
   ```
 
   What records is the one group whose files name each other: a recorder, its handles and its `Ui`
   are one concept.
-- **`WindowFrames` is a root over four parts that own their state**, `Dispatcher`, `Engines`,
-  `FrameSchedule` and `Presenter`, and phases meet only there. As Flutter keeps its `BuildOwner`
-  apart from the `PipelineOwner` that runs layout and paint
+- **`WindowFrames` is a root over five parts that own their state**, `Dispatcher`, `UpdateRounds`,
+  `Engines`, `FrameSchedule` and `Presenter`, and phases meet only there. As Flutter keeps its
+  `BuildOwner` apart from the `PipelineOwner` that runs layout and paint
   ([docs](https://api.flutter.dev/flutter/rendering/PipelineOwner-class.html)). Refused: `impl`
   blocks with view structs over one wide struct, which Matsakis calls "a general, but extreme
-  solution" beside a type factored out
-  ([After NLL](https://smallcultfollowing.com/babysteps/blog/2018/11/01/after-nll-interprocedural-conflicts/));
+  solution" beside a type factored out ([After
+  NLL](https://smallcultfollowing.com/babysteps/blog/2018/11/01/after-nll-interprocedural-conflicts/));
   the layout's `Arranged` moved out of `Input`, which threads it through most of its methods.
+- **`routing` knows the window and no record, no app and no frame.** It holds all from an edge to
+  an action: the routes, the handlers, the rows and the `Dispatcher`. The app's half, its `update`
+  and what that asks for, is `UpdateRounds`, which is lent the dispatcher. Refused: one of the two
+  inside the other, with which each call of the frame to the inner one needs a method that only
+  hands on.
 - **What a record asks is a value it leaves behind** (`FrameAsks`), read once as the frame closes. A
   warmup's is dropped, so it takes nobody else's ask with it. Refused: a reset before each pass,
   which holds for one order of calls.
-- **A record's rows are one value, handed over whole** (`RowMaps`), as GPUI's `next_frame` holds its
-  listeners and is swapped in ([window.rs](https://docs.rs/gpui/0.2.1/src/gpui/window.rs.html)).
-  Ours are lent buffers, as the rows before are read once more as the record ends.
+- **What a record routed is one value, handed over whole** (`Routing`), as GPUI's `next_frame`
+  holds its listeners and is swapped in
+  ([window.rs](https://docs.rs/gpui/0.2.1/src/gpui/window.rs.html)). Ours are lent buffers, as the
+  rows before are read once more as the record ends.
 - **Painting runs one way: host → frames → presenter → backend.** The host owns the backend, lends
   it for a frame and calls no window from it, as iced hands its renderer into `UserInterface::draw`
   ([docs](https://docs.rs/iced_runtime/latest/iced_runtime/user_interface/struct.UserInterface.html)).

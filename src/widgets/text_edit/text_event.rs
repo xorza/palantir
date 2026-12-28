@@ -3,7 +3,7 @@
 use crate::primitives::input::interaction::response::Response;
 use crate::ui::Ui;
 use crate::ui::edit_end::EditEnd;
-use crate::ui::to_action::ToAction;
+use crate::ui::routing::to_action::ToAction;
 use crate::widgets::text_edit::TextEdit;
 
 /// What the person did to the text of a [`TextEdit`] or an

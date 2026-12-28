@@ -19,6 +19,7 @@ use crate::theme::color_picker::ColorPickerTheme;
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::routing::route::On;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
 use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::AxisKeys;
@@ -159,7 +160,12 @@ impl ValueArea<'_> {
                 ui.add_shape(Shape::rect(), theme.disabled_veil);
             }
         });
-        ui.handle_input(id, id, PressEdit { id, value }, PressEdit::update);
+        ui.handle(
+            On::Input(id),
+            id,
+            PressEdit { id, value },
+            PressEdit::update,
+        );
         response.making()
     }
 }

@@ -21,10 +21,11 @@ use crate::theme::menu::MenuTheme;
 use crate::theme::menu_bar::MenuBarTheme;
 use crate::theme::selection::Selection;
 use crate::ui::commands::UiCommands;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recording;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::{KeyMatch, On, OpenEdit};
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
@@ -277,8 +278,12 @@ impl<'a> MenuBar<'a> {
                 (Key::ArrowUp, MenuLanding::Last),
             ] {
                 let opens = BarPart::Bar(landing);
-                ui.recorder()
-                    .handle_shortcut(Shortcut::key(key), bar, opens, BarPart::update);
+                ui.recorder().handle(
+                    On::Key(KeyMatch::Shortcut(Shortcut::key(key), OpenEdit::Keep)),
+                    bar,
+                    opens,
+                    BarPart::update,
+                );
             }
             body(&mut MenuBarMenus {
                 ui,
@@ -327,8 +332,12 @@ impl<U: Recording> MenuBarMenus<'_, U> {
         self.titles.push(title);
         let mut widget = Widget::leaf().id(title).sense(Sense::CLICK).focusable(true);
         let response = widget.activation_response(ui.recorder(), Activation::Button);
-        ui.recorder()
-            .handle_input(title, bar, BarPart::Title(title), BarPart::update);
+        ui.recorder().handle(
+            On::Input(title),
+            bar,
+            BarPart::Title(title),
+            BarPart::update,
+        );
         let open = MenuBarRow::open_menu(ui.recorder(), bar).filter(|open| open.title == title);
         let menu = Menu::menu_id(title);
         // A modal opened after the menu closes it in this pass, so the title drops its open look too.
@@ -356,13 +365,22 @@ impl<U: Recording> MenuBarMenus<'_, U> {
             .show_open(ui, |ui| {
                 let inner = body(ui);
                 // Taken from the menu's own layer, as the menu cuts the bar's off.
-                ui.recorder()
-                    .handle_pointer(PointerWake::MOVE, bar, barrier, BarPart::update);
+                ui.recorder().handle(
+                    On::Pointer(PointerWake::MOVE),
+                    bar,
+                    barrier,
+                    BarPart::update,
+                );
                 inner
             })?;
         let ui = ui.recorder();
-        ui.handle_input(menu, bar, BarPart::Menu(title), BarPart::update);
-        ui.handle_input(Popup::barrier_id(menu), bar, barrier, BarPart::update);
+        ui.handle(On::Input(menu), bar, BarPart::Menu(title), BarPart::update);
+        ui.handle(
+            On::Input(Popup::barrier_id(menu)),
+            bar,
+            barrier,
+            BarPart::update,
+        );
         Some(shown)
     }
 }

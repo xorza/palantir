@@ -16,6 +16,7 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::theme::slider::SliderTheme;
 use crate::ui::edit::Edit;
 use crate::ui::recorder::Recorder;
+use crate::ui::routing::route::On;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
@@ -122,7 +123,12 @@ impl<'a, T: Numeric> Slider<'a, T> {
             PressEdit::show_held(ui, id, &mut moves);
         }
         let fraction = self.range.fraction_of(moves.value.bind().read().widen());
-        ui.handle_input(id, id, PressEdit { id, value: moves }, PressEdit::update);
+        ui.handle(
+            On::Input(id),
+            id,
+            PressEdit { id, value: moves },
+            PressEdit::update,
+        );
         record(self.widget, ui, theme, &response, fraction);
         response.making()
     }

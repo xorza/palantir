@@ -21,9 +21,10 @@ use crate::shape::Shape;
 use crate::theme::expander::ExpanderTheme;
 use crate::ui::commands::UiCommands;
 use crate::ui::edit::Edit;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recording;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
@@ -142,7 +143,7 @@ impl<'a> Expander<'a> {
             let look = header.wear(ui.recorder(), plan);
 
             ui.recorder()
-                .handle_input(header_id, header_id, start_open, toggle_on_click);
+                .handle(On::Input(header_id), header_id, start_open, toggle_on_click);
             // An open one keeps a row, which `is_open` reads, its body among the readers; one that never
             // opened mints none.
             if open && stored.is_none_or(|s| s.open.is_none()) {

@@ -43,6 +43,7 @@ use crate::theme::text_style_overrides::TextStyleOverrides;
 use crate::ui::commands::UiCommands;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
+use crate::ui::routing::route::On;
 use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -331,7 +332,7 @@ impl TextEdit<'static> {
             filter: KeyFilter::TEXT_FIELD | KeyFilter::ESCAPE,
             presence: Presence::WhileEditing,
         };
-        ui.handle_input(id, id, edit, FieldEdit::update);
+        ui.handle(On::Input(id), id, edit, FieldEdit::update);
     }
 
     /// Drop the session of the field `id` with nothing committed, as its widget stops showing it.
@@ -412,7 +413,7 @@ impl Field<'_> {
             filter,
             presence: self.presence,
         };
-        ui.handle_input(id, id, edit, FieldEdit::update);
+        ui.handle(On::Input(id), id, edit, FieldEdit::update);
         let Some(face) = face else {
             // It records no menu, so none may stay open.
             EditMenu::close_now(ui, id);
@@ -429,7 +430,7 @@ impl Field<'_> {
         };
         if state.edit.drag_anchor.is_some() {
             // A press selects from its first move on, short of the threshold a drag starts at.
-            ui.handle_pointer(PointerWake::MOVE, id, edit, FieldEdit::update);
+            ui.handle(On::Pointer(PointerWake::MOVE), id, edit, FieldEdit::update);
         }
         // The text wraps, aligns and scrolls in the box of the last layout.
         ui.tracked_size(id);

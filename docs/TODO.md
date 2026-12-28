@@ -49,6 +49,3 @@ Steps in [hand-checks.md](hand-checks.md).
 fn is_busy(&self) -> bool {
         false
     }
-
-
-refactor event passing logic

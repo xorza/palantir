@@ -1,7 +1,7 @@
 //! [`Handler`]: what a widget does with its input, ahead of the record.
 
 use crate::ui::commands::UiCommands;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::ui::window::Window;
 
 /// What takes a widget's input: a fn, most often a method of `P`, what the widget was shown with,

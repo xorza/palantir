@@ -24,9 +24,10 @@ use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 use crate::ui::commands::UiCommands;
 use crate::ui::edit_end::EditEnd;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::{KeyMatch, On, OpenEdit};
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
 use crate::widget_core::widget::Widget;
@@ -239,8 +240,13 @@ impl<'a> EditableLabel<'a> {
     ) -> Response<TextEvent> {
         let id = response.id;
         if editable {
-            ui.handle_input(id, id, id, open_editor);
-            ui.handle_shortcut(OPENS, id, id, open_editor);
+            ui.handle(On::Input(id), id, id, open_editor);
+            ui.handle(
+                On::Key(KeyMatch::Shortcut(OPENS, OpenEdit::Keep)),
+                id,
+                id,
+                open_editor,
+            );
         }
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.text_edit);

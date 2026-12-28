@@ -13,9 +13,10 @@ use crate::theme::selection::Selection;
 use crate::theme::text_style::TextStyle;
 use crate::theme::toggle::ToggleTheme;
 use crate::ui::edit::Edit;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -141,7 +142,7 @@ impl ToggleRow<'_> {
     ) -> Response<Edit<bool>> {
         let glyph = None::<fn(&mut Recorder, &TextStyle)>;
         let response = self.show(ui, face, on, glyph, paint);
-        ui.handle_input(response.id, response.id, on, flip);
+        ui.handle(On::Input(response.id), response.id, on, flip);
         response.making()
     }
 }

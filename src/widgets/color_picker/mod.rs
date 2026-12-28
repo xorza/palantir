@@ -16,10 +16,11 @@ use crate::primitives::layout::track::Track;
 use crate::primitives::math::domain;
 use crate::theme::color_picker::ColorPickerTheme;
 use crate::ui::edit::Edit;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -442,8 +443,8 @@ impl PanelRecord<'_> {
                         color: *color,
                         alpha_on: body.alpha_on,
                     };
-                    ui.handle_input(
-                        swatch,
+                    ui.handle(
+                        On::Input(swatch),
                         id,
                         picked,
                         |picked, state: &mut PickerState, input, ctx| {
@@ -476,7 +477,7 @@ impl PanelRecord<'_> {
     /// Have the picker note how its `part` is moved, ahead of the part itself: its handler goes in
     /// before the part's own.
     fn watch_hand(&self, ui: &mut Recorder, part: WidgetId) {
-        ui.handle_input(part, self.id, part, note_hand);
+        ui.handle(On::Input(part), self.id, part, note_hand);
     }
 }
 

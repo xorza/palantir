@@ -17,10 +17,11 @@ use crate::theme::menu::MenuTheme;
 use crate::theme::tabs::TabsTheme;
 use crate::ui::Ui;
 use crate::ui::edit::Edit;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
@@ -506,7 +507,12 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
         for &tab in &group.tabs {
             if self.tabs.draggable(tab) {
                 let chip = TabStrip::chip_id(strip_id, TabKey::of(tab));
-                ui.handle_input(chip, self.dock, DragChip { tab, chip }, DragChip::update);
+                ui.handle(
+                    On::Input(chip),
+                    self.dock,
+                    DragChip { tab, chip },
+                    DragChip::update,
+                );
             }
         }
         // Only where the app declares a menu, as an empty one would still eat the next click.
@@ -517,7 +523,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                     group: group.id,
                 };
                 let chip = target.chip(self.dock);
-                ui.handle_input(chip, self.dock, (target, chip), open_tab_menu);
+                ui.handle(On::Input(chip), self.dock, (target, chip), open_tab_menu);
             }
         }
     }

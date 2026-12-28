@@ -32,11 +32,12 @@ use crate::theme::menu::MenuTheme;
 use crate::theme::selection::Selection;
 use crate::theme::tabs::TabsTheme;
 use crate::theme::text_style::TextStyle;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::layout_reads::RowFit;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -364,7 +365,7 @@ impl<'a> TabStrip<'a> {
             len: items.len(),
             selected,
         };
-        ui.handle_input(id, id, travels, Travels::update);
+        ui.handle(On::Input(id), id, travels, Travels::update);
         if carrying && matches!(drag, ChipDrag::Reorder) {
             tab_carry::give_up_on_escape(ui, id, id, |state: &mut StripState| {
                 state.carry.give_up();
@@ -410,8 +411,8 @@ struct StripState {
 /// Have a click of `part` of `strip` give `operation`: of a chip, a close button, a row of the
 /// overflow menu.
 fn give_on_click(ui: &mut Recorder, part: WidgetId, strip: WidgetId, operation: TabOperation) {
-    ui.handle_input(
-        part,
+    ui.handle(
+        On::Input(part),
         strip,
         operation,
         |operation, (): &mut (), input, ctx| {
@@ -658,8 +659,8 @@ impl StripPass<'_> {
         }
         if item.draggable && matches!(self.drag, ChipDrag::Reorder) {
             let key = item.key;
-            ui.handle_input(
-                chip_id,
+            ui.handle(
+                On::Input(chip_id),
                 strip,
                 Carries { strip, slot, key },
                 Carries::update,

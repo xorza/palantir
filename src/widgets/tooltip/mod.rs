@@ -18,9 +18,10 @@ use crate::primitives::text::text_input::TextInput;
 use crate::scene::layer::Layer;
 use crate::text::wrap::TextWrap;
 use crate::theme::tooltip::TooltipTheme;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::{Recorder, Recording};
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::{KeyMatch, On};
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
@@ -171,8 +172,13 @@ impl<'a> Tooltip<'a> {
             .copied()
             .unwrap_or_default();
         if active_trigger {
-            ui.handle_pointer(PointerWake::BUTTONS, trigger_id, (), dismiss);
-            ui.handle_any_shortcut(Shortcut::key(Key::Escape), trigger_id, (), dismiss);
+            ui.handle(On::Pointer(PointerWake::BUTTONS), trigger_id, (), dismiss);
+            ui.handle(
+                On::Key(KeyMatch::Overheard(Shortcut::key(Key::Escape))),
+                trigger_id,
+                (),
+                dismiss,
+            );
         }
         let state = if held {
             TooltipState::Dismissed

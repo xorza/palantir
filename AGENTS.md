@@ -56,13 +56,15 @@ and so do the submodules of `primitives`:
   [`peniko`](https://docs.rs/peniko/latest/peniko/)'s brushes over both. Refused: color among the
   paints, which ties geometry and effects to them in a circle.
 
-Each host drives its windows' frames, and each window's frames own four parts that know neither the
-host nor each other, but for the schedule's plan (`src/ui/AGENTS.md`, **The parts of a window**):
+Each host drives its windows' frames, and each window's frames own five parts that know neither the
+host nor each other, but for the schedule's plan and the dispatcher the rounds run
+(`src/ui/AGENTS.md`, **The parts of a window**):
 
 ```text
 WinitRuntime → NativeWindow ───┐
 Harness → HeadlessWindow ──────┼→ WindowFrames ─┬→ Ui → Recorder → Window
-OffscreenHost → HeadlessWindow ┘                ├→ Dispatcher     input → actions → App::update
+OffscreenHost → HeadlessWindow ┘                ├→ Dispatcher     edges → rows, handlers → actions
+                                                ├→ UpdateRounds   actions → App::update → commands
                                                 ├→ Engines        layout → cascade → damage
                                                 ├→ FrameSchedule  why the next frame runs
                                                 └→ Presenter      encode + compose → submit

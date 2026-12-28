@@ -126,7 +126,8 @@ API", hold here too.
   option's own rows, as a browser fires `click` on a radio an arrow picks
   ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/radio/)).
 - **A part of a widget has a handler of its own, with the whole's state and events**, as a bar's
-  title or an overlay's barrier: `Recorder::handle_input(part, whole, ..)`, private to palantir.
+  title or an overlay's barrier: `Recorder::handle(On::Input(part), whole, ..)`, private to
+  palantir.
   Refused: one handler that asks each time which part was hit.
 - **A whole handles its parts' events** by the same kind of fn over an event in place of the input,
   `Recorder::handle_events(part, whole, ..)`, private too. Refused: the whole reading its parts as

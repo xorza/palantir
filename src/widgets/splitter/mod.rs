@@ -20,9 +20,10 @@ use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::splitter::SplitterTheme;
 use crate::ui::edit::Edit;
-use crate::ui::handler::HandlerCtx;
 use crate::ui::recorder::Recording;
-use crate::ui::widget_input::WidgetInput;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -208,7 +209,7 @@ impl<'a> Splitter<'a> {
             first: None,
         };
         ui.recorder()
-            .handle_input(divider_id, id, moves, SeamMoves::update);
+            .handle(On::Input(divider_id), id, moves, SeamMoves::update);
 
         let bar_fill = if drag.is_some() {
             Some(active_color)

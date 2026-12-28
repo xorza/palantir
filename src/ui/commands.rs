@@ -167,7 +167,7 @@ impl<S, F> StateChange<S> for F where F: FnOnce(&mut S, &Window, &mut UiCommands
 type WindowChange = Box<dyn FnOnce(&mut Window, &mut UiCommands)>;
 
 /// One thing asked for.
-pub(super) enum Command {
+pub(crate) enum Command {
     /// A change of what a widget keeps, which may ask for more.
     Change(WindowChange),
     Focus(FocusMove),
@@ -187,7 +187,7 @@ pub(super) enum Command {
 
 /// A change of the keyboard focus, or of whether its ring shows.
 #[derive(Clone, Copy, Debug)]
-pub(super) enum FocusMove {
+pub(crate) enum FocusMove {
     To(WidgetId),
     Clear,
     Within(WidgetId, TabEnd),
