@@ -351,7 +351,6 @@ mod output_validity_tests {
             plan,
             processing: FrameProcessing::SingleLayout,
             leads: None,
-            busy: false,
             activity: FrameActivity::Changed,
         }
     }

@@ -26,9 +26,10 @@ pub trait App {
     ///
     /// Runs ahead of the record in each frame that may have one, with an empty list too: a worker's
     /// result, or what the host handed over, is taken here, and an app sets up here ahead of its
-    /// first record. Runs again in the same frame over what its commands brought back, 8 times at
-    /// most. As iced's `update(&mut State, Message) -> Task`
-    /// ([`application.rs`](https://github.com/iced-rs/iced/blob/master/src/application.rs)).
+    /// first record. Work off the frame brings its result here by a [wake](crate::Waker): the
+    /// window sleeps until then, and asks nothing of the app. Runs again in the same frame over
+    /// what its commands brought back, 8 times at most. As iced's `update(&mut State, Message) ->
+    /// Task` ([`application.rs`](https://github.com/iced-rs/iced/blob/master/src/application.rs)).
     fn update(
         &mut self,
         window: &Window,
@@ -43,13 +44,4 @@ pub trait App {
     /// ([`application.rs`](https://github.com/iced-rs/iced/blob/master/src/application.rs)).
     /// Refused: `&mut self`, as GPUI's `render`, with which a second record changes the app twice.
     fn record(&self, frame: Frame<'_, Self::Action>);
-
-    /// Whether work the app waits on runs off the frame and will [wake](crate::Waker) the window
-    /// when it lands: true until a frame has taken the work's result in, not until the work ends,
-    /// or a settle may end on a frame that lacks it. A settle waits it out, and an app that asks for
-    /// each frame meanwhile has no idle loop ([`LoopPolicy`](crate::LoopPolicy)). Read after a
-    /// frame. Default `false`.
-    fn is_busy(&self) -> bool {
-        false
-    }
 }

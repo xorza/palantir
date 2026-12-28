@@ -66,7 +66,7 @@ use glam::{UVec2, Vec2};
 
 use crate::driver::error::PlayError;
 use crate::driver::locator::Locator;
-use crate::driver::play::{self, BUSY_SETTLE_WAITS};
+use crate::driver::play;
 use crate::host::harness::harness_builder::{HarnessBuilder, SettlePace, TARGET_LABEL};
 use crate::host::harness::harness_session::HarnessSession;
 use crate::host::harness::recorded::Recorded;
@@ -772,7 +772,8 @@ impl<A: 'static> Harness<A> {
 
     /// Block until a [`Waker`](palantir_core::Waker) of this window wakes it, or `timeout` passes,
     /// in real time; whether a wake waits for the next frame. For a caller that waits on work it
-    /// knows of, past what [a session's settle](crate::AgentWindow::settle) waits for.
+    /// knows of, as [a session's settle](crate::AgentWindow::settle) knows of none: settle, and
+    /// while the app lacks the result, wait and settle again.
     pub fn wait_for_wake(&self, timeout: Duration) -> bool {
         self.window.wait_for_wake(timeout)
     }
@@ -940,10 +941,9 @@ impl<A: 'static> Harness<A> {
     }
 
     /// Frames of `app` until it settles, as [a session's settle](crate::AgentWindow::settle) runs
-    /// them; the frames recorded. Only a frame that asks for another counts against
-    /// [`settle_frames`](crate::HarnessBuilder::settle_frames), and none while the app is busy,
-    /// whose work the frames wait on: one that asks as it works, as a progress spinner does, gets a
-    /// frame's time of real time for its next wake before each. Past `limit` of real time it ends
+    /// them; the frames recorded. A frame that asks for another, by a repaint, a screenshot on its
+    /// way back or a wake that waits, counts against
+    /// [`settle_frames`](crate::HarnessBuilder::settle_frames). Past `limit` of real time it ends
     /// unsettled.
     fn settle_frames_of(
         &mut self,
@@ -952,65 +952,31 @@ impl<A: 'static> Harness<A> {
     ) -> Result<u32, PlayError> {
         let first = self.window().record_frame_idx();
         let began = Instant::now();
-        let busy_limit = self.pace.background_wait.saturating_mul(BUSY_SETTLE_WAITS);
         let mut asking = 0;
         loop {
-            let RecordedFrame { asked, busy, .. } = self.next_frame(app);
+            let asked = self.next_frame(app).asked;
+            let recorded = play::frames_recorded(first, self.window().record_frame_idx());
             let screenshots = self.window.frames.has_pending_screenshots();
-            // A wake that is no busy work's progress asks for frames as an animation does.
-            if asked.is_some() || screenshots || (self.window.is_wake_pending() && !busy) {
-                // A lost device lands no screenshot and paints no frame an animation asks for.
-                if self.is_device_lost() {
-                    return Err(PlayError::DeviceLost);
-                }
-                if !busy {
-                    asking += 1;
-                    if asking == self.pace.settle_frames.get() {
-                        return Err(PlayError::Unsettled {
-                            frames_recorded: play::frames_recorded(
-                                first,
-                                self.window().record_frame_idx(),
-                            ),
-                            asked_from: asked.and_then(FrameCause::asked_from),
-                        });
-                    }
-                }
-                if screenshots {
-                    device_answered(self.wait_for_gpu())?;
-                }
-                let waited = began.elapsed();
-                if waited >= limit || (busy && waited > busy_limit) {
-                    return Err(PlayError::StillBusy { waited });
-                }
-                if busy {
-                    let wait = self.pace.frame_dt.min(limit - waited);
-                    self.window.wait_for_wake(wait);
-                }
-                continue;
+            if asked.is_none() && !screenshots && !self.window.is_wake_pending() {
+                return Ok(recorded);
             }
-            let wake_pending = self.window.is_wake_pending();
-            if !busy && !wake_pending {
-                return Ok(play::frames_recorded(
-                    first,
-                    self.window().record_frame_idx(),
-                ));
+            // A lost device lands no screenshot and paints no frame an animation asks for.
+            if self.is_device_lost() {
+                return Err(PlayError::DeviceLost);
+            }
+            asking += 1;
+            if asking == self.pace.settle_frames.get() {
+                return Err(PlayError::Unsettled {
+                    frames_recorded: recorded,
+                    asked_from: asked.and_then(FrameCause::asked_from),
+                });
+            }
+            if screenshots {
+                device_answered(self.wait_for_gpu())?;
             }
             let waited = began.elapsed();
-            if waited >= limit || (busy && waited > busy_limit) {
-                return Err(PlayError::StillBusy { waited });
-            }
-            if wake_pending {
-                continue;
-            }
-            let wait = self.pace.background_wait.min(limit - waited);
-            if !self.window.wait_for_wake(wait) {
-                return Err(if wait < self.pace.background_wait {
-                    PlayError::StillBusy {
-                        waited: began.elapsed(),
-                    }
-                } else {
-                    PlayError::Busy { waited: wait }
-                });
+            if waited >= limit {
+                return Err(PlayError::UnsettledInTime { waited });
             }
         }
     }

@@ -37,22 +37,22 @@ pub trait AgentWindow<A> {
     /// [`StepError`], naming the step it stopped at.
     fn play<X: Locate<A>>(&mut self, steps: &[PlayStep<X>]) -> Result<u32, StepError>;
 
-    /// Run the window until a frame asks no repaint and the app is not
-    /// [busy](palantir_core::App::is_busy); returns the frames recorded, as [`Self::play`] counts
-    /// them.
+    /// Run the window until a frame asks no repaint; returns the frames recorded, as [`Self::play`]
+    /// counts them. It knows of no work the app has off the frame: a caller that wants a result
+    /// reads the app until it is there, and settles again.
     ///
     /// # Errors
     ///
     /// The [`PlayError`] that kept it from settling.
     fn settle(&mut self) -> Result<u32, PlayError>;
 
-    /// [`Self::settle`] for at most `limit` of real time, for a caller that has to look up while
-    /// the app works: past it the window goes on, and a later settle goes on from there.
-    /// It runs a frame at least where the caller runs the frames.
+    /// [`Self::settle`] for at most `limit` of real time, for a caller that has to look up
+    /// meanwhile: past it the window goes on, and a later settle goes on from there. It runs a
+    /// frame at least where the caller runs the frames.
     ///
     /// # Errors
     ///
-    /// [`PlayError::StillBusy`] at `limit`, whatever the window still waits for, and what
+    /// [`PlayError::UnsettledInTime`] at `limit`, whatever the window still waits for, and what
     /// [`Self::settle`] fails with before it.
     fn settle_within(&mut self, limit: Duration) -> Result<u32, PlayError>;
 

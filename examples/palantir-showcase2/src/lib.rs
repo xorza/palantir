@@ -103,12 +103,13 @@ pub mod internals {
     use crate::app_state::AppState;
     use crate::catalog;
     use crate::demos::light::materials;
+    use crate::job::Job;
     use crate::look::kit::Kits;
     use crate::look::tokens::M;
     use crate::page::Page;
-    use crate::shell::PAGE_GAP;
+    use crate::shell::{PAGE_GAP, Shell};
 
-    /// One page of the tour, its body recorded as [`Shell`](crate::Shell)'s card records it.
+    /// One page of the tour, its body recorded as [`Shell`]'s card records it.
     #[derive(Debug)]
     pub struct PageScene {
         app: AppState,
@@ -140,6 +141,11 @@ pub mod internals {
                     (catalog::entry(self.app.route.page()).show)(ui, &self.app, k);
                 });
         }
+    }
+
+    /// Whether the background job of `shell` still counts, or counted what no frame shows yet.
+    pub fn is_job_busy(shell: &Shell) -> bool {
+        shell.app.job.as_ref().is_some_and(Job::is_busy)
     }
 
     pub fn materials_popup_button() -> WidgetId {

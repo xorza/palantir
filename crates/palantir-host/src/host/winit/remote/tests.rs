@@ -48,12 +48,10 @@ const SIZE: UVec2 = UVec2::new(320, 200);
 const TICK: Duration = Duration::from_millis(5);
 
 /// One button that counts its clicks, a pad that sums the gestures it takes, a chord it
-/// counts, a flag a test sets for the work it reports busy, one for an animation that never ends,
-/// and one for a second button.
+/// counts, a flag a test sets for an animation that never ends, and one for a second button.
 #[derive(Debug, Default)]
 struct Counter {
     clicks: u32,
-    busy: bool,
     animating: bool,
     gestures: Gestures,
     extra: bool,
@@ -141,10 +139,6 @@ impl App for Counter {
             self.held.set(Some(held));
         }
         ui.on_shortcut(CHORD.parse::<Shortcut>().unwrap(), |_| Did::Chord);
-    }
-
-    fn is_busy(&self) -> bool {
-        self.busy
     }
 }
 
@@ -450,7 +444,6 @@ fn a_remote_counts_against_the_window_as_it_is_open_now() {
         record_frame_idx,
         sent_events,
         asked: None,
-        busy: false,
     };
     handle.frame_log.open(WINDOW);
     handle.frame_log.record(WINDOW, idle(1, 0));
@@ -521,10 +514,9 @@ fn a_remote_loses_the_device_and_a_settle_waits_for_the_frame_after() {
 
 /// A read, a find and a widget list of a hidden window answer, run no frame, count no event and
 /// leave the next settle `Ok` with no frame run; a query counts one. A slow query to a hidden window
-/// answers. A settle waits out a busy app until a frame finds it idle: work another thread ends
-/// after the settle began.
+/// answers.
 #[test]
-fn a_remote_answers_a_hidden_window_and_settles_a_busy_app() {
+fn a_remote_answers_a_hidden_window() {
     let (handle, thread) = serve();
     let mut remote = handle.remote(WINDOW).with_tick(TICK);
     assert_eq!(remote.query(|app, _, _| app.clicks).unwrap(), 0);
@@ -561,57 +553,26 @@ fn a_remote_answers_a_hidden_window_and_settles_a_busy_app() {
     handle.frame_log.set_hidden(WINDOW, false);
 
     remote.settle().unwrap();
-    handle.run_on_main(|app| app.busy = true).unwrap();
-    remote.query(|app, _, _| assert!(app.busy)).unwrap();
-    // The settle asks whether the window is held at each check it makes while the app is busy,
-    // so the first ask starts the work's end after the settle began.
-    let (began, settle_began) = mpsc::channel();
-    // No wait is too long to bound a busy settle by: the bound saturates, past twenty of these.
-    let mut settling = handle
-        .remote(WINDOW)
-        .with_tick(TICK)
-        .with_wait(Duration::MAX)
-        .with_blocked(move || {
-            began.send(()).ok();
-            false
-        });
-    let worker = handle.clone();
-    let work = threads::spawn("test-work", move || {
-        settle_began.recv().unwrap();
-        worker.run_on_main(|app| app.busy = false).unwrap();
-    });
-    settling.settle().unwrap();
-    assert!(
-        !remote.query(|app, _, _| app.busy).unwrap(),
-        "the settle waited the work out"
-    );
-    work.join().unwrap();
     handle.quit();
     thread.join().unwrap();
 }
 
-/// A settle that outlasts its wait says which: a busy app that ran no frame reads as busy, a window
-/// that holds an event it has not run reads as no frame, whatever its last frame said, and a window
-/// that keeps running frames reads as unsettled, with the frames it ran. A settle with a limit
-/// ends still busy there instead, long before the wait.
+/// A settle that outlasts its wait says which: a window that holds an event it has not run reads as
+/// no frame, whatever its last frame said, and a window that keeps running frames reads as
+/// unsettled, with the frames it ran. A settle with a limit ends there instead, long before the
+/// wait.
 #[test]
 fn a_settle_that_outlasts_its_wait_says_why() {
     let (handle, thread) = serve();
     let mut remote = handle.remote(WINDOW).with_tick(TICK);
-    // Busy and no frame come from nothing happening, so a few ticks prove them.
+    // No frame comes from nothing happening, so a few ticks prove it.
     let nothing_comes = TICK * 4;
 
-    let limited = |settled: Result<u32, PlayError>| matches!(settled, Err(PlayError::StillBusy { waited }) if waited >= TICK);
+    let limited =
+        |settled| matches!(settled, Err(PlayError::UnsettledInTime { waited }) if waited >= TICK);
     remote.settle().unwrap();
     assert_eq!(remote.settle_within(Duration::ZERO), Ok(0));
-    remote.query(|app, _, _| app.busy = true).unwrap();
-    remote.wait_frame(Until::SawEvents).unwrap();
-    assert!(limited(remote.settle_within(TICK)));
     remote = remote.with_wait(nothing_comes);
-    assert!(matches!(
-        remote.settle(),
-        Err(PlayError::Busy { waited }) if waited >= nothing_comes
-    ));
 
     // The window's thread holds, known held before the event goes, so the event stays unrun.
     let (holding, held) = mpsc::channel();
@@ -636,12 +597,7 @@ fn a_settle_that_outlasts_its_wait_says_why() {
 
     // Long enough for a frame on a loaded machine, as an unsettled window must run one.
     remote = remote.with_wait(WAIT);
-    remote
-        .query(|app, _, _| {
-            app.busy = false;
-            app.animating = true;
-        })
-        .unwrap();
+    remote.query(|app, _, _| app.animating = true).unwrap();
     remote.wait_frame(Until::SawEvents).unwrap();
     assert!(limited(remote.settle_within(TICK)));
     remote = remote.with_wait(Duration::from_millis(250));

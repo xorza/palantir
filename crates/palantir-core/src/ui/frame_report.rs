@@ -67,8 +67,6 @@ pub struct RecordedFrame {
     /// The cause the other windows follow this frame for, which ran the app; `None` where they do
     /// not, as it only followed another window's and changed no image.
     pub leads: Option<FrameCause>,
-    /// What [`App::is_busy`](crate::App::is_busy) said after the record, the one read of it a frame.
-    pub busy: bool,
     /// What the frame did, to tell an idle loop ([`LoopPolicy`](crate::LoopPolicy)) by.
     pub activity: FrameActivity,
 }
@@ -76,9 +74,8 @@ pub struct RecordedFrame {
 /// What a frame did past running.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameActivity {
-    /// It recorded something else than the frame before it, painted or refilled an image; or the app
-    /// was busy, or a key or a button held, under which it may well ask for each frame, whatever
-    /// comes of it.
+    /// It recorded something else than the frame before it, painted or refilled an image; or a key
+    /// or a button was held, under which it may well ask for each frame, whatever comes of it.
     Changed,
     /// It recorded the same and painted steps of paint animations alone, which come without the
     /// app's asks.
@@ -154,7 +151,6 @@ mod tests {
                 plan,
                 processing: FrameProcessing::SingleLayout,
                 leads: None,
-                busy: false,
                 activity: FrameActivity::Changed,
             };
             assert_eq!(frame.report().paint, expected);

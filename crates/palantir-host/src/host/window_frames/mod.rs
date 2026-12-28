@@ -73,7 +73,6 @@ struct FrameRun {
     actions_left: bool,
     /// The app asked to skip the record that ran all the same.
     skipped: bool,
-    busy: bool,
 }
 
 /// What a frame's record came to.
@@ -294,7 +293,6 @@ impl<A: 'static> WindowFrames<A> {
             ran,
             actions_left,
             skipped: skipped && self.verify_skips,
-            busy: app.is_busy(),
         });
         // With no prev snapshot every painting widget is new, so the first frame can only be
         // `Full`, and a retained-tree paint cannot be the first frame.
@@ -568,7 +566,6 @@ impl<A: 'static> WindowFrames<A> {
             ran,
             actions_left,
             skipped,
-            busy,
         } = run;
         let Recorder { window, forest, .. } = &mut self.ui.recorder;
         // After the app ran, so a theme it set in this frame is wanted before the frame is built, and
@@ -632,7 +629,7 @@ impl<A: 'static> WindowFrames<A> {
                 "`Commands::skip_record` in a frame whose record shows something else",
             );
         }
-        let activity = if busy || !same || owed.images_moved || window.input.is_held() {
+        let activity = if !same || owed.images_moved || window.input.is_held() {
             FrameActivity::Changed
         } else if damage.is_none() {
             FrameActivity::Still(owed.asks_itself)
@@ -652,7 +649,6 @@ impl<A: 'static> WindowFrames<A> {
             }),
             processing,
             leads,
-            busy,
             activity,
         }
     }

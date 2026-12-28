@@ -46,21 +46,19 @@ impl<T: App> AgentWindow<T> for HarnessSession<'_, T> {
     }
 
     /// Run frames of the app, the clock moving one frame's time before each, until one asks no
-    /// repaint, no screenshot is on its way back from the device, which it waits for, no
-    /// [wake](palantir_core::Waker) waits, and the app is not [busy](App::is_busy). While the app
-    /// is busy and asks nothing, the settle waits in real time for each wake its work sends, as
-    /// long as the work goes on. A caret blink asks a timed wake, not a repaint, so it settles.
-    /// Returns the frames recorded.
+    /// repaint, no screenshot is on its way back from the device, which it waits for, and no
+    /// [wake](palantir_core::Waker) waits. A caret blink asks a timed wake, not a repaint, so it
+    /// settles, and so does an app whose work off the frame is still to wake the window: for its
+    /// result, [`Harness::wait_for_wake`](crate::Harness::wait_for_wake) and settle again. Returns
+    /// the frames recorded.
     ///
     /// # Errors
     ///
     /// [`PlayError::Unsettled`] when the window still asks after the builder's
-    /// [`settle_frames`](crate::HarnessBuilder::settle_frames) frames that ask and no work brings,
-    /// [`PlayError::Busy`] when a busy app sends no wake in its
-    /// [`background_wait`](crate::HarnessBuilder::background_wait), [`PlayError::StillBusy`] when
-    /// it is still at work past twenty of those waits, [`PlayError::DeviceLost`] when the
-    /// window asks for frames or screenshots of a lost device, and [`PlayError::GpuTimedOut`] when
-    /// the device does not finish the copy of a screenshot it asks for.
+    /// [`settle_frames`](crate::HarnessBuilder::settle_frames) frames that ask,
+    /// [`PlayError::DeviceLost`] when the window asks for frames or screenshots of a lost device,
+    /// and [`PlayError::GpuTimedOut`] when the device does not finish the copy of a screenshot it
+    /// asks for.
     fn settle(&mut self) -> Result<u32, PlayError> {
         self.settle_within(Duration::MAX)
     }

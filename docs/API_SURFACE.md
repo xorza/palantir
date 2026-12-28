@@ -122,7 +122,6 @@ App
         type Action: 'static
         fn update(&mut self, window: &Window, actions: Drain<'_, Self::Action>, commands: &mut Commands<Self::Action>)
         fn record(&self, frame: Frame<'_, Self::Action>)
-        fn is_busy(&self) -> bool { .. }
 
 AppQuery
     trait AppQuery<A, R>: FnOnce(&mut A, &Window, &mut UiCommands) -> R + Send + 'static
@@ -1227,7 +1226,6 @@ HarnessBuilder
             pub fn depth(self, depth: HarnessDepth) -> Self
             pub const fn frame_dt(self, dt: Duration) -> Self
             pub const fn settle_frames(self, frames: NonZeroU32) -> Self
-            pub const fn background_wait(self, wait: Duration) -> Self
             pub const fn cold(self) -> Self
             pub fn build(self) -> Harness<A>
         impl<A: Debug> Debug for HarnessBuilder<A>
@@ -2005,8 +2003,7 @@ PlayError
         Blocked
         Hidden
         NoFrame { waited: Duration }
-        Busy { waited: Duration }
-        StillBusy { waited: Duration }
+        UnsettledInTime { waited: Duration }
 
 PlayStep
     enum PlayStep<X = Infallible>

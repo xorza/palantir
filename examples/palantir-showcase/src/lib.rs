@@ -85,6 +85,7 @@ pub mod internals {
     use palantir::{Assets, ColorScheme, Configure, Palette, Panel, WidgetId};
 
     use crate::app_state::AppState;
+    use crate::job::Job;
     use crate::pages::materials;
     use crate::scaffold::PAGE_GAP;
     use crate::scaffold::kit::Kits;
@@ -123,6 +124,11 @@ pub mod internals {
                 Shell::page_body(self.app.route.active, ui, &self.app, k);
             });
         }
+    }
+
+    /// Whether the background job of `shell` still counts, or counted what no frame shows yet.
+    pub fn is_job_busy(shell: &Shell) -> bool {
+        shell.app.job.as_ref().is_some_and(Job::is_busy)
     }
 
     pub fn materials_popup_button() -> WidgetId {

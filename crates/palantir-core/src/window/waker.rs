@@ -3,12 +3,12 @@
 use std::fmt;
 use std::sync::Arc;
 
-/// Asks the window whose [`Window::waker`](crate::Window::waker) or
-/// `HostHandle::waker` made it for a frame, from any thread,
-/// for work done off the frame: a worker that finished, a file that loaded. Every host gives
-/// one. The window's next frame takes the wake as a repaint request, so it runs the app. A
-/// `HarnessSession`'s settle waits for a wake while the app [is busy](crate::App::is_busy).
-///
+/// Asks the window whose [`Window::waker`](crate::Window::waker) or `HostHandle::waker` made it for
+/// a frame, from any thread, for work done off the frame: a worker that finished, a file that
+/// loaded. Every host gives one. The window's next frame takes the wake as a repaint request, so it
+/// runs the app, which takes the result in. Send the result first, then wake: a window knows of no
+/// work until then, so a test that wants the result waits for the wake itself
+/// (`Harness::wait_for_wake`).
 #[derive(Clone)]
 pub struct Waker {
     wake: Arc<dyn Fn() + Send + Sync>,

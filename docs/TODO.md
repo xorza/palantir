@@ -43,8 +43,3 @@ Steps in [hand-checks.md](hand-checks.md).
 - composing text across two fields, on Windows
 - Alt chords typed with Option, on macOS
 - sign out, on Windows and GNOME
-
-
-fn is_busy(&self) -> bool {
-        false
-    }

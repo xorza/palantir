@@ -1,10 +1,8 @@
 use std::cell::{Cell, RefCell};
 use std::convert::Infallible;
 use std::num::NonZeroU32;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Sender};
-use std::time::{Duration, Instant};
+use std::sync::mpsc::{self, Receiver};
+use std::time::Duration;
 use std::vec;
 
 use glam::{UVec2, Vec2};
@@ -773,38 +771,29 @@ fn an_app_that_always_repaints_is_unsettled() {
     assert_eq!(ends(h.session(&mut animated).settle()), (5, None));
 }
 
-/// An app busy with work on another thread, which wakes the window and ends the work when done. It
-/// tells that thread each time it is asked whether it is busy.
+/// An app that takes in what a worker sends it.
 #[derive(Debug)]
-struct Worker {
-    busy: Arc<AtomicBool>,
-    asked: Sender<()>,
-    frames: Cell<u32>,
+struct Inbox {
+    sent: Receiver<u32>,
+    taken: Option<u32>,
 }
 
-impl App for Worker {
+impl App for Inbox {
     type Action = Infallible;
 
-    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
-
-    fn record(&self, frame: Frame<'_, Infallible>) {
-        let ui = frame.keep();
-        self.frames.set(self.frames.get() + 1);
-        tile(ui);
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {
+        self.taken = self.sent.try_recv().ok().or(self.taken);
     }
 
-    fn is_busy(&self) -> bool {
-        let busy = self.busy.load(Ordering::Acquire);
-        self.asked.send(()).ok();
-        busy
+    fn record(&self, frame: Frame<'_, Infallible>) {
+        tile(frame.keep());
     }
 }
 
-/// Busy work that steps once a frame and wakes the window for the next step.
+/// An app that wakes its window from each frame, for as many frames as it has steps left.
 #[derive(Debug)]
 struct Stepping {
     steps_left: Cell<u32>,
-    frames: Cell<u32>,
 }
 
 impl App for Stepping {
@@ -814,7 +803,6 @@ impl App for Stepping {
 
     fn record(&self, frame: Frame<'_, Infallible>) {
         let ui = frame.keep();
-        self.frames.set(self.frames.get() + 1);
         tile(ui);
         let left = self.steps_left.get();
         if left > 0 {
@@ -822,195 +810,93 @@ impl App for Stepping {
             ui.waker().wake();
         }
     }
-
-    fn is_busy(&self) -> bool {
-        self.steps_left.get() > 0
-    }
 }
 
-/// A settle waits out a busy app: a worker ends its work and wakes the window after the settle
-/// began, and the settle runs the woken frame and returns. A wake waits until a frame takes it.
-/// A busy app that never wakes the window fails the settle once the builder's background wait
-/// passes. Work that wakes the window as it goes holds the settle, and its woken frames count
-/// against no frame bound, but the settle holds for twenty background waits at most.
+/// A settle ends while a worker of the app still works, as the window knows of no work until it is
+/// woken. The wake waits until a frame takes it, and the settle after it shows the result.
 #[test]
-fn a_settle_waits_for_a_busy_apps_wake() {
-    let mut h = Harness::builder(UVec2::new(64, 32))
-        .mono()
-        .background_wait(Duration::MAX)
-        .build();
-    let busy = Arc::new(AtomicBool::new(true));
-    let (asked, polled) = mpsc::channel();
-    let mut app = Worker {
-        busy: Arc::clone(&busy),
-        asked,
-        frames: Cell::default(),
-    };
-    h.frame_app(&mut app);
+fn a_settle_after_the_wake_shows_what_a_worker_sent() {
+    let mut h = Harness::builder(UVec2::new(64, 32)).mono().build();
+    let (send, sent) = mpsc::channel();
+    let mut app = Inbox { sent, taken: None };
     let waker = h.ui().waker();
+    let (go, gone) = mpsc::channel::<()>();
     let work = threads::spawn("test-work", move || {
-        polled
-            .recv()
-            .expect("the settle asks whether the app is busy");
-        busy.store(false, Ordering::Release);
+        gone.recv().unwrap();
+        send.send(7).unwrap();
         waker.wake();
     });
-    let before = app.frames.get();
-    h.session(&mut app).settle().unwrap();
-    work.join().unwrap();
-    assert!(!app.is_busy());
-    assert_eq!(app.frames.get(), before + 2, "the woken frame recorded");
-    assert!(!h.has_pending_wake(), "the settle's frame took the wake");
-    h.ui().waker().wake();
-    assert!(h.has_pending_wake());
-    h.frame_app(&mut app);
+    assert_eq!(h.session(&mut app).settle(), Ok(1));
+    assert_eq!(app.taken, None, "the worker is held");
     assert!(!h.has_pending_wake());
+    assert!(!h.wait_for_wake(Duration::ZERO));
 
-    let mut stuck = Harness::builder(UVec2::new(64, 32))
-        .mono()
-        .background_wait(Duration::from_millis(10))
-        .build();
-    let mut app = Worker {
-        busy: Arc::new(AtomicBool::new(true)),
-        asked: mpsc::channel().0,
-        frames: Cell::default(),
-    };
-    assert_eq!(
-        stuck.session(&mut app).settle(),
-        Err(PlayError::Busy {
-            waited: Duration::from_millis(10)
-        })
-    );
-
-    // Each frame of the work wakes the window for the next, past the 3 frames that bound a
-    // settle: frames 1 to 10 step it, the 10th wake brings frame 11, which finds it done.
-    let mut progressing = Harness::builder(UVec2::new(64, 32))
-        .mono()
-        .settle_frames(NonZeroU32::new(3).unwrap())
-        .build();
-    let mut app = Stepping {
-        steps_left: Cell::new(10),
-        frames: Cell::default(),
-    };
-    assert_eq!(progressing.session(&mut app).settle(), Ok(11));
-    assert_eq!((app.steps_left.get(), app.frames.get()), (0, 11));
-
-    // Work that never ends but wakes the window each frame holds a settle for twenty background
-    // waits, 20 ms at 1 ms, then fails it.
-    let mut endless = Harness::builder(UVec2::new(64, 32))
-        .mono()
-        .background_wait(Duration::from_millis(1))
-        .build();
-    let mut app = Stepping {
-        steps_left: Cell::new(u32::MAX),
-        frames: Cell::default(),
-    };
-    match endless.session(&mut app).settle() {
-        Err(PlayError::StillBusy { waited }) => {
-            assert!(waited > Duration::from_millis(20), "{waited:?}");
-        }
-        other => panic!("an endless busy app holds the settle to its bound: {other:?}"),
-    }
+    go.send(()).unwrap();
+    // The bound is for a hang alone.
+    assert!(h.wait_for_wake(Duration::from_secs(30)));
+    work.join().unwrap();
+    assert!(h.has_pending_wake(), "it waits for a frame");
+    assert_eq!(h.session(&mut app).settle(), Ok(1));
+    assert_eq!(app.taken, Some(7));
+    assert!(!h.has_pending_wake(), "the settle's frame took it");
 }
 
-/// An app that asks a frame each time it works, as one with a progress spinner does, settles once
-/// its work ends, though the frames it asks for pass the two that bound a settle; work that never
-/// ends fails the settle at twenty background waits, as work that asks for none does. The spinner
-/// that turns on after the work is an animation that never ends.
+/// A frame that a wake waits past asks for the next as a repaint does: ten steps wake frames 1 to
+/// 10 on, and frame 11 finds none. A wake in each frame runs a settle out of its bound, 3 frames
+/// here, with no line of the app to blame.
 #[test]
-fn a_busy_app_that_asks_for_frames_settles_when_its_work_ends() {
-    #[derive(Debug)]
-    struct Spinner {
-        ends: Option<Instant>,
-        turns_on: bool,
-    }
-
-    impl App for Spinner {
-        type Action = Infallible;
-
-        fn update(
-            &mut self,
-            _: &Window,
-            _: vec::Drain<'_, Infallible>,
-            _: &mut Commands<Infallible>,
-        ) {
-        }
-
-        fn record(&self, frame: Frame<'_, Infallible>) {
-            let ui = frame.keep();
-            tile(ui);
-            if self.is_busy() || self.turns_on {
-                ui.request_repaint();
-            }
-        }
-
-        fn is_busy(&self) -> bool {
-            self.ends.is_none_or(|ends| Instant::now() < ends)
-        }
-    }
-
-    let settle = |work: Option<Duration>, turns_on: bool| {
+fn a_settle_runs_the_frames_wakes_ask_for_up_to_its_bound() {
+    let settled = |steps, bound| {
         let mut h = Harness::builder(UVec2::new(64, 32))
             .mono()
-            .settle_frames(NonZeroU32::new(2).unwrap())
-            .background_wait(Duration::from_millis(5))
+            .settle_frames(NonZeroU32::new(bound).unwrap())
             .build();
-        let mut app = Spinner {
-            ends: work.map(|work| Instant::now() + work),
-            turns_on,
+        let mut app = Stepping {
+            steps_left: Cell::new(steps),
         };
         h.session(&mut app).settle()
     };
-    let work = Duration::from_millis(50);
-    let settled = settle(Some(work), false);
-    assert!(settled.is_ok(), "{settled:?}");
-    let on = settle(Some(work), true);
-    assert!(matches!(on, Err(PlayError::Unsettled { .. })), "{on:?}");
-    let endless = settle(None, false);
-    assert!(
-        matches!(endless, Err(PlayError::StillBusy { waited }) if waited > 2 * work),
-        "{endless:?}"
+    assert_eq!(settled(10, 11), Ok(11));
+    assert_eq!(
+        settled(10, 3),
+        Err(PlayError::Unsettled {
+            frames_recorded: 3,
+            asked_from: None,
+        })
     );
 }
 
-/// A settle with a limit ends still busy there, whatever keeps the window from settling: work that
-/// sends no wake, work that wakes it each frame, and frames that ask for more, each well inside the
-/// bound a settle without one fails at. A window that settles in time answers as a settle does, one
-/// frame at least, and the next settle goes on.
+/// A settle with a limit ends there, whatever keeps the window from settling: work that wakes it
+/// each frame, and frames that ask for more, each well inside the bound a settle without one fails
+/// at. A window that settles in time answers as a settle does, one frame at least, and the next
+/// settle goes on.
 #[test]
 fn a_settle_with_a_limit_ends_there_and_the_next_goes_on() {
-    let limit = Duration::from_millis(5);
     let harness = || {
         Harness::builder(UVec2::new(64, 32))
             .mono()
             .settle_frames(NonZeroU32::MAX)
-            .background_wait(Duration::MAX)
             .build()
     };
     let ended = |settled: Result<u32, PlayError>, limit: Duration, why: &str| match settled {
-        Err(PlayError::StillBusy { waited }) => assert!(waited >= limit, "{why}: {waited:?}"),
+        Err(PlayError::UnsettledInTime { waited }) => assert!(waited >= limit, "{why}: {waited:?}"),
         other => panic!("{why}: {other:?}"),
     };
 
     let mut h = harness();
-    let busy = Arc::new(AtomicBool::new(true));
-    let (asked, _polled) = mpsc::channel();
-    let mut app = Worker {
-        busy: Arc::clone(&busy),
-        asked,
-        frames: Cell::default(),
+    let mut two_steps = Stepping {
+        steps_left: Cell::new(2),
     };
-    for limit in [limit, Duration::ZERO] {
-        let settled = h.session(&mut app).settle_within(limit);
-        ended(settled, limit, "a silent worker");
-    }
-    assert_eq!(app.frames.get(), 2, "each ran its one frame");
-    busy.store(false, Ordering::Release);
-    assert_eq!(h.session(&mut app).settle_within(Duration::ZERO), Ok(1));
+    let settled = h.session(&mut two_steps).settle_within(Duration::ZERO);
+    ended(settled, Duration::ZERO, "a step to go");
+    assert_eq!(two_steps.steps_left.get(), 1, "it ran its one frame");
+    assert_eq!(h.session(&mut two_steps).settle(), Ok(2));
+    let settled = h.session(&mut two_steps).settle_within(Duration::ZERO);
+    assert_eq!(settled, Ok(1));
 
+    let limit = Duration::from_millis(5);
     let mut stepping = Stepping {
         steps_left: Cell::new(u32::MAX),
-        frames: Cell::default(),
     };
     ended(
         harness().session(&mut stepping).settle_within(limit),

@@ -16,8 +16,6 @@ pub(crate) struct FrameSummary {
     pub(crate) sent_events: u64,
     /// What asked for the next frame, `None` where nothing did.
     pub(crate) asked: Option<FrameCause>,
-    /// What [`App::is_busy`](palantir_core::App::is_busy) said after the frame.
-    pub(crate) busy: bool,
 }
 
 impl FrameSummary {
@@ -26,6 +24,5 @@ impl FrameSummary {
         record_frame_idx: 0,
         sent_events: 0,
         asked: Some(FrameCause::Driven),
-        busy: false,
     };
 }

@@ -15,12 +15,6 @@ use palantir_core::{
     InputEvent, Key, Modifiers, PointerButton, PointerKind, Shortcut, ShortcutMods,
 };
 
-/// How many of its waits for a wake a settle gives a busy app that keeps waking the window, past
-/// which it ends with [`PlayError::StillBusy`]: ten minutes at a remote's default 30 s wait, as
-/// long as one agent step should hold. Refused: no bound, a step that hangs while the app reports
-/// progress forever.
-pub(crate) const BUSY_SETTLE_WAITS: u32 = 20;
-
 /// How many characters one [`PlayStep::Type`] sends before it settles, two events each: half of what
 /// the window's queue holds, the rest left to a person at a live window. After a key that types
 /// nothing, as Enter, the whole burst waits there, and a full queue flushes into one frame, whose

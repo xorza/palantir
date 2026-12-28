@@ -59,7 +59,7 @@ impl Job {
 
     /// Whether steps are left and a thread to count them: the frame its last wake brings can come
     /// before the thread ends, and no wake follows to show the end. One that stopped short reads as
-    /// stopped, so a settle never waits on it.
+    /// stopped.
     pub(crate) fn is_running(&self) -> bool {
         self.done < Self::STEPS
             && self
@@ -67,11 +67,20 @@ impl Job {
                 .as_ref()
                 .is_some_and(|worker| !worker.is_finished())
     }
+}
 
-    /// Whether a wake is still to come that shows more: the worker runs, or it counted steps no
-    /// record took in, as the last one before its wake.
-    pub(crate) fn is_busy(&self) -> bool {
-        self.is_running() || self.done != self.counted.load(Ordering::Acquire)
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
+    use std::sync::atomic::Ordering;
+
+    use crate::job::Job;
+
+    impl Job {
+        /// Whether a wake is still to come that shows more: the worker runs, or it counted steps no
+        /// record took in, as the last one before its wake.
+        pub(crate) fn is_busy(&self) -> bool {
+            self.is_running() || self.done != self.counted.load(Ordering::Acquire)
+        }
     }
 }
 

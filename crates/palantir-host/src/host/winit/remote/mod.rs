@@ -17,7 +17,7 @@ use crate::driver::agent_window::AgentWindow;
 use crate::driver::agent_window::{AppQuery, AppRead};
 use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Locate, Locator, Reach};
-use crate::driver::play::{self, BUSY_SETTLE_WAITS, Stage};
+use crate::driver::play::{self, Stage};
 use crate::driver::play_step::PlayStep;
 use crate::host::winit::frame_log::LoggedFrame;
 use crate::host::winit::handle::HostHandle;
@@ -70,17 +70,17 @@ impl<T: 'static> Debug for Remote<T> {
 }
 
 impl<T: 'static> AgentWindow<T> for Remote<T> {
-    /// Wait for a frame that saw every event this remote sent, asks no repaint and finds the app
-    /// not [busy](palantir_core::App::is_busy), as a [`HarnessSession`](crate::HarnessSession)
-    /// waits on its clock; returns the frames the window recorded meanwhile.
+    /// Wait for a frame that saw every event this remote sent and asks no repaint, as a
+    /// [`HarnessSession`](crate::HarnessSession) waits on its clock; returns the frames the window
+    /// recorded meanwhile.
     ///
     /// # Errors
     ///
     /// [`PlayError::Unsettled`] when the window still asks for frames after the
-    /// [wait](Self::with_wait), [`PlayError::Busy`] when a busy app runs no frame for as long,
-    /// [`PlayError::NoFrame`] when the window runs none, [`PlayError::Blocked`] and
-    /// [`PlayError::Hidden`] at once when it cannot, and [`PlayError::Disconnected`] when it is
-    /// not open. A window that opened and has run no frame yet owes one, which a settle waits for.
+    /// [wait](Self::with_wait), [`PlayError::NoFrame`] when the window runs none,
+    /// [`PlayError::Blocked`] and [`PlayError::Hidden`] at once when it cannot, and
+    /// [`PlayError::Disconnected`] when it is not open. A window that opened and has run no frame
+    /// yet owes one, which a settle waits for.
     fn settle(&mut self) -> Result<u32, PlayError> {
         self.settle_within(Duration::MAX)
     }
@@ -291,8 +291,7 @@ impl<T: 'static> Remote<T> {
         play::frames_recorded(first, self.record_frame_idx())
     }
 
-    /// Wait for a frame `until` names. A busy app's wait restarts at each frame, as its work goes
-    /// on.
+    /// Wait for a frame `until` names.
     fn wait_frame(&self, until: Until) -> Result<(), PlayError> {
         let (settled, limit) = match until {
             Until::SawEvents => (false, Duration::MAX),
@@ -300,33 +299,17 @@ impl<T: 'static> Remote<T> {
         };
         let start = Instant::now();
         let first = self.record_frame_idx();
-        let mut seen = first;
-        let mut progressed = start;
         loop {
             let logged = self.last_frame()?;
             let last = logged.summary;
             // A window opened again since the last send holds none of the events sent before.
             let saw_events = self.opening != Some(logged.opening) || last.sent_events >= self.sent;
-            let unsettled = settled && (last.asked.is_some() || last.busy);
-            if saw_events && !unsettled {
+            if saw_events && !(settled && last.asked.is_some()) {
                 return Ok(());
             }
-            // A frame from before an event says nothing of the app after it.
-            let working = settled && saw_events && last.busy && last.asked.is_none();
-            if last.record_frame_idx != seen {
-                seen = last.record_frame_idx;
-                progressed = Instant::now();
-            }
-            let since = if working { progressed } else { start };
-            if working && start.elapsed() > self.wait.saturating_mul(BUSY_SETTLE_WAITS) {
-                return Err(PlayError::StillBusy {
-                    waited: start.elapsed(),
-                });
-            }
-            if let Err(error) = self.check_waiting(since, Answer::InFrame) {
+            if let Err(error) = self.check_waiting(start, Answer::InFrame) {
                 let frames = self.frames_since(first);
                 return Err(match error {
-                    PlayError::NoFrame { waited } if working => PlayError::Busy { waited },
                     PlayError::NoFrame { .. } if settled && frames > 0 => PlayError::Unsettled {
                         frames_recorded: frames,
                         asked_from: last.asked.and_then(FrameCause::asked_from),
@@ -337,7 +320,7 @@ impl<T: 'static> Remote<T> {
             // After the errors above, as a held thread or a hidden window says more than a limit.
             let waited = start.elapsed();
             if waited >= limit {
-                return Err(PlayError::StillBusy { waited });
+                return Err(PlayError::UnsettledInTime { waited });
             }
             self.handle
                 .frame_log
@@ -350,8 +333,7 @@ impl<T: 'static> Remote<T> {
 enum Until {
     /// One that saw every event sent.
     SawEvents,
-    /// One that saw every event sent, asks no repaint and finds the app not busy, waited for at
-    /// most `limit`.
+    /// One that saw every event sent and asks no repaint, waited for at most `limit`.
     Settled { limit: Duration },
 }
 

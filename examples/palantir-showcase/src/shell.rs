@@ -13,7 +13,6 @@ use palantir::{
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::appearance::{Appearance, AppearanceAction, SEEDS};
-use crate::job::Job;
 use crate::pages;
 use crate::pages::windows::WindowsAction;
 use crate::route::Step;
@@ -604,11 +603,6 @@ impl App for Shell {
         let window = frame.token();
         let ui = frame.begin(self.app.settings.clone());
         self.show(window, ui);
-    }
-
-    /// A background job runs off the frame and wakes the window as it steps.
-    fn is_busy(&self) -> bool {
-        self.app.job.as_ref().is_some_and(Job::is_busy)
     }
 }
 

@@ -151,7 +151,6 @@ mod tests {
             record_frame_idx,
             sent_events: 0,
             asked,
-            busy: false,
         }
     }
 

@@ -88,9 +88,16 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   click or a play runs a frame for each edge and a close filed in an early one would be lost.
   Refused: the last frame's alone, which reads as an app that never closed.
 - **A settle waits for what the window owes now, within a bound**, as Flutter's `pumpAndSettle`.
-  Refused: waiting out timers, or a busy app with no limit. A caller that must look up meanwhile
-  names its own limit, `settle_within`, as `pumpAndSettle` takes a `timeout`. Refused: a callback
-  that says to give up, which each host's loop would have to poll.
+  Refused: waiting out timers. A caller that must look up meanwhile names its own limit,
+  `settle_within`, as `pumpAndSettle` takes a `timeout`. Refused: a callback that says to give up,
+  which each host's loop would have to poll.
+- **A window knows of no work off the frame until it wakes it** (`Waker`), as it has nothing to do
+  meanwhile; whether a result is still to come is the question of the test or the driver that wants
+  it, which reads the app, waits for the wake and settles again. Refused: `App::is_busy`, a list
+  each app kept in step by hand with its threads and its wakes, where one left out ended a settle
+  early and one left in hung it; a token the work holds, as Espresso counts work in flight
+  ([`CountingIdlingResource`](https://developer.android.com/reference/androidx/test/espresso/idling/CountingIdlingResource)),
+  by which every app carries what its tests alone ask. Cost: each driver writes its own wait.
 - **No MCP server in palantir**: an async runtime and a fast-moving dependency, or a protocol to
   keep by hand. A second app with a server would argue for a `palantir-mcp` crate.
 - **The visual suite stays on `OffscreenHost` with a theme of its own**, as it tests presentation
@@ -119,11 +126,11 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   ([`error/handler.rs`](https://github.com/bevyengine/bevy/blob/main/crates/bevy_ecs/src/error/handler.rs)).
   An idle frame records what the last one did and paints nothing, while no other window changes, as
   one may ask for the frames another shows. Refused: a frame that paints nothing as the sign, which
-  an animation scrolled out of view gives without end; a frame under a held key or button, or one of
-  a busy app, which wait for something; a caret's blink as a change, with which a focused field hides
+  an animation scrolled out of view gives without end; a frame under a held key or button, which
+  waits for something; a caret's blink as a change, with which a focused field hides
   the loop; a log alone, which nobody reads while the battery drains; a check in debug builds alone,
-  which makes a build differ. Cost: an app that polls in every frame and does not say it is busy
-  ends.
+  which makes a build differ. Cost: an app that polls in every frame ends, where
+  one whose work wakes the window sleeps meanwhile.
 - **A failed acquire retries at once only where a rebuild may mend it**, the first outdated
   swapchain of a size; any other failure backs off, from 16 ms to 500, as each retry records a whole
   frame. A window the acquire finds hidden runs none until it is shown.

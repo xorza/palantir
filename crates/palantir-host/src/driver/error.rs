@@ -192,18 +192,9 @@ pub enum PlayError {
         /// The time waited.
         waited: Duration,
     },
-    /// The app stayed [busy](palantir_core::App::is_busy) and sent no [wake](palantir_core::Waker)
-    /// in `waited` of real time: its work hangs, or ends with no wake.
-    Busy {
-        /// The time waited.
-        waited: Duration,
-    },
-    /// The app stayed [busy](palantir_core::App::is_busy) through `waited` of real time while it
-    /// kept waking the window, or on a harness asking for frames, past twenty of the settle's waits
-    /// for a wake: its work runs on past one step, which an agent waits for itself. Also a window
-    /// that did not settle within the limit of a
+    /// The window did not settle within the limit of a
     /// [`settle_within`](crate::AgentWindow::settle_within).
-    StillBusy {
+    UnsettledInTime {
         /// The time waited.
         waited: Duration,
     },
@@ -266,15 +257,9 @@ impl Display for PlayError {
                 "the window ran no frame in {} s; its thread is busy, or hangs",
                 waited.as_secs_f32()
             ),
-            Self::Busy { waited } => write!(
+            Self::UnsettledInTime { waited } => write!(
                 f,
-                "the app stayed busy {} s and sent no wake; its work hangs, or ends with no wake",
-                waited.as_secs_f32()
-            ),
-            Self::StillBusy { waited } => write!(
-                f,
-                "the window had not settled after {} s; its app is still at work, so wait for it and \
-                 settle again",
+                "the window had not settled after {} s; settle again to go on",
                 waited.as_secs_f32()
             ),
         }

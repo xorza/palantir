@@ -10,11 +10,11 @@ use std::fmt;
 ///
 /// - An **idle loop**: the app asks for a frame in every frame, through
 ///   [`Recorder::request_repaint`](crate::widget::Recorder::request_repaint) or a
-///   [`Recorder::request_repaint_after`](crate::widget::Recorder::request_repaint_after) shorter than one refresh, and
-///   for 600 frames and 10 s records what it recorded before and paints nothing, while no other
-///   window changes either, no key or button is held and [`App::is_busy`](crate::App::is_busy) is
-///   false. A paint animation's own steps, as a caret's blink, neither count nor end it. An app that
-///   waits for work says so through `is_busy`, and one that polls asks for a later frame. Only a
+///   [`Recorder::request_repaint_after`](crate::widget::Recorder::request_repaint_after) shorter
+///   than one refresh, and for 600 frames and 10 s records what it recorded before and paints
+///   nothing, while no other window changes either and no key or button is held. A paint
+///   animation's own steps, as a caret's blink, neither count nor end it. An app that waits for
+///   work has it [wake](crate::Waker) the window, and one that polls asks for a later frame. Only a
 ///   window on screen looks for it: a headless host runs the frames its caller asks for.
 /// - A **relayout loop**: the last pass of each of 9 frames in a row asks for another, by
 ///   a layout that moves what the pass read, as

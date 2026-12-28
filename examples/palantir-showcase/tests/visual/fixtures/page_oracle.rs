@@ -10,7 +10,9 @@ use palantir::{
     PointerButton, PointerKind, WheelDelta,
 };
 use palantir_showcase::Shell;
+use palantir_showcase::internals as first;
 use palantir_showcase2::Page;
+use palantir_showcase2::internals as second;
 use palantir_tests::internals::oracle::Oracle;
 
 /// Small, so a page scrolls and wraps.
@@ -73,6 +75,8 @@ impl Step {
 struct Session<S: App> {
     h: Harness<S::Action>,
     shell: S,
+    /// Whether a job of the shell runs, which can change what the next frame shows.
+    is_job_busy: fn(&S) -> bool,
     oracle: Oracle,
     held: Option<PointerButton>,
     /// When the next frame runs: the harness's clock, or later where a reduced frame rate holds it.
@@ -86,12 +90,13 @@ struct Session<S: App> {
 }
 
 impl<S: App> Session<S> {
-    fn open(open: impl FnOnce(Assets) -> S) -> Self {
+    fn open(open: impl FnOnce(Assets) -> S, is_job_busy: fn(&S) -> bool) -> Self {
         let h = Harness::builder(SURFACE).actions().build();
         let shell = open(h.assets());
         Self {
             h,
             shell,
+            is_job_busy,
             oracle: Oracle::default(),
             held: None,
             now: Duration::ZERO,
@@ -137,7 +142,7 @@ impl<S: App> Session<S> {
         self.settled = report.paint == FramePaint::Skip
             && !report.repaint_requested
             && !due
-            && !self.shell.is_busy()
+            && !(self.is_job_busy)(&self.shell)
             && !self.h.has_pending_wake();
         report
     }
@@ -170,11 +175,17 @@ impl<S: App> Session<S> {
 }
 
 /// A session of `steps` on the page `open` makes, for each of `seeds`; the inert events checked.
-fn walk<S: App>(open: impl Fn(Assets) -> S, page: &str, seeds: &[u64], steps: usize) -> usize {
+fn walk<S: App>(
+    open: impl Fn(Assets) -> S,
+    is_job_busy: fn(&S) -> bool,
+    page: &str,
+    seeds: &[u64],
+    steps: usize,
+) -> usize {
     seeds
         .iter()
         .map(|&seed| {
-            let mut session = Session::open(&open);
+            let mut session = Session::open(&open, is_job_busy);
             let label = format!("{page} seed {seed}");
             session.run(&mut SeededRng::new(seed), steps, &label);
             session.inert
@@ -188,6 +199,7 @@ fn walk_first(seeds: &[u64], steps: usize) -> usize {
         .map(|page| {
             walk(
                 |assets| Shell::open(page, assets),
+                first::is_job_busy,
                 &format!("page {page}"),
                 seeds,
                 steps,
@@ -202,7 +214,13 @@ fn walk_second(seeds: &[u64], steps: usize) -> usize {
         .into_iter()
         .map(|page| {
             let open = |assets| palantir_showcase2::Shell::open(page, assets);
-            walk(open, &format!("{page:?}"), seeds, steps)
+            walk(
+                open,
+                second::is_job_busy,
+                &format!("{page:?}"),
+                seeds,
+                steps,
+            )
         })
         .sum()
 }

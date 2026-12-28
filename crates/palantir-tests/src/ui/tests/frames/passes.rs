@@ -453,33 +453,12 @@ fn two_windows_in_one_loop_stop_each_other() {
     assert_eq!(loops.count(), 2, "{logged:?}");
 }
 
-/// An app that records by a closure and says whether it is busy.
-struct MaybeBusy<F> {
-    record: RefCell<F>,
-    busy: bool,
-}
-
-impl<F: FnMut(&mut Ui)> App for MaybeBusy<F> {
-    type Action = Infallible;
-
-    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
-
-    fn record(&self, frame: Frame<'_, Infallible>) {
-        let ui = frame.keep();
-        (self.record.borrow_mut())(ui);
-    }
-
-    fn is_busy(&self) -> bool {
-        self.busy
-    }
-}
-
 /// What a frame did, over 6 frames of an app that asks for the next in each. One that records what
 /// it did and paints nothing is a step of an idle loop, which names the ask, by an ask at once or
 /// one sooner than a refresh; the first is not, as it came of no ask, nor is one that asks for a
-/// later frame or that came of a wake, a query or a motion as well. A frame that moves something, though
-/// clipped out of view, shows a GPU view which repaints, refills an image, or runs with a key held
-/// or a busy app changed something. One that painted a step of a paint animation alone is neither.
+/// later frame or that came of a wake, a query or a motion as well. A frame that moves something,
+/// though clipped out of view, shows a GPU view which repaints, refills an image or runs with a key
+/// held changed something. One that painted a step of a paint animation alone is neither.
 #[test]
 fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -492,7 +471,6 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
         ShowsGpuOutOfView,
         RefillsImage,
         HoldsKey,
-        IsBusy,
         IsWoken,
         IsQueried,
         Animates,
@@ -568,10 +546,7 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
                 }
                 asks_at = above..line!();
             };
-            let recorded = h.frame_app_recorded(&mut MaybeBusy {
-                record: RefCell::new(&mut record),
-                busy: does == Does::IsBusy,
-            });
+            let recorded = h.frame_app_recorded(&mut recorded_app(&mut record));
             steps.push(match recorded.activity {
                 FrameActivity::Changed => Did::Changed,
                 FrameActivity::Animated => Did::Animated,
@@ -596,7 +571,6 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
         (Does::ShowsGpuOutOfView, Did::Changed),
         (Does::RefillsImage, Did::Changed),
         (Does::HoldsKey, Did::Changed),
-        (Does::IsBusy, Did::Changed),
         (Does::IsWoken, Did::Still),
         (Does::IsQueried, Did::Still),
         (Does::Animates, Did::Still),

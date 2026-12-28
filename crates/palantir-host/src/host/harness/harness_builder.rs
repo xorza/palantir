@@ -65,8 +65,6 @@ pub(super) struct SettlePace {
     pub(super) frame_dt: Duration,
     /// The frames that ask for another before the window reads as unsettled.
     pub(super) settle_frames: NonZeroU32,
-    /// The real time a settle waits for a wake while the app is busy.
-    pub(super) background_wait: Duration,
 }
 
 /// The settings a [`Harness`] opens with. [`Harness::builder`] sets the defaults each setter
@@ -93,7 +91,6 @@ impl HarnessBuilder {
             pace: SettlePace {
                 frame_dt: Duration::from_nanos(16_666_667),
                 settle_frames: NonZeroU32::new(600).unwrap(),
-                background_wait: Duration::from_secs(30),
             },
             warm: true,
             actions: PhantomData,
@@ -200,17 +197,8 @@ impl<A: 'static> HarnessBuilder<A> {
 
     /// The frames that ask for another a session's [settle](crate::AgentWindow::settle) runs
     /// before the window reads as unsettled; 600 by default, ten seconds at 60 frames a second.
-    /// Frames of a busy app, those its wakes bring and those it asks for, do not count.
     pub const fn settle_frames(mut self, frames: NonZeroU32) -> Self {
         self.pace.settle_frames = frames;
-        self
-    }
-
-    /// How long, in real time, a session's [settle](crate::AgentWindow::settle) waits for a
-    /// [wake](palantir_core::Waker) while the app [is busy](palantir_core::App::is_busy) and asks
-    /// no frame; 30 s by default. Twenty of it bound the settle of an app that stays busy.
-    pub const fn background_wait(mut self, wait: Duration) -> Self {
-        self.pace.background_wait = wait;
         self
     }
 

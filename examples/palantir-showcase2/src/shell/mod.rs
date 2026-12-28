@@ -20,7 +20,6 @@ use crate::catalog;
 use crate::demos::respond::windows::{self, WindowsAction};
 use crate::entry::{Entry, PageKind};
 use crate::frame_counts::FrameCounts;
-use crate::job::Job;
 use crate::look::kit::{Kit, Kits};
 use crate::look::tokens::{M, Tokens};
 use crate::page::Page;
@@ -147,11 +146,6 @@ impl App for Shell {
         let window = frame.token();
         let ui = frame.begin(self.app.settings.clone());
         self.show(window, ui);
-    }
-
-    /// A background job runs off the frame and wakes the window as it steps.
-    fn is_busy(&self) -> bool {
-        self.app.job.as_ref().is_some_and(Job::is_busy)
     }
 }
 
