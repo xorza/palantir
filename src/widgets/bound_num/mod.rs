@@ -1,18 +1,65 @@
-//! The numeric target a value widget writes through.
+//! [`Numeric`]: the numbers a value widget takes, and the target it reads and writes one through.
 
-use crate::primitives::math::libm_ext::Libm;
-use crate::primitives::text::interned_str::InternedStr;
-use crate::ui::Ui;
-use crate::widgets::axis_keys::{AxisEnd, Travel};
+use std::fmt;
 use std::num::IntErrorKind;
 use std::ops::{Range, RangeInclusive};
 
-/// The numeric target a value widget writes through: an `f32`, `f64`, `i32` or `i64`, borrowed
-/// mutably, so a caller binds its own field with no cast. Built through `From`, e.g.
-/// `DragValue::new(&mut my_i64)`. A closed set of the crate's scalars, as egui's `Numeric`
-/// trait covers its own. Opaque, so `From` is the one way in.
+use crate::primitives::math::libm_ext::Libm;
+use crate::primitives::text::interned_str::InternedStr;
+use crate::ui::recorder::Recorder;
+use crate::widgets::axis_keys::{AxisEnd, Travel};
+
+/// The numeric target a value widget's one body reads and writes, whatever the number's type: an
+/// `f32`, `f64`, `i32` or `i64`, borrowed. Opaque, so [`sealed::Bind`] is the one way in.
+#[expect(
+    unnameable_types,
+    reason = "sealed: `sealed::Bind` names it, code outside the crate never does"
+)]
 #[derive(Debug)]
 pub struct BoundNum<'a>(Repr<'a>);
+
+/// A number a [`Slider`](crate::Slider) or a [`DragValue`](crate::DragValue) takes and hands back:
+/// `f32`, `f64`, `i32` or `i64`, as egui's `Numeric` covers its own. Sealed.
+pub trait Numeric: sealed::Bind + Copy + 'static {}
+
+impl<T: sealed::Bind + Copy + 'static> Numeric for T {}
+
+pub(crate) mod sealed {
+    use crate::widgets::bound_num::{BoundNum, Repr};
+
+    #[expect(
+        unnameable_types,
+        reason = "sealed: code outside the crate may use it, never name or implement it"
+    )]
+    pub trait Bind {
+        /// This number as the target a widget's one body, whatever the type, reads and writes.
+        fn bind(&mut self) -> BoundNum<'_>;
+    }
+
+    impl Bind for i32 {
+        fn bind(&mut self) -> BoundNum<'_> {
+            BoundNum(Repr::I32(self))
+        }
+    }
+
+    impl Bind for i64 {
+        fn bind(&mut self) -> BoundNum<'_> {
+            BoundNum(Repr::I64(self))
+        }
+    }
+
+    impl Bind for f32 {
+        fn bind(&mut self) -> BoundNum<'_> {
+            BoundNum(Repr::F32(self))
+        }
+    }
+
+    impl Bind for f64 {
+        fn bind(&mut self) -> BoundNum<'_> {
+            BoundNum(Repr::F64(self))
+        }
+    }
+}
 
 /// The four targets a [`BoundNum`] binds.
 #[derive(Debug)]
@@ -371,7 +418,7 @@ impl BoundNum<'_> {
     }
 
     /// The value at `decimals` places, then `suffix`, interned for this frame.
-    pub(crate) fn label(&self, ui: &mut Ui, decimals: usize, suffix: &str) -> InternedStr {
+    pub(crate) fn label(&self, ui: &mut Recorder, decimals: usize, suffix: &str) -> InternedStr {
         match &self.0 {
             Repr::I32(v) => ui.fmt(format_args!("{}{suffix}", **v)),
             Repr::I64(v) => ui.fmt(format_args!("{}{suffix}", **v)),
@@ -380,12 +427,13 @@ impl BoundNum<'_> {
         }
     }
 
-    pub(crate) fn edit_string(&self) -> String {
+    /// The value with every digit it holds, as its editor shows it.
+    pub(crate) fn edit_text(&self) -> impl fmt::Display {
         match &self.0 {
-            Repr::I32(v) => v.to_string(),
-            Repr::I64(v) => v.to_string(),
-            Repr::F32(v) => format!("{:?}", **v),
-            Repr::F64(v) => format!("{:?}", **v),
+            Repr::I32(v) => EditText::Whole(i64::from(**v)),
+            Repr::I64(v) => EditText::Whole(**v),
+            Repr::F32(v) => EditText::Single(**v),
+            Repr::F64(v) => EditText::Double(**v),
         }
     }
 
@@ -425,32 +473,25 @@ impl BoundNum<'_> {
     }
 }
 
+/// What [`BoundNum::edit_text`] writes, a float the shortest way that reads back exactly.
+enum EditText {
+    Whole(i64),
+    Single(f32),
+    Double(f64),
+}
+
+impl fmt::Display for EditText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Whole(v) => write!(f, "{v}"),
+            Self::Single(v) => write!(f, "{v:?}"),
+            Self::Double(v) => write!(f, "{v:?}"),
+        }
+    }
+}
+
 /// The `f64`s an `i64` holds, the whole ones among them.
 const I64_SPAN: Range<f64> = i64::MIN as f64..-(i64::MIN as f64);
-
-impl<'a> From<&'a mut i32> for BoundNum<'a> {
-    fn from(v: &'a mut i32) -> Self {
-        Self(Repr::I32(v))
-    }
-}
-
-impl<'a> From<&'a mut f32> for BoundNum<'a> {
-    fn from(v: &'a mut f32) -> Self {
-        Self(Repr::F32(v))
-    }
-}
-
-impl<'a> From<&'a mut i64> for BoundNum<'a> {
-    fn from(v: &'a mut i64) -> Self {
-        Self(Repr::I64(v))
-    }
-}
-
-impl<'a> From<&'a mut f64> for BoundNum<'a> {
-    fn from(v: &'a mut f64) -> Self {
-        Self(Repr::F64(v))
-    }
-}
 
 /// The whole step nearest `offset`; the saturating cast pins huge travel and maps
 /// NaN to 0.

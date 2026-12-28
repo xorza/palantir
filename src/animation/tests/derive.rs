@@ -27,11 +27,12 @@ struct AllSnap {
     b: u16,
 }
 
-/// One tolerance for the whole struct: `0.5`, a power of two, so its square divides exactly.
+/// One tolerance on every field: `0.5`, a power of two, so its square divides exactly.
 #[derive(Clone, Copy, Debug, PartialEq, Lerp, Animatable)]
-#[animate(settle_eps = 0.5)]
 struct Scaled {
+    #[animate(settle_eps = 0.5)]
     a: f32,
+    #[animate(settle_eps = 0.5)]
     b: f32,
 }
 
@@ -54,7 +55,7 @@ struct Mixed {
 
 /// Generic over the animated field.
 #[derive(Clone, Copy, Debug, PartialEq, Lerp, Animatable)]
-struct Pair<T: Animatable + Copy> {
+struct Pair<T: Lerp + Animatable + Copy> {
     first: T,
     second: T,
 }

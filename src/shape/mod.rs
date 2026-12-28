@@ -27,6 +27,8 @@ pub(crate) mod stroke_bounds;
 pub(crate) mod text;
 pub(crate) mod triangle;
 
+use glam::Vec2;
+
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::mesh::Mesh;
 use crate::primitives::geometry::quadratic_bezier::QuadraticBezier;
@@ -42,9 +44,8 @@ use crate::shape::rect::RectShape;
 use crate::shape::text::TextShape;
 use crate::shape::triangle::TriangleShape;
 use crate::text::glyph_font::GlyphFont;
-use glam::Vec2;
 
-/// A shape that `P` covers, as [`Ui::add_shape`](crate::Ui::add_shape) joins them. Sealed.
+/// A shape that `P` covers, as [`Recorder::add_shape`](crate::widget::Recorder::add_shape) joins them. Sealed.
 ///
 /// - A rect takes anything `Into<`[`Paint`](crate::Paint)`>`: the paint, or a color, a brush, a
 ///   gradient, a border or a shadow as that part alone; a
@@ -74,19 +75,17 @@ pub(crate) mod sealed {
         /// What `P` becomes before the draw borrows it: a box's [`Paint`](crate::Paint), or `P`.
         type Prepared;
 
-        fn prepare(paint: P) -> Self::Prepared;
-
         /// Panics unless `paint` holds its kinds and is one this shape's pipeline draws; the shape
         /// checked its own values where it was built.
         #[track_caller]
-        fn check(&self, paint: &Self::Prepared);
+        fn prepare(&self, paint: P) -> Self::Prepared;
 
         fn draw<'a>(&'a self, paint: &'a Self::Prepared) -> Draw<'a>;
     }
 }
 
 /// Constructor namespace for the shapes: geometry alone, laid out in the owner's arranged rect or
-/// a rect of its own, which [`Ui::add_shape`](crate::Ui::add_shape) joins with a paint.
+/// a rect of its own, which [`Recorder::add_shape`](crate::widget::Recorder::add_shape) joins with a paint.
 #[derive(Clone, Copy, Debug)]
 pub struct Shape;
 
@@ -173,13 +172,13 @@ impl Shape {
 
     /// A shaped text run in `font`, single-line, top-left.
     ///
-    /// `text` is borrowed, owned, or a handle from [`crate::Ui::intern`] or [`crate::Ui::fmt`]; the
-    /// record copies borrowed and owned text into the frame's arena, as a widget's text is. A size
-    /// or line height too small to draw shapes nothing.
+    /// `text` is borrowed, owned, or a handle from [`crate::widget::Recorder::intern`] or
+    /// [`fmt!`](crate::fmt); the record copies borrowed and owned text into the frame's arena, as a
+    /// widget's text is. A size or line height too small to draw shapes nothing.
     ///
     /// # Panics
     ///
-    /// [`Ui::add_shape`](crate::Ui::add_shape) panics unless `font`'s size and line height are
+    /// [`Recorder::add_shape`](crate::widget::Recorder::add_shape) panics unless `font`'s size and line height are
     /// [lengths](crate::widget::domain::is_length).
     pub fn text<'a>(text: impl Into<TextInput<'a>>, font: GlyphFont) -> TextShape<'a> {
         TextShape::new(text.into(), font)
@@ -217,7 +216,7 @@ pub(crate) mod test_internals {
             reductions: Reductions::NONE,
             material_fallback: RgbaF32::TRANSPARENT,
         };
-        let paint = S::prepare(paint);
+        let paint = shape.prepare(paint);
         store.record(shape.draw(&paint), resolve)
     }
 
@@ -227,14 +226,6 @@ pub(crate) mod test_internals {
             &Image::from_srgba8(UVec2::new(width, 1), vec![0; width as usize * 4]).unwrap(),
             ImageRegistry::default(),
         )
-    }
-
-    /// `paint` prepared and checked against `shape` as `Ui::add_shape` does.
-    #[track_caller]
-    pub(crate) fn check<S: DrawWith<P>, P>(shape: &S, paint: P) -> S::Prepared {
-        let paint = S::prepare(paint);
-        shape.check(&paint);
-        paint
     }
 }
 

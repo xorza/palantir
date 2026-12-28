@@ -2,6 +2,9 @@
 //! checked against one computed from scratch, since a gate that misses an input paints stale pixels
 //! silently. [`Oracle::step`] runs a frame and then all of them.
 
+use std::cmp;
+use std::mem;
+
 use crate::cascade::Cascade;
 use crate::cascade::cascade_source::CascadeSource;
 use crate::cascade::engine::CascadeEngine;
@@ -16,10 +19,8 @@ use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::geometry::rect::Rect;
 use crate::renderer::repaint_scissors;
 use crate::text::shaped_text::ShapedText;
-use crate::ui::Ui;
+use crate::ui::app::App;
 use crate::ui::frame_report::{FrameReport, RecordedFrame};
-use std::cmp;
-use std::mem;
 
 /// The previous frame's paint rows, and the scratch the next check fills.
 #[derive(Debug, Default)]
@@ -33,28 +34,33 @@ pub struct Oracle {
 }
 
 impl Oracle {
-    /// Run exactly one frame of `record` on `h`, as [`Harness::step`] does, and every oracle over
-    /// it. The oracle sees each frame of `h`: one run past it leaves changes this one's damage does
+    /// Run exactly one frame of `record` on `h`, delivering nothing held, and every oracle over it.
+    /// The oracle sees each frame of `h`: one run past it leaves changes this one's damage does
     /// not hold.
     ///
     /// # Panics
     ///
     /// When a retained result differs from its cold counterpart, the damage misses a changed row or
     /// a backdrop keeps a capture of what is no longer under it, naming `label` and the node or row.
-    pub fn step(
+    pub fn step<A: 'static>(
         &mut self,
-        h: &mut Harness,
+        h: &mut Harness<A>,
         label: &str,
-        record: impl FnMut(&mut Ui),
+        app: &mut impl App<Action = A>,
     ) -> FrameReport {
-        let recorded = h.step_recorded(record);
+        let recorded = h.step_recorded(app);
         self.check_frame(h, &recorded, label);
         recorded.report()
     }
 
     /// Run every oracle against the frame `h` just ran, recorded as `recorded`; panics as
     /// [`Self::step`].
-    pub(crate) fn check_frame(&mut self, h: &Harness, recorded: &RecordedFrame, label: &str) {
+    pub(crate) fn check_frame<A: 'static>(
+        &mut self,
+        h: &Harness<A>,
+        recorded: &RecordedFrame,
+        label: &str,
+    ) {
         assert_layout_matches_cold(h, label);
         assert_cascade_matches_cold(h, label);
         self.check_damage(h, recorded, label);
@@ -62,7 +68,7 @@ impl Oracle {
 
     /// Rows in one frame and not the other, and overlaps whose paint order flipped, must sit inside
     /// the painted damage; compared per owner as a multiset of [`RowKey`]s.
-    fn check_damage(&mut self, h: &Harness, recorded: &RecordedFrame, label: &str) {
+    fn check_damage<A: 'static>(&mut self, h: &Harness<A>, recorded: &RecordedFrame, label: &str) {
         self.cur.clear();
         h.ui().cascade().owned_paints(
             h.ui().forest(),
@@ -143,7 +149,7 @@ impl Oracle {
     /// paint before it in the same order, none of them a backdrop found stale itself. A backdrop
     /// that reads past the footprint its key had is left out, as the ledger captures it whatever
     /// the damage says. Takes both frames' rows sorted.
-    fn check_backdrops(&self, h: &Harness, surface: Rect, label: &str) {
+    fn check_backdrops<A: 'static>(&self, h: &Harness<A>, surface: Rect, label: &str) {
         let dirty = h.frames().damage().dirty_backdrops();
         for (above, placed) in self.cur_backdrops.iter().enumerate() {
             let PlaneBackdrop { key, plan, .. } = placed.backdrop;
@@ -236,7 +242,7 @@ fn shows(rect: Rect, within: Rect) -> bool {
 /// every plane's result equals the last frame's: each node's arranged rect and scroll content, and
 /// each shaped run's extent and buffer key, as a stale measure can arrange at the right rect while
 /// it paints the text it was shaped to. `label` names the failure.
-pub(crate) fn assert_layout_matches_cold(h: &Harness, label: &str) {
+pub(crate) fn assert_layout_matches_cold<A: 'static>(h: &Harness<A>, label: &str) {
     let mut engine = LayoutEngine::new(h.ui().shaper().clone());
     let mut cold = Layout::default();
     engine.run(h.ui().forest(), h.ui().display().logical_rect(), &mut cold);
@@ -264,7 +270,7 @@ pub(crate) fn assert_layout_matches_cold(h: &Harness, label: &str) {
 
 /// Rebuild the cascade in full over the frame's layout and assert the retained one equals it; the
 /// layout oracle reports layout disagreements.
-fn assert_cascade_matches_cold(h: &Harness, label: &str) {
+fn assert_cascade_matches_cold<A: 'static>(h: &Harness<A>, label: &str) {
     let mut cold = Cascade::default();
     CascadeEngine::default().run(
         CascadeSource {

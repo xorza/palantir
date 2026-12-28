@@ -7,10 +7,10 @@ use palantir::glam::{UVec2, Vec2};
 use palantir::internals::oracle::Oracle;
 use palantir::internals::seeded_rng::SeededRng;
 use palantir::{
-    AgentWindow, App, FramePaint, FrameReport, Harness, InputDelta, InputEvent, InputPolicy, Key,
+    AgentWindow, App, Assets, FramePaint, FrameReport, Harness, InputDelta, InputEvent, Key,
     PointerButton, PointerKind, WheelDelta,
 };
-use palantir_showcase::{MAIN_WINDOW, Shell};
+use palantir_showcase::Shell;
 use palantir_showcase2::Page;
 
 /// Small, so a page scrolls and wraps.
@@ -67,11 +67,11 @@ impl Step {
     }
 }
 
-/// The tour open on one page, every frame of it checked. It records on every event, so an inert one
-/// gets its frame.
+/// The tour open on one page, every frame of it checked. An inert event gets its frame too, which a
+/// window on screen would not run.
 #[derive(Debug)]
-struct Session<S> {
-    h: Harness,
+struct Session<S: App> {
+    h: Harness<S::Action>,
     shell: S,
     oracle: Oracle,
     held: Option<PointerButton>,
@@ -86,9 +86,9 @@ struct Session<S> {
 }
 
 impl<S: App> Session<S> {
-    fn open(shell: S) -> Self {
-        let mut h = Harness::new(SURFACE);
-        h.ui_mut().set_input_policy(InputPolicy::Always);
+    fn open(open: impl FnOnce(Assets) -> S) -> Self {
+        let h = Harness::builder(SURFACE).actions().build();
+        let shell = open(h.assets());
         Self {
             h,
             shell,
@@ -131,10 +131,7 @@ impl<S: App> Session<S> {
     }
 
     fn frame(&mut self, label: &str) -> FrameReport {
-        let shell = &mut self.shell;
-        let report = self
-            .oracle
-            .step(&mut self.h, label, |ui| shell.record(MAIN_WINDOW, ui));
+        let report = self.oracle.step(&mut self.h, label, &mut self.shell);
         self.now = self.now.max(report.earliest_repaint_at.unwrap_or_default());
         let due = report.repaint_at.is_some_and(|at| at <= self.now);
         self.settled = report.paint == FramePaint::Skip
@@ -173,11 +170,11 @@ impl<S: App> Session<S> {
 }
 
 /// A session of `steps` on the page `open` makes, for each of `seeds`; the inert events checked.
-fn walk<S: App>(open: impl Fn() -> S, page: &str, seeds: &[u64], steps: usize) -> usize {
+fn walk<S: App>(open: impl Fn(Assets) -> S, page: &str, seeds: &[u64], steps: usize) -> usize {
     seeds
         .iter()
         .map(|&seed| {
-            let mut session = Session::open(open());
+            let mut session = Session::open(&open);
             let label = format!("{page} seed {seed}");
             session.run(&mut SeededRng::new(seed), steps, &label);
             session.inert
@@ -188,7 +185,14 @@ fn walk<S: App>(open: impl Fn() -> S, page: &str, seeds: &[u64], steps: usize) -
 /// [`walk`] over each page of the first tour.
 fn walk_first(seeds: &[u64], steps: usize) -> usize {
     (0..Shell::PAGE_COUNT)
-        .map(|page| walk(|| Shell::open(page), &format!("page {page}"), seeds, steps))
+        .map(|page| {
+            walk(
+                |assets| Shell::open(page, assets),
+                &format!("page {page}"),
+                seeds,
+                steps,
+            )
+        })
         .sum()
 }
 
@@ -197,7 +201,7 @@ fn walk_second(seeds: &[u64], steps: usize) -> usize {
     Page::ALL
         .into_iter()
         .map(|page| {
-            let open = || palantir_showcase2::Shell::open(page);
+            let open = |assets| palantir_showcase2::Shell::open(page, assets);
             walk(open, &format!("{page:?}"), seeds, steps)
         })
         .sum()
@@ -217,11 +221,14 @@ fn each_page_of_the_second_tour_holds_through_a_session() {
 
 /// The pages of `pages` that never come to rest once open, with no input, and why: each has a widget that
 /// asks for a frame in every frame, which a window on screen would run for as long as it shows.
-fn restless<S: App>(pages: impl IntoIterator<Item = (String, S)>) -> Vec<String> {
+fn restless<S: App, O: FnOnce(Assets) -> S>(
+    pages: impl IntoIterator<Item = (String, O)>,
+) -> Vec<String> {
     pages
         .into_iter()
-        .filter_map(|(label, mut shell)| {
-            let mut h = Harness::new(SURFACE);
+        .filter_map(|(label, open)| {
+            let mut h = Harness::builder(SURFACE).actions().build();
+            let mut shell = open(h.assets());
             let settled = h.session(&mut shell).settle();
             settled.err().map(|error| format!("{label}: {error}"))
         })
@@ -230,11 +237,17 @@ fn restless<S: App>(pages: impl IntoIterator<Item = (String, S)>) -> Vec<String>
 
 #[test]
 fn each_page_comes_to_rest() {
-    let first = (0..Shell::PAGE_COUNT).map(|page| (format!("page {page}"), Shell::open(page)));
+    let first = (0..Shell::PAGE_COUNT).map(|page| {
+        (format!("page {page}"), move |assets| {
+            Shell::open(page, assets)
+        })
+    });
     assert_eq!(restless(first), Vec::<String>::new());
-    let second = Page::ALL
-        .into_iter()
-        .map(|page| (format!("{page:?}"), palantir_showcase2::Shell::open(page)));
+    let second = Page::ALL.into_iter().map(|page| {
+        (format!("{page:?}"), move |assets| {
+            palantir_showcase2::Shell::open(page, assets)
+        })
+    });
     assert_eq!(restless(second), Vec::<String>::new());
 }
 

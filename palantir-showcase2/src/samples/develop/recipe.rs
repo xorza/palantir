@@ -38,6 +38,33 @@ impl Default for Recipe {
     }
 }
 
+/// A setting and the value it takes; the curves bend by a [press and a
+/// drag](crate::samples::develop::DevelopAction).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RecipeChange {
+    Exposure(f32),
+    Warmth(f32),
+    Contrast(f32),
+    Highlights(f32),
+    Shadows(f32),
+    Saturation(f32),
+    Tint(RgbaF32),
+}
+
+impl Recipe {
+    pub(super) const fn set(&mut self, change: RecipeChange) {
+        match change {
+            RecipeChange::Exposure(exposure) => self.exposure = exposure,
+            RecipeChange::Warmth(warmth) => self.warmth = warmth,
+            RecipeChange::Contrast(contrast) => self.contrast = contrast,
+            RecipeChange::Highlights(highlights) => self.highlights = highlights,
+            RecipeChange::Shadows(shadows) => self.shadows = shadows,
+            RecipeChange::Saturation(saturation) => self.saturation = saturation,
+            RecipeChange::Tint(tint) => self.tint = tint,
+        }
+    }
+}
+
 /// What a curve bends.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Channel {
@@ -168,12 +195,34 @@ mod tests {
     use palantir::glam::{Vec2, Vec3};
 
     use crate::samples::develop::curve::Curve;
-    use crate::samples::develop::recipe::{RawTexel, Recipe, Tables};
+    use crate::samples::develop::recipe::{RawTexel, Recipe, RecipeChange, Tables};
 
     fn printed(recipe: &Recipe, raw: Vec3) -> Vec3 {
         let mut tables = Tables::new();
         tables.set(recipe);
         tables.print(RawTexel::of(raw))
+    }
+
+    /// Each change sets its own setting and no other.
+    #[test]
+    fn each_change_sets_its_own_setting() {
+        let stock = Recipe::default();
+        let tint = RgbaF32::srgb(0.0, 0.0, 1.0);
+        #[rustfmt::skip]
+        let each = [
+            (RecipeChange::Exposure(0.5), Recipe { exposure: 0.5, ..stock }),
+            (RecipeChange::Warmth(0.5), Recipe { warmth: 0.5, ..stock }),
+            (RecipeChange::Contrast(0.5), Recipe { contrast: 0.5, ..stock }),
+            (RecipeChange::Highlights(0.5), Recipe { highlights: 0.5, ..stock }),
+            (RecipeChange::Shadows(0.5), Recipe { shadows: 0.5, ..stock }),
+            (RecipeChange::Saturation(0.5), Recipe { saturation: 0.5, ..stock }),
+            (RecipeChange::Tint(tint), Recipe { tint, ..stock }),
+        ];
+        for (change, expected) in each {
+            let mut recipe = stock;
+            recipe.set(change);
+            assert_eq!(recipe, expected, "{change:?}");
+        }
     }
 
     /// Each setting does its own thing to a dim orange and leaves what it should not touch.

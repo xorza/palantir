@@ -24,9 +24,10 @@
 //! cosmic-text's `shape-run-cache`, which builds a `String` key for every run it looks up and
 //! trims by walking its whole map each frame.
 
+use crate::common::counters::TestOnly;
 use crate::common::expiry_wheel::ExpiryWheel;
 use crate::text::cosmic::cache_entry::{CacheEntry, ShapedBuffer};
-use crate::text::cosmic::counters::CacheCounters;
+use crate::text::cosmic::counters::CacheCounts;
 use crate::text::cosmic::glyph_ink::LineOverhang;
 use crate::text::cosmic::shape_store::ShapeStore;
 use crate::text::cosmic::text_cut::TextCut;
@@ -87,7 +88,7 @@ pub(super) struct ShapedBufferCache {
     ///
     /// It can jump or stall, as record advances it while the backend sweeps on submit: fine for
     /// an age comparison, never a `frame % INTERVAL == 0` gate. It counts host frames: N windows
-    /// painting together tick it once per round (`FrameRuntime::tick_text_clock`).
+    /// painting together tick it once per round (`Engines::open_frame`).
     frame: u64,
     /// Which keys come due on which frame. A wheel, not an earliest-`keep_until` gate: a key
     /// changing every frame would re-pin that minimum and walk the whole map each frame.
@@ -95,7 +96,7 @@ pub(super) struct ShapedBufferCache {
     recycle_pool: RecyclePool,
     /// How many reuse rows answer through each key, over every window's. No key is here at zero.
     held: FxHashMap<TextShapeKey, u32>,
-    pub(super) counters: CacheCounters,
+    pub(super) counters: TestOnly<CacheCounts>,
 }
 
 impl Drop for ShapedBufferCache {
@@ -116,7 +117,7 @@ impl Default for ShapedBufferCache {
             expiry: ExpiryWheel::with_keep(KEEP_FRAMES),
             recycle_pool: RecyclePool::default(),
             held: FxHashMap::default(),
-            counters: CacheCounters::default(),
+            counters: TestOnly::default(),
         }
     }
 }
@@ -148,7 +149,7 @@ impl ShapedBufferCache {
             return None;
         };
         if !slot.get().shaped.holds(text) {
-            self.counters.collisions.bump();
+            self.counters.edit(|counts| counts.collisions += 1);
             let entry = slot.remove();
             if entry.shaped.cut.is_none() {
                 self.shapes.left(key);
@@ -158,7 +159,7 @@ impl ShapedBufferCache {
         }
         let entry = slot.into_mut();
         entry.touch(key, self.frame);
-        self.counters.hits.bump();
+        self.counters.edit(|counts| counts.hits += 1);
         Some(entry)
     }
 
@@ -227,7 +228,7 @@ impl ShapedBufferCache {
     pub(super) fn insert(&mut self, key: TextShapeKey, shaped: ShapedBuffer) {
         // Counted here, not per `shape_until_scroll`: one cached run is one tally even if the
         // truncation back-off reshapes. The ellipsis probe isn't counted.
-        self.counters.shapes.bump();
+        self.counters.edit(|counts| counts.shapes += 1);
         let dies_at = self.probation_dies_at();
         let ticket_seq = self.expiry.schedule(key, dies_at);
         if shaped.cut.is_none() {
@@ -273,7 +274,7 @@ impl ShapedBufferCache {
         let Some(entry) = self.entries.get_mut(&key) else {
             return;
         };
-        self.counters.supersedes.bump();
+        self.counters.edit(|counts| counts.supersedes += 1);
         // Never extends a life: an entry already closer to expiry keeps its deadline.
         if entry.dies_at > dies_at {
             entry.dies_at = dies_at;
@@ -313,7 +314,7 @@ impl ShapedBufferCache {
                 // Re-filed under the same serial, so the entry's stamp still names it.
                 return Some(entry.dies_at);
             }
-            counters.expiries.bump();
+            counters.edit(|counts| counts.expiries += 1);
             let entry = entries.remove(&key).expect("read above");
             let whole = entry.shaped.cut.is_none();
             let recycled = Recycled::of(entry);
@@ -413,8 +414,6 @@ impl RecyclePool {
 #[cfg(test)]
 pub(crate) mod test_internals {
     use super::*;
-    use crate::common::counters::CounterSet;
-    use crate::text::cosmic::counters::CacheCounts;
     use crate::text::extent::TextExtent;
 
     impl ShapedBufferCache {
@@ -447,7 +446,7 @@ pub(crate) mod test_internals {
         }
 
         pub(crate) fn counts(&self) -> CacheCounts {
-            self.counters.counts()
+            *self.counters.get()
         }
 
         pub(crate) fn extent(&self, key: TextShapeKey) -> Option<TextExtent> {

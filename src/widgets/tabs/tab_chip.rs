@@ -4,7 +4,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::text::interned_str::InternedStr;
 use crate::text::wrap::TextWrap;
 use crate::theme::text_style::TextStyle;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
 use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::text::Text;
@@ -33,7 +33,7 @@ pub struct TabChip {
 impl TabChip {
     /// Records the label in the look's ink, ellipsized at
     /// [`TabsTheme::max_width`](crate::TabsTheme::max_width): the content a chip shows by default.
-    pub fn show_label(&self, ui: &mut Ui) {
+    pub fn show_label(&self, ui: &mut Recorder) {
         Text::new(self.label)
             .id(self.id.with("label"))
             .style(&self.text)

@@ -20,10 +20,11 @@
 //! alone. In steady state rows go unconsulted (the layout measure cache skips whole subtrees),
 //! so the `text_shape/reuse_layer/*` bench (`src/text/bench.rs`) is an upper bound.
 
-use crate::primitives::layout::offer;
+use rustc_hash::FxHashMap;
 
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdSet};
 use crate::primitives::layout::align::HAlign;
+use crate::primitives::layout::offer;
 use crate::text::extent::TextExtent;
 use crate::text::key::{TextShapeKey, WrapBound};
 use crate::text::request::TextShapeRequest;
@@ -31,7 +32,6 @@ use crate::text::root::TextRoot;
 use crate::text::shaped_text::ShapedText;
 use crate::text::shaper::TextShaper;
 use crate::text::wrap::{TextWrap, WrapCommit, WrapFloor};
-use rustc_hash::FxHashMap;
 
 /// Both entry points take the run's unbounded request and derive every bounded key from it; a
 /// pre-bounded one would key a row off the wrong identity, so it is asserted.
@@ -87,7 +87,7 @@ impl TextSystem {
     /// Drops every reuse row when the font database has moved, reporting whether it did; the
     /// caller owes the layout measure cache the same. A font load changes a row's answer without
     /// changing its key (see [`TextShaper::font_epoch`]). Pulled once per layout run so
-    /// `Ui::load_font` stays `&self`.
+    /// `Assets::load_font` needs no window.
     pub(crate) fn sync_fonts(&mut self) -> bool {
         let epoch = self.shaper.font_epoch();
         if self.font_epoch == epoch {
@@ -117,7 +117,7 @@ impl TextSystem {
     /// demote.
     ///
     /// Closes the `FramePlan::FullRecord` frame, the only kind with a `removed` set. Does not
-    /// advance the shared text clock (`FrameRuntime::tick_text_clock` does). Probes per removed
+    /// advance the shared text clock (`Engines::open_frame` does). Probes per removed
     /// widget instead of walking the table, whose cost is the session's peak.
     pub(crate) fn end_frame(&mut self, removed: &WidgetIdSet) {
         #[expect(

@@ -23,7 +23,7 @@ fn wrap_hstack_justify_per_line() {
         rig.run(SURFACE, |rec| {
             outer(rec, |rec| {
                 let wrap = Widget::wrap_hstack()
-                    .size((Sizing::fixed(200.0), Sizing::HUG))
+                    .size((200.0, Sizing::HUG))
                     .gap(10.0)
                     .justify(*justify);
                 rec.node("w", wrap, |rec| {
@@ -44,13 +44,11 @@ fn wrap_hstack_fill_main_child_treated_as_hug_for_now() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
         outer(rec, |rec| {
-            let wrap = Widget::wrap_hstack()
-                .size((Sizing::fixed(300.0), Sizing::HUG))
-                .gap(10.0);
+            let wrap = Widget::wrap_hstack().size((300.0, Sizing::HUG)).gap(10.0);
             rec.node("w", wrap, |rec| {
                 cell(rec, "fixed-a", Size::new(60.0, 20.0));
                 let filler = Widget::leaf()
-                    .size((Sizing::FILL, Sizing::fixed(20.0)))
+                    .size((Sizing::FILL, 20.0))
                     // min_size makes Fill measurable as a positive number without leftover distribution.
                     .min_size((40.0, 0.0));
                 rec.leaf("filler", filler);

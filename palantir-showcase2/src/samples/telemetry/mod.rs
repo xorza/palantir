@@ -4,16 +4,18 @@
 mod chart;
 mod night;
 
+use std::array;
 use std::f32::consts::PI;
 use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Align, Button, Configure, Grid, GridCell, InternedStr, Justify, LineCap, LineJoin, Panel,
-    ProgressBar, Rect, RgbaF32, Scroll, Sense, Shape, Size, SizeSpec, Sizing, Slider, Stroke, Text,
-    Track, Ui, VAlign, WidgetId, fmt,
+    Align, BarMode, Button, Configure, Grid, GridCell, InternedStr, Justify, LineCap, LineJoin,
+    Panel, PointerButton, ProgressBar, Rect, RgbaF32, Scroll, Sense, Shape, Size, SizeSpec, Sizing,
+    Slider, Stroke, Text, Track, VAlign, WidgetId, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Gesture, PageKind, source};
 use crate::look::kit::Kit;
@@ -29,17 +31,28 @@ pub(crate) const ENTRY: &Entry = &Entry {
     blurb: "One night at the telescope: play it, or drag along a chart to any hour.",
     gestures: &[Gesture::Act("drag")],
     source: source!("src/samples/telemetry/mod.rs"),
+    prepare: |app| {
+        let now = app.now;
+        app.samples.telemetry.advance(now);
+    },
     show,
 };
 
+/// What a person does at the night.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TelemetryAction {
+    /// Play it, or stop it.
+    Toggle,
+    /// Go to this hour, and stop there.
+    Seek(f32),
+}
+
 #[derive(Debug)]
-struct Telemetry {
+pub(crate) struct Telemetry {
     /// Hours into the night.
     at: f32,
     /// The last frame's time while the night plays.
     plays: Option<Duration>,
-    /// The points of the chart under way, kept so a frame allocates none.
-    points: Vec<Vec2>,
 }
 
 impl Default for Telemetry {
@@ -47,7 +60,6 @@ impl Default for Telemetry {
         Self {
             at: 4.5,
             plays: None,
-            points: Vec::new(),
         }
     }
 }
@@ -55,6 +67,13 @@ impl Default for Telemetry {
 impl Telemetry {
     /// Hours of the night a second plays.
     const HOURS_PER_S: f32 = 0.5;
+
+    pub(crate) fn update(&mut self, action: TelemetryAction, now: Duration) {
+        match action {
+            TelemetryAction::Toggle => self.toggle(now),
+            TelemetryAction::Seek(at) => self.seek(at),
+        }
+    }
 
     fn toggle(&mut self, now: Duration) {
         if self.plays.take().is_none() {
@@ -91,62 +110,54 @@ const PAIRED_W: f32 = 900.0;
 /// A card's height when they stand one under another.
 const STACKED_H: f32 = 280.0;
 
-fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
-    ui.with_singleton::<Telemetry, _>(|ui, state| {
-        state.advance(ui.now());
-        if state.plays.is_some() {
-            ui.request_repaint();
-        }
-        let scrub = ui.response_for(seeing_id());
-        if scrub.is_pressed()
-            && let (Some(at), Some(rect)) = (scrub.pointer_local, scrub.layout_rect)
-        {
-            state.seek(Chart::along(rect.size.w, at.x) * HOURS);
-        }
-        Part::of(Page::Frames, SizeSpec::FILL_W).show(ui, app, k, |ui, _| transport(ui, k, state));
+fn show(ui: &mut Ui, app: &AppState, k: Kit) {
+    let state = &app.samples.telemetry;
+    if state.plays.is_some() {
+        ui.request_repaint();
+    }
+    Part::of(Page::Frames, SizeSpec::FILL_W).show(ui, app, k, |ui, _| transport(ui, k, state));
 
-        let body = WidgetId::from_hash("showcase::telemetry::body");
-        let paired = ui.tracked_size(body).is_none_or(|size| size.w >= PAIRED_W);
-        Panel::zstack()
-            .id(body)
-            .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                if paired {
-                    Panel::vstack()
-                        .id_salt("pairs")
-                        .size(SizeSpec::FILL)
-                        .gap(M.space.xl)
-                        .show(ui, |ui| {
-                            row(ui, "sky", |ui| {
-                                seeing(ui, app, k, state, (Sizing::fill(2.0), Sizing::FILL));
-                                altitude(ui, app, k, state.at, (Sizing::FILL, Sizing::FILL));
-                            });
-                            row(ui, "mount", |ui| {
-                                guiding(ui, app, k, state, (Sizing::FILL, Sizing::FILL));
-                                frames(ui, app, k, state.at, (Sizing::FILL, Sizing::FILL));
-                            });
+    let body = WidgetId::from_hash("showcase::telemetry::body");
+    let paired = ui.tracked_size(body).is_none_or(|size| size.w >= PAIRED_W);
+    Panel::zstack()
+        .id(body)
+        .size(SizeSpec::FILL)
+        .show(ui, |ui| {
+            if paired {
+                Panel::vstack()
+                    .id_salt("pairs")
+                    .size(SizeSpec::FILL)
+                    .gap(M.space.xl)
+                    .show(ui, |ui| {
+                        row(ui, "sky", |ui| {
+                            seeing(ui, app, k, state, (Sizing::fill(2.0), Sizing::FILL));
+                            altitude(ui, app, k, state.at, (Sizing::FILL, Sizing::FILL));
                         });
-                } else {
-                    Scroll::vertical()
-                        .id_salt("stack")
-                        .size(SizeSpec::FILL)
-                        .overlay_bars()
-                        .padding((0.0, 0.0, M.space.lg, 0.0))
-                        .gap(M.space.xl)
-                        .show(ui, |ui| {
-                            let size = (Sizing::FILL, Sizing::fixed(STACKED_H));
-                            // Room for the first card's label, which the scroll would cut.
-                            Panel::zstack()
-                                .size(SizeSpec::FILL_W)
-                                .padding((0.0, part::RISE, 0.0, 0.0))
-                                .show(ui, |ui| seeing(ui, app, k, state, size));
-                            altitude(ui, app, k, state.at, size);
-                            guiding(ui, app, k, state, size);
-                            frames(ui, app, k, state.at, size);
+                        row(ui, "mount", |ui| {
+                            guiding(ui, app, k, state, (Sizing::FILL, Sizing::FILL));
+                            frames(ui, app, k, state.at, (Sizing::FILL, Sizing::FILL));
                         });
-                }
-            });
-    });
+                    });
+            } else {
+                Scroll::vertical()
+                    .id_salt("stack")
+                    .size(SizeSpec::FILL)
+                    .bar_mode(BarMode::Overlay)
+                    .padding((0.0, 0.0, M.space.lg, 0.0))
+                    .gap(M.space.xl)
+                    .show(ui, |ui| {
+                        let size = (Sizing::FILL, Sizing::fixed(STACKED_H));
+                        // Room for the first card's label, which the scroll would cut.
+                        Panel::zstack()
+                            .size(SizeSpec::FILL_W)
+                            .padding((0.0, part::RISE, 0.0, 0.0))
+                            .show(ui, |ui| seeing(ui, app, k, state, size));
+                        altitude(ui, app, k, state.at, size);
+                        guiding(ui, app, k, state, size);
+                        frames(ui, app, k, state.at, size);
+                    });
+            }
+        });
 }
 
 fn row(ui: &mut Ui, salt: &'static str, body: impl FnOnce(&mut Ui)) {
@@ -157,7 +168,7 @@ fn row(ui: &mut Ui, salt: &'static str, body: impl FnOnce(&mut Ui)) {
         .show(ui, body);
 }
 
-fn transport(ui: &mut Ui, k: Kit, state: &mut Telemetry) {
+fn transport(ui: &mut Ui, k: Kit, state: &Telemetry) {
     Panel::hstack()
         .size(SizeSpec::FILL_W)
         // Room for its label over it.
@@ -170,24 +181,23 @@ fn transport(ui: &mut Ui, k: Kit, state: &mut Telemetry) {
             } else {
                 "Play the night"
             };
-            let play = Button::new().label(label).min_size((PLAY_W, 0.0)).show(ui);
-            if play.clicked() {
-                state.toggle(ui.now());
-            }
-            let mut at = state.at;
-            let moved = Slider::new(&mut at, 0.0..=f64::from(HOURS))
+            let play = Button::new().label(label).min_size((PLAY_W, 0.0));
+            play.show(ui)
+                .on_click(ui, |_| Action::Telemetry(TelemetryAction::Toggle));
+            Slider::new(state.at, 0.0..=f64::from(HOURS))
                 .size(SizeSpec::FILL_W)
                 .show(ui)
-                .changed;
-            if moved {
-                state.seek(at);
-            }
+                .on_change(ui, seek);
             let Clock { hour, minute } = Clock::at(state.at);
             let clock = fmt!(ui, "{hour:02}:{minute:02}");
             Text::new(clock)
                 .style(&k.t.mono(k.t.ink).with_font_size(M.text.title))
                 .show(ui);
         });
+}
+
+const fn seek(at: f32) -> Action {
+    Action::Telemetry(TelemetryAction::Seek(at))
 }
 
 /// The transport's button, as wide for either label.
@@ -206,7 +216,7 @@ impl Head {
     fn show(
         self,
         ui: &mut Ui,
-        app: &mut AppState,
+        app: &AppState,
         k: Kit,
         size: (Sizing, Sizing),
         body: impl FnOnce(&mut Ui),
@@ -238,9 +248,9 @@ impl Head {
 }
 
 /// The points a chart of the whole night has, one each 5 minutes.
-const SEEING_STEPS: u16 = 96;
+const SEEING_STEPS: usize = 96;
 
-fn seeing(ui: &mut Ui, app: &mut AppState, k: Kit, state: &mut Telemetry, size: (Sizing, Sizing)) {
+fn seeing(ui: &mut Ui, app: &AppState, k: Kit, state: &Telemetry, size: (Sizing, Sizing)) {
     let at = state.at;
     let aside = fmt!(ui, "{:.2}″ now", night::seeing(at));
     let head = Head {
@@ -249,27 +259,33 @@ fn seeing(ui: &mut Ui, app: &mut AppState, k: Kit, state: &mut Telemetry, size: 
         aside,
     };
     head.show(ui, app, k, size, |ui| {
-        Chart::show(ui, seeing_id(), Sense::DRAG, 1.0..=2.2, |ui, chart| {
+        let mut width = None;
+        let shown = Chart::show(ui, seeing_id(), Sense::DRAG, 1.0..=2.2, |ui, chart| {
+            width = Some(chart.size().w);
             for (level, name) in [(1.0, "1.0″"), (1.4, "1.4″"), (1.8, "1.8″"), (2.2, "2.2″")]
             {
                 chart.level(ui, k, level, name);
             }
             let now = chart.place(at / HOURS, night::seeing(at));
-            let points = &mut state.points;
-            points.clear();
-            for step in 0..=SEEING_STEPS {
-                let along = f32::from(step) / f32::from(SEEING_STEPS);
-                points.push(chart.place(along, night::seeing(along * HOURS)));
-            }
+            let mut points: [Vec2; SEEING_STEPS + 2] = array::from_fn(|step| {
+                let along = step.min(SEEING_STEPS) as f32 / SEEING_STEPS as f32;
+                chart.place(along, night::seeing(along * HOURS))
+            });
             // What is still to come, faint, under what was.
-            line(ui, points, k.t.border, 1.5);
-            points.retain(|point| point.x < now.x);
-            points.push(now);
-            line(ui, points, k.t.ink, 2.0);
+            line(ui, &points[..=SEEING_STEPS], k.t.border, 1.5);
+            let passed = points.partition_point(|point| point.x < now.x);
+            points[passed] = now;
+            line(ui, &points[..=passed], k.t.ink, 2.0);
             let foot = Vec2::new(now.x, chart.size().h);
             ui.add_shape(Shape::line(now, foot), Stroke::new(k.t.border, 1.0));
             dot(ui, k, now);
         });
+        if let Some(width) = width {
+            let to = move |x| seek(Chart::along(width, x) * HOURS);
+            shown
+                .on_press(ui, PointerButton::Left, move |press| to(press.local.x))
+                .on_drag(ui, PointerButton::Left, move |drag| to(drag.local.x));
+        }
         // Each label's middle stands at its hour, so the first and the last reach past the chart.
         Panel::hstack()
             .size(SizeSpec::FILL_W)
@@ -279,7 +295,7 @@ fn seeing(ui: &mut Ui, app: &mut AppState, k: Kit, state: &mut Telemetry, size: 
                 for label in ["21:00", "23:00", "01:00", "03:00", "05:00"] {
                     Text::new(label)
                         .style(&k.t.caption())
-                        .size((Sizing::fixed(HOUR_W), Sizing::HUG))
+                        .size((HOUR_W, Sizing::HUG))
                         .text_align(Align::CENTER)
                         .show(ui);
                 }
@@ -303,7 +319,7 @@ fn dot(ui: &mut Ui, k: Kit, at: Vec2) {
     ui.add_shape(Shape::circle().at(ring), Stroke::new(k.t.ink, 2.0));
 }
 
-fn altitude(ui: &mut Ui, app: &mut AppState, k: Kit, at: f32, size: (Sizing, Sizing)) {
+fn altitude(ui: &mut Ui, app: &AppState, k: Kit, at: f32, size: (Sizing, Sizing)) {
     let aside = if at < night::TRANSIT_H {
         ui.intern("rising")
     } else {
@@ -381,7 +397,7 @@ impl GuideAxis {
     }
 }
 
-fn guiding(ui: &mut Ui, app: &mut AppState, k: Kit, state: &mut Telemetry, size: (Sizing, Sizing)) {
+fn guiding(ui: &mut Ui, app: &AppState, k: Kit, state: &Telemetry, size: (Sizing, Sizing)) {
     let steps = state.at * 3600.0 / night::GUIDE_STEP_S;
     #[expect(
         clippy::cast_possible_truncation,
@@ -410,16 +426,16 @@ fn guiding(ui: &mut Ui, app: &mut AppState, k: Kit, state: &mut Telemetry, size:
                 chart.level(ui, k, level, name);
             }
             for axis in [GuideAxis::Ra, GuideAxis::Dec] {
-                state.points.clear();
+                let mut points = [Vec2::ZERO; GUIDE_POINTS as usize + 1];
+                let mut count = 0;
                 for idx in shown.clone() {
                     #[expect(clippy::cast_precision_loss, reason = "a night holds 1440 points")]
                     let ago = (steps - idx as f32) / GUIDE_POINTS as f32;
                     let along = 1.0 - ago;
-                    state
-                        .points
-                        .push(chart.place(along.max(0.0), axis.of(night::stray(idx))));
+                    points[count] = chart.place(along.max(0.0), axis.of(night::stray(idx)));
+                    count += 1;
                 }
-                line(ui, &state.points, axis.color(k), 2.0);
+                line(ui, &points[..count], axis.color(k), 2.0);
             }
         });
         let key = Panel::hstack().gap(M.space.lg);
@@ -433,7 +449,7 @@ fn guiding(ui: &mut Ui, app: &mut AppState, k: Kit, state: &mut Telemetry, size:
     });
 }
 
-fn frames(ui: &mut Ui, app: &mut AppState, k: Kit, at: f32, size: (Sizing, Sizing)) {
+fn frames(ui: &mut Ui, app: &AppState, k: Kit, at: f32, size: (Sizing, Sizing)) {
     let taken = night::taken(at);
     let all: u16 = taken.iter().sum();
     let aside = fmt!(ui, "{all} of {}", night::FRAMES);
@@ -444,8 +460,8 @@ fn frames(ui: &mut Ui, app: &mut AppState, k: Kit, at: f32, size: (Sizing, Sizin
     };
     head.show(ui, app, k, size, |ui| {
         Grid::new()
-            .cols([Track::HUG, Track::HUG, Track::FILL, Track::HUG])
-            .rows([Track::FILL; PLAN.len()])
+            .cols(&[Track::HUG, Track::HUG, Track::FILL, Track::HUG])
+            .rows(&[Track::FILL; PLAN.len()])
             .gap(M.space.lg)
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
@@ -485,12 +501,13 @@ fn frames(ui: &mut Ui, app: &mut AppState, k: Kit, at: f32, size: (Sizing, Sizin
 mod tests {
     use std::time::Duration;
 
-    use palantir::glam::UVec2;
-    use palantir::{AgentWindow, Harness};
+    use palantir::glam::{UVec2, Vec2};
+    use palantir::{AgentWindow, Harness, PointerButton};
 
     use crate::page::Page;
-    use crate::samples::telemetry::Telemetry;
+    use crate::samples::telemetry::chart::{END, GUTTER};
     use crate::samples::telemetry::night::HOURS;
+    use crate::samples::telemetry::{Telemetry, seeing_id};
     use crate::shell::Shell;
 
     /// Half an hour of the night a second: from 4.5 h, two seconds bring 5.5 h; it stops at 8 h
@@ -513,12 +530,43 @@ mod tests {
         assert_eq!(state.plays, None, "a second press stops it");
     }
 
+    /// A press on the seeing chart goes to its hour and stops the night: a quarter along it is 2 h,
+    /// and a drag from there to the middle 4 h.
+    #[test]
+    fn the_seeing_chart_scrubs() {
+        let mut h = Harness::builder(UVec2::new(1440, 900))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(Page::Telemetry, h.assets());
+        h.session(&mut shell).settle().unwrap();
+        h.click("Play the night");
+        h.frame_app(&mut shell);
+        let chart = h.layout_rect(seeing_id()).unwrap();
+        let along = |share: f32| {
+            let span = chart.size.w - GUTTER - END;
+            Vec2::new(chart.min.x + GUTTER + share * span, chart.center().y)
+        };
+        let stands_at = |shell: &Shell, hour: f32| {
+            let Telemetry { at, plays } = shell.app.samples.telemetry;
+            assert!((at - hour).abs() < 1e-5, "{at} for {hour}");
+            assert_eq!(plays, None);
+        };
+        assert!(shell.app.samples.telemetry.plays.is_some());
+        h.press(along(0.25), PointerButton::Left);
+        h.frame_app(&mut shell);
+        stands_at(&shell, 2.0);
+        h.hover(along(0.5));
+        h.frame_app(&mut shell);
+        stands_at(&shell, 4.0);
+    }
+
     /// At rest no frame follows; playing, each asks for the next, and pausing ends that.
     #[test]
     fn only_a_playing_night_asks_for_frames() {
         for size in [UVec2::new(1440, 900), UVec2::new(1000, 680)] {
-            let mut h = Harness::builder(size).mono().build();
-            let mut shell = Shell::open(Page::Telemetry);
+            let mut h = Harness::builder(size).mono().actions().build();
+            let mut shell = Shell::open(Page::Telemetry, h.assets());
             h.session(&mut shell).settle().unwrap();
             assert!(!h.frame_app(&mut shell).repaint_requested, "{size}");
             h.click("Play the night");

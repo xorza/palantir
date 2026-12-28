@@ -1,3 +1,4 @@
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::time::Duration;
 use std::{env, fs, process};
@@ -5,8 +6,8 @@ use std::{env, fs, process};
 use palantir::glam::{UVec2, Vec2};
 use palantir::internals::{headless_test_gpu, main_pass_counts};
 use palantir::{
-    Action, AgentWindow, Button, ColorScheme, Configure, ErrorChain, Harness, HarnessDepth, Image,
-    Key, Locator, Palette, PointerButton, Rect, Shortcut, ShortcutMods, SrgbaU8, SystemScale,
+    AgentWindow, Button, ColorScheme, Configure, ErrorChain, Harness, HarnessDepth, Image, Key,
+    Locator, Palette, PlayStep, PointerButton, Rect, Shortcut, ShortcutMods, SrgbaU8, SystemScale,
     WheelDelta, ZoomFactor,
 };
 
@@ -20,7 +21,6 @@ use crate::shot::script::{
 };
 use crate::shot::shot_name::ShotName;
 use crate::shot::{Folders, Mode, ShotError};
-use std::num::NonZeroU32;
 
 fn steps(text: &str) -> Vec<StepKind> {
     Script::parse(text)
@@ -77,7 +77,7 @@ fn locators_read_each_form() {
     ] {
         assert_eq!(
             steps(&format!("hover {word}")),
-            [StepKind::Act(Action::Hover(want))],
+            [StepKind::Act(PlayStep::Hover(want))],
             "{word}"
         );
     }
@@ -90,7 +90,7 @@ fn locators_read_each_form() {
     ] {
         assert_eq!(
             steps(&format!("hover {label:?}")),
-            [StepKind::Act(Action::Hover(text(label)))],
+            [StepKind::Act(PlayStep::Hover(text(label)))],
             "{label:?}"
         );
     }
@@ -120,36 +120,36 @@ fn each_instruction_reads_its_words() {
     assert_eq!(
         steps(script),
         [
-            StepKind::Act(Action::click("A")),
-            StepKind::Act(Action::Click {
+            StepKind::Act(PlayStep::click("A")),
+            StepKind::Act(PlayStep::Click {
                 at: at(),
                 button: PointerButton::Right,
                 mods: ShortcutMods::CTRL | ShortcutMods::SHIFT,
             }),
-            StepKind::Act(Action::DoubleClick(at())),
-            StepKind::Act(Action::Drag {
+            StepKind::Act(PlayStep::DoubleClick(at())),
+            StepKind::Act(PlayStep::Drag {
                 from: at(),
                 to: Locator::point(Vec2::new(5.0, 6.0)),
                 button: PointerButton::Left,
                 mods: ShortcutMods::ALT,
-                steps: Action::DRAG_STEPS,
+                steps: PlayStep::DRAG_STEPS,
             }),
-            StepKind::Act(Action::Scroll {
+            StepKind::Act(PlayStep::Scroll {
                 at: at(),
                 delta: WheelDelta::pixels(Vec2::new(0.0, -40.0)),
             }),
-            StepKind::Act(Action::Scroll {
+            StepKind::Act(PlayStep::Scroll {
                 at: at(),
                 delta: WheelDelta::notches(Vec2::new(0.0, -3.0)),
             }),
-            StepKind::Act(Action::Pinch {
+            StepKind::Act(PlayStep::Pinch {
                 at: at(),
                 factor: ZoomFactor::new(1.25).unwrap(),
             }),
-            StepKind::Act(Action::Key(Shortcut::ctrl('z'))),
-            StepKind::Act(Action::Type("hello world".to_owned())),
-            StepKind::Act(Action::Wait(Duration::from_millis(300))),
-            StepKind::Act(Action::Wait(Duration::from_secs(60))),
+            StepKind::Act(PlayStep::Key(Shortcut::ctrl('z'))),
+            StepKind::Act(PlayStep::Type("hello world".to_owned())),
+            StepKind::Act(PlayStep::Wait(Duration::from_millis(300))),
+            StepKind::Act(PlayStep::Wait(Duration::from_secs(60))),
             StepKind::Shot {
                 name: ShotName::checked("whole window").unwrap(),
                 region: None,
@@ -172,7 +172,7 @@ fn each_instruction_reads_its_words() {
     );
     assert_eq!(
         steps("key enter"),
-        [StepKind::Act(Action::Key(Shortcut::key(Key::Enter)))]
+        [StepKind::Act(PlayStep::Key(Shortcut::key(Key::Enter)))]
     );
 }
 
@@ -459,7 +459,7 @@ fn a_widget_list_holds_whole_texts() {
         Button::new().id_salt("long").label(&text).show(ui);
     });
     let mut listed = Vec::new();
-    h.ui().inspect(&mut listed);
+    h.shown().inspect(&mut listed);
     let mut out = Vec::new();
     report::widgets(&mut out, &listed).unwrap();
     let list = String::from_utf8(out).unwrap();
@@ -633,11 +633,12 @@ fn draws_every_page(scheme: ColorScheme) {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(480, 320))
         .depth(HarnessDepth::gpu(gpu.handles()))
+        .actions()
         .build();
     h.set_system_color_scheme(Some(scheme));
     let palette = Palette::stock(scheme);
     for (page, label) in Shell::page_labels().enumerate() {
-        let mut shell = Shell::open(page);
+        let mut shell = Shell::open(page, h.assets());
         h.session(&mut shell).settle().unwrap();
         let shot = h.session(&mut shell).shot(None).unwrap();
         let texels = shot.image().texels();
@@ -698,15 +699,16 @@ fn every_page_records_its_census() {
     let size = UVec2::new(1280, 720);
     let mut h = Harness::builder(size)
         .depth(HarnessDepth::gpu(gpu.handles()))
+        .actions()
         .build();
     let mut census = Vec::new();
     for (page, label) in Shell::page_labels().enumerate() {
         h.resize(size);
-        let mut shell = Shell::open(page);
+        let mut shell = Shell::open(page, h.assets());
         h.session(&mut shell).settle().unwrap();
         h.resize(size + UVec2::new(2, 0));
         h.session(&mut shell).settle().unwrap();
-        let counts = main_pass_counts(h.ui());
+        let counts = main_pass_counts(h.window());
         census.push((
             label,
             [

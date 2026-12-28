@@ -5,7 +5,6 @@ use crate::primitives::math::animatable::{Animatable, PX_SETTLE_EPS};
 use crate::primitives::math::domain;
 use crate::primitives::math::float_hash::{self, FloatHash};
 use crate::primitives::math::lerp::Lerp;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::math::num::Number;
 use glam::{BVec2, Vec2};
 use serde::de;
@@ -184,13 +183,6 @@ impl<'de> ::serde::Deserialize<'de> for Size {
                 "a size axis must not be negative or NaN, got {size:?}"
             )))
         }
-    }
-}
-
-impl NanCheck for Size {
-    #[inline]
-    fn has_nan(&self) -> bool {
-        Self::has_nan(*self)
     }
 }
 

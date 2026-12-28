@@ -1,21 +1,21 @@
-//! [`AddedShape`]: a shape [`Ui::add_shape`] just recorded, which an animation can still reach.
+//! [`AddedShape`]: a shape [`Recorder::add_shape`] just recorded, which an animation can still reach.
 
 use crate::scene::forest::AddedSlot;
 use crate::shape::paint_animation::PaintAnimation;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 
-/// A shape [`Ui::add_shape`] just recorded, which paints. [`Self::animate`] animates it at paint
+/// A shape [`Recorder::add_shape`] just recorded, which paints. [`Self::animate`] animates it at paint
 /// time; dropped, it leaves the shape still.
 #[derive(Debug)]
 pub struct AddedShape<'u> {
-    ui: &'u mut Ui,
+    ui: &'u mut Recorder,
     slot: AddedSlot,
     /// Whether the paint reads an animation's time, as an effect's does.
     reads_time: bool,
 }
 
 impl<'u> AddedShape<'u> {
-    pub(crate) const fn new(ui: &'u mut Ui, slot: AddedSlot, reads_time: bool) -> Self {
+    pub(crate) const fn new(ui: &'u mut Recorder, slot: AddedSlot, reads_time: bool) -> Self {
         Self {
             ui,
             slot,
@@ -24,7 +24,7 @@ impl<'u> AddedShape<'u> {
     }
 
     /// Animate the shape at paint time; the recorded shape is identical every frame, so the widget
-    /// never records it again. With motion reduced ([`Ui::reductions`]), a decorative animation
+    /// never records it again. With motion reduced ([`Window::reductions`](crate::Window::reductions)), a decorative animation
     /// lands at once ([`MotionRole::Decorative`](crate::MotionRole::Decorative)).
     ///
     /// # Panics

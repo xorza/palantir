@@ -9,9 +9,10 @@
 use std::time::Duration;
 
 use palantir::glam::Vec2;
+use palantir::internals::Ui;
 use palantir::internals::oracle_scene::{self, Knobs, SCRIPTS, SURFACE};
 use palantir::{
-    Block, Chrome, Configure, FramePaint, ImageHandle, Panel, RgbaF32, SizeSpec, TranslateScale, Ui,
+    Block, Chrome, Configure, FramePaint, ImageHandle, Panel, RgbaF32, SizeSpec, TranslateScale,
 };
 
 use crate::goldens;
@@ -30,7 +31,7 @@ fn compare<K: Copy>(
     let mut partial = VisualRig::new(SURFACE);
     let mut full = VisualRig::new(SURFACE);
     let [partial_picture, full_picture] =
-        [&partial, &full].map(|rig| oracle_scene::picture(rig.host.ui()));
+        [&partial, &full].map(|rig| oracle_scene::picture(&mut rig.host.assets()));
     for (frame, &(at, k)) in frames.iter().enumerate() {
         partial.host.set_time(at);
         full.host.set_time(at);

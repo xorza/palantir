@@ -141,7 +141,7 @@ mod tests {
     use crate::common::thread as threads;
     use crate::host::winit::frame_log::{FrameLog, LoggedFrame};
     use crate::host::winit::frame_summary::FrameSummary;
-    use crate::ui::frame_runtime::frame_cause::FrameCause;
+    use crate::ui::frame_cause::FrameCause;
     use crate::window::window_token::WindowToken;
     use std::sync::Arc;
     use std::thread;

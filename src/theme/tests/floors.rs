@@ -2,6 +2,7 @@ use std::fmt::Write as _;
 
 use crate::internals::panic_probe;
 use crate::primitives::brush::Brush;
+use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::backdrop_fallback::BackdropFallback;
 use crate::primitives::effect::lens::Lens;
@@ -24,7 +25,6 @@ use crate::theme::palette::Palette;
 use crate::theme::popup::PopupTheme;
 use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style::TextStyle;
-use crate::theme::text_style_overrides::TextStyleOverrides;
 use crate::theme::tooltip::TooltipTheme;
 
 /// WCAG 1.4.3: text against what it sits on
@@ -406,12 +406,6 @@ fn the_stock_text_and_floats_are_the_stock_themes() {
     for scheme in [ColorScheme::Dark, ColorScheme::Light] {
         let t = Theme::stock(scheme);
         assert_eq!(TextStyle::stock(scheme), t.text, "{scheme:?}");
-        // The recipes hold each float for the ink the theme paints it in: dressing the stock
-        // theme in its own material, as `dress_floats` reads the inks from it, changes nothing.
-        let material = Metrics::DEFAULT.float_material.expect("the stock material");
-        let mut dressed = t.clone();
-        dressed.dress_floats(&material);
-        assert_eq!(dressed, t, "{scheme:?}");
         // The stock floats wear the frost, none left opaque by an ink it cannot hold, over a
         // fallback of their own panel at the alpha that holds the ink they paint.
         for (float, panel, material) in [
@@ -446,19 +440,34 @@ fn the_stock_text_and_floats_are_the_stock_themes() {
     );
 }
 
-/// `dress_floats` dresses exactly the five floating surfaces: each keeps its fill's color at the
-/// fill's alpha, over the material whose bound holds its weakest ink (muted on a menu,
-/// the picker and a bare popup, full on a tooltip and the modal), a ceiling under the dark
-/// palette's light inks and a floor under the light palette's dark ones; every other slot is as
-/// `from_parts` built it. A bound the material names is replaced, and its look is kept: a glass
-/// material dresses the floats in glass.
+/// A theme's float material dresses exactly the five floating surfaces: each keeps its fill's color
+/// at the fill's alpha, over the material whose bound holds its weakest ink (muted on a menu, the
+/// picker and a bare popup, full on a tooltip and the modal), a ceiling under the dark palette's
+/// light inks and a floor under the light palette's dark ones; every other slot is as the metrics
+/// with no material build it. The material keeps its look: glass dresses the floats in glass.
 #[test]
-fn dress_floats_dresses_each_floating_surface_and_nothing_else() {
-    for scheme in [ColorScheme::Dark, ColorScheme::Light] {
+fn the_float_material_dresses_each_floating_surface_and_nothing_else() {
+    let glass = FloatMaterial {
+        material: Material::glass(Lens::WINDOW_GLASS),
+        fill_alpha: 0.6,
+    };
+    for (scheme, float) in [
+        (ColorScheme::Dark, FROSTED),
+        (ColorScheme::Light, FROSTED),
+        (ColorScheme::Dark, glass),
+    ] {
         let p = Palette::stock(scheme);
-        let stock = Theme::from_parts(p, &Metrics::DEFAULT);
-        let mut frosted = stock.clone();
-        frosted.dress_floats(&FROSTED);
+        let built = |float_material| {
+            Theme::from_parts(
+                p,
+                &Metrics {
+                    float_material,
+                    ..Metrics::DEFAULT
+                },
+            )
+        };
+        let opaque = built(None);
+        let mut dressed = built(Some(float.clone()));
         let panels = |theme: &Theme| {
             [
                 theme.menu.panel.clone(),
@@ -477,23 +486,22 @@ fn dress_floats_dresses_each_floating_surface_and_nothing_else() {
                 theme.modal.panel_material.clone(),
             ]
         };
+        assert_eq!(materials(&opaque), [const { None }; 5], "{scheme:?}");
         let inks = [p.text_muted, p.text_muted, p.text_muted, p.text, p.text];
-        for (((before, after), worn), ink) in panels(&stock)
+        for (((before, after), worn), ink) in panels(&opaque)
             .into_iter()
-            .zip(panels(&frosted))
-            .zip(materials(&frosted))
+            .zip(panels(&dressed))
+            .zip(materials(&dressed))
             .zip(inks)
         {
-            let fill = before
-                .paint
-                .fill
-                .as_solid()
-                .expect("a solid fill")
-                .with_alpha(0.6);
-            assert_eq!(after.paint.fill.as_solid(), Some(fill), "{scheme:?}");
             let solid = before.paint.fill.as_solid().expect("a solid fill");
+            let fill = solid.with_alpha(0.6);
+            assert_eq!(after.paint.fill.as_solid(), Some(fill), "{scheme:?}");
             let alpha = fallback_alpha(ink, solid);
-            let material = Material::frosted(20.0).with_fallback(solid.with_alpha(alpha));
+            let material = float
+                .material
+                .clone()
+                .with_fallback(solid.with_alpha(alpha));
             let want = match scheme {
                 ColorScheme::Dark => material.with_max_luminance_for(ink, fill),
                 ColorScheme::Light => material.with_min_luminance_for(ink, fill),
@@ -502,53 +510,36 @@ fn dress_floats_dresses_each_floating_surface_and_nothing_else() {
             assert_eq!(after.paint.border, before.paint.border);
             assert_eq!(after.paint.shadow, before.paint.shadow);
         }
-        frosted.menu.panel = stock.menu.panel.clone();
-        frosted.menu.material = stock.menu.material.clone();
-        frosted.color_picker.popup = stock.color_picker.popup.clone();
-        frosted.popup.panel = stock.popup.panel.clone();
-        frosted.popup.material = stock.popup.material.clone();
-        frosted.tooltip.panel = stock.tooltip.panel.clone();
-        frosted.tooltip.material = stock.tooltip.material.clone();
-        frosted.modal.panel = stock.modal.panel.clone();
-        frosted.modal.panel_material = stock.modal.panel_material.clone();
-        assert_eq!(frosted, stock, "{scheme:?}: nothing else moved");
+        dressed.menu.panel = opaque.menu.panel.clone();
+        dressed.menu.material = None;
+        dressed.color_picker.popup = opaque.color_picker.popup.clone();
+        dressed.popup = opaque.popup.clone();
+        dressed.tooltip.panel = opaque.tooltip.panel.clone();
+        dressed.tooltip.material = None;
+        dressed.modal.panel = opaque.modal.panel.clone();
+        dressed.modal.panel_material = None;
+        assert_eq!(dressed, opaque, "{scheme:?}: nothing else moved");
     }
+}
 
-    // The bound reads the theme's ink, not a palette's: a menu whose shortcuts take the full ink
-    // gets the full ink's ceiling, which the muted one's is not.
-    let mut theme = Theme::stock(ColorScheme::Dark);
-    let ink = Palette::DARK.text;
-    theme.menu.item.shortcut = TextStyleOverrides::NONE.with_color(ink);
-    let solid = theme.menu.panel.paint.fill.as_solid().expect("solid");
-    let fill = solid.with_alpha(0.6);
-    theme.dress_floats(&FROSTED);
-    let alpha = fallback_alpha(ink, solid);
-    let frosted = Material::frosted(20.0).with_fallback(solid.with_alpha(alpha));
-    assert_eq!(
-        theme.menu.material,
-        Some(frosted.clone().with_max_luminance_for(ink, fill))
-    );
-    assert_ne!(
-        theme.menu.material,
-        Some(frosted.with_max_luminance_for(Palette::DARK.text_muted, fill))
-    );
-
-    // Any effect: glass, its parameters as the float material names them, over the tooltip's own
-    // fill.
-    let mut theme = Theme::stock(ColorScheme::Dark);
-    let solid = theme.tooltip.panel.paint.fill.as_solid().expect("solid");
-    theme.dress_floats(&FloatMaterial {
-        material: Material::glass(Lens::WINDOW_GLASS),
-        fill_alpha: 0.6,
-    });
-    assert_eq!(
-        theme.tooltip.material,
-        Some(
-            Material::glass(Lens::WINDOW_GLASS)
-                .with_fallback(solid.with_alpha(fallback_alpha(Palette::DARK.text, solid)))
-                .with_max_luminance_for(Palette::DARK.text, solid.with_alpha(0.6))
-        )
-    );
+/// A surface an app dresses itself is refused where the recipes leave one opaque: a gradient fill,
+/// which has no one color to fill by, and a fill the material would not show through.
+#[test]
+fn dress_refuses_a_gradient_and_an_opaque_fill() {
+    let solid = Chrome::new(RgbaF32::BLACK);
+    let gradient = Chrome::new(Gradient::horizontal([RgbaF32::BLACK, RgbaF32::WHITE]));
+    for (panel, fill_alpha, rule) in [
+        (gradient, 0.6, "has a solid fill"),
+        (solid, 1.0, "a fraction under 1"),
+    ] {
+        let float = FloatMaterial {
+            fill_alpha,
+            ..FROSTED
+        };
+        panic_probe::assert_panics_with(rule, || {
+            float.dress(&mut panel.clone(), &mut None, RgbaF32::WHITE);
+        });
+    }
 }
 
 /// The frosted material the tests dress floats in: σ 20 under a 0.6 fill.
@@ -556,30 +547,6 @@ const FROSTED: FloatMaterial = FloatMaterial {
     material: Material::frosted(20.0),
     fill_alpha: 0.6,
 };
-
-/// A blur that is no length, and a fill the glass could not see through, are refused.
-#[test]
-fn dress_floats_refuses_a_bad_blur_or_fill_alpha() {
-    let p = &Palette::DARK;
-    for (sigma, alpha, rule) in [
-        (-1.0, 0.6, "a length must"),
-        (20.0, 1.0, "a fraction under 1"),
-    ] {
-        let panic = std::panic::catch_unwind(|| {
-            Theme::from_parts(p, &Metrics::DEFAULT).dress_floats(&FloatMaterial {
-                material: Material::frosted(sigma),
-                fill_alpha: alpha,
-            });
-        })
-        .expect_err("refused");
-        let message = panic
-            .downcast_ref::<String>()
-            .map(String::as_str)
-            .or_else(|| panic.downcast_ref::<&str>().copied())
-            .unwrap_or_default();
-        assert!(message.contains(rule), "{sigma}, {alpha}: {message}");
-    }
-}
 
 /// The selection wash takes the most of the accent that keeps the text at 4.5:1 over a field, up
 /// to 61/255: the dark palette's lime takes 27 (the wash at 27 holds 4.557:1, at 28 4.485:1), the
@@ -654,6 +621,16 @@ fn from_parts_refuses_a_malformed_float_material() {
             panic_probe::assert_panics_with(domain::FRACTION_RULE, || recipe(p, m));
         }
     }
+    let blurred = Metrics {
+        float_material: Some(FloatMaterial {
+            material: Material::frosted(-1.0),
+            ..FROSTED
+        }),
+        ..Metrics::DEFAULT
+    };
+    panic_probe::assert_panics_with("a length must", || {
+        _ = Theme::from_parts(p, &blurred);
+    });
     let opaque = Theme::from_parts(p, &with_alpha(1.0));
     let mut worn = 0;
     opaque.materials(|_| worn += 1);

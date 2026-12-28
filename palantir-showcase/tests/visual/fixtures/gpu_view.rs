@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use palantir::glam::UVec2;
 use palantir::{
-    Configure, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuView, Panel, Sizing, SrgbaU8, SystemScale,
+    Configure, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuView, Panel, SrgbaU8, SystemScale,
     TranslateScale,
 };
 
@@ -174,9 +174,7 @@ fn gpu_view_pipeline_depth_and_capacity_crop() {
     let paint = Rc::new(RefCell::new(DepthTriangle::new(None)));
     let image = VisualRig::new(UVec2::new(64, 50))
         .frame(|ui| {
-            GpuView::new(&paint)
-                .size((Sizing::fixed(64.0), Sizing::fixed(200.0)))
-                .show(ui);
+            GpuView::new(&paint).size((64.0, 200.0)).show(ui);
         })
         .image;
     assert_eq!(paint.borrow().last_size, UVec2::new(64, 50));
@@ -198,9 +196,7 @@ fn gpu_view_magnified_composite_reads_no_slack() {
     let paint = Rc::new(RefCell::new(DepthTriangle::new(None)));
     let image = VisualRig::new(UVec2::new(64, 64))
         .frame(|ui| {
-            GpuView::new(&paint)
-                .size((Sizing::fixed(64.0), Sizing::fixed(100_000.0)))
-                .show(ui);
+            GpuView::new(&paint).size((64.0, 100_000.0)).show(ui);
         })
         .image;
     let shown = paint.borrow().last_size;
@@ -225,7 +221,7 @@ fn gpu_view_callback_receives_composed_raster_factor() {
         .frame(|ui| {
             Panel::zstack()
                 .auto_id()
-                .size((Sizing::fixed(32.0), Sizing::fixed(32.0)))
+                .size(32.0)
                 .transform(TranslateScale::from_scale(1.5))
                 .show(ui, |ui| {
                     GpuView::new(&paint).show(ui);

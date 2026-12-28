@@ -7,7 +7,7 @@ use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 
 pub(super) fn cell(rec: &mut NodeRecorder<'_>, id: &str, size: Size) {
-    rec.leaf(id, Widget::leaf().size((size.w, size.h)));
+    rec.leaf(id, Widget::leaf().size(size));
 }
 
 /// A Fill hstack around `body`, as an app's root row.

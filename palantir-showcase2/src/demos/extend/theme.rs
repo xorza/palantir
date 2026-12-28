@@ -2,18 +2,21 @@
 
 use std::time::Duration;
 
+use palantir::Recording;
 use palantir::{
-    AnimationSpec, Axis, Button, ButtonTheme, Checkbox, ColorScheme, Configure, Easing,
-    FocusRingTheme, Metrics, Palette, Panel, ProgressBar, RadioGroup, RadioLook, RgbaF32, SizeSpec,
-    Sizing, Slider, Switch, Text, TextEdit, Theme, ThemeEffectError, Ui, VAlign,
+    AnimationSpec, Assets, Axis, Button, ButtonTheme, Checkbox, ColorScheme, Configure, Easing,
+    FocusRingTheme, LoadedTheme, Metrics, Palette, Panel, ProgressBar, RadioGroup, RadioLook,
+    RgbaF32, SizeSpec, Sizing, Slider, Switch, Text, TextEdit, Theme, ThemeEffectError, VAlign,
+    WidgetId, Window, WindowSettings,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::appearance;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Inspector, Number};
+use crate::stage::inspector::{Inspector, Number, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Debug)]
@@ -23,7 +26,6 @@ pub(crate) struct Themes {
     border: f32,
     fade_ms: f32,
     ring: f32,
-    kept: Option<Kept>,
     planet: Planet,
 }
 
@@ -35,7 +37,6 @@ impl Default for Themes {
             border: 1.0,
             fade_ms: 120.0,
             ring: M.stroke.line,
-            kept: None,
             planet: Planet::default(),
         }
     }
@@ -47,15 +48,16 @@ impl Demo for Themes {
             group: Group::Extend,
             seen_in: &[],
             apis: &[
+                api!(type WindowSettings),
                 api!(type Palette),
                 api!(type Metrics),
                 api!(Theme::from_parts),
                 api!(ButtonTheme::accent),
                 api!(type FocusRingTheme),
-                api!(Ui::theme),
+                api!(Window::theme),
                 api!(
-                    Ui::set_scheme_theme
-                        as fn(&mut Ui, ColorScheme, Theme) -> Result<(), ThemeEffectError>
+                    Assets::load_theme
+                        as fn(&mut Assets, Theme) -> Result<LoadedTheme, ThemeEffectError>
                 ),
             ],
         }),
@@ -63,6 +65,7 @@ impl Demo for Themes {
         blurb: "A palette and a few sizes make every widget's look; one can wear its own.",
         gestures: &[Gesture::Act("click"), Gesture::Act("Tab")],
         source: source!("src/demos/extend/theme.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -105,26 +108,31 @@ impl Demo for Themes {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let px = |range| Number {
             range,
             step: 0.5,
             unit: " px",
         };
-        inspector.color("accent", &mut self.accent);
-        inspector.number("radius", &mut self.radius, px(0.0..=16.0));
-        inspector.number("border", &mut self.border, px(0.0..=3.0));
+        inspector.color(field!(accent));
+        inspector.number(field!(radius), px(0.0..=16.0));
+        inspector.number(field!(border), px(0.0..=3.0));
         let fade = Number {
             range: 0.0..=600.0,
             step: 20.0,
             unit: " ms",
         };
-        inspector.number("fade_ms", &mut self.fade_ms, fade);
+        inspector.number(field!(fade_ms), fade);
         inspector.group("The whole window");
-        inspector.number("ring", &mut self.ring, px(0.0..=4.0));
+        inspector.number(field!(ring), px(0.0..=4.0));
     }
 
-    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+    fn prepare(&mut self, app: &mut AppState) {
+        // The framework draws the ring, from the window's theme: the tour's own.
+        app.appearance.set_ring_width(self.ring);
+    }
+
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let made = Made {
             scheme: ui.color_scheme(),
             accent: self.accent,
@@ -132,30 +140,16 @@ impl Demo for Themes {
             border: self.border,
             fade_ms: self.fade_ms,
         };
-        // Built when a value changes and kept, not built at each record.
-        if self.kept.as_ref().is_none_or(|kept| kept.made != made) {
-            // Moved to where white or black text on it can be read.
-            let accent = appearance::accent_for(made.accent, made.scheme);
-            let mut palette = Palette::stock(made.scheme).clone();
-            palette.accent = accent;
-            palette.border_focused = accent;
-            let mut metrics = Metrics::DEFAULT;
-            metrics.radius.control = made.radius;
-            metrics.stroke.hairline = made.border;
-            let fade = Duration::from_secs_f32(made.fade_ms / 1000.0);
-            metrics.transition = AnimationSpec::duration(fade, Easing::OutCubic);
-            self.kept = Some(Kept {
-                theme: Theme::from_parts(&palette, &metrics),
-                accent: ButtonTheme::accent(&palette, &metrics),
-                made,
-            });
-        }
-        // An app hands its theme to `Ui::set_scheme_theme` and every widget wears it; here each
-        // takes its slot by `style`, and the page around them stays as it is.
-        let kept = self.kept.as_ref().expect("built above");
-        controls(ui, k, kept, &mut self.planet);
-        // The framework draws the ring, from the window's theme: the tour's own.
-        app.appearance.set_ring_width(self.ring);
+        // Built when a value changes and kept in the window, not built at each record.
+        ui.with_state(kept_id(), |ui, kept: &mut Option<Kept>| {
+            if kept.as_ref().is_none_or(|kept| kept.made != made) {
+                *kept = Some(Kept::of(made));
+            }
+            // An app hands its theme to `Assets::load_theme` and every widget wears it; here each
+            // takes its slot by `style`, and the page around them stays as it is.
+            let kept = kept.as_ref().expect("built above");
+            controls(ui, k, kept, &self.planet);
+        });
     }
 }
 
@@ -174,6 +168,30 @@ struct Kept {
     made: Made,
     theme: Theme,
     accent: ButtonTheme,
+}
+
+impl Kept {
+    fn of(made: Made) -> Self {
+        // Moved to where white or black text on it can be read.
+        let accent = appearance::accent_for(made.accent, made.scheme);
+        let mut palette = Palette::stock(made.scheme).clone();
+        palette.accent = accent;
+        palette.border_focused = accent;
+        let mut metrics = Metrics::DEFAULT;
+        metrics.radius.control = made.radius;
+        metrics.stroke.hairline = made.border;
+        let fade = Duration::from_secs_f32(made.fade_ms / 1000.0);
+        metrics.transition = AnimationSpec::duration(fade, Easing::OutCubic);
+        Self {
+            theme: Theme::from_parts(&palette, &metrics),
+            accent: ButtonTheme::accent(&palette, &metrics),
+            made,
+        }
+    }
+}
+
+fn kept_id() -> WidgetId {
+    WidgetId::from_hash("showcase::theme::kept")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -205,20 +223,26 @@ impl Default for Planet {
     }
 }
 
-fn controls(ui: &mut Ui, k: Kit, kept: &Kept, planet: &mut Planet) {
+/// The planet's field at `slot` takes `value`.
+fn planet_set<T: 'static>(slot: fn(&mut Planet) -> &mut T, value: T) -> Action {
+    stage::change(move |demo: &mut Themes| *slot(&mut demo.planet) = value)
+}
+
+fn controls(ui: &mut Ui, k: Kit, kept: &Kept, planet: &Planet) {
     let Kept { theme, accent, .. } = kept;
     Panel::vstack()
-        .size((Sizing::fixed(380.0), Sizing::HUG))
+        .size((380.0, Sizing::HUG))
         .padding(M.space.xl)
         .gap(M.space.lg)
         .chrome(k.t.card())
         .show(ui, |ui| {
             Text::new("Planet session").style(&k.t.strong()).show(ui);
-            TextEdit::new(&mut planet.name)
+            TextEdit::new(&planet.name)
                 .style(&theme.text_edit)
                 .size(SizeSpec::FILL_W)
-                .show(ui);
-            RadioGroup::new(&mut planet.filter)
+                .show(ui)
+                .on_change(ui, |v| planet_set(|p| &mut p.name, v));
+            RadioGroup::new(&planet.filter)
                 .look(RadioLook::Segment(Some(&theme.segmented)))
                 .axis(Axis::X)
                 .size(SizeSpec::FILL_W)
@@ -230,23 +254,27 @@ fn controls(ui: &mut Ui, k: Kit, kept: &Kept, planet: &mut Planet) {
                     ] {
                         options.option(filter).label(label).show(ui);
                     }
-                });
-            Slider::new(&mut planet.gain, 0.0..=1.0)
+                })
+                .on_change(ui, |v| planet_set(|p| &mut p.filter, v));
+            Slider::new(planet.gain, 0.0..=1.0)
                 .style(&theme.slider)
                 .size(SizeSpec::FILL_W)
-                .show(ui);
+                .show(ui)
+                .on_change(ui, |v| planet_set(|p| &mut p.gain, v));
             ProgressBar::new(planet.gain)
                 .style(&theme.progress_bar)
                 .show(ui);
             row(ui, "marks", |ui| {
-                Switch::new(&mut planet.tracks)
+                Switch::new(planet.tracks)
                     .style(&theme.switch)
                     .label("Track it")
-                    .show(ui);
-                Checkbox::new(&mut planet.darks)
+                    .show(ui)
+                    .on_change(ui, |v| planet_set(|p| &mut p.tracks, v));
+                Checkbox::new(planet.darks)
                     .style(&theme.checkbox)
                     .label("Take darks")
-                    .show(ui);
+                    .show(ui)
+                    .on_change(ui, |v| planet_set(|p| &mut p.darks, v));
             });
             row(ui, "answers", |ui| {
                 Button::new().label("Start").style(accent).show(ui);

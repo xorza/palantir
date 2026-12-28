@@ -24,4 +24,5 @@ pub(crate) mod span;
 pub(crate) mod sync;
 pub(crate) mod thread;
 pub(crate) mod tracy;
+pub(crate) mod type_slots;
 pub(crate) mod typed_stores;

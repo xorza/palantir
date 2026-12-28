@@ -6,8 +6,7 @@ use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::progress_bar::ProgressBarTheme;
-use crate::ui::Ui;
-use crate::widget_core::configurator::Configurator;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
@@ -48,15 +47,13 @@ impl<'a> ProgressBar<'a> {
 
     /// Record the bar. Senses nothing by default.
     #[track_caller]
-    pub fn show(self, ui: &mut Ui) -> Response {
+    pub fn show(self, ui: &mut Recorder) -> Response {
         let theme = self.style.unwrap_or_else(|| &ui.theme().progress_bar);
         let [fill, spacer] = Sizing::split(self.fraction);
         let thickness = domain::length_at_least(theme.thickness, 0.0);
         let radius = Corners::all(thickness * 0.5);
 
-        let mut widget = self
-            .widget
-            .default_size((Sizing::FILL, Sizing::fixed(thickness)));
+        let mut widget = self.widget.default_size((Sizing::FILL, thickness));
         let track = Chrome::rounded(theme.track, radius);
         let fill_chrome = Chrome::rounded(theme.fill, radius);
         // The fill records in a closure, where a panic loses the caller's line.
@@ -81,7 +78,7 @@ impl<'a> ProgressBar<'a> {
 
 impl Configure for ProgressBar<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

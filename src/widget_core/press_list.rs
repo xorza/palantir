@@ -5,7 +5,7 @@ use std::time::Duration;
 use glam::Vec2;
 use tinyvec::ArrayVec;
 
-use crate::theme::look::press_edge::PressEdge;
+use crate::primitives::input::interaction::press_edge::PressEdge;
 use crate::theme::look::press_effect::PressEffect;
 
 /// One widget's live presses, at most [`PressEffect::MAX_PRESSES`], oldest first, and the effect
@@ -106,7 +106,7 @@ mod tests {
 
     use crate::primitives::color::RgbaF32;
     use crate::primitives::effect::effect_name::EffectName;
-    use crate::theme::look::press_edge::PressEdge;
+    use crate::primitives::input::interaction::press_edge::PressEdge;
     use crate::theme::look::press_effect::PressEffect;
     use crate::widget_core::press_list::{Press, PressList};
 

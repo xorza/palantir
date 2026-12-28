@@ -3,9 +3,13 @@
 use std::f32::consts::PI;
 
 use palantir::glam::Vec2;
-use palantir::widget::{Configurator, Widget};
-use palantir::{Chrome, Configure, Corners, Key, LineCap, Rect, Sense, Shape, Size, Stroke, Ui};
+use palantir::widget::{HandlerCtx, Widget, WidgetInput};
+use palantir::{
+    Chrome, Configure, DragPhase, Key, KeyFilter, LineCap, PointerButton, Rect, Response, Sense,
+    Shape, Size, Stroke,
+};
 
+use crate::action::Ui;
 use crate::look::kit::Kit;
 
 /// The arc it turns through, open at its foot.
@@ -19,15 +23,15 @@ const STEP: f32 = 0.05;
 /// A value of 0 to 1, turned by a drag up and down or by the arrow keys.
 #[derive(Debug)]
 #[must_use]
-pub(super) struct Dial<'a> {
+pub(super) struct Dial {
     widget: Widget,
-    value: &'a mut f32,
+    value: f32,
     size: f32,
 }
 
-impl<'a> Dial<'a> {
+impl Dial {
     #[track_caller]
-    pub(super) fn new(value: &'a mut f32, size: f32) -> Self {
+    pub(super) fn new(value: f32, size: f32) -> Self {
         Self {
             widget: Widget::leaf(),
             value,
@@ -36,30 +40,15 @@ impl<'a> Dial<'a> {
         .size(size)
         .sense(Sense::DRAG)
         .focusable(true)
+        .input_scope(KeyFilter::CARET)
     }
 
-    pub(super) fn show(self, ui: &mut Ui, k: Kit) {
+    /// Record it; its response makes the value it is turned to.
+    pub(super) fn show(self, ui: &mut Ui, k: Kit) -> Response<f32> {
         let mut dial = self.widget;
-        let id = dial.resolve(ui);
-        // The value the press found, which a drag's whole travel turns from.
-        let drag = dial.response(ui).left.drag;
-        let held = ui.with_state::<Held, _>(id, |_, held| {
-            if drag.started() {
-                held.value = *self.value;
-            }
-            held.value
-        });
-        if let Some(delta) = drag.delta() {
-            *self.value = held - delta.y / TRAVEL;
-        }
-        if ui.is_focus_within(id) {
-            let up = dial.shortcut_pressed(ui, Key::ArrowUp);
-            let down = dial.shortcut_pressed(ui, Key::ArrowDown);
-            *self.value += STEP * (f32::from(up) - f32::from(down));
-        }
-        *self.value = self.value.clamp(0.0, 1.0);
-        let share = *self.value;
-        let round = Chrome::rounded(k.t.raised, Corners::all(0.5 * self.size));
+        let share = self.value;
+        let response = dial.respond(ui, self.value, turn);
+        let round = Chrome::rounded(k.t.raised, 0.5 * self.size);
         dial.record(ui, Some(&round), |ui| {
             let width = 0.1 * self.size;
             let side = self.size - 2.0 * width;
@@ -68,16 +57,29 @@ impl<'a> Dial<'a> {
             ui.add_shape(Shape::arc(FROM, SWEEP).at(arc), ring(k.t.border));
             ui.add_shape(Shape::arc(FROM, share * SWEEP).at(arc), ring(k.t.ink));
         });
+        response
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-struct Held {
-    value: f32,
+/// Turn `value` by what comes; `held` is what the drag began at, which its whole travel turns from.
+fn turn(value: &mut f32, held: &mut f32, input: WidgetInput<'_>, ctx: &mut HandlerCtx<'_, f32>) {
+    let to = match input {
+        WidgetInput::Drag(PointerButton::Left, drag) => {
+            if drag.phase == DragPhase::Started {
+                *held = *value;
+            }
+            *held - drag.travel.y / TRAVEL
+        }
+        WidgetInput::Key(press) if press.key == Key::ArrowUp => *value + STEP,
+        WidgetInput::Key(press) if press.key == Key::ArrowDown => *value - STEP,
+        _ => return,
+    };
+    *value = to.clamp(0.0, 1.0);
+    ctx.events.push(*value);
 }
 
-impl Configure for Dial<'_> {
-    fn configure(&mut self) -> Configurator<'_> {
+impl Configure for Dial {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

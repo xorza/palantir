@@ -1,12 +1,15 @@
 //! [`Board`]: the patch as a person sees and moves it.
 
+use std::array;
+
 use palantir::glam::Vec2;
 use palantir::{
-    BarMode, Border, Configure, CubicBezier, Drag, Key, LineCap, LineJoin, Menu, MenuItem,
-    MenuSeparator, Panel, Rect, Response, RgbaF32, Scroll, Sense, Shape, Shortcut, Size, SizeSpec,
-    Sizing, Stroke, TextStyle, Ui, WidgetId, ZoomConfig, fmt,
+    BarMode, Border, Configure, CubicBezier, Drag, DragPhase, Key, LineCap, LineJoin, Menu,
+    MenuItem, MenuSeparator, Panel, PointerButton, Rect, Response, RgbaF32, Scroll, Sense, Shape,
+    Shortcut, Size, SizeSpec, Stroke, TextStyle, UiCommands, WidgetId, ZoomConfig, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::samples::patchbay::dial::Dial;
@@ -29,11 +32,10 @@ const PORT: f32 = 22.0;
 const ZOOM: ZoomConfig = ZoomConfig::new(0.25..=3.0, 1.15);
 
 #[derive(Debug, Default)]
-pub(super) struct Board {
+pub(crate) struct Board {
     pub(super) patch: Patch,
-    /// Every node's signal this frame, in the patch's order; kept, so a frame allocates none.
+    /// Every node's signal, in the patch's order; kept, so a frame allocates none.
     signals: Vec<f32>,
-    line: Vec<Vec2>,
     selected: Option<NodeId>,
     /// Where the node under way was as its drag began.
     lifted: Vec2,
@@ -42,8 +44,8 @@ pub(super) struct Board {
     loose: Option<Loose>,
     /// Where on the board its menu was asked for.
     asked_at: Vec2,
-    /// Whether the view was once set to show the whole patch.
-    framed: bool,
+    /// The person has moved the view or the patch; until then the view shows the whole patch.
+    settled: bool,
 }
 
 /// A wire that hangs on the pointer.
@@ -55,17 +57,43 @@ struct Loose {
 
 /// The end of a loose wire that holds still.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum End {
+pub enum End {
     From(NodeId),
     Into(Input),
 }
 
-/// What a menu asks of the patch.
-#[derive(Clone, Copy, Debug)]
-enum Ask {
-    Add(Kind),
+/// What a person does at the patch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PatchbayAction {
+    /// A node of the kind, at this place on the board.
+    Add(Kind, Vec2),
     Duplicate(NodeId),
     Remove(NodeId),
+    /// Bring a node to the top and select it.
+    Pick(NodeId),
+    /// A step of a node's drag.
+    Carry(NodeId, Drag),
+    /// A node's knob goes here.
+    Turn(NodeId, f32),
+    /// A step of a drag of the port `end`, whose square's corner is at `corner` of the board.
+    Pull {
+        end: End,
+        corner: Vec2,
+        drag: Drag,
+    },
+    /// A step of a drag of the board, whose view stood at `from` as the frame showed it.
+    Pan {
+        from: Vec2,
+        zoom: f32,
+        drag: Drag,
+    },
+    /// The wheel or a pinch moved the view.
+    Scroll,
+    /// Show the whole patch.
+    ShowAll,
+    Deselect,
+    /// The board's menu is asked for here.
+    AskMenu(Vec2),
 }
 
 pub(super) fn view_id() -> WidgetId {
@@ -121,106 +149,61 @@ const fn hue(k: Kit, kind: Kind) -> RgbaF32 {
 }
 
 impl Board {
-    /// Out's signal of the last [`Self::show`].
-    pub(super) fn out(&self) -> &[f32] {
+    /// Work out the signals of the patch as it is now, ahead of a record.
+    pub(super) fn prepare(&mut self) {
+        self.patch.signals(&mut self.signals);
+    }
+
+    /// Out's signal, [prepared](Self::prepare).
+    pub(super) fn out(&self) -> &[f32; SAMPLES] {
         let nodes = self.patch.nodes();
         let idx = nodes.iter().position(|node| node.kind == Kind::Out);
         let idx = idx.expect("a patch keeps its Out");
-        self.signals
-            .get(idx * SAMPLES..(idx + 1) * SAMPLES)
-            .unwrap_or_default()
+        self.signal(idx)
     }
 
-    /// What the pointer and the keys do to the patch, before it is drawn.
-    pub(super) fn edit(&mut self, ui: &mut Ui) {
-        self.pan(ui);
-        let mut pressed = None;
-        for idx in 0..self.patch.nodes().len() {
-            let Node {
-                id,
-                at,
-                kind,
-                inputs,
-                ..
-            } = self.patch.nodes()[idx].clone();
-            let face = ui.response_for(node_id(id)).left;
-            if face.pressed() {
-                pressed = Some(id);
-            }
-            if face.drag.started() {
-                self.lifted = at;
-            }
-            if let Some(delta) = face.drag.delta()
-                && let Some(node) = self.patch.node_mut(id)
-            {
-                let far = Vec2::new(BOARD.w - NODE_W, BOARD.h - height(kind));
-                node.at = (self.lifted + delta).clamp(Vec2::ZERO, far);
-            }
-            self.pull(ui, output_id(id), || End::From(id));
-            for (slot, read) in inputs.iter().enumerate().take(kind.inputs().len()) {
-                let input = Input { node: id, slot };
-                let port = input_id(input);
-                // A wire that is there comes off its input and hangs from what the input read.
-                if ui.response_for(port).left.drag.started() && read.is_some() {
-                    let from = self.patch.disconnect(input);
-                    self.pull(ui, port, || from.map_or(End::Into(input), End::From));
-                } else {
-                    self.pull(ui, port, || End::Into(input));
-                }
-            }
-        }
-        if let Some(id) = pressed {
-            self.patch.raise(id);
-            self.selected = Some(id);
-        }
-        if let Some(id) = self.selected
-            && (ui.key_pressed(Key::Delete) || ui.key_pressed(Key::Backspace))
-        {
-            self.ask(Ask::Remove(id));
-        }
+    fn signal(&self, idx: usize) -> &[f32; SAMPLES] {
+        self.signals[idx * SAMPLES..]
+            .first_chunk()
+            .expect("prepared for each node of the patch")
     }
 
-    /// A drag of the board moves the view over it.
-    fn pan(&mut self, ui: &mut Ui) {
-        let board = ui.response_for(board_id());
-        if board.left.pressed() {
-            self.selected = None;
+    /// A step of the drag of the node `id`.
+    fn carry(&mut self, id: NodeId, drag: Drag) {
+        let Some(node) = self.patch.node_mut(id) else {
+            return;
+        };
+        if drag.phase == DragPhase::Started {
+            self.lifted = node.at;
         }
-        if board.right.pressed()
-            && let Some(at) = board.pointer_local
-        {
-            self.asked_at = at;
-        }
-        if board.left.drag.started() {
-            self.panned = Scroll::offset(ui, view_id());
-        }
-        if let Some(delta) = board.left.drag.delta() {
-            let zoom = Scroll::zoom(ui, view_id());
-            Scroll::set_offset(ui, view_id(), self.panned - zoom * delta);
-        }
+        let far = Vec2::new(BOARD.w - NODE_W, BOARD.h - height(node.kind));
+        node.at = (self.lifted + drag.travel).clamp(Vec2::ZERO, far);
     }
 
-    /// The drag of the port `id`: a loose wire that `end` holds, until it is let go over a port it
-    /// fits.
-    fn pull(&mut self, ui: &Ui, id: WidgetId, end: impl FnOnce() -> End) {
-        let drag = ui.response_for(id).left.drag;
-        let at = ui.response_for(board_id()).pointer_local;
-        match drag {
-            Drag::Started { .. } => {
-                self.loose = at.map(|at| Loose { end: end(), at });
+    /// A step of the drag of `port`, whose square's corner is at `corner` of the board: a loose
+    /// wire that hangs from it, until it is let go over a port it fits.
+    fn pull(&mut self, port: End, corner: Vec2, drag: Drag) {
+        let at = corner + drag.local;
+        match drag.phase {
+            DragPhase::Started => {
+                let end = match port {
+                    // A wire that is there comes off its input and hangs from what the input read.
+                    End::Into(input) => self.patch.disconnect(input).map_or(port, End::From),
+                    End::From(_) => port,
+                };
+                self.loose = Some(Loose { end, at });
             }
-            Drag::Active { .. } => {
-                if let (Some(loose), Some(at)) = (&mut self.loose, at) {
+            DragPhase::Moved => {
+                if let Some(loose) = &mut self.loose {
                     loose.at = at;
                 }
             }
-            Drag::Stopped => {
-                if let (Some(loose), Some(over)) = (self.loose.take(), ui.drop_target()) {
+            DragPhase::Stopped => {
+                if let (Some(loose), Some(over)) = (self.loose.take(), drag.over) {
                     self.land(loose.end, over);
                 }
             }
-            Drag::Cut => self.loose = None,
-            Drag::None => {}
+            DragPhase::Cut => self.loose = None,
         }
     }
 
@@ -264,54 +247,86 @@ impl Board {
         }
     }
 
-    fn ask(&mut self, ask: Ask) {
-        match ask {
-            Ask::Add(kind) => self.selected = self.patch.add(kind, self.asked_at),
-            Ask::Duplicate(id) => {
-                let Some(node) = self.patch.node(id).cloned() else {
-                    return;
-                };
-                let Some(copy) = self.patch.add(node.kind, node.at + Vec2::splat(24.0)) else {
-                    return;
-                };
-                let twin = self.patch.node_mut(copy).expect("just added");
-                // It reads what the first reads, which can close no ring.
-                (twin.knob, twin.inputs) = (node.knob, node.inputs);
-                self.selected = Some(copy);
+    pub(crate) fn update(&mut self, action: PatchbayAction, commands: &mut UiCommands) {
+        match action {
+            PatchbayAction::Add(kind, at) => {
+                self.settled = true;
+                self.selected = self.patch.add(kind, at);
             }
-            Ask::Remove(id) => {
+            PatchbayAction::Duplicate(id) => {
+                self.settled = true;
+                self.duplicate(id);
+            }
+            PatchbayAction::Remove(id) => {
+                self.settled = true;
                 self.patch.remove(id);
                 self.selected = None;
             }
+            PatchbayAction::Pick(id) => {
+                self.settled = true;
+                self.patch.raise(id);
+                self.selected = Some(id);
+            }
+            PatchbayAction::Carry(id, drag) => self.carry(id, drag),
+            PatchbayAction::Turn(id, knob) => {
+                if let Some(node) = self.patch.node_mut(id) {
+                    node.knob = knob;
+                }
+            }
+            PatchbayAction::Pull { end, corner, drag } => {
+                self.settled = true;
+                self.pull(end, corner, drag);
+            }
+            PatchbayAction::Pan { from, zoom, drag } => {
+                if drag.phase == DragPhase::Started {
+                    self.panned = from;
+                    self.settled = true;
+                }
+                Scroll::set_offset(commands, view_id(), self.panned - zoom * drag.travel);
+            }
+            PatchbayAction::Scroll => self.settled = true,
+            PatchbayAction::ShowAll => self.settled = false,
+            PatchbayAction::Deselect => self.selected = None,
+            PatchbayAction::AskMenu(at) => self.asked_at = at,
         }
     }
 
-    /// The items that add a node, for the board's menu and the toolbar's.
-    fn add_items(ui: &mut Ui, full: bool) -> Option<Ask> {
-        let mut ask = None;
+    fn duplicate(&mut self, id: NodeId) {
+        let Some(node) = self.patch.node(id).cloned() else {
+            return;
+        };
+        let Some(copy) = self.patch.add(node.kind, node.at + Vec2::splat(24.0)) else {
+            return;
+        };
+        let twin = self.patch.node_mut(copy).expect("just added");
+        // It reads what the first reads, which can close no ring.
+        (twin.knob, twin.inputs) = (node.knob, node.inputs);
+        self.selected = Some(copy);
+    }
+
+    /// The items that add a node at `at`, for the board's menu and the toolbar's.
+    fn add_items(&self, ui: &mut Ui, at: Vec2) {
+        let full = self.patch.nodes().len() == Patch::NODES_MAX;
         for kind in Kind::ADDABLE {
-            let item = MenuItem::new(kind.label()).id_salt(kind.label());
-            if item.disabled(full).show(ui).clicked() {
-                ask = Some(Ask::Add(kind));
-            }
+            MenuItem::new(kind.label())
+                .id_salt(kind.label())
+                .disabled(full)
+                .show(ui)
+                .on_click(ui, move |_| Action::Patchbay(PatchbayAction::Add(kind, at)));
         }
-        ask
     }
 
     /// A menu under `button` that puts a node in the middle of what `viewport` shows.
-    pub(super) fn add_menu(&mut self, ui: &mut Ui, button: &Response, viewport: Option<Size>) {
-        let full = self.patch.nodes().len() == Patch::NODES_MAX;
-        let asked = Menu::below(button).show(ui, |ui| Self::add_items(ui, full));
-        if let Some(ask) = asked.and_then(|menu| menu.inner) {
+    pub(super) fn add_menu(&self, ui: &mut Ui, button: &Response, viewport: Option<Size>) {
+        Menu::below(button).show(ui, |ui| {
             let half = viewport.map_or(Vec2::ZERO, |size| 0.5 * Vec2::new(size.w, size.h));
             let middle = (Scroll::offset(ui, view_id()) + half) / Scroll::zoom(ui, view_id());
-            self.asked_at = middle - 0.5 * Vec2::new(NODE_W, height(Kind::Wave));
-            self.ask(ask);
-        }
+            self.add_items(ui, middle - 0.5 * Vec2::new(NODE_W, height(Kind::Wave)));
+        });
     }
 
-    /// Set the view so the whole patch shows, no larger than it is.
-    pub(super) fn frame(&mut self, ui: &mut Ui, viewport: Size) {
+    /// The offset and the zoom that show the whole patch in `viewport`, no larger than it is.
+    fn framing(&self, viewport: Size) -> (Vec2, f32) {
         let nodes = self.patch.nodes().iter().map(|node| {
             let size = Size::new(NODE_W, height(node.kind));
             Rect::new(node.at.x, node.at.y, size.w, size.h)
@@ -322,50 +337,59 @@ impl Board {
             .min(viewport.h / all.size.h)
             .clamp(ZOOM.min(), 1.0);
         let half = 0.5 * Vec2::new(viewport.w, viewport.h);
-        Scroll::set_zoom(ui, view_id(), zoom);
-        Scroll::set_offset(ui, view_id(), zoom * all.center() - half);
-        self.framed = true;
+        (zoom * all.center() - half, zoom)
     }
 
-    pub(super) fn show(&mut self, ui: &mut Ui, k: Kit) {
-        self.patch.signals(&mut self.signals);
-        let viewport = ui.tracked_size(view_id());
-        if !self.framed
-            && let Some(viewport) = viewport
-        {
-            self.frame(ui, viewport);
+    pub(super) fn show(&self, ui: &mut Ui, k: Kit) {
+        if let Some(id) = self.selected {
+            for key in [Key::Delete, Key::Backspace] {
+                ui.on_key(key, move |_| Action::Patchbay(PatchbayAction::Remove(id)));
+            }
         }
-        let mut ask = None;
-        Scroll::both()
+        let viewport = ui.tracked_size(view_id());
+        let mut view = Scroll::both()
             .id(view_id())
             .size(SizeSpec::FILL)
             .bar_mode(BarMode::Hidden)
-            .zoom_config(ZOOM)
-            .show(ui, |ui| {
-                let board = Panel::canvas()
-                    .id(board_id())
-                    .size((Sizing::fixed(BOARD.w), Sizing::fixed(BOARD.h)))
-                    .sense(Sense::DRAG)
-                    .show(ui, |ui| {
-                        grid(ui, k);
-                        self.wires(ui, k);
-                        for idx in 0..self.patch.nodes().len() {
-                            if let Some(asked) = self.node(ui, k, idx) {
-                                ask = Some(asked);
-                            }
-                        }
-                        self.loose_wire(ui, k);
-                    })
-                    .response;
-                let full = self.patch.nodes().len() == Patch::NODES_MAX;
-                let menu = Menu::context(&board).show(ui, |ui| Self::add_items(ui, full));
-                if let Some(asked) = menu.and_then(|menu| menu.inner) {
-                    ask = Some(asked);
-                }
-            });
-        if let Some(ask) = ask {
-            self.ask(ask);
+            .zoom_config(ZOOM);
+        if let Some(viewport) = viewport.filter(|_| !self.settled) {
+            let (offset, zoom) = self.framing(viewport);
+            view = view.held_at(offset, zoom);
         }
+        view.show(ui, |ui| {
+            let board = Panel::canvas()
+                .id(board_id())
+                .size(BOARD)
+                .sense(Sense::DRAG)
+                .show(ui, |ui| {
+                    grid(ui, k);
+                    self.wires(ui, k);
+                    for idx in 0..self.patch.nodes().len() {
+                        self.node(ui, k, idx);
+                    }
+                    self.loose_wire(ui, k);
+                })
+                .response;
+            Self::pan(ui, board);
+            Menu::context(&board).show(ui, |ui| self.add_items(ui, self.asked_at));
+        })
+        .response
+        .on_scroll(ui, |_| Action::Patchbay(PatchbayAction::Scroll));
+    }
+
+    /// A press of the board lets go of the selection, and a drag of it moves the view over it.
+    fn pan(ui: &mut Ui, board: Response) {
+        let (from, zoom) = (Scroll::offset(ui, view_id()), Scroll::zoom(ui, view_id()));
+        board
+            .on_press(ui, PointerButton::Left, |_| {
+                Action::Patchbay(PatchbayAction::Deselect)
+            })
+            .on_press(ui, PointerButton::Right, |press| {
+                Action::Patchbay(PatchbayAction::AskMenu(press.local))
+            })
+            .on_drag(ui, PointerButton::Left, move |drag| {
+                Action::Patchbay(PatchbayAction::Pan { from, zoom, drag })
+            });
     }
 
     fn wires(&self, ui: &mut Ui, k: Kit) {
@@ -394,24 +418,17 @@ impl Board {
         }
     }
 
-    /// The node at `idx` with its ports, and what its menu asks.
-    fn node(&mut self, ui: &mut Ui, k: Kit, idx: usize) -> Option<Ask> {
-        let Self {
-            patch,
-            signals,
-            line,
-            selected,
-            ..
-        } = self;
-        let node = patch.nodes()[idx].clone();
-        let Node { id, kind, .. } = node;
-        let picked = *selected == Some(id);
+    /// The node at `idx` with its ports and its menu.
+    fn node(&self, ui: &mut Ui, k: Kit, idx: usize) {
+        let node = &self.patch.nodes()[idx];
+        let Node { id, kind, .. } = *node;
+        let picked = self.selected == Some(id);
         let edge = if picked { k.t.ink } else { k.t.border };
         let card = k.t.card().with_fill(k.t.ground);
         let face = Panel::canvas()
             .id(node_id(id))
             .at(node.at)
-            .size((Sizing::fixed(NODE_W), Sizing::fixed(height(kind))))
+            .size((NODE_W, height(kind)))
             .sense(Sense::DRAG)
             .chrome(card.with_border(Border::new(edge, M.stroke.fine)))
             .show(ui, |ui| {
@@ -422,19 +439,21 @@ impl Board {
                 let title = ui.intern(kind.label());
                 say(ui, title, 12.0, 8.0, k.t.strong());
                 for (slot, name) in kind.inputs().iter().enumerate() {
-                    let y = input_at(&node, slot).y - node.at.y - 8.0;
+                    let y = input_at(node, slot).y - node.at.y - 8.0;
                     let name = ui.intern(name);
                     say(ui, name, 12.0, y, k.t.caption());
                 }
-                let samples = &signals[idx * SAMPLES..][..SAMPLES];
-                trace(ui, line, samples, TRACE, Stroke::new(hue(k, kind), 1.5));
+                let stroke = Stroke::new(hue(k, kind), 1.5);
+                trace(ui, self.signal(idx), TRACE, stroke);
                 if kind != Kind::Out {
-                    let knob = &mut patch.node_mut(id).expect("shown from the patch").knob;
-                    Dial::new(knob, DIAL)
+                    Dial::new(node.knob, DIAL)
                         .id(node_id(id).with("dial"))
                         .at(DIAL_AT)
-                        .show(ui, k);
-                    let percent = 100.0 * *knob;
+                        .show(ui, k)
+                        .on_event(ui, move |knob| {
+                            Action::Patchbay(PatchbayAction::Turn(id, knob))
+                        });
+                    let percent = 100.0 * node.knob;
                     let name = ui.intern(kind.knob());
                     let x = DIAL_AT.x + DIAL + 10.0;
                     say(ui, name, x, DIAL_AT.y + 2.0, k.t.caption());
@@ -442,32 +461,36 @@ impl Board {
                     say(ui, value, x, DIAL_AT.y + 18.0, k.t.mono(k.t.ink));
                 }
             })
-            .response;
-        let full = patch.nodes().len() == Patch::NODES_MAX;
+            .response
+            .on_press(ui, PointerButton::Left, move |_| {
+                Action::Patchbay(PatchbayAction::Pick(id))
+            })
+            .on_drag(ui, PointerButton::Left, move |drag| {
+                Action::Patchbay(PatchbayAction::Carry(id, drag))
+            });
+        let full = self.patch.nodes().len() == Patch::NODES_MAX;
         let kept = kind == Kind::Out;
-        let menu = Menu::context(&face).show(ui, |ui| {
-            let copy = MenuItem::new("Duplicate").disabled(full || kept).show(ui);
+        Menu::context(&face).show(ui, |ui| {
+            MenuItem::new("Duplicate")
+                .disabled(full || kept)
+                .show(ui)
+                .on_click(ui, move |_| Action::Patchbay(PatchbayAction::Duplicate(id)));
             MenuSeparator::new().show(ui);
-            let remove = MenuItem::new("Remove")
+            MenuItem::new("Remove")
                 .shortcut_hint(Shortcut::key(Key::Delete))
                 .disabled(kept)
-                .show(ui);
-            if copy.clicked() {
-                Some(Ask::Duplicate(id))
-            } else {
-                remove.clicked().then_some(Ask::Remove(id))
-            }
+                .show(ui)
+                .on_click(ui, move |_| Action::Patchbay(PatchbayAction::Remove(id)));
         });
         for slot in 0..kind.inputs().len() {
             let from = node.inputs[slot].and_then(|from| self.patch.node(from));
             let ink = from.map(|from| hue(k, from.kind));
             let input = Input { node: id, slot };
-            port(ui, k, input_id(input), input_at(&node, slot), ink);
+            port(ui, k, End::Into(input), input_at(node, slot), ink);
         }
         if kind != Kind::Out {
-            port(ui, k, output_id(id), output_at(&node), Some(hue(k, kind)));
+            port(ui, k, End::From(id), output_at(node), Some(hue(k, kind)));
         }
-        menu?.inner
     }
 }
 
@@ -496,12 +519,17 @@ fn wire(ui: &mut Ui, from: Vec2, to: Vec2, ink: RgbaF32) {
 }
 
 /// A dot on a node's edge, filled where a wire ends in it.
-fn port(ui: &mut Ui, k: Kit, id: WidgetId, at: Vec2, ink: Option<RgbaF32>) {
+fn port(ui: &mut Ui, k: Kit, end: End, at: Vec2, ink: Option<RgbaF32>) {
+    let id = match end {
+        End::From(node) => output_id(node),
+        End::Into(input) => input_id(input),
+    };
+    let corner = at - Vec2::splat(0.5 * PORT);
     let hot = ui.response_for(id).pointer_over;
     let width = if hot { 15.0 } else { 11.0 };
     Panel::canvas()
         .id(id)
-        .at(at - Vec2::splat(0.5 * PORT))
+        .at(corner)
         .size(PORT)
         .sense(Sense::DRAG)
         .show(ui, |ui| {
@@ -510,62 +538,54 @@ fn port(ui: &mut Ui, k: Kit, id: WidgetId, at: Vec2, ink: Option<RgbaF32>) {
             ui.add_shape(Shape::circle().at(round), ink.unwrap_or(k.t.ground));
             let edge = Stroke::new(ink.map_or(k.t.ink_dim, |_| k.t.ground), 2.0);
             ui.add_shape(Shape::circle().at(round), edge);
+        })
+        .response
+        .on_drag(ui, PointerButton::Left, move |drag| {
+            Action::Patchbay(PatchbayAction::Pull { end, corner, drag })
         });
 }
 
 /// `samples` of −1 to 1 as a line across `area`.
-pub(super) fn trace(
-    ui: &mut Ui,
-    line: &mut Vec<Vec2>,
-    samples: &[f32],
-    area: Rect,
-    stroke: Stroke,
-) {
-    if samples.len() < 2 {
-        return;
-    }
-    let step = area.size.w / (samples.len() - 1) as f32;
+pub(super) fn trace(ui: &mut Ui, samples: &[f32; SAMPLES], area: Rect, stroke: Stroke) {
+    let step = area.size.w / (SAMPLES - 1) as f32;
     let half = 0.5 * area.size.h;
-    line.clear();
-    line.extend(
-        samples
-            .iter()
-            .enumerate()
-            .map(|(idx, value)| area.min + Vec2::new(step * idx as f32, half * (1.0 - value))),
-    );
-    ui.add_shape(Shape::polyline(line), stroke.with_join(LineJoin::Round));
+    let line: [Vec2; SAMPLES] =
+        array::from_fn(|idx| area.min + Vec2::new(step * idx as f32, half * (1.0 - samples[idx])));
+    ui.add_shape(Shape::polyline(&line), stroke.with_join(LineJoin::Round));
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Action;
+
     use palantir::glam::{UVec2, Vec2};
     use palantir::{AgentWindow, Harness, Key, PointerButton, WidgetId};
 
     use crate::page::Page;
-    use crate::samples::patchbay::Patchbay;
     use crate::samples::patchbay::board::{Input, Kind, Node, input_id, node_id, output_id};
     use crate::shell::Shell;
 
-    fn opened() -> (Harness, Shell) {
-        let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
-        let mut shell = Shell::open(Page::Patchbay);
+    fn opened() -> (Harness<Action>, Shell) {
+        let mut h = Harness::builder(UVec2::new(1440, 900))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(Page::Patchbay, h.assets());
         h.session(&mut shell).settle().unwrap();
         (h, shell)
     }
 
     /// The first node of `kind`, as the patch has it now.
-    fn node(h: &mut Harness, kind: Kind) -> Node {
-        h.ui_mut().with_singleton::<Patchbay, _>(|_, state| {
-            let nodes = state.board.patch.nodes();
-            nodes.iter().find(|node| node.kind == kind).unwrap().clone()
-        })
+    fn node(shell: &Shell, kind: Kind) -> Node {
+        let nodes = shell.app.samples.patchbay.patch.nodes();
+        nodes.iter().find(|node| node.kind == kind).unwrap().clone()
     }
 
-    fn center(h: &Harness, id: WidgetId) -> Vec2 {
-        h.ui().response_for(id).rect.unwrap().center()
+    fn center(h: &Harness<Action>, id: WidgetId) -> Vec2 {
+        h.shown().response_for(id).rect.unwrap().center()
     }
 
-    fn drag(h: &mut Harness, shell: &mut Shell, from: Vec2, to: Vec2) {
+    fn drag(h: &mut Harness<Action>, shell: &mut Shell, from: Vec2, to: Vec2) {
         h.press(from, PointerButton::Left);
         h.frame_app(shell);
         for at in [from.midpoint(to), to] {
@@ -581,7 +601,7 @@ mod tests {
     #[test]
     fn a_wire_is_pulled_off_and_on() {
         let (mut h, mut shell) = opened();
-        let (mix, fold) = (node(&mut h, Kind::Mix).id, node(&mut h, Kind::Fold).id);
+        let (mix, fold) = (node(&shell, Kind::Mix).id, node(&shell, Kind::Fold).id);
         let input = input_id(Input {
             node: fold,
             slot: 0,
@@ -601,7 +621,7 @@ mod tests {
             ),
         ] {
             drag(&mut h, &mut shell, start, end);
-            let reads = node(&mut h, Kind::Fold).inputs[0];
+            let reads = node(&shell, Kind::Fold).inputs[0];
             assert_eq!(reads, read, "{start} to {end}");
         }
     }
@@ -610,18 +630,18 @@ mod tests {
     #[test]
     fn a_node_moves_and_goes() {
         let (mut h, mut shell) = opened();
-        let before = node(&mut h, Kind::Mix);
-        let title = h.ui().response_for(node_id(before.id));
+        let before = node(&shell, Kind::Mix);
+        let title = h.shown().response_for(node_id(before.id));
         let at = title.rect.unwrap().min + Vec2::new(60.0, 12.0);
         let zoom = title.transform.scale();
         drag(&mut h, &mut shell, at, at + Vec2::new(20.0, -30.0));
-        let moved = node(&mut h, Kind::Mix).at - before.at;
+        let moved = node(&shell, Kind::Mix).at - before.at;
         assert!(
             (moved - Vec2::new(20.0, -30.0) / zoom).length() < 0.01,
             "{moved}"
         );
         h.key(Key::Delete);
         h.session(&mut shell).settle().unwrap();
-        assert_eq!(node(&mut h, Kind::Fold).inputs[0], None);
+        assert_eq!(node(&shell, Kind::Fold).inputs[0], None);
     }
 }

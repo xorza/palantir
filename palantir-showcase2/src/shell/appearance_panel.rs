@@ -2,16 +2,19 @@
 //! scale and the diagnostics.
 
 use palantir::{
-    Align, Axis, Block, Border, Button, ButtonTheme, Checkbox, Chrome, ColorScheme, Configure,
-    Corners, FontFamily, Grid, GridCell, IconHandle, IconSet, IconTable, Justify, Palette, Panel,
-    PopupTrigger, Preference, RadioGroup, RadioLook, Reduction, SegmentedTheme, Sense, Separator,
-    Shortcut, SizeSpec, Sizing, Spacing, Text, Theme, Tooltip, Track, Ui, UiPreferences, VAlign,
-    Vsync, WidgetId, fmt,
+    Align, Assets, Axis, Block, Border, Button, ButtonTheme, Checkbox, Chrome, ColorScheme,
+    Configure, Edit, FontFamily, Grid, GridCell, IconHandle, IconSet, IconTable, Justify, Palette,
+    Panel, PopupTrigger, Preference, RadioGroup, RadioLook, Reduction, Response, SegmentedTheme,
+    Sense, Separator, Shortcut, SizeSpec, Sizing, Spacing, Text, Theme, Tooltip, Track,
+    UiPreferences, UserScale, VAlign, Vsync, WidgetId, WindowSettings, fmt,
 };
 
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::look::appearance::{Appearance, SEEDS};
 use crate::look::kit::Kit;
 use crate::look::tokens::{M, Tokens};
+use crate::shell::shell_action::{Overlay, Rescale, ShellAction};
 use crate::shell::shortcuts::{
     DAMAGE_RECTS, DIM_UNDAMAGED, FRAME_STATS, SCALE_DOWN, SCALE_RESET, SCALE_UP,
 };
@@ -27,7 +30,13 @@ const PANEL_W: f32 = 300.0;
 
 /// The rail's last row: the scheme that shows and the accent, and behind it everything a person sets
 /// for the whole tour.
-pub(super) fn show(ui: &mut Ui, look: &mut Appearance, k: Kit, row: &ButtonTheme) {
+pub(super) fn show(ui: &mut Ui, app: &AppState, k: Kit, row: &ButtonTheme) {
+    let AppState {
+        settings,
+        appearance,
+        scheme_icons,
+        ..
+    } = app;
     let scheme = ui.color_scheme();
     Panel::zstack()
         .id_salt("appearance")
@@ -38,7 +47,7 @@ pub(super) fn show(ui: &mut Ui, look: &mut Appearance, k: Kit, row: &ButtonTheme
                 .label("Appearance")
                 .style(row)
                 .text_align(Align::LEFT)
-                .size((Sizing::FILL, Sizing::fixed(28.0)))
+                .size((Sizing::FILL, 28.0))
                 .show(ui);
             Panel::hstack()
                 .id_salt("shown")
@@ -63,14 +72,14 @@ pub(super) fn show(ui: &mut Ui, look: &mut Appearance, k: Kit, row: &ButtonTheme
                 .gap(M.space.md)
                 .show(ui, |ui| {
                     Panel::vstack()
-                        .size((Sizing::fixed(PANEL_W), Sizing::HUG))
+                        .size((PANEL_W, Sizing::HUG))
                         .gap(M.space.md)
                         .show(ui, |ui| {
-                            preferences(ui, k.t);
-                            accent_row(ui, k, look);
-                            ui_scale_row(ui, k);
+                            preferences(ui, k.t, settings.preferences, scheme_icons);
+                            accent_row(ui, k, appearance);
+                            ui_scale_row(ui, k, settings.user_scale);
                             Separator::horizontal().show(ui);
-                            diagnostics(ui);
+                            diagnostics(ui, settings);
                         });
                 });
         });
@@ -83,10 +92,9 @@ pub(super) fn row_id() -> WidgetId {
 
 /// The stock accent, then each seed of [`SEEDS`], as the shown scheme solves it; the one in use
 /// is ringed in the ink.
-fn accent_row(ui: &mut Ui, k: Kit, look: &mut Appearance) {
+fn accent_row(ui: &mut Ui, k: Kit, look: &Appearance) {
     let scheme = ui.color_scheme();
     let cur = look.seed();
-    let mut picked = cur;
     Panel::hstack()
         .id_salt("accents")
         .size(SizeSpec::FILL_W)
@@ -103,20 +111,16 @@ fn accent_row(ui: &mut Ui, k: Kit, look: &mut Appearance) {
                 } else {
                     Border::NONE
                 };
-                let clicked = Block::new()
+                Block::new()
                     .id(accent_id(idx))
-                    .size((Sizing::fixed(SWATCH), Sizing::fixed(SWATCH)))
+                    .size(SWATCH)
                     .sense(Sense::CLICK)
                     .focusable(true)
-                    .chrome(Chrome::rounded(accent, Corners::all(SWATCH / 2.0)).with_border(ring))
+                    .chrome(Chrome::rounded(accent, SWATCH / 2.0).with_border(ring))
                     .show(ui)
-                    .clicked();
-                if clicked {
-                    picked = seed;
-                }
+                    .on_click(ui, move |_| Action::Shell(ShellAction::SetSeed(seed)));
             }
         });
-    look.set_seed(picked);
 }
 
 /// The id of the accent swatch at `idx`: the stock accent, then each seed of [`SEEDS`].
@@ -126,14 +130,12 @@ pub(super) fn accent_id(idx: usize) -> WidgetId {
 
 /// The UI-scale stepper: `−  100%  +`. The readout only reads: a scrubbable value would
 /// re-lay-out under the pointer mid-drag.
-fn ui_scale_row(ui: &mut Ui, k: Kit) {
-    let scale = ui.user_scale();
+fn ui_scale_row(ui: &mut Ui, k: Kit, scale: UserScale) {
     let title = &ui.theme().menu_bar.title;
     let step = ButtonTheme {
         selected: title.unselected.clone(),
         ..title.clone()
     };
-    let mut next = scale;
     Panel::hstack()
         .id_salt("ui scale")
         .size(SizeSpec::FILL_W)
@@ -144,21 +146,23 @@ fn ui_scale_row(ui: &mut Ui, k: Kit) {
                 .style(&k.t.caption())
                 .size(SizeSpec::FILL_W)
                 .show(ui);
-            if Button::new().style(&step).label("−").show(ui).clicked() {
-                next = scale.stepped_down();
-            }
+            Button::new()
+                .style(&step)
+                .label("−")
+                .show(ui)
+                .on_click(ui, |_| Action::Shell(ShellAction::Rescale(Rescale::Down)));
             // Fixed width, mono: the readout's width changes between 90% and 100%.
             Text::new(fmt!(ui, "{}%", scale.percent()))
                 .family(FontFamily::MONO)
                 .font_size(M.text.caption)
-                .size((Sizing::fixed(34.0), Sizing::HUG))
+                .size((34.0, Sizing::HUG))
                 .text_align(Align::CENTER)
                 .show(ui);
-            let up = Button::new().style(&step).label("+").show(ui);
-            let clicked = up.clicked();
-            if clicked {
-                next = scale.stepped_up();
-            }
+            let up = Button::new()
+                .style(&step)
+                .label("+")
+                .show(ui)
+                .on_click(ui, |_| Action::Shell(ShellAction::Rescale(Rescale::Up)));
             Tooltip::on(
                 &up,
                 fmt!(
@@ -171,132 +175,138 @@ fn ui_scale_row(ui: &mut Ui, k: Kit) {
             )
             .show(ui);
         });
-    ui.set_user_scale(next);
 }
 
 /// The debug overlays and vsync, each overlay with its key.
-fn diagnostics(ui: &mut Ui) {
-    let mut overlay = ui.debug_overlay();
-    let mut vsync_on = ui.vsync() == Vsync::On;
-    let rects = fmt!(ui, "Damage rects  {}", Shortcut::key(DAMAGE_RECTS));
-    Checkbox::new(&mut overlay.damage_rect)
-        .label(rects)
-        .show(ui);
-    let dim = fmt!(ui, "Dim undamaged  {}", Shortcut::key(DIM_UNDAMAGED));
-    Checkbox::new(&mut overlay.dim_undamaged)
-        .label(dim)
-        .show(ui);
-    let stats = fmt!(ui, "Frame stats  {}", Shortcut::key(FRAME_STATS));
-    Checkbox::new(&mut overlay.frame_stats)
-        .label(stats)
-        .show(ui);
+fn diagnostics(ui: &mut Ui, settings: &WindowSettings) {
+    for (overlay, name, key) in [
+        (Overlay::DamageRects, "Damage rects", DAMAGE_RECTS),
+        (Overlay::DimUndamaged, "Dim undamaged", DIM_UNDAMAGED),
+        (Overlay::FrameStats, "Frame stats", FRAME_STATS),
+    ] {
+        let label = fmt!(ui, "{name}  {}", Shortcut::key(key));
+        Checkbox::new(overlay.is_on(settings.debug_overlay))
+            .id_salt(name)
+            .label(label)
+            .show(ui)
+            .on_change(ui, move |_| {
+                Action::Shell(ShellAction::ToggleOverlay(overlay))
+            });
+    }
     // Turning vsync off shows in the frame stats as the rate leaving the refresh cap.
-    Checkbox::new(&mut vsync_on).label("Vsync").show(ui);
-    ui.set_vsync(if vsync_on { Vsync::On } else { Vsync::Off });
-    ui.set_debug_overlay(overlay);
+    Checkbox::new(settings.vsync == Vsync::On)
+        .label("Vsync")
+        .show(ui)
+        .on_change(ui, |on| {
+            let vsync = if on { Vsync::On } else { Vsync::Off };
+            Action::Shell(ShellAction::SetVsync(vsync))
+        });
 }
 
 /// The tour's five preferences (scheme, motion, transparency, power, frame rate), each a grid row
 /// of its name beside a [`Segmented`] track. The names' column hugs the longest, so the tracks
 /// share both edges. A press sets one for every window.
-fn preferences(ui: &mut Ui, t: Tokens) {
+fn preferences(ui: &mut Ui, t: Tokens, held: UiPreferences, icons: &SchemeIcons) {
     Grid::new()
         .id_salt("preferences")
-        .cols([Track::HUG, Track::FILL])
-        .rows([Track::HUG; 5])
+        .cols(&[Track::HUG, Track::FILL])
+        .rows(&[Track::HUG; 5])
         .gap(NAME_GAP)
         .line_gap(M.space.sm)
         .size(SizeSpec::FILL_W)
-        .show(ui, |ui| preference_rows(ui, &Segmented::new(ui.theme(), t)));
+        .show(ui, |ui| {
+            preference_rows(ui, &Segmented::new(ui.theme(), t), held, icons);
+        });
 }
 
-/// The rows of [`preferences`], each set from the segment pressed this frame.
-fn preference_rows(ui: &mut Ui, track: &Segmented) {
-    let icons = SchemeIcons::load(ui);
-    let held = ui.preferences();
+/// The rows of [`preferences`], each setting its preference.
+fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &SchemeIcons) {
     let follows_scheme = match ui.system_color_scheme() {
         Some(ColorScheme::Light) => "Follows the system, light now",
         Some(ColorScheme::Dark) => "Follows the system, dark now",
         None => "Follows the system, which reports no scheme: dark until it does",
     };
-    let scheme = track.row(
-        ui,
-        PreferenceRow {
-            row: 0,
-            label: "Theme",
-            choices: [
-                (Preference::System, "Auto"),
-                (Preference::Fixed(ColorScheme::Light), "Light"),
-                (Preference::Fixed(ColorScheme::Dark), "Dark"),
-            ],
-            icons: Some([icons.auto, icons.light, icons.dark]),
-            cur: held.scheme,
-            follows: follows_scheme,
-        },
-    );
-    let motion = track.row(
-        ui,
-        PreferenceRow {
-            row: 1,
-            label: "Motion",
-            choices: REDUCE,
-            icons: None,
-            cur: held.motion,
-            follows: if ui.reductions().power.is_reduced() {
-                "Follows the system, transitions snap under reduced power"
-            } else {
-                follows_reduction(ui.system_reductions().motion.is_reduced())
+    track
+        .row(
+            ui,
+            PreferenceRow {
+                row: 0,
+                label: "Theme",
+                choices: [
+                    (Preference::System, "Auto"),
+                    (Preference::Fixed(ColorScheme::Light), "Light"),
+                    (Preference::Fixed(ColorScheme::Dark), "Dark"),
+                ],
+                icons: Some([icons.auto, icons.light, icons.dark]),
+                cur: held.scheme,
+                follows: follows_scheme,
             },
-        },
-    );
-    let transparency = track.row(
-        ui,
-        PreferenceRow {
-            row: 2,
-            label: "Transparency",
-            choices: REDUCE,
-            icons: None,
-            cur: held.transparency,
-            follows: if ui.reductions().power.is_reduced() {
-                "Follows the system, less now under reduced power"
-            } else {
-                follows_reduction(ui.system_reductions().transparency.is_reduced())
+        )
+        .on_change(ui, |v| Action::Shell(ShellAction::SetScheme(v)));
+    track
+        .row(
+            ui,
+            PreferenceRow {
+                row: 1,
+                label: "Motion",
+                choices: REDUCE,
+                icons: None,
+                cur: held.motion,
+                follows: if ui.reductions().power.is_reduced() {
+                    "Follows the system, transitions snap under reduced power"
+                } else {
+                    follows_reduction(ui.system_reductions().motion.is_reduced())
+                },
             },
-        },
-    );
-    let power = track.row(
-        ui,
-        PreferenceRow {
-            row: 3,
-            label: "Power",
-            choices: REDUCE,
-            icons: None,
-            cur: held.power,
-            follows: follows_reduction(ui.system_reductions().power.is_reduced()),
-        },
-    );
-    let frame_rate = track.row(
-        ui,
-        PreferenceRow {
-            row: 4,
-            label: "Frame rate",
-            choices: REDUCE,
-            icons: None,
-            cur: held.frame_rate,
-            follows: if ui.reductions().power.is_reduced() {
-                "Follows the power, 30 Hz now"
-            } else {
-                "Follows the power, full now"
+        )
+        .on_change(ui, |v| Action::Shell(ShellAction::SetMotion(v)));
+    track
+        .row(
+            ui,
+            PreferenceRow {
+                row: 2,
+                label: "Transparency",
+                choices: REDUCE,
+                icons: None,
+                cur: held.transparency,
+                follows: if ui.reductions().power.is_reduced() {
+                    "Follows the system, less now under reduced power"
+                } else {
+                    follows_reduction(ui.system_reductions().transparency.is_reduced())
+                },
             },
-        },
-    );
-    ui.set_preferences(UiPreferences {
-        scheme,
-        motion,
-        transparency,
-        power,
-        frame_rate,
-    });
+        )
+        .on_change(ui, |v| Action::Shell(ShellAction::SetTransparency(v)));
+    track
+        .row(
+            ui,
+            PreferenceRow {
+                row: 3,
+                label: "Power",
+                choices: REDUCE,
+                icons: None,
+                cur: held.power,
+                follows: follows_reduction(ui.system_reductions().power.is_reduced()),
+            },
+        )
+        .on_change(ui, |v| Action::Shell(ShellAction::SetPower(v)));
+    track
+        .row(
+            ui,
+            PreferenceRow {
+                row: 4,
+                label: "Frame rate",
+                choices: REDUCE,
+                icons: None,
+                cur: held.frame_rate,
+                follows: if ui.reductions().power.is_reduced() {
+                    "Follows the power, 30 Hz now"
+                } else {
+                    "Follows the power, full now"
+                },
+            },
+        )
+        .on_change(ui, |v| Action::Shell(ShellAction::SetFrameRate(v)));
 }
 
 /// The choices of a [`Preference<Reduction>`] under the name of what it reduces: "Less", not "On"
@@ -354,11 +364,14 @@ impl Segmented {
         Self { style, t }
     }
 
-    /// `spec`'s row: its label beside a segment per choice, its current one checked. Returns the
-    /// choice picked this frame, else the current one. The track is a radio group, so one Tab lands
-    /// in it and an arrow picks (WAI-ARIA APG, Radio Group). The first segment follows the system,
-    /// and its tooltip says what that shows now.
-    fn row<T: Copy + PartialEq>(&self, ui: &mut Ui, spec: PreferenceRow<T>) -> T {
+    /// `spec`'s row: its label beside a segment per choice, its current one checked. The track is a
+    /// radio group, so one Tab lands in it and an arrow picks (WAI-ARIA APG, Radio Group). The first
+    /// segment follows the system, and its tooltip says what that shows now.
+    fn row<T: Copy + PartialEq + 'static>(
+        &self,
+        ui: &mut Ui,
+        spec: PreferenceRow<T>,
+    ) -> Response<Edit<T>> {
         let PreferenceRow {
             row,
             label,
@@ -367,14 +380,13 @@ impl Segmented {
             cur,
             follows,
         } = spec;
-        let mut next = cur;
         Text::new(label)
             .id_salt(label)
             .style(&self.t.caption())
             .grid_cell(GridCell::at(row, 0))
             .align(VAlign::Center)
             .show(ui);
-        RadioGroup::new(&mut next)
+        RadioGroup::new(&cur)
             .look(RadioLook::Segment(Some(&self.style)))
             .axis(Axis::X)
             .id_salt((label, "track"))
@@ -386,24 +398,20 @@ impl Segmented {
                     if let Some(icons) = icons {
                         option = option.icon(icons[idx]);
                     }
-                    let segment = option
-                        .size((Sizing::FILL, Sizing::fixed(SEGMENT)))
-                        .show(ui)
-                        .response;
+                    let segment = option.size((Sizing::FILL, SEGMENT)).show(ui);
                     if idx == 0 {
                         Tooltip::on(&segment, follows).show(ui);
                     }
                 }
-            });
-        next
+            })
     }
 }
 
 /// The Theme row's icons, a monitor for the system's scheme, a sun for light and a moon for
 /// dark, as most theme switchers mark the three: single-color outlines, so each takes its
 /// label's ink.
-#[derive(Clone, Debug)]
-struct SchemeIcons {
+#[derive(Debug)]
+pub(crate) struct SchemeIcons {
     #[expect(dead_code, reason = "held so its icons stay loaded")]
     set: IconSet,
     auto: IconHandle,
@@ -412,30 +420,22 @@ struct SchemeIcons {
 }
 
 impl SchemeIcons {
-    /// The set, parked in a state row across frames, as an `IconSet` dropped each frame would
-    /// unload and re-rasterize its icons each frame.
-    fn load(ui: &mut Ui) -> Self {
-        ui.with_state_or_insert_with(
-            WidgetId::from_hash("showcase::rail::scheme_icons"),
-            |ui| {
-                let set = ui.load_icons(
-                    IconTable::from_svgs([
-                        ("auto", MONITOR_SVG),
-                        ("light", SUN_SVG),
-                        ("dark", MOON_SVG),
-                    ])
-                    .expect("the bundled icons are readable SVGs with distinct names"),
-                );
-                let handle = |name| set.by_name(name).expect("bundled icon");
-                Self {
-                    auto: handle("auto"),
-                    light: handle("light"),
-                    dark: handle("dark"),
-                    set,
-                }
-            },
-            |_, held: &mut Self| held.clone(),
-        )
+    pub(crate) fn load(assets: &mut Assets) -> Self {
+        let set = assets.load_icons(
+            IconTable::from_svgs([
+                ("auto", MONITOR_SVG),
+                ("light", SUN_SVG),
+                ("dark", MOON_SVG),
+            ])
+            .expect("the bundled icons are readable SVGs with distinct names"),
+        );
+        let handle = |name| set.by_name(name).expect("bundled icon");
+        Self {
+            auto: handle("auto"),
+            light: handle("light"),
+            dark: handle("dark"),
+            set,
+        }
     }
 }
 

@@ -1,7 +1,8 @@
 //! One window's swapchain: the surface, its configuration, and the frames it hands out.
 
-use glam::UVec2;
 use std::num::NonZeroU32;
+
+use glam::UVec2;
 
 use crate::common::tracy;
 use crate::gpu::device::gpu::Gpu;
@@ -295,7 +296,7 @@ mod tests {
     }
 
     /// Every resolvable mode classifies and [`swapchain_mode`] inverts it, so a per-frame
-    /// `Ui::vsync` write-back reconfigures nothing.
+    /// `WindowSettings::vsync` write-back reconfigures nothing.
     #[test]
     fn every_present_mode_classifies_and_the_classification_round_trips() {
         for (mode, expected) in [

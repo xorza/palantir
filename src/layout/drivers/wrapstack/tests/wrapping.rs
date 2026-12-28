@@ -34,7 +34,7 @@ fn wrap_hstack_packs_then_wraps_on_overflow() {
         rig.run(SURFACE, |rec| {
             outer(rec, |rec| {
                 let wrap = Widget::wrap_hstack()
-                    .size((Sizing::fixed(200.0), Sizing::HUG))
+                    .size((200.0, Sizing::HUG))
                     .gap(10.0)
                     .line_gap(8.0);
                 rec.node("w", wrap, |rec| {
@@ -62,7 +62,7 @@ fn wrap_hstack_oversize_child_owns_its_line() {
     rig.run(SURFACE, |rec| {
         outer(rec, |rec| {
             let wrap = Widget::wrap_hstack()
-                .size((Sizing::fixed(100.0), Sizing::HUG))
+                .size((100.0, Sizing::HUG))
                 .gap(10.0)
                 .line_gap(8.0);
             rec.node("w", wrap, |rec| {
@@ -87,10 +87,7 @@ fn wrap_vstack_wraps_columns_when_main_overflows() {
         let mut rig = LayoutRig::new();
         rig.run(SURFACE, |rec| {
             outer(rec, |rec| {
-                let wrap = make()
-                    .size((Sizing::HUG, Sizing::fixed(100.0)))
-                    .gap(10.0)
-                    .line_gap(8.0);
+                let wrap = make().size((Sizing::HUG, 100.0)).gap(10.0).line_gap(8.0);
                 rec.node("w", wrap, |rec| {
                     // 40+10+40+10+40 = 140 > 100 → c wraps
                     for id in ["a", "b", "c"] {
@@ -112,7 +109,7 @@ fn wrap_hstack_with_fixed_main_hugs_cross_to_packed_lines() {
     rig.run(SURFACE, |rec| {
         outer(rec, |rec| {
             let wrap = Widget::wrap_hstack()
-                .size((Sizing::fixed(200.0), Sizing::HUG))
+                .size((200.0, Sizing::HUG))
                 .gap(10.0)
                 .line_gap(8.0);
             rec.node("w", wrap, |rec| {
@@ -134,13 +131,11 @@ fn nested_wrap_hstacks_do_not_trample_scratch() {
     rig.run(Size::new(600.0, 400.0), |rec| {
         outer(rec, |rec| {
             let wrap = Widget::wrap_hstack()
-                .size((Sizing::fixed(500.0), Sizing::HUG))
+                .size((500.0, Sizing::HUG))
                 .gap(10.0)
                 .line_gap(10.0);
             rec.node("outer-wrap", wrap, |rec| {
-                let card = Widget::wrap_hstack()
-                    .size((Sizing::fixed(120.0), Sizing::HUG))
-                    .gap(5.0);
+                let card = Widget::wrap_hstack().size((120.0, Sizing::HUG)).gap(5.0);
                 rec.node("inner-card", card, |rec| {
                     cell(rec, "ia", Size::new(50.0, 20.0));
                     cell(rec, "ib", Size::new(50.0, 20.0));
@@ -201,7 +196,7 @@ fn a_child_wider_than_the_row_wraps_or_cuts_in_it() {
     let run = |width: f32, wrap: TextWrap| {
         let mut rig = LayoutRig::new();
         rig.run(SURFACE, |rec| {
-            let row = Widget::wrap_hstack().size((Sizing::fixed(width), Sizing::HUG));
+            let row = Widget::wrap_hstack().size((width, Sizing::HUG));
             rec.node("w", row, |rec| {
                 let text = TextRun::new("aaaaaaaa bbbbbbbb ccccccccccccc", 16.0, wrap);
                 rec.text_leaf("text", Widget::leaf(), text);
@@ -255,7 +250,7 @@ fn a_child_longer_than_the_offer_sets_the_length_lines_break_at() {
     let mut rig = LayoutRig::new();
     let wrap = Widget::wrap_vstack;
     let capped = wrap().max_size((f32::INFINITY, 20.0));
-    let fixed = wrap().size((Sizing::HUG, Sizing::fixed(20.0)));
+    let fixed = wrap().size((Sizing::HUG, 20.0));
     let (one, own) = (Vec2::new(0.0, 14.0), Vec2::new(10.0, 0.0));
     for (label, wrap, second, want) in [
         ("free", wrap(), one, Size::new(42.0, 48.0)),

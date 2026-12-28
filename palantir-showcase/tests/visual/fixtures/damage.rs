@@ -6,9 +6,10 @@
 
 use palantir::Image;
 use palantir::glam::{IVec2, UVec2, Vec2};
+use palantir::internals::Ui;
 use palantir::{
     Block, Button, Chrome, Configure, DebugOverlayConfig, FramePaint, Panel, Rect, RgbaF32,
-    SizeSpec, Sizing, SrgbaU8, Ui,
+    SizeSpec, SrgbaU8,
 };
 
 use crate::fixtures;
@@ -134,13 +135,13 @@ fn corner_pair_scene(salt: &'static str) -> impl FnMut(&mut Ui) + Copy {
                 Block::new()
                     .id_salt(("tl", salt))
                     .at(Vec2::new(0.0, 0.0))
-                    .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
+                    .size(20.0)
                     .chrome(Chrome::new(TOP_LEFT))
                     .show(ui);
                 Block::new()
                     .id_salt(("br", salt))
                     .at(Vec2::new(180.0, 180.0))
-                    .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
+                    .size(20.0)
                     .chrome(Chrome::new(BOTTOM_RIGHT))
                     .show(ui);
             });
@@ -288,7 +289,7 @@ fn damage_rect_overlay_outlines_thin_sliver() {
                     Block::new()
                         .id_salt("sliver")
                         .at(Vec2::new(60.0, 20.0))
-                        .size((Sizing::fixed(2.0), Sizing::fixed(40.0)))
+                        .size((2.0, 40.0))
                         .chrome(Chrome::new(if on {
                             RgbaF32::srgb(0.9, 0.5, 0.2)
                         } else {

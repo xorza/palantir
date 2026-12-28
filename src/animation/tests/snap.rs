@@ -1,19 +1,22 @@
 //! Snap and lerp-only fields carry their target immediately; only their own velocity clears.
 
+use std::cell::RefCell;
+use std::time::Duration;
+
 use crate::animation::animation_map_typed::AnimationMapTyped;
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::spring::Spring;
 use crate::animation::tests::support::{self, AnimationUi, Release, SLOT};
 use crate::host::harness::Harness;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::paint::paint::Paint;
 use crate::theme::color_scheme::ColorScheme;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
-use std::time::Duration;
 
 /// Fields left out of the motion arithmetic update on retarget mid-spring, not on settle
 /// (`Chrome.corners` is `#[animate(lerp_only)]`, which motion treats as `#[animate(snap)]`).
@@ -192,8 +195,8 @@ fn gradient_snap_inside_look_repaints_only_until_numeric_fields_settle() {
     assert_ne!(retarget.a().text.color, target.text.color);
     assert!(retarget.recorded().repaint_requested());
 
-    let mut last = None;
-    let frames = h.settled(&mut |ui: &mut Ui| {
+    let last = RefCell::new(None);
+    let frames = h.settled(&mut recorded_app(|ui: &mut Ui| {
         let cur = ui
             .animate(
                 AnimationRequest::new(id, SLOT, target.clone()),
@@ -204,8 +207,8 @@ fn gradient_snap_inside_look_repaints_only_until_numeric_fields_settle() {
         Block::new()
             .id(WidgetId::from_hash("gradient-look-settle"))
             .show(ui);
-        last = Some(cur);
-    });
+        last.replace(Some(cur));
+    }));
     // Text color moves black → white, Oklab lightness 0 → 1 with `a` and `b` under 4e-8; frame `n`
     // after the retarget is step `n`.
     let release = Release {
@@ -216,7 +219,7 @@ fn gradient_snap_inside_look_repaints_only_until_numeric_fields_settle() {
     let step = release.settle_step(|_| 0.016);
     assert_eq!(step, 60);
     assert_eq!(frames, step, "the look's color spring settles");
-    assert_eq!(last, Some(target.clone()));
+    assert_eq!(last.into_inner(), Some(target.clone()));
 
     let after_settle = frame(h.advance(tick), &target);
     assert_eq!(*after_settle.a(), target);

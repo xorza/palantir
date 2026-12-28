@@ -1,5 +1,7 @@
 //! IME composition in a field, and the field asking for IME text while focused.
 
+use glam::{UVec2, Vec2};
+
 use crate::common::span::Span;
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
@@ -20,19 +22,18 @@ use crate::shape::paint::lowered_paint::LoweredPaint;
 use crate::shape::record::ShapeRecord;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::tests::{SMALL, block_of};
 use crate::widgets::text_edit::{TextEdit, TextEditState};
-use glam::{UVec2, Vec2};
 
 fn field() -> WidgetId {
     WidgetId::from_hash("ime-edit")
 }
 
 fn record(ui: &mut Ui, buf: &mut String) {
-    TextEdit::new(buf).id(field()).show(ui);
+    TextEdit::live(ui, field(), buf).show(ui);
 }
 
 fn painted(h: &Harness, caret_width: f32) -> (String, usize) {
@@ -119,7 +120,9 @@ fn a_composition_shows_what_its_commit_types() {
         for (multiline, want) in [(false, single), (true, multi)] {
             let at = format!("{text:?}, multiline {multiline}");
             let record = |ui: &mut Ui, buf: &mut String| {
-                TextEdit::new(buf).id(field()).multiline(multiline).show(ui);
+                TextEdit::live(ui, field(), buf)
+                    .multiline(multiline)
+                    .show(ui);
             };
             let (mut h, mut buf) = focused_in(Harness::mono(SMALL), "abcd", 2);
             h.frame(|ui| record(ui, &mut buf));
@@ -146,17 +149,17 @@ fn a_composition_shows_what_its_commit_types() {
 /// A click while composing lands where it was aimed on the run the field painted. `abかなcd` takes
 /// 8 px a character past 8 px of padding: the edge after `c`, five characters in, is byte 3 of
 /// `abcd`, one inside the preedit is byte 2, where it is spliced in, and one before it is its own.
-/// Where the host replaced the buffer since, the click reads the new text: five characters in is
-/// past the two of `éé`.
+/// Behind an `é` committed in its own frame, the click reads the new text: five characters into
+/// `abécd` is byte 6.
 #[test]
 fn a_click_while_composing_lands_in_the_buffer() {
-    for (chars, replaced, caret) in [
+    for (chars, committed, caret) in [
         (5.0, None, 3),
         (3.0, None, 2),
         (3.75, None, 2),
         (4.25, None, 2),
         (1.0, None, 1),
-        (5.0, Some("éé"), 4),
+        (5.0, Some("é"), 6),
     ] {
         let (mut h, mut buf) = focused_in(Harness::mono(SMALL), "abcd", 2);
         h.on_input(InputEvent::ImePreedit(ImePreedit {
@@ -164,8 +167,8 @@ fn a_click_while_composing_lands_in_the_buffer() {
             cursor: None,
         }));
         h.frame(|ui| record(ui, &mut buf));
-        if let Some(text) = replaced {
-            text.clone_into(&mut buf);
+        if let Some(text) = committed {
+            h.insert_text(text);
         }
         let at = h.point_in(field(), Vec2::new(8.0 + chars * 8.0, 10.0));
         h.press(at, PointerButton::Left);
@@ -173,7 +176,7 @@ fn a_click_while_composing_lands_in_the_buffer() {
         let edit = &h.state::<TextEditState>(field()).unwrap().edit;
         assert_eq!(
             edit.caret.byte, caret,
-            "{chars} characters in, {replaced:?}"
+            "{chars} characters in, {committed:?}"
         );
     }
 }
@@ -239,9 +242,8 @@ fn a_focused_field_asks_for_ime_at_its_caret() {
     // A caller that shortens the buffer moves the caret with no input, so one record pass both
     // follows it back and asks for the area where the caret paints after the follow.
     let narrow = |ui: &mut Ui, buf: &mut String| {
-        TextEdit::new(buf)
-            .id(field())
-            .size((Sizing::fixed(60.0), Sizing::HUG))
+        TextEdit::live(ui, field(), buf)
+            .size((60.0, Sizing::HUG))
             .show(ui);
     };
     h.frame(|ui| narrow(ui, &mut buf));
@@ -282,9 +284,8 @@ fn the_ime_area_follows_the_field_in_the_frame_that_moves_it() {
                 .padding((0.0, gap, 0.0, 0.0))
                 .transform(TranslateScale::from_scale(zoom))
                 .show(ui, |ui| {
-                    TextEdit::new(&mut buf)
-                        .id(field())
-                        .size((Sizing::fixed(100.0), Sizing::fixed(30.0)))
+                    TextEdit::live(ui, field(), &mut buf)
+                        .size((100.0, 30.0))
                         .align(Align::RIGHT)
                         .show(ui);
                 });

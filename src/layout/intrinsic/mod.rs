@@ -4,13 +4,13 @@
 //! and `min_size`/`max_size` clamps around each driver's `intrinsic()` for content-driven sizes,
 //! and leaf intrinsics.
 //!
-//! Per-driver intrinsic logic lives beside that driver's `measure`/`arrange`, in its
-//! [`LayoutDriver`](crate::layout::drivers::LayoutDriver) impl.
+//! Per-driver intrinsic logic lives beside that driver's `measure`/`arrange`,
+//! reached through [`drivers::intrinsic`](crate::layout::drivers::intrinsic).
 
 pub(crate) mod intrinsic_pass;
 pub(crate) mod intrinsic_query;
 pub(crate) mod intrinsic_range;
-mod intrinsic_walk;
+pub(crate) mod intrinsic_walk;
 pub(crate) mod len_req;
 
 #[cfg(test)]

@@ -8,7 +8,6 @@ use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::lerp::Lerp;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::paint::Paint;
 use crate::primitives::paint::shadow::Shadow;
@@ -110,12 +109,6 @@ impl Chrome {
         self
     }
 
-    /// This box with its paint `paint`.
-    pub fn with_paint(mut self, paint: impl Into<Paint>) -> Self {
-        self.paint = paint.into();
-        self
-    }
-
     /// Sugar for [`Paint::with_fill`] on this box's paint.
     pub fn with_fill(mut self, brush: impl Into<Brush>) -> Self {
         self.paint = self.paint.with_fill(brush);
@@ -132,14 +125,6 @@ impl Chrome {
     pub const fn with_shadow(mut self, shadow: Shadow) -> Self {
         self.paint.shadow = shadow;
         self
-    }
-}
-
-/// Either part can carry a NaN; `RecordStore::lower_chrome` screens it, as a `Chrome` never
-/// passes through `Shapes::push`.
-impl NanCheck for Chrome {
-    fn has_nan(&self) -> bool {
-        self.corners.has_nan() || self.paint.has_nan()
     }
 }
 
@@ -313,7 +298,7 @@ mod tests {
 
     #[test]
     fn with_border_and_with_shadow_set_the_named_field_only() {
-        let base = Chrome::rounded(RgbaF32::WHITE, Corners::all(4.0));
+        let base = Chrome::rounded(RgbaF32::WHITE, 4.0);
         let border = Border::new(RgbaF32::BLACK, 2.0);
         let shadow = Shadow::drop(RgbaF32::BLACK, Vec2::ZERO, 4.0);
 
@@ -399,7 +384,7 @@ mod tests {
             f32::NEG_INFINITY,
         ];
         for (brush, fill_refusals) in fills {
-            let held = Chrome::rounded(ink, Corners::all(4.0))
+            let held = Chrome::rounded(ink, 4.0)
                 .with_fill(brush)
                 .with_border(Border::new(RgbaF32::BLACK, 2.0))
                 .with_shadow(Shadow::drop(RgbaF32::BLACK, Vec2::new(0.0, 4.0), 6.0));
@@ -444,7 +429,7 @@ mod tests {
     fn rounded_and_the_with_setters_set_their_field_alone() {
         let ink = RgbaF32::new(0.2, 0.4, 0.6, 1.0);
         let rounded = Chrome::rounded(ink, 6.0);
-        assert_eq!(rounded, Chrome::new(ink).with_corners(Corners::all(6.0)));
+        assert_eq!(rounded, Chrome::new(ink).with_corners(6.0));
         assert_eq!(rounded.corners, Corners::all(6.0));
 
         let bordered = rounded.with_border(Border::new(RgbaF32::BLACK, 2.0));
@@ -470,7 +455,7 @@ mod tests {
     #[test]
     fn an_absent_chrome_blends_through_none() {
         let ink = RgbaF32::new(0.2, 0.4, 0.6, 1.0);
-        let chrome = Chrome::rounded(ink, Corners::all(8.0))
+        let chrome = Chrome::rounded(ink, 8.0)
             .with_border(Border::new(RgbaF32::BLACK, 2.0))
             .with_shadow(Shadow::drop(RgbaF32::BLACK, Vec2::new(0.0, 4.0), 6.0));
         let half = |color| RgbaF32::lerp(&RgbaF32::TRANSPARENT, color, 0.5);

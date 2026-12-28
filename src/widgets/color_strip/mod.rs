@@ -1,68 +1,80 @@
 //! The one-axis bars of a color picker: hue, and alpha over its checker.
 
+use glam::Vec2;
+
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::color::color_model::ColorModel;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::input::interaction::response::Response;
+use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::math::domain;
 use crate::primitives::paint::image::Image;
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::Shape;
 use crate::theme::color_picker::ColorPickerTheme;
-use crate::ui::Ui;
-use crate::widget_core::configurator::Configurator;
+use crate::ui::edit::Edit;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::{AxisKeys, Travel, UNIT_PAGE, UNIT_STEP};
 use crate::widgets::checkerboard::Checkerboard;
 use crate::widgets::color_surface;
+use crate::widgets::press_edit::PointedValue;
 use crate::widgets::value_area::{AreaValue, HandleAt, ValueArea};
-use glam::Vec2;
 
-/// A one-axis bar of a color picker: the hue ramp, or one color's alpha ramp over its checker.
+/// A one-axis bar of a color picker: the hue ramp, or one color's alpha ramp over its checker. It
+/// moves that part of the coordinates or the color it shows, and
+/// [`on_change`](Response::on_change) hands them over.
 ///
 /// Exact per texel, as [`ColorField`](crate::ColorField) explains.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
-pub struct ColorStrip<'a> {
+pub struct ColorStrip<'a, T> {
     area: ValueArea<'a>,
-    kind: StripKind<'a>,
+    value: T,
 }
 
-#[derive(Debug)]
-enum StripKind<'a> {
-    Hue(&'a mut ColorCoords),
-    Alpha(&'a mut RgbaF32),
-}
-
-impl<'a> ColorStrip<'a> {
+impl ColorStrip<'_, ColorCoords> {
     /// A strip over the hue of `coords`.
     #[track_caller]
-    pub fn hue(coords: &'a mut ColorCoords) -> Self {
-        Self::new(StripKind::Hue(coords))
+    pub fn hue(coords: ColorCoords) -> Self {
+        Self {
+            area: ValueArea::new(),
+            value: coords,
+        }
     }
 
+    /// Records the strip.
+    pub fn show(self, ui: &mut Recorder) -> Response<Edit<ColorCoords>> {
+        self.area.show(ui, HueBar(self.value))
+    }
+}
+
+impl ColorStrip<'_, RgbaF32> {
     /// An alpha bar over `color`.
     ///
     /// # Panics
     ///
     /// Panics unless `color` is a [color](crate::widget::domain::is_color).
     #[track_caller]
-    pub fn alpha(color: &'a mut RgbaF32) -> Self {
+    pub fn alpha(color: RgbaF32) -> Self {
         color.validate();
-        Self::new(StripKind::Alpha(color))
-    }
-
-    #[track_caller]
-    fn new(kind: StripKind<'a>) -> Self {
         Self {
             area: ValueArea::new(),
-            kind,
+            value: color,
         }
     }
 
+    /// Records the strip.
+    pub fn show(self, ui: &mut Recorder) -> Response<Edit<RgbaF32>> {
+        self.area.show(ui, AlphaBar(self.value))
+    }
+}
+
+impl<'a, T> ColorStrip<'a, T> {
     /// Edge of one texture texel in physical pixels, a power of two; default 4. See
     /// [`ColorField::texel_size`](crate::ColorField::texel_size).
     ///
@@ -80,130 +92,166 @@ impl<'a> ColorStrip<'a> {
         self.area.style = s.into();
         self
     }
-
-    /// Records the strip.
-    pub fn show(self, ui: &mut Ui) -> ValueResponse {
-        self.area.show(ui, self.kind)
-    }
 }
 
-impl Configure for ColorStrip<'_> {
+impl<T> Configure for ColorStrip<'_, T> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.area.widget.configure()
     }
 }
 
-impl StripKind<'_> {
-    const fn read(&self) -> f32 {
-        match self {
-            Self::Hue(coords) => coords.hue(),
-            Self::Alpha(color) => color.a,
-        }
+#[derive(Debug)]
+struct HueBar(ColorCoords);
+
+impl PointedValue for HueBar {
+    type Value = ColorCoords;
+
+    fn value(&self) -> ColorCoords {
+        self.0
     }
 
-    fn write(&mut self, at: f32) -> bool {
-        let before = self.read();
-        match self {
-            Self::Hue(coords) => **coords = coords.with_hue(at),
-            Self::Alpha(color) => color.a = at.clamp(0.0, 1.0),
-        }
-        self.read() != before
+    fn set(&mut self, value: ColorCoords) {
+        self.0 = value;
     }
 
-    const fn paint(&self) -> StripPaint {
-        match self {
-            Self::Hue(coords) => StripPaint::Hue(coords.model()),
-            Self::Alpha(color) => StripPaint::Alpha(color.with_alpha(1.0)),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum StripPaint {
-    Hue(ColorModel),
-    Alpha(RgbaF32),
-}
-
-impl StripPaint {
-    const fn wants_checker(self) -> bool {
-        matches!(self, Self::Alpha(_))
+    fn same(a: ColorCoords, b: ColorCoords) -> bool {
+        a == b
     }
 
-    fn fill(self, image: &mut Image) {
-        let width = image.size().x;
-        for (col, texel) in image.row_mut(0).iter_mut().enumerate() {
-            let along = (col as f32 + 0.5) / width as f32;
-            *texel = match self {
-                Self::Hue(model) => model.slice(along).color(1.0, 1.0).to_srgba8(),
-                Self::Alpha(color) => color.with_alpha(along).to_srgba8(),
-            };
-        }
-        image.repeat_row(0);
-    }
-}
-
-impl AreaValue for StripKind<'_> {
-    type Surface = StripPaint;
-    type Value = f32;
-    type Keys = Travel;
-
-    fn themed(theme: &ColorPickerTheme) -> Size {
-        Size::new(
-            domain::length_at_least(theme.field_width, 1.0),
-            domain::length_at_least(theme.bar_thickness, 1.0),
-        )
+    fn band(&self) -> f32 {
+        0.0
     }
 
-    fn press(&mut self, at: Vec2) -> bool {
-        self.write(at.x)
+    fn point(&mut self, at: Vec2) {
+        self.0 = self.0.with_hue(at.x);
     }
 
-    fn read_keys(widget: &mut Widget, ui: &mut Ui) -> Travel {
-        AxisKeys::SLIDER.read(widget, ui)
-    }
-
-    fn travel(&mut self, travel: Travel) -> bool {
-        let mut at = travel.on_unit_axis(self.read(), UNIT_STEP, UNIT_PAGE);
-        if travel.end.is_none() && matches!(self, Self::Hue(_)) && !(0.0..=1.0).contains(&at) {
+    fn travel(&mut self, press: KeyPress) {
+        let travel = Travel::of(press, AxisKeys::SLIDER);
+        let mut at = travel.on_unit_axis(self.0.hue(), UNIT_STEP, UNIT_PAGE);
+        if travel.end.is_none() && !(0.0..=1.0).contains(&at) {
             // Steps wrap round the hue circle; positions do not (drag, Home, End clamp in
             // `ColorCoords::with_hue`).
             at = at.rem_euclid(1.0);
         }
-        self.write(at)
+        self.0 = self.0.with_hue(at);
+    }
+}
+
+impl AreaValue for HueBar {
+    type Surface = ColorModel;
+
+    fn themed(theme: &ColorPickerTheme) -> Size {
+        bar_size(theme)
     }
 
-    fn value(&self) -> f32 {
-        self.read()
+    fn surface(&self) -> ColorModel {
+        self.0.model()
     }
 
-    fn surface(&self) -> StripPaint {
-        self.paint()
-    }
-
-    fn fill(surface: StripPaint, image: &mut Image) {
-        surface.fill(image);
-    }
-
-    fn underlay(&self, ui: &mut Ui, theme: &ColorPickerTheme) {
-        if self.paint().wants_checker() {
-            Checkerboard::new(theme).paint(ui, Shape::rect());
-        }
+    fn fill(model: ColorModel, image: &mut Image) {
+        fill_ramp(image, |along| {
+            model.slice(along).color(1.0, 1.0).to_srgba8()
+        });
     }
 
     fn handle_at(&self) -> HandleAt {
-        HandleAt::Across(self.read())
+        HandleAt::Across(self.0.hue())
     }
 
-    fn handle(ui: &mut Ui, theme: &ColorPickerTheme) {
-        let width = domain::length_at_least(theme.handle_width, 0.0);
-        for (color, width) in [
-            (theme.handle_outer, width * 2.5),
-            (theme.handle_inner, width),
-        ] {
-            let line = Shape::line(Vec2::ZERO, Vec2::Y).fit(Fit::Fill);
-            ui.add_shape(line, Stroke::new(color, width));
-        }
+    fn handle(ui: &mut Recorder, theme: &ColorPickerTheme) {
+        paint_handle(ui, theme);
+    }
+}
+
+#[derive(Debug)]
+struct AlphaBar(RgbaF32);
+
+impl PointedValue for AlphaBar {
+    type Value = RgbaF32;
+
+    fn value(&self) -> RgbaF32 {
+        self.0
+    }
+
+    fn set(&mut self, value: RgbaF32) {
+        self.0 = value;
+    }
+
+    fn same(a: RgbaF32, b: RgbaF32) -> bool {
+        a == b
+    }
+
+    fn band(&self) -> f32 {
+        0.0
+    }
+
+    fn point(&mut self, at: Vec2) {
+        self.0.a = at.x.clamp(0.0, 1.0);
+    }
+
+    fn travel(&mut self, press: KeyPress) {
+        let travel = Travel::of(press, AxisKeys::SLIDER);
+        self.0.a = travel
+            .on_unit_axis(self.0.a, UNIT_STEP, UNIT_PAGE)
+            .clamp(0.0, 1.0);
+    }
+}
+
+impl AreaValue for AlphaBar {
+    /// The color with no alpha of its own.
+    type Surface = RgbaF32;
+
+    fn themed(theme: &ColorPickerTheme) -> Size {
+        bar_size(theme)
+    }
+
+    fn surface(&self) -> RgbaF32 {
+        self.0.with_alpha(1.0)
+    }
+
+    fn fill(color: RgbaF32, image: &mut Image) {
+        fill_ramp(image, |along| color.with_alpha(along).to_srgba8());
+    }
+
+    fn underlay(&self, ui: &mut Recorder, theme: &ColorPickerTheme) {
+        Checkerboard::new(theme).paint(ui, Shape::rect());
+    }
+
+    fn handle_at(&self) -> HandleAt {
+        HandleAt::Across(self.0.a)
+    }
+
+    fn handle(ui: &mut Recorder, theme: &ColorPickerTheme) {
+        paint_handle(ui, theme);
+    }
+}
+
+const fn bar_size(theme: &ColorPickerTheme) -> Size {
+    Size::new(
+        domain::length_at_least(theme.field_width, 1.0),
+        domain::length_at_least(theme.bar_thickness, 1.0),
+    )
+}
+
+/// Fill `image` with `color` of the way along each texel's center.
+fn fill_ramp(image: &mut Image, color: impl Fn(f32) -> SrgbaU8) {
+    let width = image.size().x;
+    for (col, texel) in image.row_mut(0).iter_mut().enumerate() {
+        *texel = color((col as f32 + 0.5) / width as f32);
+    }
+    image.repeat_row(0);
+}
+
+fn paint_handle(ui: &mut Recorder, theme: &ColorPickerTheme) {
+    let width = domain::length_at_least(theme.handle_width, 0.0);
+    for (color, width) in [
+        (theme.handle_outer, width * 2.5),
+        (theme.handle_inner, width),
+    ] {
+        let line = Shape::line(Vec2::ZERO, Vec2::Y).fit(Fit::Fill);
+        ui.add_shape(line, Stroke::new(color, width));
     }
 }
 

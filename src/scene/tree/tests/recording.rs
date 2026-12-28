@@ -5,7 +5,6 @@ use crate::internals::paint_capture::PaintCall;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
 use crate::scene::tree::node_id::NodeId;
@@ -57,19 +56,19 @@ fn interleaved_shapes_record_correct_order() {
     let p = h.frame_value(|ui| {
         Panel::vstack()
             .auto_id()
-            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+            .size(200.0)
             .show(ui, |ui| {
                 ui.add_shape(pos_rect(0), RgbaF32::srgb(1.0, 0.0, 0.0));
                 Block::new()
                     .id(WidgetId::from_hash("c0"))
                     .chrome(Chrome::new(RgbaF32::srgb(0.0, 1.0, 0.0)))
-                    .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
+                    .size(20.0)
                     .show(ui);
                 ui.add_shape(pos_rect(1), RgbaF32::srgb(1.0, 0.0, 0.0));
                 Block::new()
                     .id(WidgetId::from_hash("c1"))
                     .chrome(Chrome::new(RgbaF32::srgb(0.0, 0.0, 1.0)))
-                    .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
+                    .size(20.0)
                     .show(ui);
                 ui.add_shape(pos_rect(2), RgbaF32::srgb(1.0, 0.0, 0.0));
             })
@@ -133,13 +132,13 @@ fn parent_post_child_shapes_dont_inflate_child_subtree_count() {
         parent_id = Some(
             Panel::vstack()
                 .auto_id()
-                .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+                .size(100.0)
                 .show(ui, |ui| {
                     child_id = Some(
                         Block::new()
                             .id(WidgetId::from_hash("only-child"))
                             .chrome(Chrome::new(RgbaF32::srgb(0.0, 1.0, 0.0)))
-                            .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
+                            .size(20.0)
                             .show(ui)
                             .node(ui),
                     );

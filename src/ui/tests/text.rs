@@ -1,5 +1,10 @@
 //! What a frame reshapes, what it reuses, and what the shared caches keep.
 
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use glam::UVec2;
+
 use crate::animation::paint_curve::PaintCurve;
 use crate::clipboard::Clipboard;
 use crate::effect::effect_registry::EffectRegistry;
@@ -32,17 +37,14 @@ use crate::text::shaper::TextShaper;
 use crate::text::wrap::TextWrap;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::text_style::TextStyle;
-use crate::ui::Ui;
 use crate::ui::frame_report::{FramePaint, FrameProcessing};
+use crate::ui::internals::Ui;
 use crate::ui::resources::UiResources;
 use crate::ui::tests::support::{self, SURFACE};
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::grid::Grid;
 use crate::widgets::{panel::Panel, text::Text};
-use glam::UVec2;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 /// An unchanged Text hits the per-`WidgetId` reuse cache and skips shaping (single-line, wrapped,
 /// grid-intrinsic paths).
@@ -64,7 +66,7 @@ fn text_reshape_skipped_when_unchanged() {
     let wrapped: Build = |ui| {
         Panel::vstack()
             .auto_id()
-            .size((Sizing::fixed(60.0), Sizing::HUG))
+            .size((60.0, Sizing::HUG))
             .show(ui, |ui| {
                 Text::new("the quick brown fox jumps over the lazy dog")
                     .id(WidgetId::from_hash("wrapped"))
@@ -76,8 +78,8 @@ fn text_reshape_skipped_when_unchanged() {
     let grid_intrinsic: Build = |ui| {
         Grid::new()
             .id(WidgetId::from_hash("g"))
-            .size((Sizing::fixed(200.0), Sizing::HUG))
-            .cols([Track::HUG, Track::FILL])
+            .size((200.0, Sizing::HUG))
+            .cols(&[Track::HUG, Track::FILL])
             .show(ui, |ui| {
                 Text::new("label")
                     .id(WidgetId::from_hash("hug-col-text"))
@@ -204,7 +206,7 @@ fn text_reuse_is_window_local_while_cosmic_buffers_are_shared() {
     fn text_window(ui: &mut Ui, content: &'static str, width: f32) {
         Panel::vstack()
             .id(WidgetId::from_hash("shared-root"))
-            .size((Sizing::fixed(width), Sizing::HUG))
+            .size((width, Sizing::HUG))
             .show(ui, |ui| {
                 Text::new(content)
                     .id(WidgetId::from_hash("shared-text"))
@@ -250,7 +252,7 @@ fn text_reuse_is_window_local_while_cosmic_buffers_are_shared() {
     b.frame(|ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("shared-root"))
-            .size((Sizing::fixed(120.0), Sizing::HUG))
+            .size((120.0, Sizing::HUG))
             .show(ui, |_| {});
     });
     assert!(!b.frames().layout().has_text_entry(text_id, 0));
@@ -270,7 +272,7 @@ const HALF: Duration = Duration::from_millis(500);
 /// A leaf of `text` that blinks on a square wave, one step per [`HALF`]; its timer repaint yields
 /// paint-only frames.
 fn blinking_text(ui: &mut Ui, text: &str) {
-    let widget = Widget::leaf().size((Sizing::fixed(160.0), Sizing::fixed(30.0)));
+    let widget = Widget::leaf().size((160.0, 30.0));
     widget.record(ui, None, |ui| {
         let text = ui.intern(text);
         if let Some(shape) = ui.add_shape(
@@ -420,7 +422,7 @@ fn wrap_target_change_preserves_unbounded_cache() {
         move |ui: &mut Ui| {
             Panel::vstack()
                 .auto_id()
-                .size((Sizing::fixed(slot_w), Sizing::HUG))
+                .size((slot_w, Sizing::HUG))
                 .show(ui, |ui| {
                     Text::new("the quick brown fox jumps over the lazy dog")
                         .id(WidgetId::from_hash("p"))
@@ -673,7 +675,9 @@ fn a_load_reaches_the_cascade_and_the_screen() {
         ),
         UVec2::new(400, 300),
     );
-    h.ui().load_font(INTER).expect("the bundled Inter loads");
+    h.assets()
+        .load_font(INTER)
+        .expect("the bundled Inter loads");
     // `i` is where a proportional and a fixed-advance face disagree most; monospace
     // resolves to Inter until the load below.
     let id = WidgetId::from_hash("label");
@@ -694,7 +698,7 @@ fn a_load_reaches_the_cascade_and_the_screen() {
         "premise: a warm frame's two rects describe one arrangement",
     );
 
-    h.ui()
+    h.assets()
         .load_font(MONO)
         .expect("the bundled JetBrains Mono loads");
     let report = h.frame(record);

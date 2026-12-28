@@ -1,5 +1,7 @@
 //! What a clip and an overhang do to the region that comes out.
 
+use glam::{UVec2, Vec2};
+
 use crate::damage::Damage;
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
 use crate::primitives::color::RgbaF32;
@@ -16,10 +18,9 @@ use crate::scene::plane::Plane;
 use crate::scene::tree::node_id::NodeId;
 use crate::shape::Shape;
 use crate::text::wrap::TextWrap;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel, text::Text};
-use glam::{UVec2, Vec2};
 
 /// A child whose layout rect overflows a clipped panel (e.g. a scrolled-away row in a `Scroll`)
 /// contributes only its visible portion to damage, else panning a long list would trip
@@ -39,8 +40,8 @@ fn child_overflowing_clipped_parent_damage_clipped_to_viewport() {
                 .show(ui, |ui| {
                     Panel::zstack()
                         .id(WidgetId::from_hash("clip-root"))
-                        .size((Sizing::fixed(viewport_size), Sizing::fixed(viewport_size)))
-                        .clip_rect()
+                        .size(viewport_size)
+                        .clip(ClipMode::Rect)
                         .show(ui, |ui| {
                             *child = Some(
                                 Block::new()
@@ -88,7 +89,7 @@ fn drop_shadow_overhang_contributes_to_damage_on_remove() {
         ("shape", |ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("card"))
-                .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+                .size(50.0)
                 .chrome(Chrome::new(BLUE))
                 .show(ui, |ui| {
                     ui.add_shape(
@@ -106,7 +107,7 @@ fn drop_shadow_overhang_contributes_to_damage_on_remove() {
         ("chrome", |ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("card"))
-                .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+                .size(50.0)
                 .chrome(Chrome::NONE.with_fill(BLUE).with_shadow(Shadow {
                     color: RgbaF32::srgba(0.0, 0.0, 0.0, 0.5),
                     offset: Vec2::new(12.0, -7.0),
@@ -172,12 +173,12 @@ fn shadow_overhang_inside_clipped_parent_is_clamped() {
                 .show(ui, |ui| {
                     Panel::zstack()
                         .id(WidgetId::from_hash("viewport"))
-                        .size((Sizing::fixed(viewport), Sizing::fixed(viewport)))
-                        .clip_rect()
+                        .size(viewport)
+                        .clip(ClipMode::Rect)
                         .show(ui, |ui| {
                             Panel::hstack()
                                 .id(WidgetId::from_hash("card"))
-                                .size((Sizing::fixed(card), Sizing::fixed(card)))
+                                .size(card)
                                 .chrome(Chrome::new(BLUE))
                                 .show(ui, |ui| {
                                     ui.add_shape(
@@ -220,9 +221,9 @@ fn direct_shape_on_clipped_node_clips_to_own_mask() {
         Panel::hstack().auto_id().show(ui, |ui| {
             Panel::hstack()
                 .id(host_id)
-                .size((Sizing::fixed(80.0), Sizing::fixed(40.0)))
+                .size((80.0, 40.0))
                 .chrome(Chrome::new(BLUE))
-                .clip_rect()
+                .clip(ClipMode::Rect)
                 .show(ui, |ui| {
                     ui.add_shape(
                         Shape::rect().at(Rect::new(0.0, 0.0, 400.0, 20.0)),
@@ -263,12 +264,12 @@ fn a_transparent_rounded_clip_damages_nothing_of_its_own() {
             }
             Panel::zstack()
                 .id(WidgetId::from_hash("rounded-host"))
-                .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+                .size(100.0)
                 .chrome(Chrome {
                     corners: Corners::all(12.0),
                     ..Default::default()
                 })
-                .clip_rounded()
+                .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("inner"))
@@ -302,16 +303,13 @@ fn growing_scroll_content_damages_the_thumb_it_moves() {
             Panel::hstack()
                 .id(WidgetId::from_hash("host"))
                 .show(ui, |ui| {
-                    Scroll::vertical()
-                        .id(scroll)
-                        .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
-                        .show(ui, |ui| {
-                            Block::new()
-                                .id(WidgetId::from_hash("content"))
-                                .size((Sizing::fixed(50.0), Sizing::fixed(content)))
-                                .chrome(Chrome::new(BLUE))
-                                .show(ui);
-                        });
+                    Scroll::vertical().id(scroll).size(100.0).show(ui, |ui| {
+                        Block::new()
+                            .id(WidgetId::from_hash("content"))
+                            .size((50.0, content))
+                            .chrome(Chrome::new(BLUE))
+                            .show(ui);
+                    });
                 });
         });
     };
@@ -343,7 +341,7 @@ fn a_clip_that_rounds_damages_its_mask() {
     let host = |ui: &mut Ui, mode: ClipMode, id: &str, body: &mut dyn FnMut(&mut Ui)| {
         Panel::zstack()
             .id(WidgetId::from_hash(id))
-            .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+            .size(100.0)
             .chrome(Chrome {
                 corners: Corners::all(12.0),
                 ..Chrome::new(RED)
@@ -406,7 +404,7 @@ impl ClipHost {
     fn show(self, ui: &mut Ui, mut body: impl FnMut(&mut Ui)) {
         Panel::zstack()
             .id(WidgetId::from_hash("clip-host"))
-            .size((Sizing::fixed(self.side), Sizing::fixed(self.side)))
+            .size(self.side)
             .padding(self.padding)
             .chrome(Chrome {
                 corners: Corners::all(self.radius),
@@ -425,8 +423,8 @@ fn clip_change(from: ClipHost, to: ClipHost, body: impl Fn(&mut Ui)) -> Vec<Rect
             Panel::hstack().auto_id().show(ui, |ui| {
                 Panel::canvas()
                     .id(WidgetId::from_hash("window"))
-                    .size((Sizing::fixed(150.0), Sizing::fixed(150.0)))
-                    .clip_rect()
+                    .size(150.0)
+                    .clip(ClipMode::Rect)
                     .show(ui, |ui| host.show(ui, &body));
             });
         });
@@ -527,7 +525,7 @@ fn a_padding_moves_a_run_its_clip_cuts_on_both_sides() {
             Panel::canvas()
                 .id(WidgetId::from_hash("viewport"))
                 .size((100.0, 50.0))
-                .clip_rect()
+                .clip(ClipMode::Rect)
                 .show(ui, |ui| {
                     Text::new(RUN)
                         .id(WidgetId::from_hash("run"))

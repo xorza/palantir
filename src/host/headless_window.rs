@@ -4,8 +4,13 @@
 //! [`OffscreenHost`]: crate::OffscreenHost
 //! [`Harness`]: crate::Harness
 
+use std::num::NonZeroU32;
+use std::sync::Arc;
+use std::time::Duration;
+
 use crate::display::system_scale::SystemScale;
 use crate::gpu::device::gpu::Gpu;
+use crate::gpu::device::gpu_wait::GpuWait;
 use crate::gpu::surface::render_target::RenderTarget;
 use crate::host::host_cpu::HostCpu;
 use crate::host::host_device::HostDevice;
@@ -17,16 +22,15 @@ use crate::renderer::row_table::RowTable;
 use crate::text::font_scope::FontScope;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::app::App;
+use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::RecordedFrame;
-use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::resources::LoadEpochs;
 use crate::ui::window_frames::WindowFrames;
-use crate::ui::window_frames::present::built_frame::CpuFrame;
-use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
+use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
+use crate::ui::window_frames::presenter::built_frame::CpuFrame;
+use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::window::window_commands::WindowCommands;
-use std::num::NonZeroU32;
-use std::sync::Arc;
-use std::time::Duration;
+use crate::window::window_token::WindowToken;
 
 /// A headless host's one window: the CPU half, the window's frames, the wakes its waker sends, the
 /// display facts the host reports, and the window commands its last frame recorded. Each frame
@@ -34,13 +38,12 @@ use std::time::Duration;
 /// two headless hosts keep only their clock and their target. Refused: a field and a method of
 /// each copied into both hosts, which drifted (the window commands, the system's preferences).
 #[derive(Debug)]
-pub(super) struct HeadlessWindow {
+pub(super) struct HeadlessWindow<A> {
     pub(super) cpu: HostCpu,
-    pub(super) frames: WindowFrames,
+    pub(super) frames: WindowFrames<A>,
     wake: Arc<WakeSignal>,
     pub(super) system_scale: SystemScale,
     pub(super) refresh_millihertz: Option<NonZeroU32>,
-    preferences: SystemPreferences,
     /// The window commands of the last frame, in the order called, which a headless host applies
     /// none of.
     pub(super) commands: WindowCommands,
@@ -73,6 +76,7 @@ impl HeadlessSettings {
             system_scale: self.system_scale,
             refresh_millihertz: self.refresh_millihertz,
             now: Duration::ZERO,
+            shown_again: false,
         }
     }
 }
@@ -93,21 +97,25 @@ pub(super) struct HeadlessCanvas<'a> {
     pub(super) target: RenderTarget<'a>,
 }
 
-impl HeadlessWindow {
+impl<A: 'static> HeadlessWindow<A> {
+    /// Open the window `token` over `cpu`, presenting by `strategy` at `opens_at`
+    /// ([`WindowSpec::opens_at`](crate::ui::window_frames::window_spec::WindowSpec::opens_at)). A host
+    /// that paints [attaches](WindowFrames::attach) its device after.
     pub(super) fn open(
-        cpu: HostCpu,
-        mut frames: WindowFrames,
+        mut cpu: HostCpu,
+        token: WindowToken,
+        strategy: PresentStrategy,
+        opens_at: Option<FrameSpec>,
         settings: &HeadlessSettings,
     ) -> Self {
         let wake = Arc::<WakeSignal>::default();
-        frames.set_waker(wake.waker());
+        let frames = cpu.open(token, strategy, opens_at, wake.waker());
         Self {
             cpu,
             frames,
             wake,
             system_scale: settings.system_scale,
             refresh_millihertz: settings.refresh_millihertz,
-            preferences: settings.preferences,
             commands: WindowCommands::default(),
         }
     }
@@ -116,7 +124,7 @@ impl HeadlessWindow {
     /// for `target`.
     pub(super) fn record_frame(
         &mut self,
-        app: &mut impl App,
+        app: &mut impl App<Action = A>,
         target: TargetKey,
         now: Duration,
     ) -> RecordedFrame {
@@ -132,7 +140,7 @@ impl HeadlessWindow {
     /// [`Self::record_frame`] that also builds the draw list, on the CPU, and paints nothing.
     pub(super) fn compose_frame(
         &mut self,
-        app: &mut impl App,
+        app: &mut impl App<Action = A>,
         canvas: ComposeCanvas<'_>,
         now: Duration,
     ) -> RecordedFrame {
@@ -148,7 +156,7 @@ impl HeadlessWindow {
 
     pub(super) fn paint_frame(
         &mut self,
-        app: &mut impl App,
+        app: &mut impl App<Action = A>,
         canvas: HeadlessCanvas<'_>,
         now: Duration,
     ) -> RecordedFrame {
@@ -159,9 +167,9 @@ impl HeadlessWindow {
         let CpuFrame {
             mut recorded,
             built,
-        } = device.frame(&mut self.cpu, &mut self.frames, spec, app);
+        } = self.frames.paint(self.cpu.paint_ctx(device), spec, app);
         if let Some(built) = device.to_submit(built) {
-            let _ = device.submit(&mut self.frames, target, built);
+            let _ = self.frames.submit(&mut device.backend, target, built);
         }
         self.follow_loads(before, &mut recorded);
         record_window_commands(&mut self.frames, &mut self.commands);
@@ -189,6 +197,8 @@ impl HeadlessWindow {
             system_scale: self.system_scale,
             refresh_millihertz: self.refresh_millihertz,
             now,
+            // No window manager hides it.
+            shown_again: false,
         }
     }
 
@@ -204,42 +214,73 @@ impl HeadlessWindow {
         self.wake.wait(timeout)
     }
 
-    /// Ask the window to close, as its app does: the next frame reads the request, and the wake
-    /// has a settle run that frame.
-    pub(super) fn request_close(&mut self) {
-        self.frames.request_close();
-        self.wake.wake();
-    }
-
     /// Report `scheme` as the system's; `None` reports none.
     pub(super) fn set_system_color_scheme(&mut self, scheme: Option<ColorScheme>) {
-        self.preferences.color_scheme = scheme;
-        self.apply_preferences();
+        self.report(SystemPreferences {
+            color_scheme: scheme,
+            ..self.reported()
+        });
     }
 
     pub(super) fn set_system_reductions(&mut self, reductions: Reductions) {
-        self.preferences.reductions = reductions;
-        self.apply_preferences();
+        self.report(SystemPreferences {
+            reductions,
+            ..self.reported()
+        });
     }
 
-    /// Write the reported settings; a change asks the window for a frame.
-    fn apply_preferences(&mut self) {
-        if self.preferences.apply(&self.cpu.resources) {
-            self.frames.request_frame();
+    /// The report that moves nothing.
+    const fn reported(&self) -> SystemPreferences {
+        SystemPreferences {
+            color_scheme: self.cpu.facts.color_scheme,
+            double_click: None,
+            reductions: self.cpu.facts.reductions,
+        }
+    }
+
+    fn report(&mut self, preferences: SystemPreferences) {
+        if let Some(facts) = self.cpu.report(preferences) {
+            self.frames.note_facts(facts);
         }
     }
 
     /// Paint with `gpu` from now on, in place of `device`'s lost one: every GPU object is built
     /// again on it, and the UI state stays.
     pub(super) fn recover(&mut self, device: &mut HostDevice, gpu: Gpu) {
-        device.attach(gpu, &mut self.cpu, [&mut self.frames]);
+        device.reopen(gpu, &mut self.cpu);
+        self.frames.attach(&device.backend);
+    }
+
+    /// Block until `device`, the one the window paints with, finished every frame submitted so far
+    /// and the copies of the window's screenshots are back, also when other threads poll it.
+    pub(super) fn wait_for_gpu(&self, device: &HostDevice) -> GpuWait {
+        device
+            .gpu()
+            .wait_until(&|| self.frames.screenshots_landed())
     }
 }
 
 /// Drain a frame's window output into `commands` on a host with no window lifecycle, which keeps
 /// one frame's: levels (cursor, vsync) stay with the recorder and are inert here, and the opens
 /// and closes are kept for the app to read.
-pub(super) fn record_window_commands(frames: &mut WindowFrames, commands: &mut WindowCommands) {
+pub(super) fn record_window_commands<A: 'static>(
+    frames: &mut WindowFrames<A>,
+    commands: &mut WindowCommands,
+) {
     commands.clear();
     frames.drain_window_output(commands);
+}
+
+#[cfg(test)]
+mod test_internals {
+    use crate::host::headless_window::HeadlessWindow;
+    use crate::ui::host_facts::HostFacts;
+
+    impl<A: 'static> HeadlessWindow<A> {
+        /// Move the host's facts as `edit` says and tell the window, as a report does.
+        pub(crate) fn edit_facts(&mut self, edit: impl FnOnce(&mut HostFacts)) {
+            edit(&mut self.cpu.facts);
+            self.frames.note_facts(self.cpu.facts);
+        }
+    }
 }

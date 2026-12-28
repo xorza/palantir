@@ -41,6 +41,13 @@ impl HostOptions {
         self.shaper.clone().unwrap_or_else(load)
     }
 
+    #[cfg_attr(
+        not(feature = "system-clipboard"),
+        expect(
+            clippy::missing_const_for_fn,
+            reason = "opening the system's is not const"
+        )
+    )]
     pub(super) fn clipboard(&self) -> Clipboard {
         #[cfg(feature = "system-clipboard")]
         if self.system_clipboard {

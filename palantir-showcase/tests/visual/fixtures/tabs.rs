@@ -1,10 +1,12 @@
 //! Tab and dock fixtures: the chip row's chrome, and the pane tree the dock walks it onto.
 
+use palantir::Recording;
 use palantir::glam::UVec2;
+use palantir::internals::Ui;
 use palantir::internals::dock_fixture::DockFixture;
 use palantir::{
-    Block, Chrome, Configure, Corners, Panel, SizeSpec, Sizing, TabItem, TabKey, TabStrip,
-    TabbedView, Text, Ui, WidgetId,
+    Block, Chrome, Configure, Panel, SizeSpec, TabItem, TabKey, TabStrip, TabbedView, Text,
+    WidgetId,
 };
 
 use crate::golden_name::GoldenName;
@@ -35,8 +37,8 @@ fn tab_strip_matches_golden() {
                         if chip.selected {
                             Block::new()
                                 .id(chip.id.with("dot"))
-                                .size((Sizing::fixed(6.0), Sizing::fixed(6.0)))
-                                .chrome(Chrome::rounded(chip.text.color, Corners::all(3.0)))
+                                .size(6.0)
+                                .chrome(Chrome::rounded(chip.text.color, 3.0))
                                 .show(ui);
                         }
                     });
@@ -51,23 +53,20 @@ fn tab_strip_matches_golden() {
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn tabbed_view_matches_golden() {
     fn scene(ui: &mut Ui) {
-        ui.with_state::<usize, _>(WidgetId::from_hash("visual.page"), |ui, page| {
-            *page = 1;
-            TabbedView::new(page, &["Color", "Geometry", "Metadata"])
-                .id_salt("pages")
-                .size(SizeSpec::FILL)
-                .show(ui, |ui, idx| {
-                    Panel::vstack()
-                        .id_salt("page")
-                        .size(SizeSpec::FILL)
-                        .padding(14.0)
-                        .show(ui, |ui| {
-                            Text::new(["Color", "Geometry", "Metadata"][idx])
-                                .id_salt("page-title")
-                                .show(ui);
-                        });
-                });
-        });
+        TabbedView::new(1, &["Color", "Geometry", "Metadata"], |name| name)
+            .id_salt("pages")
+            .size(SizeSpec::FILL)
+            .show(ui, |ui, idx| {
+                Panel::vstack()
+                    .id_salt("page")
+                    .size(SizeSpec::FILL)
+                    .padding(14.0)
+                    .show(ui, |ui| {
+                        Text::new(["Color", "Geometry", "Metadata"][idx])
+                            .id_salt("page-title")
+                            .show(ui);
+                    });
+            });
     }
 
     GoldenName::TabbedView.assert_settled_scene(UVec2::new(360, 140), 2, scene);

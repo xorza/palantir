@@ -19,9 +19,10 @@ pub(crate) mod offscreen;
 use std::fmt;
 use std::panic::Location;
 
-use palantir::Ui;
+use palantir::UiCommands;
 use palantir::glam::UVec2;
 use palantir::internals::SHAPED_BUFFER_RING_FRAMES;
+use palantir::internals::Ui;
 use palantir::{Harness, HarnessDepth};
 
 use crate::allocator;
@@ -155,12 +156,23 @@ impl Audit {
     }
 
     #[track_caller]
-    pub(crate) fn run(self, mut scene: impl FnMut(&mut Ui)) -> Report {
+    pub(crate) fn run(self, scene: impl FnMut(&mut Ui)) -> Report {
+        self.run_after(|_| {}, scene)
+    }
+
+    /// [`Self::run`], after `ready` asked the window for what the scene shows open.
+    #[track_caller]
+    pub(crate) fn run_after(
+        self,
+        ready: impl FnOnce(&mut UiCommands),
+        mut scene: impl FnMut(&mut Ui),
+    ) -> Report {
         let mut ui = if self.text {
             Harness::new(SURFACE)
         } else {
             new_ui()
         };
+        ui.command(ready);
         let mut recorded = false;
         self.measure(
             Location::caller(),

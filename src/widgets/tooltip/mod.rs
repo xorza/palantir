@@ -1,28 +1,32 @@
 //! The hover tooltip: the widget, its per-trigger hover clock, and the app-global
 //! state letting a second tooltip skip the delay.
 
+use std::convert::Infallible;
+use std::rc::Rc;
+use std::time::Duration;
+
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent};
+use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::Shortcut;
-use crate::primitives::input::watch::{KeyboardWake, PointerWake};
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::text::text_input::TextInput;
 use crate::scene::layer::Layer;
 use crate::text::wrap::TextWrap;
 use crate::theme::tooltip::TooltipTheme;
-use crate::ui::Ui;
-use crate::widget_core::configurator::Configurator;
+use crate::ui::recorder::{Recorder, Recording};
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::{KeyMatch, On};
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
 use crate::widget_core::widget::{MaterialBox, Widget};
 use crate::widgets::text::Text;
-use std::rc::Rc;
-use std::time::Duration;
 
 /// Per-trigger state; times are Ui-time, immune to the `MAX_ANIMATION_DT` clamp on idle wakes.
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
@@ -55,7 +59,7 @@ enum LastTooltip {
 
 impl LastTooltip {
     /// Whether a tooltip reached at `now` shows at once, within `warmup` of the last.
-    fn warms(ui: &Ui, now: Duration, warmup: Duration) -> bool {
+    fn warms(ui: &Recorder, now: Duration, warmup: Duration) -> bool {
         match ui.singleton::<Self>() {
             None => false,
             Some(&Self::HiddenAt(at)) => now.saturating_sub(at) < warmup,
@@ -69,7 +73,7 @@ impl LastTooltip {
 ///
 /// ```
 /// # use palantir::{Button, Tooltip, Ui};
-/// # fn demo(ui: &mut Ui) {
+/// # fn demo<A>(ui: &mut Ui<A>) {
 /// let r = Button::new().label("Save").show(ui);
 /// Tooltip::on(&r, "Persist changes (Ctrl+S)").show(ui);
 /// # }
@@ -92,11 +96,11 @@ pub struct Tooltip<'a> {
 impl<'a> Tooltip<'a> {
     /// Attach a tooltip showing `text` to `trigger`. An empty `text` records no bubble.
     #[track_caller]
-    pub fn on(trigger: &Response, text: impl Into<TextInput<'a>>) -> Self {
+    pub fn on<E>(trigger: &Response<E>, text: impl Into<TextInput<'a>>) -> Self {
         // The bubble must never claim hover, or it would shadow its trigger.
         let widget = Widget::vstack().sense(Sense::NONE);
         Self {
-            trigger: *trigger,
+            trigger: trigger.making(),
             label: text.into(),
             delay: None,
             when_disabled: false,
@@ -125,10 +129,21 @@ impl<'a> Tooltip<'a> {
     }
 
     /// Tick the hover timer and, when visible, record the bubble next to the trigger.
-    pub fn show(self, ui: &mut Ui) -> TooltipResponse {
+    ///
+    /// # Panics
+    ///
+    /// Unless the panel holds the kinds [`Chrome`] lists, shown or not.
+    #[track_caller]
+    pub fn show(self, ui: &mut Recorder) -> TooltipResponse {
         // A handle, not a borrow: recording below reborrows `ui` mutably.
         let ui_theme = Rc::clone(ui.theme());
         let theme = self.style.unwrap_or(&ui_theme.tooltip);
+        let panel = MaterialBox {
+            chrome: &theme.panel,
+            material: theme.material.as_ref(),
+        }
+        .unless(self.chrome.as_ref());
+        panel.validate();
         let delay = self.delay.unwrap_or(theme.delay);
         let warmup = theme.warmup;
         let gap = theme.gap;
@@ -146,7 +161,7 @@ impl<'a> Tooltip<'a> {
         let held = attached
             && PointerButton::ALL
                 .iter()
-                .any(|&button| self.trigger.button(button).held());
+                .any(|&button| self.trigger.button(button).is_held());
 
         let now = ui.now();
 
@@ -156,10 +171,16 @@ impl<'a> Tooltip<'a> {
             .state::<TooltipState>(trigger_id)
             .copied()
             .unwrap_or_default();
-        // Read on every frame the pointer rests on the trigger, so the button watch it places
-        // delivers the next frame's press.
-        let dismissed = active_trigger && dismissed(ui);
-        let state = if held || dismissed {
+        if active_trigger {
+            ui.handle(On::Pointer(PointerWake::BUTTONS), trigger_id, (), dismiss);
+            ui.handle(
+                On::Key(KeyMatch::Overheard(Shortcut::key(Key::Escape))),
+                trigger_id,
+                (),
+                dismiss,
+            );
+        }
+        let state = if held {
             TooltipState::Dismissed
         } else if !active_trigger {
             TooltipState::Idle
@@ -191,8 +212,6 @@ impl<'a> Tooltip<'a> {
         if visible && let Some(trigger_rect) = trigger_rect {
             let anchor = Anchor::below(trigger_rect).with_gap(gap);
             let label = self.label;
-            let panel =
-                MaterialBox::themed(self.chrome.as_ref(), &theme.panel, theme.material.as_ref());
             let text = theme.text.apply(&ui_theme.text);
             let mut bubble = self
                 .widget
@@ -224,40 +243,41 @@ impl<'a> Tooltip<'a> {
             });
         }
 
-        if state != prev {
+        // Its state is `Dismissed` already where a press or Escape hid it.
+        if !visible && prev != TooltipState::Idle {
             // A neighbor that showed first this frame keeps its claim.
-            if prev == TooltipState::Visible
-                && matches!(ui.singleton(), Some(&LastTooltip::Shown { trigger, .. }) if trigger == trigger_id)
+            if matches!(ui.singleton(), Some(&LastTooltip::Shown { trigger, .. }) if trigger == trigger_id)
             {
                 ui.set_singleton(LastTooltip::HiddenAt(now));
             }
+        }
+        if state != prev {
             ui.with_state::<TooltipState, _>(trigger_id, |_, s| *s = state);
         }
         TooltipResponse { visible }
     }
 }
 
-/// Whether a press or an Escape while the pointer rests on the trigger dismisses the bubble this
-/// frame. Read only while the pointer rests on the trigger, so the button watch wakes no frame
-/// elsewhere.
+/// Hides the bubble at a press anywhere or an Escape, recorded only while the pointer rests on the
+/// trigger, so neither wakes a frame elsewhere.
 ///
-/// Escape is a fact of the plane: read whatever scope it is granted to, and taken from none, as
+/// Escape is a fact of the plane: heard whatever scope it is granted to, and taken from none, as
 /// WCAG 1.4.13 asks a way out "without moving pointer hover or keyboard focus"
 /// (<https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html>), while an overlay
 /// above keeps its own. Refused: the grant of the trigger's scope, which only the last scope of the
 /// window has; a scope of the tooltip's own, which would keep the key from the dialog under it.
-fn dismissed(ui: &mut Ui) -> bool {
-    let pressed = ui
-        .pointer_events(PointerWake::BUTTONS)
-        .iter()
-        .any(|event| matches!(event, PointerEvent::Pressed { .. }));
-    let escape = Shortcut::key(Key::Escape);
-    ui.watch_shortcut(escape);
-    let escaped = ui
-        .keyboard_events(KeyboardWake::NONE)
-        .iter()
-        .any(|&press| escape.matches(press));
-    pressed || escaped
+const fn dismiss(
+    (): &mut (),
+    state: &mut TooltipState,
+    input: WidgetInput<'_>,
+    _: &mut HandlerCtx<'_, Infallible>,
+) {
+    if matches!(
+        input,
+        WidgetInput::Key(_) | WidgetInput::Pointer(PointerEvent::Pressed { .. })
+    ) {
+        *state = TooltipState::Dismissed;
+    }
 }
 
 impl Tooltip<'_> {
@@ -266,8 +286,7 @@ impl Tooltip<'_> {
     ///
     /// # Panics
     ///
-    /// Panics unless `chrome` holds the kinds [`Chrome`]
-    /// lists.
+    /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
     #[track_caller]
     pub const fn chrome(mut self, chrome: Chrome) -> Self {
         chrome.validate();
@@ -286,7 +305,7 @@ impl Tooltip<'static> {
 
 impl Configure for Tooltip<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

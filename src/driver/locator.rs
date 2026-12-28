@@ -1,15 +1,17 @@
 //! [`Locator`]: where an input lands, by what the window shows rather than by pixels.
 
+use std::convert::Infallible;
+use std::fmt::{self, Debug, Formatter};
+
+use glam::Vec2;
+
 use crate::driver::error::LocateError;
 use crate::driver::locate_miss::LocateMiss;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
-use crate::ui::Ui;
 use crate::ui::inspected_widget::InspectedWidget;
-use glam::Vec2;
-use std::convert::Infallible;
-use std::fmt::{self, Debug, Formatter};
+use crate::ui::shown_frame::ShownFrame;
 
 /// A place in a window, read off its last frame: a widget by the text it shows or by its id, a
 /// point, or a place an app names through [`Locate`]. A target names one or several matches;
@@ -27,8 +29,8 @@ pub struct Locator<X = Infallible> {
 /// What a [`Locator`] matches before it picks and moves.
 #[derive(Clone, Debug, PartialEq)]
 enum Target<X> {
-    /// Each visible interactive widget whose text, trimmed, is exactly this, as [`Ui::inspect`]
-    /// lists it, in paint order.
+    /// Each visible interactive widget whose text, trimmed, is exactly this, as
+    /// [`ShownFrame::inspect`] lists it, in paint order.
     Text(String),
     /// The interactive widget with this id.
     Id(WidgetId),
@@ -50,17 +52,27 @@ pub(crate) enum Reach {
 /// A place an app names, which [`Locator::app`] carries: a graph node, a canvas point. A locator
 /// crosses to a live window's thread, hence the owned, sendable copy.
 pub trait Locate<A>: Clone + Debug + Send + 'static {
-    /// Every place this names in `app`'s last frame, as `ui` laid it out, in order, into `out`.
+    /// Every place this names in `app`'s last `frame`, in order, into `out`.
     /// An `Ok` that names none reads as [`LocateMiss::NotFound`] with no nearest.
     ///
     /// # Errors
     ///
     /// The [`LocateMiss`] that says why it names no place.
-    fn find_all(&self, app: &A, ui: &Ui, out: &mut Vec<Found>) -> Result<(), LocateMiss>;
+    fn find_all(
+        &self,
+        app: &A,
+        frame: ShownFrame<'_>,
+        out: &mut Vec<Found>,
+    ) -> Result<(), LocateMiss>;
 }
 
 impl<A> Locate<A> for Infallible {
-    fn find_all(&self, _app: &A, _ui: &Ui, _out: &mut Vec<Found>) -> Result<(), LocateMiss> {
+    fn find_all(
+        &self,
+        _app: &A,
+        _frame: ShownFrame<'_>,
+        _out: &mut Vec<Found>,
+    ) -> Result<(), LocateMiss> {
         match *self {}
     }
 }
@@ -88,11 +100,6 @@ impl<X> Locator<X> {
     /// The visible interactive widget whose text, trimmed, is exactly `text`.
     pub fn text(text: impl Into<String>) -> Self {
         Self::of(Target::Text(text.into()))
-    }
-
-    /// The interactive widget with this id.
-    pub const fn id(id: WidgetId) -> Self {
-        Self::of(Target::Id(id))
     }
 
     /// A point of the window, in logical pixels.
@@ -130,7 +137,7 @@ impl<X> Locator<X> {
         self
     }
 
-    /// The one place this names in the last frame `ui` ran of `app`. A widget must be visible
+    /// The one place this names in `frame`, the last one of `app`. A widget must be visible
     /// and take the input at its center, moved by the [offset](Self::offset): the topmost there
     /// that clicks, or hovers, as it does, and for one that only scrolls or takes focus, with
     /// nothing over it that would take that input.
@@ -139,7 +146,7 @@ impl<X> Locator<X> {
     ///
     /// [`LocateError`] when the target names no place, several and no pick, or fewer than the
     /// pick, or when the point is not finite.
-    pub fn find<A>(&self, app: &A, ui: &Ui) -> Result<Found, LocateError>
+    pub fn find<A>(&self, app: &A, frame: ShownFrame<'_>) -> Result<Found, LocateError>
     where
         X: Locate<A>,
     {
@@ -150,7 +157,7 @@ impl<X> Locator<X> {
             return Err(not_finite());
         }
         let mut matches = Vec::new();
-        self.find_each(app, ui, &mut matches)?;
+        self.find_each(app, frame, &mut matches)?;
         let found = match (self.nth, matches.as_slice()) {
             (None, [one]) => *one,
             (None, _) => {
@@ -184,13 +191,18 @@ impl<X> Locator<X> {
     /// # Errors
     ///
     /// As [`Self::find`], and [`LocateError::Disabled`] for a press on a disabled widget.
-    pub(crate) fn point_for<A>(&self, app: &A, ui: &Ui, reach: Reach) -> Result<Vec2, LocateError>
+    pub(crate) fn point_for<A>(
+        &self,
+        app: &A,
+        frame: ShownFrame<'_>,
+        reach: Reach,
+    ) -> Result<Vec2, LocateError>
     where
         X: Locate<A>,
     {
-        let point = self.find(app, ui)?.point;
+        let point = self.find(app, frame)?.point;
         if reach == Reach::Press {
-            let top = ui.cascade().hit_row(point, Sense::clicks);
+            let top = frame.cascade().hit_row(point, Sense::clicks);
             if top.is_some_and(|row| row.disabled) {
                 return Err(LocateError::Disabled {
                     locator: format!("{self:?}"),
@@ -201,7 +213,12 @@ impl<X> Locator<X> {
     }
 
     /// Every place the target names, at least one, in order.
-    fn find_each<A>(&self, app: &A, ui: &Ui, out: &mut Vec<Found>) -> Result<(), LocateError>
+    fn find_each<A>(
+        &self,
+        app: &A,
+        frame: ShownFrame<'_>,
+        out: &mut Vec<Found>,
+    ) -> Result<(), LocateError>
     where
         X: Locate<A>,
     {
@@ -209,7 +226,7 @@ impl<X> Locator<X> {
         match &self.target {
             Target::Text(text) => {
                 let mut widgets = Vec::new();
-                ui.inspect(&mut widgets);
+                frame.inspect(&mut widgets);
                 let shows = |widget: &&InspectedWidget| widget.text.trim() == text;
                 // A covered or clipped match is skipped, as the input cannot reach it; the reason
                 // is the error only when no match is reachable.
@@ -219,7 +236,7 @@ impl<X> Locator<X> {
                     if widget.clipped {
                         hidden = true;
                     } else {
-                        match reached(ui, widget, self.offset, locator) {
+                        match reached(frame, widget, self.offset, locator) {
                             Ok(found) => out.push(found),
                             Err(error) => covered = covered.or(Some(error)),
                         }
@@ -239,7 +256,7 @@ impl<X> Locator<X> {
             }
             Target::Id(id) => {
                 let mut widgets = Vec::new();
-                ui.inspect(&mut widgets);
+                frame.inspect(&mut widgets);
                 let widget = widgets
                     .iter()
                     .find(|widget| widget.id == *id)
@@ -250,11 +267,11 @@ impl<X> Locator<X> {
                 if widget.clipped {
                     return Err(LocateError::OffScreen { locator: locator() });
                 }
-                out.push(reached(ui, widget, self.offset, locator)?);
+                out.push(reached(frame, widget, self.offset, locator)?);
             }
             Target::App(place) => {
                 place
-                    .find_all(app, ui, out)
+                    .find_all(app, frame, out)
                     .map_err(|miss| miss.into_error(locator()))?;
                 if out.is_empty() {
                     return Err(LocateError::NotFound {
@@ -275,7 +292,7 @@ impl<X> Locator<X> {
 /// `widget` at its center, when the input it senses reaches it at the center moved by `offset`. A
 /// point outside it is a place beside it, which nothing about the widget covers.
 fn reached(
-    ui: &Ui,
+    frame: ShownFrame<'_>,
     widget: &InspectedWidget,
     offset: Vec2,
     locator: impl Fn() -> String,
@@ -285,7 +302,7 @@ fn reached(
     if !widget.rect.contains(point) {
         return Ok(found);
     }
-    let (cascade, sense) = (ui.cascade(), widget.sense);
+    let (cascade, sense) = (frame.cascade(), widget.sense);
     let covered = if let Some(routes) = sense.routing() {
         cascade.hit_test(point, routes) != Some(widget.id)
     } else if sense == Sense::NONE {
@@ -335,7 +352,7 @@ impl<X> From<String> for Locator<X> {
 
 impl<X> From<WidgetId> for Locator<X> {
     fn from(id: WidgetId) -> Self {
-        Self::id(id)
+        Self::of(Target::Id(id))
     }
 }
 

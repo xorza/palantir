@@ -2,8 +2,9 @@
 
 use palantir::Image;
 use palantir::glam::UVec2;
+use palantir::internals::Ui;
 use palantir::{
-    Block, Chrome, Configure, Panel, RgbaF32, SizeSpec, Sizing, SrgbaU8, SystemScale, Ui, UserScale,
+    Block, Chrome, Configure, Panel, RgbaF32, SizeSpec, SrgbaU8, SystemScale, UserScale,
 };
 
 use crate::goldens;
@@ -19,7 +20,7 @@ fn block(ui: &mut Ui) {
         .show(ui, |ui| {
             Block::new()
                 .id_salt("block")
-                .size((Sizing::fixed(40.0), Sizing::fixed(24.0)))
+                .size((40.0, 24.0))
                 .chrome(Chrome::new(RgbaF32::WHITE))
                 .show(ui);
         });
@@ -42,7 +43,8 @@ fn the_two_halves_of_the_scale_factor_are_interchangeable() {
     let mut h = VisualRig::new(SURFACE);
 
     let system = h.scale(SystemScale::new(2.0).unwrap()).frame(block).image;
-    h.host.ui_mut().set_user_scale(UserScale::new(2.0).unwrap());
+    h.host
+        .edit_settings(|settings| settings.user_scale = UserScale::new(2.0).unwrap());
     let user = h.scale(SystemScale::ONE).frame(block).image;
 
     goldens::assert_same("user_scale_halves", &user, &system);
@@ -61,7 +63,8 @@ fn a_larger_user_scale_paints_a_larger_block() {
     let plain = h.frame(block).image;
     assert_eq!(painted_extent(&plain, bg), UVec2::new(40, 24));
 
-    h.host.ui_mut().set_user_scale(UserScale::new(2.0).unwrap());
+    h.host
+        .edit_settings(|settings| settings.user_scale = UserScale::new(2.0).unwrap());
     let doubled = h.frame(block).image;
     assert_eq!(painted_extent(&doubled, bg), UVec2::new(80, 48));
 }

@@ -4,6 +4,7 @@
 
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::sizing::SizeSpec;
+use crate::ui::recorder::Recording;
 
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::input::pointer::PointerButton;
@@ -44,16 +45,14 @@ fn frame(
     let mut node: Option<NodeId> = None;
     let mut record = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            let mut e = TextEdit::new(buf)
-                .id(edit_id())
-                .size((Sizing::fixed(EDIT_W), Sizing::fixed(EDIT_H)));
+            let mut e = TextEdit::live(ui, edit_id(), buf).size((EDIT_W, EDIT_H));
             if let Some(a) = text_align {
                 e = e.text_align(a);
             }
             if let Some(p) = placeholder {
                 e = e.placeholder(p);
             }
-            node = Some(e.show(ui).response.node(ui));
+            node = Some(e.show(ui).node(ui));
         });
     };
     h.frame(&mut record);
@@ -402,12 +401,10 @@ fn multiline_default_is_top_left() {
     let mut record = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
             node = Some(
-                TextEdit::new(&mut buf)
-                    .id(edit_id())
+                TextEdit::live(ui, edit_id(), &mut buf)
                     .multiline(true)
-                    .size((Sizing::fixed(EDIT_W), Sizing::fixed(80.0)))
+                    .size((EDIT_W, 80.0))
                     .show(ui)
-                    .response
                     .node(ui),
             );
         });
@@ -438,13 +435,11 @@ fn a_multiline_block_aligns_in_the_field() {
                 Panel::hstack()
                     .auto_id()
                     .show(ui, |ui| {
-                        TextEdit::new(&mut buf)
-                            .id(edit_id())
+                        TextEdit::live(ui, edit_id(), &mut buf)
                             .multiline(true)
                             .text_align(align)
-                            .size((Sizing::fixed(EDIT_W), Sizing::fixed(80.0)))
+                            .size((EDIT_W, 80.0))
                             .show(ui)
-                            .response
                             .node(ui)
                     })
                     .inner
@@ -480,13 +475,11 @@ fn a_full_row_keeps_room_for_its_caret() {
             Panel::hstack()
                 .auto_id()
                 .show(ui, |ui| {
-                    TextEdit::new(buf)
-                        .id(edit_id())
+                    TextEdit::live(ui, edit_id(), buf)
                         .multiline(true)
                         .style(&style)
-                        .size((Sizing::fixed(width), Sizing::fixed(80.0)))
+                        .size((width, 80.0))
                         .show(ui)
-                        .response
                         .node(ui)
                 })
                 .inner
@@ -540,11 +533,9 @@ fn text_origin_invariant_under_ancestor_transform_zoom() {
                 .transform(TranslateScale::new(Vec2::ZERO, scale))
                 .show(ui, |ui| {
                     node = Some(
-                        TextEdit::new(&mut buf)
-                            .id(WidgetId::from_hash("zoom-ed"))
-                            .size((Sizing::fixed(EDIT_W), Sizing::fixed(EDIT_H)))
+                        TextEdit::live(ui, WidgetId::from_hash("zoom-ed"), &mut buf)
+                            .size((EDIT_W, EDIT_H))
                             .show(ui)
-                            .response
                             .node(ui),
                     );
                 });
@@ -590,13 +581,11 @@ fn a_field_placed_by_its_own_text_centers_that_text_where_it_was_asked() {
     let mut record = |ui: &mut Ui| {
         Panel::canvas().auto_id().show(ui, |ui| {
             node = Some(
-                TextEdit::new(&mut buf)
-                    .id(edit_id())
+                TextEdit::live(ui, edit_id(), &mut buf)
                     .text_align(Align::CENTER)
                     .size(SizeSpec::HUG)
                     .at(corner)
                     .show(ui)
-                    .response
                     .node(ui),
             );
         });

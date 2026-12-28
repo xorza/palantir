@@ -2,8 +2,9 @@
 
 use std::ops::RangeInclusive;
 
-use palantir::{Configure, Panel, Sizing, Slider, Text, Ui, VAlign, fmt};
+use palantir::{Configure, Edit, Panel, Response, Sizing, Slider, Text, VAlign, fmt};
 
+use crate::action::Ui;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::tokens::M;
 
@@ -19,7 +20,7 @@ pub(crate) struct Knob {
 
 impl Knob {
     #[track_caller]
-    pub(crate) fn show(self, ui: &mut Ui, k: Kit, value: &mut f32) {
+    pub(crate) fn show(self, ui: &mut Ui, k: Kit, value: f32) -> Response<Edit<f32>> {
         let decimals = self.decimals();
         Panel::hstack()
             .auto_id()
@@ -30,16 +31,18 @@ impl Knob {
                     .style(&k.t.caption())
                     .min_size((KNOB_LABEL_W, 0.0))
                     .show(ui);
-                Slider::new(&mut *value, self.range)
+                let slider = Slider::new(value, self.range)
                     .step(self.step)
-                    .size((Sizing::fixed(KNOB_W), Sizing::HUG))
+                    .size((KNOB_W, Sizing::HUG))
                     .show(ui);
-                let text = fmt!(ui, "{:.*}{}", decimals, *value, self.unit);
+                let text = fmt!(ui, "{:.*}{}", decimals, value, self.unit);
                 Text::new(text)
                     .style(&k.t.mono(k.t.ink))
                     .min_size((KNOB_VALUE_W, 0.0))
                     .show(ui);
-            });
+                slider
+            })
+            .inner
     }
 
     /// The decimals the step has, so the value never shows a digit the slider cannot move: the

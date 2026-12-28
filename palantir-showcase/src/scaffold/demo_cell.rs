@@ -1,7 +1,8 @@
 //! [`DemoCell`]: a captioned square a paint demo sits in.
 
-use palantir::{Configure, Panel, Sizing, Text, TextWrap, Ui};
+use palantir::{Configure, Panel, Sizing, Text, TextWrap};
 
+use crate::action::Ui;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::tokens::M;
 use crate::scaffold::{CAPTION_H, CELL_PADDING, TILE, light_well_chrome};
@@ -54,10 +55,10 @@ impl DemoCell {
     pub(crate) fn show(self, ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
         Panel::vstack()
             .id_salt(self.label)
-            .size((Sizing::fixed(self.w), Sizing::HUG))
+            .size((self.w, Sizing::HUG))
             .gap(M.space.sm)
             .show(ui, |ui| {
-                let cell = Panel::zstack().size((Sizing::FILL, Sizing::fixed(self.h)));
+                let cell = Panel::zstack().size((Sizing::FILL, self.h));
                 let cell = match self.surface {
                     Surface::Well => cell.padding(CELL_PADDING).chrome(k.t.card()),
                     Surface::LightWell => cell.padding(CELL_PADDING).chrome(light_well_chrome()),
@@ -66,7 +67,7 @@ impl DemoCell {
                 cell.show(ui, body);
                 Text::new(self.label)
                     .style(&k.t.caption())
-                    .size((Sizing::FILL, Sizing::fixed(CAPTION_H)))
+                    .size((Sizing::FILL, CAPTION_H))
                     .text_wrap(TextWrap::WrapWithOverflow)
                     .show(ui);
             });

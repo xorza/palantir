@@ -4,8 +4,8 @@ use crate::common::span::Span;
 use crate::primitives::text::text_epoch::TextEpoch;
 
 /// Text handle valid for **the record pass and window that minted it**: a span into that pass's
-/// arena, made by [`crate::Ui::intern`] or [`crate::Ui::fmt`] and lowered in the same pass.
-/// Lowering is zero-copy (a span plus a hash).
+/// arena, made by [`crate::widget::Recorder::intern`] or [`fmt!`](crate::fmt) and lowered in the
+/// same pass. Lowering is zero-copy (a span plus a hash).
 ///
 /// **Intern per frame, per window.** A handle held into the next frame, the second pass of a
 /// double-layout frame, or another window panics in [`crate::Ui`] rather than resolving to

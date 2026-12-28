@@ -3,14 +3,15 @@
 use palantir::glam::Vec2;
 use palantir::{
     Align, Axis, Chrome, Configure, FontFamily, Justify, Panel, RgbaF32, Shadow, ShadowKind,
-    SizeSpec, Sizing, Text, Ui, fmt,
+    SizeSpec, Sizing, Text, fmt,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset, ruler};
 
 /// A bright desk in either scheme, as a dark shadow does not read on a dark ground.
@@ -68,6 +69,7 @@ impl Demo for Shadows {
         blurb: "Lift a surface off the page. A widget wears its shadow in its chrome; a shape takes one as paint.",
         gestures: &[],
         source: source!("src/demos/paint/shadows.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -158,7 +160,7 @@ impl Demo for Shadows {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let px = |range| Number {
             range,
             step: 1.0,
@@ -170,18 +172,18 @@ impl Demo for Shadows {
             unit: "",
         };
         inspector.group("Shadow");
-        inspector.number("offset", &mut self.offset, px(0.0..=40.0));
-        inspector.number("blur", &mut self.blur, px(0.0..=40.0));
-        inspector.number("spread", &mut self.spread, px(-20.0..=20.0));
-        inspector.number("alpha", &mut self.alpha, share.clone());
-        inspector.color("color", &mut self.color);
-        inspector.choice("kind", &mut self.kind, &KINDS);
+        inspector.number(field!(offset), px(0.0..=40.0));
+        inspector.number(field!(blur), px(0.0..=40.0));
+        inspector.number(field!(spread), px(-20.0..=20.0));
+        inspector.number(field!(alpha), share.clone());
+        inspector.color(field!(color));
+        inspector.choice(field!(kind), &KINDS);
         inspector.group("Card");
-        inspector.number("radius", &mut self.radius, px(0.0..=40.0));
-        inspector.number("fill", &mut self.fill, share);
+        inspector.number(field!(radius), px(0.0..=40.0));
+        inspector.number(field!(fill), share);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, _k: Kit) {
         let shadow = Shadow {
             color: self.color.with_alpha(self.alpha),
             offset: Vec2::new(0.0, self.offset),
@@ -192,7 +194,7 @@ impl Demo for Shadows {
         let card = Chrome::rounded(PAPER.with_alpha(self.fill), self.radius).with_shadow(shadow);
         desk(ui, shadow, |ui| {
             Panel::vstack()
-                .size((Sizing::fixed(CARD_W), Sizing::HUG))
+                .size((CARD_W, Sizing::HUG))
                 .padding(24.0)
                 .gap(10.0)
                 .chrome(card)
@@ -217,7 +219,7 @@ fn desk(ui: &mut Ui, shadow: Shadow, card: impl FnOnce(&mut Ui)) {
             let below = |salt: &'static str| {
                 Panel::hstack()
                     .id_salt(salt)
-                    .size((Sizing::fixed(CARD_W + 2.0 * RULER_W), Sizing::fixed(reach)))
+                    .size((CARD_W + 2.0 * RULER_W, reach))
                     .padding((CARD_W + RULER_W + M.space.sm, 0.0, 0.0, 0.0))
                     .gap(M.space.sm)
             };

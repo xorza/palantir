@@ -1,13 +1,14 @@
 //! [`FrameReport`]: what one frame tells its host, and [`RecordedFrame`], the crate's own record
 //! of the frame it is read from.
 
-use crate::damage::Damage;
-use crate::renderer::render_plan::RenderPlan;
-use crate::ui::frame_runtime::frame_cause::FrameCause;
 use std::panic::Location;
 use std::time::Duration;
 
-/// How `WindowFrames::frame` resolved this frame: which passes ran. Crate-private; consumers read
+use crate::damage::Damage;
+use crate::renderer::render_plan::RenderPlan;
+use crate::ui::frame_cause::FrameCause;
+
+/// How `WindowFrames::record` resolved this frame: which passes ran. Crate-private; consumers read
 /// [`FramePaint`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FrameProcessing {
@@ -34,14 +35,14 @@ pub enum FramePaint {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FrameReport {
     /// Whether another frame is owed: an animation still moving, a widget or the app asked
-    /// ([`Ui::request_repaint`](crate::Ui::request_repaint)), a screenshot landed or input is held.
+    /// ([`Recorder::request_repaint`](crate::widget::Recorder::request_repaint)), a screenshot landed or input is held.
     /// A host requests a redraw after present.
     pub repaint_requested: bool,
     /// Absolute Ui-time at which the host should wake and run another frame; `None` for none. Set
-    /// by [`crate::Ui::request_repaint_after`] and a paint animation's next step.
+    /// by [`crate::widget::Recorder::request_repaint_after`] and a paint animation's next step.
     pub repaint_at: Option<Duration>,
     /// Absolute Ui-time before which the host starts no next frame; `None` while the frame rate is
-    /// full ([`Ui::is_frame_rate_reduced`](crate::Ui::is_frame_rate_reduced)). It falls on a grid
+    /// full ([`Window::is_frame_rate_reduced`](crate::Window::is_frame_rate_reduced)). It falls on a grid
     /// of whole refresh periods, at most 30 Hz of the panel's nominal rate, so frames land on a
     /// vsync. A host on a real clock may start up to half a refresh period sooner, or 1/240 s
     /// where the rate is unknown.

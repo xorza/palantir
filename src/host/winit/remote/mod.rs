@@ -1,5 +1,5 @@
 //! [`Remote`]: a live window of a running [`WinitHost`](crate::WinitHost), played from another
-//! thread as a person at it would, with the actions, locators and reads a
+//! thread as a person at it would, with the steps, locators and reads a
 //! [`Harness`](crate::Harness) takes.
 
 pub(crate) mod remote_end;
@@ -13,19 +13,19 @@ use std::time::{Duration, Instant};
 
 use glam::Vec2;
 
-use crate::driver::action::Action;
 use crate::driver::agent_window::AgentWindow;
+use crate::driver::agent_window::{AppQuery, AppRead};
 use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Locate, Locator, Reach};
 use crate::driver::play::{self, BUSY_SETTLE_WAITS, Stage};
+use crate::driver::play_step::PlayStep;
 use crate::host::winit::frame_log::LoggedFrame;
 use crate::host::winit::handle::HostHandle;
 use crate::host::winit::owned_input_event::OwnedInputEvent;
 use crate::host::winit::user_event::{Asked, QueryTask, ReadTask, ShotAsk, UserEvent};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
-use crate::ui::Ui;
-use crate::ui::frame_runtime::frame_cause::FrameCause;
+use crate::ui::frame_cause::FrameCause;
 use crate::window::screenshot::Screenshot;
 use crate::window::window_token::WindowToken;
 
@@ -94,16 +94,16 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
         Ok(self.frames_since(first))
     }
 
-    /// Play `actions` in order as a person at the window would, in real time, settling after
+    /// Play `steps` in order as a person at the window would, in real time, settling after
     /// each, as a [`HarnessSession`](crate::HarnessSession) does. Returns the frames recorded
     /// meanwhile.
     ///
     /// # Errors
     ///
     /// [`StepError`], naming the step it stopped at.
-    fn play<X: Locate<T>>(&mut self, actions: &[Action<X>]) -> Result<u32, StepError> {
+    fn play<X: Locate<T>>(&mut self, steps: &[PlayStep<X>]) -> Result<u32, StepError> {
         let first = self.record_frame_idx();
-        play::play_all(self, actions)?;
+        play::play_all(self, steps)?;
         Ok(self.frames_since(first))
     }
 
@@ -123,26 +123,22 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
         })?
     }
 
-    /// Run `f` between two frames of the window, with the app and the window's `Ui`, which holds
-    /// the last frame. No frame follows and no event counts, so a hidden window answers. A read
-    /// given up on never runs later, unless it had begun. A panic in `f` is the window's, as for
-    /// [`Self::query`].
+    /// Run `f` between two frames of the window, with the app and its last frame. No frame follows
+    /// and no event counts, so a hidden window answers. A read given up on never runs later, unless
+    /// it had begun. A panic in `f` is the window's, as for [`Self::query`].
     ///
     /// # Errors
     ///
     /// As [`Self::query`].
-    fn read<R: Send + 'static>(
-        &mut self,
-        f: impl FnOnce(&T, &Ui) -> R + Send + 'static,
-    ) -> Result<R, PlayError> {
+    fn read<R: Send + 'static>(&mut self, f: impl AppRead<T, R>) -> Result<R, PlayError> {
         let window = self.window;
         self.ask(Answer::BetweenFrames, move |asked| {
-            let task: ReadTask<T> = Box::new(move |app, ui| asked.answer(|| f(app, ui)));
+            let task: ReadTask<T> = Box::new(move |app, frame| asked.answer(|| f(app, frame)));
             UserEvent::Read(window, task)
         })
     }
 
-    /// Run `f` between two frames of the window with `&mut` the app and the window's `Ui`. A frame
+    /// Run `f` between two frames of the window, as an update of the app. A frame
     /// that records follows, which the next [settle](Self::settle) waits for; a hidden window runs
     /// it when it shows, so a settle meanwhile ends with [`PlayError::Hidden`]. A query given up
     /// on never runs later, unless it had begun. A panic in `f` is the window's: it ends the
@@ -153,13 +149,12 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     /// [`PlayError::Disconnected`] when the window is not open or the loop ended,
     /// [`PlayError::Blocked`] at once while its thread is held, and [`PlayError::NoFrame`] when no
     /// answer came within the [wait](Self::with_wait).
-    fn query<R: Send + 'static>(
-        &mut self,
-        f: impl FnOnce(&mut T, &mut Ui) -> R + Send + 'static,
-    ) -> Result<R, PlayError> {
+    fn query<R: Send + 'static>(&mut self, f: impl AppQuery<T, R>) -> Result<R, PlayError> {
         let window = self.window;
         self.ask(Answer::BetweenFrames, move |asked| {
-            let task: QueryTask<T> = Box::new(move |app, ui| asked.answer(|| f(app, ui)));
+            let task: QueryTask<T> = Box::new(move |app, window, commands| {
+                asked.answer(|| f(app, window, commands));
+            });
             UserEvent::Query(window, task)
         })
     }

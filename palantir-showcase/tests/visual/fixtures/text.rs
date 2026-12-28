@@ -66,7 +66,7 @@ fn text_row_list_batches_into_one_render() {
                         .id_salt(label)
                         .padding(6.0)
                         .chrome(Chrome::new(bg))
-                        .size((Sizing::fixed(200.0), Sizing::HUG))
+                        .size((200.0, Sizing::HUG))
                         .show(ui, |ui| {
                             Text::new(label)
                                 .auto_id()

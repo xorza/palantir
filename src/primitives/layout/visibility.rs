@@ -4,7 +4,7 @@
 ///
 /// Encoder and input early-return at a non-`Visible` node, so descendants are never visited
 /// whatever their own `Visibility`. A widget no longer visible loses the focus and a press held on
-/// it, whose drag ends [cut off](crate::Drag::Cut).
+/// it, whose drag ends [cut off](crate::DragPhase::Cut).
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Visibility {

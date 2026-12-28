@@ -8,12 +8,13 @@ use crate::display::system_scale::SystemScale;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::{OffscreenHost, OffscreenTime};
+use crate::internals::recorded_app;
 use crate::text::shaper::TextShaper;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::metrics::{Metrics, TextSteps};
 use crate::theme::palette::Palette;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::text::Text;
 
@@ -40,8 +41,8 @@ fn a_transition_of_font_sizes_fits_one_page_and_evicts_nothing() {
     let frame = |host: &mut OffscreenHost| {
         host.advance(Duration::from_millis(16));
         host.set_system_scale(SystemScale::new(2.0).unwrap())
-            .frame(target.as_target(), &mut |ui: &mut Ui| scene(ui));
-        host.ui().theme().text.font_size
+            .frame(target.as_target(), &mut recorded_app(scene));
+        host.window().theme().text.font_size
     };
     for _ in 0..3 {
         frame(&mut host);
@@ -58,9 +59,7 @@ fn a_transition_of_font_sizes_fits_one_page_and_evicts_nothing() {
             ..d
         },
     );
-    host.ui_mut()
-        .set_scheme_theme(ColorScheme::Dark, roomy)
-        .unwrap();
+    host.set_scheme_theme(ColorScheme::Dark, roomy).unwrap();
     let sizes: Vec<f32> = (0..24).map(|_| frame(&mut host)).collect();
     let moving = &sizes[..18];
     assert!(
@@ -68,7 +67,7 @@ fn a_transition_of_font_sizes_fits_one_page_and_evicts_nothing() {
         "{sizes:?}"
     );
     assert_eq!(sizes[23], 18.0);
-    let backend = host.device.backend();
+    let backend = &host.device.backend;
     let counts = backend.text_atlas_counts();
     assert_eq!((counts.evictions, counts.oversized), (0, 0), "{counts:?}");
     assert_eq!(backend.atlas_pages(AtlasFormat::R8), 1, "one mask page");

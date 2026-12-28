@@ -1,7 +1,7 @@
 //! Corner radii larger than their box holds.
 
 use palantir::glam::UVec2;
-use palantir::{Block, Chrome, Configure, Corners, Panel, Rect, RgbaF32, Shape, SizeSpec, Sizing};
+use palantir::{Block, Chrome, ClipMode, Configure, Panel, Rect, RgbaF32, Shape, SizeSpec};
 
 use crate::fixtures;
 use crate::visual_rig::VisualRig;
@@ -25,9 +25,9 @@ fn oversized_radii_fit_their_box() {
                 Panel::zstack()
                     .id_salt("clip")
                     .at((10.0, 110.0))
-                    .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
-                    .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, Corners::all(9999.0)))
-                    .clip_rounded()
+                    .size((100.0, 40.0))
+                    .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, 9999.0))
+                    .clip(ClipMode::Rounded)
                     .show(ui, |ui| {
                         Block::new()
                             .id_salt("clipped")

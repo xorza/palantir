@@ -1,34 +1,35 @@
-use crate::host::harness::Harness;
-use crate::internals::size_trio::SizeTrio;
-use crate::primitives::geometry::size::Size;
-use crate::primitives::reduction::{Reduction, Reductions};
-use crate::theme::Theme;
-use crate::theme::color_scheme::ColorScheme;
 use std::f32::consts::TAU;
+use std::time::Duration;
+
+use glam::UVec2;
+use glam::Vec2;
 
 use crate::animation::motion_role::MotionRole;
+use crate::host::harness::Harness;
+use crate::internals::size_trio::SizeTrio;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::circular_arc::CircularArc;
+use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::visibility::Visibility;
+use crate::primitives::reduction::{Reduction, Reductions};
 use crate::scene::layer::Layer;
 use crate::shape::Shape;
 use crate::shape::geometry::arc_geometry::ArcGeometry;
 use crate::shape::geometry::stroke_geometry::StrokeGeometry;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::shape::record::ShapeRecord;
+use crate::theme::Theme;
+use crate::theme::color_scheme::ColorScheme;
 use crate::theme::spinner::SpinnerTheme;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::spinner::Spinner;
 use crate::widgets::spinner::{SpinnerCircle, comet};
-use glam::UVec2;
-use glam::Vec2;
-use std::time::Duration;
 
 /// The trace circle insets by half the stroke width (round caps), sits at the center of its
 /// box, and degenerate sizes clamp at zero.
@@ -95,7 +96,7 @@ fn arc_and_spin_follow_the_spinner_theme() {
             .paint_animations
             .entries
             .iter()
-            .find_map(|e| e.animation.channels.turn.map(|_| e.animation.timing.period))
+            .find_map(|e| e.animation.rotates().then(|| e.animation.period()))
             .expect("spinner registers a turning anim");
         Recorded {
             sweep: arc.0,
@@ -269,19 +270,19 @@ fn show_spinner_case(ui: &mut Ui, case: InvisibleSpinnerCase) {
         InvisibleSpinnerCase::Hidden => {
             Spinner::new()
                 .id(WidgetId::from_hash("spinner"))
-                .hidden()
+                .visibility(Visibility::Hidden)
                 .show(ui);
         }
         InvisibleSpinnerCase::Collapsed => {
             Spinner::new()
                 .id(WidgetId::from_hash("spinner"))
-                .collapsed()
+                .visibility(Visibility::Collapsed)
                 .show(ui);
         }
         InvisibleSpinnerCase::HiddenAncestor => {
             Panel::hstack()
                 .id(WidgetId::from_hash("hidden-parent"))
-                .hidden()
+                .visibility(Visibility::Hidden)
                 .show(ui, |ui| {
                     Spinner::new().id(WidgetId::from_hash("spinner")).show(ui);
                 });
@@ -335,7 +336,7 @@ fn spinner_animation_stops_when_hidden_and_resumes_when_shown() {
     assert_eq!(visible.repaint_at, Some(Duration::ZERO));
     assert_eq!(h.ui().tree(Layer::Main).paint_animations.entries.len(), 1);
 
-    h.ui_mut().request_repaint();
+    h.frames_mut().request_frame();
     let hidden_at = Duration::from_millis(16);
     let hidden = h.set_time(hidden_at).frame(|ui| {
         show_spinner(ui, Visibility::Hidden);
@@ -351,7 +352,7 @@ fn spinner_animation_stops_when_hidden_and_resumes_when_shown() {
         "hiding must drop the active animation row",
     );
 
-    h.ui_mut().request_repaint();
+    h.frames_mut().request_frame();
     let shown_at = Duration::from_millis(32);
     let shown = h.set_time(shown_at).frame(|ui| {
         show_spinner(ui, Visibility::Visible);
@@ -373,11 +374,11 @@ fn a_spinner_out_of_view_schedules_no_frame() {
     let in_scroll = |ui: &mut Ui| {
         Scroll::vertical()
             .id(scroll)
-            .size((Sizing::fixed(100.0), Sizing::fixed(50.0)))
+            .size((100.0, 50.0))
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("above"))
-                    .size((Sizing::fixed(100.0), Sizing::fixed(200.0)))
+                    .size((100.0, 200.0))
                     .show(ui);
                 Spinner::new().id(WidgetId::from_hash("spinner")).show(ui);
             });
@@ -391,8 +392,8 @@ fn a_spinner_out_of_view_schedules_no_frame() {
     );
     assert_eq!(clipped.repaint_at, None, "the viewport clips the spinner");
 
-    Scroll::set_offset(h.ui_mut(), scroll, Vec2::new(0.0, 200.0));
-    h.ui_mut().request_repaint();
+    h.command(|commands| Scroll::set_offset(commands, scroll, Vec2::new(0.0, 200.0)));
+    h.frames_mut().request_frame();
     let shown_at = Duration::from_millis(16);
     let shown = h.set_time(shown_at).frame(in_scroll);
     assert_eq!(shown.repaint_at, Some(shown_at), "scrolled into view");
@@ -404,7 +405,7 @@ fn a_spinner_out_of_view_schedules_no_frame() {
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("above"))
-                    .size((Sizing::fixed(100.0), Sizing::fixed(150.0)))
+                    .size((100.0, 150.0))
                     .show(ui);
                 Spinner::new().id(WidgetId::from_hash("spinner")).show(ui);
             });
@@ -445,7 +446,7 @@ fn a_spinner_turns_under_reduced_motion_and_decoration_does_not() {
         .paint_animations
         .entries
         .iter()
-        .map(|e| e.animation.motion)
+        .map(|e| e.animation.motion())
         .collect();
     assert_eq!(motions, [MotionRole::Essential]);
 }

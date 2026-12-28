@@ -87,7 +87,6 @@ use crate::primitives::effect::glass_params::GlassParams;
 use crate::primitives::effect::lens::Lens;
 use crate::primitives::math::domain;
 use crate::primitives::math::lerp::Lerp;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::material::ink_bound::{InkBound, ceiling_for, floor_for};
 use crate::primitives::paint::material::material_effect::MaterialEffect;
 
@@ -397,16 +396,6 @@ impl Lerp for Option<Material> {
 )]
 pub(crate) fn is_sharp(sigma: &f32) -> bool {
     *sigma == 0.0
-}
-
-impl NanCheck for Material {
-    fn has_nan(&self) -> bool {
-        self.backdrop_blur.is_nan()
-            || self.max_luminance.is_some_and(f32::is_nan)
-            || self.min_luminance.is_some_and(f32::is_nan)
-            || self.effect.has_nan()
-            || self.fallback.has_nan()
-    }
 }
 
 #[cfg(test)]

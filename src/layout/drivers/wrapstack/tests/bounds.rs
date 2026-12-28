@@ -3,7 +3,7 @@
 use crate::internals::layout_rig::{LayoutRig, NodeRecorder, TextRun};
 use crate::layout::drivers::wrapstack::tests::support::cell;
 use crate::primitives::geometry::size::Size;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::text::wrap::TextWrap;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -197,7 +197,7 @@ fn a_fill_wrap_under_a_header_wraps_against_what_is_left() {
 fn a_hug_wrap_stack_keeps_its_lines_under_a_short_parent() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(400.0, 400.0), |rec| {
-        let col = Widget::vstack().size((Sizing::fixed(100.0), Sizing::fixed(30.0)));
+        let col = Widget::vstack().size((100.0, 30.0));
         rec.node("column", col, |rec| {
             let wrap = Widget::wrap_hstack()
                 .gap(10.0)

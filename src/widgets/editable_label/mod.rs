@@ -1,6 +1,7 @@
 //! [`EditableLabel`]: text that opens its own editor on a double click, Enter or F2.
 
 use std::borrow::Cow;
+use std::convert::Infallible;
 use std::rc::Rc;
 
 use crate::primitives::color::RgbaF32;
@@ -8,7 +9,9 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::{KeyClass, KeyFilter};
 use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
+use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::layout::align::Align;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
@@ -19,13 +22,18 @@ use crate::text::font_weight::FontWeight;
 use crate::text::wrap::TextWrap;
 use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use crate::ui::Ui;
-use crate::widget_core::configurator::Configurator;
+use crate::ui::commands::UiCommands;
+use crate::ui::edit_end::EditEnd;
+use crate::ui::recorder::Recorder;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::{KeyMatch, On, OpenEdit};
+use crate::ui::routing::widget_input::WidgetInput;
+use crate::ui::window::Window;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
 use crate::widget_core::widget::Widget;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
-use crate::widgets::text_edit::edit_end::EditEnd;
+use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_layout;
 use crate::widgets::text_edit::unicode;
 
@@ -34,11 +42,42 @@ struct EditableLabelState {
     editing: bool,
 }
 
-/// Text that shows as a label and opens a [buffered](TextEdit::buffered) editor of itself on a
-/// double click, or on Enter or F2 while it holds focus, as GTK4's `EditableLabel` does: Enter or
-/// a blur commits, Escape keeps the text, and either key leaves the focus on the label where it is
-/// [focusable](Configure::focusable). [`Self::start_editing`], [`Self::stop_editing`] and
-/// [`Self::is_editing`] drive it from outside, under GTK4's names.
+/// Opens the editor of the label `id`.
+fn open_editor(
+    id: &mut WidgetId,
+    state: &mut EditableLabelState,
+    input: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, Infallible>,
+) {
+    let opens = match input {
+        WidgetInput::Click(PointerButton::Left, click) => click.count == 2,
+        WidgetInput::Key(&press) => {
+            !press.repeat
+                && ctx.window.focused() == Some(*id)
+                && (press.class() == KeyClass::Enter || OPENS.matches(press))
+        }
+        // The editor was asked for since the last record, and did not show.
+        WidgetInput::End(_) => {
+            state.editing = false;
+            false
+        }
+        _ => false,
+    };
+    if opens {
+        state.editing = true;
+        ctx.commands.focus(*id);
+    }
+}
+
+/// Beside Enter, as a file manager's rename.
+const OPENS: Shortcut = Shortcut::key(Key::F2);
+
+/// Text that shows as a label and opens a [`TextEdit`] of itself on a double click, or on Enter or F2
+/// while it holds focus, as GTK4's `EditableLabel` does: Enter or a blur commits, Escape keeps the
+/// text, and either key leaves the focus on the label where it is
+/// [focusable](Configure::focusable). [`on_commit`](Response::on_commit) hands over the new text.
+/// [`Self::start_editing`], [`Self::stop_editing`] and [`Self::is_editing`] drive it from outside,
+/// under GTK4's names.
 /// The editor opens with the text selected, so the first key replaces it, and as in any
 /// [`TextEdit`] the first Escape drops a selection and the next one the edit.
 /// The label wears the editor theme's resting look and reserves the editor's caret room, so the
@@ -173,30 +212,42 @@ impl<'a> EditableLabel<'a> {
 
     /// Record the label, or its editor while one is open. A label that is not
     /// [editable](Self::editable) or is disabled, itself or by an ancestor, closes an open editor
-    /// and gives its focus back.
-    pub fn show(mut self, ui: &mut Ui) -> EditableLabelResponse {
+    /// with nothing committed.
+    pub fn show(mut self, ui: &mut Recorder) -> Response<TextEvent> {
         let response = self.widget.response(ui);
         let id = response.id;
-        let editing = Self::is_editing(ui, id);
         let editable = self.editable && !response.disabled;
-        if editing && editable {
-            return self.show_editor(ui, id);
-        }
-        if editing {
-            Self::close_editor(ui, id);
+        if EditableLabel::is_editing(ui, id) {
+            // An editor that no session goes with never had one, as where another widget took its
+            // opening focus.
+            if editable && (ui.focused() == Some(id) || TextEdit::in_session(ui, id)) {
+                return self.show_editor(ui, id);
+            }
+            ui.set_state(id, EditableLabelState::default());
+            TextEdit::abandon(ui, id);
         }
         self.show_label(ui, response, editable)
     }
 
     /// The label: the text in the editor's resting look, with the editor's padding and caret room,
     /// floored at one line's block so an empty one keeps a target and the label takes the editor's
-    /// rect whatever it holds. A double click, or Enter or F2 while the label holds focus, opens
-    /// the editor and gives it the focus. F2 is read as the enclosing node reads it.
-    fn show_label(self, ui: &mut Ui, response: Response, editable: bool) -> EditableLabelResponse {
+    /// rect whatever it holds. F2 is read as the enclosing node reads it.
+    fn show_label(
+        self,
+        ui: &mut Recorder,
+        response: Response,
+        editable: bool,
+    ) -> Response<TextEvent> {
         let id = response.id;
-        let keyed = editable
-            && ui.holds_keys(id)
-            && (ui.class_struck_as(id, KeyClass::Enter) | ui.shortcut_pressed(Key::F2));
+        if editable {
+            ui.handle(On::Input(id), id, id, open_editor);
+            ui.handle(
+                On::Key(KeyMatch::Shortcut(OPENS, OpenEdit::Keep)),
+                id,
+                id,
+                open_editor,
+            );
+        }
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.text_edit);
         let text = self
@@ -224,20 +275,11 @@ impl<'a> EditableLabel<'a> {
                     .min_size((0.0, text.block_height(1)))
                     .show(ui);
             });
-        if keyed || (editable && response.left.double_clicked()) {
-            Self::start_editing(ui, id);
-        }
-        EditableLabelResponse {
-            response,
-            editing: false,
-            committed: false,
-            committed_text: None,
-            ended: None,
-        }
+        response.making()
     }
 
     /// `text` as its editor shows it: on one line, a space for each run of line breaks.
-    fn single_line<'t>(ui: &Ui, text: TextInput<'t>) -> TextInput<'t> {
+    fn single_line<'t>(ui: &Recorder, text: TextInput<'t>) -> TextInput<'t> {
         let line = match &text {
             TextInput::Borrowed(text) => unicode::sanitize_single_line(text),
             TextInput::Owned(text) => unicode::sanitize_single_line(text),
@@ -249,11 +291,25 @@ impl<'a> EditableLabel<'a> {
         }
     }
 
-    fn show_editor(self, ui: &mut Ui, id: WidgetId) -> EditableLabelResponse {
+    fn show_editor(self, ui: &mut Recorder, id: WidgetId) -> Response<TextEvent> {
+        ui.handle_events(
+            id,
+            id,
+            (),
+            |(),
+             state: &mut EditableLabelState,
+             event: &TextEvent,
+             _: &mut HandlerCtx<'_, Infallible>| {
+                if let TextEvent::Ended(_) = event {
+                    state.editing = false;
+                }
+            },
+        );
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.text_edit);
         let extent = self.extent();
-        let mut edit = TextEdit::buffered(self.text)
+        let mut edit = TextEdit::new(self.text)
+            .while_editing()
             .id(id)
             .style(slot)
             .select_all_on_focus(true)
@@ -272,88 +328,44 @@ impl<'a> EditableLabel<'a> {
         if let Some(padding) = self.widget.authored().padding() {
             edit = edit.padding(padding);
         }
-        let edited = edit.adopt_placement(&self.widget).show(ui);
-        let (committed, ended) = (edited.committed, edited.ended);
-        if TextEdit::is_over(ui, &edited) {
-            Self::close_editor(ui, id);
-            // This frame paints the draft, and the caller may not take it.
-            ui.request_repaint();
-        }
-        if ended.is_some() && self.widget.authored().focusable() {
-            ui.set_focus(id);
-        }
-        EditableLabelResponse {
-            response: edited.response,
-            editing: true,
-            committed,
-            committed_text: edited.committed_text,
-            ended,
-        }
-    }
-
-    fn close_editor(ui: &mut Ui, id: WidgetId) {
-        ui.with_state::<EditableLabelState, _>(id, |_, state| state.editing = false);
-        TextEdit::blur(ui, id);
-        TextEdit::forget_session(ui, id);
+        edit.adopt_placement(&self.widget).show(ui)
     }
 
     fn extent(&self) -> (Sizing, Sizing) {
         let size = self.widget.authored().size().unwrap_or_default();
         (size.w(), size.h())
     }
+}
 
+/// Driving a label's editor from outside, by its id, under GTK4's names.
+impl EditableLabel<'static> {
     /// Open the editor of the label `id` and give it the focus, as a double click does, for a
     /// rename a menu or a key asks for; the label's next frame records it, its text selected. A
     /// label that is not [editable](Self::editable) or is disabled stays a label.
-    pub fn start_editing(ui: &mut Ui, id: WidgetId) {
-        ui.with_state::<EditableLabelState, _>(id, |_, state| state.editing = true);
-        ui.set_focus(id);
+    pub fn start_editing(commands: &mut UiCommands, id: WidgetId) {
+        commands.change_state::<EditableLabelState>(id, |state| state.editing = true);
+        commands.focus(id);
     }
 
-    /// End the edit of the label `id` as `end` says: [`EditEnd::Submitted`] commits the draft,
-    /// as a blur does, and [`EditEnd::Canceled`] keeps the text, as Escape does. The label's next
-    /// frame shows it. No-op for a label that does not edit.
-    pub fn stop_editing(ui: &mut Ui, id: WidgetId, end: EditEnd) {
-        if !Self::is_editing(ui, id) {
-            return;
-        }
-        match end {
-            EditEnd::Submitted => TextEdit::blur(ui, id),
-            EditEnd::Canceled => Self::close_editor(ui, id),
-        }
+    /// End the edit of the label `id` as `end` says: [`EditEnd::Canceled`] keeps the text, as Escape
+    /// does, any other commits the draft. No-op for a label that does not edit.
+    pub fn stop_editing(commands: &mut UiCommands, id: WidgetId, end: EditEnd) {
+        commands.end_edit(id, end);
     }
 
     /// Whether the label `id` shows its editor. Allocates no row.
-    pub fn is_editing(ui: &Ui, id: WidgetId) -> bool {
-        ui.state::<EditableLabelState>(id)
+    pub fn is_editing(window: &Window, id: WidgetId) -> bool {
+        window
+            .state::<EditableLabelState>(id)
             .is_some_and(|state| state.editing)
     }
 }
 
 impl Configure for EditableLabel<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
-}
-
-/// What [`EditableLabel::show`] returns.
-#[derive(Clone, Debug)]
-pub struct EditableLabelResponse {
-    /// The label's, or while it edits the editor's, pointer/click/hover [`Response`].
-    pub response: Response,
-    /// The label showed its editor this frame.
-    pub editing: bool,
-    /// The edit finished this frame and kept its result, as
-    /// [`TextEditResponse::committed`](crate::TextEditResponse::committed): on Enter, on a blur,
-    /// on [`EditEnd::Submitted`] from [`EditableLabel::stop_editing`], or where the app
-    /// [asked](TextEdit::request_commit), the edit going on; never on Escape.
-    pub committed: bool,
-    /// The edited text, on the frame an edit that changed it commits.
-    pub committed_text: Option<String>,
-    /// How the frame ended the edit, if it did, as
-    /// [`TextEditResponse::ended`](crate::TextEditResponse::ended).
-    pub ended: Option<EditEnd>,
 }
 
 #[cfg(test)]

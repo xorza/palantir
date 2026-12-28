@@ -92,7 +92,7 @@ mod tests {
     #[test]
     fn the_worker_counts_every_step() {
         let h = Harness::builder(UVec2::new(16, 16)).mono().build();
-        let mut job = Job::start(h.ui().waker(), STEPS, Duration::ZERO);
+        let mut job = Job::start(h.window().waker(), STEPS, Duration::ZERO);
         let worker = job.worker.take().expect("a started job holds its worker");
         worker.join().expect("the worker counts and never panics");
         assert!(job.is_busy(), "no record took the steps in");

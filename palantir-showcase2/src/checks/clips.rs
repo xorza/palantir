@@ -4,10 +4,11 @@
 
 use palantir::glam::Vec2;
 use palantir::{
-    Block, Border, Chrome, Configure, Corners, CubicBezier, Gradient, LineCap, Paint, Panel,
-    QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke, Text, TranslateScale, Ui,
+    Block, Border, Chrome, ClipMode, Configure, Corners, CubicBezier, Gradient, LineCap, Paint,
+    Panel, QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Stroke, Text, TranslateScale,
 };
 
+use crate::action::Ui;
 use crate::look::kit::Kit;
 
 /// How far a clip's content hangs over it on every side.
@@ -75,9 +76,9 @@ fn clip_at(
 ) {
     Panel::canvas()
         .at(pos)
-        .size((Sizing::fixed(size.x), Sizing::fixed(size.y)))
+        .size((size.x, size.y))
         .chrome(Chrome::rounded(k.t.ground, corners).with_border(Border::new(k.t.border, 1.0)))
-        .clip_rounded()
+        .clip(ClipMode::Rounded)
         .show(ui, body);
 }
 
@@ -259,7 +260,7 @@ fn shapes_in_circle(ui: &mut Ui, k: Kit) {
             ui.add_shape(
                 Shape::rect()
                     .at(Rect::new(95.0, 95.0, 70.0, 70.0))
-                    .corners(Corners::all(14.0)),
+                    .corners(14.0),
                 Border::new(k.swatch.teal, 5.0),
             );
         });
@@ -282,7 +283,7 @@ fn scaled_in_circle(ui: &mut Ui, k: Kit) {
                             ui.add_shape(
                                 Shape::rect()
                                     .at(Rect::new(col as f32 * 26.0, row as f32 * 26.0, 22.0, 22.0))
-                                    .corners(Corners::all(4.0)),
+                                    .corners(4.0),
                                 color,
                             );
                         }
@@ -295,12 +296,9 @@ fn scaled_in_circle(ui: &mut Ui, k: Kit) {
 fn inside_border(ui: &mut Ui, k: Kit) {
     Panel::zstack()
         .at(Vec2::splat(30.0))
-        .size((Sizing::fixed(140.0), Sizing::fixed(140.0)))
-        .chrome(
-            Chrome::rounded(k.t.ground, Corners::all(40.0))
-                .with_border(Border::new(k.swatch.violet, 6.0)),
-        )
-        .clip_rounded()
+        .size(140.0)
+        .chrome(Chrome::rounded(k.t.ground, 40.0).with_border(Border::new(k.swatch.violet, 6.0)))
+        .clip(ClipMode::Rounded)
         .show(ui, spiller_of(k.swatch.lime));
 }
 

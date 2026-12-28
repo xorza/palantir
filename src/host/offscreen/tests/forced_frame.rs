@@ -1,24 +1,26 @@
 //! A forced frame paints a decision on a still screen, as a damage sweep times it.
 
+use glam::UVec2;
+
 use crate::damage::Damage;
 use crate::damage::dirty_backdrops::DirtyBackdrops;
 use crate::damage::region::DamageRegion;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::OffscreenHost;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
 use crate::shape::Shape;
 use crate::text::shaper::TextShaper;
-use crate::ui::Ui;
 use crate::ui::frame_report::FramePaint;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
-use glam::UVec2;
 
 const SIZE: UVec2 = UVec2::new(160, 120);
 const BACKDROP: Rect = Rect::new(100.0, 70.0, 40.0, 30.0);
@@ -31,7 +33,7 @@ fn scene(ui: &mut Ui, backdrop: bool) {
         .show(ui, |ui| {
             Block::new()
                 .id_salt("forced-tile")
-                .size((Sizing::fixed(60.0), Sizing::fixed(40.0)))
+                .size((60.0, 40.0))
                 .chrome(Chrome::new(RgbaF32::srgba(1.0, 0.2, 0.0, 0.5)))
                 .show(ui);
             if backdrop {
@@ -65,7 +67,7 @@ fn a_forced_frame_paints_its_decision_and_keeps_the_screen() {
         .swapchain_present()
         .build();
     let target = gpu.target("palantir.test.forced", SIZE);
-    let mut app = |ui: &mut Ui| scene(ui, false);
+    let mut app = recorded_app(|ui: &mut Ui| scene(ui, false));
     assert_eq!(
         host.frame(target.as_target(), &mut app).paint,
         FramePaint::Full
@@ -115,7 +117,7 @@ fn a_forced_frame_stales_the_backdrops_its_change_touches() {
         .swapchain_present()
         .build();
     let target = gpu.target("palantir.test.forced_backdrop", SIZE);
-    let mut app = |ui: &mut Ui| scene(ui, true);
+    let mut app = recorded_app(|ui: &mut Ui| scene(ui, true));
     host.frame(target.as_target(), &mut app);
     host.frame(target.as_target(), &mut app);
     let far = Rect::new(0.0, 0.0, 4.0, 4.0);

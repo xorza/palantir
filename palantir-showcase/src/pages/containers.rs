@@ -1,6 +1,16 @@
 //! Container drivers: stacks, Canvas, wrap stacks and Grid with fixed, fill, hug and clamped
 //! tracks plus spanning.
 
+use std::hash::Hash;
+use std::num::NonZeroU16;
+
+use palantir::{
+    Align, Block, Border, Chrome, Configure, Grid, GridCell, Justify, Panel, RgbaF32, SizeSpec,
+    Sizing, Text, Track,
+};
+
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
@@ -8,14 +18,8 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::{
-    Align, Block, Border, Chrome, Configure, Corners, Grid, GridCell, Justify, Panel, RgbaF32,
-    SizeSpec, Sizing, Text, Track, Ui,
-};
-use std::hash::Hash;
-use std::num::NonZeroU16;
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Stacks")
         .apis(&[
             api!(Panel::hstack),
@@ -67,44 +71,48 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
                  Narrow the box to wrap more; the gap spaces siblings in a line, and the line \
                  gap spaces the lines.",
             );
-            ui.with_singleton::<WrapKnobs, _>(|ui, w| {
-                Knob {
-                    label: "width",
-                    range: 120.0..=1000.0,
-                    step: 10.0,
-                    unit: " px",
-                }
-                .show(ui, k, &mut w.width);
-                Knob {
-                    label: "gap",
-                    range: 0.0..=32.0,
-                    step: 2.0,
-                    unit: " px",
-                }
-                .show(ui, k, &mut w.gap);
-                Knob {
-                    label: "line gap",
-                    range: 0.0..=32.0,
-                    step: 2.0,
-                    unit: " px",
-                }
-                .show(ui, k, &mut w.line_gap);
-                Panel::vstack()
-                    .size((Sizing::fixed(w.width), Sizing::HUG))
-                    .padding(M.space.lg)
-                    .chrome(k.t.card())
-                    .show(ui, |ui| {
-                        Panel::wrap_hstack()
-                            .size(SizeSpec::FILL_W)
-                            .gap(w.gap)
-                            .line_gap(w.line_gap)
-                            .show(ui, |ui| {
-                                for (i, t) in TAGS.iter().enumerate() {
-                                    chip(ui, k, ("tag", i), t);
-                                }
-                            });
-                    });
+            let w = &app.pages.containers;
+            Knob {
+                label: "width",
+                range: 120.0..=1000.0,
+                step: 10.0,
+                unit: " px",
+            }
+            .show(ui, k, w.width)
+            .on_change(ui, |v| Action::set(|pages| &mut pages.containers.width, v));
+            Knob {
+                label: "gap",
+                range: 0.0..=32.0,
+                step: 2.0,
+                unit: " px",
+            }
+            .show(ui, k, w.gap)
+            .on_change(ui, |v| Action::set(|pages| &mut pages.containers.gap, v));
+            Knob {
+                label: "line gap",
+                range: 0.0..=32.0,
+                step: 2.0,
+                unit: " px",
+            }
+            .show(ui, k, w.line_gap)
+            .on_change(ui, |v| {
+                Action::set(|pages| &mut pages.containers.line_gap, v)
             });
+            Panel::vstack()
+                .size((w.width, Sizing::HUG))
+                .padding(M.space.lg)
+                .chrome(k.t.card())
+                .show(ui, |ui| {
+                    Panel::wrap_hstack()
+                        .size(SizeSpec::FILL_W)
+                        .gap(w.gap)
+                        .line_gap(w.line_gap)
+                        .show(ui, |ui| {
+                            for (i, t) in TAGS.iter().enumerate() {
+                                chip(ui, k, ("tag", i), t);
+                            }
+                        });
+                });
         });
 
     Section::new("Wrap axis")
@@ -163,8 +171,8 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
                     .size(280.0, 200.0)
                     .show(ui, k, |ui| {
                         Grid::new()
-                            .cols([Track::fixed(80.0), Track::FILL, Track::HUG])
-                            .rows([Track::fixed(32.0), Track::FILL])
+                            .cols(&[Track::fixed(80.0), Track::FILL, Track::HUG])
+                            .rows(&[Track::fixed(32.0), Track::FILL])
                             .line_gap(8.0)
                             .gap(8.0)
                             .size(SizeSpec::FILL)
@@ -180,7 +188,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
                                 GridTile::new("content", GridCell::at(1, 1), k.swatch.teal)
                                     .show(ui);
                                 GridTile::new("rail", GridCell::at(1, 2), k.swatch.violet)
-                                    .size((Sizing::fixed(56.0), Sizing::FILL))
+                                    .size((56.0, Sizing::FILL))
                                     .show(ui);
                             });
                     });
@@ -189,11 +197,11 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
                     .size(280.0, 200.0)
                     .show(ui, k, |ui| {
                         Grid::new()
-                            .cols([
+                            .cols(&[
                                 Track::fill(1.0).with_min(110.0).with_max(160.0),
                                 Track::fill(2.0),
                             ])
-                            .rows([Track::FILL])
+                            .rows(&[Track::FILL])
                             .line_gap(8.0)
                             .gap(8.0)
                             .size(SizeSpec::FILL)
@@ -208,7 +216,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
 }
 
 #[derive(Debug)]
-struct WrapKnobs {
+pub(crate) struct WrapKnobs {
     width: f32,
     gap: f32,
     line_gap: f32,
@@ -248,7 +256,7 @@ const TAGS: &[&str] = &[
 ];
 
 fn sw(w: f32, h: f32, c: RgbaF32) -> Block {
-    scaffold::swatch(c).size((Sizing::fixed(w), Sizing::fixed(h)))
+    scaffold::swatch(c).size((w, h))
 }
 
 fn positioned(x: f32, y: f32, c: RgbaF32) -> Block {
@@ -261,7 +269,7 @@ fn chip<H: Hash>(ui: &mut Ui, k: Kit, key: H, label: &'static str) {
         .id_salt(("chip-row", &key))
         .padding((10.0, 4.0))
         .chrome(
-            Chrome::rounded(a.with_alpha(0.20), Corners::all(10.0))
+            Chrome::rounded(a.with_alpha(0.20), 10.0)
                 .with_border(Border::new(a.with_alpha(0.45), 1.0)),
         )
         .show(ui, |ui| {
@@ -275,7 +283,7 @@ fn chip<H: Hash>(ui: &mut Ui, k: Kit, key: H, label: &'static str) {
 fn badge<H: Hash>(ui: &mut Ui, k: Kit, key: H, w: f32) {
     scaffold::swatch(k.swatch.teal)
         .id_salt(("badge", &key))
-        .size((Sizing::fixed(w), Sizing::fixed(24.0)))
+        .size((w, 24.0))
         .show(ui);
 }
 
@@ -284,7 +292,7 @@ fn badge<H: Hash>(ui: &mut Ui, k: Kit, key: H, w: f32) {
 struct GridTile {
     label: &'static str,
     cell: GridCell,
-    size: Option<(Sizing, Sizing)>,
+    size: Option<SizeSpec>,
     color: RgbaF32,
 }
 
@@ -299,8 +307,8 @@ impl GridTile {
     }
 
     /// A size of its own in place of the cell's.
-    const fn size(mut self, size: (Sizing, Sizing)) -> Self {
-        self.size = Some(size);
+    fn size(mut self, size: impl Into<SizeSpec>) -> Self {
+        self.size = Some(size.into());
         self
     }
 

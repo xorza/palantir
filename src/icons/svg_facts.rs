@@ -4,7 +4,7 @@
 use crate::primitives::geometry::size::Size;
 use resvg::usvg;
 
-/// The two facts an [`IconDefinition`](crate::IconDefinition) carries that the markup does not
+/// The two facts an `IconDefinition` carries that the markup does not
 /// state outright, read off one parse.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct SvgFacts {

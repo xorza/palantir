@@ -17,79 +17,91 @@ use crate::renderer::frontend::payload::draw_text_payload::DrawTextPayload;
 use crate::renderer::frontend::payload::push_clip_payload::PushClipPayload;
 use crate::renderer::frontend::payload::spin::Spin;
 
-/// Declares [`PaintCall`] with its three lockstep transcriptions (variant name, replay dispatch,
-/// [`PaintSink`] impl) from one table.
-macro_rules! paint_calls {
-    (
-        $( $stack:ident($arg:ty) => $stack_method:ident, )*
-        --
-        $( $draw:ident($payload:ty) => $draw_method:ident, )*
-        --
-        $( $unit:ident => $unit_method:ident, )*
-    ) => {
-        /// One recorded [`PaintSink`] call.
-        #[derive(Clone, Copy, Debug, PartialEq)]
-        pub(crate) enum PaintCall {
-            $( $stack($arg), )*
-            $( $draw($payload, Option<Spin>), )*
-            $( $unit, )*
-        }
-
-        impl PaintCall {
-            #[cfg(test)]
-            pub(crate) const fn kind(&self) -> &'static str {
-                match self {
-                    $( Self::$stack(_) => stringify!($stack), )*
-                    $( Self::$draw(..) => stringify!($draw), )*
-                    $( Self::$unit => stringify!($unit), )*
-                }
-            }
-
-            /// Pushes this call into `sink` through the required half; see [`PaintCapture::replay`].
-            fn replay_into(&self, sink: &mut impl PaintSink) {
-                match self {
-                    $( Self::$stack(arg) => sink.$stack_method(*arg), )*
-                    $( Self::$draw(payload, spin) => sink.$draw_method(*payload, *spin), )*
-                    $( Self::$unit => sink.$unit_method(), )*
-                }
-            }
-        }
-
-        impl PaintSink for PaintCapture {
-            $(
-                fn $stack_method(&mut self, arg: $arg) {
-                    self.calls.push(PaintCall::$stack(arg));
-                }
-            )*
-            $(
-                fn $draw_method(&mut self, payload: $payload, spin: Option<Spin>) {
-                    self.calls.push(PaintCall::$draw(payload, spin));
-                }
-            )*
-            $(
-                fn $unit_method(&mut self) {
-                    self.calls.push(PaintCall::$unit);
-                }
-            )*
-        }
-    };
+/// One recorded [`PaintSink`] call.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum PaintCall {
+    PushClip(PushClipPayload),
+    PushTransform(TranslateScale),
+    Fill(DrawClosedPayload<ClosedFill>, Option<Spin>),
+    Shadow(DrawShadowPayload, Option<Spin>),
+    Text(DrawTextPayload, Option<Spin>),
+    Mesh(DrawMeshPayload, Option<Spin>),
+    Stroke(DrawStrokePayload, Option<Spin>),
+    Icon(DrawIconPayload, Option<Spin>),
+    Image(DrawClosedPayload<ClosedImage>, Option<Spin>),
+    Effect(DrawClosedPayload<ClosedEffect>, Option<Spin>),
+    PopClip,
+    PopTransform,
 }
 
-paint_calls! {
-    PushClip(PushClipPayload) => push_clip,
-    PushTransform(TranslateScale) => push_transform,
-    --
-    Fill(DrawClosedPayload<ClosedFill>) => fill,
-    Shadow(DrawShadowPayload) => shadow,
-    Text(DrawTextPayload) => text,
-    Mesh(DrawMeshPayload) => mesh,
-    Stroke(DrawStrokePayload) => stroke,
-    Icon(DrawIconPayload) => icon,
-    Image(DrawClosedPayload<ClosedImage>) => image,
-    Effect(DrawClosedPayload<ClosedEffect>) => effect,
-    --
-    PopClip => pop_clip,
-    PopTransform => pop_transform,
+impl PaintCall {
+    /// Pushes this call into `sink` through the required half; see [`PaintCapture::replay`].
+    fn replay_into(&self, sink: &mut impl PaintSink) {
+        match *self {
+            Self::PushClip(clip) => sink.push_clip(clip),
+            Self::PushTransform(transform) => sink.push_transform(transform),
+            Self::Fill(payload, spin) => sink.fill(payload, spin),
+            Self::Shadow(payload, spin) => sink.shadow(payload, spin),
+            Self::Text(payload, spin) => sink.text(payload, spin),
+            Self::Mesh(payload, spin) => sink.mesh(payload, spin),
+            Self::Stroke(payload, spin) => sink.stroke(payload, spin),
+            Self::Icon(payload, spin) => sink.icon(payload, spin),
+            Self::Image(payload, spin) => sink.image(payload, spin),
+            Self::Effect(payload, spin) => sink.effect(payload, spin),
+            Self::PopClip => sink.pop_clip(),
+            Self::PopTransform => sink.pop_transform(),
+        }
+    }
+}
+
+impl PaintSink for PaintCapture {
+    fn push_clip(&mut self, clip: PushClipPayload) {
+        self.calls.push(PaintCall::PushClip(clip));
+    }
+
+    fn push_transform(&mut self, transform: TranslateScale) {
+        self.calls.push(PaintCall::PushTransform(transform));
+    }
+
+    fn fill(&mut self, payload: DrawClosedPayload<ClosedFill>, spin: Option<Spin>) {
+        self.calls.push(PaintCall::Fill(payload, spin));
+    }
+
+    fn shadow(&mut self, payload: DrawShadowPayload, spin: Option<Spin>) {
+        self.calls.push(PaintCall::Shadow(payload, spin));
+    }
+
+    fn text(&mut self, payload: DrawTextPayload, spin: Option<Spin>) {
+        self.calls.push(PaintCall::Text(payload, spin));
+    }
+
+    fn mesh(&mut self, payload: DrawMeshPayload, spin: Option<Spin>) {
+        self.calls.push(PaintCall::Mesh(payload, spin));
+    }
+
+    fn stroke(&mut self, payload: DrawStrokePayload, spin: Option<Spin>) {
+        self.calls.push(PaintCall::Stroke(payload, spin));
+    }
+
+    fn icon(&mut self, payload: DrawIconPayload, spin: Option<Spin>) {
+        self.calls.push(PaintCall::Icon(payload, spin));
+    }
+
+    fn image(&mut self, payload: DrawClosedPayload<ClosedImage>, spin: Option<Spin>) {
+        self.calls.push(PaintCall::Image(payload, spin));
+    }
+
+    fn effect(&mut self, payload: DrawClosedPayload<ClosedEffect>, spin: Option<Spin>) {
+        self.calls.push(PaintCall::Effect(payload, spin));
+    }
+
+    fn pop_clip(&mut self) {
+        self.calls.push(PaintCall::PopClip);
+    }
+
+    fn pop_transform(&mut self) {
+        self.calls.push(PaintCall::PopTransform);
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -119,6 +131,23 @@ pub(crate) mod test_internals {
 
     /// Typed reads of one call's payload.
     impl PaintCall {
+        pub(crate) const fn kind(&self) -> &'static str {
+            match self {
+                Self::PushClip(_) => "PushClip",
+                Self::PushTransform(_) => "PushTransform",
+                Self::Fill(..) => "Fill",
+                Self::Shadow(..) => "Shadow",
+                Self::Text(..) => "Text",
+                Self::Mesh(..) => "Mesh",
+                Self::Stroke(..) => "Stroke",
+                Self::Icon(..) => "Icon",
+                Self::Image(..) => "Image",
+                Self::Effect(..) => "Effect",
+                Self::PopClip => "PopClip",
+                Self::PopTransform => "PopTransform",
+            }
+        }
+
         pub(crate) fn as_push_clip(&self) -> Option<&PushClipPayload> {
             match self {
                 Self::PushClip(payload) => Some(payload),

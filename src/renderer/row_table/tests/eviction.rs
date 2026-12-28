@@ -1,7 +1,6 @@
 //! What a full table does: grow under its soft rows, evict a row idle past the grace over them,
 //! grow to its ceiling, or fall back.
 
-use crate::common::counters::CounterSet;
 use crate::primitives::brush::gradient::Gradient;
 use crate::renderer::row_table::test_internals::{baked, distinct_gradient, magenta, ramp, table};
 use crate::renderer::row_table::tests::support::{assert_real_row, fill_rows, runs};
@@ -35,7 +34,7 @@ fn run(mut table: RowTable, steps: &[Step]) -> Outcome {
             .map(|i| table.register(&ramp(i)).0)
             .collect();
     }
-    let counts = table.counters.counts();
+    let counts = *table.counters.get();
     Outcome {
         last_rows,
         capacity: table.capacity(),
@@ -196,9 +195,9 @@ fn an_eviction_takes_the_idle_row_and_its_index_entry() {
     for i in 1..SOFT_ROWS - 1 {
         table.register(&ramp(i));
     }
-    let evictions = table.counters.counts().evictions;
+    let evictions = table.counters.get().evictions;
     let newcomer = table.register(&ramp(999_900));
-    assert_eq!(table.counters.counts().evictions, evictions + 1);
+    assert_eq!(table.counters.get().evictions, evictions + 1);
     assert_eq!(newcomer, rows[0], "the one idle row");
     assert_eq!(
         table.resident_row(&ramp(0)),
@@ -264,12 +263,12 @@ fn growth_leaves_resident_rows_and_their_texels() {
     let texels = table.row_texels(before[0]);
     table.register(&ramp(999_900));
     assert_eq!(table.capacity(), SOFT_ROWS * 2);
-    let bakes = table.counters.counts().bakes;
+    let bakes = table.counters.get().bakes;
     for (g, &row) in resident.iter().zip(&before) {
         assert_eq!(table.resident_row(&g.ramp), Some(LutRow(row)));
         assert_eq!(table.register(&g.ramp).0, row);
     }
-    assert_eq!(table.counters.counts().bakes, bakes, "no duplicate bake");
+    assert_eq!(table.counters.get().bakes, bakes, "no duplicate bake");
     assert_eq!(table.row_texels(before[0]), texels);
     assert_eq!(table.index_len(), SOFT_ROWS as usize);
 }
@@ -287,5 +286,5 @@ fn eviction_churn_never_resizes_the_index() {
         assert_real_row(&table, row);
         assert_eq!(table.index.capacity(), capacity, "registration {i}");
     }
-    assert_eq!(table.counters.counts().evictions, 10_000 - 15);
+    assert_eq!(table.counters.get().evictions, 10_000 - 15);
 }

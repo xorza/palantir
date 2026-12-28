@@ -10,11 +10,11 @@ use crate::primitives::effect::lens::Lens;
 use crate::primitives::identity::effect_id::EffectId;
 use crate::primitives::paint::material::Material;
 use crate::primitives::reduction::{Reduction, Reductions};
-use crate::shape;
 use crate::shape::Shape;
 use crate::shape::paint::capture_params::CaptureReach;
 use crate::shape::paint::lowered_material::{LoweredMaterial, MaterialRead};
 use crate::shape::record_store::{RecordStore, Resolve};
+use crate::shape::sealed::DrawWith;
 use glam::Vec2;
 
 /// `material` lowered through effect 0 under the box alone, with its parameters staged in `store`.
@@ -61,11 +61,11 @@ fn a_material_out_of_its_kinds_panics_where_it_enters() {
     ] {
         for entry in ["rect", "circle", "triangle"] {
             let panic = std::panic::catch_unwind(|| match entry {
-                "rect" => _ = shape::test_internals::check(&Shape::rect(), material.clone()),
-                "circle" => _ = shape::test_internals::check(&Shape::circle(), material.clone()),
+                "rect" => _ = DrawWith::prepare(&Shape::rect(), material.clone()),
+                "circle" => _ = DrawWith::prepare(&Shape::circle(), material.clone()),
                 _ => {
                     let triangle = Shape::triangle(Vec2::ZERO, Vec2::X, Vec2::Y);
-                    _ = shape::test_internals::check(&triangle, material.clone());
+                    _ = DrawWith::prepare(&triangle, material.clone());
                 }
             })
             .expect_err(entry);

@@ -1,5 +1,9 @@
 //! What a rounded clip leaves of each draw it cuts, read back from the GPU.
 
+use std::mem::offset_of;
+
+use glam::{UVec2, Vec2};
+
 use crate::gpu::pipeline::quad_pipeline::QuadPipeline;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::harness::Harness;
@@ -14,7 +18,8 @@ use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::mesh::Mesh;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::icon_handle::IconHandle;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::clip_mode::ClipMode;
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::image::Image;
 use crate::primitives::paint::stroke::Stroke;
@@ -22,11 +27,9 @@ use crate::renderer::render_buffer::rounded_clip::RoundedClip;
 use crate::shape::Shape;
 use crate::shape::icon_paint::IconPaint;
 use crate::shape::image_paint::ImagePaint;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
-use std::mem::offset_of;
 
 const SURFACE: UVec2 = UVec2::new(48, 32);
 
@@ -126,9 +129,9 @@ fn clipped(ui: &mut Ui, salt: &str, rect: Rect, corners: Corners, body: impl FnO
     Panel::canvas()
         .id_salt(salt)
         .at(rect.min)
-        .size((Sizing::fixed(rect.size.w), Sizing::fixed(rect.size.h)))
+        .size(rect.size)
         .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, corners))
-        .clip_rounded()
+        .clip(ClipMode::Rounded)
         .show(ui, body);
 }
 
@@ -158,11 +161,11 @@ fn near(got: SrgbaU8, want: SrgbaU8) -> bool {
 fn every_family_takes_the_clips_coverage() {
     let mut h = harness();
     let white = h
-        .ui()
+        .assets()
         .load_image(&Image::from_srgba8(UVec2::splat(2), vec![255; 16]).unwrap())
         .unwrap();
     let icons = h
-        .ui()
+        .assets()
         .load_icons(IconTable::from_svgs([("rect", ONE_COLOR)]).unwrap());
     let icon = icons.by_name("rect").unwrap();
     let mut mesh = Mesh::with_capacity(4, 6);

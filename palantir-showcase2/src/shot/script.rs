@@ -2,15 +2,15 @@
 
 use std::error;
 use std::fmt::{self, Display, Formatter};
+use std::num::NonZeroU32;
+use std::str::FromStr;
 use std::time::Duration;
 
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
-    Action, ColorScheme, Locator, PointerButton, Rect, Shortcut, ShortcutMods, SystemScale,
+    ColorScheme, Locator, PlayStep, PointerButton, Rect, Shortcut, ShortcutMods, SystemScale,
     WheelDelta, ZoomFactor,
 };
-use std::num::NonZeroU32;
-use std::str::FromStr;
 
 use crate::shot::shot_name::ShotName;
 
@@ -65,7 +65,7 @@ impl Step {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum StepKind {
     /// Play an action, as a person at the window would.
-    Act(Action),
+    Act(PlayStep),
     /// Write a picture of the window or a region of it.
     Shot {
         name: ShotName,
@@ -316,37 +316,37 @@ fn read(
         Instruction::Click => {
             let at = words.locator()?;
             let Press { button, mods } = words.press()?;
-            act(Action::Click { at, button, mods })
+            act(PlayStep::Click { at, button, mods })
         }
-        Instruction::DoubleClick => act(Action::DoubleClick(words.locator()?)),
-        Instruction::Hover => act(Action::Hover(words.locator()?)),
+        Instruction::DoubleClick => act(PlayStep::DoubleClick(words.locator()?)),
+        Instruction::Hover => act(PlayStep::Hover(words.locator()?)),
         Instruction::Drag => {
             let from = words.locator()?;
             words.keyword("to")?;
             let to = words.locator()?;
             let Press { button, mods } = words.press()?;
-            act(Action::Drag {
+            act(PlayStep::Drag {
                 from,
                 to,
                 button,
                 mods,
-                steps: Action::DRAG_STEPS,
+                steps: PlayStep::DRAG_STEPS,
             })
         }
         Instruction::ScrollPixels => {
             let at = words.locator()?;
             let delta = WheelDelta::pixels(words.pair("a scroll dx,dy in pixels")?);
-            act(Action::Scroll { at, delta })
+            act(PlayStep::Scroll { at, delta })
         }
         Instruction::ScrollLines => {
             let at = words.locator()?;
             let delta = WheelDelta::notches(words.pair("a scroll dx,dy in notches")?);
-            act(Action::Scroll { at, delta })
+            act(PlayStep::Scroll { at, delta })
         }
         Instruction::Pinch => {
             let at = words.locator()?;
             let factor = words.zoom("a pinch factor above 0")?;
-            act(Action::Pinch { at, factor })
+            act(PlayStep::Pinch { at, factor })
         }
         Instruction::Key => {
             let word = words.next_word("a key, as ctrl+z")?;
@@ -354,10 +354,10 @@ fn read(
                 expected: "a key, as ctrl+z or enter",
                 found: word,
             })?;
-            act(Action::Key(shortcut))
+            act(PlayStep::Key(shortcut))
         }
-        Instruction::Type => act(Action::Type(words.text("quoted text")?)),
-        Instruction::Wait => act(Action::Wait(words.duration()?)),
+        Instruction::Type => act(PlayStep::Type(words.text("quoted text")?)),
+        Instruction::Wait => act(PlayStep::Wait(words.duration()?)),
         Instruction::Shot => {
             let name = words.shot_name()?;
             let mut region = None;

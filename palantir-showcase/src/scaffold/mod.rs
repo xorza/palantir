@@ -21,8 +21,8 @@ pub(crate) mod tokens;
 /// The checked spelling of an API a page shows: expands to the path as text after the compiler
 /// resolves it, so a rename breaks the build.
 ///
-/// - `api!(Ui::keep_open)`: a value path (function, method, associated const or unit variant).
-/// - `api!(Ui::animate as fn(&mut Ui, ..) -> Animated<f32>)`: a generic function; the pointer type fixes
+/// - `api!(Recorder::request_repaint)`: a value path (function, method, associated const or unit variant).
+/// - `api!(Recorder::animate as fn(&mut Recorder, ..) -> Animated<f32>)`: a generic function; the pointer type fixes
 ///   arguments a turbofish can't.
 /// - `api!(type TabbedView)`: a type, trait or module item, for a method whose generic receiver
 ///   neither form can name.
@@ -45,10 +45,11 @@ pub(crate) use api;
 
 use std::panic::Location;
 
+use crate::action::{Action, Ui};
 use palantir::{
-    Axis, Block, Border, Checkbox, Chrome, ColorScheme, Configure, Corners, Expander, FontWeight,
-    Panel, RadioGroup, RadioOptions, RgbaF32, SizeSpec, Text, TextInput, TextStyle, TextWrap, Ui,
-    VAlign, WidgetId, fmt,
+    Axis, Block, Border, Checkbox, Chrome, ColorScheme, Configure, Edit, Expander, FontWeight,
+    Panel, RadioGroup, RadioOptions, Response, RgbaF32, SizeSpec, Text, TextInput, TextStyle,
+    TextWrap, UiCommands, VAlign, WidgetId, fmt,
 };
 
 use crate::scaffold::tokens::M;
@@ -89,17 +90,16 @@ pub(crate) const fn on_swatch_style() -> TextStyle {
 }
 
 pub(crate) fn swatch_chrome(c: RgbaF32) -> Chrome {
-    Chrome::rounded(c, Corners::all(M.radius.control))
+    Chrome::rounded(c, M.radius.control)
 }
 
 fn light_well_chrome() -> Chrome {
-    Chrome::rounded(LIGHT_WELL, Corners::all(RADIUS))
+    Chrome::rounded(LIGHT_WELL, RADIUS)
 }
 
 /// Raised chrome: popup bodies, right-click targets, menu surfaces.
 pub(crate) fn raised_chrome(k: Kit) -> Chrome {
-    Chrome::rounded(k.t.raised, Corners::all(RADIUS))
-        .with_border(Border::new(k.t.border, M.stroke.hairline))
+    Chrome::rounded(k.t.raised, RADIUS).with_border(Border::new(k.t.border, M.stroke.hairline))
 }
 
 /// Wrapping prose for demos whose rules can't be read off them, capped at a readable measure.
@@ -126,17 +126,17 @@ pub(crate) fn row(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
 
 /// A [`RadioGroup`] laid out as a [`row`]: its options left to right, spaced alike.
 #[track_caller]
-pub(crate) fn radio_row<T: PartialEq>(
+pub(crate) fn radio_row<T: PartialEq + Clone + 'static>(
     ui: &mut Ui,
-    cur: &mut T,
+    cur: &T,
     body: impl FnOnce(&mut Ui, &mut RadioOptions<'_, T>),
-) {
+) -> Response<Edit<T>> {
     RadioGroup::new(cur)
         .auto_id()
         .axis(Axis::X)
         .gap(ROW_GAP)
         .child_align(VAlign::Center)
-        .show(ui, body);
+        .show(ui, body)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -208,15 +208,21 @@ pub(crate) fn checklist(ui: &mut Ui, items: &[&'static str]) {
         .id(WidgetId::from_hash(("showcase::checklist", at)))
         .show(ui, |ui| {
             let ticks = WidgetId::from_hash(("showcase::checklist::ticks", at));
-            ui.with_state::<Ticks, _>(ticks, |ui, ticks| {
-                for (i, &item) in items.iter().enumerate() {
-                    let bit = 1 << i;
-                    let mut done = ticks.0 & bit != 0;
-                    Checkbox::new(&mut done).id_salt(i).label(item).show(ui);
-                    ticks.0 = if done { ticks.0 | bit } else { ticks.0 & !bit };
-                }
-            });
+            let ticked = ui.state::<Ticks>(ticks).map_or(0, |ticks| ticks.0);
+            for (i, &item) in items.iter().enumerate() {
+                let bit = 1 << i;
+                Checkbox::new(ticked & bit != 0)
+                    .id_salt(i)
+                    .label(item)
+                    .show(ui)
+                    .on_change(ui, move |_| Action::Tick { ticks, bit });
+            }
         });
+}
+
+/// Flip `bit` of the checklist whose ticks are kept under `ticks`.
+pub(crate) fn tick(commands: &mut UiCommands, ticks: WidgetId, bit: u32) {
+    commands.change_state(ticks, move |ticks: &mut Ticks| ticks.0 ^= bit);
 }
 
 #[derive(Default, Debug)]

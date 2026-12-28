@@ -1,5 +1,9 @@
 //! A sweep's decisions, arms and scores on hand-worked inputs.
 
+use std::collections::HashSet;
+use std::time::Duration;
+use std::vec;
+
 use crate::bench::backends::Backends;
 use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE, Scene};
 use crate::damage::bench::POLICY_CASES;
@@ -19,19 +23,20 @@ use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
 use crate::shape::Shape;
-use crate::ui::Ui;
+use crate::ui::assets::Assets;
+use crate::ui::commands::Commands;
+use crate::ui::internals::Ui;
+use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
-use std::collections::HashSet;
-use std::time::Duration;
 
 const SURFACE: Rect = Rect::new(0.0, 0.0, 1280.0, 720.0);
 
@@ -584,7 +589,7 @@ fn a_scene_counts_the_rows_that_draw_on_the_surface() {
             Block::new()
                 .id_salt(("visible-rows", salt))
                 .at(at)
-                .size((Sizing::fixed(10.0), Sizing::fixed(10.0)))
+                .size(10.0)
                 .chrome(Chrome::new(RgbaF32::WHITE))
                 .show(ui);
         };
@@ -794,7 +799,19 @@ struct SmallScene {
 }
 
 impl Scene for SmallScene {
-    fn record(&mut self, ui: &mut Ui) {
+    type Action = String;
+
+    fn open(_: Assets) -> Self {
+        Self::default()
+    }
+
+    fn update(&mut self, _: &Window, mut texts: vec::Drain<'_, String>, _: &mut Commands<String>) {
+        if let Some(text) = texts.next_back() {
+            self.text = text;
+        }
+    }
+
+    fn record(&self, ui: &mut Ui<String>) {
         Panel::vstack()
             .id_salt("small-scene")
             .size(SizeSpec::FILL)
@@ -803,10 +820,11 @@ impl Scene for SmallScene {
                     Button::new().id(id).label("target").show(ui);
                 }
                 let field = self.field();
-                TextEdit::new(&mut self.text)
+                TextEdit::new(self.text.as_str())
                     .id(field)
-                    .size((Sizing::fixed(200.0), Sizing::fixed(30.0)))
-                    .show(ui);
+                    .size((200.0, 30.0))
+                    .show(ui)
+                    .on_change(ui, |text| text);
             });
     }
 
@@ -827,6 +845,7 @@ impl Scene for SmallScene {
 fn a_session_repeats_on_a_stepped_clock() {
     let once = || {
         let harness = Harness::builder(BENCH_SURFACE)
+            .actions()
             .system_scale(BENCH_DPR)
             .mono()
             .build();
@@ -847,6 +866,7 @@ fn a_session_repeats_on_a_stepped_clock() {
 #[test]
 fn a_session_records_what_its_script_damages() {
     let harness = Harness::builder(BENCH_SURFACE)
+        .actions()
         .system_scale(BENCH_DPR)
         .mono()
         .build();

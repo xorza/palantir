@@ -4,8 +4,12 @@
 //! Each numeric literal in the serialized default theme is replaced in turn with hostile values,
 //! and a document that still loads is rendered.
 
-use crate::theme::color_scheme::ColorScheme;
-use crate::widgets::splitter::split_size::SplitSize;
+use std::ops::Range;
+use std::panic::{self, AssertUnwindSafe};
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
+use ron::ser::{self, PrettyConfig};
 
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
@@ -22,7 +26,8 @@ use crate::scene::layer::Layer;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::theme::Theme;
-use crate::ui::Ui;
+use crate::theme::color_scheme::ColorScheme;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::checkbox::Checkbox;
@@ -47,15 +52,11 @@ use crate::widgets::separator::Separator;
 use crate::widgets::slider::Slider;
 use crate::widgets::spinner::Spinner;
 use crate::widgets::splitter::Splitter;
+use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::switch::Switch;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::tooltip::Tooltip;
-use glam::{UVec2, Vec2};
-use ron::ser::{self, PrettyConfig};
-use std::ops::Range;
-use std::panic::{self, AssertUnwindSafe};
-use std::time::Duration;
 
 /// The default theme as RON text, the document each number is edited in.
 fn default_theme_text() -> String {
@@ -121,7 +122,6 @@ struct Forms {
     pick: u8,
     quality: &'static str,
     value: f64,
-    split: SplitSize,
 }
 
 impl Default for Forms {
@@ -133,13 +133,12 @@ impl Default for Forms {
             pick: 1,
             quality: QUALITIES[1],
             value: 0.5,
-            split: SplitSize::HALF,
         }
     }
 }
 
 /// One of each form widget, a container of each kind, and each kind of text.
-fn forms(ui: &mut Ui, f: &mut Forms) {
+fn forms(ui: &mut Ui, f: &Forms) {
     Panel::vstack()
         .id_salt("probe-forms")
         .padding(8.0)
@@ -147,23 +146,25 @@ fn forms(ui: &mut Ui, f: &mut Forms) {
         .show(ui, |ui| {
             EditableLabel::new("title").id_salt("probe-title").show(ui);
             Text::new("caption").id_salt("probe-caption").show(ui);
-            TextEdit::new(&mut f.name).id_salt("probe-edit").show(ui);
-            Checkbox::new(&mut f.checked)
+            TextEdit::new(f.name.as_str())
+                .id_salt("probe-edit")
+                .show(ui);
+            Checkbox::new(f.checked)
                 .id_salt("probe-check")
                 .label("check")
                 .show(ui);
-            Switch::new(&mut f.on)
+            Switch::new(f.on)
                 .id_salt("probe-switch")
                 .label("switch")
                 .show(ui);
-            RadioGroup::new(&mut f.pick)
+            RadioGroup::new(&f.pick)
                 .id_salt("probe-radio")
                 .show(ui, |ui, options| {
                     for pick in 0..2 {
                         options.option(pick).label("radio").show(ui);
                     }
                 });
-            RadioGroup::new(&mut f.pick)
+            RadioGroup::new(&f.pick)
                 .id_salt("probe-segments")
                 .look(RadioLook::Segment(None))
                 .show(ui, |ui, options| {
@@ -178,13 +179,13 @@ fn forms(ui: &mut Ui, f: &mut Forms) {
                 .id_salt("probe-swatch")
                 .disabled(true)
                 .show(ui);
-            ComboBox::new(&mut f.quality, QUALITIES)
+            ComboBox::new(&f.quality, QUALITIES, |text| *text)
                 .id_salt("probe-combo")
                 .show(ui);
-            Slider::new(&mut f.value, 0.0..=1.0)
+            Slider::new(f.value, 0.0..=1.0)
                 .id_salt("probe-slider")
                 .show(ui);
-            DragValue::new(&mut f.value).id_salt("probe-drag").show(ui);
+            DragValue::new(f.value).id_salt("probe-drag").show(ui);
             Button::new().id_salt("probe-button").label("go").show(ui);
             ProgressBar::new(0.5).id_salt("probe-progress").show(ui);
             Separator::horizontal().id_salt("probe-separator").show(ui);
@@ -196,8 +197,8 @@ fn forms(ui: &mut Ui, f: &mut Forms) {
                 });
             Grid::new()
                 .id_salt("probe-grid")
-                .cols([Track::HUG, Track::FILL])
-                .rows([Track::HUG])
+                .cols(&[Track::HUG, Track::FILL])
+                .rows(&[Track::HUG])
                 .show(ui, |ui| {
                     Text::new("cell")
                         .id_salt("probe-cell")
@@ -206,18 +207,18 @@ fn forms(ui: &mut Ui, f: &mut Forms) {
                 });
             Scroll::vertical()
                 .id_salt("probe-scroll")
-                .size((Sizing::FILL, Sizing::fixed(40.0)))
+                .size((Sizing::FILL, 40.0))
                 .show(ui, |ui| {
                     Panel::vstack()
                         .id_salt("probe-scrolled")
-                        .size((Sizing::FILL, Sizing::fixed(120.0)))
+                        .size((Sizing::FILL, 120.0))
                         .show(ui, |_| {});
                 });
             Panel::hstack()
                 .id_salt("probe-split-row")
-                .size((Sizing::FILL, Sizing::fixed(60.0)))
+                .size((Sizing::FILL, 60.0))
                 .show(ui, |ui| {
-                    Splitter::row(&mut f.split)
+                    Splitter::row(SplitSize::HALF)
                         .id_salt("probe-split")
                         .min_pane(20.0)
                         .show(ui, |ui, _| {
@@ -230,7 +231,7 @@ fn forms(ui: &mut Ui, f: &mut Forms) {
 /// Every themed surface one frame can draw: the form widgets, a dock with its tab strips, an open
 /// context menu and popup, and a shown tooltip.
 fn probe(ui: &mut Ui, scene: &mut Scene) {
-    forms(ui, &mut scene.forms);
+    forms(ui, &scene.forms);
     scene.dock.record(ui);
     Menu::for_id(menu_id()).show(ui, |ui| {
         MenuItem::new("Copy").shortcut(Shortcut::ctrl('C')).show(ui);
@@ -253,7 +254,7 @@ fn probe(ui: &mut Ui, scene: &mut Scene) {
     Spinner::new()
         .id(WidgetId::from_hash("probe-spinner"))
         .show(ui);
-    ColorPicker::new(&mut scene.color)
+    ColorPicker::new(scene.color)
         .id(WidgetId::from_hash("probe-picker"))
         .alpha(true)
         .show(ui);
@@ -284,11 +285,9 @@ fn render(theme: Theme, shaper: &TextShaper) -> Harness {
         .shaper(shaper.clone())
         .depth(HarnessDepth::Compose)
         .build();
-    h.ui_mut()
-        .set_scheme_theme(ColorScheme::Dark, theme)
-        .unwrap();
+    h.set_scheme_theme(ColorScheme::Dark, theme).unwrap();
     h.frame(probe_modal);
-    Menu::open_at(h.ui_mut(), menu_id(), Vec2::new(20.0, 20.0));
+    h.command(|commands| Menu::open_at(commands, menu_id(), Vec2::new(20.0, 20.0)));
     let mut scene = Scene {
         color: RgbaF32::srgb(0.2, 0.4, 0.6).with_alpha(0.5),
         ..Scene::default()

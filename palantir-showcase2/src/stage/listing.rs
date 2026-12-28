@@ -6,13 +6,16 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use palantir::{
-    Align, Button, Chrome, Configure, Corners, Panel, Scroll, SizeSpec, Sizing, Text, Ui, VAlign,
+    BarMode, Button, Chrome, ClipMode, Configure, Panel, Scroll, SizeSpec, Sizing, Text, VAlign,
     fmt,
 };
 
+use crate::action::Ui;
+use crate::app_state::AppState;
 use crate::entry::Source;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
+use crate::stage;
 use crate::stage::inspector::Shown;
 use crate::stage::lexer;
 
@@ -53,14 +56,34 @@ pub(super) enum Role {
 }
 
 impl Listing {
-    /// The body of `function` in `source`, its common indent removed.
+    /// The body of `function` in `source`, its common indent removed, after that of `ahead` where
+    /// `source` has such a one.
     ///
     /// # Panics
     ///
-    /// When `source` has no such function, or its body is over [`LINES_MAX`] lines.
-    pub(crate) fn of(source: Source, function: &str) -> Self {
+    /// When `source` has no `function`, or the bodies are over [`LINES_MAX`] lines.
+    pub(crate) fn of(source: Source, ahead: Option<&str>, function: &str) -> Self {
+        let mut listing = Self {
+            lines: Vec::new(),
+            runs: Vec::new(),
+        };
+        if let Some(body) = ahead.and_then(|ahead| lexer::body(source.text, ahead)) {
+            listing.push(source, body);
+        }
         let body = lexer::body(source.text, function)
             .unwrap_or_else(|| panic!("{} has no fn {function}", source.path));
+        listing.push(source, body);
+        assert!(
+            listing.lines.len() <= LINES_MAX,
+            "fn {function} in {} is {} lines, past {LINES_MAX}",
+            source.path,
+            listing.lines.len()
+        );
+        listing
+    }
+
+    fn push(&mut self, source: Source, body: Range<usize>) {
+        let Self { lines, runs } = self;
         // From the first line's indent, which the others are measured against, to the last text. A
         // checkout on Windows ends its lines in CRLF.
         let body = source.text[body]
@@ -73,8 +96,6 @@ impl Listing {
             .min()
             .unwrap_or(0);
         let spans = lexer::roles(body);
-        let mut lines = Vec::new();
-        let mut runs = Vec::new();
         let mut line_start = 0;
         for line in body.split('\n') {
             let indent = indent_of(line);
@@ -95,26 +116,29 @@ impl Listing {
             });
             line_start += line.len() + 1;
         }
-        assert!(
-            lines.len() <= LINES_MAX,
-            "fn {function} in {} is {} lines, past {LINES_MAX}",
-            source.path,
-            lines.len()
-        );
-        Self { lines, runs }
     }
 
-    pub(crate) fn show(&self, ui: &mut Ui, k: Kit, values: &[Shown], marked: Option<&str>) {
-        Panel::zstack()
+    /// Record it with `values` in it, the one that sets `marked` lit. `code` gives what "Copy" puts
+    /// on the clipboard.
+    pub(crate) fn show(
+        &self,
+        ui: &mut Ui,
+        k: Kit,
+        values: &[Shown],
+        marked: Option<&str>,
+        code: fn(&mut AppState) -> String,
+    ) {
+        // The button stands beside the scroll, so no code runs under it.
+        Panel::hstack()
             .id_salt("code")
             .size(SizeSpec::FILL)
             .chrome(k.t.card())
-            .clip_rounded()
+            .clip(ClipMode::Rounded)
             .show(ui, |ui| {
                 Scroll::both()
                     .id_salt("code lines")
                     .size(SizeSpec::FILL)
-                    .overlay_bars()
+                    .bar_mode(BarMode::Overlay)
                     .padding(M.space.lg)
                     .show(ui, |ui| {
                         // A scroll along both axes stacks what it holds.
@@ -124,7 +148,7 @@ impl Listing {
                             }
                         });
                     });
-                self.copy_button(ui, values);
+                copy_button(ui, code);
             });
     }
 
@@ -139,7 +163,7 @@ impl Listing {
     ) {
         Panel::hstack()
             .id_salt(idx)
-            .size((Sizing::HUG, Sizing::fixed(LINE_H)))
+            .size((Sizing::HUG, LINE_H))
             .child_align(VAlign::Center)
             .show(ui, |ui| {
                 if line.indent > 0 {
@@ -177,7 +201,7 @@ impl Listing {
                             let value = fmt!(ui, "{}", shown.value);
                             Panel::hstack()
                                 .id_salt(idx)
-                                .chrome(Chrome::rounded(under, Corners::all(M.radius.mark)))
+                                .chrome(Chrome::rounded(under, M.radius.mark))
                                 .show(ui, |ui| {
                                     Text::new(value).style(&k.t.mono(ink)).show(ui);
                                 });
@@ -187,22 +211,8 @@ impl Listing {
             });
     }
 
-    fn copy_button(&self, ui: &mut Ui, values: &[Shown]) {
-        let theme = Rc::clone(ui.theme());
-        let copy = Button::new()
-            .id_salt("copy")
-            .label("Copy")
-            .style(&theme.menu_bar.title)
-            .align(Align::TOP_RIGHT)
-            .margin(M.space.sm)
-            .show(ui);
-        if copy.clicked() {
-            ui.clipboard().set_text(&self.text(values));
-        }
-    }
-
     /// The code as it shows, for the clipboard.
-    pub(super) fn text(&self, values: &[Shown]) -> String {
+    pub(crate) fn text(&self, values: &[Shown]) -> String {
         let mut text = String::new();
         for line in &self.lines {
             if !text.is_empty() {
@@ -222,6 +232,20 @@ impl Listing {
         }
         text
     }
+}
+
+fn copy_button(ui: &mut Ui, code: fn(&mut AppState) -> String) {
+    let theme = Rc::clone(ui.theme());
+    Button::new()
+        .id_salt("copy")
+        .label("Copy")
+        .style(&theme.menu_bar.title)
+        .align(VAlign::Top)
+        .margin(M.space.sm)
+        .show(ui)
+        .on_click(ui, move |_| {
+            stage::ask(move |app, commands| commands.copy_text(code(app)))
+        });
 }
 
 /// The spaces `line` starts with.
@@ -253,7 +277,7 @@ mod tests {
     use crate::stage::listing::{Listing, Role};
 
     fn listing(text: &'static str) -> Listing {
-        Listing::of(Source { path: "made", text }, "stage")
+        Listing::of(Source { path: "made", text }, None, "stage")
     }
 
     const SHADOW: &str = "\

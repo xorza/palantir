@@ -1,6 +1,11 @@
 //! Keyboard focus: where Tab and Shift+Tab land and in which domain, scopes that keep the press, the focus ring, overlays.
 
+use std::cell::Cell;
+
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
+use crate::host::harness::test_internals::Taking;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
@@ -8,11 +13,15 @@ use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::scene::layer::Layer;
-use crate::ui::Ui;
+use crate::ui;
+use crate::ui::commands::Commands;
+use crate::ui::internals::Ui;
+use crate::ui::recorder::Recording;
+use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
+use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
 const SURFACE: UVec2 = UVec2::new(200, 200);
 
@@ -20,7 +29,7 @@ fn id(name: &str) -> WidgetId {
     WidgetId::from_hash(name)
 }
 
-fn stop(ui: &mut Ui, name: &str) {
+fn stop<A>(ui: &mut ui::Ui<A>, name: &str) {
     Block::new().id(id(name)).focusable(true).show(ui);
 }
 
@@ -87,13 +96,17 @@ enum Press {
 
 /// One Tab (or Shift+Tab) press and a recorded frame; the trickle queue admits one command key per frame.
 fn press(h: &mut Harness, back: bool, record: &mut impl FnMut(&mut Ui)) {
+    tab(h, back);
+    h.frame(&mut *record);
+}
+
+fn tab<A: 'static>(h: &mut Harness<A>, back: bool) {
     h.hold_modifiers(if back {
         Modifiers::SHIFT
     } else {
         Modifiers::NONE
     });
     h.key(Key::Tab);
-    h.frame(&mut *record);
 }
 
 #[derive(Debug)]
@@ -201,7 +214,7 @@ fn tab_walks_the_stops_of_its_domain_in_order() {
             };
             press(&mut h, back, &mut record);
             assert_eq!(
-                h.ui().focus(),
+                h.ui().focused(),
                 Some(id(want)),
                 "{}: press {step}",
                 walk.label
@@ -230,38 +243,39 @@ fn tab_enters_the_popup_that_blocks_and_escape_gives_focus_back() {
         (false, Some("c"), &[(false, "d"), (false, "a")], Some("a")),
     ] {
         let label = format!("blocks {blocks}, from {from:?}");
-        let mut open = true;
-        let mut record = |ui: &mut Ui| {
+        let mut app = Taking::replacing(true, move |ui, &open| {
             Panel::vstack().auto_id().show(ui, |ui| {
                 for name in ["a", "c", "d"] {
                     stop(ui, name);
                 }
             });
             if open {
-                open = !Popup::new()
+                Popup::new()
                     .id(id("popup"))
                     .click_outside(blocks.then_some(ClickOutside::Dismiss))
                     .show(ui, |ui| {
                         stop(ui, "p1");
                         stop(ui, "p2");
                     })
-                    .closed();
+                    .response
+                    .on_close(ui, |_| false);
             }
-        };
-        let mut h = Harness::mono(SURFACE);
-        h.frame(&mut record);
+        });
+        let mut h = Harness::acting(SURFACE);
+        h.frame_app(&mut app);
         if let Some(from) = from {
             h.ui_mut().set_focus(id(from));
         }
-        h.frame(&mut record);
+        h.frame_app(&mut app);
         for (step, &(back, want)) in presses.iter().enumerate() {
-            press(&mut h, back, &mut record);
-            assert_eq!(h.ui().focus(), Some(id(want)), "{label}: press {step}");
+            tab(&mut h, back);
+            h.frame_app(&mut app);
+            assert_eq!(h.ui().focused(), Some(id(want)), "{label}: press {step}");
         }
         h.hold_modifiers(Modifiers::NONE);
         h.key(Key::Escape);
-        h.prime(2, &mut record);
-        assert_eq!(h.ui().focus(), after.map(id), "{label}: after Escape");
+        h.frame_app(&mut app);
+        assert_eq!(h.ui().focused(), after.map(id), "{label}: after Escape");
     }
 }
 
@@ -287,13 +301,13 @@ fn a_click_focuses_a_control_out_of_the_tab_order() {
     h.ui_mut().set_focus(id("a"));
     h.frame(&mut record);
     press(&mut h, false, &mut record);
-    assert_eq!(h.ui().focus(), Some(id("b")), "Tab passes the control by");
+    assert_eq!(h.ui().focused(), Some(id("b")), "Tab passes the control by");
     let at = h.center_of(id("aside"));
     h.click(at);
     h.frame(&mut record);
-    assert_eq!(h.ui().focus(), Some(id("aside")), "a click focuses it");
+    assert_eq!(h.ui().focused(), Some(id("aside")), "a click focuses it");
     press(&mut h, false, &mut record);
-    assert_eq!(h.ui().focus(), Some(id("b")), "Tab goes on from it");
+    assert_eq!(h.ui().focused(), Some(id("b")), "Tab goes on from it");
 }
 
 /// A left press focuses its target or a focusable ancestor of it, and nothing it covers: an
@@ -346,13 +360,13 @@ fn a_press_focuses_its_target_or_an_ancestor_alone() {
         h.frame(record(cover, dialog));
         h.ui_mut().set_focus(id("holder"));
         h.frame(record(cover, dialog));
-        assert_eq!(h.ui().focus(), Some(id("holder")), "{label}: premise");
+        assert_eq!(h.ui().focused(), Some(id("holder")), "{label}: premise");
         h.click(Vec2::new(10.0, 10.0));
         h.frame(record(cover, dialog));
-        assert_eq!(h.ui().focus(), want, "{label}");
+        assert_eq!(h.ui().focused(), want, "{label}");
         if dialog {
             h.frame(record(cover, false));
-            assert_eq!(h.ui().focus(), Some(id("holder")), "{label}: closed");
+            assert_eq!(h.ui().focused(), Some(id("holder")), "{label}: closed");
         }
     }
 }
@@ -375,35 +389,42 @@ fn tab_wakes_a_frame_only_for_a_stop() {
     }
 }
 
-/// The key an app moves focus by is not the new holder's too: Space or Enter read by the app, which
-/// focuses a button recorded after it, clicks nothing, and the next one does.
+/// The key an app moves focus by is not the new holder's too: Space or Enter taken by a row that
+/// focuses a button clicks nothing, and the next one does.
 #[test]
 fn the_key_that_focuses_a_button_does_not_click_it() {
-    use crate::widgets::button::Button;
-
+    #[derive(Clone, Copy)]
+    enum Act {
+        Focus,
+        Click,
+    }
     for key in [Key::Char(' '), Key::Enter] {
-        let record = |ui: &mut Ui| {
-            Panel::vstack()
-                .auto_id()
-                .show(ui, |ui| {
-                    if ui.focus().is_none() && ui.key_pressed(key) {
-                        ui.set_focus(id("button"));
+        let clicks = Cell::new(0);
+        let mut app = Taking::new(
+            (),
+            |(), act, _: &Window, commands: &mut Commands<Act>| match act {
+                Act::Focus => commands.focus(id("button")),
+                Act::Click => clicks.set(clicks.get() + 1),
+            },
+            |ui, ()| {
+                Panel::vstack().auto_id().show(ui, |ui| {
+                    if ui.focused().is_none() {
+                        ui.on_key(key, |_| Act::Focus);
                     }
-                    Button::new().id(id("button")).show(ui).clicked()
-                })
-                .inner
-        };
-        let mut h = Harness::mono(SURFACE);
-        h.frame_value(record);
-        for (press, clicks) in [(1, 0), (2, 1)] {
+                    Button::new()
+                        .id(id("button"))
+                        .show(ui)
+                        .on_click(ui, |_| Act::Click);
+                });
+            },
+        );
+        let mut h = Harness::acting(SURFACE);
+        h.frame_app(&mut app);
+        for want in [0, 1] {
             h.key(key);
-            let passes = h.frame_passes(record);
-            assert_eq!(
-                passes.count_where(|&clicked| clicked),
-                clicks,
-                "{key:?} {press}"
-            );
-            assert_eq!(h.ui().focus(), Some(id("button")), "{key:?} {press}");
+            h.settled(&mut app);
+            assert_eq!(clicks.get(), want, "{key:?}");
+            assert_eq!(h.ui().focused(), Some(id("button")), "{key:?} {want}");
         }
     }
 }
@@ -416,30 +437,25 @@ fn a_scope_that_takes_focus_keeps_tab() {
         (KeyFilter::ACCELERATOR | KeyFilter::FOCUS, true),
         (KeyFilter::ACCELERATOR, false),
     ] {
-        let mut h = Harness::mono(SURFACE);
-        let mut record = |ui: &mut Ui| {
+        let record = |ui: &mut Ui<()>| {
             Panel::vstack()
                 .id(id("root"))
                 .input_scope(filter)
                 .show(ui, |ui| {
                     stop(ui, "a");
                     stop(ui, "b");
-                    ui.shortcut_pressed(Shortcut::new(ShortcutMods::NONE, Key::Tab))
-                })
-                .inner
+                    ui.on_shortcut(Shortcut::new(ShortcutMods::NONE, Key::Tab), |_| ());
+                });
         };
-        h.frame(|ui| {
-            record(ui);
-        });
+        let mut h = Harness::acting(SURFACE);
+        h.frame(record);
         h.ui_mut().set_focus(id("a"));
-        h.frame(|ui| {
-            record(ui);
-        });
+        h.frame(record);
         h.key(Key::Tab);
-        let read = h.frame_value(&mut record);
-        assert_eq!(read, keeps, "{filter:?}: the root reads Tab");
+        let taken = !h.acts(record).is_empty();
+        assert_eq!(taken, keeps, "{filter:?}: the root takes Tab");
         let want = if keeps { "a" } else { "b" };
-        assert_eq!(h.ui().focus(), Some(id(want)), "{filter:?}: focus");
+        assert_eq!(h.ui().focused(), Some(id(want)), "{filter:?}: focus");
     }
 }
 
@@ -500,7 +516,7 @@ fn the_focus_ring_shows_only_for_keyboard_focus() {
     let b = h.center_of(id("b"));
     h.click(b);
     h.frame(&mut record);
-    assert_eq!(h.ui().focus(), Some(id("b")));
+    assert_eq!(h.ui().focused(), Some(id("b")));
     assert_eq!(
         rings(&h),
         [false, false],
@@ -547,39 +563,39 @@ fn a_dialog_takes_focus_as_it_opens_and_gives_it_back() {
 
     h.frame(dialog_scene(true, true));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id("m1")),
         "the opening frame moves focus in"
     );
     press(&mut h, false, &mut dialog_scene(true, true));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id("m2")),
         "a later frame does not ask again"
     );
     h.frame(dialog_scene(false, true));
-    assert_eq!(h.ui().focus(), Some(id("a")), "closing gives it back");
+    assert_eq!(h.ui().focused(), Some(id("a")), "closing gives it back");
 
     h.frame(dialog_scene(true, true));
     h.ui_mut().set_focus(id("b"));
     h.frame(dialog_scene(true, true));
     press(&mut h, false, &mut dialog_scene(true, true));
-    assert_eq!(h.ui().focus(), Some(id("m1")));
+    assert_eq!(h.ui().focused(), Some(id("m1")));
     h.frame(dialog_scene(false, true));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id("a")),
         "back to the widget it opened from"
     );
 
     h.ui_mut().set_focus(id("a"));
     h.frame(dialog_scene(true, true));
-    assert_eq!(h.ui().focus(), Some(id("m1")));
+    assert_eq!(h.ui().focused(), Some(id("m1")));
     h.ui_mut().set_focus(id("b"));
     h.frame(dialog_scene(true, true));
     h.frame(dialog_scene(false, true));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id("b")),
         "a focus moved away is not overridden"
     );
@@ -587,12 +603,12 @@ fn a_dialog_takes_focus_as_it_opens_and_gives_it_back() {
     h.ui_mut().set_focus(id("a"));
     h.frame(dialog_scene(true, false));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id("a")),
         "a dialog without a stop moves nothing"
     );
     h.frame(dialog_scene(false, false));
-    assert_eq!(h.ui().focus(), Some(id("a")));
+    assert_eq!(h.ui().focused(), Some(id("a")));
 }
 
 /// A dialog that still records but is hidden or collapsed is not open: it is no topmost dialog,
@@ -621,15 +637,19 @@ fn a_hidden_dialog_is_not_open() {
         h.frame(record(hidden));
         h.frame(record(Visibility::Visible));
         assert_eq!(
-            h.ui().focus(),
+            h.ui().focused(),
             Some(id("m1")),
             "{hidden:?}: shown, it opens"
         );
         h.frame(record(hidden));
-        assert_eq!(h.ui().focus(), Some(id("a")), "{hidden:?}: given back");
+        assert_eq!(h.ui().focused(), Some(id("a")), "{hidden:?}: given back");
         assert_eq!(h.ui().cascade().modal_root(), None, "{hidden:?}");
         press(&mut h, false, &mut record(hidden));
-        assert_eq!(h.ui().focus(), Some(id("b")), "{hidden:?}: Tab walks Main");
+        assert_eq!(
+            h.ui().focused(),
+            Some(id("b")),
+            "{hidden:?}: Tab walks Main"
+        );
     }
 }
 
@@ -675,9 +695,9 @@ fn focus_entering_an_overlay_by_any_path_returns_as_it_closes() {
             Entry::Program => h.ui_mut().set_focus(id("p1")),
         }
         h.frame(popup_scene(true));
-        assert_eq!(h.ui().focus(), Some(id("p1")), "{entry:?}: focus entered");
+        assert_eq!(h.ui().focused(), Some(id("p1")), "{entry:?}: focus entered");
         h.frame(popup_scene(false));
-        assert_eq!(h.ui().focus(), Some(id("a")), "{entry:?}: and came back");
+        assert_eq!(h.ui().focused(), Some(id("a")), "{entry:?}: and came back");
     }
 }
 
@@ -730,7 +750,11 @@ fn arrows_walk_an_arrow_group() {
             (Modifiers::NONE, Key::ArrowDown, "field"),
         ] {
             arrow(&mut h, mods, key, &mut record);
-            assert_eq!(h.ui().focus(), Some(id(want)), "{own:?}: {mods:?} {key:?}");
+            assert_eq!(
+                h.ui().focused(),
+                Some(id(want)),
+                "{own:?}: {mods:?} {key:?}"
+            );
         }
         h.ui_mut().set_focus(id("a"));
         h.frame(&mut record);
@@ -739,7 +763,11 @@ fn arrows_walk_an_arrow_group() {
             (Modifiers::NONE, Key::ArrowDown, "field"),
         ] {
             arrow(&mut h, mods, key, &mut record);
-            assert_eq!(h.ui().focus(), Some(id(want)), "{own:?}: {mods:?} {key:?}");
+            assert_eq!(
+                h.ui().focused(),
+                Some(id(want)),
+                "{own:?}: {mods:?} {key:?}"
+            );
         }
     }
 }
@@ -749,38 +777,35 @@ fn arrows_walk_an_arrow_group() {
 #[test]
 fn a_key_that_moves_focus_behind_space_leaves_the_press_with_its_button() {
     use crate::primitives::layout::axis::Axis;
-    use crate::widgets::button::Button;
 
-    let record = |ui: &mut Ui| {
+    let record = |ui: &mut Ui<&'static str>| {
         Panel::vstack()
             .auto_id()
             .arrow_focus(Axis::Y)
             .show(ui, |ui| {
-                ["a", "b"].map(|name| Button::new().id(id(name)).show(ui).clicked())
-            })
-            .inner
+                for name in ["a", "b"] {
+                    Button::new()
+                        .id(id(name))
+                        .show(ui)
+                        .on_click(ui, move |_| name);
+                }
+            });
     };
-    for (from, key, want, to) in [
-        ("a", Key::ArrowDown, [1, 0], "b"),
-        ("b", Key::Home, [0, 1], "a"),
-        ("a", Key::End, [1, 0], "b"),
+    for (from, key, to) in [
+        ("a", Key::ArrowDown, "b"),
+        ("b", Key::Home, "a"),
+        ("a", Key::End, "b"),
     ] {
-        let mut h = Harness::mono(SURFACE);
-        h.frame_value(record);
+        let mut h = Harness::acting(SURFACE);
+        h.frame(record);
         h.ui_mut().set_focus(id(from));
-        h.frame_value(record);
+        h.frame(record);
         h.type_text(" ");
         h.key(key);
-        let mut clicks = [0; 2];
-        for _ in 0..3 {
-            let passes = h.step_passes(record);
-            for (count, clicked) in clicks.iter_mut().zip(*passes.a()) {
-                *count += u32::from(clicked);
-            }
-        }
-        assert_eq!(clicks, want, "Space on {from}, then {key:?}");
+        h.prime(3, record);
+        assert_eq!(h.take_actions(), [from], "Space on {from}, then {key:?}");
         assert_eq!(
-            h.ui().focus(),
+            h.ui().focused(),
             Some(id(to)),
             "Space on {from}, then {key:?}"
         );
@@ -811,7 +836,7 @@ fn a_popup_nested_in_a_dialog_traps_tab() {
     h.frame(record);
     for want in ["p2", "p1"] {
         press(&mut h, false, &mut { record });
-        assert_eq!(h.ui().focus(), Some(id(want)));
+        assert_eq!(h.ui().focused(), Some(id(want)));
     }
 }
 
@@ -842,30 +867,30 @@ fn a_dialog_in_a_dialog_takes_focus_and_gives_it_back() {
     h.frame(record(false));
     h.frame(record(false));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id("m1")),
         "the outer dialog took focus"
     );
     press(&mut h, false, &mut record(false));
-    assert_eq!(h.ui().focus(), Some(id("m2")));
+    assert_eq!(h.ui().focused(), Some(id("m2")));
 
     h.frame(record(true));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id("i1")),
         "the inner dialog takes focus"
     );
     for want in ["i2", "i1"] {
         press(&mut h, false, &mut record(true));
         assert_eq!(
-            h.ui().focus(),
+            h.ui().focused(),
             Some(id(want)),
             "Tab stays in the inner dialog"
         );
     }
     h.frame(record(false));
     assert_eq!(
-        h.ui().focus(),
+        h.ui().focused(),
         Some(id("m2")),
         "closing gives focus back to its opener"
     );
@@ -889,6 +914,6 @@ fn focus_within_lands_on_either_end_of_a_subtree() {
     for (end, lands) in [(TabEnd::Last, "z"), (TabEnd::First, "x")] {
         h.ui_mut().set_focus_within(id("group"), end);
         h.frame(&mut record);
-        assert_eq!(h.ui().focus(), Some(id(lands)), "{end:?}");
+        assert_eq!(h.ui().focused(), Some(id(lands)), "{end:?}");
     }
 }

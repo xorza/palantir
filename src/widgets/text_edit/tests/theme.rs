@@ -1,6 +1,7 @@
 use crate::animation::animation_spec::AnimationSpec;
 use crate::internals::panic_probe;
 use crate::primitives::math::domain;
+use crate::ui::recorder::Recording;
 
 use crate::shape::geometry::box_geometry::BoxGeometry;
 use crate::shape::geometry::closed_geometry::ClosedGeometry;
@@ -38,15 +39,13 @@ fn each_text_widget_reads_its_own_theme_path() {
                     Button::new()
                         .id(WidgetId::from_hash("btn"))
                         .label("hi")
-                        .size((Sizing::fixed(80.0), Sizing::fixed(40.0)))
+                        .size((80.0, 40.0))
                         .show(ui)
                         .node(ui),
                     Text::new("hi").auto_id().show(ui).node(ui),
-                    TextEdit::new(&mut buf)
-                        .id(WidgetId::from_hash("ed"))
-                        .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                    TextEdit::live(ui, WidgetId::from_hash("ed"), &mut buf)
+                        .size((180.0, 40.0))
                         .show(ui)
-                        .response
                         .node(ui),
                 ]
             })
@@ -150,7 +149,7 @@ fn a_face_that_is_no_length_panics() {
             let mut h = Harness::mono(NARROW);
             h.ui_mut().theme_mut().text = style;
             h.frame(|ui| {
-                TextEdit::new(&mut String::new()).auto_id().show(ui);
+                TextEdit::new("").auto_id().show(ui);
             });
         });
     }
@@ -185,9 +184,8 @@ fn a_face_too_small_to_draw_records_no_text_or_shaping_state() {
         // One renderable frame first, so the unrenderable one has state to lose.
         h.frame(|ui| {
             Panel::vstack().auto_id().show(ui, |ui| {
-                TextEdit::new(&mut buf)
-                    .id(editor_id)
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                TextEdit::live(ui, editor_id, &mut buf)
+                    .size((180.0, 40.0))
                     .show(ui);
             });
         });
@@ -208,11 +206,9 @@ fn a_face_too_small_to_draw_records_no_text_or_shaping_state() {
                 .show(ui, |ui| {
                     [
                         Text::new("label").style(&style).show(ui).node(ui),
-                        TextEdit::new(&mut buf)
-                            .id(editor_id)
-                            .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                        TextEdit::live(ui, editor_id, &mut buf)
+                            .size((180.0, 40.0))
                             .show(ui)
-                            .response
                             .node(ui),
                     ]
                 })
@@ -251,9 +247,9 @@ fn a_face_too_small_to_draw_records_no_text_or_shaping_state() {
                 .with_font_size(font_size)
                 .with_line_height_factor(line_height_factor);
         }
-        Menu::open_at(h.ui_mut(), editor_id, Vec2::ZERO);
-        let edited = h.frame_value(|ui| TextEdit::new(&mut buf).id(editor_id).show(ui));
-        assert!(!edited.response.focused, "{label}");
+        h.command(|commands| Menu::open_at(commands, editor_id, Vec2::ZERO));
+        let edited = h.frame_value(|ui| TextEdit::live(ui, editor_id, &mut buf).show(ui));
+        assert!(!edited.focused, "{label}");
         assert!(!Menu::is_open(h.ui(), editor_id), "{label}");
     }
 }
@@ -285,12 +281,10 @@ fn textedit_style_override_replaces_default_theme() {
             Panel::hstack()
                 .auto_id()
                 .show(ui, |ui| {
-                    TextEdit::new(&mut buf)
-                        .id(WidgetId::from_hash("ed"))
+                    TextEdit::live(ui, WidgetId::from_hash("ed"), &mut buf)
                         .style(&style)
-                        .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                        .size((180.0, 40.0))
                         .show(ui)
-                        .response
                         .node(ui)
                 })
                 .inner
@@ -314,11 +308,9 @@ fn pushed_shape_carries_default_line_height_from_theme() {
         Panel::hstack()
             .auto_id()
             .show(ui, |ui| {
-                TextEdit::new(&mut buf)
-                    .id(WidgetId::from_hash("ed"))
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                TextEdit::live(ui, WidgetId::from_hash("ed"), &mut buf)
+                    .size((180.0, 40.0))
                     .show(ui)
-                    .response
                     .node(ui)
             })
             .inner
@@ -349,11 +341,9 @@ fn no_selection_paints_no_highlight_rect() {
         Panel::hstack()
             .auto_id()
             .show(ui, |ui| {
-                TextEdit::new(buf)
-                    .id(WidgetId::from_hash("ed"))
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                TextEdit::live(ui, WidgetId::from_hash("ed"), buf)
+                    .size((180.0, 40.0))
                     .show(ui)
-                    .response
                     .node(ui)
             })
             .inner
@@ -388,11 +378,9 @@ fn shift_end_paints_selection_highlight() {
         Panel::hstack()
             .auto_id()
             .show(ui, |ui| {
-                TextEdit::new(buf)
-                    .id(WidgetId::from_hash("ed"))
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                TextEdit::live(ui, WidgetId::from_hash("ed"), buf)
+                    .size((180.0, 40.0))
                     .show(ui)
-                    .response
                     .node(ui)
             })
             .inner
@@ -443,13 +431,12 @@ fn line_height_override_changes_caret_rect_height() {
             Panel::hstack()
                 .auto_id()
                 .show(ui, |ui| {
-                    let mut e = TextEdit::new(buf)
-                        .id(WidgetId::from_hash("ed"))
-                        .size((Sizing::fixed(180.0), Sizing::fixed(40.0)));
+                    let mut e =
+                        TextEdit::live(ui, WidgetId::from_hash("ed"), buf).size((180.0, 40.0));
                     if let Some(s) = style {
                         e = e.style(s);
                     }
-                    e.show(ui).response.node(ui)
+                    e.show(ui).node(ui)
                 })
                 .inner
         };
@@ -509,8 +496,8 @@ fn a_field_focused_as_it_appears_wears_the_focused_look() {
     let mut buf = String::from("hi");
 
     let (focused, node) = h.frame_value(|ui| {
-        let focused = ui.focus() == Some(id);
-        let response = TextEdit::new(&mut buf).id(id).show(ui).response;
+        let focused = ui.focused() == Some(id);
+        let response = TextEdit::live(ui, id, &mut buf).show(ui);
         if !focused {
             ui.set_focus(id);
         }

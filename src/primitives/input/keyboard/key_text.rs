@@ -74,22 +74,20 @@ impl KeyText {
     pub fn is_empty(&self) -> bool {
         self.utf8.is_empty()
     }
-}
 
-/// Prints the text, not the padding behind it.
-impl fmt::Debug for KeyText {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(self.as_str(), f)
-    }
-}
-
-impl KeyText {
     /// What `key` types on a plain layout: its character, and nothing for a named key.
     pub(crate) fn of_key(key: Key) -> Self {
         match key {
             Key::Char(c) => Self::from_char(c),
             _ => Self::EMPTY,
         }
+    }
+}
+
+/// Prints the text, not the padding behind it.
+impl fmt::Debug for KeyText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(self.as_str(), f)
     }
 }
 

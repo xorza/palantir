@@ -3,7 +3,7 @@
 use crate::damage::region::{CollapsedDamage, DAMAGE_RECT_CAP, DamageRegion, MergePolicy};
 use crate::damage::{Damage, FULL_REPAINT_THRESHOLD};
 use crate::primitives::geometry::rect::{self, Rect};
-use crate::ui::window_frames::present::present_facts::{
+use crate::ui::window_frames::presenter::present_facts::{
     PROMOTE_BACKDROP_ROWS_PER_MPX, PROMOTE_HALF_ROWS_PER_MPX, density_share,
 };
 use std::cmp::Ordering;

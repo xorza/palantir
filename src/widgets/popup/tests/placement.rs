@@ -1,23 +1,23 @@
 //! Where the body lands: sizing, the upward flip near an edge, and cross-frame stability.
 
-use crate::primitives::layout::anchor::Anchor;
-use crate::ui::frame_report::FrameProcessing;
+use glam::{UVec2, Vec2};
 
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
-use crate::ui::Ui;
+use crate::ui::frame_report::FrameProcessing;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::tests::support::SURFACE;
 use crate::widgets::scroll::Scroll;
-use glam::{UVec2, Vec2};
 
 /// Lower than [`SURFACE`], so a popup runs out of room below its anchor.
 const LOW_SURFACE: UVec2 = UVec2::new(400, 300);
@@ -60,7 +60,7 @@ fn popup_body_sizing_matches_sizing_mode() {
                         .show(ui, |ui| {
                             Panel::vstack()
                                 .id(WidgetId::from_hash("popup-content"))
-                                .size((Sizing::fixed(100.0), Sizing::fixed(60.0)))
+                                .size((100.0, 60.0))
                                 .show(ui, |_| {});
                         });
                 });
@@ -101,7 +101,7 @@ fn popup_near_bottom_flips_upward_and_stays() {
                     .show(ui, |ui| {
                         Panel::vstack()
                             .id(WidgetId::from_hash("flip-content"))
-                            .size((Sizing::fixed(content.w), Sizing::fixed(content.h)))
+                            .size(content)
                             .show(ui, |_| {});
                     });
             });
@@ -141,7 +141,7 @@ fn popup_too_tall_for_both_sides_takes_the_roomier_one() {
                             .show(ui, |ui| {
                                 Panel::vstack()
                                     .id(WidgetId::from_hash("tall-content"))
-                                    .size((Sizing::fixed(120.0), Sizing::fixed(500.0)))
+                                    .size((120.0, 500.0))
                                     .show(ui, |_| {});
                             });
                     });
@@ -177,7 +177,7 @@ fn popup_with_scroll_settles_in_one_frame() {
                             .show(ui, |ui| {
                                 Panel::vstack()
                                     .id(WidgetId::from_hash("scroll-content"))
-                                    .size((Sizing::fixed(80.0), Sizing::fixed(300.0)))
+                                    .size((80.0, 300.0))
                                     .show(ui, |_| {});
                             });
                     });
@@ -266,7 +266,7 @@ fn dynamic_body_size_repositions_at_every_viewport_edge_without_settling() {
                     .show(ui, |ui| {
                         Panel::vstack()
                             .id(WidgetId::from_hash("dynamic-content"))
-                            .size((Sizing::fixed(size.w), Sizing::fixed(size.h)))
+                            .size(size)
                             .show(ui, |_| {});
                     });
             });
@@ -326,7 +326,7 @@ fn an_open_popup_stays_where_it_landed() {
                 .show(ui, |ui| {
                     Panel::vstack()
                         .id(WidgetId::from_hash("landed-content"))
-                        .size((Sizing::fixed(120.0), Sizing::fixed(height)))
+                        .size((120.0, height))
                         .show(ui, |_| {});
                 });
         }
@@ -367,11 +367,11 @@ fn a_point_popup_that_opened_upward_keeps_its_height_limit() {
                 .show(ui, |ui| {
                     Scroll::vertical()
                         .id(WidgetId::from_hash("rows"))
-                        .size((Sizing::HUG, Sizing::HUG))
+                        .size(SizeSpec::HUG)
                         .show(ui, |ui| {
                             Panel::vstack()
                                 .id(WidgetId::from_hash("content"))
-                                .size((Sizing::fixed(100.0), Sizing::fixed(600.0)))
+                                .size((100.0, 600.0))
                                 .show(ui, |_| {});
                         });
                 });
@@ -398,15 +398,16 @@ fn a_popup_follows_the_widget_it_names() {
             Panel::hstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
                 Block::new().auto_id().size((Sizing::FILL, 10.0)).show(ui);
                 let target = Block::new().id(target).size((40.0, 20.0)).show(ui);
-                let mut popup = Popup::new()
-                    .anchor(Anchor::below(target.rect.unwrap_or_default()))
+                let popup = Popup::new()
                     .id(body)
                     .padding(0.0)
                     .chrome(Chrome::NONE)
                     .size((30.0, 30.0));
-                if named {
-                    popup = popup.anchor_widget(target.id);
-                }
+                let popup = if named {
+                    popup.beside(&target, Anchor::below)
+                } else {
+                    popup.anchor(Anchor::below(target.rect.unwrap_or_default()))
+                };
                 popup.show(ui, |_| ());
             });
         });

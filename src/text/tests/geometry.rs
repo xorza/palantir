@@ -3,7 +3,6 @@ use crate::primitives::geometry::urect::URect;
 use crate::primitives::math::domain::MAX_LANE;
 use crate::primitives::paint::raster_image::RasterOutcome;
 use crate::text::font_scope::test_internals::INTER;
-use crate::text::font_source::FontSource;
 use crate::text::hard_lines::hard_lines;
 use crate::text::probe::{Caret, TextProbe};
 use crate::text::raster_edge_max::RasterEdgeMax;
@@ -883,9 +882,7 @@ fn caret_and_hit_test_round_trip_in_block_local_space() {
 fn ink_outsets_cover_what_the_rasterizer_draws() {
     let inter_regular_only = || {
         let mut m = CosmicMeasure::with_no_fonts();
-        let family = m
-            .load_font(FontSource::from(INTER))
-            .expect("the bundled Inter loads");
+        let family = m.load_font(INTER.into()).expect("the bundled Inter loads");
         (m, family)
     };
     // (label, text, slant, weight, leading = size, sides that must reach)

@@ -1,5 +1,10 @@
 //! Which backdrops a frame's damage reaches from below.
 
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use glam::Vec2;
+
 use crate::animation::paint_curve::PaintCurve;
 use crate::cascade::blur_plan::BlurPlan;
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
@@ -7,19 +12,18 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::backdrop_key::BackdropKey;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::clip_mode::ClipMode;
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::material::Material;
 use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
 use crate::shape::Shape;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::shape::rect::RectShape;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::Vec2;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 /// σ of every backdrop here: at scale 1 it stays at full resolution, reaching its radius, 16 px.
 const SIGMA: f32 = 4.0;
@@ -210,8 +214,8 @@ fn a_clipped_blink_before_a_backdrop_leaves_it() {
             .show(ui, |ui| {
                 Panel::canvas()
                     .id(WidgetId::from_hash("clip"))
-                    .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
-                    .clip_rect()
+                    .size(20.0)
+                    .clip(ClipMode::Rect)
                     .show(ui, |ui| {
                         if let Some(shape) = ui.add_shape(blink_shape(), RgbaF32::WHITE) {
                             shape.animate(blink());

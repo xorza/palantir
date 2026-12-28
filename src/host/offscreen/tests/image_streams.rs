@@ -1,15 +1,17 @@
 //! What an image streamed in paints: the texels a whole upload puts there.
 
+use glam::UVec2;
+
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::OffscreenHost;
+use crate::internals::recorded_app;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::paint::image::Image;
 use crate::shape::Shape;
 use crate::shape::image_paint::ImagePaint;
 use crate::text::shaper::TextShaper;
-use crate::ui::Ui;
-use glam::UVec2;
+use crate::ui::internals::Ui;
 
 /// At 2048 texels wide a frame's 8 MiB are 1024 rows. An image of 1020 ahead leaves 4 of them to one
 /// of 8 rows, whose bands are 0..4 and 4..8: each row, of a color and an alpha of its own, lands
@@ -29,17 +31,17 @@ fn an_image_split_over_frames_paints_as_a_whole_one() {
         a: 255 - 25 * at.y as u8,
     });
 
-    let whole = host.ui().load_image(&split).unwrap();
-    let ahead = host.ui().stream_image(ahead).unwrap();
-    let split = host.ui().stream_image(split).unwrap();
+    let whole = host.assets().load_image(&split).unwrap();
+    let ahead = host.assets().stream_image(ahead).unwrap();
+    let split = host.assets().stream_image(split).unwrap();
     assert!(ahead.is_resident());
     assert!(!split.is_resident(), "4 rows wait for a frame");
 
     let painted = [whole, split].map(|handle| {
-        let mut app = |ui: &mut Ui| {
+        let mut app = recorded_app(|ui: &mut Ui| {
             let at = Rect::new(0.0, 0.0, 2048.0, 8.0);
             ui.add_shape(Shape::rect().at(at), ImagePaint::new(handle.clone()));
-        };
+        });
         let target = gpu.target("palantir.test.image_streams", UVec2::new(2048, 8));
         host.frame(target.as_target(), &mut app);
         assert!(handle.is_resident());
@@ -66,13 +68,16 @@ fn an_image_updated_out_of_sight_waits_for_one_frame() {
         }
         let mut host = builder.build();
         let image = Image::blank(UVec2::new(64, 32));
-        let hidden = host.ui().load_image(&image).unwrap();
+        let hidden = host.assets().load_image(&image).unwrap();
         let target = gpu.target("palantir.test.image_streams", UVec2::splat(16));
         let waiting = [(); 3].map(|()| {
-            host.frame(target.as_target(), &mut |_: &mut Ui| {
-                hidden.update(&image).unwrap();
-            });
-            host.device.backend().image_store().unsubmitted_bytes()
+            host.frame(
+                target.as_target(),
+                &mut recorded_app(|_: &mut Ui| {
+                    hidden.update(&image).unwrap();
+                }),
+            );
+            host.device.backend.image_store().unsubmitted_bytes()
         });
         assert_eq!(waiting, want, "presents {presents}");
     }

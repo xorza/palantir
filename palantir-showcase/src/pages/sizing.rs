@@ -6,6 +6,13 @@
     reason = "the showcase casts non-negative sizes, ids and color channels"
 )]
 
+use palantir::{
+    Align, Block, ComboBox, Configure, HAlign, Justify, Panel, RgbaF32, SizeSpec, Sizing, Spacing,
+    Text, VAlign, Visibility,
+};
+
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::Col;
 use crate::scaffold::api;
@@ -13,13 +20,9 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::{
-    Align, Block, ComboBox, Configure, HAlign, Justify, Panel, RgbaF32, SizeSpec, Sizing, Spacing,
-    Text, Ui, VAlign, Visibility,
-};
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    playground(ui, k);
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    playground(ui, k, app);
     scaffold::cols(ui, |ui, col| match col {
         Col::Left => {
             sizing(ui, k);
@@ -48,7 +51,7 @@ fn sizing(ui: &mut Ui, k: Kit) {
                 for (i, w) in [50.0, 100.0, 200.0].into_iter().enumerate() {
                     scaffold::swatch(k.swatch.orange)
                         .id_salt(("fx", i))
-                        .size((Sizing::fixed(w), Sizing::fixed(32.0)))
+                        .size((w, 32.0))
                         .show(ui);
                 }
             });
@@ -56,7 +59,7 @@ fn sizing(ui: &mut Ui, k: Kit) {
                 for (i, pad) in [20.0, 40.0].into_iter().enumerate() {
                     Block::new()
                         .id_salt(i)
-                        .size((Sizing::HUG, Sizing::fixed(32.0)))
+                        .size((Sizing::HUG, 32.0))
                         .padding((pad, 0.0, pad, 0.0))
                         .chrome(scaffold::swatch_chrome(k.swatch.lime))
                         .show(ui);
@@ -66,7 +69,7 @@ fn sizing(ui: &mut Ui, k: Kit) {
                 for (i, weight) in [1.0, 2.0, 1.0].into_iter().enumerate() {
                     scaffold::swatch(k.swatch.teal)
                         .id_salt(("fill", i))
-                        .size((Sizing::fill(weight), Sizing::fixed(32.0)))
+                        .size((Sizing::fill(weight), 32.0))
                         .show(ui);
                 }
             });
@@ -92,7 +95,7 @@ fn justify(ui: &mut Ui, k: Kit) {
             ] {
                 Panel::hstack()
                     .id_salt(id)
-                    .size((Sizing::FILL, Sizing::fixed(32.0)))
+                    .size((Sizing::FILL, 32.0))
                     .padding((6.0, 4.0, 6.0, 4.0))
                     .justify(j)
                     .chrome(k.t.card())
@@ -100,7 +103,7 @@ fn justify(ui: &mut Ui, k: Kit) {
                         for i in 0..3 {
                             scaffold::swatch(k.swatch.teal)
                                 .id_salt((id, i))
-                                .size((Sizing::fixed(36.0), Sizing::fixed(22.0)))
+                                .size((36.0, 22.0))
                                 .show(ui);
                         }
                     });
@@ -125,7 +128,7 @@ fn visibility(ui: &mut Ui, k: Kit) {
             ] {
                 Panel::hstack()
                     .id_salt(id)
-                    .size((Sizing::FILL, Sizing::fixed(44.0)))
+                    .size((Sizing::FILL, 44.0))
                     .padding(6.0)
                     .gap(12.0)
                     .chrome(k.t.card())
@@ -137,7 +140,7 @@ fn visibility(ui: &mut Ui, k: Kit) {
                         ] {
                             Block::new()
                                 .id_salt((id, key))
-                                .size((Sizing::fixed(70.0), Sizing::fixed(28.0)))
+                                .size((70.0, 28.0))
                                 .visibility(v)
                                 .chrome(scaffold::swatch_chrome(c))
                                 .show(ui);
@@ -161,7 +164,7 @@ fn alignment(ui: &mut Ui, k: Kit) {
                  row, right in the column. The orange chip overrides it with its own align.",
             );
             Panel::hstack()
-                .size((Sizing::FILL, Sizing::fixed(96.0)))
+                .size((Sizing::FILL, 96.0))
                 .gap(8.0)
                 .padding(8.0)
                 .child_align(VAlign::Center)
@@ -181,7 +184,7 @@ fn alignment(ui: &mut Ui, k: Kit) {
                         .show(ui);
                 });
             Panel::vstack()
-                .size((Sizing::FILL, Sizing::fixed(110.0)))
+                .size((Sizing::FILL, 110.0))
                 .gap(8.0)
                 .padding(8.0)
                 .child_align(HAlign::Right)
@@ -211,7 +214,7 @@ fn spacing(ui: &mut Ui, k: Kit) {
                  and a negative margin overlaps the neighbor.",
             );
             Panel::hstack()
-                .size((Sizing::FILL, Sizing::fixed(60.0)))
+                .size((Sizing::FILL, 60.0))
                 .padding(20.0)
                 .gap(8.0)
                 .chrome(k.t.card())
@@ -219,38 +222,38 @@ fn spacing(ui: &mut Ui, k: Kit) {
                     for i in 0..3 {
                         scaffold::swatch(k.swatch.teal)
                             .id_salt(("p", i))
-                            .size((Sizing::fixed(40.0), Sizing::FILL))
+                            .size((40.0, Sizing::FILL))
                             .show(ui);
                     }
                 });
             Panel::hstack()
-                .size((Sizing::FILL, Sizing::fixed(60.0)))
+                .size((Sizing::FILL, 60.0))
                 .gap(8.0)
                 .chrome(k.t.card())
                 .show(ui, |ui| {
                     Block::new()
-                        .size((Sizing::fixed(60.0), Sizing::fixed(40.0)))
+                        .size((60.0, 40.0))
                         .margin(8.0)
                         .chrome(scaffold::swatch_chrome(k.swatch.teal))
                         .show(ui);
                     Block::new()
-                        .size((Sizing::fixed(60.0), Sizing::fixed(40.0)))
+                        .size((60.0, 40.0))
                         .margin((16.0, 16.0, 0.0, 0.0))
                         .chrome(scaffold::swatch_chrome(k.swatch.teal))
                         .show(ui);
                 });
             // The orange box's left margin pulls it back 30 px so the two overlap.
             Panel::hstack()
-                .size((Sizing::FILL, Sizing::fixed(60.0)))
+                .size((Sizing::FILL, 60.0))
                 .padding(8.0)
                 .chrome(k.t.card())
                 .show(ui, |ui| {
                     scaffold::swatch(k.swatch.teal)
                         .id_salt(("neg", "a"))
-                        .size((Sizing::fixed(80.0), Sizing::fixed(40.0)))
+                        .size((80.0, 40.0))
                         .show(ui);
                     Block::new()
-                        .size((Sizing::fixed(80.0), Sizing::fixed(40.0)))
+                        .size((80.0, 40.0))
                         .margin((-30.0, 0.0, 0.0, 0.0))
                         .chrome(scaffold::swatch_chrome(k.swatch.orange))
                         .show(ui);
@@ -266,7 +269,7 @@ fn gap(ui: &mut Ui, k: Kit) {
             for g in [0.0, 8.0, 24.0] {
                 Panel::hstack()
                     .id_salt(("gap", g as u32))
-                    .size((Sizing::FILL, Sizing::fixed(40.0)))
+                    .size((Sizing::FILL, 40.0))
                     .padding(6.0)
                     .gap(g)
                     .chrome(k.t.card())
@@ -274,7 +277,7 @@ fn gap(ui: &mut Ui, k: Kit) {
                         for i in 0..5 {
                             scaffold::swatch(k.swatch.teal)
                                 .id_salt(("gap-tile", g as u32, i))
-                                .size((Sizing::fixed(32.0), Sizing::fixed(24.0)))
+                                .size((32.0, 24.0))
                                 .show(ui);
                         }
                     });
@@ -283,9 +286,7 @@ fn gap(ui: &mut Ui, k: Kit) {
 }
 
 fn aligned_chip(c: RgbaF32, align: Align) -> Block {
-    scaffold::swatch(c)
-        .size((Sizing::fixed(56.0), Sizing::fixed(24.0)))
-        .align(align)
+    scaffold::swatch(c).size((56.0, 24.0)).align(align)
 }
 
 static SIZINGS: [(&str, Sizing); 3] = [
@@ -302,7 +303,7 @@ static JUSTIFIES: [(&str, Justify); 5] = [
 ];
 
 #[derive(Debug)]
-struct Playground {
+pub(crate) struct Playground {
     sizing: [(&'static str, Sizing); 3],
     padding: f32,
     gap: f32,
@@ -322,7 +323,7 @@ impl Default for Playground {
 
 /// Three children in one row, each with its own sizing, under the row's padding, gap and
 /// justification.
-fn playground(ui: &mut Ui, k: Kit) {
+fn playground(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Playground")
         .apis(&[api!(type Sizing), api!(Panel::justify)])
         .show(ui, k, |ui| {
@@ -332,63 +333,66 @@ fn playground(ui: &mut Ui, k: Kit) {
                 "Pick each child's sizing and the row's padding, gap and justification. Fill \
                  children share what is left, so Justify moves only what Fill leaves unclaimed.",
             );
-            ui.with_singleton::<Playground, _>(|ui, p| {
-                scaffold::row(ui, |ui| {
-                    for (i, (sizing, name)) in p.sizing.iter_mut().zip(["A", "B", "C"]).enumerate()
-                    {
-                        Text::new(name).style(&k.t.caption()).show(ui);
-                        ComboBox::labeled(sizing, SIZINGS, |sizing| sizing.0)
-                            .id_salt(("sizing", i))
-                            .size((Sizing::fixed(110.0), Sizing::HUG))
-                            .show(ui);
-                    }
-                    Text::new("justify").style(&k.t.caption()).show(ui);
-                    ComboBox::labeled(&mut p.justify, JUSTIFIES, |justify| justify.0)
-                        .id_salt("justify")
-                        .size((Sizing::fixed(140.0), Sizing::HUG))
-                        .show(ui);
-                });
-                scaffold::row(ui, |ui| {
-                    Knob {
-                        label: "padding",
-                        range: 0.0..=40.0,
-                        step: 2.0,
-                        unit: " px",
-                    }
-                    .show(ui, k, &mut p.padding);
-                    Knob {
-                        label: "gap",
-                        range: 0.0..=40.0,
-                        step: 2.0,
-                        unit: " px",
-                    }
-                    .show(ui, k, &mut p.gap);
-                });
-                let justify = p.justify.1;
-                Panel::hstack()
-                    .id_salt("playground row")
-                    .size(SizeSpec::FILL_W)
-                    .padding(p.padding)
-                    .gap(p.gap)
-                    .justify(justify)
-                    .chrome(k.t.card())
-                    .show(ui, |ui| {
-                        let colors = [k.swatch.teal, k.swatch.orange, k.swatch.violet];
-                        for ((sizing, name), color) in
-                            p.sizing.iter().zip(["A", "B", "C"]).zip(colors)
-                        {
-                            let width = sizing.1;
-                            Panel::hstack()
-                                .id_salt(name)
-                                .size((width, Sizing::fixed(36.0)))
-                                .padding((M.space.md, M.space.sm))
-                                .child_align(VAlign::Center)
-                                .chrome(scaffold::swatch_chrome(color))
-                                .show(ui, |ui| {
-                                    Text::new(name).style(&scaffold::on_swatch_style()).show(ui);
-                                });
-                        }
-                    });
+            let p = &app.pages.sizing;
+            scaffold::row(ui, |ui| {
+                for (i, (sizing, name)) in p.sizing.iter().zip(["A", "B", "C"]).enumerate() {
+                    Text::new(name).style(&k.t.caption()).show(ui);
+                    ComboBox::new(sizing, SIZINGS, |sizing| sizing.0)
+                        .id_salt(("sizing", i))
+                        .size((110.0, Sizing::HUG))
+                        .show(ui)
+                        .on_change(ui, move |sizing| {
+                            Action::knob(move |pages| pages.sizing.sizing[i] = sizing)
+                        });
+                }
+                Text::new("justify").style(&k.t.caption()).show(ui);
+                ComboBox::new(&p.justify, JUSTIFIES, |justify| justify.0)
+                    .id_salt("justify")
+                    .size((140.0, Sizing::HUG))
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.sizing.justify, v));
             });
+            scaffold::row(ui, |ui| {
+                Knob {
+                    label: "padding",
+                    range: 0.0..=40.0,
+                    step: 2.0,
+                    unit: " px",
+                }
+                .show(ui, k, p.padding)
+                .on_change(ui, |v| Action::set(|pages| &mut pages.sizing.padding, v));
+                Knob {
+                    label: "gap",
+                    range: 0.0..=40.0,
+                    step: 2.0,
+                    unit: " px",
+                }
+                .show(ui, k, p.gap)
+                .on_change(ui, |v| Action::set(|pages| &mut pages.sizing.gap, v));
+            });
+            let justify = p.justify.1;
+            Panel::hstack()
+                .id_salt("playground row")
+                .size(SizeSpec::FILL_W)
+                .padding(p.padding)
+                .gap(p.gap)
+                .justify(justify)
+                .chrome(k.t.card())
+                .show(ui, |ui| {
+                    let colors = [k.swatch.teal, k.swatch.orange, k.swatch.violet];
+                    for ((sizing, name), color) in p.sizing.iter().zip(["A", "B", "C"]).zip(colors)
+                    {
+                        let width = sizing.1;
+                        Panel::hstack()
+                            .id_salt(name)
+                            .size((width, 36.0))
+                            .padding((M.space.md, M.space.sm))
+                            .child_align(VAlign::Center)
+                            .chrome(scaffold::swatch_chrome(color))
+                            .show(ui, |ui| {
+                                Text::new(name).style(&scaffold::on_swatch_style()).show(ui);
+                            });
+                    }
+                });
         });
 }

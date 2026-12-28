@@ -1,5 +1,11 @@
 //! The lowered form of one paint primitive, and the only shape vocabulary the encoder reads.
 
+use std::hash;
+use std::hash::{Hash, Hasher as _};
+use std::mem;
+
+use glam::Vec2;
+
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
@@ -12,7 +18,6 @@ use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::layout::align::Align;
 use crate::primitives::math::float_hash::FloatHash;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::image::image_filter::{ImageDownsample, ImageFilter};
 use crate::primitives::paint::image::image_placement::ImagePlacement;
 use crate::primitives::text::recorded_text::RecordedText;
@@ -26,10 +31,6 @@ use crate::shape::paint::image_source::ImageSource;
 use crate::shape::paint::lowered_stroke::LoweredStroke;
 use crate::text::shaping_font::ShapingFont;
 use crate::text::wrap::TextWrap;
-use glam::Vec2;
-use std::hash;
-use std::hash::{Hash, Hasher as _};
-use std::mem;
 
 /// One draw as the frame recorded it: a geometry and the paint its family draws, as Skia Graphite
 /// records a draw as its geometry and its `PaintParams`
@@ -245,6 +246,29 @@ impl ShapeRecord {
         );
         true
     }
+
+    /// The backstop behind the shape setters' checks: `Shapes::push` debug-asserts it on each
+    /// lowered record. An assertion, not a check: by here a gradient sits behind a `GradientId` and
+    /// a triangle's `radius` went through its clamp, so a clean record proves nothing. Bulk inputs
+    /// arrive as a `bbox` under the AABB NaN contract.
+    pub(crate) fn has_nan(&self) -> bool {
+        match self {
+            Self::Closed { geometry, paint } => geometry.has_nan() || paint.has_nan(),
+            Self::Stroke { geometry, stroke } => geometry.has_nan() || stroke.has_nan(),
+            Self::Text {
+                local_origin,
+                color,
+                font,
+                ..
+            } => local_origin.is_some_and(Vec2::is_nan) || color.has_nan() || font.has_nan(),
+            Self::Mesh {
+                placement,
+                tint,
+                bbox,
+                ..
+            } => placement.has_nan() || tint.has_nan() || bbox.has_nan(),
+        }
+    }
 }
 
 /// Folds a closed shape's paint into the shape hash, its discriminant first.
@@ -275,9 +299,9 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
                     id,
                     Word::new().u32(size.x).u32(size.y).get(),
                 ),
-                // `epoch` is the view's damage version: `Ui::gpu_view` bumps it to the frame id on
+                // `epoch` is the view's damage version: `Recorder::gpu_view` bumps it to the frame id on
                 // `repaint(true)` and holds it on `repaint(false)`. The view's paint lives in
-                // `Ui::gpu_views`, which the hash cannot see; a new paint takes a new target `id`.
+                // `Recorder::gpu_views`, which the hash cannot see; a new paint takes a new target `id`.
                 ImageSource::GpuView { id, epoch } => (true, 0, id, *epoch),
             };
             let (kind, fit) = match placement {
@@ -334,31 +358,6 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
             params: _,
             images: _,
         } => content_hash.hash(h),
-    }
-}
-
-/// The backstop behind the shape setters' checks: `Shapes::push` debug-asserts it on each lowered
-/// record. An assertion, not a check: by here a gradient sits behind a `GradientId` and a
-/// triangle's `radius` went through its clamp, so a clean record proves nothing. Bulk inputs
-/// arrive as a `bbox` under the AABB NaN contract.
-impl NanCheck for ShapeRecord {
-    fn has_nan(&self) -> bool {
-        match self {
-            Self::Closed { geometry, paint } => geometry.has_nan() || paint.has_nan(),
-            Self::Stroke { geometry, stroke } => geometry.has_nan() || stroke.has_nan(),
-            Self::Text {
-                local_origin,
-                color,
-                font,
-                ..
-            } => local_origin.has_nan() || color.has_nan() || font.has_nan(),
-            Self::Mesh {
-                placement,
-                tint,
-                bbox,
-                ..
-            } => placement.has_nan() || tint.has_nan() || bbox.has_nan(),
-        }
     }
 }
 

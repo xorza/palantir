@@ -31,7 +31,7 @@ fn image_of(size: UVec2, texels: &[SrgbaU8]) -> Image {
 fn load(h: &VisualRig, texels: &[SrgbaU8]) -> ImageHandle {
     let image = image_of(UVec2::new(texels.len() as u32, 1), texels);
     h.host
-        .ui()
+        .assets()
         .load_image(&image)
         .expect("fixture image fits every supported GPU")
 }
@@ -70,7 +70,7 @@ fn assert_blend(pixel: SrgbaU8, label: &str) {
 fn image_updates_copy_pixels_and_repaint_every_clone() {
     let mut h = VisualRig::new(UVec2::new(4, 2));
     let mut image = image_of(UVec2::new(2, 2), &[RED, BLUE, BLUE, RED]);
-    let handle = h.host.ui().load_image(&image).unwrap();
+    let handle = h.host.assets().load_image(&image).unwrap();
     let clone = handle.clone();
     drop(handle);
     assert_eq!(h.host.gpu_image_cache_len(), 1);
@@ -92,7 +92,7 @@ fn image_updates_copy_pixels_and_repaint_every_clone() {
                 format_args!("pixel ({x}, {y})"),
             );
         }
-        clone.update(&image).unwrap();
+        h.host.assets().update_image(&clone, &image).unwrap();
         image.texels_mut().fill(SrgbaU8::default());
         assert_eq!(h.host.gpu_image_cache_len(), 1);
     }

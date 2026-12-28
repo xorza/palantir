@@ -1,13 +1,31 @@
 //! [`AgentWindow`]: the verbs an agent drives a window with, on either host.
 
-use crate::driver::action::Action;
+use std::time::Duration;
+
 use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Found, Locate, Locator};
+use crate::driver::play_step::PlayStep;
 use crate::primitives::geometry::rect::Rect;
-use crate::ui::Ui;
+use crate::ui::commands::UiCommands;
 use crate::ui::inspected_widget::InspectedWidget;
+use crate::ui::shown_frame::ShownFrame;
+use crate::ui::window::Window;
 use crate::window::screenshot::Screenshot;
-use std::time::Duration;
+
+/// What [`AgentWindow::read`] runs: a name for each closure that reads the app `A` and the last
+/// frame, sent to the window's thread. Nothing implements it by hand.
+pub trait AppRead<A, R>: FnOnce(&A, ShownFrame<'_>) -> R + Send + 'static {}
+
+impl<A, R, F> AppRead<A, R> for F where F: FnOnce(&A, ShownFrame<'_>) -> R + Send + 'static {}
+
+/// What [`AgentWindow::query`] runs: [`AppRead`] for a closure that writes the app and commands its
+/// window.
+pub trait AppQuery<A, R>: FnOnce(&mut A, &Window, &mut UiCommands) -> R + Send + 'static {}
+
+impl<A, R, F> AppQuery<A, R> for F where
+    F: FnOnce(&mut A, &Window, &mut UiCommands) -> R + Send + 'static
+{
+}
 
 /// A window of the app `A` an agent drives as a person at it would: a [`Remote`](crate::Remote) on
 /// a live window, or a [`HarnessSession`](crate::HarnessSession) on a [`Harness`](crate::Harness)
@@ -16,13 +34,13 @@ use std::time::Duration;
 /// window's thread. Refused: matching inherent methods on each host, which a driver still joined
 /// through an enum of its own.
 pub trait AgentWindow<A> {
-    /// Play `actions` in order, settling after each; the first that fails stops the rest. Returns
+    /// Play `steps` in order, settling after each; the first that fails stops the rest. Returns
     /// the frames recorded: a frame that only paints, as a caret's blink does, does not count.
     ///
     /// # Errors
     ///
     /// [`StepError`], naming the step it stopped at.
-    fn play<X: Locate<A>>(&mut self, actions: &[Action<X>]) -> Result<u32, StepError>;
+    fn play<X: Locate<A>>(&mut self, steps: &[PlayStep<X>]) -> Result<u32, StepError>;
 
     /// Run the window until a frame asks no repaint and the app is not [busy](crate::App::is_busy);
     /// returns the frames recorded, as [`Self::play`] counts them.
@@ -49,28 +67,24 @@ pub trait AgentWindow<A> {
     /// The [`PlayError`] that kept the picture from landing.
     fn shot(&mut self, region: Option<Rect>) -> Result<Screenshot, PlayError>;
 
-    /// What `f` returns, run with the app and the `Ui` that holds the last frame. It asks no frame
+    /// What `f` returns, run with the app and the last frame. It asks no frame
     /// and counts as no event, so the next settle waits for nothing on its account, and a hidden
     /// window answers it. To change the app, [`Self::query`].
     ///
     /// # Errors
     ///
     /// The [`PlayError`] that kept the window from answering.
-    fn read<R: Send + 'static>(
-        &mut self,
-        f: impl FnOnce(&A, &Ui) -> R + Send + 'static,
-    ) -> Result<R, PlayError>;
+    fn read<R: Send + 'static>(&mut self, f: impl AppRead<A, R>) -> Result<R, PlayError>;
 
-    /// What `f` returns, run with `&mut` the app and the `Ui` that holds the last frame. The next
-    /// frame records, which the next settle waits for, so a read after it sees what `f` changed.
+    /// What `f` returns, run between two frames as an [`App::update`](crate::App::update) runs ahead
+    /// of one: it writes the app, reads the window as the last frame left it, and its commands are
+    /// carried out as it returns. The next frame records, which the next settle waits for, so a read
+    /// after it sees what `f` changed.
     ///
     /// # Errors
     ///
     /// The [`PlayError`] that kept the window from answering.
-    fn query<R: Send + 'static>(
-        &mut self,
-        f: impl FnOnce(&mut A, &mut Ui) -> R + Send + 'static,
-    ) -> Result<R, PlayError>;
+    fn query<R: Send + 'static>(&mut self, f: impl AppQuery<A, R>) -> Result<R, PlayError>;
 
     /// Lose the graphics device the window paints with, as a GPU hang does, through
     /// [`Gpu::lose`](crate::Gpu::lose): every window on the device loses it. A

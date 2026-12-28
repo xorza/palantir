@@ -12,7 +12,7 @@ use crate::shape::sealed;
 
 /// A line or a Bézier, its points logical px from its rect's top-left: the owner's arranged rect
 /// or [`Self::at`] a rect of its own, its points fit into it by [`Self::fit`]. A [`Stroke`] draws
-/// it ([`Ui::add_shape`](crate::Ui::add_shape)).
+/// it ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)).
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct CurveShape {
@@ -54,13 +54,10 @@ impl PaintedBy<Stroke> for CurveShape {}
 impl sealed::DrawWith<Stroke> for CurveShape {
     type Prepared = Stroke;
 
-    fn prepare(paint: Stroke) -> Stroke {
-        paint
-    }
-
     #[track_caller]
-    fn check(&self, stroke: &Stroke) {
+    fn prepare(&self, stroke: Stroke) -> Stroke {
         stroke.validate();
+        stroke
     }
 
     fn draw<'a>(&'a self, stroke: &'a Stroke) -> Draw<'a> {

@@ -28,6 +28,7 @@ use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
+use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::primitives::math::float_hash;
 use crate::scene::forest::Forest;
 use crate::scene::layer::Layer;
@@ -288,6 +289,48 @@ pub(crate) struct CascadeEngine {
     pub(crate) counters: CascadeCounters,
 }
 
+/// Stamp `cascade`, now built from `forest`, with `key`, and list its backdrops' keys.
+fn seal(forest: &Forest, key: CascadeKey, cascade: &mut Cascade) {
+    cascade.key = Some(key);
+    let Cascade {
+        planes,
+        backdrop_keys,
+        ..
+    } = cascade;
+    backdrop_keys.refill(
+        forest
+            .trees
+            .iter_paint_order()
+            .flat_map(|(plane, _)| planes[plane].backdrops.iter().map(|backdrop| backdrop.key)),
+    );
+}
+
+/// A cascade whose key keeps its structure still has one entry per node and one arena column per
+/// plane, in `forest`'s paint order.
+fn debug_assert_retained_fits(forest: &Forest, cascade: &Cascade) {
+    debug_assert_eq!(cascade.entries.len(), forest.total_nodes());
+    let mut entries_base = 0u32;
+    for (plane, tree) in forest.trees.iter_paint_order() {
+        let n = tree.records.len();
+        let plane_cascade = &cascade.planes[plane];
+        debug_assert_eq!(plane_cascade.entries_base, entries_base);
+        debug_assert_eq!(
+            plane_cascade.arena_hashes.len(),
+            n,
+            "retained arena column outlived its plane",
+        );
+        entries_base += n as u32;
+    }
+}
+
+#[inline]
+const fn finalize_frame(stack: &mut [Frame], subtree_paint_rects: &mut [Rect], popped: &Frame) {
+    subtree_paint_rects[popped.node_idx] = popped.subtree_paint_rect;
+    if let Some(parent) = stack.last_mut() {
+        parent.subtree_paint_rect = parent.subtree_paint_rect.union(popped.subtree_paint_rect);
+    }
+}
+
 impl CascadeEngine {
     /// Brings the frozen cascade up to `source`'s key: an unchanged key skips, and a moved one
     /// keeps what [`CascadeKey::reuse`] says still holds.
@@ -425,51 +468,7 @@ impl CascadeEngine {
                 .filter_map(|row| Some((row.id, row.endpoint?))),
         );
     }
-}
 
-/// Stamp `cascade`, now built from `forest`, with `key`, and list its backdrops' keys.
-fn seal(forest: &Forest, key: CascadeKey, cascade: &mut Cascade) {
-    cascade.key = Some(key);
-    let Cascade {
-        planes,
-        backdrop_keys,
-        ..
-    } = cascade;
-    backdrop_keys.refill(
-        forest
-            .trees
-            .iter_paint_order()
-            .flat_map(|(plane, _)| planes[plane].backdrops.iter().map(|backdrop| backdrop.key)),
-    );
-}
-
-/// A cascade whose key keeps its structure still has one entry per node and one arena column per
-/// plane, in `forest`'s paint order.
-fn debug_assert_retained_fits(forest: &Forest, cascade: &Cascade) {
-    debug_assert_eq!(cascade.entries.len(), forest.total_nodes());
-    let mut entries_base = 0u32;
-    for (plane, tree) in forest.trees.iter_paint_order() {
-        let n = tree.records.len();
-        let plane_cascade = &cascade.planes[plane];
-        debug_assert_eq!(plane_cascade.entries_base, entries_base);
-        debug_assert_eq!(
-            plane_cascade.arena_hashes.len(),
-            n,
-            "retained arena column outlived its plane",
-        );
-        entries_base += n as u32;
-    }
-}
-
-#[inline]
-const fn finalize_frame(stack: &mut [Frame], subtree_paint_rects: &mut [Rect], popped: &Frame) {
-    subtree_paint_rects[popped.node_idx] = popped.subtree_paint_rect;
-    if let Some(parent) = stack.last_mut() {
-        parent.subtree_paint_rect = parent.subtree_paint_rect.union(popped.subtree_paint_rect);
-    }
-}
-
-impl CascadeEngine {
     /// Walks one tree, writing its cascade columns. Returns whether it *completed*; only the
     /// incremental path returns `false`, when a node's repaired paint span changes length and the
     /// caller must repack the plane.
@@ -525,7 +524,8 @@ impl CascadeEngine {
             let layout_rect = layout.rect[idx];
             let subtree_end = ends[idx].end();
             let has_children = ends[idx].has_children(idx);
-            let outside = drivers::outside_input(tree, layout, id);
+            let mode = LayoutMode::from(layout_core.meta);
+            let outside = drivers::outside_input(tree, layout, id, mode);
             let cascade_input =
                 CascadeInputHash::finish(parent_prefix, layout_rect, outside, invisible);
             let offer_class = layout.offer_classes[idx];

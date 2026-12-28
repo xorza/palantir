@@ -9,6 +9,10 @@
 //! Fragment-bound by design, so shader cost moves. Criterion records the image batch's GPU
 //! timestamp, not the frame's wall time.
 
+use criterion::{Criterion, Throughput};
+use glam::UVec2;
+use glam::Vec2;
+
 use crate::bench::backends::Backends;
 use crate::bench::fixture;
 use crate::bench::kind::{Kind, Scale};
@@ -18,17 +22,14 @@ use crate::host::harness::Harness;
 use crate::image_registry::image_handle::ImageHandle;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::fit::Fit;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::image::Image;
 use crate::primitives::paint::image::image_filter::{ImageDownsample, ImageFilter};
 use crate::shape::Shape;
 use crate::shape::image_paint::ImagePaint;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use criterion::{Criterion, Throughput};
-use glam::UVec2;
-use glam::Vec2;
 
 const PHYSICAL: UVec2 = UVec2::new(1024, 1024);
 const TEXEL: u32 = 256;
@@ -126,7 +127,8 @@ impl Scene<'_> {
         let edge = workload.texel();
         let image = handle
             .get_or_insert_with(|| {
-                ui.load_image(&Image::from_srgba8(UVec2::new(edge, edge), texels(edge)).unwrap())
+                ui.assets()
+                    .load_image(&Image::from_srgba8(UVec2::new(edge, edge), texels(edge)).unwrap())
                     .expect("benchmark image fits every supported GPU")
             })
             .clone();
@@ -139,10 +141,7 @@ impl Scene<'_> {
                     Panel::zstack()
                         .id_salt(("image-pipeline-bench-layer", layer))
                         .at(Vec2::ZERO)
-                        .size((
-                            Sizing::fixed(PHYSICAL.x as f32),
-                            Sizing::fixed(PHYSICAL.y as f32),
-                        ))
+                        .size((PHYSICAL.x as f32, PHYSICAL.y as f32))
                         .show(ui, |ui| {
                             ui.add_shape(
                                 Shape::rect(),

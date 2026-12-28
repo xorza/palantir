@@ -17,7 +17,6 @@ use crate::primitives::layout::visibility::Visibility;
 use crate::scene::node::Node;
 use crate::scene::node::node_mode::NodeMode;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
-use crate::widget_core::widget::Widget;
 use crate::widgets::scroll::{Scroll, ScrollWrappers};
 use glam::Vec2;
 use std::num::NonZeroU16;
@@ -40,10 +39,10 @@ fn split_routes_every_setter_to_one_wrapper() {
         Side,
         fn(&mut Node),
     );
-    let rows: [Row; 27] = [
+    let rows: [Row; 26] = [
         (
             "size",
-            |s| s.size((Sizing::fixed(120.0), Sizing::HUG)),
+            |s| s.size((120.0, Sizing::HUG)),
             Side::Outer,
             |n| n.size = Some((Sizing::fixed(120.0), Sizing::HUG).into()),
         ),
@@ -61,13 +60,13 @@ fn split_routes_every_setter_to_one_wrapper() {
         ),
         (
             "padding",
-            |s| s.padding(Spacing::all(4.0)),
+            |s| s.padding(4.0),
             Side::Inner,
             |n| n.padding = Some(Spacing::all(4.0)),
         ),
         (
             "margin",
-            |s| s.margin(Spacing::all(-2.0)),
+            |s| s.margin(-2.0),
             Side::Outer,
             |n| n.margin = Some(Spacing::all(-2.0)),
         ),
@@ -90,13 +89,6 @@ fn split_routes_every_setter_to_one_wrapper() {
                 n.grid = GridCell::at(1, 2)
                     .with_span(NonZeroU16::new(2).unwrap(), NonZeroU16::new(3).unwrap());
             },
-        ),
-        // `adopt_placement` copies the donor's `Tab` order among its placement fields.
-        (
-            "adopt_placement",
-            |s| s.adopt_placement(&Widget::leaf().tab_idx(4)),
-            Side::Outer,
-            |n| n.tab_idx = 4,
         ),
         ("gap", |s| s.gap(3.0), Side::Inner, |n| n.gaps.set_gap(3.0)),
         (
@@ -123,7 +115,7 @@ fn split_routes_every_setter_to_one_wrapper() {
             Side::Inner,
             |n| n.child_align = Align::CENTER,
         ),
-        // The bare scroll senses `SCROLL`; `sense` replaces it, `add_sense` joins it.
+        // The bare scroll senses `SCROLL`; `sense` replaces it, `Widget::add_sense` joins it.
         (
             "sense",
             |s| s.sense(Sense::CLICK),
@@ -132,7 +124,10 @@ fn split_routes_every_setter_to_one_wrapper() {
         ),
         (
             "add_sense",
-            |s| s.add_sense(Sense::CLICK),
+            |mut s| {
+                s.configure().add_sense(Sense::CLICK);
+                s
+            },
             Side::Outer,
             |n| n.flags.set_sense(Sense::SCROLL | Sense::CLICK),
         ),
@@ -180,13 +175,13 @@ fn split_routes_every_setter_to_one_wrapper() {
         ),
         (
             "hidden",
-            |s| s.hidden(),
+            |s| s.visibility(Visibility::Hidden),
             Side::Outer,
             |n| n.visibility = Visibility::Hidden,
         ),
         (
             "collapsed",
-            |s| s.collapsed(),
+            |s| s.visibility(Visibility::Collapsed),
             Side::Outer,
             |n| n.visibility = Visibility::Collapsed,
         ),
@@ -198,15 +193,15 @@ fn split_routes_every_setter_to_one_wrapper() {
             |n| n.clip = Some(ClipMode::None),
         ),
         (
-            "clip_rounded",
-            |s| s.clip_rounded(),
+            "rounded clip",
+            |s| s.clip(ClipMode::Rounded),
             Side::Inner,
             |n| n.clip = Some(ClipMode::Rounded),
         ),
         // A themed default writes the same field as the setter; one row proves it routes too.
         (
             "default_padding",
-            |s| s.default_padding(Spacing::all(6.0)),
+            |s| s.default_padding(6.0),
             Side::Inner,
             |n| n.padding = Some(Spacing::all(6.0)),
         ),
@@ -261,5 +256,5 @@ fn split_rejects_an_authored_transform() {
 #[test]
 fn a_new_scroll_has_no_authored_clip() {
     let mut scroll = Scroll::both();
-    assert_eq!(scroll.configure().widget.authored().clip(), None);
+    assert_eq!(scroll.configure().authored().clip(), None);
 }

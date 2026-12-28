@@ -4,16 +4,16 @@
 use std::time::Duration;
 
 use palantir::{
-    Align, BackdropEffect, BackdropReach, Button, Chrome, ColorEffect, Configure, Corners,
+    Align, Assets, BackdropEffect, BackdropReach, Button, Chrome, ColorEffect, Configure,
     EffectKind, EffectName, EffectPaint, EffectParams, EffectSource, Justify, PaintAnimation,
-    Panel, PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec, Sizing, Text,
-    Ui, WidgetId,
+    Panel, PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec, Text, WidgetId,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable, EffectParams)]
@@ -99,7 +99,7 @@ impl Demo for Shaders {
             group: Group::Light,
             seen_in: &[],
             apis: &[
-                api!(Ui::load_effect::<Sky, ColorEffect>),
+                api!(Assets::load_effect::<Sky, ColorEffect>),
                 api!(EffectPaint::outside as fn(EffectPaint<Ring>, f32) -> EffectPaint<Ring>),
                 api!(
                     EffectSource::power_saver
@@ -113,6 +113,7 @@ impl Demo for Shaders {
         blurb: "A WGSL function as a paint: inside a shape, around it, or over what lies under it.",
         gestures: &[Gesture::Act("press")],
         source: source!("src/demos/light/shaders/mod.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -161,25 +162,24 @@ impl Demo for Shaders {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let px = |range| Number {
             range,
             step: 1.0,
             unit: " px",
         };
-        inspector.choice("effect", &mut self.effect, &EFFECTS);
-        inspector.color("low", &mut self.low);
-        inspector.color("high", &mut self.high);
+        inspector.choice(field!(effect), &EFFECTS);
+        inspector.color(field!(low));
+        inspector.color(field!(high));
         inspector.group("Halo");
-        inspector.number("reach", &mut self.reach, px(8.0..=80.0));
-        inspector.number("glow", &mut self.glow, px(1.0..=40.0));
+        inspector.number(field!(reach), px(8.0..=80.0));
+        inspector.number(field!(glow), px(1.0..=40.0));
         inspector.group("Water");
-        inspector.number("amplitude", &mut self.amplitude, px(0.0..=20.0));
-        inspector.number("wavelength", &mut self.wavelength, px(12.0..=120.0));
+        inspector.number(field!(amplitude), px(0.0..=20.0));
+        inspector.number(field!(wavelength), px(12.0..=120.0));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
-        load(ui);
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let pad = [0.0; 2];
         match self.effect {
             Effect::Aurora => {
@@ -221,17 +221,13 @@ fn loop_every<U: EffectParams, K: EffectKind>(
     radius: f32,
     paint: EffectPaint<U, K>,
 ) {
-    let shape = ui.add_shape(Shape::rect().corners(Corners::all(radius)), paint);
+    let shape = ui.add_shape(Shape::rect().corners(radius), paint);
     if let Some(shape) = shape {
         shape.animate(PaintAnimation::clock().with_period(Duration::from_secs(seconds)));
     }
 }
 
-/// Load the demo's effects, once a window.
-fn load(ui: &Ui) {
-    if ui.has_effect(AURORA) {
-        return;
-    }
+pub(crate) fn load(assets: &mut Assets) {
     let dusk = EffectSource::new(include_str!("dusk.wgsl"));
     let aurora =
         EffectSource::new(include_str!("aurora.wgsl")).power_saver(ReducedEffect::Other(DUSK));
@@ -240,10 +236,10 @@ fn load(ui: &Ui) {
     let water = EffectSource::new(include_str!("water.wgsl"))
         .reach(|water: &Water| BackdropReach::Px(water.amplitude));
     for loaded in [
-        ui.load_effect(DUSK, dusk),
-        ui.load_effect(AURORA, aurora),
-        ui.load_effect(RING, ring),
-        ui.load_effect(WATER, water),
+        assets.load_effect(DUSK, dusk),
+        assets.load_effect(AURORA, aurora),
+        assets.load_effect(RING, ring),
+        assets.load_effect(WATER, water),
     ] {
         loaded.expect("the page's effects meet the contract");
     }
@@ -253,10 +249,10 @@ const CARD_RADIUS: f32 = 20.0;
 
 fn card(ui: &mut Ui, k: Kit, halo: impl FnOnce(&mut Ui)) {
     Panel::vstack()
-        .size((Sizing::fixed(260.0), Sizing::fixed(160.0)))
+        .size((260.0, 160.0))
         .child_align(Align::CENTER)
         .justify(Justify::Center)
-        .chrome(Chrome::rounded(k.t.raised, Corners::all(CARD_RADIUS)))
+        .chrome(Chrome::rounded(k.t.raised, CARD_RADIUS))
         .show(ui, |ui| {
             halo(ui);
             Text::new("Recording").style(&k.t.title()).show(ui);
@@ -285,7 +281,7 @@ fn stones(ui: &mut Ui) {
                     break;
                 }
                 let tile = Shape::rect().at(Rect::new(x, y, TILE, TILE));
-                ui.add_shape(tile.corners(Corners::all(8.0)), *tone);
+                ui.add_shape(tile.corners(8.0), *tone);
                 x += TILE + GAP;
             }
             y += TILE + GAP;

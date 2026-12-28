@@ -1,5 +1,10 @@
 //! The `Ui` a test drives, and the frames it records into.
 
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use glam::UVec2;
+
 use crate::animation::animation_spec::AnimationSpec;
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
@@ -9,13 +14,11 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::scene::tree::node_id::NodeId;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::ui::resources::UiResources;
+use crate::widget::Recorder;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
-use glam::UVec2;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 pub(super) const SURFACE: UVec2 = UVec2::new(200, 200);
 
@@ -32,7 +35,7 @@ pub(super) fn blue_frame(ui: &mut Ui, salt: &'static str) -> NodeId {
         .node(ui)
 }
 
-pub(super) fn add_blink_shape(ui: &mut Ui, half: Duration) {
+pub(super) fn add_blink_shape(ui: &mut Recorder, half: Duration) {
     use crate::animation::paint_curve::PaintCurve;
     use crate::shape::Shape;
     use crate::shape::paint_animation::PaintAnimation;
@@ -69,8 +72,6 @@ pub(super) fn still_theme(scheme: ColorScheme) -> Theme {
 /// Give a window that has shown nothing yet [`still_theme`] for both schemes.
 pub(super) fn set_still_themes(h: &mut Harness) {
     for scheme in [ColorScheme::Dark, ColorScheme::Light] {
-        h.ui_mut()
-            .set_scheme_theme(scheme, still_theme(scheme))
-            .unwrap();
+        h.set_scheme_theme(scheme, still_theme(scheme)).unwrap();
     }
 }

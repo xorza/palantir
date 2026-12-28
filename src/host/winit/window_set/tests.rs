@@ -1,14 +1,15 @@
 //! The pacing of a window set, on windows and a clock of the test's own: no winit window, no event
 //! loop, and every instant an offset from one start.
 
-use crate::host::winit::frame_pace::FramePace;
-use crate::host::winit::frame_present::FramePresent;
-use crate::host::winit::window::FrameEffect;
-use crate::host::winit::window_set::{Paced, WindowSet, WindowSlot};
-use crate::ui::frame_runtime::frame_cause::FrameCause;
 use std::cell::Cell;
 use std::mem;
 use std::time::{Duration, Instant};
+
+use crate::host::winit::frame_pace::FramePace;
+use crate::host::winit::frame_present::FramePresent;
+use crate::host::winit::native_window::FrameEffect;
+use crate::host::winit::window_set::{Paced, WindowSet, WindowSlot};
+use crate::ui::frame_cause::FrameCause;
 
 /// A window that keeps its pace, counts the redraws the pacing asks of it, and keeps the cause of
 /// each follow.

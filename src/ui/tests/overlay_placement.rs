@@ -1,18 +1,21 @@
 //! Anchored side-layer placement through the published surface, as an outside widget would use it.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::internals::panic_probe;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::anchor::Anchor;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::scene::layer::Layer;
-use crate::ui::Ui;
+use crate::ui;
+use crate::ui::internals::Ui;
+use crate::ui::overlay_close::OverlayClose;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::overlay_response::OverlayClose;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
-use glam::{UVec2, Vec2};
 
 const SURFACE: UVec2 = UVec2::new(400, 300);
 const BODY_W: f32 = 120.0;
@@ -21,7 +24,7 @@ const BODY_H: f32 = 100.0;
 fn body(ui: &mut Ui) {
     Panel::vstack()
         .id(WidgetId::from_hash("overlay-body"))
-        .size((Sizing::fixed(BODY_W), Sizing::fixed(BODY_H)))
+        .size((BODY_W, BODY_H))
         .show(ui, |_| {});
 }
 
@@ -139,12 +142,15 @@ fn a_layer_raised_from_an_unseen_scope_is_gone() {
         Visibility::Collapsed,
     ] {
         let seen = visibility.is_visible();
-        let mut h = Harness::mono(SURFACE);
-        let record = |ui: &mut Ui| {
-            let mut read = (false, false);
+        let mut h = Harness::acting(SURFACE);
+        let record = |ui: &mut ui::Ui<&'static str>| {
             Panel::zstack().auto_id().show(ui, |ui| {
-                read.0 = Button::new().id(below).size(80.0).show(ui).clicked();
-                read.1 = ui.shortcut_pressed(Key::F5);
+                Button::new()
+                    .id(below)
+                    .size(80.0)
+                    .show(ui)
+                    .on_click(ui, |_| "click");
+                ui.on_shortcut(Key::F5, |_| "key");
                 Panel::vstack()
                     .id(WidgetId::from_hash("owner"))
                     .visibility(visibility)
@@ -157,22 +163,24 @@ fn a_layer_raised_from_an_unseen_scope_is_gone() {
                             });
                     });
             });
-            read
         };
-        h.frame_value(record);
-        h.frame_value(record);
+        h.prime(2, record);
         h.click(Vec2::new(20.0, 20.0));
-        let clicked = h.frame_value(record).0;
+        h.frame(record);
         h.key(Key::F5);
-        let pressed = h.frame_value(record).1;
-        let read = (clicked, pressed);
-        assert_eq!(read, (!seen, !seen), "{visibility:?}: what reaches Main");
+        h.frame(record);
+        let reached: &[&str] = if seen { &[] } else { &["click", "key"] };
+        assert_eq!(
+            h.take_actions(),
+            reached,
+            "{visibility:?}: what reaches Main"
+        );
         let hits = h.ui().cascade().hit_ids().any(|id| id == inside);
         assert_eq!(hits, seen, "{visibility:?}: the button takes hits");
 
         // An Escape dismisses the popup a person sees, and none in a hidden or collapsed owner.
-        let mut h = Harness::mono(SURFACE);
-        let record = |ui: &mut Ui| {
+        let mut h = Harness::acting(SURFACE);
+        let record = |ui: &mut ui::Ui<OverlayClose>| {
             Panel::vstack()
                 .id(WidgetId::from_hash("owner"))
                 .visibility(visibility)
@@ -180,23 +188,25 @@ fn a_layer_raised_from_an_unseen_scope_is_gone() {
                     Popup::new()
                         .id(WidgetId::from_hash("popup"))
                         .show(ui, |_| {})
-                        .close
-                })
-                .inner
+                        .response
+                        .on_close(ui, |how| how);
+                });
         };
-        h.frame_value(record);
-        h.frame_value(record);
+        h.prime(2, record);
         h.key(Key::Escape);
+        h.frame(record);
         let want = seen.then_some(OverlayClose::Dismissed);
-        assert_eq!(h.frame_value(record), want, "{visibility:?}: Escape");
+        let got = h.take_actions();
+        assert_eq!(got, Vec::from_iter(want), "{visibility:?}: Escape");
 
         // A dialog nobody sees closes no popup open before it.
-        let mut h = Harness::mono(SURFACE);
-        let record = |ui: &mut Ui, dialog: bool| {
-            let closed = Popup::new()
+        let mut h = Harness::acting(SURFACE);
+        let record = |ui: &mut ui::Ui<OverlayClose>, dialog: bool| {
+            Popup::new()
                 .id(WidgetId::from_hash("open-before"))
                 .show(ui, |_| {})
-                .closed();
+                .response
+                .on_close(ui, |how| how);
             Panel::vstack()
                 .id(WidgetId::from_hash("owner"))
                 .visibility(visibility)
@@ -207,14 +217,11 @@ fn a_layer_raised_from_an_unseen_scope_is_gone() {
                             .show(ui, |_| {});
                     }
                 });
-            closed
         };
-        h.prime(2, |ui| {
-            record(ui, false);
-        });
-        let mut closed = false;
-        h.frame(|ui| closed |= record(ui, true));
-        assert_eq!(closed, seen, "{visibility:?}: the dialog closes the popup");
+        h.prime(2, |ui| record(ui, false));
+        h.prime(2, |ui| record(ui, true));
+        let got = h.take_actions();
+        assert_eq!(got, Vec::from_iter(want), "{visibility:?}: the dialog");
     }
 }
 
@@ -226,49 +233,34 @@ fn an_overlay_opens_as_its_hidden_owner_turns_visible() {
     use crate::widgets::modal::Modal;
 
     for hidden in [Visibility::Hidden, Visibility::Collapsed] {
-        let mut h = Harness::mono(SURFACE);
-        let mut menu_open = true;
-        // Whether the dialog opened, over the passes of a frame, and whether the menu stays open.
+        let mut h = Harness::acting(SURFACE);
+        // Whether the dialog closed the menu, which the app shows on.
         let mut frame = |visibility: Visibility| {
-            let mut opened = false;
-            h.frame(|ui| {
-                if menu_open {
-                    menu_open = !Popup::new()
-                        .id(WidgetId::from_hash("menu"))
-                        .layer(Layer::Menu)
-                        .show(ui, |_| {})
-                        .closed();
-                }
+            h.prime(2, |ui| {
+                Popup::new()
+                    .id(WidgetId::from_hash("menu"))
+                    .layer(Layer::Menu)
+                    .show(ui, |_| {})
+                    .response
+                    .on_close(ui, |how| how);
                 Panel::vstack()
                     .id(WidgetId::from_hash("owner"))
                     .visibility(visibility)
                     .show(ui, |ui| {
-                        opened |= Modal::new()
+                        Modal::new()
                             .id(WidgetId::from_hash("dialog"))
-                            .show(ui, |_| {})
-                            .opened;
+                            .show(ui, |_| {});
                     });
             });
-            (opened, menu_open)
+            h.take_actions()
         };
-        assert_eq!(frame(hidden), (false, true), "{hidden:?}: first");
-        assert_eq!(frame(hidden), (false, true), "{hidden:?}: at rest");
-        assert_eq!(
-            frame(Visibility::Visible),
-            (true, false),
-            "{hidden:?}: seen"
-        );
-        assert_eq!(
-            frame(Visibility::Visible),
-            (false, false),
-            "{hidden:?}: after"
-        );
-        assert_eq!(frame(hidden), (false, false), "{hidden:?}: hidden again");
-        assert_eq!(
-            frame(Visibility::Visible),
-            (true, false),
-            "{hidden:?}: again"
-        );
+        let closed = [OverlayClose::Dismissed];
+        assert_eq!(frame(hidden), [], "{hidden:?}: first");
+        assert_eq!(frame(hidden), [], "{hidden:?}: at rest");
+        assert_eq!(frame(Visibility::Visible), closed, "{hidden:?}: seen");
+        assert_eq!(frame(Visibility::Visible), [], "{hidden:?}: after");
+        assert_eq!(frame(hidden), [], "{hidden:?}: hidden again");
+        assert_eq!(frame(Visibility::Visible), closed, "{hidden:?}: again");
     }
 }
 

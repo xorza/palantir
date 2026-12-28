@@ -4,16 +4,20 @@
 //! The set is built at startup from the sources below: `IconTable::from_svgs` derives each icon's
 //! viewBox and tintability from the artwork, so a demo page states only its SVGs.
 
+use palantir::widget::Recorder;
+use palantir::{
+    Align, Assets, ColorButton, ColorPicker, Configure, CursorIcon, IconHandle, IconPaint, IconSet,
+    IconTable, Panel, RgbaF32, Sense, Shape, Text,
+};
+
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
-use palantir::{
-    Align, ColorButton, ColorPicker, Configure, CursorIcon, IconHandle, IconPaint, IconSet,
-    IconTable, Panel, RgbaF32, Sense, Shape, Sizing, Text, Ui, WidgetId,
-};
 
 /// A diskette: flat fills over a vertical gradient, inside a clip path.
 const SAVE_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
@@ -64,8 +68,8 @@ const WIDE_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 
 </svg>"##;
 
 /// The set, plus the handles resolved once by name. A handle owns nothing, so the set stays held.
-#[derive(Clone, Debug)]
-struct Icons {
+#[derive(Debug)]
+pub(crate) struct Icons {
     #[expect(dead_code, reason = "held so its icons stay loaded")]
     set: IconSet,
     folder: IconHandle,
@@ -75,32 +79,24 @@ struct Icons {
 }
 
 impl Icons {
-    /// The loaded set, parked in a state row across frames, as dropping an `IconSet` unloads and
-    /// re-rasterizes it. The row is scoped to the `Ui` that minted the handles.
-    fn load(ui: &mut Ui) -> Self {
-        ui.with_state_or_insert_with(
-            WidgetId::from_hash("showcase::icons::set"),
-            |ui| {
-                let set = ui.load_icons(
-                    IconTable::from_svgs([
-                        ("folder", FOLDER_SVG),
-                        ("new-file", NEW_FILE_SVG),
-                        ("save", SAVE_SVG),
-                        ("wide", WIDE_SVG),
-                    ])
-                    .expect("the bundled icons are readable SVGs with distinct names"),
-                );
-                let handle = |name| set.by_name(name).expect("bundled icon");
-                Self {
-                    folder: handle("folder"),
-                    new_file: handle("new-file"),
-                    save: handle("save"),
-                    wide: handle("wide"),
-                    set,
-                }
-            },
-            |_, held: &mut Self| held.clone(),
-        )
+    pub(crate) fn load(assets: &mut Assets) -> Self {
+        let set = assets.load_icons(
+            IconTable::from_svgs([
+                ("folder", FOLDER_SVG),
+                ("new-file", NEW_FILE_SVG),
+                ("save", SAVE_SVG),
+                ("wide", WIDE_SVG),
+            ])
+            .expect("the bundled icons are readable SVGs with distinct names"),
+        );
+        let handle = |name| set.by_name(name).expect("bundled icon");
+        Self {
+            folder: handle("folder"),
+            new_file: handle("new-file"),
+            save: handle("save"),
+            wide: handle("wide"),
+            set,
+        }
     }
 
     fn draw(ui: &mut Ui, icon: IconHandle, tint: RgbaF32) {
@@ -108,16 +104,13 @@ impl Icons {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    let icons = Icons::load(ui);
-    live(ui, k, &icons);
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    live(ui, k, app);
+    let icons = &app.icons;
     cursors(ui, k);
 
     Section::new("Sizes")
-        .apis(&[
-            api!(Ui::load_icons as fn(&Ui, IconTable) -> IconSet),
-            api!(IconSet::by_name),
-        ])
+        .apis(&[api!(Assets::load_icons), api!(IconSet::by_name)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -223,7 +216,7 @@ const SIZES: [(f32, &str); 5] = [
 
 /// The live icon's knobs: its size and its tint.
 #[derive(Debug)]
-struct LiveIcon {
+pub(crate) struct LiveIcon {
     size: f32,
     tint: Option<RgbaF32>,
 }
@@ -238,7 +231,7 @@ impl Default for LiveIcon {
 }
 
 /// The tintable outline at the size and in the tint the knobs set, rasterized anew at each size.
-fn live(ui: &mut Ui, k: Kit, icons: &Icons) {
+fn live(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Live icon")
         .apis(&[api!(type IconSet)])
         .show(ui, k, |ui| {
@@ -248,29 +241,30 @@ fn live(ui: &mut Ui, k: Kit, icons: &Icons) {
                 "Size the outline and tint it: each size is a raster of its own, never a scaled \
                  copy, and a single-color icon takes the whole tint.",
             );
-            ui.with_singleton::<LiveIcon, _>(|ui, l| {
-                let mut tint = l.tint.unwrap_or(k.t.ink);
-                scaffold::row(ui, |ui| {
-                    Knob {
-                        label: "size",
-                        range: 12.0..=128.0,
-                        step: 1.0,
-                        unit: " px",
-                    }
-                    .show(ui, k, &mut l.size);
-                    Text::new("tint").style(&k.t.caption()).show(ui);
-                    ColorButton::new(ColorPicker::new(&mut tint)).show(ui);
-                });
-                if tint != l.tint.unwrap_or(k.t.ink) {
-                    l.tint = Some(tint);
+            let l = &app.pages.icons;
+            let tint = l.tint.unwrap_or(k.t.ink);
+            scaffold::row(ui, |ui| {
+                Knob {
+                    label: "size",
+                    range: 12.0..=128.0,
+                    step: 1.0,
+                    unit: " px",
                 }
-                let px = l.size;
-                DemoCell::new("the knobs' icon")
-                    .size(px.max(96.0) + 24.0, px + 24.0)
-                    .show(ui, k, |ui| {
-                        Icons::draw(ui, icons.new_file, tint);
+                .show(ui, k, l.size)
+                .on_change(ui, |v| Action::set(|pages| &mut pages.icons.size, v));
+                Text::new("tint").style(&k.t.caption()).show(ui);
+                ColorButton::new(ColorPicker::new(tint))
+                    .show(ui)
+                    .on_change(ui, |tint| {
+                        Action::set(|pages| &mut pages.icons.tint, Some(tint))
                     });
             });
+            let px = l.size;
+            DemoCell::new("the knobs' icon")
+                .size(px.max(96.0) + 24.0, px + 24.0)
+                .show(ui, k, |ui| {
+                    Icons::draw(ui, app.icons.new_file, tint);
+                });
         });
 }
 
@@ -289,7 +283,7 @@ const CURSORS: [(CursorIcon, &str); 10] = [
 
 fn cursors(ui: &mut Ui, k: Kit) {
     Section::new("Cursors")
-        .apis(&[api!(Ui::request_cursor), api!(type CursorIcon)])
+        .apis(&[api!(Recorder::request_cursor), api!(type CursorIcon)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -301,7 +295,7 @@ fn cursors(ui: &mut Ui, k: Kit) {
                 for (icon, name) in CURSORS {
                     let hovered = Panel::zstack()
                         .id_salt(name)
-                        .size((Sizing::fixed(120.0), Sizing::fixed(48.0)))
+                        .size((120.0, 48.0))
                         .child_align(Align::CENTER)
                         .sense(Sense::HOVER)
                         .chrome(k.t.card())

@@ -1,14 +1,7 @@
-use crate::widgets::text_edit::TextEditState;
-use crate::widgets::text_edit::edit_action::EditAction;
-use crate::widgets::text_edit::edit_state::EditState;
-use crate::widgets::text_edit::editor::{CaretMove, EditRules, Editor};
-use crate::widgets::text_edit::input_pass::{
-    KeyOutcome, ProbeMotion, ProbeTarget, apply_key as apply_editor_key, types,
-};
-use crate::widgets::text_edit::unicode::{
-    line_range_at, next_grapheme_boundary, next_word_boundary, prev_grapheme_boundary,
-    prev_word_boundary, word_range_at,
-};
+use std::iter;
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
 
 use crate::clipboard::Clipboard;
 use crate::common::platform::{PLATFORM, Platform};
@@ -23,13 +16,23 @@ use crate::scene::layer::Layer;
 use crate::scene::tree::node_id::NodeId;
 use crate::shape::record::ShapeRecord;
 use crate::text::text_pos::TextPos;
-use crate::ui::Ui;
+use crate::ui::commands::UiCommands;
+use crate::ui::commands::test_internals::ClipboardAsk;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
-use glam::{UVec2, Vec2};
-use std::iter;
-use std::time::Duration;
+use crate::widgets::text_edit::edit_action::EditAction;
+use crate::widgets::text_edit::edit_state::EditState;
+use crate::widgets::text_edit::editor::{CaretMove, EditRules, Editor};
+use crate::widgets::text_edit::field_edit::{
+    KeyOutcome, ProbeMotion, ProbeTarget, apply_key as apply_editor_key, types,
+};
+use crate::widgets::text_edit::field_state::TextEditState;
+use crate::widgets::text_edit::unicode::{
+    line_range_at, next_grapheme_boundary, next_word_boundary, prev_grapheme_boundary,
+    prev_word_boundary, word_range_at,
+};
 
 fn apply_key(text: &mut String, state: &mut EditState, press: KeyPress) -> bool {
     FieldKeys::new(Clipboard::memory()).apply(text, state, press)
@@ -63,7 +66,19 @@ impl FieldKeys {
         );
         match EditAction::from_keypress(press) {
             Some(action) => {
-                action.exec(&mut editor, &self.clipboard);
+                let id = WidgetId::from_hash("field");
+                let mut commands = UiCommands::default();
+                action.exec(&mut editor, &mut commands, id);
+                match commands.take_clipboard_ask() {
+                    None => {}
+                    Some(ClipboardAsk::Copy(text)) => self.clipboard.set_text(&text),
+                    Some(ClipboardAsk::PasteInto(into)) => {
+                        assert_eq!(into, id);
+                        if let Ok(Some(text)) = self.clipboard.text() {
+                            editor.paste(&text);
+                        }
+                    }
+                }
                 false
             }
             None if types(press) => {
@@ -174,10 +189,9 @@ impl Field {
         use crate::widgets::button::Button;
         move |ui: &mut Ui| {
             Panel::hstack().auto_id().show(ui, |ui| {
-                let mut field = TextEdit::new(buf)
-                    .id(WidgetId::from_hash(self.id))
+                let mut field = TextEdit::live(ui, WidgetId::from_hash(self.id), buf)
                     .multiline(self.multiline)
-                    .size((Sizing::fixed(self.size.x), Sizing::fixed(self.size.y)));
+                    .size((self.size.x, self.size.y));
                 if let Some(p) = self.padding {
                     field = field.padding(p);
                 }
@@ -186,7 +200,7 @@ impl Field {
                     // Not focusable: these tests press a widget a click doesn't focus.
                     Button::new()
                         .id(WidgetId::from_hash("plain"))
-                        .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                        .size((100.0, 40.0))
                         .focusable(false)
                         .show(ui);
                 }
@@ -198,9 +212,9 @@ impl Field {
 /// The builder sets no clip the caller did not: `show` lays the rect clip under the caller's.
 #[test]
 fn a_new_field_has_no_authored_clip() {
-    let mut text = String::new();
-    let mut field = TextEdit::new(&mut text);
-    assert_eq!(field.configure().widget.authored().clip(), None);
+    let text = String::new();
+    let mut field = TextEdit::new(text);
+    assert_eq!(field.configure().authored().clip(), None);
 }
 
 mod align;

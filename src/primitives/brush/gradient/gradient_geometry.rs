@@ -4,7 +4,6 @@ use crate::primitives::brush::gradient::conic_geometry::ConicGeometry;
 use crate::primitives::brush::gradient::linear_geometry::LinearGeometry;
 use crate::primitives::brush::gradient::radial_geometry::RadialGeometry;
 use crate::primitives::math::domain::{self, vec2};
-use crate::primitives::math::nan::NanCheck;
 
 /// Which kind a [`Gradient`](crate::Gradient) is, with the geometry of that kind: the renderer
 /// draws exactly these three.
@@ -62,15 +61,13 @@ impl GradientGeometry {
             }
         }
     }
-}
 
-impl NanCheck for GradientGeometry {
     #[inline]
-    fn has_nan(&self) -> bool {
+    pub(crate) fn has_nan(&self) -> bool {
         match self {
             Self::Linear(g) => g.angle.is_nan(),
-            Self::Radial(g) => g.center.has_nan() || g.radius.has_nan(),
-            Self::Conic(g) => g.center.has_nan() || g.start_angle.is_nan(),
+            Self::Radial(g) => g.center.is_nan() || g.radius.is_nan(),
+            Self::Conic(g) => g.center.is_nan() || g.start_angle.is_nan(),
         }
     }
 }

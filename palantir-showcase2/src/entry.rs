@@ -2,8 +2,9 @@
 
 use std::fmt::{self, Display, Formatter};
 
-use palantir::{Shortcut, ShortcutMods, Ui};
+use palantir::{Shortcut, ShortcutMods};
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::look::kit::Kit;
 use crate::page::Page;
@@ -16,7 +17,9 @@ pub(crate) struct Entry {
     /// What the page answers to, shown as keycaps in its header.
     pub(crate) gestures: &'static [Gesture],
     pub(crate) source: Source,
-    pub(crate) show: fn(&mut Ui, &mut AppState, Kit),
+    /// Ready what the page keeps, ahead of its records.
+    pub(crate) prepare: fn(&mut AppState),
+    pub(crate) show: fn(&mut Ui, &AppState, Kit),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -40,7 +43,7 @@ pub(crate) struct Feature {
 
 /// What a person comes for: the features of one group are adjacent in [`Page::ALL`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Group {
+pub enum Group {
     Arrange,
     Control,
     Paint,
@@ -106,8 +109,8 @@ pub(crate) use source;
 /// The checked spelling of an API a page shows: expands to the path as text after the compiler
 /// resolves it, so a rename breaks the build.
 ///
-/// - `api!(Ui::keep_open)`: a value path (function, method, associated const or unit variant).
-/// - `api!(Ui::animate as fn(&mut Ui, ..) -> Animated<f32>)`: a generic function; the pointer type fixes
+/// - `api!(Recorder::request_repaint)`: a value path (function, method, associated const or unit variant).
+/// - `api!(Recorder::animate as fn(&mut Recorder, ..) -> Animated<f32>)`: a generic function; the pointer type fixes
 ///   arguments a turbofish can't.
 /// - `api!(DockState::<Tab>::apply)`: an item of a generic type, its arguments left out of the text.
 /// - `api!(type TabbedView)`: a type, trait or module item, for a method whose generic receiver

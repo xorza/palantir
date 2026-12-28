@@ -1,18 +1,20 @@
 //! An overlay opened inside another overlay's body records above it and works there: the
 //! dropdown in a dialog, in a popup and in a context menu, and a dialog in a dialog.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::SizeSpec;
-use crate::ui::Ui;
+use crate::ui::edit::Edit;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
-use crate::widgets::combo_box::{ComboBox, ComboBoxList};
+use crate::widgets::combo_box::ComboBox;
 use crate::widgets::menu::Menu;
 use crate::widgets::modal::Modal;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
-use glam::{UVec2, Vec2};
 
 static OPTIONS: [&str; 3] = ["One", "Two", "Three"];
 
@@ -32,11 +34,16 @@ enum Opener {
     ModalInModal,
 }
 
-fn dropdown(ui: &mut Ui, selected: &mut &'static str) {
-    ComboBox::new(selected, OPTIONS).id(combo()).show(ui);
+type Picking = Edit<&'static str>;
+
+fn dropdown(ui: &mut Ui<Picking>, selected: &&'static str) {
+    ComboBox::new(selected, OPTIONS, |text| *text)
+        .id(combo())
+        .show(ui)
+        .on_event(ui, |edit| edit);
 }
 
-fn record(ui: &mut Ui, opener: Opener, selected: &mut &'static str) {
+fn record(ui: &mut Ui<Picking>, opener: Opener, selected: &&'static str) {
     Panel::vstack()
         .id(menu_trigger())
         .size(SizeSpec::FILL)
@@ -73,18 +80,16 @@ fn a_dropdown_opens_and_picks_inside_every_overlay() {
         Opener::ModalInModal,
     ] {
         let mut selected = OPTIONS[0];
-        let mut h = Harness::mono(UVec2::new(400, 300));
-        h.frame(|ui| {
-            if matches!(opener, Opener::Menu) {
-                Menu::open_at(ui, menu_trigger(), Vec2::new(20.0, 20.0));
-            }
-            record(ui, opener, &mut selected);
-        });
-        h.frame(|ui| record(ui, opener, &mut selected));
+        let mut h = Harness::acting(UVec2::new(400, 300));
+        if matches!(opener, Opener::Menu) {
+            h.command(|commands| Menu::open_at(commands, menu_trigger(), Vec2::new(20.0, 20.0)));
+        }
+        h.frame_over(&mut selected, |ui, selected| record(ui, opener, selected));
+        h.frame_over(&mut selected, |ui, selected| record(ui, opener, selected));
         h.click(combo());
-        h.frame(|ui| record(ui, opener, &mut selected));
+        h.frame_over(&mut selected, |ui, selected| record(ui, opener, selected));
 
-        let list = ComboBoxList::menu_id(combo());
+        let list = ComboBox::menu_id(combo());
         let rows = h
             .rect(list)
             .unwrap_or_else(|| panic!("{opener:?}: the list opened"));
@@ -105,7 +110,7 @@ fn a_dropdown_opens_and_picks_inside_every_overlay() {
             rows.min.y + rows.size.h * 0.8,
         );
         h.click(last_row);
-        h.frame(|ui| record(ui, opener, &mut selected));
+        h.frame_over(&mut selected, |ui, selected| record(ui, opener, selected));
         assert_eq!(selected, "Three", "{opener:?}: the last row was picked");
         assert!(
             h.rect(list).is_none(),

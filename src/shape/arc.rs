@@ -51,13 +51,10 @@ impl PaintedBy<Stroke> for ArcShape {}
 impl sealed::DrawWith<Stroke> for ArcShape {
     type Prepared = Stroke;
 
-    fn prepare(paint: Stroke) -> Stroke {
-        paint
-    }
-
     #[track_caller]
-    fn check(&self, stroke: &Stroke) {
+    fn prepare(&self, stroke: Stroke) -> Stroke {
         stroke.validate();
+        stroke
     }
 
     fn draw<'a>(&'a self, stroke: &'a Stroke) -> Draw<'a> {

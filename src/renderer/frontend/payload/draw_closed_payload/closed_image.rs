@@ -4,13 +4,10 @@ use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::renderer::frontend::paint_sink::PaintSink;
-use crate::renderer::frontend::payload::draw_closed_payload::{
-    ClosedPaintPayload, DrawClosedPayload,
-};
+use crate::renderer::frontend::paint_sink::{PaintPayload, PaintSink};
+use crate::renderer::frontend::payload::draw_closed_payload::DrawClosedPayload;
 use crate::renderer::frontend::payload::spin::Spin;
 use crate::renderer::render_buffer::image_flags::ImageFlags;
-use crate::shape::geometry::closed_geometry::PlacedClosed;
 use glam::Vec2;
 
 /// An image over a closed shape: `rect` is where the image lies, logical px, its fit and
@@ -44,25 +41,29 @@ pub(crate) struct GpuViewDraw {
     pub(crate) epoch: u64,
 }
 
-impl ClosedPaintPayload for ClosedImage {
+impl PaintPayload for DrawClosedPayload<ClosedImage> {
     #[inline]
     fn faded(self, by: f32) -> Self {
-        Self {
-            tint: self.tint.faded(by),
-            ..self
-        }
+        let mut faded = self;
+        faded.paint.tint = self.paint.tint.faded(by);
+        faded
     }
 
     /// Paints nothing: an image rect of no extent, a transparent tint, or a null handle with no
     /// view. The shape is not read: the image rect lies inside it.
     #[inline]
-    fn is_noop(&self, _geometry: PlacedClosed) -> bool {
-        self.rect.is_paint_empty()
-            || self.tint.is_noop()
-            || (self.handle.0 == 0 && self.view.is_none())
+    fn is_noop(&self) -> bool {
+        let ClosedImage {
+            rect,
+            tint,
+            handle,
+            view,
+            ..
+        } = self.paint;
+        rect.is_paint_empty() || tint.is_noop() || (handle.0 == 0 && view.is_none())
     }
 
-    fn paint(draw: DrawClosedPayload<Self>, spin: Option<Spin>, sink: &mut impl PaintSink) {
-        sink.image(draw, spin);
+    fn paint(self, spin: Option<Spin>, sink: &mut impl PaintSink) {
+        sink.image(self, spin);
     }
 }

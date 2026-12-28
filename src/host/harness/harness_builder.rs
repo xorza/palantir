@@ -1,6 +1,13 @@
 //! [`HarnessBuilder`]: the settings a [`Harness`] seals at build, and the [`HarnessDepth`] its frames
 //! run to.
 
+use std::convert::Infallible;
+use std::marker::PhantomData;
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use glam::UVec2;
+
 use crate::display::system_scale::SystemScale;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::frame::gpu_timings::FrameTiming;
@@ -15,13 +22,9 @@ use crate::renderer::row_table::RowTable;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::theme::color_scheme::ColorScheme;
-use crate::ui::window_frames::WindowFrames;
-use crate::ui::window_frames::present::frame_spec::TargetKey;
-use crate::ui::window_frames::present::present_strategy::PresentStrategy;
+use crate::ui::window_frames::frame_spec::TargetKey;
+use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::window::window_token::WindowToken;
-use glam::UVec2;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 /// The label of the texture a [`HarnessDepth::Gpu`] harness paints into.
 pub(super) const TARGET_LABEL: &str = "palantir.harness";
@@ -78,13 +81,14 @@ pub(super) struct SettlePace {
 /// names.
 #[derive(Debug)]
 #[must_use]
-pub struct HarnessBuilder {
+pub struct HarnessBuilder<A = Infallible> {
     size: UVec2,
     settings: HeadlessSettings,
     depth: HarnessDepth,
     strategy: PresentStrategy,
     pace: SettlePace,
     warm: bool,
+    actions: PhantomData<fn() -> A>,
 }
 
 impl HarnessBuilder {
@@ -100,13 +104,39 @@ impl HarnessBuilder {
                 background_wait: Duration::from_secs(30),
             },
             warm: true,
+            actions: PhantomData,
+        }
+    }
+}
+
+impl<A: 'static> HarnessBuilder<A> {
+    /// A window whose records give `B`, the [action](crate::App::Action) of the app it runs; a
+    /// builder starts at none, as `HashMap::new` settles the hasher.
+    pub fn actions<B: 'static>(self) -> HarnessBuilder<B> {
+        let Self {
+            size,
+            settings,
+            depth,
+            strategy,
+            pace,
+            warm,
+            actions: _,
+        } = self;
+        HarnessBuilder {
+            size,
+            settings,
+            depth,
+            strategy,
+            pace,
+            warm,
+            actions: PhantomData,
         }
     }
 
     /// Physical pixels per logical pixel, as the platform would report it; [`SystemScale::ONE`] by
     /// default. The window stays `size` physical pixels, so at 2 a 600 × 200 window is 300 × 100
     /// logical. The app's own scale goes on top through
-    /// [`Ui::set_user_scale`](crate::Ui::set_user_scale).
+    /// [`WindowSettings::user_scale`](crate::WindowSettings::user_scale).
     pub const fn system_scale(mut self, scale: SystemScale) -> Self {
         self.settings.system_scale = scale;
         self
@@ -192,9 +222,9 @@ impl HarnessBuilder {
         self
     }
 
-    /// Opens the window cold, as every other host does, so its first frame runs
-    /// [`RecordPass::Warmup`](crate::RecordPass::Warmup) ahead of its first pass: for an app that
-    /// sets itself up there. Warm by default, as a test counts its passes from the first frame.
+    /// Opens the window cold, as every other host does, so its first frame runs a record whose
+    /// output is discarded ahead of its own, which reads the layout that one left. Warm by default,
+    /// as a test counts its records from the first frame.
     pub const fn cold(mut self) -> Self {
         self.warm = false;
         self
@@ -208,7 +238,7 @@ impl HarnessBuilder {
     /// the device's largest 2D texture, or the device cannot run Palantir's pipelines
     /// ([`DeviceRequirements`](crate::DeviceRequirements)).
     #[track_caller]
-    pub fn build(self) -> Harness {
+    pub fn build(self) -> Harness<A> {
         let options = &self.settings.options;
         let shaper = options.shaper_or_else(|| TextShaper::with_fonts(options.fonts));
         let token = Harness::WINDOW;
@@ -224,35 +254,36 @@ impl HarnessBuilder {
             }
             HarnessDepth::Gpu { gpu, format } => {
                 let target = OwnedTarget::window(gpu, TARGET_LABEL, self.size, *format);
-                let mut core = HostCore::new(gpu.clone(), options, shaper, preferences);
-                let opens_at = self.settings.opening(TargetKey::of(target.as_target()));
-                let frames = core.open(token, self.strategy, Some(opens_at));
-                let HostCore { cpu, device } = core;
-                self.open(cpu, frames, HarnessPaint::Gpu { target, device })
+                let HostCore { cpu, device } =
+                    HostCore::new(gpu.clone(), options, shaper, preferences);
+                let opens_at = TargetKey::of(target.as_target());
+                let mut window = self.window(cpu, token, opens_at);
+                window.frames.attach(&device.backend);
+                self.open(window, HarnessPaint::Gpu { target, device })
             }
         }
     }
 
     /// Open the window with no device, whose draw list, where it builds one, takes its gradients in
     /// `rows`.
-    fn open_cpu(self, mut cpu: HostCpu, token: WindowToken, rows: Option<RowTable>) -> Harness {
+    fn open_cpu(self, cpu: HostCpu, token: WindowToken, rows: Option<RowTable>) -> Harness<A> {
         let size = self.size;
-        let opens_at = self.settings.opening(HarnessPaint::unpainted(size));
-        let frames = cpu.open(token, self.strategy, Some(opens_at));
-        self.open(cpu, frames, HarnessPaint::Cpu { size, rows })
+        let window = self.window(cpu, token, HarnessPaint::unpainted(size));
+        self.open(window, HarnessPaint::Cpu { size, rows })
     }
 
-    fn open(self, cpu: HostCpu, frames: WindowFrames, paint: HarnessPaint) -> Harness {
-        Harness::assert_frame_dt(self.pace.frame_dt);
+    fn window(&self, cpu: HostCpu, token: WindowToken, target: TargetKey) -> HeadlessWindow<A> {
+        let opens_at = self.settings.opening(target);
+        HeadlessWindow::open(cpu, token, self.strategy, Some(opens_at), &self.settings)
+    }
+
+    fn open(self, window: HeadlessWindow<A>, paint: HarnessPaint) -> Harness<A> {
+        Harness::<A>::assert_frame_dt(self.pace.frame_dt);
         assert!(
             self.pace.frame_dt > Duration::ZERO,
             "a frame takes some time"
         );
-        let mut harness = Harness::open(
-            HeadlessWindow::open(cpu, frames, &self.settings),
-            paint,
-            self.pace,
-        );
+        let mut harness = Harness::open(window, paint, self.pace);
         if self.warm {
             harness.mark_warm();
         }
@@ -264,9 +295,9 @@ impl HarnessBuilder {
 pub(crate) mod internals {
     use crate::host::harness::harness_builder::HarnessBuilder;
     use crate::text::shaper::TextShaper;
-    use crate::ui::window_frames::present::present_strategy::PresentStrategy;
+    use crate::ui::window_frames::presenter::present_strategy::PresentStrategy;
 
-    impl HarnessBuilder {
+    impl<A: 'static> HarnessBuilder<A> {
         /// Shape with the mono fallback: deterministic metrics that tests compute by hand, wrong
         /// for a width that follows a label.
         pub fn mono(self) -> Self {
@@ -291,8 +322,8 @@ pub(crate) mod test_internals {
     use crate::ui::resources::UiResources;
     use crate::window::window_token::WindowToken;
 
-    impl HarnessBuilder {
-        pub(crate) fn build_over(self, resources: UiResources, token: WindowToken) -> Harness {
+    impl<A: 'static> HarnessBuilder<A> {
+        pub(crate) fn build_over(self, resources: UiResources, token: WindowToken) -> Harness<A> {
             let cpu = HostCpu::over(resources, &self.settings.options, self.settings.preferences);
             let rows = match self.depth {
                 HarnessDepth::Record => None,

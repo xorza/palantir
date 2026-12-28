@@ -8,12 +8,9 @@
 //! a child measures *to*, so on a vertical axis children measure against the whole extent and
 //! heights are shared at arrange.
 
-use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::layout::offer;
-use crate::scene::tree::Tree;
 
 use crate::layout::axis_share;
-use crate::layout::drivers::LayoutDriver;
 use crate::layout::drivers::stack::stack_scratch::StackScratch;
 use crate::layout::fill_item::{FillDemand, FillItem};
 use crate::layout::hug_item::HugItem;
@@ -149,15 +146,8 @@ impl Stack {
             },
         }
     }
-}
 
-impl LayoutDriver for Stack {
-    /// Arranges from its slot and its own subtree alone.
-    fn outside_input(self, _tree: &Tree, _layout: &PlaneLayout) -> Option<Size> {
-        None
-    }
-
-    fn measure(self, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure {
+    pub(super) fn measure(self, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure {
         let axis = self.axis;
         let cross_avail = axis.cross(inner_avail);
 
@@ -278,7 +268,7 @@ impl LayoutDriver for Stack {
         }
     }
 
-    fn arrange(self, pass: &mut LayoutPass<'_>, inner: Size) {
+    pub(super) fn arrange(self, pass: &mut LayoutPass<'_>, inner: Size) {
         let Self { node, axis, rigid } = self;
         let tree = pass.tree();
         let panel = tree.panel(node);
@@ -385,7 +375,11 @@ impl LayoutDriver for Stack {
         scratch.hug.truncate(hug_start);
     }
 
-    fn intrinsic(self, pass: &mut IntrinsicPass<'_>, query: IntrinsicQuery) -> IntrinsicRange {
+    pub(super) fn intrinsic(
+        self,
+        pass: &mut IntrinsicPass<'_>,
+        query: IntrinsicQuery,
+    ) -> IntrinsicRange {
         if self.axis != query.axis() {
             return pass.children_max_at_origin(self.node, query);
         }

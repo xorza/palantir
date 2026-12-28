@@ -1,20 +1,29 @@
+use std::convert::Infallible;
+use std::sync::Arc;
+use std::sync::mpsc::{self, Sender};
+
+use glam::UVec2;
+use winit::error;
+use winit::event_loop::EventLoop;
+use winit::window::WindowAttributes;
+
 use crate::gpu::error::GpuRequestError;
 use crate::gpu::surface::surface_manager::{
     FirstWindow, HostGpuConfig, SurfaceManager, SurfaceStartup,
 };
 use crate::gpu::surface::window_surface::{Acquired, TargetContents};
+use crate::host::harness::recorded::Recorded;
+use crate::host::winit::config::WinitHostConfig;
 use crate::host::winit::error::WinitHostError;
-use crate::host::winit::finish_run;
 use crate::host::winit::frame_log::FrameLog;
 use crate::host::winit::handle::{EventSender, HostHandle};
-use crate::host::winit::platform;
+use crate::host::winit::quit_answer::{QuitAnswer, QuitReply};
+use crate::host::winit::system_report::WatchEvent;
+use crate::host::winit::user_event::UserEvent;
+use crate::host::winit::wake_latch::WakeLatch;
+use crate::host::winit::{Bootstrap, HostPhase, finish_run, platform};
+use crate::ui::Ui;
 use crate::window::window_token::WindowToken;
-use glam::UVec2;
-use std::sync::Arc;
-use std::sync::mpsc::{self, Sender};
-use winit::error;
-use winit::event_loop::EventLoop;
-use winit::window::WindowAttributes;
 
 #[test]
 fn run_result_preserves_normal_exit_and_prioritizes_host_failure() {
@@ -80,6 +89,69 @@ fn an_app_drops_after_the_handles_read_no_window() {
     assert!(app.handle.is_open(WindowToken(1)));
     finish_run(&frame_log, Ok(()), app, Ok(())).unwrap();
     assert_eq!(reads.try_recv(), Ok(false));
+}
+
+/// A host with no window yet keeps the tasks for its app, in order, and ends at a quit, which answers
+/// the system's request for one. A wake it drops lowers its latch, so the next one sends again. One
+/// that ended keeps its result and still lowers the latch.
+#[test]
+fn a_host_with_no_window_keeps_tasks_and_ends_at_a_quit() {
+    type Still = Recorded<fn(&mut Ui<Infallible>), Infallible>;
+    let bootstrap = || {
+        HostPhase::<Still>::Bootstrap(Bootstrap {
+            token: WindowToken(1),
+            config: WinitHostConfig::default(),
+            create_app: None,
+            pending_tasks: Vec::new(),
+        })
+    };
+    let lowers_latch = |phase: &mut HostPhase<Still>| {
+        let latch = WakeLatch::default();
+        assert!(latch.raise());
+        phase.on_user_event(UserEvent::Repaint(WindowToken(1), latch.clone()));
+        latch.raise()
+    };
+
+    let mut phase = bootstrap();
+    let (ran, order) = mpsc::channel();
+    for n in [1, 2] {
+        let ran = ran.clone();
+        phase.on_user_event(UserEvent::RunOnMain(Box::new(move |_| {
+            ran.send(n).unwrap();
+        })));
+    }
+    phase.on_user_event(UserEvent::Watch(WatchEvent::LowMemory));
+    assert!(lowers_latch(&mut phase));
+    let HostPhase::Bootstrap(Bootstrap { pending_tasks, .. }) = &mut phase else {
+        panic!("no window opened, and none was asked to close: {phase:?}");
+    };
+    let mut app = Still::new(|_| {}, Vec::new());
+    for task in pending_tasks.drain(..) {
+        task(&mut app);
+    }
+    assert_eq!(order.try_iter().collect::<Vec<_>>(), [1, 2]);
+
+    phase.on_user_event(UserEvent::Quit);
+    assert!(matches!(phase, HostPhase::Ended { result: Ok(()), .. }));
+
+    let mut phase = bootstrap();
+    let (answer, answers) = mpsc::channel();
+    phase.on_user_event(UserEvent::Watch(WatchEvent::QuitAsked(QuitReply::new(
+        move |given| answer.send(given).unwrap(),
+    ))));
+    assert_eq!(answers.try_recv(), Ok(QuitAnswer::Quits));
+    assert!(matches!(phase, HostPhase::Ended { result: Ok(()), .. }));
+
+    phase.fail(WinitHostError::DeviceKeptLost);
+    phase.on_user_event(UserEvent::Quit);
+    assert!(lowers_latch(&mut phase));
+    assert!(matches!(
+        phase,
+        HostPhase::Ended {
+            result: Err(WinitHostError::DeviceKeptLost),
+            ..
+        }
+    ));
 }
 
 /// A new window's first configure, on a device already lost, builds no swapchain: it counts as

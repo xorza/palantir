@@ -4,6 +4,9 @@
 //! Each iteration toggles a control point so damage streams every curve to the backend, then
 //! waits for the GPU. Criterion records the curve batch's GPU timestamp, not the frame's wall time.
 
+use criterion::{Criterion, Throughput};
+use glam::Vec2;
+
 use crate::bench::backends::Backends;
 use crate::bench::fixture;
 use crate::bench::kind::{Kind, Scale};
@@ -16,11 +19,9 @@ use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::line_style::LineJoin;
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::Shape;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use criterion::{Criterion, Throughput};
-use glam::Vec2;
 
 const PHYSICAL: glam::UVec2 = glam::UVec2::new(1024, 1024);
 const GRID: u32 = 64;

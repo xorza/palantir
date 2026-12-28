@@ -3,7 +3,7 @@
 use crate::primitives::color::RgbaF32;
 use crate::primitives::math::animatable::PX_SETTLE_EPS;
 use crate::primitives::math::domain::{self, vec2};
-use crate::primitives::math::nan::{self, NanCheck};
+use crate::primitives::math::nan;
 use glam::Vec2;
 use palantir_derive::{Animatable, Lerp};
 
@@ -130,12 +130,5 @@ impl Shadow {
             || nan::vec2_has_nan(self.offset)
             || self.blur.is_nan()
             || self.spread.is_nan()
-    }
-}
-
-impl NanCheck for Shadow {
-    #[inline]
-    fn has_nan(&self) -> bool {
-        Self::has_nan(self)
     }
 }

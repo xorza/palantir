@@ -8,7 +8,7 @@ use crate::scene::forest::Forest;
 use crate::scene::tree::Tree;
 use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::RecordStore;
-use crate::ui::Ui;
+use crate::ui::shown_frame::ShownFrame;
 
 /// One widget of the last frame that senses the pointer or takes focus.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,11 +32,11 @@ pub struct InspectedWidget {
 }
 
 impl InspectedWidget {
-    /// The visible interactive widgets of `ui`'s last frame whose text holds `filter`, ignoring
+    /// The visible interactive widgets of `frame` whose text holds `filter`, ignoring
     /// case, in paint order.
-    pub(crate) fn visible(ui: &Ui, filter: Option<&str>) -> Vec<Self> {
+    pub(crate) fn visible(frame: ShownFrame<'_>, filter: Option<&str>) -> Vec<Self> {
         let mut widgets = Vec::new();
-        ui.inspect(&mut widgets);
+        frame.inspect(&mut widgets);
         let filter = filter.map(str::to_lowercase);
         widgets.retain(|widget| {
             !widget.clipped
@@ -114,10 +114,9 @@ mod tests {
     use crate::host::harness::Harness;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::input::sense::Sense;
-    use crate::primitives::layout::sizing::Sizing;
     use crate::primitives::layout::visibility::Visibility;
-    use crate::ui::Ui;
     use crate::ui::inspected_widget::InspectedWidget;
+    use crate::ui::internals::Ui;
     use crate::widget_core::configure::Configure;
     use crate::widgets::button::Button;
     use crate::widgets::panel::Panel;
@@ -147,10 +146,12 @@ mod tests {
                 Panel::hstack().id(row).sense(Sense::CLICK).show(ui, |ui| {
                     Text::new("Open").show(ui);
                     Button::new().id(inner).label("Inner").show(ui);
-                    Text::new("Unpainted").hidden().show(ui);
+                    Text::new("Unpainted")
+                        .visibility(Visibility::Hidden)
+                        .show(ui);
                     Panel::hstack()
                         .id_salt("inspect.hidden_panel")
-                        .hidden()
+                        .visibility(Visibility::Hidden)
                         .show(ui, |ui| {
                             Text::new("Under hidden").show(ui);
                         });
@@ -158,14 +159,14 @@ mod tests {
                         .visibility(Visibility::Collapsed)
                         .show(ui);
                 });
-                TextEdit::new(&mut draft).id(edit).show(ui);
+                TextEdit::live(ui, edit, &mut draft).show(ui);
                 Scroll::vertical()
                     .id_salt("inspect.scroll")
-                    .size((Sizing::fixed(120.0), Sizing::fixed(40.0)))
+                    .size((120.0, 40.0))
                     .show(ui, |ui| {
                         Panel::vstack()
                             .id_salt("inspect.spacer")
-                            .size((Sizing::fixed(100.0), Sizing::fixed(200.0)))
+                            .size((100.0, 200.0))
                             .show(ui, |_| {});
                         Button::new().id(hidden).label("Hidden").show(ui);
                     });
@@ -175,7 +176,7 @@ mod tests {
         h.prime(2, &mut scene);
 
         let mut out = Vec::new();
-        h.ui().inspect(&mut out);
+        h.shown().inspect(&mut out);
         let find = |id: WidgetId| -> &InspectedWidget {
             let found: Vec<_> = out.iter().filter(|widget| widget.id == id).collect();
             assert_eq!(found.len(), 1, "{id:?} is listed once: {out:#?}");
@@ -204,11 +205,5 @@ mod tests {
         assert!(find(off).disabled && !find(save).disabled && !find(inner).disabled);
         assert!(!find(save).clipped && !find(edit).clipped);
         assert!(find(hidden).clipped, "200 units down a 40-unit scroll area");
-    }
-
-    #[test]
-    #[should_panic(expected = "inside a record pass")]
-    fn inspecting_inside_a_record_is_a_caller_error() {
-        Harness::mono(UVec2::new(40, 30)).frame(|ui| ui.inspect(&mut Vec::new()));
     }
 }

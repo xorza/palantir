@@ -3,7 +3,7 @@
 use crate::primitives::geometry::size::Size;
 use crate::window::window_placement::WindowPlacement;
 
-/// A window's geometry, assembled by [`Ui::window_geometry`](crate::Ui::window_geometry) for
+/// A window's geometry, assembled by [`Window::geometry`](crate::Window::geometry) for
 /// persisting and restoring through any serde format. Shares [`WindowPlacement`] with
 /// [`WindowConfig`](crate::window::window_config::WindowConfig), so restore is a copy.
 /// Reading one refuses an inner size that is not positive on both axes, which no window has. As

@@ -1,5 +1,7 @@
 //! Several runs on one leaf: shaped apart, emitted apart, and cached apart.
 
+use glam::UVec2;
+
 use crate::host::harness::Harness;
 use crate::internals::paint_capture::PaintCall;
 use crate::layout::tests::support::PARAGRAPH;
@@ -9,7 +11,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::align::Align;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::paint::Paint;
 use crate::scene::layer::Layer;
@@ -18,11 +20,10 @@ use crate::shape::Shape;
 use crate::text::PROBATION_KEEP_FRAMES;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::wrap::TextWrap;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::{block::Block, panel::Panel, text::Text};
-use glam::UVec2;
 
 /// Pin: two `ShapeRecord::Text` on one node are both shaped (`text_spans[node].len == 2`) at distinct `TextShapeKey`s.
 #[test]
@@ -170,7 +171,7 @@ fn chat_message(ui: &mut Ui, avatar_w: f32) -> NodeId {
                 .show(ui, |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("avatar"))
-                        .size((Sizing::fixed(avatar_w), Sizing::fixed(40.0)))
+                        .size((avatar_w, 40.0))
                         .show(ui);
                     Text::new(PARAGRAPH)
                         .auto_id()

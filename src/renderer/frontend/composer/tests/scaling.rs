@@ -214,7 +214,7 @@ fn compose_scales_radius_and_border_under_transform() {
         |b, _arena| {
             b.push_transform(TranslateScale::from_scale(2.0));
             QuadBuilder::new(Rect::new(0.0, 0.0, 50.0, 50.0))
-                .corners(Corners::all(8.0))
+                .corners(8.0)
                 .border(Border::new(RgbaF32::srgb(0.0, 0.0, 0.0), 1.5))
                 .draw(b);
             b.pop_transform();

@@ -19,7 +19,7 @@ use crate::primitives::effect::press_params::PressParams;
 /// shader (Android's `RippleDrawable` and Compose's ripple take their colors from the theme).
 ///
 /// A widget keeps at most [`Self::MAX_PRESSES`] live; a press past them starts none. A theme file
-/// names the effect by its string, which [`Ui::set_scheme_theme`](crate::Ui::set_scheme_theme)
+/// names the effect by its string, which [`Assets::load_theme`](crate::Assets::load_theme)
 /// checks against the loaded effects; a theme transition snaps it, as two effects do not blend. A
 /// slot with none holds `None` ([`SlotDefaults::press`](crate::SlotDefaults::press)).
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]

@@ -1,9 +1,10 @@
 //! Materials over the pixels painted before them.
 
 use palantir::glam::{UVec2, Vec2};
+use palantir::internals::Ui;
 use palantir::{
-    Border, ColorScheme, Configure, Corners, Lens, Material, Paint, PaintAnimation, PaintRepeat,
-    Panel, PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Text, Ui, WidgetId,
+    Border, ColorScheme, Configure, Lens, Material, Paint, PaintAnimation, PaintRepeat, Panel,
+    PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Text, WidgetId,
 };
 use palantir_showcase::internals::{self, PageScene};
 use palantir_showcase2::Page;
@@ -56,7 +57,7 @@ fn materials_match_golden() {
                 ui.add_shape(
                     Shape::rect()
                         .at(Rect::new(210.0, 20.0, 90.0, 80.0))
-                        .corners(Corners::all(16.0)),
+                        .corners(16.0),
                     Paint::from(Border::new(RgbaF32::WHITE, 2.0))
                         .with_material(Material::blur(8.0)),
                 );
@@ -149,7 +150,7 @@ fn a_turned_material_matches_golden() {
                 if let Some(shape) = ui.add_shape(
                     Shape::rect()
                         .at(Rect::new(40.0, 40.0, 120.0, 80.0))
-                        .corners(Corners::all(12.0)),
+                        .corners(12.0),
                     Paint::from(RgbaF32::new(1.0, 1.0, 1.0, 0.15))
                         .with_border(Border::new(RgbaF32::WHITE, 2.0))
                         .with_material(Material::blur(8.0)),
@@ -178,7 +179,7 @@ fn glass_matches_golden() {
                 ui.add_shape(
                     Shape::rect()
                         .at(Rect::new(16.0, 30.0, 130.0, 60.0))
-                        .corners(Corners::all(30.0)),
+                        .corners(30.0),
                     Material::glass(Lens {
                         bezel: 30.0,
                         thickness: 18.0,
@@ -190,7 +191,7 @@ fn glass_matches_golden() {
                 ui.add_shape(
                     Shape::rect()
                         .at(Rect::new(170.0, 16.0, 130.0, 90.0))
-                        .corners(Corners::all(16.0)),
+                        .corners(16.0),
                     Material::glass(Lens {
                         bezel: 12.0,
                         thickness: 10.0,
@@ -209,20 +210,30 @@ fn glass_matches_golden() {
 #[test]
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn showcase_materials_page_matches_golden() {
-    let mut page = PageScene::new("Materials", ColorScheme::Dark, FIXTURE_PALETTE);
-    GoldenName::ShowcaseMaterialsPage.assert_settled_scene(UVec2::new(760, 760), 2, |ui| {
-        PopupTrigger::open(ui, internals::materials_popup_button());
-        page.record(ui);
-    });
+    let size = UVec2::new(760, 760);
+    GoldenName::ShowcaseMaterialsPage.assert_page(
+        size,
+        2,
+        |commands| PopupTrigger::open(commands, internals::materials_popup_button()),
+        |assets| {
+            let page = PageScene::new("Materials", ColorScheme::Dark, FIXTURE_PALETTE, assets);
+            move |ui| page.record(ui)
+        },
+    );
 }
 
 /// The second tour's materials page, its popup open over the stage.
 #[test]
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn showcase2_materials_page_matches_golden() {
-    let mut page = TourScene::new(Page::Materials, ColorScheme::Dark, FIXTURE_PALETTE);
-    GoldenName::Showcase2MaterialsPage.assert_settled_scene(UVec2::new(900, 720), 2, |ui| {
-        PopupTrigger::open(ui, tour::materials_popup_button());
-        page.record(ui);
-    });
+    let size = UVec2::new(900, 720);
+    GoldenName::Showcase2MaterialsPage.assert_page(
+        size,
+        2,
+        |commands| PopupTrigger::open(commands, tour::materials_popup_button()),
+        |assets| {
+            let page = TourScene::new(Page::Materials, ColorScheme::Dark, FIXTURE_PALETTE, assets);
+            move |ui| page.record(ui)
+        },
+    );
 }

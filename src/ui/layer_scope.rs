@@ -1,25 +1,26 @@
-//! [`LayerScope`], the builder [`Ui::layer`] hands out.
+//! [`LayerScope`], the builder [`Recording::layer`] hands out.
+
+use glam::Vec2;
 
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::placement::Placement;
 use crate::primitives::math::domain::{self, vec2};
 use crate::scene::layer::Layer;
-use crate::ui::Ui;
-use glam::Vec2;
+use crate::ui::recorder::Recording;
 
 /// A side layer being configured, terminated by [`Self::show`]. With neither [`Self::at`] nor
 /// [`Self::anchor`], the body sits at the surface origin with the whole surface available.
 #[derive(Debug)]
 #[must_use = "a layer records nothing until `show`"]
-pub struct LayerScope<'a> {
-    ui: &'a mut Ui,
+pub struct LayerScope<'a, U> {
+    ui: &'a mut U,
     layer: Layer,
     placement: Placement,
 }
 
-impl<'a> LayerScope<'a> {
-    pub(super) fn new(ui: &'a mut Ui, layer: Layer) -> Self {
+impl<'a, U: Recording> LayerScope<'a, U> {
+    pub(super) fn new(ui: &'a mut U, layer: Layer) -> Self {
         Self {
             ui,
             layer,
@@ -61,15 +62,15 @@ impl<'a> LayerScope<'a> {
 
     /// Records `body` into the layer and returns its value; an `input_scope` declared inside the
     /// body must be read from inside it.
-    pub fn show<R>(self, body: impl FnOnce(&mut Ui) -> R) -> R {
+    pub fn show<R>(self, body: impl FnOnce(&mut U) -> R) -> R {
         let Self {
             ui,
             layer,
             placement,
         } = self;
-        ui.forest.push_layer(layer, placement);
+        ui.recorder().forest.push_layer(layer, placement);
         let result = body(ui);
-        ui.forest.pop_layer();
+        ui.recorder().forest.pop_layer();
         result
     }
 }

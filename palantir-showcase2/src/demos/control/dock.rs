@@ -1,18 +1,20 @@
 //! Dock: an editor's panes, which split, join, resize and close.
 
+use palantir::widget::Recorder;
 use palantir::{
-    Align, AllowedSplits, Block, Button, Chrome, ColorPicker, Configure, Corners, DockDrop,
-    DockOperation, DockState, DockTabMenu, DockTabs, DockView, InternedStr, MenuItem, Panel,
-    RgbaF32, Size, SizeSpec, SplitHalf, SplitSide, SplitSize, TabChip, TabOverflow, Text, TextWrap,
-    Ui, WidgetId, fmt,
+    Align, AllowedSplits, Block, Button, Chrome, ColorPicker, Configure, DockDrop, DockOperation,
+    DockState, DockTabMenu, DockTabs, DockView, InternedStr, MenuItem, Panel, RgbaF32, Size,
+    SizeSpec, SplitHalf, SplitSide, SplitSize, TabChip, TabOverflow, Text, TextWrap, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::change;
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 const SPLITS: [Choice<AllowedSplits>; 4] = [
@@ -55,8 +57,6 @@ pub(crate) struct DockDemo {
     overflow: TabOverflow,
     menus: bool,
     dock: DockState<Tab>,
-    /// What this frame's gestures asked of the arrangement, a buffer kept from frame to frame.
-    operations: Vec<DockOperation<Tab>>,
     last: Option<DockOperation<Tab>>,
     paint: RgbaF32,
 }
@@ -77,7 +77,6 @@ impl Default for DockDemo {
                 (Tab::Color, SplitSide::Right, SplitSize::Ratio(0.6)),
                 (Tab::Log, SplitSide::Bottom, log),
             ]),
-            operations: Vec::new(),
             last: None,
             paint: RgbaF32::hex(0x3b82f6),
         }
@@ -122,6 +121,7 @@ impl Demo for DockDemo {
             Gesture::Act("right-click"),
         ],
         source: source!("src/demos/control/dock.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -150,52 +150,47 @@ impl Demo for DockDemo {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let min_pane = Number {
             range: 40.0..=240.0,
             step: 10.0,
             unit: " px",
         };
-        inspector.number("min_pane", &mut self.min_pane, min_pane);
-        inspector.choice("splits", &mut self.splits, &SPLITS);
-        inspector.choice("overflow", &mut self.overflow, &OVERFLOWS);
-        inspector.flag("menus", &mut self.menus);
+        inspector.number(field!(min_pane), min_pane);
+        inspector.choice(field!(splits), &SPLITS);
+        inspector.choice(field!(overflow), &OVERFLOWS);
+        inspector.flag(field!(menus));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
-        // Settled before the record walks it, so a click draws in the frame it lands.
-        DockView::scan(ui, dock_id(), &self.dock, &mut self.operations);
-        self.apply_operations();
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let mut panes = Panes {
             k,
             menus: self.menus,
-            paint: &mut self.paint,
+            paint: self.paint,
             last: self.last,
         };
-        DockView::emitting(dock_id(), &self.dock, &mut self.operations)
+        DockView::new(&self.dock)
             .min_pane(self.min_pane)
             .allowed_splits(self.splits)
             .overflow(self.overflow)
-            .show(ui, &mut panes);
-        self.apply_operations();
+            .show(ui, &mut panes)
+            .on_event(ui, operate);
         self.reopen_buttons(ui);
     }
 }
 
-fn dock_id() -> WidgetId {
-    WidgetId::from_hash("showcase::dock::view")
+fn operate(operation: DockOperation<Tab>) -> Action {
+    change(move |demo: &mut DockDemo| demo.operate(operation))
 }
 
 impl DockDemo {
-    fn apply_operations(&mut self) {
-        for operation in self.operations.drain(..) {
-            self.last = Some(operation);
-            self.dock.apply(operation);
-        }
+    fn operate(&mut self, operation: DockOperation<Tab>) {
+        self.last = Some(operation);
+        self.dock.apply(operation);
     }
 
     /// A button for each closed tab, which opens it in the pane in focus.
-    fn reopen_buttons(&mut self, ui: &mut Ui) {
+    fn reopen_buttons(&self, ui: &mut Ui) {
         Panel::hstack()
             .align(Align::BOTTOM_RIGHT)
             .margin(M.space.md)
@@ -206,10 +201,15 @@ impl DockDemo {
                         continue;
                     }
                     let label = fmt!(ui, "+ {}", tab.label());
-                    let button = Button::new().id_salt(tab).label(label);
-                    if button.show(ui).clicked() {
-                        self.dock.apply(DockOperation::OpenTab { tab });
-                    }
+                    Button::new()
+                        .id_salt(tab)
+                        .label(label)
+                        .show(ui)
+                        .on_click(ui, move |_| {
+                            change(move |demo: &mut Self| {
+                                demo.dock.apply(DockOperation::OpenTab { tab });
+                            })
+                        });
                 }
             });
     }
@@ -217,17 +217,19 @@ impl DockDemo {
 
 /// What the panes show.
 #[derive(Debug)]
-struct Panes<'a> {
+struct Panes {
     k: Kit,
     menus: bool,
-    paint: &'a mut RgbaF32,
+    paint: RgbaF32,
     last: Option<DockOperation<Tab>>,
 }
 
-impl DockTabs for Panes<'_> {
+impl DockTabs for Panes {
     type Tab = Tab;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    type Action = Action;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         ui.intern(tab.label())
     }
 
@@ -240,11 +242,15 @@ impl DockTabs for Panes<'_> {
             .chrome(k.t.card())
             .show(ui, |ui| match tab {
                 Tab::Canvas => {
-                    let paint = Chrome::rounded(*self.paint, Corners::all(M.radius.card));
+                    let paint = Chrome::rounded(self.paint, M.radius.card);
                     Block::new().size(SizeSpec::FILL).chrome(paint).show(ui);
                 }
                 Tab::Color => {
-                    ColorPicker::new(self.paint).show(ui);
+                    ColorPicker::new(self.paint)
+                        .show(ui)
+                        .on_change(ui, |paint| {
+                            change(move |demo: &mut DockDemo| demo.paint = paint)
+                        });
                 }
                 Tab::Notes => {
                     Text::new("Drag this tab to another pane's edge to split it.")
@@ -270,7 +276,7 @@ impl DockTabs for Panes<'_> {
             Block::new()
                 .id(chip.id.with("dot"))
                 .size(8.0)
-                .chrome(Chrome::rounded(*self.paint, Corners::all(4.0)))
+                .chrome(Chrome::rounded(self.paint, 4.0))
                 .show(ui);
         }
     }
@@ -279,20 +285,21 @@ impl DockTabs for Panes<'_> {
         self.menus
     }
 
-    fn tab_menu(&mut self, ui: &mut Ui, menu: DockTabMenu<'_, Tab>) {
+    fn tab_menu(&mut self, ui: &mut Ui, menu: DockTabMenu<Tab>) {
         for (label, side) in [
             ("Split right", SplitSide::Right),
             ("Split down", SplitSide::Bottom),
         ] {
-            if MenuItem::new(label).id_salt(label).show(ui).clicked() {
-                let to = DockDrop::Split {
-                    group: menu.group,
-                    side,
-                    size: SplitSize::HALF,
-                };
-                let tab = menu.tab;
-                menu.operations.push(DockOperation::MoveTab { tab, to });
-            }
+            let to = DockDrop::Split {
+                group: menu.group,
+                side,
+                size: SplitSize::HALF,
+            };
+            let split = DockOperation::MoveTab { tab: menu.tab, to };
+            MenuItem::new(label)
+                .id_salt(label)
+                .show(ui)
+                .on_click(ui, move |_| operate(split));
         }
     }
 }

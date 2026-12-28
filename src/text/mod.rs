@@ -37,7 +37,6 @@ pub(crate) mod font_family;
 pub(crate) mod font_scan;
 pub(crate) mod font_scope;
 pub(crate) mod font_slant;
-pub(crate) mod font_source;
 pub(crate) mod font_weight;
 pub(crate) mod glyph_font;
 pub(crate) mod glyphs;

@@ -2,7 +2,6 @@
 
 use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::half_simd::F16x4;
 use crate::primitives::paint::shadow::Shadow;
 use crate::primitives::paint::shadow::ShadowKind;
@@ -48,6 +47,23 @@ impl ShadowGeometry {
 }
 
 impl LoweredShadow {
+    /// `shadow` lowered to f16 lanes, saturating: [`Shadow::validate`] holds an authored shadow
+    /// within the lanes, and an animated chrome's tween may overshoot it. A named method, not
+    /// `From`, as it loses precision and range.
+    #[inline]
+    pub(crate) fn lower(shadow: Shadow) -> Self {
+        Self {
+            color: shadow.color.to_f16(),
+            geometry_f16: F16x4::from_lanes_saturating([
+                shadow.offset.x,
+                shadow.offset.y,
+                shadow.blur,
+                shadow.spread,
+            ]),
+            inset_flag: u16::from(shadow.kind == ShadowKind::Inset),
+        }
+    }
+
     #[inline]
     pub(crate) const fn is_noop(self) -> bool {
         // Geometry is screened for NaN, not magnitude: a zero-sigma zero-offset shadow still
@@ -79,30 +95,9 @@ impl LoweredShadow {
         }
         .inflated(geometry.halo())
     }
-}
 
-impl LoweredShadow {
-    /// `shadow` lowered to f16 lanes, saturating: [`Shadow::validate`] holds an authored shadow
-    /// within the lanes, and an animated chrome's tween may overshoot it. A named method, not
-    /// `From`, as it loses precision and range.
     #[inline]
-    pub(crate) fn lower(shadow: Shadow) -> Self {
-        Self {
-            color: shadow.color.to_f16(),
-            geometry_f16: F16x4::from_lanes_saturating([
-                shadow.offset.x,
-                shadow.offset.y,
-                shadow.blur,
-                shadow.spread,
-            ]),
-            inset_flag: u16::from(shadow.kind == ShadowKind::Inset),
-        }
-    }
-}
-
-impl NanCheck for LoweredShadow {
-    #[inline]
-    fn has_nan(&self) -> bool {
+    pub(crate) const fn has_nan(&self) -> bool {
         self.color.has_nan() || self.geometry_f16.has_nan()
     }
 }

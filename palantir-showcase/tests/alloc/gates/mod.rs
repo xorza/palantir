@@ -15,12 +15,15 @@
 mod backdrop;
 mod on_gpu;
 
-use palantir::bench::scene::{BENCH_DPR, BENCH_SURFACE};
-use palantir::{App, Harness, HarnessDepth};
-use palantir::{FramePaint, FrameReport};
-use palantir_showcase::{MAIN_WINDOW, Shell};
-use palantir_showcase2::Page;
+use std::cell::Cell;
 use std::time::Duration;
+use std::vec;
+
+use palantir::bench::scene::{BENCH_DPR, BENCH_SURFACE};
+use palantir::{App, Assets, Commands, Frame, Harness, HarnessDepth, Window};
+use palantir::{FramePaint, FrameReport};
+use palantir_showcase::Shell;
+use palantir_showcase2::Page;
 
 use crate::harness::Audit;
 
@@ -35,7 +38,9 @@ const MEASURE_FRAMES: usize = 256;
 #[test]
 fn full_tree_cpu_frame_alloc_free() {
     for page in 0..Shell::PAGE_COUNT {
-        audit_page(&format!("page {page}"), 0, Shell::open(page));
+        audit_page(&format!("page {page}"), 0, |assets| {
+            Shell::open(page, assets)
+        });
     }
 }
 
@@ -46,24 +51,49 @@ fn second_showcase_cpu_frame_alloc_free() {
         // Frames counts the frames, two new texts a record, and shaping new text allocates, as
         // `fixtures::churn` holds.
         let budget = if page == Page::Frames { 28 } else { 0 };
-        audit_page(
-            &format!("{page:?}"),
-            budget,
-            palantir_showcase2::Shell::open(page),
-        );
+        audit_page(&format!("{page:?}"), budget, |assets| {
+            palantir_showcase2::Shell::open(page, assets)
+        });
+    }
+}
+
+/// An app, and how many times it recorded.
+#[derive(Debug)]
+struct Counted<S> {
+    app: S,
+    records: Cell<u32>,
+}
+
+impl<S: App> App for Counted<S> {
+    type Action = S::Action;
+
+    fn update(
+        &mut self,
+        window: &Window,
+        actions: vec::Drain<'_, S::Action>,
+        commands: &mut Commands<S::Action>,
+    ) {
+        self.app.update(window, actions, commands);
+    }
+
+    fn record(&self, frame: Frame<'_, S::Action>) {
+        self.records.set(self.records.get() + 1);
+        self.app.record(frame);
     }
 }
 
 #[expect(clippy::print_stdout, reason = "a failure shows the page it came from")]
-fn audit_page(label: &str, budget: u64, mut shell: impl App) {
+fn audit_page<S: App>(label: &str, budget: u64, open: impl Fn(Assets) -> S) {
     println!("{label}");
-    let mut recorded = 0;
+    let mut app = None;
     audit_compose_frames(budget, |frontend| {
-        frontend.frame(|ui| {
-            recorded += 1;
-            shell.record(MAIN_WINDOW, ui);
-        })
+        let app = app.get_or_insert_with(|| Counted {
+            app: open(frontend.assets()),
+            records: Cell::new(0),
+        });
+        frontend.frame_app(app)
     });
+    let recorded = app.expect("the audit ran").records.get();
     // A page with a paint-only animation, as Materials and Motion, records in its first frames
     // alone, and the window audits its paint.
     assert!(recorded > 0, "{label} recorded no frame");
@@ -72,8 +102,12 @@ fn audit_page(label: &str, budget: u64, mut shell: impl App) {
 /// `frame` audited on a composing harness at the bench surface, [`WARMUP_FRAMES`] warmed, then
 /// [`MEASURE_FRAMES`] measured, 16 ms apart, so an animated scene composes at a new angle each frame;
 /// a frame that paints less than the whole is composed whole after it.
-fn audit_compose_frames(budget: u64, mut frame: impl FnMut(&mut Harness) -> FrameReport) {
+fn audit_compose_frames<A: 'static>(
+    budget: u64,
+    mut frame: impl FnMut(&mut Harness<A>) -> FrameReport,
+) {
     let mut frontend = Harness::builder(BENCH_SURFACE)
+        .actions()
         .system_scale(BENCH_DPR)
         .depth(HarnessDepth::Compose)
         .build();

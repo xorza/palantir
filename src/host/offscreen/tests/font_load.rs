@@ -1,17 +1,19 @@
 //! A font loaded between two frames reaches what the device holds of a text.
 
+use glam::UVec2;
+
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::OffscreenHost;
+use crate::internals::recorded_app;
 use crate::primitives::paint::image::Image;
 use crate::text::font_family::FontFamily;
 use crate::text::font_scope::test_internals::{INTER, MONO};
 use crate::text::shaper::TextShaper;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::text_style::TextStyle;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::text::Text;
-use glam::UVec2;
 
 /// A text in a family no font has yet paints in the one loaded, and once its own loads, as on a
 /// host that had both from the start: the encoded glyphs of the first face go with the load.
@@ -22,9 +24,9 @@ fn a_text_whose_family_loads_after_a_frame_paints_as_if_it_had_been_there() {
         let mut host = OffscreenHost::builder(gpu.handles())
             .shaper(TextShaper::with_no_fonts())
             .build();
-        host.ui().load_font(INTER).unwrap();
+        host.assets().load_font(INTER).unwrap();
         if mono_before {
-            host.ui().load_font(MONO).unwrap();
+            host.assets().load_font(MONO).unwrap();
         }
         let target = gpu.target("palantir.test.font_load", UVec2::new(160, 32));
         let style = TextStyle {
@@ -33,11 +35,14 @@ fn a_text_whose_family_loads_after_a_frame_paints_as_if_it_had_been_there() {
         };
         [0, 1].map(|frame| {
             if frame == 1 && !mono_before {
-                host.ui().load_font(MONO).unwrap();
+                host.assets().load_font(MONO).unwrap();
             }
-            host.frame(target.as_target(), &mut |ui: &mut Ui| {
-                Text::new("iiiiWWWW").id_salt("text").style(&style).show(ui);
-            });
+            host.frame(
+                target.as_target(),
+                &mut recorded_app(|ui: &mut Ui| {
+                    Text::new("iiiiWWWW").id_salt("text").style(&style).show(ui);
+                }),
+            );
             target.read_back()
         })
     };

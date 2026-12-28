@@ -76,7 +76,7 @@ impl SegmentedTheme {
         let on_pill = look(RgbaF32::TRANSPARENT, p.on_accent);
         let rest = look(RgbaF32::TRANSPARENT, p.text_muted);
         Self {
-            track: Chrome::rounded(p.element_mid, Corners::all(m.radius.control)),
+            track: Chrome::rounded(p.element_mid, m.radius.control),
             track_padding: Spacing::all(track_padding),
             pill: Chrome::rounded(p.accent, corners),
             slide: stock_slide(),

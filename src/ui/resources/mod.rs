@@ -1,6 +1,6 @@
 //! The app-global resources of one host, shared by every window's recorder: shaper, image, icon
-//! and effect registries, clipboard, window directory and settings, so recorders in two windows
-//! resolve the same font, texture and scale.
+//! and effect registries, clipboard and window directory, so recorders in two windows resolve the
+//! same font and texture.
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -15,15 +15,13 @@ use crate::image_registry::texture_limit::TextureLimit;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
 use crate::text::shaper::TextShaper;
-use crate::ui::resources::app_settings::AppSettings;
 use crate::ui::resources::shared_device::SharedDevice;
 use crate::window::window_directory::WindowDirectory;
 
-pub(crate) mod app_settings;
 mod shared_device;
 
 /// One `Rc` over what a host shares, cloned onto each window's `Ui`. Refused: a `HostCpu` that owns
-/// them, as `&mut Ui` has no lifetime and lending them needs `Ui<'res>` at every widget's signature;
+/// them, as `&mut Recorder` has no lifetime and lending them needs `Ui<'res>` at every widget's signature;
 /// an `Rc` per resource, for one concept. Handles an app holds or drops, a
 /// `TextShaper` two hosts may share, a `Theme` too costly to copy and what a thread or wgpu
 /// callback reads keep refcounts of their own.
@@ -37,11 +35,10 @@ struct SharedResources {
     images: ImageRegistry,
     icons: IconRegistry,
     effects: EffectRegistry,
-    /// The ceiling a registered image is measured against (`Ui::max_image_dimension`) and the
+    /// The ceiling a registered image is measured against (`Assets::max_image_dimension`) and the
     /// attach epoch; no ceiling until a device attaches.
     device: SharedDevice,
     clipboard: Clipboard,
-    settings: AppSettings,
     windows: WindowDirectory,
 }
 
@@ -69,7 +66,6 @@ impl UiResources {
             effects,
             device: SharedDevice::default(),
             clipboard,
-            settings: AppSettings::default(),
             windows: WindowDirectory::default(),
         }))
     }
@@ -111,19 +107,15 @@ impl UiResources {
         &self.0.clipboard
     }
 
-    pub(crate) fn settings(&self) -> &AppSettings {
-        &self.0.settings
-    }
-
     pub(crate) fn windows(&self) -> &WindowDirectory {
         &self.0.windows
     }
 
-    pub(super) fn max_image_dimension(&self) -> Option<NonZeroU32> {
+    pub(crate) fn max_image_dimension(&self) -> Option<NonZeroU32> {
         self.0.device.texture_limit().max_dimension()
     }
 
-    pub(super) fn load_image(&self, image: &Image) -> Result<ImageHandle, ImageSizeError> {
+    pub(crate) fn load_image(&self, image: &Image) -> Result<ImageHandle, ImageSizeError> {
         self.0.device.texture_limit().accepts(image.size)?;
         Ok(ImageHandle::new(
             TextureId::reserve(),
@@ -132,7 +124,7 @@ impl UiResources {
         ))
     }
 
-    pub(super) fn stream_image(&self, image: Image) -> Result<ImageHandle, ImageSizeError> {
+    pub(crate) fn stream_image(&self, image: Image) -> Result<ImageHandle, ImageSizeError> {
         self.0.device.texture_limit().accepts(image.size)?;
         Ok(ImageHandle::stream(
             TextureId::reserve(),

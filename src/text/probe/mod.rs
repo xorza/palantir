@@ -1,8 +1,14 @@
 //! The public text-geometry surface: read-only caret placement, hit-testing and selection rects
-//! over one shaped layout, reached through [`Ui::probe_text`](crate::Ui::probe_text). The
+//! over one shaped layout, reached through [`Recorder::probe_text`](crate::widget::Recorder::probe_text). The
 //! cosmic-text buffer stays private to this folder.
 
 mod text_row;
+
+use std::cell::RefMut;
+use std::iter;
+use std::ops::Range;
+
+use glam::Vec2;
 
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -15,12 +21,8 @@ use crate::text::request::TextShapeRequest;
 use crate::text::run::TextRun;
 use crate::text::shaper::ShaperInner;
 use crate::text::text_pos::{TextAffinity, TextPos};
-use glam::Vec2;
-use std::cell::RefMut;
-use std::iter;
-use std::ops::Range;
 
-/// Geometry queries over one shaped run, minted by [`Ui::probe_text`](crate::Ui::probe_text).
+/// Geometry queries over one shaped run, minted by [`Recorder::probe_text`](crate::widget::Recorder::probe_text).
 ///
 /// **A live probe holds the shaper's exclusive borrow**, so it borrows the `Ui` mutably:
 /// overlapping probes are E0499 at compile time, not a `RefCell` panic.

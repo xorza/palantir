@@ -1,16 +1,17 @@
 //! Text: a night's log in one column, cut, wrapped or shaped another way.
 
+use palantir::widget::Recorder;
 use palantir::{
-    Align, Block, Chrome, Configure, Corners, FontFamily, FontLoadError, FontSlant, FontWeight,
-    Grid, Panel, Rect, Shape, SizeSpec, Sizing, Text, TextRun, TextStyle, TextWrap, Track, Ui,
-    WidgetId,
+    Align, Assets, Block, Chrome, Configure, FontFamily, FontLoadError, FontSlant, FontWeight,
+    Grid, Panel, Rect, Shape, SizeSpec, Sizing, Text, TextRun, TextStyle, TextWrap, Track,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 /// Under the SIL Open Font License 1.1, beside it.
@@ -108,14 +109,18 @@ impl Demo for Texts {
                 api!(TextStyle::with_family),
                 api!(TextStyle::with_weight),
                 api!(TextStyle::with_line_height_factor),
-                api!(Ui::load_font as fn(&Ui, &'static [u8]) -> Result<FontFamily, FontLoadError>),
-                api!(Ui::probe_text),
+                api!(
+                    Assets::load_font
+                        as fn(&mut Assets, &'static [u8]) -> Result<FontFamily, FontLoadError>
+                ),
+                api!(Recorder::probe_text),
             ],
         }),
         label: "Text",
         blurb: "Shaped, wrapped or cut to its column, in any script a font holds. Point at a letter to probe it.",
         gestures: &[Gesture::Act("hover")],
         source: source!("src/demos/arrange/text.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -207,35 +212,35 @@ impl Demo for Texts {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("sample", &mut self.sample, &SAMPLES);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(sample), &SAMPLES);
         let width = Number {
             range: 60.0..=720.0,
             step: 4.0,
             unit: " px",
         };
-        inspector.number("width", &mut self.width, width);
-        inspector.choice("wrap", &mut self.wrap, &WRAPS);
-        inspector.choice("align", &mut self.align, &ALIGNS);
+        inspector.number(field!(width), width);
+        inspector.choice(field!(wrap), &WRAPS);
+        inspector.choice(field!(align), &ALIGNS);
         inspector.group("Style");
-        inspector.choice("family", &mut self.family, &FAMILIES);
-        inspector.choice("weight", &mut self.weight, &WEIGHTS);
-        inspector.choice("slant", &mut self.slant, &SLANTS);
+        inspector.choice(field!(family), &FAMILIES);
+        inspector.choice(field!(weight), &WEIGHTS);
+        inspector.choice(field!(slant), &SLANTS);
         let size = Number {
             range: 8.0..=48.0,
             step: 1.0,
             unit: " px",
         };
-        inspector.number("size", &mut self.size, size);
+        inspector.number(field!(size), size);
         let leading = Number {
             range: 1.0..=2.0,
             step: 0.05,
             unit: "×",
         };
-        inspector.number("leading", &mut self.leading, leading);
+        inspector.number(field!(leading), leading);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, app: &AppState, k: Kit) {
         let style =
             k.t.body()
                 .with_family(self.family)
@@ -248,15 +253,14 @@ impl Demo for Texts {
             align: self.align,
         };
         Panel::vstack()
-            .size((Sizing::fixed(self.width), Sizing::HUG))
+            .size((self.width, Sizing::HUG))
             .padding(16.0)
             .chrome(k.t.card())
             .show(ui, |ui| match self.sample {
                 Sample::Log => column.probed(ui, k, LOG, &style),
                 Sample::File => column.probed(ui, k, FILE, &style),
                 Sample::Hebrew => {
-                    let hebrew = hebrew_font(ui);
-                    column.probed(ui, k, HEBREW, &style.with_family(hebrew));
+                    column.probed(ui, k, HEBREW, &style.with_family(app.hebrew));
                 }
                 Sample::Sheet => column.sheet(ui, k, &style),
                 Sample::Chat => column.chat(ui, k, &style),
@@ -323,8 +327,8 @@ impl Column {
         ];
         Grid::new()
             .size(SizeSpec::FILL_W)
-            .cols([Track::HUG, Track::FILL])
-            .rows([Track::HUG; ROWS.len()])
+            .cols(&[Track::HUG, Track::FILL])
+            .rows(&[Track::HUG; ROWS.len()])
             .gap(M.space.lg)
             .line_gap(M.space.sm)
             .show(ui, |ui| {
@@ -358,7 +362,7 @@ impl Column {
                         .show(ui, |ui| {
                             Block::new()
                                 .size(28.0)
-                                .chrome(Chrome::rounded(color, Corners::all(14.0)))
+                                .chrome(Chrome::rounded(color, 14.0))
                                 .show(ui);
                             self.text(message, style).size(SizeSpec::FILL_W).show(ui);
                         });
@@ -367,11 +371,8 @@ impl Column {
     }
 }
 
-/// The app's own font, loaded once: a font stays with its window.
-fn hebrew_font(ui: &mut Ui) -> FontFamily {
-    ui.with_state_or_insert_with(
-        WidgetId::from_hash("showcase::text::hebrew"),
-        |ui| ui.load_font(HEBREW_FONT).expect("the bundled font is one"),
-        |_, family: &mut FontFamily| *family,
-    )
+pub(crate) fn load_hebrew(assets: &mut Assets) -> FontFamily {
+    assets
+        .load_font(HEBREW_FONT)
+        .expect("the bundled font is one")
 }

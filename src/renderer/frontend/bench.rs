@@ -1,6 +1,12 @@
 //! Record to compose over [`ROWS`] blocks of repeated chrome: what a gradient fill costs the
 //! frontend over a solid one.
 
+use std::hint::black_box;
+use std::time::Instant;
+
+use criterion::{Criterion, Throughput};
+use glam::{UVec2, Vec2};
+
 use crate::bench::backends::Backend;
 use crate::bench::case_group::CaseGroup;
 use crate::bench::kind::{Kind, Scale};
@@ -19,15 +25,11 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::stroke::Stroke;
 use crate::renderer::render_plan::RenderPlan;
 use crate::shape::Shape;
-use crate::ui::Ui;
 use crate::ui::frame_report::FramePaint;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
-use criterion::{Criterion, Throughput};
-use glam::{UVec2, Vec2};
-use std::hint::black_box;
-use std::time::Instant;
 
 const ROWS: usize = 1_024;
 /// Blocks a row of the sheet, and a block's side: 32 × 32 blocks of 8 px, none over another, as
@@ -142,16 +144,17 @@ pub(crate) fn atomic<S: Scene>(c: &mut Criterion) {
     let mut group = Kind::Atomic.group(c, "encode", Scale::Sample);
     for (label, partial) in [("full", false), ("partial", true)] {
         group.bench_function(Backend::Cpu.case(label), |b| {
-            let mut state = SceneFrame::<S>::default();
             let mut h = Harness::builder(BENCH_SURFACE)
                 .system_scale(BENCH_DPR)
                 .depth(HarnessDepth::Compose)
+                .actions()
                 .build();
+            let mut state = SceneFrame::<S>::open(h.assets());
             for _ in 0..SETTLE_FRAMES {
-                h.frame(|ui| state.record(ui));
+                h.frame_app(&mut state);
             }
             state.tick += 1;
-            let recorded = h.frame_recorded(|ui| state.record(ui));
+            let recorded = h.frame_app_recorded(&mut state);
             let plan = if partial {
                 recorded.plan.expect("a tick paints")
             } else {

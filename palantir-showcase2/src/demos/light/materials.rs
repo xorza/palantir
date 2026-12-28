@@ -4,16 +4,17 @@ use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Align, Border, Button, Chrome, Configure, Corners, Lens, Material, MaterialPaint, MotionRole,
-    Paint, PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Sizing,
-    Text, Ui, WidgetId,
+    Align, Border, Button, Chrome, Configure, Lens, Material, MaterialPaint, MotionRole, Paint,
+    PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Sizing, Text,
+    WidgetId,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 const INK: RgbaF32 = RgbaF32::hex(0x14161a);
@@ -79,6 +80,7 @@ impl Demo for Materials {
         blurb: "Blur, frost or bend what lies under a card or a popup; with less transparency, each paints its fallback.",
         gestures: &[],
         source: source!("src/demos/light/materials.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -122,7 +124,7 @@ impl Demo for Materials {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let px = |range| Number {
             range,
             step: 1.0,
@@ -133,20 +135,20 @@ impl Demo for Materials {
             step: 0.05,
             unit: "",
         };
-        inspector.choice("look", &mut self.look, &LOOKS);
-        inspector.number("blur", &mut self.blur, px(0.0..=40.0));
-        inspector.number("fill", &mut self.fill, share(0.0..=0.95));
-        inspector.number("radius", &mut self.radius, px(0.0..=80.0));
-        inspector.flag("readable", &mut self.readable);
+        inspector.choice(field!(look), &LOOKS);
+        inspector.number(field!(blur), px(0.0..=40.0));
+        inspector.number(field!(fill), share(0.0..=0.95));
+        inspector.number(field!(radius), px(0.0..=80.0));
+        inspector.flag(field!(readable));
         inspector.group("Glass");
-        inspector.number("bezel", &mut self.bezel, px(0.0..=60.0));
-        inspector.number("thickness", &mut self.thickness, px(0.0..=60.0));
-        inspector.number("dispersion", &mut self.dispersion, share(0.0..=1.0));
+        inspector.number(field!(bezel), px(0.0..=60.0));
+        inspector.number(field!(thickness), px(0.0..=60.0));
+        inspector.number(field!(dispersion), share(0.0..=1.0));
         inspector.group("With less transparency");
-        inspector.color("fallback", &mut self.fallback);
+        inspector.color(field!(fallback));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, _k: Kit) {
         let fill = RgbaF32::WHITE.with_alpha(self.fill);
         let mut material = match self.look {
             Look::Blur => Material::blur(self.blur),
@@ -169,11 +171,11 @@ impl Demo for Materials {
             .with_material(material);
         page(ui);
         Panel::vstack()
-            .size((Sizing::fixed(300.0), Sizing::HUG))
+            .size((300.0, Sizing::HUG))
             .padding(28.0)
             .gap(8.0)
             .show(ui, |ui| {
-                let card = Shape::rect().corners(Corners::all(self.radius));
+                let card = Shape::rect().corners(self.radius);
                 ui.add_shape(card, paint.clone());
                 playing(ui);
                 popup(ui, self.radius, paint);
@@ -243,7 +245,7 @@ fn popup(ui: &mut Ui, radius: f32, card: MaterialPaint) {
         .margin((0.0, M.space.md, 0.0, 0.0))
         .show(ui);
     let theme = PopupTheme {
-        panel: Chrome::rounded(card.paint, Corners::all(radius.min(24.0))),
+        panel: Chrome::rounded(card.paint, radius.min(24.0)),
         material: Some(card.material),
         ..ui.theme().popup.clone()
     };
@@ -270,15 +272,18 @@ mod tests {
 
     #[test]
     fn a_click_opens_the_popup() {
-        let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-        let mut shell = Shell::open(Page::Materials);
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(Page::Materials, h.assets());
         h.frame_app(&mut shell);
         h.frame_app(&mut shell);
-        assert!(!PopupTrigger::is_open(h.ui_mut(), popup_button()));
-        let button = h.ui().response_for(popup_button()).layout_rect.unwrap();
+        assert!(!PopupTrigger::is_open(h.window(), popup_button()));
+        let button = h.shown().response_for(popup_button()).layout_rect.unwrap();
         h.click(button.center());
         h.frame_app(&mut shell);
         h.frame_app(&mut shell);
-        assert!(PopupTrigger::is_open(h.ui_mut(), popup_button()));
+        assert!(PopupTrigger::is_open(h.window(), popup_button()));
     }
 }

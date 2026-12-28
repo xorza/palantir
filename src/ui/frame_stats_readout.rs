@@ -1,6 +1,10 @@
 //! The opt-in frame-stats readout: the `Layer::Debug` subtree drawing one frame's counters. It
 //! records nodes and a text shape directly, so no widget or theme panel chrome reaches it.
 
+use std::fmt;
+use std::panic::Location;
+use std::time::Duration;
+
 use crate::diagnostics::frame_stats::FrameStats;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::spacing::Spacing;
@@ -17,13 +21,11 @@ use crate::shape::Shape;
 use crate::text::font_family::FontFamily;
 use crate::text::font_weight::FontWeight;
 use crate::theme::text_style::TextStyle;
-use crate::ui::Ui;
-use std::fmt;
-use std::panic::Location;
-use std::time::Duration;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 
 /// The GPU-time segment: empty until timestamp readback yields a value. A `Display` shim so the
-/// readout reaches the arena through one [`Ui::fmt`], allocation-free per pass.
+/// readout reaches the arena through one [`Recorder::fmt`], allocation-free per pass.
 #[derive(Debug)]
 struct GpuSegment(Option<Duration>);
 
@@ -36,7 +38,7 @@ impl fmt::Display for GpuSegment {
     }
 }
 
-pub(crate) fn record(ui: &mut Ui) {
+pub(crate) fn record(ui: &mut Recorder) {
     let FrameStats {
         record_frame_idx,
         render_frame_idx,
@@ -82,11 +84,18 @@ pub(crate) fn record(ui: &mut Ui) {
 
 /// Records `node` around `body` under the id of this call site.
 #[track_caller]
-fn record_node(ui: &mut Ui, node: &Node, chrome: Option<&Chrome>, body: impl FnOnce(&mut Ui)) {
-    let resolved = ui.resolve_ident(IdRecipe::Scoped(ScopedRecipe::Auto(Location::caller())));
-    ui.open_node(resolved, node, chrome);
+fn record_node<U: Recording>(
+    ui: &mut U,
+    node: &Node,
+    chrome: Option<&Chrome>,
+    body: impl FnOnce(&mut U),
+) {
+    let resolved = ui
+        .recorder()
+        .resolve_ident(IdRecipe::Scoped(ScopedRecipe::Auto(Location::caller())));
+    ui.recorder().open_node(resolved, node, chrome);
     body(ui);
-    ui.close_node();
+    ui.recorder().close_node();
 }
 
 #[cfg(test)]

@@ -1,3 +1,5 @@
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::internals::panic_probe;
 use crate::primitives::brush::gradient::Gradient;
@@ -11,7 +13,6 @@ use crate::primitives::geometry::mesh::Mesh;
 use crate::primitives::geometry::quadratic_bezier::QuadraticBezier;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::math::domain;
-use crate::primitives::packed::serde::LaneCodec;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::line_style::Dash;
 use crate::primitives::paint::material::Material;
@@ -27,7 +28,6 @@ use crate::shape::polyline::COLOR_PRODUCT_RULE;
 use crate::shape::sealed::DrawWith;
 use crate::shape::test_internals;
 use crate::text::glyph_font::GlyphFont;
-use glam::{UVec2, Vec2};
 
 /// Inputs a builder checks never reach the record gate: each panics with its
 /// kind's rule on entry. Gradient geometry most of all, as it interns behind a
@@ -38,7 +38,7 @@ fn builders_refuse_what_they_check() {
     let ok_rect = Rect::new(0.0, 0.0, 8.0, 8.0);
     let white = RgbaF32::WHITE;
     for radius in [N, -1.0, 1.0e5] {
-        panic_probe::assert_panics_with(<Corners as LaneCodec>::LANE_RULE, || {
+        panic_probe::assert_panics_with(Corners::LANES.rule, || {
             check(&(Shape::rect().at(ok_rect).corners(radius), white));
         });
     }
@@ -322,8 +322,8 @@ fn thin() -> Stroke {
     Stroke::new(RgbaF32::WHITE, 1.0)
 }
 
-/// Check a shape and its paint as [`Ui::add_shape`](crate::Ui::add_shape) does.
+/// Check a shape and its paint as [`Ui::add_shape`](crate::widget::Recorder::add_shape) does.
 #[track_caller]
 fn check<S: DrawWith<P>, P: Clone>((shape, paint): &(S, P)) {
-    let _ = test_internals::check(shape, paint.clone());
+    let _ = DrawWith::prepare(shape, paint.clone());
 }

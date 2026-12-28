@@ -1,74 +1,53 @@
-//! A strip over a content area, bound to the caller's page index.
+//! A strip over a content area.
 
-use crate::primitives::input::interaction::response::Response;
+use std::hash::Hash;
+use std::rc::Rc;
+
+use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::math::domain;
 use crate::theme::menu::MenuTheme;
 use crate::theme::tabs::TabsTheme;
-use crate::ui::Ui;
-use crate::widget_core::configurator::Configurator;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
+use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::panel::Panel;
-use crate::widgets::tabs::reindex;
 use crate::widgets::tabs::tab_item::{TabItem, TabItemBuf};
 use crate::widgets::tabs::tab_key::TabKey;
-use crate::widgets::tabs::tab_move::TabMove;
-use crate::widgets::tabs::tab_strip::{TabOverflow, TabStrip, TabStripResponse};
-use std::hash::Hash;
-use std::rc::Rc;
+use crate::widgets::tabs::tab_operation::TabOperation;
+use crate::widgets::tabs::tab_strip::{TabOverflow, TabStrip};
 
-/// What one pass over a [`TabbedView`] did, each edge on the frame it happened. Only
-/// [`activated`](Self::activated) is already done when reported; `closed` and `reordered` name a
-/// change to the caller's own collection, which the bound index already follows.
-#[derive(Clone, Copy, Debug)]
-pub struct TabbedViewResponse<R> {
-    /// The view's own pointer/click/hover [`Response`].
-    pub response: Response,
-    /// What the body returned, `None` with no page to show.
-    pub inner: Option<R>,
-    /// The bound index was written with another value: a pick, or a close or a move that
-    /// shifted the page showing. A pick commits at once.
-    pub changed: bool,
-    /// The page a click or a key made visible; the bound index already holds it.
-    pub activated: Option<usize>,
-    /// The page whose close button was clicked: remove it from the collection. The bound index
-    /// already names the page that shows next: the one still showing, else the one that takes
-    /// the closed page's slot, else the one before it.
-    pub closed: Option<usize>,
-    /// A chip dragged onto another slot: move the page in the collection, as
-    /// [`TabMove::apply`] does.
-    pub reordered: Option<TabMove>,
-    /// The page whose chip a drag carries, until it drops; see
-    /// [`TabStripResponse::dragging`](crate::TabStripResponse::dragging).
-    pub dragging: Option<usize>,
-}
-
-/// A tab strip over a content area, bound to a `&mut usize` page index. It takes an option slice
-/// and a [`labeled`](Self::labeled) escape as [`ComboBox`](crate::ComboBox) does, but binds the
-/// index, not a reference into the pages: closing or moving a tab would leave a reference stale
-/// or naming another page. For a docked pane tree use [`DockView`](crate::DockView).
+/// A tab strip over a content area, which shows the page at the index the app keeps. It takes
+/// its options and a label for each as [`ComboBox`](crate::ComboBox) does, but names a page by its
+/// index, not by a reference: closing or moving a tab would leave a reference stale or naming another
+/// page. For a docked pane tree use [`DockView`](crate::DockView).
 ///
 /// ```
-/// # use palantir::{Configure, TabbedView, Ui};
-/// # fn color(_: &mut Ui) {}
-/// # fn geometry(_: &mut Ui) {}
-/// # fn metadata(_: &mut Ui) {}
-/// # fn demo(ui: &mut Ui, page: &mut usize) {
-/// TabbedView::new(page, &["Color", "Geometry", "Metadata"])
-///     .show(ui, |ui, page| match page {
-///         0 => color(ui),
-///         1 => geometry(ui),
-///         _ => metadata(ui),
-///     });
-/// # }
+/// # use palantir::{TabbedView, Ui};
+/// # fn color<A>(_: &mut Ui<A>) {}
+/// # fn geometry<A>(_: &mut Ui<A>) {}
+/// # fn metadata<A>(_: &mut Ui<A>) {}
+/// enum Action { Page(usize) }
+///
+/// fn inspector(ui: &mut Ui<Action>, page: usize) {
+///     TabbedView::new(page, &["Color", "Geometry", "Metadata"], |name| name)
+///         .show(ui, |ui, page| match page {
+///             0 => color(ui),
+///             1 => geometry(ui),
+///             _ => metadata(ui),
+///         })
+///         .response
+///         .on_activate(ui, Action::Page);
+/// }
 /// ```
 ///
-/// `*selected` is an *index* coerced for display (past the end shows the last page,
-/// an empty list none) and is rewritten only when the user picks, closes or drags.
-/// A drag shows the strip's insertion caret, and Escape cancels it. Chips are keyed
-/// by index unless [`keyed`](Self::keyed) names a key per page, which a list that
-/// closes or reorders pages needs.
+/// The index is coerced for display: past the end shows the last page, an empty list none. Pages
+/// that close or move are the app's to close and move, by the [`TabOperation`] a row of
+/// [`on_event`](crate::Response::on_event) gives. A drag shows the strip's insertion caret,
+/// and Escape cancels it. Chips are keyed by index unless [`keyed`](Self::keyed) names a key per
+/// page, which a list that closes or reorders pages needs.
 ///
 /// A body records under its page's key, so two pages share no widget state. The state of a page
 /// switched away from goes with its widgets, and the page starts afresh.
@@ -76,7 +55,7 @@ pub struct TabbedViewResponse<R> {
 #[must_use = "a widget records nothing until `show`"]
 pub struct TabbedView<'a, S, L, K = fn(usize, &S) -> TabKey> {
     widget: Widget,
-    selected: &'a mut usize,
+    selected: usize,
     options: &'a [S],
     label: L,
     key: K,
@@ -87,18 +66,10 @@ pub struct TabbedView<'a, S, L, K = fn(usize, &S) -> TabKey> {
     menu_style: Option<&'a MenuTheme>,
 }
 
-impl<'a, S: AsRef<str>> TabbedView<'a, S, fn(&S) -> &str> {
-    /// A tabbed view over pages that are themselves named by text.
-    #[track_caller]
-    pub fn new(selected: &'a mut usize, options: &'a [S]) -> Self {
-        Self::labeled(selected, options, S::as_ref)
-    }
-}
-
 impl<'a, S, L: Fn(&S) -> &str> TabbedView<'a, S, L> {
-    /// A tabbed view over rows that *carry* a label; `label` reads each row's text.
+    /// A tabbed view over `options`, page `selected` shown; `label` reads each page's text.
     #[track_caller]
-    pub fn labeled(selected: &'a mut usize, options: &'a [S], label: L) -> Self {
+    pub fn new(selected: usize, options: &'a [S], label: L) -> Self {
         Self {
             widget: Widget::vstack(),
             selected,
@@ -135,15 +106,15 @@ impl<'a, S, L: Fn(&S) -> &str> TabbedView<'a, S, L> {
 }
 
 impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, K> {
-    /// Whether each chip carries a close button, reported as [`TabbedViewResponse::closed`].
-    /// Default `false`: the caller removes the page.
+    /// Whether each chip carries a close button, which gives a [`TabOperation::Close`]. Default
+    /// `false`: the app removes the page.
     pub const fn closable(mut self, closable: bool) -> Self {
         self.closable = closable;
         self
     }
 
-    /// Whether a chip may be dragged onto another slot, reported as
-    /// [`TabbedViewResponse::reordered`]. Default `false`: the caller performs the move.
+    /// Whether a chip may be dragged onto another slot, which gives a [`TabOperation::Move`].
+    /// Default `false`: the app moves the page.
     pub const fn draggable(mut self, draggable: bool) -> Self {
         self.draggable = draggable;
         self
@@ -169,16 +140,15 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
     }
 
     /// Record the strip and the page under it; `body` runs once with the visible page's index
-    /// into `options` as passed, or not at all with no pages, and what it returns comes back as
-    /// [`TabbedViewResponse::inner`]. A close or a move rewrites the binding for the collection
-    /// after the change, so the body still reads this frame's.
+    /// into `options`, or not at all with no pages, and what it returns comes back as
+    /// [`InnerResponse::inner`].
     #[track_caller]
-    pub fn show<R>(
+    pub fn show<U: Recording, R>(
         self,
-        ui: &mut Ui,
-        body: impl FnOnce(&mut Ui, usize) -> R,
-    ) -> TabbedViewResponse<R> {
-        let theme = Rc::clone(ui.theme());
+        ui: &mut U,
+        body: impl FnOnce(&mut U, usize) -> R,
+    ) -> InnerResponse<Option<R>, TabOperation> {
+        let theme = Rc::clone(ui.recorder().theme());
         let t = self.style.unwrap_or(&theme.tabs);
         let Self {
             mut widget,
@@ -192,16 +162,16 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
             style: _,
             menu_style,
         } = self;
-        let mut shown = domain::idx(*selected, options.len());
+        let shown = domain::idx(selected, options.len());
         widget.configure().default_size(SizeSpec::FILL);
-        let response = widget.response(ui);
-        let strip_id = response.id.with("strip");
-        let pass = widget.record(ui, None, |ui| {
-            let strip = ui.with_state::<TabItemBuf, _>(strip_id, |ui, buf| {
+        let response = widget.response(ui.recorder());
+        let strip_id = TabbedView::strip_id(response.id);
+        let inner = widget.record(ui, None, |ui| {
+            ui.with_state::<TabItemBuf, _>(strip_id, |ui, buf| {
                 buf.items.clear();
                 buf.items.reserve(options.len());
                 for (idx, option) in options.iter().enumerate() {
-                    let text = ui.intern(label(option));
+                    let text = ui.recorder().intern(label(option));
                     buf.items.push(TabItem {
                         key: key(idx, option),
                         label: text,
@@ -215,20 +185,11 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
                     .overflow(overflow)
                     .style(t)
                     .menu_style(menu_style)
-                    .show(ui, |ui, chip| chip.show_label(ui))
+                    .show(ui, |ui, chip| chip.show_label(ui.recorder()));
             });
-            let activated = activated_page(&strip);
-            let mut bound = match strip.closed {
-                Some(idx) => shown.map(|page| reindex::after_removal(page, idx, options.len())),
-                None => activated,
-            };
-            if activated.is_some() {
-                shown = activated;
-            }
-            if let (Some(TabMove { from, to }), Some(page)) = (strip.reordered, shown) {
-                bound = Some(reindex::after_move(page, from, to));
-            }
-            let inner = Panel::vstack()
+            ui.recorder()
+                .pass_events::<TabOperation>(strip_id, response.id);
+            Panel::vstack()
                 .id(response.id.with("content"))
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
@@ -240,50 +201,27 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
                         .show(ui, |ui| body(ui, page));
                     Some(body.inner)
                 })
-                .inner;
-            ViewPass {
-                strip,
-                bound,
-                inner,
-            }
+                .inner
         });
-        let changed = pass.bound.is_some_and(|bound| bound != *selected);
-        if let Some(bound) = pass.bound {
-            *selected = bound;
+        InnerResponse {
+            response: response.making(),
+            inner,
         }
-        TabbedViewResponse {
-            response,
-            inner: pass.inner,
-            changed,
-            activated: activated_page(&pass.strip),
-            closed: pass.strip.closed,
-            reordered: pass.strip.reordered,
-            dragging: pass.strip.dragging,
-        }
+    }
+}
+
+impl TabbedView<'_, (), ()> {
+    /// The id of the strip of the view `view`, which [`TabStrip::chip_id`] and
+    /// [`TabStrip::dragging`] take.
+    pub fn strip_id(view: WidgetId) -> WidgetId {
+        view.with("strip")
     }
 }
 
 impl<S, L, K> Configure for TabbedView<'_, S, L, K> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
-    }
-}
-
-/// What one pass over the strip did, the index the binding takes after it, and what the body
-/// returned.
-#[derive(Debug)]
-struct ViewPass<R> {
-    strip: TabStripResponse,
-    bound: Option<usize>,
-    inner: Option<R>,
-}
-
-/// The page `strip` activated, unless the same press closed one, which the close wins.
-const fn activated_page(strip: &TabStripResponse) -> Option<usize> {
-    match strip.closed {
-        Some(_) => None,
-        None => strip.activated,
     }
 }
 

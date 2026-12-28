@@ -14,7 +14,6 @@
 
 use crate::bench::backends::{Backend, Backends};
 use crate::bench::kind::{Kind, Scale};
-use crate::common::counters::CounterSet;
 use crate::gpu::atlas::atlas_format::{AtlasFormat, PerFormat};
 use crate::gpu::atlas::atlas_textures::AtlasTextures;
 use crate::gpu::atlas::page_list::PageListConfig;
@@ -367,7 +366,7 @@ impl Fixture {
     /// exist for, and refused no glyph: an entry past the ceiling is refused every frame, so a
     /// fixture producing one measures a permanently degraded atlas.
     fn assert_evicting(&self, label: &str) {
-        let counts = self.backend.pass.atlas.counters.counts();
+        let counts = *self.backend.pass.atlas.counters.get();
         assert_eq!(
             counts.oversized, 0,
             "{label}: a glyph exceeded the atlas ceiling"

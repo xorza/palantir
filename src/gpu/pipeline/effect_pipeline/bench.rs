@@ -15,6 +15,9 @@
 //!   timestamps; only where the adapter writes them, and on a tiler each timestamp splits the
 //!   pass, so these do not sum to `effect_pass`.
 
+use criterion::Criterion;
+use glam::Vec2;
+
 use crate::bench::backends::Backends;
 use crate::bench::fixture;
 use crate::bench::fixture::AlternatingClear;
@@ -27,7 +30,6 @@ use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::effect_name::EffectName;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::paint::Paint;
@@ -35,12 +37,10 @@ use crate::primitives::paint::shadow::Shadow;
 use crate::shape::Shape;
 use crate::shape::effect_paint::EffectPaint;
 use crate::shape::paint::lowered_shadow::ShadowGeometry;
-use crate::ui::Ui;
 use crate::ui::frame_report::FramePaint;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use criterion::Criterion;
-use glam::Vec2;
 
 const COLS: usize = 7;
 const ROWS: usize = 4;
@@ -208,7 +208,7 @@ fn record(ui: &mut Ui, arm: GlowArm) {
         .show(ui, |ui| {
             for i in 0..CARDS {
                 let card = card(i);
-                let shape = Shape::rect().at(card).corners(Corners::all(RADIUS));
+                let shape = Shape::rect().at(card).corners(RADIUS);
                 match arm {
                     GlowArm::None => {
                         ui.add_shape(shape, fill);
@@ -250,11 +250,11 @@ impl WholeFrames {
             .build();
         window.ui_mut().theme_mut().panel_chrome = None;
         window
-            .ui()
+            .assets()
             .load_effect(GLOW, EffectSource::new(GLOW_WGSL))
             .expect("the bench's glow loads");
         window
-            .ui()
+            .assets()
             .load_effect(HALO_GLOW, EffectSource::new(HALO_GLOW_WGSL))
             .expect("the bench's halo glow loads");
         Self {

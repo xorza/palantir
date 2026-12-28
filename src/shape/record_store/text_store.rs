@@ -1,5 +1,8 @@
 //! The record pass's text arena.
 
+use std::fmt;
+use std::fmt::Write as _;
+
 use crate::common::hash;
 use crate::common::span::Span;
 use crate::primitives::text::interned_str::InternedStr;
@@ -7,8 +10,6 @@ use crate::primitives::text::interned_text::InternedText;
 use crate::primitives::text::recorded_text::RecordedText;
 use crate::primitives::text::text_epoch::TextEpoch;
 use crate::primitives::text::text_input::TextInput;
-use std::fmt;
-use std::fmt::Write as _;
 
 /// One window's record-pass text: an arena cleared every pass and stamped with a fresh
 /// [`TextEpoch`], so a stale handle cannot be resolved. Writers go through `&mut`
@@ -40,7 +41,7 @@ impl TextStore {
         &self.bytes[text.span.range()]
     }
 
-    /// Normalizes text into an [`InternedStr`] of this pass; backs [`crate::Ui::intern`]. An
+    /// Normalizes text into an [`InternedStr`] of this pass; backs [`crate::widget::Recorder::intern`]. An
     /// already-interned handle is not copied but screened, since a stale one resolves to whatever
     /// text now sits at those offsets.
     #[must_use]
@@ -73,7 +74,7 @@ impl TextStore {
         InternedStr::new(Span::new(start as u32, text.len() as u32), self.epoch)
     }
 
-    /// Formats `args` into the arena; backs [`crate::Ui::fmt`].
+    /// Formats `args` into the arena; backs [`crate::widget::Recorder::fmt`].
     #[must_use]
     pub(crate) fn intern_fmt(&mut self, args: fmt::Arguments<'_>) -> InternedStr {
         let start = self.bytes.len();
@@ -93,7 +94,7 @@ impl TextStore {
         );
     }
 
-    /// Backs [`crate::Ui::text`].
+    /// Backs [`crate::widget::Recorder::text`].
     #[track_caller]
     pub(crate) fn text(&self, text: InternedStr) -> &str {
         self.assert_cur(text);

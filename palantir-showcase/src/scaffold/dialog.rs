@@ -1,9 +1,10 @@
 //! [`Dialog`]: a modal dialog with a row of answers.
 
 use palantir::{
-    Configure, Justify, Modal, OverlayResponse, Panel, SizeSpec, Sizing, Text, TextWrap, Ui,
+    Configure, InnerResponse, Justify, Modal, OverlayClose, Panel, SizeSpec, Sizing, Text, TextWrap,
 };
 
+use crate::action::Ui;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section_style;
 use crate::scaffold::tokens::M;
@@ -17,17 +18,17 @@ pub(crate) struct Dialog {
 }
 
 impl Dialog {
-    /// `answers` records the buttons and closes through the handle.
+    /// `answers` records the buttons and says which of them close it.
     #[track_caller]
     pub(crate) fn show(
         self,
         ui: &mut Ui,
         k: Kit,
         answers: impl FnOnce(&mut Ui),
-    ) -> OverlayResponse<()> {
+    ) -> InnerResponse<(), OverlayClose> {
         Modal::new().auto_id().show(ui, |ui| {
             Panel::vstack()
-                .size((Sizing::fixed(DIALOG_W), Sizing::HUG))
+                .size((DIALOG_W, Sizing::HUG))
                 .gap(M.space.md)
                 .show(ui, |ui| {
                     Text::new(self.title).style(&section_style(k)).show(ui);

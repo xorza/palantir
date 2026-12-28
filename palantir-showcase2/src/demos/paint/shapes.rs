@@ -2,14 +2,16 @@
 
 use std::f32::consts::{FRAC_PI_2, PI};
 
+use palantir::Recording;
 use palantir::glam::Vec2;
-use palantir::{Border, Configure, Mesh, Paint, Panel, Rect, RgbaF32, Shape, Sizing, Ui, WidgetId};
+use palantir::{Border, Configure, Mesh, Paint, Panel, Rect, RgbaF32, Shape, WidgetId};
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 const DISC: Rect = Rect::new(120.0, 0.0, 180.0, 180.0);
@@ -78,6 +80,7 @@ impl Demo for Shapes {
         blurb: "Rects, circles, triangles and meshes, every corner, border and edge sharp at any size.",
         gestures: &[],
         source: source!("src/demos/paint/shapes.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -136,24 +139,24 @@ impl Demo for Shapes {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let px = |range| Number {
             range,
             step: 0.5,
             unit: " px",
         };
         inspector.group("Button");
-        inspector.choice("sign", &mut self.sign, &SIGNS);
-        inspector.color("fill", &mut self.fill);
-        inspector.number("radius", &mut self.radius, px(0.0..=24.0));
-        inspector.number("border", &mut self.border, px(0.0..=12.0));
-        inspector.color("edge", &mut self.edge);
+        inspector.choice(field!(sign), &SIGNS);
+        inspector.color(field!(fill));
+        inspector.number(field!(radius), px(0.0..=24.0));
+        inspector.number(field!(border), px(0.0..=12.0));
+        inspector.color(field!(edge));
         inspector.group("Star");
-        inspector.color("center", &mut self.center);
-        inspector.color("points", &mut self.points);
+        inspector.color(field!(center));
+        inspector.color(field!(points));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, _k: Kit) {
         let border = Border::new(self.edge, self.border);
         let button = Paint::from(self.fill).with_border(border);
         let sign = Paint::from(INK).with_border(border);
@@ -178,9 +181,7 @@ impl Demo for Shapes {
 }
 
 fn board(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
-    Panel::canvas()
-        .size((Sizing::fixed(420.0), Sizing::fixed(180.0)))
-        .show(ui, body);
+    Panel::canvas().size((420.0, 180.0)).show(ui, body);
 }
 
 /// A star of ten triangles about its center, each vertex in a color of its own, the ones between

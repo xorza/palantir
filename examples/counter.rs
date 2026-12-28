@@ -1,6 +1,8 @@
+use std::vec;
+
 use palantir::{
-    App, Button, Configure, HostHandle, Panel, SizeSpec, Text, Ui, WindowToken, WinitHost,
-    WinitHostError, fmt,
+    App, Assets, Button, Commands, Configure, Frame, HostHandle, Panel, SizeSpec, Text, Window,
+    WindowSettings, WindowToken, WinitHost, WinitHostError, fmt,
 };
 
 #[derive(Debug)]
@@ -8,20 +10,37 @@ struct Counter {
     clicks: u32,
 }
 
+#[derive(Debug)]
+enum Action {
+    Count,
+}
+
 impl Counter {
-    fn new(_ui: &mut Ui, _handle: HostHandle<Self>) -> Self {
+    fn new(_assets: Assets, _handle: HostHandle<Self>) -> Self {
         Self { clicks: 0 }
     }
 }
 
 impl App for Counter {
-    fn record(&mut self, _win: WindowToken, ui: &mut Ui) {
+    type Action = Action;
+
+    fn update(&mut self, _: &Window, actions: vec::Drain<'_, Action>, _: &mut Commands<Action>) {
+        for action in actions {
+            match action {
+                Action::Count => self.clicks += 1,
+            }
+        }
+    }
+
+    fn record(&self, frame: Frame<'_, Action>) {
+        let ui = frame.begin(WindowSettings::default());
         Panel::vstack().gap(8.0).size(SizeSpec::HUG).show(ui, |ui| {
             // `fmt!` formats into the frame's text arena, no `String`.
             Text::new(fmt!(ui, "clicks: {}", self.clicks)).show(ui);
-            if Button::new().label("click me").show(ui).clicked() {
-                self.clicks += 1;
-            }
+            Button::new()
+                .label("click me")
+                .show(ui)
+                .on_click(ui, |_| Action::Count);
         });
     }
 }

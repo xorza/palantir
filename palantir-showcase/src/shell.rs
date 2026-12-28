@@ -1,17 +1,22 @@
 //! The showcase's shell: a grouped navigation rail and a titled page card, both driven by
 //! [`PAGES`].
 
+use std::{mem, vec};
+
 use palantir::{
-    Align, App, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Configure, Corners, EditEnd,
-    FocusPolicy, FontFamily, Justify, Key, Palette, Panel, PopupTrigger, Preference, Reduction,
-    Scroll, Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text, TextEdit, TextWrap,
-    Tooltip, Ui, UiPreferences, UserScale, VAlign, Vsync, WidgetId, WindowConfig, WindowToken, fmt,
+    Align, App, Assets, BarMode, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Commands,
+    Configure, FontFamily, Frame, Justify, Key, OpenEdit, Palette, Panel, PopupTrigger, Scroll,
+    Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text, TextEdit, TextWrap, Tooltip,
+    UserScale, VAlign, Vsync, WidgetId, Window, WindowSettings, WindowToken, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
-use crate::appearance::{Appearance, SEEDS};
+use crate::appearance::{Appearance, AppearanceAction, SEEDS};
 use crate::job::Job;
 use crate::pages;
+use crate::pages::windows::WindowsAction;
+use crate::route::Step;
 use crate::scaffold::PAGE_GAP;
 use crate::scaffold::chip::Chip;
 use crate::scaffold::kit::{Kit, Kits};
@@ -19,22 +24,23 @@ use crate::scaffold::rail;
 use crate::scaffold::rail::Navigation;
 use crate::scaffold::tokens::M;
 use crate::scaffold::tokens::{MEASURE, Tokens};
+use crate::shell_action::{Overlay, Rescale, ShellAction};
 
 pub const MAIN_WINDOW: WindowToken = WindowToken(0);
 /// Optional second window mirroring the windows page's counter.
 pub(crate) const INSPECTOR_WINDOW: WindowToken = WindowToken(1);
 
-/// Open the inspector, or close it if up; the live window set decides.
-pub(crate) fn toggle_inspector(ui: &mut Ui) {
-    if ui.is_window_open(INSPECTOR_WINDOW) {
-        ui.close_window(INSPECTOR_WINDOW);
+/// Close the inspector that is up as `open` says, or open it.
+pub(crate) const fn toggle_inspector(open: bool) -> Action {
+    Action::Windows(if open {
+        WindowsAction::CloseInspector
     } else {
-        ui.open_window(INSPECTOR_WINDOW, WindowConfig::new("inspector"));
-    }
+        WindowsAction::OpenInspector
+    })
 }
 
 /// The rail's search field, which Ctrl+K focuses.
-const SEARCH: &str = "showcase::rail::search";
+pub(crate) const SEARCH: &str = "showcase::rail::search";
 /// The rail's scrolling list, which an item scrolls into view in.
 const LIST: &str = "showcase::rail::list";
 /// The widest a scrolling page's content runs, so a wide window does not strand its stages on
@@ -75,7 +81,7 @@ enum Flow {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Page {
+pub(crate) struct Page {
     group: Group,
     label: &'static str,
     blurb: &'static str,
@@ -85,17 +91,17 @@ struct Page {
     /// The page's file, from the repository's root.
     source: &'static str,
     /// Every page takes the app state; pages that ignore it take `_`.
-    build: fn(&mut Ui, &mut AppState, Kit),
+    build: fn(&mut Ui, &AppState, Kit),
 }
 
 impl Page {
     /// Whether `query` finds this page: in its label or its blurb, ignoring ASCII case; an
     /// empty query finds every page.
-    fn matches(&self, query: &str) -> bool {
+    pub(crate) fn matches(&self, query: &str) -> bool {
         contains_ignoring_case(self.label, query) || contains_ignoring_case(self.blurb, query)
     }
 
-    fn item_id(&self) -> WidgetId {
+    pub(crate) fn item_id(&self) -> WidgetId {
         WidgetId::from_hash(("showcase::rail", self.label))
     }
 
@@ -165,7 +171,7 @@ macro_rules! source {
     }};
 }
 
-const PAGES: &[Page] = &[
+pub(crate) const PAGES: &[Page] = &[
     Page {
         group: Group::Widgets,
         label: "Controls",
@@ -173,7 +179,7 @@ const PAGES: &[Page] = &[
         keys: &["click", "drag", "Space", "←→"],
         flow: Flow::Scroll,
         source: source!(controls),
-        build: |ui, app, k| pages::controls::build(ui, k, &app.appearance),
+        build: |ui, app, k| pages::controls::build(ui, k, app),
     },
     Page {
         group: Group::Widgets,
@@ -182,7 +188,7 @@ const PAGES: &[Page] = &[
         keys: &["drag", "Esc"],
         flow: Flow::Scroll,
         source: source!(colors),
-        build: |ui, app, k| pages::colors::build(ui, k, &mut app.appearance),
+        build: |ui, app, k| pages::colors::build(ui, k, app),
     },
     Page {
         group: Group::Widgets,
@@ -191,7 +197,7 @@ const PAGES: &[Page] = &[
         keys: &["←→", "Home", "End", "Ctrl+Tab", "wheel"],
         flow: Flow::Scroll,
         source: source!(tabs),
-        build: |ui, _, k| pages::tabs::build(ui, k),
+        build: |ui, app, k| pages::tabs::build(ui, k, app),
     },
     Page {
         group: Group::Widgets,
@@ -200,7 +206,7 @@ const PAGES: &[Page] = &[
         keys: &["drag chip", "drag divider", "right-click"],
         flow: Flow::Fill,
         source: source!(dock),
-        build: |ui, _, k| pages::dock::build(ui, k),
+        build: |ui, app, k| pages::dock::build(ui, k, app),
     },
     Page {
         group: Group::Widgets,
@@ -209,7 +215,7 @@ const PAGES: &[Page] = &[
         keys: &["click", "Tab", "↑↓"],
         flow: Flow::Scroll,
         source: source!(custom_widget),
-        build: |ui, _, k| pages::custom_widget::build(ui, k),
+        build: |ui, app, k| pages::custom_widget::build(ui, k, app),
     },
     Page {
         group: Group::Widgets,
@@ -218,7 +224,7 @@ const PAGES: &[Page] = &[
         keys: &["click", "hover", "right-click", "Esc"],
         flow: Flow::Scroll,
         source: source!(overlays),
-        build: |ui, app, k| pages::overlays::build(ui, k, &mut app.appearance),
+        build: |ui, app, k| pages::overlays::build(ui, k, app),
     },
     Page {
         group: Group::Input,
@@ -227,7 +233,7 @@ const PAGES: &[Page] = &[
         keys: &["type", "Enter", "Esc", "Shift+arrows", "IME"],
         flow: Flow::Scroll,
         source: source!(text_input),
-        build: |ui, _, k| pages::text_input::build(ui, k),
+        build: |ui, app, k| pages::text_input::build(ui, k, app),
     },
     Page {
         group: Group::Input,
@@ -236,7 +242,7 @@ const PAGES: &[Page] = &[
         keys: &["Tab", "Shift+Tab", "←→↑↓", "Enter", "Space", "Esc"],
         flow: Flow::Scroll,
         source: source!(focus),
-        build: |ui, app, k| pages::focus::build(ui, k, &mut app.appearance),
+        build: |ui, app, k| pages::focus::build(ui, k, app),
     },
     Page {
         group: Group::Layout,
@@ -245,7 +251,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(sizing),
-        build: |ui, _, k| pages::sizing::build(ui, k),
+        build: |ui, app, k| pages::sizing::build(ui, k, app),
     },
     Page {
         group: Group::Layout,
@@ -254,7 +260,7 @@ const PAGES: &[Page] = &[
         keys: &["drag", "resize window"],
         flow: Flow::Scroll,
         source: source!(containers),
-        build: |ui, _, k| pages::containers::build(ui, k),
+        build: |ui, app, k| pages::containers::build(ui, k, app),
     },
     Page {
         group: Group::Layout,
@@ -263,7 +269,7 @@ const PAGES: &[Page] = &[
         keys: &["drag"],
         flow: Flow::Scroll,
         source: source!(text),
-        build: |ui, _, k| pages::text::build(ui, k),
+        build: |ui, app, k| pages::text::build(ui, k, app),
     },
     Page {
         group: Group::Layout,
@@ -272,7 +278,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(clip),
-        build: |ui, _, k| pages::clip::build(ui, k),
+        build: |ui, app, k| pages::clip::build(ui, k, app),
     },
     Page {
         group: Group::Layout,
@@ -288,7 +294,7 @@ const PAGES: &[Page] = &[
         ],
         flow: Flow::Fill,
         source: source!(scroll),
-        build: |ui, _, k| pages::scroll::build(ui, k),
+        build: |ui, app, k| pages::scroll::build(ui, k, app),
     },
     Page {
         group: Group::Paint,
@@ -297,7 +303,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(shapes),
-        build: |ui, _, k| pages::shapes::build(ui, k),
+        build: |ui, app, k| pages::shapes::build(ui, k, app),
     },
     Page {
         group: Group::Paint,
@@ -306,7 +312,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(strokes),
-        build: |ui, _, k| pages::strokes::build(ui, k),
+        build: |ui, app, k| pages::strokes::build(ui, k, app),
     },
     Page {
         group: Group::Paint,
@@ -315,7 +321,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(gradients),
-        build: |ui, _, k| pages::gradients::build(ui, k),
+        build: |ui, app, k| pages::gradients::build(ui, k, app),
     },
     Page {
         group: Group::Paint,
@@ -324,7 +330,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(shadows),
-        build: |ui, _, k| pages::shadows::build(ui, k),
+        build: |ui, app, k| pages::shadows::build(ui, k, app),
     },
     Page {
         group: Group::Paint,
@@ -333,7 +339,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(materials),
-        build: |ui, _, k| pages::materials::build(ui, k),
+        build: |ui, app, k| pages::materials::build(ui, k, app),
     },
     Page {
         group: Group::Paint,
@@ -351,7 +357,7 @@ const PAGES: &[Page] = &[
         keys: &["Ctrl +", "Ctrl −"],
         flow: Flow::Scroll,
         source: source!(icons),
-        build: |ui, _, k| pages::icons::build(ui, k),
+        build: |ui, app, k| pages::icons::build(ui, k, app),
     },
     Page {
         group: Group::Paint,
@@ -360,7 +366,7 @@ const PAGES: &[Page] = &[
         keys: &[],
         flow: Flow::Scroll,
         source: source!(images),
-        build: |ui, _, k| pages::images::build(ui, k),
+        build: |ui, app, k| pages::images::build(ui, k, app),
     },
     Page {
         group: Group::Runtime,
@@ -369,7 +375,7 @@ const PAGES: &[Page] = &[
         keys: &["click", "drag"],
         flow: Flow::Scroll,
         source: source!(motion),
-        build: |ui, _, k| pages::motion::build(ui, k),
+        build: |ui, app, k| pages::motion::build(ui, k, app),
     },
     Page {
         group: Group::Runtime,
@@ -378,7 +384,7 @@ const PAGES: &[Page] = &[
         keys: &["drag"],
         flow: Flow::Fill,
         source: source!(gpu_view),
-        build: |ui, _, k| pages::gpu_view::build(ui, k),
+        build: |ui, app, k| pages::gpu_view::build(ui, k, app),
     },
     Page {
         group: Group::Runtime,
@@ -392,52 +398,25 @@ const PAGES: &[Page] = &[
     },
 ];
 
-/// Which way an Alt+arrow steps through the pages.
-#[derive(Clone, Copy, Debug)]
-enum Step {
-    Back,
-    Forward,
-}
-
 #[derive(Debug)]
 pub struct Shell {
-    active: usize,
-    app: AppState,
+    pub(crate) app: AppState,
     kits: Kits,
-    /// The rail's search: the pages it finds are the ones the rail lists.
-    query: String,
-    /// The open page was picked from the keyboard, so the rail scrolls its item into view.
-    reveal: bool,
-    /// Whether the main window's `Ui` took [`Self::PREFERENCES`] yet.
-    preferences_set: bool,
 }
 
 impl Shell {
     pub const PAGE_COUNT: usize = PAGES.len();
 
-    /// The picks the tour opens with: full motion, transparency and power, so each page shows its
-    /// effects whole; the scheme and frame rate follow the system. Set on the shell's first
-    /// record, as an app sets the picks it saved.
-    const PREFERENCES: UiPreferences = UiPreferences {
-        scheme: Preference::System,
-        motion: Preference::Fixed(Reduction::Unreduced),
-        transparency: Preference::Fixed(Reduction::Unreduced),
-        power: Preference::Fixed(Reduction::Unreduced),
-        frame_rate: Preference::System,
-    };
-
     /// The tour on the page at `page`, an index into `Self::page_labels`, its item scrolled into
     /// view, in the stock look.
-    pub fn open(page: usize) -> Self {
+    pub fn open(page: usize, assets: Assets) -> Self {
         debug_assert!(page < PAGES.len(), "page {page} of {}", PAGES.len());
-        Self {
-            active: page,
-            app: AppState::new(),
+        let mut shell = Self {
+            app: AppState::new(page, assets),
             kits: Kits::default(),
-            query: String::new(),
-            reveal: true,
-            preferences_set: false,
-        }
+        };
+        shell.app.refresh();
+        shell
     }
 
     pub(crate) fn page_idx(label: &str) -> Option<usize> {
@@ -450,16 +429,8 @@ impl Shell {
         PAGES.iter().map(|page| page.label)
     }
 
-    fn build(&mut self, ui: &mut Ui) {
-        if !self.preferences_set {
-            ui.set_preferences(Self::PREFERENCES);
-            self.preferences_set = true;
-        }
+    fn build(&self, ui: &mut Ui) {
         handle_shortcuts(ui);
-        self.navigate(ui);
-        // The focus page sets its own policy; every other page gets the default.
-        ui.set_focus_policy(FocusPolicy::default());
-        self.app.appearance.apply(ui);
         let k = self.kit(ui);
 
         Panel::hstack().size(SizeSpec::FILL).show(ui, |ui| {
@@ -467,61 +438,19 @@ impl Shell {
             self.card(ui, k);
         });
 
-        pages::windows::intercept(ui, k, &self.app.appearance);
-        // An edit made in this frame builds its theme now; palantir asks for the frame that
-        // shows it, which no input may otherwise wake.
-        self.app.appearance.apply(ui);
+        pages::windows::intercept(ui, k, &self.app);
     }
 
     /// The kit of the shown scheme, over the palette the appearance built its theme from.
-    const fn kit(&self, ui: &Ui) -> Kit {
+    fn kit(&self, ui: &Ui) -> Kit {
         let scheme = ui.color_scheme();
         self.kits.kit(scheme, self.app.appearance.palette(scheme))
     }
 
-    /// Ctrl+K starts a new search, empty and focused; Alt+↑ and Alt+↓ step through the pages
-    /// the search finds, as Storybook binds them.
-    fn navigate(&mut self, ui: &mut Ui) {
-        if ui.shortcut_pressed(Shortcut::ctrl('K')) {
-            self.query.clear();
-            ui.set_focus(WidgetId::from_hash(SEARCH));
-        }
-        if ui.shortcut_pressed(Shortcut::new(ShortcutMods::ALT, Key::ArrowUp)) {
-            self.step(Step::Back);
-        }
-        if ui.shortcut_pressed(Shortcut::new(ShortcutMods::ALT, Key::ArrowDown)) {
-            self.step(Step::Forward);
-        }
-    }
-
-    /// Open the found page before or after the open one; nothing past either end.
-    fn step(&mut self, step: Step) {
-        let mut found = PAGES
-            .iter()
-            .enumerate()
-            .filter(|(_, page)| page.matches(&self.query))
-            .map(|(idx, _)| idx);
-        let next = match step {
-            Step::Back => found.rev().find(|&idx| idx < self.active),
-            Step::Forward => found.find(|&idx| idx > self.active),
-        };
-        if let Some(idx) = next {
-            self.open_page(idx);
-        }
-    }
-
-    const fn open_page(&mut self, idx: usize) {
-        self.active = idx;
-        self.reveal = true;
-    }
-
     /// The navigation rail: brand, search, the grouped pages it finds, and the appearance footer.
-    fn rail(&mut self, ui: &mut Ui, k: Kit) {
+    fn rail(&self, ui: &mut Ui, k: Kit) {
         let navigation = Navigation::new(ui.theme(), k.t);
-        let mut list = rail::list(WidgetId::from_hash(LIST));
-        if let Some(item) = self.reveal_target(ui) {
-            list = list.reveal(item);
-        }
+        let list = rail::list(WidgetId::from_hash(LIST));
         rail::show(ui, k.t, |ui| {
             rail::brand(ui, k.t, "palantir", "widget tour");
             rail::block(ui, |ui| self.search(ui));
@@ -533,37 +462,29 @@ impl Shell {
     /// The search field: Enter opens the first page it finds and hands focus to its item, so
     /// the arrows walk the found list and Alt+arrows the pages, which the field would keep;
     /// Escape empties it.
-    fn search(&mut self, ui: &mut Ui) {
-        let response = TextEdit::new(&mut self.query)
+    fn search(&self, ui: &mut Ui) {
+        TextEdit::new(&self.app.route.query)
             .id(WidgetId::from_hash(SEARCH))
             .placeholder("Search pages  Ctrl+K")
             .size(SizeSpec::FILL_W)
-            .show(ui);
-        match response.ended {
-            Some(EditEnd::Submitted) => {
-                if let Some(idx) = PAGES.iter().position(|page| page.matches(&self.query)) {
-                    self.open_page(idx);
-                    ui.set_focus(PAGES[idx].item_id());
-                }
-            }
-            Some(EditEnd::Canceled) => self.query.clear(),
-            _ => {}
-        }
+            .show(ui)
+            .on_change(ui, |query| Action::Shell(ShellAction::Find(query)))
+            .on_end(ui, |end| Action::Shell(ShellAction::EndSearch(end)));
     }
 
-    fn items(&mut self, ui: &mut Ui, k: Kit, navigation: &Navigation) {
+    fn items(&self, ui: &mut Ui, k: Kit, navigation: &Navigation) {
         let mut group = None;
         for (idx, page) in PAGES.iter().enumerate() {
-            if !page.matches(&self.query) {
+            if !page.matches(&self.app.route.query) {
                 continue;
             }
             if group != Some(page.group) {
                 group_heading(ui, k, page.group, group.is_none());
                 group = Some(page.group);
             }
-            if navigation.item(ui, page.item_id(), page.label, idx == self.active) {
-                self.active = idx;
-            }
+            navigation
+                .item(ui, page.item_id(), page.label, idx == self.app.route.active)
+                .on_click(ui, move |_| Action::Shell(ShellAction::Open(idx)));
         }
         if group.is_none() {
             Text::new("No page matches")
@@ -573,47 +494,31 @@ impl Shell {
         }
     }
 
-    /// The open page's item while the keyboard's pick waits to come into view. [`Scroll::reveal`]
-    /// pans to it once both laid out; until then each frame asks for the next.
-    fn reveal_target(&mut self, ui: &mut Ui) -> Option<WidgetId> {
-        if !self.reveal {
-            return None;
-        }
-        let page = &PAGES[self.active];
-        if !page.matches(&self.query) {
-            // The search hides the item, so there is nothing to bring into view.
-            self.reveal = false;
-            return None;
-        }
-        let item = page.item_id();
-        let laid_out = |id| ui.response_for(id).layout_rect.is_some();
-        if laid_out(WidgetId::from_hash(LIST)) && laid_out(item) {
-            self.reveal = false;
-        } else {
-            ui.request_repaint();
-        }
-        Some(item)
-    }
-
     /// The tour's preferences, the accent and the UI scale, and the diagnostics behind one button.
-    fn footer(&mut self, ui: &mut Ui, k: Kit) {
+    fn footer(&self, ui: &mut Ui, k: Kit) {
         Separator::horizontal().show(ui);
         rail::label(ui, k.t, "APPEARANCE");
-        rail::preferences(ui, k.t);
-        accent_row(ui, k, &mut self.app.appearance);
-        ui_scale_row(ui, k);
-        diagnostics(ui);
+        let AppState {
+            settings,
+            appearance,
+            scheme_icons,
+            ..
+        } = &self.app;
+        rail::preferences(ui, k.t, settings.preferences, scheme_icons);
+        accent_row(ui, k, appearance);
+        ui_scale_row(ui, k, settings.user_scale);
+        diagnostics(ui, settings);
     }
 
     /// The body of the page at `page`, as its card records it.
-    pub(crate) fn page_body(page: usize, ui: &mut Ui, app: &mut AppState, k: Kit) {
+    pub(crate) fn page_body(page: usize, ui: &mut Ui, app: &AppState, k: Kit) {
         (PAGES[page].build)(ui, app, k);
     }
 
     /// The page, on the window's ground: its header, a rule, then the active page's body.
-    fn card(&mut self, ui: &mut Ui, k: Kit) {
-        let active = self.active;
-        let page = PAGES[self.active];
+    fn card(&self, ui: &mut Ui, k: Kit) {
+        let active = self.app.route.active;
+        let page = PAGES[self.app.route.active];
         Panel::vstack()
             .size(SizeSpec::FILL)
             .padding((M.space.xl, M.space.xl, M.space.sm, M.space.lg))
@@ -627,7 +532,7 @@ impl Shell {
                         Scroll::vertical()
                             .id_salt(page.label)
                             .size(SizeSpec::FILL)
-                            .overlay_bars()
+                            .bar_mode(BarMode::Overlay)
                             // Keeps the overlay bar off the page's right edge.
                             .padding((0.0, 0.0, M.space.lg, 0.0))
                             .show(ui, |ui| {
@@ -635,7 +540,7 @@ impl Shell {
                                     .size(SizeSpec::FILL_W)
                                     .max_size((COL, f32::INFINITY))
                                     .gap(PAGE_GAP)
-                                    .show(ui, |ui| Self::page_body(active, ui, &mut self.app, k));
+                                    .show(ui, |ui| Self::page_body(active, ui, &self.app, k));
                             });
                     }
                     Flow::Fill => {
@@ -644,34 +549,57 @@ impl Shell {
                             .size(SizeSpec::FILL)
                             .padding((0.0, 0.0, M.space.lg, 0.0))
                             .gap(PAGE_GAP)
-                            .show(ui, |ui| Self::page_body(active, ui, &mut self.app, k));
+                            .show(ui, |ui| Self::page_body(active, ui, &self.app, k));
                     }
                 }
             });
     }
-}
 
-impl App for Shell {
-    fn record(&mut self, win: WindowToken, ui: &mut Ui) {
-        if let Some(job) = &mut self.app.job {
-            job.take();
-        }
+    /// Record `window` whole under the settings it holds, for a bench or a test that draws around
+    /// it.
+    pub fn show(&self, window: WindowToken, ui: &mut Ui) {
         // palantir drops winit's default macOS menu, and with it the native ⌘Q.
-        if ui.shortcut_pressed(Shortcut::ctrl('Q')) {
-            pages::windows::quit(ui);
-        }
-        match win {
+        ui.on_shortcut(Shortcut::ctrl('Q'), |_| {
+            Action::Windows(WindowsAction::Quit)
+        });
+        match window {
             INSPECTOR_WINDOW => {
-                self.app.appearance.apply(ui);
                 let k = self.kit(ui);
                 Panel::vstack()
                     .padding(M.space.lg)
                     .gap(M.space.md)
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui| pages::windows::shared(ui, k, &mut self.app));
+                    .show(ui, |ui| pages::windows::shared(ui, k, &self.app));
             }
             _ => self.build(ui),
         }
+    }
+}
+
+impl App for Shell {
+    type Action = Action;
+
+    fn update(
+        &mut self,
+        window: &Window,
+        actions: vec::Drain<'_, Action>,
+        commands: &mut Commands<Action>,
+    ) {
+        self.app.now = window.now();
+        for action in actions {
+            self.app.update(action, commands);
+        }
+        self.app.refresh();
+        if mem::take(&mut self.app.route.reveal) {
+            let item = PAGES[self.app.route.active].item_id();
+            Scroll::reveal(commands, WidgetId::from_hash(LIST), item);
+        }
+    }
+
+    fn record(&self, frame: Frame<'_, Action>) {
+        let window = frame.token();
+        let ui = frame.begin(self.app.settings.clone());
+        self.show(window, ui);
     }
 
     /// A background job runs off the frame and wakes the window as it steps.
@@ -692,10 +620,9 @@ fn group_heading(ui: &mut Ui, k: Kit, group: Group, first: bool) {
 
 /// The stock accent, then each seed of [`SEEDS`], as the shown scheme solves it; the one in use
 /// is ringed in the ink.
-fn accent_row(ui: &mut Ui, k: Kit, look: &mut Appearance) {
+fn accent_row(ui: &mut Ui, k: Kit, look: &Appearance) {
     let scheme = ui.color_scheme();
     let cur = look.seed();
-    let mut picked = cur;
     Panel::hstack()
         .id_salt("accents")
         .size(SizeSpec::FILL_W)
@@ -712,20 +639,18 @@ fn accent_row(ui: &mut Ui, k: Kit, look: &mut Appearance) {
                 } else {
                     Border::NONE
                 };
-                let clicked = Block::new()
+                Block::new()
                     .id(accent_id(idx))
-                    .size((Sizing::fixed(SWATCH), Sizing::fixed(SWATCH)))
+                    .size(SWATCH)
                     .sense(Sense::CLICK)
                     .focusable(true)
-                    .chrome(Chrome::rounded(accent, Corners::all(SWATCH / 2.0)).with_border(ring))
+                    .chrome(Chrome::rounded(accent, SWATCH / 2.0).with_border(ring))
                     .show(ui)
-                    .clicked();
-                if clicked {
-                    picked = seed;
-                }
+                    .on_click(ui, move |_| {
+                        Action::Appearance(AppearanceAction::SetSeed(seed))
+                    });
             }
         });
-    look.set_seed(picked);
 }
 
 /// The id of the accent swatch at `idx`: the stock accent, then each seed of [`SEEDS`].
@@ -735,14 +660,12 @@ fn accent_id(idx: usize) -> WidgetId {
 
 /// The UI-scale stepper: `−  100%  +`. The readout only reads: a scrubbable value would
 /// re-lay-out under the pointer mid-drag.
-fn ui_scale_row(ui: &mut Ui, k: Kit) {
-    let scale = ui.user_scale();
+fn ui_scale_row(ui: &mut Ui, k: Kit, scale: UserScale) {
     let title = &ui.theme().menu_bar.title;
     let step = ButtonTheme {
         selected: title.unselected.clone(),
         ..title.clone()
     };
-    let mut next = scale;
     Panel::hstack()
         .id_salt("ui scale")
         .size(SizeSpec::FILL_W)
@@ -754,91 +677,104 @@ fn ui_scale_row(ui: &mut Ui, k: Kit) {
                 .margin((rail::INSET, 0.0, 0.0, 0.0))
                 .size(SizeSpec::FILL_W)
                 .show(ui);
-            if Button::new().style(&step).label("−").show(ui).clicked() {
-                next = scale.stepped_down();
-            }
+            Button::new()
+                .style(&step)
+                .label("−")
+                .show(ui)
+                .on_click(ui, |_| Action::Shell(ShellAction::Rescale(Rescale::Down)));
             // Fixed width, mono: the readout's width changes between 90% and 100%.
             Text::new(fmt!(ui, "{}%", scale.percent()))
                 .family(FontFamily::MONO)
                 .font_size(M.text.caption)
-                .size((Sizing::fixed(34.0), Sizing::HUG))
+                .size((34.0, Sizing::HUG))
                 .text_align(Align::CENTER)
                 .show(ui);
-            let up = Button::new().style(&step).label("+").show(ui);
-            let clicked = up.clicked();
-            if clicked {
-                next = scale.stepped_up();
-            }
+            let up = Button::new()
+                .style(&step)
+                .label("+")
+                .show(ui)
+                .on_click(ui, |_| Action::Shell(ShellAction::Rescale(Rescale::Up)));
             Tooltip::on(&up, "UI scale — Ctrl +/− · Ctrl 0 resets").show(ui);
         });
-    ui.set_user_scale(next);
 }
 
+/// The debug overlays: the label of each one's switch, the key it mirrors, and what both flip.
+const DIAGNOSTICS: [(&str, Key, Overlay); 3] = [
+    ("damage rects  F12", Key::F12, Overlay::DamageRects),
+    ("dim undamaged  F10", Key::F10, Overlay::DimUndamaged),
+    ("frame stats  F9", Key::F9, Overlay::FrameStats),
+];
+
 /// The debug overlays and vsync, behind one button, each switch mirroring its key.
-fn diagnostics(ui: &mut Ui) {
+fn diagnostics(ui: &mut Ui, settings: &WindowSettings) {
     let trigger = Button::new()
         .id_salt("diagnostics")
         .label("Diagnostics ▾")
         .size(SizeSpec::FILL_W)
         .show(ui);
-    let mut overlay = ui.debug_overlay();
-    let mut vsync_on = ui.vsync() == Vsync::On;
     PopupTrigger::on(&trigger)
         .padding(M.space.md)
         .gap(M.space.sm)
         .show(ui, |ui| {
-            Checkbox::new(&mut overlay.damage_rect)
-                .label("damage rects  F12")
-                .show(ui);
-            Checkbox::new(&mut overlay.dim_undamaged)
-                .label("dim undamaged  F10")
-                .show(ui);
-            Checkbox::new(&mut overlay.frame_stats)
-                .label("frame stats  F9")
-                .show(ui);
+            for (label, _, overlay) in DIAGNOSTICS {
+                Checkbox::new(overlay.is_on(settings.debug_overlay))
+                    .id_salt(label)
+                    .label(label)
+                    .show(ui)
+                    .on_change(ui, move |_| {
+                        Action::Shell(ShellAction::ToggleOverlay(overlay))
+                    });
+            }
             // Turning vsync off shows in `frame stats` as the rate leaving the refresh cap.
-            Checkbox::new(&mut vsync_on).label("vsync").show(ui);
+            Checkbox::new(settings.vsync == Vsync::On)
+                .label("vsync")
+                .show(ui)
+                .on_change(ui, |on| {
+                    let vsync = if on { Vsync::On } else { Vsync::Off };
+                    Action::Shell(ShellAction::SetVsync(vsync))
+                });
         });
-    ui.set_vsync(if vsync_on { Vsync::On } else { Vsync::Off });
-    ui.set_debug_overlay(overlay);
 }
 
-/// F8 mirrors the inspector button; F9 / F10 / F12 the diagnostics switches; Ctrl+`-` / `=` / `0`
-/// the UI-scale stepper.
+/// The main window's chords: Ctrl+K starts a new search, empty and focused; Alt+↑ and Alt+↓ step
+/// through the pages the search finds, as Storybook binds them; F8 mirrors the inspector button,
+/// F9, F10 and F12 the diagnostics switches, and Ctrl+`-`, `=` and `0` the UI-scale stepper.
 fn handle_shortcuts(ui: &mut Ui) {
-    if ui.shortcut_pressed(Key::F8) {
-        toggle_inspector(ui);
+    ui.on_shortcut(Shortcut::ctrl('K'), |_| Action::Shell(ShellAction::Search));
+    for (key, step) in [(Key::ArrowUp, Step::Back), (Key::ArrowDown, Step::Forward)] {
+        ui.on_shortcut(Shortcut::new(ShortcutMods::ALT, key), move |_| {
+            Action::Shell(ShellAction::Step(step))
+        });
     }
-    let mut overlay = ui.debug_overlay();
-    overlay.damage_rect ^= ui.shortcut_pressed(Key::F12);
-    overlay.dim_undamaged ^= ui.shortcut_pressed(Key::F10);
-    overlay.frame_stats ^= ui.shortcut_pressed(Key::F9);
-    ui.set_debug_overlay(overlay);
+    let inspecting = ui.is_window_open(INSPECTOR_WINDOW);
+    ui.on_shortcut(Key::F8, move |_| toggle_inspector(inspecting));
+    for (_, key, overlay) in DIAGNOSTICS {
+        ui.on_shortcut_with(key, OpenEdit::Keep, move |_| {
+            Action::Shell(ShellAction::ToggleOverlay(overlay))
+        });
+    }
 
     // Browser bindings. Ctrl+plus is three presses by layout (`=` on US, `+` on
     // German, shifted `+`), and `Shortcut::matches` compares modifiers exactly,
     // so each needs its own binding.
-    let mut scale = ui.user_scale();
-    let up = ui.shortcut_pressed(Shortcut::ctrl('='))
-        || ui.shortcut_pressed(Shortcut::ctrl('+'))
-        || ui.shortcut_pressed(Shortcut::new(
-            ShortcutMods::CTRL | ShortcutMods::SHIFT,
-            Key::Char('+'),
-        ));
-    if up {
-        scale = scale.stepped_up();
+    let shifted = Shortcut::new(ShortcutMods::CTRL | ShortcutMods::SHIFT, Key::Char('+'));
+    for (shortcut, rescale) in [
+        (Shortcut::ctrl('='), Rescale::Up),
+        (Shortcut::ctrl('+'), Rescale::Up),
+        (shifted, Rescale::Up),
+        (Shortcut::ctrl('-'), Rescale::Down),
+        (Shortcut::ctrl('0'), Rescale::Reset),
+    ] {
+        ui.on_shortcut_with(shortcut, OpenEdit::Keep, move |_| {
+            Action::Shell(ShellAction::Rescale(rescale))
+        });
     }
-    if ui.shortcut_pressed(Shortcut::ctrl('-')) {
-        scale = scale.stepped_down();
-    }
-    if ui.shortcut_pressed(Shortcut::ctrl('0')) {
-        scale = UserScale::ONE;
-    }
-    ui.set_user_scale(scale);
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Action;
+    use crate::app_state::AppState;
     use std::path::Path;
 
     use palantir::glam::UVec2;
@@ -882,16 +818,19 @@ mod tests {
     }
 
     fn label(shell: &Shell) -> &'static str {
-        PAGES[shell.active].label
+        PAGES[shell.app.route.active].label
     }
 
     /// Ctrl+K starts a search; typing narrows the pages Alt+↑ and Alt+↓ step through, which stop
     /// at either end; Enter opens the first found; Escape empties the search.
     #[test]
     fn the_keyboard_searches_and_steps_through_the_pages() {
-        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(0);
-        let settle = |h: &mut Harness, shell: &mut Shell| {
+        let mut h = Harness::builder(UVec2::new(1280, 800))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(0, h.assets());
+        let settle = |h: &mut Harness<Action>, shell: &mut Shell| {
             h.session(shell).settle().expect("the frames settle");
         };
         settle(&mut h, &mut shell);
@@ -907,13 +846,13 @@ mod tests {
 
         h.key(Shortcut::ctrl('K'));
         settle(&mut h, &mut shell);
-        assert_eq!(h.ui().focus(), Some(WidgetId::from_hash(SEARCH)));
+        assert_eq!(h.window().focused(), Some(WidgetId::from_hash(SEARCH)));
         h.type_text("image");
         h.key(Key::Enter);
         settle(&mut h, &mut shell);
         assert_eq!(label(&shell), "Images", "Enter opens the first page found");
         assert_eq!(
-            h.ui().focus(),
+            h.window().focused(),
             Some(PAGES[Shell::page_idx("Images").unwrap()].item_id()),
             "and focuses its item"
         );
@@ -927,30 +866,33 @@ mod tests {
         h.key(Shortcut::ctrl('K'));
         settle(&mut h, &mut shell);
         assert_eq!(
-            h.ui().focus(),
+            h.window().focused(),
             Some(WidgetId::from_hash(SEARCH)),
             "Ctrl+K from the list"
         );
-        assert_eq!(shell.query, "", "a new search");
+        assert_eq!(shell.app.route.query, "", "a new search");
         h.type_text("grad");
         settle(&mut h, &mut shell);
         h.key(Key::Escape);
         settle(&mut h, &mut shell);
-        assert_eq!(shell.query, "");
+        assert_eq!(shell.app.route.query, "");
     }
 
     /// The tour opens on its own picks, each preference row sets only its own, and the arrows
     /// step within one track.
     #[test]
     fn a_pressed_segment_sets_its_rows_preference() {
-        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(0);
+        let mut h = Harness::builder(UVec2::new(1280, 800))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(0, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
-        let preferences = |h: &Harness| h.ui().preferences();
+        let preferences = |shell: &Shell| shell.app.settings.preferences;
         assert_eq!(
-            preferences(&h),
-            Shell::PREFERENCES,
-            "the tour's picks, set on its first record"
+            preferences(&shell),
+            AppState::PREFERENCES,
+            "the tour's picks"
         );
 
         h.click("Dark");
@@ -959,11 +901,11 @@ mod tests {
         h.click(Locator::from("Less").nth(1));
         h.session(&mut shell).settle().expect("the frames settle");
         assert_eq!(
-            preferences(&h),
+            preferences(&shell),
             UiPreferences {
                 scheme: Preference::Fixed(ColorScheme::Dark),
                 transparency: Preference::Fixed(Reduction::Reduced),
-                ..Shell::PREFERENCES
+                ..AppState::PREFERENCES
             }
         );
 
@@ -971,40 +913,58 @@ mod tests {
         h.click(Locator::from("Full").nth(0));
         h.session(&mut shell).settle().expect("the frames settle");
         assert_eq!(
-            h.ui().preferences().motion,
+            preferences(&shell).motion,
             Preference::Fixed(Reduction::Unreduced)
         );
         h.key(Key::ArrowRight);
         h.session(&mut shell).settle().expect("the frames settle");
         assert_eq!(
-            preferences(&h),
+            preferences(&shell),
             UiPreferences {
                 scheme: Preference::Fixed(ColorScheme::Dark),
                 motion: Preference::Fixed(Reduction::Reduced),
                 transparency: Preference::Fixed(Reduction::Reduced),
-                ..Shell::PREFERENCES
+                ..AppState::PREFERENCES
             }
         );
+
+        // The frame rate row's "Less", then the power row's.
+        for row in [3, 2] {
+            h.click(Locator::from("Less").nth(row));
+            h.session(&mut shell).settle().expect("the frames settle");
+            assert_eq!(
+                preferences(&shell),
+                UiPreferences {
+                    scheme: Preference::Fixed(ColorScheme::Dark),
+                    motion: Preference::Fixed(Reduction::Reduced),
+                    transparency: Preference::Fixed(Reduction::Reduced),
+                    power: if row == 2 {
+                        Preference::Fixed(Reduction::Reduced)
+                    } else {
+                        AppState::PREFERENCES.power
+                    },
+                    frame_rate: Preference::Fixed(Reduction::Reduced),
+                }
+            );
+        }
     }
 
-    /// A click on an accent swatch asks for the frame that builds the theme, with no other input
-    /// to wake one: the ring the theme draws takes the seed as the shown scheme solves it.
+    /// A click on an accent swatch builds the theme with no other input: the ring the theme draws
+    /// takes the seed as the shown scheme solves it.
     #[test]
     fn a_picked_accent_reaches_the_theme() {
-        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(0);
+        let mut h = Harness::builder(UVec2::new(1280, 800))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(0, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         h.click(accent_id(1));
-        let report = h.frame_app(&mut shell);
-        assert!(
-            report.repaint_requested,
-            "the edit asks for the frame that builds its theme"
-        );
         h.session(&mut shell).settle().expect("the frames settle");
-        let scheme = h.ui().color_scheme();
+        let scheme = h.window().color_scheme();
         assert_eq!(shell.app.appearance.seed(), Some(SEEDS[0]));
         assert_eq!(
-            h.ui().theme().focus_ring.color,
+            h.window().theme().focus_ring.color,
             accent_for(SEEDS[0], scheme)
         );
     }
@@ -1013,11 +973,14 @@ mod tests {
     /// the frame that adopts the scheme does not yet show its theme, and the frames settle on it.
     #[test]
     fn a_scheme_pick_blends_after_an_edit() {
-        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(0);
+        let mut h = Harness::builder(UVec2::new(1280, 800))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(0, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
-        let pick_the_other_scheme = |h: &mut Harness, shell: &mut Shell| {
-            let (target, label) = match h.ui().color_scheme() {
+        let pick_the_other_scheme = |h: &mut Harness<Action>, shell: &mut Shell| {
+            let (target, label) = match h.window().color_scheme() {
                 ColorScheme::Light => (ColorScheme::Dark, "Dark"),
                 ColorScheme::Dark => (ColorScheme::Light, "Light"),
             };
@@ -1025,20 +988,20 @@ mod tests {
             // The click is delivered on one frame, and the next adopts the scheme.
             h.frame_app(shell);
             h.frame_app(shell);
-            assert_eq!(h.ui().color_scheme(), target);
+            assert_eq!(h.window().color_scheme(), target);
             assert_ne!(
-                **h.ui().theme(),
-                **h.ui().scheme_theme(target),
+                **h.window().theme(),
+                **h.window().scheme_theme(target),
                 "{label} blends in",
             );
             h.session(shell).settle().expect("the frames settle");
-            assert_eq!(**h.ui().theme(), **h.ui().scheme_theme(target));
+            assert_eq!(**h.window().theme(), **h.window().scheme_theme(target));
         };
         pick_the_other_scheme(&mut h, &mut shell);
 
         shell.app.appearance.set_ring_width(4.0);
         h.session(&mut shell).settle().expect("the frames settle");
-        assert_eq!(h.ui().theme().focus_ring.width, 4.0);
+        assert_eq!(h.window().theme().focus_ring.width, 4.0);
         pick_the_other_scheme(&mut h, &mut shell);
     }
 
@@ -1047,23 +1010,30 @@ mod tests {
     /// so the whole 28 px item shows.
     #[test]
     fn a_page_opened_from_the_keyboard_scrolls_into_view() {
-        let mut h = Harness::builder(UVec2::new(1280, 480)).mono().build();
+        let mut h = Harness::builder(UVec2::new(1280, 480))
+            .mono()
+            .actions()
+            .build();
         let last = PAGES.len() - 1;
-        let mut shell = Shell::open(last - 1);
+        let mut shell = Shell::open(last - 1, h.assets());
         h.session(&mut shell).settle().expect("the frames settle");
         let item = PAGES[last].item_id();
         let list = WidgetId::from_hash(LIST);
-        let shown = |h: &mut Harness| h.ui().response_for(item).rect.map(|rect| rect.size.h);
+        let shown =
+            |h: &mut Harness<Action>| h.shown().response_for(item).rect.map(|rect| rect.size.h);
         assert_ne!(
             shown(&mut h),
             Some(28.0),
             "the last item starts out of full view"
         );
-        let before = Scroll::offset(h.ui(), list).y;
+        let before = Scroll::offset(h.window(), list).y;
         h.key(Shortcut::new(ShortcutMods::ALT, Key::ArrowDown));
         h.session(&mut shell).settle().expect("the frames settle");
         assert_eq!(label(&shell), "App & windows");
-        assert!(Scroll::offset(h.ui(), list).y > before, "the list scrolled");
+        assert!(
+            Scroll::offset(h.window(), list).y > before,
+            "the list scrolled"
+        );
         assert_eq!(shown(&mut h), Some(28.0), "the whole item shows");
     }
 }

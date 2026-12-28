@@ -1,6 +1,18 @@
 //! Materials: palantir's stock materials over a page that keeps moving under them, and the same
 //! material under a popup's and a context menu's panel.
 
+use std::time::Duration;
+
+use palantir::glam::Vec2;
+use palantir::{
+    Align, BackdropEffect, BackdropFallback, Border, Button, Chrome, Configure, EffectName,
+    EffectPaint, FloatMaterial, GlyphFont, Gradient, Lens, Material, Menu, MenuItem, MenuTheme,
+    MotionRole, Paint, PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, Response, RgbaF32,
+    Shape, SizeSpec, Switch, Text, WidgetId, fmt,
+};
+
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::CELL_PADDING;
 use crate::scaffold::api;
@@ -8,14 +20,6 @@ use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
-use palantir::glam::Vec2;
-use palantir::{
-    Align, BackdropEffect, BackdropFallback, Border, Button, Chrome, Configure, Corners,
-    EffectName, EffectPaint, GlyphFont, Gradient, Lens, Material, Menu, MenuItem, MenuTheme,
-    MotionRole, Paint, PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, RgbaF32, Shape,
-    SizeSpec, Sizing, Switch, Text, Theme, Ui, WidgetId, fmt,
-};
-use std::time::Duration;
 
 const CELL: f32 = 220.0;
 /// The side a cell's padding leaves its body.
@@ -27,7 +31,7 @@ pub(crate) fn popup_button() -> WidgetId {
 
 const LIVE_BOX: Rect = Rect::new(22.0, 52.0, 160.0, 100.0);
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Looks")
         .apis(&[
             api!(Material::blur),
@@ -127,7 +131,10 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
         });
 
     Section::new("On floats")
-        .apis(&[api!(Theme::dress_floats), api!(PopupTrigger::on)])
+        .apis(&[
+            api!(type FloatMaterial),
+            api!(PopupTrigger::on as fn(&'static Response) -> PopupTrigger<'static>),
+        ])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -139,11 +146,11 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
             chrome_demo(ui, k);
         });
 
-    live(ui, k);
+    live(ui, k, app);
 }
 
 #[derive(Debug)]
-struct LiveBackdrop {
+pub(crate) struct LiveBackdrop {
     blur: f32,
     fill: f32,
     /// Whether the floor holds the ink; off, the label reads only as well as the page under it.
@@ -161,7 +168,7 @@ impl Default for LiveBackdrop {
 }
 
 /// One frosted backdrop over the turning page, its text held to 4.5:1 by the floor.
-fn live(ui: &mut Ui, k: Kit) {
+fn live(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Live material")
         .apis(&[api!(Material::with_min_luminance_for)])
         .show(ui, k, |ui| {
@@ -172,56 +179,58 @@ fn live(ui: &mut Ui, k: Kit) {
                  lifts whatever shows through, so the label keeps 4.5:1 at any setting; switch it \
                  off to see the label sink into the dark stripes.",
             );
-            ui.with_singleton::<LiveBackdrop, _>(|ui, l| {
-                Knob {
-                    label: "blur",
-                    range: 0.0..=40.0,
-                    step: 1.0,
-                    unit: " px",
-                }
-                .show(ui, k, &mut l.blur);
-                Knob {
-                    label: "fill",
-                    range: 0.0..=0.9,
-                    step: 0.05,
-                    unit: "",
-                }
-                .show(ui, k, &mut l.fill);
-                let ink = RgbaF32::hex(0x14161a);
-                let fill = RgbaF32::WHITE.with_alpha(l.fill);
-                scaffold::row(ui, |ui| {
-                    Switch::new(&mut l.hold).label("Hold the ink").show(ui);
-                });
-                let frosted = Material::frosted(l.blur);
-                let material = if l.hold {
-                    frosted.with_min_luminance_for(ink, fill)
-                } else {
-                    frosted
-                };
-                let floor = match material.min_luminance {
-                    Some(floor) => fmt!(ui, "the backdrop shows at luminance {floor:.3} or more"),
-                    None => ui.intern("no floor: a dark stripe behind the label shows as dark"),
-                };
-                scaffold::readout(ui, k, "floor", floor);
-                DemoCell::new("the knobs' backdrop")
-                    .size(CELL, CELL)
-                    .show(ui, k, |ui| {
-                        Panel::canvas().size(SizeSpec::FILL).show(ui, |ui| {
-                            page(ui, k, Vec2::splat(INNER));
-                            ui.add_shape(
-                                Shape::rect().at(LIVE_BOX).corners(Corners::all(14.0)),
-                                Paint::from(fill).with_material(material),
-                            );
-                            ui.add_shape(
-                                Shape::text("readable", GlyphFont::new(18.0)).at_origin(Vec2::new(
-                                    LIVE_BOX.min.x + 16.0,
-                                    LIVE_BOX.min.y + 36.0,
-                                )),
-                                ink,
-                            );
-                        });
-                    });
+            let l = &app.pages.materials;
+            Knob {
+                label: "blur",
+                range: 0.0..=40.0,
+                step: 1.0,
+                unit: " px",
+            }
+            .show(ui, k, l.blur)
+            .on_change(ui, |v| Action::set(|pages| &mut pages.materials.blur, v));
+            Knob {
+                label: "fill",
+                range: 0.0..=0.9,
+                step: 0.05,
+                unit: "",
+            }
+            .show(ui, k, l.fill)
+            .on_change(ui, |v| Action::set(|pages| &mut pages.materials.fill, v));
+            let ink = RgbaF32::hex(0x14161a);
+            let fill = RgbaF32::WHITE.with_alpha(l.fill);
+            scaffold::row(ui, |ui| {
+                Switch::new(l.hold)
+                    .label("Hold the ink")
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.materials.hold, v));
             });
+            let frosted = Material::frosted(l.blur);
+            let material = if l.hold {
+                frosted.with_min_luminance_for(ink, fill)
+            } else {
+                frosted
+            };
+            let floor = match material.min_luminance {
+                Some(floor) => fmt!(ui, "the backdrop shows at luminance {floor:.3} or more"),
+                None => ui.intern("no floor: a dark stripe behind the label shows as dark"),
+            };
+            scaffold::readout(ui, k, "floor", floor);
+            DemoCell::new("the knobs' backdrop")
+                .size(CELL, CELL)
+                .show(ui, k, |ui| {
+                    Panel::canvas().size(SizeSpec::FILL).show(ui, |ui| {
+                        page(ui, k, Vec2::splat(INNER));
+                        ui.add_shape(
+                            Shape::rect().at(LIVE_BOX).corners(14.0),
+                            Paint::from(fill).with_material(material),
+                        );
+                        ui.add_shape(
+                            Shape::text("readable", GlyphFont::new(18.0))
+                                .at_origin(Vec2::new(LIVE_BOX.min.x + 16.0, LIVE_BOX.min.y + 36.0)),
+                            ink,
+                        );
+                    });
+                });
         });
 }
 
@@ -238,7 +247,7 @@ fn look(ui: &mut Ui, k: Kit, label: &'static str, material: Material, fill: Rgba
                     14.0
                 };
                 ui.add_shape(
-                    Shape::rect().at(LIVE_BOX).corners(Corners::all(corners)),
+                    Shape::rect().at(LIVE_BOX).corners(corners),
                     Paint::from(fill)
                         .with_border(Border::new(RgbaF32::new(1.0, 1.0, 1.0, 0.25), 1.0))
                         .with_material(material),
@@ -271,7 +280,7 @@ fn page(ui: &mut Ui, k: Kit, size: Vec2) {
 }
 
 fn frosted_panel() -> Chrome {
-    Chrome::rounded(RgbaF32::new(0.08, 0.09, 0.11, 0.45), Corners::all(10.0))
+    Chrome::rounded(RgbaF32::new(0.08, 0.09, 0.11, 0.45), 10.0)
         .with_border(Border::new(RgbaF32::new(1.0, 1.0, 1.0, 0.12), 1.0))
 }
 
@@ -282,7 +291,7 @@ fn chrome_demo(ui: &mut Ui, k: Kit) {
     let size = Vec2::new(360.0, 220.0);
     let page = Panel::zstack()
         .id(WidgetId::from_hash("materials-chrome-page"))
-        .size((Sizing::fixed(size.x), Sizing::fixed(size.y)))
+        .size((size.x, size.y))
         .child_align(Align::CENTER)
         .show(ui, |ui| {
             Panel::canvas()

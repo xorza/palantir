@@ -2,25 +2,26 @@
 //! rounded clip around one, more stale backdrops than a partial frame holds, and results past the
 //! atlas.
 
+use glam::{UVec2, Vec2};
+
 use crate::cascade::blur_plan::BlurPlan;
 use crate::gpu::backdrop::tests::{
     Expect, Reference, SIZE, assert_blurred, assert_within_a_step, window,
 };
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::primitives::color::RgbaF32;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::clip_mode::ClipMode;
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
 use crate::renderer::backdrop_captures::BackdropCaptures;
 use crate::shape::Shape;
-use crate::ui::Ui;
 use crate::ui::frame_report::FramePaint;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
 /// Stripes of three colors and widths, one every 4 px, across a window `width` px wide, 48 high.
 fn stripes(ui: &mut Ui, width: u32) {
@@ -137,9 +138,9 @@ fn a_backdrop_inside_a_rounded_clip_blurs_inside_it() {
             Panel::zstack()
                 .id_salt("backdrop-clipped")
                 .at((clip.min.x, clip.min.y))
-                .size((Sizing::fixed(clip.size.w), Sizing::fixed(clip.size.h)))
-                .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, Corners::all(radius)))
-                .clip_rounded()
+                .size(clip.size)
+                .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, radius))
+                .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
                     ui.add_shape(
                         Shape::rect().at(Rect::new(0.0, 0.0, 64.0, 48.0)),

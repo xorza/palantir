@@ -1,18 +1,18 @@
 //! Subtrees the diff can jump over, and the transitions that end that.
 
+use glam::Vec2;
+
 use crate::damage::Damage;
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::anchor::Anchor;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::popup::Popup;
 use crate::widgets::{block::Block, panel::Panel};
-use glam::Vec2;
 
 /// When a subtree's `(paint_rect, node_hash, subtree_hash, cascade_input)` all match the
 /// prev-frame snapshot at its painting root, the damage diff jumps to `subtree_end`. Correctness is
@@ -29,7 +29,7 @@ fn stable_painting_subtree_triggers_skip_jump() {
             .show(ui, |ui| {
                 Panel::hstack()
                     .id(WidgetId::from_hash("painting_parent"))
-                    .size((Sizing::fixed(80.0), Sizing::fixed(60.0)))
+                    .size((80.0, 60.0))
                     .chrome(Chrome::new(BLUE))
                     .show(ui, |ui| {
                         Block::new()

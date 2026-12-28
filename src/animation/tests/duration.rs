@@ -12,7 +12,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::math::libm_ext::Libm;
-use crate::ui::frame_runtime::MAX_ANIMATION_DT;
+use crate::ui::window::window_clock::MAX_ANIMATION_DT;
 use glam::Vec2;
 use std::time::Duration;
 

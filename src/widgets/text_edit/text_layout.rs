@@ -1,5 +1,7 @@
 //! What is known about an editor's text box before the shape probe runs.
 
+use glam::Vec2;
+
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
@@ -9,11 +11,10 @@ use crate::text::extent;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::run::TextRun;
 use crate::text::wrap::TextWrap;
-use glam::Vec2;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct LayoutInput {
-    pub(super) response_rect: Option<Rect>,
+    pub(super) rect: Option<Rect>,
     pub(super) padding: Spacing,
     pub(super) caret_width: f32,
     pub(super) font: GlyphFont,
@@ -74,7 +75,7 @@ impl TextLayout {
         self.inner.map_or(Size::ZERO, |rect| rect.size)
     }
 
-    /// This field's shaping parameters as the run [`Ui::probe_text`](crate::Ui::probe_text)
+    /// This field's shaping parameters as the run [`Recorder::probe_text`](crate::widget::Recorder::probe_text)
     /// shapes: a multi-line field wraps at its inner width less [`Self::caret_reserve`], so the
     /// caret at the end of a full row stays inside; a single line is unbounded.
     pub(super) fn run<'a>(&self, text: &'a str) -> TextRun<'a> {
@@ -98,9 +99,7 @@ impl TextLayout {
         let caret_room = caret_room(input.caret_width);
         // One deflation, so the wrap width and measured box agree; a raw subtraction would give
         // an over-constrained field a negative wrap width.
-        let inner = input
-            .response_rect
-            .map(|rect| rect.deflated_by(input.padding));
+        let inner = input.rect.map(|rect| rect.deflated_by(input.padding));
         let text_align = input.text_align.unwrap_or(if input.multiline {
             Align::TOP_LEFT
         } else {

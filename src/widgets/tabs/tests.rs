@@ -1,8 +1,12 @@
 //! Chip identity, chip content, the close cross, close-over-activate, keyboard travel, page binding.
 
+use std::cell::Cell;
+use std::iter;
+
 use glam::{UVec2, Vec2};
 
 use crate::host::harness::Harness;
+use crate::host::harness::test_internals::Moves;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -28,8 +32,12 @@ use crate::theme::Theme;
 use crate::theme::close_shown::CloseShown;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::palette::Palette;
-use crate::ui::Ui;
+use crate::ui;
+use crate::ui::internals::Ui;
+use crate::ui::overlay_close::OverlayClose;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::inner_response::InnerResponse;
 use crate::widgets::block::Block;
 use crate::widgets::menu::Menu;
 use crate::widgets::modal::Modal;
@@ -40,12 +48,10 @@ use crate::widgets::tabs::reindex;
 use crate::widgets::tabs::tab_item::TabItem;
 use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::tabs::tab_move::TabMove;
+use crate::widgets::tabs::tab_operation::TabOperation;
 use crate::widgets::tabs::tab_strip::test_internals::insertion_slot;
 use crate::widgets::tabs::tab_strip::{ChipDrag, TabOverflow, TabStrip};
-use crate::widgets::tabs::tabbed_view::{TabbedView, TabbedViewResponse};
-use crate::widgets::text::Text;
-use std::cell::Cell;
-use std::iter;
+use crate::widgets::tabs::tabbed_view::TabbedView;
 
 const SURFACE: UVec2 = UVec2::new(600, 200);
 
@@ -54,7 +60,7 @@ fn strip_id() -> WidgetId {
 }
 
 /// Three closable chips keyed 10 / 20 / 30 so a key can't be mistaken for a slot.
-fn items(ui: &mut Ui) -> Vec<TabItem> {
+fn items<A>(ui: &mut ui::Ui<A>) -> Vec<TabItem> {
     [(10u64, "alpha"), (20, "beta"), (30, "gamma")]
         .into_iter()
         .map(|(key, label)| TabItem {
@@ -72,6 +78,19 @@ fn strip_frame(h: &mut Harness, selected: usize) {
             .selected_idx(selected)
             .show(ui, |ui, chip| chip.show_label(ui));
     });
+}
+
+type Strips = Harness<TabOperation>;
+
+/// One frame of the strip `build` makes of the items, and what it gave.
+fn strip_gives(h: &mut Strips, build: impl Fn(TabStrip<'_>) -> TabStrip<'_>) -> Vec<TabOperation> {
+    h.frame(|ui| {
+        let items = items(ui);
+        build(TabStrip::new(&items).id(strip_id()))
+            .show(ui, |ui, chip| chip.show_label(ui))
+            .on_event(ui, |operation| operation);
+    });
+    h.take_actions()
 }
 
 /// Chip ids come from the item key, not the slot, across reorders.
@@ -139,10 +158,7 @@ fn the_content_records_inside_the_chip_before_its_close_button() {
                 handed.push((chip.idx, chip.key, chip.selected, chip.id));
                 chip.show_label(ui);
                 if chip.key == TabKey::of(10_u64) {
-                    Block::new()
-                        .id(chip.id.with("dot"))
-                        .size((Sizing::fixed(6.0), Sizing::fixed(6.0)))
-                        .show(ui);
+                    Block::new().id(chip.id.with("dot")).size(6.0).show(ui);
                 }
             });
     });
@@ -294,7 +310,7 @@ fn a_hidden_close_keeps_its_box_until_the_pointer_shows_it() {
                     chip.show_label(ui);
                     Block::new()
                         .id(chip.id.with("pin"))
-                        .size((Sizing::fixed(8.0), Sizing::fixed(8.0)))
+                        .size(8.0)
                         .sense(Sense::HOVER)
                         .show(ui);
                 });
@@ -406,176 +422,101 @@ fn a_pinned_chip_is_as_tall_as_a_closable_one() {
     );
 }
 
-/// Close wins over activate when one press reaches both.
+/// A click gives its chip's slot, and one on the close button the close alone.
 #[test]
-fn a_close_click_reports_a_close_and_not_a_click() {
-    let mut h = Harness::mono(SURFACE);
-    h.ui_mut().theme_mut().tabs.close_shown = CloseShown::Always;
-    strip_frame(&mut h, 0);
-    strip_frame(&mut h, 0);
-
-    h.click(TabStrip::close_id(strip_id(), TabKey::of(20_u64)));
-    let hit = h.frame_value(|ui| {
-        let items = items(ui);
-        let r = TabStrip::new(&items)
-            .id(strip_id())
-            .selected_idx(0)
-            .show(ui, |ui, chip| chip.show_label(ui));
-        (r.activated, r.closed)
-    });
-    assert_eq!(hit, (None, Some(1)), "the close won over the activation");
-}
-
-/// A plain chip click reports its slot, and nothing else.
-#[test]
-fn a_chip_click_reports_its_slot() {
-    let mut h = Harness::mono(SURFACE);
-    strip_frame(&mut h, 0);
-    strip_frame(&mut h, 0);
-
-    h.click(TabStrip::chip_id(strip_id(), TabKey::of(30_u64)));
-    let hit = h.frame_value(|ui| {
-        let items = items(ui);
-        let r = TabStrip::new(&items)
-            .id(strip_id())
-            .selected_idx(0)
-            .show(ui, |ui, chip| chip.show_label(ui));
-        (r.unscanned, r.activated, r.closed)
-    });
-    assert_eq!(
-        hit,
-        (None, Some(2), None),
-        "a click is no unscanned activation"
-    );
-}
-
-/// A strip recorded disabled on the frame of an arrow key switches no tab.
-#[test]
-fn a_strip_disabled_on_the_keys_frame_does_not_travel() {
-    for disabled in [false, true] {
-        let mut h = Harness::mono(SURFACE);
-        h.prime(2, |ui| {
-            let items = items(ui);
-            let strip = TabStrip::new(&items).id(strip_id()).selected_idx(0);
-            strip.show(ui, |ui, chip| chip.show_label(ui));
-        });
-        h.ui_mut().set_focus(strip_id());
-        strip_frame(&mut h, 0);
-        h.key(Key::ArrowRight);
-        let activated = h.frame_value(|ui| {
-            let items = items(ui);
-            let strip = TabStrip::new(&items).id(strip_id()).selected_idx(0);
-            let strip = strip.disabled(disabled);
-            strip.show(ui, |ui, chip| chip.show_label(ui)).activated
-        });
-        assert_eq!(activated, (!disabled).then_some(1), "disabled: {disabled}");
+fn a_click_gives_the_chip_or_its_close() {
+    let key = TabKey::of(20_u64);
+    for (part, want) in [
+        (
+            TabStrip::chip_id(strip_id(), key),
+            TabOperation::Activate(1),
+        ),
+        (TabStrip::close_id(strip_id(), key), TabOperation::Close(1)),
+    ] {
+        let mut h = Harness::acting(SURFACE);
+        h.ui_mut().theme_mut().tabs.close_shown = CloseShown::Always;
+        let frame = |h: &mut Strips| strip_gives(h, |strip| strip.selected_idx(0));
+        assert_eq!(frame(&mut h), []);
+        h.click(part);
+        assert_eq!(frame(&mut h), [want]);
+        assert_eq!(frame(&mut h), [], "once");
     }
 }
 
-/// Keyboard travel (WAI-ARIA tabs), reported apart from a pointer click.
+/// A strip shown disabled takes no key and no click.
+#[test]
+fn a_disabled_strip_gives_nothing() {
+    let both = [TabOperation::Activate(1), TabOperation::Activate(2)];
+    for (disabled, want) in [(false, &both[..]), (true, &[])] {
+        let mut h = Harness::acting(SURFACE);
+        let frame = |h: &mut Strips, disabled: bool| {
+            strip_gives(h, |strip| strip.selected_idx(0).disabled(disabled))
+        };
+        frame(&mut h, false);
+        h.command(|commands| commands.focus(strip_id()));
+        frame(&mut h, disabled);
+        h.key(Key::ArrowRight);
+        h.click(TabStrip::chip_id(strip_id(), TabKey::of(30_u64)));
+        assert_eq!(frame(&mut h, disabled), want, "disabled: {disabled}");
+    }
+}
+
+/// Keyboard travel (WAI-ARIA tabs): each key lands on its slot, and one that lands on the tab
+/// selected already gives nothing.
 #[test]
 fn arrows_home_and_end_travel_and_wrap() {
-    let mut h = Harness::mono(SURFACE);
-    strip_frame(&mut h, 0);
-    strip_frame(&mut h, 0);
-    h.ui_mut().set_focus(strip_id());
-    strip_frame(&mut h, 0);
-
-    let travel = |h: &mut Harness, key: Key, mods: Modifiers, selected: usize| {
+    let mut h = Harness::acting(SURFACE);
+    strip_gives(&mut h, |strip| strip);
+    h.command(|commands| commands.focus(strip_id()));
+    let mut travel = |key: Key, mods: Modifiers, selected: Option<usize>| {
+        let frame = |h: &mut Strips| strip_gives(h, |strip| strip.selected_idx(selected));
+        assert_eq!(frame(&mut h), [], "the frame before the key");
         h.hold_modifiers(mods);
         h.key(key);
-        let hit = h.frame_value(|ui| {
-            let items = items(ui);
-            let r = TabStrip::new(&items)
-                .id(strip_id())
-                .selected_idx(selected)
-                .show(ui, |ui, chip| chip.show_label(ui));
-            assert_eq!(
-                r.activated, r.unscanned,
-                "a keyboard move is an unscanned activation"
-            );
-            r.unscanned
-        });
+        let given = frame(&mut h);
         h.hold_modifiers(Modifiers::default());
-        hit
+        given
     };
-
-    assert_eq!(
-        travel(&mut h, Key::ArrowRight, Modifiers::default(), 0),
-        Some(1),
-        "right steps forward, and reports as a keyboard move"
-    );
-    assert_eq!(
-        travel(&mut h, Key::ArrowLeft, Modifiers::default(), 0),
-        Some(2),
-        "left wraps around the near end"
-    );
-    assert_eq!(
-        travel(&mut h, Key::End, Modifiers::default(), 0),
-        Some(2),
-        "End jumps to the last chip"
-    );
-    assert_eq!(
-        travel(&mut h, Key::Home, Modifiers::default(), 2),
-        Some(0),
-        "Home jumps to the first"
-    );
-    assert_eq!(
-        travel(&mut h, Key::ArrowRight, Modifiers::default(), 2),
-        Some(0),
-        "right wraps around the far end"
-    );
-
-    let ctrl = Modifiers::CTRL;
-    assert_eq!(
-        travel(&mut h, Key::Tab, ctrl, 0),
-        Some(1),
-        "Ctrl+Tab cycles forward"
-    );
-    // Exact modifier match: the shift variant must not hit the plain arm.
-    let ctrl_shift = Modifiers::CTRL | Modifiers::SHIFT;
-    assert_eq!(
-        travel(&mut h, Key::Tab, ctrl_shift, 0),
-        Some(2),
-        "Ctrl+Shift+Tab cycles back"
-    );
-
-    // With nothing selected, a step lands on the end it moves from.
-    for (key, want) in [(Key::ArrowRight, 0), (Key::ArrowLeft, 2)] {
-        h.key(key);
-        let keyed = h.frame_value(|ui| {
-            let items = items(ui);
-            TabStrip::new(&items)
-                .id(strip_id())
-                .show(ui, |ui, chip| chip.show_label(ui))
-                .unscanned
-        });
-        assert_eq!(keyed, Some(want), "{key:?} with no selection");
+    let (plain, ctrl) = (Modifiers::default(), Modifiers::CTRL);
+    for (key, mods, selected, want) in [
+        (Key::ArrowRight, plain, Some(0), Some(1)),
+        (Key::ArrowLeft, plain, Some(0), Some(2)),
+        (Key::ArrowRight, plain, Some(2), Some(0)),
+        (Key::End, plain, Some(0), Some(2)),
+        (Key::End, plain, Some(2), None),
+        (Key::Home, plain, Some(2), Some(0)),
+        (Key::Home, plain, Some(0), None),
+        (Key::Tab, ctrl, Some(0), Some(1)),
+        // Exact modifier match: the shift variant must not hit the plain arm.
+        (Key::Tab, ctrl | Modifiers::SHIFT, Some(0), Some(2)),
+        // With nothing selected, a step lands on the end it moves from.
+        (Key::ArrowRight, plain, None, Some(0)),
+        (Key::ArrowLeft, plain, None, Some(2)),
+    ] {
+        let want: Vec<_> = want.map(TabOperation::Activate).into_iter().collect();
+        assert_eq!(
+            travel(key, mods, selected),
+            want,
+            "{mods:?} {key:?} from {selected:?}"
+        );
     }
 }
 
 /// A keyboard move to an out-of-sight chip pans the band to it with the selection it reports.
 #[test]
 fn a_keyboard_move_pans_the_band_to_the_chip() {
-    let record = |h: &mut Harness, selected: usize| {
-        h.frame_value(|ui| {
-            let items = items(ui);
-            TabStrip::new(&items)
-                .id(strip_id())
-                .selected_idx(selected)
-                .size((Sizing::fixed(120.0), Sizing::HUG))
-                .show(ui, |ui, chip| chip.show_label(ui))
-                .unscanned
+    let record = |h: &mut Strips, selected: usize| {
+        strip_gives(h, |strip| {
+            strip.selected_idx(selected).size((120.0, Sizing::HUG))
         })
     };
-    let mut h = Harness::mono(SURFACE);
-    record(&mut h, 0);
+    let mut h = Harness::acting(SURFACE);
     record(&mut h, 0);
     assert!(!in_sight(&h, 30), "premise: the last chip is out of sight");
-    h.ui_mut().set_focus(strip_id());
+    h.command(|commands| commands.focus(strip_id()));
     record(&mut h, 0);
     h.key(Key::End);
-    assert_eq!(record(&mut h, 0), Some(2));
+    assert_eq!(record(&mut h, 0), [TabOperation::Activate(2)]);
     record(&mut h, 2);
     assert!(in_sight(&h, 30), "the band panned to the chip End selected");
 }
@@ -598,7 +539,7 @@ fn a_selected_chip_pans_into_sight_whoever_selected_it() {
             TabStrip::new(&items)
                 .id(strip_id())
                 .selected_idx(selected)
-                .size((Sizing::fixed(120.0), Sizing::HUG))
+                .size((120.0, Sizing::HUG))
                 .visibility(visibility)
                 .show(ui, |ui, chip| chip.show_label(ui));
         });
@@ -664,7 +605,7 @@ fn a_selected_chip_pans_into_sight_whoever_selected_it() {
 }
 
 /// Whether the chip keyed `key` lies whole inside the strip's clip.
-fn in_sight(h: &Harness, key: u64) -> bool {
+fn in_sight<A: 'static>(h: &Harness<A>, key: u64) -> bool {
     use crate::primitives::math::domain::EPS;
 
     let padding = h.ui().theme().tabs.strip_padding;
@@ -705,16 +646,16 @@ fn an_overflowing_strip_pans_sideways_and_chains_a_vertical_wheel() {
             let items = items(ui);
             Scroll::vertical()
                 .id(page)
-                .size((Sizing::fixed(300.0), Sizing::fixed(150.0)))
+                .size((300.0, 150.0))
                 .show(ui, |ui| {
                     TabStrip::new(&items)
                         .id(strip_id())
                         .selected_idx(0)
-                        .size((Sizing::fixed(90.0), Sizing::HUG))
+                        .size((90.0, Sizing::HUG))
                         .show(ui, |ui, chip| chip.show_label(ui));
                     Block::new()
                         .id_salt("filler")
-                        .size((Sizing::fixed(280.0), Sizing::fixed(filler_h)))
+                        .size((280.0, filler_h))
                         .show(ui);
                 });
         };
@@ -761,20 +702,17 @@ fn an_overflowing_strip_pans_sideways_and_chains_a_vertical_wheel() {
 
 #[test]
 fn travel_needs_focus_inside_the_strip() {
-    let mut h = Harness::mono(SURFACE);
-    strip_frame(&mut h, 0);
-    strip_frame(&mut h, 0);
-    h.ui_mut().clear_focus();
-    h.key(Key::ArrowRight);
-    let keyed = h.frame_value(|ui| {
-        let items = items(ui);
-        TabStrip::new(&items)
-            .id(strip_id())
-            .selected_idx(0)
-            .show(ui, |ui, chip| chip.show_label(ui))
-            .unscanned
-    });
-    assert_eq!(keyed, None);
+    for (focused, want) in [(false, &[][..]), (true, &[TabOperation::Activate(1)])] {
+        let mut h = Harness::acting(SURFACE);
+        let frame = |h: &mut Strips| strip_gives(h, |strip| strip.selected_idx(0));
+        frame(&mut h);
+        if focused {
+            h.command(|commands| commands.focus(strip_id()));
+            frame(&mut h);
+        }
+        h.key(Key::ArrowRight);
+        assert_eq!(frame(&mut h), want, "focused: {focused}");
+    }
 }
 
 /// A focused strip takes Ctrl+Tab and lets bare Tab pass to the app root.
@@ -783,39 +721,45 @@ fn a_focused_strip_cycles_on_ctrl_tab_and_yields_bare_tab() {
     use crate::primitives::input::key_class::KeyFilter;
     use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 
-    let scene = |ui: &mut Ui, probe: Shortcut| {
-        Panel::vstack()
-            .id(WidgetId::from_hash("app-root"))
-            .input_scope(KeyFilter::ACCELERATOR | KeyFilter::FOCUS)
-            .show(ui, |ui| {
-                let at_root = ui.shortcut_pressed(probe);
-                let items = items(ui);
-                let keyed = TabStrip::new(&items)
-                    .id(strip_id())
-                    .selected_idx(0)
-                    .show(ui, |ui, chip| chip.show_label(ui))
-                    .unscanned;
-                (at_root, keyed)
-            })
-            .inner
-    };
-    let ctrl = Modifiers::CTRL;
+    #[derive(Debug, PartialEq)]
+    enum Heard {
+        Root,
+        Strip(TabOperation),
+    }
+
     for (mods, probe_mods, want) in [
-        (Modifiers::default(), ShortcutMods::NONE, (true, None)),
-        (ctrl, ShortcutMods::CTRL, (false, Some(1))),
+        (Modifiers::default(), ShortcutMods::NONE, Heard::Root),
+        (
+            Modifiers::CTRL,
+            ShortcutMods::CTRL,
+            Heard::Strip(TabOperation::Activate(1)),
+        ),
     ] {
         let probe = Shortcut::new(probe_mods, Key::Tab);
-        let mut h = Harness::mono(SURFACE);
-        h.frame(|ui| {
-            scene(ui, probe);
-        });
-        h.ui_mut().set_focus(strip_id());
-        h.frame(|ui| {
-            scene(ui, probe);
-        });
+        let mut h = Harness::acting(SURFACE);
+        let frame = |h: &mut Harness<Heard>| {
+            h.frame(|ui| {
+                Panel::vstack()
+                    .id(WidgetId::from_hash("app-root"))
+                    .input_scope(KeyFilter::ACCELERATOR | KeyFilter::FOCUS)
+                    .show(ui, |ui| {
+                        ui.on_shortcut(probe, |_| Heard::Root);
+                        let items = items(ui);
+                        TabStrip::new(&items)
+                            .id(strip_id())
+                            .selected_idx(0)
+                            .show(ui, |ui, chip| chip.show_label(ui))
+                            .on_event(ui, Heard::Strip);
+                    });
+            });
+            h.take_actions()
+        };
+        frame(&mut h);
+        h.command(|commands| commands.focus(strip_id()));
+        assert_eq!(frame(&mut h), []);
         h.hold_modifiers(mods);
         h.key(Key::Tab);
-        assert_eq!(h.frame_value(|ui| scene(ui, probe)), want, "{mods:?}");
+        assert_eq!(frame(&mut h), [want], "{mods:?}");
     }
 }
 
@@ -859,7 +803,7 @@ fn a_drop_slot_and_its_caret_read_uncut_chip_extents() {
                     caret: Some(slot),
                     carrying: false,
                 })
-                .size((Sizing::fixed(120.0), Sizing::HUG))
+                .size((120.0, Sizing::HUG))
                 .show(ui, |ui, chip| chip.show_label(ui));
         }
     };
@@ -930,70 +874,90 @@ fn a_drop_slot_and_its_caret_read_uncut_chip_extents() {
 
 const PAGES: [&str; 3] = ["Color", "Geometry", "Metadata"];
 
-#[derive(Debug, Default, PartialEq)]
-struct Edges {
-    changed: bool,
-    activated: Option<usize>,
-    closed: Option<usize>,
-    reordered: Option<TabMove>,
-    dragging: Option<usize>,
+/// What an app keeps of a view: its pages and the one that shows.
+#[derive(Debug)]
+struct Pages {
+    shown: usize,
+    names: Vec<&'static str>,
 }
 
-impl<R> From<TabbedViewResponse<R>> for Edges {
-    fn from(response: TabbedViewResponse<R>) -> Self {
+impl Pages {
+    fn showing(shown: usize) -> Self {
         Self {
-            changed: response.changed,
-            activated: response.activated,
-            closed: response.closed,
-            reordered: response.reordered,
-            dragging: response.dragging,
+            shown,
+            names: PAGES.to_vec(),
         }
     }
 }
 
-/// Clicking a chip writes the bound index and records the page the same frame.
-#[test]
-fn a_tabbed_view_writes_its_binding_and_shows_the_new_page() {
-    let mut h = Harness::mono(SURFACE);
-    let view = WidgetId::from_hash("test.view");
-    let mut page = 0usize;
-    let mut drawn = 0usize;
-    let record = |ui: &mut Ui, page: &mut usize, drawn: &mut usize| -> Edges {
-        TabbedView::new(page, &PAGES)
-            .id(view)
-            .closable(false)
-            .show(ui, |ui, idx| {
-                *drawn = idx;
-                Text::new(PAGES[idx]).id_salt("body").show(ui);
-            })
-            .into()
-    };
-    h.prime(2, |ui| {
-        record(ui, &mut page, &mut drawn);
-    });
-    assert_eq!((page, drawn), (0, 0));
+impl Moves<Pages> for TabOperation {
+    fn apply(&self, pages: &mut Pages) {
+        Self::apply(*self, &mut pages.shown, &mut pages.names);
+    }
+}
 
-    let strip = view.with("strip");
-    h.click(TabStrip::chip_id(strip, TabKey::of(2_u64)));
-    let action = h.frame_value(|ui| record(ui, &mut page, &mut drawn));
+/// One frame of the view `show` records over `pages`, whose app carries out what it gives: what it
+/// gave, and the slot the body drew.
+fn view_gives(
+    h: &mut Strips,
+    pages: &mut Pages,
+    show: impl Fn(&mut ui::Ui<TabOperation>, &Pages) -> InnerResponse<Option<usize>, TabOperation>,
+) -> (Vec<TabOperation>, Option<usize>) {
+    let mut drawn = None;
+    let given = h.frame_over(pages, |ui, pages| {
+        let shown = show(ui, pages);
+        drawn = shown.inner;
+        shown.response.on_event(ui, |operation| operation);
+    });
+    (given, drawn)
+}
+
+/// A click of a chip shows its page in the frame that brings the click.
+#[test]
+fn a_tabbed_view_shows_the_page_a_click_picks_in_its_frame() {
+    let view = WidgetId::from_hash("test.view");
+    let strip = TabbedView::strip_id(view);
+    let mut h = Harness::acting(SURFACE);
+    let mut pages = Pages::showing(0);
+    let mut frame = |h: &mut Strips| {
+        view_gives(h, &mut pages, |ui, pages| {
+            TabbedView::new(pages.shown, &pages.names, |name| name)
+                .id(view)
+                .show(ui, |_, idx| idx)
+        })
+    };
+    assert_eq!(frame(&mut h), (vec![], Some(0)));
+    h.click(TabStrip::chip_id(strip, TabKey::of(2_usize)));
+    assert_eq!(frame(&mut h), (vec![TabOperation::Activate(2)], Some(2)),);
     assert_eq!(
-        action,
-        Edges {
-            changed: true,
-            activated: Some(2),
-            ..Edges::default()
-        }
+        h.rect(TabStrip::close_id(strip, TabKey::of(2_usize))),
+        None,
+        "no close button unless asked for",
     );
-    assert_eq!(
-        (page, drawn),
-        (2, 2),
-        "the binding moved and the body drew the new page on the same frame"
-    );
-    assert!(
-        h.rect(TabStrip::close_id(strip, TabKey::of(0_u64)))
-            .is_none(),
-        "closable(false) records no close button",
-    );
+}
+
+/// A row for activations alone takes no close and no move.
+#[test]
+fn an_activation_row_takes_nothing_else() {
+    let mut h = Harness::acting(SURFACE);
+    h.ui_mut().theme_mut().tabs.close_shown = CloseShown::Always;
+    let frame = |h: &mut Harness<usize>| {
+        h.frame(|ui| {
+            let items = items(ui);
+            TabStrip::new(&items)
+                .id(strip_id())
+                .selected_idx(0)
+                .show(ui, |ui, chip| chip.show_label(ui))
+                .on_activate(ui, |slot| slot);
+        });
+        h.take_actions()
+    };
+    frame(&mut h);
+    let key = TabKey::of(20_u64);
+    h.click(TabStrip::close_id(strip_id(), key));
+    assert_eq!(frame(&mut h), [0_usize; 0]);
+    h.click(TabStrip::chip_id(strip_id(), key));
+    assert_eq!(frame(&mut h), [1]);
 }
 
 /// Each page's body has the widget state of its own page, though both record the same widgets: the
@@ -1003,9 +967,8 @@ fn two_pages_share_no_widget_state() {
     let offsets = Cell::new((0, 0.0));
     let mut h = Harness::mono(SURFACE);
     let mut frames = |page: usize, set: Option<f32>| {
-        let mut page = page;
         h.prime(2, |ui| {
-            TabbedView::new(&mut page, &PAGES)
+            TabbedView::new(page, &PAGES, |name| name)
                 .id(WidgetId::from_hash("test.state"))
                 .show(ui, |ui, idx| {
                     let scroll = Scroll::vertical().id_salt("list").size(SizeSpec::FILL);
@@ -1014,7 +977,9 @@ fn two_pages_share_no_widget_state() {
                     });
                     let id = shown.response.id;
                     if let Some(offset) = set {
-                        Scroll::set_offset(ui, id, Vec2::new(0.0, offset));
+                        ui.with_state::<ScrollState, _>(id, |_, state| {
+                            state.set_offset(Vec2::new(0.0, offset));
+                        });
                     }
                     offsets.set((idx, Scroll::offset(ui, id).y));
                 });
@@ -1026,33 +991,25 @@ fn two_pages_share_no_widget_state() {
     assert_eq!(frames(1, None), (1, 0.0));
 }
 
-/// An out-of-range page index shows the last page without rewriting the binding;
-/// an empty list records a strip with no page. What the body returns is the response's `inner`.
+/// An out-of-range page index shows the last page; an empty list records a strip with no page. What
+/// the body returns is the response's `inner`.
 #[test]
 fn a_stale_page_shows_the_last_one_and_no_pages_show_none() {
     let mut h = Harness::mono(SURFACE);
     let view = WidgetId::from_hash("test.stale");
-    let mut page = 7usize;
-    let drawn = h.frame_value(|ui| {
-        TabbedView::new(&mut page, &PAGES)
-            .id(view)
-            .show(ui, |_, idx| idx)
-            .inner
-    });
-    assert_eq!((page, drawn), (7, Some(2)));
-
-    let no_tabs: [&str; 0] = [];
-    let drawn = h.frame_value(|ui| {
-        TabbedView::new(&mut page, &no_tabs)
-            .id(view)
-            .show(ui, |_, idx| idx)
-            .inner
-    });
-    assert_eq!((page, drawn), (7, None));
-    assert!(
-        h.rect(view.with("strip")).is_some(),
-        "the strip still records"
-    );
+    for (pages, shows) in [(&PAGES[..], Some(2)), (&[], None)] {
+        let drawn = h.frame_value(|ui| {
+            TabbedView::new(7, pages, |name| name)
+                .id(view)
+                .show(ui, |_, idx| idx)
+                .inner
+        });
+        assert_eq!(drawn, shows);
+        assert!(
+            h.rect(TabbedView::strip_id(view)).is_some(),
+            "the strip still records"
+        );
+    }
 }
 
 /// A strip's selection is coerced the same way.
@@ -1070,85 +1027,80 @@ fn a_stale_strip_selection_caps_the_last_chip() {
     assert_eq!([10, 20, 30].map(capped), [false, false, true]);
 }
 
-/// A drag release over another slot reports the move (the view can't reorder
-/// a shared slice) and moves the bound index with it; gaps beside the chip
-/// are no move, off-strip is no drop. A view that is not draggable carries nothing.
+/// A drag let go over another slot gives the move, and the app's pages move ahead of the record;
+/// the gaps beside the chip are no move, off the strip is no drop, and a view that is not draggable
+/// carries nothing.
 #[test]
-fn a_draggable_view_reports_the_slot_a_drag_released_over() {
-    type Release = fn(&Harness, WidgetId) -> Vec2;
-
+fn a_draggable_view_gives_the_slot_a_drag_lets_go_over() {
     let view = WidgetId::from_hash("test.reorder");
-    let strip = view.with("strip");
-    let record = |ui: &mut Ui, page: &mut usize, draggable: bool| -> Edges {
-        TabbedView::new(page, &PAGES)
-            .id(view)
-            .draggable(draggable)
-            .show(ui, |ui, _| {
-                Panel::vstack()
-                    .id_salt("page")
-                    .size(SizeSpec::FILL)
-                    .show(ui, |_| {});
-            })
-            .into()
-    };
-    let reordered = Edges {
-        changed: true,
-        reordered: Some(TabMove { from: 0, to: 3 }),
-        ..Edges::default()
-    };
-    let past_the_last: Release = |h, strip| {
-        let onto = h.center_of(TabStrip::chip_id(strip, TabKey::of(2_u64)));
-        Vec2::new(onto.x + 4.0, onto.y)
-    };
-    let rows: [(&str, bool, Release, Edges, usize); 4] = [
-        ("not draggable", false, past_the_last, Edges::default(), 0),
+    let strip = TabbedView::strip_id(view);
+    let moved = [TabOperation::Move(TabMove { from: 0, to: 3 })];
+    let moved_names = ["Geometry", "Metadata", "Color"];
+    for (label, draggable, onto, off, want, shown, names) in [
+        (
+            "not draggable",
+            false,
+            2,
+            Vec2::new(4.0, 0.0),
+            &[][..],
+            0,
+            PAGES,
+        ),
         (
             "past the last center: the append",
             true,
-            past_the_last,
-            reordered,
             2,
+            Vec2::new(4.0, 0.0),
+            &moved,
+            2,
+            moved_names,
         ),
         (
             "just past its own center: the gap beside it",
             true,
-            |h, strip| {
-                let own = h.center_of(TabStrip::chip_id(strip, TabKey::of(0_u64)));
-                Vec2::new(own.x + 4.0, own.y)
-            },
-            Edges::default(),
             0,
+            Vec2::new(4.0, 0.0),
+            &[],
+            0,
+            PAGES,
         ),
         (
             "deep in the page: off the strip",
             true,
-            |h, strip| {
-                let onto = h.center_of(TabStrip::chip_id(strip, TabKey::of(2_u64)));
-                Vec2::new(onto.x + 4.0, onto.y + 120.0)
-            },
-            Edges::default(),
+            2,
+            Vec2::new(4.0, 120.0),
+            &[],
             0,
+            PAGES,
         ),
-    ];
-    for (label, draggable, release, want, page_after) in rows {
-        let mut h = Harness::mono(SURFACE);
-        let mut page = 0usize;
-        h.prime(2, |ui| {
-            record(ui, &mut page, draggable);
-        });
-        h.press(
-            TabStrip::chip_id(strip, TabKey::of(0_u64)),
-            PointerButton::Left,
-        );
-        h.drag_to(release(&h, strip));
-        h.frame(|ui| {
-            record(ui, &mut page, draggable);
-        });
+    ] {
+        let mut h = Harness::acting(SURFACE);
+        let mut pages = Pages::showing(0);
+        let mut frame = |h: &mut Strips| {
+            view_gives(h, &mut pages, |ui, pages| {
+                TabbedView::new(pages.shown, &pages.names, |name| name)
+                    .id(view)
+                    .draggable(draggable)
+                    .show(ui, |_, idx| idx)
+            })
+        };
+        frame(&mut h);
+        let chip = |slot: usize| TabStrip::chip_id(strip, TabKey::of(slot));
+        h.press(chip(0), PointerButton::Left);
+        h.drag_to(h.center_of(chip(onto)) + off);
+        assert_eq!(frame(&mut h), (vec![], Some(0)), "{label}");
         h.release(PointerButton::Left);
-        let action = h.frame_value(|ui| record(ui, &mut page, draggable));
-        assert_eq!(action, want, "{label}");
-        assert_eq!(page, page_after, "{label}: the bound page");
+        assert_eq!(frame(&mut h), (want.to_vec(), Some(shown)), "{label}");
+        assert_eq!(pages.names, names, "{label}");
     }
+}
+
+/// What a frame of a strip shows of a carry: the slot of the tab carried, by the keys `tabs`, and
+/// whether its caret stands.
+fn carried<A: 'static>(h: &Harness<A>, strip: WidgetId, tabs: &[TabKey]) -> (Option<usize>, bool) {
+    let carried = TabStrip::dragging(h.ui(), strip);
+    let slot = carried.map(|key| tabs.iter().position(|&tab| tab == key).expect("its tab"));
+    (slot, h.rect(strip.with("caret")).is_some())
 }
 
 /// A carried tab that leaves the strip mid-drag ends the carry: its caret goes at once, and the
@@ -1156,132 +1108,114 @@ fn a_draggable_view_reports_the_slot_a_drag_released_over() {
 #[test]
 fn a_carried_tab_that_leaves_the_strip_ends_its_carry() {
     let view = WidgetId::from_hash("test.gone");
-    let strip = view.with("strip");
-    let caret = strip.with("caret");
-    let record = |ui: &mut Ui, pages: &[&str]| -> Edges {
-        let mut page = 0usize;
-        TabbedView::new(&mut page, pages)
-            .id(view)
-            .draggable(true)
-            .show(ui, |_, _| {})
-            .into()
+    let strip = TabbedView::strip_id(view);
+    let keys = [0_usize, 1, 2].map(TabKey::of);
+    let mut h = Harness::acting(SURFACE);
+    let frame = |h: &mut Strips, pages: &[&str]| {
+        h.frame(|ui| {
+            TabbedView::new(0, pages, |name| name)
+                .id(view)
+                .draggable(true)
+                .show(ui, |_, _| {})
+                .response
+                .on_event(ui, |operation| operation);
+        });
+        (h.take_actions(), carried(h, strip, &keys))
     };
-    let mut h = Harness::mono(SURFACE);
-    h.prime(2, |ui| {
-        record(ui, &PAGES);
-    });
-    h.press(
-        TabStrip::chip_id(strip, TabKey::of(2_u64)),
-        PointerButton::Left,
-    );
-    let onto = h.center_of(TabStrip::chip_id(strip, TabKey::of(0_u64)));
-    h.drag_to(Vec2::new(onto.x - 4.0, onto.y));
-    h.prime(2, |ui| {
-        record(ui, &PAGES);
-    });
-    assert!(h.rect(caret).is_some(), "the carried chip marks its slot");
-    assert_eq!(h.frame_value(|ui| record(ui, &PAGES)).dragging, Some(2));
-
-    let gone = h.frame_value(|ui| record(ui, &PAGES[..2]));
-    assert_eq!(gone, Edges::default());
-    assert!(h.rect(caret).is_none(), "no carry, so no caret");
-
-    let back = h.frame_value(|ui| record(ui, &PAGES));
-    assert_eq!(back.dragging, None, "the carry ended when its tab left");
-    assert!(h.rect(caret).is_none());
+    frame(&mut h, &PAGES);
+    h.press(TabStrip::chip_id(strip, keys[2]), PointerButton::Left);
+    h.drag_to(h.center_of(TabStrip::chip_id(strip, keys[0])) - Vec2::new(4.0, 0.0));
+    assert_eq!(frame(&mut h, &PAGES), (vec![], (Some(2), true)));
+    assert_eq!(frame(&mut h, &PAGES), (vec![], (Some(2), true)));
+    assert_eq!(frame(&mut h, &PAGES[..2]), (vec![], (None, false)));
+    assert_eq!(frame(&mut h, &PAGES), (vec![], (None, false)), "it is back");
     h.release(PointerButton::Left);
-    assert_eq!(h.frame_value(|ui| record(ui, &PAGES)), Edges::default());
+    assert_eq!(frame(&mut h, &PAGES), (vec![], (None, false)));
 }
 
-/// A strip disabled mid-drag ends its carry, as its chip reports no release: enabled again, a
-/// release over another slot reorders nothing, and the next drag carries its own tab.
+/// A strip disabled mid-drag shows no carry, and a release meanwhile moves nothing: enabled again,
+/// the next drag carries its own tab.
 #[test]
-fn a_strip_disabled_mid_drag_ends_its_carry() {
-    let caret = strip_id().with("caret");
-    let record = |h: &mut Harness, disabled: bool| {
-        h.frame_value(|ui| {
+fn a_release_over_a_disabled_strip_moves_nothing() {
+    let keys = [10_u64, 20, 30].map(TabKey::of);
+    let mut h = Harness::acting(SURFACE);
+    let frame = |h: &mut Strips, disabled: bool| {
+        h.frame(|ui| {
             let mut items = items(ui);
             for item in &mut items {
                 item.draggable = true;
             }
-            let hit = TabStrip::new(&items)
+            TabStrip::new(&items)
                 .id(strip_id())
                 .selected_idx(0)
                 .disabled(disabled)
-                .show(ui, |ui, chip| chip.show_label(ui));
-            (hit.dragging, hit.reordered)
-        })
+                .show(ui, |ui, chip| chip.show_label(ui))
+                .on_event(ui, |operation| operation);
+        });
+        (h.take_actions(), carried(h, strip_id(), &keys))
     };
-    let mut h = Harness::mono(SURFACE);
-    record(&mut h, false);
-    record(&mut h, false);
-    let chip = |key: u64| TabStrip::chip_id(strip_id(), TabKey::of(key));
-    let onto = h.center_of(chip(10)) - Vec2::new(4.0, 0.0);
-    h.press(chip(30), PointerButton::Left);
+    frame(&mut h, false);
+    let chip = |slot: usize| TabStrip::chip_id(strip_id(), keys[slot]);
+    let onto = h.center_of(chip(0)) - Vec2::new(4.0, 0.0);
+    h.press(chip(2), PointerButton::Left);
     h.drag_to(onto);
-    record(&mut h, false);
-    assert_eq!(record(&mut h, false), (Some(2), None), "carried");
-    assert!(h.rect(caret).is_some());
+    assert_eq!(frame(&mut h, false), (vec![], (Some(2), true)));
 
-    assert_eq!(record(&mut h, true), (None, None), "the frame it disables");
-    assert!(h.rect(caret).is_none(), "no carry, so no caret");
+    assert_eq!(frame(&mut h, true), (vec![], (None, false)));
     h.release(PointerButton::Left);
-    assert_eq!(record(&mut h, true), (None, None));
-    assert_eq!(record(&mut h, false), (None, None));
+    assert_eq!(frame(&mut h, true), (vec![], (None, false)));
+    assert_eq!(frame(&mut h, false), (vec![], (None, false)), "enabled");
 
-    h.press(chip(20), PointerButton::Left);
+    h.press(chip(1), PointerButton::Left);
     h.drag_to(onto);
-    record(&mut h, false);
-    assert_eq!(record(&mut h, false), (Some(1), None), "its own tab");
+    assert_eq!(frame(&mut h, false), (vec![], (Some(1), true)), "its own");
     h.release(PointerButton::Left);
-    assert_eq!(
-        record(&mut h, false),
-        (None, Some(TabMove { from: 1, to: 0 }))
-    );
+    let moved = TabOperation::Move(TabMove { from: 1, to: 0 });
+    assert_eq!(frame(&mut h, false), (vec![moved], (None, false)));
 }
 
-/// A drag shows the strip's caret at the slot under the pointer and reports the carried page,
-/// and Escape cancels it: the caret and the report go, and the release reorders nothing.
+/// Escape ends a drag, whether the focus is in the strip or the app moved it out meanwhile: the
+/// caret goes, and the release moves nothing.
 #[test]
-fn an_escape_cancels_a_view_drag_and_its_caret() {
-    let view = WidgetId::from_hash("test.cancel");
-    let strip = view.with("strip");
-    let caret = strip.with("caret");
-    let record = |ui: &mut Ui, page: &mut usize| -> Edges {
-        TabbedView::new(page, &PAGES)
-            .id(view)
-            .draggable(true)
-            .show(ui, |_, _| {})
-            .into()
-    };
-    let mut h = Harness::mono(SURFACE);
-    let mut page = 0usize;
-    h.prime(2, |ui| {
-        record(ui, &mut page);
-    });
-    h.press(
-        TabStrip::chip_id(strip, TabKey::of(0_u64)),
-        PointerButton::Left,
-    );
-    let onto = h.center_of(TabStrip::chip_id(strip, TabKey::of(2_u64)));
-    h.drag_to(Vec2::new(onto.x + 4.0, onto.y));
-    h.prime(2, |ui| {
-        record(ui, &mut page);
-    });
-    assert!(h.rect(caret).is_some(), "the carried chip marks its slot");
-    assert_eq!(
-        h.frame_value(|ui| record(ui, &mut page)).dragging,
-        Some(0),
-        "the carried page"
-    );
-
-    h.key(Key::Escape);
-    let cancelled = h.frame_value(|ui| record(ui, &mut page));
-    assert!(h.rect(caret).is_none(), "Escape takes the caret away");
-    assert_eq!(cancelled.dragging, None, "Escape ends the carry");
-    h.release(PointerButton::Left);
-    assert_eq!(h.frame_value(|ui| record(ui, &mut page)), Edges::default());
-    assert_eq!(page, 0, "the cancelled drag moved nothing");
+fn an_escape_ends_a_drag_wherever_the_focus_is() {
+    let other = WidgetId::from_hash("other");
+    let keys = [10_u64, 20, 30].map(TabKey::of);
+    for moved_out in [false, true] {
+        let mut h = Harness::acting(SURFACE);
+        let frame = |h: &mut Strips| {
+            h.frame(|ui| {
+                let mut items = items(ui);
+                items[0].draggable = true;
+                TabStrip::new(&items)
+                    .id(strip_id())
+                    .show(ui, |ui, chip| chip.show_label(ui))
+                    .on_event(ui, |operation| operation);
+                Block::new()
+                    .id(other)
+                    .size((10.0, 10.0))
+                    .sense(Sense::CLICK)
+                    .focusable(true)
+                    .show(ui);
+            });
+            (h.take_actions(), carried(h, strip_id(), &keys))
+        };
+        frame(&mut h);
+        h.press(TabStrip::chip_id(strip_id(), keys[0]), PointerButton::Left);
+        h.drag_to(h.center_of(TabStrip::chip_id(strip_id(), keys[2])) + Vec2::new(4.0, 0.0));
+        assert_eq!(frame(&mut h), (vec![], (Some(0), true)));
+        if moved_out {
+            h.command(|commands| commands.focus(other));
+            assert_eq!(frame(&mut h), (vec![], (Some(0), true)));
+        }
+        assert_eq!(
+            h.ui().focused(),
+            Some(if moved_out { other } else { strip_id() })
+        );
+        h.key(Key::Escape);
+        assert_eq!(frame(&mut h), (vec![], (None, false)), "{moved_out}");
+        h.release(PointerButton::Left);
+        assert_eq!(frame(&mut h), (vec![], (None, false)), "{moved_out}");
+    }
 }
 
 /// Escape while a chip is carried is the strip's, not the dialog's around it, from the frame after
@@ -1289,134 +1223,91 @@ fn an_escape_cancels_a_view_drag_and_its_caret() {
 #[test]
 fn an_escape_that_ends_a_drag_leaves_the_dialog_open() {
     let view = WidgetId::from_hash("test.dialog-view");
-    let mut page = 0usize;
-    let mut h = Harness::mono(SURFACE);
-    let mut frame = |h: &mut Harness| {
-        let mut dragging = None;
-        let passes = h.frame_passes(|ui| {
+    let strip = TabbedView::strip_id(view);
+    let mut h = Harness::acting(SURFACE);
+    let frame = |h: &mut Harness<OverlayClose>| {
+        h.frame(|ui| {
             Modal::new()
                 .id(WidgetId::from_hash("dialog"))
                 .show(ui, |ui| {
-                    dragging = TabbedView::new(&mut page, &PAGES)
+                    TabbedView::new(0, &PAGES, |name| name)
                         .id(view)
                         .size((300.0, 200.0))
                         .draggable(true)
-                        .show(ui, |_, _| {})
-                        .dragging;
+                        .show(ui, |_, _| {});
                 })
-                .closed()
+                .response
+                .on_close(ui, |how| how);
         });
-        (dragging, passes.count_where(|&closed| closed) > 0)
+        let dragging = TabStrip::dragging(h.ui(), strip).is_some();
+        (dragging, h.take_actions())
     };
-    for _ in 0..2 {
-        frame(&mut h);
-    }
-    let chip = TabStrip::chip_id(view.with("strip"), TabKey::of(0_u64));
-    let at = h.center_of(chip);
+    frame(&mut h);
+    let at = h.center_of(TabStrip::chip_id(strip, TabKey::of(0_usize)));
     h.press(at, PointerButton::Left);
     frame(&mut h);
     h.drag_to(at + Vec2::new(60.0, 0.0));
-    assert_eq!(frame(&mut h), (Some(0), false), "premise");
+    assert_eq!(frame(&mut h), (true, vec![]), "premise");
     h.key(Key::Escape);
-    assert_eq!(frame(&mut h), (None, false), "the drag ends");
+    assert_eq!(frame(&mut h), (false, vec![]), "the drag ends");
     h.release(PointerButton::Left);
-    assert_eq!(frame(&mut h), (None, false));
+    assert_eq!(frame(&mut h), (false, vec![]));
     h.key(Key::Escape);
-    assert_eq!(frame(&mut h), (None, true), "the dialog closes");
+    assert_eq!(frame(&mut h), (false, vec![OverlayClose::Dismissed]));
 }
 
-/// A close rewrites the binding for the collection after the removal, so a caller that removes
-/// the page keeps showing the right one: [Color, Geometry, Metadata] showing `page`, closing
-/// `closed`. The response reports a change only where the index moved: closing page 0 while 0
-/// shows keeps index 0 on the next page, Geometry.
+/// A click of a close button shows the pages left in its own frame, and none of them gives a second
+/// close under the button still held.
 #[test]
-fn a_close_moves_the_binding_with_the_shown_page() {
+fn a_close_shows_the_pages_left_in_its_frame() {
     let view = WidgetId::from_hash("test.close");
-    let strip = view.with("strip");
-    let record = |ui: &mut Ui,
-                  bound: &mut usize,
-                  pages: &mut Vec<&'static str>,
-                  drawn: &mut &'static str| {
-        let edges: Edges = TabbedView::new(bound, pages.as_slice())
-            .id(view)
-            .closable(true)
-            .show(ui, |_, idx| *drawn = pages[idx])
-            .into();
-        if let Edges {
-            closed: Some(idx), ..
-        } = edges
-        {
-            pages.remove(idx);
-        }
-        edges
+    let strip = TabbedView::strip_id(view);
+    let mut h = Harness::acting(SURFACE);
+    h.ui_mut().theme_mut().tabs.close_shown = CloseShown::Always;
+    let mut pages = Pages::showing(2);
+    let mut frame = |h: &mut Strips| {
+        view_gives(h, &mut pages, |ui, pages| {
+            TabbedView::new(pages.shown, &pages.names, |name| name)
+                .id(view)
+                .closable(true)
+                .show(ui, |_, idx| idx)
+        })
     };
-    for (page, closed, want, shows) in [
-        (2, 0, 1, "Metadata"),
-        (2, 2, 1, "Geometry"),
-        (0, 0, 0, "Geometry"),
-        (1, 2, 1, "Geometry"),
-    ] {
-        let mut bound = page;
-        let mut pages = PAGES.to_vec();
-        let mut drawn = "";
-        let mut h = Harness::mono(SURFACE);
-        h.ui_mut().theme_mut().tabs.close_shown = CloseShown::Always;
-        h.prime(2, |ui| {
-            record(ui, &mut bound, &mut pages, &mut drawn);
-        });
-        h.click(TabStrip::close_id(strip, TabKey::of(closed)));
-        let action = h.frame_value(|ui| record(ui, &mut bound, &mut pages, &mut drawn));
-        assert_eq!(
-            action,
-            Edges {
-                changed: want != page,
-                closed: Some(closed),
-                ..Edges::default()
-            }
-        );
-        assert_eq!(bound, want, "showing {page}, closing {closed}");
-        h.frame(|ui| {
-            record(ui, &mut bound, &mut pages, &mut drawn);
-        });
-        assert_eq!(drawn, shows, "showing {page}, closing {closed}");
-    }
+    frame(&mut h);
+    h.click(TabStrip::close_id(strip, TabKey::of(0_usize)));
+    assert_eq!(frame(&mut h), (vec![TabOperation::Close(0)], Some(1)));
+    assert_eq!(frame(&mut h), (vec![], Some(1)));
+    assert_eq!(pages.names, PAGES[1..]);
 }
 
 /// A keyed view names chips by page, not slot, for ids and drags.
 #[test]
 fn a_keyed_view_keeps_each_chip_with_its_page() {
     let view = WidgetId::from_hash("test.keyed");
-    let strip = view.with("strip");
+    let strip = TabbedView::strip_id(view);
     let chip = |name: &str| TabStrip::chip_id(strip, TabKey::of(name));
-    let record = |ui: &mut Ui, page: &mut usize, pages: &[&str]| -> Edges {
-        TabbedView::new(page, pages)
-            .id(view)
-            .draggable(true)
-            .keyed(|name: &&str| *name)
-            .show(ui, |ui, _| {
-                Panel::vstack()
-                    .id_salt("page")
-                    .size(SizeSpec::FILL)
-                    .show(ui, |_| {});
-            })
-            .into()
+    let mut pages = Pages::showing(0);
+    let frame = |h: &mut Strips, pages: &mut Pages| {
+        view_gives(h, pages, |ui, pages| {
+            TabbedView::new(pages.shown, &pages.names, |name| name)
+                .id(view)
+                .draggable(true)
+                .keyed(|name: &&str| *name)
+                .show(ui, |_, idx| idx)
+        })
     };
 
-    let mut h = Harness::mono(SURFACE);
-    let mut page = 0usize;
-    h.prime(2, |ui| {
-        record(ui, &mut page, &PAGES);
-    });
+    let mut h = Harness::acting(SURFACE);
+    frame(&mut h, &mut pages);
     let geometry_before = h.rect(chip("Geometry")).expect("Geometry's chip");
     let color = h.rect(chip("Color")).expect("Color's chip");
     assert!(
-        h.rect(TabStrip::chip_id(strip, TabKey::of(1_u64)))
+        h.rect(TabStrip::chip_id(strip, TabKey::of(1_usize)))
             .is_none(),
         "no index keys"
     );
-    h.frame(|ui| {
-        record(ui, &mut page, &PAGES[1..]);
-    });
+    pages.names.remove(0);
+    frame(&mut h, &mut pages);
     let geometry_after = h.rect(chip("Geometry")).expect("Geometry's chip survives");
     assert_eq!(
         geometry_after.min.x, color.min.x,
@@ -1424,28 +1315,18 @@ fn a_keyed_view_keeps_each_chip_with_its_page() {
     );
     assert!(geometry_after.min.x < geometry_before.min.x);
 
-    let mut h = Harness::mono(SURFACE);
-    let mut page = 0usize;
-    h.prime(2, |ui| {
-        record(ui, &mut page, &PAGES);
-    });
+    pages = Pages::showing(0);
+    frame(&mut h, &mut pages);
     h.press(chip("Color"), PointerButton::Left);
-    let onto = h.center_of(chip("Metadata"));
-    h.drag_to(Vec2::new(onto.x + 4.0, onto.y));
-    h.frame(|ui| {
-        record(ui, &mut page, &PAGES);
-    });
+    h.drag_to(h.center_of(chip("Metadata")) + Vec2::new(4.0, 0.0));
+    frame(&mut h, &mut pages);
     h.release(PointerButton::Left);
-    let action = h.frame_value(|ui| record(ui, &mut page, &PAGES));
-    assert_eq!(
-        action,
-        Edges {
-            changed: true,
-            reordered: Some(TabMove { from: 0, to: 3 }),
-            ..Edges::default()
-        }
+    let moved = TabOperation::Move(TabMove { from: 0, to: 3 });
+    assert_eq!(frame(&mut h, &mut pages), (vec![moved], Some(2)));
+    assert!(
+        h.rect(chip("Color")).unwrap().min.x > h.rect(chip("Metadata")).unwrap().min.x,
+        "Color stands last"
     );
-    assert_eq!(page, 2, "the bound page followed Color to the end");
 }
 
 /// Where an index lands when `from` moves into gap `to`, for pages [A, B, C, D]; and where
@@ -1493,7 +1374,7 @@ fn a_partly_clipped_chip_raises_the_overflow_chevron() {
                 .id(strip_id())
                 .selected_idx(0)
                 .overflow(TabOverflow::Menu)
-                .size((Sizing::fixed(width), Sizing::HUG))
+                .size((width, Sizing::HUG))
                 .show(ui, |ui, chip| chip.show_label(ui));
         }
     };
@@ -1543,26 +1424,24 @@ fn a_partly_clipped_chip_raises_the_overflow_chevron() {
         [-pitch, 0.0, pitch].map(|dx| Rect::new(8.0 + dx - 1.5, 6.5, 3.0, 3.0)),
     );
 
-    // The chevron opens the menu; its row reports a menu pick, which `activated` merges.
+    // The chevron opens the menu, whose row activates its tab.
+    let mut h = Harness::acting(SURFACE);
+    let picks = |h: &mut Strips| {
+        strip_gives(h, |strip| {
+            strip
+                .selected_idx(0)
+                .overflow(TabOverflow::Menu)
+                .size((half_way, Sizing::HUG))
+        })
+    };
+    picks(&mut h);
     h.click(chevron);
-    h.frame(build(half_way));
-    h.click(strip_id().with("overflow").with(TabKey::of(30_u64)));
-    let picked = h.frame_value(|ui| {
-        let items = items(ui);
-        let r = TabStrip::new(&items)
-            .id(strip_id())
-            .selected_idx(0)
-            .overflow(TabOverflow::Menu)
-            .size((Sizing::fixed(half_way), Sizing::HUG))
-            .show(ui, |ui, chip| chip.show_label(ui));
-        (r.unscanned, r.activated)
-    });
-    assert_eq!(
-        picked,
-        (Some(2), Some(2)),
-        "a menu pick is an unscanned activation"
-    );
+    assert_eq!(picks(&mut h), []);
+    h.click(chevron.with(TabKey::of(30_u64)));
+    assert_eq!(picks(&mut h), [TabOperation::Activate(2)]);
 
+    let mut h = Harness::mono(SURFACE);
+    h.prime(2, build(half_way));
     // Menu state is the chevron's: it comes back closed.
     h.click(chevron);
     h.frame(build(half_way));
@@ -1588,7 +1467,7 @@ fn the_overflow_chevron_goes_where_the_chips_fit_without_it() {
                 .id(strip_id())
                 .selected_idx(0)
                 .overflow(TabOverflow::Menu)
-                .size((Sizing::fixed(width), Sizing::HUG))
+                .size((width, Sizing::HUG))
                 .visibility(visibility)
                 .show(ui, |ui, chip| chip.show_label(ui));
         });
@@ -1630,7 +1509,7 @@ fn the_chip_that_brings_the_chevron_is_shown_whole() {
                 .id(strip_id())
                 .selected_idx(count - 1)
                 .overflow(TabOverflow::Menu)
-                .size((Sizing::fixed(width), Sizing::HUG))
+                .size((width, Sizing::HUG))
                 .show(ui, |ui, chip| chip.show_label(ui));
         });
     };
@@ -1663,10 +1542,9 @@ fn a_new_strip_and_view_have_no_authored_size() {
     use crate::widgets::tabs::tab_strip::TabStrip;
     use crate::widgets::tabs::tabbed_view::TabbedView;
     let mut strip = TabStrip::new(&[]);
-    assert_eq!(strip.configure().widget.authored().size(), None);
-    let mut selected = 0;
-    let mut view = TabbedView::labeled(&mut selected, &["a"], |s: &&str| s);
-    assert_eq!(view.configure().widget.authored().size(), None);
+    assert_eq!(strip.configure().authored().size(), None);
+    let mut view = TabbedView::new(0, &["a"], |s: &&str| s);
+    assert_eq!(view.configure().authored().size(), None);
 }
 
 /// The overflow menu marks the selected chip and a keyboard open lands on its row; `menu_style`
@@ -1686,14 +1564,14 @@ fn the_overflow_menu_opens_on_the_selected_chip_in_its_menu_style() {
                 .selected_idx(1)
                 .overflow(TabOverflow::Menu)
                 .menu_style(styled.then_some(&menu))
-                .size((Sizing::fixed(60.0), Sizing::HUG))
+                .size((60.0, Sizing::HUG))
                 .show(ui, |ui, chip| chip.show_label(ui));
         };
         let mut h = Harness::mono(SURFACE);
         h.prime(2, &mut build);
         h.key(Key::Tab);
         h.frame(&mut build);
-        Menu::open(h.ui_mut(), chevron);
+        h.command(|commands| Menu::open(commands, chevron));
         h.frame(&mut build);
         h.frame(&mut build);
         let height = h
@@ -1701,7 +1579,7 @@ fn the_overflow_menu_opens_on_the_selected_chip_in_its_menu_style() {
             .expect("the menu is open")
             .size
             .h;
-        (h.ui().focus(), height)
+        (h.ui().focused(), height)
     };
     let (focus, plain) = open(false);
     assert_eq!(
@@ -1723,18 +1601,17 @@ fn a_tabbed_view_restyles_its_overflow_menu() {
     let height = |styled: bool| {
         let mut menu = Theme::stock(ColorScheme::Dark).menu;
         menu.padding = menu.padding + Spacing::all(9.0);
-        let mut page = 0;
         let mut build = |ui: &mut Ui| {
-            TabbedView::new(&mut page, &PAGES)
+            TabbedView::new(0, &PAGES, |name| name)
                 .id(view)
                 .overflow(TabOverflow::Menu)
                 .menu_style(styled.then_some(&menu))
-                .size((Sizing::fixed(60.0), Sizing::fixed(80.0)))
+                .size((60.0, 80.0))
                 .show(ui, |_, _| {});
         };
         let mut h = Harness::mono(SURFACE);
         h.prime(2, &mut build);
-        Menu::open(h.ui_mut(), chevron);
+        h.command(|commands| Menu::open(commands, chevron));
         h.frame(&mut build);
         h.rect(Menu::menu_id(chevron))
             .expect("the menu is open")

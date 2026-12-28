@@ -1,17 +1,20 @@
 //! Keyboard focus end to end. Palantir's harness tests hold each behavior a section shows, so the
 //! page carries no list to check by hand.
 
-use crate::appearance::Appearance;
+use palantir::{
+    Axis, Button, Checkbox, ColorButton, ColorPicker, ComboBox, Configure, DragValue, FocusPolicy,
+    FocusRingTheme, Grid, Modal, Panel, PopupTrigger, RadioGroup, Response, SizeSpec, Sizing,
+    Slider, Switch, TabEnd, Text, TextEdit, Track, UiCommands, WidgetId, Window, WindowSettings,
+};
+
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
+use crate::appearance::{Appearance, AppearanceAction};
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::{
-    Axis, Button, Checkbox, ColorButton, ColorPicker, ComboBox, Configure, DragValue, FocusPolicy,
-    FocusRingTheme, Grid, Modal, Panel, PopupTrigger, RadioGroup, SizeSpec, Sizing, Slider, Switch,
-    Text, TextEdit, Track, Ui, WidgetId,
-};
 
 static PLANS: [&str; 3] = ["Free", "Pro", "Team"];
 const LIST: [&str; 5] = ["Inbox", "Drafts", "Sent", "Archive", "Trash"];
@@ -23,8 +26,44 @@ enum Size {
     Large,
 }
 
+/// What a person does at the page, past its fields.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FocusAction {
+    /// The control the page calls `name` has the focus now, or lost it.
+    Note {
+        name: &'static str,
+        gained: bool,
+    },
+    /// Hand the focus to this widget.
+    Move(WidgetId),
+    /// Hand the focus to the form's first control.
+    EnterForm,
+    Clear,
+    /// What a press on nothing does to the focus.
+    SetPolicy(FocusPolicy),
+}
+
+impl FocusAction {
+    pub(crate) fn apply(self, app: &mut AppState, commands: &mut UiCommands) {
+        match self {
+            Self::Note { name, gained } => {
+                let focused = &mut app.pages.focus.focused;
+                if gained {
+                    *focused = Some(name);
+                } else if *focused == Some(name) {
+                    *focused = None;
+                }
+            }
+            Self::Move(id) => commands.focus(id),
+            Self::EnterForm => commands.focus_within(form_id(), TabEnd::First),
+            Self::Clear => commands.clear_focus(),
+            Self::SetPolicy(policy) => app.settings.focus_policy = policy,
+        }
+    }
+}
+
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     name: String,
     email: String,
     subscribe: bool,
@@ -39,7 +78,6 @@ struct State {
     dialog_note: String,
     filters: [bool; 3],
     target: String,
-    policy: FocusPolicy,
     focused: Option<&'static str>,
 }
 
@@ -60,52 +98,39 @@ impl Default for State {
             dialog_note: String::new(),
             filters: [true, false, true],
             target: String::from("select me"),
-            policy: FocusPolicy::default(),
             focused: None,
         }
     }
 }
 
-#[derive(Debug, Default)]
-struct Seen(Option<&'static str>);
-
-impl Seen {
-    const fn note(&mut self, name: &'static str, focused: bool) {
-        if focused {
-            self.0 = Some(name);
-        }
-    }
+/// Have the page say `name` while `response`'s control is in focus.
+fn note<E>(ui: &mut Ui, name: &'static str, response: Response<E>) {
+    response.on_focus(ui, move |gained| {
+        Action::Focus(FocusAction::Note { name, gained })
+    });
 }
 
 fn form_id() -> WidgetId {
     WidgetId::from_hash("showcase::focus::form")
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, look: &mut Appearance) {
-    ui.with_singleton::<State, _>(|ui, s| page(ui, k, s, look));
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    page(ui, k, &app.pages.focus, app);
 }
 
-fn page(ui: &mut Ui, k: Kit, s: &mut State, look: &mut Appearance) {
-    let mut seen = Seen::default();
-
-    tab_order(ui, k, s, &mut seen);
-    order_and_stops(ui, k, &mut seen);
-    arrow_groups(ui, k, s, &mut seen);
-    containment(ui, k, s, &mut seen);
-    programmatic(ui, k, s, &mut seen);
-    policy(ui, k, s);
-    ring(ui, k, look);
-
-    // Responses read last frame's focus, so a change shows one frame late.
-    if seen.0 != s.focused {
-        s.focused = seen.0;
-        ui.request_repaint();
-    }
+fn page(ui: &mut Ui, k: Kit, s: &State, app: &AppState) {
+    tab_order(ui, k, s);
+    order_and_stops(ui, k);
+    arrow_groups(ui, k, s);
+    containment(ui, k, s);
+    programmatic(ui, k, s);
+    policy(ui, k, app.settings.focus_policy);
+    ring(ui, k, &app.appearance);
 }
 
-fn tab_order(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
+fn tab_order(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Tab order")
-        .apis(&[api!(Ui::focus), api!(Ui::is_focus_visible)])
+        .apis(&[api!(Window::focused), api!(Window::is_focus_visible)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -115,24 +140,24 @@ fn tab_order(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
                  keyboard, as CSS's :focus-visible does.",
             );
             scaffold::well(ui, k, |ui| {
-                let focus = match (s.focused, ui.focus()) {
+                let focus = match (s.focused, ui.focused()) {
                     (Some(name), _) => name,
                     (None, Some(_)) => "a control outside this page's demos",
                     (None, None) => "nothing",
                 };
                 scaffold::readout(ui, k, "focused", focus);
-                let via = match (ui.focus(), ui.is_focus_visible()) {
+                let via = match (ui.focused(), ui.is_focus_visible()) {
                     (None, _) => "—",
                     (Some(_), true) => "keyboard — the ring shows",
                     (Some(_), false) => "pointer — no ring",
                 };
                 scaffold::readout(ui, k, "came from", via);
             });
-            form(ui, k, s, seen);
+            form(ui, k, s);
         });
 }
 
-fn form(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
+fn form(ui: &mut Ui, k: Kit, s: &State) {
     const LABELS: [&str; 8] = [
         "Name",
         "Email",
@@ -145,8 +170,8 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
     ];
     Grid::new()
         .id(form_id())
-        .cols([Track::HUG.with_min(90.0), Track::FILL.with_max(320.0)])
-        .rows([Track::HUG; LABELS.len() + 1])
+        .cols(&[Track::HUG.with_min(90.0), Track::FILL.with_max(320.0)])
+        .rows(&[Track::HUG; LABELS.len() + 1])
         .gap(M.space.lg)
         .line_gap(M.space.md)
         .size(SizeSpec::FILL_W)
@@ -158,33 +183,38 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
                     .grid_cell((row as u16, 0))
                     .show(ui);
             }
-            let r = TextEdit::new(&mut s.name)
+            let r = TextEdit::new(&s.name)
                 .placeholder("Ada Lovelace")
                 .grid_cell((0, 1))
                 .size(SizeSpec::FILL_W)
-                .show(ui);
-            seen.note("Name", r.response.focused);
-            let r = TextEdit::new(&mut s.email)
+                .show(ui)
+                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.name, v));
+            note(ui, "Name", r);
+            let r = TextEdit::new(&s.email)
                 .placeholder("ada@example.com")
                 .grid_cell((1, 1))
                 .size(SizeSpec::FILL_W)
-                .show(ui);
-            seen.note("Email", r.response.focused);
-            let r = Checkbox::new(&mut s.subscribe)
+                .show(ui)
+                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.email, v));
+            note(ui, "Email", r);
+            let r = Checkbox::new(s.subscribe)
                 .label("Send me the newsletter")
                 .grid_cell((2, 1))
-                .show(ui);
-            seen.note("Newsletter", r.response.focused);
-            let r = Switch::new(&mut s.dark)
+                .show(ui)
+                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.subscribe, v));
+            note(ui, "Newsletter", r);
+            let r = Switch::new(s.dark)
                 .label("Dark")
                 .grid_cell((3, 1))
-                .show(ui);
-            seen.note("Theme", r.response.focused);
-            let r = Slider::new(&mut s.volume, 0.0..=1.0)
+                .show(ui)
+                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.dark, v));
+            note(ui, "Theme", r);
+            let r = Slider::new(s.volume, 0.0..=1.0)
                 .grid_cell((4, 1))
-                .show(ui);
-            seen.note("Volume", r.response.focused);
-            RadioGroup::new(&mut s.size)
+                .show(ui)
+                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.volume, v));
+            note(ui, "Volume", r);
+            RadioGroup::new(&s.size)
                 .axis(Axis::X)
                 .gap(M.space.md)
                 .grid_cell((5, 1))
@@ -195,34 +225,37 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
                         (Size::Large, "Large"),
                     ] {
                         let r = options.option(value).label(label).show(ui);
-                        seen.note(label, r.response.focused);
+                        note(ui, label, r);
                     }
-                });
-            let r = ComboBox::new(&mut s.plan, PLANS)
+                })
+                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.size, v));
+            let r = ComboBox::new(&s.plan, PLANS, |text| *text)
                 .grid_cell((6, 1))
-                .size((Sizing::fixed(160.0), Sizing::HUG))
-                .show(ui);
-            seen.note("Plan", r.response.focused);
-            let r = DragValue::new(&mut s.seats)
+                .size((160.0, Sizing::HUG))
+                .show(ui)
+                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.plan, v));
+            note(ui, "Plan", r);
+            let r = DragValue::new(s.seats)
                 .range(1.0..=50.0)
                 .speed(0.1)
                 .grid_cell((7, 1))
-                .size((Sizing::fixed(100.0), Sizing::HUG))
-                .show(ui);
-            seen.note("Seats", r.response.focused);
+                .size((100.0, Sizing::HUG))
+                .show(ui)
+                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.seats, v));
+            note(ui, "Seats", r);
             Panel::hstack()
                 .gap(M.space.sm)
                 .grid_cell((8, 1))
                 .show(ui, |ui| {
                     let r = Button::new().label("Submit").show(ui);
-                    seen.note("Submit", r.focused);
+                    note(ui, "Submit", r);
                     let r = Button::new().label("Cancel").show(ui);
-                    seen.note("Cancel", r.focused);
+                    note(ui, "Cancel", r);
                 });
         });
 }
 
-fn order_and_stops(ui: &mut Ui, k: Kit, seen: &mut Seen) {
+fn order_and_stops(ui: &mut Ui, k: Kit) {
     Section::new("Order and stops")
         .apis(&[
             api!(Button::tab_idx),
@@ -239,20 +272,20 @@ fn order_and_stops(ui: &mut Ui, k: Kit, seen: &mut Seen) {
             );
             scaffold::row(ui, |ui| {
                 let r = Button::new().label("tab_idx −1").tab_idx(-1).show(ui);
-                seen.note("tab_idx −1", r.focused);
+                note(ui, "tab_idx −1", r);
                 let r = Button::new().label("tab_idx 1").tab_idx(1).show(ui);
-                seen.note("tab_idx 1", r.focused);
+                note(ui, "tab_idx 1", r);
                 let r = Button::new()
                     .label("tab_stop(false)")
                     .tab_stop(false)
                     .show(ui);
-                seen.note("tab_stop(false)", r.focused);
+                note(ui, "tab_stop(false)", r);
                 Button::new().label("disabled").disabled(true).show(ui);
             });
         });
 }
 
-fn arrow_groups(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
+fn arrow_groups(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Arrow groups")
         .apis(&[api!(Panel::arrow_focus)])
         .show(ui, k, |ui| {
@@ -271,23 +304,23 @@ fn arrow_groups(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
                 .show(ui, |ui| {
                     for label in ["Bold", "Italic", "Underline"] {
                         let r = Button::new().id_salt(label).label(label).show(ui);
-                        seen.note(label, r.focused);
+                        note(ui, label, r);
                     }
-                    let r = TextEdit::new(&mut s.search)
+                    let r = TextEdit::new(&s.search)
                         .placeholder("search")
-                        .size((Sizing::fixed(160.0), Sizing::HUG))
-                        .show(ui);
-                    seen.note("search", r.response.focused);
-                    let r = Button::new().label("Clear").show(ui);
-                    if r.clicked() {
-                        s.search.clear();
-                    }
-                    seen.note("Clear", r.focused);
+                        .size((160.0, Sizing::HUG))
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|pages| &mut pages.focus.search, v));
+                    note(ui, "search", r);
+                    let r = Button::new().label("Clear").show(ui).on_click(ui, |_| {
+                        Action::set(|pages| &mut pages.focus.search, String::new())
+                    });
+                    note(ui, "Clear", r);
                 });
             Panel::vstack()
                 .gap(M.space.xxs)
                 .padding(M.space.sm)
-                .size((Sizing::fixed(200.0), Sizing::HUG))
+                .size((200.0, Sizing::HUG))
                 .chrome(k.t.card())
                 .arrow_focus(Axis::Y)
                 .show(ui, |ui| {
@@ -296,23 +329,20 @@ fn arrow_groups(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
                             .id_salt(i)
                             .label(*label)
                             .size(SizeSpec::FILL_W)
-                            .show(ui);
-                        if r.clicked() {
-                            s.picked = i;
-                        }
-                        seen.note(label, r.focused);
+                            .show(ui)
+                            .on_click(ui, move |_| Action::set(|pages| &mut pages.focus.picked, i));
+                        note(ui, label, r);
                     }
                 });
             scaffold::readout(ui, k, "opened", LIST[s.picked]);
         });
 }
 
-fn containment(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
+fn containment(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Focus inside overlays")
         .apis(&[
             api!(Modal::new),
-            api!(PopupTrigger::on),
-            api!(Ui::focus_first_within),
+            api!(PopupTrigger::on as fn(&'static Response) -> PopupTrigger<'static>),
         ])
         .show(ui, k, |ui| {
             scaffold::note(
@@ -325,26 +355,27 @@ fn containment(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
             );
             scaffold::row(ui, |ui| {
                 let r = Button::new().label("Open dialog").show(ui);
-                seen.note("Open dialog", r.focused);
-                if r.clicked() {
-                    s.dialog_open = true;
-                }
+                note(ui, "Open dialog", r);
+                r.on_click(ui, |_| {
+                    Action::set(|pages| &mut pages.focus.dialog_open, true)
+                });
                 let trigger = Button::new().label("Filters ▾").show(ui);
-                seen.note("Filters ▾", trigger.focused);
+                note(ui, "Filters ▾", trigger);
                 PopupTrigger::on(&trigger)
                     .padding(M.space.md)
                     .gap(M.space.sm)
                     .show(ui, |ui| {
                         for (i, label) in ["Unread", "Starred", "Has files"].into_iter().enumerate()
                         {
-                            Checkbox::new(&mut s.filters[i])
+                            Checkbox::new(s.filters[i])
                                 .id_salt(i)
                                 .label(label)
-                                .show(ui);
+                                .show(ui)
+                                .on_change(ui, move |on| {
+                                    Action::knob(move |pages| pages.focus.filters[i] = on)
+                                });
                         }
-                        if Button::new().label("Done").show(ui).clicked() {
-                            ui.close_overlay();
-                        }
+                        Button::new().label("Done").show(ui).closes_overlay(ui);
                     });
             });
             if s.dialog_open {
@@ -353,74 +384,72 @@ fn containment(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
         });
 }
 
-fn dialog(ui: &mut Ui, k: Kit, s: &mut State) {
-    let response = Modal::new().show(ui, |ui| {
+fn dialog(ui: &mut Ui, k: Kit, s: &State) {
+    let shown = Modal::new().show(ui, |ui| {
         Panel::vstack()
             .gap(M.space.md)
-            .size((Sizing::fixed(300.0), Sizing::HUG))
+            .size((300.0, Sizing::HUG))
             .show(ui, |ui| {
                 Text::new("Rename layer").style(&k.t.body()).show(ui);
-                TextEdit::new(&mut s.dialog_note)
+                TextEdit::new(&s.dialog_note)
                     .placeholder("new name")
                     .size(SizeSpec::FILL_W)
-                    .show(ui);
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.focus.dialog_note, v));
                 scaffold::row(ui, |ui| {
-                    if Button::new().label("Cancel").show(ui).clicked() {
-                        ui.close_overlay();
-                    }
-                    if Button::new().label("Rename").show(ui).clicked() {
-                        ui.close_overlay();
-                    }
+                    Button::new().label("Cancel").show(ui).closes_overlay(ui);
+                    Button::new().label("Rename").show(ui).closes_overlay(ui);
                 });
             });
     });
-    if response.closed() {
-        s.dialog_open = false;
-    }
+    shown.response.on_close(ui, |_| {
+        Action::set(|pages| &mut pages.focus.dialog_open, false)
+    });
 }
 
-fn programmatic(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
+fn programmatic(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Focus from code")
         .apis(&[
-            api!(Ui::set_focus),
-            api!(Ui::clear_focus),
-            api!(Ui::focus_first_within),
+            api!(UiCommands::focus),
+            api!(UiCommands::clear_focus),
+            api!(UiCommands::focus_within),
             api!(TextEdit::select_all_on_focus),
         ])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
                 k,
-                "set_focus keeps whether the ring shows from the last input, so a button \
+                "The command keeps whether the ring shows from the last input, so a button \
                  clicked with the pointer moves focus without a ring, and one pressed with \
                  Space moves it with one.",
             );
             scaffold::row(ui, |ui| {
-                let field = TextEdit::new(&mut s.target)
+                let field = TextEdit::new(&s.target)
                     .select_all_on_focus(true)
-                    .size((Sizing::fixed(180.0), Sizing::HUG))
-                    .show(ui);
-                seen.note("the target field", field.response.focused);
-                let field = field.response.id;
-                if Button::new().label("Focus the field").show(ui).clicked() {
-                    ui.set_focus(field);
-                }
-                if Button::new().label("Focus the form").show(ui).clicked() {
-                    ui.focus_first_within(form_id());
-                }
-                if Button::new().label("Clear focus").show(ui).clicked() {
-                    ui.clear_focus();
-                }
+                    .size((180.0, Sizing::HUG))
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.focus.target, v));
+                let id = field.id;
+                note(ui, "the target field", field);
+                Button::new()
+                    .label("Focus the field")
+                    .show(ui)
+                    .on_click(ui, move |_| Action::Focus(FocusAction::Move(id)));
+                Button::new()
+                    .label("Focus the form")
+                    .show(ui)
+                    .on_click(ui, |_| Action::Focus(FocusAction::EnterForm));
+                Button::new()
+                    .label("Clear focus")
+                    .show(ui)
+                    .on_click(ui, |_| Action::Focus(FocusAction::Clear));
             });
         });
 }
 
-fn policy(ui: &mut Ui, k: Kit, s: &mut State) {
+fn policy(ui: &mut Ui, k: Kit, policy: FocusPolicy) {
     Section::new("Focus policy")
-        .apis(&[
-            api!(Ui::set_focus_policy),
-            api!(FocusPolicy::PreserveOnMiss),
-        ])
+        .apis(&[api!(type WindowSettings), api!(FocusPolicy::PreserveOnMiss)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -428,21 +457,21 @@ fn policy(ui: &mut Ui, k: Kit, s: &mut State) {
                 "What a press on nothing focusable does to focus. The shell puts the default \
                  back on every other page, so the choice here stays on this page.",
             );
-            scaffold::radio_row(ui, &mut s.policy, |ui, options| {
+            scaffold::radio_row(ui, &policy, |ui, options| {
                 for (value, label) in [
                     (FocusPolicy::ClearOnMiss, "ClearOnMiss — drop focus"),
                     (FocusPolicy::PreserveOnMiss, "PreserveOnMiss — keep it"),
                 ] {
                     options.option(value).label(label).show(ui);
                 }
-            });
+            })
+            .on_change(ui, |policy| Action::Focus(FocusAction::SetPolicy(policy)));
         });
-    ui.set_focus_policy(s.policy);
 }
 
-fn ring(ui: &mut Ui, k: Kit, look: &mut Appearance) {
+fn ring(ui: &mut Ui, k: Kit, look: &Appearance) {
     Section::new("Ring theme")
-        .apis(&[api!(Ui::theme), api!(type FocusRingTheme)])
+        .apis(&[api!(Window::theme), api!(type FocusRingTheme)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -453,26 +482,25 @@ fn ring(ui: &mut Ui, k: Kit, look: &mut Appearance) {
                  one is picked here.",
             );
             let ring = look.ring(ui.color_scheme());
-            let mut width = ring.width;
-            let mut color = ring.color;
-            let mut reset = false;
             scaffold::row(ui, |ui| {
                 Text::new("width").style(&k.t.caption()).show(ui);
-                Slider::new(&mut width, 0.0..=4.0)
+                Slider::new(ring.width, 0.0..=4.0)
                     .step(0.5)
-                    .size((Sizing::fixed(160.0), Sizing::HUG))
-                    .show(ui);
+                    .size((160.0, Sizing::HUG))
+                    .show(ui)
+                    .on_change(ui, |width| {
+                        Action::Appearance(AppearanceAction::SetRingWidth(width))
+                    });
                 Text::new("color").style(&k.t.caption()).show(ui);
-                ColorButton::new(ColorPicker::new(&mut color)).show(ui);
-                reset = Button::new().label("Reset").show(ui).clicked();
+                ColorButton::new(ColorPicker::new(ring.color))
+                    .show(ui)
+                    .on_change(ui, |color| {
+                        Action::Appearance(AppearanceAction::SetRingColor(color))
+                    });
+                Button::new()
+                    .label("Reset")
+                    .show(ui)
+                    .on_click(ui, |_| Action::Appearance(AppearanceAction::ResetRing));
             });
-            if reset {
-                look.reset_ring();
-                return;
-            }
-            look.set_ring_width(width);
-            if color != ring.color {
-                look.set_ring_color(color);
-            }
         });
 }

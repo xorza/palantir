@@ -15,7 +15,7 @@ pub(crate) struct IntrinsicWalk {
 
 impl IntrinsicWalk {
     #[inline]
-    pub(super) const fn one_axis(answered: IntrinsicRange) -> Self {
+    pub(crate) const fn one_axis(answered: IntrinsicRange) -> Self {
         Self {
             answered,
             sibling: None,

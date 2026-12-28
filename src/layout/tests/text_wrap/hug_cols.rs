@@ -135,8 +135,8 @@ fn a_wrapping_run_keeps_its_line_in_a_hug_column() {
         h.frame(|ui| {
             Grid::new()
                 .auto_id()
-                .rows([Track::HUG])
-                .cols([Track::HUG])
+                .rows(&[Track::HUG])
+                .cols(&[Track::HUG])
                 .show(ui, |ui| {
                     Text::new("abcde abcdefghijklmn")
                         .id(id)

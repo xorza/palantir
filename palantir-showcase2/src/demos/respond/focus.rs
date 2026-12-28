@@ -2,14 +2,15 @@
 
 use palantir::{
     Axis, Button, Configure, FocusPolicy, Key, Panel, Shortcut, ShortcutMods, SizeSpec, Sizing,
-    Text, TextEdit, Ui, WidgetId, fmt,
+    Text, TextEdit, UiCommands, WidgetId, Window, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Choice, Inspector, choice};
+use crate::stage::inspector::{Choice, Inspector, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 const POLICIES: [Choice<FocusPolicy>; 2] = [
@@ -54,11 +55,11 @@ impl Demo for Focus {
             group: Group::Respond,
             seen_in: &[],
             apis: &[
-                api!(Ui::focus),
-                api!(Ui::is_focus_visible),
-                api!(Ui::set_focus),
-                api!(Ui::set_focus_policy),
-                api!(Ui::shortcut_pressed as fn(&mut Ui, Shortcut) -> bool),
+                api!(Window::focused),
+                api!(Window::is_focus_visible),
+                api!(UiCommands::focus),
+                api!(type FocusPolicy),
+                api!(type Shortcut),
                 api!(Panel::arrow_focus),
                 api!(Button::tab_stop),
                 api!(Button::tab_idx),
@@ -72,6 +73,7 @@ impl Demo for Focus {
             Gesture::Chord(Shortcut::new(ShortcutMods::CTRL, Key::Enter)),
         ],
         source: source!("src/demos/respond/focus.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -99,19 +101,24 @@ impl Demo for Focus {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("send_idx", &mut self.send_idx, &PLACES);
-        inspector.choice("on_miss", &mut self.on_miss, &POLICIES);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(send_idx), &PLACES);
+        inspector.choice(field!(on_miss), &POLICIES);
         inspector.group("The tools");
-        inspector.flag("arrows", &mut self.arrows);
-        inspector.flag("tools_stop", &mut self.tools_stop);
+        inspector.flag(field!(arrows));
+        inspector.flag(field!(tools_stop));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
-        ui.set_focus_policy(self.on_miss);
+    fn prepare(&mut self, app: &mut AppState) {
+        app.settings.focus_policy = self.on_miss;
+    }
+
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         letter(ui, k, |ui| {
-            let to = TextEdit::new(&mut self.to).id(Stop::To.id());
-            to.size(SizeSpec::FILL_W).show(ui);
+            let to = TextEdit::new(&self.to).id(Stop::To.id());
+            to.size(SizeSpec::FILL_W)
+                .show(ui)
+                .on_change(ui, Self::address);
             let mut tools = Panel::hstack().gap(8.0);
             if self.arrows {
                 tools = tools.arrow_focus(Axis::X);
@@ -122,19 +129,37 @@ impl Demo for Focus {
                     button.tab_stop(self.tools_stop).show(ui);
                 }
             });
-            let note = TextEdit::new(&mut self.note).id(Stop::Note.id());
+            let note = TextEdit::new(&self.note).id(Stop::Note.id());
             note.multiline(true)
-                .size((Sizing::FILL, Sizing::fixed(72.0)))
-                .show(ui);
+                .size((Sizing::FILL, 72.0))
+                .show(ui)
+                .on_change(ui, Self::write);
             let send = Button::new().id(Stop::Send.id()).label("Send");
-            let clicked = send.tab_idx(self.send_idx).show(ui).clicked();
-            // Read by the page, so it sends from any control.
-            if clicked | ui.shortcut_pressed(Shortcut::new(ShortcutMods::CTRL, Key::Enter)) {
-                self.sent += 1;
-                ui.set_focus(Stop::To.id());
-            }
+            let send = send.tab_idx(self.send_idx);
+            send.show(ui).on_click(ui, |_| Self::send());
+            // The page's own, so it sends from any control.
+            let chord = Shortcut::new(ShortcutMods::CTRL, Key::Enter);
+            ui.on_shortcut(chord, |_| Self::send());
             focused(ui, k, self.sent);
         });
+    }
+}
+
+impl Focus {
+    fn address(to: String) -> Action {
+        stage::change(|app: &mut Self| app.to = to)
+    }
+
+    fn write(note: String) -> Action {
+        stage::change(|app: &mut Self| app.note = note)
+    }
+
+    /// Count the letter as sent, and start on the next.
+    fn send() -> Action {
+        stage::ask(|app, commands| {
+            stage::demo::<Self>(app).sent += 1;
+            commands.focus(Stop::To.id());
+        })
     }
 }
 
@@ -181,7 +206,7 @@ impl Stop {
 
 fn letter(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
     Panel::vstack()
-        .size((Sizing::fixed(400.0), Sizing::HUG))
+        .size((400.0, Sizing::HUG))
         .padding(M.space.xl)
         .gap(M.space.md)
         .chrome(k.t.card())
@@ -190,7 +215,7 @@ fn letter(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
 
 /// What has focus now, and whether its ring shows.
 fn focused(ui: &mut Ui, k: Kit, sent: u32) {
-    let stop = Stop::of(ui.focus()).map_or("none here", Stop::label);
+    let stop = Stop::of(ui.focused()).map_or("none here", Stop::label);
     let ring = if ui.is_focus_visible() { "on" } else { "off" };
     let line = fmt!(ui, "focus: {stop}, ring: {ring}, sent {sent}×");
     Text::new(line).style(&k.t.mono(k.t.ink_dim)).show(ui);
@@ -198,22 +223,23 @@ fn focused(ui: &mut Ui, k: Kit, sent: u32) {
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Action;
     use palantir::glam::UVec2;
-    use palantir::{App, Harness, Key, Shortcut, ShortcutMods};
+    use palantir::{Harness, Key, Shortcut, ShortcutMods};
 
-    use crate::app_state::MAIN_WINDOW;
     use crate::demos::respond::focus::{Focus, Stop};
     use crate::page::Page;
     use crate::shell::Shell;
     use crate::stage::test_internals::{demo, set_preset};
 
-    fn open(preset: &str) -> (Harness, Shell) {
-        let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-        let mut shell = Shell::open(Page::Focus);
-        h.frame(|ui| {
-            set_preset::<Focus>(ui, preset);
-            shell.record(MAIN_WINDOW, ui);
-        });
+    fn open(preset: &str) -> (Harness<Action>, Shell) {
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(Page::Focus, h.assets());
+        set_preset::<Focus>(&mut shell, preset);
+        h.frame_app(&mut shell);
         h.frame_app(&mut shell);
         (h, shell)
     }
@@ -233,12 +259,12 @@ mod tests {
             ),
         ] {
             let (mut h, mut shell) = open(preset);
-            h.ui_mut().set_focus(Stop::To.id());
+            h.command(|commands| commands.focus(Stop::To.id()));
             h.frame_app(&mut shell);
             for &stop in stops {
                 h.key(Key::Tab);
                 h.frame_app(&mut shell);
-                assert_eq!(Stop::of(h.ui().focus()), Some(stop), "{preset}");
+                assert_eq!(Stop::of(h.window().focused()), Some(stop), "{preset}");
             }
         }
     }
@@ -246,11 +272,11 @@ mod tests {
     #[test]
     fn the_chord_sends_from_the_note_and_goes_back_to_the_start() {
         let (mut h, mut shell) = open("As recorded");
-        h.ui_mut().set_focus(Stop::Note.id());
+        h.command(|commands| commands.focus(Stop::Note.id()));
         h.frame_app(&mut shell);
         h.key(Shortcut::new(ShortcutMods::CTRL, Key::Enter));
         h.frame_app(&mut shell);
-        assert_eq!(demo::<Focus, _>(h.ui_mut(), |focus| focus.sent), 1);
-        assert_eq!(Stop::of(h.ui().focus()), Some(Stop::To));
+        assert_eq!(demo::<Focus, _>(&mut shell, |focus| focus.sent), 1);
+        assert_eq!(Stop::of(h.window().focused()), Some(Stop::To));
     }
 }

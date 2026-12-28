@@ -1,13 +1,15 @@
 //! A CPU-built texture a color widget paints with, and when to rebuild it.
 
+use std::num::NonZeroU32;
+
+use glam::UVec2;
+
 use crate::image_registry::image_handle::ImageHandle;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::paint::image::Image;
-use crate::ui::Ui;
-use glam::UVec2;
-use std::num::NonZeroU32;
+use crate::ui::recorder::Recorder;
 
-/// One CPU-filled texture a color widget owns and rewrites in place via [`ImageHandle::update`].
+/// One CPU-filled texture a color widget owns and rewrites in place.
 ///
 /// Exact per texel, which a gradient (linear-light interpolation) or vertex-colored mesh (8-bit
 /// *linear*, crushing darks) cannot be. `K` is everything the fill reads, compared exactly.
@@ -39,10 +41,13 @@ pub(crate) const MAX_TEXEL_SIZE: u32 = 16;
     clippy::cast_sign_loss,
     reason = "the saturating cast is the clamp: a negative or NaN size lands on zero, then on the floor"
 )]
-pub(crate) fn texture_size(size: Size, texel_size: u32, ui: &Ui) -> UVec2 {
+pub(crate) fn texture_size(size: Size, texel_size: u32, ui: &Recorder) -> UVec2 {
     let display = ui.display();
     let (scale, window) = (display.scale_factor(), display.logical_size());
-    let cap = ui.max_image_dimension().map_or(u32::MAX, NonZeroU32::get);
+    let cap = ui
+        .resources()
+        .max_image_dimension()
+        .map_or(u32::MAX, NonZeroU32::get);
     let floor = MIN_TEXELS.min(cap);
     let axis = |logical: f32, shown: f32| {
         // Not `min`, which takes the window for a NaN size; NaN must land on the floor.
@@ -65,7 +70,7 @@ impl<K: PartialEq> ColorSurface<K> {
     /// **sRGB-encoded**: `.into()` from an `RgbaF32` is the exact encode.
     pub(crate) fn ensure(
         &mut self,
-        ui: &Ui,
+        ui: &Recorder,
         size: UVec2,
         key: K,
         fill: impl FnOnce(&mut Image),
@@ -90,6 +95,7 @@ impl<K: PartialEq> ColorSurface<K> {
             let mut image = Image::blank(size);
             fill(&mut image);
             let handle = ui
+                .resources()
                 .load_image(&image)
                 .expect("a color surface is clamped to the device texture cap");
             self.built = Some(Built { handle, image, key });

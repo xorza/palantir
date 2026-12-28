@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use crate::host::system_preferences::SystemPreferences;
 use crate::host::winit::platform::{self, SystemWatch};
-use crate::host::winit::system_report::{DesktopSettings, SystemReport, WatchEvent};
+use crate::host::winit::system_report::{DesktopSettings, SystemReport, WatchEvent, WatchSink};
 use crate::primitives::reduction::Reductions;
 
 /// How long the host waits at startup for the first read before it opens a window in the
@@ -43,7 +43,7 @@ impl SystemFollow {
     /// Follow the system; `send` runs with each event, the first report included, on the thread it
     /// comes on. Waits at most [`FIRST_READ_TIMEOUT`] for the desktop's first report. On the main
     /// thread and in the running event loop, as AppKit asks.
-    pub(super) fn start(send: impl Fn(WatchEvent) + Clone + Send + Sync + 'static) -> Self {
+    pub(super) fn start(send: impl WatchSink) -> Self {
         let (send, first) = tapped(send);
         let watch = SystemWatch::follow(send);
         let settings = first_read(&first, FIRST_READ_TIMEOUT);
@@ -69,12 +69,7 @@ impl SystemFollow {
 }
 
 /// `send`, and the desktop's first report that went through it.
-fn tapped(
-    send: impl Fn(WatchEvent) + Clone + Send + Sync + 'static,
-) -> (
-    impl Fn(WatchEvent) + Clone + Send + Sync + 'static,
-    Receiver<DesktopSettings>,
-) {
+fn tapped(send: impl WatchSink) -> (impl WatchSink, Receiver<DesktopSettings>) {
     let (first, read) = mpsc::sync_channel(1);
     let tapped = move |event: WatchEvent| {
         if let WatchEvent::Settings(SystemReport::Desktop(settings)) = event {

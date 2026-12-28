@@ -2,7 +2,6 @@
 //! the atlas empty-entry sweep. GPU-wire layout pins live in
 //! `gpu::pipeline::raster_pipeline`.
 
-use crate::common::counters::CounterSet as _;
 use crate::common::span::Span;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
@@ -625,7 +624,7 @@ fn a_glyph_past_a_page_draws_nothing_and_is_tried_once() {
         rig.frame(250.0, &[&runs]);
         assert_eq!(rig.backend.pass.instance_count(), 0, "frame {frame}");
         assert_eq!(rig.backend.pass.atlas.cached_len(), 1, "frame {frame}");
-        assert_eq!(rig.backend.pass.atlas.counters.counts().oversized, 1);
+        assert_eq!(rig.backend.pass.atlas.counters.get().oversized, 1);
         rig.tick();
     }
     assert!(rig.pool.list(AtlasFormat::R8).page(0).is_none());

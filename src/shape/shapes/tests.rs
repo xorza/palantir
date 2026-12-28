@@ -183,7 +183,7 @@ fn an_image_keeps_the_shape_that_clips_it() {
     let paint_of = |side| ImagePaint::new(test_internals::image_handle(side));
     let rounded = Shape::rect().corners(Corners::new(1.0, 2.0, 3.0, 4.0));
     let paint = paint_of(4);
-    let _ = test_internals::check(&rounded, paint.clone());
+    let _ = DrawWith::prepare(&rounded, paint.clone());
     assert_eq!(add(&mut shapes, (rounded, paint), &mut store), Some(0));
     let ShapeRecord::Closed {
         geometry,
@@ -203,7 +203,7 @@ fn an_image_keeps_the_shape_that_clips_it() {
     // nothing.
     let corners = [Vec2::ZERO, Vec2::new(4.0, 0.0), Vec2::new(0.0, 4.0)];
     let triangle = Shape::triangle(corners[0], corners[1], corners[2]).radius(1.0);
-    let _ = test_internals::check(&triangle, paint_of(4));
+    let _ = DrawWith::prepare(&triangle, paint_of(4));
     assert_eq!(
         add(&mut shapes, (triangle, paint_of(4)), &mut store),
         Some(1)
@@ -228,7 +228,7 @@ fn an_image_keeps_the_shape_that_clips_it() {
     // A circle takes an image as a round box; one at a rect of no size paints nothing.
     let at = Rect::new(1.0, 2.0, 8.0, 4.0);
     let circle = Shape::circle().at(at);
-    let _ = test_internals::check(&circle, paint_of(4));
+    let _ = DrawWith::prepare(&circle, paint_of(4));
     assert_eq!(add(&mut shapes, (circle, paint_of(4)), &mut store), Some(2));
     let ShapeRecord::Closed {
         geometry,

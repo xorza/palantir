@@ -1,10 +1,10 @@
 //! Rulers a stage measures itself with: a bracket along a length, and the length.
 
 use palantir::{
-    Align, Axis, Block, Chrome, Configure, Panel, RgbaF32, SizeSpec, Sizing, Text, Ui, WidgetId,
-    fmt,
+    Align, Axis, Block, Chrome, Configure, Panel, RgbaF32, SizeSpec, Sizing, Text, WidgetId, fmt,
 };
 
+use crate::action::Ui;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 

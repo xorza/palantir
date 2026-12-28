@@ -1,7 +1,7 @@
 //! [`Kit`]: what a page paints with this frame, and the specimen swatches each scheme solves.
 
 use palantir::{
-    Border, ButtonTheme, Chrome, ColorCoords, ColorModel, ColorScheme, Corners, Palette, RgbaF32,
+    Border, ButtonTheme, Chrome, ColorCoords, ColorModel, ColorScheme, Palette, RgbaF32,
     StatefulLook, TextStyle, TextStyleOverrides, WidgetLook,
 };
 
@@ -27,7 +27,7 @@ impl Kit {
             let lift = |channel: f32| channel + (1.0 - channel) * toward_white;
             let fill = RgbaF32::new(lift(red.r), lift(red.g), lift(red.b), 1.0);
             WidgetLook {
-                chrome: Chrome::rounded(fill, Corners::all(M.radius.control))
+                chrome: Chrome::rounded(fill, M.radius.control)
                     .with_border(Border::new(fill, M.stroke.hairline)),
                 text: TextStyleOverrides::NONE.with_color(SWATCH_INK),
             }

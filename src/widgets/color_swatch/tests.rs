@@ -1,3 +1,7 @@
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
+
 use crate::animation::animation_spec::AnimationSpec;
 use crate::host::harness::Harness;
 use crate::internals::paint_capture::PaintCall;
@@ -23,12 +27,11 @@ use crate::shape::record::ShapeRecord;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::look::press_effect::PressEffect;
-use crate::ui::Ui;
+use crate::ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
-use std::time::Duration;
 
 /// The paint of each shape the chip `id` recorded, in paint order: its corners, and its fill and
 /// border, `None` for the checker's image.
@@ -128,24 +131,21 @@ fn a_focused_chip_rounds_its_ring() {
     assert_eq!(row.corners, Corners::all(6.0));
 }
 
-/// A chip senses a click and writes nothing — the caller reads it.
+/// A chip senses a click and writes nothing: the caller takes it.
 #[test]
 fn a_chip_reports_its_click() {
     let id = WidgetId::from_hash("chip-click");
-    let mut h = Harness::mono(UVec2::new(100, 100));
-    let record = |h: &mut Harness| {
-        h.frame_value(|ui| {
-            ColorSwatch::new(RgbaF32::WHITE)
-                .id(id)
-                .show(ui)
-                .left
-                .clicked()
-        })
+    let mut h = Harness::acting(UVec2::new(100, 100));
+    let record = |ui: &mut ui::Ui<()>| {
+        ColorSwatch::new(RgbaF32::WHITE)
+            .id(id)
+            .show(ui)
+            .on_click(ui, |_| ());
     };
-    assert!(!record(&mut h));
+    h.frame(record);
     h.click(id);
-    assert!(record(&mut h), "the click lands");
-    assert!(!record(&mut h), "and is one-shot");
+    assert_eq!(h.acts(record), [()], "the click lands");
+    assert_eq!(h.acts(record), [], "and is one-shot");
 }
 
 /// Without the click sense no key clicks a chip that holds focus, and Space and Enter reach the
@@ -153,30 +153,25 @@ fn a_chip_reports_its_click() {
 #[test]
 fn a_chip_with_no_click_sense_leaves_its_keys_to_the_scope_around() {
     let id = WidgetId::from_hash("chip-keys");
-    for (sense, clicks) in [(Sense::NONE, false), (Sense::CLICK, true)] {
+    for (sense, takes) in [(Sense::NONE, "around"), (Sense::CLICK, "chip")] {
         for key in [Key::Char(' '), Key::Enter] {
-            let mut h = Harness::mono(UVec2::new(100, 100));
-            let mut record = |ui: &mut Ui| {
+            let mut h = Harness::acting(UVec2::new(100, 100));
+            let record = |ui: &mut ui::Ui<&'static str>| {
                 Panel::vstack()
                     .id(WidgetId::from_hash("around"))
                     .input_scope(KeyFilter::ALL)
                     .show(ui, |ui| {
-                        let around = ui.key_pressed(key);
-                        let chip = ColorSwatch::new(RgbaF32::WHITE)
-                            .id(id)
-                            .sense(sense)
-                            .focusable(true)
-                            .show(ui);
-                        (chip.clicked(), around)
-                    })
-                    .inner
+                        ui.on_key(key, |_| "around");
+                        let chip = ColorSwatch::new(RgbaF32::WHITE).id(id).sense(sense);
+                        let chip = chip.focusable(true).show(ui);
+                        chip.on_click(ui, |_| "chip");
+                    });
             };
-            h.frame_value(&mut record);
+            h.frame(record);
             h.ui_mut().set_focus(id);
-            h.frame_value(&mut record);
+            h.frame(record);
             h.key(key);
-            let got = h.frame_value(&mut record);
-            assert_eq!(got, (clicks, !clicks), "{sense:?}, {key:?}");
+            assert_eq!(h.acts(record), [takes], "{sense:?}, {key:?}");
         }
     }
 }
@@ -256,7 +251,11 @@ fn a_chip_is_a_tab_stop_while_the_caller_keeps_it_one() {
         record(&mut h);
         h.key(Key::Tab);
         record(&mut h);
-        assert_eq!(h.ui().focus() == Some(id), stop, "{sense:?} {focusable:?}");
+        assert_eq!(
+            h.ui().focused() == Some(id),
+            stop,
+            "{sense:?} {focusable:?}"
+        );
     }
 }
 

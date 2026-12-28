@@ -5,6 +5,8 @@
     reason = "test fixtures cast non-negative sizes, coordinates, indices and color channels"
 )]
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
@@ -23,10 +25,10 @@ use crate::shape::paint::closed_paint::ClosedPaint;
 use crate::shape::paint::lowered_paint::LoweredPaint;
 use crate::shape::record::ShapeRecord;
 use crate::shape::rect::RectShape;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel};
-use glam::{UVec2, Vec2};
 
 #[test]
 fn ui_layer_records_popup_into_separate_tree() {

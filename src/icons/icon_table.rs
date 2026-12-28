@@ -1,88 +1,43 @@
-//! The baked icon-set data: an icon's definition, and the name-sorted table plus one SVG
-//! blob.
+//! An icon set's data: an icon's definition, and the name-sorted table plus one SVG blob.
 
 use crate::common::span::Span;
 use crate::icons::error::{IconTableError, SvgParseError};
 use crate::icons::svg_facts::SvgFacts;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::icon_id::IconId;
-use crate::primitives::math::domain;
 use std::borrow::Cow;
 
-/// One baked icon: its name, the size it was drawn at, where its normalized SVG sits in the set's
-/// blob, and the fact the renderer needs before parsing.
+/// One icon: its name, the size it was drawn at, where its SVG sits in the set's blob, and the fact
+/// the renderer needs before it parses again.
 #[derive(Clone, Debug)]
-pub struct IconDefinition {
-    /// Lowercase kebab-case, from the source filename; unique within a set and the key
-    /// [`IconSet::by_name`](crate::IconSet::by_name) searches.
-    pub name: Cow<'static, str>,
+pub(crate) struct IconDefinition {
+    /// Unique within a set, and the key [`IconSet::by_name`](crate::IconSet::by_name) searches.
+    pub(crate) name: Cow<'static, str>,
     /// The size the SVG was drawn at in logical px: its width and height, or its viewBox's extent
     /// where it has none.
-    pub view_box: Size,
+    pub(crate) view_box: Size,
     /// Byte range of this icon's SVG within its set's blob.
-    pub svg: Span,
+    pub(crate) svg: Span,
     /// Every paint resolves to one color (or `currentColor`), with no filter or blend mode, so it
     /// rasterizes to a coverage mask and takes the shape's full tint; a color icon rasterizes to
     /// RGBA, where tint modulates alpha only.
-    pub tintable: bool,
+    pub(crate) tintable: bool,
 }
 
 /// An icon set: a name-sorted table (for [`IconSet::by_name`](crate::IconSet::by_name)'s binary
-/// search) plus every icon's SVG in one blob. [`Self::baked`] borrows data compiled into the
-/// binary; [`Self::from_svgs`] builds one at runtime, owning its buffers. Rasterization parses
-/// lazily per icon on first draw either way.
+/// search) plus every icon's SVG in one blob. An icon is parsed again as it first draws.
 #[derive(Debug)]
 pub struct IconTable {
-    icons: Cow<'static, [IconDefinition]>,
-    svg: Cow<'static, [u8]>,
+    icons: Vec<IconDefinition>,
+    svg: Vec<u8>,
 }
 
 impl IconTable {
-    /// A set from data compiled into the binary, as a generated `icons.rs` calls it; borrows both
-    /// halves and parses nothing.
-    ///
-    /// # Panics
-    ///
-    /// Panics unless `icons` holds at most 65 536 entries (the most one set
-    /// indexes) sorted by [`IconDefinition::name`] with no name twice, each
-    /// [`IconDefinition::svg`] lies inside `svg`, and each
-    /// [`IconDefinition::view_box`] is [positive](crate::widget::domain::is_positive) on
-    /// both axes. In a `const`, the panic is a build error.
-    #[track_caller]
-    pub const fn baked(icons: &'static [IconDefinition], svg: &'static [u8]) -> Self {
-        assert!(
-            icons.len() <= u16::MAX as usize + 1,
-            "a baked icon set holds at most 65 536 icons",
-        );
-        let mut i = 0;
-        while i < icons.len() {
-            let def = &icons[i];
-            assert!(
-                def.svg.start as u64 + def.svg.len as u64 <= svg.len() as u64,
-                "a baked icon's svg span must lie inside the set's blob",
-            );
-            assert!(
-                domain::is_positive(def.view_box.w) && domain::is_positive(def.view_box.h),
-                "a baked icon's view box must be positive on both axes",
-            );
-            assert!(
-                i == 0 || name_precedes(&icons[i - 1], def),
-                "baked icons must be sorted by name, each name once",
-            );
-            i += 1;
-        }
-        Self {
-            icons: Cow::Borrowed(icons),
-            svg: Cow::Borrowed(svg),
-        }
-    }
-
-    /// Build a set from SVG sources at runtime, deriving each icon's size and tintability from
-    /// one parse. A shipped set should use [`Self::baked`]. **An icon later drawn is parsed
-    /// twice** (`IconRasterizer` parses again); retaining the tree would put a parser type in a
-    /// data type, which costs more than ~180 µs once. Entries are sorted by name, so resolve ids
-    /// by name, not input order. An image that a source links to outside itself is not drawn; one
-    /// in a data URL is.
+    /// Build a set from SVG sources, deriving each icon's size and tintability from one parse. **An
+    /// icon later drawn is parsed twice** (`IconRasterizer` parses again); retaining the tree would
+    /// put a parser type in a data type, which costs more than ~180 µs once. Entries are sorted by
+    /// name, so resolve ids by name, not input order. An image that a source links to outside
+    /// itself is not drawn; one in a data URL is.
     ///
     /// # Errors
     ///
@@ -140,10 +95,7 @@ impl IconTable {
                 tintable: facts.tintable,
             });
         }
-        Ok(Self {
-            icons: Cow::Owned(icons),
-            svg: Cow::Owned(blob),
-        })
+        Ok(Self { icons, svg: blob })
     }
 
     pub(crate) fn icons(&self) -> &[IconDefinition] {
@@ -179,27 +131,6 @@ impl IconTable {
     }
 }
 
-/// Whether `a`'s name sorts strictly before `b`'s, by bytes as `str`'s `Ord` and
-/// [`IconTable::by_name`]'s search compare. Over the definitions, as `Cow` derefs in no `const`.
-const fn name_precedes(a: &IconDefinition, b: &IconDefinition) -> bool {
-    let (a, b) = (name_bytes(a), name_bytes(b));
-    let mut i = 0;
-    while i < a.len() && i < b.len() {
-        if a[i] != b[i] {
-            return a[i] < b[i];
-        }
-        i += 1;
-    }
-    a.len() < b.len()
-}
-
-const fn name_bytes(def: &IconDefinition) -> &[u8] {
-    match &def.name {
-        Cow::Borrowed(name) => name.as_bytes(),
-        Cow::Owned(name) => name.as_bytes(),
-    }
-}
-
 /// The length of the blob that concatenates sources of `lens` bytes while every span into it can
 /// end within `u32`; otherwise the exact total.
 fn blob_len(lens: impl IntoIterator<Item = usize>) -> Result<usize, u128> {
@@ -213,13 +144,10 @@ fn blob_len(lens: impl IntoIterator<Item = usize>) -> Result<usize, u128> {
 
 #[cfg(test)]
 mod tests {
-    use crate::common::span::Span;
-    use crate::icons::icon_table::{IconDefinition, IconTable, blob_len};
+    use crate::icons::icon_table::{IconTable, blob_len};
     use crate::icons::test_internals::{BROKEN, ONE_COLOR, TWO_COLORS};
-    use crate::internals::panic_probe;
     use crate::primitives::geometry::size::Size;
     use crate::primitives::identity::icon_id::IconId;
-    use std::borrow::Cow;
 
     /// `from_svgs` sorts by name, which `by_name`'s binary search rests on.
     #[test]
@@ -244,49 +172,6 @@ mod tests {
         assert_eq!(table.by_name("a"), Some(IconId::new(0)));
         assert_eq!(table.by_name("b"), Some(IconId::new(1)));
         assert_eq!(table.by_name("c"), None);
-    }
-
-    /// A baked table is checked as it is built: sorted by name with each name once, every span
-    /// inside the blob, every view box positive. A blob of 4 bytes takes a span ending at 4, not 5.
-    #[test]
-    fn baked_tables_are_checked() {
-        const fn def(name: &'static str, svg: Span, view_box: Size) -> IconDefinition {
-            IconDefinition {
-                name: Cow::Borrowed(name),
-                view_box,
-                svg,
-                tintable: true,
-            }
-        }
-        const ONE: Size = Size::new(1.0, 1.0);
-        const GOOD: &[IconDefinition] = &[
-            def("a", Span::new(0, 2), ONE),
-            def("ab", Span::new(2, 2), ONE),
-            def("b", Span::new(0, 4), ONE),
-        ];
-        const UNSORTED: &[IconDefinition] = &[
-            def("b", Span::new(0, 1), ONE),
-            def("a", Span::new(0, 1), ONE),
-        ];
-        const TWICE: &[IconDefinition] = &[
-            def("a", Span::new(0, 1), ONE),
-            def("a", Span::new(1, 1), ONE),
-        ];
-        const PAST_BLOB: &[IconDefinition] = &[def("a", Span::new(1, 4), ONE)];
-        const FLAT: &[IconDefinition] = &[def("a", Span::new(0, 1), Size::new(1.0, 0.0))];
-        const BLOB: &[u8] = b"abcd";
-
-        let table = IconTable::baked(GOOD, BLOB);
-        assert_eq!(table.by_name("ab"), Some(IconId::new(1)));
-        assert_eq!(table.svg_bytes(IconId::new(2)), BLOB);
-        for (rule, icons) in [
-            ("sorted by name", UNSORTED),
-            ("sorted by name", TWICE),
-            ("inside the set's blob", PAST_BLOB),
-            ("positive on both axes", FLAT),
-        ] {
-            panic_probe::assert_panics_with(rule, || drop(IconTable::baked(icons, BLOB)));
-        }
     }
 
     const TINY: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>"#;

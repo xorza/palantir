@@ -1,15 +1,19 @@
 //! What a screen damages when a person uses it: a scripted session, each frame's raw rects kept,
 //! the frequent ones run as scenarios, so a mean regret weighs what happens by how often.
 
-use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE, Scene};
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use glam::Vec2;
+
+use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE, Bare, Scene};
 use crate::damage::bench::sweep::scenario::{Scenario, Scope};
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::input_event::InputEvent;
+use crate::primitives::input::interaction::wheel_delta::WheelDelta;
+use crate::ui::bench::settle_look;
 use crate::ui::frame_report::FramePaint;
-use glam::Vec2;
-use std::collections::BTreeMap;
-use std::time::Duration;
 
 /// One display frame at 60 Hz, which moves the screen's animations as a window's frames do.
 const FRAME_DT: Duration = Duration::from_nanos(16_666_667);
@@ -53,8 +57,8 @@ pub(super) fn note(seen: &mut SeenFrames, rects: RectBits) {
 
 /// Runs a scripted session and counts its frames' rect lists.
 #[derive(Debug)]
-struct Session<'a, S> {
-    h: Harness,
+struct Session<'a, S: Scene> {
+    h: Harness<S::Action>,
     scene: &'a mut S,
     seen: SeenFrames,
 }
@@ -62,8 +66,7 @@ struct Session<'a, S> {
 impl<S: Scene> Session<'_, S> {
     fn step(&mut self) {
         self.h.advance(FRAME_DT);
-        let scene = &mut *self.scene;
-        let report = self.h.frame(|ui| scene.record(ui));
+        let report = self.h.frame_app(&mut Bare(self.scene));
         if report.paint == FramePaint::Skip {
             return;
         }
@@ -130,7 +133,8 @@ impl<S: Scene> Session<'_, S> {
         let middle = window.min + Vec2::new(window.size.w, window.size.h) / 2.0;
         for delta in [-24.0, 24.0] {
             for _ in 0..30 {
-                self.h.scroll_pixels(middle, Vec2::new(0.0, delta));
+                self.h
+                    .scroll(middle, WheelDelta::pixels(Vec2::new(0.0, delta)));
                 self.step();
             }
         }
@@ -139,7 +143,7 @@ impl<S: Scene> Session<'_, S> {
 
 /// The frames a scripted session of `scene` on `h` damages. Its first frames, which paint whole for
 /// a new window, are not counted.
-pub(super) fn session<S: Scene>(h: Harness, scene: &mut S) -> Captured {
+pub(super) fn session<S: Scene>(h: Harness<S::Action>, scene: &mut S) -> Captured {
     let mut session = Session {
         h,
         scene,
@@ -154,12 +158,15 @@ pub(super) fn session<S: Scene>(h: Harness, scene: &mut S) -> Captured {
     kept(session.seen)
 }
 
-/// What a session over a new `S` on the bench surface damages.
+/// What a session over a new `S` on the bench surface damages, under the timed look.
 pub(super) fn capture<S: Scene>() -> Captured {
-    let harness = Harness::builder(BENCH_SURFACE)
+    let mut harness = Harness::builder(BENCH_SURFACE)
         .system_scale(BENCH_DPR)
+        .actions()
         .build();
-    session(harness, &mut S::default())
+    settle_look(harness.frames_mut());
+    let mut scene = S::open(harness.assets());
+    session(harness, &mut scene)
 }
 
 /// `rects`' name, from what they cover, so a scenario reads alike on every host and run however

@@ -9,12 +9,13 @@ use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::look::WidgetLook;
 use crate::theme::look::engagement::Engagement;
+use crate::theme::look::look_plan::LookPlan;
 use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::theme::look::stateful_look::StatefulLook;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 use crate::theme::selection::Selection;
+use crate::theme::text_style::TextStyle;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 
 /// How far [`ButtonTheme::accent`]'s fill moves away from its label's ink under the pointer.
@@ -24,7 +25,7 @@ const ACCENT_PRESS: f32 = 0.24;
 
 /// Four-state button theme: a [`StatefulLook`] (`active` = pressed) for a button at rest and one
 /// for a [selected](crate::Button::selected) button, plus container knobs, picked via
-/// [`ThemeSlot::look`]. `padding`/`margin` apply when the builder set none.
+/// [`StatefulLook::pick`]. `padding`/`margin` apply when the builder set none.
 #[derive(
     Clone,
     Debug,
@@ -126,8 +127,7 @@ impl ButtonTheme {
     ///
     /// [`Button::style`]: crate::Button::style
     pub fn subtle(p: &Palette, m: &Metrics) -> Self {
-        let flat =
-            |fill: Brush| WidgetLook::new(Chrome::rounded(fill, Corners::all(m.radius.control)));
+        let flat = |fill: Brush| WidgetLook::new(Chrome::rounded(fill, m.radius.control));
         let disabled = WidgetLook {
             text: TextStyleOverrides::NONE.with_color(p.text_disabled),
             ..flat(Brush::TRANSPARENT)
@@ -153,21 +153,26 @@ impl ButtonTheme {
             },
         }
     }
-}
-
-impl ThemeSlot for ButtonTheme {
-    type Pick = Selection;
 
     /// The resting or the selected pack, then its state: `active` = pressed. Disabled wins over
     /// hover and press, pressed over hover.
     #[inline(always)]
-    fn look(&self, response: &Response, selection: Selection) -> &WidgetLook {
+    pub(crate) const fn look(&self, response: &Response, selection: Selection) -> &WidgetLook {
         selection
             .pack(&self.unselected, &self.selected)
             .pick(response, Engagement::Pressed)
     }
 
-    fn defaults(&self) -> SlotDefaults {
-        self.defaults
+    /// What [`Widget::wear`](crate::widget::Widget::wear) takes to dress a button that answers as
+    /// `response`, over the ambient `text`.
+    #[inline(always)]
+    pub fn plan(&self, response: &Response, selection: Selection, text: TextStyle) -> LookPlan {
+        LookPlan::new(
+            self.look(response, selection),
+            selection,
+            self.defaults,
+            response,
+            text,
+        )
     }
 }

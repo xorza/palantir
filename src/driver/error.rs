@@ -1,14 +1,16 @@
-//! Why a [`Locator`](crate::Locator) names no one place, and why an [`Action`](crate::Action)
+//! Why a [`Locator`](crate::Locator) names no one place, and why a [`PlayStep`](crate::PlayStep)
 //! could not be played.
 
-use crate::driver::locator::Found;
-use crate::primitives::input::pointer::PointerKind;
-use crate::window::error::ScreenshotError;
-use glam::Vec2;
 use std::error;
 use std::fmt::{self, Display, Formatter};
 use std::panic::Location;
 use std::time::Duration;
+
+use glam::Vec2;
+
+use crate::driver::locator::Found;
+use crate::primitives::input::pointer::PointerKind;
+use crate::window::error::ScreenshotError;
 
 /// Why a [`Locator`](crate::Locator) found no one place in the last frame. Each case says what
 /// corrects the locator, as an agent or a script reads it; an `assert!` instead would end the host
@@ -142,12 +144,12 @@ pub enum PlayError {
         /// remote its real-time wait.
         frames_recorded: u32,
         /// Where the app last asked for the next frame, by
-        /// [`Ui::request_repaint`](crate::Ui::request_repaint) or a
-        /// [`request_repaint_after`](crate::Ui::request_repaint_after) of less than a refresh;
+        /// [`Recorder::request_repaint`](crate::widget::Recorder::request_repaint) or a
+        /// [`request_repaint_after`](crate::widget::Recorder::request_repaint_after) of less than a refresh;
         /// `None` where something else brought it, as an animation does.
         asked_from: Option<&'static Location<'static>>,
     },
-    /// A [`Type`](crate::Action::Type) step's text holds `found`, a control character other than
+    /// A [`Type`](crate::PlayStep::Type) step's text holds `found`, a control character other than
     /// a newline or a tab, which types no key.
     Untypable {
         /// The character no key types.
@@ -159,7 +161,7 @@ pub enum PlayError {
         /// The distance from the press to the release.
         travel: f32,
     },
-    /// A [`Scroll`](crate::Action::Scroll) step whose turn is not finite.
+    /// A [`Scroll`](crate::PlayStep::Scroll) step whose turn is not finite.
     NotFinite,
     /// A picture of a region that holds no pixel of the window.
     EmptyRegion,
@@ -304,7 +306,7 @@ impl From<ScreenshotError> for PlayError {
     }
 }
 
-/// Why a list of [`Action`](crate::Action)s stopped: the step that failed, and why.
+/// Why a list of [`PlayStep`](crate::PlayStep)s stopped: the step that failed, and why.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StepError {
     /// The index of the step that failed, which is also the count of steps played before it.

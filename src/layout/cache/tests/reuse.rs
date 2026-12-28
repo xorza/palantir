@@ -1,6 +1,8 @@
 //! What a cache hit is allowed to reuse: keys, arena snapshots, and
 //! the invalidations that must miss.
 
+use glam::{UVec2, Vec2};
+
 use crate::common::span::Span;
 use crate::host::harness::Harness;
 use crate::layout::cache::measure_snapshot::SubtreeDesc;
@@ -9,15 +11,15 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
 use crate::scene::tree::node_id::NodeId;
 use crate::text::wrap::TextWrap;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel, text::Text};
-use glam::{UVec2, Vec2};
 
 fn run_frame(h: &mut Harness, record: impl FnMut(&mut Ui)) {
     run_frame_at(h, UVec2::new(200, 200), record);
@@ -483,7 +485,7 @@ fn oscillating_tree_size_reuses_both_snapshot_buffers() {
     }
     // Only non-leaf nodes earn a descriptor, so adding and dropping a leaf leaves the id sequence the
     // same every frame. Steady-state oscillation must reuse the retained map, not refill it.
-    let rebuilds_after_warmup = h.frames().layout().cache.snapshot_rebuilds.count();
+    let rebuilds_after_warmup = *h.frames().layout().cache.snapshot_rebuilds.get();
     let mut node_capacities = [
         h.frames()
             .layout()
@@ -545,7 +547,7 @@ fn oscillating_tree_size_reuses_both_snapshot_buffers() {
         assert_eq!(desc_capacities, cur_desc_capacities);
     }
     assert_eq!(
-        h.frames().layout().cache.snapshot_rebuilds.count(),
+        *h.frames().layout().cache.snapshot_rebuilds.get(),
         rebuilds_after_warmup,
         "steady-state oscillation must reuse each buffer's descriptor map",
     );
@@ -564,7 +566,7 @@ fn oscillating_tree_size_reuses_both_snapshot_buffers() {
             });
     });
     assert_eq!(
-        h.frames().layout().cache.snapshot_rebuilds.count(),
+        *h.frames().layout().cache.snapshot_rebuilds.get(),
         rebuilds_after_warmup + 1,
         "an unseen descriptor sequence must rebuild the map",
     );
@@ -616,7 +618,7 @@ fn a_run_keeps_the_last_output_only_while_its_inputs_hold() {
             ui.layer(Layer::Popup).at(popup_at).show(|ui| {
                 Block::new()
                     .id(WidgetId::from_hash("popup"))
-                    .size((Sizing::fixed(30.0), Sizing::fixed(10.0)))
+                    .size((30.0, 10.0))
                     .margin(5.0)
                     .show(ui);
             });

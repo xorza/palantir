@@ -2,16 +2,18 @@
 
 use palantir::glam::Vec2;
 use palantir::{
-    BarMode, Button, Configure, Panel, Scroll, ShortcutMods, SizeSpec, Sizing, Spacing, Text, Ui,
-    VAlign, WidgetId, ZoomFactor, fmt,
+    BarMode, Button, Configure, Panel, Scroll, ShortcutMods, SizeSpec, Sizing, Spacing, Text,
+    UiCommands, VAlign, WidgetId, ZoomConfig, ZoomFactor, fmt,
 };
 
+use crate::action::Ui;
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::change;
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 const OBJECTS: i32 = 110;
@@ -68,7 +70,7 @@ impl Demo for ScrollDemo {
                 api!(Scroll::vertical),
                 api!(Scroll::horizontal),
                 api!(Scroll::both),
-                api!(Scroll::zoomable),
+                api!(Scroll::zoom_config),
                 api!(Scroll::zoom_by),
                 api!(Scroll::reveal),
                 api!(Scroll::bar_mode),
@@ -84,6 +86,7 @@ impl Demo for ScrollDemo {
             Gesture::Act("pinch"),
         ],
         source: source!("src/demos/arrange/scroll.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -131,76 +134,67 @@ impl Demo for ScrollDemo {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("view", &mut self.view, &VIEWS);
-        inspector.choice("bars", &mut self.bars, &BARS);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(view), &VIEWS);
+        inspector.choice(field!(bars), &BARS);
         let margin = Number {
             range: 0.0..=240.0,
             step: 8.0,
             unit: " px",
         };
-        inspector.number("margin", &mut self.margin, margin);
+        inspector.number(field!(margin), margin);
         inspector.group("Reveal");
-        inspector.count("object", &mut self.object, 1..=OBJECTS);
+        inspector.count(field!(object), 1..=OBJECTS);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
-        let mut scroll = match self.view {
-            View::Map => Scroll::both().zoomable(),
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
+        let scroll = match self.view {
+            View::Map => Scroll::both().zoom_config(ZoomConfig::default()),
             View::List => Scroll::vertical(),
             View::Strip => Scroll::horizontal(),
         };
-        scroll = scroll
-            .id(scroll_id())
-            .bar_mode(self.bars)
-            .content_margin(self.margin);
         Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
-            // Before the scroll, so a press moves it in the frame it lands.
-            match toolbar(ui, k, self.view, self.picked) {
-                Some(Action::Reveal) => scroll = scroll.reveal(object_id(self.object)),
-                Some(Action::Zoom(factor)) => scroll = scroll.zoom_by(factor),
-                Some(Action::Reset) => {
-                    Scroll::set_zoom(ui, scroll_id(), 1.0);
-                    Scroll::set_offset(ui, scroll_id(), Vec2::ZERO);
-                }
-                None => {}
-            }
-            scroll.size(SizeSpec::FILL).show(ui, |ui| {
-                if let Some(object) = objects(ui, self.view, self.picked) {
-                    self.picked = Some(object);
-                }
-            });
+            let reveal = object_id(self.object);
+            toolbar(ui, k, self.view, self.picked, reveal);
+            scroll
+                .id(scroll_id())
+                .bar_mode(self.bars)
+                .content_margin(self.margin)
+                .size(SizeSpec::FILL)
+                .show(ui, |ui| objects(ui, self.view, self.picked));
         });
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-enum Action {
-    Reveal,
-    Zoom(ZoomFactor),
-    Reset,
-}
-
-fn toolbar(ui: &mut Ui, k: Kit, view: View, picked: Option<i32>) -> Option<Action> {
+fn toolbar(ui: &mut Ui, k: Kit, view: View, picked: Option<i32>, reveal: WidgetId) {
+    type Ask = fn(&mut UiCommands, WidgetId);
     let zooms = view == View::Map;
-    let mut action = None;
     Panel::hstack()
         .size(SizeSpec::FILL_W)
         .padding(M.space.md)
         .gap(M.space.sm)
         .child_align(VAlign::Center)
         .show(ui, |ui| {
-            let zoom = |factor| Action::Zoom(ZoomFactor::new(factor).expect("over zero"));
-            for (label, disabled, pressed) in [
-                ("Reveal", false, Action::Reveal),
-                ("−", !zooms, zoom(1.0 / ZOOM_STEP)),
-                ("+", !zooms, zoom(ZOOM_STEP)),
-                ("Reset", false, Action::Reset),
-            ] {
-                let button = Button::new().id_salt(label).label(label).disabled(disabled);
-                if button.show(ui).clicked() {
-                    action = Some(pressed);
-                }
+            let asks: [(&str, bool, Ask); 4] = [
+                ("Reveal", true, |commands, reveal| {
+                    Scroll::reveal(commands, scroll_id(), reveal);
+                }),
+                ("−", zooms, |commands, _| zoom(commands, 1.0 / ZOOM_STEP)),
+                ("+", zooms, |commands, _| zoom(commands, ZOOM_STEP)),
+                ("Reset", true, |commands, _| {
+                    Scroll::set_zoom(commands, scroll_id(), 1.0);
+                    Scroll::set_offset(commands, scroll_id(), Vec2::ZERO);
+                }),
+            ];
+            for (label, enabled, ask) in asks {
+                Button::new()
+                    .id_salt(label)
+                    .label(label)
+                    .disabled(!enabled)
+                    .show(ui)
+                    .on_click(ui, move |_| {
+                        stage::ask(move |_, commands| ask(commands, reveal))
+                    });
             }
             let at = Scroll::offset(ui, scroll_id());
             let scale = Scroll::zoom(ui, scroll_id());
@@ -210,14 +204,17 @@ fn toolbar(ui: &mut Ui, k: Kit, view: View, picked: Option<i32>) -> Option<Actio
             };
             Text::new(place).style(&k.t.mono(k.t.ink_dim)).show(ui);
         });
-    action
 }
 
-/// Every object, and the one clicked in this frame.
-fn objects(ui: &mut Ui, view: View, picked: Option<i32>) -> Option<i32> {
+fn zoom(commands: &mut UiCommands, factor: f32) {
+    let factor = ZoomFactor::new(factor).expect("over zero");
+    Scroll::zoom_by(commands, scroll_id(), factor);
+}
+
+fn objects(ui: &mut Ui, view: View, picked: Option<i32>) {
     let (panel, size) = match view {
         View::Map => (
-            Panel::wrap_hstack().size((Sizing::fixed(MAP_W), Sizing::HUG)),
+            Panel::wrap_hstack().size((MAP_W, Sizing::HUG)),
             (Sizing::fixed(OBJECT_W), Sizing::fixed(48.0)),
         ),
         View::List => (
@@ -229,7 +226,6 @@ fn objects(ui: &mut Ui, view: View, picked: Option<i32>) -> Option<i32> {
             (Sizing::fixed(OBJECT_W), Sizing::FILL),
         ),
     };
-    let mut clicked = None;
     panel
         .padding(M.space.md)
         .gap(GAP)
@@ -237,18 +233,17 @@ fn objects(ui: &mut Ui, view: View, picked: Option<i32>) -> Option<i32> {
         .show(ui, |ui| {
             for object in 1..=OBJECTS {
                 let label = fmt!(ui, "M{object}");
-                let button = Button::new()
+                Button::new()
                     .id(object_id(object))
                     .label(label)
                     .size(size)
                     .selected(picked == Some(object))
-                    .show(ui);
-                if button.clicked() {
-                    clicked = Some(object);
-                }
+                    .show(ui)
+                    .on_click(ui, move |_| {
+                        change(move |demo: &mut ScrollDemo| demo.picked = Some(object))
+                    });
             }
         });
-    clicked
 }
 
 const OBJECT_W: f32 = 72.0;
@@ -269,20 +264,21 @@ mod tests {
     use palantir::glam::{UVec2, Vec2};
     use palantir::{Harness, Metrics, Scroll};
 
-    use crate::app_state::MAIN_WINDOW;
+    use crate::action::Action;
     use crate::demos::arrange::scroll::{ScrollDemo, object_id, scroll_id};
     use crate::page::Page;
     use crate::shell::Shell;
     use crate::stage::test_internals::{demo, set_preset};
 
-    fn opened(preset: &str) -> (Harness, Shell) {
-        let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-        let mut shell = Shell::open(Page::Scroll);
+    fn opened(preset: &str) -> (Harness<Action>, Shell) {
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(Page::Scroll, h.assets());
         for _ in 0..2 {
-            h.frame(|ui| {
-                set_preset::<ScrollDemo>(ui, preset);
-                palantir::App::record(&mut shell, MAIN_WINDOW, ui);
-            });
+            set_preset::<ScrollDemo>(&mut shell, preset);
+            h.frame_app(&mut shell);
         }
         (h, shell)
     }
@@ -294,13 +290,19 @@ mod tests {
     fn reveal_brings_the_object_into_view() {
         assert_eq!(Metrics::DEFAULT.space.md, 12.0);
         let (mut h, mut shell) = opened("List");
-        let offset = |h: &Harness| Scroll::offset(h.ui(), scroll_id()).y;
+        let offset = |h: &Harness<Action>| Scroll::offset(h.window(), scroll_id()).y;
         assert_eq!(offset(&h), 0.0);
-        let view = h.ui().response_for(scroll_id()).layout_rect.unwrap().size.h;
+        let view = h
+            .shown()
+            .response_for(scroll_id())
+            .layout_rect
+            .unwrap()
+            .size
+            .h;
         h.click("Reveal");
         h.frame_app(&mut shell);
         assert_eq!(offset(&h), 2060.0 - view);
-        demo::<ScrollDemo, _>(h.ui_mut(), |scroll| scroll.object = 1);
+        demo::<ScrollDemo, _>(&mut shell, |scroll| scroll.object = 1);
         h.click("Reveal");
         h.frame_app(&mut shell);
         assert_eq!(offset(&h), 12.0);
@@ -313,17 +315,17 @@ mod tests {
         let (mut h, mut shell) = opened("Map");
         h.click("+");
         h.frame_app(&mut shell);
-        assert_eq!(Scroll::zoom(h.ui(), scroll_id()), 1.25);
+        assert_eq!(Scroll::zoom(h.window(), scroll_id()), 1.25);
         h.frame_app(&mut shell);
-        let shown = h.ui().response_for(object_id(2)).rect.unwrap();
+        let shown = h.shown().response_for(object_id(2)).rect.unwrap();
         assert_eq!(shown.size.w, 72.0 * 1.25);
         h.click(shown.center());
         h.frame_app(&mut shell);
-        let picked = demo::<ScrollDemo, _>(h.ui_mut(), |scroll| scroll.picked);
+        let picked = demo::<ScrollDemo, _>(&mut shell, |scroll| scroll.picked);
         assert_eq!(picked, Some(2));
         h.click("Reset");
         h.frame_app(&mut shell);
-        assert_eq!(Scroll::zoom(h.ui(), scroll_id()), 1.0);
-        assert_eq!(Scroll::offset(h.ui(), scroll_id()), Vec2::ZERO);
+        assert_eq!(Scroll::zoom(h.window(), scroll_id()), 1.0);
+        assert_eq!(Scroll::offset(h.window(), scroll_id()), Vec2::ZERO);
     }
 }

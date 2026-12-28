@@ -14,6 +14,12 @@
 //! - `scroll_stream`: pixel scrolls against a scroll target.
 //! - `mixed_stream`: interleaved moves, scroll and an occasional click, one input frame per burst.
 
+use std::array;
+use std::hint::black_box;
+
+use criterion::Criterion;
+use glam::{UVec2, Vec2};
+
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
 use crate::display::system_scale::SystemScale;
@@ -23,19 +29,15 @@ use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::math::libm_ext::Libm;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::text::Text;
-use criterion::Criterion;
-use glam::{UVec2, Vec2};
-use std::array;
-use std::hint::black_box;
 
 const SIZE: UVec2 = UVec2::new(1280, 800);
 const SCALE: SystemScale = SystemScale::new(2.0).unwrap();
@@ -84,17 +86,14 @@ fn build_ui(ui: &mut Ui) {
                     Panel::vstack()
                         .auto_id()
                         .gap(0.0)
-                        .size((Sizing::fixed(4000.0), Sizing::fixed(4000.0)))
+                        .size(4000.0)
                         .show(ui, |ui| {
                             for i in 0..64 {
                                 Text::new("scroll content")
                                     .id_salt(("scrolltxt", i))
                                     .show(ui);
                             }
-                            Block::new()
-                                .auto_id()
-                                .size((Sizing::fixed(4000.0), Sizing::fixed(4000.0)))
-                                .show(ui);
+                            Block::new().auto_id().size(4000.0).show(ui);
                         });
                 });
 
@@ -161,9 +160,9 @@ impl Grid {
     /// Click the `i`th button of the walk, each half in an input frame of its own.
     fn click(&mut self, i: usize) {
         self.h.press(self.center(i), PointerButton::Left);
-        self.h.ui_mut().end_input_frame();
+        self.h.frames_mut().end_input_frame();
         self.h.release(PointerButton::Left);
-        self.h.ui_mut().end_input_frame();
+        self.h.frames_mut().end_input_frame();
     }
 
     fn scroll(&mut self, delta: Vec2) -> bool {
@@ -206,7 +205,7 @@ pub(crate) fn atomic(c: &mut Criterion) {
         let mut grid = Grid::new();
         for i in 1..=CELLS {
             grid.click(i);
-            assert_eq!(grid.h.ui().focus(), Some(cell_id(i % CELLS)), "click {i}");
+            assert_eq!(grid.h.ui().focused(), Some(cell_id(i % CELLS)), "click {i}");
         }
         let mut i = 0_usize;
         b.iter(|| {
@@ -237,7 +236,7 @@ pub(crate) fn atomic(c: &mut Criterion) {
             if i.is_multiple_of(16) {
                 grid.click(i + 3);
             }
-            grid.h.ui_mut().end_input_frame();
+            grid.h.frames_mut().end_input_frame();
             i = (i + 3) % (16 * CELLS);
         });
     });

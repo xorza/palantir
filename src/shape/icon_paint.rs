@@ -10,7 +10,7 @@ use crate::shape::geometry::closed_geometry::ClosedGeometry;
 use crate::shape::rect::RectShape;
 use crate::shape::sealed;
 
-/// A baked SVG icon painted over a [`RectShape`] ([`Ui::add_shape`](crate::Ui::add_shape)),
+/// A baked SVG icon painted over a [`RectShape`] ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)),
 /// rasterized at its exact physical size. `tint` applies whole to a tintable (single-color) icon
 /// but only as alpha to a color icon.
 #[derive(Clone, Copy, Debug)]
@@ -64,16 +64,13 @@ impl PaintedBy<IconPaint> for RectShape {}
 impl sealed::DrawWith<IconPaint> for RectShape {
     type Prepared = IconPaint;
 
-    fn prepare(paint: IconPaint) -> IconPaint {
-        paint
-    }
-
     /// # Panics
     ///
     /// Unless the rect is square-cornered, which an icon's pipeline draws.
     #[track_caller]
-    fn check(&self, _paint: &IconPaint) {
+    fn prepare(&self, paint: IconPaint) -> IconPaint {
         self.assert_plain("an icon");
+        paint
     }
 
     fn draw<'a>(&'a self, paint: &'a IconPaint) -> Draw<'a> {

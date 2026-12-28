@@ -1,6 +1,12 @@
 //! The node setters and ids as each bundled widget hands them to its `Widget`, which
 //! `widget_core`'s own tests cannot name.
 
+use std::cell::RefCell;
+use std::panic::Location;
+use std::rc::Rc;
+
+use glam::{UVec2, Vec2};
+
 use crate::gpu::gpu_paint::gpu_paint_ref::test_internals::NoopPaint;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
@@ -8,23 +14,17 @@ use crate::internals::panic_probe;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::color::color_model::ColorModel;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::response::Response;
-use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
-use crate::primitives::packed::serde::LaneCodec;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
 use crate::scene::node::Node;
-use crate::ui::Ui;
-use crate::widget_core::configurator::Configurator;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widgets::checkbox::Checkbox;
@@ -34,11 +34,12 @@ use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_strip::ColorStrip;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::combo_box::ComboBox;
+use crate::widgets::dock::dock_state::DockState;
+use crate::widgets::dock::dock_view::DockView;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::expander::Expander;
 use crate::widgets::gpu_view::GpuView;
-use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::menu::menu_separator::MenuSeparator;
 use crate::widgets::menu_bar::MenuBar;
@@ -47,6 +48,7 @@ use crate::widgets::popup::Popup;
 use crate::widgets::progress_bar::ProgressBar;
 use crate::widgets::radio_group::RadioGroup;
 use crate::widgets::scroll::Scroll;
+use crate::widgets::scroll::zoom_config::ZoomConfig;
 use crate::widgets::separator::Separator;
 use crate::widgets::slider::Slider;
 use crate::widgets::spinner::Spinner;
@@ -57,19 +59,14 @@ use crate::widgets::tabs::tab_strip::TabStrip;
 use crate::widgets::tabs::tabbed_view::TabbedView;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::{block::Block, button::Button, grid::Grid, panel::Panel, text::Text};
-use glam::{UVec2, Vec2};
-use std::cell::RefCell;
-use std::panic::Location;
-use std::rc::Rc;
 
 fn node_of<W: Configure>(widget: &mut W) -> &mut Node {
-    let Configurator { widget } = widget.configure();
-    &mut widget.node
+    &mut widget.configure().node
 }
 
 fn id_of<W: Configure>(mut w: W) -> WidgetId {
     // No parent context: `IdRecipe::raw_id(None)` yields the bare id.
-    w.configure().widget.ident.recipe().raw_id(None)
+    w.configure().ident.recipe().raw_id(None)
 }
 
 #[test]
@@ -83,7 +80,7 @@ fn widget_specific_node_setters_reach_the_inner_node() {
     let mut item = MenuItem::new("Open").disabled(false);
     assert!(!node_of(&mut item).flags.is_disabled());
 
-    let mut scroll = Scroll::both().zoomable();
+    let mut scroll = Scroll::both().zoom_config(ZoomConfig::default());
     assert_eq!(
         node_of(&mut scroll).flags.sense(),
         Sense::SCROLL | Sense::PINCH,
@@ -92,49 +89,42 @@ fn widget_specific_node_setters_reach_the_inner_node() {
 
 /// Every constructor takes its caller's line for its id, so two widgets a caller writes on two
 /// lines keep two states: one without `#[track_caller]` names a line of its own file, which makes
-/// all its widgets twins. A constructor that derives its id from an argument is no row: `DockView`,
+/// all its widgets twins. A constructor that derives its id from an argument is no row:
 /// `PopupTrigger::on`, `Tooltip::on` and `Menu`'s others.
 #[test]
 fn every_constructor_takes_its_call_site_for_an_id() {
     fn site<W: Configure>(mut widget: W) -> &'static Location<'static> {
-        let IdRecipe::Scoped(ScopedRecipe::Auto(at)) = widget.configure().widget.ident.recipe()
-        else {
-            panic!(
-                "no call site: {:?}",
-                widget.configure().widget.ident.recipe()
-            );
+        let IdRecipe::Scoped(ScopedRecipe::Auto(at)) = widget.configure().ident.recipe() else {
+            panic!("no call site: {:?}", widget.configure().ident.recipe());
         };
         at
     }
-    let mut color = RgbaF32::WHITE;
-    let mut coords = ColorCoords::new(ColorModel::Hsv, 0.0, 0.0, 1.0);
-    let (mut on, mut number, mut page) = (false, 0.5_f64, 0_usize);
-    let (mut pick, mut text, mut split) = ("a", String::new(), SplitSize::HALF);
+    let color = RgbaF32::WHITE;
+    let coords = ColorCoords::new(ColorModel::Hsv, 0.0, 0.0, 1.0);
+    let number = 0.5_f64;
+    let (text, split) = (String::new(), SplitSize::HALF);
     let paint = Rc::new(RefCell::new(NoopPaint));
+    let dock = DockState::new(0_u32);
     let rows = [
         ("Block", site(Block::new())),
+        ("DockView", site(DockView::new(&dock))),
         ("Button", site(Button::new())),
-        ("Checkbox", site(Checkbox::new(&mut on))),
+        ("Checkbox", site(Checkbox::new(false))),
         (
             "ColorButton",
-            site(ColorButton::new(ColorPicker::new(&mut color))),
+            site(ColorButton::new(ColorPicker::new(color))),
         ),
-        ("ColorField", site(ColorField::new(&mut coords))),
-        ("ColorPicker", site(ColorPicker::new(&mut color))),
-        ("ColorStrip::hue", site(ColorStrip::hue(&mut coords))),
-        ("ColorStrip::alpha", site(ColorStrip::alpha(&mut color))),
+        ("ColorField", site(ColorField::new(coords))),
+        ("ColorPicker", site(ColorPicker::new(color))),
+        ("ColorStrip::hue", site(ColorStrip::hue(coords))),
+        ("ColorStrip::alpha", site(ColorStrip::alpha(color))),
         ("ColorSwatch", site(ColorSwatch::new(RgbaF32::WHITE))),
-        ("ComboBox::new", site(ComboBox::new(&mut pick, ["a"]))),
-        (
-            "ComboBox::labeled",
-            site(ComboBox::labeled(&mut pick, ["a"], |_| "a")),
-        ),
-        ("DragValue", site(DragValue::new(&mut number))),
+        ("ComboBox::new", site(ComboBox::new(&"a", ["a"], |_| "a"))),
+        ("DragValue", site(DragValue::new(number))),
         ("EditableLabel", site(EditableLabel::new("a"))),
         ("Expander", site(Expander::new("a"))),
         ("GpuView", site(GpuView::new(&paint))),
         ("Grid", site(Grid::new())),
-        ("Menu::at", site(Menu::at(Vec2::ZERO))),
         ("MenuBar", site(MenuBar::new())),
         ("MenuItem", site(MenuItem::new("a"))),
         ("MenuSeparator", site(MenuSeparator::new())),
@@ -149,31 +139,23 @@ fn every_constructor_takes_its_call_site_for_an_id() {
         ("Panel::canvas", site(Panel::canvas())),
         ("Popup", site(Popup::new())),
         ("ProgressBar", site(ProgressBar::new(0.5))),
-        ("RadioGroup", site(RadioGroup::new(&mut page))),
+        ("RadioGroup", site(RadioGroup::new(&0))),
         ("Scroll::vertical", site(Scroll::vertical())),
         ("Scroll::horizontal", site(Scroll::horizontal())),
         ("Scroll::both", site(Scroll::both())),
         ("Separator::horizontal", site(Separator::horizontal())),
         ("Separator::vertical", site(Separator::vertical())),
         ("Separator::along", site(Separator::along(Axis::X))),
-        ("Slider", site(Slider::new(&mut number, 0.0..=1.0))),
+        ("Slider", site(Slider::new(number, 0.0..=1.0))),
         ("Spinner", site(Spinner::new())),
-        ("Splitter::row", site(Splitter::row(&mut split))),
-        ("Splitter::col", site(Splitter::col(&mut split))),
-        (
-            "Splitter::along",
-            site(Splitter::along(Axis::X, &mut split)),
-        ),
-        ("Switch", site(Switch::new(&mut on))),
+        ("Splitter::row", site(Splitter::row(split))),
+        ("Splitter::col", site(Splitter::col(split))),
+        ("Splitter::along", site(Splitter::along(Axis::X, split))),
+        ("Switch", site(Switch::new(false))),
         ("TabStrip", site(TabStrip::new(&[]))),
-        ("TabbedView::new", site(TabbedView::new(&mut page, &["a"]))),
-        (
-            "TabbedView::labeled",
-            site(TabbedView::labeled(&mut page, &["a"], |_| "a")),
-        ),
+        ("TabbedView::new", site(TabbedView::new(0, &["a"], |_| "a"))),
         ("Text", site(Text::new("a"))),
-        ("TextEdit::new", site(TextEdit::new(&mut text))),
-        ("TextEdit::buffered", site(TextEdit::buffered("a"))),
+        ("TextEdit::new", site(TextEdit::new(text.as_str()))),
     ];
     for (constructor, at) in rows {
         assert_eq!(at.file(), file!(), "{constructor} takes {at}");
@@ -209,10 +191,10 @@ fn auto_id_redirects_to_call_site() {
 #[test]
 fn spacings_validate_their_kinds_authored_or_themed() {
     type Case = (&'static str, fn() -> Panel);
-    let lane = <Spacing as LaneCodec>::LANE_RULE;
+    let lane = Spacing::LANES.rule;
     let cases: &[Case] = &[
         (domain::LENGTH_RULE, || {
-            Panel::vstack().default_padding(Spacing::all(-1.0))
+            Panel::vstack().default_padding(-1.0)
         }),
         (domain::LENGTH_RULE, || {
             Panel::vstack().padding(Spacing::new(0.0, 0.0, 0.0, -2.0))
@@ -222,7 +204,7 @@ fn spacings_validate_their_kinds_authored_or_themed() {
         panic_probe::assert_panics_with(rule, build);
     }
     let unbuilt: &[fn()] = &[
-        || drop(Panel::vstack().default_padding(Spacing::all(f32::NAN))),
+        || drop(Panel::vstack().default_padding(f32::NAN)),
         || drop(Panel::vstack().padding(Spacing::new(0.0, 0.0, 0.0, f32::INFINITY))),
         || drop(Panel::vstack().margin(Spacing::new(f32::NEG_INFINITY, 0.0, 0.0, 0.0))),
         || drop(Panel::vstack().default_padding(70000.0)),
@@ -235,7 +217,7 @@ fn spacings_validate_their_kinds_authored_or_themed() {
         panic_probe::assert_panics_with(lane, build);
     }
     // A negative margin is an offset, so it is taken.
-    let _ = Panel::vstack().margin(Spacing::all(-4.0));
+    let _ = Panel::vstack().margin(-4.0);
 }
 
 /// A border wider than an f16 lane is a valid length, and the frame draws it: the padding it grows
@@ -249,7 +231,7 @@ fn a_border_past_an_f16_lane_draws() {
     h.frame(|ui| {
         Panel::vstack()
             .chrome(
-                Chrome::rounded(RgbaF32::WHITE, Corners::all(4.0))
+                Chrome::rounded(RgbaF32::WHITE, 4.0)
                     .with_border(Border::new(RgbaF32::BLACK, 70000.0)),
             )
             .show(ui, |_| {});
@@ -257,37 +239,24 @@ fn a_border_past_an_f16_lane_draws() {
     assert_eq!(h.render_buffer().quads.len(), 1);
 }
 
-/// `show` reads the response a widget that acts on input opens with: a sensing node disabled on
-/// this frame, before the cascade knows it, reads disabled and takes no click, as a `Button` does.
+/// A widget reads its own `disabled` and that of what is around it from this frame's record, ahead
+/// of the cascade: as it is disabled, and as it is enabled again.
 #[test]
-fn show_folds_a_nodes_own_disabled_into_its_response() {
+fn a_widget_reads_this_frames_disabled() {
     let id = WidgetId::from_hash("self-disabled");
     let mut h = Harness::mono(UVec2::new(200, 100));
     let record = |ui: &mut Ui, disabled: bool| {
-        Panel::vstack()
+        let panel = Panel::vstack()
             .id(id)
             .sense(Sense::CLICK)
-            .disabled(disabled)
-            .size((Sizing::fixed(100.0), Sizing::fixed(50.0)))
-            .show(ui, |ui| {
-                Text::new("child").auto_id().show(ui);
-            })
-            .response
+            .disabled(disabled);
+        let shown = panel.show(ui, |ui| Button::new().auto_id().show(ui).disabled);
+        [shown.response.disabled, shown.inner]
     };
-    h.frame(|ui| {
-        record(ui, false);
-    });
-    h.press(Vec2::new(50.0, 25.0), PointerButton::Left);
-    h.frame(|ui| {
-        record(ui, false);
-    });
-    h.release(PointerButton::Left);
-    let passes = h.frame_passes(|ui| record(ui, true));
-    let pass_a = passes.a();
-    assert!(
-        pass_a.disabled,
-        "the node's own flag, on the pass the cascade lags"
-    );
-    assert!(!pass_a.clicked(), "a disabled node takes no click");
-    assert_eq!(passes.count_where(Response::clicked), 0);
+    for disabled in [false, true, false] {
+        assert_eq!(
+            *h.frame_passes(|ui| record(ui, disabled)).a(),
+            [disabled; 2]
+        );
+    }
 }

@@ -1,10 +1,14 @@
 //! The dock tree's invariants: the six operations, the re-pack after each
 //! structural change, the depth cap, what `validate` refuses, and pane geometry.
 
+use std::cell::Cell;
+use std::mem;
+
 use glam::{UVec2, Vec2};
+use ron::ser;
 
 use crate::host::harness::Harness;
-use crate::internals::panic_probe;
+use crate::host::harness::test_internals::Moves;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
@@ -19,7 +23,10 @@ use crate::theme::Theme;
 use crate::theme::close_shown::CloseShown;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
-use crate::ui::app::RecordPass;
+use crate::ui::commands::UiCommands;
+use crate::ui::overlay_close::OverlayClose;
+use crate::ui::recorder::Recorder;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::dock::allowed_splits::AllowedSplits;
@@ -28,24 +35,24 @@ use crate::widgets::dock::dock_node::{DockNode, DockSplit, NodeIdx};
 use crate::widgets::dock::dock_operation::{DockDrop, DockOperation};
 use crate::widgets::dock::dock_path::DockPath;
 use crate::widgets::dock::dock_state::{DockState, RATIO_MIN};
+use crate::widgets::dock::dock_tab;
 use crate::widgets::dock::dock_tabs::{DockTabMenu, DockTabs};
 use crate::widgets::dock::dock_view::DockView;
 use crate::widgets::dock::error::DockError;
 use crate::widgets::dock::pane_geometry::{DropTarget, PaneGeometry};
 use crate::widgets::dock::split_side::SplitSide;
+use crate::widgets::dock::tab_drag::TabDrag;
 use crate::widgets::dock::tab_group::{TabGroup, TabGroupId};
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
 use crate::widgets::scroll::Scroll;
+use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::tabs::tab_strip::{TabOverflow, TabStrip};
-use ron::ser;
-use std::cell::Cell;
-use std::mem;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -655,23 +662,16 @@ fn a_lone_tab_turns_its_split_at_the_cap() {
     let mut d = seeded().with_max_depth(1);
     split_off(&mut d, viewer(1), primary, SplitSide::Right);
     let lone = d.focused();
-    let mut shown = Labels;
-    let mut h = Harness::mono(UVec2::new(400, 400));
-    let mut frames = |h: &mut Harness, d: &mut DockState<Tab>| {
-        h.prime(2, |ui| {
-            DockView::new(dock(), d).show(ui, &mut shown);
-        });
-    };
-    frames(&mut h, &mut d);
+    let mut h = Harness::acting(UVec2::new(400, 400));
+    frames(&mut h, &mut d, &mut Labels, 1);
     let chip = TabStrip::chip_id(lone.strip_id(dock()), TabKey::of(viewer(1)));
     h.press(chip, PointerButton::Left);
-    frames(&mut h, &mut d);
     let main = h.rect(primary.content_id(dock())).unwrap();
     h.drag_to(Vec2::new(main.center().x, main.max().y - 4.0));
-    frames(&mut h, &mut d);
+    frames(&mut h, &mut d, &mut Labels, 1);
     assert!(h.rect(dock().with("preview")).is_some(), "the wash");
     h.release(PointerButton::Left);
-    frames(&mut h, &mut d);
+    frames(&mut h, &mut d, &mut Labels, 1);
     let made = root_split(&d);
     assert_eq!(made.split.axis, Axis::Y);
     assert_eq!(tabs(made.first), [Tab::Main, Tab::Preferences]);
@@ -1036,11 +1036,13 @@ struct Fixed;
 impl DockTabs for Fixed {
     type Tab = Tab;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    type Action = DockOperation<Tab>;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         Labels.label(ui, tab)
     }
 
-    fn body(&mut self, ui: &mut Ui, tab: Tab, size: Option<Size>) {
+    fn body(&mut self, ui: &mut Ui<DockOperation<Tab>>, tab: Tab, size: Option<Size>) {
         Labels.body(ui, tab, size);
     }
 
@@ -1052,7 +1054,9 @@ impl DockTabs for Fixed {
 impl DockTabs for Labels {
     type Tab = Tab;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    type Action = DockOperation<Tab>;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         ui.intern(match tab {
             Tab::Main => "main",
             Tab::Preferences => "prefs",
@@ -1060,7 +1064,7 @@ impl DockTabs for Labels {
         })
     }
 
-    fn body(&mut self, ui: &mut Ui, _tab: Tab, _size: Option<Size>) {
+    fn body(&mut self, ui: &mut Ui<DockOperation<Tab>>, _tab: Tab, _size: Option<Size>) {
         Panel::vstack()
             .id_salt("body")
             .size(SizeSpec::FILL)
@@ -1069,6 +1073,34 @@ impl DockTabs for Labels {
 }
 
 const SURFACE: UVec2 = UVec2::new(600, 400);
+
+type Docks = Harness<DockOperation<Tab>>;
+
+impl Moves<DockState<Tab>> for DockOperation<Tab> {
+    fn apply(&self, dock: &mut DockState<Tab>) {
+        dock.apply(*self);
+    }
+}
+
+/// `count` frames of an app that shows `d` through `tabs` and applies what its dock gives, which is
+/// handed back.
+fn frames(
+    h: &mut Docks,
+    d: &mut DockState<Tab>,
+    tabs: &mut impl DockTabs<Tab = Tab, Action = DockOperation<Tab>>,
+    count: u32,
+) -> Vec<DockOperation<Tab>> {
+    let mut given = Vec::new();
+    for _ in 0..count {
+        given.extend(h.frame_over(d, |ui, d| {
+            DockView::new(d)
+                .id(dock())
+                .show(ui, tabs)
+                .on_event(ui, |operation| operation);
+        }));
+    }
+    given
+}
 
 /// Two panes tile the surface: each gets half the width, its strip along its
 /// top edge, and every chip lands inside its own strip.
@@ -1079,11 +1111,8 @@ fn a_split_dock_tiles_its_panes_and_strips() {
     split_off(&mut d, viewer(1), primary, SplitSide::Right);
     let right = d.focused();
 
-    let mut h = Harness::mono(SURFACE);
-    let mut tabs = Labels;
-    h.prime(3, |ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
+    let mut h = Harness::acting(SURFACE);
+    frames(&mut h, &mut d, &mut Labels, 1);
 
     let left_pane = h
         .rect(primary.pane_id(dock()))
@@ -1139,11 +1168,13 @@ struct Sizes(Vec<Option<Size>>);
 impl DockTabs for Sizes {
     type Tab = Tab;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    type Action = DockOperation<Tab>;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         Labels.label(ui, tab)
     }
 
-    fn body(&mut self, ui: &mut Ui, tab: Tab, size: Option<Size>) {
+    fn body(&mut self, ui: &mut Ui<DockOperation<Tab>>, tab: Tab, size: Option<Size>) {
         self.0.push(size);
         Labels.body(ui, tab, size);
     }
@@ -1155,12 +1186,12 @@ impl DockTabs for Sizes {
 /// asks for no more records than another.
 #[test]
 fn a_body_gets_the_size_its_pane_has_in_that_frame() {
-    let mut d = DockState::new(Tab::Main);
-    let mut h = Harness::mono(SURFACE);
-    let mut handed = |h: &mut Harness| {
+    let d = DockState::new(Tab::Main);
+    let mut h = Harness::acting(SURFACE);
+    let handed = |h: &mut Docks| {
         let mut tabs = Sizes::default();
         let report = h.step(|ui| {
-            DockView::new(dock(), &mut d).show(ui, &mut tabs);
+            DockView::new(&d).id(dock()).show(ui, &mut tabs);
         });
         assert!(!report.repaint_requested);
         tabs.0
@@ -1186,37 +1217,30 @@ fn an_over_dragged_divider_keeps_its_width_through_the_release() {
     let mut d = seeded();
     let primary = d.primary().id;
     split_off(&mut d, viewer(1), primary, SplitSide::Right);
-    let mut h = Harness::mono(SURFACE);
-    let mut tabs = Labels;
-    let mut run = |h: &mut Harness, d: &mut DockState<Tab>| {
-        h.frame(|ui| {
-            DockView::new(dock(), d).show(ui, &mut tabs);
-        });
-        h.layout_rect(primary.pane_id(dock())).unwrap().size.w
+    let mut h = Harness::acting(SURFACE);
+    let run = |h: &mut Docks, d: &mut DockState<Tab>| {
+        let given = frames(h, d, &mut Labels, 1);
+        let width = h.layout_rect(primary.pane_id(dock())).unwrap().size.w;
+        (given, width)
     };
-    for _ in 0..3 {
-        run(&mut h, &mut d);
-    }
+    run(&mut h, &mut d);
     h.press(
         DockPath::ROOT.splitter_id(dock()).with("divider"),
         PointerButton::Left,
     );
-    run(&mut h, &mut d);
     h.drag_to(Vec2::new(5.0, 200.0));
-    let mut widths = vec![run(&mut h, &mut d), run(&mut h, &mut d)];
-    h.release(PointerButton::Left);
-    widths.extend([run(&mut h, &mut d), run(&mut h, &mut d)]);
-
+    let (split, size) = (DockPath::ROOT, SplitSize::Ratio(RATIO_MIN));
+    let (given, width) = run(&mut h, &mut d);
+    assert_eq!(given, [DockOperation::SetSize { split, size }]);
     let floor = RATIO_MIN * 599.0;
     assert!(
-        (widths[0] - floor).abs() < 1e-3,
-        "the drag stops at the clamp: {widths:?}, within an f32 rounding of the Fill split",
+        (width - floor).abs() < 1e-3,
+        "the drag stops at the clamp: {width}, within an f32 rounding of the Fill split",
     );
-    assert!(
-        widths.iter().all(|w| *w == widths[0]),
-        "no frame moves the divider: {widths:?}",
-    );
-    assert_eq!(root_split(&d).split.size(), SplitSize::Ratio(RATIO_MIN));
+    assert_eq!(run(&mut h, &mut d), (vec![], width), "held");
+    h.release(PointerButton::Left);
+    assert_eq!(run(&mut h, &mut d), (vec![], width), "let go");
+    assert_eq!(root_split(&d).split.size(), size);
 }
 
 /// A pane closed under a held divider hands the split's place, and so its splitter's id, to the
@@ -1235,31 +1259,20 @@ fn a_drag_does_not_pass_to_the_split_that_takes_its_place() {
             size: SplitSize::Ratio(0.3),
         },
     });
-    let mut h = Harness::mono(SURFACE);
-    let mut tabs = Labels;
-    let mut run = |h: &mut Harness, d: &mut DockState<Tab>| {
-        h.frame(|ui| {
-            DockView::new(dock(), d).show(ui, &mut tabs);
-        });
-    };
-    for _ in 0..3 {
-        run(&mut h, &mut d);
-    }
+    let mut h = Harness::acting(SURFACE);
+    frames(&mut h, &mut d, &mut Labels, 1);
     h.press(
         DockPath::ROOT.splitter_id(dock()).with("divider"),
         PointerButton::Left,
     );
-    run(&mut h, &mut d);
     h.drag_to(Vec2::new(450.0, 200.0));
-    run(&mut h, &mut d);
+    let given = frames(&mut h, &mut d, &mut Labels, 1);
+    assert_eq!(given.len(), 1, "premise");
     assert_ne!(root_split(&d).split.size(), SplitSize::HALF, "premise");
     d.apply(DockOperation::CloseTab { tab: viewer(1) });
-    for _ in 0..2 {
-        run(&mut h, &mut d);
-    }
+    frames(&mut h, &mut d, &mut Labels, 1);
     h.drag_to(Vec2::new(400.0, 200.0));
-    run(&mut h, &mut d);
-    run(&mut h, &mut d);
+    assert_eq!(frames(&mut h, &mut d, &mut Labels, 2), []);
     assert_eq!(root_split(&d).split.size(), SplitSize::Ratio(0.3));
 }
 
@@ -1268,11 +1281,8 @@ fn a_drag_does_not_pass_to_the_split_that_takes_its_place() {
 #[test]
 fn a_carried_tab_marks_a_strip_slot_or_washes_a_region() {
     let mut d = seeded();
-    let mut tabs = Labels;
-    let mut h = Harness::mono(SURFACE);
-    h.prime(3, |ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
+    let mut h = Harness::acting(SURFACE);
+    frames(&mut h, &mut d, &mut Labels, 1);
     let strip = d.primary().id.strip_id(dock());
     let caret = strip.with("caret");
     let wash = dock().with("preview");
@@ -1281,21 +1291,15 @@ fn a_carried_tab_marks_a_strip_slot_or_washes_a_region() {
         TabStrip::chip_id(strip, TabKey::of(Tab::Main)),
         PointerButton::Left,
     );
-    h.frame(|ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
+    frames(&mut h, &mut d, &mut Labels, 1);
     let last = h.center_of(TabStrip::chip_id(strip, TabKey::of(viewer(1))));
     h.drag_to(last + Vec2::new(4.0, 0.0));
-    h.prime(2, |ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
+    frames(&mut h, &mut d, &mut Labels, 1);
     assert!(h.rect(caret).is_some(), "over the strip, its caret");
     assert!(h.rect(wash).is_none(), "and no wash");
 
     h.drag_to(Vec2::new(300.0, 200.0));
-    h.prime(2, |ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
+    frames(&mut h, &mut d, &mut Labels, 1);
     assert!(h.rect(caret).is_none(), "over the content, no caret");
     assert!(h.rect(wash).is_some(), "but a wash");
 }
@@ -1309,11 +1313,8 @@ fn a_lone_tab_over_its_own_pane_washes_nothing() {
     split_off(&mut d, viewer(1), primary, SplitSide::Right);
     let lone = d.focused();
     let before = d.clone();
-    let mut tabs = Labels;
-    let mut h = Harness::mono(SURFACE);
-    h.prime(3, |ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
+    let mut h = Harness::acting(SURFACE);
+    frames(&mut h, &mut d, &mut Labels, 1);
     let strip = lone.strip_id(dock());
     let wash = dock().with("preview");
 
@@ -1321,174 +1322,156 @@ fn a_lone_tab_over_its_own_pane_washes_nothing() {
         TabStrip::chip_id(strip, TabKey::of(viewer(1))),
         PointerButton::Left,
     );
-    h.frame(|ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
+    frames(&mut h, &mut d, &mut Labels, 1);
     let pane = h
         .rect(lone.pane_id(dock()))
         .expect("the lone pane is arranged");
     for at in [pane.center(), pane.min + Vec2::new(4.0, pane.size.h - 4.0)] {
         h.drag_to(at);
-        h.prime(2, |ui| {
-            DockView::new(dock(), &mut d).show(ui, &mut tabs);
-        });
+        frames(&mut h, &mut d, &mut Labels, 1);
         assert!(h.rect(wash).is_none(), "no wash at {at:?}");
     }
     h.release(PointerButton::Left);
-    h.prime(2, |ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
+    frames(&mut h, &mut d, &mut Labels, 1);
     assert_eq!(d, before, "the release moves nothing");
 }
 
-/// A chip click goes through the navigation scan, so the new pane draws on
-/// the frame of the click.
+/// What a chip drag gives as it lets go is the drop the last frame showed: a slot of a strip, the
+/// end of a pane by its middle, a new pane by its edge, and off the panes nothing. The dock shows
+/// it in the release's own frame.
 #[test]
-fn a_chip_click_switches_the_pane_on_the_same_frame() {
-    let mut d = seeded();
-    let mut h = Harness::mono(SURFACE);
-    let mut tabs = Labels;
-    h.prime(3, |ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
-    assert_eq!(d.primary().active_tab(), Tab::Main);
-
-    let chip = TabStrip::chip_id(
-        d.primary().id.strip_id(dock()),
-        TabKey::of(Tab::Preferences),
-    );
-    h.click(chip);
-    let content = h.frame_value(|ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-        ui.response_for(d.primary().id.content_id(dock())).rect
-    });
-    assert_eq!(
-        d.primary().active_tab(),
-        Tab::Preferences,
-        "the scan applied the activation before the record"
-    );
-    assert!(content.is_some(), "the pane kept its content area");
+fn a_chip_drag_gives_the_drop_it_showed() {
+    let mut dock_of_two = seeded();
+    let left = dock_of_two.primary().id;
+    split_off(&mut dock_of_two, viewer(1), left, SplitSide::Right);
+    let right = dock_of_two.focused();
+    // The right pane is 299.5 wide from 300.5, its content 360 tall under a 40 px strip. Its chip
+    // is past the start of its strip, and the pointer at the strip's end past its center.
+    for (label, at, to) in [
+        (
+            "the strip's start",
+            Vec2::new(301.0, 20.0),
+            Some(DockDrop::Join {
+                group: right,
+                idx: 0,
+            }),
+        ),
+        (
+            "the strip's end",
+            Vec2::new(590.0, 20.0),
+            Some(DockDrop::Join {
+                group: right,
+                idx: 1,
+            }),
+        ),
+        (
+            "the middle",
+            Vec2::new(450.0, 220.0),
+            Some(DockDrop::Join {
+                group: right,
+                idx: 1,
+            }),
+        ),
+        (
+            "the bottom edge",
+            Vec2::new(450.0, 396.0),
+            Some(DockDrop::Split {
+                group: right,
+                side: SplitSide::Bottom,
+                size: SplitSize::HALF,
+            }),
+        ),
+        ("off the panes", Vec2::new(450.0, 410.0), None),
+    ] {
+        let mut d = dock_of_two.clone();
+        let mut h = Harness::acting(UVec2::new(600, 420));
+        let run = |h: &mut Docks, d: &mut DockState<Tab>| {
+            h.frame_over(d, |ui, d| {
+                DockView::new(d)
+                    .id(dock())
+                    .size((Sizing::FILL, 400.0))
+                    .show(ui, &mut Labels)
+                    .on_event(ui, |operation| operation);
+            })
+        };
+        run(&mut h, &mut d);
+        let chip = TabStrip::chip_id(left.strip_id(dock()), TabKey::of(Tab::Preferences));
+        h.press(chip, PointerButton::Left);
+        assert_eq!(
+            run(&mut h, &mut d),
+            [DockOperation::FocusGroup { group: left }],
+            "{label}: the press"
+        );
+        h.drag_to(at);
+        assert_eq!(run(&mut h, &mut d), [], "{label}: carried");
+        h.release(PointerButton::Left);
+        let tab = Tab::Preferences;
+        let want: Vec<_> = to
+            .map(|to| DockOperation::MoveTab { tab, to })
+            .into_iter()
+            .collect();
+        assert_eq!(run(&mut h, &mut d), want, "{label}");
+        let lands = d.find_tab(tab).unwrap().group;
+        assert!(
+            h.rect(TabStrip::chip_id(lands.strip_id(dock()), TabKey::of(tab)))
+                .is_some(),
+            "{label}: shown there"
+        );
+        assert_eq!(run(&mut h, &mut d), [], "{label}: once");
+    }
 }
 
-/// The close button wins over the activation the same press would be read as, and the pinned tab,
-/// whose close is refused, has none.
+/// A click of a chip shows its tab in the frame that brings the click, and one of its close button
+/// closes the tab alone. The pinned tab, whose close is refused, has no such button.
 #[test]
-fn a_close_click_removes_the_tab_and_does_not_activate_it() {
+fn a_click_shows_or_closes_a_tab_in_its_frame() {
     let mut d = seeded();
-    let mut h = Harness::mono(SURFACE);
+    let mut h = Harness::acting(SURFACE);
     h.ui_mut().theme_mut().tabs.close_shown = CloseShown::Always;
-    let mut tabs = Labels;
-    h.prime(3, |ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
-
+    frames(&mut h, &mut d, &mut Labels, 1);
+    assert_eq!(d.primary().active_tab(), Tab::Main, "premise");
     let strip = d.primary().id.strip_id(dock());
-    let pinned = TabStrip::close_id(strip, TabKey::of(Tab::Main));
-    assert_eq!(h.rect(pinned), None, "the pinned tab has no close button");
-    let close = TabStrip::close_id(strip, TabKey::of(Tab::Preferences));
-    h.click(close);
-    h.frame(|ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
+    let close = |tab: Tab| TabStrip::close_id(strip, TabKey::of(tab));
+    assert_eq!(h.rect(close(Tab::Main)), None);
 
-    assert_eq!(
-        d.all_tabs().collect::<Vec<_>>(),
-        [Tab::Main, viewer(1)],
-        "the close removed the tab"
-    );
-    assert_ne!(
-        d.primary().active_tab(),
-        Tab::Preferences,
-        "the closed tab is not the active one"
-    );
+    let body = |h: &Docks, tab: Tab| h.rect(dock_tab::body_id(dock(), tab)).is_some();
+    let tab = Tab::Preferences;
+    h.click(TabStrip::chip_id(strip, TabKey::of(tab)));
+    let given = frames(&mut h, &mut d, &mut Labels, 1);
+    assert_eq!(given, [DockOperation::ActivateTab { tab }]);
+    assert!(body(&h, tab), "shown in the frame of the click");
+
+    h.click(close(viewer(1)));
+    let given = frames(&mut h, &mut d, &mut Labels, 1);
+    assert_eq!(given, [DockOperation::CloseTab { tab: viewer(1) }]);
+    assert_eq!(d.all_tabs().collect::<Vec<_>>(), [Tab::Main, tab]);
+    assert!(body(&h, tab), "and shows the same tab still");
     d.validate().unwrap();
 }
 
-/// A view moved off the id it was built with would record where the scan never reads, so `show`
-/// refuses it; the same id set again is no move.
-#[test]
-fn a_view_moved_off_its_id_is_refused() {
-    const RULE: &str = "a dock view records under the id it was built with";
-    let d = seeded();
-    let mut tabs = Labels;
-
-    Harness::mono(SURFACE).frame(|ui| {
-        let mut operations = Vec::new();
-        DockView::emitting(dock(), &d, &mut operations)
-            .id(dock())
-            .show(ui, &mut tabs);
-    });
-    panic_probe::assert_panics_with(RULE, || {
-        Harness::mono(SURFACE).frame(|ui| {
-            let mut operations = Vec::new();
-            DockView::emitting(dock(), &d, &mut operations)
-                .id(WidgetId::from_hash("elsewhere"))
-                .show(ui, &mut tabs);
-        });
-    });
-    panic_probe::assert_panics_with(RULE, || {
-        Harness::mono(SURFACE).frame(|ui| {
-            let mut operations = Vec::new();
-            DockView::emitting(dock(), &d, &mut operations)
-                .id_salt("elsewhere")
-                .show(ui, &mut tabs);
-        });
-    });
-}
-
-/// A tab chosen from the overflow menu activates like a chip click. The
-/// navigation scan reads chip ids before the strip records and a popup entry
-/// has none, so the pick must arrive through the strip's own report.
+/// A tab picked from a strip's overflow menu shows as one clicked does.
 #[test]
 fn a_pick_from_the_overflow_menu_activates_its_tab() {
-    fn frame(h: &mut Harness, d: &mut DockState<Tab>, tabs: &mut Labels) {
-        h.frame(|ui| {
-            let mut operations = Vec::new();
-            DockView::scan(ui, dock(), d, &mut operations);
-            #[expect(clippy::iter_with_drain, reason = "the buffer is filled again below")]
-            for operation in operations.drain(..) {
-                d.apply(operation);
-            }
-            DockView::emitting(dock(), &*d, &mut operations)
+    let mut d = seeded();
+    // Narrow enough that three chips cannot all show, putting the chevron on.
+    let mut h = Harness::acting(UVec2::new(120, 200));
+    let run = |h: &mut Docks, d: &mut DockState<Tab>| {
+        h.frame_over(d, |ui, d| {
+            DockView::new(d)
                 .id(dock())
                 .overflow(TabOverflow::Menu)
-                .show(ui, tabs);
-            for operation in operations {
-                d.apply(operation);
-            }
-        });
-    }
-
-    let mut d = seeded();
-    d.apply(DockOperation::ActivateTab { tab: Tab::Main });
-    let mut tabs = Labels;
-    // Narrow enough that three chips cannot all show, putting the chevron on.
-    let mut h = Harness::mono(UVec2::new(120, 200));
-    for _ in 0..3 {
-        frame(&mut h, &mut d, &mut tabs);
-    }
-
-    let strip = d.primary().id.strip_id(dock());
-    let chevron = strip.with("overflow");
-    assert!(
-        h.rect(chevron).is_some(),
-        "premise: the strip cannot show every chip, so it offers a menu",
-    );
-    assert_eq!(d.primary().active_tab(), Tab::Main);
-
+                .show(ui, &mut Labels)
+                .on_event(ui, |operation| operation);
+        })
+    };
+    run(&mut h, &mut d);
+    let chevron = d.primary().id.strip_id(dock()).with("overflow");
     h.click(chevron);
-    frame(&mut h, &mut d, &mut tabs);
-
-    let entry = strip.with("overflow").with(TabKey::of(viewer(1)));
-    assert!(h.rect(entry).is_some(), "the menu lists every tab");
-    h.click(entry);
-    frame(&mut h, &mut d, &mut tabs);
-
-    assert_eq!(
-        d.primary().active_tab(),
-        viewer(1),
-        "the chosen tab is the one the pane shows",
-    );
+    assert_eq!(run(&mut h, &mut d), []);
+    h.click(chevron.with(TabKey::of(viewer(1))));
+    let activate = DockOperation::ActivateTab { tab: viewer(1) };
+    assert_eq!(run(&mut h, &mut d), [activate]);
+    assert_eq!(d.primary().active_tab(), viewer(1));
 }
 
 /// A viewer that offers a menu on one tab only, whose one item closes it.
@@ -1504,27 +1487,24 @@ impl MenuOn {
 impl DockTabs for MenuOn {
     type Tab = Tab;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    type Action = DockOperation<Tab>;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         Labels.label(ui, tab)
     }
 
-    fn body(&mut self, ui: &mut Ui, tab: Tab, size: Option<Size>) {
-        Labels.body(ui, tab, size);
-    }
+    fn body(&mut self, _: &mut Ui<DockOperation<Tab>>, _: Tab, _: Option<Size>) {}
 
     fn has_tab_menu(&mut self, tab: Tab) -> bool {
         tab == self.0
     }
 
-    fn tab_menu(&mut self, ui: &mut Ui, menu: DockTabMenu<'_, Tab>) {
-        if MenuItem::new("Close")
+    fn tab_menu(&mut self, ui: &mut Ui<DockOperation<Tab>>, menu: DockTabMenu<Tab>) {
+        let tab = menu.tab;
+        MenuItem::new("Close")
             .id(Self::item_id())
             .show(ui)
-            .clicked()
-        {
-            menu.operations
-                .push(DockOperation::CloseTab { tab: menu.tab });
-        }
+            .on_click(ui, move |_| DockOperation::CloseTab { tab });
     }
 }
 
@@ -1536,10 +1516,8 @@ impl DockTabs for MenuOn {
 fn a_right_click_opens_the_tab_menu_only_where_one_is_declared() {
     let mut d = seeded();
     let mut tabs = MenuOn(Tab::Preferences);
-    let mut h = Harness::mono(SURFACE);
-    h.prime(3, |ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
+    let mut h = Harness::acting(SURFACE);
+    frames(&mut h, &mut d, &mut tabs, 1);
     let strip = d.primary().id.strip_id(dock());
     let chip = |tab| TabStrip::chip_id(strip, TabKey::of(tab));
 
@@ -1548,9 +1526,7 @@ fn a_right_click_opens_the_tab_menu_only_where_one_is_declared() {
         .expect("the Main chip arranged")
         .center();
     h.right_click(at);
-    h.frame(|ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
+    frames(&mut h, &mut d, &mut tabs, 1);
     assert!(!Menu::is_open(h.ui(), chip(Tab::Main)));
     assert!(h.rect(MenuOn::item_id()).is_none(), "Main has no menu");
 
@@ -1559,9 +1535,7 @@ fn a_right_click_opens_the_tab_menu_only_where_one_is_declared() {
         .expect("the Preferences chip arranged")
         .center();
     h.right_click(at);
-    h.frame(|ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
+    frames(&mut h, &mut d, &mut tabs, 1);
     assert!(Menu::is_open(h.ui(), chip(Tab::Preferences)));
     assert!(
         h.rect(MenuOn::item_id()).is_some(),
@@ -1569,12 +1543,7 @@ fn a_right_click_opens_the_tab_menu_only_where_one_is_declared() {
     );
 
     h.click(MenuOn::item_id());
-    h.frame(|ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
-    h.frame(|ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
+    frames(&mut h, &mut d, &mut tabs, 1);
     assert_eq!(
         d.all_tabs().collect::<Vec<_>>(),
         [Tab::Main, viewer(1)],
@@ -1592,14 +1561,10 @@ fn a_right_click_opens_the_tab_menu_only_where_one_is_declared() {
         .expect("the viewer chip arranged")
         .center();
     h.right_click(at);
-    h.frame(|ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
+    frames(&mut h, &mut d, &mut tabs, 1);
     assert!(Menu::is_open(h.ui(), chip(viewer(1))));
     d.retain_tabs(|tab| tab != viewer(1));
-    h.frame(|ui| {
-        DockView::new(dock(), &mut d).show(ui, &mut tabs);
-    });
+    frames(&mut h, &mut d, &mut tabs, 1);
     assert!(!Menu::is_open(h.ui(), chip(viewer(1))));
     assert!(
         h.rect(MenuOn::item_id()).is_none(),
@@ -1658,68 +1623,87 @@ fn a_layout_deeper_than_the_default_cap_loads() {
     assert_eq!(deepen(), DockError::SplitNesting);
 }
 
+/// [`Labels`] in a dialog, which tells how it closes.
+#[derive(Debug)]
+struct InDialog;
+
+impl DockTabs for InDialog {
+    type Tab = Tab;
+
+    type Action = OverlayClose;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
+        Labels.label(ui, tab)
+    }
+
+    fn body(&mut self, _: &mut Ui<OverlayClose>, _: Tab, _: Option<Size>) {}
+}
+
+/// The tab a drag carries, as the dock keeps it.
+fn carried<A: 'static>(h: &Harness<A>) -> Option<Tab> {
+    h.ui().state::<TabDrag<Tab>>(dock())?.carry.carried()
+}
+
 /// Esc ends a chip drag where the dock records, at the window's root and inside a dialog, and is
 /// the strip's own: the dialog stays, from the frame after the drag started on, and the next Esc
 /// closes it. It also ends a drag the focus has moved away from.
 #[test]
 fn escape_ends_a_chip_drag_at_the_root_and_inside_a_dialog() {
     use crate::primitives::input::keyboard::key::Key;
-    use crate::widgets::dock::tab_drag::TabDrag;
     use crate::widgets::modal::Modal;
 
-    fn frame(h: &mut Harness, d: &mut DockState<Tab>, dialog: bool) -> bool {
-        h.frame_passes(|ui| {
-            let mut tabs = Labels;
-            if dialog {
-                let modal = Modal::new().id(WidgetId::from_hash("dialog"));
-                return modal
-                    .show(ui, |ui| {
-                        Panel::zstack()
-                            .auto_id()
-                            .size((600.0, 300.0))
-                            .show(ui, |ui| DockView::new(dock(), d).show(ui, &mut tabs));
-                    })
-                    .closed();
+    /// Whether the dialog closed.
+    fn frame(h: &mut Harness<OverlayClose>, d: &DockState<Tab>, dialog: bool) -> bool {
+        h.frame(|ui| {
+            if !dialog {
+                DockView::new(d).id(dock()).show(ui, &mut InDialog);
+                return;
             }
-            DockView::new(dock(), d).show(ui, &mut tabs);
-            false
-        })
-        .count_where(|&closed| closed)
-            > 0
+            Modal::new()
+                .id(WidgetId::from_hash("dialog"))
+                .show(ui, |ui| {
+                    Panel::zstack()
+                        .auto_id()
+                        .size((600.0, 300.0))
+                        .show(ui, |ui| {
+                            DockView::new(d).id(dock()).show(ui, &mut InDialog);
+                        });
+                })
+                .response
+                .on_close(ui, |how| how);
+        });
+        !h.take_actions().is_empty()
     }
 
     for (dialog, moved) in [(false, false), (false, true), (true, false)] {
-        let mut d = seeded();
-        let mut h = Harness::mono(UVec2::new(800, 400));
-        for _ in 0..3 {
-            frame(&mut h, &mut d, dialog);
-        }
+        let d = seeded();
+        let mut h = Harness::acting(UVec2::new(800, 400));
+        frame(&mut h, &d, dialog);
         let strip = d.primary().id.strip_id(dock());
         let chip = TabStrip::chip_id(strip, TabKey::of(Tab::Preferences));
         let at = h.rect(chip).expect("the chip is arranged").center();
         h.press(at, PointerButton::Left);
-        frame(&mut h, &mut d, dialog);
+        frame(&mut h, &d, dialog);
         h.drag_to(at + Vec2::new(0.0, 60.0));
-        frame(&mut h, &mut d, dialog);
-        let carried = |h: &Harness| h.ui().state::<TabDrag<Tab>>(dock()).map(|drag| drag.tab);
+        frame(&mut h, &d, dialog);
         assert_eq!(
             carried(&h),
             Some(Tab::Preferences),
             "dialog {dialog}: carried"
         );
         if moved {
-            h.ui_mut().clear_focus();
-            frame(&mut h, &mut d, dialog);
+            h.command(UiCommands::clear_focus);
+            frame(&mut h, &d, dialog);
         }
 
         h.key(Key::Escape);
-        let closed = frame(&mut h, &mut d, dialog);
+        let closed = frame(&mut h, &d, dialog);
         assert_eq!(carried(&h), None, "dialog {dialog}: Esc ends the drag");
         assert!(!closed, "the dialog stays");
         h.release(PointerButton::Left);
-        frame(&mut h, &mut d, dialog);
+        frame(&mut h, &d, dialog);
         h.key(Key::Escape);
-        assert_eq!(frame(&mut h, &mut d, dialog), dialog, "the next Esc");
+        assert_eq!(frame(&mut h, &d, dialog), dialog, "the next Esc");
     }
 }
 
@@ -1727,8 +1711,6 @@ fn escape_ends_a_chip_drag_at_the_root_and_inside_a_dialog() {
 /// pointer is gone, and the release moves nothing; one reordered in its strip stays carried.
 #[test]
 fn a_tab_moved_to_another_group_mid_drag_ends_its_carry() {
-    use crate::widgets::dock::tab_drag::TabDrag;
-
     let group = seeded().primary().id;
     let split = DockDrop::Split {
         group,
@@ -1737,35 +1719,22 @@ fn a_tab_moved_to_another_group_mid_drag_ends_its_carry() {
     };
     for (to, stays) in [(split, false), (DockDrop::Join { group, idx: 3 }, true)] {
         let mut d = seeded();
-        let mut h = Harness::mono(SURFACE);
-        let mut tabs = Labels;
-        let mut record = |h: &mut Harness, d: &mut DockState<Tab>| {
-            h.prime(2, |ui| {
-                DockView::new(dock(), d).show(ui, &mut tabs);
-            });
-        };
-        record(&mut h, &mut d);
-        let chip = TabStrip::chip_id(group.strip_id(dock()), TabKey::of(Tab::Preferences));
+        let mut h = Harness::acting(SURFACE);
+        frames(&mut h, &mut d, &mut Labels, 1);
+        let tab = Tab::Preferences;
+        let chip = TabStrip::chip_id(group.strip_id(dock()), TabKey::of(tab));
         let at = h.center_of(chip);
         h.press(at, PointerButton::Left);
-        record(&mut h, &mut d);
         h.drag_to(at + Vec2::new(0.0, 200.0));
-        record(&mut h, &mut d);
-        let carried = |h: &Harness| h.ui().state::<TabDrag<Tab>>(dock()).map(|drag| drag.tab);
-        assert_eq!(carried(&h), Some(Tab::Preferences), "premise");
+        frames(&mut h, &mut d, &mut Labels, 1);
+        assert_eq!(carried(&h), Some(tab), "premise");
 
-        d.apply(DockOperation::MoveTab {
-            tab: Tab::Preferences,
-            to,
-        });
-        let moved = d.clone();
-        record(&mut h, &mut d);
-        assert_eq!(carried(&h), stays.then_some(Tab::Preferences), "{to:?}");
+        d.apply(DockOperation::MoveTab { tab, to });
+        frames(&mut h, &mut d, &mut Labels, 1);
+        assert_eq!(carried(&h), stays.then_some(tab), "{to:?}");
         if !stays {
             h.release(PointerButton::Left);
-            record(&mut h, &mut d);
-            assert_eq!(carried(&h), None);
-            assert_eq!(d.layout().nodes, moved.layout().nodes, "nothing moved");
+            assert_eq!(frames(&mut h, &mut d, &mut Labels, 1), [], "nothing moves");
         }
     }
 }
@@ -1774,62 +1743,44 @@ fn a_tab_moved_to_another_group_mid_drag_ends_its_carry() {
 /// carried and moves nothing.
 #[test]
 fn only_a_draggable_tab_moves() {
-    fn drop_right(mut tabs: impl DockTabs<Tab = Tab>) -> usize {
+    fn drop_right(
+        mut tabs: impl DockTabs<Tab = Tab, Action = DockOperation<Tab>>,
+    ) -> Vec<DockOperation<Tab>> {
         let mut d = seeded();
-        let mut h = Harness::mono(SURFACE);
+        let mut h = Harness::acting(SURFACE);
+        frames(&mut h, &mut d, &mut tabs, 1);
         let strip = d.primary().id.strip_id(dock());
-        let mut record = |h: &mut Harness| {
-            h.prime(2, |ui| {
-                DockView::new(dock(), &mut d).show(ui, &mut tabs);
-            });
-        };
-        record(&mut h);
         h.press(
             TabStrip::chip_id(strip, TabKey::of(Tab::Preferences)),
             PointerButton::Left,
         );
-        record(&mut h);
         h.drag_to(Vec2::new(SURFACE.x as f32 - 4.0, 200.0));
-        record(&mut h);
+        frames(&mut h, &mut d, &mut tabs, 1);
         h.release(PointerButton::Left);
-        record(&mut h);
-        d.groups().count()
+        frames(&mut h, &mut d, &mut tabs, 1)
     }
-    assert_eq!(drop_right(Labels), 2);
-    assert_eq!(drop_right(Fixed), 1);
+    let to = DockDrop::Split {
+        group: seeded().primary().id,
+        side: SplitSide::Right,
+        size: SplitSize::HALF,
+    };
+    let tab = Tab::Preferences;
+    assert_eq!(drop_right(Labels), [DockOperation::MoveTab { tab, to }]);
+    assert_eq!(drop_right(Fixed), []);
 }
 
 /// A chip drag's carried tab is kept on the dock's own id and leaves with it.
 #[test]
 fn a_carried_tab_leaves_with_the_dock() {
-    use crate::widgets::dock::tab_drag::TabDrag;
-    use crate::widgets::tabs::tab_strip::TabStrip;
-
     let mut d = seeded();
-    let mut tabs = Labels;
-    let mut h = Harness::mono(UVec2::new(400, 200));
-    let record = |h: &mut Harness, d: &mut DockState<Tab>, tabs: &mut Labels| {
-        h.frame(|ui| {
-            DockView::new(dock(), d).show(ui, tabs);
-        });
-    };
-    for _ in 0..2 {
-        record(&mut h, &mut d, &mut tabs);
-    }
-    let dock_id = dock();
-    let strip = d.primary().id.strip_id(dock_id);
-    let chip = TabStrip::chip_id(strip, TabKey::of(Tab::Preferences));
-    let at = h.center_of(chip);
+    let mut h = Harness::acting(UVec2::new(400, 200));
+    frames(&mut h, &mut d, &mut Labels, 1);
+    let strip = d.primary().id.strip_id(dock());
+    let at = h.center_of(TabStrip::chip_id(strip, TabKey::of(Tab::Preferences)));
     h.press(at, PointerButton::Left);
-    record(&mut h, &mut d, &mut tabs);
     h.drag_to(at + Vec2::new(0.0, 60.0));
-    record(&mut h, &mut d, &mut tabs);
-    let carried = |h: &Harness| h.ui().state::<TabDrag<Tab>>(dock_id).map(|drag| drag.tab);
-    assert_eq!(
-        carried(&h),
-        Some(Tab::Preferences),
-        "the drag carries the tab"
-    );
+    frames(&mut h, &mut d, &mut Labels, 1);
+    assert_eq!(carried(&h), Some(Tab::Preferences));
     h.frame(|_| {});
     assert_eq!(carried(&h), None, "and leaves with the dock");
 }
@@ -1838,9 +1789,8 @@ fn a_carried_tab_leaves_with_the_dock() {
 #[test]
 fn a_new_dock_view_has_no_authored_size() {
     let d = DockState::new(Tab::Main);
-    let mut operations = Vec::new();
-    let mut view = DockView::emitting(dock(), &d, &mut operations);
-    assert_eq!(view.configure().widget.authored().size(), None);
+    let mut view = DockView::new(&d);
+    assert_eq!(view.configure().authored().size(), None);
 }
 
 /// `tabs_style` restyles every pane's strip and `menu_style` the tab menus: a chip padding 5 px
@@ -1851,16 +1801,15 @@ fn the_dock_restyles_its_strips_and_tab_menus() {
     let measure = |styled: bool| {
         let d = seeded();
         let mut tabs = MenuOn(Tab::Preferences);
-        let mut ops = Vec::new();
         let mut strips = Theme::stock(ColorScheme::Dark).tabs;
         strips.chip_padding = strips.chip_padding + Spacing::new(0.0, 5.0, 0.0, 5.0);
         let mut menu = Theme::stock(ColorScheme::Dark).menu;
         menu.padding = menu.padding + Spacing::all(9.0);
         let strip = d.primary().id.strip_id(dock());
         let chip = TabStrip::chip_id(strip, TabKey::of(Tab::Preferences));
-        let mut h = Harness::mono(SURFACE);
-        let mut scene = |ui: &mut Ui| {
-            DockView::emitting(dock(), &d, &mut ops)
+        let mut h = Harness::acting(SURFACE);
+        let mut scene = |ui: &mut Ui<DockOperation<Tab>>| {
+            DockView::new(&d)
                 .id(dock())
                 .tabs_style(styled.then_some(&strips))
                 .menu_style(styled.then_some(&menu))
@@ -1909,14 +1858,11 @@ fn a_fixed_pane_keeps_its_width_as_the_dock_grows() {
         },
     });
     let preferences = d.find_tab(Tab::Preferences).unwrap().group;
-    let mut h = Harness::mono(SURFACE);
-    let mut tabs = Labels;
+    let mut h = Harness::acting(SURFACE);
     for (width, widths) in [(600, [178.5, 120.0]), (1000, [378.5, 120.0])] {
         h.resize(UVec2::new(width, SURFACE.y));
         for _ in 0..2 {
-            h.frame(|ui| {
-                DockView::new(dock(), &mut d).show(ui, &mut tabs);
-            });
+            frames(&mut h, &mut d, &mut Labels, 1);
         }
         let pane = |group: TabGroupId| h.layout_rect(group.pane_id(dock())).unwrap().size.w;
         assert_eq!([pane(primary), pane(preferences)], widths, "{width}");
@@ -1924,16 +1870,15 @@ fn a_fixed_pane_keeps_its_width_as_the_dock_grows() {
 }
 
 /// Keyboard focus and the focused group move together, whichever moved: a press in a pane focuses
-/// its group, and an operation that focuses another group takes keyboard focus out of the pane it
-/// left, so the next scan does not undo it. With focus outside the dock an operation takes none.
+/// its group ahead of the record, and an operation that focuses another group takes the keyboard
+/// focus there. With the focus outside the dock an operation takes none.
 #[test]
-fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
+fn keyboard_focus_and_the_focused_group_move_together() {
     let outside = WidgetId::from_hash("outside");
-    let mut tabs = Labels;
     let [item, inert] = ["overlay-item", "overlay-inert"].map(WidgetId::from_hash);
     let overlay = Cell::new(false);
-    let mut frames = |h: &mut Harness, d: &mut DockState<Tab>, count: u32| {
-        h.prime(count, |ui| {
+    let run = |h: &mut Docks, d: &mut DockState<Tab>| {
+        h.frame_over(d, |ui, d| {
             Panel::vstack()
                 .auto_id()
                 .size(SizeSpec::FILL)
@@ -1943,7 +1888,10 @@ fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
                         .size((Sizing::FILL, 20.0))
                         .focusable(true)
                         .show(ui, |_| {});
-                    DockView::new(dock(), d).show(ui, &mut tabs);
+                    DockView::new(d)
+                        .id(dock())
+                        .show(ui, &mut Labels)
+                        .on_event(ui, |operation| operation);
                     if overlay.get() {
                         Popup::new()
                             .id(WidgetId::from_hash("overlay"))
@@ -1962,139 +1910,136 @@ fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
                             });
                     }
                 });
-        });
+        })
     };
     let mut d = seeded();
     let left = d.primary().id;
     split_off(&mut d, viewer(1), left, SplitSide::Right);
     let right = d.focused();
-    let pane = |group: TabGroupId| Some(group.pane_id(dock()));
-    let content = |h: &Harness, group: TabGroupId| h.center_of(group.content_id(dock()));
+    let focus = |group: TabGroupId| DockOperation::FocusGroup { group };
+    let content = |h: &Docks, group: TabGroupId| h.center_of(group.content_id(dock()));
+    // The dock's group and the keyboard focus are at `group`, and stay as nothing moves.
+    let settled = |h: &mut Docks, d: &mut DockState<Tab>, group: TabGroupId, label: &str| {
+        for frame in 0..3 {
+            assert_eq!(d.focused(), group, "{label}, {frame}");
+            assert_eq!(
+                h.ui().focused(),
+                Some(group.pane_id(dock())),
+                "{label}, {frame}"
+            );
+            assert_eq!(run(h, d), [], "{label}, {frame}");
+        }
+    };
 
-    let mut h = Harness::mono(SURFACE);
-    frames(&mut h, &mut d, 3);
+    let mut h = Harness::acting(SURFACE);
+    run(&mut h, &mut d);
     let activate = DockOperation::ActivateTab { tab: viewer(1) };
 
     h.click(content(&h, left));
-    frames(&mut h, &mut d, 1);
-    assert_eq!(d.focused(), left, "a press focuses its group");
-    assert_eq!(h.ui().focus(), pane(left));
-
+    assert_eq!(run(&mut h, &mut d), [focus(left)], "a press");
+    settled(&mut h, &mut d, left, "a press");
     d.apply(activate);
-    frames(&mut h, &mut d, 3);
-    assert_eq!(d.focused(), right, "an operation stands");
-    assert_eq!(h.ui().focus(), pane(right));
-
+    run(&mut h, &mut d);
+    settled(&mut h, &mut d, right, "an operation");
     h.click(content(&h, left));
-    frames(&mut h, &mut d, 3);
-    assert_eq!(d.focused(), left, "and the next press moves it back");
+    assert_eq!(run(&mut h, &mut d), [focus(left)], "the next press");
+    settled(&mut h, &mut d, left, "the next press");
+    h.command(|commands| commands.focus(right.pane_id(dock())));
+    assert_eq!(run(&mut h, &mut d), [focus(right)], "the app's own");
+    settled(&mut h, &mut d, right, "the app's own");
 
-    // A chip dropped on the other pane: its group stays focused.
-    h.press(
-        TabStrip::chip_id(left.strip_id(dock()), TabKey::of(Tab::Preferences)),
-        PointerButton::Left,
-    );
-    frames(&mut h, &mut d, 1);
-    h.drag_to(content(&h, right));
-    frames(&mut h, &mut d, 2);
-    h.release(PointerButton::Left);
-    for frame in 0..4 {
-        frames(&mut h, &mut d, 1);
-        assert_eq!(d.focused(), right, "frame {frame} after the drop");
-    }
-    assert!(group_of(&d, right).tabs.contains(&Tab::Preferences));
-    assert_eq!(h.ui().focus(), pane(right));
-
-    // Dropped on a wedge it splits, and the pane it makes takes focus.
-    h.press(
-        TabStrip::chip_id(right.strip_id(dock()), TabKey::of(Tab::Preferences)),
-        PointerButton::Left,
-    );
-    frames(&mut h, &mut d, 1);
-    let bottom = h.rect(right.content_id(dock())).unwrap();
-    h.drag_to(Vec2::new(bottom.center().x, bottom.max().y - 4.0));
-    frames(&mut h, &mut d, 2);
-    h.release(PointerButton::Left);
-    frames(&mut h, &mut d, 3);
-    let split = d.find_tab(Tab::Preferences).unwrap().group;
-    assert!(split != left && split != right, "premise: a new pane");
-    assert_eq!(d.focused(), split);
-    assert_eq!(h.ui().focus(), pane(split));
-
-    // An operation made from an overlay that holds focus, as a pick in a menu, stands when the
-    // overlay closes and gives focus back to the pane it came from.
-    h.click(content(&h, left));
-    frames(&mut h, &mut d, 2);
-    overlay.set(true);
-    frames(&mut h, &mut d, 1);
-    h.ui_mut().set_focus(item);
-    frames(&mut h, &mut d, 2);
-    assert_eq!(h.ui().focus(), Some(item), "premise");
-    assert_eq!(d.focused(), left, "premise");
-    d.apply(activate);
-    frames(&mut h, &mut d, 1);
-    overlay.set(false);
-    frames(&mut h, &mut d, 3);
-    assert_eq!(d.focused(), right);
-    assert_eq!(h.ui().focus(), pane(right));
-
-    // The same where the dock never sees the overlay take the focus: the item gets it in the frame
-    // that first records it, or a press on a part of the overlay that takes none leaves none.
-    for pressed in [false, true] {
-        h.click(content(&h, left));
-        frames(&mut h, &mut d, 2);
-        overlay.set(true);
-        if pressed {
-            frames(&mut h, &mut d, 2);
-            h.click(inert);
-            frames(&mut h, &mut d, 1);
-            assert_eq!(h.ui().focus(), None, "premise");
-        } else {
-            h.ui_mut().set_focus(item);
-            frames(&mut h, &mut d, 1);
-            assert_eq!(h.ui().focus(), Some(item), "premise");
-        }
-        assert_eq!(d.focused(), left, "premise");
-        d.apply(activate);
-        frames(&mut h, &mut d, 1);
-        overlay.set(false);
-        frames(&mut h, &mut d, 3);
-        assert_eq!(d.focused(), right, "pressed {pressed}");
-        assert_eq!(h.ui().focus(), pane(right), "pressed {pressed}");
-    }
-
-    // A caller that applies the operations only after its frame: the press still moves the group,
-    // though the frame's second pass scans before the operation lands.
-    let late = |h: &mut Harness, d: &mut DockState<Tab>| {
-        let mut operations = Vec::new();
-        h.frame(|ui| {
-            ui.request_relayout();
-            DockView::scan(ui, dock(), d, &mut operations);
-            DockView::emitting(dock(), d, &mut operations).show(ui, &mut Labels);
-        });
-        for operation in operations {
-            d.apply(operation);
-        }
+    // A chip dropped on the other pane, and on a wedge that makes a pane: its group takes the
+    // focus.
+    let carry = |h: &mut Docks, d: &mut DockState<Tab>, from: TabGroupId, to: Vec2| {
+        h.press(
+            TabStrip::chip_id(from.strip_id(dock()), TabKey::of(Tab::Preferences)),
+            PointerButton::Left,
+        );
+        h.drag_to(to);
+        run(h, d);
+        h.release(PointerButton::Left);
+        run(h, d);
+        d.find_tab(Tab::Preferences).unwrap().group
     };
-    late(&mut h, &mut d);
-    h.click(content(&h, left));
-    for frame in 0..3 {
-        late(&mut h, &mut d);
-        assert_eq!(d.focused(), left, "frame {frame} after the press");
-        assert_eq!(h.ui().focus(), pane(left), "frame {frame} after the press");
-    }
-    frames(&mut h, &mut d, 2);
+    let onto = content(&h, right);
+    assert_eq!(carry(&mut h, &mut d, left, onto), right);
+    settled(&mut h, &mut d, right, "a drop");
+    let bottom = h.rect(right.content_id(dock())).unwrap();
+    let onto = Vec2::new(bottom.center().x, bottom.max().y - 4.0);
+    let split = carry(&mut h, &mut d, right, onto);
+    assert!(split != left && split != right, "premise: a new pane");
+    settled(&mut h, &mut d, split, "a drop on a wedge");
 
-    h.ui_mut().set_focus(outside);
-    frames(&mut h, &mut d, 1);
+    // An operation made from an overlay that took the focus, as a pick in a menu, stands when the
+    // overlay closes and gives the focus back to the pane it came from. The dock sees the overlay's
+    // item take it or not, as the frame that shows the overlay is the first to focus it; a press on
+    // a part of the overlay that takes none leaves none.
+    for taken in ["by the item", "with the overlay", "by none"] {
+        h.click(content(&h, left));
+        run(&mut h, &mut d);
+        overlay.set(true);
+        match taken {
+            "by the item" => {
+                run(&mut h, &mut d);
+                h.command(|commands| commands.focus(item));
+                run(&mut h, &mut d);
+            }
+            "with the overlay" => {
+                h.command(|commands| commands.focus(item));
+                run(&mut h, &mut d);
+            }
+            _ => {
+                run(&mut h, &mut d);
+                h.click(inert);
+                run(&mut h, &mut d);
+            }
+        }
+        let holder = (taken != "by none").then_some(item);
+        assert_eq!(h.ui().focused(), holder, "{taken}");
+        assert_eq!(d.focused(), left, "{taken}: premise");
+        d.apply(activate);
+        assert_eq!(run(&mut h, &mut d), [], "{taken}");
+        overlay.set(false);
+        run(&mut h, &mut d);
+        run(&mut h, &mut d);
+        settled(&mut h, &mut d, right, taken);
+    }
+
+    h.click(content(&h, left));
+    run(&mut h, &mut d);
+    h.command(|commands| commands.focus(outside));
+    run(&mut h, &mut d);
     d.apply(activate);
-    frames(&mut h, &mut d, 2);
+    assert_eq!(run(&mut h, &mut d), []);
+    assert_eq!(h.ui().focused(), Some(outside));
     assert_eq!(d.focused(), right);
-    assert_eq!(
-        h.ui().focus(),
-        Some(outside),
-        "focus outside the dock stays"
-    );
+}
+
+/// An app that drops the operation of a press keeps its group, and the keyboard focus goes back to
+/// it.
+#[test]
+fn a_refused_focus_goes_back_to_the_focused_pane() {
+    let mut d = seeded();
+    let left = d.primary().id;
+    split_off(&mut d, viewer(1), left, SplitSide::Right);
+    let right = d.focused();
+    let mut h = Harness::acting(SURFACE);
+    let run = |h: &mut Docks| {
+        h.frame(|ui| {
+            DockView::new(&d)
+                .id(dock())
+                .show(ui, &mut Labels)
+                .on_event(ui, |operation| operation);
+        });
+        h.take_actions()
+    };
+    run(&mut h);
+    for _ in 0..2 {
+        h.click(h.center_of(left.content_id(dock())));
+        assert_eq!(run(&mut h), [DockOperation::FocusGroup { group: left }]);
+        assert_eq!(h.ui().focused(), Some(right.pane_id(dock())));
+        assert_eq!(run(&mut h), []);
+    }
 }
 
 /// [`Labels`], each body a list whose scroll offset it reports, and sets where asked.
@@ -2107,11 +2052,13 @@ struct Lists {
 impl DockTabs for Lists {
     type Tab = Tab;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    type Action = DockOperation<Tab>;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         Labels.label(ui, tab)
     }
 
-    fn body(&mut self, ui: &mut Ui, tab: Tab, _size: Option<Size>) {
+    fn body(&mut self, ui: &mut Ui<DockOperation<Tab>>, tab: Tab, _size: Option<Size>) {
         let shown = Scroll::vertical()
             .id_salt("list")
             .size(SizeSpec::FILL)
@@ -2120,7 +2067,9 @@ impl DockTabs for Lists {
             });
         let id = shown.response.id;
         if let Some(offset) = self.set {
-            Scroll::set_offset(ui, id, Vec2::new(0.0, offset));
+            ui.with_state::<ScrollState, _>(id, |_, state| {
+                state.set_offset(Vec2::new(0.0, offset));
+            });
         }
         self.shown.push((tab, Scroll::offset(ui, id).y));
     }
@@ -2132,25 +2081,24 @@ impl DockTabs for Lists {
 fn a_tabs_body_keeps_its_own_state_wherever_it_shows() {
     let mut d = seeded();
     let primary = d.primary().id;
-    let mut h = Harness::mono(SURFACE);
-    let mut frames = |d: &mut DockState<Tab>, set: Option<f32>| {
+    let mut h = Harness::acting(SURFACE);
+    let mut shown = |d: &mut DockState<Tab>, set: Option<f32>| {
         let mut tabs = Lists {
             set,
             ..Lists::default()
         };
-        h.prime(2, |ui| {
-            tabs.shown.clear();
-            DockView::new(dock(), d).show(ui, &mut tabs);
-        });
+        frames(&mut h, d, &mut tabs, 1);
+        tabs.shown.clear();
+        frames(&mut h, d, &mut tabs, 1);
         tabs.shown
     };
     let active = d.primary().active_tab();
-    assert_eq!(frames(&mut d, Some(100.0)), [(active, 100.0)]);
+    assert_eq!(shown(&mut d, Some(100.0)), [(active, 100.0)]);
 
     split_off(&mut d, active, primary, SplitSide::Right);
     let other = group_of(&d, primary).active_tab();
     assert_ne!(other, active, "premise");
-    assert_eq!(frames(&mut d, None), [(other, 0.0), (active, 100.0)]);
+    assert_eq!(shown(&mut d, None), [(other, 0.0), (active, 100.0)]);
 
     d.apply(DockOperation::MoveTab {
         tab: active,
@@ -2159,9 +2107,9 @@ fn a_tabs_body_keeps_its_own_state_wherever_it_shows() {
             idx: 0,
         },
     });
-    assert_eq!(frames(&mut d, None), [(active, 100.0)]);
+    assert_eq!(shown(&mut d, None), [(active, 100.0)]);
     d.apply(DockOperation::ActivateTab { tab: other });
-    assert_eq!(frames(&mut d, None), [(other, 0.0)]);
+    assert_eq!(shown(&mut d, None), [(other, 0.0)]);
 }
 
 /// [`Labels`], each body one focusable field.
@@ -2177,11 +2125,13 @@ impl Fields {
 impl DockTabs for Fields {
     type Tab = Tab;
 
-    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+    type Action = DockOperation<Tab>;
+
+    fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         Labels.label(ui, tab)
     }
 
-    fn body(&mut self, ui: &mut Ui, tab: Tab, _size: Option<Size>) {
+    fn body(&mut self, ui: &mut Ui<DockOperation<Tab>>, tab: Tab, _size: Option<Size>) {
         Block::new()
             .id(Self::field(tab))
             .size(20.0)
@@ -2191,8 +2141,8 @@ impl DockTabs for Fields {
 }
 
 /// Keyboard focus in a body goes to its pane as the pane shows another tab, activated or left as
-/// the active one closes, in a view that applies its operations and in one that hands them out. A
-/// tab moved to another pane keeps the focus in its body, whether the pane it leaves stays or goes.
+/// the active one closes. A tab moved to another pane keeps the focus in its body, whether the pane
+/// it leaves stays or goes.
 #[test]
 fn focus_in_a_body_stays_with_the_pane_or_goes_with_the_tab() {
     let mut d = seeded();
@@ -2215,48 +2165,28 @@ fn focus_in_a_body_stays_with_the_pane_or_goes_with_the_tab() {
             idx: 0,
         },
     };
-    for emitting in [false, true] {
-        let frame = |h: &mut Harness, d: &mut DockState<Tab>| {
-            h.frame(|ui| {
-                if emitting {
-                    let mut operations = Vec::new();
-                    DockView::scan(ui, dock(), d, &mut operations);
-                    DockView::emitting(dock(), d, &mut operations).show(ui, &mut Fields);
-                    for operation in operations {
-                        d.apply(operation);
-                    }
-                } else {
-                    DockView::new(dock(), d).show(ui, &mut Fields);
-                }
-            });
-        };
-        for (operations, want) in [
-            (&[DockOperation::ActivateTab { tab: Tab::Main }][..], pane),
-            (&[DockOperation::CloseTab { tab: viewer(1) }], pane),
-            (&[split(viewer(1), primary)], field),
-            (&[split(viewer(1), primary), join], field),
-        ] {
-            let mut d = d.clone();
-            let mut h = Harness::mono(SURFACE);
-            frame(&mut h, &mut d);
-            h.ui_mut().set_focus(Fields::field(viewer(1)));
-            frame(&mut h, &mut d);
-            for &operation in operations {
-                assert_eq!(h.ui().focus(), field, "premise, {operation:?}");
-                d.apply(operation);
-                for _ in 0..3 {
-                    frame(&mut h, &mut d);
-                }
-            }
-            assert_eq!(h.ui().focus(), want, "{operations:?}, emitting {emitting}");
-            assert_eq!(
-                d.focused(),
-                d.find_tab(viewer(1)).map_or(primary, |at| {
-                    if want == field { at.group } else { primary }
-                }),
-                "{operations:?}, emitting {emitting}"
-            );
+    for (operations, want) in [
+        (&[DockOperation::ActivateTab { tab: Tab::Main }][..], pane),
+        (&[DockOperation::CloseTab { tab: viewer(1) }], pane),
+        (&[split(viewer(1), primary)], field),
+        (&[split(viewer(1), primary), join], field),
+    ] {
+        let mut d = d.clone();
+        let mut h = Harness::acting(SURFACE);
+        frames(&mut h, &mut d, &mut Fields, 1);
+        h.command(|commands| commands.focus(Fields::field(viewer(1))));
+        frames(&mut h, &mut d, &mut Fields, 1);
+        for &operation in operations {
+            assert_eq!(h.ui().focused(), field, "premise, {operation:?}");
+            d.apply(operation);
+            frames(&mut h, &mut d, &mut Fields, 3);
         }
+        assert_eq!(h.ui().focused(), want, "{operations:?}");
+        let group = match d.find_tab(viewer(1)) {
+            Some(at) if want == field => at.group,
+            _ => primary,
+        };
+        assert_eq!(d.focused(), group, "{operations:?}");
     }
 }
 
@@ -2264,86 +2194,68 @@ fn focus_in_a_body_stays_with_the_pane_or_goes_with_the_tab() {
 /// focused group's pane takes it, also in a dock inside an overlay. Focus elsewhere stays.
 #[test]
 fn a_closed_pane_hands_its_keyboard_focus_to_the_focused_one() {
-    #[derive(Clone, Copy, Debug, PartialEq)]
-    enum Close {
-        Button,
-        Operation,
-        LateOperation,
-    }
-
     let outside = WidgetId::from_hash("outside");
-    for in_overlay in [false, true] {
-        for close in [Close::Button, Close::Operation, Close::LateOperation] {
-            for held in [true, false] {
-                let label = format!("{close:?}, held {held}, in an overlay {in_overlay}");
-                let mut d = seeded();
-                let left = d.primary().id;
-                split_off(&mut d, viewer(1), left, SplitSide::Right);
-                let right = d.focused();
-                let mut h = Harness::mono(SURFACE);
-                h.ui_mut().theme_mut().tabs.close_shown = CloseShown::Always;
-                let mut operations = Vec::new();
-                let content = |ui: &mut Ui, d: &mut DockState<Tab>, late: &mut Vec<_>| {
-                    Panel::vstack()
-                        .auto_id()
-                        .size((Sizing::fixed(500.0), Sizing::fixed(300.0)))
-                        .show(ui, |ui| {
-                            Block::new()
-                                .id(outside)
-                                .size((Sizing::FILL, 20.0))
-                                .focusable(true)
-                                .show(ui);
-                            if close == Close::LateOperation {
-                                if ui.record_pass() != RecordPass::Second {
-                                    ui.request_relayout();
-                                }
-                                DockView::scan(ui, dock(), d, late);
-                                DockView::emitting(dock(), d, late).show(ui, &mut Labels);
-                            } else {
-                                DockView::new(dock(), d).show(ui, &mut Labels);
-                            }
-                        });
-                };
-                let mut frames = |h: &mut Harness, d: &mut DockState<Tab>, count: u32| {
-                    for _ in 0..count {
-                        h.frame(|ui| {
-                            if in_overlay {
-                                Popup::new()
-                                    .id(WidgetId::from_hash("overlay"))
-                                    .anchor(Anchor::at_point(Vec2::ZERO))
-                                    .show(ui, |ui| content(ui, d, &mut operations));
-                            } else {
-                                content(ui, d, &mut operations);
-                            }
-                        });
-                        for operation in mem::take(&mut operations) {
-                            d.apply(operation);
-                        }
-                    }
-                };
-                frames(&mut h, &mut d, 2);
-                h.ui_mut().set_focus(right.pane_id(dock()));
-                frames(&mut h, &mut d, 2);
-                assert_eq!(d.focused(), right, "{label}: premise");
-                if !held {
-                    h.ui_mut().set_focus(outside);
-                    frames(&mut h, &mut d, 2);
-                }
-                if close == Close::Button {
-                    let strip = right.strip_id(dock());
-                    h.click(TabStrip::close_id(strip, TabKey::of(viewer(1))));
-                    if !held {
-                        h.ui_mut().set_focus(outside);
-                    }
+    for (in_overlay, by_button, held) in [
+        (false, false, false),
+        (false, false, true),
+        (false, true, true),
+        (true, false, false),
+        (true, false, true),
+        (true, true, true),
+    ] {
+        let label = format!("by its button {by_button}, held {held}, in an overlay {in_overlay}");
+        let mut d = seeded();
+        let left = d.primary().id;
+        split_off(&mut d, viewer(1), left, SplitSide::Right);
+        let right = d.focused();
+        let mut h = Harness::acting(SURFACE);
+        h.ui_mut().theme_mut().tabs.close_shown = CloseShown::Always;
+        let content = |ui: &mut Ui<DockOperation<Tab>>, d: &DockState<Tab>| {
+            Panel::vstack()
+                .auto_id()
+                .size((500.0, 300.0))
+                .show(ui, |ui| {
+                    Block::new()
+                        .id(outside)
+                        .size((Sizing::FILL, 20.0))
+                        .focusable(true)
+                        .show(ui);
+                    DockView::new(d)
+                        .id(dock())
+                        .show(ui, &mut Labels)
+                        .on_event(ui, |operation| operation);
+                });
+        };
+        let run = |h: &mut Docks, d: &mut DockState<Tab>| {
+            h.frame_over(d, |ui, d| {
+                if in_overlay {
+                    Popup::new()
+                        .id(WidgetId::from_hash("overlay"))
+                        .anchor(Anchor::at_point(Vec2::ZERO))
+                        .show(ui, |ui| content(ui, d));
                 } else {
-                    d.apply(DockOperation::CloseTab { tab: viewer(1) });
+                    content(ui, d);
                 }
-                frames(&mut h, &mut d, 3);
-                assert!(d.group(right).is_none(), "{label}: premise");
-                let want = if held { left.pane_id(dock()) } else { outside };
-                assert_eq!(h.ui().focus(), Some(want), "{label}");
-                assert_eq!(d.focused(), left, "{label}");
-            }
+            })
+        };
+        run(&mut h, &mut d);
+        let focused = if held { right.pane_id(dock()) } else { outside };
+        h.command(|commands| commands.focus(focused));
+        run(&mut h, &mut d);
+        assert_eq!(d.focused(), right, "{label}: premise");
+        if by_button {
+            let strip = right.strip_id(dock());
+            h.click(TabStrip::close_id(strip, TabKey::of(viewer(1))));
+        } else {
+            d.apply(DockOperation::CloseTab { tab: viewer(1) });
+        }
+        run(&mut h, &mut d);
+        assert!(d.group(right).is_none(), "{label}: premise");
+        let want = if held { left.pane_id(dock()) } else { outside };
+        for _ in 0..2 {
+            assert_eq!(h.ui().focused(), Some(want), "{label}");
+            assert_eq!(d.focused(), left, "{label}");
+            run(&mut h, &mut d);
         }
     }
 }

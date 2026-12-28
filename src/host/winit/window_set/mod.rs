@@ -1,13 +1,15 @@
 //! The live windows a running host drives, and how an event finds one.
 
-use crate::host::winit::frame_pace::FramePace;
-use crate::host::winit::frame_present::FramePresent;
-use crate::host::winit::window::{FrameEffect, Window};
-use crate::ui::frame_runtime::frame_cause::FrameCause;
-use crate::window::window_token::WindowToken;
 use std::slice;
 use std::time::Instant;
+
 use winit::window::WindowId;
+
+use crate::host::winit::frame_pace::FramePace;
+use crate::host::winit::frame_present::FramePresent;
+use crate::host::winit::native_window::{FrameEffect, NativeWindow};
+use crate::ui::frame_cause::FrameCause;
+use crate::window::window_token::WindowToken;
 
 /// What a window set's pacing reads and moves of each window: its pace, a follow of another
 /// window's frame, and the redraw a frame due now asks the platform for. A trait so the pacing runs
@@ -24,34 +26,11 @@ pub(super) trait Paced {
     fn request_redraw(&self);
 }
 
-impl Paced for Window {
-    fn pace(&self) -> FramePace {
-        self.pace
-    }
-
-    fn pace_mut(&mut self) -> &mut FramePace {
-        &mut self.pace
-    }
-
-    fn follow(&mut self, cause: FrameCause) {
-        self.frames.request_follow(cause);
-        self.pace.ask_for_app();
-    }
-
-    fn note_change_elsewhere(&mut self) {
-        self.end_idle_run();
-    }
-
-    fn request_redraw(&self) {
-        self.window.request_redraw();
-    }
-}
-
 /// The host's live windows, in registration order, addressed by winit [`WindowId`] on the event
 /// path and by [`WindowToken`] on the app path (linear scans; counts are tiny). Resolution hands
 /// back a [`WindowSlot`] where the caller needs `&mut` on the rest of the host too.
 #[derive(Debug)]
-pub(super) struct WindowSet<W = Window> {
+pub(super) struct WindowSet<W> {
     windows: Vec<W>,
 }
 
@@ -68,35 +47,35 @@ impl<W> Default for WindowSet<W> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct WindowSlot(usize);
 
-impl WindowSet {
+impl<A: 'static> WindowSet<NativeWindow<A>> {
     pub(super) fn slot_of_id(&self, id: WindowId) -> Option<WindowSlot> {
-        self.slot_where(|win| win.window.id() == id)
+        self.slot_where(|win| win.id() == id)
     }
 
     pub(super) fn slot_of_token(&self, token: WindowToken) -> Option<WindowSlot> {
-        self.slot_where(|win| win.frames.token() == token)
+        self.slot_where(|win| win.token() == token)
     }
 
-    fn slot_where(&self, matches: impl Fn(&Window) -> bool) -> Option<WindowSlot> {
+    fn slot_where(&self, matches: impl Fn(&NativeWindow<A>) -> bool) -> Option<WindowSlot> {
         self.windows.iter().position(matches).map(WindowSlot)
     }
 
-    pub(super) fn by_token(&mut self, token: WindowToken) -> Option<&mut Window> {
+    pub(super) fn by_token(&mut self, token: WindowToken) -> Option<&mut NativeWindow<A>> {
         let slot = self.slot_of_token(token)?;
         Some(self.at(slot))
     }
 
     /// Registers `window`; its winit [`WindowId`] must not already be in the set (a reused live
     /// id would misroute events). A release assert: window creation is cold.
-    pub(super) fn push(&mut self, window: Window) {
+    pub(super) fn push(&mut self, window: NativeWindow<A>) {
         assert!(
-            self.slot_of_id(window.window.id()).is_none(),
+            self.slot_of_id(window.id()).is_none(),
             "a window is already registered under this id",
         );
         self.windows.push(window);
     }
 
-    pub(super) fn take(&mut self, token: WindowToken) -> Option<Window> {
+    pub(super) fn take(&mut self, token: WindowToken) -> Option<NativeWindow<A>> {
         let slot = self.slot_of_token(token)?;
         Some(self.windows.swap_remove(slot.0))
     }
@@ -138,6 +117,8 @@ impl<W: Paced> WindowSet<W> {
         (0..self.windows.len()).map(WindowSlot)
     }
 
+    /// Every window shows a change made outside the windows' frames: the app's, a load, a new
+    /// device. Each follows it, so no window's frame for it asks the others for another.
     pub(super) fn follow_all(&mut self) {
         for win in &mut self.windows {
             win.follow(FrameCause::Driven);

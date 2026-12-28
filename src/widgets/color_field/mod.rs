@@ -1,34 +1,37 @@
 //! The saturation/value area of a color picker, and the texture it paints itself with.
 
+use glam::Vec2;
+
 use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::color::color_model::{ColorModel, HUE_BLOCK};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::math::domain;
 use crate::primitives::paint::image::Image;
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::Shape;
 use crate::theme::color_picker::ColorPickerTheme;
-use crate::ui::Ui;
-use crate::widget_core::configurator::Configurator;
+use crate::ui::edit::Edit;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::{AxisKeys, KeyPair, Travel, UNIT_PAGE, UNIT_STEP};
 use crate::widgets::color_surface;
+use crate::widgets::press_edit::PointedValue;
 use crate::widgets::value_area::{AreaValue, HandleAt, ValueArea};
-use glam::Vec2;
 
-/// The two-axis area of a color picker: saturation left to right, value bottom to top, at the
-/// bound hue. Exact per texel: a CPU texture refreshed in place when hue or model moves, since a
-/// gradient stack interpolates in linear light and a vertex-colored mesh crushes the darks.
-/// Returns [`ValueResponse`].
+/// The two-axis area of a color picker: saturation left to right, value bottom to top, at the hue
+/// of the coordinates it shows, which [`on_change`](Response::on_change) hands over moved. Exact
+/// per texel: a CPU texture refreshed in place when hue or model moves, since a gradient stack
+/// interpolates in linear light and a vertex-colored mesh crushes the darks.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct ColorField<'a> {
     area: ValueArea<'a>,
-    coords: &'a mut ColorCoords,
+    coords: ColorCoords,
 }
 
 const ACROSS: AxisKeys = AxisKeys {
@@ -56,9 +59,9 @@ const UP: AxisKeys = AxisKeys {
 };
 
 impl<'a> ColorField<'a> {
-    /// A field driving `coords`.
+    /// A field over `coords`.
     #[track_caller]
-    pub fn new(coords: &'a mut ColorCoords) -> Self {
+    pub fn new(coords: ColorCoords) -> Self {
         Self {
             area: ValueArea::new(),
             coords,
@@ -94,68 +97,68 @@ impl<'a> ColorField<'a> {
         self
     }
 
-    /// Record the field and report what the gesture did to the coordinates.
-    pub fn show(self, ui: &mut Ui) -> ValueResponse {
+    /// Record the field.
+    pub fn show(self, ui: &mut Recorder) -> Response<Edit<ColorCoords>> {
         self.area.show(ui, Field(self.coords))
     }
 }
 
 impl Configure for ColorField<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.area.widget.configure()
     }
 }
 
 #[derive(Debug)]
-struct Field<'a>(&'a mut ColorCoords);
+struct Field(ColorCoords);
 
-impl Field<'_> {
-    fn write(&mut self, saturation: f32, value: f32) -> bool {
-        let before = *self.0;
-        *self.0 = self.0.with_saturation(saturation).with_value(value);
-        *self.0 != before
+impl Field {
+    const fn write(&mut self, saturation: f32, value: f32) {
+        self.0 = self.0.with_saturation(saturation).with_value(value);
     }
 }
 
-/// One frame's keys along the field's axes.
-#[derive(Clone, Copy, Debug)]
-struct FieldKeys {
-    across: Travel,
-    up: Travel,
+impl PointedValue for Field {
+    type Value = ColorCoords;
+
+    fn value(&self) -> ColorCoords {
+        self.0
+    }
+
+    fn set(&mut self, value: ColorCoords) {
+        self.0 = value;
+    }
+
+    fn same(a: ColorCoords, b: ColorCoords) -> bool {
+        a == b
+    }
+
+    fn band(&self) -> f32 {
+        0.0
+    }
+
+    fn point(&mut self, at: Vec2) {
+        self.write(at.x, 1.0 - at.y);
+    }
+
+    fn travel(&mut self, press: KeyPress) {
+        let across = Travel::of(press, ACROSS);
+        let up = Travel::of(press, UP);
+        let saturation = across.on_unit_axis(self.0.saturation(), UNIT_STEP, UNIT_PAGE);
+        let value = up.on_unit_axis(self.0.value(), UNIT_STEP, UNIT_PAGE);
+        self.write(saturation, value);
+    }
 }
 
-impl AreaValue for Field<'_> {
+impl AreaValue for Field {
     type Surface = (ColorModel, f32);
-    type Value = ColorCoords;
-    type Keys = FieldKeys;
 
     fn themed(theme: &ColorPickerTheme) -> Size {
         Size::new(
             domain::length_at_least(theme.field_width, 1.0),
             domain::length_at_least(theme.field_height, 1.0),
         )
-    }
-
-    fn press(&mut self, at: Vec2) -> bool {
-        self.write(at.x, 1.0 - at.y)
-    }
-
-    fn read_keys(widget: &mut Widget, ui: &mut Ui) -> FieldKeys {
-        FieldKeys {
-            across: ACROSS.read(widget, ui),
-            up: UP.read(widget, ui),
-        }
-    }
-
-    fn travel(&mut self, FieldKeys { across, up }: FieldKeys) -> bool {
-        let saturation = across.on_unit_axis(self.0.saturation(), UNIT_STEP, UNIT_PAGE);
-        let value = up.on_unit_axis(self.0.value(), UNIT_STEP, UNIT_PAGE);
-        self.write(saturation, value)
-    }
-
-    fn value(&self) -> ColorCoords {
-        *self.0
     }
 
     fn surface(&self) -> Self::Surface {
@@ -170,7 +173,7 @@ impl AreaValue for Field<'_> {
         HandleAt::Point(Vec2::new(self.0.saturation(), 1.0 - self.0.value()))
     }
 
-    fn handle(ui: &mut Ui, theme: &ColorPickerTheme) {
+    fn handle(ui: &mut Recorder, theme: &ColorPickerTheme) {
         let radius = domain::length_at_least(theme.handle_radius, 1.0);
         let width = domain::length_at_least(theme.handle_width, 0.0);
         let inner = domain::length_at_least(radius - width, 0.0);

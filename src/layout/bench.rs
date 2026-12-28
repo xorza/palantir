@@ -3,6 +3,10 @@
 //! (`forced_miss`). What [`integration/frame`](crate::ui::bench) pays for layout, apart from
 //! record, cascade and paint. `grid_forced_miss` lays out a grid the scene has none of.
 
+use std::hint::black_box;
+
+use criterion::Criterion;
+
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
 use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE, Scene, SceneFrame};
@@ -11,25 +15,24 @@ use crate::layout::Layout;
 use crate::primitives::layout::grid_cell::GridCell;
 use crate::primitives::layout::track::Track;
 use crate::scene::plane::Plane;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::grid::Grid;
-use criterion::Criterion;
-use std::hint::black_box;
 
 pub(crate) fn atomic<S: Scene>(c: &mut Criterion) {
     let mut group = Kind::Atomic.group(c, "layout", Scale::Sample);
     for (label, miss) in [("cached", false), ("forced_miss", true)] {
         group.bench_function(Backend::Cpu.case(label), |b| {
-            let mut state = SceneFrame::<S>::default();
             let mut h = Harness::builder(BENCH_SURFACE)
                 .system_scale(BENCH_DPR)
+                .actions()
                 .build();
-            h.frame(|ui| state.record(ui));
+            let mut state = SceneFrame::<S>::open(h.assets());
+            h.frame_app(&mut state);
             let surface = h.ui().display().logical_rect();
             let mut out = Layout::default();
-            let run = |h: &mut Harness, out: &mut Layout| {
+            let run = |h: &mut Harness<S::Action>, out: &mut Layout| {
                 if miss {
                     h.frames_mut().layout_mut().cache.forget_all();
                 } else {
@@ -86,8 +89,8 @@ const GRID_SIDE: usize = 32;
 /// A grid of Hug tracks, [`GRID_SIDE`] a side, a fixed block in each cell and none spanning.
 fn grid(ui: &mut Ui) {
     Grid::new()
-        .cols([Track::HUG; GRID_SIDE])
-        .rows([Track::HUG; GRID_SIDE])
+        .cols(&[Track::HUG; GRID_SIDE])
+        .rows(&[Track::HUG; GRID_SIDE])
         .show(ui, |ui| {
             for row in 0..GRID_SIDE as u16 {
                 for col in 0..GRID_SIDE as u16 {

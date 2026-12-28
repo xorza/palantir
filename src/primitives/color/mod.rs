@@ -23,7 +23,6 @@ use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::domain;
 use crate::primitives::math::float_hash::FloatHash;
 use crate::primitives::math::lerp::Lerp;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::math::num;
 use ::serde::de::Error as _;
 use ::serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -234,10 +233,7 @@ impl RgbaF32 {
         domain::is_invisible(self.a) || self.has_nan()
     }
 
-    /// True if any channel is NaN. `const`, so [`Self::is_noop`] and the [`NanCheck`] impl share
-    /// it.
-    ///
-    /// [`NanCheck`]: crate::primitives::math::nan::NanCheck
+    /// True if any channel is NaN.
     #[inline]
     pub(crate) const fn has_nan(self) -> bool {
         self.r.is_nan() || self.g.is_nan() || self.b.is_nan() || self.a.is_nan()
@@ -537,13 +533,6 @@ const fn hex_nibble(byte: u8) -> Result<u8, ParseColorError> {
         b'a'..=b'f' => Ok(byte - b'a' + 10),
         b'A'..=b'F' => Ok(byte - b'A' + 10),
         _ => Err(ParseColorError::Digit),
-    }
-}
-
-impl NanCheck for RgbaF32 {
-    #[inline]
-    fn has_nan(&self) -> bool {
-        Self::has_nan(*self)
     }
 }
 

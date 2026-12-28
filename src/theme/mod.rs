@@ -4,7 +4,6 @@
 //! Plain look data: it knows no `Widget` or `Ui`, and `Widget::wear` applies a look.
 
 pub(crate) mod button;
-pub(crate) mod check_state;
 pub(crate) mod checkbox;
 pub(crate) mod close_shown;
 pub(crate) mod color_picker;
@@ -17,6 +16,7 @@ pub(crate) mod error;
 pub(crate) mod expander;
 pub(crate) mod float_material;
 pub(crate) mod focus_ring;
+pub(crate) mod loaded_theme;
 pub(crate) mod look;
 pub(crate) mod menu;
 pub(crate) mod menu_bar;
@@ -42,6 +42,8 @@ mod theme_walk;
 pub(crate) mod toggle;
 pub(crate) mod tooltip;
 
+use ::serde::de::Error as _;
+
 use crate::animation::animation_spec::AnimationSpec;
 use crate::effect::effect_registry::{EffectRegistry, MaterialFit};
 use crate::primitives::color::RgbaF32;
@@ -62,9 +64,7 @@ use crate::theme::dock::DockTheme;
 use crate::theme::drag_value::DragValueTheme;
 use crate::theme::error::ThemeEffectError;
 use crate::theme::expander::ExpanderTheme;
-use crate::theme::float_material::FloatMaterial;
 use crate::theme::focus_ring::FocusRingTheme;
-use crate::theme::look::press_effect::PressEffect;
 use crate::theme::menu::MenuTheme;
 use crate::theme::menu_bar::MenuBarTheme;
 use crate::theme::metrics::Metrics;
@@ -84,11 +84,10 @@ use crate::theme::tabs::TabsTheme;
 use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style::TextStyle;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use crate::theme::theme_walk::{ThemeText, ThemeTextRef, ThemeWalk};
+use crate::theme::theme_walk::{SlotRef, ThemeText, ThemeWalk};
 use crate::theme::tooltip::TooltipTheme;
-use ::serde::de::Error as _;
 
-/// Global theme, aggregating per-widget themes. Widgets read it from `Ui::theme`.
+/// Global theme, aggregating per-widget themes. Widgets read it from `Window::theme`.
 ///
 /// # Overriding a widget's look
 ///
@@ -175,10 +174,9 @@ pub struct Theme {
     /// From parts: the popup panel's fill at the least alpha that holds [`Palette::text`] at 4.5:1
     /// over any page, opaque where none does.
     pub material_fallback: RgbaF32,
-    /// The spec a change to this theme runs under, whether [`Ui::set_scheme_theme`](crate::Ui::set_scheme_theme)
+    /// The spec a change to this theme runs under, whether [`Assets::load_theme`](crate::Assets::load_theme)
     /// or a scheme turn brought it, as CSS reads the new values of `transition-*`
-    /// (<https://www.w3.org/TR/css-transitions-1/>). A blend holds one end's, so read it from
-    /// [`Ui::scheme_theme`](crate::Ui::scheme_theme).
+    /// (<https://www.w3.org/TR/css-transitions-1/>). A blend holds one end's.
     #[animate(snap)]
     pub transition: AnimationSpec,
     /// Default chrome for in-tree containers (`Panel`, `Grid`) without chrome of their own. `None`
@@ -229,80 +227,22 @@ impl Theme {
         });
     }
 
-    /// Dress every floating surface in `material`: the panels of menus and combo lists, the color
-    /// picker's popup, a bare popup's panel, tooltips and the modal's panel. Each keeps its
-    /// fill's color at the material's fill alpha, held so the weakest ink its recipe paints reads
-    /// at WCAG 4.5:1 over any backdrop, read from this theme: a menu row's shortcut ink on a menu
-    /// and on a bare popup, the picker's channel-name ink, the tooltip's text, and the ambient text
-    /// on the modal.
-    /// The stock themes dress them already in [`Metrics::float_material`]. One material for every
-    /// float, as WinUI's flyouts, menus and tooltips wear acrylic
-    /// (<https://learn.microsoft.com/windows/apps/design/style/acrylic>) and macOS's menus and
-    /// popovers vibrancy. Refused: a helper in each app, which a new floating slot would miss.
-    ///
-    /// # Panics
-    ///
-    /// Unless the material holds its kinds, as a [`Material`] checks where it enters, and each
-    /// float takes the material, as [`FloatMaterial::dress`] requires.
-    #[track_caller]
-    pub fn dress_floats(&mut self, material: &FloatMaterial) {
-        material.validate();
-        let Self {
-            menu,
-            color_picker,
-            tooltip,
-            modal,
-            popup,
-            text,
-            // Not floating.
-            button: _,
-            checkbox: _,
-            radio: _,
-            segmented: _,
-            switch: _,
-            scrollbar: _,
-            text_edit: _,
-            drag_value: _,
-            menu_bar: _,
-            combo_box: _,
-            progress_bar: _,
-            separator: _,
-            slider: _,
-            spinner: _,
-            splitter: _,
-            tabs: _,
-            dock: _,
-            expander: _,
-            focus_ring: _,
-            window_bg: _,
-            material_fallback: _,
-            transition: _,
-            panel_chrome: _,
-            panel_clip: _,
-        } = self;
-        // A bare popup is filled with rows like a menu's.
-        let shortcut = menu.item.shortcut_ink(text);
-        for dressed in [
-            menu.try_dress(material, text),
-            color_picker.try_dress(material, text),
-            popup.try_dress(material, shortcut),
-            tooltip.try_dress(material, text),
-            modal.try_dress(material, text),
-        ] {
-            if let Err(refusal) = dressed {
-                refusal.refuse();
-            }
-        }
-    }
-
     /// The effect each press slot names, in field order, once per slot that names it.
     pub(crate) fn press_effects(&self, mut f: impl FnMut(EffectName<PressParams>)) {
-        self.each_press(&mut |press: &PressEffect| f(press.effect));
+        self.each(&mut |slot| {
+            if let SlotRef::Press(press) = slot {
+                f(press.effect);
+            }
+        });
     }
 
     /// Each slot's material, in field order.
     pub(crate) fn materials(&self, mut f: impl FnMut(&Material)) {
-        self.each_material(&mut f);
+        self.each(&mut |slot| {
+            if let SlotRef::Material(material) = slot {
+                f(material);
+            }
+        });
     }
 
     /// Whether `effects` paints every effect the theme names. The first slot in field order that
@@ -343,17 +283,18 @@ impl Theme {
         let scale = |px: f32| px * factor;
         let ambient = self.text.with_font_size(scale(self.text.font_size));
         let mut valid = true;
-        self.each_text(&mut |text| {
-            valid &= match text {
-                ThemeTextRef::Style(style) => {
+        self.each(&mut |slot| {
+            valid &= match slot {
+                SlotRef::Style(style) => {
                     style.with_font_size(scale(style.font_size)).metrics_valid()
                 }
-                ThemeTextRef::Overrides(o) => TextStyleOverrides {
+                SlotRef::Overrides(o) => TextStyleOverrides {
                     font_size: o.font_size.map(scale),
                     ..*o
                 }
                 .apply(&ambient)
                 .metrics_valid(),
+                SlotRef::Press(_) | SlotRef::Material(_) => true,
             };
         });
         valid

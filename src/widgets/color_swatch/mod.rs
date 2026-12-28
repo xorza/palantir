@@ -1,24 +1,22 @@
 //! A color chip over a checker for translucent colors.
 
+use std::rc::Rc;
+
 use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
 use crate::shape::Shape;
 use crate::theme::color_picker::ColorPickerTheme;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::selection::Selection;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::activation::Activation;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 use crate::widgets::checkerboard::Checkerboard;
-use std::rc::Rc;
 
 /// A chip painting one color, over a checkerboard when it is translucent.
 ///
@@ -26,7 +24,7 @@ use std::rc::Rc;
 /// [`ColorPickerTheme::disabled_veil`] over it while disabled. Sized from
 /// [`ColorPickerTheme::swatch_size`].
 ///
-/// It writes nothing. It senses a click, read through [`clicked()`](crate::Response::clicked), and
+/// It writes nothing. It senses a click, taken by [`on_click()`](crate::Response::on_click), and
 /// takes focus, where Space and Enter click it. Without the click sense it is display only, for the
 /// keys too, and `focusable(false)` removes its Tab stop.
 #[derive(Debug)]
@@ -64,20 +62,18 @@ impl<'a> ColorSwatch<'a> {
         self
     }
 
-    pub(crate) fn resolve(&mut self, ui: &mut Ui) -> WidgetId {
+    pub(crate) fn resolve(&mut self, ui: &mut Recorder) -> WidgetId {
         self.widget.resolve(ui)
     }
 
     /// Record the chip and report whether it was clicked.
     #[track_caller]
-    pub fn show(self, ui: &mut Ui) -> Response {
-        // `Rc` bump so the theme outlives the `&mut Ui` the look's animation takes.
+    pub fn show(self, ui: &mut Recorder) -> Response {
+        // `Rc` bump so the theme outlives the `&mut Recorder` the look's animation takes.
         let ui_theme = Rc::clone(ui.theme());
         let theme = self.style.unwrap_or(&ui_theme.color_picker);
         let side = domain::length_at_least(theme.swatch_size, 1.0);
-        let mut widget = self
-            .widget
-            .default_size((Sizing::fixed(side), Sizing::fixed(side)));
+        let mut widget = self.widget.default_size(side);
         let response = widget.activation_response(ui, Activation::Button);
         let color = if response.disabled {
             theme.disabled_veil.over(self.color)
@@ -111,7 +107,7 @@ impl<'a> ColorSwatch<'a> {
 
 impl Configure for ColorSwatch<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }
@@ -126,7 +122,7 @@ pub(crate) mod test_internals {
     use crate::shape::record::ShapeRecord;
 
     /// The color the chip `id` shows, its last shape.
-    pub(crate) fn color_of(h: &Harness, id: WidgetId) -> RgbaF16 {
+    pub(crate) fn color_of<A: 'static>(h: &Harness<A>, id: WidgetId) -> RgbaF16 {
         let chip = h.node_of(id).expect("the chip recorded");
         let tree = h.ui().tree(chip.plane.layer);
         let Some(ShapeRecord::Closed {

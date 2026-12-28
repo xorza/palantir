@@ -8,7 +8,7 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
 use crate::scene::tree::node_id::NodeId;
 use crate::scene::tree::tests::support::{self, SURFACE};
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
 
@@ -191,16 +191,16 @@ fn grid_per_node_hash_independent_of_arena_slot() {
                 g1 = Some(
                     Grid::new()
                         .id(WidgetId::from_hash("target"))
-                        .cols(cols)
-                        .rows(rows)
+                        .cols(&cols)
+                        .rows(&rows)
                         .show(ui, |_| {})
                         .response
                         .node(ui),
                 );
                 Grid::new()
                     .id(WidgetId::from_hash("other"))
-                    .cols(cols)
-                    .rows(rows)
+                    .cols(&cols)
+                    .rows(&rows)
                     .show(ui, |_| {});
             });
     });
@@ -212,14 +212,14 @@ fn grid_per_node_hash_independent_of_arena_slot() {
             .show(ui, |ui| {
                 Grid::new()
                     .id(WidgetId::from_hash("other"))
-                    .cols(cols)
-                    .rows(rows)
+                    .cols(&cols)
+                    .rows(&rows)
                     .show(ui, |_| {});
                 g2 = Some(
                     Grid::new()
                         .id(WidgetId::from_hash("target"))
-                        .cols(cols)
-                        .rows(rows)
+                        .cols(&cols)
+                        .rows(&rows)
                         .show(ui, |_| {})
                         .response
                         .node(ui),

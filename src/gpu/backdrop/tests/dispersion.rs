@@ -1,14 +1,17 @@
 //! Glass at its rim: the spectrum it spreads, read back in linear `f16` with no dither, and the
 //! shader's lens functions probed against their closed forms.
 
+use glam::UVec2;
+use half::f16;
+
 use crate::effect::stock;
 use crate::gpu::resource::shader_body::ShaderBody;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::lens::Lens;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::math::libm_ext::Libm;
@@ -16,11 +19,9 @@ use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::lens_optics::{LINE_D, LensOptics};
 use crate::primitives::paint::material::lens_optics::{SPECTRUM_RED, SPECTRUM_VIOLET};
 use crate::shape::Shape;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::UVec2;
-use half::f16;
 
 const SIZE: UVec2 = UVec2::new(96, 48);
 const BACKDROP: Rect = Rect::new(16.0, 8.0, 64.0, 32.0);
@@ -45,7 +46,7 @@ fn frame(under: &[(Rect, RgbaF32)], lens: Lens, blur: f32) -> Vec<[f32; 4]> {
         .depth(HarnessDepth::gpu_float(gpu.handles()))
         .build();
     window.ui_mut().theme_mut().window_bg = RgbaF32::BLACK;
-    let mut app = |ui: &mut Ui| {
+    let mut app = recorded_app(|ui: &mut Ui| {
         Panel::canvas()
             .id_salt("dispersion-scene")
             .size(SizeSpec::FILL)
@@ -54,11 +55,11 @@ fn frame(under: &[(Rect, RgbaF32)], lens: Lens, blur: f32) -> Vec<[f32; 4]> {
                     ui.add_shape(Shape::rect().at(rect), color);
                 }
                 ui.add_shape(
-                    Shape::rect().at(BACKDROP).corners(Corners::all(16.0)),
+                    Shape::rect().at(BACKDROP).corners(16.0),
                     Material::glass(lens).with_backdrop_blur(blur),
                 );
             });
-    };
+    });
     let mut bytes = Vec::new();
     window.capture(&mut app, &mut bytes).unwrap();
     bytes

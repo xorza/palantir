@@ -1,5 +1,11 @@
 //! `Ui::animate` end to end: the repaint it requests and the rows it drops.
 
+use std::cell;
+use std::rc::Rc;
+use std::time::Duration;
+
+use glam::UVec2;
+
 use crate::animation::animated::Animated;
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationSpec;
@@ -7,25 +13,20 @@ use crate::animation::easing::Easing;
 use crate::animation::motion_role::MotionRole;
 use crate::animation::tests::support::{self, AnimationUi, SLOT};
 use crate::host::harness::Harness;
+use crate::internals::recorded_app;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::preference::Preference;
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::look::animated_look::AnimatedLook;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::selection::Selection;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::ui::ui_preferences::UiPreferences;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::block::Block;
-use glam::UVec2;
-use std::cell;
-use std::rc::Rc;
-use std::time::Duration;
 
 /// First-touch settled: no repaint; in-flight retarget: repaint; repeated frames settle and stop requesting.
 #[test]
@@ -59,13 +60,13 @@ fn animate_drives_repaint_until_settle() {
     assert!(repaint, "in-flight animation must request repaint");
 
     // FAST is 120 ms; frame `n` after the retarget has spent n × 16 ms: 112 at 7, 128 at 8.
-    let frames = h.settled(&mut |ui: &mut Ui| {
+    let frames = h.settled(&mut recorded_app(|ui: &mut Ui| {
         let _ = ui.animate(
             AnimationRequest::new(id, SLOT, 1.0_f32),
             AnimationSpec::FAST,
         );
         Block::new().id(id).show(ui);
-    });
+    }));
     assert_eq!(frames, 8, "the 8th 16 ms frame passes 120 ms");
 }
 
@@ -143,9 +144,9 @@ fn a_motion_from_rest_starts_on_the_frame_of_the_change() {
 /// target on the first frame shown again, essential or not.
 #[test]
 fn reduced_motion_and_a_hidden_span_snap_every_transition() {
-    let step = |h: &mut Harness, id: WidgetId, target: f32, role: MotionRole| {
+    let show = |h: &mut Harness, id: WidgetId, target: f32, role: MotionRole, shown_again: bool| {
         let mut value = f32::NAN;
-        let report = h.frame(|ui| {
+        let record = |ui: &mut Ui| {
             value = ui
                 .animate(
                     AnimationRequest::new(id, SLOT, target).with_motion(role),
@@ -153,9 +154,15 @@ fn reduced_motion_and_a_hidden_span_snap_every_transition() {
                 )
                 .value;
             Block::new().id(id).show(ui);
-        });
+        };
+        let report = if shown_again {
+            h.frame_shown_again(record)
+        } else {
+            h.frame(record)
+        };
         (value, report.repaint_requested)
     };
+    let step = |h: &mut Harness, id: WidgetId, target: f32, role| show(h, id, target, role, false);
     let retarget =
         |system_reduced: bool, power: bool, preference: Preference<Reduction>, role: MotionRole| {
             let AnimationUi { mut h, id } = support::setup_animation_ui("reduced");
@@ -164,9 +171,11 @@ fn reduced_motion_and_a_hidden_span_snap_every_transition() {
                 power: Reduction::of(power),
                 ..Reductions::NONE
             });
-            h.ui_mut().set_preferences(UiPreferences {
-                motion: preference,
-                ..UiPreferences::default()
+            h.edit_settings(|settings| {
+                settings.preferences = UiPreferences {
+                    motion: preference,
+                    ..UiPreferences::default()
+                }
             });
             step(&mut h, id, 0.0, role);
             let moved = step(h.set_time(Duration::from_millis(16)), id, 1.0, role);
@@ -217,9 +226,8 @@ fn reduced_motion_and_a_hidden_span_snap_every_transition() {
     for role in [decorative, MotionRole::Essential] {
         let (mut h, id, moved) = retarget(false, false, Preference::System, role);
         assert_eq!(moved, (0.0, true), "in flight");
-        h.ui_mut().window_frame_mut().edges.shown_again = true;
         assert_eq!(
-            step(h.set_time(Duration::from_millis(32)), id, 1.0, role),
+            show(h.set_time(Duration::from_millis(32)), id, 1.0, role, true),
             (1.0, false)
         );
         assert_eq!(
@@ -242,10 +250,7 @@ fn a_look_follows_a_theme_change_and_fades_a_state_change() {
     let id = WidgetId::from_hash("themed-leaf");
     let wear = |h: &mut Harness| -> (AnimatedLook, AnimatedLook) {
         h.frame_value(|ui| {
-            let mut leaf = Widget::leaf()
-                .id(id)
-                .sense(Sense::CLICK)
-                .size((Sizing::fixed(40.0), Sizing::fixed(40.0)));
+            let mut leaf = Widget::leaf().id(id).sense(Sense::CLICK).size(40.0);
             let response = leaf.response(ui);
             let theme = Rc::clone(ui.theme());
             let plan = theme
@@ -265,9 +270,7 @@ fn a_look_follows_a_theme_change_and_fades_a_state_change() {
         ColorScheme::Light => ColorScheme::Dark,
         ColorScheme::Dark => ColorScheme::Light,
     };
-    h.ui_mut()
-        .set_scheme_theme(shown, Theme::stock(other))
-        .unwrap();
+    h.set_scheme_theme(shown, Theme::stock(other)).unwrap();
     let (look, want) = wear(h.advance(Duration::from_millis(16)));
     assert_eq!(look, want, "a theme change is followed at once");
 

@@ -1,18 +1,20 @@
 //! A shadow's corner tables, baked once and held in the atlas across frames, paint what a bake
 //! from a clear paints.
 
+use glam::{UVec2, Vec2};
+
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::OffscreenHost;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::paint::Paint;
 use crate::primitives::paint::shadow::Shadow;
 use crate::text::shaper::TextShaper;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
-use glam::{UVec2, Vec2};
 
 /// Thirty shadowed blocks of one radius and blur, and three of another, shifted `x` px right:
 /// enough of each key's corners that a table pays for its bake (`CutoutPlan`).
@@ -54,7 +56,7 @@ fn a_held_table_paints_what_a_fresh_bake_paints() {
         let mut host = OffscreenHost::builder(gpu.handles())
             .shaper(TextShaper::test_mono())
             .build();
-        host.ui_mut().theme_mut().window_bg = RgbaF32::WHITE;
+        host.set_window_bg(RgbaF32::WHITE);
         host
     };
     let size = UVec2::new(340, 240);
@@ -63,14 +65,20 @@ fn a_held_table_paints_what_a_fresh_bake_paints() {
     let mut across = host();
     for step in 0..5 {
         let x = 1.25 * step as f32;
-        across.frame(held.as_target(), &mut |ui: &mut Ui| scene(ui, x));
+        across.frame(
+            held.as_target(),
+            &mut recorded_app(|ui: &mut Ui| scene(ui, x)),
+        );
     }
     assert_eq!(
-        across.device.backend().baked_cutout_tables(),
+        across.device.backend.baked_cutout_tables(),
         2,
         "a table for each key the blocks' corners share"
     );
-    host().frame(fresh.as_target(), &mut |ui: &mut Ui| scene(ui, 5.0));
+    host().frame(
+        fresh.as_target(),
+        &mut recorded_app(|ui: &mut Ui| scene(ui, 5.0)),
+    );
     assert!(
         held.read_back() == fresh.read_back(),
         "the held tables paint other pixels"
@@ -90,15 +98,20 @@ fn a_build_places_its_tables_on_its_submits_frame() {
         .build();
     let target = gpu.target("palantir.test.cutouts.frame", UVec2::new(340, 240));
     let first = (0..30).map(|i| (i, 6.0, 3.0, 40.0 * (i % 6) as f32, 40.0 * (i / 6) as f32));
-    host.frame(target.as_target(), &mut |ui: &mut Ui| {
-        blocks_at(ui, 0.0, first.clone());
-    });
-    let last_uses =
-        |host: &mut OffscreenHost| host.device.backend_mut().cutout_placing().last_uses();
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| {
+            blocks_at(ui, 0.0, first.clone());
+        }),
+    );
+    let last_uses = |host: &mut OffscreenHost| host.device.backend.cutout_placing().last_uses();
     assert_eq!(last_uses(&mut host), [0]);
     let second = (30..33).map(|i| (i, 10.0, 6.0, 260.0, 20.0 + 70.0 * (i - 30) as f32));
-    host.frame(target.as_target(), &mut |ui: &mut Ui| {
-        blocks_at(ui, 0.0, second.clone());
-    });
+    host.frame(
+        target.as_target(),
+        &mut recorded_app(|ui: &mut Ui| {
+            blocks_at(ui, 0.0, second.clone());
+        }),
+    );
     assert_eq!(last_uses(&mut host), [1, 1]);
 }

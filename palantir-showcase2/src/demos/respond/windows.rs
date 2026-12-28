@@ -1,16 +1,17 @@
 //! Windows: a second window over the same state, and one that asks before it closes.
 
 use palantir::{
-    Align, App, Button, ColorButton, ColorPicker, Configure, Panel, Size, SizeSpec, Sizing, Text,
-    TextEdit, Ui, VAlign, WindowConfig, fmt,
+    Align, App, Button, ColorButton, ColorPicker, Configure, Panel, RgbaF32, Size, SizeSpec,
+    Sizing, Text, TextEdit, UiCommands, VAlign, Window, WindowConfig, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::{AppState, MAIN_WINDOW, SECOND_WINDOW};
 use crate::dialog::Dialog;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::stage::inspector::{Inspector, Number};
+use crate::stage::inspector::{Inspector, Number, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Debug)]
@@ -37,11 +38,10 @@ impl Demo for Windows {
             seen_in: &[],
             apis: &[
                 api!(type App),
-                api!(Ui::open_window),
-                api!(Ui::is_window_open),
-                api!(Ui::close_window),
-                api!(Ui::close_requested),
-                api!(Ui::keep_open),
+                api!(UiCommands::open_window),
+                api!(Window::is_window_open),
+                api!(UiCommands::close_window),
+                api!(Ui::on_close_request as fn(_, fn(()) -> Action)),
                 api!(WindowConfig::with_inner_size),
             ],
         }),
@@ -49,6 +49,7 @@ impl Demo for Windows {
         blurb: "Windows over the app's one state, and a close that can wait for an answer.",
         gestures: &[Gesture::Act("click")],
         source: source!("src/demos/respond/windows.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -67,21 +68,24 @@ impl Demo for Windows {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.flag("unsaved", &mut self.unsaved);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.flag(field!(unsaved));
         inspector.group("Second window, as it opens");
         let px = |range| Number {
             range,
             step: 20.0,
             unit: " px",
         };
-        inspector.number("width", &mut self.width, px(320.0..=800.0));
-        inspector.number("height", &mut self.height, px(200.0..=600.0));
+        inspector.number(field!(width), px(320.0..=800.0));
+        inspector.number(field!(height), px(200.0..=600.0));
     }
 
-    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
-        // The app answers the close itself, on every page: see `App::record`.
+    fn prepare(&mut self, app: &mut AppState) {
+        // The app answers the close itself, on every page: see `intercept`.
         app.unsaved = self.unsaved;
+    }
+
+    fn stage(&self, ui: &mut Ui, app: &AppState, k: Kit) {
         card(ui, k, |ui| {
             // Both windows record this from the app's state, so a change here shows there.
             shared(ui, k, app);
@@ -92,15 +96,14 @@ impl Demo for Windows {
             } else {
                 "Open a second"
             };
-            if Button::new().label(label).show(ui).clicked() {
-                if open {
-                    ui.close_window(SECOND_WINDOW);
+            let size = Size::new(self.width, self.height);
+            Button::new().label(label).show(ui).on_click(ui, move |_| {
+                Action::Windows(if open {
+                    WindowsAction::CloseSecond
                 } else {
-                    let size = Size::new(self.width, self.height);
-                    let config = WindowConfig::new("second window").with_inner_size(size);
-                    ui.open_window(SECOND_WINDOW, config);
-                }
-            }
+                    WindowsAction::OpenSecond(size)
+                })
+            });
             if self.unsaved {
                 let hint = "Close this window: it asks first.";
                 Text::new(hint).style(&k.t.caption()).show(ui);
@@ -111,7 +114,7 @@ impl Demo for Windows {
 
 fn card(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
     Panel::vstack()
-        .size((Sizing::fixed(380.0), Sizing::HUG))
+        .size((380.0, Sizing::HUG))
         .padding(M.space.xl)
         .gap(M.space.lg)
         .chrome(k.t.card())
@@ -119,7 +122,7 @@ fn card(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
 }
 
 /// What both windows show and set.
-pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &mut AppState) {
+pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &AppState) {
     Panel::hstack()
         .id_salt("counter")
         .gap(M.space.sm)
@@ -127,9 +130,9 @@ pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &mut AppState) {
         .show(ui, |ui| {
             for (sign, by) in [("−", -1), ("+", 1)] {
                 let step = Button::new().id_salt(sign).label(sign);
-                if step.min_size((44.0, 0.0)).show(ui).clicked() {
-                    app.counter += by;
-                }
+                step.min_size((44.0, 0.0))
+                    .show(ui)
+                    .on_click(ui, move |_| Action::Windows(WindowsAction::Count(by)));
                 if by < 0 {
                     let count = fmt!(ui, "{}", app.counter);
                     Text::new(count)
@@ -146,23 +149,69 @@ pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &mut AppState) {
         .gap(M.space.sm)
         .child_align(VAlign::Center)
         .show(ui, |ui| {
-            TextEdit::new(&mut app.note).size(SizeSpec::FILL_W).show(ui);
-            ColorButton::new(ColorPicker::new(&mut app.color)).show(ui);
+            TextEdit::new(&app.note)
+                .size(SizeSpec::FILL_W)
+                .show(ui)
+                .on_change(ui, |note| Action::Windows(WindowsAction::Note(note)));
+            ColorButton::new(ColorPicker::new(app.color))
+                .show(ui)
+                .on_change(ui, |color| Action::Windows(WindowsAction::Paint(color)));
         });
 }
 
-/// Ask both windows to close, as their title bars do: with work unsaved the main one asks first.
-pub(crate) fn quit(ui: &mut Ui) {
-    ui.request_close(MAIN_WINDOW);
-    ui.request_close(SECOND_WINDOW);
+/// What a person does at the windows, of which each page has the main one.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WindowsAction {
+    /// Close both windows, as their title bars do: with work unsaved the main one asks first.
+    Quit,
+    /// The main window's title bar closes it: with work unsaved it asks first.
+    Close,
+    /// Close the main window, unsaved work and all.
+    CloseAnyway,
+    /// The question is gone, answered or not.
+    CloseQuestion,
+    /// Open the second window at this size.
+    OpenSecond(Size),
+    CloseSecond,
+    /// Add this to the count both windows show.
+    Count(i32),
+    Note(String),
+    Paint(RgbaF32),
+}
+
+impl WindowsAction {
+    pub(crate) fn apply(self, app: &mut AppState, commands: &mut UiCommands) {
+        match self {
+            Self::Quit => {
+                close(app, commands);
+                commands.close_window(SECOND_WINDOW);
+            }
+            Self::Close => close(app, commands),
+            Self::CloseAnyway => commands.close_window(MAIN_WINDOW),
+            Self::CloseQuestion => app.asks_to_close = false,
+            Self::OpenSecond(size) => {
+                let config = WindowConfig::new("second window").with_inner_size(size);
+                commands.open_window(SECOND_WINDOW, config);
+            }
+            Self::CloseSecond => commands.close_window(SECOND_WINDOW),
+            Self::Count(by) => app.counter += by,
+            Self::Note(note) => app.note = note,
+            Self::Paint(color) => app.color = color,
+        }
+    }
+}
+
+fn close(app: &mut AppState, commands: &mut UiCommands) {
+    if app.unsaved {
+        app.asks_to_close = true;
+    } else {
+        commands.close_window(MAIN_WINDOW);
+    }
 }
 
 /// Answer the main window's close, after the page: with work unsaved it stays, and a dialog asks.
-pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &mut AppState) {
-    if ui.close_requested() && app.unsaved {
-        ui.keep_open();
-        app.asks_to_close = true;
-    }
+pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &AppState) {
+    ui.on_close_request(|()| Action::Windows(WindowsAction::Close));
     if !app.asks_to_close {
         return;
     }
@@ -172,28 +221,23 @@ pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &mut AppState) {
         body: "It is only pretend: the page's knob says so.",
     };
     let shown = dialog.show(ui, k, |ui| {
-        if Button::new().label("Cancel").show(ui).clicked() {
-            ui.close_overlay();
-        }
-        if Button::new()
+        Button::new().label("Cancel").show(ui).closes_overlay(ui);
+        Button::new()
             .label("Close")
             .style(&accent)
             .show(ui)
-            .clicked()
-        {
-            ui.close_overlay();
-            ui.close_window(MAIN_WINDOW);
-        }
+            .on_click(ui, |_| Action::Windows(WindowsAction::CloseAnyway))
+            .closes_overlay(ui);
     });
-    if shown.closed() {
-        app.asks_to_close = false;
-    }
+    shown
+        .response
+        .on_close(ui, |_| Action::Windows(WindowsAction::CloseQuestion));
 }
 
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
-    use palantir::{AgentWindow, App, Harness, Shortcut, WindowCommand};
+    use palantir::{AgentWindow, Harness, Shortcut, WindowCommand};
 
     use crate::app_state::MAIN_WINDOW;
     use crate::demos::respond::windows::Windows;
@@ -211,12 +255,13 @@ mod tests {
             (true, "Cancel", false),
             (true, "Close", true),
         ] {
-            let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-            let mut shell = Shell::open(Page::Windows);
-            h.frame(|ui| {
-                set_preset::<Windows>(ui, "Asks before it closes");
-                shell.record(MAIN_WINDOW, ui);
-            });
+            let mut h = Harness::builder(UVec2::new(1000, 680))
+                .mono()
+                .actions()
+                .build();
+            let mut shell = Shell::open(Page::Windows, h.assets());
+            set_preset::<Windows>(&mut shell, "Asks before it closes");
+            h.frame_app(&mut shell);
             h.session(&mut shell).settle().unwrap();
             if by_key {
                 h.key(Shortcut::ctrl('Q'));

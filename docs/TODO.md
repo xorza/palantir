@@ -3,7 +3,6 @@
 ## Architecture
 
 - accessibility through AccessKit
-- typed actions, handled ahead of the record ([proposal](proposals/typed-actions.md))
 - prototype: build content once its size is known, no relayout
 - built-in widgets on the public API alone
 - split into crates: core, renderer, host, widgets
@@ -45,3 +44,8 @@ Steps in [hand-checks.md](hand-checks.md).
 - composing text across two fields, on Windows
 - Alt chords typed with Option, on macOS
 - sign out, on Windows and GNOME
+
+
+fn is_busy(&self) -> bool {
+        false
+    }

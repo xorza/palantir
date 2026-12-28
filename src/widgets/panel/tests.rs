@@ -1,17 +1,17 @@
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::align::{Align, HAlign, VAlign};
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
 use crate::scene::tree::node_id::NodeId;
-use crate::ui::Ui;
+use crate::ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel};
-use glam::{UVec2, Vec2};
 
 /// `Panel::show` writes the clip bit and records chrome in `Tree::chrome_table`. One fixture
 /// sweeps: no surface, paint-only `From<Chrome>`, `scissor`, `clipped`, `rounded` with radius,
@@ -44,7 +44,7 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
             let n = Panel::zstack()
                 .id(WidgetId::from_hash("scissor"))
                 .size(50.0)
-                .clip_rect()
+                .clip(ClipMode::Rect)
                 .show(ui, |_| {})
                 .response
                 .node(ui);
@@ -54,7 +54,7 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
                 .id(WidgetId::from_hash("clipped"))
                 .size(50.0)
                 .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.2, 0.2)))
-                .clip_rect()
+                .clip(ClipMode::Rect)
                 .show(ui, |_| {})
                 .response
                 .node(ui);
@@ -65,10 +65,10 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
                 .size(50.0)
                 .chrome(
                     Chrome::NONE
-                        .with_corners(Corners::all(4.0))
+                        .with_corners(4.0)
                         .with_fill(RgbaF32::srgb(0.2, 0.2, 0.2)),
                 )
-                .clip_rounded()
+                .clip(ClipMode::Rounded)
                 .show(ui, |_| {})
                 .response
                 .node(ui);
@@ -79,7 +79,7 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
                 .id(WidgetId::from_hash("rounded-zero"))
                 .size(50.0)
                 .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.2, 0.2)))
-                .clip_rounded()
+                .clip(ClipMode::Rounded)
                 .show(ui, |_| {})
                 .response
                 .node(ui);
@@ -140,19 +140,19 @@ fn panel_hugs_largest_child_and_layers_them() {
                     .padding(10.0)
                     .chrome(
                         Chrome::NONE
-                            .with_corners(Corners::all(8.0))
+                            .with_corners(8.0)
                             .with_fill(RgbaF32::srgb(0.1, 0.1, 0.15)),
                     )
                     .show(ui, |ui| {
                         [
                             Button::new()
                                 .id(WidgetId::from_hash("a"))
-                                .size((Sizing::fixed(80.0), Sizing::fixed(30.0)))
+                                .size((80.0, 30.0))
                                 .show(ui)
                                 .node(ui),
                             Button::new()
                                 .id(WidgetId::from_hash("b"))
-                                .size((Sizing::fixed(60.0), Sizing::fixed(50.0)))
+                                .size((60.0, 50.0))
                                 .show(ui)
                                 .node(ui),
                         ]
@@ -196,7 +196,7 @@ fn panel_with_fill_child_grows_to_panel_inner() {
             .show(ui, |ui| {
                 Panel::zstack()
                     .id(WidgetId::from_hash("p"))
-                    .size((Sizing::fixed(200.0), Sizing::fixed(100.0)))
+                    .size((200.0, 100.0))
                     .padding(10.0)
                     .show(ui, |ui| {
                         Block::new()
@@ -249,36 +249,28 @@ fn child_inside_disabled_panel_sees_disabled_at_record_time() {
 fn disabled_panel_suppresses_clicks_on_descendants() {
     use glam::Vec2;
 
-    for (disabled, clicks) in [(true, false), (false, true)] {
-        let mut h = Harness::mono(UVec2::new(400, 200));
-        let body = |ui: &mut Ui| {
-            let mut clicked = false;
+    for (disabled, clicks) in [(true, &[][..]), (false, &[()])] {
+        let mut h = Harness::acting(UVec2::new(400, 200));
+        let body = |ui: &mut ui::Ui<()>| {
             Panel::hstack().auto_id().show(ui, |ui| {
                 Panel::zstack()
                     .id(WidgetId::from_hash("locked"))
-                    .size((Sizing::fixed(200.0), Sizing::fixed(80.0)))
+                    .size((200.0, 80.0))
                     .padding(20.0)
                     .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.2, 0.2)))
                     .disabled(disabled)
                     .show(ui, |ui| {
-                        clicked = Button::new()
+                        Button::new()
                             .id(WidgetId::from_hash("inside"))
-                            .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                            .size((100.0, 40.0))
                             .show(ui)
-                            .left
-                            .clicked();
+                            .on_click(ui, |_| ());
                     });
             });
-            clicked
         };
-        h.frame(|ui| {
-            body(ui);
-        });
+        h.frame(body);
         h.click(Vec2::new(40.0, 40.0));
-
-        let passes = h.frame_passes(body);
-        assert_eq!(*passes.a(), clicks, "disabled = {disabled}");
-        assert_eq!(passes.count_where(|clicked| *clicked), usize::from(clicks));
+        assert_eq!(h.acts(body), clicks, "disabled = {disabled}");
     }
 }
 
@@ -293,13 +285,13 @@ fn canvas_places_children_at_absolute_positions_and_hugs_bbox() {
                     [
                         Block::new()
                             .id(WidgetId::from_hash("a"))
-                            .size((Sizing::fixed(40.0), Sizing::fixed(20.0)))
+                            .size((40.0, 20.0))
                             .at(Vec2::new(10.0, 5.0))
                             .show(ui)
                             .node(ui),
                         Block::new()
                             .id(WidgetId::from_hash("b"))
-                            .size((Sizing::fixed(30.0), Sizing::fixed(60.0)))
+                            .size((30.0, 60.0))
                             .at(Vec2::new(80.0, 40.0))
                             .show(ui)
                             .node(ui),
@@ -336,13 +328,13 @@ fn zstack_layers_children_without_painting_chrome() {
                         [
                             Block::new()
                                 .id(WidgetId::from_hash("bg"))
-                                .size((Sizing::fixed(120.0), Sizing::fixed(80.0)))
+                                .size((120.0, 80.0))
                                 .chrome(Chrome::new(RgbaF32::srgb(0.1, 0.1, 0.2)))
                                 .show(ui)
                                 .node(ui),
                             Button::new()
                                 .id(WidgetId::from_hash("fg"))
-                                .size((Sizing::fixed(60.0), Sizing::fixed(30.0)))
+                                .size((60.0, 30.0))
                                 .show(ui)
                                 .node(ui),
                         ]
@@ -385,11 +377,11 @@ fn zstack_aligns_child_per_axis() {
                 .show(ui, |ui| {
                     Panel::zstack()
                         .id(WidgetId::from_hash("box"))
-                        .size((Sizing::fixed(200.0), Sizing::fixed(100.0)))
+                        .size((200.0, 100.0))
                         .show(ui, |ui| {
                             Block::new()
                                 .id(WidgetId::from_hash("c"))
-                                .size((Sizing::fixed(40.0), Sizing::fixed(20.0)))
+                                .size((40.0, 20.0))
                                 .align(*align)
                                 .chrome(Chrome::new(RgbaF32::srgb(0.5, 0.5, 0.5)))
                                 .show(ui)

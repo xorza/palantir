@@ -9,7 +9,7 @@ use crate::primitives::math::domain::{self, vec2};
 use crate::primitives::math::float_hash::FloatHash;
 use crate::primitives::math::float_hash::canon_bits;
 use crate::primitives::math::libm_ext::Libm;
-use crate::primitives::math::nan::{self, NanCheck};
+use crate::primitives::math::nan;
 use crate::primitives::math::num::F32Px;
 use core::f32::consts::FRAC_1_SQRT_2;
 use glam::Vec2;
@@ -141,9 +141,7 @@ impl Rect {
         self.size.is_paint_empty() || nan::vec2_has_nan(self.min)
     }
 
-    /// True if any of the four lanes is NaN. `const`; the [`NanCheck`] impl delegates here.
-    ///
-    /// [`NanCheck`]: crate::primitives::math::nan::NanCheck
+    /// True if any of the four lanes is NaN.
     #[inline]
     pub(crate) const fn has_nan(self) -> bool {
         nan::vec2_has_nan(self.min) || self.size.has_nan()
@@ -376,13 +374,6 @@ impl Rect {
 pub(crate) enum EdgeRounding {
     Exact,
     WholePixels,
-}
-
-impl NanCheck for Rect {
-    #[inline]
-    fn has_nan(&self) -> bool {
-        Self::has_nan(*self)
-    }
 }
 
 /// The area `rects` cover together, each pixel once: their sum when no two overlap, as most

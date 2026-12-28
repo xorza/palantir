@@ -4,6 +4,10 @@
 //! bytes its live items fill and their share, and the same for the total, whose peak is the most
 //! one frame held. Under `cargo test`, which passes no `--bench`, a run is two frames.
 
+use std::fmt::Display;
+use std::io::{self, Write};
+use std::process::ExitCode;
+
 use crate::bench::backends::Backends;
 use crate::bench::scene::Scene;
 use crate::gpu::atlas_memory::{AtlasMemory, AtlasUse, Bytes};
@@ -11,9 +15,6 @@ use crate::gpu::backdrop;
 use crate::gpu::bench_gpu::Timing;
 use crate::host::offscreen::OffscreenHost;
 use crate::ui;
-use std::fmt::Display;
-use std::io::{self, Write};
-use std::process::ExitCode;
 
 /// Frames of a run under `cargo atlas-memory`: four seconds at 60 Hz, past each arm's settling.
 const FRAMES: u32 = 240;
@@ -77,7 +78,7 @@ impl<W: Write> Report<W> {
         }
     }
 
-    fn visit(&mut self, group: &'static str, name: &str, host: &OffscreenHost) {
+    fn visit<A: 'static>(&mut self, group: &'static str, name: &str, host: &OffscreenHost<A>) {
         let memory = host.atlas_memory();
         let continues = self
             .run

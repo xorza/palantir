@@ -29,7 +29,7 @@ use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::desktop_watch::DesktopWatch;
 use crate::host::winit::platform::quit_requests::QuitRequests;
-use crate::host::winit::system_report::{SystemReport, WatchEvent};
+use crate::host::winit::system_report::{SystemReport, WatchEvent, WatchSink};
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::reduction::Reduction;
 
@@ -169,7 +169,7 @@ impl SystemWatch {
     /// returns, and with the power-saver mode once its observer has joined; then with every change,
     /// on the thread that posts it, with each warning on a libdispatch queue, and with each request
     /// to quit on the main thread.
-    pub(super) fn follow(send: impl Fn(WatchEvent) + Clone + Send + Sync + 'static) -> Self {
+    pub(super) fn follow(send: impl WatchSink) -> Self {
         let (desktop, power, low_memory) = (send.clone(), send.clone(), send.clone());
         Self {
             _desktop: DesktopWatch::follow(move |settings| {

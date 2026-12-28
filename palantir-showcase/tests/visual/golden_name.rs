@@ -4,7 +4,8 @@ use std::env;
 use std::fs;
 
 use palantir::glam::UVec2;
-use palantir::{Image, Ui};
+use palantir::internals::Ui;
+use palantir::{Assets, Image, UiCommands};
 
 use crate::goldens;
 use crate::visual_rig::VisualRig;
@@ -48,6 +49,23 @@ impl GoldenName {
     #[track_caller]
     pub(crate) fn assert_settled_scene(self, size: UVec2, settle: u32, scene: impl FnMut(&mut Ui)) {
         let image = VisualRig::new(size).settled_frame(settle, scene).image;
+        self.assert_matches(&image);
+    }
+
+    /// [`Self::assert_settled_scene`] of what `open` loads through the rig's assets, after `ready`
+    /// asked the rig's window for what it shows open.
+    #[track_caller]
+    pub(crate) fn assert_page<A: 'static, S: FnMut(&mut palantir::Ui<A>)>(
+        self,
+        size: UVec2,
+        settle: u32,
+        ready: impl FnOnce(&mut UiCommands),
+        open: impl FnOnce(Assets) -> S,
+    ) {
+        let mut rig = VisualRig::acting(size);
+        let scene = open(rig.host.assets());
+        rig.host.command(ready);
+        let image = rig.settled_frame(settle, scene).image;
         self.assert_matches(&image);
     }
 }

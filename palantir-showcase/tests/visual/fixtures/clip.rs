@@ -3,8 +3,8 @@
 
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
-    Block, Chrome, Configure, Corners, CubicBezier, Fit, IconPaint, Image, ImagePaint, Mesh, Paint,
-    PaintAnimation, PaintRepeat, Panel, Rect, RgbaF32, Shadow, Shape, Sizing, SrgbaU8, Stroke,
+    Block, Chrome, ClipMode, Configure, Corners, CubicBezier, Fit, IconPaint, Image, ImagePaint,
+    Mesh, Paint, PaintAnimation, PaintRepeat, Panel, Rect, RgbaF32, Shadow, Shape, SrgbaU8, Stroke,
     Text,
 };
 
@@ -26,22 +26,22 @@ fn draws_at_a_clip_edge() -> Image {
         [[230, 60, 60, 255], [60, 120, 230, 255]].concat(),
     )
     .unwrap();
-    let handle = rig.host.ui().load_image(&image).unwrap();
+    let handle = rig.host.assets().load_image(&image).unwrap();
     let mut mesh = Mesh::new();
     let a = mesh.add_vertex(Vec2::new(-20.0, 110.0), RgbaF32::srgb(1.0, 0.3, 0.3));
     let b = mesh.add_vertex(Vec2::new(30.0, 125.0), RgbaF32::srgb(0.3, 1.0, 0.4));
     let c = mesh.add_vertex(Vec2::new(-20.0, 140.0), RgbaF32::srgb(0.3, 0.5, 1.0));
     mesh.add_triangle(a, b, c);
     rig.frame(|ui| {
-        let icons = ui.load_icons(icon::atlas());
+        let icons = ui.assets().load_icons(icon::atlas());
         let solid = IconPaint::new(icons.by_name("solid").expect("fixture icon")).fit(Fit::Fill);
         let picture = ImagePaint::new(handle.clone()).fit(Fit::Fill);
         fixtures::canvas(ui, |ui| {
             Panel::canvas()
                 .id_salt("clip")
                 .at((20.0, 20.0))
-                .size((Sizing::fixed(200.0), Sizing::fixed(140.0)))
-                .clip_rect()
+                .size((200.0, 140.0))
+                .clip(ClipMode::Rect)
                 .show(ui, |ui| {
                     fixtures::cell(ui, Rect::new(0.0, 0.0, 40.0, 14.0), FILL);
                     fixtures::cell(ui, Rect::new(180.0, 0.0, 40.0, 14.0), FILL);

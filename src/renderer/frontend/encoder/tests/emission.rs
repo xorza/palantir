@@ -1,5 +1,7 @@
 //! The commands one recorded frame lowers to.
 
+use glam::{UVec2, Vec2};
+
 use crate::common::content_hash::ContentHash;
 use crate::host::harness::Harness;
 use crate::primitives::brush::fill_kind::FillKind;
@@ -11,7 +13,8 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::clip_mode::ClipMode;
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::packed::fill_axis::FillAxis;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
@@ -32,10 +35,9 @@ use crate::shape::geometry::curve_basis::CurveBasis;
 use crate::shape::paint::lowered_brush::LoweredBrush;
 use crate::shape::record_store::recorded_gradient::RecordedGradient;
 use crate::shape::record_store::recorded_gradients::GradientId;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, checkbox::Checkbox, panel::Panel};
-use glam::{UVec2, Vec2};
 
 #[test]
 fn gradient_resolution_runs_once_per_id_and_restarts_each_encode() {
@@ -132,7 +134,7 @@ fn baseline_draw_rect_count_cases() {
                     Block::new()
                         .id(WidgetId::from_hash("clip_only"))
                         .size(50.0)
-                        .clip_rect()
+                        .clip(ClipMode::Rect)
                         .show(ui);
                 }
             });
@@ -456,7 +458,7 @@ fn text_shape_carries_source_without_reconstructing_buffer() {
 
     h.ui().shaper().drop_cosmic_buffers();
     let measure_calls = h.ui().shaper().measure_calls();
-    h.ui_mut().request_repaint();
+    h.frames_mut().request_frame();
     h.frame(body);
     let replayed_key = h.ui().plane_layout(Layer::Main).text_shapes[0].buffer_key();
     assert_eq!(replayed_key, key);
@@ -491,7 +493,7 @@ fn encoder_text_alignment_respects_leaf_padding() {
             Button::new()
                 .id(WidgetId::from_hash("padded"))
                 .label("ok")
-                .size((Sizing::fixed(200.0), Sizing::fixed(80.0)))
+                .size((200.0, 80.0))
                 .padding(20.0)
                 .show(ui);
         });
@@ -529,7 +531,7 @@ fn the_focus_ring_paints_last_in_two_bands() {
                 .id(WidgetId::from_hash("ringed"))
                 .size((60.0, 40.0))
                 .focusable(true)
-                .clip_rounded()
+                .clip(ClipMode::Rounded)
                 .transform(TranslateScale::from_translation(Vec2::new(3.0, 0.0)))
                 .chrome(Chrome::rounded(RgbaF32::BLACK, 8.0))
                 .show(ui, |ui| {
@@ -579,13 +581,10 @@ fn the_focus_ring_paints_last_in_two_bands() {
         placed(Rect::new(2.0, 2.0, 56.0, 36.0), 6.0)
     );
 
-    let mut checked = true;
     let mut h = Harness::mono(UVec2::new(200, 100));
-    let mut frame = |h: &mut Harness| {
+    let frame = |h: &mut Harness| {
         h.frame(|ui| {
-            Checkbox::new(&mut checked)
-                .id(WidgetId::from_hash("box"))
-                .show(ui);
+            Checkbox::new(true).id(WidgetId::from_hash("box")).show(ui);
         });
     };
     frame(&mut h);

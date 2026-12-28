@@ -1,14 +1,15 @@
 //! How an image or icon resolves its destination rect and UVs.
 
+use glam::{UVec2, Vec2};
+
 use crate::damage::region::DamageRegion;
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::renderer::frontend::payload::draw_stroke_payload::{DrawStrokePayload, StrokePath};
 use crate::shape::image_paint::ImagePaint;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
 /// Each [`ImageDownsample`] mode reaches the shader as its own flag bit, `Single` as none. The
 /// record is gone by the fragment stage, so a zero encoding would draw as the default and a shared
@@ -28,7 +29,7 @@ fn downsample_modes_encode_to_distinct_tap_flags() {
 
     let mut h = Harness::mono(UVec2::new(200, 200));
     let handle = h
-        .ui()
+        .assets()
         .load_image(&Image::from_srgba8(UVec2::new(2, 2), vec![255; 16]).unwrap())
         .unwrap();
     // Three shapes on one node paint the same rect; record order pairs each draw with its mode.
@@ -81,7 +82,7 @@ fn an_image_carries_the_shape_that_clips_it() {
 
     let mut h = Harness::mono(UVec2::new(200, 200));
     let handle = h
-        .ui()
+        .assets()
         .load_image(&Image::from_srgba8(UVec2::new(2, 2), vec![255; 16]).unwrap())
         .unwrap();
     let at = Rect::new(0.0, 0.0, 100.0, 50.0);
@@ -192,7 +193,7 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
     ];
     let mut h = Harness::mono(UVec2::new(300, 300));
     let handle = h
-        .ui()
+        .assets()
         .load_image(&Image::from_srgba8(UVec2::new(200, 100), vec![255; 200 * 100 * 4]).unwrap())
         .unwrap();
     let rows = fits.into_iter().zip(drawn);
@@ -263,15 +264,12 @@ fn a_polyline_fits_its_owner_where_it_is_drawn() {
     let mut h = Harness::mono(UVec2::new(100, 100));
     let points = [Vec2::ZERO, Vec2::splat(10.0)];
     h.frame(|ui| {
-        Panel::canvas()
-            .auto_id()
-            .size((Sizing::fixed(40.0), Sizing::fixed(20.0)))
-            .show(ui, |ui| {
-                ui.add_shape(
-                    Shape::polyline(&points).fit(Fit::Fill),
-                    Stroke::new(RgbaF32::WHITE, 1.0),
-                );
-            });
+        Panel::canvas().auto_id().size((40.0, 20.0)).show(ui, |ui| {
+            ui.add_shape(
+                Shape::polyline(&points).fit(Fit::Fill),
+                Stroke::new(RgbaF32::WHITE, 1.0),
+            );
+        });
     });
     let cmds = h.encode_paint();
     let [
@@ -312,17 +310,14 @@ fn an_arc_of_no_sweep_paints_its_dot_in_the_ramp_start() {
     let ramp = ColorRamp::from([red, RgbaF32::new(0.0, 0.0, 1.0, 1.0)]);
     let mut h = Harness::mono(UVec2::new(100, 100));
     h.frame(|ui| {
-        Panel::canvas()
-            .auto_id()
-            .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
-            .show(ui, |ui| {
-                ui.add_shape(
-                    Shape::arc(0.0, 0.0),
-                    Stroke::new(RgbaF32::WHITE, 4.0)
-                        .with_ramp(ramp)
-                        .with_cap(LineCap::Round),
-                );
-            });
+        Panel::canvas().auto_id().size(20.0).show(ui, |ui| {
+            ui.add_shape(
+                Shape::arc(0.0, 0.0),
+                Stroke::new(RgbaF32::WHITE, 4.0)
+                    .with_ramp(ramp)
+                    .with_cap(LineCap::Round),
+            );
+        });
     });
     let cmds = h.encode_paint();
     let rects: Vec<_> = cmds.calls.iter().filter_map(support::as_rect).collect();
@@ -344,7 +339,7 @@ fn the_cascade_bounds_a_triangles_image_as_its_triangle() {
 
     let mut h = Harness::mono(UVec2::new(300, 300));
     let handle = h
-        .ui()
+        .assets()
         .load_image(&Image::from_srgba8(UVec2::new(2, 2), vec![255; 16]).unwrap())
         .unwrap();
     let triangle = || Shape::triangle(Vec2::ZERO, Vec2::new(40.0, 0.0), Vec2::new(0.0, 20.0));

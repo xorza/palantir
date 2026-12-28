@@ -2,8 +2,7 @@
 //! frame's changes into a region.
 
 use crate::cascade::Cascade;
-use crate::cascade::paint::PaintBlocks;
-use crate::cascade::paint::PaintRows;
+use crate::cascade::paint::{self, PaintBlocks};
 use crate::common::tracy;
 use crate::damage::backdrop_walk::BackdropWalk;
 use crate::damage::counters::DamageCounters;
@@ -157,7 +156,7 @@ impl DamageEngine {
         for widget_id in removed {
             if let Some(snap) = self.prev.remove(widget_id) {
                 self.raw_rects
-                    .extend(self.paints.slots[snap.paint_span.range()].screens());
+                    .extend(paint::screens(&self.paints.slots[snap.paint_span.range()]));
                 self.paints.release(snap.paint_span);
             }
         }
@@ -285,7 +284,7 @@ pub(crate) mod internals {
 
 #[cfg(test)]
 pub(crate) mod test_internals {
-    use crate::cascade::paint::{Paint, PaintRows as _};
+    use crate::cascade::paint::{self, Paint};
     use crate::damage::engine::DamageEngine;
     use crate::damage::node_snapshot::NodeSnapshot;
     use crate::internals::scratch_report;
@@ -325,7 +324,9 @@ pub(crate) mod test_internals {
         /// paint, [`Rect::ZERO`] if its rows painted nothing.
         pub(crate) fn prev_paint_rect(&self, widget_id: WidgetId) -> Option<Rect> {
             let snap = self.prev.get(&widget_id)?;
-            Some(self.paints.slots[snap.paint_span.range()].union_screens())
+            Some(paint::union_screens(
+                &self.paints.slots[snap.paint_span.range()],
+            ))
         }
 
         /// The paint rows retained for `widget_id` last frame, in row order.

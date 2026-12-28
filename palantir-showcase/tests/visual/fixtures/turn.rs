@@ -1,10 +1,11 @@
 //! A turn paint animation on each shape kind that turns, held at 30°.
 
 use palantir::glam::{UVec2, Vec2};
+use palantir::internals::Ui;
 use palantir::{
-    Border, Configure, Corners, Fit, GlyphFont, Gradient, IconPaint, Image, ImageHandle,
-    ImagePaint, LineCap, Mesh, Paint, PaintAnimation, PaintRepeat, Panel, Rect, RgbaF32, Shadow,
-    Shape, Sizing, Stroke, Ui, WidgetId,
+    Border, Configure, Fit, GlyphFont, Gradient, IconPaint, Image, ImageHandle, ImagePaint,
+    LineCap, Mesh, Paint, PaintAnimation, PaintRepeat, Panel, Rect, RgbaF32, Shadow, Shape, Stroke,
+    WidgetId,
 };
 
 use crate::fixtures::icon;
@@ -20,7 +21,7 @@ fn thirty_degrees() -> PaintAnimation {
 fn owner(ui: &mut Ui, id: &str, body: impl FnOnce(&mut Ui)) {
     Panel::zstack()
         .id(WidgetId::from_hash(id))
-        .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+        .size(100.0)
         .show(ui, body);
 }
 
@@ -33,7 +34,7 @@ fn four_colors(h: &VisualRig) -> ImageHandle {
         [80, 200, 110, 255],
     ];
     let image = Image::from_srgba8(UVec2::new(2, 2), texels.concat()).unwrap();
-    h.host.ui().load_image(&image).unwrap()
+    h.host.assets().load_image(&image).unwrap()
 }
 
 /// Pin: a rounded bordered triangle and a three-color mesh, each turned 30° about its owner's
@@ -118,7 +119,7 @@ fn turned_quads_match_golden() {
         Panel::hstack().auto_id().padding(10.0).show(ui, |ui| {
             owner(ui, "rounded", |ui| {
                 if let Some(shape) = ui.add_shape(
-                    Shape::rect().at(source).corners(Corners::all(10.0)),
+                    Shape::rect().at(source).corners(10.0),
                     Paint::from(RgbaF32::srgb(0.2, 0.5, 1.0))
                         .with_border(Border::new(RgbaF32::WHITE, 3.0)),
                 ) {
@@ -135,13 +136,13 @@ fn turned_quads_match_golden() {
             });
             owner(ui, "drop", |ui| {
                 if let Some(shape) = ui.add_shape(
-                    Shape::rect().at(source).corners(Corners::all(6.0)),
+                    Shape::rect().at(source).corners(6.0),
                     Shadow::drop(RgbaF32::BLACK, Vec2::new(8.0, 8.0), 6.0),
                 ) {
                     shape.animate(thirty_degrees());
                 }
                 if let Some(shape) = ui.add_shape(
-                    Shape::rect().at(source).corners(Corners::all(6.0)),
+                    Shape::rect().at(source).corners(6.0),
                     RgbaF32::srgb(0.85, 0.85, 0.85),
                 ) {
                     shape.animate(thirty_degrees());
@@ -149,13 +150,13 @@ fn turned_quads_match_golden() {
             });
             owner(ui, "inset", |ui| {
                 if let Some(shape) = ui.add_shape(
-                    Shape::rect().at(source).corners(Corners::all(6.0)),
+                    Shape::rect().at(source).corners(6.0),
                     RgbaF32::srgb(0.85, 0.85, 0.85),
                 ) {
                     shape.animate(thirty_degrees());
                 }
                 if let Some(shape) = ui.add_shape(
-                    Shape::rect().at(source).corners(Corners::all(6.0)),
+                    Shape::rect().at(source).corners(6.0),
                     Shadow::inset(RgbaF32::BLACK, Vec2::new(6.0, 6.0), 5.0),
                 ) {
                     shape.animate(thirty_degrees());
@@ -214,7 +215,7 @@ fn rounded_images_match_golden() {
     let mut h = VisualRig::new(UVec2::new(340, 120));
     let handle = four_colors(&h);
     let source = Rect::new(20.0, 30.0, 60.0, 40.0);
-    let rounded = Shape::rect().at(source).corners(Corners::all(12.0));
+    let rounded = Shape::rect().at(source).corners(12.0);
     let capture = h.frame(|ui| {
         Panel::hstack().auto_id().padding(10.0).show(ui, |ui| {
             owner(ui, "fill", |ui| {
@@ -281,7 +282,7 @@ fn triangle_images_match_golden() {
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn a_turned_label_and_icon_match_golden() {
     GoldenName::TurnedTextAndIcon.assert_scene(UVec2::new(220, 120), |ui| {
-        let icons = ui.load_icons(icon::atlas());
+        let icons = ui.assets().load_icons(icon::atlas());
         Panel::hstack().auto_id().padding(10.0).show(ui, |ui| {
             owner(ui, "label", |ui| {
                 if let Some(shape) = ui.add_shape(

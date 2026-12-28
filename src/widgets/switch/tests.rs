@@ -1,23 +1,22 @@
-use crate::animation::animation_spec::AnimationSpec;
-use crate::animation::easing::Easing;
-use crate::driver::agent_window::AgentWindow;
-use crate::host::harness::Harness;
-use crate::primitives::math::domain::test_internals::assert_close;
-use crate::primitives::math::lerp::Lerp;
-use crate::theme::Theme;
-
-use crate::primitives::identity::widget_id::WidgetId;
-use crate::scene::layer::Layer;
-use crate::shape::paint::lowered_brush::LoweredBrush;
-use crate::theme::color_scheme::ColorScheme;
-use crate::theme::palette::Palette;
-use crate::ui::Ui;
-use crate::widget_core::configure::Configure;
-use crate::widgets::switch::{Switch, SwitchTrack};
+use std::time;
 
 use glam::UVec2;
-use std::num::NonZeroU32;
-use std::time;
+
+use crate::animation::animation_spec::AnimationSpec;
+use crate::animation::easing::Easing;
+use crate::host::harness::Harness;
+use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::math::domain::test_internals::assert_close;
+use crate::primitives::math::lerp::Lerp;
+use crate::scene::layer::Layer;
+use crate::shape::paint::lowered_brush::LoweredBrush;
+use crate::theme::Theme;
+use crate::theme::color_scheme::ColorScheme;
+use crate::theme::palette::Palette;
+use crate::ui::edit::Edit;
+use crate::ui::internals::Ui;
+use crate::widget_core::configure::Configure;
+use crate::widgets::switch::{Switch, SwitchTrack};
 
 /// The aspect the stock switch ships; expected numbers derive from it.
 const ASPECT: f32 = 1.75;
@@ -90,18 +89,18 @@ fn knob_floors_at_two() {
 /// 3), 18 px of travel; clicked on, it rests 3 px from the right end.
 #[test]
 fn knob_rests_inset_from_the_end_it_sits_against() {
-    let mut h = Harness::builder(UVec2::new(400, 400))
-        .mono()
-        .frame_dt(time::Duration::from_millis(16))
-        .settle_frames(NonZeroU32::new(120).unwrap())
-        .build();
+    let mut h = Harness::acting(UVec2::new(400, 400));
     let id = WidgetId::from_hash("wifi");
     let mut on = false;
-    let mut record = |ui: &mut Ui| {
-        Switch::new(&mut on).id(id).label("Wi-Fi").show(ui);
+    let record = |ui: &mut Ui<Edit<bool>>, on: &bool| {
+        Switch::new(*on)
+            .id(id)
+            .label("Wi-Fi")
+            .show(ui)
+            .on_event(ui, |edit| edit);
     };
     // `[left, top, right, bottom]`, the knob's margins in the track.
-    let margins = |h: &Harness| {
+    let margins = |h: &Harness<Edit<bool>>| {
         let track = h.layout_rect(id.with("box"));
         let knob = h.layout_rect(id.with("knob"));
         [
@@ -111,7 +110,7 @@ fn knob_rests_inset_from_the_end_it_sits_against() {
             track.unwrap().max().y - knob.unwrap().max().y,
         ]
     };
-    h.frame(&mut record);
+    h.frame_over(&mut on, record);
     assert_eq!(
         margins(&h),
         [3.0, 3.0, 18.0, 3.0],
@@ -119,10 +118,8 @@ fn knob_rests_inset_from_the_end_it_sits_against() {
     );
 
     h.click(id);
-    h.frame(&mut record);
-    h.session(&mut record)
-        .settle()
-        .expect("the knob and the look it rides settle inside 2 s");
+    h.frame_over(&mut on, record);
+    h.advance_frames(120, time::Duration::from_millis(16), |ui| record(ui, &on));
     assert_eq!(margins(&h), [18.0, 3.0, 3.0, 3.0], "on, at the right");
 }
 
@@ -131,17 +128,17 @@ fn knob_rests_inset_from_the_end_it_sits_against() {
 /// and `on_accent`, which differ.
 #[test]
 fn the_knob_wears_the_ink_of_its_state() {
-    let mut h = Harness::builder(UVec2::new(400, 400))
-        .mono()
-        .frame_dt(time::Duration::from_millis(16))
-        .settle_frames(NonZeroU32::new(120).unwrap())
-        .build();
+    let mut h = Harness::acting(UVec2::new(400, 400));
     let id = WidgetId::from_hash("wifi");
     let mut on = false;
-    let mut record = |ui: &mut Ui| {
-        Switch::new(&mut on).id(id).label("Wi-Fi").show(ui);
+    let record = |ui: &mut Ui<Edit<bool>>, on: &bool| {
+        Switch::new(*on)
+            .id(id)
+            .label("Wi-Fi")
+            .show(ui)
+            .on_event(ui, |edit| edit);
     };
-    let knob_fill = |h: &Harness| {
+    let knob_fill = |h: &Harness<Edit<bool>>| {
         let chrome = h
             .ui()
             .tree(Layer::Main)
@@ -152,26 +149,23 @@ fn the_knob_wears_the_ink_of_its_state() {
         };
         fill
     };
-    h.frame(&mut record);
+    h.frame_over(&mut on, record);
     assert_eq!(knob_fill(&h), Palette::DARK.text.to_f16(), "off");
 
     h.click(id);
-    h.frame(&mut record);
-    h.session(&mut record)
-        .settle()
-        .expect("the knob's slide and ink settle inside 2 s");
+    h.frame_over(&mut on, record);
+    h.advance_frames(120, time::Duration::from_millis(16), |ui| record(ui, &on));
     assert_eq!(knob_fill(&h), Palette::DARK.on_accent.to_f16(), "on");
     assert_ne!(Palette::DARK.text, Palette::DARK.on_accent);
 
-    let mut h = Harness::mono(UVec2::new(400, 400));
+    let mut h = Harness::acting(UVec2::new(400, 400));
     for (disabled, ink) in [
         (true, Palette::DARK.text_disabled),
         (false, Palette::DARK.text),
     ] {
-        let mut on = false;
         // The response a switch paints by is the frame before's.
-        h.prime(2, |ui: &mut Ui| {
-            Switch::new(&mut on).id(id).disabled(disabled).show(ui);
+        h.prime(2, |ui| {
+            Switch::new(false).id(id).disabled(disabled).show(ui);
         });
         assert_eq!(knob_fill(&h), ink.to_f16(), "disabled {disabled}");
     }
@@ -186,17 +180,21 @@ fn one_share_places_the_knob_and_blends_its_ink() {
     let mut style = Theme::stock(ColorScheme::Dark).switch;
     style.toggle.defaults.transition =
         AnimationSpec::duration(time::Duration::from_millis(100), Easing::Linear);
-    let mut h = Harness::mono(UVec2::new(400, 400));
+    let mut h = Harness::acting(UVec2::new(400, 400));
     let id = WidgetId::from_hash("wifi");
     let mut on = false;
-    let mut record = |ui: &mut Ui| {
-        Switch::new(&mut on).id(id).style(&style).show(ui);
+    let record = |ui: &mut Ui<Edit<bool>>, on: &bool| {
+        Switch::new(*on)
+            .id(id)
+            .style(&style)
+            .show(ui)
+            .on_event(ui, |edit| edit);
     };
-    h.frame(&mut record);
+    h.frame_over(&mut on, record);
     h.click(id);
-    h.frame(&mut record);
+    h.frame_over(&mut on, record);
     h.advance(time::Duration::from_millis(16));
-    h.frame(&mut record);
+    h.frame_over(&mut on, record);
 
     let track = h.layout_rect(id.with("box"));
     let knob = h.layout_rect(id.with("knob"));

@@ -1,6 +1,7 @@
 //! Device startup and the retained authority that creates native-window surfaces and picks
 //! their configuration.
 
+use std::fmt;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
@@ -17,7 +18,6 @@ use crate::gpu::error::{GpuRequestError, SurfaceError, SurfaceStartError};
 use crate::gpu::frame::gpu_timings::FrameTiming;
 use crate::gpu::surface::window_surface::{WindowSurface, swapchain_mode};
 use crate::window::vsync::Vsync;
-use std::fmt;
 
 /// The compositor renders into the surface texture.
 const REQUIRED_SURFACE_USAGES: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMENT;
@@ -33,7 +33,6 @@ const OPTIONAL_SURFACE_USAGES: wgpu::TextureUsages =
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct HostGpuConfig {
     pub(crate) power_preference: PowerPreference,
-    pub(crate) vsync: Vsync,
     pub(crate) timing: FrameTiming,
 }
 
@@ -153,6 +152,62 @@ impl SurfaceManager {
         *surface = self.rebuilt(raw, surface)?;
         Ok(Some(gpu))
     }
+
+    /// Create a surface for an additional window, of `size` inside what the device backs.
+    pub(crate) fn make_surface<W>(
+        &self,
+        window: &Arc<W>,
+        size: UVec2,
+    ) -> Result<WindowSurface, SurfaceError>
+    where
+        W: wgpu::DisplayAndWindowHandle + fmt::Debug + 'static,
+    {
+        let surface = create_surface(&self.instance, window)?;
+        self.build_window_surface(surface, size)
+    }
+
+    /// Make `window`'s `surface` again, at its size inside what the device backs and its pacing,
+    /// configured on its first [`WindowSurface::prepare`]: after the platform lost it, or on the
+    /// device a recovery attached. The old one goes first, as in [`Self::reopen`]; on a failure the
+    /// surface reads lost, and the host tries again.
+    pub(crate) fn renew<W>(
+        &self,
+        window: &Arc<W>,
+        surface: &mut WindowSurface,
+    ) -> Result<(), SurfaceError>
+    where
+        W: wgpu::DisplayAndWindowHandle + fmt::Debug + 'static,
+    {
+        surface.release();
+        let raw = create_surface(&self.instance, window)?;
+        *surface = self.rebuilt(raw, surface)?;
+        Ok(())
+    }
+
+    /// `raw` configured as `old` was: the size the host wants, inside what this device backs, and
+    /// its pacing.
+    fn rebuilt(
+        &self,
+        raw: wgpu::Surface<'static>,
+        old: &WindowSurface,
+    ) -> Result<WindowSurface, SurfaceError> {
+        let mut surface = self.build_window_surface(raw, old.wanted())?;
+        let _ = surface.set_vsync(old.vsync());
+        Ok(surface)
+    }
+
+    /// Pick an sRGB format and bundle `surface` with a fresh configuration of `size`, held inside
+    /// what the device backs, without calling `surface.configure`; the first
+    /// [`WindowSurface::prepare`] applies it.
+    fn build_window_surface(
+        &self,
+        surface: wgpu::Surface<'static>,
+        size: UVec2,
+    ) -> Result<WindowSurface, SurfaceError> {
+        let caps = surface.get_capabilities(&self.adapter);
+        let config = build_surface_config(&caps, size, Vsync::default())?;
+        Ok(WindowSurface::new(surface, config, self.max_extent))
+    }
 }
 
 /// A device and the instance and surface it was found with.
@@ -218,64 +273,6 @@ where
     instance
         .create_surface(Arc::clone(window))
         .map_err(|source| SurfaceError::Create { source })
-}
-
-impl SurfaceManager {
-    /// Create a surface for an additional window, of `size` inside what the device backs.
-    pub(crate) fn make_surface<W>(
-        &self,
-        window: &Arc<W>,
-        size: UVec2,
-    ) -> Result<WindowSurface, SurfaceError>
-    where
-        W: wgpu::DisplayAndWindowHandle + fmt::Debug + 'static,
-    {
-        let surface = create_surface(&self.instance, window)?;
-        self.build_window_surface(surface, size)
-    }
-
-    /// Make `window`'s `surface` again, at its size inside what the device backs and its pacing,
-    /// configured on its first [`WindowSurface::prepare`]: after the platform lost it, or on the
-    /// device a recovery attached. The old one goes first, as in [`Self::reopen`]; on a failure the
-    /// surface reads lost, and the host tries again.
-    pub(crate) fn renew<W>(
-        &self,
-        window: &Arc<W>,
-        surface: &mut WindowSurface,
-    ) -> Result<(), SurfaceError>
-    where
-        W: wgpu::DisplayAndWindowHandle + fmt::Debug + 'static,
-    {
-        surface.release();
-        let raw = create_surface(&self.instance, window)?;
-        *surface = self.rebuilt(raw, surface)?;
-        Ok(())
-    }
-
-    /// `raw` configured as `old` was: the size the host wants, inside what this device backs, and
-    /// its pacing.
-    fn rebuilt(
-        &self,
-        raw: wgpu::Surface<'static>,
-        old: &WindowSurface,
-    ) -> Result<WindowSurface, SurfaceError> {
-        let mut surface = self.build_window_surface(raw, old.wanted())?;
-        let _ = surface.set_vsync(old.vsync());
-        Ok(surface)
-    }
-
-    /// Pick an sRGB format and bundle `surface` with a fresh configuration of `size`, held inside
-    /// what the device backs, without calling `surface.configure`; the first
-    /// [`WindowSurface::prepare`] applies it.
-    fn build_window_surface(
-        &self,
-        surface: wgpu::Surface<'static>,
-        size: UVec2,
-    ) -> Result<WindowSurface, SurfaceError> {
-        let caps = surface.get_capabilities(&self.adapter);
-        let config = build_surface_config(&caps, size, self.config.vsync)?;
-        Ok(WindowSurface::new(surface, config, self.max_extent))
-    }
 }
 
 fn build_surface_config(

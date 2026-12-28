@@ -44,11 +44,9 @@ fn caret_blinks_on_and_off_while_focused() {
         Panel::hstack()
             .auto_id()
             .show(ui, |ui| {
-                TextEdit::new(buf)
-                    .id(WidgetId::from_hash("blink-ed"))
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                TextEdit::live(ui, WidgetId::from_hash("blink-ed"), buf)
+                    .size((180.0, 40.0))
                     .show(ui)
-                    .response
                     .node(ui)
             })
             .inner
@@ -146,11 +144,9 @@ fn caret_blinks_under_reduced_motion_and_power() {
         });
         let mut buf = String::new();
         let mut body = |ui: &mut Ui| {
-            TextEdit::new(&mut buf)
-                .id(WidgetId::from_hash("blink-ed"))
-                .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+            TextEdit::live(ui, WidgetId::from_hash("blink-ed"), &mut buf)
+                .size((180.0, 40.0))
                 .show(ui)
-                .response
                 .node(ui)
         };
         let leaf = h.set_time(Duration::ZERO).frame_value(&mut body);
@@ -179,11 +175,9 @@ fn caret_motion_alone_resets_blink() {
         Panel::hstack()
             .auto_id()
             .show(ui, |ui| {
-                TextEdit::new(buf)
-                    .id(WidgetId::from_hash("caret-move-blink"))
-                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                TextEdit::live(ui, WidgetId::from_hash("caret-move-blink"), buf)
+                    .size((180.0, 40.0))
                     .show(ui)
-                    .response
                     .node(ui)
             })
             .inner
@@ -249,9 +243,8 @@ fn caret_animation_does_not_damage_between_quantum_boundaries() {
     // A single recording site keeps the Panel's auto-id stable.
     fn record(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::new(buf)
-                .id(WidgetId::from_hash("anim-damage"))
-                .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+            TextEdit::live(ui, WidgetId::from_hash("anim-damage"), buf)
+                .size((180.0, 40.0))
                 .show(ui);
         });
     }
@@ -298,9 +291,8 @@ fn caret_animation_does_not_damage_between_quantum_boundaries() {
 fn focus_gain_resets_blink_even_without_caret_change() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::new(buf)
-                .id(WidgetId::from_hash("refocus-blink"))
-                .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+            TextEdit::live(ui, WidgetId::from_hash("refocus-blink"), buf)
+                .size((180.0, 40.0))
                 .show(ui);
         });
     }
@@ -336,9 +328,8 @@ fn focused_text_edit_schedules_blink_wake() {
 
     let mut scene = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::new(&mut buf)
-                .id(WidgetId::from_hash("blink-wake"))
-                .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+            TextEdit::live(ui, WidgetId::from_hash("blink-wake"), &mut buf)
+                .size((180.0, 40.0))
                 .show(ui);
         });
     };

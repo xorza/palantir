@@ -10,6 +10,9 @@
 //!
 //! [`KeyPress`]: crate::KeyPress
 
+use std::fmt::{self, Write as _};
+use std::str::FromStr;
+
 use crate::common::flag_set::flag_set;
 use crate::common::platform::{PLATFORM, Platform};
 use crate::primitives::input::input_event::InputEvent;
@@ -18,8 +21,6 @@ use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::shortcut::error::ParseShortcutError;
-use std::fmt::{self, Write as _};
-use std::str::FromStr;
 
 pub(crate) mod error;
 
@@ -197,8 +198,8 @@ impl Shortcut {
     }
 }
 
-/// The bare key, no modifiers: `ui.shortcut_pressed(Key::Delete)` is
-/// `ui.shortcut_pressed(Shortcut::key(Key::Delete))`.
+/// The bare key, no modifiers: `ui.on_shortcut(Key::Delete, map)` is
+/// `ui.on_shortcut(Shortcut::key(Key::Delete), map)`.
 impl From<Key> for Shortcut {
     fn from(key: Key) -> Self {
         Self::key(key)

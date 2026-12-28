@@ -1,19 +1,20 @@
 //! The rule a context menu draws between groups of rows.
 
+use std::rc::Rc;
+
 use crate::primitives::input::interaction::response::Response;
 use crate::theme::separator::SeparatorTheme;
-use crate::ui::Ui;
-use crate::widget_core::configurator::Configurator;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::widget::Widget;
 use crate::widgets::separator::Separator;
-use std::rc::Rc;
 
 /// The rule between menu groups: a [`crate::Separator`] wearing [`crate::Theme::menu`]'s
 /// `separator` slot.
 ///
 /// ```
 /// # use palantir::{MenuSeparator, Ui};
-/// # fn demo(ui: &mut Ui) {
+/// # fn demo<A>(ui: &mut Ui<A>) {
 /// MenuSeparator::new().show(ui);
 /// # }
 /// ```
@@ -43,7 +44,7 @@ impl<'a> MenuSeparator<'a> {
 
     /// Record the rule. Senses nothing.
     #[track_caller]
-    pub fn show(self, ui: &mut Ui) -> Response {
+    pub fn show(self, ui: &mut Recorder) -> Response {
         // A handle, not a borrow: `Separator::style` holds the reference across `show`'s `&mut
         // Ui`, and this may point into the `Ui`'s theme.
         let ui_theme = Rc::clone(ui.theme());
@@ -54,7 +55,7 @@ impl<'a> MenuSeparator<'a> {
 
 impl Configure for MenuSeparator<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.separator.configure()
     }
 }

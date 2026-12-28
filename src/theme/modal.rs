@@ -4,7 +4,6 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
-use crate::theme::float_material::{FloatMaterial, MaterialRefusal};
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 use crate::theme::text_style::TextStyle;
@@ -69,17 +68,11 @@ impl ModalTheme {
             min_width: 280.0,
         };
         if let Some(float) = m.checked_float() {
-            theme.try_dress(float, &TextStyle::from_parts(p, m)).ok();
+            let ink = TextStyle::from_parts(p, m).color;
+            float
+                .try_dress(&mut theme.panel, &mut theme.panel_material, ink)
+                .ok();
         }
         theme
-    }
-
-    /// Dress the panel in `float`, held for `ambient`'s ink, as the modal's content is the app's.
-    pub(super) fn try_dress(
-        &mut self,
-        float: &FloatMaterial,
-        ambient: &TextStyle,
-    ) -> Result<(), MaterialRefusal> {
-        float.try_dress(&mut self.panel, &mut self.panel_material, ambient.color)
     }
 }

@@ -3,6 +3,12 @@
 //! Grid Auto under constraint, a property grid, and a chat row whose Fill message column reflows
 //! live.
 
+use palantir::{
+    Block, Button, Chrome, Configure, Grid, Panel, RgbaF32, SizeSpec, Sizing, Text, TextWrap, Track,
+};
+
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::Col;
 use crate::scaffold::api;
@@ -10,17 +16,13 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::{
-    Block, Button, Chrome, Configure, Corners, Grid, Panel, RgbaF32, SizeSpec, Sizing, Text,
-    TextWrap, Track, Ui,
-};
 
 const PARAGRAPH: &str = "The quick brown fox jumps over the lazy dog. \
     Pack my box with five dozen liquor jugs. \
     How vexingly quick daft zebras jump!";
 
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     width: f32,
     font_size: f32,
 }
@@ -34,16 +36,15 @@ impl Default for State {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    ui.with_singleton::<State, _>(|ui, s| {
-        scaffold::cols(ui, |ui, col| match col {
-            Col::Left => wrapping(ui, k, s),
-            Col::Right => compositions(ui, k),
-        });
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    let s = &app.pages.text;
+    scaffold::cols(ui, |ui, col| match col {
+        Col::Left => wrapping(ui, k, s),
+        Col::Right => compositions(ui, k),
     });
 }
 
-fn wrapping(ui: &mut Ui, k: Kit, s: &mut State) {
+fn wrapping(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Single line")
         .apis(&[api!(type Text)])
         .show(ui, k, |ui| {
@@ -68,14 +69,16 @@ fn wrapping(ui: &mut Ui, k: Kit, s: &mut State) {
                 step: 10.0,
                 unit: " px",
             }
-            .show(ui, k, &mut s.width);
+            .show(ui, k, s.width)
+            .on_change(ui, |v| Action::set(|pages| &mut pages.text.width, v));
             Knob {
                 label: "font size",
                 range: 10.0..=24.0,
                 step: 1.0,
                 unit: " px",
             }
-            .show(ui, k, &mut s.font_size);
+            .show(ui, k, s.font_size)
+            .on_change(ui, |v| Action::set(|pages| &mut pages.text.font_size, v));
             WrapPanel {
                 id: "live",
                 width: s.width,
@@ -115,14 +118,14 @@ fn wrapping(ui: &mut Ui, k: Kit, s: &mut State) {
             scaffold::well(ui, k, |ui| {
                 scaffold::row(ui, |ui| {
                     Button::new()
-                        .size((Sizing::fixed(140.0), Sizing::HUG))
+                        .size((140.0, Sizing::HUG))
                         .label("Screenshot 2026-05-28 at 01.21.25.png")
                         .show(ui);
                     Button::new().label("fits its content").show(ui);
                 });
                 scaffold::row(ui, |ui| {
                     Button::new()
-                        .size((Sizing::fixed(140.0), Sizing::HUG))
+                        .size((140.0, Sizing::HUG))
                         .text_wrap(TextWrap::SingleLine)
                         .label("Screenshot 2026-05-28 at 01.21.25.png")
                         .show(ui);
@@ -143,7 +146,7 @@ impl WrapPanel {
     fn show(self, ui: &mut Ui, k: Kit) {
         Panel::vstack()
             .id_salt(self.id)
-            .size((Sizing::fixed(self.width), Sizing::HUG))
+            .size((self.width, Sizing::HUG))
             .padding(M.space.sm)
             .chrome(k.t.card())
             .show(ui, |ui| {
@@ -166,8 +169,8 @@ fn compositions(ui: &mut Ui, k: Kit) {
                  its natural width.",
             );
             Grid::new()
-                .cols([Track::HUG, Track::HUG])
-                .rows([Track::HUG])
+                .cols(&[Track::HUG, Track::HUG])
+                .rows(&[Track::HUG])
                 .line_gap(0.0)
                 .gap(16.0)
                 .show(ui, |ui| {
@@ -193,8 +196,8 @@ fn compositions(ui: &mut Ui, k: Kit) {
             );
             Grid::new()
                 .size(SizeSpec::FILL_W)
-                .cols([Track::HUG, Track::FILL])
-                .rows([Track::HUG, Track::HUG, Track::HUG])
+                .cols(&[Track::HUG, Track::FILL])
+                .rows(&[Track::HUG, Track::HUG, Track::HUG])
                 .line_gap(6.0)
                 .gap(16.0)
                 .show(ui, |ui| {
@@ -278,8 +281,8 @@ impl ChatRow {
             .show(ui, |ui| {
                 Block::new()
                     .id_salt(("avatar", key))
-                    .size((Sizing::fixed(36.0), Sizing::fixed(36.0)))
-                    .chrome(Chrome::rounded(avatar, Corners::all(18.0)))
+                    .size(36.0)
+                    .chrome(Chrome::rounded(avatar, 18.0))
                     .show(ui);
                 Text::new(message)
                     .id_salt(("message", key))

@@ -3,17 +3,20 @@
 use crate::host::harness::tests::support::{self, INSIDE, OUTSIDE, SURFACE};
 use crate::host::harness::*;
 use crate::input::capture::DRAG_THRESHOLD;
+use crate::input::test_internals::Heard;
+use crate::input::test_internals::listen;
 use crate::internals::panic_probe;
+use crate::primitives::input::interaction::drag::DragPhase;
+use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
 use crate::primitives::input::keyboard::key::Key;
-use crate::primitives::layout::sizing::Sizing;
-use crate::scene::layer::Layer;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 
 #[test]
 fn drag_to_latches_past_the_threshold_and_panics_under_it() {
-    let mut harness = Harness::mono(SURFACE);
-    harness.prime(2, support::button);
+    let mut harness = Harness::acting(SURFACE);
+    harness.prime(2, support::heard);
 
     harness.press(INSIDE, PointerButton::Left);
     let latch = harness.drag_to(INSIDE + Vec2::new(DRAG_THRESHOLD + 1.0, 0.0));
@@ -23,17 +26,18 @@ fn drag_to_latches_past_the_threshold_and_panics_under_it() {
         latch.repaint_requested,
         "the latching move must report a repaint, same as on_input would",
     );
-    assert!(
-        harness
-            .response_in(support::target(), support::button)
-            .left
-            .drag
-            .started(),
-        "travel past DRAG_THRESHOLD latches a drag",
-    );
+    let latched = [
+        Heard::Press(PointerButton::Left, 1),
+        Heard::Drag(
+            PointerButton::Left,
+            DragPhase::Started,
+            Vec2::new(DRAG_THRESHOLD + 1.0, 0.0),
+        ),
+    ];
+    assert_eq!(harness.acts(support::heard), latched);
     harness.release(PointerButton::Left);
     // The release's own frame, or the next move would wait for it.
-    harness.frame(support::button);
+    harness.frame(support::heard);
 
     // The value is the event's, not a stub: leaving the button crosses a hover boundary and repaints,
     // a second move over bare surface crosses nothing and doesn't.
@@ -59,8 +63,8 @@ fn drag_to_latches_past_the_threshold_and_panics_under_it() {
 
     // A raw press latches the same origin as `press` (it reads the pointer back out of
     // `Input`), so a press separated from its move still arms the threshold check.
-    let mut split = Harness::mono(SURFACE);
-    split.prime(2, support::button);
+    let mut split = Harness::acting(SURFACE);
+    split.prime(2, support::heard);
     split.hover(INSIDE);
     assert!(
         split
@@ -72,12 +76,9 @@ fn drag_to_latches_past_the_threshold_and_panics_under_it() {
         "a press latching on the button is a repaint",
     );
     split.drag_to(INSIDE + Vec2::new(DRAG_THRESHOLD + 1.0, 0.0));
-    assert!(
-        split
-            .response_in(support::target(), support::button)
-            .left
-            .drag
-            .started(),
+    assert_eq!(
+        split.acts(support::heard),
+        latched,
         "move-then-press arms drag_to exactly as press does",
     );
 
@@ -126,6 +127,7 @@ fn modifiers_are_sticky_until_set_back() {
     // something sets it back.
     let ctrl = Modifiers::CTRL;
     let mut harness = Harness::mono(SURFACE);
+    harness.frame(|_| {});
 
     // The set under test is `Input`'s, not a harness copy: a copy desyncs once one modifier goes
     // through `on_input`, and `hold_modifiers` would then suppress the emit that clears it.
@@ -161,39 +163,31 @@ fn typed_text_arrives_as_one_press_per_char() {
     // `type_text` emits the `KeyDown { Key::Char }` a real window produces, which is the only path
     // a field inserts from; a newline is Enter, and a control character no key types refuses
     // the text (`driver::play::typed_key` holds the whole map).
-    let mut harness = Harness::mono(SURFACE);
-    // Rule 11: keyboard events are dropped at ingress when nothing holds focus and no subscriber
-    // matches, so focus comes first.
-    harness.ui_mut().set_focus(support::target());
-
+    // Each harness has a row for every key, or the text would have no one to go to.
+    let keys = |ui: &mut Ui<Key>| ui.on_keys(|press| press.key);
+    let typing = || {
+        let mut harness = Harness::acting(SURFACE);
+        harness.frame(keys);
+        harness
+    };
+    let mut harness = typing();
     harness.type_text("hi\n");
-
-    let keys: Vec<_> = harness
-        .ui()
-        .input()
-        .keyboard_events_at(Layer::Main.into())
-        .iter()
-        .map(|press| press.key)
-        .collect();
-
-    assert_eq!(keys, [Key::Char('h'), Key::Char('i'), Key::Enter]);
+    assert_eq!(
+        harness.acts(keys),
+        [Key::Char('h'), Key::Char('i'), Key::Enter]
+    );
     panic_probe::assert_panics_with("is a control character no key types", || {
         Harness::mono(SURFACE).type_text("\u{1b}");
     });
 
     // Text alone never waits. Behind Enter it does, 2 events a character: 512 fill the 1024 that
     // wait, and the 513th finds no room.
-    let focused = || {
-        let mut harness = Harness::mono(SURFACE);
-        harness.ui_mut().set_focus(support::target());
-        harness
-    };
-    focused().type_text(&"b".repeat(2000));
-    let mut full = focused();
+    typing().type_text(&"b".repeat(2000));
+    let mut full = typing();
     full.type_text(&format!("\n{}", "b".repeat(512)));
     assert_eq!(full.ui().input().held_input_room(), 0);
     panic_probe::assert_panics_with("finds no room behind the input that waits", || {
-        focused().type_text(&format!("\n{}", "b".repeat(513)));
+        typing().type_text(&format!("\n{}", "b".repeat(513)));
     });
 }
 
@@ -201,58 +195,47 @@ fn typed_text_arrives_as_one_press_per_char() {
 fn scroll_routes_to_whatever_the_pointer_moved_over() {
     // Scroll carries no position; the target is the last hover.
     let scroller = WidgetId::from_hash("scroller");
-    let build = |ui: &mut Ui| {
-        Panel::hstack()
+    let build = |ui: &mut Ui<Heard>| {
+        let panel = Panel::hstack()
             .id(scroller)
-            .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+            .size((100.0, 40.0))
             .sense(Sense::SCROLL)
             .show(ui, |_| {});
+        listen(panel.response, ui);
     };
+    let wheel = WheelDelta::notches(Vec2::new(0.0, 3.0));
+    let turned = [Heard::Scroll(ScrollDelta {
+        wheel,
+        zoom: ZoomFactor::ONE,
+    })];
 
-    let mut harness = Harness::mono(SURFACE);
+    let mut harness = Harness::acting(SURFACE);
     harness.prime(2, build);
 
-    harness.scroll_notches(INSIDE, Vec2::new(0.0, 3.0));
-    let hit = harness.response_in(scroller, build);
-    assert_eq!(
-        hit.scroll.wheel.lines.y, 3.0,
-        "the hovered widget got the delta"
-    );
-
-    harness.scroll_notches(OUTSIDE, Vec2::new(0.0, 3.0));
-    let missed = harness.response_in(scroller, build);
-    assert_eq!(
-        missed.scroll.wheel.lines.y, 0.0,
-        "a scroll over bare surface reaches nobody",
-    );
+    harness.scroll(INSIDE, WheelDelta::notches(wheel.notches));
+    assert_eq!(harness.acts(build), turned);
+    harness.scroll(OUTSIDE, WheelDelta::notches(wheel.notches));
+    assert_eq!(harness.acts(build), [], "bare surface");
 
     // The raw event aims at wherever the pointer was left, still OUTSIDE; only a hover re-aims it.
-    harness.on_input(InputEvent::Scroll(WheelDelta::notches(Vec2::new(0.0, 3.0))));
-    assert_eq!(
-        harness.response_in(scroller, build).scroll.wheel.lines.y,
-        0.0,
-        "a bare scroll inherits the last position, it does not re-aim",
-    );
-
+    harness.on_input(InputEvent::Scroll(wheel));
+    assert_eq!(harness.acts(build), []);
     harness.hover(INSIDE);
-    harness.on_input(InputEvent::Scroll(WheelDelta::notches(Vec2::new(0.0, 3.0))));
-    assert_eq!(
-        harness.response_in(scroller, build).scroll.wheel.lines.y,
-        3.0,
-        "…and lands once the pointer is moved onto the target",
-    );
+    harness.on_input(InputEvent::Scroll(wheel));
+    assert_eq!(harness.acts(build), turned);
 
     // Pinch routes by the same last-position rule; `pinch` returns the zoom's own delta, not the
     // positioning move's.
     let zoomer = WidgetId::from_hash("zoomer");
-    let zoom_build = |ui: &mut Ui| {
-        Panel::hstack()
+    let zoom_build = |ui: &mut Ui<Heard>| {
+        let panel = Panel::hstack()
             .id(zoomer)
-            .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+            .size((100.0, 40.0))
             .sense(Sense::PINCH)
             .show(ui, |_| {});
+        listen(panel.response, ui);
     };
-    let mut pinched = Harness::mono(SURFACE);
+    let mut pinched = Harness::acting(SURFACE);
     pinched.prime(2, zoom_build);
     assert!(
         pinched
@@ -261,9 +244,11 @@ fn scroll_routes_to_whatever_the_pointer_moved_over() {
         "a pinch that lands on a zoom target wakes the next frame",
     );
     assert_eq!(
-        pinched.response_in(zoomer, zoom_build).scroll.zoom.get(),
-        1.5,
-        "the zoom factor reaches the widget under the pointer",
+        pinched.acts(zoom_build),
+        [Heard::Scroll(ScrollDelta {
+            wheel: WheelDelta::ZERO,
+            zoom: ZoomFactor::new(1.5).unwrap(),
+        })]
     );
 }
 
@@ -273,23 +258,24 @@ fn scroll_routes_to_whatever_the_pointer_moved_over() {
 #[test]
 fn a_finger_travels_farther_than_a_mouse_before_it_drags() {
     for (kind, drags) in [(PointerKind::Mouse, true), (PointerKind::Touch, false)] {
-        let mut harness = Harness::mono(SURFACE);
-        harness.prime(2, support::button);
+        let mut harness = Harness::acting(SURFACE);
+        harness.prime(2, support::heard);
         harness.hover(INSIDE);
-        let press = InputEvent::PointerPressed {
-            button: PointerButton::Left,
-            kind,
-        };
-        harness.on_input(press);
-        harness.frame(support::button);
+        let button = PointerButton::Left;
+        harness.on_input(InputEvent::PointerPressed { button, kind });
+        assert_eq!(harness.acts(support::heard), [Heard::Press(button, 1)]);
         let near = INSIDE + Vec2::new(12.57, 0.0);
+        let dragged = |phase| Heard::Drag(button, phase, near - INSIDE);
         harness.hover(near);
-        let left = harness.response_in(support::target(), support::button).left;
-        assert_eq!(left.drag.started(), drags, "{kind:?}");
-        harness.release(PointerButton::Left);
-        let left = harness.response_in(support::target(), support::button).left;
-        assert_eq!(left.clicked(), !drags, "{kind:?}");
-        assert_eq!(left.drag.stopped(), drags, "{kind:?}");
+        let started = drags.then_some(dragged(DragPhase::Started));
+        assert_eq!(harness.acts(support::heard), started.as_slice(), "{kind:?}");
+        harness.release(button);
+        let ended = if drags {
+            dragged(DragPhase::Stopped)
+        } else {
+            Heard::Click(button, 1)
+        };
+        assert_eq!(harness.acts(support::heard), [ended], "{kind:?}");
     }
     panic_probe::assert_panics_with("under the 18 px drag threshold", || {
         let mut harness = Harness::mono(SURFACE);

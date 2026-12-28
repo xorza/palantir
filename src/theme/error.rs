@@ -1,4 +1,4 @@
-//! [`ThemeEffectError`]: why [`Ui::set_scheme_theme`](crate::Ui::set_scheme_theme) refused a theme.
+//! [`ThemeEffectError`]: why [`Assets::load_theme`](crate::Assets::load_theme) refused a theme.
 
 use std::error;
 use std::fmt;
@@ -7,9 +7,9 @@ use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::effect::press_params::PressParams;
 use crate::primitives::paint::material::material_effect::MaterialEffect;
 
-/// Why a theme was not set: a press slot or a chrome's material names an effect it cannot paint.
-/// A theme file names an effect by its string and deserializes with no `Ui`, so the set checks the
-/// names. The theme the window held stays.
+/// Why a theme did not load: a press slot or a chrome's material names an effect it cannot paint.
+/// A theme file names an effect by its string and deserializes with no registry at hand, so the load
+/// checks the names.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ThemeEffectError {
     /// Nothing is loaded under a press slot's name.

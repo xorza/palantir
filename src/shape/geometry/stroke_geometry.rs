@@ -5,7 +5,6 @@ use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::span::Span;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::math::nan::NanCheck;
 use crate::shape::geometry::arc_geometry::ArcGeometry;
 use crate::shape::geometry::bezier_geometry::BezierGeometry;
 use crate::shape::geometry::point_placement::PointPlacement;
@@ -69,10 +68,8 @@ impl StrokeGeometry {
             }
         }
     }
-}
 
-impl NanCheck for StrokeGeometry {
-    fn has_nan(&self) -> bool {
+    pub(crate) fn has_nan(&self) -> bool {
         match self {
             Self::Bezier(geometry) => geometry.has_nan(),
             Self::Arc(geometry) => geometry.has_nan(),

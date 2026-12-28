@@ -1,37 +1,41 @@
-use crate::diagnostics::DebugOverlayConfig;
+use std::cell::RefCell;
+use std::num::NonZeroU32;
+
+use glam::UVec2;
+
 use crate::effect::effect_source::EffectSource;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::harness::Harness;
 use crate::host::offscreen::{OffscreenHost, OffscreenTime};
 use crate::image_registry::texture_limit::TextureLimit;
+use crate::internals::recorded_app;
 use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
 use crate::text::font_scope::test_internals::INTER;
 use crate::text::shaper::TextShaper;
-use crate::ui::Ui;
-use crate::ui::app::RecordPass;
+use crate::ui::assets::Assets;
+use crate::ui::internals::Ui;
+use crate::ui::record_pass::RecordPass;
 use crate::ui::resources::{LoadEpochs, UiResources};
-use glam::UVec2;
-use std::num::NonZeroU32;
 
 #[test]
-fn the_bundle_ceiling_gates_registration_and_is_what_ui_reports() {
+fn the_bundle_ceiling_gates_registration_and_is_what_assets_reports() {
     let limit = TextureLimit::from_device(NonZeroU32::new(4).unwrap());
     let resources = UiResources::isolated_mono();
     assert_eq!(resources.device().texture_limit(), TextureLimit::default());
     resources.attach_device(limit);
     assert_eq!(resources.device().texture_limit(), limit);
-    let ui = Ui::new(resources);
-    assert_eq!(ui.max_image_dimension(), NonZeroU32::new(4));
+    let mut assets = Assets::new(resources);
+    assert_eq!(assets.max_image_dimension(), NonZeroU32::new(4));
 
-    let accepted = ui.load_image(&image(4, 4)).unwrap();
+    let accepted = assets.load_image(&image(4, 4)).unwrap();
     assert_eq!(
-        ui.load_image(&image(5, 1)).unwrap_err().max_dimension,
+        assets.load_image(&image(5, 1)).unwrap_err().max_dimension,
         4,
         "an over-limit source is rejected against the bundle's ceiling",
     );
-    let next = ui.load_image(&image(1, 1)).unwrap();
+    let next = assets.load_image(&image(1, 1)).unwrap();
     assert!(
         next.id().0 > accepted.id().0,
         "a registration after a rejection still gets a fresh id",
@@ -73,31 +77,6 @@ fn dimensions_above_u16_are_preserved_without_a_gpu() {
     assert_eq!(handle.size(), UVec2::new(WIDTH, 1));
 }
 
-/// One host's settings are one value: a write through a clone reads back through the other and
-/// raises the host's one repaint signal.
-#[test]
-fn settings_are_shared_across_clones() {
-    let host = UiResources::isolated_mono();
-    let ui = host.clone();
-    assert_eq!(
-        host.settings().debug_overlay(),
-        DebugOverlayConfig::default()
-    );
-    let _ = ui.settings().set_debug_overlay(DebugOverlayConfig {
-        damage_rect: true,
-        ..DebugOverlayConfig::default()
-    });
-    assert!(host.settings().debug_overlay().damage_rect);
-    assert!(
-        host.settings().take_change(),
-        "the write raises the host's repaint signal"
-    );
-    assert!(
-        !ui.settings().take_change(),
-        "and the ask lowers it for every clone"
-    );
-}
-
 /// An app that loads a font or an effect it misses as it records gets the next frame, which reads
 /// it, on both headless hosts, and that frame asks for none. A load between two frames is read by
 /// the next one, which asks for none either.
@@ -107,11 +86,13 @@ fn a_load_inside_a_frame_takes_the_next_one() {
         return EffectOutput(vec4<f32>(1.0), vec4<f32>(0.0));
     }";
     let plain: EffectName<()> = EffectName::named("plain").unwrap();
-    let load_font = |ui: &Ui| {
-        ui.load_font(INTER).expect("the bundled Inter loads");
+    let load_font = |assets: &mut Assets| {
+        assets.load_font(INTER).expect("the bundled Inter loads");
     };
-    let load_effect = |ui: &Ui| ui.load_effect(plain, EffectSource::new(PLAIN)).unwrap();
-    let loads: [&dyn Fn(&Ui); 2] = [&load_font, &load_effect];
+    let load_effect = |assets: &mut Assets| {
+        assets.load_effect(plain, EffectSource::new(PLAIN)).unwrap();
+    };
+    let loads: [&dyn Fn(&mut Assets); 2] = [&load_font, &load_effect];
 
     for (case, load) in loads.into_iter().enumerate() {
         let mut harness = Harness::from_resources(UiResources::isolated_text(), UVec2::splat(64));
@@ -121,23 +102,28 @@ fn a_load_inside_a_frame_takes_the_next_one() {
             .time(OffscreenTime::Manual)
             .build();
         let target = gpu.target("palantir.test.loads", UVec2::splat(64));
+        let [recorder, painter] = [harness.assets(), host.assets()].map(RefCell::new);
         let mut frame = |loads: bool| {
-            let mut app = |ui: &mut Ui| {
-                if loads && ui.record_pass() == RecordPass::First {
-                    load(ui);
+            let app = |assets: &RefCell<Assets>, ui: &Ui| {
+                if loads && ui.running_pass() == RecordPass::First {
+                    load(&mut assets.borrow_mut());
                 }
             };
-            let recorded = harness.step(&mut app).repaint_requested;
+            let recorded = harness.step(|ui| app(&recorder, ui)).repaint_requested;
             (
                 recorded,
-                host.frame(target.as_target(), &mut app).repaint_requested,
+                host.frame(
+                    target.as_target(),
+                    &mut recorded_app(|ui: &mut Ui| app(&painter, ui)),
+                )
+                .repaint_requested,
             )
         };
         frame(false);
         assert_eq!(frame(true), (true, true), "load {case}");
         assert_eq!(frame(false), (false, false), "load {case}: read");
 
-        load(harness.ui());
+        load(&mut harness.assets());
         assert!(!harness.step(|_| {}).repaint_requested, "between frames");
     }
 }
@@ -150,10 +136,10 @@ fn each_load_moves_its_own_epoch_by_one() {
         return EffectOutput(vec4<f32>(1.0), vec4<f32>(0.0));
     }";
     let host = UiResources::isolated_text();
-    let ui = Ui::new(host.clone());
+    let mut assets = Assets::new(host.clone());
     let start = host.load_epochs();
 
-    ui.load_font(INTER).expect("the bundled Inter loads");
+    assets.load_font(INTER).expect("the bundled Inter loads");
     let font = LoadEpochs {
         font: start.font + 1,
         ..start
@@ -161,16 +147,17 @@ fn each_load_moves_its_own_epoch_by_one() {
     assert_eq!(host.load_epochs(), font);
 
     let plain: EffectName<()> = EffectName::named("plain").unwrap();
-    ui.load_effect(plain, EffectSource::new(PLAIN)).unwrap();
+    assets.load_effect(plain, EffectSource::new(PLAIN)).unwrap();
     let both = LoadEpochs {
         effect: start.effect + 1,
         ..font
     };
     assert_eq!(host.load_epochs(), both);
 
-    assert!(ui.load_font(b"not a font").is_err());
+    assert!(assets.load_font(b"not a font").is_err());
     assert!(
-        ui.load_effect(plain, EffectSource::new("fn effect("))
+        assets
+            .load_effect(plain, EffectSource::new("fn effect("))
             .is_err()
     );
     assert_eq!(host.load_epochs(), both);

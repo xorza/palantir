@@ -2,7 +2,7 @@
 
 use crate::common::span::Span;
 
-/// What an input method shows of an uncommitted composition. A host sends it in [`InputEvent::ImePreedit`](crate::InputEvent::ImePreedit); the asking widget reads it via [`Ui::ime_preedit`](crate::Ui::ime_preedit), and the bound value changes only on commit.
+/// What an input method shows of an uncommitted composition. A host sends it in [`InputEvent::ImePreedit`](crate::InputEvent::ImePreedit); the asking widget reads it via [`Recorder::ime_preedit`](crate::widget::Recorder::ime_preedit), and the bound value changes only on commit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ImePreedit<'a> {
     /// The composition so far; empty only in an event, where it ends the composition.

@@ -1,5 +1,9 @@
 //! The app-global shaping coordinator every window measures through.
 
+use std::borrow::Cow;
+use std::cell::{Cell, RefCell, RefMut};
+use std::rc::Rc;
+
 use crate::primitives::geometry::size::Size;
 use crate::text::cosmic::CosmicMeasure;
 use crate::text::error::FontLoadError;
@@ -7,7 +11,6 @@ use crate::text::extent::TextExtent;
 use crate::text::family_keys::FamilyKeys;
 use crate::text::font_family::FontFamily;
 use crate::text::font_scope::FontScope;
-use crate::text::font_source::FontSource;
 use crate::text::glyphs::TextGlyphs;
 use crate::text::key::TextShapeKey;
 use crate::text::probe::{ProbedShape, TextProbe};
@@ -15,8 +18,6 @@ use crate::text::request::TextShapeRequest;
 use crate::text::root::TextRoot;
 use crate::text::run::TextRun;
 use crate::text::wrap::{WrapCommit, WrapFloor};
-use std::cell::{Cell, RefCell, RefMut};
-use std::rc::Rc;
 
 /// Shared, cloneable text shaper: the measurer every window shapes through. Single-threaded
 /// (`Rc` inside); the `RefCell` only guards against re-entry.
@@ -154,20 +155,23 @@ impl TextShaper {
         }
     }
 
-    /// Registers every face in `source` and returns the family of the first; see
-    /// [`Ui::load_font`](crate::Ui::load_font).
+    /// Registers every face in `bytes` and returns the family of the first; see
+    /// [`Assets::load_font`](crate::Assets::load_font).
     ///
     /// # Errors
     ///
     /// [`FontLoadError::NoFaces`] for bytes with no face, [`FontLoadError::FamilyNameTooLong`]
     /// for a font whose every family name is too long.
-    pub fn load_font(&self, source: impl Into<FontSource>) -> Result<FontFamily, FontLoadError> {
+    pub fn load_font(
+        &self,
+        bytes: impl Into<Cow<'static, [u8]>>,
+    ) -> Result<FontFamily, FontLoadError> {
         let loaded = self
             .shared
             .inner
             .borrow_mut()
             .cosmic
-            .load_font(source.into())?;
+            .load_font(bytes.into())?;
         self.shared.font_epoch.set(self.shared.font_epoch.get() + 1);
         Ok(loaded)
     }
@@ -277,7 +281,7 @@ impl TextShaper {
 
     /// Advances the shared frame clock and ages out the shaped-buffer cache (see
     /// [`CosmicMeasure::tick_frame`]). Every host frame owes this exactly once, even one that
-    /// records nothing (`FrameRuntime::tick_text_clock`): a stalled clock leaves a full glyph
+    /// records nothing (`Engines::open_frame`): a stalled clock leaves a full glyph
     /// atlas unable to evict, so glyphs go missing.
     pub(crate) fn tick_frame(&self) {
         self.shared.inner.borrow_mut().cosmic.tick_frame();

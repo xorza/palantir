@@ -34,7 +34,10 @@ pub enum DockDrop {
     },
 }
 
-/// One dock mutation, run by [`DockState::apply`](crate::DockState::apply) and transported by the application's queue or an applying [`DockView`](crate::DockView). **Every operation tolerates a stale address**: it is built from the previous frame's response, so a vanished tab, group or split leaves the tree untouched. Tabs are named by identity, never strip position.
+/// One dock mutation: what a [`DockView`](crate::DockView) gives of what a person did, and an app
+/// of its own commands, run by [`DockState::apply`](crate::DockState::apply). **Every operation
+/// tolerates a stale address**: a vanished tab, group or split leaves the tree untouched. Tabs are
+/// named by identity, never strip position.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum DockOperation<T> {
@@ -60,7 +63,8 @@ pub enum DockOperation<T> {
         /// Destination.
         to: DockDrop,
     },
-    /// Set the size of the split at `split` (its packed root path); emitted per drag frame, coalescing per split.
+    /// Set the size of the split at `split` (its packed root path); one a step of a divider's drag,
+    /// for an undo to coalesce per split.
     SetSize {
         /// The split.
         split: DockPath,
@@ -68,7 +72,7 @@ pub enum DockOperation<T> {
         /// pixels, ignored unless a finite length.
         size: SplitSize,
     },
-    /// Move focus onto `group`, because a press landed inside its pane.
+    /// Move focus onto `group`, whose pane the keyboard focus came into.
     FocusGroup {
         /// The group.
         group: TabGroupId,

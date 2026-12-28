@@ -1,5 +1,9 @@
 //! Which draws survive a partial frame's damage filter.
 
+use std::num::NonZeroU32;
+
+use glam::{UVec2, Vec2};
+
 use crate::damage::region::DamageRegion;
 use crate::host::harness::Harness;
 use crate::internals::paint_capture::{PaintCall, PaintCapture};
@@ -7,18 +11,17 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::clip_mode::ClipMode;
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::renderer::frontend::encoder::tests::support::{drawn_fills, screen_rects_by_fill};
 use crate::scene::layer::Layer;
 use crate::shape::Shape;
 use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
 use crate::text::glyph_font::GlyphFont;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
-use glam::{UVec2, Vec2};
-use std::num::NonZeroU32;
 
 #[test]
 fn damage_filter_partitions_drawrects_by_dirty_region() {
@@ -42,12 +45,12 @@ fn damage_filter_partitions_drawrects_by_dirty_region() {
             Panel::hstack().auto_id().show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("a"))
-                    .size((Sizing::fixed(40.0), Sizing::fixed(40.0)))
+                    .size(40.0)
                     .chrome(Chrome::new(red))
                     .show(ui);
                 Block::new()
                     .id(WidgetId::from_hash("b"))
-                    .size((Sizing::fixed(40.0), Sizing::fixed(40.0)))
+                    .size(40.0)
                     .chrome(Chrome::new(green))
                     .show(ui);
             });
@@ -89,12 +92,12 @@ fn damage_filter_culls_subtree_outside_damage() {
                 match wrap {
                     Wrap::Clipped => Panel::hstack()
                         .id(WidgetId::from_hash("clipped"))
-                        .size((Sizing::fixed(40.0), Sizing::fixed(40.0)))
-                        .clip_rect()
+                        .size(40.0)
+                        .clip(ClipMode::Rect)
                         .show(ui, inner),
                     Wrap::Transformed => Panel::hstack()
                         .id(WidgetId::from_hash("transformed"))
-                        .size((Sizing::fixed(40.0), Sizing::fixed(40.0)))
+                        .size(40.0)
                         .transform(TranslateScale::from_translation(Vec2::new(5.0, 5.0)))
                         .show(ui, inner),
                 };
@@ -131,7 +134,7 @@ fn damage_filter_paints_leaves_in_any_rect() {
                 for (key, at, fill) in corners {
                     Block::new()
                         .id(WidgetId::from_hash(key))
-                        .size((Sizing::fixed(40.0), Sizing::fixed(40.0)))
+                        .size(40.0)
                         .at(at)
                         .chrome(Chrome::new(fill))
                         .show(ui);
@@ -257,12 +260,12 @@ fn damage_filter_includes_descendant_overflowing_parent_rect() {
         Panel::hstack().auto_id().show(ui, |ui| {
             Panel::canvas()
                 .id(WidgetId::from_hash("overflow-parent"))
-                .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+                .size(50.0)
                 .show(ui, |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("overflowing-child"))
                         .at((60.0, 0.0))
-                        .size((Sizing::fixed(40.0), Sizing::fixed(40.0)))
+                        .size(40.0)
                         .chrome(Chrome::new(RgbaF32::srgb(1.0, 0.0, 0.0)))
                         .show(ui);
                 });
@@ -315,7 +318,7 @@ fn damage_filter_repaints_neighbor_in_aa_pad_ring() {
                     Block::new()
                         .id(WidgetId::from_hash("neighbor"))
                         .at(Vec2::new(100.0, 100.0))
-                        .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
+                        .size(20.0)
                         .chrome(Chrome::new(RgbaF32::srgb(1.0, 0.0, 0.0)))
                         .show(ui);
                 });

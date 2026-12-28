@@ -22,8 +22,11 @@ mod kept_on_failure;
 mod theme;
 mod visual_rig;
 
+use std::cell::Cell;
+
 use palantir::glam::UVec2;
-use palantir::{FramePaint, RgbaF32, SrgbaU8, Ui};
+use palantir::internals::Ui;
+use palantir::{Configure, FramePaint, Panel, RgbaF32, SrgbaU8, WidgetId};
 
 use crate::visual_rig::VisualRig;
 
@@ -34,10 +37,13 @@ fn readback_returns_clear_color_for_empty_scene() {
     let mut h = VisualRig::new(size);
     let (red, green, blue) = (0.5, 0.25, 0.75);
     let clear = RgbaF32::srgb(red, green, blue);
+    let passes = Cell::new(0);
     let scene = |ui: &mut Ui| {
-        // Vetoing a close the offscreen host never requests is a no-op; opening a window is not serviceable.
-        ui.keep_open();
-        ui.request_relayout();
+        passes.set(passes.get() + 1);
+        // A place not known yet, which each layout answers by another pass.
+        let blank = WidgetId::from_hash("blank");
+        Panel::zstack().id(blank).show(ui, |_| {});
+        ui.expect_center(blank, blank, None);
     };
     let first = h.clear(clear).frame(scene);
     assert_eq!(first.paint, FramePaint::Full);
@@ -45,7 +51,9 @@ fn readback_returns_clear_color_for_empty_scene() {
 
     // Invalidated so the replay repaints; an unchanged scene would skip.
     h.host.invalidate_target_contents();
+    passes.set(0);
     let replayed = h.frame(scene);
+    assert_eq!(passes.get(), 2, "the record and its replay");
     assert_eq!(replayed.paint, FramePaint::Full, "the replay repaints");
     goldens::assert_same("replay_empty_scene", &replayed.image, &image);
     assert_eq!(image.size(), size);

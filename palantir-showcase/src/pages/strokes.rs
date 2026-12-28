@@ -2,20 +2,23 @@
 //! polyline colors, béziers and circular arcs in solid and ramped colors. Every tile pushes raw
 //! `Shape`s through `ui.add_shape` onto the GPU curve pipeline, with no CPU tessellation.
 
+use palantir::glam::Vec2;
+use palantir::{
+    ColorRamp, ComboBox, Configure, CubicBezier, LineCap, LineJoin, QuadraticBezier, Rect, RgbaF32,
+    Shape, Size, Sizing, Stroke, Text,
+};
+
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
-use palantir::glam::Vec2;
-use palantir::{
-    ColorRamp, ComboBox, Configure, CubicBezier, LineCap, LineJoin, QuadraticBezier, Rect, RgbaF32,
-    Shape, Size, Sizing, Stroke, Text, Ui,
-};
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    live(ui, k);
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    live(ui, k, app);
     Section::new("Width")
         .apis(&[api!(type Stroke)])
         .show(ui, k, |ui| {
@@ -298,7 +301,7 @@ static CAPS: [(&str, LineCap); 3] = [
 ];
 
 #[derive(Debug)]
-struct LiveStroke {
+pub(crate) struct LiveStroke {
     width: f32,
     join: (&'static str, LineJoin),
     cap: (&'static str, LineCap),
@@ -314,50 +317,52 @@ impl Default for LiveStroke {
     }
 }
 
-fn live(ui: &mut Ui, k: Kit) {
+fn live(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Live stroke")
         .apis(&[api!(type LineJoin), api!(type LineCap)])
         .show(ui, k, |ui| {
             scaffold::note(ui, k, "Set the width, the join and the cap of one zigzag.");
-            ui.with_singleton::<LiveStroke, _>(|ui, l| {
-                scaffold::row(ui, |ui| {
-                    Knob {
-                        label: "width",
-                        range: 0.5..=24.0,
-                        step: 0.5,
-                        unit: " px",
-                    }
-                    .show(ui, k, &mut l.width);
-                    Text::new("join").style(&k.t.caption()).show(ui);
-                    ComboBox::labeled(&mut l.join, JOINS, |join| join.0)
-                        .id_salt("join")
-                        .size((Sizing::fixed(100.0), Sizing::HUG))
-                        .show(ui);
-                    Text::new("cap").style(&k.t.caption()).show(ui);
-                    ComboBox::labeled(&mut l.cap, CAPS, |cap| cap.0)
-                        .id_salt("cap")
-                        .size((Sizing::fixed(100.0), Sizing::HUG))
-                        .show(ui);
-                });
-                let (join, cap) = (l.join.1, l.cap.1);
-                let width = l.width;
-                DemoCell::new("the knobs' polyline")
-                    .size(480.0, 160.0)
-                    .show(ui, k, |ui| {
-                        let points = [
-                            Vec2::new(40.0, 120.0),
-                            Vec2::new(140.0, 30.0),
-                            Vec2::new(220.0, 120.0),
-                            Vec2::new(320.0, 40.0),
-                            Vec2::new(420.0, 110.0),
-                        ];
-                        ui.add_shape(
-                            Shape::polyline(&points),
-                            Stroke::new(k.swatch.teal, width)
-                                .with_join(join)
-                                .with_cap(cap),
-                        );
-                    });
+            let l = &app.pages.strokes;
+            scaffold::row(ui, |ui| {
+                Knob {
+                    label: "width",
+                    range: 0.5..=24.0,
+                    step: 0.5,
+                    unit: " px",
+                }
+                .show(ui, k, l.width)
+                .on_change(ui, |v| Action::set(|pages| &mut pages.strokes.width, v));
+                Text::new("join").style(&k.t.caption()).show(ui);
+                ComboBox::new(&l.join, JOINS, |join| join.0)
+                    .id_salt("join")
+                    .size((100.0, Sizing::HUG))
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.strokes.join, v));
+                Text::new("cap").style(&k.t.caption()).show(ui);
+                ComboBox::new(&l.cap, CAPS, |cap| cap.0)
+                    .id_salt("cap")
+                    .size((100.0, Sizing::HUG))
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.strokes.cap, v));
             });
+            let (join, cap) = (l.join.1, l.cap.1);
+            let width = l.width;
+            DemoCell::new("the knobs' polyline")
+                .size(480.0, 160.0)
+                .show(ui, k, |ui| {
+                    let points = [
+                        Vec2::new(40.0, 120.0),
+                        Vec2::new(140.0, 30.0),
+                        Vec2::new(220.0, 120.0),
+                        Vec2::new(320.0, 40.0),
+                        Vec2::new(420.0, 110.0),
+                    ];
+                    ui.add_shape(
+                        Shape::polyline(&points),
+                        Stroke::new(k.swatch.teal, width)
+                            .with_join(join)
+                            .with_cap(cap),
+                    );
+                });
         });
 }

@@ -1,11 +1,12 @@
 //! What moves a single node's hash, and what deliberately does not.
 
+use glam::Vec2;
+
 use crate::common::content_hash::ContentHash;
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::justify::Justify;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain::EPS;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::stroke::Stroke;
@@ -13,10 +14,9 @@ use crate::scene::layer::Layer;
 use crate::scene::tree::node_id::NodeId;
 use crate::scene::tree::tests::support::{self, SURFACE};
 use crate::shape::Shape;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
-use glam::Vec2;
 
 #[test]
 fn empty_tree_has_no_hashes() {
@@ -170,7 +170,7 @@ fn changing_layout_property_changes_hash() {
             |ui| {
                 Panel::hstack()
                     .id(WidgetId::from_hash("root"))
-                    .size((Sizing::fixed(100.0), Sizing::fixed(50.0)))
+                    .size((100.0, 50.0))
                     .show(ui, |_| {})
                     .response
                     .node(ui)
@@ -178,7 +178,7 @@ fn changing_layout_property_changes_hash() {
             |ui| {
                 Panel::hstack()
                     .id(WidgetId::from_hash("root"))
-                    .size((Sizing::fixed(101.0), Sizing::fixed(50.0)))
+                    .size((101.0, 50.0))
                     .show(ui, |_| {})
                     .response
                     .node(ui)
@@ -355,7 +355,7 @@ fn shape_hashes_column_sized_to_shape_records() {
     h.frame(|ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("f"))
-            .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+            .size(50.0)
             .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.4, 0.8)))
             .show(ui, |ui| {
                 ui.add_shape(
@@ -396,7 +396,7 @@ fn shape_hash_stable_across_frames() {
     let build = |ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("f"))
-            .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+            .size(50.0)
             .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.4, 0.8)))
             .show(ui, |ui| {
                 ui.add_shape(
@@ -423,7 +423,7 @@ fn one_shape_change_only_flips_its_own_hash() {
     let build = |b_endpoint: Vec2, ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("f"))
-            .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+            .size(50.0)
             .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.4, 0.8)))
             .show(ui, |ui| {
                 ui.add_shape(

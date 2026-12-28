@@ -6,7 +6,7 @@ use crate::primitives::geometry::translate_scale::TranslateScale;
 /// One per-node cascade row, in `Vec<EntryRow>` on
 /// [`Cascade::entries`](crate::cascade::Cascade::entries).
 ///
-/// Array-of-structs on purpose: every consumer is a single-index gather ([`crate::Ui::response_for`]
+/// Array-of-structs on purpose: every consumer is a single-index gather ([`crate::widget::Recorder::response_for`]
 /// reads the whole row once per widget per frame), so interleaving them puts a lookup on one
 /// cache line, where columns used three. The opposite call from `Tree.records: NodeRecords`,
 /// whose columns the measure/arrange passes walk. Hit testing reads
@@ -17,7 +17,7 @@ pub(crate) struct EntryRow {
     /// The cumulative ancestor transform mapping this node's layout rect into unclipped surface
     /// space, `IDENTITY` when untransformed. Surfaced via `Response::transform`.
     pub(crate) transform: TranslateScale,
-    /// Effective disabled (self or any ancestor). `Response::merge_disabled` empties a disabled
+    /// Effective disabled (self or any ancestor). `Response::settle_disabled` empties a disabled
     /// widget's response.
     pub(crate) disabled: bool,
     /// Hidden or collapsed, itself or by any ancestor.

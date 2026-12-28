@@ -14,6 +14,10 @@
 //!
 //! `cached / forced_miss` is what the cache buys on a comparable workload.
 
+use std::hint::black_box;
+
+use criterion::Criterion;
+
 use crate::bench::backends::Backend;
 use crate::bench::case_group::CaseGroup;
 use crate::bench::kind::{Kind, Scale};
@@ -23,7 +27,7 @@ use crate::internals::cache_fixture::{
     BROAD_DEPTH, BROAD_FANOUT, BroadChange, build_broad, build_broad_variant, build_deep,
 };
 use crate::primitives::color::RgbaF32;
-use crate::primitives::geometry::corners::Corners;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::primitives::paint::border::Border;
@@ -31,14 +35,12 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::text::wrap::TextWrap;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::text_style::TextStyle;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::grid::Grid;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
-use criterion::Criterion;
-use std::hint::black_box;
 
 const LIST_GROUPS: usize = 50;
 const LIST_ROWS_PER_GROUP: usize = 8;
@@ -49,10 +51,10 @@ const GRID_ROWS: usize = 128;
 /// real cosmic-text shaping, an extra zstack per row, and group strokes, so
 /// measure is shaping-bound rather than mono-fallback.
 fn build_list(ui: &mut Ui) {
-    let group_chrome = Chrome::rounded(RgbaF32::hex(0x1a1a1a), Corners::all(12.0))
+    let group_chrome = Chrome::rounded(RgbaF32::hex(0x1a1a1a), 12.0)
         .with_border(Border::new(RgbaF32::hex(0x4d5663), 1.5));
-    let row_bg = Chrome::rounded(RgbaF32::hex(0x252525), Corners::all(6.0));
-    let avatar_chrome = Chrome::rounded(RgbaF32::hex(0x3a4a5c), Corners::all(10.0));
+    let row_bg = Chrome::rounded(RgbaF32::hex(0x252525), 6.0);
+    let avatar_chrome = Chrome::rounded(RgbaF32::hex(0x3a4a5c), 10.0);
     Panel::vstack()
         .id_salt("heavy-root")
         .gap(6.0)
@@ -66,7 +68,7 @@ fn build_list(ui: &mut Ui) {
                     .padding(8.0)
                     .size(SizeSpec::FILL_W)
                     .chrome(group_chrome.clone())
-                    .clip_rounded()
+                    .clip(ClipMode::Rounded)
                     .show(ui, |ui| {
                         Text::new("Group header — interesting copy that wraps")
                             .id_salt(("h-g-hdr", g))
@@ -79,12 +81,12 @@ fn build_list(ui: &mut Ui) {
                                 .padding(6.0)
                                 .size(SizeSpec::FILL_W)
                                 .chrome(row_bg.clone())
-                                .clip_rounded()
+                                .clip(ClipMode::Rounded)
                                 .show(ui, |ui| {
                                     // Adds a nesting level.
                                     Panel::zstack()
                                         .id_salt(("h-avatar-wrap", g, r))
-                                        .size((Sizing::fixed(24.0), Sizing::fixed(24.0)))
+                                        .size(24.0)
                                         .show(ui, |ui| {
                                             Block::new()
                                                 .id_salt(("h-avatar", g, r))
@@ -133,8 +135,8 @@ fn shaped() -> Harness {
 fn build_grid_intrinsics(ui: &mut Ui) {
     Grid::new()
         .id_salt("grid-intrinsic-root")
-        .cols([Track::HUG, Track::HUG])
-        .rows([Track::HUG; GRID_ROWS])
+        .cols(&[Track::HUG, Track::HUG])
+        .rows(&[Track::HUG; GRID_ROWS])
         .size(SizeSpec::FILL_W)
         .show(ui, |ui| {
             for row in 0..GRID_ROWS {
@@ -154,9 +156,9 @@ fn build_grid_intrinsics(ui: &mut Ui) {
 
 /// The subtrees `frame` restores from the cache.
 fn restored(h: &mut Harness, frame: impl FnOnce(&mut Harness)) -> u32 {
-    let before = h.frames_mut().layout_mut().cache.restores.count();
+    let before = *h.frames_mut().layout_mut().cache.restores.get();
     frame(h);
-    h.frames_mut().layout_mut().cache.restores.count() - before
+    *h.frames_mut().layout_mut().cache.restores.get() - before
 }
 
 fn bench_cache_pair(
@@ -252,7 +254,7 @@ fn build_scroll_window(ui: &mut Ui, first: usize) {
             for row in first..first + SCROLL_ROWS {
                 Panel::hstack()
                     .id_salt(row)
-                    .size((Sizing::FILL, Sizing::fixed(18.0)))
+                    .size((Sizing::FILL, 18.0))
                     .show(ui, |_ui| {});
             }
         });
@@ -276,12 +278,12 @@ fn bench_virtual_scroll(group: &mut CaseGroup<'_>) {
                 let _ = h.frame(|ui| build_scroll_window(ui, first));
                 first += stride;
             }
-            let before = h.frames_mut().layout_mut().cache.snapshot_rebuilds.count();
+            let before = *h.frames_mut().layout_mut().cache.snapshot_rebuilds.get();
             for _ in 0..FRAMES {
                 let _ = h.frame(|ui| build_scroll_window(ui, first));
                 first += stride;
             }
-            let rebuilds = h.frames_mut().layout_mut().cache.snapshot_rebuilds.count() - before;
+            let rebuilds = *h.frames_mut().layout_mut().cache.snapshot_rebuilds.get() - before;
             let expected = if stride == 0 { 0 } else { FRAMES };
             assert_eq!(
                 rebuilds, expected,

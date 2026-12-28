@@ -56,7 +56,7 @@
 //! Three doors, widest first.
 //!
 //! - **[`Theme`]** is the whole style tree, one per [`ColorScheme`]
-//!   ([`Ui::set_scheme_theme`](Ui::set_scheme_theme) swaps one; [`UiPreferences::scheme`]
+//!   ([`Assets::load_theme`] makes one for [`WindowSettings`]; [`UiPreferences::scheme`]
 //!   picks which shows; [`Theme::transition`] blends a change), with per-widget bundles
 //!   ([`Theme::button`], [`Theme::slider`]).
 //! - **`style(&…Theme)`** overrides the bundle for one call site; it takes an
@@ -75,7 +75,7 @@
 //! | flag | default | what it does |
 //! | --- | --- | --- |
 //! | `winit` | yes | The winit-backed [`WinitHost`]; without it only [`OffscreenHost`] exists. Implies `system-clipboard`. |
-//! | `system-clipboard` | via `winit` | Backs [`Clipboard`] with the OS clipboard; [`OffscreenHost`] opts in via [`OffscreenHostBuilder::system_clipboard`], and [`WinitHost`] opts out via [`WinitHostBuilder::system_clipboard`]. Otherwise an in-process buffer. |
+//! | `system-clipboard` | via `winit` | Backs the clipboard with the desktop's; [`OffscreenHost`] opts in via [`OffscreenHostBuilder::system_clipboard`], and [`WinitHost`] opts out via [`WinitHostBuilder::system_clipboard`]. Otherwise an in-process buffer. |
 //! | `gpu-debug-markers` | no | GPU debug groups around every draw step for RenderDoc / Xcode captures; costs two commands and a label copy per step. |
 //! | `profile-with-tracy` | no | A Tracy zone per frame pass and a frame set per window. Needs the Tracy viewer. |
 //! | `internals` | no | The `internals` module (fixtures, the headless test GPU, the reach-ins tests and benches read), and the benchmark drivers with the facade `palantir-showcase/benches` calls. Every test and bench build of this crate turns it on. **Not a supported API.** |
@@ -143,22 +143,25 @@ pub use glam;
 pub use bytemuck;
 
 /// Format text into the frame's record store with no `String`: `fmt!(ui, "…", args…)` is
-/// [`Ui::fmt`] over `format_args!`.
+/// [`Recorder::fmt`](widget::Recorder::fmt) over `format_args!`.
 ///
 /// ```
 /// # use palantir::{Button, Configure, Text, Ui, fmt};
-/// # fn demo(ui: &mut Ui, clicks: u32, total: usize) {
+/// # fn demo<A>(ui: &mut Ui<A>, clicks: u32, total: usize) {
 /// Text::new(fmt!(ui, "clicks: {clicks}")).show(ui);
 /// Button::new().label(fmt!(ui, "{total} items")).show(ui);
 /// # }
 /// ```
 ///
-/// The result is an [`InternedStr`] valid only for the pass that minted it; see [`Ui::fmt`] and
-/// [`Ui::intern`].
+/// The result is an [`InternedStr`] valid only for the pass that minted it; see
+/// [`Recorder::intern`](widget::Recorder::intern).
 #[macro_export]
 macro_rules! fmt {
     ($ui:expr, $($args:tt)*) => {
-        $ui.fmt(::core::format_args!($($args)*))
+        match ::core::format_args!($($args)*) {
+            // Bound first, so an argument may read the `ui` this then writes.
+            args => $crate::widget::Recorder::fmt($ui, args),
+        }
     };
 }
 
@@ -166,7 +169,7 @@ macro_rules! fmt {
 /// (see `palantir-showcase2/src/demos/extend/custom_widget.rs`). A type sits here only when no
 /// root-exported method takes or returns it, or only a root trait's methods name it, for the
 /// trait's implementors; a trait that only bounds a root method's parameter
-/// ([`Animatable`](widget::Animatable) on [`Ui::animate`]) sits here too, as an app names it only
+/// ([`Animatable`](widget::Animatable) on [`Recorder::animate`](widget::Recorder::animate)) sits here too, as an app names it only
 /// to implement it.
 ///
 /// Shipped widgets also use crate-private internals that a widget of your own composes instead:
@@ -175,17 +178,20 @@ pub mod widget {
     pub use crate::input::capture::{DOUBLE_CLICK_INTERVAL, DOUBLE_CLICK_RADIUS};
     pub use crate::primitives::math::animatable::Animatable;
     pub use crate::primitives::math::lerp::Lerp;
-    pub use crate::theme::check_state::CheckState;
     pub use crate::theme::look::look_plan::LookPlan;
-    pub use crate::theme::look::theme_slot::ThemeSlot;
     pub use crate::theme::selection::Selection;
+    pub use crate::ui::recorder::Recorder;
+    pub use crate::ui::routing::handler::Handler;
+    pub use crate::ui::routing::handler::HandlerCtx;
+    #[expect(
+        clippy::module_name_repetitions,
+        reason = "what a widget takes, apart from the window's own input"
+    )]
+    pub use crate::ui::routing::widget_input::WidgetInput;
     pub use crate::widget_core::activation::Activation;
-    pub use crate::widget_core::configurator::Configurator;
     pub use crate::widget_core::configure::ConfigureDefaults;
     pub use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
     pub use crate::widget_core::widget::{Authored, Widget};
-    pub use crate::widgets::dock::dock_view::{Applying, Emitting};
-    pub use crate::widgets::menu::{CallerOwned, TriggerOwned};
     pub use palantir_derive::{Animatable, Lerp};
 
     /// The kinds a numeric input meets, each a predicate a `# Panics` doc links. A setter given a
@@ -225,8 +231,6 @@ pub use animation::animation_spec::AnimationSpec;
 pub use animation::easing::Easing;
 pub use animation::motion_role::MotionRole;
 pub use animation::paint_curve::PaintCurve;
-pub use clipboard::Clipboard;
-pub use clipboard::error::ClipboardError;
 pub use common::content_hash::ContentHash;
 pub use common::error_chain::ErrorChain;
 pub use common::platform::{PLATFORM, Platform};
@@ -236,11 +240,11 @@ pub use diagnostics::DebugOverlayConfig;
 pub use display::Display;
 pub use display::system_scale::SystemScale;
 pub use display::user_scale::UserScale;
-pub use driver::action::Action;
-pub use driver::agent_window::AgentWindow;
+pub use driver::agent_window::{AgentWindow, AppQuery, AppRead};
 pub use driver::error::{LocateError, PlayError, StepError};
 pub use driver::locate_miss::LocateMiss;
 pub use driver::locator::{Found, Locate, Locator};
+pub use driver::play_step::PlayStep;
 pub use effect::effect_source::{EffectSource, ReducedEffect};
 pub use effect::error::{EffectError, EntryMismatch, ParamMismatch, WgslError};
 pub use gpu::device::device_requirements::DeviceRequirements;
@@ -271,7 +275,7 @@ pub use host::winit::{
 };
 pub use icons::error::{IconTableError, SvgParseError};
 pub use icons::icon_set::IconSet;
-pub use icons::icon_table::{IconDefinition, IconTable};
+pub use icons::icon_table::IconTable;
 pub use image_registry::error::ImageSizeError;
 pub use image_registry::image_handle::ImageHandle;
 pub use palantir_derive::EffectParams;
@@ -311,15 +315,13 @@ pub use primitives::identity::widget_id::WidgetId;
 pub use primitives::input::focus_policy::FocusPolicy;
 pub use primitives::input::ime_preedit::ImePreedit;
 pub use primitives::input::input_event::InputEvent;
-pub use primitives::input::input_policy::InputPolicy;
-pub use primitives::input::interaction::drag::Drag;
+pub use primitives::input::interaction::click::Click;
+pub use primitives::input::interaction::drag::{Drag, DragPhase};
 pub use primitives::input::interaction::input_delta::InputDelta;
-pub use primitives::input::interaction::pointer_action::PointerAction;
-pub use primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
-pub use primitives::input::interaction::pointer_button_state::PointerButtonState;
-pub use primitives::input::interaction::pointer_edge::PointerEdge;
+pub use primitives::input::interaction::press_state::PressState;
 pub use primitives::input::interaction::response::Response;
 pub use primitives::input::interaction::scroll_delta::ScrollDelta;
+pub use primitives::input::interaction::scroll_input::ScrollInput;
 pub use primitives::input::interaction::wheel_delta::WheelDelta;
 pub use primitives::input::key_class::{KeyClass, KeyFilter};
 pub use primitives::input::keyboard::key::Key;
@@ -327,11 +329,11 @@ pub use primitives::input::keyboard::key_press::KeyPress;
 pub use primitives::input::keyboard::key_text::KeyText;
 pub use primitives::input::keyboard::modifiers::Modifiers;
 pub use primitives::input::pointer::{PointerButton, PointerEvent, PointerKind};
+pub use primitives::input::pointer_wake::PointerWake;
 pub use primitives::input::sense::Sense;
 pub use primitives::input::shortcut::error::ParseShortcutError;
 pub use primitives::input::shortcut::{Shortcut, ShortcutMods};
 pub use primitives::input::tab_end::TabEnd;
-pub use primitives::input::watch::{KeyboardWake, PointerWake};
 pub use primitives::input::zoom_factor::ZoomFactor;
 pub use primitives::layout::align::{Align, HAlign, VAlign};
 pub use primitives::layout::anchor::{Anchor, AnchorAlign};
@@ -371,9 +373,7 @@ pub use shape::effect_paint::EffectPaint;
 pub use shape::icon_paint::IconPaint;
 pub use shape::image_paint::ImagePaint;
 pub use shape::mesh::MeshShape;
-pub use shape::paint_animation::{
-    PaintAnimation, PaintChannels, PaintRange, PaintRepeat, PaintSteps, PaintTiming,
-};
+pub use shape::paint_animation::{PaintAnimation, PaintRepeat};
 pub use shape::polyline::PolylineShape;
 pub use shape::rect::RectShape;
 pub use shape::text::TextShape;
@@ -382,7 +382,6 @@ pub use text::error::FontLoadError;
 pub use text::font_family::FontFamily;
 pub use text::font_scope::FontScope;
 pub use text::font_slant::FontSlant;
-pub use text::font_source::FontSource;
 pub use text::font_weight::FontWeight;
 pub use text::glyph_font::GlyphFont;
 pub use text::glyphs::TextGlyphs;
@@ -406,6 +405,7 @@ pub use theme::error::ThemeEffectError;
 pub use theme::expander::ExpanderTheme;
 pub use theme::float_material::FloatMaterial;
 pub use theme::focus_ring::FocusRingTheme;
+pub use theme::loaded_theme::LoadedTheme;
 pub use theme::look::WidgetLook;
 pub use theme::look::animated_look::AnimatedLook;
 pub use theme::look::engagement::Engagement;
@@ -441,20 +441,30 @@ pub use theme::toggle::ToggleTheme;
 pub use theme::tooltip::TooltipTheme;
 pub use ui::Ui;
 pub use ui::added_shape::AddedShape;
-pub use ui::app::{App, RecordPass};
+pub use ui::app::App;
+pub use ui::assets::Assets;
+pub use ui::commands::{Commands, UiCommands};
+pub use ui::edit::Edit;
+pub use ui::edit_end::EditEnd;
+pub use ui::frame::Frame;
 pub use ui::frame_report::{FramePaint, FrameReport};
 pub use ui::inspected_widget::InspectedWidget;
 pub use ui::layer_scope::LayerScope;
 pub use ui::loop_policy::LoopPolicy;
+pub use ui::overlay_close::OverlayClose;
+pub use ui::recorder::Recording;
+pub use ui::routing::route::OpenEdit;
+pub use ui::routing::to_action::ToAction;
+pub use ui::shown_frame::ShownFrame;
 pub use ui::ui_preferences::UiPreferences;
+pub use ui::window::Window;
+pub use ui::window_settings::WindowSettings;
 pub use widget_core::click_outside::ClickOutside;
 pub use widget_core::configure::Configure;
 pub use widget_core::inner_response::InnerResponse;
 pub use widget_core::menu_landing::MenuLanding;
-pub use widget_core::overlay_response::{OverlayClose, OverlayResponse};
-pub use widget_core::value_response::ValueResponse;
 pub use widgets::block::Block;
-pub use widgets::bound_num::BoundNum;
+pub use widgets::bound_num::Numeric;
 pub use widgets::button::Button;
 pub use widgets::checkbox::Checkbox;
 pub use widgets::color_button::ColorButton;
@@ -463,7 +473,7 @@ pub use widgets::color_picker::ColorPicker;
 pub use widgets::color_picker::swatch_row::SwatchRow;
 pub use widgets::color_strip::ColorStrip;
 pub use widgets::color_swatch::ColorSwatch;
-pub use widgets::combo_box::{ComboBox, ComboBoxList};
+pub use widgets::combo_box::ComboBox;
 pub use widgets::dock::allowed_splits::AllowedSplits;
 pub use widgets::dock::dock_layout::DockLayout;
 pub use widgets::dock::dock_operation::{DockDrop, DockOperation};
@@ -476,9 +486,9 @@ pub use widgets::dock::error::DockError;
 pub use widgets::dock::split_side::SplitSide;
 pub use widgets::dock::tab_group::{TabGroup, TabGroupId};
 pub use widgets::drag_value::DragValue;
-pub use widgets::editable_label::{EditableLabel, EditableLabelResponse};
+pub use widgets::editable_label::EditableLabel;
 pub use widgets::expander::Expander;
-pub use widgets::expander::ExpanderResponse;
+pub use widgets::glyph::GlyphPaint;
 pub use widgets::gpu_view::GpuView;
 pub use widgets::grid::Grid;
 pub use widgets::menu::Menu;
@@ -505,16 +515,17 @@ pub use widgets::tabs::tab_chip::TabChip;
 pub use widgets::tabs::tab_item::TabItem;
 pub use widgets::tabs::tab_key::TabKey;
 pub use widgets::tabs::tab_move::TabMove;
-pub use widgets::tabs::tab_strip::{TabOverflow, TabStrip, TabStripResponse};
-pub use widgets::tabs::tabbed_view::{TabbedView, TabbedViewResponse};
+pub use widgets::tabs::tab_operation::TabOperation;
+pub use widgets::tabs::tab_strip::{TabOverflow, TabStrip};
+pub use widgets::tabs::tabbed_view::TabbedView;
 pub use widgets::text::Text;
-pub use widgets::text_edit::edit_end::EditEnd;
-pub use widgets::text_edit::{TextEdit, TextEditResponse};
+pub use widgets::text_edit::TextEdit;
+pub use widgets::text_edit::text_event::TextEvent;
 pub use widgets::tooltip::Tooltip;
 pub use widgets::tooltip::TooltipResponse;
 pub use window::cursor_icon::CursorIcon;
 pub use window::error::ScreenshotError;
-pub use window::screenshot::{Screenshot, ScreenshotId};
+pub use window::screenshot::Screenshot;
 pub use window::vsync::Vsync;
 pub use window::waker::Waker;
 pub use window::window_commands::WindowCommand;

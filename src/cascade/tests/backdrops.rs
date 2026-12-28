@@ -1,5 +1,7 @@
 //! The backdrops the cascade lists: each one's plan and footprint, which every later stage reads.
 
+use glam::{UVec2, Vec2};
+
 use crate::cascade::blur_plan::BlurPlan;
 use crate::cascade::plane_backdrop::PlaneBackdrop;
 use crate::display::system_scale::SystemScale;
@@ -8,15 +10,15 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::lens::Lens;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::urect::URect;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::clip_mode::ClipMode;
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
 use crate::primitives::paint::shadow::Shadow;
 use crate::shape::Shape;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
 /// The one backdrop a frame lists, and its footprint in physical px.
 #[derive(Debug)]
@@ -48,9 +50,7 @@ fn listed_drawn(scale: f32, clip: Option<f32>, draw: impl Fn(&mut Ui)) -> Listed
     h.frame(|ui: &mut Ui| {
         let canvas = Panel::canvas().id_salt("backdrops");
         let canvas = match clip {
-            Some(side) => canvas
-                .size((Sizing::fixed(side), Sizing::fixed(side)))
-                .clip_rect(),
+            Some(side) => canvas.size(side).clip(ClipMode::Rect),
             None => canvas.size(SizeSpec::FILL),
         };
         canvas.show(ui, |ui| draw(ui));

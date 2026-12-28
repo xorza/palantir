@@ -1,20 +1,30 @@
 //! The box-and-label boolean toggle and its pair of click responses.
 
-use crate::primitives::identity::icon_handle::IconHandle;
+use std::rc::Rc;
+
+use crate::primitives::input::interaction::response::Response;
 use crate::primitives::paint::line_style::{LineCap, LineJoin};
 use crate::primitives::paint::stroke::Stroke;
 use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
 use crate::theme::checkbox::CheckboxTheme;
-use crate::theme::toggle::ToggleTheme;
-use crate::ui::Ui;
-use crate::widget_core::configurator::Configurator;
+use crate::ui::edit::Edit;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::value_response::ValueResponse;
-use crate::widgets::toggle_row::{Settled, ToggleBox, ToggleFace, ToggleRow};
-use std::rc::Rc;
+use crate::widget_core::widget::Widget;
+use crate::widgets::toggle_row::{ToggleFace, ToggleRow};
 
-/// Boolean toggle over a `&mut bool` the owner controls (as egui). Clicking the row flips it.
+/// Boolean toggle of a bool the app keeps. A click on the row or Space flips it, which
+/// [`on_change`](crate::Response::on_change) hands over:
+///
+/// ```
+/// # use palantir::{Checkbox, Ui};
+/// enum Action { Grid(bool) }
+///
+/// fn grid(ui: &mut Ui<Action>, on: bool) {
+///     Checkbox::new(on).label("Grid").show(ui).on_change(ui, Action::Grid);
+/// }
+/// ```
 ///
 /// An HStack of [box, label], one `Sense::CLICK` target; the parts are `id.with("box")` and
 /// `id.with("label")`, stable across sibling insertions. Visuals come from `theme.checkbox`
@@ -23,17 +33,17 @@ use std::rc::Rc;
 #[must_use = "a widget records nothing until `show`"]
 pub struct Checkbox<'a> {
     row: ToggleRow<'a>,
-    value: &'a mut bool,
+    on: bool,
     style: Option<&'a CheckboxTheme>,
 }
 
 impl<'a> Checkbox<'a> {
-    /// A box bound to `value`, which a click flips.
+    /// A box, checked while `on`.
     #[track_caller]
-    pub fn new(value: &'a mut bool) -> Self {
+    pub fn new(on: bool) -> Self {
         Self {
             row: ToggleRow::new(),
-            value,
+            on,
             style: None,
         }
     }
@@ -50,52 +60,31 @@ impl<'a> Checkbox<'a> {
         self
     }
 
-    /// Record the row and report whether this frame flipped the bool. A flip commits at once
-    /// (`committed == changed`).
+    /// Record the row. A flip changes and commits at once.
     #[track_caller]
-    pub fn show(self, ui: &mut Ui) -> ValueResponse {
-        // An `Rc` bump, so the slot outlives the `&mut Ui`.
+    pub fn show(self, ui: &mut Recorder) -> Response<Edit<bool>> {
+        // An `Rc` bump, so the slot outlives the `&mut Recorder`.
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.checkbox);
-        self.row
-            .show(ui, slot, Check(self.value), None::<IconHandle>)
+        let face = ToggleFace::square(&slot.toggle);
+        let on = self.on;
+        self.row.show_flip(ui, face, on, |ui, _| {
+            if on {
+                ui.add_shape(
+                    Shape::polyline(&slot.check_polyline()),
+                    Stroke::new(slot.toggle.indicator, slot.check_stroke())
+                        .with_cap(LineCap::Round)
+                        .with_join(LineJoin::Round),
+                );
+            }
+        })
     }
 }
 
 impl Configure for Checkbox<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.row.widget.configure()
-    }
-}
-
-#[derive(Debug)]
-struct Check<'a>(&'a mut bool);
-
-impl ToggleFace for Check<'_> {
-    type Theme = CheckboxTheme;
-
-    fn shared(theme: &CheckboxTheme) -> &ToggleTheme {
-        &theme.toggle
-    }
-
-    fn settle(self, activated: bool) -> Settled {
-        Settled::flip(self.0, activated)
-    }
-
-    fn pill(_: &CheckboxTheme) -> Option<f32> {
-        None
-    }
-
-    fn paint(ui: &mut Ui, ToggleBox { theme, checked, .. }: ToggleBox<'_, CheckboxTheme>) {
-        if checked {
-            ui.add_shape(
-                Shape::polyline(&theme.check_polyline()),
-                Stroke::new(theme.toggle.indicator, theme.check_stroke())
-                    .with_cap(LineCap::Round)
-                    .with_join(LineJoin::Round),
-            );
-        }
     }
 }
 

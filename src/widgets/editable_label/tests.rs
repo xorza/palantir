@@ -1,4 +1,6 @@
-use crate::theme::Theme;
+use std::convert::Infallible;
+use std::vec;
+
 use glam::{UVec2, Vec2};
 
 use crate::host::harness::Harness;
@@ -6,50 +8,63 @@ use crate::internals::paint_capture::PaintCall;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
+use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::align::{Align, HAlign};
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
+use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::ui::Ui;
+use crate::ui::app::App;
+use crate::ui::commands::Commands;
+use crate::ui::edit_end::EditEnd;
+use crate::ui::frame::Frame;
+use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
-use crate::widgets::text_edit::edit_end::EditEnd;
+use crate::widgets::text_edit::test_internals::Typed;
+use crate::widgets::text_edit::test_internals::Typed::{Changed, Committed, Ended};
+use crate::widgets::text_edit::text_event::TextEvent;
 
-#[derive(Debug, Default, PartialEq)]
-struct Shown {
-    editing: bool,
-    clicked: bool,
-    drag_started: bool,
-    committed: bool,
-    committed_text: Option<String>,
-    ended: Option<EditEnd>,
-}
-
-fn record(ui: &mut Ui, id: WidgetId, editable: bool) -> Shown {
-    let response = EditableLabel::new("Alpha")
+fn record(ui: &mut Ui<Typed>, id: WidgetId, editable: bool) -> Response<TextEvent> {
+    EditableLabel::new("Alpha")
         .id(id)
         .editable(editable)
-        .show(ui);
-    Shown {
-        editing: response.editing,
-        clicked: response.response.clicked(),
-        drag_started: response.response.left.drag.started(),
-        committed: response.committed,
-        committed_text: response.committed_text,
-        ended: response.ended,
-    }
+        .show(ui)
+        .typed(ui)
+}
+
+/// One frame of the label, with what it gave its app, which keeps "Alpha" whatever is committed.
+fn frame(h: &mut Harness<Typed>, id: WidgetId, editable: bool) -> Vec<Typed> {
+    h.frame(|ui| {
+        record(ui, id, editable);
+    });
+    h.take_actions()
+}
+
+fn start_editing<A: 'static>(h: &mut Harness<A>, id: WidgetId) {
+    h.command(|commands| EditableLabel::start_editing(commands, id));
+}
+
+fn changed(text: &str) -> Typed {
+    Changed(text.to_owned())
+}
+
+fn committed(text: &str) -> Typed {
+    Committed(text.to_owned())
 }
 
 /// A harness whose display does not snap, so rects compare exactly.
-fn harness() -> Harness {
+fn harness<A: 'static>() -> Harness<A> {
     let surface = UVec2::new(300, 100);
     Harness::builder(surface)
+        .actions()
         .mono()
         .pixel_snap(false)
         .build()
@@ -65,14 +80,13 @@ fn held(key: Key) -> InputEvent<'static> {
     }
 }
 
-fn open(h: &mut Harness, id: WidgetId, editable: bool) {
+fn open(h: &mut Harness<Typed>, id: WidgetId) {
     let hit = h.rect(id).expect("label arranged").center();
     h.double_click(hit);
     for _ in 0..2 {
-        h.frame(|ui| {
-            record(ui, id, editable);
-        });
+        assert_eq!(frame(h, id, true), []);
     }
+    assert!(EditableLabel::is_editing(h.ui(), id), "premise: open");
 }
 
 /// The label holds its rect across the swap to its editor and back, for the default theme, with
@@ -95,17 +109,24 @@ fn the_label_and_its_editor_take_one_rect() {
         theme
     };
     let mut heights = Vec::new();
-    for (name, style, padding, font_size) in [
-        ("default", None, None, None),
-        ("flat", Some(&flat), None, None),
-        ("padded", None, Some(Spacing::new(9.0, 3.0, 5.0, 7.0)), None),
-        ("large", None, None, Some(30.0)),
+    for (name, style, padding, font_size, margin) in [
+        ("default", None, None, None, None),
+        ("flat", Some(&flat), None, None, None),
+        (
+            "padded",
+            None,
+            Some(Spacing::new(9.0, 3.0, 5.0, 7.0)),
+            None,
+            None,
+        ),
+        ("large", None, None, Some(30.0), None),
+        ("placed", None, None, None, Some(Vec2::new(11.0, 13.0))),
     ] {
         for text in ["Ab", ""] {
             let name = format!("{name} {text:?}");
             let id = WidgetId::from_hash(("label-rect", name.as_str()));
-            let mut h = harness();
-            let show = |ui: &mut Ui| {
+            let mut h = harness::<Infallible>();
+            let show = |ui: &mut Ui<Infallible>| {
                 let mut label = EditableLabel::new(text).id(id).style(style);
                 if let Some(padding) = padding {
                     label = label.padding(padding);
@@ -113,11 +134,17 @@ fn the_label_and_its_editor_take_one_rect() {
                 if let Some(px) = font_size {
                     label = label.font_size(px);
                 }
-                label.show(ui).editing
+                if let Some(margin) = margin {
+                    label = label.margin((margin.x, margin.y));
+                }
+                label.show(ui);
             };
-            assert!(!h.frame_value(show));
+            h.frame(show);
             let idle = h.rect(id).expect("label arranged");
             heights.push(idle.size.h);
+            if let Some(margin) = margin {
+                assert_eq!(idle.min, margin, "{name}: inside its margin");
+            }
             if style.is_some() {
                 let text = h.rect(id.with("label")).expect("text arranged");
                 assert_eq!(text.min.x, idle.min.x, "{name}: text on the leading edge");
@@ -125,16 +152,17 @@ fn the_label_and_its_editor_take_one_rect() {
             let hit = idle.center();
             for _ in 0..2 {
                 h.click(hit);
-                h.frame_value(show);
+                h.frame(show);
             }
-            assert!(h.frame_value(show), "{name}: the editor opened");
+            let is_open = |h: &Harness| EditableLabel::is_editing(h.ui(), id);
+            assert!(is_open(&h), "{name}: the editor opened");
             assert_eq!(h.rect(id), Some(idle), "{name}: the editor's rect");
             // The first Escape drops the selection the editor opened with, the second the edit.
             for _ in 0..2 {
                 h.key(Key::Escape);
-                h.frame_value(show);
+                h.frame(show);
             }
-            assert!(!h.frame_value(show), "{name}: Escape closed the editor");
+            assert!(!is_open(&h), "{name}: Escape closed the editor");
             assert_eq!(h.rect(id), Some(idle), "{name}: the label's rect again");
         }
     }
@@ -171,18 +199,18 @@ fn the_glyphs_hold_their_place_under_every_alignment() {
         HAlign::Center.into(),
     ] {
         let mut h = Harness::new(UVec2::new(300, 100));
-        let show = |ui: &mut Ui| {
+        let show = |ui: &mut Ui<Infallible>| {
             Panel::hstack().auto_id().show(ui, |ui| {
                 EditableLabel::new("Alpha")
                     .id(id)
                     .text_align(align)
-                    .size((Sizing::fixed(200.0), Sizing::fixed(60.0)))
+                    .size((200.0, 60.0))
                     .show(ui);
             });
         };
         h.prime(2, show);
         let label = glyphs(&h);
-        EditableLabel::start_editing(h.ui_mut(), id);
+        start_editing(&mut h, id);
         h.prime(2, show);
         assert!(EditableLabel::is_editing(h.ui(), id), "premise");
         assert_eq!(glyphs(&h), label, "{align:?}");
@@ -208,7 +236,7 @@ fn a_long_or_broken_text_keeps_the_label_in_its_editors_rect() {
     ] {
         let id = WidgetId::from_hash("label-long");
         let mut h = harness();
-        let show = |ui: &mut Ui| {
+        let show = |ui: &mut Ui<Infallible>| {
             Panel::hstack()
                 .auto_id()
                 .size((120.0, 40.0))
@@ -225,7 +253,7 @@ fn a_long_or_broken_text_keeps_the_label_in_its_editors_rect() {
         h.frame(show);
         let label = h.rect(id).expect("label arranged").size;
         assert_eq!(label.w, 120.0, "{text:?}");
-        EditableLabel::start_editing(h.ui_mut(), id);
+        start_editing(&mut h, id);
         h.prime(2, show);
         assert!(EditableLabel::is_editing(h.ui(), id), "premise");
         assert_eq!(h.rect(id).map(|rect| rect.size), Some(label), "{text:?}");
@@ -238,28 +266,18 @@ fn a_long_or_broken_text_keeps_the_label_in_its_editors_rect() {
 fn a_double_click_opens_the_editor_and_enter_commits() {
     let id = WidgetId::from_hash("label-commit");
     let mut h = harness();
-    let first = h.frame_value(|ui| record(ui, id, true));
-    assert_eq!(first, Shown::default());
-    open(&mut h, id, true);
-    h.key(Key::Char('X'));
-    h.frame(|ui| {
-        record(ui, id, true);
-    });
-    h.key(Key::Char('Y'));
-    let typed = h.frame_value(|ui| record(ui, id, true));
-    assert!(typed.editing && typed.committed_text.is_none(), "{typed:?}");
-    assert!(!typed.committed && typed.ended.is_none(), "{typed:?}");
+    assert_eq!(frame(&mut h, id, true), []);
+    open(&mut h, id);
+    h.type_text("XY");
+    let typed = ["X", "XY"].map(|text| Changed(text.to_owned()));
+    assert_eq!(frame(&mut h, id, true), typed);
+    assert!(EditableLabel::is_editing(h.ui(), id));
     h.key(Key::Enter);
-    let committed = h.frame_value(|ui| record(ui, id, true));
-    assert_eq!(committed.committed_text.as_deref(), Some("XY"));
-    assert!(committed.committed);
-    assert_eq!(committed.ended, Some(EditEnd::Submitted));
-    let after = h.frame_value(|ui| record(ui, id, true));
-    assert!(
-        !after.editing && after.committed_text.is_none(),
-        "{after:?}"
-    );
-    assert_eq!(h.ui().focus(), Some(id), "Enter gives the label the focus");
+    let want = [committed("XY"), Ended(EditEnd::Submitted)];
+    assert_eq!(frame(&mut h, id, true), want);
+    assert!(!EditableLabel::is_editing(h.ui(), id));
+    assert_eq!(frame(&mut h, id, true), []);
+    assert_eq!(h.ui().focused(), Some(id), "Enter leaves the focus there");
 }
 
 /// An Enter held past its commit is one strike: it commits once and does not open the editor again.
@@ -267,20 +285,20 @@ fn a_double_click_opens_the_editor_and_enter_commits() {
 fn a_held_enter_commits_once_and_reopens_nothing() {
     let id = WidgetId::from_hash("label-held-enter");
     let mut h = harness();
-    h.frame_value(|ui| record(ui, id, true));
-    open(&mut h, id, true);
+    frame(&mut h, id, true);
+    open(&mut h, id);
     h.key(Key::Char('X'));
-    h.frame_value(|ui| record(ui, id, true));
+    frame(&mut h, id, true);
     h.key_down(Key::Enter);
-    let mut commits = 0;
+    let mut given = Vec::new();
     for repeat in 0..4 {
         if repeat > 0 {
             h.on_input(held(Key::Enter));
         }
-        h.frame(|ui| commits += u32::from(record(ui, id, true).committed));
+        given.extend(frame(&mut h, id, true));
         assert!(!EditableLabel::is_editing(h.ui(), id), "repeat {repeat}");
     }
-    assert_eq!(commits, 1);
+    assert_eq!(given, [committed("X"), Ended(EditEnd::Submitted)]);
 }
 
 /// A double click and the text typed right behind it, all before one frame: the keys wait for the
@@ -289,19 +307,16 @@ fn a_held_enter_commits_once_and_reopens_nothing() {
 fn text_typed_right_behind_the_double_click_reaches_the_editor() {
     let id = WidgetId::from_hash("label-typed-at-once");
     let mut h = harness();
-    h.frame_value(|ui| record(ui, id, true));
+    frame(&mut h, id, true);
     h.double_click(id);
     h.type_text("new");
     h.key(Key::Enter);
-    let mut committed = None;
+    let mut given = Vec::new();
     for _ in 0..8 {
-        h.step(|ui| {
-            if let Some(text) = record(ui, id, true).committed_text {
-                committed = Some(text);
-            }
-        });
+        given.extend(frame(&mut h, id, true));
     }
-    assert_eq!(committed.as_deref(), Some("new"));
+    let want = [committed("new"), Ended(EditEnd::Submitted)];
+    assert_eq!(given[given.len() - 2..], want);
 }
 
 /// Enter and Escape leave the focus on the label, whose keys open the editor again, and on no
@@ -318,7 +333,7 @@ fn an_ended_edit_leaves_the_focus_on_the_label() {
     ] {
         let label = format!("{keys:?}, focusable {focusable}");
         let mut h = harness();
-        let show = |ui: &mut Ui| {
+        let show = |ui: &mut Ui<Infallible>| {
             Panel::vstack().auto_id().show(ui, |ui| {
                 Panel::vstack()
                     .id(elsewhere)
@@ -332,7 +347,7 @@ fn an_ended_edit_leaves_the_focus_on_the_label() {
             });
         };
         h.frame(show);
-        EditableLabel::start_editing(h.ui_mut(), id);
+        start_editing(&mut h, id);
         h.frame(show);
         for key in keys {
             h.key(*key);
@@ -344,7 +359,7 @@ fn an_ended_edit_leaves_the_focus_on_the_label() {
         }
         assert!(!EditableLabel::is_editing(h.ui(), id), "{label}: closed");
         h.frame(show);
-        assert_eq!(h.ui().focus(), want, "{label}");
+        assert_eq!(h.ui().focused(), want, "{label}");
         h.key(Key::F2);
         h.frame(show);
         let reopened = EditableLabel::is_editing(h.ui(), id);
@@ -358,131 +373,88 @@ fn an_ended_edit_leaves_the_focus_on_the_label() {
 #[test]
 fn a_caller_opens_the_editor() {
     let id = WidgetId::from_hash("label-edit");
+    let editing = |h: &Harness<Typed>| EditableLabel::is_editing(h.ui(), id);
     let mut h = harness();
-    h.frame(|ui| {
-        record(ui, id, true);
-    });
-    assert!(!EditableLabel::is_editing(h.ui(), id));
-    EditableLabel::start_editing(h.ui_mut(), id);
-    assert!(EditableLabel::is_editing(h.ui(), id));
-    assert!(h.frame_value(|ui| record(ui, id, true)).editing);
-    assert_eq!(h.ui().focus(), Some(id));
+    frame(&mut h, id, true);
+    assert!(!editing(&h));
+    start_editing(&mut h, id);
+    assert!(editing(&h));
+    frame(&mut h, id, true);
+    assert!(editing(&h));
+    assert_eq!(h.ui().focused(), Some(id));
     h.key(Key::Char('Z'));
-    h.frame(|ui| {
-        record(ui, id, true);
-    });
     h.key(Key::Enter);
-    let committed = h.frame_value(|ui| record(ui, id, true));
-    assert_eq!(committed.committed_text.as_deref(), Some("Z"));
-    assert!(!EditableLabel::is_editing(h.ui(), id));
+    let want = [
+        Changed("Z".to_owned()),
+        committed("Z"),
+        Ended(EditEnd::Submitted),
+    ];
+    assert_eq!(frame(&mut h, id, true), want);
+    assert!(!editing(&h));
 
     // An editor whose opening focus another widget took first closes on its frame, with no
     // commit: no blur would come to close it.
-    EditableLabel::start_editing(h.ui_mut(), id);
+    start_editing(&mut h, id);
     h.ui_mut().set_focus(WidgetId::from_hash("label-elsewhere"));
-    let unfocused = h.frame_value(|ui| record(ui, id, true));
-    assert!(
-        unfocused.editing && !unfocused.committed,
-        "the frame it records"
-    );
-    assert!(
-        !EditableLabel::is_editing(h.ui(), id),
-        "the focus went elsewhere"
-    );
+    assert_eq!(frame(&mut h, id, true), []);
+    assert!(!editing(&h), "the focus went elsewhere");
 
-    EditableLabel::start_editing(h.ui_mut(), id);
-    assert!(!h.frame_value(|ui| record(ui, id, false)).editing);
-    assert!(!EditableLabel::is_editing(h.ui(), id));
+    start_editing(&mut h, id);
+    assert_eq!(frame(&mut h, id, false), []);
+    assert!(!editing(&h));
     assert_eq!(
-        h.ui().focus(),
-        None,
-        "the closed editor gives its focus back"
+        h.ui().focused(),
+        Some(id),
+        "on the label, as Enter leaves it"
     );
 
     // A disabled label stays a label too, and its keys reach no editor.
-    EditableLabel::start_editing(h.ui_mut(), id);
-    let disabled = |ui: &mut Ui| {
-        EditableLabel::new("Alpha")
-            .id(id)
-            .disabled(true)
-            .show(ui)
-            .editing
+    let disabled = |ui: &mut Ui<Typed>| {
+        let label = EditableLabel::new("Alpha").id(id).disabled(true);
+        label.show(ui).typed(ui);
     };
-    assert!(!h.frame_value(disabled));
+    start_editing(&mut h, id);
+    h.frame(disabled);
     h.key(Key::Char('Q'));
     h.key(Key::Enter);
-    assert!(!h.frame_value(disabled));
-    assert!(!EditableLabel::is_editing(h.ui(), id));
-    assert_eq!(h.ui().focus(), None);
+    h.frame(disabled);
+    assert!(!editing(&h));
+    assert_eq!(h.take_actions(), []);
+    assert_eq!(h.ui().focused(), None);
 
     // So does one a disabled ancestor holds; the ancestor is known from the frame before.
-    let in_disabled = |ui: &mut Ui| {
-        Panel::vstack()
-            .auto_id()
-            .disabled(true)
-            .show(ui, |ui| EditableLabel::new("Alpha").id(id).show(ui).editing)
-            .inner
+    let in_disabled = |ui: &mut Ui<Typed>| {
+        Panel::vstack().auto_id().disabled(true).show(ui, |ui| {
+            record(ui, id, true);
+        });
     };
-    h.frame(|ui| {
-        in_disabled(ui);
-    });
-    EditableLabel::start_editing(h.ui_mut(), id);
-    assert!(!h.frame_value(in_disabled));
-    assert!(!EditableLabel::is_editing(h.ui(), id));
-    assert_eq!(h.ui().focus(), None);
-
-    // A focused label disabled on this very frame, before the cascade knows it, takes no F2.
-    let mut h = harness();
-    h.frame(|ui| {
-        record(ui, id, true);
-    });
-    h.ui_mut().set_focus(id);
-    h.frame(|ui| {
-        record(ui, id, true);
-    });
-    assert_eq!(h.ui().focus(), Some(id), "premise: the label holds focus");
-    h.key(Key::F2);
-    let opened = h.frame_passes(|ui| {
-        disabled(ui);
-        EditableLabel::is_editing(ui, id)
-    });
-    assert_eq!(
-        opened.count_where(|opened| *opened),
-        0,
-        "no pass opens the editor"
-    );
+    h.frame(in_disabled);
+    start_editing(&mut h, id);
+    h.frame(in_disabled);
+    assert!(!editing(&h));
+    assert_eq!(h.ui().focused(), None);
 }
 
-/// Escape closes the editor and commits nothing, and the next session starts from the text again.
+/// Escape closes the editor and commits nothing, and the next session starts from the text again,
+/// so an Enter that follows commits nothing either.
 #[test]
 fn escape_keeps_the_text() {
     let id = WidgetId::from_hash("label-escape");
     let mut h = harness();
-    h.frame(|ui| {
-        record(ui, id, true);
-    });
-    open(&mut h, id, true);
+    frame(&mut h, id, true);
+    open(&mut h, id);
     h.key(Key::Char('X'));
-    h.frame(|ui| {
-        record(ui, id, true);
-    });
+    frame(&mut h, id, true);
     h.key(Key::Escape);
-    let escaped = h.frame_value(|ui| record(ui, id, true));
-    assert_eq!(escaped.committed_text, None);
-    assert!(!escaped.committed);
-    assert_eq!(escaped.ended, Some(EditEnd::Canceled));
-    assert!(!h.frame_value(|ui| record(ui, id, true)).editing);
+    assert_eq!(frame(&mut h, id, true), [Ended(EditEnd::Canceled)]);
+    assert!(!EditableLabel::is_editing(h.ui(), id));
     // Opened by the caller: a double click here would land as the third and fourth clicks of a
     // run, which open nothing.
-    EditableLabel::start_editing(h.ui_mut(), id);
-    assert!(h.frame_value(|ui| record(ui, id, true)).editing);
+    start_editing(&mut h, id);
+    frame(&mut h, id, true);
+    assert_eq!(TextEdit::draft(h.ui(), id), Some("Alpha"));
     h.key(Key::Enter);
-    let unchanged = h.frame_value(|ui| record(ui, id, true));
-    assert_eq!(
-        unchanged.committed_text, None,
-        "the new session starts at the text, so Enter changes nothing"
-    );
-    assert!(unchanged.committed, "and still commits");
+    assert_eq!(frame(&mut h, id, true), [Ended(EditEnd::Submitted)]);
 }
 
 /// A label that is not editable reports its clicks and opens nothing on a double click.
@@ -490,19 +462,19 @@ fn escape_keeps_the_text() {
 fn a_label_that_is_not_editable_stays_a_label() {
     let id = WidgetId::from_hash("label-locked");
     let mut h = harness();
-    h.frame(|ui| {
-        record(ui, id, false);
-    });
+    let locked = |ui: &mut Ui<Typed>| {
+        record(ui, id, false).on_click(ui, |_| changed("clicked"));
+    };
+    h.frame(locked);
     let hit = h.rect(id).expect("label arranged").center();
-    h.click(hit);
-    assert!(h.frame_value(|ui| record(ui, id, false)).clicked);
-    h.click(hit);
-    h.frame(|ui| {
-        record(ui, id, false);
-    });
+    for click in 1..=2 {
+        h.click(hit);
+        assert_eq!(h.acts(locked), [changed("clicked")], "click {click}");
+    }
     h.key(Key::Char('X'));
     h.key(Key::Enter);
-    assert_eq!(h.frame_value(|ui| record(ui, id, false)), Shown::default());
+    assert_eq!(h.acts(locked), []);
+    assert!(!EditableLabel::is_editing(h.ui(), id));
     assert!(
         h.rect(id.with("label")).is_some(),
         "the label stays a label"
@@ -515,16 +487,17 @@ fn a_label_that_is_not_editable_stays_a_label() {
 fn a_drag_on_the_label_reports_its_start() {
     let id = WidgetId::from_hash("label-drag");
     let mut h = harness();
-    h.frame(|ui| {
-        record(ui, id, true);
-    });
+    let moving = |ui: &mut Ui<Typed>| {
+        record(ui, id, true).on_drag(ui, PointerButton::Left, |drag| {
+            changed(&format!("{:?}", drag.phase))
+        });
+    };
+    h.frame(moving);
     let hit = h.rect(id).expect("label arranged").center();
     h.press(hit, PointerButton::Left);
-    h.frame(|ui| {
-        record(ui, id, true);
-    });
+    h.frame(moving);
     h.drag_to(hit + Vec2::new(40.0, 0.0));
-    assert!(h.frame_value(|ui| record(ui, id, true)).drag_started);
+    assert_eq!(h.acts(moving), [changed("Started")]);
 }
 
 /// `stop_editing` ends an edit from outside: `Submitted` commits the draft, as a blur does, and
@@ -533,74 +506,84 @@ fn a_drag_on_the_label_reports_its_start() {
 #[test]
 fn a_caller_ends_the_edit_and_the_keys_open_it() {
     let id = WidgetId::from_hash("label-stop");
-    let mut h = harness();
-    h.frame(|ui| {
-        record(ui, id, true);
-    });
-    for (end, want) in [(EditEnd::Submitted, Some("Z")), (EditEnd::Canceled, None)] {
-        EditableLabel::start_editing(h.ui_mut(), id);
-        h.frame(|ui| {
-            record(ui, id, true);
-        });
-        h.key(Key::Char('Z'));
-        h.frame(|ui| {
-            record(ui, id, true);
-        });
-        EditableLabel::stop_editing(h.ui_mut(), id, end);
-        let ended = h.frame_value(|ui| record(ui, id, true));
-        assert_eq!(ended.committed_text.as_deref(), want, "{end:?}");
-        assert_eq!(ended.committed, want.is_some(), "{end:?}");
+    let stop = |h: &mut Harness<Typed>, end: EditEnd| {
+        h.command(|commands| EditableLabel::stop_editing(commands, id, end));
         assert!(!EditableLabel::is_editing(h.ui(), id), "{end:?}");
-        assert!(!h.frame_value(|ui| record(ui, id, true)).editing, "{end:?}");
+    };
+    let mut h = harness();
+    frame(&mut h, id, true);
+    for (end, want) in [
+        (
+            EditEnd::Submitted,
+            &[committed("Z"), Ended(EditEnd::Submitted)][..],
+        ),
+        (EditEnd::Canceled, &[Ended(EditEnd::Canceled)]),
+    ] {
+        start_editing(&mut h, id);
+        frame(&mut h, id, true);
+        h.key(Key::Char('Z'));
+        frame(&mut h, id, true);
+        stop(&mut h, end);
+        assert_eq!(frame(&mut h, id, true), want, "{end:?}");
+        assert_eq!(frame(&mut h, id, true), [], "{end:?}: once");
     }
-
     for key in [Key::Enter, Key::F2] {
         h.ui_mut().set_focus(id);
-        h.frame(|ui| {
-            record(ui, id, true);
-        });
+        frame(&mut h, id, true);
         h.key(key);
-        h.frame(|ui| {
-            record(ui, id, true);
-        });
+        frame(&mut h, id, true);
         assert!(EditableLabel::is_editing(h.ui(), id), "{key:?} opens it");
-        EditableLabel::stop_editing(h.ui_mut(), id, EditEnd::Canceled);
-        h.frame(|ui| {
-            record(ui, id, true);
-        });
+        stop(&mut h, EditEnd::Canceled);
+        frame(&mut h, id, true);
     }
 }
 
-/// A label reopened in the frame of its commit starts from the text: over `Alpha`, `B` and Enter,
+/// A label reopened by the answer to its commit starts from the text: over `Alpha`, `B` and Enter,
 /// which the caller refuses, reopening at once shows `Alpha` all selected, so `C` replaces it.
 #[test]
 fn an_editor_reopened_on_its_commit_starts_from_the_text() {
-    let id = WidgetId::from_hash("label-reopen");
-    let mut h = harness();
-    h.frame(|ui| {
-        record(ui, id, true);
-    });
-    open(&mut h, id, true);
-    h.key(Key::Char('B'));
-    h.frame(|ui| {
-        record(ui, id, true);
-    });
-    h.key(Key::Enter);
-    let committed = h.frame_value(|ui| {
-        let shown = record(ui, id, true);
-        if shown.committed {
-            EditableLabel::start_editing(ui, id);
+    /// Refuses the first commit and opens the editor again.
+    #[derive(Default)]
+    struct Insists(Vec<Typed>);
+
+    impl App for Insists {
+        type Action = Typed;
+
+        fn update(
+            &mut self,
+            _: &Window,
+            typed: vec::Drain<'_, Typed>,
+            commands: &mut Commands<Typed>,
+        ) {
+            for typed in typed {
+                if typed == committed("B") {
+                    EditableLabel::start_editing(commands, WidgetId::from_hash("label-reopen"));
+                }
+                self.0.push(typed);
+            }
         }
-        shown
-    });
-    assert_eq!(committed.committed_text.as_deref(), Some("B"));
-    assert!(h.frame_value(|ui| record(ui, id, true)).editing);
+
+        fn record(&self, frame: Frame<'_, Typed>) {
+            record(frame.keep(), WidgetId::from_hash("label-reopen"), true);
+        }
+    }
+
+    let id = WidgetId::from_hash("label-reopen");
+    let mut app = Insists::default();
+    let mut h = harness();
+    h.frame_app(&mut app);
+    start_editing(&mut h, id);
+    h.frame_app(&mut app);
+    h.key(Key::Char('B'));
+    h.key(Key::Enter);
+    h.frame_app(&mut app);
+    assert_eq!(app.0.last(), Some(&Ended(EditEnd::Submitted)));
+    assert!(EditableLabel::is_editing(h.ui(), id));
+    h.frame_app(&mut app);
     assert_eq!(TextEdit::draft(h.ui(), id), Some("Alpha"));
     h.key(Key::Char('C'));
-    h.frame(|ui| {
-        record(ui, id, true);
-    });
     h.key(Key::Enter);
-    let committed = h.frame_value(|ui| record(ui, id, true));
-    assert_eq!(committed.committed_text.as_deref(), Some("C"));
+    h.frame_app(&mut app);
+    let want = [committed("C"), Ended(EditEnd::Submitted)];
+    assert_eq!(app.0[app.0.len() - 2..], want);
 }

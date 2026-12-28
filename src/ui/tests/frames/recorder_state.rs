@@ -1,15 +1,15 @@
 //! Theme sharing, and a subtree disabled between frames.
 
-use crate::theme::color_scheme::ColorScheme;
+use glam::Vec2;
 
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::paint::chrome::Chrome;
+use crate::theme::color_scheme::ColorScheme;
 use crate::ui::tests::support::{self, SURFACE};
 use crate::widget_core::configure::Configure;
 use crate::widgets::{button::Button, panel::Panel};
-use glam::Vec2;
 
 /// `response_for`'s interaction half routes against the one-frame-stale cascade, so on the frame a
 /// subtree becomes disabled a widget could see `hovered`/`clicked` with `disabled == true`, which
@@ -79,7 +79,7 @@ fn freshly_disabled_subtree_masks_stale_interactions() {
 
 /// The theme accessors' `Rc` sharing: reads hand back a handle (a refcount bump, not a copy) and
 /// writes are copy-on-write, so a live handle keeps its values. The `ptr_eq` assertion matters: if
-/// `Ui::theme` returned `&Theme`, every `ui.theme().clone()` would still compile and silently
+/// `Window::theme` returned `&Theme`, every `ui.theme().clone()` would still compile and silently
 /// deep-copy the theme per widget per frame.
 #[test]
 fn theme_reads_share_and_writes_copy_on_write() {
@@ -122,8 +122,6 @@ fn theme_reads_share_and_writes_copy_on_write() {
     // `set_scheme_theme` takes the handle, so swapping themes is a move.
     let swapped: Rc<Theme> = Rc::new(support::still_theme(ColorScheme::Dark));
     let swapped_ptr = Rc::as_ptr(&swapped);
-    h.ui_mut()
-        .set_scheme_theme(ColorScheme::Dark, swapped)
-        .unwrap();
+    h.set_scheme_theme(ColorScheme::Dark, swapped).unwrap();
     assert_eq!(Rc::as_ptr(h.ui().theme()), swapped_ptr);
 }

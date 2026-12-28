@@ -1,5 +1,7 @@
 //! Inventory of the per-frame types whose `size`/`align` must not drift silently.
 
+use std::convert::Infallible;
+
 use crate::animation::animation_row::AnimationRow;
 use crate::cascade::cascade_input_hash::CascadeInputHash;
 use crate::cascade::paint::Paint;
@@ -10,7 +12,6 @@ use crate::common::span::Span;
 use crate::damage::node_snapshot::NodeSnapshot;
 use crate::damage::region::{CollapsedDamage, DamageRegion};
 use crate::gpu::pipeline::raster_pipeline::raster_quad::{RasterQuad, SpunRasterQuad};
-use crate::input::target_scroll_delta::TargetScrollDelta;
 use crate::layout::cache::measure_snapshot::MeasureSnapshot;
 use crate::primitives::brush::Brush;
 use crate::primitives::brush::gradient::Gradient;
@@ -79,7 +80,7 @@ use crate::theme::look::WidgetLook;
 use crate::theme::look::animated_look::AnimatedLook;
 use crate::theme::look::look_plan::LookPlan;
 use crate::theme::text_style::TextStyle;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::ui::window_frames::WindowFrames;
 use crate::widget_core::widget::Widget;
 use crate::widgets::block::Block;
@@ -128,12 +129,12 @@ const fn pin<T>(name: &'static str, want_size: usize, want_align: usize) -> Pin 
 
 /// Expected `size_of::<Ui>()` under `cfg(test)`, one value for both profiles: the scene's
 /// `cfg(debug_assertions)` check fields sit on each plane's `Tree`, which `Forest` heap-allocates.
-const UI_SIZE: usize = 3248;
+const UI_SIZE: usize = 3272;
 
 /// Expected `size_of::<WindowFrames>()` under `cfg(test)`, the only build this module compiles
 /// in. Test-only and bench-only cells are zero-sized in release, so read it as a drift tripwire,
 /// not the shipped footprint.
-const WINDOW_FRAMES_SIZE: usize = 6496;
+const WINDOW_FRAMES_SIZE: usize = 7232;
 
 /// The per-frame hot-struct inventory, one `pin::<Type>(name, size, align)` per row, driving
 /// [`print_hot_struct_sizes`] (`#[ignore]`; prints the live table) and
@@ -145,7 +146,7 @@ const PINS: &[Pin] = &[
     // an `Rc` measured -6% on `integration/frame/cpu/cached` and `integration/frame/cpu/partial`.
     pin::<Ui>("ui::Ui", UI_SIZE, 8),
     // Beside `Ui`, so growth here alone is cache growth and not recorder growth.
-    pin::<WindowFrames>("ui::WindowFrames", WINDOW_FRAMES_SIZE, 8),
+    pin::<WindowFrames<Infallible>>("ui::WindowFrames", WINDOW_FRAMES_SIZE, 8),
     pin::<NodeRecord>("scene::NodeRecord", 72, 8),
     pin::<IdEntry>("scene::IdEntry", 56, 8),
     pin::<Option<WidgetId>>("primitives::Option<WidgetId>", 8, 8),
@@ -194,7 +195,7 @@ const PINS: &[Pin] = &[
     pin::<TextStyle>("theme::TextStyle", 92, 4),
     pin::<FontFamily>("text::FontFamily", 64, 1),
     // Every `show` returns one.
-    pin::<Response>("input::Response", 160, 8),
+    pin::<Response>("input::Response", 128, 8),
     // Align 2, so embedding either in `QuadInstance` keeps its alignment at 4 and
     // `Pod` free of padding.
     pin::<Spacing>("primitives::Spacing", 8, 2),
@@ -218,24 +219,24 @@ const PINS: &[Pin] = &[
             for<'a> fn(&'a &'static str) -> &'a str,
         >,
     >("widgets::ComboBox", 184, 8),
-    pin::<DragValue<'static>>("widgets::DragValue", 232, 8),
+    pin::<DragValue<'static, f64>>("widgets::DragValue", 224, 8),
     pin::<RadioGroup<'static, u8>>("widgets::RadioGroup<u8>", 160, 8),
     pin::<TextEdit<'static>>("widgets::TextEdit", 320, 8),
     pin::<Text<'static>>("widgets::Text", 272, 8),
-    pin::<Slider<'static>>("widgets::Slider", 192, 8),
+    pin::<Slider<'static, f64>>("widgets::Slider", 184, 8),
     pin::<ProgressBar<'static>>("widgets::ProgressBar", 144, 8),
     pin::<Splitter<'static>>("widgets::Splitter", 176, 8),
     pin::<Panel>("widgets::Panel", 256, 8),
     pin::<Block>("widgets::Block", 256, 8),
-    pin::<Grid>("widgets::Grid", 256, 8),
-    pin::<Scroll<'static>>("widgets::Scroll", 320, 8),
+    pin::<Grid<'_>>("widgets::Grid", 288, 8),
+    pin::<Scroll<'static>>("widgets::Scroll", 328, 8),
     pin::<Separator<'static>>("widgets::Separator", 160, 8),
     pin::<Spinner<'static>>("widgets::Spinner", 168, 8),
-    pin::<Popup<'static>>("widgets::Popup", 472, 8),
+    pin::<Popup<'static>>("widgets::Popup", 352, 8),
     pin::<Modal<'static>>("widgets::Modal", 400, 8),
-    pin::<Tooltip<'static>>("widgets::Tooltip", 472, 8),
+    pin::<Tooltip<'static>>("widgets::Tooltip", 440, 8),
     pin::<GpuView>("widgets::GpuView", 152, 8),
-    pin::<Menu<'static>>("widgets::Menu", 552, 8),
+    pin::<Menu<'static>>("widgets::Menu", 416, 8),
     pin::<MenuItem<'static>>("widgets::MenuItem", 176, 8),
     pin::<ShapedText>("layout::ShapedText", 40, 8),
     pin::<TextShapeKey>("text::TextShapeKey", 24, 8),
@@ -247,7 +248,6 @@ const PINS: &[Pin] = &[
     pin::<HitRow>("cascade::HitRow", 32, 8),
     pin::<Paint>("cascade::Paint", 24, 8),
     pin::<Widget>("widget_core::Widget", 128, 8),
-    pin::<TargetScrollDelta>("input::TargetScrollDelta", 48, 8),
     pin::<DamageRegion>("damage::DamageRegion", 132, 4),
     pin::<CollapsedDamage>("damage::CollapsedDamage", 136, 4),
     pin::<NodeSnapshot>("damage::node_snapshot::NodeSnapshot", 48, 8),

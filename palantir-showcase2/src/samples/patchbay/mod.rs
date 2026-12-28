@@ -1,22 +1,23 @@
 //! Patchbay: a patch of small signal nodes, wired by hand, and a monitor of what comes out.
 
-mod board;
+pub(crate) mod board;
 mod dial;
 mod patch;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Align, Button, Configure, Panel, Rect, Scroll, Shape, ShortcutMods, SizeSpec, Sizing, Stroke,
-    Text, Ui, VAlign, WidgetId, fmt,
+    Align, Button, ClipMode, Configure, Panel, Rect, Scroll, Shape, ShortcutMods, SizeSpec, Sizing,
+    Stroke, Text, VAlign, WidgetId, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Gesture, PageKind, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
 use crate::samples::part::Part;
-use crate::samples::patchbay::board::Board;
+use crate::samples::patchbay::board::{Board, PatchbayAction};
 use crate::samples::patchbay::dial::Dial;
 
 pub(crate) const ENTRY: &Entry = &Entry {
@@ -29,40 +30,30 @@ pub(crate) const ENTRY: &Entry = &Entry {
         Gesture::Wheel(ShortcutMods::CTRL),
     ],
     source: source!("src/samples/patchbay/mod.rs"),
+    prepare: |app| app.samples.patchbay.prepare(),
     show,
 };
 
-#[derive(Debug, Default)]
-struct Patchbay {
-    board: Board,
-    line: Vec<Vec2>,
+fn show(ui: &mut Ui, app: &AppState, k: Kit) {
+    let board = &app.samples.patchbay;
+    Panel::vstack()
+        .size(SizeSpec::FILL)
+        .gap(M.space.lg)
+        .show(ui, |ui| {
+            Part::of(Page::Overlays, SizeSpec::FILL_W)
+                .show(ui, app, k, |ui, _| toolbar(ui, k, board));
+            Part::of(Page::Scroll, SizeSpec::FILL)
+                .inside()
+                .show(ui, app, k, |ui, app| {
+                    Part::of(Page::Drag, SizeSpec::FILL)
+                        .inside_foot()
+                        .show(ui, app, k, |ui, _| view(ui, k, board));
+                });
+            monitor(ui, app, k, board);
+        });
 }
 
-fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
-    ui.with_singleton::<Patchbay, _>(|ui, state| {
-        state.board.edit(ui);
-        Panel::vstack()
-            .size(SizeSpec::FILL)
-            .gap(M.space.lg)
-            .show(ui, |ui| {
-                Part::of(Page::Overlays, SizeSpec::FILL_W)
-                    .show(ui, app, k, |ui, _| toolbar(ui, k, &mut state.board));
-                Part::of(Page::Scroll, SizeSpec::FILL)
-                    .inside()
-                    .show(ui, app, k, |ui, app| {
-                        Part::of(Page::Drag, SizeSpec::FILL).inside_foot().show(
-                            ui,
-                            app,
-                            k,
-                            |ui, _| view(ui, k, &mut state.board),
-                        );
-                    });
-                monitor(ui, app, k, state);
-            });
-    });
-}
-
-fn toolbar(ui: &mut Ui, k: Kit, board: &mut Board) {
+fn toolbar(ui: &mut Ui, k: Kit, board: &Board) {
     Panel::hstack()
         .size(SizeSpec::FILL_W)
         .gap(M.space.sm)
@@ -71,22 +62,21 @@ fn toolbar(ui: &mut Ui, k: Kit, board: &mut Board) {
             let viewport = ui.tracked_size(board::view_id());
             let add = Button::new().label("Add node ▾").show(ui);
             board.add_menu(ui, &add, viewport);
-            if Button::new().label("Show all").show(ui).clicked()
-                && let Some(viewport) = viewport
-            {
-                board.frame(ui, viewport);
-            }
+            Button::new()
+                .label("Show all")
+                .show(ui)
+                .on_click(ui, |_| Action::Patchbay(PatchbayAction::ShowAll));
             let zoom = 100.0 * Scroll::zoom(ui, board::view_id());
             let zoom = fmt!(ui, "{zoom:.0}%");
             Text::new(zoom).style(&k.t.mono(k.t.ink_dim)).show(ui);
         });
 }
 
-fn view(ui: &mut Ui, k: Kit, board: &mut Board) {
+fn view(ui: &mut Ui, k: Kit, board: &Board) {
     Panel::zstack()
         .size(SizeSpec::FILL)
         .chrome(k.t.card())
-        .clip_rounded()
+        .clip(ClipMode::Rounded)
         .show(ui, |ui| board.show(ui, k));
 }
 
@@ -94,10 +84,10 @@ const MONITOR_H: f32 = 132.0;
 const LEVEL: f32 = 64.0;
 
 /// What comes out of the patch, beside the dial of its level.
-fn monitor(ui: &mut Ui, app: &mut AppState, k: Kit, state: &mut Patchbay) {
+fn monitor(ui: &mut Ui, app: &AppState, k: Kit, board: &Board) {
     Panel::hstack()
         .id_salt("monitor")
-        .size((Sizing::FILL, Sizing::fixed(MONITOR_H)))
+        .size((Sizing::FILL, MONITOR_H))
         .padding(M.space.lg)
         .gap(M.space.xl)
         .chrome(k.t.card())
@@ -105,14 +95,14 @@ fn monitor(ui: &mut Ui, app: &mut AppState, k: Kit, state: &mut Patchbay) {
         .show(ui, |ui| {
             Part::of(Page::Strokes, SizeSpec::FILL)
                 .inside()
-                .show(ui, app, k, |ui, _| screen(ui, k, state));
+                .show(ui, app, k, |ui, _| screen(ui, k, board));
             Part::of(Page::CustomWidget, SizeSpec::HUG)
                 .small()
-                .show(ui, app, k, |ui, _| level(ui, k, &mut state.board));
+                .show(ui, app, k, |ui, _| level(ui, k, board));
         });
 }
 
-fn screen(ui: &mut Ui, k: Kit, state: &mut Patchbay) {
+fn screen(ui: &mut Ui, k: Kit, board: &Board) {
     let id = WidgetId::from_hash("showcase::patchbay::screen");
     let size = ui.tracked_size(id);
     Panel::canvas().id(id).size(SizeSpec::FILL).show(ui, |ui| {
@@ -124,17 +114,22 @@ fn screen(ui: &mut Ui, k: Kit, state: &mut Patchbay) {
         }
         let area = Rect::new(0.0, 0.0, size.w, size.h);
         let stroke = Stroke::new(k.t.accent, 2.0);
-        board::trace(ui, &mut state.line, state.board.out(), area, stroke);
+        board::trace(ui, board.out(), area, stroke);
     });
 }
 
-fn level(ui: &mut Ui, k: Kit, board: &mut Board) {
-    let out = board.patch.out_mut();
+fn level(ui: &mut Ui, k: Kit, board: &Board) {
+    let out = board.patch.out();
+    let id = out.id;
     Panel::vstack()
         .gap(M.space.xs)
         .child_align(Align::CENTER)
         .show(ui, |ui| {
-            Dial::new(&mut out.knob, LEVEL).show(ui, k);
+            Dial::new(out.knob, LEVEL)
+                .show(ui, k)
+                .on_event(ui, move |knob| {
+                    Action::Patchbay(PatchbayAction::Turn(id, knob))
+                });
             let percent = 100.0 * out.knob;
             let level = fmt!(ui, "{} {percent:.0}%", out.kind.knob());
             Text::new(level).style(&k.t.caption()).show(ui);

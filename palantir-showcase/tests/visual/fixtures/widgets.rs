@@ -1,12 +1,13 @@
 //! Per-widget fixtures: the smallest scene exercising one widget's render path.
 
 use palantir::glam::{UVec2, Vec2};
+use palantir::internals::Ui;
 use palantir::{
-    AnimationSpec, Axis, Block, Border, Button, Checkbox, Chrome, ColorCoords, ColorField,
-    ColorModel, ColorPicker, ColorScheme, ColorStrip, ComboBox, Configure, Corners, DragValue,
-    Image, InputEvent, Key, KeyText, Modal, Paint, Panel, ProgressBar, RadioGroup, RadioLook, Rect,
-    RgbaF32, Shape, SizeSpec, Sizing, Slider, Spinner, SrgbaU8, SwatchRow, Switch, Text, TextEdit,
-    Ui,
+    AnimationSpec, Axis, Block, Border, Button, Checkbox, Chrome, ClipMode, ColorCoords,
+    ColorField, ColorModel, ColorPicker, ColorScheme, ColorStrip, ComboBox, Configure, Corners,
+    DragValue, Image, InputEvent, Key, KeyText, Modal, Paint, Panel, ProgressBar, RadioGroup,
+    RadioLook, Rect, RgbaF32, Shape, SizeSpec, Sizing, Slider, Spinner, SrgbaU8, SwatchRow, Switch,
+    Text, TextEdit,
 };
 
 use crate::fixtures;
@@ -35,7 +36,7 @@ fn green_rim(width: f32, corners: Corners) -> Chrome {
 
 /// `panel` clipping a black child that fills it to its own rounded background.
 fn rounded_clip(ui: &mut Ui, panel: Panel) {
-    panel.clip_rounded().show(ui, |ui| {
+    panel.clip(ClipMode::Rounded).show(ui, |ui| {
         Block::new()
             .id_salt("inner")
             .size(SizeSpec::FILL)
@@ -66,7 +67,7 @@ fn frame_filled_with_border_matches_golden() {
                 .id_salt("card")
                 .size(SizeSpec::FILL)
                 .chrome(
-                    Chrome::rounded(RgbaF32::srgb(0.20, 0.30, 0.55), Corners::all(16.0))
+                    Chrome::rounded(RgbaF32::srgb(0.20, 0.30, 0.55), 16.0)
                         .with_border(Border::new(RgbaF32::srgb(0.65, 0.80, 1.00), 2.0)),
                 )
                 .show(ui);
@@ -135,7 +136,7 @@ fn rounded_clip_partially_offscreen() -> Image {
                 let panel = Panel::zstack()
                     .id_salt("rounded")
                     .at(Vec2::new(-6.0, -6.0))
-                    .size((Sizing::fixed(200.0), Sizing::fixed(150.0)))
+                    .size((200.0, 150.0))
                     .chrome(green_rim(4.0, Corners::all(24.0)));
                 rounded_clip(ui, panel);
             });
@@ -176,11 +177,8 @@ fn rounded_clip_survives_surface_resize() {
             Panel::zstack()
                 .id_salt("rounded")
                 .size(SizeSpec::FILL)
-                .chrome(Chrome::rounded(
-                    RgbaF32::srgb(0.2, 0.2, 0.3),
-                    Corners::all(8.0),
-                ))
-                .clip_rounded()
+                .chrome(Chrome::rounded(RgbaF32::srgb(0.2, 0.2, 0.3), 8.0))
+                .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
                     Block::new()
                         .id_salt("square")
@@ -236,8 +234,8 @@ fn toggle_switch_states_matches_golden() {
             .gap(16.0)
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                for (salt, mut on) in [("on", true), ("off", false)] {
-                    Switch::new(&mut on)
+                for (salt, on) in [("on", true), ("off", false)] {
+                    Switch::new(on)
                         .id_salt(salt)
                         .label(salt)
                         .style(&style)
@@ -271,22 +269,20 @@ fn light_theme_widgets_match_golden() {
                             .show(ui);
                     });
                     Panel::hstack().auto_id().gap(12.0).show(ui, |ui| {
-                        for (salt, mut on) in [("check on", true), ("check off", false)] {
-                            Checkbox::new(&mut on).id_salt(salt).label(salt).show(ui);
+                        for (salt, on) in [("check on", true), ("check off", false)] {
+                            Checkbox::new(on).id_salt(salt).label(salt).show(ui);
                         }
-                        let mut pick = 0;
-                        RadioGroup::new(&mut pick)
+                        RadioGroup::new(&0)
                             .id_salt("radio")
                             .show(ui, |ui, options| {
                                 options.option(0).label("radio").show(ui);
                             });
                     });
-                    let mut segment = 1;
-                    RadioGroup::new(&mut segment)
+                    RadioGroup::new(&1)
                         .axis(Axis::X)
                         .look(RadioLook::Segment(None))
                         .id_salt("segments")
-                        .size((Sizing::fixed(240.0), Sizing::HUG))
+                        .size((240.0, Sizing::HUG))
                         .show(ui, |ui, options| {
                             for (value, label) in ["Auto", "Light", "Dark"].into_iter().enumerate()
                             {
@@ -294,16 +290,16 @@ fn light_theme_widgets_match_golden() {
                             }
                         });
                     Panel::hstack().auto_id().gap(12.0).show(ui, |ui| {
-                        for (salt, mut on) in [("on", true), ("off", false)] {
-                            Switch::new(&mut on).id_salt(salt).label(salt).show(ui);
+                        for (salt, on) in [("on", true), ("off", false)] {
+                            Switch::new(on).id_salt(salt).label(salt).show(ui);
                         }
                     });
-                    TextEdit::new(&mut String::new())
+                    TextEdit::new("")
                         .id_salt("field")
                         .placeholder("Search")
-                        .size((Sizing::fixed(200.0), Sizing::HUG))
+                        .size((200.0, Sizing::HUG))
                         .show(ui);
-                    Slider::new(&mut 0.3, 0.0..=1.0).id_salt("slider").show(ui);
+                    Slider::new(0.3, 0.0..=1.0).id_salt("slider").show(ui);
                     ProgressBar::new(0.5).id_salt("progress").show(ui);
                 });
         })
@@ -328,7 +324,7 @@ fn spinner_matches_golden() {
 fn slider_thirty_percent_matches_golden() {
     GoldenName::SliderThirtyPercent.assert_scene(UVec2::new(240, 60), |ui| {
         padded(ui, 20.0, |ui| {
-            Slider::new(&mut 0.3, 0.0..=1.0).id_salt("sl").show(ui);
+            Slider::new(0.3, 0.0..=1.0).id_salt("sl").show(ui);
         });
     });
 }
@@ -338,10 +334,10 @@ fn slider_thirty_percent_matches_golden() {
 fn drag_value_matches_golden() {
     GoldenName::DragValue.assert_scene(UVec2::new(140, 64), |ui| {
         padded(ui, 16.0, |ui| {
-            DragValue::new(&mut 42.5)
+            DragValue::new(42.5)
                 .decimals(1)
                 .suffix(" px")
-                .size((Sizing::fixed(100.0), Sizing::HUG))
+                .size((100.0, Sizing::HUG))
                 .id_salt("dv")
                 .show(ui);
         });
@@ -354,11 +350,11 @@ fn drag_value_matches_golden() {
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn combo_box_closed_matches_golden() {
     let options = ["Apple", "Banana", "Cherry"];
-    let mut selected = options[1];
+    let selected = options[1];
     GoldenName::ComboBoxClosed.assert_scene(UVec2::new(220, 70), |ui| {
         padded(ui, 16.0, |ui| {
-            ComboBox::new(&mut selected, options)
-                .size((Sizing::fixed(160.0), Sizing::HUG))
+            ComboBox::new(&selected, options, |text| *text)
+                .size((160.0, Sizing::HUG))
                 .id_salt("cb")
                 .show(ui);
         });
@@ -394,18 +390,16 @@ fn color_field_and_bars_match_golden() {
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
                 for model in ColorModel::ALL {
-                    let mut coords = ColorCoords::from_color(RgbaF32::hex(0x2b7fd4), model, 0.0);
+                    let coords = ColorCoords::from_color(RgbaF32::hex(0x2b7fd4), model, 0.0);
                     Panel::vstack()
                         .id_salt(model)
                         .gap(8.0)
                         .size(SizeSpec::HUG)
                         .show(ui, |ui| {
-                            ColorField::new(&mut coords).id_salt("field").show(ui);
-                            ColorStrip::hue(&mut coords).id_salt("hue").show(ui);
-                            let mut translucent = coords.to_color().with_alpha(0.6);
-                            ColorStrip::alpha(&mut translucent)
-                                .id_salt("alpha")
-                                .show(ui);
+                            ColorField::new(coords).id_salt("field").show(ui);
+                            ColorStrip::hue(coords).id_salt("hue").show(ui);
+                            let translucent = coords.to_color().with_alpha(0.6);
+                            ColorStrip::alpha(translucent).id_salt("alpha").show(ui);
                         });
                 }
             });
@@ -418,9 +412,9 @@ fn color_field_and_bars_match_golden() {
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn color_picker_panel_matches_golden() {
     GoldenName::ColorPickerPanel.assert_scene(UVec2::new(280, 500), |ui| {
-        let mut color = RgbaF32::hex(0x4cd3ff).with_alpha(0.75);
+        let color = RgbaF32::hex(0x4cd3ff).with_alpha(0.75);
         padded(ui, 12.0, |ui| {
-            ColorPicker::new(&mut color)
+            ColorPicker::new(color)
                 .alpha(true)
                 .swatches(SwatchRow::History)
                 .id_salt("picker")
@@ -448,7 +442,7 @@ fn focus_ring_matches_golden() {
                     .size(SizeSpec::FILL)
                     .focusable(true)
                     .chrome(
-                        Chrome::rounded(RgbaF32::srgb(0.20, 0.30, 0.55), Corners::all(10.0))
+                        Chrome::rounded(RgbaF32::srgb(0.20, 0.30, 0.55), 10.0)
                             .with_border(Border::new(RgbaF32::srgb(0.65, 0.80, 1.00), 1.0)),
                     )
                     .show(ui);
@@ -477,9 +471,8 @@ fn focus_ring_matches_golden() {
 fn focus_ring_over_content_matches_golden() {
     let mut h = VisualRig::new(UVec2::new(48, 48));
     let scene = |ui: &mut Ui| {
-        let mut checked = true;
         Panel::zstack().auto_id().padding(16.0).show(ui, |ui| {
-            Checkbox::new(&mut checked).id_salt("bare").show(ui);
+            Checkbox::new(true).id_salt("bare").show(ui);
         });
     };
     h.frame(scene);

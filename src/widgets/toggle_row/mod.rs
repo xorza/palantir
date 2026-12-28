@@ -2,20 +2,27 @@
 
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::response::Response;
+use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::VAlign;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::text::text_input::TextInput;
-use crate::theme::check_state::CheckState;
-use crate::theme::look::theme_slot::ThemeSlot;
+use crate::theme::selection::Selection;
+use crate::theme::text_style::TextStyle;
 use crate::theme::toggle::ToggleTheme;
-use crate::ui::Ui;
+use crate::ui::edit::Edit;
+use crate::ui::recorder::Recorder;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::value_response::ValueResponse;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
-use crate::widgets::glyph::Glyph;
+use crate::widgets::glyph;
+use crate::widgets::glyph::GlyphPaint;
 use crate::widgets::text::Text;
 
 /// What [`Checkbox`](crate::Checkbox), the options of a [`RadioGroup`](crate::RadioGroup) and
@@ -28,53 +35,38 @@ pub(crate) struct ToggleRow<'a> {
     pub(crate) label: TextInput<'a>,
 }
 
-/// What sets one toggle apart from its siblings: how an activation moves its bound value, its box
-/// and what paints inside the box.
-pub(crate) trait ToggleFace {
-    type Theme;
-    /// The part of `theme` every toggle has.
-    fn shared(theme: &Self::Theme) -> &ToggleTheme;
-    fn settle(self, activated: bool) -> Settled;
-    /// The box child; [`ToggleRow::show`] stamps its id and chrome onto it. A square of the
-    /// [box's side](ToggleTheme::box_side) unless the toggle draws another shape.
-    fn boxed(theme: &Self::Theme) -> Widget {
-        let side = Sizing::fixed(Self::shared(theme).box_side());
-        Widget::leaf().size((side, side))
-    }
+/// What sets one toggle apart from its siblings beside what paints inside its box.
+#[derive(Debug)]
+pub(crate) struct ToggleFace<'a> {
+    /// The part of the toggle's theme every toggle has.
+    pub(crate) theme: &'a ToggleTheme,
+    /// The box child; [`ToggleRow::show`] stamps its id and chrome onto it.
+    pub(crate) boxed: Widget,
     /// Corner radius forced onto the box chrome so the radio pip and the switch track read as
     /// pills whatever the theme sets; `None` keeps the theme's.
-    fn pill(theme: &Self::Theme) -> Option<f32>;
-    fn paint(ui: &mut Ui, toggle: ToggleBox<'_, Self::Theme>);
+    pub(crate) pill: Option<f32>,
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct ToggleBox<'a, T> {
-    /// The box's id derives from it.
-    pub(crate) id: WidgetId,
-    pub(crate) theme: &'a T,
-    /// The box's resolved chrome, as the switch insets its knob by the animating border width.
-    pub(crate) chrome: &'a Chrome,
-    pub(crate) checked: bool,
-    pub(crate) disabled: bool,
-}
-
-/// What an activation did to a toggle's bound value.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Settled {
-    pub(crate) checked: bool,
-    pub(crate) changed: bool,
-}
-
-impl Settled {
-    pub(crate) const fn flip(value: &mut bool, activated: bool) -> Self {
-        if activated {
-            *value = !*value;
-        }
+impl<'a> ToggleFace<'a> {
+    /// A square box of the [side](ToggleTheme::box_side) `theme` gives, its corners the theme's.
+    pub(crate) fn square(theme: &'a ToggleTheme) -> Self {
+        let side = Sizing::fixed(theme.box_side());
         Self {
-            checked: *value,
-            changed: activated,
+            theme,
+            boxed: Widget::leaf().size((side, side)),
+            pill: None,
         }
     }
+}
+
+/// The box of a toggle as it records, which what paints inside it reads.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ToggleBox<'a> {
+    /// The toggle's, which the ids inside the box derive from.
+    pub(crate) id: WidgetId,
+    /// The box's resolved chrome, as the switch insets its knob by the animating border width.
+    pub(crate) chrome: &'a Chrome,
+    pub(crate) disabled: bool,
 }
 
 impl ToggleRow<'_> {
@@ -86,52 +78,48 @@ impl ToggleRow<'_> {
         }
     }
 
-    /// Records the row for `face` in the look of `theme`, with `glyph` between the box and the label
-    /// (a radio option shows one). A click or Space activates it, and a move commits at once
-    /// (`committed == changed`).
+    /// Records the row of the toggle `face` sets apart, `paint` drawing inside its box, with
+    /// `glyph` between the box and the label (a radio option shows one). A click or Space activates
+    /// it.
     #[track_caller]
-    pub(crate) fn show<F: ToggleFace>(
+    pub(crate) fn show(
         self,
-        ui: &mut Ui,
-        theme: &F::Theme,
-        face: F,
-        glyph: impl Glyph,
-    ) -> ValueResponse {
+        ui: &mut Recorder,
+        face: ToggleFace<'_>,
+        checked: bool,
+        glyph: Option<impl GlyphPaint>,
+        paint: impl FnOnce(&mut Recorder, ToggleBox<'_>),
+    ) -> Response {
+        let ToggleFace { theme, boxed, pill } = face;
         let Self { mut widget, label } = self;
         let response = widget.activation_response(ui, Activation::Toggle);
         let id = response.id;
-        let Settled { checked, changed } = face.settle(response.clicked());
 
         let ambient = ui.theme().text;
-        let slot = F::shared(theme);
-        let plan = slot.plan(&response, CheckState::from(checked), ambient);
+        let plan = theme.plan(&response, Selection::from(checked), ambient);
         let mut look = widget.wear(ui, plan);
-        if let Some(radius) = F::pill(theme) {
+        if let Some(radius) = pill {
             look.chrome.corners = Corners::all(radius);
         }
         // The box wears it inside the row's body, a closure, where a panic loses the caller's line.
         look.chrome.validate();
         widget
             .configure()
-            .default_gap(slot.gap)
+            .default_gap(theme.gap)
             .default_child_align(VAlign::Center);
 
         widget.record(ui, None, |ui| {
-            F::boxed(theme)
+            boxed
                 .id(id.with("box"))
                 .record(ui, Some(&look.chrome), |ui| {
-                    F::paint(
-                        ui,
-                        ToggleBox {
-                            id,
-                            theme,
-                            chrome: &look.chrome,
-                            checked,
-                            disabled: response.disabled,
-                        },
-                    );
+                    let toggle = ToggleBox {
+                        id,
+                        chrome: &look.chrome,
+                        disabled: response.disabled,
+                    };
+                    paint(ui, toggle);
                 });
-            glyph.record(ui, id.with("icon"), &look.text);
+            glyph::record(ui, id.with("icon"), &look.text, glyph);
             if !label.is_empty() {
                 Text::new(label)
                     .id(id.with("label"))
@@ -140,7 +128,30 @@ impl ToggleRow<'_> {
                     .show(ui);
             }
         });
-        ValueResponse::pick(response, changed)
+        response
+    }
+
+    /// [`Self::show`] for a toggle of a bool that is `on`, which an activation flips.
+    #[track_caller]
+    pub(crate) fn show_flip(
+        self,
+        ui: &mut Recorder,
+        face: ToggleFace<'_>,
+        on: bool,
+        paint: impl FnOnce(&mut Recorder, ToggleBox<'_>),
+    ) -> Response<Edit<bool>> {
+        let glyph = None::<fn(&mut Recorder, &TextStyle)>;
+        let response = self.show(ui, face, on, glyph, paint);
+        ui.handle(On::Input(response.id), response.id, on, flip);
+        response.making()
+    }
+}
+
+/// Flip a toggle that is `on` as it is clicked.
+fn flip(on: &mut bool, (): &mut (), input: WidgetInput<'_>, ctx: &mut HandlerCtx<'_, Edit<bool>>) {
+    if let WidgetInput::Click(PointerButton::Left, _) = input {
+        *on = !*on;
+        Edit::step(*on, ctx.events);
     }
 }
 

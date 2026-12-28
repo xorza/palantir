@@ -1,8 +1,6 @@
 use crate::internals::panic_probe;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::*;
-use crate::primitives::math::lerp::Lerp;
-use crate::primitives::packed::serde::LaneCodec;
 use crate::primitives::packed::serde::test_internals::{from_ron, ron_text};
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -17,13 +15,13 @@ fn an_edge_past_f16_is_refused_where_it_is_built() {
             let mut lanes = [1.0, 2.0, 3.0, 4.0];
             lanes[lane] = bad;
             let [left, top, right, bottom] = lanes;
-            panic_probe::assert_panics_with(Spacing::LANE_RULE, || {
+            panic_probe::assert_panics_with(Spacing::LANES.rule, || {
                 Spacing::new(left, top, right, bottom)
             });
         }
-        panic_probe::assert_panics_with(Spacing::LANE_RULE, || Spacing::all(bad));
-        panic_probe::assert_panics_with(Spacing::LANE_RULE, || Spacing::xy(1.0, bad));
-        panic_probe::assert_panics_with(Spacing::LANE_RULE, || Spacing::new(1.0, 2.0, 3.0, bad));
+        panic_probe::assert_panics_with(Spacing::LANES.rule, || Spacing::all(bad));
+        panic_probe::assert_panics_with(Spacing::LANES.rule, || Spacing::xy(1.0, bad));
+        panic_probe::assert_panics_with(Spacing::LANES.rule, || Spacing::new(1.0, 2.0, 3.0, bad));
     }
     assert_eq!(
         Spacing::new(65519.0, -65519.0, 0.0, 1.0).to_array(),
@@ -44,7 +42,7 @@ fn a_bad_spacing_panics_at_the_call_site() {
         (line!(), || _ = Spacing::from((f32::NAN, 1.0))),
     ];
     for (n, (line, record)) in cases.into_iter().enumerate() {
-        let site = panic_probe::panic_site(Spacing::LANE_RULE, record);
+        let site = panic_probe::panic_site(Spacing::LANES.rule, record);
         assert_eq!(site, format!("{}:{line}", file!()), "case {n}");
     }
 }
@@ -63,7 +61,7 @@ fn a_derived_spacing_saturates_at_the_f16_range() {
         (wide + Spacing::new(60000.0, -60000.0, 2.0, 0.0)).to_array(),
         [65504.0, -65504.0, 3.0, 0.0]
     );
-    panic_probe::assert_panics_with(Spacing::LANE_RULE, || {
+    panic_probe::assert_panics_with(Spacing::LANES.rule, || {
         Spacing::saturating([0.0, f32::NAN, 0.0, 0.0])
     });
 }
@@ -136,7 +134,7 @@ fn deserialize_rejects_a_lane_past_f16() {
         assert_eq!(parsed.is_ok(), valid, "{input}: {parsed:?}");
         if let Err(error) = parsed {
             assert!(
-                error.to_string().contains(Spacing::LANE_RULE),
+                error.to_string().contains(Spacing::LANES.rule),
                 "{input}: {error}"
             );
         }
@@ -182,4 +180,24 @@ fn lanes_blend_and_add_one_by_one() {
     // 2 + 4·½ = 4, 2 + 8·½ = 6, 2, 2 − 2·½ = 1.
     assert_eq!(Corners::lerp(&c, &d, 0.5), Corners::new(4.0, 6.0, 2.0, 1.0));
     assert_eq!(Corners::lerp(&c, &d, 1.0), d);
+}
+
+/// A radius a curve overshoots to under zero is zero, as a blend and as a motion's value; an edge
+/// may be negative, so a spacing keeps it.
+#[test]
+fn a_radius_overshoots_no_lower_than_zero_and_an_edge_does() {
+    use crate::primitives::math::animatable::Animatable;
+
+    // 2 + 4·1½ = 8, 2 + 8·1½ = 14, 2, 2 − 2·1½ = −1.
+    assert_eq!(
+        Corners::lerp(&Corners::all(2.0), &Corners::new(6.0, 10.0, 2.0, 0.0), 1.5),
+        Corners::new(8.0, 14.0, 2.0, 0.0)
+    );
+    let past = Corners::new(1.0, 5.0, 2.0, 0.0).sub(&Corners::all(2.0));
+    assert_eq!(past.to_array(), [-1.0, 3.0, 0.0, -2.0]);
+    assert_eq!(Corners::from_motion(past), Corners::new(0.0, 3.0, 0.0, 0.0));
+
+    let under = Spacing::lerp(&Spacing::all(2.0), &Spacing::ZERO, 1.5);
+    assert_eq!(under, Spacing::all(-1.0));
+    assert_eq!(Spacing::from_motion(under), Spacing::all(-1.0));
 }

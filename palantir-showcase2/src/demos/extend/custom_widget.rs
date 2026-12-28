@@ -2,20 +2,48 @@
 
 use std::f32::consts::PI;
 
-use palantir::widget::Widget;
+use palantir::widget::{Handler, HandlerCtx, Widget, WidgetInput};
 use palantir::{
-    Align, Border, Chrome, Configure, Corners, Key, LineCap, Panel, Rect, Sense, Shape, Stroke, Ui,
-    WidgetId, fmt,
+    Align, Border, Chrome, Configure, DragPhase, Key, KeyFilter, LineCap, Panel, PointerButton,
+    Rect, Sense, Shape, Stroke, WidgetId, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
-use crate::demos::extend::stepper::Stepper;
+use crate::demos::extend::stepper::{Stepper, Turn};
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Inspector, Number};
+use crate::stage::change;
+use crate::stage::inspector::{Inspector, Number, field};
 use crate::stage::{self, Demo, Preset};
+
+/// What the dial shows, and turns by: up is more, two pixels to one.
+#[derive(Debug)]
+struct Turned {
+    value: i32,
+    step: i32,
+}
+
+impl Turned {
+    /// `held` is the value as the drag began, which its whole travel turns from.
+    fn update(&mut self, held: &mut i32, input: WidgetInput<'_>, ctx: &mut HandlerCtx<'_, i32>) {
+        let to = match input {
+            WidgetInput::Drag(PointerButton::Left, drag) => {
+                if drag.phase == DragPhase::Started {
+                    *held = self.value;
+                }
+                *held - (0.5 * drag.travel.y) as i32
+            }
+            WidgetInput::Key(press) if press.key == Key::ArrowUp => self.value + self.step,
+            WidgetInput::Key(press) if press.key == Key::ArrowDown => self.value - self.step,
+            _ => return,
+        };
+        self.value = to.clamp(0, 100);
+        ctx.events.push(self.value);
+    }
+}
 
 #[derive(Debug)]
 pub(crate) struct CustomWidget {
@@ -23,8 +51,6 @@ pub(crate) struct CustomWidget {
     sweep: f32,
     step: i32,
     value: i32,
-    /// The value as the drag began.
-    grabbed: i32,
 }
 
 impl Default for CustomWidget {
@@ -34,7 +60,6 @@ impl Default for CustomWidget {
             sweep: 1.5,
             step: 5,
             value: 40,
-            grabbed: 0,
         }
     }
 }
@@ -46,11 +71,10 @@ impl Demo for CustomWidget {
             seen_in: &[Page::Patchbay],
             apis: &[
                 api!(Widget::leaf),
-                api!(Widget::response),
-                api!(Widget::shortcut_pressed as fn(&mut Widget, &mut Ui, Key) -> bool),
+                api!(Widget::respond as fn(_, _, Turned, Handler<Turned, i32, i32>) -> _),
+                api!(type WidgetInput),
                 api!(type Configure),
                 api!(Widget::record as fn(_, _, _, fn(&mut Ui))),
-                api!(Ui::is_focus_within),
                 api!(Sense::DRAG),
             ],
         }),
@@ -58,6 +82,7 @@ impl Demo for CustomWidget {
         blurb: "A node, what it senses and the shapes it adds: all that a stock widget is.",
         gestures: &[Gesture::Act("drag"), Gesture::Act("↑↓")],
         source: source!("src/demos/extend/custom_widget.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -86,43 +111,36 @@ impl Demo for CustomWidget {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let size = Number {
             range: 60.0..=220.0,
             step: 4.0,
             unit: " px",
         };
-        inspector.number("size", &mut self.size, size);
+        inspector.number(field!(size), size);
         let sweep = Number {
             range: 0.5..=1.8,
             step: 0.1,
             unit: " π",
         };
-        inspector.number("sweep", &mut self.sweep, sweep);
-        inspector.count("step", &mut self.step, 1..=25);
+        inspector.number(field!(sweep), sweep);
+        inspector.count(field!(step), 1..=25);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         beside(ui, |ui| {
             let mut dial = Widget::leaf()
                 .id(dial_id())
                 .size(self.size)
                 .sense(Sense::DRAG)
-                .focusable(true);
-            let drag = dial.response(ui).left.drag;
-            if drag.started() {
-                self.grabbed = self.value;
-            }
-            if let Some(delta) = drag.delta() {
-                // Up turns it up, two pixels to one.
-                self.value = self.grabbed - (0.5 * delta.y) as i32;
-            }
-            if ui.is_focus_within(dial_id()) {
-                let up = dial.shortcut_pressed(ui, Key::ArrowUp);
-                let down = dial.shortcut_pressed(ui, Key::ArrowDown);
-                self.value += self.step * (i32::from(up) - i32::from(down));
-            }
-            self.value = self.value.clamp(0, 100);
+                .focusable(true)
+                .input_scope(KeyFilter::CARET);
+            let turned = Turned {
+                value: self.value,
+                step: self.step,
+            };
+            dial.respond(ui, turned, Turned::update)
+                .on_event(ui, Self::turn_to);
             let share = self.value as f32 / 100.0;
             let label = fmt!(ui, "{}", self.value);
             dial.record(ui, Some(&face(k, self.size)), |ui| {
@@ -135,9 +153,19 @@ impl Demo for CustomWidget {
                 ui.add_shape(text.align(Align::CENTER), k.t.ink);
             });
             // The same as a type of its own, which chains every shared setter: `stepper.rs`.
-            let stepper = Stepper::new(&mut self.value).range(0, 100).step(self.step);
-            stepper.show(ui);
+            let stepper = Stepper::new(self.value).range(0, 100).step(self.step);
+            stepper.show(ui, Self::turn);
         });
+    }
+}
+
+impl CustomWidget {
+    fn turn_to(value: i32) -> Action {
+        change(move |demo: &mut Self| demo.value = value)
+    }
+
+    fn turn(turn: Turn) -> Action {
+        change(move |demo: &mut Self| turn.apply(&mut demo.value))
     }
 }
 
@@ -147,8 +175,7 @@ fn dial_id() -> WidgetId {
 
 /// The dial's face; the framework draws the focus ring on its corners.
 fn face(k: Kit, size: f32) -> Chrome {
-    Chrome::rounded(k.t.ground, Corners::all(0.5 * size))
-        .with_border(Border::new(k.t.border, M.stroke.hairline))
+    Chrome::rounded(k.t.ground, 0.5 * size).with_border(Border::new(k.t.border, M.stroke.hairline))
 }
 
 fn beside(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
@@ -160,6 +187,7 @@ fn beside(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Action;
     use palantir::glam::{UVec2, Vec2};
     use palantir::{Harness, Key, PointerButton};
 
@@ -171,28 +199,36 @@ mod tests {
     /// From 40: a drag of 30 px up adds 15, an arrow its step of 5, and a drag far down stops at 0.
     #[test]
     fn the_dial_turns_by_drag_and_by_arrow() {
-        let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-        let mut shell = Shell::open(Page::CustomWidget);
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(Page::CustomWidget, h.assets());
         h.frame_app(&mut shell);
         h.frame_app(&mut shell);
-        let value = |h: &mut Harness| demo::<CustomWidget, _>(h.ui_mut(), |dial| dial.value);
-        let center = h.ui().response_for(dial_id()).layout_rect.unwrap().center();
-        let mut pull = |h: &mut Harness, by: f32| {
+        let value = |shell: &mut Shell| demo::<CustomWidget, _>(shell, |dial| dial.value);
+        let center = h
+            .shown()
+            .response_for(dial_id())
+            .layout_rect
+            .unwrap()
+            .center();
+        let pull = |h: &mut Harness<Action>, shell: &mut Shell, by: f32| {
             h.press(center, PointerButton::Left);
-            h.frame_app(&mut shell);
+            h.frame_app(shell);
             h.hover(center + Vec2::new(0.0, by));
-            h.frame_app(&mut shell);
+            h.frame_app(shell);
             h.release(PointerButton::Left);
-            h.frame_app(&mut shell);
+            h.frame_app(shell);
         };
-        pull(&mut h, -30.0);
-        assert_eq!(value(&mut h), 55);
-        pull(&mut h, 300.0);
-        assert_eq!(value(&mut h), 0);
-        h.ui_mut().set_focus(dial_id());
+        pull(&mut h, &mut shell, -30.0);
+        assert_eq!(value(&mut shell), 55);
+        pull(&mut h, &mut shell, 300.0);
+        assert_eq!(value(&mut shell), 0);
+        h.command(|commands| commands.focus(dial_id()));
         h.frame_app(&mut shell);
         h.key(Key::ArrowUp);
         h.frame_app(&mut shell);
-        assert_eq!(value(&mut h), 5);
+        assert_eq!(value(&mut shell), 5);
     }
 }

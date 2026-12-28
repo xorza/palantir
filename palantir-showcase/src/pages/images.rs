@@ -7,17 +7,20 @@
     reason = "the showcase casts non-negative sizes, ids and color channels"
 )]
 
+use palantir::glam::{UVec2, Vec2};
+use palantir::{
+    Assets, ComboBox, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint,
+    RgbaF32, Shape, Sizing, Switch, Text,
+};
+
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::made_image::MadeImage;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
-use palantir::glam::{UVec2, Vec2};
-use palantir::{
-    ComboBox, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint,
-    RgbaF32, Shape, Sizing, Switch, Text, Ui, WidgetId,
-};
 
 fn checker() -> Image {
     const N: u32 = 64;
@@ -108,14 +111,9 @@ fn starfield() -> Image {
     Image::from_srgba8(UVec2::new(N, N), pixels).expect("the demo pixels match their size")
 }
 
-fn sources_id() -> WidgetId {
-    WidgetId::from_hash("showcase::images::sources")
-}
-
-/// The four demo images, registered once and parked in a state row; dropping the row frees the
-/// VRAM.
-#[derive(Clone, Debug)]
-struct Sources {
+/// The four demo images; dropping one frees its VRAM.
+#[derive(Debug)]
+pub(crate) struct Sources {
     checker: MadeImage,
     gradient: MadeImage,
     sprite: MadeImage,
@@ -123,23 +121,29 @@ struct Sources {
 }
 
 impl Sources {
-    fn load(ui: &mut Ui) -> Self {
-        ui.with_state_or_insert_with(
-            sources_id(),
-            |ui| Self {
-                checker: MadeImage::new(ui, checker),
-                gradient: MadeImage::new(ui, gradient),
-                sprite: MadeImage::new(ui, sprite),
-                starfield: MadeImage::new(ui, starfield),
-            },
-            |_, sources: &mut Self| sources.clone(),
-        )
+    pub(crate) fn load(assets: &mut Assets) -> Self {
+        Self {
+            checker: MadeImage::new(assets, checker),
+            gradient: MadeImage::new(assets, gradient),
+            sprite: MadeImage::new(assets, sprite),
+            starfield: MadeImage::new(assets, starfield),
+        }
+    }
+
+    const fn all(&self) -> [&MadeImage; 4] {
+        [&self.checker, &self.gradient, &self.sprite, &self.starfield]
+    }
+
+    pub(crate) fn refill(&self, assets: &mut Assets) {
+        for image in self.all() {
+            image.refill(assets);
+        }
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    let src = Sources::load(ui);
-    live(ui, k, &src);
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    live(ui, k, app);
+    let src = &app.images;
 
     Section::new("Fit")
         .apis(&[api!(type Fit)])
@@ -329,12 +333,12 @@ impl Placement {
 }
 
 #[derive(Debug, Default)]
-struct LiveImage {
+pub(crate) struct LiveImage {
     placement: Placement,
     nearest: bool,
 }
 
-fn live(ui: &mut Ui, k: Kit, src: &Sources) {
+fn live(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Live image")
         .apis(&[api!(type Fit), api!(type ImageFilter)])
         .show(ui, k, |ui| {
@@ -344,31 +348,34 @@ fn live(ui: &mut Ui, k: Kit, src: &Sources) {
                 "Fit a 4×4 sprite to a wide rect and pick how a magnified texel samples: Linear \
                  blends its neighbors, Nearest keeps it a block.",
             );
-            ui.with_singleton::<LiveImage, _>(|ui, l| {
-                scaffold::row(ui, |ui| {
-                    Text::new("fit").style(&k.t.caption()).show(ui);
-                    ComboBox::labeled(&mut l.placement, Placement::ALL, |placement| {
-                        placement.label()
-                    })
-                    .size((Sizing::fixed(120.0), Sizing::HUG))
-                    .show(ui);
-                    Switch::new(&mut l.nearest).label("Nearest").show(ui);
-                });
-                let placement = l.placement;
-                let filter = if l.nearest {
-                    ImageFilter::Nearest
-                } else {
-                    ImageFilter::Linear
-                };
-                DemoCell::new("the knobs' image")
-                    .size(360.0, 160.0)
-                    .show(ui, k, |ui| {
-                        ui.add_shape(
-                            Shape::rect(),
-                            placement.paint(src.sprite.handle()).mag_filter(filter),
-                        );
-                    });
+            let l = &app.pages.images;
+            scaffold::row(ui, |ui| {
+                Text::new("fit").style(&k.t.caption()).show(ui);
+                ComboBox::new(&l.placement, Placement::ALL, |placement| placement.label())
+                    .size((120.0, Sizing::HUG))
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.images.placement, v));
+                Switch::new(l.nearest)
+                    .label("Nearest")
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.images.nearest, v));
             });
+            let placement = l.placement;
+            let filter = if l.nearest {
+                ImageFilter::Nearest
+            } else {
+                ImageFilter::Linear
+            };
+            DemoCell::new("the knobs' image")
+                .size(360.0, 160.0)
+                .show(ui, k, |ui| {
+                    ui.add_shape(
+                        Shape::rect(),
+                        placement
+                            .paint(app.images.sprite.handle())
+                            .mag_filter(filter),
+                    );
+                });
         });
 }
 
@@ -376,30 +383,29 @@ fn live(ui: &mut Ui, k: Kit, src: &Sources) {
 mod tests {
     use palantir::glam::UVec2;
     use palantir::internals::headless_test_gpu;
-    use palantir::{ColorScheme, Harness, HarnessDepth, ImageHandle, Palette, Ui};
+    use palantir::{Harness, HarnessDepth};
 
-    use crate::pages::images::{Sources, build, sources_id};
-    use crate::scaffold::kit::Kits;
+    use crate::app_state::AppState;
+    use crate::shell::Shell;
 
-    /// A new device holds none of the demo images, and the next frame fills each one again.
+    /// A new device holds none of the demo images, and a refill writes each one again.
     #[test]
     fn a_new_device_gets_every_image_again() {
         let gpu = headless_test_gpu();
-        let k = Kits::default().kit(ColorScheme::Dark, &Palette::DARK);
-        let mut record = |ui: &mut Ui| build(ui, k);
         let mut h = Harness::builder(UVec2::new(1000, 600))
             .depth(HarnessDepth::gpu(gpu.handles()))
+            .actions()
             .build();
-        h.frame(&mut record);
+        let page = Shell::page_idx("Images").expect("the tour has the page");
+        let mut shell = Shell::open(page, h.assets());
+        h.frame_app(&mut shell);
         let before = h.read_back();
-        let src = h.state::<Sources>(sources_id()).unwrap().clone();
-        let handles = [&src.checker, &src.gradient, &src.sprite, &src.starfield]
-            .map(|made| made.handle().clone());
 
+        let resident = |app: &AppState| app.images.all().map(|image| image.handle().is_resident());
         h.recover(gpu.handles());
-        assert!(handles.iter().all(|handle| !handle.is_resident()));
-        h.frame(&mut record);
-        assert!(handles.iter().all(ImageHandle::is_resident));
+        assert_eq!(resident(&shell.app), [false; 4]);
+        h.frame_app(&mut shell);
+        assert_eq!(resident(&shell.app), [true; 4]);
         assert!(
             h.read_back() == before,
             "the page paints as before the new device"

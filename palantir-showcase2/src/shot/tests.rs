@@ -1,3 +1,4 @@
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::time::Duration;
 use std::{env, fs, process};
@@ -5,8 +6,8 @@ use std::{env, fs, process};
 use palantir::glam::{UVec2, Vec2};
 use palantir::internals::{headless_test_gpu, main_pass_counts};
 use palantir::{
-    Action, AgentWindow, Button, ColorScheme, Configure, ErrorChain, Harness, HarnessDepth, Image,
-    Key, Locator, Palette, PointerButton, Rect, Shortcut, ShortcutMods, SrgbaU8, SystemScale,
+    AgentWindow, Button, ColorScheme, Configure, ErrorChain, Harness, HarnessDepth, Image, Key,
+    Locator, Palette, PlayStep, PointerButton, Rect, Shortcut, ShortcutMods, SrgbaU8, SystemScale,
     WheelDelta, ZoomFactor,
 };
 
@@ -21,7 +22,6 @@ use crate::shot::script::{
 };
 use crate::shot::shot_name::ShotName;
 use crate::shot::{Folders, Mode, ShotError};
-use std::num::NonZeroU32;
 
 fn steps(text: &str) -> Vec<StepKind> {
     Script::parse(text)
@@ -78,7 +78,7 @@ fn locators_read_each_form() {
     ] {
         assert_eq!(
             steps(&format!("hover {word}")),
-            [StepKind::Act(Action::Hover(want))],
+            [StepKind::Act(PlayStep::Hover(want))],
             "{word}"
         );
     }
@@ -91,7 +91,7 @@ fn locators_read_each_form() {
     ] {
         assert_eq!(
             steps(&format!("hover {label:?}")),
-            [StepKind::Act(Action::Hover(text(label)))],
+            [StepKind::Act(PlayStep::Hover(text(label)))],
             "{label:?}"
         );
     }
@@ -121,36 +121,36 @@ fn each_instruction_reads_its_words() {
     assert_eq!(
         steps(script),
         [
-            StepKind::Act(Action::click("A")),
-            StepKind::Act(Action::Click {
+            StepKind::Act(PlayStep::click("A")),
+            StepKind::Act(PlayStep::Click {
                 at: at(),
                 button: PointerButton::Right,
                 mods: ShortcutMods::CTRL | ShortcutMods::SHIFT,
             }),
-            StepKind::Act(Action::DoubleClick(at())),
-            StepKind::Act(Action::Drag {
+            StepKind::Act(PlayStep::DoubleClick(at())),
+            StepKind::Act(PlayStep::Drag {
                 from: at(),
                 to: Locator::point(Vec2::new(5.0, 6.0)),
                 button: PointerButton::Left,
                 mods: ShortcutMods::ALT,
-                steps: Action::DRAG_STEPS,
+                steps: PlayStep::DRAG_STEPS,
             }),
-            StepKind::Act(Action::Scroll {
+            StepKind::Act(PlayStep::Scroll {
                 at: at(),
                 delta: WheelDelta::pixels(Vec2::new(0.0, -40.0)),
             }),
-            StepKind::Act(Action::Scroll {
+            StepKind::Act(PlayStep::Scroll {
                 at: at(),
                 delta: WheelDelta::notches(Vec2::new(0.0, -3.0)),
             }),
-            StepKind::Act(Action::Pinch {
+            StepKind::Act(PlayStep::Pinch {
                 at: at(),
                 factor: ZoomFactor::new(1.25).unwrap(),
             }),
-            StepKind::Act(Action::Key(Shortcut::ctrl('z'))),
-            StepKind::Act(Action::Type("hello world".to_owned())),
-            StepKind::Act(Action::Wait(Duration::from_millis(300))),
-            StepKind::Act(Action::Wait(Duration::from_secs(60))),
+            StepKind::Act(PlayStep::Key(Shortcut::ctrl('z'))),
+            StepKind::Act(PlayStep::Type("hello world".to_owned())),
+            StepKind::Act(PlayStep::Wait(Duration::from_millis(300))),
+            StepKind::Act(PlayStep::Wait(Duration::from_secs(60))),
             StepKind::Shot {
                 name: ShotName::checked("whole window").unwrap(),
                 region: None,
@@ -173,7 +173,7 @@ fn each_instruction_reads_its_words() {
     );
     assert_eq!(
         steps("key enter"),
-        [StepKind::Act(Action::Key(Shortcut::key(Key::Enter)))]
+        [StepKind::Act(PlayStep::Key(Shortcut::key(Key::Enter)))]
     );
 }
 
@@ -461,7 +461,7 @@ fn a_widget_list_holds_whole_texts() {
         Button::new().id_salt("long").label(&text).show(ui);
     });
     let mut listed = Vec::new();
-    h.ui().inspect(&mut listed);
+    h.shown().inspect(&mut listed);
     let mut out = Vec::new();
     report::widgets(&mut out, &listed).unwrap();
     let list = String::from_utf8(out).unwrap();
@@ -636,11 +636,12 @@ fn draws_every_page(scheme: ColorScheme) {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(480, 320))
         .depth(HarnessDepth::gpu(gpu.handles()))
+        .actions()
         .build();
     h.set_system_color_scheme(Some(scheme));
     let palette = Palette::stock(scheme);
     for page in Page::ALL {
-        let mut shell = Shell::open(page);
+        let mut shell = Shell::open(page, h.assets());
         h.session(&mut shell).settle().unwrap();
         let shot = h.session(&mut shell).shot(None).unwrap();
         let texels = shot.image().texels();
@@ -673,34 +674,34 @@ const CENSUS: [(Page, [u32; 7]); 37] = [
     (Page::Sizing,       [   11,     9,      2,        5,         1,      9,     3]),
     (Page::Containers,   [   12,    12,      2,        3,         1,     12,     5]),
     (Page::Text,         [   13,    13,      2,        3,         1,     13,     3]),
-    (Page::Scroll,       [   10,     8,      2,        5,         1,      8,     1]),
+    (Page::Scroll,       [   12,    10,      2,        5,         1,     10,     1]),
     (Page::Clip,         [   20,    20,      2,        5,         1,     16,     1]),
     (Page::Buttons,      [    5,     5,      2,        1,         1,      5,     3]),
     (Page::Choices,      [    9,     9,      2,        3,         1,      9,     3]),
-    (Page::Values,       [   17,    17,      2,        5,         1,     17,     3]),
+    (Page::Values,       [   19,    19,      2,        5,         1,     19,     3]),
     (Page::TextField,    [   11,    11,      2,        3,         1,     11,     3]),
     (Page::Color,        [   15,    12,      7,        3,         3,     10,     3]),
     (Page::Overlays,     [    5,     5,      2,        1,         1,      5,     3]),
     (Page::Tabs,         [   11,    11,      2,        3,         1,     11,     3]),
-    (Page::Dock,         [   13,     8,      5,        5,         3,      8,     3]),
+    (Page::Dock,         [   15,    10,      5,        7,         3,     10,     3]),
     (Page::Shapes,       [   17,    16,      2,        5,         1,     16,     3]),
     (Page::Strokes,      [   17,    17,      2,        3,         1,     17,     3]),
     (Page::Gradients,    [   18,    15,      2,        5,         1,     14,     1]),
     (Page::Shadows,      [   22,    20,      2,        5,         1,     19,     1]),
-    (Page::Images,       [   21,    20,      4,        3,         3,     20,     3]),
+    (Page::Images,       [   19,    18,      4,        3,         3,     18,     3]),
     (Page::Icons,        [    5,     4,      2,        1,         1,      5,     1]),
     (Page::Materials,    [   20,    19,      6,        4,         3,     19,     2]),
     (Page::Shaders,      [   12,    12,      3,        3,         3,     12,     3]),
-    (Page::GpuView,      [    7,     7,      4,        1,         3,      7,     1]),
-    (Page::Motion,       [   14,    14,      2,        6,         1,     14,     5]),
-    (Page::Drag,         [    4,     4,      2,        1,         1,      4,     1]),
+    (Page::GpuView,      [    9,     9,      4,        3,         3,      9,     1]),
+    (Page::Motion,       [   20,    20,      2,        6,         1,     20,     5]),
+    (Page::Drag,         [   10,    10,      2,        3,         1,     10,     1]),
     (Page::Focus,        [    6,     6,      2,        3,         1,      6,     1]),
     (Page::Windows,      [    6,     6,      2,        1,         1,      6,     1]),
     (Page::Background,   [   10,    10,      2,        5,         1,     10,     1]),
     (Page::CustomWidget, [    7,     7,      2,        1,         1,      7,     5]),
-    (Page::Theme,        [   13,    13,      2,        3,         1,     13,     3]),
+    (Page::Theme,        [   15,    15,      2,        3,         1,     15,     3]),
     (Page::Frames,       [   12,    12,      2,        3,         1,     12,     5]),
-    (Page::Testing,      [   12,    12,      2,        5,         1,     12,     1]),
+    (Page::Testing,      [   10,    10,      2,        5,         1,     10,     1]),
     (Page::Checks,       [    4,     2,      2,        3,         1,      2,     1]),
 ];
 
@@ -714,15 +715,16 @@ fn every_page_records_its_census() {
     let size = UVec2::new(1280, 720);
     let mut h = Harness::builder(size)
         .depth(HarnessDepth::gpu(gpu.handles()))
+        .actions()
         .build();
     let mut census = Vec::new();
     for page in Page::ALL {
         h.resize(size);
-        let mut shell = Shell::open(page);
+        let mut shell = Shell::open(page, h.assets());
         h.session(&mut shell).settle().unwrap();
         h.resize(size + UVec2::new(2, 0));
         h.session(&mut shell).settle().unwrap();
-        let counts = main_pass_counts(h.ui());
+        let counts = main_pass_counts(h.window());
         census.push((
             page,
             [

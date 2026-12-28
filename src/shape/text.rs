@@ -1,5 +1,7 @@
 //! The text-run builder; lowers to `ShapeRecord::Text`.
 
+use glam::Vec2;
+
 use crate::primitives::color::RgbaF32;
 use crate::primitives::layout::align::Align;
 use crate::primitives::math::domain::vec2;
@@ -9,10 +11,9 @@ use crate::shape::draw::Draw;
 use crate::shape::sealed;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::wrap::TextWrap;
-use glam::Vec2;
 
 /// A shaped text run: its glyphs, font and layout in the owner's rect. Its ink color, straight
-/// alpha linear, is its paint ([`Ui::add_shape`](crate::Ui::add_shape)).
+/// alpha linear, is its paint ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)).
 #[derive(Clone, Debug)]
 #[must_use]
 pub struct TextShape<'a> {
@@ -70,18 +71,15 @@ impl PaintedBy<RgbaF32> for TextShape<'_> {}
 impl sealed::DrawWith<RgbaF32> for TextShape<'_> {
     type Prepared = RgbaF32;
 
-    fn prepare(paint: RgbaF32) -> RgbaF32 {
-        paint
-    }
-
     /// # Panics
     ///
     /// Unless the ink is a [color](crate::widget::domain::is_color), and the font size and the
     /// line height are each a [length](crate::widget::domain::is_length).
     #[track_caller]
-    fn check(&self, color: &RgbaF32) {
+    fn prepare(&self, color: RgbaF32) -> RgbaF32 {
         color.validate();
         self.font.validate();
+        color
     }
 
     fn draw<'a>(&'a self, color: &'a RgbaF32) -> Draw<'a> {

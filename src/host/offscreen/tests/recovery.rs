@@ -7,6 +7,13 @@
     reason = "the view paints through wgpu, which only the gpu module names elsewhere"
 )]
 
+use std::cell::RefCell;
+use std::convert::Infallible;
+use std::rc::Rc;
+use std::vec;
+
+use glam::{UVec2, Vec2};
+
 use crate::gpu::gpu_paint::GpuPaint;
 use crate::gpu::gpu_paint::gpu_frame_ctx::GpuFrameCtx;
 use crate::gpu::gpu_paint::gpu_init_ctx::GpuInitCtx;
@@ -20,6 +27,7 @@ use crate::icons::icon_table::IconTable;
 use crate::icons::test_internals::{ONE_COLOR, TWO_COLORS};
 use crate::image_registry::error::ImageSizeError;
 use crate::image_registry::image_handle::ImageHandle;
+use crate::internals::recorded_app;
 use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
@@ -39,18 +47,18 @@ use crate::shape::icon_paint::IconPaint;
 use crate::shape::image_paint::ImagePaint;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
-use crate::ui::Ui;
 use crate::ui::app::App;
+use crate::ui::assets::Assets;
+use crate::ui::commands::Commands;
+use crate::ui::frame::Frame;
 use crate::ui::frame_report::FramePaint;
+use crate::ui::internals::Ui;
+use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::gpu_view::GpuView;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
-use crate::window::window_token::WindowToken;
-use glam::{UVec2, Vec2};
-use std::cell::RefCell;
-use std::rc::Rc;
 
 const SIZE: UVec2 = UVec2::new(160, 120);
 
@@ -96,15 +104,15 @@ impl GpuPaint for ClearView {
 struct Scene {
     tile: RgbaF32,
     image: Image,
-    handle: Option<ImageHandle>,
-    held: Option<IconSet>,
+    handle: ImageHandle,
+    icons: IconSet,
     view: Rc<RefCell<ClearView>>,
     mesh: Mesh,
     refills: u32,
 }
 
 impl Scene {
-    fn new() -> Self {
+    fn new(mut assets: Assets) -> Self {
         let mut image = Image::blank(UVec2::new(6, 4));
         for (i, texel) in image.texels_mut().iter_mut().enumerate() {
             *texel = SrgbaU8::rgb((i * 10) as u8, 200, 255 - (i * 10) as u8);
@@ -116,9 +124,11 @@ impl Scene {
         mesh.add_triangle(a, b, c);
         Self {
             tile: RgbaF32::WHITE,
+            handle: assets.load_image(&image).unwrap(),
             image,
-            handle: None,
-            held: None,
+            icons: assets.load_icons(
+                IconTable::from_svgs([("mask", ONE_COLOR), ("color", TWO_COLORS)]).unwrap(),
+            ),
             view: Rc::default(),
             mesh,
             refills: 0,
@@ -127,24 +137,20 @@ impl Scene {
 }
 
 impl App for Scene {
-    fn record(&mut self, _window: WindowToken, ui: &mut Ui) {
-        if let Some(handle) = &self.handle
-            && !handle.is_resident()
-        {
+    type Action = Infallible;
+
+    fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {
+        if !self.handle.is_resident() {
             self.refills += 1;
-            handle.update(&self.image).unwrap();
+            self.handle.update(&self.image).unwrap();
         }
-        if self.handle.is_none() {
-            self.handle = Some(ui.load_image(&self.image).unwrap());
-        }
-        let icons = self.held.get_or_insert_with(|| {
-            ui.load_icons(
-                IconTable::from_svgs([("mask", ONE_COLOR), ("color", TWO_COLORS)]).unwrap(),
-            )
-        });
-        let mask = icons.by_name("mask").unwrap();
-        let color = icons.by_name("color").unwrap();
-        let image = self.handle.clone().unwrap();
+    }
+
+    fn record(&self, frame: Frame<'_, Infallible>) {
+        let ui = frame.keep();
+        let mask = self.icons.by_name("mask").unwrap();
+        let color = self.icons.by_name("color").unwrap();
+        let image = self.handle.clone();
         Panel::canvas()
             .id_salt("scene")
             .size(SizeSpec::FILL)
@@ -177,7 +183,7 @@ impl App for Scene {
                     .id_salt("rounded")
                     .at((100.0, 4.0))
                     .size(28.0)
-                    .chrome(Chrome::rounded(RgbaF32::hex(0x4cd3ff), Corners::all(10.0)))
+                    .chrome(Chrome::rounded(RgbaF32::hex(0x4cd3ff), 10.0))
                     .clip(ClipMode::Rounded)
                     .show(ui, |ui| {
                         ui.add_shape(
@@ -262,9 +268,10 @@ fn assert_paints_as_fresh(
     let target = device.target("palantir.test.recovery", SIZE);
     let got = paint_twice(host, scene, &target);
     let mut fresh = host_on(device, shaper);
+    let mut fresh_scene = Scene::new(fresh.assets());
     let want = paint_twice(
         &mut fresh,
-        &mut Scene::new(),
+        &mut fresh_scene,
         &device.target("palantir.test.recovery.fresh", SIZE),
     );
     assert_eq!(got, want);
@@ -281,7 +288,7 @@ fn assert_paints_as_fresh(
 fn attaching_the_same_device_again_paints_as_before() {
     let device = headless_test_gpu();
     let mut host = host_on(&device, &TextShaper::with_fonts(FontScope::Bundled));
-    let mut scene = Scene::new();
+    let mut scene = Scene::new(host.assets());
     let target = device.target("palantir.test.recovery.again", SIZE);
     let before = paint_twice(&mut host, &mut scene, &target);
     assert_eq!(scene.refills, 0, "a first attach keeps the image resident");
@@ -298,7 +305,7 @@ fn a_host_recovers_from_a_loss_between_frames() {
     let shaper = TextShaper::with_fonts(FontScope::Bundled);
     let lost = isolated_headless_test_gpu();
     let mut host = host_on(&lost, &shaper);
-    let mut scene = Scene::new();
+    let mut scene = Scene::new(host.assets());
     let target = lost.target("palantir.test.recovery.lost", SIZE);
     host.frame(target.as_target(), &mut scene);
     lost.lose();
@@ -328,7 +335,7 @@ fn a_host_recovers_from_a_second_loss_inside_a_frame() {
     let shaper = TextShaper::with_fonts(FontScope::Bundled);
     let first = isolated_headless_test_gpu();
     let mut host = host_on(&first, &shaper);
-    let mut scene = Scene::new();
+    let mut scene = Scene::new(host.assets());
     host.frame(
         first
             .target("palantir.test.recovery.first", SIZE)
@@ -361,7 +368,7 @@ fn a_loss_inside_a_frame_that_grows_a_buffer_submits_nothing_that_panics() {
     let mut host = OffscreenHost::builder(gpu.handles())
         .shaper(TextShaper::test_mono())
         .build();
-    let mut blocks = |ui: &mut Ui| {
+    let mut blocks = recorded_app(|ui: &mut Ui| {
         Panel::canvas().auto_id().show(ui, |ui| {
             for y in 0..SIDE {
                 for x in 0..SIDE {
@@ -374,9 +381,9 @@ fn a_loss_inside_a_frame_that_grows_a_buffer_submits_nothing_that_panics() {
                 }
             }
         });
-    };
+    });
     let target = gpu.target("palantir.test.recovery.grow", UVec2::splat(SIDE));
-    host.frame(target.as_target(), &mut |_: &mut Ui| {});
+    host.frame(target.as_target(), &mut recorded_app(|_: &mut Ui| {}));
     host.halves(target.as_target(), &mut blocks, |_, _| gpu.lose());
     assert!(host.is_device_lost());
 }
@@ -391,19 +398,16 @@ fn a_screenshot_asked_before_the_loss_lands_after_it() {
         .shaper(TextShaper::test_mono())
         .build();
     let region = Rect::new(2.0, 2.0, 8.0, 6.0);
-    let asked = RefCell::new(None);
-    let mut app = |ui: &mut Ui| {
+    let [id, whole] =
+        [Some(region), None].map(|region| host.frames_mut().ask_screenshot(region).unwrap());
+    let mut app = recorded_app(|ui: &mut Ui| {
         Block::new()
             .id_salt("tile")
             .at((4.0, 4.0))
             .size(4.0)
             .chrome(Chrome::new(RgbaF32::hex(0xd23f7a)))
             .show(ui);
-        if asked.borrow().is_none() {
-            *asked.borrow_mut() =
-                Some([Some(region), None].map(|region| ui.request_screenshot(region).unwrap()));
-        }
-    };
+    });
     let size = UVec2::new(16, 12);
     host.frame(
         first
@@ -411,7 +415,6 @@ fn a_screenshot_asked_before_the_loss_lands_after_it() {
             .as_target(),
         &mut app,
     );
-    let [id, whole] = asked.borrow().expect("both asks hold pixels");
     first.lose();
 
     let second = headless_test_gpu();
@@ -419,22 +422,29 @@ fn a_screenshot_asked_before_the_loss_lands_after_it() {
     let target = second.target("palantir.test.recovery.shot", UVec2::new(20, 16));
     host.frame(target.as_target(), &mut app);
     assert!(
-        host.ui().screenshot_taken(id).is_none(),
+        host.window.frames.screenshot_taken(id).is_none(),
         "its copy is on its way"
     );
     let pixels = target.read_back();
     host.wait_for_gpu();
     host.frame(target.as_target(), &mut app);
     let shot = host
-        .ui()
+        .window
+        .frames
         .screenshot_taken(id)
-        .expect("the ask lands from the new device");
+        .expect("the ask lands from the new device")
+        .unwrap();
     assert_eq!(
         *shot.image(),
         pixels.cropped(UVec2::new(2, 2), UVec2::new(8, 6))
     );
     host.frame(target.as_target(), &mut app);
-    let shot = host.ui().screenshot_taken(whole).expect("the next one");
+    let shot = host
+        .window
+        .frames
+        .screenshot_taken(whole)
+        .expect("the next one")
+        .unwrap();
     assert_eq!(*shot.image(), pixels);
 }
 
@@ -450,8 +460,8 @@ fn a_recovery_onto_a_smaller_device_takes_its_limit() {
         .build();
     let wide = Image::blank(UVec2::new(4096, 1));
     let fits = Image::blank(UVec2::new(2048, 1));
-    let wide_handle = host.ui().load_image(&wide).unwrap();
-    let fits_handle = host.ui().load_image(&fits).unwrap();
+    let wide_handle = host.assets().load_image(&wide).unwrap();
+    let fits_handle = host.assets().load_image(&fits).unwrap();
     assert_eq!(host.gpu_image_cache_len(), 2);
 
     let small = isolated_headless_test_gpu_capped(2048);
@@ -461,7 +471,7 @@ fn a_recovery_onto_a_smaller_device_takes_its_limit() {
         0,
         "the textures went with the old device"
     );
-    assert_eq!(host.ui().max_image_dimension().unwrap().get(), 2048);
+    assert_eq!(host.assets().max_image_dimension().unwrap().get(), 2048);
     assert_eq!(
         wide_handle.update(&wide),
         Err(ImageSizeError {
@@ -473,9 +483,9 @@ fn a_recovery_onto_a_smaller_device_takes_its_limit() {
     fits_handle.update(&fits).unwrap();
     assert!(fits_handle.is_resident());
     assert_eq!(host.gpu_image_cache_len(), 1);
-    assert!(host.ui().load_image(&wide).is_err());
-    assert!(host.ui().stream_image(wide).is_err());
-    assert_eq!(host.device.backend().rows().max_rows(), 2048);
+    assert!(host.assets().load_image(&wide).is_err());
+    assert!(host.assets().stream_image(wide).is_err());
+    assert_eq!(host.device.backend.rows().max_rows(), 2048);
 }
 
 /// The images that stream share 8 MiB a frame: at 2048 texels wide a row is 8 KiB, so 1024 rows.
@@ -490,7 +500,18 @@ fn streamed_images_land_a_share_a_frame_and_start_again_after_a_loss() {
     }
 
     impl App for Streams {
-        fn record(&mut self, _window: WindowToken, ui: &mut Ui) {
+        type Action = Infallible;
+
+        fn update(
+            &mut self,
+            _: &Window,
+            _: vec::Drain<'_, Infallible>,
+            _: &mut Commands<Infallible>,
+        ) {
+        }
+
+        fn record(&self, frame: Frame<'_, Infallible>) {
+            let ui = frame.keep();
             for (idx, handle) in self.handles.iter().enumerate() {
                 let at = Rect::new(8.0 * idx as f32, 0.0, 8.0, 8.0);
                 ui.add_shape(Shape::rect().at(at), ImagePaint::new(handle.clone()));
@@ -503,7 +524,7 @@ fn streamed_images_land_a_share_a_frame_and_start_again_after_a_loss() {
         let handles = [2560, 512].iter().zip(colors).map(|(&rows, color)| {
             let mut image = Image::blank(UVec2::new(2048, rows));
             image.texels_mut().fill(color);
-            host.ui().stream_image(image).unwrap()
+            host.assets().stream_image(image).unwrap()
         });
         Streams {
             handles: handles.collect(),

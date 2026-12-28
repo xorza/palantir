@@ -1,6 +1,6 @@
 //! [`FrameSummary`]: what a window's last frame reported, readable from any thread.
 
-use crate::ui::frame_runtime::frame_cause::FrameCause;
+use crate::ui::frame_cause::FrameCause;
 
 /// A window's last frame, or [`Self::AT_OPEN`] until it runs one, as `HostHandle::last_frame`
 /// reads it, for a [`Remote`](crate::Remote)'s settle. Crate-private, as its counts are the remote protocol's; an

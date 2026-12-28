@@ -1,15 +1,16 @@
 //! Values: a camera's exposure, slid, dragged or typed, and shown as it runs.
 
 use palantir::{
-    Configure, DragValue, Panel, ProgressBar, SizeSpec, Sizing, Slider, Spinner, Text, Ui, fmt,
+    Configure, DragValue, Panel, ProgressBar, SizeSpec, Sizing, Slider, Spinner, Text, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,10 +59,15 @@ impl Demo for Values {
             seen_in: &[Page::Settings],
             apis: &[
                 api!(type Slider),
-                api!(Slider::step),
+                api!(Slider::step as fn(Slider<'static, f32>, f64) -> Slider<'static, f32>),
                 api!(type DragValue),
-                api!(DragValue::speed),
-                api!(DragValue::range_fill),
+                api!(
+                    DragValue::speed as fn(DragValue<'static, f32>, f64) -> DragValue<'static, f32>
+                ),
+                api!(
+                    DragValue::range_fill
+                        as fn(DragValue<'static, f32>, bool) -> DragValue<'static, f32>
+                ),
                 api!(ProgressBar::new),
                 api!(Spinner::new),
             ],
@@ -74,6 +80,7 @@ impl Demo for Values {
             Gesture::Act("←→"),
         ],
         source: source!("src/demos/control/values.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -138,49 +145,50 @@ impl Demo for Values {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let seconds = |range, step| Number {
             range,
             step,
             unit: " s",
         };
-        inspector.choice("control", &mut self.control, &CONTROLS);
-        inspector.number("most", &mut self.most, seconds(60.0..=600.0, 30.0));
-        inspector.number("step", &mut self.step, seconds(0.5..=60.0, 0.5));
-        inspector.flag("disabled", &mut self.disabled);
+        inspector.choice(field!(control), &CONTROLS);
+        inspector.number(field!(most), seconds(60.0..=600.0, 30.0));
+        inspector.number(field!(step), seconds(0.5..=60.0, 0.5));
+        inspector.flag(field!(disabled));
         inspector.group("Number field");
         let speed = Number {
             range: 0.1..=10.0,
             step: 0.1,
             unit: " s/px",
         };
-        inspector.number("speed", &mut self.speed, speed);
-        inspector.flag("range_fill", &mut self.range_fill);
+        inspector.number(field!(speed), speed);
+        inspector.flag(field!(range_fill));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
-        let seconds = &mut self.seconds;
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let range = 0.0..=f64::from(self.most);
-        let share = (*seconds / self.most).min(1.0);
-        let reading = fmt!(ui, "{seconds:.1} s of {:.0}", self.most);
+        let share = (self.seconds / self.most).min(1.0);
+        let reading = fmt!(ui, "{:.1} s of {:.0}", self.seconds, self.most);
         exposure_card(ui, k, self.disabled, |ui| {
             match self.control {
                 Control::Slider => {
-                    Slider::new(seconds, range)
+                    Slider::new(self.seconds, range)
                         .step(f64::from(self.step))
                         .size(SizeSpec::FILL_W)
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, Self::expose);
                 }
                 Control::DragValue => {
-                    DragValue::new(seconds)
+                    DragValue::new(self.seconds)
                         .range(range)
                         .step(f64::from(self.step))
                         .speed(f64::from(self.speed))
                         .decimals(1)
                         .suffix(" s")
                         .range_fill(self.range_fill)
-                        .size((Sizing::fixed(160.0), Sizing::HUG))
-                        .show(ui);
+                        .size((160.0, Sizing::HUG))
+                        .show(ui)
+                        .on_change(ui, Self::expose);
                 }
                 Control::Progress => {
                     ProgressBar::new(share).show(ui);
@@ -194,9 +202,15 @@ impl Demo for Values {
     }
 }
 
+impl Values {
+    fn expose(seconds: f32) -> Action {
+        stage::change(move |app: &mut Self| app.seconds = seconds)
+    }
+}
+
 fn exposure_card(ui: &mut Ui, k: Kit, disabled: bool, body: impl FnOnce(&mut Ui)) {
     Panel::vstack()
-        .size((Sizing::fixed(360.0), Sizing::HUG))
+        .size((360.0, Sizing::HUG))
         .padding(M.space.xl)
         .gap(M.space.lg)
         .chrome(k.t.card())

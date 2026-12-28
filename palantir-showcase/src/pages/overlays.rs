@@ -3,6 +3,15 @@
 
 use std::time::Duration;
 
+use palantir::widget::Recorder;
+use palantir::{
+    Align, Anchor, AnchorAlign, Block, Button, Checkbox, Configure, FloatMaterial, Justify, Key,
+    Menu, MenuBar, MenuItem, MenuSeparator, MenuTheme, Modal, OverlayClose, Panel, Popup, Rect,
+    Response, Sense, Shortcut, SizeSpec, Sizing, Slider, Spacing, Text, Tooltip, fmt,
+};
+
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::appearance::Appearance;
 use crate::scaffold;
 use crate::scaffold::api;
@@ -10,11 +19,6 @@ use crate::scaffold::dialog::Dialog;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::{
-    Align, Anchor, AnchorAlign, Block, Button, Checkbox, Configure, Justify, Key, Menu, MenuBar,
-    MenuItem, MenuSeparator, MenuTheme, Modal, Panel, Popup, Response, Sense, Shortcut, SizeSpec,
-    Sizing, Slider, Spacing, Text, Theme, Tooltip, Ui, fmt,
-};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Side {
@@ -25,7 +29,7 @@ enum Side {
 }
 
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     choice: Option<&'static str>,
     side: Side,
     align: AnchorAlign,
@@ -53,21 +57,20 @@ impl Default for State {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, look: &mut Appearance) {
-    ui.with_singleton::<State, _>(|ui, s| {
-        dropped_menu_section(ui, k, s);
-        material_section(ui, k);
-        anchor_section(ui, k, s);
-        modal_section(ui, k, s, look);
-        tooltip_section(ui, k, s);
-        context_menu_section(ui, k, s);
-        menu_bar_section(ui, k, s);
-    });
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    let s = &app.pages.overlays;
+    dropped_menu_section(ui, k, s);
+    material_section(ui, k);
+    anchor_section(ui, k, s);
+    modal_section(ui, k, s, &app.appearance);
+    tooltip_section(ui, k, s);
+    context_menu_section(ui, k, s);
+    menu_bar_section(ui, k, s);
 }
 
 fn material_section(ui: &mut Ui, k: Kit) {
     Section::new("Frosted glass")
-        .apis(&[api!(Theme::dress_floats)])
+        .apis(&[api!(type FloatMaterial)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -82,9 +85,9 @@ fn material_section(ui: &mut Ui, k: Kit) {
         });
 }
 
-fn dropped_menu_section(ui: &mut Ui, k: Kit, s: &mut State) {
+fn dropped_menu_section(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Dropped menu")
-        .apis(&[api!(Menu::below)])
+        .apis(&[api!(Menu::below as fn(&'static Response) -> Menu<'static>)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -97,9 +100,12 @@ fn dropped_menu_section(ui: &mut Ui, k: Kit, s: &mut State) {
                     let trigger = Button::new().label("Edit ▾").show(ui);
                     Menu::below(&trigger).show(ui, |ui| {
                         for label in ["Copy", "Paste", "Delete"] {
-                            if MenuItem::new(label).id_salt(label).show(ui).clicked() {
-                                s.choice = Some(label);
-                            }
+                            MenuItem::new(label)
+                                .id_salt(label)
+                                .show(ui)
+                                .on_click(ui, move |_| {
+                                    Action::set(|pages| &mut pages.overlays.choice, Some(label))
+                                });
                         }
                     });
                     scaffold::readout(ui, k, "picked", s.choice.unwrap_or("—"));
@@ -108,12 +114,12 @@ fn dropped_menu_section(ui: &mut Ui, k: Kit, s: &mut State) {
         });
 }
 
-fn anchor_section(ui: &mut Ui, k: Kit, s: &mut State) {
+fn anchor_section(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Anchors")
         .apis(&[
             api!(Anchor::below),
             api!(Anchor::with_align),
-            api!(Popup::anchor_widget),
+            api!(Popup::beside as fn(_, &'static Response, fn(Rect) -> Anchor) -> _),
         ])
         .show(ui, k, |ui| {
             scaffold::note(
@@ -123,7 +129,7 @@ fn anchor_section(ui: &mut Ui, k: Kit, s: &mut State) {
                  side. This one lets outside clicks pass through, so it stays open while you \
                  change the controls.",
             );
-            scaffold::radio_row(ui, &mut s.side, |ui, options| {
+            scaffold::radio_row(ui, &s.side, |ui, options| {
                 for (value, label) in [
                     (Side::Below, "below"),
                     (Side::Above, "above"),
@@ -132,9 +138,12 @@ fn anchor_section(ui: &mut Ui, k: Kit, s: &mut State) {
                 ] {
                     options.option(value).label(label).show(ui);
                 }
+            })
+            .on_change(ui, |side| {
+                Action::set(|pages| &mut pages.overlays.side, side)
             });
             scaffold::row(ui, |ui| {
-                scaffold::radio_row(ui, &mut s.align, |ui, options| {
+                scaffold::radio_row(ui, &s.align, |ui, options| {
                     for (value, label) in [
                         (AnchorAlign::Start, "Start"),
                         (AnchorAlign::Center, "Center"),
@@ -142,33 +151,35 @@ fn anchor_section(ui: &mut Ui, k: Kit, s: &mut State) {
                     ] {
                         options.option(value).label(label).show(ui);
                     }
+                })
+                .on_change(ui, |align| {
+                    Action::set(|pages| &mut pages.overlays.align, align)
                 });
-                Checkbox::new(&mut s.anchored).label("show").show(ui);
+                Checkbox::new(s.anchored)
+                    .label("show")
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.overlays.anchored, v));
             });
             Panel::hstack()
-                .size((Sizing::FILL, Sizing::fixed(150.0)))
+                .size((Sizing::FILL, 150.0))
                 .padding(M.space.sm)
                 .justify(Justify::Center)
                 .child_align(Align::CENTER)
                 .chrome(k.t.card())
                 .show(ui, |ui| {
                     let target = Block::new()
-                        .size((Sizing::fixed(140.0), Sizing::fixed(48.0)))
+                        .size((140.0, 48.0))
                         .chrome(scaffold::swatch_chrome(k.swatch.teal))
                         .show(ui);
                     if s.anchored {
-                        // The target has no rect in the frame that first shows it, which then
-                        // records again, as `anchor_widget` asks.
-                        let rect = target.rect.unwrap_or_default();
-                        let anchor = match s.side {
-                            Side::Below => Anchor::below(rect),
-                            Side::Above => Anchor::above(rect),
-                            Side::LeftOf => Anchor::left_of(rect),
-                            Side::RightOf => Anchor::right_of(rect),
+                        let side = match s.side {
+                            Side::Below => Anchor::below,
+                            Side::Above => Anchor::above,
+                            Side::LeftOf => Anchor::left_of,
+                            Side::RightOf => Anchor::right_of,
                         };
                         Popup::new()
-                            .anchor(anchor.with_align(s.align).with_gap(6.0))
-                            .anchor_widget(target.id)
+                            .beside(&target, |rect| side(rect).with_align(s.align).with_gap(6.0))
                             .click_outside(None)
                             .padding((10.0, 6.0))
                             .show(ui, |ui| {
@@ -179,9 +190,13 @@ fn anchor_section(ui: &mut Ui, k: Kit, s: &mut State) {
         });
 }
 
-fn modal_section(ui: &mut Ui, k: Kit, s: &mut State, look: &Appearance) {
+fn modal_section(ui: &mut Ui, k: Kit, s: &State, look: &Appearance) {
     Section::new("Modal")
-        .apis(&[api!(Modal::new), api!(Ui::close_overlay)])
+        .apis(&[
+            api!(Modal::new),
+            api!(type OverlayClose),
+            api!(Response::closes_overlay as fn(Response, &'static mut Recorder) -> Response),
+        ])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -192,9 +207,12 @@ fn modal_section(ui: &mut Ui, k: Kit, s: &mut State, look: &Appearance) {
             );
             scaffold::well(ui, k, |ui| {
                 scaffold::row(ui, |ui| {
-                    if Button::new().label("Delete all…").show(ui).clicked() {
-                        s.asking = true;
-                    }
+                    Button::new()
+                        .label("Delete all…")
+                        .show(ui)
+                        .on_click(ui, |_| {
+                            Action::set(|pages| &mut pages.overlays.asking, true)
+                        });
                     scaffold::readout(ui, k, "last answer", s.answer.unwrap_or("—"));
                 });
             });
@@ -203,30 +221,30 @@ fn modal_section(ui: &mut Ui, k: Kit, s: &mut State, look: &Appearance) {
         return;
     }
     let accent = look.accent_button(ui.color_scheme());
-    let response = Dialog {
+    Dialog {
         title: "Delete all the things?",
         body: "Every thing goes, and nothing brings it back.",
     }
     .show(ui, k, |ui| {
         for (label, style) in [("Cancel", None), ("Delete", Some(&accent))] {
-            if Button::new()
+            Button::new()
                 .id_salt(label)
                 .label(label)
                 .style(style)
                 .show(ui)
-                .clicked()
-            {
-                s.answer = Some(label);
-                ui.close_overlay();
-            }
+                .on_click(ui, move |_| {
+                    Action::set(|pages| &mut pages.overlays.answer, Some(label))
+                })
+                .closes_overlay(ui);
         }
+    })
+    .response
+    .on_close(ui, |_| {
+        Action::set(|pages| &mut pages.overlays.asking, false)
     });
-    if response.closed() {
-        s.asking = false;
-    }
 }
 
-fn tooltip_section(ui: &mut Ui, k: Kit, s: &mut State) {
+fn tooltip_section(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Tooltips")
         .apis(&[
             api!(Tooltip::on as fn(&'static Response, &'static str) -> Tooltip<'static>),
@@ -253,17 +271,23 @@ fn tooltip_section(ui: &mut Ui, k: Kit, s: &mut State) {
                     .max_size((s.tip_width, f32::INFINITY))
                     .show(ui);
                     Text::new("delay").style(&k.t.caption()).show(ui);
-                    Slider::new(&mut s.tip_delay_ms, 0.0..=1500.0)
+                    Slider::new(s.tip_delay_ms, 0.0..=1500.0)
                         .step(100.0)
-                        .size((Sizing::fixed(120.0), Sizing::HUG))
-                        .show(ui);
+                        .size((120.0, Sizing::HUG))
+                        .show(ui)
+                        .on_change(ui, |v| {
+                            Action::set(|pages| &mut pages.overlays.tip_delay_ms, v)
+                        });
                     let delay = fmt!(ui, "{:.0} ms", s.tip_delay_ms);
                     Text::new(delay).style(&k.t.mono(k.t.ink)).show(ui);
                     Text::new("width").style(&k.t.caption()).show(ui);
-                    Slider::new(&mut s.tip_width, 120.0..=400.0)
+                    Slider::new(s.tip_width, 120.0..=400.0)
                         .step(20.0)
-                        .size((Sizing::fixed(120.0), Sizing::HUG))
-                        .show(ui);
+                        .size((120.0, Sizing::HUG))
+                        .show(ui)
+                        .on_change(ui, |v| {
+                            Action::set(|pages| &mut pages.overlays.tip_width, v)
+                        });
                     let width = fmt!(ui, "{:.0} px", s.tip_width);
                     Text::new(width).style(&k.t.mono(k.t.ink)).show(ui);
                 });
@@ -298,9 +322,12 @@ fn tooltip_section(ui: &mut Ui, k: Kit, s: &mut State) {
         });
 }
 
-fn context_menu_section(ui: &mut Ui, k: Kit, s: &mut State) {
+fn context_menu_section(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Context menu")
-        .apis(&[api!(Menu::context), api!(MenuItem::shortcut)])
+        .apis(&[
+            api!(Menu::context as fn(&'static Response) -> Menu<'static>),
+            api!(MenuItem::shortcut),
+        ])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -315,7 +342,7 @@ fn context_menu_section(ui: &mut Ui, k: Kit, s: &mut State) {
                     trigger: &trigger,
                     style: None,
                 }
-                .show(ui, &mut s.action);
+                .show(ui);
                 scaffold::readout(ui, k, "last action", s.action.unwrap_or("—"));
             });
             let roomy = roomy_menu_theme(ui);
@@ -323,7 +350,7 @@ fn context_menu_section(ui: &mut Ui, k: Kit, s: &mut State) {
                 for (label, roomy) in [("default theme", None), ("roomy theme", Some(&roomy))] {
                     let surface = Panel::zstack()
                         .id_salt(label)
-                        .size((Sizing::fixed(260.0), Sizing::fixed(90.0)))
+                        .size((260.0, 90.0))
                         .child_align(Align::CENTER)
                         .sense(Sense::CLICK)
                         .chrome(scaffold::raised_chrome(k))
@@ -335,13 +362,13 @@ fn context_menu_section(ui: &mut Ui, k: Kit, s: &mut State) {
                         trigger: &surface,
                         style: roomy,
                     }
-                    .show(ui, &mut s.action);
+                    .show(ui);
                 }
             });
         });
 }
 
-fn menu_bar_section(ui: &mut Ui, k: Kit, s: &mut State) {
+fn menu_bar_section(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Menu bar")
         .apis(&[api!(MenuBar::new)])
         .show(ui, k, |ui| {
@@ -361,9 +388,7 @@ fn menu_bar_section(ui: &mut Ui, k: Kit, s: &mut State) {
                         ] {
                             bar.menu(title, |ui| {
                                 for row in rows {
-                                    if MenuItem::new(row).id_salt(row).show(ui).clicked() {
-                                        s.action = Some(row);
-                                    }
+                                    menu_item(ui, MenuItem::new(row).id_salt(row), row);
                                 }
                             });
                         }
@@ -393,9 +418,15 @@ struct DemoMenu<'a> {
     style: Option<&'a MenuTheme>,
 }
 
+/// Records `row`, whose pick is `label`.
+fn menu_item(ui: &mut Ui, row: MenuItem<'_>, label: &'static str) {
+    row.show(ui).on_click(ui, move |_| {
+        Action::set(|pages| &mut pages.overlays.action, Some(label))
+    });
+}
+
 impl DemoMenu<'_> {
-    /// Records the menu, writing the clicked item's label to `action`.
-    fn show(self, ui: &mut Ui, action: &mut Option<&'static str>) {
+    fn show(self, ui: &mut Ui) {
         let Self { trigger, style } = self;
         let mut menu = Menu::context(trigger).size(SizeSpec::HUG).style(style);
         if style.is_some() {
@@ -409,15 +440,8 @@ impl DemoMenu<'_> {
                 ("Cut", Shortcut::ctrl('X')),
                 ("Paste", Shortcut::ctrl('V')),
             ] {
-                if MenuItem::new(label)
-                    .id_salt(label)
-                    .shortcut(shortcut)
-                    .style(item)
-                    .show(ui)
-                    .clicked()
-                {
-                    *action = Some(label);
-                }
+                let row = MenuItem::new(label).id_salt(label);
+                menu_item(ui, row.shortcut(shortcut).style(item), label);
             }
             MenuSeparator::new().style(rule).show(ui);
             MenuItem::new("Disabled")
@@ -425,14 +449,8 @@ impl DemoMenu<'_> {
                 .style(item)
                 .show(ui);
             MenuSeparator::new().style(rule).show(ui);
-            if MenuItem::new("Delete")
-                .shortcut(Shortcut::key(Key::Backspace))
-                .style(item)
-                .show(ui)
-                .clicked()
-            {
-                *action = Some("Delete");
-            }
+            let row = MenuItem::new("Delete").shortcut(Shortcut::key(Key::Backspace));
+            menu_item(ui, row.style(item), "Delete");
         });
     }
 }

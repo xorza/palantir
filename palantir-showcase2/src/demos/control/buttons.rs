@@ -1,17 +1,18 @@
 //! Buttons: a recorder's one button, in each look a theme gives it.
 
 use palantir::{
-    Align, Border, Button, ButtonTheme, Chrome, Configure, Corners, InnerResponse, Key, Panel,
-    Rect, RgbaF32, Shape, Shortcut, Sizing, StatefulLook, Text, TextStyle, TextStyleOverrides, Ui,
+    Align, Border, Button, ButtonTheme, Chrome, Configure, InnerResponse, Key, Panel, Rect,
+    RgbaF32, Shape, Shortcut, Sizing, StatefulLook, Text, TextStyle, TextStyleOverrides,
     WidgetLook, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::{Kit, on_swatch_style};
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, choice};
+use crate::stage::inspector::{Choice, Inspector, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 /// A button's own body, as a plain function.
@@ -86,6 +87,7 @@ impl Demo for Buttons {
             Gesture::Chord(Shortcut::key(Key::Char(' '))),
         ],
         source: source!("src/demos/control/buttons.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -151,15 +153,15 @@ impl Demo for Buttons {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("look", &mut self.look, &LOOKS);
-        inspector.choice("width", &mut self.width, &WIDTHS);
-        inspector.flag("toggles", &mut self.toggles);
-        inspector.flag("dot", &mut self.dot);
-        inspector.flag("disabled", &mut self.disabled);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(look), &LOOKS);
+        inspector.choice(field!(width), &WIDTHS);
+        inspector.flag(field!(toggles));
+        inspector.flag(field!(dot));
+        inspector.flag(field!(disabled));
     }
 
-    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, app: &AppState, k: Kit) {
         let palette = app.appearance.palette(ui.color_scheme());
         let theme = match self.look {
             Look::Stock => ui.theme().button.clone(),
@@ -172,7 +174,7 @@ impl Demo for Buttons {
             let button = Button::new()
                 .label("Record")
                 .style(&theme)
-                .size((self.width, Sizing::fixed(32.0)))
+                .size((self.width, 32.0))
                 .selected(self.toggles && self.on)
                 .disabled(self.disabled);
             let pressed = if self.dot {
@@ -181,18 +183,24 @@ impl Demo for Buttons {
             } else {
                 button.show(ui)
             };
-            if pressed.clicked() {
-                self.on = !self.on;
-                self.presses += 1;
-            }
+            pressed.on_click(ui, |_| Self::press());
         });
+    }
+}
+
+impl Buttons {
+    fn press() -> Action {
+        stage::change(|demo: &mut Self| {
+            demo.on = !demo.on;
+            demo.presses += 1;
+        })
     }
 }
 
 /// The button over the count of its presses.
 fn recorder(ui: &mut Ui, k: Kit, presses: u32, button: impl FnOnce(&mut Ui)) {
     Panel::vstack()
-        .size((Sizing::fixed(320.0), Sizing::HUG))
+        .size((320.0, Sizing::HUG))
         .gap(M.space.lg)
         .child_align(Align::CENTER)
         .show(ui, |ui| {
@@ -209,8 +217,7 @@ fn dot_before_label(ui: &mut Ui, text: &TextStyle) {
 }
 
 fn framed(fill: RgbaF32, border: RgbaF32) -> Chrome {
-    Chrome::rounded(fill, Corners::all(M.radius.control))
-        .with_border(Border::new(border, M.stroke.hairline))
+    Chrome::rounded(fill, M.radius.control).with_border(Border::new(border, M.stroke.hairline))
 }
 
 /// Transparent, its border in the accent; as wide as the stock button's, so a label sizes alike.

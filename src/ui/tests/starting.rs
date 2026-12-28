@@ -1,5 +1,10 @@
 //! The first frames: the warm-up pass, and what an empty `Ui` still does.
 
+use std::cell::Cell;
+use std::cell::RefCell;
+
+use glam::{UVec2, Vec2};
+
 use crate::damage::Damage;
 use crate::display::Display;
 use crate::display::user_scale::UserScale;
@@ -7,19 +12,20 @@ use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::preference::Preference;
 use crate::renderer::frontend::Frontend;
 use crate::renderer::render_plan::RenderPlan;
 use crate::scene::plane::Plane;
 use crate::theme::color_scheme::ColorScheme;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::ui::tests::support::{self, SURFACE};
 use crate::ui::ui_preferences::UiPreferences;
+use crate::ui::window_settings::WindowSettings;
+use crate::ui::window_settings::test_internals::Under;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel};
-use glam::{UVec2, Vec2};
-use std::cell::RefCell;
 
 #[test]
 fn empty_ui_drives_a_frame_safely() {
@@ -87,26 +93,25 @@ fn cold_start_runs_record_closure_twice_on_first_frame() {
     );
 }
 
-/// Warmup sees an empty `Input`; a pre-frame `PointerMoved` appears only in the real pass.
+/// Input ahead of the first frame waits for it: the warmup and that frame's record know where the
+/// pointer is and hold no press, and the frame after gets it, on the button it was aimed at.
 #[test]
-fn cold_start_blacks_out_input_during_warmup_pass() {
+fn input_ahead_of_the_first_frame_lands_in_the_one_after() {
+    let id = WidgetId::from_hash("early");
+    let at = Vec2::new(5.0, 5.0);
     let mut h = support::cold_ui();
-    h.hover(Vec2::new(40.0, 40.0));
-
-    let observed: RefCell<Vec<Option<Vec2>>> = RefCell::default();
-    h.frame(|ui| {
-        observed.borrow_mut().push(ui.input.pointer_pos());
-    });
-    let observed = observed.into_inner();
-    assert_eq!(observed.len(), 2, "warmup + real");
+    h.hover(at);
+    h.press(at, PointerButton::Left);
+    let mut seen = Vec::new();
+    let mut record = |ui: &mut Ui| {
+        let held = Button::new().id(id).size(40.0).show(ui).left.is_held();
+        seen.push((ui.input().peek_pointer_pos(), held));
+    };
+    h.step(&mut record);
+    h.step(&mut record);
     assert_eq!(
-        observed[0], None,
-        "warmup pass must see Input::new() — no pointer",
-    );
-    assert_eq!(
-        observed[1],
-        Some(Vec2::new(40.0, 40.0)),
-        "real pass must see the held pointer_pos that arrived pre-frame",
+        seen,
+        [(Some(at), false), (Some(at), false), (Some(at), true)]
     );
 }
 
@@ -178,42 +183,74 @@ fn cold_start_warmup_relayout_does_not_trigger_pass_b() {
     );
 }
 
-/// A setting the app writes in every frame, its first in the warmup, holds from the second frame,
-/// so the first owes one and the third, which writes the held value, none. A frame that writes
-/// nothing owes nothing.
+/// Settings the app says at every record show from the first frame, the warmup's included, and no
+/// frame owes another for them.
 #[test]
-fn a_setting_written_in_the_warmup_owes_a_frame() {
+fn settings_said_at_every_record_show_from_the_first_frame() {
     let zoom = UserScale::new(1.5).unwrap();
     let other = match ColorScheme::FALLBACK {
         ColorScheme::Dark => ColorScheme::Light,
         ColorScheme::Light => ColorScheme::Dark,
     };
-    let shown = |h: &Harness| (h.ui().display().user_scale, h.ui().color_scheme());
-    let (one, first) = (UserScale::default(), ColorScheme::FALLBACK);
-    let set_zoom = |ui: &mut Ui| ui.set_user_scale(zoom);
-    let set_other = |ui: &mut Ui| {
-        ui.set_preferences(UiPreferences {
-            scheme: Preference::Fixed(other),
-            ..UiPreferences::default()
-        });
-    };
-    let nothing: &dyn Fn(&mut Ui) = &|_| {};
-    for (label, write, owed, want) in [
-        ("nothing", nothing, false, (one, first)),
-        ("a scale", &set_zoom, true, (zoom, first)),
-        ("a scheme", &set_other, true, (one, other)),
+    let stock = WindowSettings::default;
+    for (label, settings, want) in [
+        ("nothing", stock(), (UserScale::ONE, ColorScheme::FALLBACK)),
+        (
+            "a scale",
+            WindowSettings {
+                user_scale: zoom,
+                ..stock()
+            },
+            (zoom, ColorScheme::FALLBACK),
+        ),
+        (
+            "a scheme",
+            WindowSettings {
+                preferences: UiPreferences {
+                    scheme: Preference::Fixed(other),
+                    ..UiPreferences::default()
+                },
+                ..stock()
+            },
+            (UserScale::ONE, other),
+        ),
     ] {
         let mut h = support::cold_ui();
-        support::set_still_themes(&mut h);
-        let report = h.frame(write);
-        assert_eq!(report.repaint_requested, owed, "{label}: frame 1");
-        assert_eq!(shown(&h), (one, first), "{label}: frame 1");
-        h.frame(write);
-        assert_eq!(shown(&h), want, "{label}: frame 2");
-        let report = h.frame(write);
-        assert!(!report.repaint_requested, "{label}: frame 3");
-        assert_eq!(shown(&h), want, "{label}: frame 3");
+        let seen = RefCell::new(Vec::new());
+        let mut app = Under {
+            settings,
+            record: |ui: &mut Ui| {
+                seen.borrow_mut()
+                    .push((ui.display().user_scale, ui.color_scheme()));
+            },
+        };
+        for frame in 1..=2 {
+            let report = h.frame_app(&mut app);
+            assert!(!report.repaint_requested, "{label}: frame {frame}");
+        }
+        assert_eq!(
+            *seen.borrow(),
+            [want; 3],
+            "{label}: the warmup and two frames"
+        );
     }
+}
+
+/// Input that came before the first frame keeps its physical place under the scale that frame
+/// says: a pointer at (30, 15) at a scale of one is at (20, 10) at 1.5.
+#[test]
+fn a_scale_said_in_the_first_frame_restates_the_pointer() {
+    let mut h = support::cold_ui();
+    h.hover(Vec2::new(30.0, 15.0));
+    let seen = Cell::new(None);
+    h.frame_app(&mut Under {
+        settings: WindowSettings {
+            user_scale: UserScale::new(1.5).unwrap(),
+            ..WindowSettings::default()
+        },
+        record: |ui: &mut Ui| seen.set(ui.pointer_pos()),
+    });
+    assert_eq!(seen.get(), Some(Vec2::new(20.0, 10.0)));
 }
 
 /// Warm `Harness` constructors fake `prev_stamp`, giving single-record semantics.
@@ -248,53 +285,11 @@ fn warmup_keeps_focus_requests() {
                 }
             }
             records += 1;
-            seen.push(ui.focus());
+            seen.push(ui.focused());
             Block::new().id(target).focusable(true).size(10.0).show(ui);
         });
         assert_eq!(records, 2, "warmup + real");
         assert_eq!(seen, [request, request], "{before:?} → {request:?}");
-        assert_eq!(h.ui().focus(), request, "{before:?} → {request:?}");
+        assert_eq!(h.ui().focused(), request, "{before:?} → {request:?}");
     }
-}
-
-/// A scope withdrawn during warmup is gone for the visible pass.
-#[test]
-fn warmup_keeps_scope_releases() {
-    use crate::primitives::input::key_class::KeyFilter;
-    use crate::primitives::input::keyboard::key::Key;
-    use crate::primitives::layout::sizing::Sizing;
-
-    let root = WidgetId::from_hash("warmup-root");
-    let inner = WidgetId::from_hash("warmup-inner");
-    let editor = WidgetId::from_hash("warmup-editor");
-    let mut h = support::cold_ui();
-    h.ui_mut().set_focus(editor);
-    h.key(Key::Escape);
-
-    let mut records = 0_u32;
-    // Whether the root reads the Escape, per pass after warmup.
-    let passes = h.frame_passes(|ui| {
-        let at_root = Panel::vstack()
-            .id(root)
-            .input_scope(KeyFilter::ALL)
-            .size((Sizing::fixed(60.0), Sizing::fixed(60.0)))
-            .show(ui, |ui| {
-                let at_root = ui.shortcut_pressed(Key::Escape);
-                Panel::vstack()
-                    .id(inner)
-                    .input_scope(KeyFilter::ALL)
-                    .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
-                    .show(ui, |ui| {
-                        Block::new().id(editor).size(10.0).show(ui);
-                        if records == 0 {
-                            ui.withdraw_input_scope(inner);
-                        }
-                    });
-                at_root
-            })
-            .inner;
-        records += 1;
-        at_root
-    });
-    assert!(*passes.a(), "the withdrawn scope cannot hold the grant");
 }

@@ -15,10 +15,9 @@ use crate::host::winit::user_event::UserEvent;
 use crate::host::winit::{Bootstrap, HostDriver, HostPhase, WinitHost, platform};
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
-use crate::ui::Ui;
 use crate::ui::app::App;
+use crate::ui::assets::Assets;
 use crate::ui::loop_policy::LoopPolicy;
-use crate::window::vsync::Vsync;
 use crate::window::window_config::WindowConfig;
 use crate::window::window_token::WindowToken;
 
@@ -48,7 +47,7 @@ where
     ///
     /// # Panics
     ///
-    /// As [`Ui::open_window`](crate::Ui::open_window).
+    /// As [`UiCommands::open_window`](crate::UiCommands::open_window).
     #[track_caller]
     pub fn window(mut self, window: WindowConfig) -> Self {
         window.validate();
@@ -74,12 +73,6 @@ where
     /// shaped-buffer cache or preloaded fonts.
     pub fn shaper(mut self, shaper: TextShaper) -> Self {
         self.config.options.shaper = Some(shaper);
-        self
-    }
-
-    /// Start every window with `vsync`, avoiding a first-frame swapchain rebuild.
-    pub const fn vsync(mut self, vsync: Vsync) -> Self {
-        self.config.vsync = vsync;
         self
     }
 
@@ -111,21 +104,22 @@ where
         self
     }
 
-    /// Backs every window's [`Clipboard`](crate::Clipboard) with the OS clipboard, over the
-    /// in-process buffer that stays underneath. On by default; see [`Ui::clipboard`].
+    /// Backs the clipboard of every window with the desktop's, over the in-process buffer that
+    /// stays underneath. On by default.
     pub const fn system_clipboard(mut self, system_clipboard: bool) -> Self {
         self.config.options.system_clipboard = system_clipboard;
         self
     }
 
-    /// Create the event loop and runtime host; `create_app` runs on the first active callback.
+    /// Create the event loop and runtime host; `create_app` runs on the first active callback, with
+    /// what the app loads through, which it keeps.
     ///
     /// # Errors
     ///
     /// Returns an error when winit cannot create the event loop.
     pub fn build(
         self,
-        create_app: impl FnOnce(&mut Ui, HostHandle<T>) -> T + 'static,
+        create_app: impl FnOnce(Assets, HostHandle<T>) -> T + 'static,
     ) -> Result<WinitHost<T>, WinitHostError> {
         let mut event_loop_builder = EventLoop::<UserEvent<T>>::with_user_event();
         platform::configure_event_loop(&mut event_loop_builder);
@@ -160,18 +154,31 @@ mod tests {
     use crate::host::winit::WinitHost;
     use crate::text::font_scope::FontScope;
     use crate::text::shaper::TextShaper;
-    use crate::ui::Ui;
     use crate::ui::app::App;
-    use crate::window::vsync::Vsync;
+    use crate::ui::commands::Commands;
+    use crate::ui::frame::Frame;
+    use crate::ui::window::Window;
     use crate::window::window_config::WindowConfig;
     use crate::window::window_token::WindowToken;
+    use std::convert::Infallible;
+    use std::vec;
 
     /// An app that records nothing, to name the builder's type.
     #[derive(Debug)]
     struct Inert;
 
     impl App for Inert {
-        fn record(&mut self, _win: WindowToken, _ui: &mut Ui) {}
+        type Action = Infallible;
+
+        fn update(
+            &mut self,
+            _: &Window,
+            _: vec::Drain<'_, Infallible>,
+            _: &mut Commands<Infallible>,
+        ) {
+        }
+
+        fn record(&self, _: Frame<'_, Infallible>) {}
     }
 
     #[test]
@@ -182,17 +189,12 @@ mod tests {
             .power_preference(PowerPreference::HighPerformance)
             .collect_gpu_stats(true)
             .pixel_snap(false)
-            .vsync(Vsync::Off)
             .fonts(FontScope::Bundled)
             .shaper(TextShaper::test_mono())
             .system_clipboard(false);
         let defaults = WinitHost::<Inert>::builder(WindowToken(3));
 
         assert_eq!(builder.first_token, WindowToken(9));
-        assert_eq!(
-            (builder.config.vsync, defaults.config.vsync),
-            (Vsync::Off, Vsync::On)
-        );
         assert_eq!(
             (builder.config.options.fonts, defaults.config.options.fonts),
             (FontScope::Bundled, FontScope::System)

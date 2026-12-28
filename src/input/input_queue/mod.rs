@@ -1,6 +1,11 @@
 //! Input trickling: within a frame, every level a reader consults stays constant, so each
 //! event is read against the state it arrived in.
 
+use std::collections::VecDeque;
+use std::time::Duration;
+
+use glam::Vec2;
+
 use crate::common::span::Span;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;
@@ -8,9 +13,6 @@ use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
-use glam::Vec2;
-use std::collections::VecDeque;
-use std::time::Duration;
 
 /// The most events the queue holds. With moves and scroll deltas merged, at most one of each sits
 /// between two discrete events a person made, and one more move a press, so the queue fills only
@@ -244,7 +246,7 @@ impl InputQueue {
     /// `AA_CompressHighFrequencyEvents` merges them
     /// (<https://doc.qt.io/qt-6/qt.html#ApplicationAttribute-enum>): adjacent held events apply in
     /// one frame at one pointer position, so every level and the frame's summed deltas read the
-    /// same. A reader of [`Ui::pointer_events`](crate::Ui::pointer_events) sees one move or scroll
+    /// same. An [`on_pointer`](crate::Ui::on_pointer) row gets one move or scroll
     /// where several arrived; only events held behind a discrete one merge.
     pub(super) fn defer(&mut self, event: InputEvent<'_>, now: Duration, crossed: bool) {
         debug_assert!(!self.is_full(), "a full queue flushes before it holds more");
@@ -323,9 +325,7 @@ impl InputQueue {
     pub(super) fn pop_front(&mut self) {
         self.pending.pop_front();
     }
-}
 
-impl InputQueue {
     /// Where the pointer is once every held event has landed, `live` being where it is now; `None`
     /// off the window.
     pub(super) fn pointer_pos_after(&self, live: Option<Vec2>) -> Option<Vec2> {

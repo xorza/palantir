@@ -143,7 +143,7 @@ fn assert_each_step_misses(run: TruncatedRun) {
     }
 }
 
-/// One frame boundary as `WindowFrames::frame` drives it: the reuse-row sweep, then the clock
+/// One frame boundary as `WindowFrames::record` drives it: the reuse-row sweep, then the clock
 /// tick. Leaving the tick out measures a cache nothing can expire from.
 fn frame_end(text: &mut TextSystem, shaper: &TextShaper) {
     text.end_frame(&WidgetIdSet::default());

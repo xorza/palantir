@@ -4,19 +4,22 @@
 //! The field and both bars are exact per texel, so the Okhsv square keeps one brightness across
 //! the hue circle where HSV does not; switch the model under the panel to compare.
 
-use crate::appearance::Appearance;
+use palantir::{
+    Button, ColorButton, ColorCoords, ColorField, ColorModel, ColorPicker, ColorScheme, ColorStrip,
+    ColorSwatch, Configure, Panel, RgbaF32, Sizing, SwatchRow, VAlign,
+};
+
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
+use crate::appearance::AppearanceAction;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::{Kit, Swatches};
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::{
-    Button, ColorButton, ColorCoords, ColorField, ColorModel, ColorPicker, ColorStrip, ColorSwatch,
-    Configure, Panel, RgbaF32, Sizing, SwatchRow, Ui, VAlign, WidgetId,
-};
 
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     picked: RgbaF32,
     port: RgbaF32,
     accent: RgbaF32,
@@ -24,9 +27,10 @@ struct State {
     recent: Vec<RgbaF32>,
 }
 
-impl State {
-    /// The pickers open on the tour's specimen colors, as the scheme that first shows solves them.
-    fn new(swatch: Swatches) -> Self {
+impl Default for State {
+    /// The pickers open on the tour's specimen colors, as the dark scheme solves them.
+    fn default() -> Self {
+        let swatch = Swatches::solve(ColorScheme::Dark);
         Self {
             picked: swatch.teal,
             port: swatch.orange,
@@ -39,51 +43,59 @@ impl State {
 
 const RECENT: usize = 12;
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, look: &mut Appearance) {
-    let state_id = WidgetId::from_hash("showcase::colors::state");
-    ui.with_state_or_insert_with(state_id, |_| State::new(k.swatch), |ui, state| {
-        Section::new("Picker").apis(&[api!(ColorPicker::alpha), api!(ColorPicker::swatches)]).show(ui, k, |ui| {
-                scaffold::note(ui, k,
-                    "The whole panel: field, hue and alpha bars, preview, channel values, the \
+/// Put `color` first in the row the second panel shows.
+pub(crate) fn keep(state: &mut State, color: RgbaF32) {
+    let recent = &mut state.recent;
+    recent.truncate(RECENT - 1);
+    recent.insert(0, color);
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    let state = &app.pages.colors;
+    Section::new("Picker")
+        .apis(&[api!(ColorPicker::alpha), api!(ColorPicker::swatches)])
+        .show(ui, k, |ui| {
+            scaffold::note(
+                ui,
+                k,
+                "The whole panel: field, hue and alpha bars, preview, channel values, the \
                      model switch, and a swatch row the picker keeps itself. The second panel \
                      shows an app-owned swatch row instead, filled by each commit of the first.",
-                );
-                panels(ui, |ui| {
-                    panel(ui, k, |ui| {
-                        let picked = ColorPicker::new(&mut state.picked)
-                            .alpha(true)
-                            .swatches(SwatchRow::History)
-                            .show(ui);
-                        if picked.committed {
-                            if state.recent.len() == RECENT {
-                                state.recent.pop();
-                            }
-                            state.recent.insert(0, state.picked);
-                        }
-                    });
-                    panel(ui, k, |ui| {
-                        ColorPicker::new(&mut state.accent)
-                            .swatches(SwatchRow::Fixed(&state.recent))
-                            .show(ui);
-                    });
-                });
-                // The first panel's color as the tour's accent seed, solved per scheme.
-                scaffold::row(ui, |ui| {
-                    if Button::new().label("Use as accent").show(ui).clicked() {
-                        look.set_seed(Some(state.picked));
-                    }
-                    if Button::new()
-                        .label("Stock accent")
-                        .disabled(look.seed().is_none())
+            );
+            panels(ui, |ui| {
+                panel(ui, k, |ui| {
+                    ColorPicker::new(state.picked)
+                        .alpha(true)
+                        .swatches(SwatchRow::History)
                         .show(ui)
-                        .clicked()
-                    {
-                        look.set_seed(None);
-                    }
+                        .on_change(ui, |v| Action::set(|pages| &mut pages.colors.picked, v))
+                        .on_commit(ui, Action::KeepColor);
+                });
+                panel(ui, k, |ui| {
+                    ColorPicker::new(state.accent)
+                        .swatches(SwatchRow::Fixed(&state.recent))
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|pages| &mut pages.colors.accent, v));
                 });
             });
+            // The first panel's color as the tour's accent seed, solved per scheme.
+            scaffold::row(ui, |ui| {
+                let picked = state.picked;
+                Button::new()
+                    .label("Use as accent")
+                    .show(ui)
+                    .on_click(ui, move |_| {
+                        Action::Appearance(AppearanceAction::SetSeed(Some(picked)))
+                    });
+                Button::new()
+                    .label("Stock accent")
+                    .disabled(app.appearance.seed().is_none())
+                    .show(ui)
+                    .on_click(ui, |_| Action::Appearance(AppearanceAction::SetSeed(None)));
+            });
+        });
 
-        Section::new("Parts").apis(&[
+    Section::new("Parts").apis(&[
                 api!(ColorField::new),
                 api!(ColorStrip::hue),
                 api!(ColorField::texel_size),
@@ -95,40 +107,56 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, look: &mut Appearance) {
                 );
                 panels(ui, |ui| {
                     panel(ui, k, |ui| {
-                        ColorField::new(&mut state.parts).show(ui);
+                        ColorField::new(state.parts)
+                            .show(ui)
+                            .on_change(ui, |v| Action::set(|pages| &mut pages.colors.parts, v));
                     });
                     panel(ui, k, |ui| {
                         Panel::vstack()
                             .gap(M.space.sm)
-                            .size((Sizing::fixed(180.0), Sizing::HUG))
+                            .size((180.0, Sizing::HUG))
                             .show(ui, |ui| {
-                                ColorStrip::hue(&mut state.parts)
-                                    .size((Sizing::FILL, Sizing::fixed(14.0)))
-                                    .show(ui);
+                                ColorStrip::hue(state.parts)
+                                    .size((Sizing::FILL, 14.0))
+                                    .show(ui)
+                                    .on_change(ui, |v| {
+                                        Action::set(|pages| &mut pages.colors.parts, v)
+                                    });
                                 ColorSwatch::new(state.parts.to_color())
-                                    .size((Sizing::fixed(40.0), Sizing::fixed(40.0)))
+                                    .size(40.0)
                                     .show(ui);
-                                ColorField::new(&mut state.parts)
+                                ColorField::new(state.parts)
                                     .texel_size(16)
-                                    .size((Sizing::FILL, Sizing::fixed(80.0)))
-                                    .show(ui);
+                                    .size((Sizing::FILL, 80.0))
+                                    .show(ui)
+                                    .on_change(ui, |v| {
+                                        Action::set(|pages| &mut pages.colors.parts, v)
+                                    });
                             });
                     });
                 });
             });
 
-        Section::new("Chip").apis(&[api!(ColorButton::new)]).show(ui, k, |ui| {
-            scaffold::note(ui, k,
+    Section::new("Chip")
+        .apis(&[api!(ColorButton::new)])
+        .show(ui, k, |ui| {
+            scaffold::note(
+                ui,
+                k,
                 "A chip that opens the panel in a popup, beside a swatch that echoes what it \
                  holds. Click outside or press Escape to close it.",
             );
             scaffold::row(ui, |ui| {
-                ColorButton::new(ColorPicker::new(&mut state.port).alpha(true).swatches(SwatchRow::History))
-                    .show(ui);
+                ColorButton::new(
+                    ColorPicker::new(state.port)
+                        .alpha(true)
+                        .swatches(SwatchRow::History),
+                )
+                .show(ui)
+                .on_change(ui, |v| Action::set(|pages| &mut pages.colors.port, v));
                 ColorSwatch::new(state.port).show(ui);
             });
         });
-    });
 }
 
 #[track_caller]

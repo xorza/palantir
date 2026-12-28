@@ -9,7 +9,6 @@ use crate::primitives::brush::gradient::gradient_geometry::GradientGeometry;
 use crate::primitives::brush::gradient::linear_geometry::LinearGeometry;
 use crate::primitives::brush::gradient::radial_geometry::RadialGeometry;
 use crate::primitives::math::float_hash;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::fill_axis::FillAxis;
 use glam::Vec2;
 use std::f32::consts::FRAC_PI_2;
@@ -198,6 +197,13 @@ impl Gradient {
             GradientGeometry::Conic(_) => FillKind::CONIC,
         }
     }
+
+    /// Stop offsets and colors are integer-encoded, so the geometry is the only place a NaN can
+    /// hide.
+    #[inline]
+    pub(crate) fn has_nan(&self) -> bool {
+        self.geometry.has_nan()
+    }
 }
 
 /// The kind, interpolation, spread and a lone angle in one word, each point in one more, then the
@@ -234,13 +240,5 @@ impl hash::Hash for Gradient {
             }
         }
         self.ramp.stops.hash(state);
-    }
-}
-
-/// Stop offsets and colors are integer-encoded, so the geometry is the only place a NaN can hide.
-impl NanCheck for Gradient {
-    #[inline]
-    fn has_nan(&self) -> bool {
-        self.geometry.has_nan()
     }
 }

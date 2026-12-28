@@ -6,12 +6,9 @@
 //! not define. Cross-axis Fill works as in Stack: each line's cross size is the max child cross,
 //! and Fill children grow to it without shrinking below their measured content.
 
-use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::layout::offer;
-use crate::scene::tree::Tree;
 
 use crate::layout::depth_scratch::DepthScratch;
-use crate::layout::drivers::LayoutDriver;
 use crate::layout::intrinsic::intrinsic_pass::IntrinsicPass;
 use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
 use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
@@ -140,18 +137,11 @@ impl WrapStack {
             .fold(0.0, f32::max);
         main_avail.max(longest.min(most))
     }
-}
-
-impl LayoutDriver for WrapStack {
-    /// Arranges from its slot and its own subtree alone.
-    fn outside_input(self, _tree: &Tree, _layout: &PlaneLayout) -> Option<Size> {
-        None
-    }
 
     /// Pack children into lines; return (longest line, sum line-cross plus line-gaps). Arrange
     /// repeats the packing on the same `desired` values against [`Self::budget`] of its box, so both
     /// passes agree unless the parent hands the box more than it offered.
-    fn measure(self, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure {
+    pub(super) fn measure(self, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure {
         let Self { node, axis } = self;
         let tree = pass.tree();
         let panel = tree.panel(node);
@@ -201,7 +191,7 @@ impl LayoutDriver for WrapStack {
         }
     }
 
-    fn arrange(self, pass: &mut LayoutPass<'_>, inner: Size) {
+    pub(super) fn arrange(self, pass: &mut LayoutPass<'_>, inner: Size) {
         let Self { node, axis } = self;
         let tree = pass.tree();
         let panel = tree.panel(node);
@@ -293,7 +283,11 @@ impl LayoutDriver for WrapStack {
 
     /// Intrinsic size on the query's axis. Main-axis answers are exact; cross-axis answers
     /// approximate a single line (the max-content shape), since the full packing is not run.
-    fn intrinsic(self, pass: &mut IntrinsicPass<'_>, query: IntrinsicQuery) -> IntrinsicRange {
+    pub(super) fn intrinsic(
+        self,
+        pass: &mut IntrinsicPass<'_>,
+        query: IntrinsicQuery,
+    ) -> IntrinsicRange {
         if self.axis != query.axis() {
             // The wrapped cross depends on the resolved main width, not computed here.
             return pass.children_max_at_origin(self.node, query);

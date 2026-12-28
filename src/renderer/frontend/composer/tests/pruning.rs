@@ -67,12 +67,12 @@ fn a_later_opaque_cover_drops_what_it_holds() {
         (
             "a rounded cover misses the under's edges",
             quad(full),
-            quad(full).corners(Corners::all(10.0)),
+            quad(full).corners(10.0),
             false,
         ),
         (
             "a sharp cover drops a rounded under",
-            quad(full).corners(Corners::all(10.0)),
+            quad(full).corners(10.0),
             quad(full),
             true,
         ),
@@ -85,13 +85,13 @@ fn a_later_opaque_cover_drops_what_it_holds() {
         (
             "a rounded cover holds its inscribed rect",
             quad(Rect::new(10.0, 10.0, 80.0, 80.0)),
-            quad(full).corners(Corners::all(10.0)),
+            quad(full).corners(10.0),
             true,
         ),
         (
             "a rounded cover's cutout keeps a corner",
             quad(Rect::new(0.0, 0.0, 5.0, 5.0)),
-            quad(full).corners(Corners::all(20.0)),
+            quad(full).corners(20.0),
             false,
         ),
         (
@@ -343,7 +343,7 @@ fn clear_fold_absorbs_covers_and_rejects_non_qualifying() {
             "rounded corners disqualify",
             |b| {
                 QuadBuilder::new(Rect::new(0.0, 0.0, 200.0, 200.0))
-                    .corners(Corners::all(4.0))
+                    .corners(4.0)
                     .draw(b);
             },
             1,

@@ -45,10 +45,10 @@ command key its only substitution.
   around the group, which leaves the focus on a row out of sight.
 - **A press focuses what it hit or a focusable ancestor of it**, never what lies under a cover.
 - **An event waits while one of its frame reads the state it changes.** A move waits for a press or
-  release, a drag's end for the travel it came with, an arrow, Home or End for typed keys, a composition for a
-  Tab, a key for a click, as the app may move the focus by it. Cost: one frame, once a gesture.
-  Refused: holding the pointer's leaving alone, with which a press reads the place a later move took
-  it to.
+  release, a drag's end for the travel it came with, an arrow, Home or End for typed keys, a
+  composition for a Tab, a key for a click, as the app may move the focus by it. Cost: one frame,
+  once a gesture. Refused: holding the pointer's leaving alone, with which a press reads the place a
+  later move took it to.
 - **Held moves merge, but for the one that made a press a drag**, so a drag out and back inside one
   frame is no click. The queue follows each press from its arrival. Refused: the origins of the
   presses in flight, which miss a press that is itself held.
@@ -66,22 +66,22 @@ command key its only substitution.
   click bounded by distance, as egui's `max_click_dist`.
 - **A drag cut off is not a release.** The surface losing focus, the widget leaving the tree, a lost
   release and a touch the system takes back (`InputEvent::PointerCanceled`) end a drag as
-  `Drag::Cut` and `PointerEdge::DragCut`. A widget whose value moved with
-  the drag commits where it got to; a gesture that acts on the release alone, as a carried tab,
-  drops, as a web page drops one at
+  `DragPhase::Cut`. A widget whose value moved with the drag commits where it got to; a gesture that
+  acts on the release alone, as a carried tab, drops, as a web page drops one at
   [`pointercancel`](https://www.w3.org/TR/pointerevents3/#the-pointercancel-event). Refused: one end
   for both, with which a switch to another application in mid-stroke makes the edit; a cancel read
   from a release with no position, which a mouse let go outside the window also is.
 - **Activation**: Space and Enter fold into one left click, a toggle takes Space alone, as
   WAI-ARIA leaves Enter to the form; a focused widget takes those keys and no letter, as a Qt or
   GTK button accepts only the keys it acts on. A held key activates once, its repeats taken and
-  read by none.
-- **The keys of a pass belong to the focus it opened with**, so a widget reads its keys through
-  `Ui::holds_keys`, which asks for the focus then and now: the key that clicks a button does not type
-  into the field the click focuses. Refused: the focus now alone; clearing the presses as the focus
-  moves, which takes them from the scopes that come after.
-- **Keys behind a Space that acts wait a frame**, as behind any command, where the scope that takes
-  Space takes no text. Refused: a wait behind every Space, which costs a typist a frame a word.
+  heard by none, and no key clicks a widget a button is held on, whose press keeps its gesture.
+- **A key goes to the focus that stood as it came**, so the key that clicks a button does not type
+  into the field the click focuses: the queue ends a frame at a key that may move the focus, and an
+  edge is handed out by what the edges ahead of it left. Refused: the focus as the frame ends.
+- **Keys behind a typing key that acts wait a frame**, as behind any command: a Space where the
+  scope that takes it takes no text, and a letter that a row names with no field focused, as Shift+A
+  that opens a palette whose field the next letters go to. Refused: a wait behind every Space, which
+  costs a typist a frame a word; one behind each letter a reader of every key takes, as that one types.
 - **Tab goes on from where the focus stands**, a Tab stop or not, as from HTML's [sequential focus
   navigation starting
   point](https://html.spec.whatwg.org/multipage/interaction.html#sequential-focus-navigation-starting-point).

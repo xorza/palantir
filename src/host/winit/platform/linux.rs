@@ -23,7 +23,7 @@ use zbus::{Connection, OwnedVariant, Proxy};
 use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::stop::Stop;
-use crate::host::winit::system_report::{DesktopSettings, SystemReport, WatchEvent};
+use crate::host::winit::system_report::{DesktopSettings, SystemReport, WatchEvent, WatchSink};
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::reduction::Reduction;
 
@@ -142,7 +142,7 @@ impl SystemWatch {
     /// each setting once its portal answers and then at each change, at each warning, and as the
     /// session would end. A Settings portal that is missing states nothing, which is a report too,
     /// so a start does not wait for it. `send` drops as the thread ends.
-    pub(super) fn follow(send: impl Fn(WatchEvent) + Clone + Send + Sync + 'static) -> Self {
+    pub(super) fn follow(send: impl WatchSink) -> Self {
         let stop = Arc::new(Stop::default());
         let held = Arc::clone(&stop);
         let (ends, ended) = mpsc::channel();

@@ -665,7 +665,7 @@ impl WgpuBackend {
     }
 
     /// Skip path: the target still needs valid pixels. A `Skip` requires the previous
-    /// frame submitted at this size and format (`take_frame_plan` forces `Full`
+    /// frame submitted at this size and format (`FrameSchedule::plan` forces `Full`
     /// otherwise), so a missing or mismatched backbuffer crashes rather than present
     /// undefined pixels.
     pub(crate) fn copy_backbuffer_to_surface(
@@ -748,6 +748,13 @@ impl WgpuBackend {
     /// buffer. A commit goes before the first purge, so a page a build opened whose submit was
     /// dropped has the texture its items may move from. Every tenant drops what it took at once, as
     /// a window's next frame decides what its backdrops hold before any submit.
+    #[cfg_attr(
+        all(not(feature = "winit"), not(test)),
+        expect(
+            dead_code,
+            reason = "not `cfg`: the winit host is only the current caller, and an embedding host needs this entry point too"
+        )
+    )]
     pub(crate) fn purge_atlases(&mut self) {
         self.commit_atlases(RowUpload::Skip);
         let mut more = true;

@@ -23,7 +23,6 @@ use crate::text::family_keys::{FamilyKey, FamilyKeys};
 use crate::text::font_family::FontFamily;
 use crate::text::font_scope::FontScope;
 use crate::text::font_slant::FontSlant;
-use crate::text::font_source::FontSource;
 use crate::text::font_weight::FontWeight;
 use crate::text::hard_lines::{hard_lines, is_hard_break};
 use crate::text::key::{LineAlign, TextShapeKey};
@@ -40,6 +39,7 @@ use cosmic_text::{
 };
 use glam::{IVec2, Vec2};
 use skrifa::GlyphId;
+use std::borrow::Cow;
 use std::fmt;
 use std::sync::Arc;
 use tinyvec::ArrayVec;
@@ -220,7 +220,7 @@ impl CosmicMeasure {
         }
     }
 
-    /// Registers every face in `source` and returns the family of the first. No unload: the
+    /// Registers every face in `bytes` and returns the family of the first. No unload: the
     /// atlas keys on cosmic's `font_id`, which fontdb never reuses.
     ///
     /// # Errors
@@ -228,8 +228,11 @@ impl CosmicMeasure {
     /// [`FontLoadError::NoFaces`] when the bytes hold no parsable face,
     /// [`FontLoadError::FamilyNameTooLong`] when every family it names is longer than a
     /// [`FontFamily`] holds.
-    pub(super) fn load_font(&mut self, source: FontSource) -> Result<FontFamily, FontLoadError> {
-        self.load_font_as(source, FontFamily::named)
+    pub(super) fn load_font(
+        &mut self,
+        bytes: Cow<'static, [u8]>,
+    ) -> Result<FontFamily, FontLoadError> {
+        self.load_font_as(bytes, FontFamily::named)
     }
 
     /// [`Self::load_font`] with the families `named` admits. A load that names no family leaves
@@ -237,7 +240,7 @@ impl CosmicMeasure {
     /// [`FontFamily`] can ask for, and no cache holds an answer the load made stale.
     fn load_font_as(
         &mut self,
-        source: FontSource,
+        bytes: Cow<'static, [u8]>,
         named: impl Fn(&str) -> Option<FontFamily>,
     ) -> Result<FontFamily, FontLoadError> {
         // The families already resolved are the ones on screen, warmed again as either outcome
@@ -247,7 +250,7 @@ impl CosmicMeasure {
             .filter(|(_, answer)| **answer != FamilyResolution::Unasked)
             .map(|(key, _)| self.families.family(FamilyKey::from_raw(key)))
             .collect();
-        let source = fontdb::Source::Binary(Arc::new(source.bytes));
+        let source = fontdb::Source::Binary(Arc::new(bytes));
         let ids = self.font_system.db_mut().load_font_source(source);
         let mut names: Vec<String> = Vec::new();
         for id in &ids {
@@ -409,7 +412,7 @@ impl CosmicMeasure {
             for line in 0..buffer.lines.len() {
                 buffer.line_layout(&mut self.font_system, line);
             }
-            self.cache.counters.relayouts.bump();
+            self.cache.counters.edit(|counts| counts.relayouts += 1);
         } else {
             let family = self.family_of(key);
             let attrs = attrs_named(family.name(), key.weight(), key.slant());
@@ -780,7 +783,9 @@ impl CosmicMeasure {
             .shape_until_scroll(&mut self.font_system, false);
         let advance = first_line_right(&recycled.buffer);
         self.cache.recycle(recycled);
-        self.cache.counters.ellipsis_misses.bump();
+        self.cache
+            .counters
+            .edit(|counts| counts.ellipsis_misses += 1);
         if self.ellipsis.len() == ELLIPSIS_MEMO_SLOTS {
             self.ellipsis.pop();
         }
@@ -851,8 +856,8 @@ pub(crate) mod test_internals {
     impl CosmicMeasure {
         /// A load whose every family name `named` refuses, as a font whose names are all too
         /// long loads.
-        pub(crate) fn load_font_unnamed(&mut self, source: FontSource) -> FontLoadError {
-            self.load_font_as(source, |_| None)
+        pub(crate) fn load_font_unnamed(&mut self, bytes: Cow<'static, [u8]>) -> FontLoadError {
+            self.load_font_as(bytes, |_| None)
                 .expect_err("no name is admitted")
         }
 

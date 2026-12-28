@@ -1,19 +1,24 @@
 //! The focused chip as a spin button.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
+use crate::host::harness::test_internals::{Moves, Taking};
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
-use crate::primitives::layout::sizing::Sizing;
-use crate::ui::Ui;
+use crate::ui::commands::Commands;
+use crate::ui::edit::Edit;
+use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
-use crate::widgets::drag_value::tests::support::{TYPED, deferred_frame};
-use crate::widgets::drag_value::{DragValue, DragValueState};
+use crate::widgets::drag_value::DragValue;
+use crate::widgets::drag_value::number_edit::DragValueState;
+use crate::widgets::drag_value::tests::support::{Settings, TYPED, deferred_frame, live_frame};
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
+use crate::widgets::text_edit::TextEdit;
 
 const SURFACE: UVec2 = UVec2::new(300, 100);
 
@@ -21,7 +26,7 @@ const SURFACE: UVec2 = UVec2::new(300, 100);
 #[test]
 fn a_scrub_focuses_the_chip_and_stays_a_scrub() {
     let id = WidgetId::from_hash("dv-spin-scrub");
-    let mut h = Harness::mono(SURFACE);
+    let mut h = Harness::acting(SURFACE);
     let mut canonical = 10.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
@@ -31,7 +36,7 @@ fn a_scrub_focuses_the_chip_and_stays_a_scrub() {
     h.release(PointerButton::Left);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
-    assert_eq!(h.ui().focus(), Some(id), "the press focused the chip");
+    assert_eq!(h.ui().focused(), Some(id), "the press focused the chip");
     assert!(
         !matches!(
             h.state::<DragValueState>(id).unwrap(),
@@ -49,18 +54,10 @@ fn a_scrub_focuses_the_chip_and_stays_a_scrub() {
 #[test]
 fn the_arrows_step_a_focused_chip() {
     let id = WidgetId::from_hash("dv-spin-step");
-    let mut h = Harness::mono(SURFACE);
+    let mut h = Harness::acting(SURFACE);
     let mut value = 5.0_f64;
-    let frame = |h: &mut Harness, value: &mut f64| {
-        h.frame_value(|ui| {
-            DragValue::new(&mut *value)
-                .range(0.0..=5.15)
-                .decimals(2)
-                .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
-                .id(id)
-                .show(ui)
-                .committed
-        })
+    let frame = |h: &mut Harness<Edit<f64>>, value: &mut f64| {
+        live_frame(h, id, value, |d| d.range(0.0..=5.15)).committed()
     };
     frame(&mut h, &mut value);
     h.ui_mut().set_focus(id);
@@ -82,10 +79,11 @@ fn the_arrows_step_a_focused_chip() {
 
     let int_id = WidgetId::from_hash("dv-spin-int");
     let mut count = 7_i64;
-    h.hold_modifiers(Modifiers::NONE);
-    let record = |h: &mut Harness, count: &mut i64| {
-        h.frame(|ui| {
-            DragValue::new(&mut *count).id(int_id).size(40.0).show(ui);
+    let mut h = Harness::acting(SURFACE);
+    let record = |h: &mut Harness<Edit<i64>>, count: &mut i64| {
+        h.frame_live(count, |ui, &count| {
+            let chip = DragValue::new(count).id(int_id).size(40.0);
+            chip.show(ui).on_event(ui, |edit| edit);
         });
     };
     record(&mut h, &mut count);
@@ -105,14 +103,9 @@ fn the_arrows_step_a_focused_chip() {
     // Decimals past what an `f64` holds are coerced to 15, so the step is `1e-15`.
     let fine_id = WidgetId::from_hash("dv-spin-fine");
     let mut fine = 0.5_f64;
-    let record = |h: &mut Harness, fine: &mut f64| {
-        h.frame(|ui| {
-            DragValue::new(&mut *fine)
-                .decimals(usize::MAX)
-                .id(fine_id)
-                .size(40.0)
-                .show(ui);
-        });
+    let mut h = Harness::acting(SURFACE);
+    let record = |h: &mut Harness<Edit<f64>>, fine: &mut f64| {
+        live_frame(h, fine_id, fine, |d| d.decimals(usize::MAX));
     };
     record(&mut h, &mut fine);
     h.ui_mut().set_focus(fine_id);
@@ -129,21 +122,19 @@ fn the_arrows_step_a_focused_chip() {
 #[test]
 fn typing_into_the_focused_chip_replaces_the_value() {
     let id = WidgetId::from_hash("dv-spin-type");
-    let mut h = Harness::mono(SURFACE);
+    let mut h = Harness::acting(SURFACE);
     let mut canonical = 5.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     h.ui_mut().set_focus(id);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     h.key(Key::Char('7'));
     deferred_frame(&mut h, id, &mut canonical, TYPED);
-    match h.state::<DragValueState>(id).unwrap() {
-        DragValueState::Editing(draft) => assert_eq!(draft.buffer, "7"),
-        state => panic!("the typed character opened no editor: {state:?}"),
-    }
+    assert!(DragValue::is_editing(h.ui(), id));
+    assert_eq!(TextEdit::draft(h.ui(), id), Some("7"));
     h.key(Key::Enter);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     assert_eq!(canonical, 7.0);
-    assert_eq!(h.ui().focus(), Some(id), "the chip keeps focus");
+    assert_eq!(h.ui().focused(), Some(id), "the chip keeps focus");
     h.key(Key::ArrowUp);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     assert_eq!(canonical, 7.01);
@@ -156,39 +147,53 @@ fn typing_into_the_focused_chip_replaces_the_value() {
 fn erasing_on_the_focused_chip_opens_an_empty_editor() {
     use crate::primitives::input::shortcut::Shortcut;
 
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Heard {
+        Chip(Edit<f64>),
+        Erase,
+        Undo,
+    }
+    impl Moves<f64> for Heard {
+        fn apply(&self, value: &mut f64) {
+            if let Self::Chip(edit) = self {
+                edit.apply(value);
+            }
+        }
+    }
+
     let id = WidgetId::from_hash("dv-spin-erase");
     for key in [Key::Backspace, Key::Delete] {
         let mut value = 7.0_f64;
-        let mut h = Harness::mono(SURFACE);
-        let mut frame = |h: &mut Harness| {
-            let mut seen = (false, false, false);
-            h.frame(|ui| {
+        let mut h = Harness::acting(SURFACE);
+        let mut frame = |h: &mut Harness<Heard>| {
+            let heard = h.frame_over(&mut value, |ui, &value| {
                 Panel::vstack().auto_id().show(ui, |ui| {
-                    seen.0 |= ui.key_pressed(key);
-                    seen.1 |= ui.shortcut_pressed(Shortcut::ctrl('Z'));
-                    seen.2 |= DragValue::new(&mut value).id(id).show(ui).committed;
+                    ui.on_key(key, |_| Heard::Erase);
+                    ui.on_shortcut(Shortcut::ctrl('Z'), |_| Heard::Undo);
+                    DragValue::new(value)
+                        .id(id)
+                        .show(ui)
+                        .on_event(ui, Heard::Chip);
                 });
             });
-            (seen, value)
+            (heard, value)
         };
         frame(&mut h);
         h.ui_mut().set_focus(id);
         frame(&mut h);
 
         h.key(Shortcut::ctrl('Z'));
-        assert_eq!(frame(&mut h), ((false, true, false), 7.0), "{key:?}");
+        assert_eq!(frame(&mut h), (vec![Heard::Undo], 7.0), "{key:?}");
         assert!(!DragValue::is_editing(h.ui(), id), "{key:?}");
 
         h.key(key);
-        assert_eq!(frame(&mut h), ((false, false, false), 7.0), "{key:?}");
-        match h.state::<DragValueState>(id).unwrap() {
-            DragValueState::Editing(draft) => assert_eq!(draft.buffer, "", "{key:?}"),
-            state => panic!("{key:?} opened no editor: {state:?}"),
-        }
+        assert_eq!(frame(&mut h), (vec![], 7.0), "{key:?}");
+        assert!(DragValue::is_editing(h.ui(), id), "{key:?}");
+        assert_eq!(TextEdit::draft(h.ui(), id), Some(""), "{key:?}");
         h.key(Key::Escape);
-        assert_eq!(frame(&mut h), ((false, false, false), 7.0), "{key:?}");
+        assert_eq!(frame(&mut h), (vec![], 7.0), "{key:?}");
         assert!(!DragValue::is_editing(h.ui(), id), "{key:?}");
-        assert_eq!(h.ui().focus(), Some(id), "{key:?}");
+        assert_eq!(h.ui().focused(), Some(id), "{key:?}");
     }
 }
 
@@ -196,7 +201,7 @@ fn erasing_on_the_focused_chip_opens_an_empty_editor() {
 #[test]
 fn a_held_enter_opens_the_editor_and_leaves_it_open() {
     let id = WidgetId::from_hash("dv-spin-held");
-    let mut h = Harness::mono(SURFACE);
+    let mut h = Harness::acting(SURFACE);
     let mut canonical = 5.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     h.ui_mut().set_focus(id);
@@ -220,27 +225,33 @@ fn a_held_enter_opens_the_editor_and_leaves_it_open() {
 }
 
 /// The key an app moves focus to a chip by is not the chip's: a digit and Enter open no editor and an
-/// arrow makes no step, though the app that reads them is recorded first.
+/// arrow makes no step, though the app's row for them is recorded first.
 #[test]
 fn the_key_that_focuses_the_chip_does_not_edit_it() {
     let id = WidgetId::from_hash("dv-spin-app-key");
     for key in [Key::Char('5'), Key::Enter, Key::ArrowUp] {
-        let mut value = 1.0_f64;
-        let mut h = Harness::mono(SURFACE);
-        let mut record = |ui: &mut Ui| {
-            Panel::vstack().auto_id().show(ui, |ui| {
-                if ui.key_pressed(key) {
-                    ui.set_focus(id);
-                }
-                DragValue::new(&mut value).id(id).editable(true).show(ui);
-            });
-        };
-        h.frame(&mut record);
+        let mut edits = Vec::new();
+        let mut app = Taking::new(
+            (),
+            |(), edit: Option<Edit<f64>>, _: &Window, commands: &mut Commands<_>| match edit {
+                Some(edit) => edits.push(edit),
+                None => commands.focus(id),
+            },
+            |ui, ()| {
+                Panel::vstack().auto_id().show(ui, |ui| {
+                    ui.on_key(key, |_| None);
+                    DragValue::new(1.0_f64).id(id).show(ui).on_event(ui, Some);
+                });
+            },
+        );
+        let mut h = Harness::acting(SURFACE);
+        h.frame_app(&mut app);
         h.key(key);
-        h.prime(2, &mut record);
-        assert_eq!(h.ui().focus(), Some(id), "{key:?}");
+        h.frame_app(&mut app);
+        h.frame_app(&mut app);
+        assert_eq!(h.ui().focused(), Some(id), "{key:?}");
         assert!(!DragValue::is_editing(h.ui(), id), "{key:?}");
-        assert_eq!(value, 1.0, "{key:?}");
+        assert_eq!(edits, [], "{key:?}");
     }
 }
 
@@ -249,7 +260,7 @@ fn the_key_that_focuses_the_chip_does_not_edit_it() {
 #[test]
 fn an_editor_reopened_on_the_next_frame_starts_afresh() {
     let id = WidgetId::from_hash("dv-spin-reopen");
-    let mut h = Harness::mono(SURFACE);
+    let mut h = Harness::acting(SURFACE);
     let mut canonical = 5.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     h.ui_mut().set_focus(id);
@@ -261,10 +272,8 @@ fn an_editor_reopened_on_the_next_frame_starts_afresh() {
     assert_eq!(canonical, 72.0);
     h.key(Key::Char('5'));
     deferred_frame(&mut h, id, &mut canonical, TYPED);
-    match h.state::<DragValueState>(id).unwrap() {
-        DragValueState::Editing(draft) => assert_eq!(draft.buffer, "5"),
-        state => panic!("the typed character opened no editor: {state:?}"),
-    }
+    assert!(DragValue::is_editing(h.ui(), id));
+    assert_eq!(TextEdit::draft(h.ui(), id), Some("5"));
     h.key(Key::Enter);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     assert_eq!(canonical, 5.0);
@@ -277,19 +286,15 @@ fn an_editor_reopened_on_the_next_frame_starts_afresh() {
 #[test]
 fn a_step_snaps_every_write_and_unbounded_ends_do_nothing() {
     let id = WidgetId::from_hash("dv-spin-stepped");
-    let mut h = Harness::mono(SURFACE);
+    let mut h = Harness::acting(SURFACE);
     let mut value = 5.0_f64;
-    let frame = |h: &mut Harness, value: &mut f64, bounded: bool| {
-        h.frame_value(|ui| {
-            let mut chip = DragValue::new(&mut *value).step(2.5).speed(0.5);
-            if bounded {
-                chip = chip.range(0.0..=10.0);
-            }
-            chip.size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
-                .id(id)
-                .show(ui)
-                .committed
-        })
+    let frame = |h: &mut Harness<Edit<f64>>, value: &mut f64, bounded: bool| {
+        let set: Settings = if bounded {
+            |d| d.step(2.5).speed(0.5).range(0.0..=10.0)
+        } else {
+            |d| d.step(2.5).speed(0.5)
+        };
+        live_frame(h, id, value, set).committed()
     };
     frame(&mut h, &mut value, true);
     h.ui_mut().set_focus(id);
@@ -334,14 +339,14 @@ fn an_arrow_moves_by_a_step_finer_than_the_decimals() {
         (0.005, Modifiers::NONE, 0.505),
         (0.005, Modifiers::SHIFT, 0.55),
     ] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = Harness::acting(SURFACE);
         let mut value = 0.5_f64;
-        let mut frame = |h: &mut Harness| {
-            let edges = h.frame_value(|ui| {
-                let chip = DragValue::new(&mut value).step(step).id(id);
-                chip.size(40.0).show(ui)
+        let mut frame = |h: &mut Harness<Edit<f64>>| {
+            let given = h.frame_live(&mut value, |ui, &value| {
+                let chip = DragValue::new(value).step(step).id(id);
+                chip.size(40.0).show(ui).on_event(ui, |edit| edit);
             });
-            (value, edges.committed)
+            (value, given.committed())
         };
         frame(&mut h);
         h.ui_mut().set_focus(id);

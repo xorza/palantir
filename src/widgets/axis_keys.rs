@@ -2,9 +2,8 @@
 
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
-use crate::ui::Ui;
-use crate::widget_core::widget::Widget;
 
 /// The keys that move a value along one axis: step pairs (Shift makes a step ten), an optional
 /// page pair and an optional pair that jumps to either end.
@@ -21,7 +20,7 @@ pub(crate) struct KeyPair {
     pub(crate) forward: Key,
 }
 
-/// What this frame's keys asked of an axis, counted rather than scaled: each widget moves by
+/// What a key asks of an axis, counted rather than scaled: each widget moves by
 /// its own unit, and an integer target adds whole steps without a round trip through `f64`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Travel {
@@ -159,44 +158,38 @@ impl AxisKeys {
     /// What a widget walking an axis takes from an enclosing scope: the arrows, Home and End
     /// (`CARET`), and Page Up and Down (`PAGE`).
     pub(crate) const SCOPE: KeyFilter = KeyFilter::CARET.union(KeyFilter::PAGE);
-
-    /// This frame's travel, read through `widget` so its own input scope grants the keys under
-    /// an enclosing one. Every chord is sampled, not short-circuited, as reading also keeps it
-    /// subscribed for the wake gate. With both end keys pressed, `End` wins.
-    ///
-    /// Every press of a frame counts, OS repeats too, so a held key goes at the system's rate on a
-    /// slow frame, as egui's slider sums its presses
-    /// ([`slider_core.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/widgets/slider_core.rs)).
-    /// The price: after a stall a value jumps by the repeats that queued. Refused: one step a
-    /// frame, which also loses the second of two taps.
-    pub(crate) fn read(self, widget: &mut Widget, ui: &mut Ui) -> Travel {
-        let mut travel = Travel::default();
-        for pair in self.steps {
-            for (key, sign) in pair.signed() {
-                let coarse = widget.presses_of(ui, Shortcut::new(ShortcutMods::SHIFT, key));
-                let plain = widget.presses_of(ui, key);
-                travel.steps += sign * (coarse as i32 * COARSE + plain as i32);
-            }
-        }
-        if let Some(page) = self.page {
-            for (key, sign) in page.signed() {
-                travel.pages += sign * widget.presses_of(ui, key) as i32;
-            }
-        }
-        if let Some(ends) = self.ends {
-            let start = widget.shortcut_pressed(ui, ends.back);
-            let end = widget.shortcut_pressed(ui, ends.forward);
-            if end {
-                travel.end = Some(AxisEnd::End);
-            } else if start {
-                travel.end = Some(AxisEnd::Start);
-            }
-        }
-        travel
-    }
 }
 
 impl Travel {
+    /// What `press` asks of the axis `keys` move: nothing for a key that is none of them.
+    pub(crate) fn of(press: KeyPress, keys: AxisKeys) -> Self {
+        let plain = Shortcut::key(press.key).matches(press);
+        let coarse = Shortcut::new(ShortcutMods::SHIFT, press.key).matches(press);
+        let mut travel = Self::default();
+        if !plain && !coarse {
+            return travel;
+        }
+        for (key, sign) in keys.steps.iter().flat_map(|pair| pair.signed()) {
+            if press.key == key {
+                travel.steps = sign * if coarse { COARSE } else { 1 };
+            }
+        }
+        if !plain {
+            return travel;
+        }
+        for (key, sign) in keys.page.iter().flat_map(|pair| pair.signed()) {
+            if press.key == key {
+                travel.pages = sign;
+            }
+        }
+        travel.end = keys.ends.and_then(|ends| match press.key {
+            key if key == ends.back => Some(AxisEnd::Start),
+            key if key == ends.forward => Some(AxisEnd::End),
+            _ => None,
+        });
+        travel
+    }
+
     pub(crate) const fn is_still(self) -> bool {
         self.steps == 0 && self.pages == 0 && self.end.is_none()
     }

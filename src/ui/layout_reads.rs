@@ -1,5 +1,7 @@
 //! [`LayoutReads`]: what a record pass took from the layout before it, checked against its own.
 
+use glam::Vec2;
+
 use crate::input::arranged::Arranged;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -8,15 +10,23 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::math::domain::EPS;
 use crate::scene::scrollbars_def::{PanBand, ScrollbarsDef};
 
+/// How far, in logical px, a widget may stand from where a pass took it to be with nothing to record
+/// again: a center is a difference of two places on the surface, which an `f32` holds to 1/128 px at
+/// 100,000 px, so a widget that moves with its base rounds apart by that much. A 32nd of a pixel
+/// does not show.
+const PLACE_SLACK: f32 = 1.0 / 32.0;
+
 /// What this pass took from the layout before it that its own layout may leave false. Cleared as a
 /// pass opens, capacity kept. At most one hold a scroll away from its start, one anchor an open
-/// overlay, one size a widget that records from its own, and one fit a tab strip.
+/// overlay, one size a widget that records from its own, one fit a tab strip, and one center a widget
+/// that something is drawn to.
 #[derive(Debug, Default)]
 pub(crate) struct LayoutReads {
     scrolls: Vec<ScrollHold>,
     anchors: Vec<AnchorRead>,
     sizes: Vec<SizeRead>,
     fits: Vec<FitRead>,
+    centers: Vec<CenterRead>,
 }
 
 /// A scroll recorded away from its start: the offset its bars hold, which was settled in the box
@@ -44,6 +54,14 @@ struct SizeRead {
     size: Option<Size>,
 }
 
+/// Where the pass took `widget` to stand in `within`; `None` where it did not know.
+#[derive(Clone, Copy, Debug)]
+struct CenterRead {
+    widget: WidgetId,
+    within: WidgetId,
+    center: Option<Vec2>,
+}
+
 /// Content that scrolls along x in a room of another widget's width.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RowFit {
@@ -67,6 +85,7 @@ impl LayoutReads {
         self.anchors.clear();
         self.sizes.clear();
         self.fits.clear();
+        self.centers.clear();
     }
 
     pub(crate) fn hold_scroll(&mut self, hold: ScrollHold) {
@@ -85,8 +104,16 @@ impl LayoutReads {
         self.fits.push(FitRead { fit, overflows });
     }
 
+    pub(crate) fn center(&mut self, widget: WidgetId, within: WidgetId, center: Option<Vec2>) {
+        self.centers.push(CenterRead {
+            widget,
+            within,
+            center,
+        });
+    }
+
     /// Whether the layout just made leaves any of them false. Compared exactly, as the next pass
-    /// reads the same values.
+    /// reads the same values, but for a center ([`PLACE_SLACK`]).
     pub(crate) fn is_stale(&self, arranged: &Arranged) -> bool {
         self.scrolls.iter().any(|hold| hold.is_stale(arranged))
             || self
@@ -101,6 +128,19 @@ impl LayoutReads {
                 .fits
                 .iter()
                 .any(|read| read.fit.overflows(arranged) != read.overflows)
+            || self.centers.iter().any(|read| read.is_stale(arranged))
+    }
+}
+
+impl CenterRead {
+    /// A widget the layout does not hold stands nowhere else.
+    fn is_stale(self, arranged: &Arranged) -> bool {
+        arranged
+            .center_in(self.widget, self.within)
+            .is_some_and(|now| {
+                self.center
+                    .is_none_or(|taken| (now - taken).abs().max_element() > PLACE_SLACK)
+            })
     }
 }
 

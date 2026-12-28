@@ -1,10 +1,10 @@
 //! [`LoweredBorder`]: a box's or a triangle's border, lowered.
 
+use std::hash::Hasher;
+
 use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::math::domain::is_invisible;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::border::Border;
-use std::hash::Hasher;
 
 /// A lowered border: a straight-alpha color and a logical-px width, inside the shape's edge.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -14,6 +14,18 @@ pub(crate) struct LoweredBorder {
 }
 
 impl LoweredBorder {
+    /// `border` lowered: its color quantized to f16, and normalized on the way in, as a record's
+    /// raw bytes are a hash key, and `-0.0`, a sub-`EPS` hair or invisible ink would each hash
+    /// apart while painting nothing. A named method, not `From`, as it loses both.
+    #[inline]
+    pub(crate) fn lower(border: Border) -> Self {
+        Self {
+            width: border.width,
+            color: border.color.to_f16(),
+        }
+        .normalized()
+    }
+
     #[inline]
     pub(crate) fn faded(self, by: f32) -> Self {
         Self {
@@ -41,30 +53,14 @@ impl LoweredBorder {
 
     /// Collapses a no-op border to [`Self::NONE`], so `ClosedFill::is_noop` can test the border by
     /// color alone. A NaN width normalizes away like any non-painting width; the shape setters and
-    /// `Ui::add_shape` catch it loudly.
+    /// `Recorder::add_shape` catch it loudly.
     #[inline]
     pub(crate) const fn normalized(self) -> Self {
         if self.is_noop() { Self::NONE } else { self }
     }
-}
 
-impl LoweredBorder {
-    /// `border` lowered: its color quantized to f16, and normalized on the way in, as a record's
-    /// raw bytes are a hash key, and `-0.0`, a sub-`EPS` hair or invisible ink would each hash
-    /// apart while painting nothing. A named method, not `From`, as it loses both.
     #[inline]
-    pub(crate) fn lower(border: Border) -> Self {
-        Self {
-            width: border.width,
-            color: border.color.to_f16(),
-        }
-        .normalized()
-    }
-}
-
-impl NanCheck for LoweredBorder {
-    #[inline]
-    fn has_nan(&self) -> bool {
+    pub(crate) const fn has_nan(&self) -> bool {
         self.width.is_nan() || self.color.has_nan()
     }
 }

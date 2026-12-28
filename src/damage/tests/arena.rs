@@ -6,16 +6,14 @@
 //! span's length and each row count is its own size class.
 
 use crate::cascade::paint::Paint;
-use crate::common::counters::CounterSet;
 use crate::common::span::Span;
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig, one_frame};
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::shape::Shape;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 
@@ -23,7 +21,7 @@ use crate::widgets::panel::Panel;
 fn canvas(ui: &mut Ui, id: &'static str, shapes: u32) {
     Panel::hstack()
         .id(WidgetId::from_hash(id))
-        .size((Sizing::fixed(180.0), Sizing::fixed(90.0)))
+        .size((180.0, 90.0))
         .chrome(Chrome::new(BLUE))
         .show(ui, |ui| {
             for s in 0..shapes {
@@ -82,7 +80,7 @@ fn a_toggling_shape_count_trades_two_blocks_forever() {
     assert_eq!(settled, 10);
     assert_eq!(free_classes(&rig), 1, "the 4-row block is parked");
 
-    let before = rig.h.frames().damage().paints().counters.counts();
+    let before = *rig.h.frames().damage().paints().counters.get();
     for f in 0..FRAMES {
         rig.frame(build(3 + f % 2));
         assert_eq!(
@@ -98,7 +96,7 @@ fn a_toggling_shape_count_trades_two_blocks_forever() {
         assert_eq!(free_classes(&rig), 1, "exactly one block sits idle");
     }
 
-    let delta = rig.h.frames().damage().paints().counters.counts() - before;
+    let delta = *rig.h.frames().damage().paints().counters.get() - before;
     assert_eq!(
         (delta.allocs, delta.reuses),
         (0, FRAMES),

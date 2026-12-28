@@ -1,5 +1,7 @@
 //! The disclosure control: a header that reveals or hides a body.
 
+use std::rc::Rc;
+
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_slot::AnimationSlot;
 use crate::animation::animation_spec::AnimationSpec;
@@ -8,26 +10,34 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
+use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::VAlign;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::SizeSpec;
+use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
 use crate::theme::expander::ExpanderTheme;
-use crate::theme::look::theme_slot::ThemeSlot;
-use crate::ui::Ui;
+use crate::ui::commands::UiCommands;
+use crate::ui::edit::Edit;
+use crate::ui::recorder::Recording;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
+use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
+use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::text::Text;
-use std::rc::Rc;
 
 /// A header that reveals or hides a body, like HTML `<details>`.
 ///
 /// ```
 /// # use palantir::{Expander, Text, Ui};
-/// # fn demo(ui: &mut Ui) {
+/// # fn demo<A>(ui: &mut Ui<A>) {
 /// Expander::new("Advanced")
 ///     .start_open(false)
 ///     .show(ui, |ui| {
@@ -36,16 +46,18 @@ use std::rc::Rc;
 /// # }
 /// ```
 ///
+/// A click on the header, Space or Enter flips it, which it keeps by itself; the response is the
+/// header's, and its [`on_change`](crate::Response::on_change) says whether the section is open now,
+/// for an app that keeps that too.
+///
 /// **The body does not record while closed**, so cross-frame rows inside it (a
 /// [`TextEdit`](crate::TextEdit)'s unsent edit, a [`Scroll`](crate::Scroll)'s offset) are swept; a
 /// section holding any wants [`Self::keep_body`], at the price of a full record every frame. The
-/// open flag lives in the state map on the header's id and is `false` until [`Self::start_open`]
-/// says otherwise, so an untouched closed section keeps no state row; [`Self::open`],
-/// [`Self::close`] and [`Self::is_open`] drive it from outside.
+/// open flag lives in the state map on the header's id; [`Self::open`], [`Self::close`] and
+/// [`Self::is_open`] drive it from outside.
 ///
-/// Its parts are the header, `id.with("header")`, the focusable click target that reports
-/// [`ExpanderResponse::response`], with `arrow` and `label` under it, and the body,
-/// `id.with("body")`, inside `id.with("body").with("reveal")`.
+/// Its parts are the header, `id.with("header")`, the focusable click target, with `arrow` and
+/// `label` under it, and the body, `id.with("body")`, inside `id.with("body").with("reveal")`.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Expander<'a> {
@@ -78,9 +90,9 @@ impl<'a> Expander<'a> {
         self
     }
 
-    /// Record the body even while closed, under [`Visibility::Collapsed`](crate::Visibility::Collapsed),
-    /// which keeps its cross-frame state from being swept. Default `false`, since costing nothing
-    /// while closed is the point.
+    /// Record the body even while closed, under [`Visibility::Collapsed`], which keeps its
+    /// cross-frame state from being swept. Default `false`, since costing nothing while closed is the
+    /// point.
     pub const fn keep_body(mut self, keep_body: bool) -> Self {
         self.keep_body = keep_body;
         self
@@ -92,9 +104,14 @@ impl<'a> Expander<'a> {
         self
     }
 
-    /// Record the header, and the body under it while open.
-    pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> ExpanderResponse<R> {
-        let theme = Rc::clone(ui.theme());
+    /// Record the header, and the body under it while open: `inner` is what the body returned, `None`
+    /// in a frame it did not record. One that is closed but [kept](Self::keep_body) records.
+    pub fn show<U: Recording, R>(
+        self,
+        ui: &mut U,
+        body: impl FnOnce(&mut U) -> R,
+    ) -> InnerResponse<Option<R>, Edit<bool>> {
+        let theme = Rc::clone(ui.recorder().theme());
         let t = self.style.unwrap_or(&theme.expander);
         let ambient = theme.text;
         let Self {
@@ -106,11 +123,11 @@ impl<'a> Expander<'a> {
         } = self;
 
         widget.configure().default_size(SizeSpec::FILL_W);
-        let id = widget.resolve(ui);
+        let id = widget.resolve(ui.recorder());
         let header_id = id.with("header");
         let body_id = id.with("body");
-        let stored = ui.state::<ExpanderState>(header_id).copied();
-        let was_open = stored.map_or(start_open, |s| s.open);
+        let stored = ui.recorder().state::<ExpanderState>(header_id).copied();
+        let open = stored.and_then(|s| s.open).unwrap_or(start_open);
         let height = stored.and_then(|s| s.height);
 
         let pass = widget.record(ui, None, |ui| {
@@ -121,47 +138,46 @@ impl<'a> Expander<'a> {
                 .child_align(VAlign::Center)
                 .sense(Sense::CLICK)
                 .focusable(true);
-            let state = header.activation_response(ui, Activation::Button);
-            let plan = t.plan(&state, (), ambient);
-            let look = header.wear(ui, plan);
+            let state = header.activation_response(ui.recorder(), Activation::Button);
+            let plan = t.plan(&state, ambient);
+            let look = header.wear(ui.recorder(), plan);
 
-            let activated = state.clicked();
-            let now_open = was_open != activated;
-            // Written before the body, so a call from inside it reads and moves the flag as it
-            // stands. Only on a change, so an unopened section mints no row (the
-            // probe-don't-insert path `ComboBox` takes); an open one always keeps a row, which
-            // `is_open` reads, as a section `start_open` opens has none of its own yet.
-            if stored.unwrap_or_default().open != now_open {
-                ui.with_state::<ExpanderState, _>(header_id, |_, s| s.open = now_open);
+            ui.recorder()
+                .handle(On::Input(header_id), header_id, start_open, toggle_on_click);
+            // An open one keeps a row, which `is_open` reads, its body among the readers; one that never
+            // opened mints none.
+            if open && stored.is_none_or(|s| s.open.is_none()) {
+                ui.with_state::<ExpanderState, _>(header_id, |_, s| s.open = Some(true));
             }
             // With no measured height there is nothing to clip against: snap, then animate.
-            let spec = if now_open && height.is_none() {
+            let spec = if open && height.is_none() {
                 AnimationSpec::SNAP
             } else {
                 t.defaults.transition
             };
-            let swing = ui.animate(
-                AnimationRequest::new(header_id, SLOT_OPEN, f32::from(now_open)),
+            let swing = ui.recorder().animate(
+                AnimationRequest::new(header_id, SLOT_OPEN, f32::from(open)),
                 spec,
             );
             // A spring swings past its ends, so the clamp keeps the arrow and the clip in range,
             // and a close shows the body until it rests at 0, not while its swing dips under 0.
             let openness = swing.value.clamp(0.0, 1.0);
-            let showing = now_open || !swing.settled;
+            let showing = open || !swing.settled;
             let [a, b, c] = arrow::rotated(t.arrow_size, t.arrow_angle(openness));
             let text = look.text;
-            let label = ui.intern(label);
+            let label = ui.recorder().intern(label);
             header.record(ui, Some(&look.chrome), |ui| {
                 let arrow_box = Widget::leaf()
                     .id(header_id.with("arrow"))
                     .size(t.arrow_size);
                 arrow_box.record(ui, None, |ui| {
-                    ui.add_shape(Shape::triangle(a, b, c).radius(t.arrow_radius), text.color);
+                    ui.recorder()
+                        .add_shape(Shape::triangle(a, b, c).radius(t.arrow_radius), text.color);
                 });
                 Text::new(label)
                     .id(header_id.with("label"))
                     .style(&text)
-                    .show(ui);
+                    .show(ui.recorder());
             });
 
             let inner = (showing || keep_body).then(|| {
@@ -177,11 +193,11 @@ impl<'a> Expander<'a> {
                     .size(SizeSpec::FILL_W)
                     .padding(t.body_padding);
                 if !showing {
-                    reveal = reveal.collapsed();
+                    reveal = reveal.visibility(Visibility::Collapsed);
                 } else if let Some(full) = height.filter(|_| openness < 1.0) {
                     reveal = reveal
                         .max_size(Size::new(f32::INFINITY, openness * full))
-                        .clip_rect();
+                        .clip(ClipMode::Rect);
                     // A body that gives way, as a scroll does, would shrink to the clip and store
                     // that as its height. The cost: a body that shrank while the section was closed
                     // opens toward the height it had, and drops to its own as the tween ends.
@@ -195,8 +211,6 @@ impl<'a> Expander<'a> {
             });
             Pass {
                 header: state,
-                toggled: activated,
-                openness,
                 showing,
                 inner,
             }
@@ -205,9 +219,15 @@ impl<'a> Expander<'a> {
         // The body lays out whole whenever it shows, so last frame's rect is its height.
         let measured = stored
             .is_some_and(|s| s.shown)
-            .then(|| ui.response_for(body_id).layout_rect.map(|r| r.size.h))
+            .then(|| {
+                ui.recorder()
+                    .response_for(body_id)
+                    .layout_rect
+                    .map(|r| r.size.h)
+            })
             .flatten();
         let cur = ui
+            .recorder()
             .state::<ExpanderState>(header_id)
             .copied()
             .unwrap_or_default();
@@ -220,38 +240,36 @@ impl<'a> Expander<'a> {
             ui.with_state::<ExpanderState, _>(header_id, |_, s| *s = row);
         }
 
-        ExpanderResponse {
-            response: pass.header,
+        InnerResponse {
+            response: pass.header.making(),
             inner: pass.inner,
-            changed: pass.toggled,
-            openness: pass.openness,
         }
     }
 }
 
 /// Driving an expander from outside, by its id.
 impl Expander<'static> {
-    /// Open the expander `id`; its next `show` reveals the body.
-    pub fn open(ui: &mut Ui, id: WidgetId) {
-        ui.with_state::<ExpanderState, _>(id.with("header"), |_, s| s.open = true);
+    /// Open the expander `id`.
+    pub fn open(commands: &mut UiCommands, id: WidgetId) {
+        commands.change_state::<ExpanderState>(id.with("header"), |state| state.open = Some(true));
     }
 
-    /// Close the expander `id`; its next `show` hides the body.
-    pub fn close(ui: &mut Ui, id: WidgetId) {
-        ui.with_state::<ExpanderState, _>(id.with("header"), |_, s| s.open = false);
+    /// Close the expander `id`.
+    pub fn close(commands: &mut UiCommands, id: WidgetId) {
+        commands.change_state::<ExpanderState>(id.with("header"), |state| state.open = Some(false));
     }
 
-    /// Whether the expander `id` is open, as its last `show` or a call above left it. Allocates
-    /// no row.
-    pub fn is_open(ui: &Ui, id: WidgetId) -> bool {
-        ui.state::<ExpanderState>(id.with("header"))
-            .is_some_and(|s| s.open)
+    /// Whether the expander `id` is open. Allocates no row.
+    pub fn is_open(window: &Window, id: WidgetId) -> bool {
+        window
+            .state::<ExpanderState>(id.with("header"))
+            .is_some_and(|s| s.open == Some(true))
     }
 }
 
 impl Configure for Expander<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }
@@ -259,8 +277,6 @@ impl Configure for Expander<'_> {
 #[derive(Debug)]
 struct Pass<R> {
     header: Response,
-    toggled: bool,
-    openness: f32,
     showing: bool,
     inner: Option<R>,
 }
@@ -270,24 +286,24 @@ struct Pass<R> {
 /// body laid out expanded.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct ExpanderState {
-    open: bool,
+    /// `None` until a toggle or a call says it.
+    open: Option<bool>,
     height: Option<f32>,
     shown: bool,
 }
 
-/// What one pass over an [`Expander`] produced.
-#[derive(Clone, Copy, Debug)]
-pub struct ExpanderResponse<R> {
-    /// The header's response; the whole row is the hit target.
-    pub response: Response,
-    /// What the body closure returned, or `None` on a frame the body did not
-    /// record; a collapsed [`keep_body`](crate::Expander::keep_body) section still
-    /// records.
-    pub inner: Option<R>,
-    /// The header was activated this frame, by click or key, flipping the section.
-    pub changed: bool,
-    /// `0.0` closed, `1.0` open, in between while the reveal animates.
-    pub openness: f32,
+/// Flip the section of a header as it is clicked.
+fn toggle_on_click(
+    start_open: &mut bool,
+    state: &mut ExpanderState,
+    input: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, Edit<bool>>,
+) {
+    if let WidgetInput::Click(PointerButton::Left, _) = input {
+        let open = !state.open.unwrap_or(*start_open);
+        state.open = Some(open);
+        Edit::step(open, ctx.events);
+    }
 }
 
 #[cfg(test)]

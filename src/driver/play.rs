@@ -1,19 +1,21 @@
-//! The rules a player plays an [`Action`] by, written once over a [`Stage`]: a harness on a
+//! The rules a player plays a [`PlayStep`] by, written once over a [`Stage`]: a harness on a
 //! stepped clock and a live window on real time play the same steps.
 
-use crate::driver::action::Action;
+use std::fmt::Debug;
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use glam::Vec2;
+
 use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Locator, Reach};
+use crate::driver::play_step::PlayStep;
 use crate::input::input_queue::MAX_HELD;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
-use glam::Vec2;
-use std::fmt::Debug;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 /// How many of its waits for a wake a settle gives a busy app that keeps waking the window, past
 /// which it ends with [`PlayError::StillBusy`]: ten minutes at a remote's default 30 s wait, as
@@ -21,7 +23,7 @@ use std::time::Duration;
 /// progress forever.
 pub(crate) const BUSY_SETTLE_WAITS: u32 = 20;
 
-/// How many characters one [`Action::Type`] sends before it settles, two events each: half of what
+/// How many characters one [`PlayStep::Type`] sends before it settles, two events each: half of what
 /// the window's queue holds, the rest left to a person at a live window. After a key that types
 /// nothing, as Enter, the whole burst waits there, and a full queue flushes into one frame, whose
 /// field stops at that Enter. Refused: one frame between bursts, which on a remote the next can
@@ -53,13 +55,13 @@ pub(crate) trait Stage<X> {
     fn note_press(&mut self);
 }
 
-/// Play `actions` in order on `stage`; the first that fails stops the rest.
+/// Play `steps` in order on `stage`; the first that fails stops the rest.
 pub(crate) fn play_all<X: Debug>(
     stage: &mut impl Stage<X>,
-    actions: &[Action<X>],
+    steps: &[PlayStep<X>],
 ) -> Result<(), StepError> {
-    for (step, action) in actions.iter().enumerate() {
-        play(stage, action).map_err(|source| StepError { step, source })?;
+    for (idx, step) in steps.iter().enumerate() {
+        play(stage, step).map_err(|source| StepError { step: idx, source })?;
     }
     Ok(())
 }
@@ -70,21 +72,21 @@ pub(crate) fn frames_recorded(first: u64, last: u64) -> u32 {
     u32::try_from(last.saturating_sub(first)).unwrap_or(u32::MAX)
 }
 
-/// Play `action` on `stage` and settle. Every locator resolves before any input goes in, and a
+/// Play `step` on `stage` and settle. Every locator resolves before any input goes in, and a
 /// frame that fails while a step holds a press, a key or a modifier still lets the step release
-/// them, so an error leaves nothing held for the next step. A [`Action::KeyDown`] step that
+/// them, so an error leaves nothing held for the next step. A [`PlayStep::KeyDown`] step that
 /// succeeds leaves its key held by intent. A step with no modifiers sends no change of them, so a
 /// key a person holds at a live window stays held.
 pub(crate) fn play<X: Debug>(
     stage: &mut impl Stage<X>,
-    action: &Action<X>,
+    step: &PlayStep<X>,
 ) -> Result<(), PlayError> {
-    match action {
-        Action::Hover(at) => {
+    match step {
+        PlayStep::Hover(at) => {
             let point = stage.point(at, Reach::Hover)?;
             stage.input(InputEvent::PointerMoved(point));
         }
-        Action::Click { at, button, mods } => {
+        PlayStep::Click { at, button, mods } => {
             let point = stage.point(at, Reach::Press)?;
             hover(stage, point)?;
             stage.space_press()?;
@@ -92,7 +94,7 @@ pub(crate) fn play<X: Debug>(
             stage.note_press();
             clicked?;
         }
-        Action::DoubleClick(at) => {
+        PlayStep::DoubleClick(at) => {
             let point = stage.point(at, Reach::Press)?;
             hover(stage, point)?;
             stage.space_press()?;
@@ -109,7 +111,7 @@ pub(crate) fn play<X: Debug>(
             stage.note_press();
             framed?;
         }
-        Action::Drag {
+        PlayStep::Drag {
             from,
             to,
             button,
@@ -138,7 +140,7 @@ pub(crate) fn play<X: Debug>(
             stage.note_press();
             released?;
         }
-        Action::Scroll { at, delta } => {
+        PlayStep::Scroll { at, delta } => {
             if !delta.is_finite() {
                 return Err(PlayError::NotFinite);
             }
@@ -146,12 +148,12 @@ pub(crate) fn play<X: Debug>(
             hover(stage, point)?;
             stage.input(InputEvent::Scroll(*delta));
         }
-        Action::Pinch { at, factor } => {
+        PlayStep::Pinch { at, factor } => {
             let point = stage.point(at, Reach::Hover)?;
             hover(stage, point)?;
             stage.input(InputEvent::Pinch(*factor));
         }
-        Action::Key(shortcut) => {
+        PlayStep::Key(shortcut) => {
             under_mods(stage, shortcut.mods, |stage| {
                 let pressed = key_down(stage, *shortcut);
                 // A hand lets go, so no key reads as held after the step.
@@ -159,7 +161,7 @@ pub(crate) fn play<X: Debug>(
                 pressed
             })?;
         }
-        Action::KeyDown(shortcut) => {
+        PlayStep::KeyDown(shortcut) => {
             under_mods(stage, shortcut.mods, |stage| {
                 let pressed = key_down(stage, *shortcut);
                 if pressed.is_err() {
@@ -168,12 +170,12 @@ pub(crate) fn play<X: Debug>(
                 pressed
             })?;
         }
-        Action::KeyUp(shortcut) => {
+        PlayStep::KeyUp(shortcut) => {
             under_mods(stage, shortcut.mods, |stage| {
                 stage.input(InputEvent::KeyUp { key: shortcut.key });
             });
         }
-        Action::Type(text) => {
+        PlayStep::Type(text) => {
             // Every character is checked before the first types, so a refused text types none.
             let untypable = text.chars().find(|&c| typed_key(c).is_none());
             if let Some(found) = untypable {
@@ -187,8 +189,8 @@ pub(crate) fn play<X: Debug>(
                 stage.input(InputEvent::KeyUp { key });
             }
         }
-        Action::InsertText(text) => stage.input(InputEvent::ImeCommit(text)),
-        Action::Wait(dt) => stage.wait(*dt)?,
+        PlayStep::InsertText(text) => stage.input(InputEvent::ImeCommit(text)),
+        PlayStep::Wait(dt) => stage.wait(*dt)?,
     }
     stage.settle()
 }

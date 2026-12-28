@@ -1,26 +1,35 @@
 //! The palantir widget tour. `run` wires the winit host, open on the first page or on
 //! `--page PAGE`, or with `--shot SCRIPT [--out DIR] [--against DIR]` plays a script on a window
-//! with no desktop (`shot`); the rail is in `shell`, the page table in `catalog`, pages in `pages`,
-//! the look in `look`.
+//! with no desktop (`shot`); the rail is in `shell`, the page table in `catalog`, pages in `home`,
+//! `samples`, `demos` and `checks`, the look in `look`.
 //!
 //! A library, as egui's `egui_demo_lib`: it reaches palantir's public API alone, so the tour shows
 //! what an application can write.
 
+#![expect(
+    unnameable_types,
+    reason = "a test names `Action` for the shell's type, and no one outside reads its cases"
+)]
+
+mod action;
 mod app_state;
 #[cfg(feature = "internals")]
 pub mod bench;
 mod catalog;
 mod checks;
 pub mod cube_renderer;
+mod demo_states;
 mod demos;
 mod dialog;
 mod entry;
 mod error;
+mod frame_counts;
 mod home;
 mod job;
 mod look;
 mod made_image;
 mod page;
+mod route;
 mod samples;
 mod shell;
 mod shot;
@@ -33,6 +42,7 @@ use std::process::ExitCode;
 use palantir::{ErrorChain, Size, WindowConfig, WinitHost};
 use tracing_subscriber::EnvFilter;
 
+pub use crate::action::Action;
 pub use crate::app_state::MAIN_WINDOW;
 use crate::error::RunError;
 pub use crate::page::Page;
@@ -80,14 +90,15 @@ fn window(page: Page) -> Result<(), RunError> {
         )
         // The Frames page shows what a pass costs.
         .collect_gpu_stats(true)
-        .build(move |_ui, _handle| Shell::open(page))
+        .build(move |assets, _handle| Shell::open(page, assets))
         .and_then(WinitHost::run)?)
 }
 
 /// What the visual tests reach: a page recorded as its card records its body.
 #[cfg(feature = "internals")]
 pub mod internals {
-    use palantir::{ColorScheme, Configure, Palette, Panel, SizeSpec, Ui, WidgetId};
+    use crate::action::Ui;
+    use palantir::{Assets, ColorScheme, Configure, Palette, Panel, SizeSpec, WidgetId};
 
     use crate::app_state::AppState;
     use crate::catalog;
@@ -100,7 +111,6 @@ pub mod internals {
     /// One page of the tour, its body recorded as [`Shell`](crate::Shell)'s card records it.
     #[derive(Debug)]
     pub struct PageScene {
-        page: Page,
         app: AppState,
         kits: Kits,
         scheme: ColorScheme,
@@ -108,17 +118,18 @@ pub mod internals {
     }
 
     impl PageScene {
-        pub fn new(page: Page, scheme: ColorScheme, palette: Palette) -> Self {
+        pub fn new(page: Page, scheme: ColorScheme, palette: Palette, assets: Assets) -> Self {
+            let mut app = AppState::new(page, assets);
+            app.prepare();
             Self {
-                page,
-                app: AppState::new(),
+                app,
                 kits: Kits::default(),
                 scheme,
                 palette,
             }
         }
 
-        pub fn record(&mut self, ui: &mut Ui) {
+        pub fn record(&self, ui: &mut Ui) {
             let k = self.kits.kit(self.scheme, &self.palette);
             Panel::vstack()
                 .auto_id()
@@ -126,7 +137,7 @@ pub mod internals {
                 .padding(M.space.xl)
                 .gap(PAGE_GAP)
                 .show(ui, |ui| {
-                    (catalog::entry(self.page).show)(ui, &mut self.app, k);
+                    (catalog::entry(self.app.route.page()).show)(ui, &self.app, k);
                 });
         }
     }

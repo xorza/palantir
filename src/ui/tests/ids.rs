@@ -1,5 +1,10 @@
 //! How a widget is named, and what happens when two ask for one name.
 
+use std::cell::Cell;
+use std::convert::Infallible;
+
+use glam::{UVec2, Vec2};
+
 use crate::common::span::Span;
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
@@ -7,17 +12,16 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
 use crate::scene::tree::node_id::NodeId;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
+use crate::ui::recorder::Recording;
 use crate::ui::tests::support::SURFACE;
 use crate::ui::window_frames::WindowFrames;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel};
-use glam::{UVec2, Vec2};
-use std::cell::Cell;
 
 /// The magenta outlines the encoder emitted for this frame's explicit-id collisions, in physical
 /// pixels, selected by stroke width, the only 3 px stroke the encoder emits.
-fn collision_outlines(frames: &WindowFrames) -> Vec<Rect> {
+fn collision_outlines(frames: &WindowFrames<Infallible>) -> Vec<Rect> {
     use crate::damage::Damage;
     use crate::renderer::frontend::Frontend;
     use crate::renderer::render_plan::RenderPlan;
@@ -85,7 +89,7 @@ fn duplicate_explicit_widget_id_disambiguates_and_flags() {
     let duplicate_id = record_duplicate_ids(&mut h).id;
     // One collision pair is recorded and survives until the next `pre_record`.
     assert_eq!(
-        h.ui().explicit_id_collision_count(),
+        h.shown().explicit_id_collision_count(),
         1,
         "expected exactly one explicit collision recorded",
     );
@@ -197,7 +201,7 @@ fn cross_layer_explicit_widget_id_collision_resolves_per_layer() {
     let mut h = Harness::mono(SURFACE);
     record_cross_layer_duplicate_ids(&mut h);
     assert_eq!(
-        h.ui().explicit_id_collision_count(),
+        h.shown().explicit_id_collision_count(),
         1,
         "expected one collision pair across Main + Popup",
     );
@@ -325,7 +329,7 @@ fn layout_outputs_stay_isolated_per_layer_across_cache_hits() {
 fn collisions_do_not_record_into_debug_layer() {
     let mut h = Harness::mono(UVec2::new(100, 100));
     assert!(
-        !h.ui().resources.settings().debug_overlay().frame_stats,
+        !h.ui().settings().debug_overlay.frame_stats,
         "test relies on frame_stats off — Debug should otherwise stay empty",
     );
     h.frame(|ui| {
@@ -334,7 +338,7 @@ fn collisions_do_not_record_into_debug_layer() {
             Button::new().id(WidgetId::from_hash("dup")).show(ui);
         });
     });
-    assert_eq!(h.ui().explicit_id_collision_count(), 1);
+    assert_eq!(h.shown().explicit_id_collision_count(), 1);
     assert_eq!(
         h.ui().forest.trees[Plane::base(Layer::Debug)].records.len(),
         0,
@@ -372,7 +376,7 @@ fn salts_that_differ_in_a_leading_zero_do_not_collide() {
             Block::new().id_salt(1u32).show(ui);
         });
     });
-    assert_eq!(h.ui().explicit_id_collision_count(), 0);
+    assert_eq!(h.shown().explicit_id_collision_count(), 0);
     for id in [WidgetId::from_hash((0u32, 1u32)), WidgetId::from_hash(1u32)] {
         assert!(h.layout_rect(parent.with(id)).is_some(), "{id:?} recorded");
     }

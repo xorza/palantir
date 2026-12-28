@@ -1,3 +1,5 @@
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
@@ -5,307 +7,153 @@ use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::zoom_factor::ZoomFactor;
-use crate::primitives::layout::sizing::Sizing;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
-fn build_two_gesture_targets(ui: &mut Ui) {
-    Panel::hstack()
-        .id(WidgetId::from_hash("root"))
-        .show(ui, |ui| {
-            for name in ["a", "b"] {
-                Panel::zstack()
-                    .id(WidgetId::from_hash(name))
-                    .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
-                    .sense(Sense::SCROLL | Sense::PINCH)
-                    .show(ui, |_| {});
-            }
-        });
+/// What turned over the panel of a name.
+type Turned = (&'static str, ScrollDelta);
+
+fn turned(name: &'static str, wheel: WheelDelta) -> Turned {
+    let zoom = ZoomFactor::ONE;
+    (name, ScrollDelta { wheel, zoom })
 }
 
-fn route_across_two_targets(second_delta: bool) -> [ScrollDelta; 2] {
-    let surface = UVec2::new(200, 100);
-    let mut h = Harness::mono(surface);
-    h.frame(build_two_gesture_targets);
-
-    h.scroll_pixels(Vec2::new(50.0, 50.0), Vec2::new(2.0, 3.0));
-    h.hover(Vec2::new(150.0, 50.0));
-    if second_delta {
-        h.on_input(InputEvent::Scroll(WheelDelta::notches(Vec2::new(4.0, 5.0))));
-    }
-
-    h.frame_value(|ui| {
-        build_two_gesture_targets(ui);
-        [
-            ui.response_for(WidgetId::from_hash("a")).scroll,
-            ui.response_for(WidgetId::from_hash("b")).scroll,
-        ]
-    })
+fn pinched(name: &'static str, factor: f32) -> Turned {
+    let zoom = ZoomFactor::new(factor).unwrap();
+    let wheel = WheelDelta::ZERO;
+    (name, ScrollDelta { wheel, zoom })
 }
 
-#[test]
-fn scroll_deltas_stay_with_their_event_time_targets() {
-    let without_second = route_across_two_targets(false);
-    assert_eq!(
-        without_second,
-        [
-            ScrollDelta {
-                wheel: WheelDelta::pixels(Vec2::new(2.0, 3.0)),
-                ..ScrollDelta::default()
-            },
-            ScrollDelta::default(),
-        ],
-        "moving to B must not reassign A's earlier delta",
-    );
-
-    let with_second = route_across_two_targets(true);
-    assert_eq!(
-        with_second,
-        [
-            ScrollDelta {
-                wheel: WheelDelta::pixels(Vec2::new(2.0, 3.0)),
-                ..ScrollDelta::default()
-            },
-            ScrollDelta {
-                wheel: WheelDelta::notches(Vec2::new(4.0, 5.0)),
-                ..ScrollDelta::default()
-            },
-        ],
-        "each target must receive only the deltas that arrived over it",
-    );
+/// A square of `size` that tells what turns over it, around `inner`.
+fn panel(
+    ui: &mut Ui<Turned>,
+    name: &'static str,
+    size: f32,
+    sense: Sense,
+    inner: impl FnOnce(&mut Ui<Turned>),
+) {
+    Panel::zstack()
+        .id(WidgetId::from_hash(name))
+        .size(size)
+        .sense(sense)
+        .show(ui, inner)
+        .response
+        .on_scroll(ui, move |scroll| (name, scroll.delta));
 }
 
-#[test]
-fn pointer_leave_after_scroll_keeps_the_pending_target_delta() {
-    let surface = UVec2::new(200, 100);
-    let mut h = Harness::mono(surface);
-    h.frame(build_two_gesture_targets);
-    h.scroll_pixels(Vec2::new(50.0, 50.0), Vec2::new(7.0, 11.0));
-    h.pointer_left();
-
-    let mut observed = ScrollDelta::default();
-    h.step(|ui| {
-        build_two_gesture_targets(ui);
-        observed = ui.response_for(WidgetId::from_hash("a")).scroll;
+/// Two 100 px squares side by side.
+fn two(ui: &mut Ui<Turned>) {
+    Panel::hstack().auto_id().show(ui, |ui| {
+        for name in ["a", "b"] {
+            panel(ui, name, 100.0, Sense::SCROLL | Sense::PINCH, |_| {});
+        }
     });
-    assert_eq!(
-        observed,
-        ScrollDelta {
-            wheel: WheelDelta::pixels(Vec2::new(7.0, 11.0)),
-            ..ScrollDelta::default()
-        },
-    );
+}
+
+const ON_A: Vec2 = Vec2::new(50.0, 50.0);
+const ON_B: Vec2 = Vec2::new(150.0, 50.0);
+
+/// A turn belongs to the widget it came over, wherever the pointer goes in the frame since, off the
+/// surface too.
+#[test]
+fn a_turn_stays_with_the_widget_it_came_over() {
+    let (first, second) = (Vec2::new(2.0, 3.0), Vec2::new(4.0, 5.0));
+    let a = turned("a", WheelDelta::pixels(first));
+    for (moves, want) in [
+        (InputEvent::PointerMoved(ON_B), vec![a]),
+        (InputEvent::PointerLeft, vec![a]),
+    ] {
+        let mut h = Harness::acting(UVec2::new(200, 100));
+        h.frame(two);
+        h.scroll(ON_A, WheelDelta::pixels(first));
+        h.on_input(moves);
+        assert_eq!(h.acts(two), want, "{moves:?}");
+        h.on_input(InputEvent::PointerMoved(ON_B));
+        h.on_input(InputEvent::Scroll(WheelDelta::notches(second)));
+        assert_eq!(h.acts(two), [turned("b", WheelDelta::notches(second))]);
+    }
 }
 
 #[test]
 fn pinch_products_accumulate_independently_per_event_time_target() {
-    let surface = UVec2::new(200, 100);
-    let mut h = Harness::mono(surface);
-    h.frame(build_two_gesture_targets);
-    h.pinch(Vec2::new(50.0, 50.0), ZoomFactor::new(1.1).unwrap());
+    let mut h = Harness::acting(UVec2::new(200, 100));
+    h.frame(two);
+    h.pinch(ON_A, ZoomFactor::new(1.1).unwrap());
     h.on_input(InputEvent::Pinch(ZoomFactor::new(1.05).unwrap()));
-    h.pinch(Vec2::new(150.0, 50.0), ZoomFactor::new(0.5).unwrap());
-
-    let [a, b] = h.frame_value(|ui| {
-        build_two_gesture_targets(ui);
-        [
-            ui.response_for(WidgetId::from_hash("a")).scroll.zoom.get(),
-            ui.response_for(WidgetId::from_hash("b")).scroll.zoom.get(),
-        ]
-    });
+    h.pinch(ON_B, ZoomFactor::new(0.5).unwrap());
     // `combine` multiplies in f64 and rounds the product once, back to f32.
-    assert_eq!(
-        a,
-        (f64::from(1.1f32) * f64::from(1.05f32)) as f32,
-        "A product"
-    );
-    assert_eq!(b, 0.5, "B product");
+    let product = (f64::from(1.1f32) * f64::from(1.05f32)) as f32;
+    assert_eq!(h.acts(two), [pinched("a", product), pinched("b", 0.5)]);
 }
 
+/// The innermost panel under the pointer takes the wheel, the one around it none.
 #[test]
 fn nested_scroll_panels_route_to_innermost_under_pointer() {
-    let surface = UVec2::new(300, 300);
-    let mut h = Harness::mono(surface);
-    let build = |ui: &mut Ui| {
-        Panel::zstack()
-            .id(WidgetId::from_hash("outer"))
-            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
-            .sense(Sense::SCROLL)
-            .show(ui, |ui| {
-                Panel::zstack()
-                    .id(WidgetId::from_hash("inner"))
-                    .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
-                    .sense(Sense::SCROLL)
-                    .show(ui, |_| {});
-            });
-    };
-    h.frame(build);
-    h.scroll_pixels(Vec2::new(50.0, 50.0), Vec2::new(0.0, 5.0));
-    let inner_id = WidgetId::from_hash("inner");
-    let outer_id = WidgetId::from_hash("outer");
-    let [inner_d, outer_d] = h.frame_value(|ui| {
-        build(ui);
-        [
-            ui.input().scroll_delta_for(inner_id).wheel.pixels,
-            ui.input().scroll_delta_for(outer_id).wheel.pixels,
-        ]
-    });
-    assert_eq!(inner_d, Vec2::new(0.0, 5.0));
-    assert_eq!(outer_d, Vec2::ZERO);
-}
-
-#[test]
-fn scroll_delta_zero_for_non_target() {
-    let surface = UVec2::new(200, 200);
-    let mut h = Harness::mono(surface);
-    let scroller = WidgetId::from_hash("scroller");
-    let other = WidgetId::from_hash("other");
-    let build = |ui: &mut Ui| {
+    let nested = |ui: &mut Ui<Turned>| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            for id in [scroller, other] {
-                Panel::zstack()
-                    .id(id)
-                    .size((Sizing::fixed(100.0), Sizing::fixed(200.0)))
-                    .sense(Sense::SCROLL)
-                    .show(ui, |_| {});
-            }
+            panel(ui, "outer", 200.0, Sense::SCROLL, |ui| {
+                panel(ui, "inner", 100.0, Sense::SCROLL, |_| {});
+            });
         });
     };
-    h.frame(build);
-    h.scroll_pixels(Vec2::new(50.0, 50.0), Vec2::new(0.0, 9.0));
-    let [target, bystander] = h.frame_value(|ui| {
-        build(ui);
-        [
-            ui.input().scroll_delta_for(scroller).wheel.pixels,
-            ui.input().scroll_delta_for(other).wheel.pixels,
-        ]
-    });
-    assert_eq!(target, Vec2::new(0.0, 9.0), "the widget under the pointer");
-    assert_eq!(bystander, Vec2::ZERO, "a recorded widget beside it");
+    let mut h = Harness::acting(UVec2::new(300, 300));
+    h.frame(nested);
+    let by = Vec2::new(0.0, 5.0);
+    for (at, name) in [(ON_A, "inner"), (Vec2::new(150.0, 150.0), "outer")] {
+        h.scroll(at, WheelDelta::pixels(by));
+        assert_eq!(h.acts(nested), [turned(name, WheelDelta::pixels(by))]);
+    }
 }
 
+/// A turn over nothing that scrolls, or off the surface, asks for no frame and reaches no widget
+/// the pointer comes over later.
 #[test]
-fn pointer_left_clears_scroll_target() {
-    let surface = UVec2::new(200, 200);
-    let mut h = Harness::mono(surface);
-    let build = |ui: &mut Ui| {
-        Panel::zstack()
-            .id(WidgetId::from_hash("scroller"))
-            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
-            .sense(Sense::SCROLL)
-            .show(ui, |_| {});
+fn a_turn_over_nothing_is_gone() {
+    let lone = |ui: &mut Ui<Turned>| {
+        Panel::hstack().auto_id().show(ui, |ui| {
+            panel(ui, "scroller", 100.0, Sense::SCROLL, |_| {});
+        });
     };
-    h.frame(build);
-    h.hover(Vec2::new(50.0, 50.0));
+    let by = Vec2::new(0.0, 12.0);
+    let mut h = Harness::acting(UVec2::new(200, 200));
+    h.frame(lone);
+    let beside = h.scroll(Vec2::new(150.0, 150.0), WheelDelta::pixels(by));
+    assert!(!beside.repaint_requested);
+    h.hover(ON_A);
+    assert_eq!(h.acts(lone), []);
+
     h.pointer_left();
-    h.on_input(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(0.0, 5.0))));
-    let id = WidgetId::from_hash("scroller");
-    let d = h.frame_value(|ui| {
-        build(ui);
-        ui.input().scroll_delta_for(id).wheel.pixels
-    });
-    assert_eq!(
-        d,
-        Vec2::ZERO,
-        "PointerLeft drops scroll target so the delta is unclaimed",
-    );
+    h.frame(lone);
+    let off = h.on_input(InputEvent::Scroll(WheelDelta::pixels(by)));
+    assert!(!off.repaint_requested);
+    assert_eq!(h.acts(lone), []);
 }
 
+/// `Sense::SCROLL` and `Sense::PINCH` route apart: a widget of one gets none of the other.
 #[test]
-fn scroll_over_inert_area_is_not_delivered_to_a_later_target() {
-    let surface = UVec2::new(200, 200);
-    let mut h = Harness::mono(surface);
-    let id = WidgetId::from_hash("scroller");
-    let build = |ui: &mut Ui| {
-        Panel::zstack()
-            .id(id)
-            .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
-            .sense(Sense::SCROLL)
-            .show(ui, |_| {});
-    };
-    h.frame(build);
-
-    let scroll = h.scroll_pixels(Vec2::new(150.0, 150.0), Vec2::new(0.0, 12.0));
-    assert!(
-        !scroll.repaint_requested,
-        "scroll with no current target must be discarded",
-    );
-    h.hover(Vec2::new(50.0, 50.0));
-
-    let delivered = h.frame_value(|ui| {
-        build(ui);
-        ui.input().scroll_delta_for(id).wheel.pixels
-    });
-    assert_eq!(
-        delivered,
-        Vec2::ZERO,
-        "a later scroll target must not receive an earlier inert-area event",
-    );
-}
-
-/// A `Sense::SCROLL`-only widget gets `scroll_delta` for wheel/pinch-pan but a `1.0` `zoom_factor` for pinch: the routing bits are independent. `response_for` runs inside the record closure, as `post_record` clears the target-delta rows.
-#[test]
-fn sense_scroll_routes_scroll_but_not_pinch() {
-    let surface = UVec2::new(200, 200);
-    let mut h = Harness::mono(surface);
-    let id = WidgetId::from_hash("scroll_only");
-    let build = |ui: &mut Ui| {
-        Panel::zstack()
-            .id(id)
-            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
-            .sense(Sense::SCROLL)
-            .show(ui, |_| {});
-    };
-    h.frame(build);
-    h.scroll_pixels(Vec2::new(50.0, 50.0), Vec2::new(0.0, 9.0));
-    h.on_input(InputEvent::Pinch(ZoomFactor::new(1.5).unwrap()));
-    let scroll = h.frame_value(|ui| {
-        build(ui);
-        ui.response_for(id).scroll
-    });
-    assert_eq!(
-        scroll.wheel.pixels,
-        Vec2::new(0.0, 9.0),
-        "Sense::SCROLL must receive wheel/touchpad scroll deltas",
-    );
-    assert_eq!(
-        scroll.zoom,
-        ZoomFactor::ONE,
-        "Sense::SCROLL alone (no PINCH) must NOT receive pinch",
-    );
-}
-
-/// A `Sense::PINCH`-only widget gets `zoom_factor` for pinch but `Vec2::ZERO` `scroll_delta` for wheel.
-#[test]
-fn sense_pinch_routes_pinch_but_not_scroll() {
-    let surface = UVec2::new(200, 200);
-    let mut h = Harness::mono(surface);
-    let id = WidgetId::from_hash("pinch_only");
-    let build = |ui: &mut Ui| {
-        Panel::zstack()
-            .id(id)
-            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
-            .sense(Sense::PINCH)
-            .show(ui, |_| {});
-    };
-    h.frame(build);
-    h.scroll_pixels(Vec2::new(50.0, 50.0), Vec2::new(0.0, 9.0));
-    h.on_input(InputEvent::Pinch(ZoomFactor::new(1.5).unwrap()));
-    let scroll = h.frame_value(|ui| {
-        build(ui);
-        ui.response_for(id).scroll
-    });
-    assert_eq!(
-        scroll.wheel.pixels,
-        Vec2::ZERO,
-        "Sense::PINCH alone (no SCROLL) must NOT receive wheel/touchpad \
-         scroll deltas",
-    );
-    assert_eq!(
-        scroll.zoom.get(),
-        1.5,
-        "Sense::PINCH must receive pinch zoom factor",
-    );
+fn scroll_and_pinch_route_apart() {
+    let by = Vec2::new(0.0, 9.0);
+    let wheel = turned("lone", WheelDelta::pixels(by));
+    for (sense, want) in [
+        (Sense::SCROLL, wheel),
+        (Sense::PINCH, pinched("lone", 1.5)),
+        (
+            Sense::SCROLL | Sense::PINCH,
+            (
+                "lone",
+                ScrollDelta {
+                    zoom: ZoomFactor::new(1.5).unwrap(),
+                    ..wheel.1
+                },
+            ),
+        ),
+    ] {
+        let lone = |ui: &mut Ui<Turned>| panel(ui, "lone", 200.0, sense, |_| {});
+        let mut h = Harness::acting(UVec2::new(200, 200));
+        h.frame(lone);
+        h.scroll(ON_A, WheelDelta::pixels(by));
+        h.on_input(InputEvent::Pinch(ZoomFactor::new(1.5).unwrap()));
+        assert_eq!(h.acts(lone), [want], "{sense:?}");
+    }
 }

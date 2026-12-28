@@ -1,5 +1,7 @@
 //! What a pinch, a wheel and a modifier do to the scale.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::internals::panic_probe;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -7,11 +9,11 @@ use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::zoom_factor::ZoomFactor;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::libm_ext::Libm;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::text_style::TextStyle;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
@@ -21,7 +23,6 @@ use crate::widgets::scroll::tests::support::{
     SURFACE, build, fixed_block, read_state, zoom_driven,
 };
 use crate::widgets::scroll::zoom_config::ZoomConfig;
-use glam::{UVec2, Vec2};
 
 #[test]
 fn nested_non_zoom_scroll_routes_pinch_to_zoomable_ancestor() {
@@ -31,15 +32,12 @@ fn nested_non_zoom_scroll_routes_pinch_to_zoomable_ancestor() {
     let build = |ui: &mut Ui| {
         Scroll::both()
             .id(outer_id)
-            .zoomable()
-            .size((Sizing::fixed(300.0), Sizing::fixed(300.0)))
+            .zoom_config(ZoomConfig::default())
+            .size(300.0)
             .show(ui, |ui| {
-                Scroll::vertical()
-                    .id(inner_id)
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
-                    .show(ui, |ui| {
-                        fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
-                    });
+                Scroll::vertical().id(inner_id).size(200.0).show(ui, |ui| {
+                    fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
+                });
             });
     };
     h.frame(build);
@@ -126,12 +124,12 @@ fn pinch_zoom_keeps_point_under_cursor_fixed() {
                 .show(ui, |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("topbar"))
-                        .size((Sizing::fixed(200.0), Sizing::fixed(TEXT_GAP)))
+                        .size((200.0, TEXT_GAP))
                         .show(ui);
                     Scroll::both()
                         .id(WidgetId::from_hash("xy"))
-                        .zoomable()
-                        .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                        .zoom_config(ZoomConfig::default())
+                        .size(200.0)
                         .show(ui, |ui| {
                             fixed_block(
                                 ui,
@@ -207,8 +205,8 @@ fn pan_after_pivot_zoom_does_not_snap_out_of_range_offset() {
             .show(ui, |ui| {
                 Scroll::both()
                     .id(WidgetId::from_hash("xy"))
-                    .zoomable()
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                    .zoom_config(ZoomConfig::default())
+                    .size(200.0)
                     .show(ui, |ui| {
                         fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
                     });
@@ -221,7 +219,10 @@ fn pan_after_pivot_zoom_does_not_snap_out_of_range_offset() {
         row.set_offset(Vec2::new(0.0, -50.0));
     });
 
-    h.scroll_pixels(Vec2::new(50.0, 50.0), Vec2::new(0.0, 5.0));
+    h.scroll(
+        Vec2::new(50.0, 50.0),
+        WheelDelta::pixels(Vec2::new(0.0, 5.0)),
+    );
     h.frame(build);
 
     let after = *h.state::<ScrollState>(id).unwrap();
@@ -250,8 +251,8 @@ fn pivot_zoom_preserves_underflow_pan_range() {
     let build = |ui: &mut Ui| {
         Scroll::both()
             .id(WidgetId::from_hash("scroll"))
-            .zoomable()
-            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+            .zoom_config(ZoomConfig::default())
+            .size(200.0)
             .show(ui, |ui| {
                 fixed_block(ui, WidgetId::from_hash("content"), 100.0, 100.0);
             });
@@ -287,8 +288,8 @@ fn ctrl_touchpad_pixel_scroll_zooms_at_same_rate_as_wheel_lines() {
             .show(ui, |ui| {
                 Scroll::both()
                     .id(WidgetId::from_hash("zoomy"))
-                    .zoomable()
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                    .zoom_config(ZoomConfig::default())
+                    .size(200.0)
                     .show(ui, |ui| {
                         fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
                     });
@@ -334,8 +335,8 @@ fn wheel_zoom_step_is_font_independent() {
                 .show(ui, |ui| {
                     Scroll::both()
                         .id(WidgetId::from_hash("fz"))
-                        .zoomable()
-                        .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                        .zoom_config(ZoomConfig::default())
+                        .size(200.0)
                         .show(ui, |ui| {
                             fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
                         });
@@ -376,8 +377,8 @@ fn a_scroll_setting_moves_the_pan_and_not_the_zoom() {
             .show(ui, |ui| {
                 Scroll::both()
                     .id(id)
-                    .zoomable()
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                    .zoom_config(ZoomConfig::default())
+                    .size(200.0)
                     .show(ui, |ui| {
                         fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
                     });
@@ -423,7 +424,10 @@ fn line_wheel_step_scales_with_theme_font_size() {
         text.line_height_factor = *line_height_factor;
         let build_v = |ui: &mut Ui| build(ui, 200.0, 800.0);
         h.frame(build_v);
-        h.scroll_notches(Vec2::new(50.0, 50.0), Vec2::new(0.0, 1.0));
+        h.scroll(
+            Vec2::new(50.0, 50.0),
+            WheelDelta::notches(Vec2::new(0.0, 1.0)),
+        );
         h.frame(build_v);
 
         let scroll_id = WidgetId::from_hash("scroll");
@@ -486,7 +490,7 @@ fn zoom_by_composes_across_calls() {
 fn zoomable_needs_both_axes() {
     for scroll in [Scroll::vertical, Scroll::horizontal] {
         panic_probe::assert_panics_with("a zoomable scroll must pan on both axes", || {
-            let _ = scroll().zoomable();
+            let _ = scroll().zoom_config(ZoomConfig::default());
         });
         panic_probe::assert_panics_with("a zoomable scroll must pan on both axes", || {
             let _ = scroll().zoom_config(ZoomConfig::default());
@@ -500,19 +504,19 @@ fn zoomable_needs_both_axes() {
 fn zoomed_padding_keeps_both_content_ends_reachable() {
     let scroll_id = WidgetId::from_hash("scroll");
     let content_id = WidgetId::from_hash("content");
-    let show = |ui: &mut Ui, zoom: f32, pan: Vec2| {
+    let show = |ui: &mut Ui| {
         Scroll::both()
             .id(scroll_id)
-            .zoomable()
-            .zoom_by(ZoomFactor::new(zoom).expect("a test zoom is a factor"))
-            .pan_by(pan)
+            .zoom_config(ZoomConfig::default())
             .padding(10.0)
-            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+            .size(200.0)
             .show(ui, |ui| fixed_block(ui, content_id, 400.0, 400.0));
     };
     let mut h = Harness::mono(SURFACE);
-    h.frame(|ui| show(ui, 1.0, Vec2::ZERO));
-    h.frame(|ui| show(ui, 2.0, Vec2::ZERO));
+    h.frame(show);
+    let twice = ZoomFactor::new(2.0).unwrap();
+    h.command(|commands| Scroll::zoom_by(commands, scroll_id, twice));
+    h.frame(show);
     let gutter = 200.0 - 2.0 * 10.0 - h.rect(content_id).unwrap().size.w;
     let shown = 200.0 - gutter - 2.0 * 10.0;
 
@@ -520,8 +524,9 @@ fn zoomed_padding_keeps_both_content_ends_reachable() {
         (Vec2::splat(-1e4), 0.0, 10.0),
         (Vec2::splat(1e4), 800.0 - shown, 10.0 + shown),
     ] {
-        h.frame(|ui| show(ui, 1.0, pan));
-        h.frame(|ui| show(ui, 1.0, Vec2::ZERO));
+        h.command(|commands| Scroll::pan_by(commands, scroll_id, pan));
+        h.frame(show);
+        h.frame(show);
         assert_eq!(
             h.state::<ScrollState>(scroll_id).unwrap().offset(),
             Vec2::splat(offset)
@@ -547,7 +552,7 @@ fn zoom_config_clamps_to_its_own_range() {
             Scroll::both()
                 .id(id)
                 .zoom_config(config)
-                .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                .size(200.0)
                 .show(ui, |ui| {
                     fixed_block(ui, WidgetId::from_hash("ranged-content"), 100.0, 100.0);
                 });
@@ -580,7 +585,7 @@ fn zoom_modifier_picks_which_wheel_zooms() {
                 Scroll::both()
                     .id(id)
                     .zoom_config(config)
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                    .size(200.0)
                     .show(ui, |ui| {
                         fixed_block(ui, WidgetId::from_hash("modded-content"), 800.0, 800.0);
                     });
@@ -619,7 +624,7 @@ fn zoom_pivot_picks_the_point_a_step_holds() {
                 .id(id)
                 .zoom_config(config)
                 .padding(padding)
-                .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                .size(200.0)
                 .show(ui, |ui| {
                     fixed_block(ui, WidgetId::from_hash("pivoted-content"), 800.0, 800.0);
                 });
@@ -642,9 +647,7 @@ fn zoom_pivot_picks_the_point_a_step_holds() {
 fn a_narrowed_or_dropped_config_coerces_the_stored_zoom() {
     let id = WidgetId::from_hash("scroll");
     let record = |ui: &mut Ui, config: Option<ZoomConfig>| {
-        let mut scroll = Scroll::both()
-            .id(id)
-            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)));
+        let mut scroll = Scroll::both().id(id).size(200.0);
         if let Some(config) = config {
             scroll = scroll.zoom_config(config);
         }
@@ -660,7 +663,7 @@ fn a_narrowed_or_dropped_config_coerces_the_stored_zoom() {
     );
     h.frame(|ui| zoom_driven(ui, &[1.0]));
     h.frame(|ui| zoom_driven(ui, &[2.0]));
-    Scroll::set_offset(h.ui_mut(), id, Vec2::new(120.0, 80.0));
+    h.command(|commands| Scroll::set_offset(commands, id, Vec2::new(120.0, 80.0)));
     assert_eq!(
         (Scroll::offset(h.ui(), id), Scroll::zoom(h.ui(), id)),
         (Vec2::new(120.0, 80.0), 2.0),
@@ -679,7 +682,7 @@ fn a_narrowed_or_dropped_config_coerces_the_stored_zoom() {
         "no config",
     );
 
-    Scroll::set_zoom(h.ui_mut(), id, 4.0);
+    h.command(|commands| Scroll::set_zoom(commands, id, 4.0));
     assert_eq!(
         (Scroll::offset(h.ui(), id), Scroll::zoom(h.ui(), id)),
         (Vec2::new(240.0, 160.0), 4.0),
@@ -744,10 +747,10 @@ fn a_zoom_past_every_range_lands_on_its_end() {
     for (zoom, offset, want) in [(0.5, 0.0, 0.0), (1.0, 100.0, 1000.0)] {
         let mut h = Harness::mono(SURFACE);
         h.prime(2, |ui| zoom_driven(ui, &[]));
-        Scroll::set_zoom(h.ui_mut(), id, zoom);
-        Scroll::set_offset(h.ui_mut(), id, Vec2::new(offset, 0.0));
+        h.command(|commands| Scroll::set_zoom(commands, id, zoom));
+        h.command(|commands| Scroll::set_offset(commands, id, Vec2::new(offset, 0.0)));
         h.frame(|ui| zoom_driven(ui, &[]));
-        Scroll::set_zoom(h.ui_mut(), id, f32::MAX);
+        h.command(|commands| Scroll::set_zoom(commands, id, f32::MAX));
         h.frame(|ui| zoom_driven(ui, &[]));
         assert_eq!(read_state(&h).zoom(), 10.0);
         assert_eq!(read_state(&h).offset(), Vec2::new(want, 0.0), "from {zoom}");

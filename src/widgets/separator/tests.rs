@@ -42,7 +42,7 @@ fn instance_style_beats_the_global_slot_and_explicit_margin_beats_both() {
                 Separator::horizontal().show(ui).node(ui),
                 Separator::horizontal()
                     .style(&styled)
-                    .size((Sizing::HUG, Sizing::fixed(7.0)))
+                    .size((Sizing::HUG, 7.0))
                     .show(ui)
                     .node(ui),
             ]

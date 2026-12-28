@@ -1,15 +1,19 @@
 //! [`Deck`]: the reel's one window, every slide a live subtree on one pan-zoom canvas.
-use palantir::glam::Vec2;
-use palantir::{
-    Align, App, Block, Border, Button, Checkbox, Chrome, ClipMode, ColorScheme, ComboBox,
-    Configure, Corners, DockOperation, DockState, DockView, FontFamily, GpuView, Gradient, Justify,
-    Layer, Lens, Material, Metrics, Paint, Palette, Panel, Preference, Rect, RgbaF32, Scroll,
-    Shadow, Shape, Size, SizeSpec, Sizing, Slider, Stroke, Switch, Text, TextEdit, TextSteps,
-    Theme, Ui, UiPreferences, WidgetId, WindowToken, ZoomConfig, fmt,
-};
 use std::rc::Rc;
 use std::time::Duration;
+use std::vec;
 
+use palantir::glam::Vec2;
+use palantir::{
+    Align, App, Assets, BarMode, Block, Border, Button, Checkbox, Chrome, ClipMode, ColorScheme,
+    ComboBox, Configure, Corners, DockOperation, DockState, DockView, FontFamily, Frame, GpuView,
+    Gradient, Justify, Layer, Lens, Material, Metrics, Paint, Palette, Panel, Preference, Rect,
+    RgbaF32, Scroll, Shadow, Shape, Size, SizeSpec, Sizing, Slider, Stroke, Switch, Text, TextEdit,
+    TextSteps, Theme, UiPreferences, WidgetId, WindowSettings, ZoomConfig, fmt,
+};
+use palantir::{Commands, Recording, Window};
+
+use crate::Ui;
 use crate::cube::{Cube, CubeHandle};
 use crate::dock::{self, Panes, Tab};
 use crate::motion::{self, Point, View};
@@ -32,7 +36,7 @@ pub(crate) const SLIDES: usize = 13;
 /// A click's ring: it grows and fades over this long.
 const RING: Duration = Duration::from_millis(400);
 
-/// The deck's blend choices, which its combo binds by reference.
+/// The deck's blend choices.
 static BLENDS: [&str; 3] = ["Linear", "OKLab", "Okhsv"];
 
 /// The canvas scroll's id, which the recorder moves the camera through.
@@ -103,6 +107,8 @@ pub(crate) fn roomy_theme() -> Theme {
 /// The reel's state between frames.
 #[derive(Debug)]
 pub(crate) struct Deck {
+    pub(crate) assets: Assets,
+    pub(crate) settings: WindowSettings,
     /// The frame's time, which every time-driven picture reads; the wall clock never.
     pub(crate) now: Duration,
     /// When the slide on screen started.
@@ -118,41 +124,47 @@ pub(crate) struct Deck {
     name: String,
     check: bool,
     dock: DockState<Tab>,
-    operations: Vec<DockOperation<Tab>>,
     cube: CubeHandle,
 }
 
-impl Deck {
-    pub(crate) fn new() -> Self {
-        Self {
-            now: Duration::ZERO,
-            slide_start: Duration::ZERO,
-            cursor: SLIDE / 2.0,
-            click: None,
-            counter: 0,
-            flash: None,
-            switch: false,
-            slider: 0.25,
-            combo: BLENDS[0],
-            name: String::new(),
-            check: true,
-            dock: dock::state(),
-            operations: Vec::new(),
-            cube: Cube::handle(),
-        }
-    }
-
-    const fn local(&self) -> f32 {
-        self.now.saturating_sub(self.slide_start).as_secs_f32()
-    }
+/// What the slides' widgets hand over.
+#[derive(Debug)]
+pub(crate) enum Action {
+    Count,
+    Switch(bool),
+    Slide(f64),
+    Blend(&'static str),
+    Check(bool),
+    Rename(String),
+    Dock(DockOperation<Tab>),
 }
 
 impl App for Deck {
-    fn record(&mut self, _win: WindowToken, ui: &mut Ui) {
+    type Action = Action;
+
+    fn update(&mut self, _: &Window, actions: vec::Drain<'_, Action>, _: &mut Commands<Action>) {
+        for action in actions {
+            match action {
+                Action::Count => {
+                    self.counter += 1;
+                    self.flash = Some(self.now);
+                }
+                Action::Switch(on) => self.switch = on,
+                Action::Slide(value) => self.slider = value,
+                Action::Blend(name) => self.combo = name,
+                Action::Check(on) => self.check = on,
+                Action::Rename(name) => self.name = name,
+                Action::Dock(operation) => self.dock.apply(operation),
+            }
+        }
+    }
+
+    fn record(&self, frame: Frame<'_, Action>) {
+        let ui = frame.begin(self.settings.clone());
         let ground = ui.theme().window_bg;
         Scroll::both()
             .id(canvas_id())
-            .hidden_bars()
+            .bar_mode(BarMode::Hidden)
             .zoom_config(ZoomConfig::new(0.05..=8.0, 1.1))
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
@@ -161,8 +173,8 @@ impl App for Deck {
                         Panel::zstack()
                             .id(frame_id(k))
                             .at(slide_origin(k))
-                            .size((Sizing::fixed(SLIDE.x), Sizing::fixed(SLIDE.y)))
-                            .chrome(Chrome::rounded(ground, Corners::all(24.0)))
+                            .size((SLIDE.x, SLIDE.y))
+                            .chrome(Chrome::rounded(ground, 24.0))
                             .clip(ClipMode::Rounded)
                             .show(ui, |ui| self.slide(k, ui));
                     }
@@ -184,7 +196,38 @@ fn muted(ui: &Ui) -> RgbaF32 {
 const ACCENT: RgbaF32 = RgbaF32::hex(0x6d8cff);
 
 impl Deck {
-    fn slide(&mut self, k: usize, ui: &mut Ui) {
+    /// The deck at the reel's start, its window held to the stock dark theme.
+    pub(crate) fn new(assets: Assets) -> Self {
+        Self {
+            assets,
+            settings: WindowSettings {
+                preferences: UiPreferences {
+                    scheme: Preference::Fixed(ColorScheme::Dark),
+                    ..UiPreferences::default()
+                },
+                ..WindowSettings::default()
+            },
+            now: Duration::ZERO,
+            slide_start: Duration::ZERO,
+            cursor: SLIDE / 2.0,
+            click: None,
+            counter: 0,
+            flash: None,
+            switch: false,
+            slider: 0.25,
+            combo: BLENDS[0],
+            name: String::new(),
+            check: true,
+            dock: dock::state(),
+            cube: Cube::handle(),
+        }
+    }
+
+    const fn local(&self) -> f32 {
+        self.now.saturating_sub(self.slide_start).as_secs_f32()
+    }
+
+    fn slide(&self, k: usize, ui: &mut Ui) {
         match k {
             0 => self.title(ui),
             1 => self.code(ui),
@@ -242,19 +285,18 @@ impl Deck {
             });
     }
 
-    fn code(&mut self, ui: &mut Ui) {
+    fn code(&self, ui: &mut Ui) {
         let flash = self.flash.map_or(0.0, |at| {
             let t = self.now.saturating_sub(at).as_secs_f32() / 0.9;
             (1.0 - t).max(0.0)
         });
         let counter = self.counter;
-        let mut clicked = false;
         Self::page(ui, 1, "Code is the UI", |ui| {
             Panel::hstack().id(id(1, "row")).gap(40.0).show(ui, |ui| {
                 code::listing(ui, flash);
                 Panel::vstack()
                     .id(id(1, "window"))
-                    .size((Sizing::fixed(320.0), Sizing::fixed(200.0)))
+                    .size((320.0, 200.0))
                     .padding(24.0)
                     .gap(16.0)
                     .chrome(window_chrome(ui))
@@ -262,18 +304,14 @@ impl Deck {
                         Text::new(fmt!(ui, "clicks: {}", counter))
                             .font_size(24.0)
                             .show(ui);
-                        clicked = Button::new()
+                        Button::new()
                             .id(id(1, "button"))
                             .label("click me")
                             .show(ui)
-                            .clicked();
+                            .on_click(ui, |_| Action::Count);
                     });
             });
         });
-        if clicked {
-            self.counter += 1;
-            self.flash = Some(self.now);
-        }
     }
 
     fn layout(&self, ui: &mut Ui) {
@@ -288,7 +326,7 @@ impl Deck {
                 .show(ui);
             Panel::hstack()
                 .id(id(2, "window"))
-                .size((Sizing::fixed(width), Sizing::fixed(220.0)))
+                .size((width, 220.0))
                 .padding(16.0)
                 .gap(12.0)
                 .chrome(window_chrome(ui))
@@ -301,41 +339,40 @@ impl Deck {
         });
     }
 
-    fn widgets(&mut self, ui: &mut Ui) {
-        let (switch, slider, combo, name) = (
-            &mut self.switch,
-            &mut self.slider,
-            &mut self.combo,
-            &mut self.name,
-        );
+    fn widgets(&self, ui: &mut Ui) {
+        let (switch, slider, combo, name) = (self.switch, self.slider, &self.combo, &*self.name);
         Self::page(ui, 3, "Widgets", |ui| {
             Panel::vstack()
                 .id(id(3, "column"))
                 .gap(24.0)
-                .size((Sizing::fixed(520.0), Sizing::HUG))
+                .size((520.0, Sizing::HUG))
                 .show(ui, |ui| {
                     Switch::new(switch)
                         .id(id(3, "switch"))
                         .label("Live preview")
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, Action::Switch);
                     Slider::new(slider, 0.0..=1.0)
                         .id(id(3, "slider"))
                         .size(SizeSpec::FILL_W)
-                        .show(ui);
-                    ComboBox::new(combo, BLENDS)
+                        .show(ui)
+                        .on_change(ui, Action::Slide);
+                    ComboBox::new(combo, BLENDS, |text| *text)
                         .id(id(3, "combo"))
-                        .size((Sizing::fixed(220.0), Sizing::HUG))
-                        .show(ui);
+                        .size((220.0, Sizing::HUG))
+                        .show(ui)
+                        .on_change(ui, Action::Blend);
                     TextEdit::new(name)
                         .id(id(3, "edit"))
                         .size(SizeSpec::FILL_W)
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, Action::Rename);
                 });
         });
     }
 
-    fn morph(&mut self, ui: &mut Ui) {
-        let check = &mut self.check;
+    fn morph(&self, ui: &mut Ui) {
+        let check = self.check;
         let muted = muted(ui);
         Self::page(ui, 4, "Theme morph", |ui| {
             Text::new(
@@ -348,14 +385,15 @@ impl Deck {
                 .id(id(4, "card"))
                 .gap(14.0)
                 .padding(24.0)
-                .size((Sizing::fixed(560.0), Sizing::HUG))
+                .size((560.0, Sizing::HUG))
                 .chrome(window_chrome(ui))
                 .show(ui, |ui| {
                     Text::new("Export").bold().show(ui);
                     Checkbox::new(check)
                         .id(id(4, "check"))
                         .label("Include metadata")
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, Action::Check);
                     Panel::hstack()
                         .id(id(4, "buttons"))
                         .gap(10.0)
@@ -393,7 +431,7 @@ impl Deck {
                                 .id(id_at(5, "blob", i))
                                 .at((60.0 + 210.0 * i as f32, 40.0 + 90.0 * (i % 2) as f32))
                                 .size(170.0)
-                                .chrome(Chrome::rounded(RgbaF32::hex(hex), Corners::all(85.0)))
+                                .chrome(Chrome::rounded(RgbaF32::hex(hex), 85.0))
                                 .show(ui);
                         }
                         let material = if glass {
@@ -410,7 +448,7 @@ impl Deck {
                         ui.add_shape(
                             Shape::rect()
                                 .at(Rect::new(x, 70.0, 360.0, 220.0))
-                                .corners(Corners::all(32.0)),
+                                .corners(32.0),
                             Paint::from(RgbaF32::WHITE.with_alpha(0.12))
                                 .with_border(Border::new(RgbaF32::WHITE.with_alpha(0.35), 1.0))
                                 .with_material(material),
@@ -425,20 +463,19 @@ impl Deck {
         // Zooms in to 6× and back over 9 s.
         let zoom = 6.0_f32.powf(0.5 - 0.5 * (std::f32::consts::TAU * t / 9.0).cos());
         let inner = id(6, "zoom");
-        Scroll::set_zoom(ui, inner, zoom);
-        Scroll::set_offset(ui, inner, Vec2::new(300.0, 150.0) * (zoom - 1.0));
         Self::page(ui, 6, "Crisp at any scale", |ui| {
             Scroll::both()
                 .id(inner)
                 .zoom_config(ZoomConfig::new(1.0..=8.0, 1.1))
-                .hidden_bars()
+                .held_at(Vec2::new(300.0, 150.0) * (zoom - 1.0), zoom)
+                .bar_mode(BarMode::Hidden)
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
                     Panel::canvas().id(id(6, "art")).show(ui, |ui| {
                         Block::new()
                             .id(id(6, "gradient"))
                             .at((40.0, 20.0))
-                            .size((Sizing::fixed(320.0), Sizing::fixed(200.0)))
+                            .size((320.0, 200.0))
                             .chrome(Chrome {
                                 corners: Corners::all(28.0),
                                 paint: Paint {
@@ -470,27 +507,17 @@ impl Deck {
         });
     }
 
-    fn docking(&mut self, ui: &mut Ui) {
-        let Self {
-            dock, operations, ..
-        } = self;
+    fn docking(&self, ui: &mut Ui) {
         Self::page(ui, 7, "Dock and windows", |ui| {
             Panel::vstack()
                 .id(id(7, "host"))
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
-                    operations.clear();
-                    let dock_id = id(7, "dock");
-                    DockView::scan(ui, dock_id, dock, operations);
-                    for operation in operations.drain(..) {
-                        dock.apply(operation);
-                    }
-                    DockView::emitting(dock_id, dock, operations)
+                    DockView::new(&self.dock)
+                        .id(id(7, "dock"))
                         .min_pane(160.0)
-                        .show(ui, &mut Panes);
-                    for operation in operations.drain(..) {
-                        dock.apply(operation);
-                    }
+                        .show(ui, &mut Panes)
+                        .on_event(ui, Action::Dock);
                 });
         });
     }
@@ -502,8 +529,8 @@ impl Deck {
         Self::page(ui, 8, "Raw wgpu in a widget", |ui| {
             Panel::zstack()
                 .id(id(8, "frame"))
-                .size((Sizing::fixed(720.0), Sizing::fixed(400.0)))
-                .chrome(Chrome::rounded(RgbaF32::hex(0x101320), Corners::all(40.0)))
+                .size((720.0, 400.0))
+                .chrome(Chrome::rounded(RgbaF32::hex(0x101320), 40.0))
                 .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
                     GpuView::new(&cube)
@@ -544,7 +571,7 @@ impl Deck {
                     let shown = (t - 0.8 * i as f32).clamp(0.0, 1.0);
                     Panel::vstack()
                         .id(id_at(9, "card", i))
-                        .size((Sizing::fixed(340.0), Sizing::fixed(160.0)))
+                        .size((340.0, 160.0))
                         .padding(20.0)
                         .gap(10.0)
                         .chrome(window_chrome(ui))
@@ -669,21 +696,11 @@ fn col(ui: &mut Ui, k: usize, name: &str, label: &str, sizing: Sizing, hex: u32)
         .id(id(k, name))
         .size((sizing, Sizing::FILL))
         .padding(12.0)
-        .chrome(Chrome::rounded(RgbaF32::hex(hex), Corners::all(10.0)))
+        .chrome(Chrome::rounded(RgbaF32::hex(hex), 10.0))
         .show(ui, |ui| {
             Text::new(label)
                 .font_size(20.0)
                 .color(RgbaF32::WHITE)
                 .show(ui);
         });
-}
-
-/// The window as the reel starts: the stock dark theme, the scheme held there.
-pub(crate) fn dress(ui: &mut Ui) {
-    ui.set_preferences(UiPreferences {
-        scheme: Preference::Fixed(ColorScheme::Dark),
-        ..ui.preferences()
-    });
-    ui.set_scheme_theme(ColorScheme::Dark, Theme::stock(ColorScheme::Dark))
-        .unwrap();
 }

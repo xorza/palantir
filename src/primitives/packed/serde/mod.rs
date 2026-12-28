@@ -2,36 +2,28 @@
 //! that takes one ([`TwoNode`]), or a named table.
 //! [`Corners`](crate::primitives::geometry::corners::Corners) and
 //! [`Spacing`](crate::primitives::geometry::spacing::Spacing) differ in lane names and pairing,
-//! which [`LaneCodec`] captures; the serde impls live beside each type.
+//! which [`LaneFormat`] captures; the serde impls live beside each type.
 
 use std::fmt;
-use std::marker::PhantomData;
 
 use ::serde::de::{self, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use ::serde::ser::SerializeSeq;
 use ::serde::{Deserializer, Serializer};
 
-/// Per-type policy for the shared lane serde, for `[u16; 4]`-backed primitives with four
-/// meaningful lanes.
+/// How a type of four f16 lanes reads and writes: the policy of the shared lane serde.
 ///
 /// **An omitted table lane reads as `0.0`**, the identity every type here shares. A type with
 /// another neutral (`Size`: unbounded) writes its own serde. The table must still name a lane.
-pub(crate) trait LaneCodec: Sized {
-    /// Struct-form field names, in lane order. Must be length 4.
-    const FIELDS: &'static [&'static str];
-
-    /// The lanes packed, each one [`Self::lane_is_valid`] holds.
-    fn from_valid_lanes(lanes: [f32; 4]) -> Self;
-    fn to_lane_array(&self) -> [f32; 4];
-
-    const TWO_NODE: TwoNode;
-
+#[derive(Debug)]
+pub(crate) struct LaneFormat {
+    /// Struct-form field names, in lane order.
+    pub(crate) fields: &'static [&'static str; 4],
+    pub(crate) two_node: TwoNode,
+    /// What [`Self::is_valid`] demands, for the error message.
+    pub(crate) rule: &'static str,
     /// Whether a parsed lane is holdable; failures are deserialization errors, not later NaN or
     /// f16 overflow.
-    fn lane_is_valid(lane: f32) -> bool;
-
-    /// What [`Self::lane_is_valid`] demands, for the error message.
-    const LANE_RULE: &'static str;
+    pub(crate) is_valid: fn(f32) -> bool,
 }
 
 /// What a 2-node array means for a lane type.
@@ -44,78 +36,85 @@ pub(crate) enum TwoNode {
     Alternate,
 }
 
-/// Build `T` from parsed lanes, refusing any lane `T` cannot hold.
-fn checked_lanes<T: LaneCodec, E: de::Error>(lanes: [f32; 4]) -> Result<T, E> {
-    match lanes.into_iter().find(|lane| !T::lane_is_valid(*lane)) {
-        Some(bad) => Err(E::custom(format_args!("{}, got {bad}", T::LANE_RULE))),
-        None => Ok(T::from_valid_lanes(lanes)),
+impl LaneFormat {
+    pub(crate) fn serialize<S: Serializer>(
+        &self,
+        lanes: [f32; 4],
+        s: S,
+    ) -> Result<S::Ok, S::Error> {
+        let [a, b, c, d] = lanes;
+        if a == b && b == c && c == d {
+            return s.serialize_f32(a);
+        }
+        if self.two_node == TwoNode::Alternate && a == c && b == d {
+            let mut seq = s.serialize_seq(Some(2))?;
+            seq.serialize_element(&a)?;
+            seq.serialize_element(&b)?;
+            return seq.end();
+        }
+        let mut seq = s.serialize_seq(Some(4))?;
+        for x in lanes {
+            seq.serialize_element(&x)?;
+        }
+        seq.end()
     }
-}
 
-pub(crate) fn serialize_lanes<T: LaneCodec, S: Serializer>(v: &T, s: S) -> Result<S::Ok, S::Error> {
-    let lanes = v.to_lane_array();
-    let [a, b, c, d] = lanes;
-    if a == b && b == c && c == d {
-        return s.serialize_f32(a);
+    /// The lanes of a file, each one [`Self::is_valid`] holds.
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+        &'static self,
+        d: D,
+    ) -> Result<[f32; 4], D::Error> {
+        d.deserialize_any(LaneVisitor(self))
     }
-    if T::TWO_NODE == TwoNode::Alternate && a == c && b == d {
-        let mut seq = s.serialize_seq(Some(2))?;
-        seq.serialize_element(&a)?;
-        seq.serialize_element(&b)?;
-        return seq.end();
-    }
-    let mut seq = s.serialize_seq(Some(4))?;
-    for x in lanes {
-        seq.serialize_element(&x)?;
-    }
-    seq.end()
-}
 
-pub(crate) fn deserialize_lanes<'de, T: LaneCodec, D: Deserializer<'de>>(
-    d: D,
-) -> Result<T, D::Error> {
-    d.deserialize_any(LaneVisitor::<T>(PhantomData))
+    /// `lanes`, refused with one the type cannot hold.
+    fn checked<E: de::Error>(&self, lanes: [f32; 4]) -> Result<[f32; 4], E> {
+        match lanes.into_iter().find(|lane| !(self.is_valid)(*lane)) {
+            Some(bad) => Err(E::custom(format_args!("{}, got {bad}", self.rule))),
+            None => Ok(lanes),
+        }
+    }
 }
 
 #[derive(Debug)]
-struct LaneVisitor<T>(PhantomData<T>);
+struct LaneVisitor(&'static LaneFormat);
 
-impl<'de, T: LaneCodec> Visitor<'de> for LaneVisitor<T> {
-    type Value = T;
+impl<'de> Visitor<'de> for LaneVisitor {
+    type Value = [f32; 4];
 
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let arrays = match T::TWO_NODE {
+        let arrays = match self.0.two_node {
             TwoNode::Refused => "a 1- or 4-node array",
             TwoNode::Alternate => "a 1-, 2-, or 4-node array",
         };
         write!(
             f,
             "a number, {arrays}, or a {{{}}} table",
-            T::FIELDS.join(", ")
+            self.0.fields.join(", ")
         )
     }
 
-    fn visit_f64<E: de::Error>(self, v: f64) -> Result<T, E> {
-        checked_lanes([v as f32; 4])
+    fn visit_f64<E: de::Error>(self, v: f64) -> Result<[f32; 4], E> {
+        self.0.checked([v as f32; 4])
     }
-    fn visit_i64<E: de::Error>(self, v: i64) -> Result<T, E> {
-        checked_lanes([v as f32; 4])
+    fn visit_i64<E: de::Error>(self, v: i64) -> Result<[f32; 4], E> {
+        self.0.checked([v as f32; 4])
     }
-    fn visit_u64<E: de::Error>(self, v: u64) -> Result<T, E> {
-        checked_lanes([v as f32; 4])
+    fn visit_u64<E: de::Error>(self, v: u64) -> Result<[f32; 4], E> {
+        self.0.checked([v as f32; 4])
     }
 
-    fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<T, A::Error> {
+    fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<[f32; 4], A::Error> {
         let v0: f32 = a
             .next_element()?
             .ok_or_else(|| de::Error::invalid_length(0, &self))?;
         let Some(v1) = a.next_element::<f32>()? else {
-            return checked_lanes([v0; 4]);
+            return self.0.checked([v0; 4]);
         };
         let Some(v2) = a.next_element::<f32>()? else {
-            return match T::TWO_NODE {
+            return match self.0.two_node {
                 TwoNode::Refused => Err(de::Error::invalid_length(2, &self)),
-                TwoNode::Alternate => checked_lanes([v0, v1, v0, v1]),
+                TwoNode::Alternate => self.0.checked([v0, v1, v0, v1]),
             };
         };
         let v3: f32 = a
@@ -124,26 +123,26 @@ impl<'de, T: LaneCodec> Visitor<'de> for LaneVisitor<T> {
         if a.next_element::<IgnoredAny>()?.is_some() {
             return Err(de::Error::invalid_length(5, &self));
         }
-        checked_lanes([v0, v1, v2, v3])
+        self.0.checked([v0, v1, v2, v3])
     }
 
-    fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<T, A::Error> {
+    fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<[f32; 4], A::Error> {
         let mut lanes = [None::<f32>; 4];
         while let Some(k) = m.next_key::<String>()? {
-            match T::FIELDS.iter().position(|f| *f == k) {
+            match self.0.fields.iter().position(|f| *f == k) {
                 Some(i) => {
                     if lanes[i].is_some() {
-                        return Err(de::Error::duplicate_field(T::FIELDS[i]));
+                        return Err(de::Error::duplicate_field(self.0.fields[i]));
                     }
                     lanes[i] = Some(m.next_value()?);
                 }
-                None => return Err(de::Error::unknown_field(&k, T::FIELDS)),
+                None => return Err(de::Error::unknown_field(&k, self.0.fields)),
             }
         }
         if lanes.iter().all(Option::is_none) {
             return Err(de::Error::invalid_length(0, &self));
         }
-        checked_lanes(lanes.map(|o| o.unwrap_or(0.0)))
+        self.0.checked(lanes.map(|o| o.unwrap_or(0.0)))
     }
 }
 

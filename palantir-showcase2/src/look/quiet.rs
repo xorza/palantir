@@ -1,8 +1,8 @@
 //! [`Quiet`]: the neutral controls the tour sets a page with.
 
 use palantir::{
-    Border, ButtonTheme, Chrome, Corners, Palette, RgbaF32, SegmentedTheme, SliderTheme,
-    StatefulLook, TextStyleOverrides, WidgetLook,
+    Border, ButtonTheme, Chrome, Palette, RgbaF32, SegmentedTheme, SliderTheme, StatefulLook,
+    TextStyleOverrides, WidgetLook,
 };
 
 use crate::look::tokens::M;
@@ -44,7 +44,7 @@ impl Quiet {
 
         let look = |fill: RgbaF32, border: RgbaF32| {
             WidgetLook::new(
-                Chrome::rounded(fill, Corners::all(M.radius.control))
+                Chrome::rounded(fill, M.radius.control)
                     .with_border(Border::new(border, M.stroke.hairline)),
             )
             .with_text(TextStyleOverrides::NONE.with_color(p.text))

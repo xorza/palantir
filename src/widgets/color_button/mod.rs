@@ -1,28 +1,27 @@
 //! The chip that opens a color picker popup.
 
+use std::rc::Rc;
+
 use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
+use crate::primitives::input::interaction::response::Response;
 use crate::primitives::math::domain;
 use crate::theme::color_picker::ColorPickerTheme;
-use crate::ui::Ui;
-use crate::widget_core::configurator::Configurator;
+use crate::ui::commands::UiCommands;
+use crate::ui::edit::Edit;
+use crate::ui::recorder::Recorder;
+use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
-use crate::widget_core::value_response::ValueResponse;
+use crate::widget_core::widget::Widget;
 use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
-use crate::widgets::popup::trigger_state::{Opening, TriggerRow};
-use std::rc::Rc;
+use crate::widgets::popup::trigger_row::{Opening, TriggerOwner};
 
-/// The color the open panel left on its last pass, over the bound one it was given. A caller that
-/// adopts a color only on the commit gives that one again, and the chip shows what the panel does.
+/// The picker the panel of a button last showed.
 #[derive(Clone, Copy, Debug)]
-struct Picked {
-    bound: RgbaF32,
-    color: RgbaF32,
-}
+struct OpenPanel(WidgetId);
 
 /// A color chip that opens a [`ColorPicker`] popup when clicked.
 ///
@@ -32,8 +31,10 @@ struct Picked {
 ///
 /// ```
 /// # use palantir::{ColorButton, ColorPicker, RgbaF32, SwatchRow, Ui};
-/// # fn f(ui: &mut Ui, color: &mut RgbaF32) {
-/// ColorButton::new(ColorPicker::new(color).alpha(true).swatches(SwatchRow::History)).show(ui);
+/// # enum Action { Tint(RgbaF32) }
+/// # fn f(ui: &mut Ui<Action>, color: RgbaF32) {
+/// let picker = ColorPicker::new(color).alpha(true).swatches(SwatchRow::History);
+/// ColorButton::new(picker).show(ui).on_change(ui, Action::Tint);
 /// # }
 /// ```
 #[derive(Debug)]
@@ -66,73 +67,56 @@ impl<'a> ColorButton<'a> {
 
     /// Records the button.
     #[track_caller]
-    pub fn show(self, ui: &mut Ui) -> ValueResponse {
-        // `Rc` bump so the popup can borrow chrome across the `&mut Ui` the chip's record takes.
+    pub fn show(self, ui: &mut Recorder) -> Response<Edit<RgbaF32>> {
+        // `Rc` bump so the popup can borrow chrome across the `&mut Recorder` the chip's record takes.
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.color_picker);
         let side = domain::length_at_least(slot.chip_size, 1.0);
-        let bound = self.picker.color();
         let mut swatch = self.swatch;
         let id = swatch.resolve(ui);
-        let chip = ui
-            .state::<Picked>(id)
-            .filter(|picked| picked.bound == bound)
-            .map_or(bound, |picked| picked.color);
-        let response = swatch
-            .color(chip)
-            .style(slot)
-            .default_size((Sizing::fixed(side), Sizing::fixed(side)))
-            .show(ui);
-
-        let picker = self.picker.default_id(response.id.with("picker"));
-        let opened = PopupTrigger::on(&response)
-            .style(&slot.popup)
-            .show_as::<ColorButton<'static>, _>(ui, |ui| picker.show_panel(ui));
-        let Some(panel) = opened.map(|opened| opened.inner) else {
-            ui.remove_state::<Picked>(id);
-            return ValueResponse {
-                response,
-                changed: false,
-                committed: false,
-            };
+        let picker = self.picker.default_id(id.with("picker"));
+        // An open panel may be ahead of an app that takes a color only on its commit.
+        let shown = match ui.state(id) {
+            Some(&OpenPanel(panel)) if ColorButton::is_open(ui, id) => {
+                ColorPicker::shown_color(ui, panel, picker.color())
+            }
+            _ => picker.color(),
         };
-        let color = panel.color;
-        ui.set_state(id, Picked { bound, color });
-        if color != chip {
-            // The chip records before the panel that moves its color.
-            ui.request_relayout();
-        }
-        ValueResponse {
-            response,
-            changed: panel.edit.changed,
-            committed: panel.edit.committed,
-        }
+        let response = swatch.color(shown).style(slot).default_size(side).show(ui);
+        PopupTrigger::on(&response).style(&slot.popup).show_as(
+            ui,
+            TriggerOwner::ColorButton,
+            |ui: &mut Recorder| {
+                let panel = picker.show(ui).id;
+                ui.set_state(id, OpenPanel(panel));
+                ui.pass_events::<Edit<RgbaF32>>(panel, id);
+            },
+        );
+        response.making()
     }
 }
 
 /// Driving a color button's panel from outside, by the button's id.
 impl ColorButton<'static> {
-    /// Open the panel of the color button `id`, e.g. from a keyboard shortcut; it records on the
-    /// button's next `show`.
-    pub fn open(ui: &mut Ui, id: WidgetId) {
-        TriggerRow::<Self>::open(ui, id, Opening::Below);
+    /// Open the panel of the color button `id`, e.g. from a keyboard shortcut.
+    pub fn open(commands: &mut UiCommands, id: WidgetId) {
+        TriggerOwner::ColorButton.open(commands, id, Opening::Below);
     }
 
-    /// Close the panel of the color button `id`, giving back the input it held at once; a no-op
-    /// if closed.
-    pub fn close(ui: &mut Ui, id: WidgetId) {
-        TriggerRow::<Self>::close(ui, id);
+    /// Close the panel of the color button `id`.
+    pub fn close(commands: &mut UiCommands, id: WidgetId) {
+        TriggerOwner::ColorButton.close(commands, id);
     }
 
     /// Whether the panel of the color button `id` is open. Allocates no row.
-    pub fn is_open(ui: &Ui, id: WidgetId) -> bool {
-        TriggerRow::<Self>::is_open(ui, id)
+    pub fn is_open(window: &Window, id: WidgetId) -> bool {
+        TriggerOwner::ColorButton.is_open(window, id)
     }
 }
 
 impl Configure for ColorButton<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.swatch.configure()
     }
 }

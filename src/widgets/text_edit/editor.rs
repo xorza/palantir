@@ -1,16 +1,12 @@
 //! One frame's semantic editing session over the host-owned buffer.
 
-use crate::primitives::input::interaction::response::Response;
-use crate::primitives::input::key_class::KeyFilter;
+use std::borrow::Cow;
+use std::mem;
+use std::ops;
+use std::time::Duration;
+
 use crate::primitives::input::keyboard::modifiers::Modifiers;
-use crate::primitives::input::watch::KeyboardWake;
 use crate::text::text_pos::{TextAffinity, TextPos};
-use crate::ui::Ui;
-use crate::widget_core::configure::Configure;
-use crate::widgets::menu::Menu;
-use crate::widgets::menu::menu_item::MenuItem;
-use crate::widgets::menu::menu_separator::MenuSeparator;
-use crate::widgets::text_edit::edit_action::{ActionAvailability, EditAction};
 use crate::widgets::text_edit::edit_state::{EditState, GoalCol};
 use crate::widgets::text_edit::history::{
     EditDelta, EditKind, EditParts, HistoryStep, SelectionState,
@@ -19,10 +15,6 @@ use crate::widgets::text_edit::unicode::{
     floor_grapheme_boundary, line_range_at, next_grapheme_boundary, next_word_boundary,
     prev_grapheme_boundary, prev_word_boundary, sanitize_single_line, word_range_at,
 };
-use std::borrow::Cow;
-use std::mem;
-use std::ops;
-use std::time::Duration;
 
 /// What the builder configured about the buffer an [`Editor`] edits.
 #[derive(Clone, Copy, Debug)]
@@ -95,64 +87,6 @@ impl<'a> Editor<'a> {
         }
     }
 
-    /// Run the default context menu against this session, returning whether it edited the
-    /// buffer. Caret motion is not reported: `TextEdit::pass` compares the caret and selection
-    /// around it. `filter` is the field's own, as the menu drains the same layer-wide stream
-    /// and owes the same gate, [`KeyFilter::takes`] of each press's
-    /// [`class`](crate::KeyPress::class).
-    pub(super) fn show_menu(&mut self, ui: &mut Ui, field: &Response, filter: KeyFilter) -> bool {
-        let mut clicked_action = None;
-        let menu = Menu::context(field).show(ui, |ui| {
-            // Runs only while the menu is open, so a closed menu takes no handle.
-            let clipboard = ui.clipboard();
-            let mut closes = false;
-            for &keypress in ui.keyboard_events(KeyboardWake::NONE) {
-                if !filter.takes(keypress.class()) {
-                    continue;
-                }
-                if let Some(action) = EditAction::from_keypress(keypress) {
-                    action.exec(self, &clipboard);
-                    closes |= EditAction::MENU.iter().any(|item| item.action == action);
-                }
-            }
-            if closes {
-                ui.close_overlay();
-            }
-
-            let has_selection = self.has_selection();
-            let has_text = self.has_text();
-            for item in EditAction::MENU {
-                if item.separator_before {
-                    MenuSeparator::new().show(ui);
-                }
-                let enabled = match item.availability {
-                    ActionAvailability::Always => true,
-                    ActionAvailability::Selection => has_selection,
-                    ActionAvailability::Text => has_text,
-                };
-                let mut row = MenuItem::new(item.label).disabled(!enabled);
-                if let Some(shortcut) = item.action.shortcut() {
-                    row = row.shortcut_hint(shortcut);
-                }
-                if row.show(ui).clicked() {
-                    clicked_action = Some(item.action);
-                }
-            }
-        });
-        if let Some(action) = clicked_action {
-            action.exec(self, &ui.clipboard());
-        }
-        // In this pass, as focus returns from a closed overlay only once the frame settles, and
-        // the pass before that would read a blur. Focus the app moved elsewhere stays there.
-        if let Some(menu) = menu
-            && menu.closed()
-            && (ui.focus().is_none() || ui.is_focus_within(menu.id))
-        {
-            ui.set_focus(field.id);
-        }
-        self.edited
-    }
-
     pub(super) fn text(&self) -> &str {
         self.text
     }
@@ -188,10 +122,6 @@ impl<'a> Editor<'a> {
         self.state.selection_range().is_some()
     }
 
-    pub(super) const fn has_text(&self) -> bool {
-        !self.text.is_empty()
-    }
-
     pub(super) fn normalize(&mut self) {
         self.state.normalize(self.text);
     }
@@ -207,7 +137,7 @@ impl<'a> Editor<'a> {
         self.state.drag_anchor = None;
         if motion == CaretMove::Extend && clicks <= 1 {
             let anchor = self.state.selection.unwrap_or(self.state.caret.byte);
-            self.select_range(anchor, at);
+            self.state.select_range(anchor, at);
             self.state.drag_anchor = Some(anchor);
             return;
         }
@@ -221,12 +151,14 @@ impl<'a> Editor<'a> {
                 if word.is_empty() {
                     self.arm_drag(at);
                 } else {
-                    self.select_range(word.start, TextPos::upstream(word.end));
+                    self.state
+                        .select_range(word.start, TextPos::upstream(word.end));
                 }
             }
             3.. if self.multiline() => {
                 let line = line_range_at(self.text, at.byte);
-                self.select_range(line.start, TextPos::downstream(line.end));
+                self.state
+                    .select_range(line.start, TextPos::downstream(line.end));
             }
             3.. => self.select_all(),
             _ => self.arm_drag(at),
@@ -236,7 +168,7 @@ impl<'a> Editor<'a> {
     /// Select from the armed anchor to `at`; nothing after a multi-click.
     pub(super) fn drag_to(&mut self, at: TextPos) {
         if let Some(anchor) = self.state.drag_anchor {
-            self.select_range(anchor, at);
+            self.state.select_range(anchor, at);
         }
     }
 
@@ -255,7 +187,7 @@ impl<'a> Editor<'a> {
 
     fn arm_drag(&mut self, at: TextPos) {
         self.state.drag_anchor = Some(at.byte);
-        self.select_range(at.byte, at);
+        self.state.select_range(at.byte, at);
     }
 
     pub(super) const fn selection_state(&self) -> SelectionState {
@@ -443,15 +375,7 @@ impl<'a> Editor<'a> {
     }
 
     pub(super) fn select_all(&mut self) {
-        self.select_range(0, TextPos::downstream(self.text.len()));
-    }
-
-    /// Select from `anchor` to `caret` (a bare caret when empty), keeping the "never
-    /// `Some(caret.byte)`" invariant and ending the edit-coalesce group.
-    fn select_range(&mut self, anchor: usize, caret: TextPos) {
-        self.state.selection = (anchor != caret.byte).then_some(anchor);
-        self.state.caret = caret;
-        self.state.history.break_group();
+        self.state.select_all(self.text);
     }
 
     /// Move the caret, extending or collapsing the selection; ends the edit-coalesce group.
@@ -462,7 +386,7 @@ impl<'a> Editor<'a> {
             (CaretMove::Extend, None) => self.state.caret.byte,
             (CaretMove::Collapse, _) => to.byte,
         };
-        self.select_range(anchor, to);
+        self.state.select_range(anchor, to);
     }
 
     pub(super) fn step_history(&mut self, step: HistoryStep) {

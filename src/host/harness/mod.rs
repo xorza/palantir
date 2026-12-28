@@ -3,53 +3,49 @@
 //! [`OffscreenHost`](crate::OffscreenHost), over the same core and window frames, so its frames
 //! run the stamp, display, damage and screenshot path the desktop runs.
 //!
-//! # The one fact everything follows from
+//! # What a frame does
 //!
-//! A frame calls the record closure one, two or three times, each seeing different input:
+//! 1. **The input since the last frame meets the frame on the screen**: each edge runs the rows and
+//!    the handlers of its widget there, so input means nothing before a first frame.
+//! 2. **[`App::update`] takes the actions they gave.** A closure has none: a harness keeps what its
+//!    rows give for [`Harness::take_actions`].
+//! 3. **[`App::record`] shows the app**, once, and again where the layout left a read of it untrue:
+//!    a tracked size, a relayout asked. The first frame of a [cold](HarnessBuilder::cold) window
+//!    runs it once more ahead of its own. So what a closure counts in a record counts records, not
+//!    frames.
 //!
-//! | pass | when it runs | what it sees |
-//! |---|---|---|
-//! | `Warmup` | the very first frame of a cold recorder | No input. Builds the cascade so pass A has something to hit-test. |
-//! | `First`, or A | always, except on a paint-only frame | The real input, including one-frame edges (`clicked`, `drag.started()`). |
-//! | `Second`, or B | pass A acted or asked a relayout | The edges are gone. At most one retry. |
+//! A paint-only frame runs neither, and a frame the app [skips](crate::Commands::skip_record) runs
+//! the record all the same here, and panics where it shows something else.
 //!
-//! A paint-only frame runs no record pass. The harness keeps no copy of the pointer position or
-//! the modifiers, which would part from the window's once an event goes in through
-//! [`Harness::on_input`].
+//! The harness keeps no copy of the pointer position or the modifiers, which would part from the
+//! window's once an event goes in through [`Harness::on_input`].
 //!
 //! # The rules
 //!
-//! 1. **The recorder starts warm**, so frame 1 runs no warmup pass, unless the builder opens it
-//!    [cold](HarnessBuilder::cold).
-//! 2. **Prime before reading.** A locator and a response read the last frame: an input assertion
-//!    needs one frame before it, a stable arranged rect two ([`Harness::prime`]).
-//! 3. **Read a response inside the record** ([`Harness::response_in`]).
-//! 4. **Read the first record pass.** Pass B has no edges, so [`Harness::frame_value`] keeps
-//!    pass A's value.
-//! 5. **The closure's side effects run once per pass too.** Anything that adds up across frames
-//!    reads pass A alone ([`Ui::record_pass`](crate::Ui::record_pass)) or is idempotent.
-//! 6. **One clock, two doors.** [`Harness::advance`] and [`Harness::set_time`] move the time that
+//! 1. **Prime before input.** An event meets the rows of the last frame, and a locator reads its
+//!    rects: one frame before it, two for a stable arranged rect ([`Harness::prime`]).
+//! 2. **One clock, two doors.** [`Harness::advance`] and [`Harness::set_time`] move the time that
 //!    stamps both frames and input.
-//! 7. **A frozen clock makes every click one run of clicks**: the double-click interval is 500 ms
+//! 3. **A frozen clock makes every click one run of clicks**: the double-click interval is 500 ms
 //!    and 5 px, so [`Harness::advance_past_double_click`] goes between separate clicks.
 //!    [`AgentWindow::play`](crate::AgentWindow::play) waits it out by itself.
-//! 8. **Animation time is not the frame clock.** An animation's step is the frame's delta clamped
-//!    to 0.1 s, so a long wait moves it no further than one step; it moves through
-//!    [`Harness::advance_frames`].
-//! 9. **A frame can run no record pass.** A focused `TextEdit`'s caret blink keeps paint-only
-//!    frames coming for 30 s, and [`Harness::frame_value`] panics on one.
-//! 10. **The size is physical; pointer positions are logical** (`physical / scale`).
-//! 11. **Keyboard input with nothing focused is dropped**, unless a shortcut subscription takes
-//!     it. Focus first.
-//! 12. **One change of a kind per frame.** A second press or release of one button, or a key
-//!     press after the frame's command key, waits for the next frame, so [`Harness::click`] is a
-//!     press frame then a release frame. [`Harness::frame`] runs the frames held input owes first
-//!     and answers from the last; [`Harness::step`] runs one.
-//! 13. **A reduced frame rate spaces the frames.** While
-//!     [`Ui::is_frame_rate_reduced`](crate::Ui::is_frame_rate_reduced) holds, a frame starts no
-//!     sooner than the last one's [`earliest_repaint_at`](crate::FrameReport::earliest_repaint_at):
-//!     the clock moves to it, so input fed inside the interval paints at its end, as on the
-//!     desktop. [`Harness::capture`] alone runs its frame at the time it is given.
+//! 4. **Animation time is not the frame clock.** An animation's step is the frame's delta clamped
+//!    to 0.1 s, so a long wait moves it no further than one step: [`Harness::advance`] by a
+//!    display's interval before each of the frames it runs over.
+//! 5. **A frame can run no record.** A focused `TextEdit`'s caret blink keeps paint-only
+//!    frames coming for 30 s.
+//! 6. **The size is physical; pointer positions are logical** (`physical / scale`).
+//! 7. **Keyboard input with nothing focused is dropped**, unless a row waits for it. Focus first.
+//! 8. **One change of a kind per frame.** A second press or release of one button, or a key
+//!    press after the frame's command key, waits for the next frame, so [`Harness::click`] is a
+//!    press frame then a release frame. [`Harness::frame`] runs the frames held input owes first
+//!    and answers from the last.
+//! 9. **A reduced frame rate spaces the frames.** While
+//!    [`Window::is_frame_rate_reduced`](crate::Window::is_frame_rate_reduced) holds, a frame starts
+//!    no sooner than the last one's
+//!    [`earliest_repaint_at`](crate::FrameReport::earliest_repaint_at): the clock moves to it, so
+//!    input fed inside the interval paints at its end, as on the desktop. [`Harness::capture`]
+//!    alone runs its frame at the time it is given.
 //!
 //! The input methods are a test's: each queues input, which the next frame plays, and a locator
 //! that names no one place panics. [`AgentWindow::play`](crate::AgentWindow::play), through
@@ -58,6 +54,14 @@
 
 pub(crate) mod harness_builder;
 pub(crate) mod harness_session;
+pub(crate) mod recorded;
+
+use std::convert::Infallible;
+use std::mem;
+use std::num::NonZeroU32;
+use std::time::{Duration, Instant};
+
+use glam::{UVec2, Vec2};
 
 use crate::display::system_scale::SystemScale;
 use crate::driver::error::PlayError;
@@ -69,13 +73,13 @@ use crate::gpu::surface::owned_target::OwnedTarget;
 use crate::gpu::texel::TargetFormat;
 use crate::host::harness::harness_builder::{HarnessBuilder, SettlePace, TARGET_LABEL};
 use crate::host::harness::harness_session::HarnessSession;
+use crate::host::harness::recorded::Recorded;
 use crate::host::headless_window::{ComposeCanvas, HeadlessCanvas, HeadlessWindow};
 use crate::host::host_device::HostDevice;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::input_delta::InputDelta;
-use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
@@ -86,48 +90,49 @@ use crate::primitives::reduction::Reductions;
 use crate::renderer::row_table::RowTable;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
-use crate::ui::app::{App, RecordPass};
+use crate::ui::app::App;
+use crate::ui::assets::Assets;
+use crate::ui::commands::UiCommands;
+use crate::ui::frame_cause::FrameCause;
 use crate::ui::frame_report::{FrameReport, RecordedFrame};
-use crate::ui::frame_runtime::MAX_ANIMATION_DT;
-use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::inspected_widget::InspectedWidget;
-use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
+use crate::ui::shown_frame::ShownFrame;
+use crate::ui::window::Window;
+use crate::ui::window::window_clock::MAX_ANIMATION_DT;
+use crate::ui::window_frames::frame_spec::{FrameSpec, TargetKey};
+use crate::ui::window_settings::WindowSettings;
 use crate::window::window_commands::WindowCommand;
 use crate::window::window_directory::WindowDirectory;
 use crate::window::window_token::WindowToken;
-use glam::{UVec2, Vec2};
-use std::mem;
-use std::num::NonZeroU32;
-use std::time::{Duration, Instant};
 
 /// One window with no desktop: its frames, its input and its clock, stepped by the caller. See
 /// the module doc for the rules a frame follows.
 ///
 /// ```
-/// use palantir::{Button, Configure, Harness, Ui, WidgetId};
+/// use palantir::{Button, Harness, Ui};
 /// use palantir::glam::UVec2;
 ///
-/// let mut h = Harness::new(UVec2::new(200, 100));
-/// let mut clicks = 0;
-/// let mut screen = |ui: &mut Ui| {
-///     if Button::new().id(WidgetId::from_hash("inc")).label("click me").show(ui).clicked() {
-///         clicks += 1;
-///     }
+/// #[derive(Debug, PartialEq)]
+/// enum Action { Add }
+///
+/// let screen = |ui: &mut Ui<Action>| {
+///     Button::new().label("click me").show(ui).on_click(ui, |_| Action::Add);
 /// };
-/// h.frame(&mut screen);
+/// let mut h = Harness::builder(UVec2::new(200, 100)).actions::<Action>().build();
+/// h.frame(screen);
 /// h.click("click me");
-/// h.frame(&mut screen);
-/// assert_eq!(clicks, 1);
+/// h.frame(screen);
+/// assert_eq!(h.take_actions(), [Action::Add]);
 /// ```
 #[derive(Debug)]
 #[must_use]
-pub struct Harness {
-    window: HeadlessWindow,
+pub struct Harness<A = Infallible> {
+    window: HeadlessWindow<A>,
     /// How far frames run, and the window's size, held by its texture where it paints.
     paint: HarnessPaint,
     /// Moves only on [`Self::advance`] and [`Self::set_time`], the frames a
     /// [session](Self::session)'s settle and play run, and a frame the reduced-power interval
-    /// holds (rule 13).
+    /// holds (rule 9).
     time: Duration,
     /// The last frame's [`FrameReport::earliest_repaint_at`].
     earliest_repaint_at: Option<Duration>,
@@ -141,6 +146,8 @@ pub struct Harness {
     last_press: Option<Duration>,
     pace: SettlePace,
     windows: WindowLog,
+    /// What the rows of the closures' records gave that [`Self::take_actions`] did not take yet.
+    actions: Vec<A>,
 }
 
 /// The window commands filed since the last public call that ran frames began, an open of a window
@@ -162,7 +169,7 @@ impl WindowLog {
 
     /// Keep `commands`, a frame's, after the call's others, and have `open`, which the app reads,
     /// follow them for every window but `own`, the harness's, which stands in it while the harness
-    /// does. Whether they ask `own` to close. A window closes, or is asked to, once a call, however
+    /// does. A window closes once a call, however
     /// many of its frames say it, until an open of it follows. The next call keeps its close again:
     /// the harness's own window can close and come back with no open, as an app launched again in
     /// it does.
@@ -171,8 +178,7 @@ impl WindowLog {
         commands: impl IntoIterator<Item = WindowCommand>,
         open: &WindowDirectory,
         own: WindowToken,
-    ) -> bool {
-        let mut asks_own = false;
+    ) {
         for command in commands {
             let token = command.token();
             let repeats = |last: fn(&WindowCommand) -> bool| {
@@ -203,16 +209,9 @@ impl WindowLog {
                         open.remove(token);
                     }
                 }
-                WindowCommand::RequestClose(_) => {
-                    asks_own |= token == own;
-                    if repeats(|last| matches!(last, WindowCommand::RequestClose(_))) {
-                        continue;
-                    }
-                }
             }
             self.commands.push(command);
         }
-        asks_own
     }
 }
 
@@ -286,8 +285,11 @@ impl Harness {
     pub const fn builder(size: UVec2) -> HarnessBuilder {
         HarnessBuilder::new(size)
     }
+}
 
-    fn open(window: HeadlessWindow, paint: HarnessPaint, pace: SettlePace) -> Self {
+impl<A: 'static> Harness<A> {
+    fn open(mut window: HeadlessWindow<A>, paint: HarnessPaint, pace: SettlePace) -> Self {
+        window.frames.verify_skips();
         Self {
             window,
             paint,
@@ -298,80 +300,57 @@ impl Harness {
             last_press: None,
             pace,
             windows: WindowLog::default(),
+            actions: Vec::new(),
         }
     }
 
+    /// The actions the rows of the closures handed to this harness gave since the last call, in the
+    /// order they came. An [`App`]'s own go to its `update`.
+    pub fn take_actions(&mut self) -> Vec<A> {
+        mem::take(&mut self.actions)
+    }
+
+    /// Have `run` frame `record` as an app, whose actions are kept for [`Self::take_actions`].
+    fn with_recorded<F: FnMut(&mut Ui<A>), R>(
+        &mut self,
+        record: F,
+        run: impl FnOnce(&mut Self, &mut Recorded<F, A>) -> R,
+    ) -> R {
+        let mut app = Recorded::new(record, mem::take(&mut self.actions));
+        let out = run(self, &mut app);
+        self.actions = app.actions;
+        out
+    }
+
     /// Run one frame of `record`, which runs once, twice or not at all. Runs the frames held
-    /// input still owes first (rule 12).
-    pub fn frame(&mut self, mut record: impl FnMut(&mut Ui)) -> FrameReport {
-        self.frame_app(&mut record)
+    /// input still owes first (rule 8).
+    pub fn frame(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport {
+        self.with_recorded(record, Self::frame_app)
     }
 
     /// Run one frame of a whole [`App`], as a host does, after the frames held input owes.
-    pub fn frame_app(&mut self, app: &mut impl App) -> FrameReport {
+    pub fn frame_app(&mut self, app: &mut impl App<Action = A>) -> FrameReport {
         self.frame_app_recorded(app).report()
     }
 
     /// [`Self::frame_app`] with the render plan and the passes behind its report.
-    pub(crate) fn frame_app_recorded(&mut self, app: &mut impl App) -> RecordedFrame {
+    pub(crate) fn frame_app_recorded(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
         self.windows.begin();
         self.frame_after_held(app)
     }
 
-    /// Exactly one frame, delivering nothing held.
-    pub fn step(&mut self, record: impl FnMut(&mut Ui)) -> FrameReport {
-        self.step_recorded(record).report()
-    }
-
-    /// [`Self::step`] with the render plan and the passes behind its report.
-    pub(crate) fn step_recorded(&mut self, mut record: impl FnMut(&mut Ui)) -> RecordedFrame {
+    /// `frames` frames of `record` whose reports go unread; two is the usual least.
+    pub fn prime(&mut self, frames: u32, record: impl FnMut(&mut Ui<A>)) {
         self.windows.begin();
-        self.drive(&mut record)
-    }
-
-    /// The value pass A of one frame of `record` returned.
-    ///
-    /// # Panics
-    ///
-    /// When the frame ran no record pass (rule 9).
-    #[track_caller]
-    pub fn frame_value<R>(&mut self, mut record: impl FnMut(&mut Ui) -> R) -> R {
-        self.windows.begin();
-        self.deliver_held_input(&mut |ui: &mut Ui| {
-            record(ui);
-        });
-        let mut first = None;
-        self.drive(&mut |ui: &mut Ui| {
-            // `record` runs on every pass: skipping it would record an empty tree.
-            let value = record(ui);
-            if ui.record_pass() == RecordPass::First {
-                first = Some(value);
+        self.with_recorded(record, |h, app| {
+            for _ in 0..frames {
+                h.frame_after_held(app);
             }
         });
-        first.expect(
-            "the frame ran no record pass: a paint animation was its only cause, as a focused \
-             TextEdit's caret blink is. Feed an input or request a repaint first.",
-        )
-    }
-
-    /// `id`'s response, read inside pass A: the one way to read a one-frame edge.
-    pub fn response_in(&mut self, id: WidgetId, mut record: impl FnMut(&mut Ui)) -> Response {
-        self.frame_value(move |ui| {
-            record(ui);
-            ui.response_for(id)
-        })
-    }
-
-    /// `frames` frames of `record` whose reports go unread; two is the usual least.
-    pub fn prime(&mut self, frames: u32, mut record: impl FnMut(&mut Ui)) {
-        self.windows.begin();
-        for _ in 0..frames {
-            self.frame_after_held(&mut record);
-        }
     }
 
     /// Move the clock forward by `dt`; input fed after it and the next frame carry the new time.
-    /// An animation moves through [`Self::advance_frames`].
+    /// An animation moves at most 0.1 s a frame, so it takes a step and a frame at a time.
     pub fn advance(&mut self, dt: Duration) -> &mut Self {
         self.time += dt;
         self
@@ -387,27 +366,10 @@ impl Harness {
         self
     }
 
-    /// `frames` frames of `record`, the clock moving `dt` before each: the way an animation
-    /// moves.
-    ///
-    /// # Panics
-    ///
-    /// When `dt` is past the longest step an animation integrates, 0.1 s, which would end it
-    /// short with no sign.
-    #[track_caller]
-    pub fn advance_frames(&mut self, frames: u32, dt: Duration, mut record: impl FnMut(&mut Ui)) {
-        Self::assert_frame_dt(dt);
-        self.windows.begin();
-        for _ in 0..frames {
-            self.advance(dt);
-            self.frame_after_held(&mut record);
-        }
-    }
-
     /// Move the clock past the double-click interval, so the next press starts a new run of
     /// clicks. Runs no frame.
     pub fn advance_past_double_click(&mut self) -> &mut Self {
-        let interval = self.ui().double_click_interval();
+        let interval = self.window().double_click_interval();
         self.advance(interval + Duration::from_millis(1));
         // A press from before the clock was set back lies ahead of it.
         self.time = self.time.max(self.next_click_run().unwrap_or_default());
@@ -417,7 +379,7 @@ impl Harness {
     /// The first time a press starts a new run of clicks, past the double-click interval of the last
     /// one; `None` before the first press.
     fn next_click_run(&self) -> Option<Duration> {
-        let interval = self.ui().double_click_interval();
+        let interval = self.window().double_click_interval();
         let pressed = self.last_press?;
         Some(pressed + interval + Duration::from_millis(1))
     }
@@ -448,9 +410,9 @@ impl Harness {
         self
     }
 
-    /// Ask the window to close, as its close button does: the next frame reads
-    /// [`Ui::close_requested`], and the [`Self::window_commands`] of the call that runs it hold the
-    /// close unless that frame calls [`Ui::keep_open`].
+    /// Ask the window to close, as its close button does: the [`Self::window_commands`] of the call
+    /// that runs the next frame hold the close, unless the app takes the ask by an
+    /// [`on_close_request`](crate::Ui::on_close_request) row, which decides it.
     pub const fn request_close(&mut self) -> &mut Self {
         self.window.frames.request_close();
         self
@@ -479,7 +441,7 @@ impl Harness {
     }
 
     /// Report `reductions` as what the system asks to reduce, all three at once;
-    /// [`Reductions::NONE`] at the start. See [`Ui::reductions`].
+    /// [`Reductions::NONE`] at the start. See [`Window::reductions`](crate::Window::reductions).
     pub fn set_system_reductions(&mut self, reductions: Reductions) -> &mut Self {
         self.window.set_system_reductions(reductions);
         self
@@ -498,7 +460,7 @@ impl Harness {
                     self.held[button.idx()].is_none(),
                     "{button:?} is already held; release it before pressing it again",
                 );
-                let at = self.ui().input().pointer_pos_after_held_input();
+                let at = self.window().input().pointer_pos_after_held_input();
                 self.held[button.idx()] = Some(PressOrigin { at, kind });
                 self.last_press = Some(self.time);
             }
@@ -610,28 +572,16 @@ impl Harness {
         self.on_input(InputEvent::PointerMoved(point))
     }
 
-    /// Move the pointer to `at` and scroll by `delta` logical pixels, as a touchpad does;
-    /// positive `y` scrolls content down.
+    /// Move the pointer to `at` and scroll by `delta`: [`WheelDelta::pixels`] as a touchpad does,
+    /// [`WheelDelta::notches`] as a wheel turns, a line each. Positive `y` scrolls content down.
     ///
     /// # Panics
     ///
     /// As [`Self::hover`].
     #[track_caller]
-    pub fn scroll_pixels(&mut self, at: impl Into<Locator>, delta: Vec2) -> InputDelta {
+    pub fn scroll(&mut self, at: impl Into<Locator>, delta: WheelDelta) -> InputDelta {
         self.hover(at);
-        self.on_input(InputEvent::Scroll(WheelDelta::pixels(delta)))
-    }
-
-    /// Move the pointer to `at` and turn a wheel by `delta` notches, a line each; positive `y`
-    /// scrolls content down.
-    ///
-    /// # Panics
-    ///
-    /// As [`Self::hover`].
-    #[track_caller]
-    pub fn scroll_notches(&mut self, at: impl Into<Locator>, delta: Vec2) -> InputDelta {
-        self.hover(at);
-        self.on_input(InputEvent::Scroll(WheelDelta::notches(delta)))
+        self.on_input(InputEvent::Scroll(delta))
     }
 
     /// Move the pointer to `at` and pinch by `factor`: above 1 zooms in.
@@ -680,7 +630,7 @@ impl Harness {
         if mods == ShortcutMods::NONE {
             return send(self);
         }
-        let held = self.ui().input().modifiers_after_held_input();
+        let held = self.window().input().modifiers_after_held_input();
         self.hold_modifiers(mods.held());
         let delta = send(self);
         self.hold_modifiers(held);
@@ -690,7 +640,7 @@ impl Harness {
     /// Hold `mods` from now on. Sends nothing when they are held already, counting input that
     /// waits for a later frame.
     pub fn hold_modifiers(&mut self, mods: Modifiers) -> InputDelta {
-        if self.ui().input().modifiers_after_held_input() == mods {
+        if self.window().input().modifiers_after_held_input() == mods {
             InputDelta::default()
         } else {
             self.on_input(InputEvent::ModifiersChanged(mods))
@@ -704,16 +654,16 @@ impl Harness {
     ///
     /// When `text` holds another control character, which no key types, and when more than 512 keys
     /// wait for the next frame, as they do behind one that types nothing, such as Enter.
-    /// [`Action::Type`](crate::Action::Type) runs the frames a longer text needs.
+    /// [`PlayStep::Type`](crate::PlayStep::Type) runs the frames a longer text needs.
     #[track_caller]
     pub fn type_text(&mut self, text: &str) -> InputDelta {
         text.chars().fold(InputDelta::default(), |delta, c| {
             let key = play::typed_key(c)
                 .unwrap_or_else(|| panic!("{c:?} is a control character no key types"));
             assert!(
-                self.ui().input().held_input_room() >= 2,
+                self.window().input().held_input_room() >= 2,
                 "{c:?} finds no room behind the input that waits; run a frame between the parts, \
-                 or play an Action::Type",
+                 or play a PlayStep::Type",
             );
             either(delta, self.key(key))
         })
@@ -728,7 +678,10 @@ impl Harness {
     /// This harness with `app`, driven through the [`AgentWindow`](crate::AgentWindow) verbs a
     /// [`Remote`](crate::Remote) offers on a live window: play, settle, shot, read, query, find and
     /// widgets.
-    pub const fn session<'h, A>(&'h mut self, app: &'h mut A) -> HarnessSession<'h, A> {
+    pub const fn session<'h, T: App<Action = A>>(
+        &'h mut self,
+        app: &'h mut T,
+    ) -> HarnessSession<'h, T> {
         HarnessSession { harness: self, app }
     }
 
@@ -737,20 +690,20 @@ impl Harness {
     /// [session](Self::session) lists the same through
     /// [`AgentWindow::widgets`](crate::AgentWindow::widgets).
     pub fn widgets(&self, filter: Option<&str>) -> Vec<InspectedWidget> {
-        InspectedWidget::visible(self.ui(), filter)
+        InspectedWidget::visible(self.shown(), filter)
     }
 
     /// `id`'s visible rect in the last frame: after transforms and clips, what the pointer hits.
     /// [`Self::layout_rect`] is the rect a layout test means; the two differ only under a
     /// transform or a clip.
     pub fn rect(&self, id: WidgetId) -> Option<Rect> {
-        self.ui().response_for(id).rect
+        self.shown().response_for(id).rect
     }
 
     /// `id`'s arranged rect in the last frame: before transforms, not clipped; `None` when `id`
     /// did not arrange in it.
     pub fn layout_rect(&self, id: WidgetId) -> Option<Rect> {
-        self.ui().response_for(id).layout_rect
+        self.shown().response_for(id).layout_rect
     }
 
     /// The window point of `local`, a point in `id`'s arranged space, through every ancestor
@@ -763,12 +716,12 @@ impl Harness {
     /// hovers.
     #[track_caller]
     pub fn point_in(&self, id: WidgetId, local: Vec2) -> Vec2 {
-        let response = self.ui().response_for(id);
+        let response = self.shown().response_for(id);
         let layout = response.layout_rect.unwrap_or_else(|| {
             panic!("{id:?} has no arranged rect: it did not record, or no frame ran")
         });
         let pos = response.transform.apply_point(layout.min + local);
-        let cascade = self.ui().cascade();
+        let cascade = self.window().cascade();
         let routing = cascade
             .hit_rows()
             .iter()
@@ -787,22 +740,20 @@ impl Harness {
 
     /// The topmost widget a hover at `pos` reaches.
     pub fn hit_at(&self, pos: Vec2) -> Option<WidgetId> {
-        self.ui().cascade().hit_test(pos, Sense::hovers)
+        self.window().cascade().hit_test(pos, Sense::hovers)
     }
 
-    /// `id`'s state row of type `S`, as [`Ui::state`] reads it; `None` when there is no such
+    /// `id`'s state row of type `S`, as [`Window::state`](crate::Window::state) reads it; `None` when there is no such
     /// row.
     pub fn state<S: 'static>(&self, id: WidgetId) -> Option<&S> {
-        self.ui().state::<S>(id)
+        self.window().state::<S>(id)
     }
 
-    /// The windows opened, closed and asked to close by the frames of the last call that ran any,
+    /// The windows opened and closed by the frames of the last call that ran any,
     /// in the order called: one call may run several, as [`Self::frame`] runs the frames held input
     /// owes, and a [session](Self::session)'s play a frame for each edge. A harness has one window
     /// and records the rest; an open of a window already open is left out, as a host ignores it,
-    /// and so is a close, or a request to close, that repeats the last one in the same call. The
-    /// next frame reads a request for the harness's own window as it reads
-    /// [`Self::request_close`]'s.
+    /// and so is a close that repeats the last one in the same call.
     pub fn window_commands(&self) -> &[WindowCommand] {
         &self.windows.commands
     }
@@ -813,7 +764,9 @@ impl Harness {
     ///
     /// When no clipboard answers; the harness's own, in memory, always does.
     pub fn clipboard_text(&self) -> Option<String> {
-        self.ui()
+        self.window
+            .cpu
+            .resources
             .clipboard()
             .text()
             .expect("the harness clipboard is in memory")
@@ -821,7 +774,7 @@ impl Harness {
 
     /// Put `text` on the window's clipboard, for a paste to come.
     pub fn set_clipboard_text(&mut self, text: &str) -> &mut Self {
-        self.ui().clipboard().set_text(text);
+        self.window.cpu.resources.clipboard().set_text(text);
         self
     }
 
@@ -832,7 +785,7 @@ impl Harness {
     pub fn wait_for_gpu(&self) -> GpuWait {
         match &self.paint {
             HarnessPaint::Cpu { .. } => GpuWait::Done,
-            HarnessPaint::Gpu { device, .. } => device.wait_for_gpu(&self.window.frames),
+            HarnessPaint::Gpu { device, .. } => self.window.wait_for_gpu(device),
         }
     }
 
@@ -907,7 +860,11 @@ impl Harness {
     /// # Panics
     ///
     /// Panics where the window's pixels pass the device's `max_buffer_size`.
-    pub fn capture(&mut self, app: &mut impl App, pixels: &mut Vec<u8>) -> Result<(), PlayError> {
+    pub fn capture(
+        &mut self,
+        app: &mut impl App<Action = A>,
+        pixels: &mut Vec<u8>,
+    ) -> Result<(), PlayError> {
         if !self.paint.paints() {
             return Err(PlayError::NoPixels);
         }
@@ -920,30 +877,48 @@ impl Harness {
         device_answered(target.copy_texels(pixels))
     }
 
-    /// The window's `Ui`, for what no method here reads.
-    pub const fn ui(&self) -> &Ui {
-        self.window.frames.ui()
+    /// Edit the settings the window holds, which a closure's frames run under, and ask for a frame
+    /// where what it shows moved. An [`App`] says its own at each record.
+    pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self {
+        self.window.frames.edit_settings(edit);
+        self.sync_display();
+        self
     }
 
-    /// The window's `Ui`, to change what no method here changes.
-    pub const fn ui_mut(&mut self) -> &mut Ui {
-        self.window.frames.ui_mut()
+    /// What the host's windows load through.
+    pub fn assets(&self) -> Assets {
+        Assets::new(self.window.cpu.resources.clone())
+    }
+
+    /// Carry out what `ask` asks for at once, as an [`App::update`] does ahead of its frame.
+    pub fn command(&mut self, ask: impl FnOnce(&mut UiCommands)) {
+        self.window.frames.command(ask);
+    }
+
+    /// The window as its last frame left it.
+    pub fn window(&self) -> &Window {
+        self.shown().window()
+    }
+
+    /// The last frame, with the widgets it holds.
+    pub const fn shown(&self) -> ShownFrame<'_> {
+        self.window.frames.shown()
     }
 
     /// One frame of `app`, after those held input owes.
-    fn frame_after_held(&mut self, app: &mut impl App) -> RecordedFrame {
+    fn frame_after_held(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
         self.deliver_held_input(app);
         self.drive(app)
     }
 
-    fn deliver_held_input(&mut self, app: &mut impl App) {
-        while self.ui().input().has_held_input() {
+    fn deliver_held_input(&mut self, app: &mut impl App<Action = A>) {
+        while self.window().input().has_held_input() {
             self.drive(app);
         }
     }
 
-    /// One frame of `app` no sooner than the reduced-power interval lets it (rule 13).
-    fn drive(&mut self, app: &mut impl App) -> RecordedFrame {
+    /// One frame of `app` no sooner than the reduced-power interval lets it (rule 9).
+    fn drive(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
         if let Some(at) = self.earliest_repaint_at {
             self.time = self.time.max(at);
         }
@@ -953,7 +928,7 @@ impl Harness {
     /// One frame of `app` at the harness's time: record to the harness's depth, keep the window
     /// commands, and paint onto the target at [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu)
     /// while the device lives.
-    fn run_frame(&mut self, app: &mut impl App) -> RecordedFrame {
+    fn run_frame(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
         let now = self.time;
         let recorded = match &mut self.paint {
             HarnessPaint::Cpu { size, rows } => {
@@ -975,11 +950,9 @@ impl Harness {
                 now,
             ),
         };
-        let own = self.window.frames.token();
+        let own = self.window.frames.window().token();
         let open = self.window.cpu.resources.windows();
-        if self.windows.file(self.window.commands.drain(), open, own) {
-            self.window.request_close();
-        }
+        self.windows.file(self.window.commands.drain(), open, own);
         self.earliest_repaint_at = recorded.earliest_repaint_at;
         self.repaint_at = recorded.repaint_at;
         recorded
@@ -991,8 +964,12 @@ impl Harness {
     /// whose work the frames wait on: one that asks as it works, as a progress spinner does, gets a
     /// frame's time of real time for its next wake before each. Past `limit` of real time it ends
     /// unsettled.
-    fn settle_frames_of(&mut self, app: &mut impl App, limit: Duration) -> Result<u32, PlayError> {
-        let first = self.ui().record_frame_idx();
+    fn settle_frames_of(
+        &mut self,
+        app: &mut impl App<Action = A>,
+        limit: Duration,
+    ) -> Result<u32, PlayError> {
+        let first = self.window().record_frame_idx();
         let began = Instant::now();
         let busy_limit = self.pace.background_wait.saturating_mul(BUSY_SETTLE_WAITS);
         let mut asking = 0;
@@ -1011,7 +988,7 @@ impl Harness {
                         return Err(PlayError::Unsettled {
                             frames_recorded: play::frames_recorded(
                                 first,
-                                self.ui().record_frame_idx(),
+                                self.window().record_frame_idx(),
                             ),
                             asked_from: asked.and_then(FrameCause::asked_from),
                         });
@@ -1032,7 +1009,10 @@ impl Harness {
             }
             let wake_pending = self.window.is_wake_pending();
             if !busy && !wake_pending {
-                return Ok(play::frames_recorded(first, self.ui().record_frame_idx()));
+                return Ok(play::frames_recorded(
+                    first,
+                    self.window().record_frame_idx(),
+                ));
             }
             let waited = began.elapsed();
             if waited >= limit || (busy && waited > busy_limit) {
@@ -1057,7 +1037,7 @@ impl Harness {
     /// Move the clock to where the next press starts a new run of clicks, with the frames a window
     /// would run meanwhile: each at the time the last one asked, and no sooner than a frame's time
     /// after it, so the double-click interval over a frame's time bounds them.
-    fn pass_click_run(&mut self, app: &mut impl App) {
+    fn pass_click_run(&mut self, app: &mut impl App<Action = A>) {
         let Some(next_run) = self.next_click_run() else {
             return;
         };
@@ -1078,7 +1058,7 @@ impl Harness {
     }
 
     /// One frame of `app`, one frame's time after the last.
-    fn next_frame(&mut self, app: &mut impl App) -> RecordedFrame {
+    fn next_frame(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
         self.advance(self.pace.frame_dt);
         self.frame_after_held(app)
     }
@@ -1100,7 +1080,7 @@ impl Harness {
 
     #[track_caller]
     fn aim(&self, at: &Locator) -> Vec2 {
-        at.find(&(), self.ui())
+        at.find(&(), self.shown())
             .unwrap_or_else(|error| panic!("{error}"))
             .point
     }
@@ -1142,9 +1122,14 @@ pub(crate) mod internals {
     use crate::renderer::render_buffer::RenderBuffer;
     use crate::renderer::render_plan::RenderPlan;
     use crate::renderer::row_table::RowTable;
+    use crate::theme::Theme;
+    use crate::theme::color_scheme::ColorScheme;
+    use crate::theme::error::ThemeEffectError;
     use crate::ui::Ui;
+    use crate::ui::app::App;
     use crate::ui::frame_report::RecordedFrame;
     use crate::ui::window_frames::WindowFrames;
+    use std::rc::Rc;
 
     impl HarnessPaint {
         /// The row table a build outside a painted frame registers its gradients in: the device
@@ -1158,14 +1143,32 @@ pub(crate) mod internals {
                 Self::Cpu { rows, .. } => rows
                     .as_mut()
                     .expect("a harness at HarnessDepth::Record builds no draw list"),
-                Self::Gpu { device, .. } => device.rows_mut(),
+                Self::Gpu { device, .. } => device.backend.rows_mut(),
             }
         }
     }
 
-    impl Harness {
-        pub(crate) fn frame_recorded(&mut self, mut record: impl FnMut(&mut Ui)) -> RecordedFrame {
-            self.frame_app_recorded(&mut record)
+    impl<A: 'static> Harness<A> {
+        /// Load `theme` and show it for `scheme`, as an app does at a record.
+        ///
+        /// # Errors
+        ///
+        /// [`ThemeEffectError`] where the theme names an effect it cannot paint.
+        pub fn set_scheme_theme(
+            &mut self,
+            scheme: ColorScheme,
+            theme: impl Into<Rc<Theme>>,
+        ) -> Result<(), ThemeEffectError> {
+            self.window.frames.set_scheme_theme(scheme, theme)
+        }
+
+        pub(crate) const fn ui(&self) -> &Ui<A> {
+            self.window.frames.ui()
+        }
+
+        /// The window's `Ui` between two frames, to reach what no frame of a test or a bench does.
+        pub(crate) const fn ui_mut(&mut self) -> &mut Ui<A> {
+            self.window.frames.ui_mut()
         }
 
         pub(crate) const fn render_buffer(&self) -> &RenderBuffer {
@@ -1215,11 +1218,18 @@ pub(crate) mod internals {
             target.read_back()
         }
 
-        pub(crate) const fn frames(&self) -> &WindowFrames {
+        /// Exactly one frame of a whole [`App`], delivering nothing held, with the render plan and
+        /// the passes behind its report.
+        pub(crate) fn step_recorded(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
+            self.windows.begin();
+            self.drive(app)
+        }
+
+        pub(crate) const fn frames(&self) -> &WindowFrames<A> {
             &self.window.frames
         }
 
-        pub(crate) const fn frames_mut(&mut self) -> &mut WindowFrames {
+        pub(crate) const fn frames_mut(&mut self) -> &mut WindowFrames<A> {
             &mut self.window.frames
         }
 
@@ -1260,15 +1270,25 @@ pub(crate) mod test_internals {
     use crate::scene::layer::Layer;
     use crate::scene::tree::node_id::NodeId;
     use crate::ui::Ui;
-    use crate::ui::app::{App, RecordPass};
-    use crate::ui::frame_report::RecordedFrame;
+    use crate::ui::app::App;
+    use crate::ui::commands::Commands;
+    use crate::ui::edit::Edit;
+    use crate::ui::frame::Frame;
+    use crate::ui::frame_report::{FrameReport, RecordedFrame};
     use crate::ui::loop_policy::LoopPolicy;
+    use crate::ui::record_pass::RecordPass;
     use crate::ui::resources::UiResources;
+    use crate::ui::window::Window;
+    use crate::ui::window_frames::frame_spec::FrameSpec;
     use crate::widget_core::configure::Configure;
     use crate::widgets::panel::Panel;
     use crate::window::window_token::WindowToken;
     use glam::{UVec2, Vec2};
+    use std::cell::RefCell;
+    use std::fmt;
+    use std::marker::PhantomData;
     use std::time::Duration;
+    use std::vec;
 
     /// The ambient font size this crate's unit tests frame at, pinned so the default text size
     /// can move without their hand-computed text metrics moving with it, as the visual suite pins
@@ -1276,76 +1296,19 @@ pub(crate) mod test_internals {
     const FIXTURE_FONT_SIZE: f32 = 16.0;
 
     impl Harness {
-        pub(crate) fn set_pixel_snap(&mut self, pixel_snap: bool) -> &mut Self {
-            self.window
-                .cpu
-                .resources
-                .settings()
-                .set_pixel_snap(pixel_snap);
-            self.sync_display();
-            self
-        }
-
-        pub(crate) fn set_loop_policy(&mut self, policy: LoopPolicy) -> &mut Self {
-            self.window.cpu.resources.settings().set_loop_policy(policy);
-            self
-        }
-
-        pub(crate) const fn frontend(&self) -> &Frontend {
-            &self.window.cpu.frontend
-        }
-
-        pub(crate) const fn backdrop_blurs(&self) -> usize {
-            match &self.paint {
-                HarnessPaint::Gpu { device, .. } => device.backend().backdrop_blurs(),
-                HarnessPaint::Cpu { .. } => {
-                    panic!("a harness below HarnessDepth::Gpu runs no blur")
-                }
-            }
-        }
-
-        pub(crate) fn backdrop_list(&self) -> &PageList {
-            match &self.paint {
-                HarnessPaint::Gpu { device, .. } => {
-                    device.backend().atlas_list(AtlasFormat::Rgba16F)
-                }
-                HarnessPaint::Cpu { .. } => {
-                    panic!("a harness below HarnessDepth::Gpu keeps no result")
-                }
-            }
-        }
-
-        pub(crate) const fn atlas_decayed(&self) -> bool {
-            match &self.paint {
-                HarnessPaint::Gpu { device, .. } => device.backend().atlas_decayed(),
-                HarnessPaint::Cpu { .. } => {
-                    panic!("a harness below HarnessDepth::Gpu holds no pool")
-                }
-            }
-        }
-
-        pub(crate) fn effect_image_groups(&self) -> usize {
-            match &self.paint {
-                HarnessPaint::Gpu { device, .. } => {
-                    device.backend().image_store().read_effect_groups().len()
-                }
-                HarnessPaint::Cpu { .. } => {
-                    panic!("a harness below HarnessDepth::Gpu binds no image")
-                }
-            }
-        }
-
         /// A window of `size` that shapes with the mono fallback at [`FIXTURE_FONT_SIZE`], whose
         /// metrics this crate's tests compute by hand.
         pub(crate) fn mono(size: UVec2) -> Self {
-            Self::builder(size).mono().build().with_fixture_font_size()
+            Self::acting(size)
         }
 
-        /// This harness framing at [`FIXTURE_FONT_SIZE`], for a test that computes text metrics
-        /// by hand.
-        pub(crate) fn with_fixture_font_size(mut self) -> Self {
-            self.ui_mut().theme_mut().text.font_size = FIXTURE_FONT_SIZE;
-            self
+        /// [`Self::mono`], whose records give `A`.
+        pub(crate) fn acting<A: 'static>(size: UVec2) -> Harness<A> {
+            Self::builder(size)
+                .actions()
+                .mono()
+                .build()
+                .with_fixture_font_size()
         }
 
         /// [`Self::mono`] with a cold recorder: frame 1 runs the warmup pass.
@@ -1360,32 +1323,193 @@ pub(crate) mod test_internals {
         /// A recording window of `size` over `resources`, which other harnesses may share as
         /// windows of one host: it takes the first token none of them holds.
         pub(crate) fn from_resources(resources: UiResources, size: UVec2) -> Self {
+            Self::acting_over(resources, size)
+        }
+
+        /// [`Self::from_resources`], whose records give `A`.
+        pub(crate) fn acting_over<A: 'static>(resources: UiResources, size: UVec2) -> Harness<A> {
             let token = (0..u64::MAX)
                 .map(WindowToken)
                 .find(|token| !resources.windows().contains(*token))
                 .expect("a free token");
-            Self::builder(size).build_over(resources, token)
+            Self::builder(size).actions().build_over(resources, token)
+        }
+    }
+
+    impl<A: 'static> Harness<A> {
+        /// Exactly one frame, delivering nothing held.
+        pub(crate) fn step(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport {
+            self.with_recorded(record, Self::step_recorded).report()
+        }
+
+        /// What the last record of one frame of `record` returned.
+        ///
+        /// # Panics
+        ///
+        /// When the frame ran no record (rule 5).
+        #[track_caller]
+        pub(crate) fn frame_value<R>(&mut self, mut record: impl FnMut(&mut Ui<A>) -> R) -> R {
+            self.windows.begin();
+            self.with_recorded(
+                |ui: &mut Ui<A>| {
+                    record(ui);
+                },
+                |h, app| h.deliver_held_input(app),
+            );
+            let mut last = None;
+            self.with_recorded(
+                |ui: &mut Ui<A>| last = Some(record(ui)),
+                |h, app| h.drive(app),
+            );
+            last.expect(
+                "the frame ran no record: a paint animation was its only cause, as a focused \
+                 TextEdit's caret blink is. Feed an input or request a repaint first.",
+            )
+        }
+
+        /// `frames` frames of `record`, the clock moving `dt` before each: the way an animation
+        /// moves.
+        ///
+        /// # Panics
+        ///
+        /// When `dt` is past the longest step an animation integrates, 0.1 s, which would end it
+        /// short with no sign.
+        #[track_caller]
+        pub(crate) fn advance_frames(
+            &mut self,
+            frames: u32,
+            dt: Duration,
+            record: impl FnMut(&mut Ui<A>),
+        ) {
+            Self::assert_frame_dt(dt);
+            self.windows.begin();
+            self.with_recorded(record, |h, app| {
+                for _ in 0..frames {
+                    h.advance(dt);
+                    h.frame_after_held(app);
+                }
+            });
+        }
+
+        /// The actions the rows of the last frame's record give for the input since, in the frame
+        /// that `record` shows.
+        pub(crate) fn acts(&mut self, record: impl FnMut(&mut Ui<A>)) -> Vec<A> {
+            self.frame(record);
+            self.take_actions()
+        }
+
+        /// One frame of `record` in a window that showed none since its last one.
+        pub(crate) fn frame_shown_again(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport {
+            let spec = FrameSpec {
+                shown_again: true,
+                ..self.spec()
+            };
+            self.with_recorded(record, |h, app| {
+                let recorded = h.window.frames.record(spec, app);
+                h.window.frames.finish_unpainted();
+                recorded.report()
+            })
+        }
+
+        pub(crate) fn frame_recorded(&mut self, record: impl FnMut(&mut Ui<A>)) -> RecordedFrame {
+            self.with_recorded(record, Self::frame_app_recorded)
+        }
+
+        pub(crate) fn set_pixel_snap(&mut self, pixel_snap: bool) -> &mut Self {
+            self.window
+                .edit_facts(|facts| facts.pixel_snap = pixel_snap);
+            self.sync_display();
+            self
+        }
+
+        pub(crate) fn set_loop_policy(&mut self, policy: LoopPolicy) -> &mut Self {
+            self.window.edit_facts(|facts| facts.loop_policy = policy);
+            self
+        }
+
+        pub(crate) fn set_double_click_interval(&mut self, interval: Duration) -> &mut Self {
+            self.window
+                .edit_facts(|facts| facts.double_click = interval);
+            self
+        }
+
+        pub(crate) const fn frontend(&self) -> &Frontend {
+            &self.window.cpu.frontend
+        }
+
+        pub(crate) const fn backdrop_blurs(&self) -> usize {
+            match &self.paint {
+                HarnessPaint::Gpu { device, .. } => device.backend.backdrop_blurs(),
+                HarnessPaint::Cpu { .. } => {
+                    panic!("a harness below HarnessDepth::Gpu runs no blur")
+                }
+            }
+        }
+
+        pub(crate) fn backdrop_list(&self) -> &PageList {
+            match &self.paint {
+                HarnessPaint::Gpu { device, .. } => device.backend.atlas_list(AtlasFormat::Rgba16F),
+                HarnessPaint::Cpu { .. } => {
+                    panic!("a harness below HarnessDepth::Gpu keeps no result")
+                }
+            }
+        }
+
+        pub(crate) const fn atlas_decayed(&self) -> bool {
+            match &self.paint {
+                HarnessPaint::Gpu { device, .. } => device.backend.atlas_decayed(),
+                HarnessPaint::Cpu { .. } => {
+                    panic!("a harness below HarnessDepth::Gpu holds no pool")
+                }
+            }
+        }
+
+        pub(crate) fn effect_image_groups(&self) -> usize {
+            match &self.paint {
+                HarnessPaint::Gpu { device, .. } => {
+                    device.backend.image_store().read_effect_groups().len()
+                }
+                HarnessPaint::Cpu { .. } => {
+                    panic!("a harness below HarnessDepth::Gpu binds no image")
+                }
+            }
+        }
+
+        /// This harness framing at [`FIXTURE_FONT_SIZE`], for a test that computes text metrics
+        /// by hand.
+        pub(crate) fn with_fixture_font_size(mut self) -> Self {
+            self.ui_mut().theme_mut().text.font_size = FIXTURE_FONT_SIZE;
+            self
         }
 
         pub(crate) fn frame_passes<R>(
             &mut self,
-            mut record: impl FnMut(&mut Ui) -> R,
+            mut record: impl FnMut(&mut Ui<A>) -> R,
         ) -> Passes<R> {
             self.windows.begin();
-            self.deliver_held_input(&mut |ui: &mut Ui| {
-                record(ui);
-            });
+            self.with_recorded(
+                |ui: &mut Ui<A>| {
+                    record(ui);
+                },
+                |h, app| h.deliver_held_input(app),
+            );
             self.step_passes(record)
         }
 
-        pub(crate) fn step_passes<R>(&mut self, mut record: impl FnMut(&mut Ui) -> R) -> Passes<R> {
+        pub(crate) fn step_passes<R>(
+            &mut self,
+            mut record: impl FnMut(&mut Ui<A>) -> R,
+        ) -> Passes<R> {
             let mut values = Vec::new();
-            let recorded = self.drive(&mut |ui: &mut Ui| {
-                let value = record(ui);
-                if ui.record_pass() != RecordPass::Warmup {
-                    values.push(value);
-                }
-            });
+            let recorded = self.with_recorded(
+                |ui: &mut Ui<A>| {
+                    let value = record(ui);
+                    if ui.running_pass() != RecordPass::Warmup {
+                        values.push(value);
+                    }
+                },
+                |h, app| h.drive(app),
+            );
             Passes { values, recorded }
         }
 
@@ -1393,10 +1517,10 @@ pub(crate) mod test_internals {
         /// repaints whole.
         pub(crate) fn frame_without_baseline(
             &mut self,
-            mut record: impl FnMut(&mut Ui),
+            record: impl FnMut(&mut Ui<A>),
         ) -> RecordedFrame {
             self.window.frames.invalidate_target_contents();
-            self.drive(&mut record)
+            self.with_recorded(record, Self::drive)
         }
 
         /// Frames of `app` until one asks no repaint, as a session's settle runs them; the frames
@@ -1405,12 +1529,12 @@ pub(crate) mod test_internals {
         /// # Panics
         ///
         /// When the window does not settle.
-        pub(crate) fn settled(&mut self, app: &mut impl App) -> u32 {
+        pub(crate) fn settled(&mut self, app: &mut impl App<Action = A>) -> u32 {
             self.settle_frames_of(app, Duration::MAX)
                 .unwrap_or_else(|error| panic!("{error}"))
         }
 
-        pub(crate) fn under_outer<R>(&mut self, mut f: impl FnMut(&mut Ui) -> R) -> R {
+        pub(crate) fn under_outer<R>(&mut self, mut f: impl FnMut(&mut Ui<A>) -> R) -> R {
             self.frame_value(|ui| {
                 Panel::hstack()
                     .auto_id()
@@ -1478,11 +1602,120 @@ pub(crate) mod test_internals {
             };
             Encoder::default().capture(self.ui().frame_scene(), plan, &mut RowTable::default())
         }
+
+        /// Run a frame of an app that shows `state` and moves it by its actions, which are handed
+        /// back in the order they came.
+        pub(crate) fn frame_over<S>(
+            &mut self,
+            state: &mut S,
+            mut record: impl ShowState<S, A>,
+        ) -> Vec<A>
+        where
+            A: Moves<S>,
+        {
+            let mut app = Taking::new(
+                (state, Vec::new()),
+                |(state, taken), action: A, _, _| {
+                    action.apply(state);
+                    taken.push(action);
+                },
+                |ui, (state, _)| record(ui, state),
+            );
+            self.frame_app(&mut app);
+            app.state.1
+        }
+    }
+
+    /// An action of a test's app, which moves its state `S` ahead of the record.
+    pub(crate) trait Moves<S> {
+        fn apply(&self, state: &mut S);
+    }
+
+    impl<T: Clone> Moves<T> for Edit<T> {
+        fn apply(&self, state: &mut T) {
+            let (Self::Changed(value) | Self::Committed(value)) = self;
+            state.clone_from(value);
+        }
+    }
+
+    /// What an app's update does to its state with an action.
+    pub(crate) trait TakeAction<S, A>: FnMut(&mut S, A, &Window, &mut Commands<A>) {}
+
+    impl<S, A, F> TakeAction<S, A> for F where F: FnMut(&mut S, A, &Window, &mut Commands<A>) {}
+
+    /// What an app of the action `A` shows of its state.
+    pub(crate) trait ShowState<S, A>: FnMut(&mut Ui<A>, &S) {}
+
+    impl<S, A, F> ShowState<S, A> for F where F: FnMut(&mut Ui<A>, &S) {}
+
+    /// An app of a state and two closures: what its update does to the state with an action, and
+    /// what it shows of it.
+    pub(crate) struct Taking<S, A, T, R> {
+        pub(crate) state: S,
+        take: T,
+        record: RefCell<R>,
+        action: PhantomData<A>,
+    }
+
+    impl<S: fmt::Debug, A, T, R> fmt::Debug for Taking<S, A, T, R> {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.debug_struct("Taking")
+                .field("state", &self.state)
+                .finish_non_exhaustive()
+        }
+    }
+
+    impl<S, A, T, R> Taking<S, A, T, R>
+    where
+        A: 'static,
+        T: TakeAction<S, A>,
+        R: ShowState<S, A>,
+    {
+        pub(crate) const fn new(state: S, take: T, record: R) -> Self {
+            Self {
+                state,
+                take,
+                record: RefCell::new(record),
+                action: PhantomData,
+            }
+        }
+    }
+
+    /// The update of an app whose action is its next state.
+    type Replace<V> = fn(&mut V, V, &Window, &mut Commands<V>);
+
+    impl<V: 'static, R: ShowState<V, V>> Taking<V, V, Replace<V>, R> {
+        pub(crate) const fn replacing(state: V, record: R) -> Self {
+            Self::new(state, |state, next, _, _| *state = next, record)
+        }
+    }
+
+    impl<S, A, T, R> App for Taking<S, A, T, R>
+    where
+        A: 'static,
+        T: TakeAction<S, A>,
+        R: ShowState<S, A>,
+    {
+        type Action = A;
+
+        fn update(
+            &mut self,
+            window: &Window,
+            actions: vec::Drain<'_, A>,
+            commands: &mut Commands<A>,
+        ) {
+            for action in actions {
+                (self.take)(&mut self.state, action, window, commands);
+            }
+        }
+
+        fn record(&self, frame: Frame<'_, A>) {
+            (self.record.borrow_mut())(frame.keep(), &self.state);
+        }
     }
 
     /// The values one frame's record closure returned, one per record pass in run order, warmup
-    /// left out. Pass A sees the one-frame edges; pass B, when one runs, runs after they are
-    /// drained.
+    /// left out.
     #[derive(Debug)]
     pub(crate) struct Passes<R> {
         values: Vec<R>,
@@ -1498,18 +1731,8 @@ pub(crate) mod test_internals {
             self.values.first().expect("the frame ran no record pass")
         }
 
-        pub(crate) fn b(&self) -> Option<&R> {
-            self.values.get(1)
-        }
-
         pub(crate) const fn len(&self) -> usize {
             self.values.len()
-        }
-
-        /// How many passes returned a value matching `predicate`, so a signal both reported reads
-        /// as a double fire.
-        pub(crate) fn count_where(&self, predicate: impl Fn(&R) -> bool) -> usize {
-            self.values.iter().filter(|value| predicate(value)).count()
         }
     }
 }

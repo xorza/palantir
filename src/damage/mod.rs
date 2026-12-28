@@ -1,5 +1,5 @@
 //! Per-frame damage detection, computed in
-//! [`WindowFrames::frame`](crate::ui::window_frames::WindowFrames::frame) after `compute_rollups`,
+//! [`WindowFrames::record`](crate::ui::window_frames::WindowFrames::record) after `compute_rollups`,
 //! rebuilding the prev-frame snapshot in the same pass. `PlaneWalk::classify` reads
 //! `DamageEngine.prev` to pick a tier and the tier's arm writes the same key back; the read repeats
 //! so a live `Entry` does not pin the map across the dispatch.
@@ -50,7 +50,7 @@ mod row_matcher;
 /// this, per-node filter, per-pass scissor, `Load` and backbuffer-copy bookkeeping costs more than
 /// redrawing everything. Checked against the coverage `DamageRegion::collapse_from` measured. The
 /// desktop present path's promote share
-/// (`ui::window_frames::present::present_facts::promote_share`) is its own call, and reads below
+/// (`ui::window_frames::presenter::present_facts::promote_share`) is its own call, and reads below
 /// this on all but the densest screens.
 ///
 /// It can sit this high because the region keeps far rects apart, so `coverage` is the area they
@@ -93,7 +93,8 @@ impl Damage {
 }
 
 /// Push one screen rect into the raw-rect buffer, dropping paint-empty rects (child markers, fully
-/// clipped shapes). A whole paint span goes through `out.extend(rows.screens())`, the same gate.
+/// clipped shapes). A whole paint span goes through `out.extend(paint::screens(rows))`, the same
+/// gate.
 #[inline]
 fn push_screen(out: &mut Vec<Rect>, screen: Rect) {
     if !screen.is_paint_empty() {

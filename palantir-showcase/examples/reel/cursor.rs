@@ -1,7 +1,9 @@
 //! The reel's cursor: an arrow drawn in the pointer layer, white with a dark rim.
 
 use palantir::glam::Vec2;
-use palantir::{RgbaF32, Shape, Stroke, Ui};
+use palantir::{RgbaF32, Shape, Stroke};
+
+use crate::Ui;
 
 /// The arrow's outline from its tip, in logical px: a 12 × 19 px pointer, a desktop's size.
 const OUTLINE: [Vec2; 7] = [

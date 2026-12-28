@@ -1,6 +1,7 @@
 //! The one icon the audits draw, loaded once and held, as a scene holds its sets.
 
-use palantir::{IconHandle, IconSet, IconTable, Ui};
+use palantir::widget::Recorder;
+use palantir::{IconHandle, IconSet, IconTable};
 
 /// One `16×16` box, so the SVG pipeline is what the rasterizer spends.
 const ICON_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#fff"/></svg>"##;
@@ -18,9 +19,11 @@ impl ParkedIcons {
     }
 
     /// The icon, from the set the first frame loaded.
-    pub(crate) fn chip(&mut self, ui: &Ui) -> IconHandle {
+    pub(crate) fn chip(&mut self, recorder: &Recorder) -> IconHandle {
         let icons = self.held.get_or_insert_with(|| {
-            ui.load_icons(IconTable::from_svgs([("chip", ICON_SVG)]).unwrap())
+            recorder
+                .assets()
+                .load_icons(IconTable::from_svgs([("chip", ICON_SVG)]).unwrap())
         });
         icons.by_name("chip").expect("the one icon of the set")
     }

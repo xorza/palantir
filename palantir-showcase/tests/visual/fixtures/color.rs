@@ -8,9 +8,10 @@
 )]
 
 use palantir::glam::{UVec2, Vec2};
+use palantir::internals::Ui;
 use palantir::{
-    Block, Chrome, Configure, Fit, FontFamily, IconPaint, Mesh, Panel, RgbaF32, Shape, Sizing,
-    SrgbaU8, Stroke, Text, Ui,
+    Block, Chrome, Configure, Fit, FontFamily, IconPaint, Mesh, Panel, RgbaF32, Shape, SrgbaU8,
+    Stroke, Text,
 };
 
 use crate::fixtures;
@@ -31,7 +32,7 @@ fn gray(v: u8) -> RgbaF32 {
 }
 
 fn ramp(ui: &mut Ui) {
-    let icons = ui.load_icons(icon::atlas());
+    let icons = ui.assets().load_icons(icon::atlas());
     let solid = icons.by_name("solid").expect("fixture icon");
     fixtures::canvas(ui, |ui| {
         for (i, v) in RAMP.into_iter().enumerate() {
@@ -39,7 +40,7 @@ fn ramp(ui: &mut Ui) {
             Block::new()
                 .id_salt(("block", v))
                 .at(Vec2::new(x, BLOCK_Y))
-                .size((Sizing::fixed(COL), Sizing::fixed(10.0)))
+                .size((COL, 10.0))
                 .chrome(Chrome::new(gray(v)))
                 .show(ui);
             Text::new("\u{2588}")
@@ -67,7 +68,7 @@ fn ramp(ui: &mut Ui) {
             Panel::zstack()
                 .id_salt(("icon", v))
                 .at(Vec2::new(x + 5.0, ICON_Y))
-                .size((Sizing::fixed(10.0), Sizing::fixed(10.0)))
+                .size(10.0)
                 .show(ui, |ui| {
                     ui.add_shape(
                         Shape::rect(),

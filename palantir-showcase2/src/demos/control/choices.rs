@@ -2,15 +2,16 @@
 
 use palantir::{
     Axis, Checkbox, ComboBox, Configure, Expander, Key, Panel, RadioGroup, RadioLook, RadioOptions,
-    Shortcut, SizeSpec, Sizing, Switch, Text, TextEdit, Ui, fmt,
+    Shortcut, SizeSpec, Sizing, Switch, Text, TextEdit, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, choice};
+use crate::stage::inspector::{Choice, Inspector, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -99,6 +100,7 @@ impl Demo for Choices {
             Gesture::Act("↑↓"),
         ],
         source: source!("src/demos/control/choices.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -135,44 +137,50 @@ impl Demo for Choices {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
-        inspector.choice("control", &mut self.control, &CONTROLS);
-        inspector.flag("disabled", &mut self.disabled);
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
+        inspector.choice(field!(control), &CONTROLS);
+        inspector.flag(field!(disabled));
         inspector.group("Radio group");
-        inspector.choice("axis", &mut self.axis, &AXES);
+        inspector.choice(field!(axis), &AXES);
         inspector.group("Expander");
-        inspector.flag("keep_body", &mut self.keep_body);
+        inspector.flag(field!(keep_body));
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         updates_card(ui, k, self.disabled, |ui| {
             match self.control {
                 Control::Radio => {
-                    let group = RadioGroup::new(&mut self.updates);
-                    group.axis(self.axis).gap(12.0).show(ui, updates);
+                    let group = RadioGroup::new(&self.updates);
+                    let group = group.axis(self.axis).gap(12.0);
+                    group.show(ui, updates).on_change(ui, Self::update_by);
                 }
                 Control::Segmented => {
-                    let group = RadioGroup::new(&mut self.updates);
+                    let group = RadioGroup::new(&self.updates);
                     let group = group.look(RadioLook::Segment(None)).axis(Axis::X);
-                    group.size(SizeSpec::FILL_W).show(ui, updates);
+                    let group = group.size(SizeSpec::FILL_W);
+                    group.show(ui, updates).on_change(ui, Self::update_by);
                 }
                 Control::ComboBox => {
-                    let updates = &mut self.updates;
-                    let combo = ComboBox::labeled(updates, Updates::ALL, |one| one.label());
-                    combo.size(SizeSpec::FILL_W).show(ui);
+                    let updates = &self.updates;
+                    let combo = ComboBox::new(updates, Updates::ALL, |one| one.label());
+                    let combo = combo.size(SizeSpec::FILL_W);
+                    combo.show(ui).on_change(ui, Self::update_by);
                 }
                 Control::Switch => {
-                    Switch::new(&mut self.metered).label(METERED).show(ui);
+                    let switch = Switch::new(self.metered).label(METERED);
+                    switch.show(ui).on_change(ui, Self::meter);
                 }
                 Control::Checkbox => {
-                    Checkbox::new(&mut self.metered).label(METERED).show(ui);
+                    let checkbox = Checkbox::new(self.metered).label(METERED);
+                    checkbox.show(ui).on_change(ui, Self::meter);
                 }
                 Control::Expander => {
                     // A closed body forgets its caret and selection unless it is kept.
                     let network = Expander::new("Network").keep_body(self.keep_body);
-                    let proxy = &mut self.proxy;
+                    let proxy = &*self.proxy;
                     network.show(ui, |ui| {
-                        TextEdit::new(proxy).size(SizeSpec::FILL_W).show(ui)
+                        let proxy = TextEdit::new(proxy).size(SizeSpec::FILL_W);
+                        proxy.show(ui).on_change(ui, Self::proxy_through);
                     });
                 }
             }
@@ -191,7 +199,7 @@ fn updates(ui: &mut Ui, options: &mut RadioOptions<'_, Updates>) {
 
 fn updates_card(ui: &mut Ui, k: Kit, disabled: bool, body: impl FnOnce(&mut Ui)) {
     Panel::vstack()
-        .size((Sizing::fixed(360.0), Sizing::HUG))
+        .size((360.0, Sizing::HUG))
         .padding(M.space.xl)
         .gap(M.space.lg)
         .chrome(k.t.card())
@@ -212,6 +220,19 @@ fn value(ui: &mut Ui, k: Kit, updates: Updates, metered: bool) {
 }
 
 impl Choices {
+    /// The app takes what a group or a list hands it.
+    fn update_by(updates: Updates) -> Action {
+        stage::change(move |app: &mut Self| app.updates = updates)
+    }
+
+    fn proxy_through(proxy: String) -> Action {
+        stage::change(|app: &mut Self| app.proxy = proxy)
+    }
+
+    fn meter(metered: bool) -> Action {
+        stage::change(move |app: &mut Self| app.metered = metered)
+    }
+
     /// `control` alone, on what a new page holds.
     fn pick(&mut self, control: Control) {
         *self = Self {

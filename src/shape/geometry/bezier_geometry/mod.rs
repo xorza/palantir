@@ -4,7 +4,6 @@ use crate::common::hash::Hasher;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::float_hash::FloatHash;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::line_style::LineCap;
 use crate::shape::geometry::curve_basis::CurveBasis;
 use crate::shape::geometry::placed_stroke::PlacedStroke;
@@ -40,10 +39,8 @@ impl BezierGeometry {
         }
         self.placement.hash_into(h);
     }
-}
 
-impl NanCheck for BezierGeometry {
-    fn has_nan(&self) -> bool {
+    pub(crate) fn has_nan(&self) -> bool {
         let CubicBezier { p0, p1, p2, p3 } = self.bezier;
         [p0, p1, p2, p3].iter().any(|p| p.is_nan()) || self.placement.has_nan()
     }

@@ -2,11 +2,16 @@
 //! and copies it into the backbuffer; on any other device it loads the backbuffer. The two paint
 //! the same pixels, and the backbuffer reaches the target alike by a copy and by a draw.
 
+use std::cell::Cell;
+
+use glam::{UVec2, Vec2};
+
 use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::gpu::device::backbuffer_out::BackbufferOut;
 use crate::gpu::device::pass_traffic::PassTraffic;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::offscreen::OffscreenHost;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::mesh::Mesh;
@@ -19,14 +24,12 @@ use crate::primitives::paint::shadow::Shadow;
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::Shape;
 use crate::text::shaper::TextShaper;
-use crate::ui::Ui;
 use crate::ui::frame_report::FramePaint;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
-use glam::{UVec2, Vec2};
-use std::cell::Cell;
 
 /// A translucent tile whose color turns each frame over a shadowed block, a rounded clip, text,
 /// a mesh and a stroke off the pixel grid, so every pipeline that reads its fragment's position,
@@ -57,7 +60,7 @@ fn scene(ui: &mut Ui, tile: RgbaF32, mesh: &Mesh) {
                 .id_salt("rounded")
                 .at((52.0, 24.0))
                 .size(24.0)
-                .chrome(Chrome::rounded(RgbaF32::hex(0x4cd3ff), Corners::all(9.0)))
+                .chrome(Chrome::rounded(RgbaF32::hex(0x4cd3ff), 9.0))
                 .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
                     ui.add_shape(
@@ -94,9 +97,9 @@ fn a_canvas_paints_what_the_backbuffer_paints() {
             .shaper(TextShaper::test_mono())
             .swapchain_present()
             .build();
-        host.ui_mut().theme_mut().window_bg = RgbaF32::BLACK;
-        host.device.backend_mut().paint_as(traffic);
-        host.device.backend_mut().put_backbuffer_by(out);
+        host.set_window_bg(RgbaF32::BLACK);
+        host.device.backend.paint_as(traffic);
+        host.device.backend.put_backbuffer_by(out);
         host
     };
     let mut on_backbuffer = host(PassTraffic::Drawn, BackbufferOut::Copy);
@@ -108,7 +111,7 @@ fn a_canvas_paints_what_the_backbuffer_paints() {
     let tile = Cell::new(RgbaF32::srgba(1.0, 0.0, 0.0, 0.5));
     for frame in 0..5 {
         tile.set(RgbaF32::srgba(1.0, 0.2 * frame as f32, 0.0, 0.5));
-        let mut app = |ui: &mut Ui| scene(ui, tile.get(), &mesh);
+        let mut app = recorded_app(|ui: &mut Ui| scene(ui, tile.get(), &mesh));
         let want = if frame < 2 {
             FramePaint::Full
         } else {
@@ -139,7 +142,7 @@ fn a_canvas_paints_what_the_backbuffer_paints() {
     let whole = |on_canvas: &mut OffscreenHost, frames: u64| {
         for _ in 0..frames {
             on_canvas.window.frames.invalidate_target_contents();
-            let mut app = |ui: &mut Ui| scene(ui, tile.get(), &mesh);
+            let mut app = recorded_app(|ui: &mut Ui| scene(ui, tile.get(), &mesh));
             let report = on_canvas.frame(canvas_target.as_target(), &mut app);
             assert_eq!(report.paint, FramePaint::Full);
         }

@@ -5,32 +5,51 @@
 //! `&ActiveEventLoop` only inside callbacks) and event dispatch. Shared host work lives in
 //! [`runtime`]; winit types are converted in [`native`] and [`input`].
 //!
-//! The app implements [`App`]: [`App::record`] may replay for warmup or relayout, and
-//! [`Ui::record_pass`](crate::Ui::record_pass) tells the passes apart. The closure given to
-//! [`WinitHostBuilder::build`] makes the app once the first window's `Ui` and [`HostHandle`] are
-//! ready.
+//! The app implements [`App`]: [`App::update`] takes what the person did ahead of each record, and
+//! [`App::record`] shows the app, again where the layout left a read of it untrue. The closure
+//! given to [`WinitHostBuilder::build`] makes the app once the first window is open, with the
+//! [`Assets`] it loads through and a [`HostHandle`].
 //!
 //! Usage:
 //!
 //! ```no_run
-//! # use palantir::{AnimationSpec, ColorScheme, Theme, Ui, WindowToken, WinitHost, WinitHostError};
+//! # use std::vec::Drain;
+//! # use palantir::{Assets, Commands, Frame, LoadedTheme, Metrics, Palette, Theme};
+//! # use palantir::{Window, WindowSettings, WindowToken, WinitHost, WinitHostError};
 //! # fn demo() -> Result<(), WinitHostError> {
-//! struct MyApp;
+//! struct MyApp {
+//!     // Loads fonts, images and effects for as long as the app runs.
+//!     assets: Assets,
+//!     theme: LoadedTheme,
+//! }
+//! enum Action {
+//!     Save,
+//! }
 //! impl palantir::App for MyApp {
-//!     fn record(&mut self, _window: WindowToken, ui: &mut Ui) { /* build ui */ }
+//!     type Action = Action;
+//!
+//!     fn update(&mut self, _: &Window, actions: Drain<'_, Action>, _: &mut Commands<Action>) {
+//!         for action in actions {
+//!             // change the app
+//!         }
+//!     }
+//!
+//!     fn record(&self, frame: Frame<'_, Action>) {
+//!         let ui = frame.begin(WindowSettings {
+//!             dark: self.theme.clone(),
+//!             ..WindowSettings::default()
+//!         });
+//!         // build ui
+//!     }
 //! }
 //! WinitHost::builder(WindowToken(0))
 //!     .title("title")
-//!     .build(|ui, _handle| {
-//!         for scheme in ColorScheme::ALL {
-//!             let mut theme = Theme::stock(scheme);
-//!             theme.button.defaults.transition = AnimationSpec::SPRING;
-//!             ui.set_scheme_theme(scheme, theme).expect("a stock theme names no press effect");
-//!         }
-//!         MyApp
+//!     .build(|mut assets, _handle| {
+//!         let theme = Theme::from_parts(&Palette::DARK, &Metrics::DEFAULT);
+//!         let theme = assets.load_theme(theme).expect("it names no effect of the app's");
+//!         MyApp { assets, theme }
 //!     })?
-//!     .run()?;
-//! # Ok(())
+//!     .run()
 //! # }
 //! ```
 
@@ -45,6 +64,7 @@ pub(crate) mod handle;
 mod input;
 mod loop_next;
 mod native;
+mod native_window;
 mod owned_input_event;
 #[cfg_attr(target_os = "macos", path = "platform/macos.rs")]
 #[cfg_attr(target_os = "windows", path = "platform/windows.rs")]
@@ -79,18 +99,17 @@ mod system_follow;
 mod system_report;
 mod user_event;
 mod wake_latch;
-mod window;
 mod window_set;
 pub(crate) mod winit_host_builder;
 
-use crate::display::system_scale::SystemScale;
+use std::fmt;
 use std::marker::PhantomData;
 use std::mem;
 use std::time::Instant;
 
-use glam::UVec2;
 use winit::application::ApplicationHandler;
-use winit::event::{Ime, WindowEvent};
+use winit::error::EventLoopError;
+use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::window::WindowId;
 
@@ -102,15 +121,12 @@ use crate::host::winit::loop_next::LoopNext;
 use crate::host::winit::runtime::WinitRuntime;
 use crate::host::winit::system_report::WatchEvent;
 use crate::host::winit::user_event::{MainTask, UserEvent};
-use crate::host::winit::window::FrameTurn;
 use crate::host::winit::winit_host_builder::WinitHostBuilder;
-use crate::ui::Ui;
 use crate::ui::app::App;
+use crate::ui::assets::Assets;
 use crate::window::window_token::WindowToken;
-use std::fmt;
-use winit::error::EventLoopError;
 
-type AppFactory<T> = Box<dyn FnOnce(&mut Ui, HostHandle<T>) -> T>;
+type AppFactory<T> = Box<dyn FnOnce(Assets, HostHandle<T>) -> T>;
 
 /// What [`WinitHostBuilder::build`] stashes for the first `resumed`: the bootstrap window's token
 /// and config, and the app factory. Window, GPU and app construction wait for winit's event loop.
@@ -132,7 +148,7 @@ impl<T: 'static> fmt::Debug for Bootstrap<T> {
     }
 }
 
-enum HostPhase<T: 'static> {
+enum HostPhase<T: App + 'static> {
     Bootstrap(Bootstrap<T>),
     Running(Box<WinitRuntime<T>>),
     /// The loop ends with `result`: a failure, or a quit before the first window.
@@ -145,7 +161,7 @@ enum HostPhase<T: 'static> {
     },
 }
 
-impl<T: 'static> HostPhase<T> {
+impl<T: App + 'static> HostPhase<T> {
     const fn ended(result: Result<(), WinitHostError>) -> Self {
         Self::Ended {
             result,
@@ -153,9 +169,52 @@ impl<T: 'static> HostPhase<T> {
             turned: false,
         }
     }
+
+    /// End the host with `error`: its windows close now, and the app drops once the loop returned,
+    /// as at a quit.
+    fn fail(&mut self, error: WinitHostError) {
+        let failed = mem::replace(self, Self::ended(Err(error)));
+        if let Self::Running(mut running) = failed
+            && let Self::Ended { runtime, .. } = self
+        {
+            running.close_all_windows();
+            *runtime = Some(running);
+        }
+    }
+
+    /// Take `event`. A host with no window yet keeps a task for its app and ends at a quit, and one
+    /// that ended keeps its result. Both lower the latch of a wake they drop, and both let a
+    /// request to quit go unanswered, which answers it.
+    fn on_user_event(&mut self, event: UserEvent<T>) {
+        match self {
+            Self::Running(runtime) => {
+                if let Err(error) = runtime.on_user_event(event) {
+                    self.fail(error);
+                }
+            }
+            Self::Bootstrap(bootstrap) => match event {
+                UserEvent::RunOnMain(task) => bootstrap.pending_tasks.push(task),
+                UserEvent::Quit | UserEvent::Watch(WatchEvent::QuitAsked(_)) => {
+                    *self = Self::ended(Ok(()));
+                }
+                UserEvent::Repaint(_, latch) => latch.lower(),
+                UserEvent::Input(..)
+                | UserEvent::Query(..)
+                | UserEvent::Read(..)
+                | UserEvent::Shot(..)
+                | UserEvent::LoseDevice(..)
+                | UserEvent::Watch(WatchEvent::Settings(_) | WatchEvent::LowMemory) => {}
+            },
+            Self::Ended { .. } => {
+                if let UserEvent::Repaint(_, latch) = event {
+                    latch.lower();
+                }
+            }
+        }
+    }
 }
 
-impl<T: 'static> fmt::Debug for HostPhase<T> {
+impl<T: App + 'static> fmt::Debug for HostPhase<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Bootstrap(bootstrap) => f.debug_tuple("Bootstrap").field(bootstrap).finish(),
@@ -176,12 +235,12 @@ impl<T: 'static> fmt::Debug for HostPhase<T> {
 
 /// Top-level winit-driven runtime. Owns the app `T: App` and calls its update/record lifecycle
 /// once per redraw, per window.
-pub struct WinitHost<T: 'static> {
+pub struct WinitHost<T: App + 'static> {
     event_loop: EventLoop<UserEvent<T>>,
     driver: HostDriver<T>,
 }
 
-impl<T: 'static> fmt::Debug for WinitHost<T> {
+impl<T: App + 'static> fmt::Debug for WinitHost<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("WinitHost")
             .field("event_loop", &self.event_loop)
@@ -192,12 +251,12 @@ impl<T: 'static> fmt::Debug for WinitHost<T> {
 
 /// The [`ApplicationHandler`]: what the event loop calls into while [`WinitHost::run`] owns the
 /// loop itself. `HostPhase` makes bootstrap and running ownership mutually exclusive.
-struct HostDriver<T: 'static> {
+struct HostDriver<T: App + 'static> {
     phase: HostPhase<T>,
     handle: HostHandle<T>,
 }
 
-impl<T: 'static> fmt::Debug for HostDriver<T> {
+impl<T: App + 'static> fmt::Debug for HostDriver<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("HostDriver")
             .field("phase", &self.phase)
@@ -229,15 +288,15 @@ where
     /// [`HostHandle::is_open`] answers `false` for each, and then the app drops.
     ///
     /// Work that must land, as an export the app waits for, goes in the app's `Drop` or in the
-    /// frame that reads [`Ui::close_requested`](crate::Ui::close_requested), and not after this
+    /// update that takes its [`on_close_request`](crate::Ui::on_close_request), and not after this
     /// returns: the end of a session waits for the app's drop, and may end the process past it.
     /// Windows waits 5 s, and Linux 1 s.
     ///
     /// # Errors
     ///
     /// Returns event-loop failures, and the first window's window, surface, adapter or device
-    /// failures. A window [`Ui::open_window`](crate::Ui::open_window) opens later logs its failure
-    /// and stays closed.
+    /// failures. A window [`UiCommands::open_window`](crate::UiCommands::open_window) opens later
+    /// logs its failure and stays closed.
     ///
     /// A lost device is replaced before the next frame: every window keeps its UI state and paints
     /// whole, and every registered image is not [resident](crate::ImageHandle::is_resident), as
@@ -264,34 +323,6 @@ where
     }
 }
 
-impl<T: App + 'static> HostDriver<T> {
-    fn running(&mut self) -> Option<&mut WinitRuntime<T>> {
-        match &mut self.phase {
-            HostPhase::Running(runtime) => Some(runtime),
-            HostPhase::Bootstrap(_) | HostPhase::Ended { .. } => None,
-        }
-    }
-
-    /// End the host with `error`: its windows close now, and the app drops once the loop returned,
-    /// as at a quit.
-    fn fail(&mut self, error: WinitHostError) {
-        let running = mem::replace(&mut self.phase, HostPhase::ended(Err(error)));
-        if let HostPhase::Running(mut running) = running
-            && let HostPhase::Ended { runtime, .. } = &mut self.phase
-        {
-            running.close_all_windows();
-            *runtime = Some(running);
-        }
-    }
-
-    /// End a host whose first window has not opened. One that ended already keeps its result.
-    fn quit_before_first_window(&mut self) {
-        if matches!(self.phase, HostPhase::Bootstrap(_)) {
-            self.phase = HostPhase::ended(Ok(()));
-        }
-    }
-}
-
 /// End a run whose windows closed: the handles read no window, then `runtime` drops, the app with
 /// it, so an app that waits in its `Drop` for a thread with a [`Remote`](crate::Remote) waits for
 /// none of its frames. Answers how the host ended, then how the loop did.
@@ -312,77 +343,7 @@ where
     T: App + 'static,
 {
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent<T>) {
-        match event {
-            UserEvent::Watch(WatchEvent::Settings(report)) => {
-                if let Some(runtime) = self.running() {
-                    runtime.apply_system_report(report);
-                }
-            }
-            UserEvent::Watch(WatchEvent::LowMemory) => {
-                if let Some(runtime) = self.running() {
-                    runtime.purge();
-                }
-            }
-            UserEvent::Watch(WatchEvent::QuitAsked(reply)) => match self.running() {
-                Some(runtime) => match runtime.request_close_all() {
-                    Ok(answer) => reply.give(answer),
-                    Err(error) => self.fail(error),
-                },
-                None => self.quit_before_first_window(),
-            },
-            UserEvent::Quit => match self.running() {
-                Some(runtime) => runtime.close_all_windows(),
-                None => self.quit_before_first_window(),
-            },
-            UserEvent::Repaint(token, latch) => {
-                latch.lower();
-                if let Some(runtime) = self.running()
-                    && let Some(win) = runtime.by_token(token)
-                {
-                    win.on_wake();
-                }
-            }
-            UserEvent::Input(token, event) => {
-                if let Some(runtime) = self.running()
-                    && let Some(win) = runtime.by_token(token)
-                {
-                    win.on_sent_input(event.as_event());
-                }
-            }
-            UserEvent::Query(token, task) => {
-                if let Some(runtime) = self.running() {
-                    runtime.query(token, task);
-                }
-            }
-            UserEvent::Read(token, task) => {
-                if let Some(runtime) = self.running() {
-                    runtime.read(token, task);
-                }
-            }
-            UserEvent::Shot(token, ask) => {
-                if let Some(runtime) = self.running()
-                    && let Some(win) = runtime.by_token(token)
-                {
-                    win.ask_shot(ask);
-                }
-            }
-            UserEvent::LoseDevice(token, asked) => {
-                if let Some(runtime) = self.running() {
-                    runtime.lose_device(token, asked);
-                }
-            }
-            UserEvent::RunOnMain(task) => match &mut self.phase {
-                HostPhase::Bootstrap(bootstrap) => bootstrap.pending_tasks.push(task),
-                HostPhase::Running(runtime) => {
-                    task(&mut runtime.app);
-                    runtime.follow_all();
-                }
-                HostPhase::Ended { .. } => {}
-            },
-        }
-        if let Some(runtime) = self.running() {
-            runtime.wake_due(Instant::now());
-        }
+        self.phase.on_user_event(event);
     }
 
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
@@ -392,7 +353,7 @@ where
         };
         match WinitRuntime::new(event_loop, bootstrap, handle) {
             Ok(runtime) => self.phase = HostPhase::Running(Box::new(runtime)),
-            Err(error) => self.fail(error),
+            Err(error) => self.phase.fail(error),
         }
     }
 
@@ -410,7 +371,7 @@ where
             HostPhase::Running(runtime) => match runtime.next(event_loop, now) {
                 Ok(next) => next,
                 Err(error) => {
-                    self.fail(error);
+                    self.phase.fail(error);
                     LoopNext::Again
                 }
             },
@@ -419,69 +380,11 @@ where
     }
 
     fn window_event(&mut self, _event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
-        let Some(runtime) = self.running() else {
-            return;
-        };
-        let Some(slot) = runtime.slot_of_id(id) else {
-            return;
-        };
-        let wheel_lines = runtime.wheel_lines();
-        let win = runtime.window(slot);
-
-        if win.on_window_event(&event, wheel_lines) {
-            win.pace.ask_now();
+        if let HostPhase::Running(runtime) = &mut self.phase
+            && let Err(error) = runtime.on_window_event(id, &event)
+        {
+            self.phase.fail(error);
         }
-        let was_hidden = win.is_hidden();
-
-        match event {
-            WindowEvent::RedrawRequested | WindowEvent::CloseRequested => {
-                let turn = if event == WindowEvent::CloseRequested {
-                    FrameTurn::Close
-                } else {
-                    FrameTurn::Redraw
-                };
-                if let Err(error) = runtime.draw(slot, turn) {
-                    self.fail(error);
-                    return;
-                }
-            }
-
-            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                win.system_scale = SystemScale::from_platform(scale_factor);
-                win.invalidate_facts();
-                win.ask_frame();
-            }
-            WindowEvent::Moved(_)
-            | WindowEvent::CursorEntered { .. }
-            | WindowEvent::Focused(true) => win.invalidate_facts(),
-            // Windows reports a minimize as a zero-size resize and sends no `Occluded`.
-            WindowEvent::Resized(new) if new.width == 0 || new.height == 0 => {
-                win.set_minimized(true);
-            }
-            WindowEvent::Resized(new) => {
-                if win.set_minimized(false) {
-                    win.ask_frame();
-                }
-                win.resize(UVec2::new(new.width, new.height));
-            }
-            WindowEvent::Occluded(occluded) => {
-                win.set_occluded(occluded);
-                if !occluded {
-                    // A window moved while hidden gets no `Moved`.
-                    win.invalidate_facts();
-                    win.ask_frame();
-                }
-            }
-
-            WindowEvent::Ime(Ime::Enabled) => win.on_ime_enabled(),
-
-            _ => {}
-        }
-        // One check after every arm, so an arm that hides or shows the window cannot skip it.
-        if runtime.window(slot).is_hidden() != was_hidden {
-            runtime.log_visibility(slot);
-        }
-        runtime.wake_due(Instant::now());
     }
 }
 

@@ -1,12 +1,15 @@
 //! What moving, adding and removing nodes damages.
 
+use glam::Vec2;
+
 use crate::common::content_hash::ContentHash;
 use crate::damage::Damage;
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::clip_mode::ClipMode;
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::line_style::LineCap;
@@ -14,10 +17,10 @@ use crate::primitives::paint::stroke::Stroke;
 use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
 use crate::shape::Shape;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel};
-use glam::Vec2;
 
 /// Removing a child of a fixed-size canvas must not re-damage the canvas's own direct shapes (child markers flip `node_hash`, but `cascade_input` and every own `Paint` are unchanged); only the vacated child's footprint is damage.
 #[test]
@@ -68,7 +71,7 @@ fn reordering_nodes_does_not_damage_unchanged_leaves() {
         Panel::vstack()
             .id(WidgetId::from_hash(key))
             .at(pos)
-            .size((Sizing::fixed(30.0), Sizing::fixed(30.0)))
+            .size(30.0)
             .show(ui, |ui| {
                 Block::new().size(10.0).chrome(Chrome::new(RED)).show(ui);
             });
@@ -184,7 +187,7 @@ fn offscreen_text_nodes_reorder_cast_no_edge_shadow() {
     let canvas = |ui: &mut Ui, order: [(&str, f32); 2]| {
         Panel::canvas()
             .id(WidgetId::from_hash("canvas"))
-            .clip_rect()
+            .clip(ClipMode::Rect)
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
                 for (key, y) in order {
@@ -213,7 +216,7 @@ fn reordering_a_stack_is_damaged_by_the_position_diff() {
     fn child(ui: &mut Ui, key: &str, fill: RgbaF32) {
         Block::new()
             .id(WidgetId::from_hash(key))
-            .size((Sizing::fixed(40.0), Sizing::fixed(20.0)))
+            .size((40.0, 20.0))
             .chrome(Chrome::new(fill))
             .show(ui);
     }
@@ -423,7 +426,7 @@ fn shape_removed_from_middle_evicts_trailing_ordinals() {
     let build = |include_middle: bool, ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("canvas"))
-            .size((Sizing::fixed(180.0), Sizing::fixed(60.0)))
+            .size((180.0, 60.0))
             .show(ui, |ui| {
                 ui.add_shape(
                     Shape::rect().at(Rect::new(0.0, 0.0, 20.0, 20.0)),
@@ -490,7 +493,7 @@ fn shape_added_in_middle_damages_only_new() {
     let build = |include_middle: bool, ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("canvas"))
-            .size((Sizing::fixed(180.0), Sizing::fixed(60.0)))
+            .size((180.0, 60.0))
             .show(ui, |ui| {
                 ui.add_shape(Shape::rect().at(red_rect), RgbaF32::srgb(1.0, 0.0, 0.0));
                 if include_middle {
@@ -563,7 +566,7 @@ fn reparent_fixture(ui: &mut Ui, under_b: bool, hidden: bool) {
             .id(WidgetId::from_hash(id))
             .size(SizeSpec::FILL);
         if hidden {
-            panel = panel.hidden();
+            panel = panel.visibility(Visibility::Hidden);
         }
         panel.show(ui, |ui| {
             if holds_leaf {
@@ -703,13 +706,16 @@ fn a_hidden_container_takes_no_snapshot() {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
             .show(ui, |ui| {
-                Panel::hstack().id(hidden).hidden().show(ui, |ui| {
-                    Block::new()
-                        .id(hidden_child)
-                        .size(20.0)
-                        .chrome(Chrome::new(BLUE))
-                        .show(ui);
-                });
+                Panel::hstack()
+                    .id(hidden)
+                    .visibility(Visibility::Hidden)
+                    .show(ui, |ui| {
+                        Block::new()
+                            .id(hidden_child)
+                            .size(20.0)
+                            .chrome(Chrome::new(BLUE))
+                            .show(ui);
+                    });
                 Block::new()
                     .id(shown)
                     .size(20.0)

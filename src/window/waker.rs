@@ -3,7 +3,8 @@
 use std::fmt;
 use std::sync::Arc;
 
-/// Asks the window whose [`Ui::waker`](crate::Ui::waker) made it for a frame, from any thread,
+/// Asks the window whose [`Window::waker`](crate::Window::waker) or
+/// [`HostHandle::waker`](crate::HostHandle::waker) made it for a frame, from any thread,
 /// for work done off the frame: a worker that finished, a file that loaded. Every host gives
 /// one. The window's next frame takes the wake as a repaint request, so it runs the app. A
 /// [`HarnessSession`]'s settle waits for a wake while the app [is busy](crate::App::is_busy).
@@ -31,5 +32,17 @@ impl Waker {
 impl fmt::Debug for Waker {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Waker").finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::window::waker::Waker;
+
+    impl Waker {
+        /// One no host hears.
+        pub(crate) fn idle() -> Self {
+            Self::new(|| {})
+        }
     }
 }

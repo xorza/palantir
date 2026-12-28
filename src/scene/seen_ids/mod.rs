@@ -12,7 +12,7 @@
 //!    into [`IdSlot::Recorded`].
 //! 3. **Removed-widget diff and rollover.** [`SeenIds::rollover`] puts ids present in the last
 //!    painted frame but absent now into `removed` (for damage, text, measure cache, state,
-//!    animation), then swaps `cur` and `prev`, once per frame from `WindowFrames::finalize_frame`.
+//!    animation), then swaps `cur` and `prev`, once per frame from `WindowFrames::record_frame`.
 //!    Ids seen only in a discarded pass go to `discarded` at the next `pre_record` and fold into
 //!    `removed`, or their rows would leak and resume stale.
 //!
@@ -23,12 +23,13 @@
 //! one, kept because `widget_id` is 3.8 % of the CPU frame (`docs/PERF.md` "The CPU frame"),
 //! and `tests/reference.rs` holds it to the hashed path.
 
-use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap, WidgetIdSet};
-use crate::scene::endpoint::Endpoint;
-use crate::scene::id_recipe::{IdKind, ScopedRecipe};
 use std::collections::hash_map::Entry;
 use std::mem;
 use std::ptr;
+
+use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap, WidgetIdSet};
+use crate::scene::endpoint::Endpoint;
+use crate::scene::id_recipe::{IdKind, ScopedRecipe};
 
 /// Both nodes of one explicit-id collision, returned by [`SeenIds::record_endpoint`] when an
 /// endpoint completes a pair.
@@ -227,6 +228,11 @@ impl SeenIds {
         let entry = self.cur.entries.get(at)?;
         debug_assert_eq!(entry.id, id, "an in-step entry left its position");
         entry.slot.endpoint()
+    }
+
+    /// Whether the last painted frame recorded `id`.
+    pub(crate) fn was_shown(&self, id: WidgetId) -> bool {
+        self.prev.slot(id).and_then(IdSlot::endpoint).is_some()
     }
 
     /// Every id this pass handed out, in resolve order, with its endpoint if opened.

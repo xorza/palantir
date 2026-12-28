@@ -1,12 +1,13 @@
 //! The table of loaded icon sets, and the generational ids that stop a released slot from
 //! aliasing the next set loaded into it.
 
-use crate::icons::icon_set::IconSet;
-use crate::icons::icon_table::IconTable;
-use crate::primitives::identity::icon_set_id::IconSetId;
 use std::cell::RefCell;
 use std::fmt;
 use std::rc::Rc;
+
+use crate::icons::icon_set::IconSet;
+use crate::icons::icon_table::IconTable;
+use crate::primitives::identity::icon_set_id::IconSetId;
 
 /// RAII core of an [`IconSet`]: its [`Drop`] is the whole unload path. When the last clone goes
 /// the id is queued, and the next [`IconRegistry::drain_released`] frees the slot and tells the
@@ -77,7 +78,7 @@ pub(crate) struct IconRegistry {
 
 impl IconRegistry {
     /// Load `table` and return the [`IconSet`] that keeps it resident. Each load is a set of its
-    /// own, as each [`Ui::load_image`](crate::Ui::load_image) is an image, so a caller loads once
+    /// own, as each [`Assets::load_image`](crate::Assets::load_image) is an image, so a caller loads once
     /// and holds the set. Refused: a scan for a set already loaded, a second owner of a slot that
     /// a caller holding the set makes needless.
     ///

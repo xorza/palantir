@@ -6,14 +6,16 @@ use std::time::Duration;
 
 use palantir::glam::{Mat4, Vec2};
 use palantir::{
-    Configure, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuView, Sense, SizeSpec, Ui, WidgetId,
+    Configure, Drag, DragPhase, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuView, PointerButton, Sense,
+    SizeSpec, WidgetId,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::cube_renderer::CubeRenderer;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
-use crate::stage::inspector::{Inspector, Number};
+use crate::stage::inspector::{Inspector, Number, field};
 use crate::stage::{self, Demo, Preset};
 
 /// The cube, which the framework calls to paint after the page's record returned.
@@ -21,6 +23,8 @@ use crate::stage::{self, Demo, Preset};
 struct Cube {
     renderer: CubeRenderer,
     turn: Turn,
+    /// The turn its texture shows.
+    painted: Option<Turn>,
 }
 
 /// How far the cube is turned, in radians.
@@ -58,6 +62,7 @@ impl GpuPaint for Cube {
         let Turn { yaw, pitch } = self.turn;
         let model = Mat4::from_rotation_y(yaw) * Mat4::from_rotation_x(pitch);
         self.renderer.paint(ctx, model);
+        self.painted = Some(self.turn);
     }
 }
 
@@ -86,6 +91,7 @@ impl Demo for Cubes {
         blurb: "Your own wgpu passes in a widget, clipped, stacked and repainted with the page, and idle at rest.",
         gestures: &[Gesture::Act("drag")],
         source: source!("src/demos/light/gpu_view.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -99,38 +105,53 @@ impl Demo for Cubes {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let speed = Number {
             range: 0.0..=3.0,
             step: 0.1,
             unit: " rad/s",
         };
-        inspector.number("speed", &mut self.speed, speed);
+        inspector.number(field!(speed), speed);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, _k: Kit) {
-        let drag = ui.response_for(view_id()).left.drag;
-        if drag.started() {
-            self.pressed = self.cube.borrow().turn;
-        }
-        if let Some(travel) = drag.delta() {
-            self.cube.borrow_mut().turn = self.pressed.by(travel);
-        }
+    fn prepare(&mut self, app: &mut AppState) {
+        let now = app.now;
         let turning = self.speed > 0.0;
-        if turning {
-            let now = ui.now();
-            let passed = now - self.turned.replace(now).unwrap_or(now);
-            self.cube.borrow_mut().turn.yaw += self.speed * passed.as_secs_f32();
-            ui.request_repaint();
-        } else {
-            self.turned = None;
+        if let Some(last) = self.turned.filter(|_| turning) {
+            let yaw = self.speed * now.saturating_sub(last).as_secs_f32();
+            self.cube.borrow_mut().turn.yaw += yaw;
+            self.pressed.yaw += yaw;
         }
+        self.turned = turning.then_some(now);
+    }
+
+    fn stage(&self, ui: &mut Ui, _app: &AppState, _k: Kit) {
+        if self.speed > 0.0 {
+            ui.request_repaint();
+        }
+        let turned = {
+            let cube = self.cube.borrow();
+            cube.painted != Some(cube.turn)
+        };
         GpuView::new(&self.cube)
             .id(view_id())
-            .repaint(turning || drag.is_live())
+            .repaint(turned)
             .sense(Sense::DRAG)
             .size(SizeSpec::FILL)
-            .show(ui);
+            .show(ui)
+            .on_drag(ui, PointerButton::Left, Self::turn);
+    }
+}
+
+impl Cubes {
+    fn turn(drag: Drag) -> Action {
+        stage::change(move |demo: &mut Self| {
+            let mut cube = demo.cube.borrow_mut();
+            if drag.phase == DragPhase::Started {
+                demo.pressed = cube.turn;
+            }
+            cube.turn = demo.pressed.by(drag.travel);
+        })
     }
 }
 
@@ -140,11 +161,11 @@ fn view_id() -> WidgetId {
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Action;
     use palantir::glam::{UVec2, Vec2};
-    use palantir::{App, Harness, InputEvent, PointerButton, PointerKind};
+    use palantir::{Harness, InputEvent, PointerButton, PointerKind};
     use std::time::Duration;
 
-    use crate::app_state::MAIN_WINDOW;
     use crate::demos::light::gpu_view::{Cubes, Turn, view_id};
     use crate::page::Page;
     use crate::shell::Shell;
@@ -154,15 +175,16 @@ mod tests {
     /// 0.9, and after a minute at rest it goes on from there, at 1.2 another 500 ms in.
     #[test]
     fn a_rest_counts_for_no_turn() {
-        let mut h = Harness::builder(UVec2::new(1000, 800)).mono().build();
-        let mut shell = Shell::open(Page::GpuView);
-        let mut turned = |h: &mut Harness, preset: &str, after: Duration| {
+        let mut h = Harness::builder(UVec2::new(1000, 800))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(Page::GpuView, h.assets());
+        let mut turned = |h: &mut Harness<Action>, preset: &str, after: Duration| {
             h.advance(after);
-            h.frame(|ui| {
-                set_preset::<Cubes>(ui, preset);
-                shell.record(MAIN_WINDOW, ui);
-            });
-            demo::<Cubes, _>(h.ui_mut(), |cubes| cubes.cube.borrow().turn.yaw)
+            set_preset::<Cubes>(&mut shell, preset);
+            h.frame_app(&mut shell);
+            demo::<Cubes, _>(&mut shell, |cubes| cubes.cube.borrow().turn.yaw)
         };
         let half = Duration::from_millis(500);
         for (preset, after, yaw) in [
@@ -183,12 +205,20 @@ mod tests {
     #[test]
     fn a_drag_turns_the_cube_by_its_travel_whatever_the_frames() {
         for moves in [1_u8, 10] {
-            let mut h = Harness::builder(UVec2::new(1000, 800)).mono().build();
-            let mut shell = Shell::open(Page::GpuView);
+            let mut h = Harness::builder(UVec2::new(1000, 800))
+                .mono()
+                .actions()
+                .build();
+            let mut shell = Shell::open(Page::GpuView, h.assets());
             h.frame_app(&mut shell);
             h.frame_app(&mut shell);
-            let mut drag = |h: &mut Harness| {
-                let start = h.ui().response_for(view_id()).layout_rect.unwrap().center();
+            let mut drag = |h: &mut Harness<Action>| {
+                let start = h
+                    .shown()
+                    .response_for(view_id())
+                    .layout_rect
+                    .unwrap()
+                    .center();
                 h.on_input(InputEvent::PointerMoved(start));
                 h.on_input(InputEvent::PointerPressed {
                     button: PointerButton::Left,
@@ -206,7 +236,7 @@ mod tests {
                 }
                 h.on_input(InputEvent::PointerReleased(PointerButton::Left));
                 h.frame_app(&mut shell);
-                demo::<Cubes, _>(h.ui_mut(), |cubes| cubes.cube.borrow().turn)
+                demo::<Cubes, _>(&mut shell, |cubes| cubes.cube.borrow().turn)
             };
             let near = |turn: Turn, yaw: f32, pitch: f32| {
                 assert!((turn.yaw - yaw).abs() < 1e-5, "{moves} moves: {turn:?}");

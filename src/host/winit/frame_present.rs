@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-/// When a window's next frame runs. Why it runs is its `FrameRuntime`'s, which holds the reason
+/// When a window's next frame runs. Why it runs is its `FrameSchedule`'s, which holds the reason
 /// through a frame the window skips.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum FramePresent {

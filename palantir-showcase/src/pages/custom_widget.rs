@@ -1,22 +1,25 @@
-//! Authoring a widget from the published API only: `Stepper` (`[ − ] value [ + ]` over a
-//! caller-owned `&mut i32`) is built as an outside crate would be.
+//! Authoring a widget from the published API only: `Stepper` (`[ − ] value [ + ]` over an
+//! `i32` of its caller's) is built as an outside crate would be.
 //!
 //! The showcase names only what `palantir` exports; its tests turn on `internals`, so the listing
 //! beside the demo is what shows it reaches no further.
 
+use palantir::glam::Vec2;
+use palantir::widget::{Recorder, Widget, WidgetInput};
+use palantir::{
+    AddedShape, Align, Chrome, Configure, Corners, DragValue, Engagement, Grid, Key, KeyFilter,
+    LineCap, LineJoin, Panel, PolylineShape, Response, RgbaF32, Sense, Shape, SizeSpec, Sizing,
+    Stroke, Text, ToAction, Track, VAlign, WidgetId, Window, fmt,
+};
+
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
 use crate::scaffold::{Col, RADIUS, ROW_GAP};
-use palantir::glam::Vec2;
-use palantir::widget::{Configurator, Widget};
-use palantir::{
-    AddedShape, Align, Chrome, Configure, Corners, DragValue, Engagement, Grid, Key, LineCap,
-    LineJoin, Panel, PolylineShape, Response, RgbaF32, Sense, Shape, SizeSpec, Sizing, Stroke,
-    Text, Track, Ui, VAlign, WidgetId, fmt,
-};
 
 const BUTTON: f32 = 28.0;
 /// Reserved, so the buttons hold still from one digit to three.
@@ -28,7 +31,7 @@ const RING_ROOM: f32 = 3.0;
 const GLYPH_INSET: f32 = 8.0;
 
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     volume: i32,
     count: i32,
     lo: i64,
@@ -48,23 +51,24 @@ impl Default for State {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    ui.with_singleton::<State, _>(|ui, s| page(ui, k, s));
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    page(ui, k, &app.pages.custom_widget);
 }
 
-fn page(ui: &mut Ui, k: Kit, s: &mut State) {
+fn volume_id() -> WidgetId {
+    WidgetId::from_hash("showcase::custom_widget::volume")
+}
+
+fn page(ui: &mut Ui, k: Kit, s: &State) {
     scaffold::cols(ui, |ui, col| match col {
         Col::Left => demo(ui, k, s),
         Col::Right => surface(ui, k),
     });
 }
 
-fn demo(ui: &mut Ui, k: Kit, s: &mut State) {
+fn demo(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Stepper")
-        .apis(&[
-            api!(Widget::hstack),
-            api!(Widget::shortcut_pressed as fn(&mut Widget, &mut Ui, Key) -> bool),
-        ])
+        .apis(&[api!(Widget::hstack), api!(type WidgetInput)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -74,13 +78,18 @@ fn demo(ui: &mut Ui, k: Kit, s: &mut State) {
             );
             scaffold::well(ui, k, |ui| {
                 labeled(ui, k, "volume", |ui| {
-                    Stepper::new(&mut s.volume)
+                    Stepper::new(s.volume)
+                        .id(volume_id())
                         .range(s.lo as i32, s.hi as i32)
                         .step(s.step as i32)
-                        .show(ui);
+                        .show(ui, |turn| {
+                            Action::knob(move |pages| turn.apply(&mut pages.custom_widget.volume))
+                        });
                 });
                 labeled(ui, k, "count", |ui| {
-                    Stepper::new(&mut s.count).range(-10, 10).show(ui);
+                    Stepper::new(s.count).range(-10, 10).show(ui, |turn| {
+                        Action::knob(move |pages| turn.apply(&mut pages.custom_widget.count))
+                    });
                 });
             });
         });
@@ -93,27 +102,32 @@ fn demo(ui: &mut Ui, k: Kit, s: &mut State) {
              site below follow it.",
         );
         scaffold::row(ui, |ui| {
-            for (label, value, range) in [
-                ("from", &mut s.lo, -100.0..=0.0),
-                ("to", &mut s.hi, 1.0..=200.0),
-                ("step", &mut s.step, 1.0..=25.0),
-            ] {
+            type Knob = fn(&mut State) -> &mut i64;
+            let knobs: [(_, _, _, Knob); 3] = [
+                ("from", s.lo, -100.0..=0.0, |s| &mut s.lo),
+                ("to", s.hi, 1.0..=200.0, |s| &mut s.hi),
+                ("step", s.step, 1.0..=25.0, |s| &mut s.step),
+            ];
+            for (label, value, range, knob) in knobs {
                 Text::new(label).style(&k.t.caption()).show(ui);
                 DragValue::new(value)
                     .id_salt(label)
                     .range(range)
-                    .size((Sizing::fixed(64.0), Sizing::HUG))
-                    .show(ui);
+                    .size((64.0, Sizing::HUG))
+                    .show(ui)
+                    .on_change(ui, move |v| {
+                        Action::knob(move |pages| *knob(&mut pages.custom_widget) = v)
+                    });
             }
         });
         scaffold::well(ui, k, |ui| {
             let range = fmt!(ui, "    .range({}, {})", s.lo, s.hi);
             let step = fmt!(ui, "    .step({})", s.step);
             let lines = [
-                ui.intern("Stepper::new(&mut volume)"),
+                ui.intern("Stepper::new(volume)"),
                 range,
                 step,
-                ui.intern("    .show(ui);"),
+                ui.intern("    .show(ui, Action::Volume);"),
             ];
             for (i, line) in lines.into_iter().enumerate() {
                 Text::new(line)
@@ -141,14 +155,14 @@ fn surface(ui: &mut Ui, k: Kit) {
             "open the node, run the body, close it",
         ),
         (
-            api!(Ui::response_for),
-            "last frame's hover, press and click",
+            api!(Recorder::response_for),
+            "the hover and the press its buttons show",
         ),
         (
             api!(
-                Ui::add_shape
+                Recorder::add_shape
                     as for<'u> fn(
-                        &'u mut Ui,
+                        &'u mut Recorder,
                         PolylineShape<'static>,
                         Stroke,
                     ) -> Option<AddedShape<'u>>
@@ -156,25 +170,28 @@ fn surface(ui: &mut Ui, k: Kit) {
             "paint custom geometry — the ± glyphs",
         ),
         (
-            api!(Configure::focusable as fn(Stepper<'static>, bool) -> Stepper<'static>),
+            api!(Configure::focusable as fn(Stepper, bool) -> Stepper),
             "a Tab stop, with the framework's ring",
         ),
         (
-            api!(Widget::shortcut_pressed as fn(&mut Widget, &mut Ui, Key) -> bool),
-            "↑ ↓ Home End, read as the widget",
+            api!(type WidgetInput),
+            "what ↑ ↓ Home End do, ahead of the record",
         ),
         (
             api!(WidgetId::with as fn(WidgetId, &'static str) -> WidgetId),
             "key child nodes off the parent id",
         ),
-        (api!(Ui::theme), "the live theme its buttons wear"),
-        (api!(type Response), "the value a caller chains on"),
+        (api!(Window::theme), "the live theme its buttons wear"),
+        (
+            api!(type Response),
+            "what the buttons' clicks and the keys hang on",
+        ),
     ];
     Section::new("The authoring surface it uses").show(ui, k, |ui| {
         scaffold::well(ui, k, |ui| {
             Grid::new()
-                .cols([Track::HUG, Track::FILL])
-                .rows(surface.map(|_| Track::HUG))
+                .cols(&[Track::HUG, Track::FILL])
+                .rows(&surface.map(|_| Track::HUG))
                 .gap(ROW_GAP)
                 .line_gap(M.space.md)
                 .size(SizeSpec::FILL_W)
@@ -213,112 +230,140 @@ fn labeled(ui: &mut Ui, k: Kit, label: &'static str, body: impl FnOnce(&mut Ui))
         });
 }
 
+/// What a click or a key asks of the value: a step, then into a range. Not the value it makes, so
+/// two in one frame add up.
+#[derive(Clone, Copy, Debug)]
+struct Turn {
+    by: i32,
+    min: i32,
+    max: i32,
+}
+
+impl Turn {
+    /// Move `value` into the range too, one that started outside it.
+    fn apply(self, value: &mut i32) {
+        *value = value.saturating_add(self.by).clamp(self.min, self.max);
+    }
+}
+
 #[derive(Debug)]
-struct Stepper<'a> {
+struct Stepper {
     widget: Widget,
-    value: &'a mut i32,
+    value: i32,
+    keys: StepKeys,
+}
+
+/// How the arrows, Home and End turn a stepper with the focus.
+#[derive(Clone, Copy, Debug)]
+struct StepKeys {
     min: i32,
     max: i32,
     step: i32,
 }
 
-impl<'a> Stepper<'a> {
+impl StepKeys {
+    const fn by(self, by: i32) -> Turn {
+        let Self { min, max, .. } = self;
+        Turn { by, min, max }
+    }
+
+    const fn to(self, end: i32) -> Turn {
+        Turn {
+            by: 0,
+            min: end,
+            max: end,
+        }
+    }
+
+    /// What `key` asks; `None` for one that is none of the stepper's.
+    const fn turn(self, key: Key) -> Option<Turn> {
+        Some(match key {
+            Key::ArrowUp => self.by(self.step),
+            Key::ArrowDown => self.by(-self.step),
+            Key::Home => self.to(self.min),
+            Key::End => self.to(self.max),
+            _ => return None,
+        })
+    }
+}
+
+impl Stepper {
     /// `#[track_caller]`, so two `Stepper::new(...)`s on different lines get distinct ids.
     #[track_caller]
-    fn new(value: &'a mut i32) -> Self {
+    fn new(value: i32) -> Self {
         Self {
             widget: Widget::hstack(),
             value,
-            min: i32::MIN,
-            max: i32::MAX,
-            step: 1,
+            keys: StepKeys {
+                min: i32::MIN,
+                max: i32::MAX,
+                step: 1,
+            },
         }
         .gap(M.space.sm)
         .padding(RING_ROOM)
         .child_align(VAlign::Center)
         .focusable(true)
+        .input_scope(KeyFilter::CARET)
     }
 
     fn range(mut self, lo: i32, hi: i32) -> Self {
-        self.min = lo;
-        self.max = hi.max(lo);
+        self.keys.min = lo;
+        self.keys.max = hi.max(lo);
         self
     }
 
     fn step(mut self, s: i32) -> Self {
-        self.step = s.max(1);
+        self.keys.step = s.max(1);
         self
     }
 
-    /// Move the value by `steps` into the range, also a value that starts outside it.
-    fn turn(&mut self, steps: i32) {
-        let moved = self.value.saturating_add(self.step.saturating_mul(steps));
-        *self.value = moved.clamp(self.min, self.max);
-    }
-
-    fn show(mut self, ui: &mut Ui) -> Response {
-        // Clicks apply before recording, so the new value paints this frame.
-        let id = self.widget.resolve(ui);
-        let minus_id = id.with("minus");
-        let plus_id = id.with("plus");
-        let minus = ui.response_for(minus_id);
-        let plus = ui.response_for(plus_id);
-        if minus.clicked() {
-            self.turn(-1);
-        }
-        if plus.clicked() {
-            self.turn(1);
-        }
-        if ui.is_focus_within(id) {
-            // Sampled, not short-circuited: each read also subscribes its chord.
-            let up = self.widget.shortcut_pressed(ui, Key::ArrowUp);
-            let down = self.widget.shortcut_pressed(ui, Key::ArrowDown);
-            let home = self.widget.shortcut_pressed(ui, Key::Home);
-            let end = self.widget.shortcut_pressed(ui, Key::End);
-            if up {
-                self.turn(1);
+    /// Record it. `map` makes the app's action of each turn, a button's and a key's alike.
+    fn show<A: 'static>(
+        mut self,
+        ui: &mut palantir::Ui<A>,
+        map: impl ToAction<Turn, A> + Copy,
+    ) -> Response<Turn> {
+        let keys = self.keys;
+        let response = self
+            .widget
+            .respond(ui, keys, |keys, (): &mut (), input, ctx| {
+                if let WidgetInput::Key(press) = input {
+                    ctx.events.extend(keys.turn(press.key));
+                }
+            })
+            .on_event(ui, map);
+        let id = response.id;
+        let button = |ui: &mut palantir::Ui<A>, name: &str, glyph: Glyph, by: i32| {
+            StepButton {
+                id: id.with(name),
+                glyph,
             }
-            if down {
-                self.turn(-1);
-            }
-            if home {
-                *self.value = self.min;
-            }
-            if end {
-                *self.value = self.max;
-            }
-        }
+            .show(ui)
+            .on_click(ui, move |_| map(keys.by(by)));
+        };
 
         // Straight into the record store — no `String` is built at all.
         let label = fmt!(ui, "{}", self.value);
 
         // No fill of its own: the corners serve the framework's focus ring.
-        let chrome = Chrome::rounded(RgbaF32::TRANSPARENT, Corners::all(RADIUS + RING_ROOM));
-        self.widget
-            .show(ui, Some(&chrome), |ui| {
-                StepButton {
-                    response: minus,
-                    glyph: Glyph::Minus,
-                }
+        let chrome = Chrome::rounded(RgbaF32::TRANSPARENT, RADIUS + RING_ROOM);
+        self.widget.record(ui, Some(&chrome), |ui| {
+            button(ui, "minus", Glyph::Minus, -keys.step);
+            Text::new(label)
+                .id(id.with("value"))
+                .text_align(Align::CENTER)
+                .min_size((VALUE_W, 0.0))
                 .show(ui);
-                Text::new(label)
-                    .id(id.with("value"))
-                    .text_align(Align::CENTER)
-                    .min_size((VALUE_W, 0.0))
-                    .show(ui);
-                StepButton {
-                    response: plus,
-                    glyph: Glyph::Plus,
-                }
-                .show(ui);
-            })
-            .response
+            button(ui, "plus", Glyph::Plus, keys.step);
+        });
+        response
     }
 }
 
 /// One method earns the whole chained-setter vocabulary for the builder.
-impl Configure for Stepper<'_> {
-    fn configure(&mut self) -> Configurator<'_> {
+impl Configure for Stepper {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }
@@ -331,13 +376,14 @@ enum Glyph {
 
 #[derive(Debug)]
 struct StepButton {
-    response: Response,
+    id: WidgetId,
     glyph: Glyph,
 }
 
 impl StepButton {
-    fn show(self, ui: &mut Ui) {
-        let Self { response, glyph } = self;
+    fn show(self, ui: &mut Recorder) -> Response {
+        let Self { id, glyph } = self;
+        let response = ui.response_for(id);
         // The theme's button looks, so the stepper follows a scheme switch as palantir's own
         // widgets do; only the corners are the stepper's.
         let look = ui
@@ -350,10 +396,7 @@ impl StepButton {
             ..look.chrome.clone()
         };
         let ink = ui.theme().text.color;
-        let widget = Widget::leaf()
-            .id(response.id)
-            .size((Sizing::fixed(BUTTON), Sizing::fixed(BUTTON)))
-            .sense(Sense::CLICK);
+        let widget = Widget::leaf().id(id).size(BUTTON).sense(Sense::CLICK);
         widget.record(ui, Some(&chrome), |ui| {
             let mid = BUTTON / 2.0;
             let far = BUTTON - GLYPH_INSET;
@@ -362,10 +405,11 @@ impl StepButton {
                 paint_bar(ui, ink, &[Vec2::new(mid, GLYPH_INSET), Vec2::new(mid, far)]);
             }
         });
+        response
     }
 }
 
-fn paint_bar(ui: &mut Ui, ink: RgbaF32, points: &[Vec2]) {
+fn paint_bar(ui: &mut Recorder, ink: RgbaF32, points: &[Vec2]) {
     ui.add_shape(
         Shape::polyline(points),
         Stroke::new(ink, 2.0)
@@ -376,23 +420,60 @@ fn paint_bar(ui: &mut Ui, ink: RgbaF32, points: &[Vec2]) {
 
 #[cfg(test)]
 mod tests {
-    use crate::pages::custom_widget::Stepper;
+    use palantir::glam::UVec2;
+    use palantir::{AgentWindow, Harness, Key};
+
+    use crate::pages::custom_widget::{StepKeys, volume_id};
+    use crate::shell::Shell;
 
     /// A step lands in the range from inside it, past either end and from a value outside it, by
-    /// 5 in 0..=100.
+    /// 5 in 0..=100; Home and End give the ends.
     #[test]
     fn a_step_stays_in_the_range() {
-        for (from, steps, to) in [
-            (50, 1, 55),
-            (50, -1, 45),
-            (98, 1, 100),
-            (3, -1, 0),
-            (500, -1, 100),
-            (-500, 1, 0),
+        let keys = StepKeys {
+            min: 0,
+            max: 100,
+            step: 5,
+        };
+        for (from, turn, to) in [
+            (50, keys.by(5), 55),
+            (50, keys.by(-5), 45),
+            (98, keys.by(5), 100),
+            (3, keys.by(-5), 0),
+            (500, keys.by(-5), 100),
+            (-500, keys.by(5), 0),
+            (50, keys.to(0), 0),
+            (50, keys.to(100), 100),
         ] {
             let mut value = from;
-            Stepper::new(&mut value).range(0, 100).step(5).turn(steps);
-            assert_eq!(value, to, "{from} by {steps}");
+            turn.apply(&mut value);
+            assert_eq!(value, to, "{from} by {turn:?}");
         }
+    }
+
+    /// The volume opens at 50 with a step of 5: "+" twice and "−" once make 55, and with the focus
+    /// End, then ↑ and ↓ in one frame, make 100, held at the end, and 95.
+    #[test]
+    fn the_volume_steps_by_click_and_by_key() {
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
+        let page = Shell::page_idx("Custom widget").expect("the tour has the page");
+        let mut shell = Shell::open(page, h.assets());
+        h.session(&mut shell).settle().unwrap();
+        let volume = |shell: &Shell| shell.app.pages.custom_widget.volume;
+        for (sign, to) in [("plus", 55), ("plus", 60), ("minus", 55)] {
+            h.click(volume_id().with(sign));
+            h.frame_app(&mut shell);
+            assert_eq!(volume(&shell), to, "{sign}");
+        }
+        h.command(|commands| commands.focus(volume_id()));
+        h.frame_app(&mut shell);
+        for key in [Key::End, Key::ArrowUp, Key::ArrowDown] {
+            h.key(key);
+        }
+        h.frame_app(&mut shell);
+        assert_eq!(volume(&shell), 95);
     }
 }

@@ -104,17 +104,32 @@ fn a_gradient_samples_its_lut_at_texel_centers() {
 #[test]
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn showcase_gradients_page_matches_golden() {
-    let mut page = PageScene::new("Gradients", ColorScheme::Dark, FIXTURE_PALETTE);
-    GoldenName::ShowcaseGradientsPage.assert_scene(UVec2::new(560, 1180), |ui| page.record(ui));
+    let size = UVec2::new(560, 1180);
+    GoldenName::ShowcaseGradientsPage.assert_page(
+        size,
+        0,
+        |_| {},
+        |assets| {
+            let page = PageScene::new("Gradients", ColorScheme::Dark, FIXTURE_PALETTE, assets);
+            move |ui| page.record(ui)
+        },
+    );
 }
 
 /// The second tour's page, its stage beside its knobs and its code.
 #[test]
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn showcase2_gradients_page_matches_golden() {
-    let mut page = TourScene::new(Page::Gradients, ColorScheme::Dark, FIXTURE_PALETTE);
-    GoldenName::Showcase2GradientsPage
-        .assert_settled_scene(UVec2::new(900, 720), 2, |ui| page.record(ui));
+    let size = UVec2::new(900, 720);
+    GoldenName::Showcase2GradientsPage.assert_page(
+        size,
+        2,
+        |_| {},
+        |assets| {
+            let page = TourScene::new(Page::Gradients, ColorScheme::Dark, FIXTURE_PALETTE, assets);
+            move |ui| page.record(ui)
+        },
+    );
 }
 
 /// A rounded rect with a linear-gradient fill paints correctly.

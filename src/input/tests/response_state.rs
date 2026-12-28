@@ -1,31 +1,27 @@
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
+
 use crate::cascade::PressTarget;
 use crate::host::harness::Harness;
 use crate::input::Input;
 use crate::input::capture::DOUBLE_CLICK_INTERVAL;
-use crate::input::target_scroll_delta::TargetScrollDelta;
 use crate::input::tests::{BUTTON_SURFACE, build_button, fixed_button};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::focus_policy::FocusPolicy;
-use crate::primitives::input::input_policy::InputPolicy;
-use crate::primitives::input::interaction::drag::Drag;
-use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
-use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
+use crate::primitives::input::interaction::press_edge::PressEdge;
+use crate::primitives::input::interaction::press_state::PressState;
 use crate::primitives::input::interaction::response::Response;
-use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
-use crate::primitives::input::interaction::wheel_delta::WheelDelta;
+use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::scroll_targets::ScrollTargets;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::input::zoom_factor::ZoomFactor;
-use crate::primitives::layout::sizing::Sizing;
-use crate::ui::Ui;
+use crate::primitives::layout::clip_mode::ClipMode;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
-use std::time::Duration;
 
 fn focusable_id() -> WidgetId {
     WidgetId::from_hash("focusable")
@@ -35,7 +31,7 @@ fn build_focusable_leaf(ui: &mut Ui) {
     Block::new()
         .id(WidgetId::from_hash("focusable"))
         .focusable(true)
-        .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+        .size(50.0)
         .show(ui);
 }
 
@@ -65,7 +61,7 @@ fn disabled_reflects_cascaded_ancestor_flag() {
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("child"))
-                    .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+                    .size(50.0)
                     .show(ui);
             });
     };
@@ -80,39 +76,36 @@ fn disabled_reflects_cascaded_ancestor_flag() {
     );
 }
 
-/// Every disabled fold drops the interaction half, not only the last: a disabled widget must
-/// not report `hovered` or `clicked`, which the hit index cannot produce. Geometry stays.
+/// A disabled widget reports no press and no hover, which the hit index cannot produce. Geometry
+/// stays.
 #[test]
-fn folding_disabled_in_drops_the_interaction_half_at_every_fold() {
+fn a_disabled_response_drops_the_interaction_half() {
     let busy = Response {
         rect: Some(Rect::new(1.0, 2.0, 3.0, 4.0)),
         layout_rect: Some(Rect::new(5.0, 6.0, 7.0, 8.0)),
         pointer_local: Some(Vec2::new(9.0, 10.0)),
         pointer_over: true,
         focused: true,
-        left: PointerButtonState::new(PointerButtonPhase::Up { click: Some(1) }, Drag::None),
-        scroll: ScrollDelta {
-            wheel: WheelDelta::pixels(Vec2::new(11.0, 12.0)),
-            ..ScrollDelta::default()
-        },
+        left: PressState::Held,
+        press: PressEdge::Held,
         ..Response::idle(WidgetId::from_hash("probe"))
     };
 
     let mut kept = busy;
-    kept.merge_disabled(false);
+    kept.settle_disabled(false);
     assert!(!kept.disabled);
-    assert!(kept.hovered() && kept.left.clicked());
+    assert!(kept.hovered());
+    assert_eq!((kept.left, kept.press), (PressState::Held, PressEdge::Held));
 
     let mut off = busy;
-    off.merge_disabled(true);
-    off.merge_disabled(false);
-    assert!(off.disabled, "a later `false` cannot re-enable it");
+    off.settle_disabled(true);
+    assert!(off.disabled);
     assert!(!off.hovered(), "the hover goes with it");
-    assert!(!off.left.clicked(), "and the click");
-    assert_eq!(off.left, PointerButtonState::default());
-    assert_eq!(off.right, PointerButtonState::default());
-    assert_eq!(off.middle, PointerButtonState::default());
-    assert_eq!(off.scroll, ScrollDelta::default(), "and the wheel");
+    assert_eq!(
+        (off.left, off.press),
+        (PressState::None, PressEdge::Idle),
+        "and the press"
+    );
 
     assert_eq!(off.rect, busy.rect);
     assert_eq!(off.layout_rect, busy.layout_rect);
@@ -134,7 +127,7 @@ fn disabled_false_when_chain_clean() {
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("child"))
-                    .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+                    .size(50.0)
                     .show(ui);
             });
     };
@@ -184,9 +177,7 @@ fn frame_quiescent_predicate() {
         assert!(!quiescent(mutate), "{label} must break quiescence");
     };
     broken("pointer.pos", &|s| s.pointer.pos = Some(Vec2::ZERO));
-    broken("pointer.target_deltas", &|s| {
-        s.pointer.target_deltas.push(TargetScrollDelta::new(id));
-    });
+    broken("struck", &|s| s.struck.push(id));
     let press = |s: &mut Input, button: PointerButton| {
         s.pointer.capture_mut(button).begin_press(
             PressTarget {
@@ -222,7 +213,7 @@ fn frame_quiescent_predicate() {
 /// On a quiescent frame `response_for` keeps the rect and defaults the interaction fields.
 #[test]
 fn quiescent_frame_keeps_geometry_defaults_interaction() {
-    let mut h = Harness::mono(BUTTON_SURFACE);
+    let mut h = Harness::acting(BUTTON_SURFACE);
     let id = WidgetId::from_hash("btn");
     h.frame(build_button(id));
 
@@ -237,21 +228,15 @@ fn quiescent_frame_keeps_geometry_defaults_interaction() {
 
     assert!(!r.hovered());
     assert!(!r.is_pressed());
-    assert!(!r.left.clicked());
-    assert!(!r.right.clicked());
     assert!(!r.focused);
-    assert!(!r.left.drag.is_live());
-    assert_eq!(r.left.click_count(), 0);
-    assert_eq!(r.scroll.wheel.pixels, Vec2::ZERO);
-    assert_eq!(r.scroll.wheel.lines, Vec2::ZERO);
-    assert_eq!(r.scroll.zoom, ZoomFactor::ONE);
+    assert_eq!((r.left, r.press), (PressState::None, PressEdge::Idle));
     assert_eq!(r.pointer_local, None);
 }
 
 /// With the pointer over a widget the frame is non-quiescent and the widget-local pointer is computed.
 #[test]
 fn non_quiescent_frame_computes_interaction() {
-    let mut h = Harness::mono(BUTTON_SURFACE);
+    let mut h = Harness::acting(BUTTON_SURFACE);
     let id = WidgetId::from_hash("btn");
     h.frame(build_button(id));
 
@@ -311,11 +296,11 @@ fn a_held_press_of_any_button_keeps_the_hover_off_other_widgets() {
     }
 }
 
-/// A drag from one block over two that overlap: `drop_target` is the upper one, disabled or not, the
-/// lower where it lies alone, and none off all three, while no hover leaves the block that holds the
-/// press. Where the upper one goes from under a still pointer, the frame that lays it out asks for
-/// one more, which reads the lower. `is_drop_within` answers for the target and for the board that
-/// holds it, and for no block beside it.
+/// A drag from one block over two that overlap: `drop_target` is the upper one, disabled or not,
+/// the lower where it lies alone, and none off all three, while no hover leaves the block that
+/// holds the press. Where the upper one goes from under a still pointer, the frame that lays it out
+/// asks for one more, which reads the lower. The target is within itself and the board that holds
+/// it, and within no block beside it.
 #[test]
 fn a_drag_reads_what_lies_under_the_pointer() {
     let ids = ["source", "lower", "upper"].map(WidgetId::from_hash);
@@ -338,6 +323,10 @@ fn a_drag_reads_what_lies_under_the_pointer() {
             });
         ui.drop_target()
     };
+    let drops_in = |h: &Harness, ancestor| {
+        let target = h.ui().drop_target();
+        target.is_some_and(|target| h.ui().is_within(target, ancestor))
+    };
     let hovered = |h: &Harness| ids.map(|id| h.ui().response_for(id).pointer_over);
     let on_both = Vec2::new(150.0, 20.0);
     let mut h = Harness::mono(UVec2::new(400, 100));
@@ -358,10 +347,10 @@ fn a_drag_reads_what_lies_under_the_pointer() {
             assert_eq!(read(&mut h), target, "{at}, disabled {disabled}");
             assert_eq!(hovered(&h), [false; 3], "the source holds the press");
             assert_eq!(
-                ids.map(|id| h.ui().is_drop_within(id)),
+                ids.map(|id| drops_in(&h, id)),
                 ids.map(|id| target == Some(id))
             );
-            assert_eq!(h.ui().is_drop_within(board), target.is_some());
+            assert_eq!(drops_in(&h, board), target.is_some());
         }
         h.release(PointerButton::Left);
         h.pointer_left();
@@ -443,7 +432,7 @@ fn pointer_and_drag_vectors_are_scale_invariant() {
             Panel::zstack()
                 .id(WidgetId::from_hash("scaled-parent"))
                 .transform(TranslateScale::from_scale(scale))
-                .size((Sizing::fixed(120.0), Sizing::fixed(60.0)))
+                .size((120.0, 60.0))
                 .show(ui, |ui| {
                     let drags = Sense::CLICK | Sense::DRAG;
                     fixed_button(id).sense(drags).show(ui);
@@ -468,7 +457,7 @@ fn pointer_and_drag_vectors_are_scale_invariant() {
             "pointer position at {scale}×",
         );
         assert_eq!(
-            response.left.drag.delta(),
+            response.left.travel(),
             Some(local_delta),
             "drag vector at {scale}×",
         );
@@ -482,13 +471,13 @@ fn pointer_local_uses_unclipped_widget_origin() {
     let build = |ui: &mut Ui| {
         Panel::canvas()
             .id(WidgetId::from_hash("clipper"))
-            .clip_rect()
-            .size((Sizing::fixed(50.0), Sizing::fixed(40.0)))
+            .clip(ClipMode::Rect)
+            .size((50.0, 40.0))
             .show(ui, |ui| {
                 Block::new()
                     .id(id)
                     .at(Vec2::new(-20.0, 0.0))
-                    .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                    .size((100.0, 40.0))
                     .show(ui);
             });
     };
@@ -511,45 +500,6 @@ fn pointer_local_uses_unclipped_widget_origin() {
         response.pointer_local,
         Some(response.transform.inverse_vector(pointer - surface_origin)),
     );
-}
-
-/// A warmup's scratch holds the window's one arranged frame while the pass fills it, and the
-/// window's input takes it back: one left behind would hit-test the first frame against nothing.
-#[test]
-fn a_warmup_takes_the_arranged_frame_and_gives_it_back() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.frame(build_focusable_leaf);
-    let input = h.ui_mut().input_mut();
-    let placed = input.arranged.cascade.endpoint(focusable_id());
-    assert!(placed.is_some(), "the frame arranged the leaf");
-
-    let scratch = input.warmup_scratch();
-    assert_eq!(scratch.arranged.cascade.endpoint(focusable_id()), placed);
-    assert_eq!(input.arranged.cascade.endpoint(focusable_id()), None);
-
-    input.adopt_warmup(scratch);
-    assert_eq!(input.arranged.cascade.endpoint(focusable_id()), placed);
-}
-
-/// A warmup reads the policies the app set before it, and those it sets hold after it.
-#[test]
-fn a_warmup_reads_and_keeps_the_policies() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    let input = h.ui_mut().input_mut();
-    assert_eq!(input.focus_policy(), FocusPolicy::ClearOnMiss);
-    assert_eq!(input.input_policy(), InputPolicy::OnDelta);
-    input.set_focus_policy(FocusPolicy::PreserveOnMiss);
-    input.set_input_policy(InputPolicy::Always);
-
-    let mut scratch = input.warmup_scratch();
-    assert_eq!(scratch.focus_policy(), FocusPolicy::PreserveOnMiss);
-    assert_eq!(scratch.input_policy(), InputPolicy::Always);
-
-    scratch.set_focus_policy(FocusPolicy::ClearOnMiss);
-    scratch.set_input_policy(InputPolicy::OnDelta);
-    input.adopt_warmup(scratch);
-    assert_eq!(input.focus_policy(), FocusPolicy::ClearOnMiss);
-    assert_eq!(input.input_policy(), InputPolicy::OnDelta);
 }
 
 /// The quiescent and non-quiescent paths must agree on every field they both own; toggles only `frame_quiescent`.
@@ -583,7 +533,7 @@ fn quiescent_and_full_paths_agree_on_geometry() {
 }
 
 /// A widget probed before it ever records is `Response::idle` of its id: no rect, identity
-/// transform, nothing over it, every button idle, no scroll; two ids' idle responses differ by
+/// transform, nothing over it, no button held; two ids' idle responses differ by
 /// the id alone.
 #[test]
 fn an_unrecorded_widget_probes_as_its_idle_response() {
@@ -600,43 +550,45 @@ fn an_unrecorded_widget_probes_as_its_idle_response() {
     );
     assert_eq!(probed.rect, None);
     assert_eq!(probed.transform, TranslateScale::IDENTITY);
-    assert_eq!(probed.left, PointerButtonState::IDLE);
-    assert_eq!(probed.scroll, ScrollDelta::NONE);
+    assert_eq!(
+        (probed.left, probed.press),
+        (PressState::None, PressEdge::Idle)
+    );
     assert!(!probed.hovered() && !probed.focused && !probed.disabled);
 }
 
-/// A click a key made points nowhere, wherever the pointer rests: over a 100 × 20 widget at
-/// (80, 10) it answers no fraction, where a release there answers (0.8, 0.5). Disabling drops the
-/// mark with the click.
+/// What the press effect of a 100 x 40 button follows: a press at (80, 10) lands there, goes on,
+/// and ends at the center, and a key that acts on the focused button gives an end alone. The widget
+/// beside it follows none, and a disabled one none of its own.
 #[test]
-fn a_click_by_key_has_no_press_point() {
-    let rect = Rect::new(0.0, 0.0, 100.0, 20.0);
-    let resting = Response {
-        rect: Some(rect),
-        layout_rect: Some(rect),
-        pointer_local: Some(Vec2::new(80.0, 10.0)),
-        pointer_over: true,
-        ..Response::idle(WidgetId::from_hash("probe"))
+fn the_press_effect_follows_the_press_and_the_key() {
+    let (id, beside) = (WidgetId::from_hash("btn"), WidgetId::from_hash("beside"));
+    let mut h = Harness::mono(UVec2::new(220, 80));
+    let edges = |h: &mut Harness, disabled: bool| {
+        h.frame_value(|ui| {
+            Panel::hstack().auto_id().show(ui, |ui| {
+                fixed_button(id).disabled(disabled).focusable(true).show(ui);
+                fixed_button(beside).show(ui);
+            });
+            [id, beside].map(|id| ui.response_for(id).press)
+        })
     };
-    let mut keyed = resting;
-    keyed.activate();
-    assert!(keyed.clicked() && keyed.by_key);
-    assert_eq!(keyed.press_fraction(0.0), None);
-    keyed.merge_disabled(true);
-    assert!(!keyed.by_key);
-
-    let mut released = Response {
-        left: PointerButtonState::new(PointerButtonPhase::Up { click: Some(1) }, Drag::None),
-        ..resting
+    let center = Vec2::new(50.0, 20.0);
+    let follows = |h: &mut Harness, disabled: bool, want: PressEdge, label: &str| {
+        assert_eq!(edges(h, disabled), [want, PressEdge::Idle], "{label}");
     };
-    assert_eq!(released.press_fraction(0.0), Some(Vec2::new(0.8, 0.5)));
-    // A band of 20 takes 10 off each end: (30 - 10) / (100 - 20) and (10 - 10) / (40 - 20). One of
-    // 100 leaves no travel on x.
-    released.layout_rect = Some(Rect::new(0.0, 0.0, 100.0, 40.0));
-    released.pointer_local = Some(Vec2::new(30.0, 10.0));
-    assert_eq!(released.press_fraction(20.0), Some(Vec2::new(0.25, 0.0)));
-    assert_eq!(released.press_fraction(100.0), Some(Vec2::ZERO));
-    // The pointer's own click stands over a key's in one frame.
-    released.activate();
-    assert!(!released.by_key);
+    follows(&mut h, false, PressEdge::Idle, "at rest");
+    let point = Vec2::new(80.0, 10.0);
+    h.press(point, PointerButton::Left);
+    follows(&mut h, false, PressEdge::Pressed { point }, "the press");
+    follows(&mut h, false, PressEdge::Held, "held");
+    h.release(PointerButton::Left);
+    follows(&mut h, false, PressEdge::Released { center }, "the release");
+    follows(&mut h, false, PressEdge::Idle, "after it");
+    h.key(Key::Enter);
+    follows(&mut h, false, PressEdge::Released { center }, "the key");
+    follows(&mut h, false, PressEdge::Idle, "after it");
+    follows(&mut h, true, PressEdge::Idle, "disabled");
+    h.press(point, PointerButton::Left);
+    follows(&mut h, true, PressEdge::Idle, "a press on it disabled");
 }

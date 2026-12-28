@@ -1,31 +1,20 @@
 //! Loading, sharing and unloading a set: the slot lifecycle an [`IconSet`] drives.
 
 use super::*;
-use crate::common::span::Span;
-use crate::icons::icon_table::IconDefinition;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::icon_id::IconId;
-use std::borrow::Cow;
 use std::collections;
 
-const A_ICONS: &[IconDefinition] = &[IconDefinition {
-    name: Cow::Borrowed("a"),
-    view_box: Size::new(24.0, 24.0),
-    svg: Span::new(0, 1),
-    tintable: true,
-}];
-const B_ICONS: &[IconDefinition] = &[IconDefinition {
-    name: Cow::Borrowed("b"),
-    view_box: Size::new(16.0, 16.0),
-    svg: Span::new(0, 1),
-    tintable: false,
-}];
-
+fn table(name: &'static str, svg: &str) -> IconTable {
+    IconTable::from_svgs([(name, svg)]).expect("the svg parses")
+}
 fn a() -> IconTable {
-    IconTable::baked(A_ICONS, b"a")
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"/>"#;
+    table("a", svg)
 }
 fn b() -> IconTable {
-    IconTable::baked(B_ICONS, b"b")
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"/>"#;
+    table("b", svg)
 }
 
 fn drain(registry: &IconRegistry) -> Vec<IconSetId> {

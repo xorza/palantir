@@ -1,31 +1,34 @@
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::scene::layer::Layer;
 use crate::shape::paint::lowered_brush::LoweredBrush;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::combo_box::ComboBoxTheme;
-use crate::ui::Ui;
+use crate::ui::edit::Edit;
 use crate::ui::frame_report::FrameProcessing;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
-use crate::widgets::combo_box::{ComboBox, ComboBoxList, option_id};
+use crate::widgets::combo_box::{ComboBox, option_id};
 use crate::widgets::menu::Menu;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
 const SURFACE: UVec2 = UVec2::new(400, 300);
 
-/// A binding no option equals shows its own label, measured against a combo whose one option is
-/// that text, and is not written back; with no options at all it shows the same.
+/// A value no option equals shows its own label, measured against a combo whose one option is
+/// that text; with no options at all it shows the same.
 #[test]
-fn a_value_no_option_equals_shows_its_own_label_without_writing_back() {
+fn a_value_no_option_equals_shows_its_own_label() {
     static OPTIONS: [&str; 2] = ["A", "Longer"];
     let ids = [0, 1, 2].map(|i| WidgetId::from_hash(("combo", i)));
     let (empty, literal) = (
@@ -33,19 +36,22 @@ fn a_value_no_option_equals_shows_its_own_label_without_writing_back() {
         WidgetId::from_hash("combo-literal"),
     );
     let missing = "Missing";
-    let mut picks = [OPTIONS[0], OPTIONS[1], missing];
-    let (mut none, mut alone) = (missing, missing);
+    let picks = [OPTIONS[0], OPTIONS[1], missing];
     let mut h = Harness::mono(SURFACE);
     h.frame(|ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                for (selected, id) in picks.iter_mut().zip(ids) {
-                    ComboBox::new(selected, OPTIONS).id(id).show(ui);
+                for (selected, id) in picks.iter().zip(ids) {
+                    ComboBox::new(selected, OPTIONS, |text| *text)
+                        .id(id)
+                        .show(ui);
                 }
-                ComboBox::new(&mut none, []).id(empty).show(ui);
-                ComboBox::new(&mut alone, ["Missing"]).id(literal).show(ui);
+                ComboBox::new(&missing, [], |text| *text).id(empty).show(ui);
+                ComboBox::new(&missing, ["Missing"], |text| *text)
+                    .id(literal)
+                    .show(ui);
             });
     });
     let width = |id: WidgetId| h.rect(id.with("label")).expect("label arranged").size.w;
@@ -57,13 +63,6 @@ fn a_value_no_option_equals_shows_its_own_label_without_writing_back() {
         "a value no option equals shows its own label"
     );
     assert_eq!(width(empty), width(literal), "so does one over no options");
-    assert_eq!(
-        picks,
-        ["A", "Longer", "Missing"],
-        "nothing was written back"
-    );
-    assert_eq!(none, "Missing");
-    assert_eq!(alone, "Missing");
 }
 
 /// `labeled` reads the row's projected field, not the row: measured through the trigger label's
@@ -85,20 +84,19 @@ fn a_labeled_dropdown_reads_the_projected_field() {
         WidgetId::from_hash("other"),
         WidgetId::from_hash("literal"),
     );
-    let (mut a, mut b, mut c) = (rows[0], rows[0], "Elderberry");
     let mut h = Harness::mono(SURFACE);
     h.frame(|ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                ComboBox::labeled(&mut a, rows, |r| r.display)
+                ComboBox::new(&rows[0], rows, |r| r.display)
                     .id(projected)
                     .show(ui);
-                ComboBox::labeled(&mut b, rows, |r| r.name)
-                    .id(other)
+                ComboBox::new(&rows[0], rows, |r| r.name).id(other).show(ui);
+                ComboBox::new(&"Elderberry", ["Elderberry"], |text| *text)
+                    .id(literal)
                     .show(ui);
-                ComboBox::new(&mut c, ["Elderberry"]).id(literal).show(ui);
             });
     });
 
@@ -120,42 +118,34 @@ fn a_labeled_dropdown_reads_the_projected_field() {
     );
 }
 
-/// A caller holding a reference into a table binds the reference: the options yield `&Row`, a
-/// pick moves the picked row's reference in, and the row type needs no `Clone`.
+/// Options that name entries of a table of the app's, each read from it: a pick hands the option
+/// over, here the third row's index, and leaves the table and its rows with the app.
 #[test]
-fn a_reference_binds_and_a_pick_moves_the_rows_reference_in() {
-    #[derive(Debug, PartialEq)]
-    struct Row {
-        name: String,
-        idx: u8,
-    }
-    fn frame<'r>(h: &mut Harness, rows: &'r [Row], picked: &mut &'r Row) -> bool {
-        h.frame_value(|ui| {
-            ComboBox::labeled(picked, rows.iter(), |row| row.name.as_str())
-                .id(WidgetId::from_hash("combo-ref"))
+fn an_option_names_an_entry_of_the_apps_table() {
+    let names = ["First", "Second", "Third"].map(String::from);
+    let id = WidgetId::from_hash("combo-table");
+    let mut picked = 0_usize;
+    let mut h = Harness::acting::<Edit<usize>>(SURFACE);
+    let mut frame = |h: &mut Harness<Edit<usize>>| {
+        h.frame_over(&mut picked, |ui, picked| {
+            ComboBox::new(picked, 0..names.len(), |idx| names[*idx].as_str())
+                .id(id)
                 .show(ui)
-                .changed
+                .on_event(ui, |edit| edit);
         })
-    }
-    let rows = [0, 1, 2].map(|idx| Row {
-        name: String::from("Row"),
-        idx,
-    });
-    let id = WidgetId::from_hash("combo-ref");
-    let mut picked = &rows[0];
-    let mut h = Harness::mono(SURFACE);
-    frame(&mut h, &rows, &mut picked);
-    ComboBoxList::open(h.ui_mut(), id);
-    frame(&mut h, &rows, &mut picked);
-    let third = h
-        .rect(option_id(ComboBoxList::menu_id(id), 2))
-        .expect("premise: the list is open");
-    h.click(third.center());
-    assert!(frame(&mut h, &rows, &mut picked), "the click picks");
-    assert!(
-        std::ptr::eq(picked, &raw const rows[2]),
-        "{picked:?} is the third row itself"
-    );
+    };
+    frame(&mut h);
+    h.command(|commands| ComboBox::open(commands, id));
+    frame(&mut h);
+    let third = option_id(ComboBox::menu_id(id), 2);
+    assert!(h.rect(third).is_some(), "premise: the list is open");
+    h.click(third);
+    assert_eq!(frame(&mut h), [Edit::Changed(2), Edit::Committed(2)]);
+    h.command(|commands| ComboBox::open(commands, id));
+    frame(&mut h);
+    h.click(third);
+    assert_eq!(frame(&mut h), [], "the option selected is no pick");
+    assert!(!ComboBox::is_open(h.ui(), id), "and closes the list");
 }
 
 #[test]
@@ -170,15 +160,15 @@ fn dropdown_aligns_to_the_full_trigger_rect_when_flipped_above() {
             .id(WidgetId::from_hash("root"))
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                ComboBox::new(selected, OPTIONS)
+                ComboBox::new(selected, OPTIONS, |text| *text)
                     .id(id)
                     .at(Vec2::new(120.0, 250.0))
-                    .size((Sizing::fixed(140.0), Sizing::fixed(30.0)))
+                    .size((140.0, 30.0))
                     .show(ui);
             });
     };
     h.frame(|ui| build(ui, &mut selected));
-    ComboBoxList::open(h.ui_mut(), id);
+    h.command(|commands| ComboBox::open(commands, id));
 
     assert_eq!(
         h.frame_recorded(|ui| build(ui, &mut selected)).processing,
@@ -187,9 +177,7 @@ fn dropdown_aligns_to_the_full_trigger_rect_when_flipped_above() {
     );
 
     let trigger = h.rect(id).expect("combo trigger arranged");
-    let list = h
-        .rect(ComboBoxList::menu_id(id))
-        .expect("combo list arranged");
+    let list = h.rect(ComboBox::menu_id(id)).expect("combo list arranged");
     assert_eq!(list.min.x, trigger.min.x, "list starts at trigger left");
     assert_eq!(
         list.max().y,
@@ -211,29 +199,29 @@ fn dropdown_aligns_to_the_full_trigger_rect_when_flipped_above() {
 fn a_clipped_triggers_list_takes_its_whole_width() {
     for (scale, want) in [(1.0, 300.0), (0.5, 150.0), (2.0, 400.0)] {
         let id = WidgetId::from_hash("combo");
-        let mut selected = "A";
+        let selected = "A";
         let mut h = Harness::mono(SURFACE);
         // No floor of the theme's own, which is over 150.
         h.ui_mut().theme_mut().menu.min_width = 0.0;
         let mut build = |ui: &mut Ui| {
             Panel::canvas()
                 .id(WidgetId::from_hash("clip"))
-                .size((Sizing::fixed(60.0), Sizing::fixed(60.0)))
+                .size(60.0)
                 .clip(ClipMode::Rect)
                 .transform(TranslateScale::from_scale(scale))
                 .show(ui, |ui| {
-                    ComboBox::new(&mut selected, ["A", "B"])
+                    ComboBox::new(&selected, ["A", "B"], |text| *text)
                         .id(id)
-                        .size((Sizing::fixed(300.0), Sizing::fixed(30.0)))
+                        .size((300.0, 30.0))
                         .show(ui);
                 });
         };
         h.frame(&mut build);
-        ComboBoxList::open(h.ui_mut(), id);
+        h.command(|commands| ComboBox::open(commands, id));
         h.frame(&mut build);
         assert!(h.rect(id).unwrap().size.w <= 60.0, "premise");
         assert_eq!(
-            h.rect(ComboBoxList::menu_id(id)).unwrap().size.w,
+            h.rect(ComboBox::menu_id(id)).unwrap().size.w,
             want,
             "at {scale}"
         );
@@ -258,12 +246,12 @@ fn trigger_geometry_follows_the_combo_box_theme() {
         let mut h = Harness::mono(SURFACE);
         h.ui_mut().theme_mut().combo_box.arrow_size = arrow;
         h.ui_mut().theme_mut().combo_box.gap = gap;
-        let mut selected = options[0];
+        let selected = options[0];
         h.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("root"))
                 .show(ui, |ui| {
-                    let mut combo = ComboBox::new(&mut selected, options)
+                    let mut combo = ComboBox::new(&selected, options, |text| *text)
                         .id(id)
                         .style(instance)
                         .size(SizeSpec::HUG);
@@ -335,9 +323,9 @@ fn trigger_chrome_follows_button_style() {
             .paint
             .fill
             .clone();
-        let mut selected = options[0];
+        let selected = options[0];
         h.frame(|ui| {
-            ComboBox::new(&mut selected, options)
+            ComboBox::new(&selected, options, |text| *text)
                 .id(id)
                 .button_style(style)
                 .show(ui);
@@ -383,28 +371,26 @@ fn the_dropdown_takes_the_menu_theme_it_documents() {
                 menu: menu.clone(),
                 ..Theme::stock(ColorScheme::Dark)
             };
-            h.ui_mut()
-                .set_scheme_theme(ColorScheme::Dark, theme)
-                .unwrap();
+            h.set_scheme_theme(ColorScheme::Dark, theme).unwrap();
         }
-        let mut selected = options[0];
+        let selected = options[0];
         let mut build = |ui: &mut Ui| {
             Panel::canvas()
                 .id(WidgetId::from_hash("root"))
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
-                    ComboBox::new(&mut selected, options)
+                    ComboBox::new(&selected, options, |text| *text)
                         .id(id)
                         .menu_style(styled.then_some(&menu))
                         .at(Vec2::new(40.0, 40.0))
-                        .size((Sizing::fixed(140.0), Sizing::fixed(30.0)))
+                        .size((140.0, 30.0))
                         .show(ui);
                 });
         };
         h.frame(&mut build);
-        ComboBoxList::open(h.ui_mut(), id);
+        h.command(|commands| ComboBox::open(commands, id));
         h.frame(&mut build);
-        h.rect(ComboBoxList::menu_id(id))
+        h.rect(ComboBox::menu_id(id))
             .expect("combo list arranged")
             .size
             .h
@@ -431,34 +417,38 @@ fn the_dropdown_takes_the_menu_theme_it_documents() {
 fn disabling_an_open_trigger_closes_its_list() {
     static OPTIONS: [&str; 3] = ["One", "Two", "Three"];
     let combo = WidgetId::from_hash("combo");
-    let list = ComboBoxList::menu_id(combo);
+    let list = ComboBox::menu_id(combo);
     let mut selected = OPTIONS[0];
-    let record = |h: &mut Harness, disabled: bool, selected: &mut &'static str| {
-        h.frame(|ui| {
+    let mut record = |h: &mut Harness<Edit<&'static str>>, disabled: bool| {
+        h.frame_over(&mut selected, |ui, selected| {
             Panel::vstack().auto_id().show(ui, |ui| {
-                ComboBox::new(selected, OPTIONS)
+                ComboBox::new(selected, OPTIONS, |text| *text)
                     .id(combo)
                     .disabled(disabled)
-                    .show(ui);
+                    .show(ui)
+                    .on_event(ui, |edit| edit);
             });
-        });
+        })
     };
-    let mut h = Harness::mono(SURFACE);
-    record(&mut h, false, &mut selected);
-    record(&mut h, false, &mut selected);
+    let mut h = Harness::acting(SURFACE);
+    record(&mut h, false);
+    record(&mut h, false);
     h.click(combo);
-    record(&mut h, false, &mut selected);
+    record(&mut h, false);
     let rows = h.rect(list).expect("premise: the click opened the list");
     let last_row = Vec2::new(rows.min.x + rows.size.w * 0.5, rows.max().y - 4.0);
 
-    record(&mut h, true, &mut selected);
+    record(&mut h, true);
     assert!(
         h.rect(list).is_none(),
         "the disabled trigger's list is gone"
     );
     h.click(last_row);
-    record(&mut h, true, &mut selected);
-    assert_eq!(selected, "One", "a click where a row was picks nothing");
+    assert_eq!(
+        record(&mut h, true),
+        [],
+        "a click where a row was picks nothing"
+    );
 }
 
 /// A click closes the list a click opened and leaves focus on the combo, on the trigger and outside
@@ -468,10 +458,11 @@ fn a_click_that_closes_the_list_gives_focus_back() {
     static OPTIONS: [&str; 3] = ["One", "Two", "Three"];
     let [combo, other] = ["combo", "other"].map(WidgetId::from_hash);
     for outside in [false, true] {
-        let mut selected = OPTIONS[0];
         let mut record = |ui: &mut Ui| {
             Panel::hstack().auto_id().gap(200.0).show(ui, |ui| {
-                ComboBox::new(&mut selected, OPTIONS).id(combo).show(ui);
+                ComboBox::new(&OPTIONS[0], OPTIONS, |text| *text)
+                    .id(combo)
+                    .show(ui);
                 Button::new().id(other).label("other").show(ui);
             });
         };
@@ -479,13 +470,13 @@ fn a_click_that_closes_the_list_gives_focus_back() {
         h.prime(2, &mut record);
         h.click(combo);
         h.frame(&mut record);
-        assert!(ComboBoxList::is_open(h.ui(), combo));
-        assert_eq!(h.ui().focus(), Some(combo), "a click focuses the trigger");
+        assert!(ComboBox::is_open(h.ui(), combo));
+        assert_eq!(h.ui().focused(), Some(combo), "a click focuses the trigger");
         h.click(h.center_of(if outside { other } else { combo }));
         h.frame(&mut record);
-        assert!(!ComboBoxList::is_open(h.ui(), combo), "outside {outside}");
+        assert!(!ComboBox::is_open(h.ui(), combo), "outside {outside}");
         h.frame(&mut record);
-        assert_eq!(h.ui().focus(), Some(combo), "outside {outside}");
+        assert_eq!(h.ui().focused(), Some(combo), "outside {outside}");
     }
 }
 
@@ -501,14 +492,16 @@ fn the_keys_open_a_closed_list_and_change_no_pick() {
     static OPTIONS: [&str; 3] = ["A", "B", "C"];
     static MISSING: &str = "Missing";
     let id = WidgetId::from_hash("combo-keys");
-    let mut h = Harness::mono(SURFACE);
-    let frame = |h: &mut Harness, selected: &mut &'static str| {
-        h.frame_value(|ui| {
-            let r = ComboBox::new(selected, OPTIONS).id(id).show(ui);
-            (r.changed, r.committed)
+    let mut h = Harness::acting(SURFACE);
+    let frame = |h: &mut Harness<Edit<&'static str>>, selected: &mut &'static str| {
+        h.frame_over(selected, |ui, selected| {
+            ComboBox::new(selected, OPTIONS, |text| *text)
+                .id(id)
+                .show(ui)
+                .on_event(ui, |edit| edit);
         })
     };
-    let row = |h: &Harness, label: &str| {
+    let row = |h: &Harness<Edit<&'static str>>, label: &str| {
         h.widgets(Some(label))
             .into_iter()
             .find(|widget| widget.id != id && widget.text == label)
@@ -521,7 +514,7 @@ fn the_keys_open_a_closed_list_and_change_no_pick() {
     frame(&mut h, &mut pick);
     for start in [OPTIONS[1], MISSING] {
         let mut selected = start;
-        // A binding no option equals marks no row, so the keys that land on the pick land first.
+        // A value no option equals marks no row, so the keys that land on the pick land first.
         let shown = if OPTIONS.contains(&start) {
             start
         } else {
@@ -539,33 +532,32 @@ fn the_keys_open_a_closed_list_and_change_no_pick() {
             let what = format!("{start}: {mods:?} {key:?}");
             frame(&mut h, &mut selected);
             assert_eq!(
-                h.ui().focus(),
+                h.ui().focused(),
                 Some(id),
                 "{what}: the combo box holds focus"
             );
             h.hold_modifiers(mods);
             h.key(key);
-            assert_eq!(frame(&mut h, &mut selected), (false, false), "{what}");
+            assert_eq!(frame(&mut h, &mut selected), [], "{what}");
             h.hold_modifiers(Modifiers::NONE);
-            assert!(ComboBoxList::is_open(h.ui(), id), "{what} opens it");
+            assert!(ComboBox::is_open(h.ui(), id), "{what} opens it");
             assert!(
                 !Menu::is_open(h.ui(), id),
                 "{what}: the combo's row is its own, not a menu's"
             );
             frame(&mut h, &mut selected);
-            assert_eq!(h.ui().focus(), row(&h, lands), "{what} lands on {lands}");
-            assert!(h.ui().focus().is_some(), "{what}: a row holds focus");
-            ComboBoxList::close(h.ui_mut(), id);
+            assert_eq!(h.ui().focused(), row(&h, lands), "{what} lands on {lands}");
+            assert!(h.ui().focused().is_some(), "{what}: a row holds focus");
+            h.command(|commands| ComboBox::close(commands, id));
             frame(&mut h, &mut selected);
         }
-        assert_eq!(selected, start, "no key changed the pick");
     }
 
     let mut selected = OPTIONS[1];
-    ComboBoxList::open(h.ui_mut(), id);
+    h.command(|commands| ComboBox::open(commands, id));
     frame(&mut h, &mut selected);
-    assert!(ComboBoxList::is_open(h.ui(), id), "an outside open records");
-    assert!(h.rect(ComboBoxList::menu_id(id)).is_some());
+    assert!(ComboBox::is_open(h.ui(), id), "an outside open records");
+    assert!(h.rect(ComboBox::menu_id(id)).is_some());
 }
 
 /// A key opens a combo a click focused as it does one Tab did, though the click showed no ring: End
@@ -575,10 +567,9 @@ fn a_key_opens_a_combo_a_click_focused_on_its_row() {
     use crate::primitives::input::keyboard::key::Key;
 
     let id = WidgetId::from_hash("combo-clicked");
-    let list = ComboBoxList::menu_id(id);
-    let mut selected = "B";
+    let list = ComboBox::menu_id(id);
     let mut record = |ui: &mut Ui| {
-        ComboBox::new(&mut selected, ["A", "B", "C"])
+        ComboBox::new(&"B", ["A", "B", "C"], |text| *text)
             .id(id)
             .show(ui);
     };
@@ -587,19 +578,19 @@ fn a_key_opens_a_combo_a_click_focused_on_its_row() {
         h.prime(2, &mut record);
         h.click(id);
         h.prime(2, &mut record);
-        assert!(ComboBoxList::is_open(h.ui(), id));
+        assert!(ComboBox::is_open(h.ui(), id));
         assert_eq!(
-            h.ui().focus(),
+            h.ui().focused(),
             Some(id),
             "a click leaves focus on the combo"
         );
         assert!(!h.ui().is_focus_visible(), "a click shows no ring");
         h.key(Key::Escape);
         h.prime(2, &mut record);
-        assert!(!ComboBoxList::is_open(h.ui(), id));
+        assert!(!ComboBox::is_open(h.ui(), id));
         h.key(key);
         h.prime(2, &mut record);
-        assert_eq!(h.ui().focus(), Some(option_id(list, row)), "{key:?}");
+        assert_eq!(h.ui().focused(), Some(option_id(list, row)), "{key:?}");
         assert!(h.ui().is_focus_visible(), "{key:?}: the ring shows");
     }
 }
@@ -613,42 +604,51 @@ fn the_keyboard_alone_picks_from_the_dropdown() {
     static OPTIONS: [&str; 3] = ["A", "B", "C"];
     let id = WidgetId::from_hash("combo-walk");
     let mut selected = OPTIONS[0];
-    let mut h = Harness::mono(SURFACE);
-    let frame = |h: &mut Harness, selected: &mut &'static str| {
-        h.frame_value(|ui| ComboBox::new(selected, OPTIONS).id(id).show(ui).changed)
+    let mut h = Harness::acting(SURFACE);
+    let frame = |h: &mut Harness<Edit<&'static str>>, selected: &mut &'static str| {
+        h.frame_over(selected, |ui, selected| {
+            ComboBox::new(selected, OPTIONS, |text| *text)
+                .id(id)
+                .show(ui)
+                .on_event(ui, |edit| edit);
+        })
     };
     frame(&mut h, &mut selected);
     h.key(Key::Tab);
     frame(&mut h, &mut selected);
-    assert_eq!(h.ui().focus(), Some(id), "Tab reaches the combo box");
+    assert_eq!(h.ui().focused(), Some(id), "Tab reaches the combo box");
 
     h.key(Key::Enter);
     frame(&mut h, &mut selected);
-    assert!(ComboBoxList::is_open(h.ui(), id));
-    let first = h.ui().focus().expect("focus moved into the list");
+    assert!(ComboBox::is_open(h.ui(), id));
+    let first = h.ui().focused().expect("focus moved into the list");
     assert_ne!(first, id);
 
     h.key(Key::Tab);
     frame(&mut h, &mut selected);
-    let second = h.ui().focus().expect("a row holds focus");
+    let second = h.ui().focused().expect("a row holds focus");
     assert_ne!(second, first, "Tab moves to the next row");
     h.key(Key::ArrowDown);
     frame(&mut h, &mut selected);
-    let third = h.ui().focus().expect("a row holds focus");
+    let third = h.ui().focused().expect("a row holds focus");
     assert!(third != first && third != second, "Down moves to the third");
     h.key(Key::ArrowUp);
     frame(&mut h, &mut selected);
-    assert_eq!(h.ui().focus(), Some(second), "Up moves back");
+    assert_eq!(h.ui().focused(), Some(second), "Up moves back");
 
     h.key(Key::Enter);
-    let changed = frame(&mut h, &mut selected);
-    assert!(changed && selected == "B", "Enter picks the second row");
-    frame(&mut h, &mut selected);
-    assert!(
-        !ComboBoxList::is_open(h.ui(), id),
-        "the pick closes the list"
+    assert_eq!(
+        frame(&mut h, &mut selected),
+        [Edit::Changed("B"), Edit::Committed("B")],
+        "Enter picks the second row"
     );
-    assert_eq!(h.ui().focus(), Some(id), "focus goes back to the combo box");
+    frame(&mut h, &mut selected);
+    assert!(!ComboBox::is_open(h.ui(), id), "the pick closes the list");
+    assert_eq!(
+        h.ui().focused(),
+        Some(id),
+        "focus goes back to the combo box"
+    );
 }
 
 /// The trigger lays its label and arrow apart with `SpaceBetween` under the caller's choice: a
@@ -661,12 +661,13 @@ fn a_callers_justify_wins_over_the_space_between() {
         WidgetId::from_hash("plain"),
         WidgetId::from_hash("centered"),
     );
-    let (mut a, mut b) = (OPTIONS[0], OPTIONS[0]);
     let mut h = Harness::mono(SURFACE);
     h.frame(|ui| {
         Panel::vstack().auto_id().show(ui, |ui| {
-            ComboBox::new(&mut a, OPTIONS).id(plain).show(ui);
-            ComboBox::new(&mut b, OPTIONS)
+            ComboBox::new(&OPTIONS[0], OPTIONS, |text| *text)
+                .id(plain)
+                .show(ui);
+            ComboBox::new(&OPTIONS[0], OPTIONS, |text| *text)
                 .id(centered)
                 .justify(Justify::Center)
                 .show(ui);
@@ -688,40 +689,38 @@ fn the_list_and_a_context_menu_on_the_combo_do_not_collide() {
 
     static OPTIONS: [&str; 2] = ["A", "B"];
     let id = WidgetId::from_hash("combo-with-menu");
-    let mut selected = OPTIONS[0];
-    let record = |ui: &mut Ui, selected: &mut &'static str| {
+    let record = |ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                let combo = ComboBox::new(selected, OPTIONS).id(id).show(ui);
-                Menu::context(&combo.response).show(ui, |ui| {
+                let combo = ComboBox::new(&OPTIONS[0], OPTIONS, |text| *text)
+                    .id(id)
+                    .show(ui);
+                Menu::context(&combo).show(ui, |ui| {
                     MenuItem::new("Reset").show(ui);
                 });
             });
     };
     let mut h = Harness::mono(SURFACE);
-    h.frame(|ui| record(ui, &mut selected));
-    ComboBoxList::open(h.ui_mut(), id);
-    Menu::open_at(h.ui_mut(), id, Vec2::new(200.0, 200.0));
-    h.frame(|ui| record(ui, &mut selected));
-    h.frame(|ui| record(ui, &mut selected));
-    assert!(ComboBoxList::is_open(h.ui(), id));
+    h.frame(record);
+    h.command(|commands| ComboBox::open(commands, id));
+    h.command(|commands| Menu::open_at(commands, id, Vec2::new(200.0, 200.0)));
+    h.frame(record);
+    h.frame(record);
+    assert!(ComboBox::is_open(h.ui(), id));
     assert!(Menu::is_open(h.ui(), id));
     assert_eq!(
-        h.ui().explicit_id_collision_count(),
+        h.shown().explicit_id_collision_count(),
         0,
         "two overlays, two ids"
     );
-    assert!(
-        h.rect(ComboBoxList::menu_id(id)).is_some(),
-        "the list records"
-    );
+    assert!(h.rect(ComboBox::menu_id(id)).is_some(), "the list records");
     assert!(
         h.rect(Menu::menu_id(id)).is_some(),
         "the context menu records"
     );
-    assert_ne!(ComboBoxList::menu_id(id), Menu::menu_id(id));
+    assert_ne!(ComboBox::menu_id(id), Menu::menu_id(id));
 }
 
 /// A list longer than the room beside its trigger scrolls: it stays inside the window and off the
@@ -733,29 +732,24 @@ fn a_long_list_scrolls_and_opens_at_its_pick() {
 
     let options: Vec<String> = (0..40).map(|idx| format!("Option {idx}")).collect();
     let id = WidgetId::from_hash("combo-long");
-    let list = ComboBoxList::menu_id(id);
+    let list = ComboBox::menu_id(id);
+    let record = |ui: &mut Ui, pick: usize| {
+        ComboBox::new(&pick, 0..40, |idx| options[*idx].as_str())
+            .id(id)
+            .show(ui);
+    };
+    let frame = |h: &mut Harness, pick: usize| h.frame(|ui| record(ui, pick));
     // By a click, whose frame records twice, or by a call, whose frame does so for the pick alone.
     let open_by = |pick: usize, by_call: bool| {
-        let mut selected = &options[pick];
         let mut h = Harness::mono(SURFACE);
-        h.prime(2, |ui| {
-            ComboBox::new(&mut selected, &options).id(id).show(ui);
-        });
+        h.prime(2, |ui| record(ui, pick));
         if by_call {
-            ComboBoxList::open(h.ui_mut(), id);
+            h.command(|commands| ComboBox::open(commands, id));
         } else {
             h.click(id);
         }
-        h.frame(|ui| {
-            ComboBox::new(&mut selected, &options).id(id).show(ui);
-        });
+        frame(&mut h, pick);
         h
-    };
-    let frame = |h: &mut Harness, pick: usize| {
-        let mut selected = &options[pick];
-        h.frame(|ui| {
-            ComboBox::new(&mut selected, &options).id(id).show(ui);
-        });
     };
     // A row's rect is what the scroll's clip leaves of it, and a row is 36 px tall.
     let inside = |h: &Harness, idx: usize| h.rect(option_id(list, idx)).unwrap().size.h == 36.0;
@@ -770,7 +764,7 @@ fn a_long_list_scrolls_and_opens_at_its_pick() {
 
     let row = |h: &Harness, idx: usize| h.rect(option_id(list, idx)).unwrap().min.y;
     let before = row(&h, 3);
-    h.scroll_pixels(panel.center(), Vec2::new(0.0, 25.0));
+    h.scroll(panel.center(), WheelDelta::pixels(Vec2::new(0.0, 25.0)));
     frame(&mut h, 0);
     assert_eq!(row(&h, 3), before - 25.0, "the wheel moves the rows");
     frame(&mut h, 0);
@@ -785,17 +779,17 @@ fn a_long_list_scrolls_and_opens_at_its_pick() {
     h.key(Key::End);
     frame(&mut h, 0);
     frame(&mut h, 0);
-    assert_eq!(h.ui().focus(), Some(option_id(list, 39)));
+    assert_eq!(h.ui().focused(), Some(option_id(list, 39)));
     assert!(inside(&h, 39), "End brings the last row in");
     h.key(Key::ArrowUp);
     frame(&mut h, 0);
     h.key(Key::ArrowUp);
     frame(&mut h, 0);
-    assert_eq!(h.ui().focus(), Some(option_id(list, 37)));
+    assert_eq!(h.ui().focused(), Some(option_id(list, 37)));
     h.key(Key::Home);
     frame(&mut h, 0);
     frame(&mut h, 0);
-    assert_eq!(h.ui().focus(), Some(option_id(list, 0)));
+    assert_eq!(h.ui().focused(), Some(option_id(list, 0)));
     assert!(inside(&h, 0), "and Home the first");
 
     for by_call in [false, true] {
@@ -805,10 +799,11 @@ fn a_long_list_scrolls_and_opens_at_its_pick() {
     }
 
     // Three rows hug: each a row's height, two gaps, and the menu's padding and border.
-    let mut picked = "A";
     let mut h = Harness::mono(SURFACE);
     let mut short = |ui: &mut Ui| {
-        ComboBox::new(&mut picked, ["A", "B", "C"]).id(id).show(ui);
+        ComboBox::new(&"A", ["A", "B", "C"], |text| *text)
+            .id(id)
+            .show(ui);
     };
     h.prime(2, &mut short);
     h.click(id);

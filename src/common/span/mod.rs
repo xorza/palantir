@@ -7,8 +7,7 @@ use std::ops::Range;
 pub(crate) mod error;
 
 /// `(start, len)` index range over a flat arena, 8 bytes because measure-cache snapshots and grid
-/// hug slots store many. Public as the cursor in [`ImePreedit`](crate::ImePreedit) and the byte
-/// range of an icon's SVG in its set's blob.
+/// hug slots store many. Public as the cursor in [`ImePreedit`](crate::ImePreedit).
 ///
 /// Plain data: [`Span::new`] checks nothing. `TryFrom` takes a `Range<u32>` or a `Range<usize>`,
 /// and [`Span::range`] gives the `Range<usize>` that slices.
@@ -22,9 +21,7 @@ pub struct Span {
 }
 
 impl Span {
-    /// A span of `len` entries starting at `start`. `const` and public because the baked icon
-    /// format is a flat blob with spans beside it, written by generated sets into a `const` (see
-    /// [`IconDefinition::svg`](crate::IconDefinition::svg)).
+    /// A span of `len` entries starting at `start`.
     #[inline]
     pub const fn new(start: u32, len: u32) -> Self {
         Self { start, len }

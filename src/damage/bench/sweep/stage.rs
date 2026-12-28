@@ -1,5 +1,7 @@
 //! Where a sweep measures: a screen's content on a surface.
 
+use glam::{UVec2, Vec2};
+
 use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE, Scene, SceneFrame};
 use crate::damage::bench::sweep::policy::FrameFacts;
 use crate::damage::bench::sweep::scenario::{REFERENCE, Scenario, Scope};
@@ -14,11 +16,10 @@ use crate::primitives::paint::paint::Paint;
 use crate::shape::Shape;
 use crate::ui::Ui;
 use crate::ui::bench::settle_look;
-use crate::ui::window_frames::present::present_facts::rows_per_mpx;
+use crate::ui::window_frames::presenter::present_facts::rows_per_mpx;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
-use glam::{UVec2, Vec2};
 
 /// What a frame repaints under its damage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,7 +56,7 @@ const BACKDROPS: [Rect; 2] = [
     Rect::new(40.0, 400.0, 240.0, 240.0),
 ];
 
-fn dense(ui: &mut Ui) {
+fn dense<A: 'static>(ui: &mut Ui<A>) {
     Panel::vstack()
         .id_salt("sweep-dense")
         .gap(2.0)
@@ -169,11 +170,12 @@ impl Stage {
     pub(crate) fn facts<S: Scene>(&self) -> FrameFacts {
         let mut h = Harness::builder(self.physical)
             .system_scale(self.scale)
+            .actions()
             .build();
-        let mut scene = SceneFrame::<S>::default();
-        h.frame(|ui| self.record(&mut scene, ui));
-        settle_look(h.ui_mut(), 1);
-        h.frame(|ui| self.record(&mut scene, ui));
+        settle_look(h.frames_mut());
+        let mut scene = SceneFrame::<S>::open(h.assets());
+        h.frame_app(&mut scene.drawn(|scene, ui| self.record(scene, ui)));
+        h.frame_app(&mut scene.drawn(|scene, ui| self.record(scene, ui)));
         let frame_scene = h.frames().ui().frame_scene();
         FrameFacts {
             surface: self.surface(),
@@ -215,7 +217,7 @@ impl Stage {
             .collect()
     }
 
-    pub(crate) fn record<S: Scene>(&self, scene: &mut SceneFrame<S>, ui: &mut Ui) {
+    pub(crate) fn record<S: Scene>(&self, scene: &SceneFrame<S>, ui: &mut Ui<S::Action>) {
         match self.content {
             Content::Scene => scene.record(ui),
             Content::Dense => dense(ui),

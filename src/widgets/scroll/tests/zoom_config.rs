@@ -1,7 +1,8 @@
+use std::ops::RangeInclusive;
+
 use crate::internals::panic_probe;
 use crate::primitives::math::domain;
-use crate::widgets::scroll::{ZoomConfig, ZoomModifier, ZoomPivot};
-use std::ops::RangeInclusive;
+use crate::widgets::scroll::zoom_config::{ZoomConfig, ZoomModifier, ZoomPivot};
 
 #[derive(Debug)]
 struct InvalidConfig {

@@ -22,6 +22,9 @@ declaration, good-looking and fast. I made it.
 - **Immediate-mode authoring** — builder-style widgets that read like prose.
   `record` describes the whole UI every frame; there is no retained widget
   tree to keep in sync.
+- **Typed actions** — a click, a drag, a chord or an edited value is a case of
+  your own enum. `update` takes them ahead of the record, so the frame that
+  brings a click shows what it changed, and the compiler keeps the two apart.
 - **WPF-contract two-pass layout** — measure, then arrange: Hug items shrink
   between their min- and max-content widths as auto table columns do, Fill
   items share the rest as WPF star tracks do, and nothing shrinks below its
@@ -97,24 +100,41 @@ wgpu = { git = "https://github.com/xorza/wgpu", rev = "6accd5dcc93b7c3580a53c945
 
 ```rust no_run
 use palantir::{
-    App, Button, Configure, Panel, Sizing, Text, Ui, WindowToken, WinitHost, WinitHostError, fmt,
+    App, Button, Commands, Configure, Frame, Panel, Sizing, Text, Window, WindowSettings,
+    WindowToken, WinitHost, WinitHostError, fmt,
 };
+use std::vec;
 
 struct Counter { clicks: u32 }
 
+// What the person can do.
+enum Action { Count }
+
 impl App for Counter {
-    // `win` names which window is being drawn; switch on it for multi-window
-    // apps. This one has a single window, so it's ignored.
-    fn record(&mut self, _win: WindowToken, ui: &mut Ui) {
+    type Action = Action;
+
+    // Runs ahead of the record, so the frame shows what the actions changed.
+    fn update(&mut self, _: &Window, actions: vec::Drain<'_, Action>, _: &mut Commands<Action>) {
+        for action in actions {
+            match action {
+                Action::Count => self.clicks += 1,
+            }
+        }
+    }
+
+    // `frame.token()` names the window being drawn, for an app with several.
+    fn record(&self, frame: Frame<'_, Action>) {
+        let ui = frame.begin(WindowSettings::default());
         Panel::vstack()
             .gap(8.0)
-            .size((Sizing::HUG, Sizing::HUG))
+            .size(Sizing::HUG)
             .show(ui, |ui| {
                 // `fmt!` formats into the frame's text arena — no `String`.
                 Text::new(fmt!(ui, "clicks: {}", self.clicks)).show(ui);
-                if Button::new().label("click me").show(ui).clicked() {
-                    self.clicks += 1;
-                }
+                Button::new()
+                    .label("click me")
+                    .show(ui)
+                    .on_click(ui, |_| Action::Count);
             });
     }
 }
@@ -122,7 +142,7 @@ impl App for Counter {
 fn main() -> Result<(), WinitHostError> {
     WinitHost::builder(WindowToken(0))
         .title("counter")
-        .build(|_ui, _host| Counter { clicks: 0 })?
+        .build(|_assets, _host| Counter { clicks: 0 })?
         .run()
 }
 ```
@@ -217,44 +237,40 @@ records frames, feeds synthetic input, and reads the result back. A whole
 interaction test costs microseconds, so UI behavior stays a plain `cargo test`.
 
 - **Act like a user** — `click("Save")` by text, `click(id)` by id or
-  `click(point)`, `right_click`, `drag_to`, `scroll_notches`, `pinch`,
+  `click(point)`, `right_click`, `drag_to`, `scroll`, `pinch`,
   `type_text("hi")`, `key(Shortcut::ctrl('z'))`, `hold_modifiers`.
-- **Ask what happened** — a widget's arranged rect and response, the widget at
-  a point, the visible widgets and their text, and the clipboard.
+- **Ask what happened** — the actions the input gave, a widget's arranged rect
+  and response, the widget at a point, the visible widgets and their text, and
+  the clipboard.
 - **Own the clock** — step animations frame by frame, or move past the
   double-click interval. Every run is deterministic.
 - **Pick the surface** — size, DPI scale, user scale, pixel snap, refresh
   rate. Test a 4K HiDPI layout on any machine.
 - **Play it as a person** — `Harness::session(&mut app)` opens a session whose
-  `play` runs a list of `Action`s, settling after each, and whose `shot`
+  `play` runs a list of `PlayStep`s, settling after each, and whose `shot`
   returns the window's pixels, with a GPU
   (`Harness::builder(size).depth(HarnessDepth::gpu(gpu))`).
 
 ```rust
 use palantir::glam::UVec2;
-use palantir::{Button, Configure, Harness, Shortcut, Ui, WidgetId};
+use palantir::{Button, Harness, Shortcut, Ui};
 
-let inc = WidgetId::from_hash("inc");
-let mut clicks = 0_u32;
-let mut screen = |ui: &mut Ui| {
-    if Button::new().id(inc).label("click me").show(ui).clicked() {
-        clicks += 1;
-    }
-    if ui.shortcut_pressed(Shortcut::ctrl('z')) {
-        clicks -= 1;
-    }
+#[derive(Debug, PartialEq)]
+enum Action { Count, Undo }
+
+let screen = |ui: &mut Ui<Action>| {
+    Button::new().label("click me").show(ui).on_click(ui, |_| Action::Count);
+    ui.on_shortcut(Shortcut::ctrl('z'), |_| Action::Undo);
 };
 
-let mut h = Harness::new(UVec2::new(400, 200));
-h.prime(2, &mut screen);
-for _ in 0..2 {
-    h.click("click me");
-    h.frame(&mut screen);
-}
+let mut h = Harness::builder(UVec2::new(400, 200)).actions().build();
+h.prime(2, screen);
+h.click("click me");
+h.frame(screen);
 h.key(Shortcut::ctrl('z'));
-h.frame(&mut screen);
+h.frame(screen);
 
-assert_eq!(clicks, 1);
+assert_eq!(h.take_actions(), [Action::Count, Action::Undo]);
 ```
 
 ### Golden images

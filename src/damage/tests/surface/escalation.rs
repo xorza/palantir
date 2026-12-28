@@ -1,5 +1,7 @@
 //! The surface and output changes that force a full frame.
 
+use glam::UVec2;
+
 use crate::cascade::cascade_input_hash::CascadeInputHash;
 use crate::common::hash::Hasher;
 use crate::damage::Damage;
@@ -10,13 +12,11 @@ use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::renderer::render_plan::RenderPlan;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
-use glam::UVec2;
 
 /// A Display change between frames (resize, scale factor, snap flip) forces `Full` however few
 /// widgets are dirty: the backend recreates the backbuffer, and a partial paint over it would leave
@@ -33,7 +33,7 @@ fn display_change_forces_full_repaint() {
         }),
         // The user scale rasterizes like the system one and can move alone.
         ("user_scale", |h| {
-            h.ui_mut().set_user_scale(UserScale::new(1.25).unwrap());
+            h.edit_settings(|settings| settings.user_scale = UserScale::new(1.25).unwrap());
         }),
         // A DPI-monitor move leaves `logical_rect` identical, yet the swapchain
         // reconfigures; comparing logical rects alone gave Skip and stale content.
@@ -93,7 +93,7 @@ fn small_damage_with_surface_change_forces_full_repaint() {
     let mut scene = |ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
-            .size((Sizing::fixed(60.0), Sizing::fixed(120.0)))
+            .size((60.0, 120.0))
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("big"))

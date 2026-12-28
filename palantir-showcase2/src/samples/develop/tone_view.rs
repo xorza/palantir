@@ -1,13 +1,18 @@
 //! [`ToneView`]: the curve a person bends and the count of the print's tones.
 
+use std::array;
+
+use palantir::Recording;
 use palantir::glam::Vec2;
 use palantir::{
-    Configure, CursorIcon, LineJoin, Mesh, Panel, Rect, RgbaF32, Sense, Shape, Size, SizeSpec,
-    Stroke, Ui, WidgetId,
+    Click, Configure, CursorIcon, LineJoin, Mesh, Panel, PointerButton, Rect, RgbaF32, Sense,
+    Shape, Size, SizeSpec, Stroke, WidgetId,
 };
 
+use crate::action::{Action, Ui};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
+use crate::samples::develop::DevelopAction;
 use crate::samples::develop::curve::Curve;
 use crate::samples::develop::print::TONES;
 use crate::samples::develop::recipe::Channel;
@@ -20,18 +25,16 @@ fn histogram_id() -> WidgetId {
     WidgetId::from_hash("showcase::develop::histogram")
 }
 
-/// Its buffers are kept, so a frame allocates none.
+/// The curve under the pointer.
 #[derive(Debug, Default)]
 pub(super) struct ToneView {
-    /// The point the press holds.
+    /// The point the last press took.
     grabbed: Option<usize>,
-    line: Vec<Vec2>,
-    fill: Mesh,
 }
 
 /// The curve's square of tones in its box, y up.
 #[derive(Clone, Copy, Debug)]
-struct Plane {
+pub struct Plane {
     size: Size,
 }
 
@@ -59,42 +62,35 @@ impl Plane {
 impl ToneView {
     /// How near a press takes hold of a point, in px.
     const REACH: f32 = 14.0;
-    const STEPS: u8 = 64;
+    const STEPS: usize = 64;
 
-    /// What the pointer does to `curve`: a press takes the point near it, or puts one there; it goes
-    /// where the pointer goes, and a double click takes it away.
-    pub(super) fn edit(&mut self, ui: &Ui, curve: &mut Curve) {
-        let response = ui.response_for(curve_id());
-        let (Some(at), Some(rect)) = (response.pointer_local, response.layout_rect) else {
-            self.grabbed = None;
-            return;
-        };
-        if !response.is_pressed() {
+    /// Take the point near a press of `curve`, or put one there; a double click takes it away.
+    pub(super) fn grab(&mut self, curve: &mut Curve, plane: Plane, press: Click) {
+        let near = curve
+            .points()
+            .iter()
+            .position(|&point| plane.place(point).distance(press.local) <= Self::REACH);
+        if let Some(idx) = near
+            && press.count == 2
+        {
+            curve.remove(idx);
             self.grabbed = None;
             return;
         }
-        let plane = Plane { size: rect.size };
-        if response.left.pressed() {
-            let near = curve
-                .points()
-                .iter()
-                .position(|&point| plane.place(point).distance(at) <= Self::REACH);
-            if let Some(idx) = near
-                && response.left.press_count() == 2
-            {
-                curve.remove(idx);
-                self.grabbed = None;
-                return;
-            }
-            self.grabbed = near.or_else(|| curve.insert(plane.tone(at)));
-        }
+        self.grabbed = near.or_else(|| curve.insert(plane.tone(press.local)));
+        self.carry(curve, plane, press.local);
+    }
+
+    /// The point taken goes to `at` of the plane.
+    pub(super) fn carry(&self, curve: &mut Curve, plane: Plane, at: Vec2) {
         if let Some(idx) = self.grabbed {
             curve.move_point(idx, plane.tone(at));
         }
     }
 
-    pub(super) fn curve(&mut self, ui: &mut Ui, k: Kit, curve: &Curve, channel: Channel) {
+    pub(super) fn curve(&self, ui: &mut Ui, k: Kit, curve: &Curve, channel: Channel) {
         let size = ui.tracked_size(curve_id());
+        let pressed = ui.response_for(curve_id()).is_pressed();
         let shown = Panel::canvas()
             .id(curve_id())
             .size(SizeSpec::FILL)
@@ -112,11 +108,10 @@ impl ToneView {
                         ui.add_shape(Shape::line(plane.place(from), plane.place(to)), fine);
                     }
                 }
-                self.line.clear();
-                self.line.extend((0..=Self::STEPS).map(|step| {
-                    let x = f32::from(step) / f32::from(Self::STEPS);
+                let line: [Vec2; Self::STEPS + 1] = array::from_fn(|step| {
+                    let x = step as f32 / Self::STEPS as f32;
                     plane.place(Vec2::new(x, curve.at(x)))
-                }));
+                });
                 let ink = match channel {
                     Channel::All => k.t.ink,
                     Channel::Red => k.swatch.red,
@@ -124,9 +119,9 @@ impl ToneView {
                     Channel::Blue => k.swatch.teal,
                 };
                 let stroke = Stroke::new(ink, 2.0).with_join(LineJoin::Round);
-                ui.add_shape(Shape::polyline(&self.line), stroke);
+                ui.add_shape(Shape::polyline(&line), stroke);
                 for (idx, &point) in curve.points().iter().enumerate() {
-                    let held = self.grabbed == Some(idx);
+                    let held = pressed && self.grabbed == Some(idx);
                     let width = if held { 12.0 } else { 9.0 };
                     let round = Rect::from_center_size(plane.place(point), Size::new(width, width));
                     ui.add_shape(Shape::circle().at(round), k.t.ground);
@@ -139,45 +134,58 @@ impl ToneView {
         } else if shown.hovered() {
             ui.request_cursor(CursorIcon::Crosshair);
         }
+        if let Some(size) = size {
+            let plane = Plane { size };
+            shown
+                .on_press(ui, PointerButton::Left, move |press| {
+                    Action::Develop(DevelopAction::Grab(plane, press))
+                })
+                .on_drag(ui, PointerButton::Left, move |drag| {
+                    Action::Develop(DevelopAction::Carry(plane, drag.local))
+                });
+        }
     }
+}
 
-    /// The three channels' counts over each other, dark at the left.
-    pub(super) fn histogram(&mut self, ui: &mut Ui, k: Kit, tones: &[[u32; TONES]; 3]) {
-        let size = ui.tracked_size(histogram_id());
-        Panel::canvas()
-            .id(histogram_id())
-            .size(SizeSpec::FILL)
-            .margin(M.space.md)
-            .show(ui, |ui| {
-                let Some(size) = size else { return };
-                // The two ends hold what a print cuts off, which would flatten all the rest.
-                let most = tones
-                    .iter()
-                    .flat_map(|tones| &tones[1..TONES - 1])
-                    .fold(1, |most, &count| most.max(count));
-                let inks = [k.swatch.red, k.swatch.lime, k.swatch.teal];
+/// The three channels' counts over each other, dark at the left.
+pub(super) fn histogram(ui: &mut Ui, k: Kit, tones: &[[u32; TONES]; 3]) {
+    let size = ui.tracked_size(histogram_id());
+    Panel::canvas()
+        .id(histogram_id())
+        .size(SizeSpec::FILL)
+        .margin(M.space.md)
+        .show(ui, |ui| {
+            let Some(size) = size else { return };
+            // The two ends hold what a print cuts off, which would flatten all the rest.
+            let most = tones
+                .iter()
+                .flat_map(|tones| &tones[1..TONES - 1])
+                .fold(1, |most, &count| most.max(count));
+            let inks = [k.swatch.red, k.swatch.lime, k.swatch.teal];
+            // Kept in the window, so a record allocates none.
+            ui.with_state(histogram_id(), |ui, fill: &mut Mesh| {
                 for (tones, ink) in tones.iter().zip(inks) {
-                    self.fill_under(size, tones, most);
-                    ui.add_shape(Shape::mesh(&self.fill), ink.with_alpha(0.5));
+                    fill_under(fill, size, tones, most);
+                    ui.add_shape(Shape::mesh(fill), ink.with_alpha(0.5));
                 }
             });
-    }
+        });
+}
 
-    fn fill_under(&mut self, size: Size, tones: &[u32; TONES], most: u32) {
-        self.fill.clear();
-        let mut before = None;
-        for (tone, &count) in tones.iter().enumerate() {
-            let x = size.w * tone as f32 / (TONES - 1) as f32;
-            // By the root, so one tone a sky is full of does not hide the others.
-            let share = (count as f32 / most as f32).min(1.0).sqrt();
-            let top = Vec2::new(x, size.h * (1.0 - share));
-            let top = self.fill.add_vertex(top, RgbaF32::WHITE);
-            let foot = self.fill.add_vertex(Vec2::new(x, size.h), RgbaF32::WHITE);
-            if let Some((top_before, foot_before)) = before {
-                self.fill.add_triangle(top_before, top, foot);
-                self.fill.add_triangle(top_before, foot, foot_before);
-            }
-            before = Some((top, foot));
+fn fill_under(fill: &mut Mesh, size: Size, tones: &[u32; TONES], most: u32) {
+    fill.clear();
+    let mut before = None;
+    for (tone, &count) in tones.iter().enumerate() {
+        let x = size.w * tone as f32 / (TONES - 1) as f32;
+        // By the root, so one tone a sky is full of does not hide the others.
+        let share = (count as f32 / most as f32).min(1.0).sqrt();
+        let top = Vec2::new(x, size.h * (1.0 - share));
+        let top = fill.add_vertex(top, RgbaF32::WHITE);
+        let foot = fill.add_vertex(Vec2::new(x, size.h), RgbaF32::WHITE);
+        if let Some((top_before, foot_before)) = before {
+            fill.add_triangle(top_before, top, foot);
+            fill.add_triangle(top_before, foot, foot_before);
         }
+        before = Some((top, foot));
     }
 }

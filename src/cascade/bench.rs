@@ -2,6 +2,11 @@
 //! change, and a forced full rebuild), and the hit test input runs per event against a disjoint
 //! grid of interactive rows.
 
+use std::hint::black_box;
+
+use criterion::Criterion;
+use glam::{UVec2, Vec2};
+
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
 use crate::bench::scene::{Scene, SceneFrame};
@@ -17,9 +22,6 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
-use criterion::Criterion;
-use glam::{UVec2, Vec2};
-use std::hint::black_box;
 
 const ENTRY_COUNT: usize = 8192;
 /// Tile pitch for the hit fixture's disjoint rects, and how many fit a row; `TILE` leaves a 2 px
@@ -96,27 +98,23 @@ enum RunMutation {
 }
 
 #[derive(Debug)]
-struct CascadeRunFixture {
-    first: Harness,
-    second: Harness,
+struct CascadeRunFixture<A> {
+    first: Harness<A>,
+    second: Harness<A>,
     engine: CascadeEngine,
     cascade: Cascade,
     display: Display,
     use_second: bool,
 }
 
-impl CascadeRunFixture {
-    fn new<S: Scene>(mutation: RunMutation) -> Self {
+impl<A: 'static> CascadeRunFixture<A> {
+    fn new<S: Scene<Action = A>>(mutation: RunMutation) -> Self {
         let display = Display::from_physical(FRAME_SIZE, DISPLAY_SCALE);
-        let first = record_fixture(SceneFrame::<S>::default());
-        let mut second_state = SceneFrame::<S>::default();
-        match mutation {
-            RunMutation::PaintOnly => second_state.tick = 1,
-            RunMutation::Transform => {
-                second_state.scroll = Vec2::new(1.5, 0.7);
-            }
-        }
-        let second = record_fixture(second_state);
+        let first = record_fixture::<S>(|_| {});
+        let second = record_fixture::<S>(|state| match mutation {
+            RunMutation::PaintOnly => state.tick = 1,
+            RunMutation::Transform => state.scroll = Vec2::new(1.5, 0.7),
+        });
         let mut engine = CascadeEngine::default();
         let mut cascade = Cascade::default();
         engine.run(source_of(&first, display), &mut cascade);
@@ -155,7 +153,11 @@ impl CascadeRunFixture {
 
 /// Check that each run of one cycle of `step` walks the scene, by a full rebuild where `full` says,
 /// else in place with no plane's patch given up halfway.
-fn assert_walks(fixture: &mut CascadeRunFixture, full: bool, step: fn(&mut CascadeRunFixture)) {
+fn assert_walks<A: 'static>(
+    fixture: &mut CascadeRunFixture<A>,
+    full: bool,
+    step: fn(&mut CascadeRunFixture<A>),
+) {
     for _ in 0..2 {
         let rebuilds = fixture.engine.counters.full_rebuilds();
         let abandoned = fixture.engine.counters.abandoned_incrementals();
@@ -168,7 +170,7 @@ fn assert_walks(fixture: &mut CascadeRunFixture, full: bool, step: fn(&mut Casca
 }
 
 /// What the frame hands each run; the run builds its key from it, so the cost is what a frame pays.
-fn source_of(h: &Harness, display: Display) -> CascadeSource<'_> {
+fn source_of<A: 'static>(h: &Harness<A>, display: Display) -> CascadeSource<'_> {
     CascadeSource {
         forest: h.ui().forest(),
         layout: h.ui().layout(),
@@ -177,13 +179,14 @@ fn source_of(h: &Harness, display: Display) -> CascadeSource<'_> {
     }
 }
 
-fn record_fixture<S: Scene>(mut state: SceneFrame<S>) -> Harness {
+fn record_fixture<S: Scene>(prepare: impl FnOnce(&mut SceneFrame<S>)) -> Harness<S::Action> {
     let mut h = Harness::builder(FRAME_SIZE)
         .system_scale(SystemScale::new(DISPLAY_SCALE).unwrap())
+        .actions()
         .build();
-    let _ = h.frame(|ui| {
-        state.record(ui);
-    });
+    let mut state = SceneFrame::open(h.assets());
+    prepare(&mut state);
+    let _ = h.frame_app(&mut state);
     h
 }
 

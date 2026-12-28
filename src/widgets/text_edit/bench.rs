@@ -2,17 +2,19 @@
 //! multiline one whose whole text is selected, so the selection geometry is
 //! rebuilt every frame.
 
+use std::hint::black_box;
+
+use criterion::Criterion;
+use glam::UVec2;
+
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
 use crate::text::text_pos::TextPos;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::text_edit::{TextEdit, TextEditState};
-use criterion::Criterion;
-use glam::UVec2;
-use std::hint::black_box;
 
 fn editor_id() -> WidgetId {
     WidgetId::from_hash("text-edit-bench")
@@ -33,17 +35,17 @@ enum Selection {
     All,
 }
 
-fn run_frame(h: &mut Harness, text: &mut String, case: &Case) {
+fn run_frame(h: &mut Harness, text: &str, case: &Case) {
     black_box(h.frame(|ui| {
         TextEdit::new(text)
             .id(editor_id())
             .multiline(case.multiline)
-            .size((Sizing::fixed(480.0), Sizing::fixed(160.0)))
+            .size((480.0, 160.0))
             .show(ui);
     }));
 }
 
-fn settled(text: &mut String, case: &Case) -> Harness {
+fn settled(text: &str, case: &Case) -> Harness {
     let mut h = Harness::new(UVec2::new(800, 300));
     for _ in 0..3 {
         run_frame(&mut h, text, case);
@@ -90,9 +92,9 @@ pub(crate) fn atomic(c: &mut Criterion) {
     ];
     for case in &cases {
         group.bench_function(Backend::Cpu.case(case.name), |bencher| {
-            let mut text = String::from(case.text);
-            let mut h = settled(&mut text, case);
-            bencher.iter(|| run_frame(&mut h, &mut text, case));
+            let text = String::from(case.text);
+            let mut h = settled(&text, case);
+            bencher.iter(|| run_frame(&mut h, &text, case));
         });
     }
     group.finish();

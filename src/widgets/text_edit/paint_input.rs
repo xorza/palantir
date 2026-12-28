@@ -1,24 +1,24 @@
 //! Everything the painter needs to record one editor's frame.
 
+use glam::Vec2;
+
 use crate::display::Display;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::shape::Shape;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::text::probe::Caret;
 use crate::text::wrap::TextWrap;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::text_edit::text_geometry::TextGeometry;
 use crate::widgets::text_edit::text_layout::TextLayout;
-use glam::Vec2;
 
 #[derive(Debug)]
 pub(super) struct PaintInput<'a> {
@@ -52,7 +52,7 @@ impl PaintInput<'_> {
     /// content, not a minimum, so an authored `Fixed` or max size wins and the text past it
     /// scrolls, as CSS's `height` beats an `<input>`'s line box. Refused: a minimum size of the
     /// block, which outranked every authored size.
-    pub(super) fn record(self, ui: &mut Ui, mut widget: Widget) {
+    pub(super) fn record(self, ui: &mut Recorder, mut widget: Widget) {
         let layout = self.geometry.layout;
         widget.fit_scroll_content();
 
@@ -138,7 +138,7 @@ impl PaintInput<'_> {
         let trail = layout.caret_reserve() - lead;
         Widget::leaf()
             .id(self.block_id)
-            .size((Sizing::fixed(size.w - lead), Sizing::fixed(size.h)))
+            .size((size.w - lead, size.h))
             .margin(Spacing::new(lead, 0.0, 0.0, 0.0))
             .padding(Spacing::new(0.0, 0.0, trail, 0.0))
             .align(layout.text_align)

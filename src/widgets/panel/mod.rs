@@ -1,14 +1,14 @@
 //! The container widget: every stack, wrap and canvas layout.
 
+use std::rc::Rc;
+
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::paint::chrome::Chrome;
-use crate::ui::Ui;
-use crate::widget_core::configurator::Configurator;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
-use std::rc::Rc;
 
 /// The container widget: an h-, v- or z-stack chosen by constructor, with optional chrome
 /// ([`Self::chrome`]) and clip. Both default to `None`; `theme.panel_chrome` and
@@ -29,8 +29,12 @@ impl Panel {
     }
 
     /// Records the panel and its `body`.
-    pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
-        let theme = Rc::clone(ui.theme());
+    pub fn show<U: Recording, R>(
+        self,
+        ui: &mut U,
+        body: impl FnOnce(&mut U) -> R,
+    ) -> InnerResponse<R> {
+        let theme = Rc::clone(ui.recorder().theme());
         let widget = self.widget.default_clip(theme.panel_clip);
         let chrome = self.chrome.as_ref().or(theme.panel_chrome.as_ref());
         widget.show(ui, chrome, body)
@@ -84,9 +88,7 @@ impl Panel {
     pub fn canvas() -> Self {
         Self::auto(Widget::canvas())
     }
-}
 
-impl Panel {
     /// Paints `chrome`. Unset, the theme's `panel_chrome` fills in; [`Chrome::NONE`] suppresses
     /// that.
     ///
@@ -103,7 +105,7 @@ impl Panel {
 
 impl Configure for Panel {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

@@ -11,6 +11,10 @@ pub(crate) mod recorded_gradient;
 pub(crate) mod recorded_gradients;
 mod text_store;
 
+use std::hash::{Hash as _, Hasher as _};
+
+use glam::Vec2;
+
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::span::Span;
@@ -28,7 +32,6 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::math::domain::is_invisible;
 use crate::primitives::math::float_hash::FloatHash;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::fill_axis::FillAxis;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::line_style::LineCap;
@@ -69,8 +72,6 @@ use crate::shape::record_store::text_store::TextStore;
 use crate::shape::text::TextShape;
 use crate::text::family_keys::FamilyKeys;
 use crate::text::shaping_font::ShapingFont;
-use glam::Vec2;
-use std::hash::{Hash as _, Hasher as _};
 
 /// The payload columns and the only API that appends to them.
 #[derive(Default, Debug)]
@@ -522,7 +523,7 @@ impl RecordStore {
     fn lower_paint(&mut self, paint: &Paint, worn: Option<WornMaterial<'_>>) -> LoweredPaint {
         debug_assert!(
             !paint.has_nan(),
-            "a Paint reaches lowering validated, by `Widget::record` or `Ui::add_shape`: {paint:?}",
+            "a Paint reaches lowering validated, by `Widget::record` or `Recorder::add_shape`: {paint:?}",
         );
         let (fill, material) = match worn {
             Some(WornMaterial {

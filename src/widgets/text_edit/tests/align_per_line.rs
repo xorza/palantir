@@ -11,6 +11,7 @@ use crate::text::glyph_font::GlyphFont;
 use crate::text::key::LineAlign;
 use crate::text::request::test_internals::TestShape;
 use crate::text::shaper::TextShaper;
+use crate::ui::recorder::Recording;
 use crate::widgets::text_edit::tests::*;
 
 const FS: f32 = 16.0;
@@ -139,13 +140,11 @@ fn rendered_buffer_uses_per_line_align_even_when_content_fits() {
         Panel::hstack()
             .auto_id()
             .show(ui, |ui| {
-                TextEdit::new(&mut buf)
-                    .id(WidgetId::from_hash("fits-ml"))
+                TextEdit::live(ui, WidgetId::from_hash("fits-ml"), &mut buf)
                     .multiline(true)
                     .text_align(Align::TOP_RIGHT)
-                    .size((Sizing::fixed(300.0), Sizing::fixed(120.0)))
+                    .size((300.0, 120.0))
                     .show(ui)
-                    .response
                     .node(ui)
             })
             .inner
@@ -179,11 +178,10 @@ fn stable_multiline_holds_constant_per_frame_cost() {
     let mut buf = String::from("hi\nyo");
     let mut record = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::new(&mut buf)
-                .id(WidgetId::from_hash("stable-ml"))
+            TextEdit::live(ui, WidgetId::from_hash("stable-ml"), &mut buf)
                 .multiline(true)
                 .text_align(Align::TOP_RIGHT)
-                .size((Sizing::fixed(300.0), Sizing::fixed(120.0)))
+                .size((300.0, 120.0))
                 .show(ui);
         });
     };
@@ -219,14 +217,12 @@ fn placeholder_per_line_aligns_under_wrap() {
         Panel::hstack()
             .auto_id()
             .show(ui, |ui| {
-                TextEdit::new(&mut buf)
-                    .id(WidgetId::from_hash("ph-ml"))
+                TextEdit::live(ui, WidgetId::from_hash("ph-ml"), &mut buf)
                     .multiline(true)
                     .text_align(Align::TOP_RIGHT)
                     .placeholder("type a paragraph here — long enough to actually wrap")
-                    .size((Sizing::fixed(300.0), Sizing::fixed(120.0)))
+                    .size((300.0, 120.0))
                     .show(ui)
-                    .response
                     .node(ui)
             })
             .inner
@@ -272,11 +268,10 @@ fn multiline_widget_right_aligns_each_line() {
     let mut buf = String::from("short\na much longer line here");
     let mut record = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::new(&mut buf)
-                .id(WidgetId::from_hash("ml-right"))
+            TextEdit::live(ui, WidgetId::from_hash("ml-right"), &mut buf)
                 .multiline(true)
                 .text_align(Align::TOP_RIGHT)
-                .size((Sizing::fixed(300.0), Sizing::fixed(120.0)))
+                .size((300.0, 120.0))
                 .show(ui);
         });
     };

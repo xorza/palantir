@@ -1,63 +1,44 @@
 //! [`TabCarry`]: the tab a pointer drag carries, from the chip's drag start to its release.
 
+use std::convert::Infallible;
+
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::drag::{Drag, DragPhase};
 use crate::primitives::input::keyboard::key::Key;
-use crate::ui::Ui;
+use crate::primitives::input::shortcut::Shortcut;
+use crate::ui::recorder::Recorder;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::{KeyMatch, On, OpenEdit};
+use crate::ui::routing::widget_input::WidgetInput;
+use crate::ui::window::Window;
 
 /// The tab a drag carries, by `K`, the key its owner finds it by: a strip's reorder and a dock's
 /// move keep one each, so the lifecycle is written once. A carry ends at its release, and with no
-/// drop at Escape, where its drag was cut off, or where its chip has none left
-/// ([`Self::follow`]).
+/// drop where Escape gave it up or its drag was cut off.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TabCarry<K>(Option<K>);
 
 impl<K: Copy + PartialEq> TabCarry<K> {
-    /// `carried`, kept from last frame.
-    pub(crate) const fn new(carried: Option<K>) -> Self {
-        Self(carried)
-    }
-
     pub(crate) const fn carried(self) -> Option<K> {
         self.0
     }
 
-    /// Carry `started`, a chip whose drag started, when nothing is carried; whether it began.
-    pub(crate) const fn begin(&mut self, started: Option<K>) -> bool {
-        if self.0.is_some() {
-            return false;
-        }
-        self.0 = started;
-        started.is_some()
+    pub(crate) const fn give_up(&mut self) {
+        self.0 = None;
     }
 
-    /// Escape gives the carry up. It is read as the scope of `strip`, whose chip is carried and
-    /// which takes Escape meanwhile, so a dialog around it stays open; and as the record position's,
-    /// for an app that moved the focus out of the strip mid-drag. `None` for a chip no strip holds.
-    pub(crate) fn cancel(&mut self, ui: &mut Ui, strip: Option<WidgetId>) {
-        if self.0.is_none() {
-            return;
-        }
-        let own = strip.is_some_and(|strip| ui.shortcut_pressed_as(strip, Key::Escape));
-        if own || ui.shortcut_pressed(Key::Escape) {
-            self.0 = None;
-        }
-    }
-
-    /// Follow the drag of the chip carried, which `drag` reads by its tab: [`Drag::None`] where the
-    /// chip is gone, disabled or no longer dragged, as no chip is then left to report the release,
-    /// ends the carry. Returns the tab released.
-    pub(crate) fn follow(&mut self, drag: impl FnOnce(K) -> Drag) -> Option<K> {
-        let tab = self.0?;
-        match drag(tab) {
-            Drag::Started { .. } | Drag::Active { .. } => None,
-            Drag::Cut | Drag::None => {
-                self.0 = None;
-                None
+    /// Follow a step of the drag of `chip`, the chip of `tab`. Whether it let go of `tab` here,
+    /// which a chip disabled since does not.
+    pub(crate) fn follow(&mut self, tab: K, drag: Drag, chip: WidgetId, window: &Window) -> bool {
+        match drag.phase {
+            DragPhase::Started => {
+                self.0 = Some(tab);
+                false
             }
-            Drag::Stopped => {
-                self.0 = None;
-                Some(tab)
+            DragPhase::Moved => false,
+            DragPhase::Stopped | DragPhase::Cut => {
+                let carried = self.0.take_if(|carried| *carried == tab).is_some();
+                carried && drag.phase == DragPhase::Stopped && !window.is_disabled(chip)
             }
         }
     }
@@ -69,36 +50,36 @@ impl<K> Default for TabCarry<K> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use crate::primitives::input::interaction::drag::Drag;
-    use crate::widgets::tabs::tab_carry::TabCarry;
-    use glam::Vec2;
+/// Have Escape give up the tab `carrier` carries by a drag, a chip of `strip`: in the scope of the
+/// strip, which takes Escape meanwhile, so a dialog around it stays open; and where the record
+/// stands, for an app that moved the focus out of the strip mid-drag. `give_up` puts the tab down in
+/// the carrier's state.
+pub(crate) fn give_up_on_escape<S: Default + 'static>(
+    ui: &mut Recorder,
+    strip: WidgetId,
+    carrier: WidgetId,
+    give_up: fn(&mut S),
+) {
+    ui.handle(On::Input(strip), carrier, give_up, put_down);
+    ui.handle(
+        On::Key(KeyMatch::Shortcut(ESCAPE, OpenEdit::Keep)),
+        carrier,
+        give_up,
+        put_down,
+    );
+}
 
-    /// A carry begins only from none, lasts while its chip's drag is live, ends without a release
-    /// where the chip has no drag or its drag was cut off, and releases once where the drag stopped.
-    #[test]
-    fn a_carry_begins_from_none_and_follows_its_drag() {
-        let delta = Vec2::new(5.0, 0.0);
-        let mut carry = TabCarry::new(None);
-        assert!(!carry.begin(None), "no drag started");
-        assert_eq!(carry.follow(|_: i32| panic!("nothing to follow")), None);
-        for (drag, released, carried) in [
-            (Drag::Started { delta }, None, Some(1)),
-            (Drag::Active { delta }, None, Some(1)),
-            (Drag::Stopped, Some(1), None),
-            (Drag::Cut, None, None),
-            (Drag::None, None, None),
-        ] {
-            carry.begin(Some(1));
-            assert_eq!(carry.carried(), Some(1));
-            assert!(!carry.begin(Some(2)), "one tab at a time");
-            let read = |tab| {
-                assert_eq!(tab, 1, "the carried tab's drag");
-                drag
-            };
-            assert_eq!(carry.follow(read), released, "{drag:?}");
-            assert_eq!(carry.carried(), carried, "{drag:?}");
-        }
+fn put_down<S>(
+    give_up: &mut fn(&mut S),
+    state: &mut S,
+    input: WidgetInput<'_>,
+    _: &mut HandlerCtx<'_, Infallible>,
+) {
+    if let WidgetInput::Key(&press) = input
+        && ESCAPE.matches(press)
+    {
+        give_up(state);
     }
 }
+
+const ESCAPE: Shortcut = Shortcut::key(Key::Escape);

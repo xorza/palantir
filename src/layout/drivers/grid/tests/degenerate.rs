@@ -3,7 +3,7 @@
 use crate::internals::layout_rig::{GridTracks, LayoutRig};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::layout::track::Track;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -47,7 +47,7 @@ fn zero_extent_grid_keeps_fixed_track_when_arrange_reuses_the_resolution() {
                 rows: &[Track::fixed(20.0)],
                 cols: &[Track::fixed(30.0), Track::FILL],
             };
-            let zero = Widget::grid().size((Sizing::fixed(0.0), Sizing::fixed(0.0)));
+            let zero = Widget::grid().size(0.0);
             rec.grid("zero-grid", zero, tracks, |rec| {
                 rec.leaf("fixed-cell", Widget::leaf().grid_cell((0, 0)));
                 rec.leaf("fill-cell", Widget::leaf().grid_cell((0, 1)));

@@ -14,6 +14,7 @@ use crate::host::winit::owned_input_event::OwnedInputEvent;
 use crate::host::winit::remote::Remote;
 use crate::host::winit::user_event::UserEvent;
 use crate::host::winit::wake_latch::WakeLatch;
+use crate::window::waker::Waker;
 use crate::window::window_token::WindowToken;
 
 /// Thread-safe, cheaply `Clone` handle to a running [`WinitHost<T>`](super::WinitHost); obtain
@@ -63,8 +64,8 @@ impl<T: 'static> fmt::Debug for HostHandle<T> {
 }
 
 impl<T: 'static> HostHandle<T> {
-    /// Requests one frame of `window`, behind the window's [`Waker`](crate::Waker), unless
-    /// `latch` holds one in flight. Lock-free; dropped silently if the loop or window is gone.
+    /// Requests one frame of `window`, behind the window's [`Waker`], unless `latch` holds one
+    /// in flight. Lock-free; dropped silently if the loop or window is gone.
     pub(crate) fn request_repaint(&self, window: WindowToken, latch: &WakeLatch) {
         if latch.raise() {
             self.send(UserEvent::Repaint(window, latch.clone())).ok();
@@ -98,6 +99,14 @@ impl<T: 'static> HostHandle<T> {
     /// once it closes and once the loop ends.
     pub fn is_hidden(&self, window: WindowToken) -> bool {
         self.frame_log.is_hidden(window)
+    }
+
+    /// A handle that asks `window` for a frame from any thread, as
+    /// [`Window::waker`](crate::Window::waker) gives one.
+    pub fn waker(&self, window: WindowToken) -> Waker {
+        let handle = self.clone();
+        let latch = WakeLatch::default();
+        Waker::new(move || handle.request_repaint(window, &latch))
     }
 
     /// Schedules `f` on the main thread with `&mut` the app before the next frame, and repaints

@@ -6,7 +6,6 @@ pub(crate) mod menu_item;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
-use crate::theme::float_material::{FloatMaterial, MaterialRefusal};
 use crate::theme::menu::menu_item::MenuItemTheme;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
@@ -77,19 +76,12 @@ impl MenuTheme {
             separator: SeparatorTheme::menu(p, m),
         };
         if let Some(float) = m.checked_float() {
-            theme.try_dress(float, &TextStyle::from_parts(p, m)).ok();
+            // The shortcuts' ink, the dimmest a menu paints.
+            let ink = theme.item.shortcut_ink(&TextStyle::from_parts(p, m));
+            float
+                .try_dress(&mut theme.panel, &mut theme.material, ink)
+                .ok();
         }
         theme
-    }
-
-    /// Dress the panel in `float`, held for the rows' shortcut ink over `ambient`, the dimmest a
-    /// menu paints.
-    pub(super) fn try_dress(
-        &mut self,
-        float: &FloatMaterial,
-        ambient: &TextStyle,
-    ) -> Result<(), MaterialRefusal> {
-        let ink = self.item.shortcut_ink(ambient);
-        float.try_dress(&mut self.panel, &mut self.material, ink)
     }
 }

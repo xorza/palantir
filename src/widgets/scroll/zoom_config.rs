@@ -25,7 +25,8 @@ pub enum ZoomPivot {
     Center,
 }
 
-/// Per-widget zoom configuration for a `Scroll::both`; see [`Scroll::zoomable`](crate::Scroll::zoomable) and [`Scroll::zoom_config`](crate::Scroll::zoom_config).
+/// Per-widget zoom configuration for a `Scroll::both`; see
+/// [`Scroll::zoom_config`](crate::Scroll::zoom_config).
 #[derive(Copy, Clone, Debug, PartialEq)]
 #[must_use]
 pub struct ZoomConfig {

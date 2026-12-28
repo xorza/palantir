@@ -1,5 +1,7 @@
 //! A material's fill and border: drawn in the material's one draw, over the whole box.
 
+use glam::UVec2;
+
 use crate::gpu::backdrop::tests::{
     CLEAR, COLOR_CHANNELS, SIZE, assert_within_a_step, encode, window,
 };
@@ -15,10 +17,9 @@ use crate::primitives::paint::paint::Paint;
 use crate::renderer::frontend::payload::draw_closed_payload::closed_effect::EffectRead;
 use crate::shape::rect::RectShape;
 use crate::shape::{PaintedBy, Shape};
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::UVec2;
 
 const BOX: Rect = Rect::new(8.0, 8.0, 48.0, 32.0);
 

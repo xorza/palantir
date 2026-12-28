@@ -30,8 +30,11 @@ pub(crate) mod size_trio;
 #[cfg(test)]
 pub(crate) mod srgb_reference;
 
+use crate::host::harness::recorded::Recorded;
 use crate::text;
-use crate::ui::Ui;
+use crate::ui;
+use crate::ui::app::App;
+use crate::ui::window::Window;
 
 /// What the main pass recorded, which [`main_pass_counts`] reads.
 pub use crate::diagnostics::gpu_pass_stats::PassCounts;
@@ -47,12 +50,20 @@ pub use crate::gpu::test_gpu::{
 pub use crate::gpu::texel::TargetSpec;
 
 pub use crate::text::internals::SHAPED_BUFFER_RING_FRAMES;
+pub use crate::ui::internals::Ui;
 
 /// The raster-scale quantum, so the allocation suite's scale ramp steps one rung a frame.
 pub const TEXT_SCALE_STEP: f32 = text::TEXT_SCALE_STEP;
 
-/// The calls the main pass of `ui`'s window recorded on its last painted frame, after the
+/// The calls the main pass of `window` recorded on its last painted frame, after the
 /// recorder's elision: what a change to batching moves.
-pub fn main_pass_counts(ui: &Ui) -> PassCounts {
-    ui.gpu_pass_stats().pass_counts
+pub fn main_pass_counts(window: &Window) -> PassCounts {
+    window.gpu_pass_stats().pass_counts
+}
+
+/// `record` as an app of any action, under the settings its host holds, for an
+/// [`OffscreenHost`](crate::OffscreenHost) as [`Harness::frame`](crate::Harness::frame) takes one.
+/// Its actions go nowhere.
+pub fn recorded_app<A: 'static>(record: impl FnMut(&mut ui::Ui<A>)) -> impl App<Action = A> {
+    Recorded::new(record, Vec::new())
 }

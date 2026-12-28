@@ -1,6 +1,6 @@
 //! What every widget's `style` setter is: the `Option`-taking setter naming a theme slot.
 
-use crate::theme::color_scheme::ColorScheme;
+use glam::UVec2;
 
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
@@ -14,13 +14,13 @@ use crate::text::font_weight::FontWeight;
 use crate::text::shaping_font::ShapingFont;
 use crate::theme::Theme;
 use crate::theme::button::ButtonTheme;
+use crate::theme::color_scheme::ColorScheme;
 use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::theme::text_style::TextStyle;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
-use glam::UVec2;
 
 const SURFACE: UVec2 = UVec2::new(400, 200);
 
@@ -51,9 +51,7 @@ fn style_takes_an_option_and_none_falls_back_to_the_slot() {
     let plain_id = WidgetId::from_hash("style-override-plain");
 
     let mut h = Harness::mono(SURFACE);
-    h.ui_mut()
-        .set_scheme_theme(ColorScheme::Dark, theme)
-        .unwrap();
+    h.set_scheme_theme(ColorScheme::Dark, theme).unwrap();
     h.frame(|ui| {
         for (id, style) in [(styled_id, Some(&wide)), (plain_id, None)] {
             Button::new().id(id).label("x").style(style).show(ui);
@@ -87,9 +85,7 @@ fn text_style_none_inherits_the_ambient_text_style() {
     let styled_id = WidgetId::from_hash("style-text-styled");
 
     let mut h = Harness::mono(SURFACE);
-    h.ui_mut()
-        .set_scheme_theme(ColorScheme::Dark, theme)
-        .unwrap();
+    h.set_scheme_theme(ColorScheme::Dark, theme).unwrap();
     h.frame(|ui| {
         Text::new("m").id(plain_id).style(None).show(ui);
         Text::new("m").id(styled_id).style(Some(&big)).show(ui);
@@ -166,9 +162,7 @@ fn per_axis_setters_outrank_the_style_bundle() {
     let edit_axes = WidgetId::from_hash("axis-edit-set");
 
     let mut h = Harness::mono(SURFACE);
-    h.ui_mut()
-        .set_scheme_theme(ColorScheme::Dark, theme)
-        .unwrap();
+    h.set_scheme_theme(ColorScheme::Dark, theme).unwrap();
     let mut plain_buf = String::from("m");
     let mut axes_buf = String::from("m");
     h.frame(|ui| {
@@ -186,9 +180,8 @@ fn per_axis_setters_outrank_the_style_bundle() {
             .style(&bundle)
             .font_size(PER_AXIS)
             .show(ui);
-        TextEdit::new(&mut plain_buf).id(edit_plain).show(ui);
-        TextEdit::new(&mut axes_buf)
-            .id(edit_axes)
+        TextEdit::live(ui, edit_plain, &mut plain_buf).show(ui);
+        TextEdit::live(ui, edit_axes, &mut axes_buf)
             .font_size(PER_AXIS)
             .color(axis_color)
             .show(ui);

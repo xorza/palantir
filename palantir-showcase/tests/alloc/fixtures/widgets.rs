@@ -1,17 +1,22 @@
 //! One widget or small composition per fixture, each painting the same tree every frame on a strict-zero budget.
 
-use crate::harness;
-use crate::harness::Audit;
+use std::convert::Infallible;
 use std::rc::Rc;
 use std::time::Duration;
 
+use palantir::UiCommands;
 use palantir::glam::Vec2;
+use palantir::internals::Ui;
 use palantir::{
     Anchor, AnimationSpec, Block, Button, Checkbox, Chrome, ColorCoords, ColorField, ColorPicker,
     ColorScheme, Configure, Easing, Expander, ExpanderTheme, Menu, MenuItem, Modal, Panel, Popup,
     ProgressBar, RadioGroup, RgbaF32, Scroll, Separator, Shortcut, SizeSpec, Sizing, Slider,
-    SlotDefaults, Spinner, SwatchRow, Switch, Text, TextEdit, Theme, Tooltip, Ui, WidgetId,
+    SlotDefaults, Spinner, SwatchRow, Switch, Text, TextEdit, Theme, Tooltip, WidgetId,
 };
+use palantir::{Harness, Recording};
+
+use crate::harness;
+use crate::harness::Audit;
 
 #[test]
 fn empty_frame_alloc_free() {
@@ -24,16 +29,16 @@ fn color_field_hue_drag_alloc_free() {
     let mut coords = ColorCoords::default();
     Audit::new().warmup(4).run(|ui| {
         coords = coords.with_hue(coords.hue() + 0.01);
-        ColorField::new(&mut coords).auto_id().show(ui);
+        ColorField::new(coords).auto_id().show(ui);
     });
 }
 
 /// The whole panel: field, both strips, swatch row and hex field.
 #[test]
 fn color_picker_alloc_free() {
-    let mut color = RgbaF32::hex(0x4cd3ff);
+    let color = RgbaF32::hex(0x4cd3ff);
     Audit::new().text().run(|ui| {
-        ColorPicker::new(&mut color)
+        ColorPicker::new(color)
             .alpha(true)
             .swatches(SwatchRow::History)
             .auto_id()
@@ -96,25 +101,23 @@ fn expander_mid_reveal_alloc_free() {
             .style(&theme)
             .show(ui, |ui| {
                 Text::new("body").auto_id().show(ui);
-            })
-            .openness
+            });
     };
+    let height = |h: &Harness| h.shown().response_for(id).layout_rect.unwrap().size.h;
     for _ in 0..4 {
-        h.frame(|ui| {
-            section(ui);
-        });
+        h.frame(section);
     }
-    h.frame(|ui| {
-        Expander::close(ui, id);
-        section(ui);
-    });
+    let open = height(&h);
+    h.command(|commands| Expander::close(commands, id));
+    h.frame(section);
     Audit::new().warmup(32).run_frames(|| {
         h.advance(Duration::from_millis(16));
-        let mut openness = 0.0;
-        h.frame(|ui| openness = section(ui));
+        let before = height(&h);
+        h.frame(section);
+        let after = height(&h);
         assert!(
-            openness > 0.0 && openness < 1.0,
-            "the frame lands mid-reveal, got openness {openness}",
+            after < before && before <= open,
+            "each frame reveals less of the body: {before} px, then {after}",
         );
     });
 }
@@ -129,7 +132,7 @@ fn damage_animated_rect_alloc_free() {
             Block::new()
                 .auto_id()
                 .chrome(Chrome::new(RgbaF32::WHITE))
-                .size((Sizing::fixed(w), Sizing::fixed(40.0)))
+                .size((w, 40.0))
                 .show(ui);
         });
     });
@@ -138,11 +141,11 @@ fn damage_animated_rect_alloc_free() {
 /// A `TextEdit` with a stable buffer records alloc-free: display text goes through `Ui::intern`, not a fresh `String`.
 #[test]
 fn text_edit_alloc_free() {
-    let mut buf = String::from("the quick brown fox jumps over the lazy dog");
+    let buf = String::from("the quick brown fox jumps over the lazy dog");
     Audit::new().run(move |ui| {
-        TextEdit::new(&mut buf)
+        TextEdit::new(&buf)
             .id_salt("edit")
-            .size((Sizing::FILL, Sizing::fixed(28.0)))
+            .size((Sizing::FILL, 28.0))
             .show(ui);
     });
 }
@@ -150,13 +153,11 @@ fn text_edit_alloc_free() {
 #[test]
 fn open_context_menu_shortcuts_alloc_free() {
     let trigger_id = WidgetId::from_hash("alloc-context-menu-trigger");
-    let mut needs_open = true;
-    Audit::new().run(move |ui| {
+    let open = |commands: &mut UiCommands| {
+        Menu::open_at(commands, trigger_id, Vec2::new(40.0, 40.0));
+    };
+    Audit::new().run_after(open, move |ui| {
         let trigger = Button::new().id(trigger_id).label("Actions").show(ui);
-        if needs_open {
-            Menu::open_at(ui, trigger_id, Vec2::new(40.0, 40.0));
-            needs_open = false;
-        }
         Menu::context(&trigger).show(ui, |ui| {
             MenuItem::new("Copy").shortcut(Shortcut::ctrl('C')).show(ui);
             MenuItem::new("Select all")
@@ -166,17 +167,37 @@ fn open_context_menu_shortcuts_alloc_free() {
     });
 }
 
+/// Rows of several closure types, one of them over many widgets, are made again in each record.
+#[test]
+fn rows_alloc_free() {
+    fn none(what: &str) -> Infallible {
+        panic!("the audit has no input, yet {what} came")
+    }
+    Audit::new().run(|ui| {
+        for idx in 0..32_usize {
+            Button::new()
+                .id_salt(idx)
+                .label("row")
+                .show(ui)
+                .on_click(ui, move |_| none(&format!("click {idx}")))
+                .on_hover(ui, |on| none(&format!("hover {on}")));
+        }
+        ui.on_shortcut(Shortcut::ctrl('S'), |_| none("save"));
+        ui.on_close_request(|()| none("close"));
+    });
+}
+
 #[test]
 fn long_multiline_selection_alloc_free() {
     let editor_id = WidgetId::from_hash("alloc-long-selection");
-    let mut document = "selected line\n".repeat(32);
+    let document = "selected line\n".repeat(32);
     Audit::new().text().run(move |ui| {
-        ui.set_focus(editor_id);
-        TextEdit::new(&mut document)
+        TextEdit::new(&document)
             .id(editor_id)
             .multiline(true)
+            .autofocus(true)
             .select_all_on_focus(true)
-            .size((Sizing::fixed(360.0), Sizing::fixed(500.0)))
+            .size((360.0, 500.0))
             .show(ui);
     });
 }
@@ -213,7 +234,7 @@ fn scroll_alloc_free() {
                 .show(ui, |ui| {
                     Block::new()
                         .id_salt("content")
-                        .size((Sizing::fixed(180.0), Sizing::fixed(height)))
+                        .size((180.0, height))
                         .show(ui);
                 });
         });
@@ -224,9 +245,6 @@ fn scroll_alloc_free() {
 /// repaints paint-only, so the scene requests a repaint to keep frames recorded.
 #[test]
 fn value_and_toggle_widgets_alloc_free() {
-    let mut on = true;
-    let mut choice = 1u8;
-    let mut amount = 0.5f64;
     Audit::new().text().run(|ui| {
         ui.request_repaint();
         Panel::vstack()
@@ -236,12 +254,10 @@ fn value_and_toggle_widgets_alloc_free() {
                 Spinner::new().id_salt("spin").show(ui);
                 Separator::horizontal().id_salt("sep").show(ui);
                 ProgressBar::new(0.42).id_salt("bar").show(ui);
-                Slider::new(&mut amount, 0.0..=1.0)
-                    .id_salt("slide")
-                    .show(ui);
-                Switch::new(&mut on).id_salt("switch").show(ui);
-                Checkbox::new(&mut on).id_salt("check").show(ui);
-                RadioGroup::new(&mut choice)
+                Slider::new(0.5, 0.0..=1.0).id_salt("slide").show(ui);
+                Switch::new(true).id_salt("switch").show(ui);
+                Checkbox::new(true).id_salt("check").show(ui);
+                RadioGroup::new(&1u8)
                     .id_salt("radio")
                     .show(ui, |ui, options| {
                         options.option(1u8).show(ui);
@@ -286,15 +302,11 @@ fn theme_transition_alloc_free() {
         Rc::new(Theme::stock(ColorScheme::Light)),
     ];
     let mut h = harness::new_ui();
-    h.ui_mut()
-        .set_scheme_theme(ColorScheme::Dark, Rc::clone(&themes[0]))
+    h.set_scheme_theme(ColorScheme::Dark, Rc::clone(&themes[0]))
         .unwrap();
     let mut scene = |ui: &mut Ui| {
         Button::new().id_salt("apply").label("Apply").show(ui);
-        Checkbox::new(&mut true)
-            .label("Check")
-            .id_salt("check")
-            .show(ui);
+        Checkbox::new(true).label("Check").id_salt("check").show(ui);
         Text::new("label").id_salt("label").show(ui);
     };
     h.prime(2, &mut scene);
@@ -308,14 +320,15 @@ fn theme_transition_alloc_free() {
             _ => None,
         };
         if let Some(set) = set {
-            h.ui_mut()
-                .set_scheme_theme(ColorScheme::Dark, Rc::clone(&themes[set]))
+            h.set_scheme_theme(ColorScheme::Dark, Rc::clone(&themes[set]))
                 .unwrap();
         }
         frame += 1;
         h.advance(Duration::from_millis(16));
         h.frame(&mut scene);
-        let at_rest = themes.iter().any(|theme| Rc::ptr_eq(theme, h.ui().theme()));
+        let at_rest = themes
+            .iter()
+            .any(|theme| Rc::ptr_eq(theme, h.window().theme()));
         if at_rest {
             rests += 1;
         } else {

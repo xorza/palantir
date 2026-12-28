@@ -14,7 +14,6 @@ use crate::primitives::geometry::corners::Corners;
 use crate::primitives::identity::effect_id::EffectId;
 use crate::primitives::math::domain;
 use crate::primitives::math::lerp::Lerp;
-use crate::primitives::packed::serde::LaneCodec;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
@@ -64,7 +63,7 @@ fn nan_chromes() -> [(&'static str, Chrome, &'static str); 4] {
             // The constructors refuse a NaN radius; a blend at a NaN weight still makes one, as
             // the floor its blend is coerced to keeps a NaN.
             with_corners(Corners::lerp(&Corners::ZERO, &Corners::all(4.0), f32::NAN)),
-            <Corners as LaneCodec>::LANE_RULE,
+            Corners::LANES.rule,
         ),
         (
             "fill",

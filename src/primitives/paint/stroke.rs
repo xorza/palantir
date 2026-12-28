@@ -3,13 +3,12 @@
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::math::domain;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::line_style::{Dash, LineCap, LineJoin};
 
 /// A line's paint: its color, multiplied along the path by a ramp where it has one; its width,
 /// centered on the path; how it ends; how a polyline turns; and the dashes it breaks into, as
 /// SVG's `stroke` and Skia's stroke paint hold them. A line, a curve, an arc, a circle and a
-/// polyline take it ([`Ui::add_shape`](crate::Ui::add_shape)); a box's edge is a
+/// polyline take it ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)); a box's edge is a
 /// [`Border`](crate::Border).
 ///
 /// Plain data, checked where it enters a shape: the width a
@@ -97,11 +96,5 @@ impl Stroke {
         if let Some(dash) = self.dash {
             dash.validate();
         }
-    }
-}
-
-impl NanCheck for Stroke {
-    fn has_nan(&self) -> bool {
-        self.width.is_nan() || self.color.has_nan() || self.dash.has_nan()
     }
 }

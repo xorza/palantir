@@ -83,8 +83,8 @@ pub(crate) const HUE_BLOCK: usize = 16;
 /// one from [`HueSlice::block`].
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum HueBlock {
-    Okhsv(OkhsvBlock<HUE_BLOCK>),
-    Hsv(HsvBlock<HUE_BLOCK>),
+    Okhsv(OkhsvBlock),
+    Hsv(HsvBlock),
 }
 
 impl HueBlock {

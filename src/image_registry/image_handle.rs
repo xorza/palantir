@@ -1,13 +1,15 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
+use glam::UVec2;
+
 use crate::image_registry::ImageRegistry;
 use crate::image_registry::error::ImageSizeError;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
-use glam::UVec2;
-use std::cell::Cell;
-use std::rc::Rc;
 
 /// RAII owner of a registered image's GPU texture, from
-/// [`Ui::load_image`](crate::Ui::load_image) or [`Ui::stream_image`](crate::Ui::stream_image); the
+/// [`Assets::load_image`](crate::Assets::load_image) or [`Assets::stream_image`](crate::Assets::stream_image); the
 /// texture lives until the last clone drops.
 /// Reference it from [`ImagePaint`](crate::ImagePaint) each frame. Not `Copy`.
 #[must_use = "hold the ImageHandle to keep its GPU texture alive — \
@@ -100,7 +102,7 @@ impl ImageHandle {
     /// Panics unless `image` is the registered size (a 2×3 and 3×2 image have equal byte counts,
     /// so wgpu would accept the write and scramble the rows).
     #[track_caller]
-    pub fn update(&self, image: &Image) -> Result<(), ImageSizeError> {
+    pub(crate) fn update(&self, image: &Image) -> Result<(), ImageSizeError> {
         assert_eq!(
             image.size, self.inner.size,
             "an image update must match the registered size",
@@ -114,9 +116,9 @@ impl ImageHandle {
     }
 
     /// Whether the device attached now holds the image's texture. A lost device takes every
-    /// texture with it, and the image paints nothing until [`Self::update`] fills it again, so an
-    /// app that keeps the texels calls `update` when this is `false`. An image that
-    /// [streams](crate::Ui::stream_image) reads `false` until its last band lands, and one the
+    /// texture with it, and the image paints nothing until [`Assets::update_image`](crate::Assets::update_image) fills it again, so an
+    /// app that keeps the texels calls it when this is `false`. An image that
+    /// [streams](crate::Assets::stream_image) reads `false` until its last band lands, and one the
     /// device was lost under lands on the next. Always `true` for a recorder with no device.
     pub fn is_resident(&self) -> bool {
         self.inner.registry.holds(self.inner.id)

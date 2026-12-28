@@ -4,7 +4,7 @@ use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::paint::Paint;
@@ -23,7 +23,7 @@ fn clip_only_surface_emits_clip_but_no_draw() {
             Panel::zstack()
                 .id(WidgetId::from_hash("clip_only"))
                 .size(50.0)
-                .clip_rect()
+                .clip(ClipMode::Rect)
                 .show(ui, |_| {});
         });
     });
@@ -38,7 +38,7 @@ fn clip_emits_balanced_push_pop() {
             Panel::zstack()
                 .id(WidgetId::from_hash("clip"))
                 .size(50.0)
-                .clip_rect()
+                .clip(ClipMode::Rect)
                 .show(ui, |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("inner"))
@@ -68,7 +68,7 @@ fn clip_rounded_emits_push_clip_rounded_when_chrome_has_radius() {
                         shadow: Shadow::NONE,
                     },
                 })
-                .clip_rounded()
+                .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("c"))
@@ -103,12 +103,9 @@ fn clip_rounded_fits_overflowing_radii_before_the_uneven_inset() {
             Panel::zstack()
                 .id(WidgetId::from_hash("pill"))
                 .size((100.0, 30.0))
-                .padding(Spacing::xy(10.0, 2.0))
-                .chrome(Chrome::rounded(
-                    RgbaF32::srgb(0.2, 0.2, 0.2),
-                    Corners::all(20.0),
-                ))
-                .clip_rounded()
+                .padding((10.0, 2.0))
+                .chrome(Chrome::rounded(RgbaF32::srgb(0.2, 0.2, 0.2), 20.0))
+                .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("c"))
@@ -139,7 +136,7 @@ fn clip_rounded_falls_back_to_scissor_without_chrome() {
             Panel::zstack()
                 .id(WidgetId::from_hash("rounded_no_bg"))
                 .size(80.0)
-                .clip_rounded()
+                .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("c"))
@@ -167,13 +164,13 @@ fn nested_clips_each_emit_their_own_pair() {
         Panel::hstack().auto_id().show(ui, |ui| {
             Panel::zstack()
                 .id(WidgetId::from_hash("outer"))
-                .size(Sizing::fixed(100.0))
-                .clip_rect()
+                .size(100.0)
+                .clip(ClipMode::Rect)
                 .show(ui, |ui| {
                     Panel::zstack()
                         .id(WidgetId::from_hash("inner"))
-                        .size(Sizing::fixed(50.0))
-                        .clip_rect()
+                        .size(50.0)
+                        .clip(ClipMode::Rect)
                         .show(ui, |_| {});
                 });
         });

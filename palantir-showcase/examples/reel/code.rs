@@ -2,10 +2,9 @@
 //! colors it. Refused for now: a rich-text widget with colored spans, a library feature for one
 //! slide.
 
-use palantir::{
-    Chrome, Configure, Corners, FontFamily, Panel, RgbaF32, SizeSpec, Sizing, Text, Ui,
-};
+use palantir::{Chrome, Configure, FontFamily, Panel, RgbaF32, SizeSpec, Sizing, Text};
 
+use crate::Ui;
 use crate::deck::{id, id_at};
 
 #[derive(Clone, Copy, Debug)]
@@ -31,16 +30,34 @@ impl Kind {
 
 use Kind::{Call, Keyword, Plain, Text as Str, Type};
 
-const LINES: [&[(&str, Kind)]; 6] = [
+const LINES: [&[(&str, Kind)]; 9] = [
+    &[
+        ("fn ", Keyword),
+        ("update", Call),
+        ("(&", Plain),
+        ("mut ", Keyword),
+        ("self, clicks: ", Plain),
+        ("Drain", Type),
+        ("<", Plain),
+        ("Click", Type),
+        (">) {", Plain),
+    ],
+    &[
+        ("    self.clicks += clicks.", Plain),
+        ("len", Call),
+        ("();", Plain),
+    ],
+    &[("}", Plain)],
+    &[(" ", Plain)],
     &[
         ("fn ", Keyword),
         ("record", Call),
-        ("(&", Plain),
-        ("mut ", Keyword),
-        ("self, ui: &", Plain),
+        ("(&self, ui: &", Plain),
         ("mut ", Keyword),
         ("Ui", Type),
-        (") {", Plain),
+        ("<", Plain),
+        ("Click", Type),
+        (">) {", Plain),
     ],
     &[
         ("    Text", Type),
@@ -55,7 +72,8 @@ const LINES: [&[(&str, Kind)]; 6] = [
         ("(ui);", Plain),
     ],
     &[
-        ("    if ", Keyword),
+        ("    let ", Keyword),
+        ("button = ", Plain),
         ("Button", Type),
         ("::", Plain),
         ("new", Call),
@@ -65,24 +83,28 @@ const LINES: [&[(&str, Kind)]; 6] = [
         ("\"click me\"", Str),
         (").", Plain),
         ("show", Call),
-        ("(ui).", Plain),
-        ("clicked", Call),
-        ("() {", Plain),
+        ("(ui);", Plain),
     ],
-    &[("        self.clicks += 1;", Plain)],
-    &[("    }", Plain)],
+    &[
+        ("    button.", Plain),
+        ("on_click", Call),
+        ("(ui, |_| ", Plain),
+        ("Click", Type),
+        (");", Plain),
+    ],
     &[("}", Plain)],
 ];
 
-const CLICK_LINE: usize = 3;
+/// The line a click runs.
+const CLICK_LINE: usize = 1;
 
 pub(crate) fn listing(ui: &mut Ui, flash: f32) {
     Panel::vstack()
         .id(id(1, "code"))
-        .size((Sizing::fixed(720.0), Sizing::HUG))
+        .size((720.0, Sizing::HUG))
         .padding(24.0)
         .gap(6.0)
-        .chrome(Chrome::rounded(RgbaF32::hex(0x0b1020), Corners::all(14.0)))
+        .chrome(Chrome::rounded(RgbaF32::hex(0x0b1020), 14.0))
         .show(ui, |ui| {
             for (n, line) in LINES.iter().enumerate() {
                 let lit = if n == CLICK_LINE { flash } else { 0.0 };
@@ -91,7 +113,7 @@ pub(crate) fn listing(ui: &mut Ui, flash: f32) {
                     .size(SizeSpec::FILL_W)
                     .chrome(Chrome::rounded(
                         RgbaF32::hex(0x6d8cff).with_alpha(0.35 * lit),
-                        Corners::all(6.0),
+                        6.0,
                     ))
                     .show(ui, |ui| {
                         for (token, kind) in *line {

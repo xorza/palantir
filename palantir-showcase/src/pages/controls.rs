@@ -2,7 +2,17 @@
 //! cascade-disables the network group, and Apply starts a fake sync. The
 //! right column demos ButtonTheme styling and a progress bar; below, `Expander` disclosure.
 
-use crate::appearance::Appearance;
+use std::time::Duration;
+
+use palantir::{
+    AnimationSpec, Axis, Border, Button, ButtonTheme, Checkbox, Chrome, ComboBox, Configure,
+    DragValue, Expander, ExpanderTheme, Panel, ProgressBar, RadioGroup, RgbaF32, Separator,
+    SizeSpec, Sizing, Slider, SlotDefaults, Spinner, StatefulLook, Switch, Text, TextEdit,
+    TextStyleOverrides, Tooltip, WidgetLook, fmt,
+};
+
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::Col;
 use crate::scaffold::api;
@@ -10,14 +20,6 @@ use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use std::time::Duration;
-
-use palantir::{
-    AnimationSpec, Axis, Border, Button, ButtonTheme, Checkbox, Chrome, ComboBox, Configure,
-    Corners, DragValue, Expander, ExpanderTheme, Panel, ProgressBar, RadioGroup, RgbaF32,
-    Separator, SizeSpec, Sizing, Slider, SlotDefaults, Spinner, StatefulLook, Switch, Text,
-    TextEdit, TextStyleOverrides, Tooltip, Ui, WidgetLook, fmt,
-};
 
 static REGIONS: [&str; 5] = [
     "Europe",
@@ -38,8 +40,27 @@ enum Updates {
     Never,
 }
 
+/// What a person does at the form, past its fields.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ControlsAction {
+    /// Start the pretended sync.
+    Sync,
+    /// Put the form as the page opened with it.
+    Reset,
+}
+
+impl ControlsAction {
+    pub(crate) fn apply(self, app: &mut AppState) {
+        let state = &mut app.pages.controls;
+        match self {
+            Self::Sync => state.syncing = Some(app.now),
+            Self::Reset => *state = State::default(),
+        }
+    }
+}
+
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     device_name: String,
     airplane: bool,
     wifi: bool,
@@ -49,7 +70,7 @@ struct State {
     updates: Updates,
     volume: f64,
     fps: i64,
-    /// When the sync under way started.
+    /// When the last sync started.
     syncing: Option<Duration>,
     progress: f32,
     /// Each disclosure demo holds one, so the state a collapsed body keeps or loses is visible.
@@ -77,30 +98,38 @@ impl Default for State {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, look: &Appearance) {
+impl State {
+    /// How far the sync under way is at `now`, by the clock and not by an animation, which reduced
+    /// motion snaps to its end.
+    fn synced(&self, now: Duration) -> Option<f32> {
+        let passed = now.saturating_sub(self.syncing?);
+        (passed < SYNC).then(|| passed.div_duration_f32(SYNC))
+    }
+}
+
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     let themes = Themes {
-        accent: look.accent_button(ui.color_scheme()),
+        accent: app.appearance.accent_button(ui.color_scheme()),
         outlined: outlined_style(k, &ui.theme().button),
         danger: danger_style(k, &ui.theme().button),
     };
 
-    ui.with_singleton::<State, _>(|ui, s| {
-        scaffold::cols(ui, |ui, col| match col {
-            Col::Left => Section::new("Settings form")
-                .apis(&[api!(Panel::disabled)])
-                .show(ui, k, |ui| form(ui, k, s, &themes)),
-            Col::Right => side(ui, k, s, &themes),
-        });
-        Section::new("Disclosure")
-            .apis(&[api!(Expander::start_open), api!(Expander::keep_body)])
-            .show(ui, k, |ui| disclosure(ui, k, s));
+    let s = &app.pages.controls;
+    scaffold::cols(ui, |ui, col| match col {
+        Col::Left => Section::new("Settings form")
+            .apis(&[api!(Panel::disabled)])
+            .show(ui, k, |ui| form(ui, k, s, &themes)),
+        Col::Right => side(ui, k, s, &themes),
     });
+    Section::new("Disclosure")
+        .apis(&[api!(Expander::start_open), api!(Expander::keep_body)])
+        .show(ui, k, |ui| disclosure(ui, k, s));
 }
 
 /// The three things an [`Expander`] decides: whether it starts open, whether its reveal animates,
 /// and whether its body keeps recording while closed. A closed body that is not recorded loses
 /// its widgets' state, as palantir sweeps unrecorded state.
-fn disclosure(ui: &mut Ui, k: Kit, s: &mut State) {
+fn disclosure(ui: &mut Ui, k: Kit, s: &State) {
     let animated = animated_expander(&ui.theme().expander);
     scaffold::cols(ui, |ui, col| match col {
         Col::Left => {
@@ -130,17 +159,23 @@ fn disclosure(ui: &mut Ui, k: Kit, s: &mut State) {
             Expander::new("Skips its body")
                 .start_open(true)
                 .show(ui, |ui| {
-                    TextEdit::new(&mut s.skipped_note)
+                    TextEdit::new(&s.skipped_note)
                         .size(SizeSpec::FILL_W)
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| {
+                            Action::set(|pages| &mut pages.controls.skipped_note, v)
+                        });
                 });
             Expander::new("Keeps its body")
                 .start_open(true)
                 .keep_body(true)
                 .show(ui, |ui| {
-                    TextEdit::new(&mut s.kept_note)
+                    TextEdit::new(&s.kept_note)
                         .size(SizeSpec::FILL_W)
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| {
+                            Action::set(|pages| &mut pages.controls.kept_note, v)
+                        });
                 });
             scaffold::note(
                 ui,
@@ -169,42 +204,58 @@ struct Themes {
     danger: ButtonTheme,
 }
 
-fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
+fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
     Panel::vstack()
-        .size((Sizing::fixed(360.0), Sizing::HUG))
+        .size((360.0, Sizing::HUG))
         .padding(M.space.lg)
         .gap(M.space.md)
         .chrome(k.t.card())
         .show(ui, |ui| {
             group(ui, k, "DEVICE");
-            TextEdit::new(&mut s.device_name)
+            TextEdit::new(&s.device_name)
                 .size(SizeSpec::FILL_W)
-                .show(ui);
+                .show(ui)
+                .on_change(ui, |v| {
+                    Action::set(|pages| &mut pages.controls.device_name, v)
+                });
 
             Separator::horizontal().show(ui);
             group(ui, k, "NETWORK");
-            Switch::new(&mut s.airplane).label("Airplane mode").show(ui);
+            Switch::new(s.airplane)
+                .label("Airplane mode")
+                .show(ui)
+                .on_change(ui, |v| Action::set(|pages| &mut pages.controls.airplane, v));
             Panel::vstack()
                 .size(SizeSpec::FILL_W)
                 .gap(M.space.md)
                 .disabled(s.airplane)
                 .show(ui, |ui| {
-                    Switch::new(&mut s.wifi).label("Wi-Fi").show(ui);
-                    Switch::new(&mut s.bluetooth).label("Bluetooth").show(ui);
-                    Checkbox::new(&mut s.metered)
+                    Switch::new(s.wifi)
+                        .label("Wi-Fi")
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|pages| &mut pages.controls.wifi, v));
+                    Switch::new(s.bluetooth)
+                        .label("Bluetooth")
+                        .show(ui)
+                        .on_change(ui, |v| {
+                            Action::set(|pages| &mut pages.controls.bluetooth, v)
+                        });
+                    Checkbox::new(s.metered)
                         .label("Treat as metered")
-                        .show(ui);
+                        .show(ui)
+                        .on_change(ui, |v| Action::set(|pages| &mut pages.controls.metered, v));
                     scaffold::row(ui, |ui| {
                         Text::new("Region").style(&k.t.caption()).show(ui);
-                        ComboBox::new(&mut s.region, REGIONS)
-                            .size((Sizing::fixed(170.0), Sizing::HUG))
-                            .show(ui);
+                        ComboBox::new(&s.region, REGIONS, |text| *text)
+                            .size((170.0, Sizing::HUG))
+                            .show(ui)
+                            .on_change(ui, |v| Action::set(|pages| &mut pages.controls.region, v));
                     });
                 });
 
             Separator::horizontal().show(ui);
             group(ui, k, "UPDATES");
-            RadioGroup::new(&mut s.updates)
+            RadioGroup::new(&s.updates)
                 .axis(Axis::X)
                 .gap(M.space.md)
                 .show(ui, |ui, options| {
@@ -215,14 +266,16 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
                     ] {
                         options.option(value).label(label).show(ui);
                     }
-                });
+                })
+                .on_change(ui, |v| Action::set(|pages| &mut pages.controls.updates, v));
 
             Separator::horizontal().show(ui);
             group(ui, k, "AUDIO & VIDEO");
             scaffold::row(ui, |ui| {
-                Slider::new(&mut s.volume, 0.0..=1.0)
+                Slider::new(s.volume, 0.0..=1.0)
                     .size((Sizing::fill(1.0), Sizing::HUG))
-                    .show(ui);
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.controls.volume, v));
                 let volume = fmt!(ui, "{:.0}%", s.volume * 100.0);
                 Text::new(volume)
                     .style(&k.t.caption())
@@ -230,13 +283,14 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
                     .show(ui);
             });
             scaffold::row(ui, |ui| {
-                DragValue::new(&mut s.fps)
+                DragValue::new(s.fps)
                     .speed(0.25)
                     .range(24.0..=240.0)
                     .decimals(0)
                     .suffix(" fps")
-                    .size((Sizing::fixed(110.0), Sizing::HUG))
-                    .show(ui);
+                    .size((110.0, Sizing::HUG))
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.controls.fps, v));
                 Text::new("drag to scrub, click to type")
                     .style(&k.t.caption())
                     .show(ui);
@@ -244,22 +298,16 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
 
             Separator::horizontal().show(ui);
             Panel::hstack().gap(M.space.sm).show(ui, |ui| {
-                if Button::new()
+                Button::new()
                     .label("Apply")
                     .style(&themes.accent)
                     .show(ui)
-                    .clicked()
-                {
-                    s.syncing = Some(ui.now());
-                }
-                if Button::new()
+                    .on_click(ui, |_| Action::Controls(ControlsAction::Sync));
+                Button::new()
                     .style(&themes.outlined)
                     .label("Reset")
                     .show(ui)
-                    .clicked()
-                {
-                    *s = State::default();
-                }
+                    .on_click(ui, |_| Action::Controls(ControlsAction::Reset));
                 let delete = Button::new()
                     .style(&themes.danger)
                     .label("Delete profile")
@@ -271,16 +319,11 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
                 .show(ui);
             });
 
-            // How far the sync is, by the clock and not by an animation, which reduced motion snaps
-            // to its end. The bar shows only while a sync runs, so the form holds no empty track at
-            // rest.
-            let passed = s.syncing.map(|since| ui.now().saturating_sub(since));
-            let Some(passed) = passed.filter(|&passed| passed < SYNC) else {
-                s.syncing = None;
+            // The bar shows only while a sync runs, so the form holds no empty track at rest.
+            let Some(frac) = s.synced(ui.now()) else {
                 return;
             };
             ui.request_repaint();
-            let frac = passed.as_secs_f32() / SYNC.as_secs_f32();
             ProgressBar::new(frac).show(ui);
             scaffold::row(ui, |ui| {
                 Spinner::new().size(16.0).show(ui);
@@ -290,7 +333,7 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
         });
 }
 
-fn side(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
+fn side(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
     Section::new("Button themes")
         .apis(&[api!(type ButtonTheme), api!(ButtonTheme::accent)])
         .show(ui, k, |ui| {
@@ -351,7 +394,8 @@ fn side(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
                     step: 0.01,
                     unit: "",
                 }
-                .show(ui, k, &mut s.progress);
+                .show(ui, k, s.progress)
+                .on_change(ui, |v| Action::set(|pages| &mut pages.controls.progress, v));
                 ProgressBar::new(s.progress).show(ui);
             });
         });
@@ -369,9 +413,8 @@ fn group(ui: &mut Ui, k: Kit, label: &'static str) {
 fn outlined_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
     let accent = k.t.accent;
     let border = Border::new(accent, M.stroke.hairline);
-    let chrome = |fill: RgbaF32, border| {
-        Chrome::rounded(fill, Corners::all(M.radius.control)).with_border(border)
-    };
+    let chrome =
+        |fill: RgbaF32, border| Chrome::rounded(fill, M.radius.control).with_border(border);
     ButtonTheme {
         unselected: StatefulLook {
             normal: WidgetLook::new(chrome(RgbaF32::TRANSPARENT, border)),
@@ -403,7 +446,7 @@ fn danger_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
             1.0,
         );
         WidgetLook {
-            chrome: Chrome::rounded(fill, Corners::all(M.radius.control))
+            chrome: Chrome::rounded(fill, M.radius.control)
                 .with_border(Border::new(fill, M.stroke.hairline)),
             text: TextStyleOverrides::NONE.with_color(ink),
         }
@@ -425,35 +468,39 @@ mod tests {
 
     use palantir::glam::UVec2;
     use palantir::{
-        AnimationSpec, ColorScheme, ExpanderTheme, Harness, Palette, Preference, Reduction,
-        SlotDefaults, Theme, Ui, UiPreferences,
+        AnimationSpec, ColorScheme, ExpanderTheme, Harness, Preference, Reduction, SlotDefaults,
+        Theme,
     };
 
-    use crate::appearance::Appearance;
-    use crate::pages::controls::{State, animated_expander, build};
-    use crate::scaffold::kit::Kits;
+    use crate::pages::controls::animated_expander;
+    use crate::shell::Shell;
 
     /// Apply runs a sync of 1.5 s, 15 frames of 100 ms, under reduced motion too, and again after.
     #[test]
     fn a_sync_takes_its_time_whatever_the_motion() {
-        let k = Kits::default().kit(ColorScheme::Dark, &Palette::DARK);
-        let look = Appearance::new();
         for motion in [Reduction::Unreduced, Reduction::Reduced] {
-            let mut record = |ui: &mut Ui| build(ui, k, &look);
-            let mut h = Harness::builder(UVec2::new(1000, 1600)).mono().build();
-            h.ui_mut().set_preferences(UiPreferences {
-                motion: Preference::Fixed(motion),
-                ..UiPreferences::default()
-            });
-            h.prime(2, &mut record);
-            let shown = |h: &Harness| h.ui().singleton::<State>().unwrap().syncing.is_some();
+            let mut h = Harness::builder(UVec2::new(1000, 1600))
+                .mono()
+                .actions()
+                .build();
+            let page = Shell::page_idx("Controls").expect("the tour has the page");
+            let mut shell = Shell::open(page, h.assets());
+            shell.app.settings.preferences.motion = Preference::Fixed(motion);
+            h.frame_app(&mut shell);
+            h.frame_app(&mut shell);
+            let synced = |shell: &Shell| shell.app.pages.controls.synced(shell.app.now);
             for _ in 0..2 {
                 h.click("Apply");
-                h.frame(&mut record);
-                h.advance_frames(14, Duration::from_millis(100), &mut record);
-                assert!(shown(&h), "{motion:?}");
-                h.advance_frames(1, Duration::from_millis(100), &mut record);
-                assert!(!shown(&h), "{motion:?}");
+                h.frame_app(&mut shell);
+                for _ in 0..14 {
+                    h.advance(Duration::from_millis(100));
+                    h.frame_app(&mut shell);
+                }
+                let frac = synced(&shell).expect("it runs still");
+                assert!((frac - 14.0 / 15.0).abs() < 1e-6, "{motion:?}: {frac}");
+                h.advance(Duration::from_millis(100));
+                h.frame_app(&mut shell);
+                assert_eq!(synced(&shell), None, "{motion:?}");
             }
         }
     }

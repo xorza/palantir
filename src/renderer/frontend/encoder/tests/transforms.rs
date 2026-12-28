@@ -6,7 +6,6 @@ use crate::primitives::geometry::circular_arc::{ArcExtent, CircularArc};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::stroke::Stroke;
 use crate::renderer::frontend::encoder::tests::support::{rect_with_fill, screen_rects_by_fill};
@@ -48,11 +47,11 @@ fn a_turned_strokes_payload_carries_its_pivot_in_the_logical_frame() {
             Panel::hstack().auto_id().show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("spacer"))
-                    .size((Sizing::fixed(30.0), Sizing::fixed(40.0)))
+                    .size((30.0, 40.0))
                     .show(ui);
                 Panel::zstack()
                     .id(WidgetId::from_hash("spin_owner"))
-                    .size((Sizing::fixed(80.0), Sizing::fixed(40.0)))
+                    .size((80.0, 40.0))
                     .show(ui, |ui| {
                         let turn = PaintAnimation::turn(0.0, 1.0)
                             .with_period(Duration::from_secs_f32(TAU / 1.0));
@@ -125,7 +124,7 @@ fn transformed_panel_applies_transform_to_direct_shapes() {
         Panel::hstack().auto_id().show(ui, |ui| {
             Panel::canvas()
                 .id(WidgetId::from_hash("xpanel"))
-                .size(Sizing::fixed(300.0))
+                .size(300.0)
                 .transform(transform)
                 .show(ui, |ui| {
                     ui.add_shape(
@@ -162,7 +161,7 @@ fn transformed_panel_chrome_stays_in_parent_space() {
         Panel::hstack().auto_id().show(ui, |ui| {
             Panel::canvas()
                 .id(WidgetId::from_hash("xpanel"))
-                .size(Sizing::fixed(150.0))
+                .size(150.0)
                 .transform(transform)
                 .chrome(Chrome::new(chrome_color))
                 .show(ui, |_| {});

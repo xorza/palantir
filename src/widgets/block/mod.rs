@@ -2,8 +2,7 @@
 
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::paint::chrome::Chrome;
-use crate::ui::Ui;
-use crate::widget_core::configurator::Configurator;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 
@@ -26,13 +25,11 @@ impl Block {
     }
 
     /// Records the block.
-    pub fn show(self, ui: &mut Ui) -> Response {
+    pub fn show(self, ui: &mut Recorder) -> Response {
         let chrome = self.chrome;
         self.widget.show(ui, chrome.as_ref(), |_| {}).response
     }
-}
 
-impl Block {
     /// Paint `chrome`. `Block` is unthemed, so unset paints nothing.
     ///
     /// # Panics
@@ -48,7 +45,7 @@ impl Block {
 
 impl Configure for Block {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

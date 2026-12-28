@@ -4,19 +4,17 @@
 //! - [`stateful_look::StatefulLook`]: the four-state pack a theme bundle stores, with
 //!   [`engagement::Engagement`] naming the state that wears `active`.
 //! - [`animated_look::AnimatedLook`]: one state with text overrides folded onto the ambient
-//!   style, which `Ui::animate` interpolates.
+//!   style, which `Recorder::animate` interpolates.
 //! - [`look_plan::LookPlan`]: that target plus box defaults, owned so the theme borrow can end.
 //!
-//! [`theme_slot::ThemeSlot`] names a bundle's pick and defaults once.
+//! [`look_plan::LookPlan`] carries a pick and its defaults to the widget.
 
 pub(crate) mod animated_look;
 pub(crate) mod engagement;
 pub(crate) mod look_plan;
-pub(crate) mod press_edge;
 pub(crate) mod press_effect;
 pub(crate) mod slot_defaults;
 pub(crate) mod stateful_look;
-pub(crate) mod theme_slot;
 
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::look::animated_look::AnimatedLook;
@@ -46,13 +44,6 @@ pub struct WidgetLook {
     pub text: TextStyleOverrides,
 }
 
-/// [`WidgetLook::new`]: a look of `chrome` that inherits every text axis.
-impl From<Chrome> for WidgetLook {
-    fn from(chrome: Chrome) -> Self {
-        Self::new(chrome)
-    }
-}
-
 impl WidgetLook {
     /// A look of `chrome` that inherits every text axis from [`Theme::text`](crate::Theme).
     pub const fn new(chrome: Chrome) -> Self {
@@ -69,9 +60,9 @@ impl WidgetLook {
         self
     }
 
-    /// Resolves the look into the target `Ui::animate` interpolates toward, folding overrides onto
+    /// Resolves the look into the target `Recorder::animate` interpolates toward, folding overrides onto
     /// `ambient_text` first so a color-only look cross-fades against the ambient color. Separate
-    /// from `Ui::animate` because the `ui.theme` borrow must end before `ui` is reborrowed.
+    /// from `Recorder::animate` because the `ui.theme` borrow must end before `ui` is reborrowed.
     #[inline(always)]
     pub fn to_animated(&self, ambient_text: TextStyle) -> AnimatedLook {
         AnimatedLook {
@@ -91,8 +82,8 @@ mod tests {
     use crate::theme::text_style::TextStyle;
     use crate::theme::text_style_overrides::TextStyleOverrides;
 
-    /// `new` and `From<Chrome>` give the chrome with every text axis inherited; `with_text` sets
-    /// the overrides alone, the chrome kept.
+    /// `new` gives the chrome with every text axis inherited; `with_text` sets the
+    /// overrides alone, the chrome kept.
     #[test]
     fn a_look_builds_from_its_chrome_and_takes_text_alone() {
         let chrome = Chrome::rounded(RgbaF32::hex(0x336699), 4.0);
@@ -104,7 +95,6 @@ mod tests {
                 text: TextStyleOverrides::NONE,
             }
         );
-        assert_eq!(WidgetLook::from(chrome.clone()), plain);
         let ink = TextStyleOverrides::NONE.with_color(RgbaF32::WHITE);
         assert_eq!(plain.with_text(ink), WidgetLook { chrome, text: ink });
     }

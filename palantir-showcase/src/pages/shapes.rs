@@ -1,16 +1,21 @@
 //! Filled shape primitives: triangles and meshes.
+use std::f32::consts::{FRAC_PI_2, PI};
+
+use palantir::Recording;
+use palantir::glam::Vec2;
+use palantir::{Border, Mesh, Paint, RgbaF32, Shape, WidgetId};
+
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::{Kit, Swatches};
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
-use palantir::glam::Vec2;
-use palantir::{Border, Mesh, Paint, RgbaF32, Shape, Ui, WidgetId};
-use std::f32::consts::{FRAC_PI_2, PI};
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    live(ui, k);
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    live(ui, k, app);
     Section::new("Triangles")
         .apis(&[api!(Shape::triangle)])
         .show(ui, k, |ui| {
@@ -156,7 +161,7 @@ fn gradient_quad(ui: &mut Ui, k: Kit) {
 }
 
 #[derive(Debug)]
-struct LiveTriangle {
+pub(crate) struct LiveTriangle {
     radius: f32,
     border: f32,
 }
@@ -170,7 +175,7 @@ impl Default for LiveTriangle {
     }
 }
 
-fn live(ui: &mut Ui, k: Kit) {
+fn live(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Live triangle")
         .apis(&[api!(Shape::triangle)])
         .show(ui, k, |ui| {
@@ -180,28 +185,29 @@ fn live(ui: &mut Ui, k: Kit) {
                 "Round the corners and widen the border: the same instanced quad draws every \
                  value, its coverage from the signed distance field.",
             );
-            ui.with_singleton::<LiveTriangle, _>(|ui, l| {
-                Knob {
-                    label: "radius",
-                    range: 0.0..=40.0,
-                    step: 1.0,
-                    unit: " px",
-                }
-                .show(ui, k, &mut l.radius);
-                Knob {
-                    label: "border",
-                    range: 0.0..=12.0,
-                    step: 0.5,
-                    unit: " px",
-                }
-                .show(ui, k, &mut l.border);
-                let (radius, border) = (l.radius, l.border);
-                DemoCell::new("the knobs' triangle").show(ui, k, |ui| {
-                    ui.add_shape(
-                        Shape::triangle(A, B, C).radius(radius),
-                        Paint::from(k.swatch.violet).with_border(Border::new(k.t.ink, border)),
-                    );
-                });
+            let l = &app.pages.shapes;
+            Knob {
+                label: "radius",
+                range: 0.0..=40.0,
+                step: 1.0,
+                unit: " px",
+            }
+            .show(ui, k, l.radius)
+            .on_change(ui, |v| Action::set(|pages| &mut pages.shapes.radius, v));
+            Knob {
+                label: "border",
+                range: 0.0..=12.0,
+                step: 0.5,
+                unit: " px",
+            }
+            .show(ui, k, l.border)
+            .on_change(ui, |v| Action::set(|pages| &mut pages.shapes.border, v));
+            let (radius, border) = (l.radius, l.border);
+            DemoCell::new("the knobs' triangle").show(ui, k, |ui| {
+                ui.add_shape(
+                    Shape::triangle(A, B, C).radius(radius),
+                    Paint::from(k.swatch.violet).with_border(Border::new(k.t.ink, border)),
+                );
             });
         });
 }
@@ -221,7 +227,7 @@ mod tests {
         let kits = Kits::default();
         let dark = kits.kit(ColorScheme::Dark, &Palette::DARK);
         let light = kits.kit(ColorScheme::Light, &Palette::LIGHT);
-        let mut h = Harness::builder(UVec2::new(200, 200)).build();
+        let mut h = Harness::builder(UVec2::new(200, 200)).actions().build();
         let mut builds = 0;
         for (k, want) in [(dark, 1), (light, 2), (light, 2), (dark, 3)] {
             h.frame(|ui| retained_mesh(ui, k, "test", |_| builds += 1));

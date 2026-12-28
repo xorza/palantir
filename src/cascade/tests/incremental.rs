@@ -1,27 +1,27 @@
 //! The incremental walk against a full one, and the gates that bust reuse.
 
+use glam::UVec2;
+use glam::Vec2;
+
 use crate::cascade::cascade_input_hash::CascadeInputHash;
 use crate::cascade::engine::CascadeCtx;
+use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::stroke::Stroke;
-
-use crate::host::harness::Harness;
 use crate::primitives::paint::line_style::LineCap;
+use crate::primitives::paint::stroke::Stroke;
 use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
 use crate::shape::Shape;
 use crate::text::font_scope::test_internals::INTER;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::UVec2;
-use glam::Vec2;
 
 #[test]
 fn cascade_input_hash_collapses_visual_zero_noise_of_lengths_alone() {
@@ -262,21 +262,23 @@ fn incremental_scroll_matches_full() {
     let build = |ui: &mut Ui| {
         Scroll::vertical()
             .id(WidgetId::from_hash("scroll"))
-            .size((Sizing::fixed(200.0), Sizing::fixed(100.0)))
+            .size((200.0, 100.0))
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("scroll-content"))
-                    .size((Sizing::fixed(200.0), Sizing::fixed(300.0)))
+                    .size((200.0, 300.0))
                     .show(ui);
             });
     };
     let mut h = Harness::mono(UVec2::splat(300));
     h.frame(build);
-    Scroll::set_offset(
-        h.ui_mut(),
-        WidgetId::from_hash("scroll"),
-        Vec2::new(0.0, 40.0),
-    );
+    h.command(|commands| {
+        Scroll::set_offset(
+            commands,
+            WidgetId::from_hash("scroll"),
+            Vec2::new(0.0, 40.0),
+        );
+    });
     let rebuilds = h.frames().cascade().counters.full_rebuilds();
     h.frame(build);
 
@@ -297,7 +299,7 @@ fn adding_a_shape_skips_the_doomed_incremental_walk() {
     fn build(ui: &mut Ui, extra_shape: bool) {
         Panel::vstack()
             .id(WidgetId::from_hash("host"))
-            .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+            .size(100.0)
             .show(ui, |ui| {
                 ui.add_shape(
                     Shape::rect().at(Rect::new(0.0, 0.0, 10.0, 10.0)),
@@ -374,7 +376,7 @@ fn every_cascade_input_moves_the_key_and_takes_its_path() {
             .show(ui, |ui| {
                 Panel::vstack()
                     .id(WidgetId::from_hash("body"))
-                    .size((Sizing::fixed(s.size), Sizing::fixed(40.0)))
+                    .size((s.size, 40.0))
                     .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.4, 0.8)))
                     .focusable(true)
                     .tab_idx(s.tab_idx)
@@ -388,7 +390,7 @@ fn every_cascade_input_moves_the_key_and_takes_its_path() {
                     ui.layer(s.nested).show(|ui| {
                         Panel::vstack()
                             .id(WidgetId::from_hash("nested"))
-                            .size((Sizing::fixed(20.0), Sizing::fixed(20.0)))
+                            .size(20.0)
                             .show(ui, |_| {});
                     });
                 });
@@ -445,7 +447,9 @@ fn every_cascade_input_moves_the_key_and_takes_its_path() {
             h.frame(|ui| scene(ui, RE_LAYERED));
         }),
         ("font load", Path::Repack, |h| {
-            h.ui().load_font(INTER).expect("the bundled Inter loads");
+            h.assets()
+                .load_font(INTER)
+                .expect("the bundled Inter loads");
             h.frame(|ui| scene(ui, BASE));
         }),
     ];
@@ -516,7 +520,7 @@ fn refresh_recomputes_only_what_moved() {
     fn scene(ui: &mut Ui, transformed: bool, a0_size: f32) {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
-            .size(Sizing::fixed(200.0))
+            .size(200.0)
             .show(ui, |ui| {
                 for name in ["a", "b"] {
                     let transform = if transformed && name == "a" {
@@ -526,7 +530,7 @@ fn refresh_recomputes_only_what_moved() {
                     };
                     Panel::canvas()
                         .id(WidgetId::from_hash(name))
-                        .size(Sizing::fixed(100.0))
+                        .size(100.0)
                         .transform(transform)
                         .show(ui, |ui| {
                             for k in 0..3u8 {

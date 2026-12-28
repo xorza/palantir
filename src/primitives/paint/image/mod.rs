@@ -6,10 +6,11 @@ pub(crate) mod image_filter;
 pub(crate) mod image_placement;
 pub(crate) mod png_rgba;
 
+use glam::UVec2;
+
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::paint::image::error::ImageDataError;
-use glam::UVec2;
 #[cfg(feature = "png")]
 use std::io;
 use std::num::NonZeroU32;
@@ -19,7 +20,7 @@ use std::num::NonZeroU32;
 /// it. Window icons use the same storage.
 ///
 /// Registration stages the borrowed pixels without keeping a CPU copy; keep the buffer to refill
-/// it for [`ImageHandle::update`](crate::ImageHandle::update).
+/// it for [`Assets::update_image`](crate::Assets::update_image).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Image {
     pub(crate) size: UVec2,
@@ -46,7 +47,7 @@ impl Image {
     }
 
     /// Transparent black at `size`, for a surface to fill before registering and before each
-    /// [`ImageHandle::update`](crate::ImageHandle::update).
+    /// [`Assets::update_image`](crate::Assets::update_image).
     ///
     /// # Panics
     ///

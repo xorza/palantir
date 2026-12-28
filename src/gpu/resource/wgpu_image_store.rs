@@ -243,7 +243,7 @@ impl RowWriter<'_> {
             image.size,
             "a write matches the texture it lands in",
         );
-        self.uploads.bump();
+        self.uploads.edit(|count| *count += 1);
         // A pitch off `COPY_BYTES_PER_ROW_ALIGNMENT` is re-packed inside wgpu; padding the rows here
         // would not save that, as wgpu copies the whole into staging either way.
         let row_bytes = image.size.x * 4;
@@ -484,7 +484,7 @@ pub(crate) mod internals {
         /// The writes of an image's rows on the attached device: one for an image written whole,
         /// one a band for one that streams.
         pub(crate) fn uploads(&self) -> u32 {
-            self.attached().uploads.count()
+            *self.attached().uploads.get()
         }
     }
 }

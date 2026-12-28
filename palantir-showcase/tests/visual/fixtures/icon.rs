@@ -8,13 +8,15 @@
     reason = "test fixtures cast non-negative sizes, coordinates, indices and color channels"
 )]
 
+use std::ops;
+
 use palantir::Image;
 use palantir::glam::{UVec2, Vec2};
+use palantir::internals::Ui;
 use palantir::{
-    ColorScheme, Configure, Fit, IconPaint, IconSet, IconTable, Panel, Rect, RgbaF32, Sizing,
-    SrgbaU8, SystemScale, Text, TextStyle, Ui,
+    ClipMode, ColorScheme, Configure, Fit, IconPaint, IconSet, IconTable, Panel, Rect, RgbaF32,
+    SrgbaU8, SystemScale, Text, TextStyle,
 };
-use std::ops;
 
 use crate::fixtures;
 use crate::visual_rig::VisualRig;
@@ -77,7 +79,7 @@ fn render(size: UVec2, scale: SystemScale, mut scene: impl FnMut(&mut Ui, &IconS
     fixtures::render(
         VisualRig::new(size).scale(scale).clear(RgbaF32::BLACK),
         |ui| {
-            let icons = ui.load_icons(atlas());
+            let icons = ui.assets().load_icons(atlas());
             scene(ui, &icons);
         },
     )
@@ -211,7 +213,7 @@ fn an_icon_recorded_over_a_label_stays_on_top_of_it() {
         Panel::zstack()
             .id_salt(salt)
             .at(at)
-            .size((Sizing::fixed(60.0), Sizing::fixed(20.0)))
+            .size((60.0, 20.0))
             .show(ui, |ui| {
                 Text::new("AgAgAg")
                     .id_salt(salt)
@@ -234,9 +236,9 @@ fn an_icon_recorded_over_a_label_stays_on_top_of_it() {
         // an open batch open, giving it somewhere later to drain.
         Panel::zstack()
             .id_salt("panel")
-            .clip_rect()
+            .clip(ClipMode::Rect)
             .at(Vec2::new(0.0, 44.0))
-            .size((Sizing::fixed(96.0), Sizing::fixed(28.0)))
+            .size((96.0, 28.0))
             .show(ui, |ui| {
                 label(ui, "after", Vec2::new(6.0, 46.0));
             });

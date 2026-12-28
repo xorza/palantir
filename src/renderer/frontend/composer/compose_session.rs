@@ -79,71 +79,6 @@ pub(crate) struct ComposeSession<'a> {
     pub(super) out: &'a mut RenderBuffer,
 }
 
-impl ComposeSession<'_> {
-    const fn lowering(&self) -> Lowering<'_> {
-        Lowering {
-            transform: &self.composer.transform,
-            display: &self.out.display,
-        }
-    }
-
-    /// The part of `whole` that can be seen (inside the surface and the active clip), or `None`
-    /// where nothing was cut, which keeps the common unclipped view on its exact path: an
-    /// intersection's `(min + size) - min` is not exact in general.
-    fn seen(&self, whole: Rect) -> Option<Rect> {
-        let surface = self.out.display.physical;
-        let mut clipped = whole.clamp_to(Rect::new(0.0, 0.0, surface.x as f32, surface.y as f32));
-        if let Some(scissor) = self.composer.clip.scissor() {
-            clipped = clipped.clamp_to(scissor.into());
-        }
-        (clipped != whole).then_some(clipped)
-    }
-
-    /// The rounded clips in force that cut a draw reaching the pixels `visible`: none where each
-    /// clip of the chain covers every pixel center there whole; the chain otherwise. The chain's
-    /// whole rect answers most draws, the clips' own test the rest.
-    fn clip_chain(&mut self, visible: URect) -> ClipChain {
-        let Some(frame) = self.composer.clip.top() else {
-            return ClipChain::NONE;
-        };
-        if frame.chain.len == 0 {
-            return ClipChain::NONE;
-        }
-        let centers = Rect::from(visible).deflated(0.5);
-        // Innermost first: a draw near an edge most often crosses the nearest clip's.
-        let whole = frame.whole.contains_rect(centers)
-            || self.out.rounded_clips[frame.chain.range()]
-                .iter()
-                .rev()
-                .all(|clip| clip.holds(centers));
-        if whole {
-            ClipChain::NONE
-        } else {
-            self.out.clips_drawn = true;
-            ClipChain::new(frame.chain)
-        }
-    }
-
-    const fn ordering(&mut self) -> Ordering<'_> {
-        Ordering {
-            order: &mut self.composer.order,
-            clip: &self.composer.clip,
-            out: &mut *self.out,
-        }
-    }
-}
-
-impl ComposeSession<'_> {
-    /// Ends the session: closes the trailing text batch and draw group, which the buffer's last
-    /// rows wait on. Explicit, as `BufWriter::flush` is beside its drop. Refused: the work in
-    /// `Drop`, which a `let _ =` ran at once and a held session ran wherever its scope ended.
-    pub(crate) fn finish(mut self) {
-        let mut ordering = self.ordering();
-        ordering.close_batch();
-        ordering.flush(GroupClose::End);
-    }
-}
-
 impl PaintSink for ComposeSession<'_> {
     fn push_clip(&mut self, p: PushClipPayload) {
         let logical_radius = (!p.corners.is_approx_zero()).then_some(p.corners);
@@ -562,6 +497,67 @@ impl PaintSink for ComposeSession<'_> {
 }
 
 impl ComposeSession<'_> {
+    const fn lowering(&self) -> Lowering<'_> {
+        Lowering {
+            transform: &self.composer.transform,
+            display: &self.out.display,
+        }
+    }
+
+    /// The part of `whole` that can be seen (inside the surface and the active clip), or `None`
+    /// where nothing was cut, which keeps the common unclipped view on its exact path: an
+    /// intersection's `(min + size) - min` is not exact in general.
+    fn seen(&self, whole: Rect) -> Option<Rect> {
+        let surface = self.out.display.physical;
+        let mut clipped = whole.clamp_to(Rect::new(0.0, 0.0, surface.x as f32, surface.y as f32));
+        if let Some(scissor) = self.composer.clip.scissor() {
+            clipped = clipped.clamp_to(scissor.into());
+        }
+        (clipped != whole).then_some(clipped)
+    }
+
+    /// The rounded clips in force that cut a draw reaching the pixels `visible`: none where each
+    /// clip of the chain covers every pixel center there whole; the chain otherwise. The chain's
+    /// whole rect answers most draws, the clips' own test the rest.
+    fn clip_chain(&mut self, visible: URect) -> ClipChain {
+        let Some(frame) = self.composer.clip.top() else {
+            return ClipChain::NONE;
+        };
+        if frame.chain.len == 0 {
+            return ClipChain::NONE;
+        }
+        let centers = Rect::from(visible).deflated(0.5);
+        // Innermost first: a draw near an edge most often crosses the nearest clip's.
+        let whole = frame.whole.contains_rect(centers)
+            || self.out.rounded_clips[frame.chain.range()]
+                .iter()
+                .rev()
+                .all(|clip| clip.holds(centers));
+        if whole {
+            ClipChain::NONE
+        } else {
+            self.out.clips_drawn = true;
+            ClipChain::new(frame.chain)
+        }
+    }
+
+    const fn ordering(&mut self) -> Ordering<'_> {
+        Ordering {
+            order: &mut self.composer.order,
+            clip: &self.composer.clip,
+            out: &mut *self.out,
+        }
+    }
+
+    /// Ends the session: closes the trailing text batch and draw group, which the buffer's last
+    /// rows wait on. Explicit, as `BufWriter::flush` is beside its drop. Refused: the work in
+    /// `Drop`, which a `let _ =` ran at once and a held session ran wherever its scope ended.
+    pub(crate) fn finish(mut self) {
+        let mut ordering = self.ordering();
+        ordering.close_batch();
+        ordering.flush(GroupClose::End);
+    }
+
     /// How near its shape's edge, physical px, a shaped image's edge lies on it, so the shape
     /// alone fades it: a decal there would fade the edge twice. The image's rect comes from the
     /// logical fit and the shape's from its own points, two f32 paths whose shared edges part by a

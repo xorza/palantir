@@ -1,17 +1,20 @@
 //! One plane's layout output.
 
+use std::hash::{Hash as _, Hasher as _};
+use std::iter;
+
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::span::Span;
+use crate::layout::intrinsic::len_req::LenReq;
 use crate::layout::measure_cols::MeasureCols;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::offer::OfferClass;
 use crate::primitives::math::float_hash::FloatHash;
 use crate::scene::tree::Tree;
 use crate::text::shaped_text::ShapedText;
-use std::hash::{Hash as _, Hasher as _};
-use std::iter;
 
 /// Per-layer layout output: the SoA columns, indexed by `NodeId.0`, that the encoder and hit index
 /// read after layout. Intermediate scratch lives on `LayoutScratch`; capacity is reused across
@@ -23,6 +26,9 @@ pub(crate) struct PlaneLayout {
     /// follow from beside its authoring and its own rect.
     pub(crate) offer_classes: Vec<OfferClass>,
     pub(crate) scroll_content: Vec<Size>,
+    /// Per node, the least extent its content leaves it on each axis, margin-inclusive: what a
+    /// grid's `Hug` or `Fill` track around it does not go below.
+    pub(crate) content_floors: Vec<Size>,
     /// Flat per-frame buffer of shaped text runs, indexed via `text_spans[node]`. Leaf text appends
     /// during measure (it drives desired size); container text after arrange, against its final padded
     /// width.
@@ -43,8 +49,9 @@ impl PlaneLayout {
             scroll_content,
             text_shapes,
             text_spans,
-            // Both written again by `finish` once the rects are.
+            // Written again by `finish` once the rects are.
             offer_classes: _,
+            content_floors: _,
             output_hash: _,
         } = self;
         rect.clear();
@@ -63,8 +70,9 @@ impl PlaneLayout {
         self.output_hash
     }
 
-    /// Fills [`Self::offer_classes`] from what `measure` left and hashes it with the final rects: the
-    /// one writer of both, which `LayoutEngine::run` calls once a plane's rects are final.
+    /// Fills [`Self::offer_classes`] and [`Self::content_floors`] from what `measure` left and
+    /// hashes the classes with the final rects: the one writer of all three, which
+    /// `LayoutEngine::run` calls once a plane's rects are final.
     ///
     /// The rects under `FloatHash`'s visual canonicalization, the tolerance the cascade's per-node check
     /// (`CascadeInputHash::finish`) reads each rect under: a shift that check reads as held would
@@ -76,6 +84,20 @@ impl PlaneLayout {
             iter::zip(&measure.stable_from, &measure.available)
                 .map(|(&stable_from, &available)| OfferClass::new(stable_from, available)),
         );
+        self.content_floors.clear();
+        self.content_floors
+            .extend(
+                iter::zip(&measure.intrinsics, &measure.floor).map(|(intrinsics, floor)| {
+                    // A width no grid asked for is not worked out.
+                    let min_content = intrinsics[LenReq::MinContent.slot(Axis::X)];
+                    let w = if min_content.is_nan() {
+                        floor.w
+                    } else {
+                        min_content
+                    };
+                    Size::new(w, floor.h)
+                }),
+            );
         let mut h = Hasher::new();
         h.write_usize(self.rect.len());
         for (rect, class) in iter::zip(&self.rect, &self.offer_classes) {

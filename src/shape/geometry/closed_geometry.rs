@@ -4,7 +4,6 @@
 use crate::common::hash::Hasher;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::shadow::{Shadow, ShadowKind};
 use crate::shape::geometry::box_geometry::{BoxGeometry, PlacedBox};
 use crate::shape::geometry::triangle_geometry::{PlacedTriangle, TriangleGeometry};
@@ -40,6 +39,14 @@ impl PlacedClosed {
         match self {
             Self::Box(placed) => placed.rect.is_paint_empty(),
             Self::Triangle(_) => false,
+        }
+    }
+
+    /// The shape's covering rect, which its gradient, image and effect span.
+    pub(crate) fn bounds(self) -> Rect {
+        match self {
+            Self::Box(placed) => placed.rect,
+            Self::Triangle(placed) => placed.bbox(),
         }
     }
 }
@@ -105,23 +112,11 @@ impl ClosedGeometry {
             }
         }
     }
-}
 
-impl NanCheck for ClosedGeometry {
-    fn has_nan(&self) -> bool {
+    pub(crate) fn has_nan(&self) -> bool {
         match self {
             Self::Box(geometry) => geometry.has_nan(),
             Self::Triangle(geometry) => geometry.has_nan(),
-        }
-    }
-}
-
-impl PlacedClosed {
-    /// The shape's covering rect, which its gradient, image and effect span.
-    pub(crate) fn bounds(self) -> Rect {
-        match self {
-            Self::Box(placed) => placed.rect,
-            Self::Triangle(placed) => placed.bbox(),
         }
     }
 }

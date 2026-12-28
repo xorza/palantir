@@ -4,15 +4,17 @@ use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Axis, Border, Button, Chrome, ColorEffect, Configure, CubicBezier, EffectName, EffectPaint,
-    EffectParams, EffectSource, Justify, LineCap, LineJoin, PaintAnimation, PaintRepeat, Panel,
-    Rect, Reduction, RgbaF32, Scroll, Shape, Size, SizeSpec, Sizing, Stroke, Text, TextStyle,
-    TextWrap, Ui, VAlign, WidgetId, fmt,
+    Assets, Axis, Border, Button, Chrome, ClipMode, ColorEffect, Configure, CubicBezier,
+    EffectName, EffectPaint, EffectParams, EffectSource, Justify, LineCap, LineJoin,
+    PaintAnimation, PaintRepeat, Panel, Rect, Reduction, Response, RgbaF32, Scroll, Shape, Size,
+    SizeSpec, Sizing, Stroke, Text, TextStyle, TextWrap, VAlign, WidgetId, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::catalog;
 use crate::entry::{Entry, PageKind, source};
+use crate::frame_counts::FrameCounts;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
@@ -24,6 +26,7 @@ pub(crate) const ENTRY: &Entry = &Entry {
     blurb: "What palantir is, and small apps made with it.",
     gestures: &[],
     source: source!("src/home/mod.rs"),
+    prepare,
     show,
 };
 
@@ -45,7 +48,7 @@ const TRAILS: EffectName<Sky, ColorEffect> =
 const DRAW: Duration = Duration::from_secs(8);
 
 #[derive(Debug)]
-struct Home {
+pub(crate) struct Home {
     counter: Counter,
     code: Listing,
     opened: Option<Opened>,
@@ -55,7 +58,7 @@ impl Default for Home {
     fn default() -> Self {
         Self {
             counter: Counter::default(),
-            code: Listing::of(ENTRY.source, "record"),
+            code: Listing::of(ENTRY.source, None, "record"),
             opened: None,
         }
     }
@@ -65,8 +68,7 @@ impl Default for Home {
 #[derive(Clone, Copy, Debug)]
 struct Opened {
     at: Duration,
-    recorded: u64,
-    painted: u64,
+    frames: FrameCounts,
 }
 
 /// The app of palantir's own first example, its code shown beside it.
@@ -76,53 +78,63 @@ struct Counter {
 }
 
 impl Counter {
-    fn record(&mut self, ui: &mut Ui) {
+    fn record(&self, ui: &mut Ui) {
         let clicks = fmt!(ui, "clicks: {}", self.clicks);
         Text::new(clicks).show(ui);
-        if Button::new().label("click me").show(ui).clicked() {
-            self.clicks += 1;
-        }
+        Button::new()
+            .label("click me")
+            .show(ui)
+            .on_click(ui, |_| Action::Count);
     }
 }
 
-fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
-    if !ui.has_effect(TRAILS) {
-        let trails = EffectSource::new(include_str!("trails.wgsl"));
-        ui.load_effect(TRAILS, trails)
-            .expect("the page's effect meets the contract");
+impl Home {
+    /// A click of the counter's button.
+    pub(crate) const fn count(&mut self) {
+        self.counter.clicks += 1;
     }
-    ui.with_singleton::<Home, _>(|ui, home| {
-        let opened = *home.opened.get_or_insert_with(|| Opened {
-            at: ui.now(),
-            recorded: ui.record_frame_idx(),
-            painted: ui.render_frame_idx(),
-        });
-        let id = WidgetId::from_hash("showcase::home::page");
-        let narrow = ui.tracked_size(id).is_some_and(|size| size.w < NARROW);
-        if narrow {
-            Scroll::vertical()
-                .id(id)
-                .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    Panel::vstack().size(SizeSpec::FILL_W).show(ui, |ui| {
-                        hero(ui, app, k, home, opened, Axis::Y);
-                        samples(ui, app, k, opened);
-                    });
+}
+
+pub(crate) fn load(assets: &mut Assets) {
+    let trails = EffectSource::new(include_str!("trails.wgsl"));
+    assets
+        .load_effect(TRAILS, trails)
+        .expect("the page's effect meets the contract");
+}
+
+fn prepare(app: &mut AppState) {
+    let (at, frames) = (app.now, app.frames);
+    app.home.opened.get_or_insert(Opened { at, frames });
+}
+
+fn show(ui: &mut Ui, app: &AppState, k: Kit) {
+    let home = &app.home;
+    let opened = home.opened.expect("prepared");
+    let id = WidgetId::from_hash("showcase::home::page");
+    let narrow = ui.tracked_size(id).is_some_and(|size| size.w < NARROW);
+    if narrow {
+        Scroll::vertical()
+            .id(id)
+            .size(SizeSpec::FILL)
+            .show(ui, |ui| {
+                Panel::vstack().size(SizeSpec::FILL_W).show(ui, |ui| {
+                    hero(ui, app, k, home, opened, Axis::Y);
+                    samples(ui, app, k, opened);
                 });
-        } else {
-            Panel::vstack().id(id).size(SizeSpec::FILL).show(ui, |ui| {
-                hero(ui, app, k, home, opened, Axis::X);
-                samples(ui, app, k, opened);
             });
-        }
-    });
+    } else {
+        Panel::vstack().id(id).size(SizeSpec::FILL).show(ui, |ui| {
+            hero(ui, app, k, home, opened, Axis::X);
+            samples(ui, app, k, opened);
+        });
+    }
 }
 
 /// The page's width under which the example goes below the pitch and the page scrolls.
 const NARROW: f32 = 900.0;
 
 /// The pitch and the example over the sky, side by side along x or one under the other along y.
-fn hero(ui: &mut Ui, app: &mut AppState, k: Kit, home: &mut Home, opened: Opened, axis: Axis) {
+fn hero(ui: &mut Ui, app: &AppState, k: Kit, home: &Home, opened: Opened, axis: Axis) {
     let (stack, height, words) = match axis {
         Axis::X => (Panel::hstack(), Sizing::FILL, 0.5),
         Axis::Y => (Panel::vstack(), Sizing::HUG, 0.66),
@@ -130,7 +142,7 @@ fn hero(ui: &mut Ui, app: &mut AppState, k: Kit, home: &mut Home, opened: Opened
     Panel::zstack()
         .id_salt("hero")
         .size((Sizing::FILL, height))
-        .clip_rect()
+        .clip(ClipMode::Rect)
         .show(ui, |ui| {
             let sky = Sky {
                 pole: Vec2::new(0.66, 0.46),
@@ -162,7 +174,7 @@ fn hero(ui: &mut Ui, app: &mut AppState, k: Kit, home: &mut Home, opened: Opened
         });
 }
 
-fn pitch(ui: &mut Ui, app: &mut AppState, k: Kit) {
+fn pitch(ui: &mut Ui, app: &AppState, k: Kit) {
     Panel::vstack()
         .id_salt("pitch")
         .size(SizeSpec::FILL_W)
@@ -184,13 +196,15 @@ fn pitch(ui: &mut Ui, app: &mut AppState, k: Kit) {
                 .show(ui);
             Panel::hstack().gap(M.space.md).show(ui, |ui| {
                 let accent = app.appearance.accent_button(ui.color_scheme());
-                let sample = Button::new().label("Open a sample").style(&accent);
-                if sample.show(ui).clicked() {
-                    app.goto(Page::Telemetry);
-                }
-                if Button::new().label("Try a feature").show(ui).clicked() {
-                    app.goto(Page::Shadows);
-                }
+                Button::new()
+                    .label("Open a sample")
+                    .style(&accent)
+                    .show(ui)
+                    .on_click(ui, |_| Action::Goto(Page::Telemetry));
+                Button::new()
+                    .label("Try a feature")
+                    .show(ui)
+                    .on_click(ui, |_| Action::Goto(Page::Shadows));
             });
             Text::new("cargo add palantir")
                 .style(&k.t.mono(k.t.ink_dim))
@@ -199,7 +213,7 @@ fn pitch(ui: &mut Ui, app: &mut AppState, k: Kit) {
 }
 
 /// The counter over the code it was recorded by.
-fn example(ui: &mut Ui, k: Kit, home: &mut Home) {
+fn example(ui: &mut Ui, k: Kit, home: &Home) {
     let card = k.t.card();
     let fill = k.t.ground.with_alpha(0.86);
     Panel::vstack()
@@ -216,12 +230,16 @@ fn example(ui: &mut Ui, k: Kit, home: &mut Home) {
                 .show(ui, |ui| home.counter.record(ui));
             Panel::zstack()
                 .id_salt("code")
-                .size((Sizing::FILL, Sizing::fixed(CODE_H)))
-                .show(ui, |ui| home.code.show(ui, k, &[], None));
+                .size((Sizing::FILL, CODE_H))
+                .show(ui, |ui| home.code.show(ui, k, &[], None, code));
         });
 }
 
-/// The counter's five lines and the listing's own padding.
+fn code(app: &mut AppState) -> String {
+    app.home.code.text(&[])
+}
+
+/// The counter's four lines and the listing's own padding.
 const CODE_H: f32 = 132.0;
 
 const SAMPLES: [Sample; 4] = [
@@ -255,7 +273,7 @@ struct Sample {
     picture: fn(&mut Ui, Pens),
 }
 
-fn samples(ui: &mut Ui, app: &mut AppState, k: Kit, opened: Opened) {
+fn samples(ui: &mut Ui, app: &AppState, k: Kit, opened: Opened) {
     Panel::vstack()
         .id_salt("samples")
         .size(SizeSpec::FILL_W)
@@ -279,9 +297,7 @@ fn samples(ui: &mut Ui, app: &mut AppState, k: Kit, opened: Opened) {
                 .gap(M.space.lg)
                 .show(ui, |ui| {
                     for sample in &SAMPLES {
-                        if card(ui, app, k, sample) {
-                            app.goto(sample.page);
-                        }
+                        card(ui, app, k, sample).on_click(ui, move |_| Action::Goto(sample.page));
                     }
                 });
         });
@@ -294,11 +310,11 @@ fn count(ui: &mut Ui, k: Kit, opened: Opened) {
     let line = if ui.reductions().motion == Reduction::Reduced {
         ui.intern("The trails stand still, as the system asks.")
     } else if ui.now() < ends {
-        ui.request_repaint_after(ends - ui.now());
+        let left = ends - ui.now();
+        ui.request_repaint_after(left);
         ui.intern("The trails are drawn as they are painted: nothing records.")
     } else {
-        let painted = ui.render_frame_idx() - opened.painted;
-        let recorded = ui.record_frame_idx() - opened.recorded;
+        let FrameCounts { recorded, painted } = FrameCounts::of(ui).since(opened.frames);
         fmt!(ui, "Frames painted: {painted}, recorded: {recorded}.")
     };
     Text::new(line).style(&k.t.caption()).show(ui);
@@ -308,14 +324,14 @@ const CARD_H: f32 = 136.0;
 /// Where a card's picture lies.
 const PICTURE: Rect = Rect::new(16.0, 16.0, 132.0, 60.0);
 
-/// A sample's card, one button; whether it was clicked.
-fn card(ui: &mut Ui, app: &AppState, k: Kit, sample: &Sample) -> bool {
+/// A sample's card, one button.
+fn card(ui: &mut Ui, app: &AppState, k: Kit, sample: &Sample) -> Response {
     let entry = catalog::entry(sample.page);
     let look = &app.appearance.quiet(ui.color_scheme()).preset;
     Button::new()
         .id(WidgetId::from_hash(("showcase::home", sample.page)))
         .style(look)
-        .size((Sizing::FILL, Sizing::fixed(CARD_H)))
+        .size((Sizing::FILL, CARD_H))
         .padding(0.0)
         .show_with(ui, |ui, _| {
             let pens = Pens {
@@ -332,7 +348,6 @@ fn card(ui: &mut Ui, app: &AppState, k: Kit, sample: &Sample) -> bool {
             say(sample.line, k.t.caption(), 110.0);
         })
         .response
-        .clicked()
 }
 
 /// What a picture is drawn with: its subject, and what stands around it.
@@ -438,9 +453,10 @@ mod tests {
     use std::time::Duration;
 
     use palantir::glam::UVec2;
-    use palantir::{Harness, Preference, Reduction, UiPreferences};
+    use palantir::{Harness, Preference, Reduction};
 
     use crate::home::DRAW;
+    use crate::look::tokens::M;
     use crate::page::Page;
     use crate::shell::Shell;
 
@@ -454,8 +470,11 @@ mod tests {
     /// The page asks for one record, as the trails end, and for no frame after it.
     #[test]
     fn no_frame_follows_the_trails() {
-        let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
-        let mut shell = Shell::open(Page::Home);
+        let mut h = Harness::builder(UVec2::new(1440, 900))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(Page::Home, h.assets());
         h.frame_app(&mut shell);
         let report = h.frame_app(&mut shell);
         assert!(!report.repaint_requested);
@@ -470,13 +489,13 @@ mod tests {
     /// Under reduced motion the trails stand from the start: no frame is asked for at all.
     #[test]
     fn reduced_motion_draws_the_trails_at_once() {
-        let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
-        let mut shell = Shell::open(Page::Home);
+        let mut h = Harness::builder(UVec2::new(1440, 900))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(Page::Home, h.assets());
+        shell.app.settings.preferences.motion = Preference::Fixed(Reduction::Reduced);
         h.frame_app(&mut shell);
-        h.ui_mut().set_preferences(UiPreferences {
-            motion: Preference::Fixed(Reduction::Reduced),
-            ..UiPreferences::default()
-        });
         for _ in 0..3 {
             h.advance(Duration::from_millis(16));
             h.frame_app(&mut shell);
@@ -484,5 +503,27 @@ mod tests {
         let report = h.frame_app(&mut shell);
         assert!(!report.repaint_requested);
         assert_eq!(report.repaint_at, None);
+    }
+
+    /// "Copy" stands past the end of the code beside it, by its own margin, on a page too narrow for
+    /// the code's longest line: none of it runs under the button.
+    #[test]
+    fn copy_covers_no_code() {
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(Page::Home, h.assets());
+        for _ in 0..2 {
+            h.frame_app(&mut shell);
+        }
+        let rect_of = |text: &str| {
+            let found = h.widgets(Some(text));
+            assert_eq!(found.len(), 1, "one widget shows {text}: {found:?}");
+            found[0].rect
+        };
+        let code = rect_of("Text::new(");
+        let copy = rect_of("Copy");
+        assert_eq!(code.max().x, copy.min.x - M.space.sm);
     }
 }

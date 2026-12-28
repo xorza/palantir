@@ -1,7 +1,9 @@
 //! What the body costs while closed, who owns the open flag, the first-reveal snap, and the keys
 //! that toggle a header.
 
-use crate::theme::Theme;
+use std::f32::consts;
+use std::time;
+
 use glam::{UVec2, Vec2};
 
 use crate::animation::animation_spec::AnimationSpec;
@@ -15,18 +17,18 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain::test_internals::assert_close;
 use crate::scene::layer::Layer;
+use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::expander::ExpanderTheme;
 use crate::theme::look::slot_defaults::SlotDefaults;
-use crate::ui::Ui;
+use crate::ui::edit::Edit;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
 use crate::widgets::block::Block;
-use crate::widgets::expander::{Expander, ExpanderState};
+use crate::widgets::expander::{Expander, ExpanderState, SLOT_OPEN};
 use crate::widgets::scroll::Scroll;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
-use std::f32::consts;
-use std::time;
 
 const SURFACE: UVec2 = UVec2::new(320, 240);
 
@@ -46,17 +48,63 @@ fn label() -> WidgetId {
     root().with("body").with("inner")
 }
 
-fn frame(h: &mut Harness, start_open: bool) -> bool {
-    h.frame_value(|ui| {
-        Expander::new("section")
-            .id(root())
-            .start_open(start_open)
-            .show(ui, |ui| {
-                Text::new("body").id(label()).show(ui);
-            })
-            .response
-            .clicked()
-    })
+fn section(ui: &mut Ui, start_open: bool) {
+    Expander::new("section")
+        .id(root())
+        .start_open(start_open)
+        .show(ui, |ui| {
+            Text::new("body").id(label()).show(ui);
+        });
+}
+
+fn frame(h: &mut Harness, start_open: bool) {
+    h.frame(|ui| section(ui, start_open));
+}
+
+/// How open the last frame showed the section, 0 to 1.
+fn openness(h: &mut Harness) -> f32 {
+    let open = f32::from(Expander::is_open(h.ui(), root()));
+    let shown = h.ui_mut().animation_mut().shown(header(), SLOT_OPEN);
+    shown.unwrap_or(open).clamp(0.0, 1.0)
+}
+
+/// Every toggle is one whole edit, by a click and by each of the header's keys, and a section that
+/// `start_open` opens closes on its first: the app hears `false`. Space and Enter work a focused
+/// header alone, and a click that finds it disabled is none.
+#[test]
+fn a_toggle_says_whether_the_section_is_open() {
+    let mut h = Harness::acting::<Edit<bool>>(SURFACE);
+    let mut heard = true;
+    let mut frame = |h: &mut Harness<Edit<bool>>, disabled: bool| {
+        h.frame_over(&mut heard, |ui, _| {
+            Expander::new("section")
+                .id(root())
+                .start_open(true)
+                .disabled(disabled)
+                .show(ui, |_| {})
+                .response
+                .on_event(ui, |edit| edit);
+        })
+    };
+    let step = |open: bool| [Edit::Changed(open), Edit::Committed(open)];
+    frame(&mut h, false);
+    for key in [Key::Char(' '), Key::Enter] {
+        h.key(key);
+        assert_eq!(frame(&mut h, false), [], "{key:?} on an unfocused header");
+    }
+    h.click(header());
+    assert_eq!(frame(&mut h, false), step(false), "a click");
+    h.ui_mut().set_focus(header());
+    frame(&mut h, false);
+    for (key, open) in [(Key::Char(' '), true), (Key::Enter, false)] {
+        h.key(key);
+        assert_eq!(frame(&mut h, false), step(open), "{key:?}");
+        assert_eq!(Expander::is_open(h.ui(), root()), open);
+    }
+    frame(&mut h, true);
+    h.advance_past_double_click();
+    h.click(header());
+    assert_eq!(frame(&mut h, true), [], "disabled");
 }
 
 /// A closed section records nothing below its header.
@@ -104,7 +152,7 @@ fn a_closed_body_is_not_recorded_and_an_open_one_is() {
     h.prime(2, |ui| {
         Expander::new("section")
             .id(root())
-            .default_size((Sizing::fixed(100.0), Sizing::HUG))
+            .default_size((100.0, Sizing::HUG))
             .show(ui, |_| {});
     });
     assert_eq!(
@@ -132,7 +180,7 @@ fn an_untouched_section_mints_no_state_row() {
         .state::<ExpanderState>(header())
         .copied()
         .expect("the toggle wrote a row");
-    assert!(row.open, "the click opened it");
+    assert_eq!(row.open, Some(true), "the click opened it");
 }
 
 /// A click toggles and the revealed body records on the same frame.
@@ -144,15 +192,12 @@ fn a_click_toggles_and_reveals_on_the_same_frame() {
     assert!(h.rect(body()).is_none());
 
     h.click(header());
-    let open = h.frame_value(|ui| {
-        Expander::new("section")
-            .id(root())
-            .show(ui, |ui| {
-                Text::new("body").id(label()).show(ui);
-            })
-            .openness
-    });
-    assert_eq!(open, 1.0, "the reveal snapped, having no height to tween");
+    frame(&mut h, false);
+    assert_eq!(
+        openness(&mut h),
+        1.0,
+        "the reveal snapped, having no height to tween"
+    );
     assert!(
         h.rect(body()).is_some(),
         "the body recorded on the frame the click landed",
@@ -168,25 +213,6 @@ fn a_click_toggles_and_reveals_on_the_same_frame() {
     assert!(h.rect(body()).is_none(), "a second click closed it again");
 }
 
-#[test]
-fn a_click_on_the_frame_it_is_disabled_does_not_toggle() {
-    let mut h = Harness::mono(SURFACE);
-    frame(&mut h, false);
-    frame(&mut h, false);
-    h.click(header());
-    let open = h.frame_value(|ui| {
-        Expander::new("section")
-            .id(root())
-            .disabled(true)
-            .show(ui, |ui| {
-                Text::new("body").id(label()).show(ui);
-            })
-            .openness
-    });
-    assert_eq!(open, 0.0, "the disabled header ignored the click");
-    assert!(h.rect(body()).is_none());
-}
-
 /// `keep_body` keeps a collapsed body's ids live (and its `TextEdit` text) at a record per frame.
 #[test]
 fn keep_body_records_a_collapsed_body_and_holds_its_state() {
@@ -198,9 +224,8 @@ fn keep_body_records_a_collapsed_body_and_holds_its_state() {
             .start_open(open)
             .keep_body(true)
             .show(ui, |ui| {
-                TextEdit::new(text)
-                    .id(label())
-                    .size((Sizing::FILL, Sizing::fixed(20.0)))
+                TextEdit::live(ui, label(), text)
+                    .size((Sizing::FILL, 20.0))
                     .show(ui);
             });
     };
@@ -250,12 +275,12 @@ fn open_close_and_is_open_drive_it_from_outside() {
     h.frame(record);
     assert!(!Expander::is_open(h.ui(), root()), "a click closes it");
 
-    Expander::open(h.ui_mut(), root());
+    h.command(|commands| Expander::open(commands, root()));
     h.prime(2, record);
     assert!(Expander::is_open(h.ui(), root()));
     assert!(h.rect(body()).is_some(), "open reveals the body");
 
-    Expander::close(h.ui_mut(), root());
+    h.command(|commands| Expander::close(commands, root()));
     h.prime(2, record);
     assert!(!Expander::is_open(h.ui(), root()));
     assert!(h.rect(body()).is_none(), "close hides the body");
@@ -279,33 +304,29 @@ fn the_first_reveal_snaps_and_the_next_one_animates() {
             .style(&theme)
             .show(ui, |ui| {
                 Text::new("body").id(label()).show(ui);
-            })
-            .openness
+            });
     };
-    h.prime(2, |ui| {
-        record(ui);
-    });
+    h.prime(2, &mut record);
 
     h.click(header());
+    h.frame(&mut record);
     assert_eq!(
-        h.frame_value(&mut record),
+        openness(&mut h),
         1.0,
         "no height was known, so the reveal snapped whole",
     );
-    h.advance_frames(2, time::Duration::from_millis(16), |ui| {
-        record(ui);
-    });
+    h.advance_frames(2, time::Duration::from_millis(16), &mut record);
 
     h.advance_past_double_click();
-    h.frame(|ui| {
-        record(ui);
-    });
+    h.frame(&mut record);
     h.click(header());
     // The click frame has no elapsed time; the next shows the tween.
-    assert_eq!(h.frame_value(&mut record), 1.0);
+    h.frame(&mut record);
+    assert_eq!(openness(&mut h), 1.0);
     h.advance(time::Duration::from_millis(16));
     // `MEDIUM` is 200 ms ease-out cubic: at 16 ms (1 − 16/200)³ = 0.778688 is left.
-    assert_eq!(h.frame_value(&mut record), 0.778688);
+    h.frame(&mut record);
+    assert_eq!(openness(&mut h), 0.778688);
 }
 
 /// An underdamped close swings below 0 and back above it. The body stays recorded through the
@@ -332,23 +353,18 @@ fn a_spring_close_keeps_the_body_until_it_rests() {
             .start_open(true)
             .show(ui, |ui| {
                 Text::new("body").id(label()).show(ui);
-            })
-            .openness
+            });
     };
-    h.prime(2, |ui| {
-        record(ui);
-    });
+    h.prime(2, &mut record);
     h.click(header());
-    assert_eq!(
-        h.frame_value(&mut record),
-        1.0,
-        "the click frame has no elapsed time"
-    );
+    h.frame(&mut record);
+    assert_eq!(openness(&mut h), 1.0, "the click frame has no elapsed time");
 
     let tick = time::Duration::from_millis(16);
     for frame in 1..=200 {
         h.advance(tick);
-        let openness = h.frame_value(&mut record);
+        h.frame(&mut record);
+        let openness = openness(&mut h);
         assert!((0.0..=1.0).contains(&openness), "frame {frame}: {openness}");
         assert_eq!(h.rect(body()).is_some(), frame < 193, "frame {frame}");
         match frame {
@@ -360,31 +376,6 @@ fn a_spring_close_keeps_the_body_until_it_rests() {
     }
 }
 
-/// Space and Enter toggle a focused header, nothing else, and its response reads them as the
-/// click a pointer would make.
-#[test]
-fn space_and_enter_toggle_a_focused_header() {
-    for key in [Key::Char(' '), Key::Enter] {
-        let mut h = Harness::mono(SURFACE);
-        frame(&mut h, false);
-        frame(&mut h, false);
-
-        h.ui_mut().clear_focus();
-        h.key(key);
-        assert!(!frame(&mut h, false), "{key:?} clicked an unfocused header");
-        assert!(
-            h.rect(body()).is_none(),
-            "{key:?} moved an unfocused header",
-        );
-
-        h.ui_mut().set_focus(header());
-        frame(&mut h, false);
-        h.key(key);
-        assert!(frame(&mut h, false), "{key:?} clicks a focused header");
-        assert!(h.rect(body()).is_some(), "{key:?} opened a focused header");
-    }
-}
-
 /// A header the keyboard focuses wears its ring in the control's corners, 4 px on the stock theme,
 /// though it draws nothing else at rest.
 #[test]
@@ -393,7 +384,7 @@ fn a_focused_header_at_rest_takes_a_round_ring() {
     frame(&mut h, false);
     h.key(Key::Tab);
     frame(&mut h, false);
-    assert_eq!(h.ui().focus(), Some(header()));
+    assert_eq!(h.ui().focused(), Some(header()));
     let node = h.node_of(header()).expect("the header records").node;
     let row = h.ui().tree(Layer::Main).chrome(node).expect("a ringed row");
     assert!(row.ring);
@@ -470,35 +461,30 @@ fn a_settling_reveal_stores_the_whole_height() {
                     } else {
                         Text::new("body").id(label()).show(ui);
                     }
-                })
-                .openness
+                });
         };
-        h.prime(2, |ui| {
-            record(ui);
-        });
+        h.prime(2, &mut record);
         let tick = time::Duration::from_millis(16);
-        let toggle = |h: &mut Harness, record: &mut dyn FnMut(&mut Ui) -> f32| {
+        let toggle = |h: &mut Harness, record: &mut dyn FnMut(&mut Ui)| {
             h.advance_past_double_click();
-            h.frame(|ui| {
-                record(ui);
-            });
+            h.frame(&mut *record);
             h.click(header());
-            h.frame_value(&mut *record)
+            h.frame(&mut *record);
+            openness(h)
         };
 
         toggle(&mut h, &mut record);
-        h.advance_frames(2, tick, |ui| {
-            record(ui);
-        });
+        h.advance_frames(2, tick, &mut record);
         assert_eq!(h.layout_rect(body()).unwrap().size.h, whole);
 
-        let mut openness = toggle(&mut h, &mut record);
+        let mut shown = toggle(&mut h, &mut record);
         let mut frames = 0;
-        while openness > 0.0 {
+        while shown > 0.0 {
             let height = h.layout_rect(body()).unwrap().size.h;
-            assert_eq!(height, whole, "closing at {openness}");
+            assert_eq!(height, whole, "closing at {shown}");
             h.advance(tick);
-            openness = h.frame_value(&mut record);
+            h.frame(&mut record);
+            shown = openness(&mut h);
             frames += 1;
         }
         assert!(h.rect(body()).is_none());
@@ -506,58 +492,28 @@ fn a_settling_reveal_stores_the_whole_height() {
         assert_eq!(frames, 13);
 
         toggle(&mut h, &mut record);
-        while openness < 1.0 {
+        while shown < 1.0 {
             h.advance(tick);
-            openness = h.frame_value(&mut record);
+            h.frame(&mut record);
+            shown = openness(&mut h);
             let height = h.layout_rect(body()).unwrap().size.h;
-            assert_eq!(height, whole, "opening at {openness}");
+            assert_eq!(height, whole, "opening at {shown}");
         }
         let row = h.ui().state::<ExpanderState>(header()).copied().unwrap();
         assert_eq!(row.height, Some(whole), "the settle frame stored {row:?}");
     }
 }
 
-/// A `close` from inside the body stands, on the frame the section opens, by a click or by
-/// `start_open`, and on a later one, and the body reads the section open while it runs.
+/// The body of a section `start_open` opens reads it open on the frame it first records.
 #[test]
-fn a_close_from_the_body_stands() {
-    #[derive(Clone, Copy, Debug, PartialEq)]
-    enum Case {
-        Click,
-        StartOpen,
-        Steady,
-    }
-    for case in [Case::Click, Case::StartOpen, Case::Steady] {
-        let mut h = Harness::mono(SURFACE);
-        let record = |ui: &mut Ui, close: bool| {
-            Expander::new("section")
-                .id(root())
-                .start_open(case == Case::StartOpen)
-                .show(ui, |ui| {
-                    let open = Expander::is_open(ui, root());
-                    if close {
-                        Expander::close(ui, root());
-                    }
-                    open
-                })
-                .inner
-        };
-        if case != Case::StartOpen {
-            h.frame(|ui| {
-                record(ui, false);
-            });
-            h.click(header());
-        }
-        if case == Case::Steady {
-            h.prime(2, |ui| {
-                record(ui, false);
-            });
-        }
-        assert_eq!(h.frame_value(|ui| record(ui, true)), Some(true), "{case:?}");
-        assert!(!Expander::is_open(h.ui(), root()), "{case:?}");
-        h.prime(2, |ui| {
-            record(ui, false);
-        });
-        assert!(!Expander::is_open(h.ui(), root()), "{case:?}: stays closed");
-    }
+fn a_body_reads_its_section_open_from_the_first_frame() {
+    let mut h = Harness::mono(SURFACE);
+    let inner = h.frame_value(|ui| {
+        Expander::new("section")
+            .id(root())
+            .start_open(true)
+            .show(ui, |ui| Expander::is_open(ui, root()))
+            .inner
+    });
+    assert_eq!(inner, Some(true));
 }

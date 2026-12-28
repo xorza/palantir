@@ -1,22 +1,47 @@
 //! Scroll viewports in splitter panes. The outer horizontal splitter holds a vertical list; its
 //! right half splits vertically into a horizontal strip and a two-axis grid of buttons that zooms
-//! about the pointer, `Scroll::both().zoomable()`, its clicks hit-tested through the zoom.
+//! about the pointer, `Scroll::zoom_config`, its clicks hit-tested through the zoom.
 
+use std::fmt::{self as std_fmt, Display, Formatter};
+
+use palantir::glam::Vec2;
+use palantir::{
+    Border, Button, Chrome, Configure, DragValue, Panel, Scroll, SizeSpec, Sizing, SplitHalf,
+    SplitSize, Splitter, Text, UiCommands, WidgetId, ZoomConfig, fmt,
+};
+
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::scaffold;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::tokens::M;
-use palantir::glam::Vec2;
-use palantir::{
-    Border, Button, Chrome, Configure, Corners, DragValue, Panel, Scroll, SizeSpec, Sizing,
-    SplitHalf, SplitSize, Splitter, Text, Ui, WidgetId, fmt,
-};
-use std::fmt::{self as std_fmt, Display, Formatter};
 
 const ITEMS: u32 = 40;
 const SIDE: u32 = 24;
 
+/// What a person asks of the viewports.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ScrollAction {
+    /// Scroll this item of the list into view.
+    Reveal(u32),
+    /// Put the grid back at its corner, unzoomed.
+    ResetView,
+}
+
+impl ScrollAction {
+    pub(crate) fn apply(self, commands: &mut UiCommands) {
+        match self {
+            Self::Reveal(item) => Scroll::reveal(commands, list_id(), item_id(item)),
+            Self::ResetView => {
+                Scroll::set_zoom(commands, grid_id(), 1.0);
+                Scroll::set_offset(commands, grid_id(), Vec2::ZERO);
+            }
+        }
+    }
+}
+
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     h: SplitSize,
     v: SplitSize,
     clicked: Option<Cell>,
@@ -52,45 +77,44 @@ struct Cell {
     col: u32,
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    ui.with_singleton::<State, _>(|ui, s| split_panes(ui, k, s));
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
+    split_panes(ui, k, &app.pages.scroll);
 }
 
-fn split_panes(ui: &mut Ui, k: Kit, s: &mut State) {
-    // Recorded before the list, so a click reveals on the frame it lands.
-    let mut reveal = None;
+fn split_panes(ui: &mut Ui, k: Kit, s: &State) {
     scaffold::row(ui, |ui| {
-        DragValue::new(&mut s.reveal)
+        DragValue::new(s.reveal)
             .range(0.0..=f64::from(ITEMS - 1))
-            .size((Sizing::fixed(64.0), Sizing::HUG))
-            .show(ui);
-        if Button::new().label("Reveal").show(ui).clicked() {
-            let n = u32::try_from(s.reveal).expect("the field's range holds an index");
-            reveal = Some(item_id(n));
-        }
+            .size((64.0, Sizing::HUG))
+            .show(ui)
+            .on_change(ui, |v| Action::set(|pages| &mut pages.scroll.reveal, v));
+        let n = u32::try_from(s.reveal).expect("the field's range holds an index");
+        Button::new()
+            .label("Reveal")
+            .show(ui)
+            .on_click(ui, move |_| Action::Scroll(ScrollAction::Reveal(n)));
     });
-    let mut clicked = None;
-    Splitter::row(&mut s.h)
+    Splitter::row(s.h)
         .min_pane(120.0)
         .show(ui, |ui, half| match half {
             SplitHalf::First => pane(ui, k, "vertical", |ui| {
-                let mut list = Scroll::vertical().id(list_id());
-                if let Some(item) = reveal {
-                    list = list.reveal(item);
-                }
-                list.size(SizeSpec::FILL).gap(M.space.xs).show(ui, |ui| {
-                    for i in 0..ITEMS {
-                        Item {
-                            id: item_id(i),
-                            number: i,
-                            size: (Sizing::FILL, Sizing::fixed(28.0)),
+                Scroll::vertical()
+                    .id(list_id())
+                    .size(SizeSpec::FILL)
+                    .gap(M.space.xs)
+                    .show(ui, |ui| {
+                        for i in 0..ITEMS {
+                            Item {
+                                id: item_id(i),
+                                number: i,
+                                size: (Sizing::FILL, Sizing::fixed(28.0)),
+                            }
+                            .show(ui, k);
                         }
-                        .show(ui, k);
-                    }
-                });
+                    });
             }),
             SplitHalf::Second => {
-                Splitter::col(&mut s.v)
+                Splitter::col(s.v)
                     .min_pane(100.0)
                     .show(ui, |ui, half| match half {
                         SplitHalf::First => pane(ui, k, "horizontal", |ui| {
@@ -111,16 +135,15 @@ fn split_panes(ui: &mut Ui, k: Kit, s: &mut State) {
                         SplitHalf::Second => pane(ui, k, "two-axis, zoomable", |ui| {
                             Scroll::both()
                                 .id(grid_id())
-                                .zoomable()
+                                .zoom_config(ZoomConfig::default())
                                 .size(SizeSpec::FILL)
-                                .show(ui, |ui| grid(ui, &mut clicked));
+                                .show(ui, grid);
                         }),
-                    });
+                    })
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.scroll.v, v));
             }
-        });
-    if clicked.is_some() {
-        s.clicked = clicked;
-    }
+        })
+        .on_change(ui, |h| Action::set(|pages| &mut pages.scroll.h, h));
 
     scaffold::row(ui, |ui| {
         let sizes = fmt!(ui, "row {}  column {}", Shown(s.h), Shown(s.v));
@@ -132,10 +155,10 @@ fn split_panes(ui: &mut Ui, k: Kit, s: &mut State) {
         scaffold::readout(ui, k, "last click", click);
         let zoom = fmt!(ui, "{:.2}×", Scroll::zoom(ui, grid_id()));
         scaffold::readout(ui, k, "zoom", zoom);
-        if Button::new().label("Reset view").show(ui).clicked() {
-            Scroll::set_zoom(ui, grid_id(), 1.0);
-            Scroll::set_offset(ui, grid_id(), Vec2::ZERO);
-        }
+        Button::new()
+            .label("Reset view")
+            .show(ui)
+            .on_click(ui, |_| Action::Scroll(ScrollAction::ResetView));
     });
 }
 
@@ -169,7 +192,7 @@ impl Item {
             .size(self.size)
             .padding((M.space.md, M.space.xs))
             .chrome(
-                Chrome::rounded(k.t.raised, Corners::all(M.radius.control))
+                Chrome::rounded(k.t.raised, M.radius.control)
                     .with_border(Border::new(k.t.hairline, M.stroke.hairline)),
             )
             .show(ui, |ui| {
@@ -181,7 +204,7 @@ impl Item {
 }
 
 /// A grid of stock buttons, wider and taller than the pane, so it pans on both axes.
-fn grid(ui: &mut Ui, clicked: &mut Option<Cell>) {
+fn grid(ui: &mut Ui) {
     Panel::vstack().gap(M.space.xs).show(ui, |ui| {
         for row in 0..SIDE {
             Panel::hstack().id_salt(row).gap(M.space.xs).show(ui, |ui| {
@@ -189,15 +212,15 @@ fn grid(ui: &mut Ui, clicked: &mut Option<Cell>) {
                     // Formatted into the record arena, not a `String`, as this runs for every
                     // button every frame.
                     let label = fmt!(ui, "{row},{col}");
-                    if Button::new()
+                    let cell = Cell { row, col };
+                    Button::new()
                         .id_salt(col)
                         .label(label)
-                        .size((Sizing::fixed(56.0), Sizing::fixed(32.0)))
+                        .size((56.0, 32.0))
                         .show(ui)
-                        .clicked()
-                    {
-                        *clicked = Some(Cell { row, col });
-                    }
+                        .on_click(ui, move |_| {
+                            Action::set(|pages| &mut pages.scroll.clicked, Some(cell))
+                        });
                 }
             });
         }
@@ -218,11 +241,12 @@ impl Display for Shown {
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Action;
     use palantir::glam::UVec2;
-    use palantir::{ColorScheme, Harness, Metrics, Palette, Scroll, Ui};
+    use palantir::{Harness, Metrics, Scroll};
 
-    use crate::pages::scroll::{State, build, list_id};
-    use crate::scaffold::kit::Kits;
+    use crate::pages::scroll::list_id;
+    use crate::shell::Shell;
 
     /// Reveal pans the list the least that shows item 20, the field's start: its end, at
     /// 20 × (28 + 4) + 28 = 668 px down the content, meets the viewport's bottom. Item 0, above
@@ -230,20 +254,29 @@ mod tests {
     #[test]
     fn reveal_brings_the_item_into_view() {
         assert_eq!(Metrics::DEFAULT.space.xs, 4.0);
-        let k = Kits::default().kit(ColorScheme::Dark, &Palette::DARK);
-        let mut record = |ui: &mut Ui| build(ui, k);
-        let mut h = Harness::builder(UVec2::new(1000, 480)).mono().build();
-        h.frame(&mut record);
-        let offset = |h: &mut Harness| Scroll::offset(h.ui(), list_id()).y;
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
+        let page = Shell::page_idx("Scroll & zoom").unwrap();
+        let mut shell = Shell::open(page, h.assets());
+        h.frame_app(&mut shell);
+        let offset = |h: &mut Harness<Action>| Scroll::offset(h.window(), list_id()).y;
         assert_eq!(offset(&mut h), 0.0);
-        let view = h.ui().response_for(list_id()).layout_rect.unwrap().size.h;
+        let view = h
+            .shown()
+            .response_for(list_id())
+            .layout_rect
+            .unwrap()
+            .size
+            .h;
         h.click("Reveal");
-        h.frame(&mut record);
+        h.frame_app(&mut shell);
         assert_eq!(offset(&mut h), 668.0 - view);
 
-        h.ui_mut().with_singleton::<State, _>(|_, s| s.reveal = 0);
+        shell.app.pages.scroll.reveal = 0;
         h.click("Reveal");
-        h.frame(&mut record);
+        h.frame_app(&mut shell);
         assert_eq!(offset(&mut h), 0.0);
     }
 }

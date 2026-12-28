@@ -7,7 +7,7 @@ use crate::primitives::math::domain;
 use crate::widgets::splitter::split_half::SplitHalf;
 
 /// How a split shares its extent along its axis between its two panes: the value a
-/// [`Splitter`](crate::Splitter) binds, and each split of a [`DockState`](crate::DockState).
+/// [`Splitter`](crate::Splitter) shows, and each split of a [`DockState`](crate::DockState).
 ///
 /// A ratio grows both panes with the split; a fixed size keeps one pane at its pixels and gives
 /// the other every pixel the split gains or loses, as WPF sizes a sidebar as a pixel column
@@ -60,6 +60,21 @@ impl SplitSize {
                     SplitHalf::Second => span - first,
                 },
             },
+        }
+    }
+
+    /// The first pane's extent at this size in a `span`.
+    pub(super) const fn first_of(self, span: f32) -> f32 {
+        match self {
+            Self::Ratio(ratio) => ratio * span,
+            Self::Fixed {
+                half: SplitHalf::First,
+                px,
+            } => px,
+            Self::Fixed {
+                half: SplitHalf::Second,
+                px,
+            } => span - px,
         }
     }
 

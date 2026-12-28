@@ -1,55 +1,42 @@
 //! Reduced power, as the system's saver mode asks or a preference picks: one value a frame.
 
+use std::cell::Cell;
+use std::num::NonZeroU32;
 use std::time::Duration;
 
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::preference::Preference;
 use crate::primitives::reduction::{Reduction, Reductions};
-use crate::ui::Ui;
 use crate::ui::frame_report::FrameProcessing;
+use crate::ui::internals::Ui;
 use crate::ui::tests::support::SURFACE;
-use crate::ui::ui_preferences::UiPreferences;
+use crate::ui::window_settings::test_internals::Under;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::spinner::Spinner;
-use std::num::NonZeroU32;
 
-fn pick(ui: &mut Ui, power: Preference<Reduction>) {
-    ui.set_preferences(UiPreferences {
-        power,
-        ..ui.preferences()
-    });
-}
-
-/// A pick made inside a frame leaves that frame's power as it started, and the next frame, a full
-/// record, runs under it. The system's saver mode reaches a frame only through `System`: a pick
+/// A pick holds from the record that says it on, and that frame is a full record. The system's saver mode reaches a frame only through `System`: a pick
 /// of full holds over it, and a return to `System` follows it.
 #[test]
-fn power_moves_only_between_frames_and_follows_the_system_through_system() {
+fn power_moves_with_the_record_and_follows_the_system_through_system() {
     let mut h = Harness::mono(SURFACE);
     h.prime(2, |_| {});
     assert!(!h.ui().reductions().power.is_reduced());
 
-    let mut seen = None;
-    let report = h.frame(|ui| {
-        pick(ui, Preference::Fixed(Reduction::Reduced));
-        seen = Some(ui.reductions().power.is_reduced());
+    let seen = Cell::new(None);
+    let mut settings = h.ui().look.held_settings();
+    settings.preferences.power = Preference::Fixed(Reduction::Reduced);
+    let report = h.frame_app_recorded(&mut Under {
+        settings,
+        record: |ui: &mut Ui| seen.set(Some(ui.reductions().power.is_reduced())),
     });
-    assert_eq!(
-        seen,
-        Some(false),
-        "the frame keeps the power it started with"
-    );
-    assert!(report.repaint_requested, "the move asks for a frame");
-    let report = h.frame_recorded(|_| {});
-    assert!(
-        h.ui().reductions().power.is_reduced(),
-        "the next frame runs under the pick"
-    );
-    assert_ne!(report.processing, FrameProcessing::PaintOnly);
+    assert_eq!(seen.get(), Some(true), "the record reads the power it said");
+    assert_eq!(report.processing, FrameProcessing::SingleLayout);
 
-    h.frame(|ui| pick(ui, Preference::Fixed(Reduction::Unreduced)));
+    h.edit_settings(|settings| {
+        settings.preferences.power = Preference::Fixed(Reduction::Unreduced);
+    });
     h.set_system_reductions(Reductions {
         power: Reduction::Reduced,
         ..Reductions::NONE
@@ -61,7 +48,7 @@ fn power_moves_only_between_frames_and_follows_the_system_through_system() {
         "a pick of full over the saver mode"
     );
 
-    h.frame(|ui| pick(ui, Preference::System));
+    h.edit_settings(|settings| settings.preferences.power = Preference::System);
     h.frame(|_| {});
     assert!(
         h.ui().reductions().power.is_reduced(),
@@ -129,11 +116,7 @@ fn reduced_power_spaces_frames_by_whole_refresh_periods() {
 #[test]
 fn the_frame_rate_pick_decides_the_cap_apart_from_the_power() {
     let frame_rate = |h: &mut Harness, frame_rate| {
-        let preferences = UiPreferences {
-            frame_rate,
-            ..h.ui().preferences()
-        };
-        h.ui_mut().set_preferences(preferences);
+        h.edit_settings(|settings| settings.preferences.frame_rate = frame_rate);
     };
     let mut h = reduced_at(60_000);
     frame_rate(&mut h, Preference::Fixed(Reduction::Unreduced));

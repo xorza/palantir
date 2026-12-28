@@ -11,9 +11,7 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
 
     let fields = named_fields(input, "Animatable")?;
-    let ContainerOptions {
-        settle_eps, coerce, ..
-    } = ContainerOptions::of(input)?;
+    let ContainerOptions { coerce, .. } = ContainerOptions::of(input)?;
 
     let mut animation: Vec<(&Ident, &Type)> = Vec::new();
     let mut lerp_only: Vec<(&Ident, &Type)> = Vec::new();
@@ -38,12 +36,6 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             FieldKind::LerpOnly => lerp_only.push((ident, &f.ty)),
             FieldKind::Snap => snap.push((ident, &f.ty)),
         }
-    }
-    if settle_eps.is_some() && field_eps.iter().any(Option::is_some) {
-        errors.push(syn::Error::new_spanned(
-            input,
-            "a struct's `settle_eps` holds every field; a field's `settle_eps` under it is never read",
-        ));
     }
     errors.or(())?;
 
@@ -72,12 +64,7 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             .map(|(f, _)| quote! { ::palantir::widget::Animatable::magnitude_squared(&self.#f) }),
     );
 
-    let settle_distance_squared_body = if let Some(eps) = &settle_eps {
-        quote! {
-            let eps: f32 = #eps;
-            ::palantir::widget::Animatable::magnitude_squared(self) / (eps * eps)
-        }
-    } else {
+    let settle_distance_squared_body =
         sum_or_zero(animation.iter().zip(&field_eps).map(|((f, _), eps)| {
             if let Some(eps) = eps {
                 // Parenthesized: a bare block opening the sum would end the expression there.
@@ -90,8 +77,7 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             } else {
                 quote! { ::palantir::widget::Animatable::settle_distance_squared(&self.#f) }
             }
-        }))
-    };
+        }));
 
     let to_motion_animation = animation.iter().map(|(f, _)| {
         quote! { #f: ::palantir::widget::Animatable::to_motion(&self.#f), }
@@ -209,7 +195,8 @@ mod tests {
     fn refused_inputs_name_the_reason() {
         let shape = "Animatable can only be derived on structs with named fields";
         let option = "unknown #[animate(...)] option; expected `snap`, `lerp_only` or `settle_eps`";
-        let container = "unknown #[animate(...)] option on a struct; expected `settle_eps`, `before_lerp` or `coerce`";
+        let container =
+            "unknown #[animate(...)] option on a struct; expected `before_lerp` or `coerce`";
         let cases: [(&str, DeriveInput, &str); 13] = [
             ("enum", parse_quote! { enum E { A } }, shape),
             ("tuple struct", parse_quote! { struct T(f32); }, shape),
@@ -231,7 +218,7 @@ mod tests {
             ),
             (
                 "two tolerances",
-                parse_quote! { #[animate(settle_eps = 0.5, settle_eps = 0.25)] struct S { a: f32 } },
+                parse_quote! { struct S { #[animate(settle_eps = 0.5, settle_eps = 0.25)] a: f32 } },
                 "`settle_eps` given twice",
             ),
             (
@@ -245,9 +232,9 @@ mod tests {
                 "`settle_eps` is an animated field's; a `snap` or `lerp_only` field never settles",
             ),
             (
-                "a field tolerance under a struct tolerance",
-                parse_quote! { #[animate(settle_eps = 0.5)] struct S { #[animate(settle_eps = 0.25)] a: f32 } },
-                "a struct's `settle_eps` holds every field; a field's `settle_eps` under it is never read",
+                "a tolerance on the struct",
+                parse_quote! { #[animate(settle_eps = 0.5)] struct S { a: f32 } },
+                container,
             ),
             (
                 "two coercions",
@@ -323,10 +310,10 @@ mod tests {
             "the options fail before the tolerance check"
         );
         let tolerances: DeriveInput = parse_quote! {
-            #[animate(settle_eps = 1.0)]
             struct S {
                 #[animate(snap, settle_eps = 0.5)] a: f32,
                 #[animate(settle_eps = 0.5)] b: f32,
+                #[animate(lerp_only, settle_eps = 0.5)] c: f32,
             }
         };
         let errors: Vec<String> = animatable::expand(&tolerances)
@@ -338,7 +325,7 @@ mod tests {
             errors,
             [
                 "`settle_eps` is an animated field's; a `snap` or `lerp_only` field never settles",
-                "a struct's `settle_eps` holds every field; a field's `settle_eps` under it is never read",
+                "`settle_eps` is an animated field's; a `snap` or `lerp_only` field never settles",
             ]
         );
     }

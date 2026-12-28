@@ -9,10 +9,10 @@ pub(super) const SAMPLES: usize = 256;
 
 /// A node, for as long as its patch lives: an id is never given twice.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(super) struct NodeId(u32);
+pub struct NodeId(u32);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Kind {
+pub enum Kind {
     Wave,
     Noise,
     Mix,
@@ -70,7 +70,7 @@ pub(super) struct Node {
 
 /// One input of a node.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(super) struct Input {
+pub struct Input {
     pub(super) node: NodeId,
     pub(super) slot: usize,
 }
@@ -130,9 +130,9 @@ impl Patch {
     }
 
     /// The node the monitor shows.
-    pub(super) fn out_mut(&mut self) -> &mut Node {
+    pub(super) fn out(&self) -> &Node {
         self.nodes
-            .iter_mut()
+            .iter()
             .find(|node| node.kind == Kind::Out)
             .expect("a patch keeps its Out")
     }
@@ -325,7 +325,7 @@ mod tests {
         patch.remove(wave);
         assert!(patch.node(wave).is_none());
         assert_eq!(patch.node(fold).unwrap().inputs, [None; 2]);
-        let out = patch.out_mut().id;
+        let out = patch.out().id;
         patch.remove(out);
         assert!(patch.node(out).is_some());
         while patch.add(Kind::Noise, Vec2::ZERO).is_some() {}
@@ -352,7 +352,7 @@ mod tests {
             out_of(&patch, &signals, Kind::Fold),
             out_of(&patch, &signals, Kind::Out),
         );
-        let level = patch.out_mut().knob;
+        let level = patch.out().knob;
         for (fold, out) in fold.iter().zip(&before) {
             assert_eq!(fold * level, *out);
         }

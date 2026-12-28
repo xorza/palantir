@@ -44,16 +44,31 @@ and so do the submodules of `primitives`:
        → {brush, identity, layout, text} → effect → {paint, input}
 ```
 
-- **The order is stated one level down only where layers exist**, in `primitives` and `gpu`; the
-  widgets are held to no import circle. matklad asks for the absence of a dependency to be called
-  out ([ARCHITECTURE.md](https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html)). Refused:
-  tiers for the widgets, a list each new one edits; the check on every folder, as `shape`, `layout`
-  and `text` hold circles inside one concept.
+- **The order is stated one level down only where layers exist**, in `primitives`, `gpu`, `ui` and
+  `ui::window_frames`; the widgets are held to no import circle. matklad asks for the absence of a
+  dependency to be called out
+  ([ARCHITECTURE.md](https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html)). Refused: tiers for
+  the widgets, a list each new one edits; the check on every folder, as `shape`, `layout` and `text`
+  hold circles inside one concept.
 - **Color is a layer of its own, below geometry and brushes**, as a colored mesh, an effect's
   parameters and a brush all hold one. Linebender splits its crates so: `color`, then
   [`kurbo`](https://docs.rs/kurbo/latest/kurbo/)'s geometry, and
   [`peniko`](https://docs.rs/peniko/latest/peniko/)'s brushes over both. Refused: color among the
   paints, which ties geometry and effects to them in a circle.
+
+Each host drives its windows' frames, and each window's frames own five parts that know neither the
+host nor each other, but for the schedule's plan and the dispatcher the rounds run
+(`src/ui/AGENTS.md`, **The parts of a window**):
+
+```text
+WinitRuntime → NativeWindow ───┐
+Harness → HeadlessWindow ──────┼→ WindowFrames ─┬→ Ui → Recorder → Window
+OffscreenHost → HeadlessWindow ┘                ├→ Dispatcher     edges → rows, handlers → actions
+                                                ├→ UpdateRounds   actions → App::update → commands
+                                                ├→ Engines        layout → cascade → damage
+                                                ├→ FrameSchedule  why the next frame runs
+                                                └→ Presenter      encode + compose → submit
+```
 
 A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing the subsystem:
 
@@ -64,7 +79,7 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 | `src/widgets/AGENTS.md` | widgets |
 | `src/input/AGENTS.md` | chords, labels, the wheel, activation |
 | `src/theme/AGENTS.md` | themes |
-| `src/ui/AGENTS.md` | reduced motion, transparency, power and frame rate; why a frame runs |
+| `src/ui/AGENTS.md` | actions: `App`, `Window`, `Ui`, rows, commands; reductions; the parts of a window; why a frame runs |
 | `src/host/AGENTS.md` | hosts and the harness |
 | `palantir-showcase/benches/AGENTS.md` | benches, measuring, profiling |
 | `palantir-showcase2/AGENTS.md` | the new showcase's pages, stages and samples |
@@ -100,7 +115,8 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   build on every backend. Cost: no Direct3D fallback for old Intel GPUs and driverless VMs.
 - **A transcendental float function goes through `primitives::math::libm_ext`**, as
   `clippy.toml` enforces, so a result has the same bits on every system, as `bevy_math::ops`
-  routes them.
+  routes them. It stays the trait Darkroom's `common::Libm` is: free functions in one alone would
+  give the two a spelling each.
 
 ## Dependencies
 
@@ -128,7 +144,7 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   shapes and order.
 - **`palantir::widget` holds what only a widget's author names**: an item sits there only when no
   root-exported method takes or returns it, or only a root trait's methods name it, for the trait's
-  implementors, as `Configure`'s name `Configurator`; so the shapes and paints `Ui::add_shape` takes
+  implementors, as `Configure`'s name `Widget`; so the shapes and paints `Ui::add_shape` takes
   are at the root. A trait that only bounds a root method's parameter (`Animatable` on
   `Ui::animate`) stays in `widget`, as an app names it only to implement it, and so does what only a
   `widget` type's methods hand out. `widget::domain` exports each kind's predicate, which a
@@ -142,10 +158,11 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 
 - **Builder**, consumed by `show`, `build` or `Ui::add_shape`: setters are bare, take and return
   `Self`.
-- **Typestate builder**: a builder whose last type parameter names a mode that changes what
-  `show` returns or which constructors and methods exist, its common mode the default, as
-  `Menu<'a, O = TriggerOwned>`: the setters sit in one `impl` over every mode. Refused: a mode
-  checked at run time, whose wrong branch is an `unreachable!`.
+- **Typestate builder**: a builder whose last type parameter names a mode that changes which
+  methods exist, its common mode the default, as `EffectPaint<U, K = ColorEffect>`: the setters
+  every mode has sit in one `impl`. Refused: a mode checked at run time, whose wrong branch is an
+  `unreachable!`; a mode one constructor alone uses, as for a menu whose open state its caller
+  keeps: `Menu::open_at` opens one under an id, and a `Popup` is the float an app holds open.
 - **Value**, stored, passed or compared: a chaining setter is `with_*`, and one without `self`
   constructs, as `Vec::with_capacity`; a shorthand with no argument keeps its adjective
   (`TextStyle::bold`).
@@ -153,6 +170,8 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 - **Checked value**: private fields behind a checked constructor; a newtype unwraps through
   `get()`.
 - **Flag set**, `flag_set!`: named flags, `NONE`, `ALL`, set operations, never its bits.
+- **A macro or a derive stays where a slip by hand is silent**: a field left out of a `Lerp`, a key
+  in one of `shared_key!`'s two tables and not the other.
 - **Sealed trait**: a public marker over a crate-private supertrait.
 - **Error**, `*Error`: an enum of the cases a caller tells apart; a foreign cause as `source`,
   never also in `Display`
@@ -204,16 +223,18 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 - **Constructors**: `new` first; a named one names the kind (`Panel::hstack`); `from_*` converts;
   `on(&snapshot)` attaches an overlay, `for_id(id)` by id. No widget constructor takes `ui`.
 - **Setters** name the setting (`padding`, not `set_padding`). A boolean takes a `bool`; more
-  values an enum, with a shorthand for a common one (`visibility` / `hidden`). `default_*` is a
-  fallback, `start_*` a first-frame state; placement alone is a preposition (`at`, `anchor`).
-- **Getters** are the noun, never `get_*`; `Ui` state pairs `x()` / `set_x(v)`; an action is a
-  verb. A read of what the pointer or the modifiers hold wakes the frame its change lands in, and
-  has a `peek_*` twin that does not; no other read has one.
+  values an enum, passed to that one setter (`visibility(Visibility::Hidden)`). Refused: a setter for
+  one of its values beside it (`hidden()`), a second route a reader must compare. `default_*` is a
+  fallback, `start_*` a first-frame state; placement alone is a preposition (`at`, `beside`).
+- **Getters** are the noun, never `get_*`; a command is a verb (`focus`, `open_window`), and a
+  setting `x()` / `set_x(v)`. A read of what the pointer or the modifiers hold wakes the frame its
+  change lands in. One that wakes none is `peek_*` and palantir's own, as what an app draws from it
+  goes stale.
 - **Conversions** as std: `as_*` views, `to_*` computes, `from_*` goes back.
 - **Predicates**: `is_*`, `has_*`, `can_*`; a third-person verb for a relation (`contains`).
-- **Participles** for this frame's edges and derived values (`clicked`, `hovered`, `scaled_by`);
-  a predicate where there is none (`Drag::is_live`). Algebra is a verb, as std names it (`union`,
-  `clamp_to`).
+- **Participles** for how a widget stands and derived values (`hovered`, `scaled_by`); a predicate
+  where there is none (`PressState::is_held`). What happened is a row, `on_*` (`on_click`). Algebra
+  is a verb, as std names it (`union`, `clamp_to`).
 - **Ids**: derived ids are `*_id` associated functions; a part's id is `id.with("part")`.
 - **Sentinels**: `NONE` holds nothing, `ZERO` is geometric, `TRANSPARENT` a color, `ONE` or
   `IDENTITY` multiplicative, `ALL` a full set, `EMPTY` empty text.
@@ -226,7 +247,15 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 
 - **Concrete types**, so a setter can be `const`; `impl Into<T>` only for shorthand a call site
   wants: numbers and tuples for geometry, a color for `Brush`, text.
+- **A shorthand stays where it spares a call site a nested value or a struct**, as
+  `TranslateScale::from_scale(2.0)`, `Gradient::centered_radial(ramp)` and a bare `Material` as a
+  paint do, by a `From` impl and an `impl Into` parameter where they serve. Refused: one that only
+  respells an equally short call, as a `From<Chrome> for WidgetLook` beside `WidgetLook::new`, which
+  leaves a reader to check whether the two differ.
 - **Required input goes in the constructor**, optional input through setters.
+- **A fact of a headless host** (system scale, refresh rate, color scheme, reductions) goes in its
+  builder, as each other fact does, and has a setter, as a test changes it mid-run. Refused: the
+  setter alone, which costs each caller its one-line build.
 - **Text** a widget reads during the frame takes `impl Into<TextInput<'a>>`.
 - **Many results** from a per-frame call go into `&mut Vec<T>` or a borrowing iterator.
 

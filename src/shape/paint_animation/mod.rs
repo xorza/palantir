@@ -23,6 +23,11 @@
 
 pub(crate) mod paint_mod;
 
+use std::f32::consts::TAU;
+use std::hash;
+use std::num::{NonZeroU32, NonZeroU128};
+use std::time::Duration;
+
 use crate::animation::motion_role::MotionRole;
 use crate::animation::paint_curve::PaintCurve;
 use crate::common::hash::word::Word;
@@ -30,32 +35,28 @@ use crate::primitives::math::domain;
 use crate::primitives::math::float_hash;
 use crate::primitives::math::lerp::Lerp;
 use crate::shape::paint_animation::paint_mod::PaintMod;
-use std::f32::consts::TAU;
-use std::hash;
-use std::num::{NonZeroU32, NonZeroU128};
-use std::time::Duration;
 
 const NANOS_PER_SEC: u128 = 1_000_000_000;
 
 /// What an animation's unit value drives. Both channels ride one curve. With neither, the
 /// animation only gives an effect its time ([`PaintAnimation::clock`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PaintChannels {
+struct PaintChannels {
     /// Alpha multiplier over its range. `None` leaves opacity alone. The sample is clamped to
     /// `0..=1`, `0` if not finite.
-    pub alpha: Option<PaintRange>,
+    alpha: Option<PaintRange>,
     /// Full turns about the owner box's center. `None` leaves orientation alone; non-finite reads
     /// as no turn.
-    pub turn: Option<PaintRange>,
+    turn: Option<PaintRange>,
 }
 
 /// The values a channel moves between as its curve goes from 0 to 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PaintRange {
+struct PaintRange {
     /// The value at the curve's 0.
-    pub from: f32,
+    from: f32,
     /// The value at the curve's 1.
-    pub to: f32,
+    to: f32,
 }
 
 impl PaintRange {
@@ -67,7 +68,7 @@ impl PaintRange {
 
 /// How often the curve is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PaintSteps {
+enum PaintSteps {
     /// Read at every frame's exact phase.
     Continuous,
     /// Hold one value per `1/n` of the period and wake only on boundaries, so a blinking caret
@@ -76,7 +77,7 @@ pub enum PaintSteps {
 }
 
 /// When the first pass of the curve begins and what follows it. A start is an absolute time of the
-/// frame clock ([`Ui::now`](crate::Ui::now)); before it the phase is zero.
+/// frame clock ([`Window::now`](crate::Window::now)); before it the phase is zero.
 ///
 /// Each repeat holds its own start, so a single pass cannot be made without one: from time zero it
 /// would have ended before most frames. As Web Animations leaves a start time "unresolved" until it
@@ -125,21 +126,21 @@ impl PaintRepeat {
 
 /// When an animation runs, and how finely.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PaintTiming {
+struct PaintTiming {
     /// One pass of the curve. A zero period finishes each pass instantly: `Once` holds the end
     /// value, a repeat the start value.
-    pub period: Duration,
+    period: Duration,
     /// When the passes begin, how many run, and whether they settle.
-    pub repeat: PaintRepeat,
+    repeat: PaintRepeat,
     /// Continuous, or quantized.
-    pub steps: PaintSteps,
+    steps: PaintSteps,
 }
 
 /// A paint-time animation: what it drives, when it runs, and the curve between.
 ///
 /// Sampled by the encoder, so the recorded subtree is byte-identical every frame and its layout
-/// cache entry survives, unlike [`Ui::animate`](crate::Ui::animate) with
-/// [`Ui::request_repaint`](crate::Ui::request_repaint).
+/// cache entry survives, unlike [`Recorder::animate`](crate::widget::Recorder::animate) with
+/// [`Recorder::request_repaint`](crate::widget::Recorder::request_repaint).
 ///
 /// Hand one to [`AddedShape::animate`](crate::AddedShape::animate).
 /// ```
@@ -160,18 +161,18 @@ pub struct PaintTiming {
 /// # }
 /// ```
 ///
-/// No `PartialEq`: curves compare by address. Compare [`Self::channels`] and [`Self::timing`].
+/// No `PartialEq`: curves compare by address.
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct PaintAnimation {
     /// What the animation drives.
-    pub channels: PaintChannels,
+    channels: PaintChannels,
     /// When it runs, and how finely.
-    pub timing: PaintTiming,
+    timing: PaintTiming,
     /// Phase in, value out.
-    pub curve: PaintCurve,
+    curve: PaintCurve,
     /// Whether it runs under reduced motion; decorative by default.
-    pub motion: MotionRole,
+    motion: MotionRole,
 }
 
 impl PaintAnimation {
@@ -461,6 +462,23 @@ impl Step {
         let period = period.as_nanos();
         let n = NonZeroU128::from(n).get();
         self.pass * period + ((self.idx + 1) * period).div_ceil(n)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::animation::motion_role::MotionRole;
+    use crate::shape::paint_animation::PaintAnimation;
+    use std::time::Duration;
+
+    impl PaintAnimation {
+        pub(crate) const fn period(self) -> Duration {
+            self.timing.period
+        }
+
+        pub(crate) const fn motion(self) -> MotionRole {
+            self.motion
+        }
     }
 }
 

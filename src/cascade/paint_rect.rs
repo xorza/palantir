@@ -162,7 +162,7 @@ impl PaintRectCtx<'_> {
     /// # Invariant
     ///
     /// [`NodePaint::rect`] is the union of the non-paint-empty rows in `rows[span.range()]` plus
-    /// the clip-only fold, so it equals `PaintRows::union_screens` except for a chromeless
+    /// the clip-only fold, so it equals `paint::union_screens` except for a chromeless
     /// clip-only container, where it adds that container's visible rect: the encoder culls on it,
     /// while damage must not invent pixels. [`PaintSpan::push`] keeps union and rows in lockstep;
     /// child markers bypass it, and the clip-only branch is the one fold-without-push.

@@ -21,14 +21,13 @@ const MAX_PARSED_TREES: usize = 128;
 
 #[derive(Debug)]
 struct ParsedIcon {
-    /// `None` marks an icon whose SVG failed to parse, so it is not retried every frame.
-    tree: Option<usvg::Tree>,
+    tree: usvg::Tree,
     /// [`IconRasterizer::uses`] at the last rasterize; use order, so two icons drawn on one frame
     /// still rank.
     last_use: u64,
 }
 
-/// Turns a baked icon into pixels at an exact physical size, driven on atlas misses. Behind it sit
+/// Turns an icon into pixels at an exact physical size, driven on atlas misses. Behind it sit
 /// parsed [`usvg::Tree`]s (built on first rasterize, keyed by [`IconRef`], dropped by
 /// [`Self::forget_sets`], capped at [`MAX_PARSED_TREES`]) and two scratch buffers every raster
 /// renders through, so re-rasterizing allocates nothing after the first frame at its largest size.
@@ -56,8 +55,7 @@ impl fmt::Debug for IconRasterizer {
 impl IconRasterizer {
     /// Rasterize `key`, handing back the image over this rasterizer's retained buffer (the shape
     /// `CosmicMeasure::rasterize_glyph` answers in); the pixels live until the next rasterize.
-    /// `None` means the SVG could not be parsed or the size was unrepresentable; the failure is
-    /// not retried.
+    /// `None` means the size was unrepresentable.
     pub(crate) fn rasterize(
         &mut self,
         table: &IconTable,
@@ -78,17 +76,12 @@ impl IconRasterizer {
         } = self;
         let def = table.def(key.icon.icon);
         let entry = trees.entry(key.icon).or_insert_with(|| ParsedIcon {
-            tree: match svg_facts::parse(table.svg_bytes(key.icon.icon)) {
-                Ok(tree) => Some(tree),
-                Err(error) => {
-                    log::warn!("icon {:?} is not a readable SVG: {error}", def.name);
-                    None
-                }
-            },
+            tree: svg_facts::parse(table.svg_bytes(key.icon.icon))
+                .expect("the set was built from this parse"),
             last_use: *uses,
         });
         entry.last_use = *uses;
-        let tree = entry.tree.as_ref()?;
+        let tree = &entry.tree;
 
         let px = key.size();
         let bytes = usize::from(px.x)

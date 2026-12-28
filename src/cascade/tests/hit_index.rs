@@ -1,16 +1,19 @@
 //! Which rows reach the hit index, in what order, carrying which rect.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::scroll_targets::ScrollTargets;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
+use crate::primitives::layout::visibility::Visibility;
 use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use glam::{UVec2, Vec2};
 
 /// Focus rows: a focusable node that is neither disabled nor hidden, in record order with its root,
 /// its index and whether it is a Tab stop; plus one root row per tree root, the popup's included.
@@ -38,7 +41,11 @@ fn focus_rows_are_live_focusable_nodes_in_record_order() {
                 .focusable(true)
                 .disabled(true)
                 .show(ui);
-            Block::new().auto_id().focusable(true).hidden().show(ui);
+            Block::new()
+                .auto_id()
+                .focusable(true)
+                .visibility(Visibility::Hidden)
+                .show(ui);
             Block::new()
                 .id(indexed)
                 .focusable(true)
@@ -103,29 +110,26 @@ fn hits_track_only_sensing_or_focusable_rows_in_paint_order() {
     let popup_scroll = WidgetId::from_hash("popup-scroll");
     let mut h = Harness::mono(UVec2::splat(100));
     h.frame(|ui| {
-        Panel::zstack()
-            .auto_id()
-            .size(Sizing::fixed(100.0))
-            .show(ui, |ui| {
-                Block::new().id(inert).size(SizeSpec::FILL).show(ui);
-                Block::new()
-                    .id(hover)
-                    .size(SizeSpec::FILL)
-                    .sense(Sense::HOVER)
-                    .show(ui);
-                Block::new()
-                    .id(focus)
-                    .size(SizeSpec::FILL)
-                    .focusable(true)
-                    .show(ui);
-                Block::new()
-                    .id(disabled)
-                    .size(SizeSpec::FILL)
-                    .sense(Sense::CLICK)
-                    .focusable(true)
-                    .disabled(true)
-                    .show(ui);
-            });
+        Panel::zstack().auto_id().size(100.0).show(ui, |ui| {
+            Block::new().id(inert).size(SizeSpec::FILL).show(ui);
+            Block::new()
+                .id(hover)
+                .size(SizeSpec::FILL)
+                .sense(Sense::HOVER)
+                .show(ui);
+            Block::new()
+                .id(focus)
+                .size(SizeSpec::FILL)
+                .focusable(true)
+                .show(ui);
+            Block::new()
+                .id(disabled)
+                .size(SizeSpec::FILL)
+                .sense(Sense::CLICK)
+                .focusable(true)
+                .disabled(true)
+                .show(ui);
+        });
         ui.layer(Layer::Popup).show(|ui| {
             Block::new()
                 .id(popup_scroll)
@@ -201,12 +205,12 @@ fn hit_rows_carry_the_entry_rect() {
     h.frame(|ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
-            .size(Sizing::fixed(200.0))
+            .size(200.0)
             .sense(Sense::HOVER)
             .show(ui, |ui| {
                 Panel::vstack()
                     .id(WidgetId::from_hash("inner"))
-                    .size(Sizing::fixed(60.0))
+                    .size(60.0)
                     .sense(Sense::CLICK)
                     .show(ui, |_| {});
             });

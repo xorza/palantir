@@ -159,8 +159,8 @@ fn property_grid_emits_distinct_drawtext_x_positions() {
                 Grid::new()
                     .id(WidgetId::from_hash("property-grid-inner"))
                     .size(SizeSpec::FILL_W)
-                    .cols([Track::HUG, Track::FILL])
-                    .rows([Track::HUG, Track::HUG, Track::HUG])
+                    .cols(&[Track::HUG, Track::FILL])
+                    .rows(&[Track::HUG, Track::HUG, Track::HUG])
                     .line_gap(6.0)
                     .gap(16.0)
                     .show(ui, |ui| {

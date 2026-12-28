@@ -2,7 +2,8 @@
 
 use palantir::Image;
 use palantir::glam::UVec2;
-use palantir::{Configure, Panel, Rect, RgbaF32, Shape, SizeSpec, Ui};
+use palantir::internals::Ui;
+use palantir::{ClipMode, Configure, Panel, Rect, RgbaF32, Shape, SizeSpec};
 
 use crate::fixtures;
 use crate::goldens;
@@ -38,7 +39,7 @@ fn render_fractional_layers(grouping: Grouping) -> Image {
                         Panel::canvas()
                             .auto_id()
                             .size(SizeSpec::FILL)
-                            .clip_rect()
+                            .clip(ClipMode::Rect)
                             .show(ui, |ui| add_layer(ui, RgbaF32::srgb(0.0, 0.0, 1.0)));
                     }
                 }

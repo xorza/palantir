@@ -6,15 +6,25 @@
 //! A library, as egui's `egui_demo_lib`: it reaches palantir's public API alone, so the tour shows
 //! what an application can write.
 
+#![expect(
+    unnameable_types,
+    reason = "a test names `Action` for the shell's type, and no one outside reads its cases"
+)]
+
+mod action;
 mod app_state;
 mod appearance;
 pub mod cube_renderer;
 mod error;
 mod job;
+mod knob_action;
 mod made_image;
+mod page_states;
 mod pages;
+mod route;
 mod scaffold;
 mod shell;
+mod shell_action;
 mod shot;
 
 use std::env;
@@ -24,6 +34,7 @@ use std::process::ExitCode;
 use palantir::{ErrorChain, Size, WindowConfig, WinitHost};
 use tracing_subscriber::EnvFilter;
 
+pub use crate::action::Action;
 use crate::error::RunError;
 pub use crate::shell::{MAIN_WINDOW, Shell};
 use crate::shot::Mode;
@@ -63,14 +74,15 @@ pub fn run() -> ExitCode {
 fn window(page: usize) -> Result<(), RunError> {
     Ok(WinitHost::builder(MAIN_WINDOW)
         .window(WindowConfig::new("palantir showcase").with_inner_size(Size::new(1600.0, 1000.0)))
-        .build(move |_ui, _handle| Shell::open(page))
+        .build(move |assets, _handle| Shell::open(page, assets))
         .and_then(WinitHost::run)?)
 }
 
 /// What the visual tests reach: a page recorded as its card records its body.
 #[cfg(feature = "internals")]
 pub mod internals {
-    use palantir::{ColorScheme, Configure, Palette, Panel, Ui, WidgetId};
+    use crate::action::Ui;
+    use palantir::{Assets, ColorScheme, Configure, Palette, Panel, WidgetId};
 
     use crate::app_state::AppState;
     use crate::pages::materials;
@@ -81,7 +93,6 @@ pub mod internals {
     /// One page of the tour, its body recorded as [`Shell`]'s card records it.
     #[derive(Debug)]
     pub struct PageScene {
-        page: usize,
         app: AppState,
         kits: Kits,
         scheme: ColorScheme,
@@ -94,22 +105,23 @@ pub mod internals {
         /// # Panics
         ///
         /// When no page has the label.
-        pub fn new(label: &str, scheme: ColorScheme, palette: Palette) -> Self {
+        pub fn new(label: &str, scheme: ColorScheme, palette: Palette, assets: Assets) -> Self {
+            let page = Shell::page_idx(label).expect("the tour has the page");
+            let mut app = AppState::new(page, assets);
+            app.refresh();
             Self {
-                page: Shell::page_idx(label).expect("the tour has the page"),
-                app: AppState::new(),
+                app,
                 kits: Kits::default(),
                 scheme,
                 palette,
             }
         }
 
-        pub fn record(&mut self, ui: &mut Ui) {
+        pub fn record(&self, ui: &mut Ui) {
             let k = self.kits.kit(self.scheme, &self.palette);
-            Panel::vstack()
-                .auto_id()
-                .gap(PAGE_GAP)
-                .show(ui, |ui| Shell::page_body(self.page, ui, &mut self.app, k));
+            Panel::vstack().auto_id().gap(PAGE_GAP).show(ui, |ui| {
+                Shell::page_body(self.app.route.active, ui, &self.app, k);
+            });
         }
     }
 

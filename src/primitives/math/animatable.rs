@@ -1,10 +1,8 @@
-//! Vocabulary for things that can animate. An `Animatable` blends through its [`Lerp`] and adds
-//! spring displacement arithmetic and a squared distance in its own settle tolerance. Built-in
-//! impls cover `f32`, `Vec2`, arrays and `RgbaF32`; domain types opt in via
-//! `#[derive(Lerp, Animatable)]` (`palantir-derive`).
+//! Vocabulary for things that can animate: the displacement arithmetic of a motion and a squared
+//! distance in the value's own settle tolerance. Built-in impls cover `f32`, `Vec2`, arrays and
+//! `RgbaF32`; domain types opt in via `#[derive(Animatable)]` (`palantir-derive`).
 
 use crate::primitives::math::domain::EPS;
-use crate::primitives::math::lerp::Lerp;
 use glam::Vec2;
 
 /// The settle tolerance of a length in logical pixels: under the `1/1020` px an antialiased edge
@@ -27,7 +25,7 @@ pub(crate) const PX_SETTLE_EPS: f32 = 1.0 / 1024.0;
 /// per chromed widget per frame, where auto-`Copy` was measurably costly. Sizes are pinned by
 /// `hot_struct_sizes_are_pinned`. Every operand is borrowed, as Bevy's `Animatable::interpolate`
 /// and Flutter's static `lerp` read theirs, so reading a heavy value clones nothing.
-pub trait Animatable: Lerp + Clone + PartialEq + 'static {
+pub trait Animatable: Clone + PartialEq + 'static {
     /// Difference `self - other`.
     #[must_use]
     fn sub(&self, other: &Self) -> Self;
@@ -49,8 +47,8 @@ pub trait Animatable: Lerp + Clone + PartialEq + 'static {
     /// logical pixels at 1/1024 px, under the shift one step of 8-bit coverage shows at a device
     /// scale of 4.
     ///
-    /// The derive sums its fields' own distances; `#[animate(settle_eps = ...)]` sets a derive's
-    /// own unit.
+    /// The derive sums its fields' own distances; `#[animate(settle_eps = ...)]` on a field sets
+    /// that field's unit.
     #[inline]
     fn settle_distance_squared(&self) -> f32 {
         self.magnitude_squared() / (EPS * EPS)
@@ -67,8 +65,8 @@ pub trait Animatable: Lerp + Clone + PartialEq + 'static {
     }
 
     /// The value at `motion`, back from motion space: the inverse of [`Self::to_motion`]. A value
-    /// with a floor coerces to it here, as its [`Lerp`] does, so a spring or an eased motion that
-    /// overshoots paints a value in its domain.
+    /// with a floor coerces to it here, as its [`Lerp`](crate::widget::Lerp) does where it has one,
+    /// so a spring or an eased motion that overshoots paints a value in its domain.
     #[inline]
     #[must_use]
     fn from_motion(motion: Self) -> Self {

@@ -3,7 +3,7 @@
 //!
 //! # Decisions
 //!
-//! - **One record path.** `Ui::add_shape` has the shape check its paint, makes one `Draw` of the
+//! - **One record path.** `Recorder::add_shape` has the shape check its paint, makes one `Draw` of the
 //!   two, and the record store records it. The pair impls only check and convert; lowering is one
 //!   match, compiled once. Refused: a lowering that returns its payloads for a later write, which
 //!   either owns them, an allocation per shape per frame, or borrows them and needs a second
@@ -23,7 +23,7 @@ use crate::shape::mesh::MeshShape;
 use crate::shape::polyline::PolylineShape;
 use crate::shape::text::TextShape;
 
-/// One pair [`Ui::add_shape`](crate::Ui::add_shape) takes, borrowed from its caller.
+/// One pair [`Recorder::add_shape`](crate::widget::Recorder::add_shape) takes, borrowed from its caller.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Draw<'a> {
     /// A rect, a circle or a triangle, and the paint that covers it.

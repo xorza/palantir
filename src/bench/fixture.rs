@@ -1,13 +1,15 @@
 //! What GPU cases share: the window they draw into, the clear that makes each of its frames paint
 //! whole, and how they read device time back.
 
+use std::time::Duration;
+
+use glam::UVec2;
+
 use crate::gpu::bench_gpu::BenchGpu;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
 use crate::primitives::color::RgbaF32;
-use crate::ui::Ui;
-use glam::UVec2;
-use std::time::Duration;
+use crate::widget::Recorder;
 
 /// A window of `size` at scale 1 on `gpu` whose panels paint no theme chrome, so a GPU case's own
 /// draws are all a frame holds.
@@ -29,7 +31,7 @@ pub(crate) struct AlternatingClear {
 
 impl AlternatingClear {
     /// Give `ui` the next frame's color.
-    pub(crate) fn turn(&mut self, ui: &mut Ui) {
+    pub(crate) fn turn(&mut self, ui: &mut Recorder) {
         self.odd = !self.odd;
         ui.theme_mut().window_bg = if self.odd {
             RgbaF32::BLACK

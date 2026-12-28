@@ -1,6 +1,7 @@
-//! The layout driver contract, and the one dispatch over [`LayoutMode`] that reaches it.
-//! [`LayoutDriver`] is what seven modules agree on and [`DriverOp::dispatch`] the single match over
-//! it, so a new driver is one arm plus one impl.
+//! The layout drivers, one module a container kind, and what a pass asks of them: [`measure`],
+//! [`arrange`], [`intrinsic`] and [`outside_input`], each a match over [`LayoutMode`] with no `_`
+//! arm, so a new mode answers all four. A driver's value holds its node and the config off the
+//! mode. Refused: a trait of the four with a visitor to write the match once, an op type a pass.
 
 mod canvas;
 pub(crate) mod grid;
@@ -21,6 +22,7 @@ use crate::layout::drivers::zstack::ZStack;
 use crate::layout::intrinsic::intrinsic_pass::IntrinsicPass;
 use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
 use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
+use crate::layout::intrinsic::intrinsic_walk::IntrinsicWalk;
 use crate::layout::measured::ContentMeasure;
 use crate::layout::pass::LayoutPass;
 use crate::layout::plane_layout::PlaneLayout;
@@ -29,94 +31,97 @@ use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::scene::tree::Tree;
 use crate::scene::tree::node_id::NodeId;
 
-/// One container node as its layout driver sees it: how it measures, arranges and reports the
-/// intrinsic size of its children. Each driver's value carries the node and the per-instance
-/// config off its [`LayoutMode`] variant. **Every arm of [`DriverOp::dispatch`] calls into one of
-/// these**, so a driver's policy lives in its own file; [`Scrollbars`] contributes nothing to an
-/// intrinsic yet still answers.
-pub(super) trait LayoutDriver: Copy {
-    /// Bottom-up. Recurses through `pass.measure(..)` and returns the content size and floor,
-    /// before padding, margin and clamping (which [`LayoutPass::measure`] folds in); see
-    /// [`ContentMeasure`]. Called once per measure: a `Fill` axis growing past `inner_avail`
-    /// needs no re-measure (`NodeSlot::resolve` carries the reason).
-    fn measure(self, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure;
-
-    /// Top-down. Assigns each child a final rect and recurses through `pass.arrange(..)`.
-    /// **Local coordinates:** `inner` is the node's inner box size and children are placed in that
-    /// box's coordinates; `LayoutPass::arrange` moves each onto the page with a single add, so a
-    /// moved subtree is rebuilt exactly (see `LayoutPass::replay_arranged`).
-    fn arrange(self, pass: &mut LayoutPass<'_>, inner: Size);
-
-    /// Pure on-demand query on [`IntrinsicQuery::axis`], the one step taking an
-    /// [`IntrinsicPass`]: it must not reach the frame's text shapes. A driver whose answer depends
-    /// on its pack axis compares it with the query's.
-    fn intrinsic(self, pass: &mut IntrinsicPass<'_>, query: IntrinsicQuery) -> IntrinsicRange;
-
-    /// The extent [`Self::arrange`] read from outside its subtree, on which its rects depend
-    /// beside its slot; `None` for a driver whose arrange is a pure function of its slot.
-    ///
-    /// The cascade folds it into the node's input, so damage sees a subtree whose rects moved with
-    /// no change of its own. `LayoutPass::replay_arranged` copies a measure-hit subtree's rects
-    /// forward only for `None`; a driver that reads outside its subtree would replay stale rects
-    /// with no panic. No default, so a new driver answers.
-    fn outside_input(self, tree: &Tree, layout: &PlaneLayout) -> Option<Size>;
+/// Bottom-up, `node` as the driver `mode` names. Recurses through `pass.measure(..)` and returns
+/// the content size and floor, before padding, margin and clamping (which [`LayoutPass::measure`]
+/// folds in); see [`ContentMeasure`]. Called once per measure: a `Fill` axis growing past
+/// `inner_avail` needs no re-measure (`NodeSlot::resolve` carries the reason).
+pub(super) fn measure(
+    pass: &mut LayoutPass<'_>,
+    node: NodeId,
+    mode: LayoutMode,
+    inner_avail: Size,
+) -> ContentMeasure {
+    match mode {
+        LayoutMode::Leaf => pass.measure_leaf(node, inner_avail),
+        LayoutMode::Stack(axis) => Stack::new(node, axis).measure(pass, inner_avail),
+        LayoutMode::WrapStack(axis) => WrapStack::new(node, axis).measure(pass, inner_avail),
+        LayoutMode::ZStack => ZStack::new(node).measure(pass, inner_avail),
+        LayoutMode::Canvas => Canvas::new(node).measure(pass, inner_avail),
+        LayoutMode::Grid(def) => Grid::new(node, def).measure(pass, inner_avail),
+        LayoutMode::Scroll(axes) => Scroll::new(node, axes).measure(pass, inner_avail),
+        LayoutMode::Scrollbars(def) => Scrollbars::new(node, def).measure(pass, inner_avail),
+    }
 }
 
-/// One operation applied to whichever driver a [`LayoutMode`] names; the match lives once, in
-/// [`Self::dispatch`].
-pub(super) trait DriverOp: Sized {
-    /// What this pass answers with: a [`ContentMeasure`] for measure, nothing for arrange, an
-    /// `IntrinsicWalk` for the query.
-    type Output;
+/// Top-down. Assigns each child a final rect and recurses through `pass.arrange(..)`.
+/// **Local coordinates:** `inner` is the node's inner box size and children are placed in that
+/// box's coordinates; `LayoutPass::arrange` moves each onto the page with a single add, so a moved
+/// subtree is rebuilt exactly (see `LayoutPass::replay_arranged`).
+pub(super) fn arrange(pass: &mut LayoutPass<'_>, node: NodeId, mode: LayoutMode, inner: Size) {
+    match mode {
+        LayoutMode::Leaf => {}
+        LayoutMode::Stack(axis) => Stack::new(node, axis).arrange(pass, inner),
+        LayoutMode::WrapStack(axis) => WrapStack::new(node, axis).arrange(pass, inner),
+        LayoutMode::ZStack => ZStack::new(node).arrange(pass, inner),
+        LayoutMode::Canvas => Canvas::new(node).arrange(pass, inner),
+        LayoutMode::Grid(def) => Grid::new(node, def).arrange(pass, inner),
+        LayoutMode::Scroll(axes) => Scroll::new(node, axes).arrange(pass, inner),
+        LayoutMode::Scrollbars(def) => Scrollbars::new(node, def).arrange(pass, inner),
+    }
+}
 
-    fn run<D: LayoutDriver>(self, driver: D) -> Self::Output;
+/// What `node` asks for on [`IntrinsicQuery::axis`], the one step taking an [`IntrinsicPass`]: it
+/// must not reach the frame's text shapes. A driver whose answer depends on its pack axis compares
+/// it with the query's.
+pub(super) fn intrinsic(
+    pass: &mut IntrinsicPass<'_>,
+    node: NodeId,
+    mode: LayoutMode,
+    query: IntrinsicQuery,
+) -> IntrinsicWalk {
+    IntrinsicWalk::one_axis(match mode {
+        LayoutMode::Leaf => return pass.leaf(node, query),
+        LayoutMode::Stack(axis) => Stack::new(node, axis).intrinsic(pass, query),
+        LayoutMode::WrapStack(axis) => WrapStack::new(node, axis).intrinsic(pass, query),
+        LayoutMode::ZStack => ZStack::new(node).intrinsic(pass, query),
+        LayoutMode::Canvas => Canvas::new(node).intrinsic(pass, query),
+        LayoutMode::Grid(def) => Grid::new(node, def).intrinsic(pass, query),
+        LayoutMode::Scroll(axes) => Scroll::new(node, axes).intrinsic(pass, query),
+        // Bars are absolutely placed in a reserved gutter and never floor their scroll.
+        LayoutMode::Scrollbars(_) => IntrinsicRange::ZERO,
+    })
+}
 
-    fn leaf(self, node: NodeId) -> Self::Output;
-
-    /// Pick the driver `mode` names for `node` and run it.
-    fn dispatch(self, node: NodeId, mode: LayoutMode) -> Self::Output {
-        match mode {
-            LayoutMode::Leaf => self.leaf(node),
-            LayoutMode::Stack(axis) => self.run(Stack::new(node, axis)),
-            LayoutMode::WrapStack(axis) => self.run(WrapStack::new(node, axis)),
-            LayoutMode::ZStack => self.run(ZStack::new(node)),
-            LayoutMode::Canvas => self.run(Canvas::new(node)),
-            LayoutMode::Grid(def) => self.run(Grid::new(node, def)),
-            LayoutMode::Scroll(axes) => self.run(Scroll::new(node, axes)),
-            LayoutMode::Scrollbars(def) => self.run(Scrollbars::new(node, def)),
+/// The extent [`arrange`] read from outside `node`'s subtree, on which its rects depend beside its
+/// slot; `None` for a driver whose arrange is a pure function of its slot.
+///
+/// The cascade folds it into the node's input, so damage sees a subtree whose rects moved with no
+/// change of its own. `LayoutPass::replay_arranged` copies a measure-hit subtree's rects forward
+/// only for `None`; a driver that reads outside its subtree would replay stale rects with no panic.
+/// So each mode is named, and a new one answers.
+pub(crate) fn outside_input(
+    tree: &Tree,
+    layout: &PlaneLayout,
+    node: NodeId,
+    mode: LayoutMode,
+) -> Option<Size> {
+    match mode {
+        LayoutMode::Scrollbars(def) => {
+            Some(Scrollbars::new(node, def).viewport_content(tree, layout))
         }
-    }
-}
-
-/// What `node`'s driver read from outside its subtree to arrange it, laid out as `layout`; `None`
-/// for most ([`LayoutDriver::outside_input`]).
-pub(crate) fn outside_input(tree: &Tree, layout: &PlaneLayout, node: NodeId) -> Option<Size> {
-    let mode = LayoutMode::from(tree.records.layout()[node.idx()].meta);
-    OutsideInputOp { tree, layout }.dispatch(node, mode)
-}
-
-/// [`outside_input`] for the driver `mode` names.
-#[derive(Debug)]
-struct OutsideInputOp<'a> {
-    tree: &'a Tree,
-    layout: &'a PlaneLayout,
-}
-
-impl DriverOp for OutsideInputOp<'_> {
-    type Output = Option<Size>;
-
-    fn run<D: LayoutDriver>(self, driver: D) -> Option<Size> {
-        driver.outside_input(self.tree, self.layout)
-    }
-
-    fn leaf(self, _node: NodeId) -> Option<Size> {
-        None
+        LayoutMode::Leaf
+        | LayoutMode::Stack(_)
+        | LayoutMode::WrapStack(_)
+        | LayoutMode::ZStack
+        | LayoutMode::Canvas
+        | LayoutMode::Grid(_)
+        | LayoutMode::Scroll(_) => None,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::layout::drivers::{DriverOp, OutsideInputOp};
+    use crate::layout::drivers;
     use crate::layout::plane_layout::PlaneLayout;
     use crate::primitives::geometry::size::Size;
     use crate::primitives::geometry::spacing::Spacing;
@@ -151,13 +156,7 @@ mod tests {
         let content = Size::new(30.0, 70.0);
         let mut layout = PlaneLayout::default();
         layout.scroll_content = vec![Size::ZERO, content];
-        let outside = |mode| {
-            OutsideInputOp {
-                tree: &tree,
-                layout: &layout,
-            }
-            .dispatch(NodeId(0), mode)
-        };
+        let outside = |mode| drivers::outside_input(&tree, &layout, NodeId(0), mode);
         let slot_pure = [
             LayoutMode::Leaf,
             LayoutMode::Stack(Axis::X),

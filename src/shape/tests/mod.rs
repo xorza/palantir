@@ -190,7 +190,7 @@ fn a_triangle_drops_where_it_has_no_area_at_record_or_once_placed() {
 fn a_triangle_records_its_gradient_as_a_rect_does() {
     let gradient = Gradient::linear(0.5, [RgbaF32::WHITE, RgbaF32::BLACK]);
     let triangle = Shape::triangle(Vec2::ZERO, Vec2::X * 4.0, Vec2::Y * 4.0);
-    let _ = test_internals::check(&triangle, gradient.clone());
+    let _ = DrawWith::prepare(&triangle, gradient.clone());
     let mut store = RecordStore::default();
     let Some(ShapeRecord::Closed {
         geometry: ClosedGeometry::Triangle(_),
@@ -233,14 +233,14 @@ fn a_triangle_refuses_the_shadow_a_rect_casts() {
     ));
     let triangle = Shape::triangle(Vec2::ZERO, Vec2::X, Vec2::Y);
     let rect = Shape::rect();
-    let _ = test_internals::check(&rect, shadowed.clone());
-    let _ = test_internals::check(&rect, shadowed.clone().with_material(Material::blur(4.0)));
-    let _ = test_internals::check(&triangle, Paint::from(RgbaF32::WHITE));
+    let _ = DrawWith::prepare(&rect, shadowed.clone());
+    let _ = DrawWith::prepare(&rect, shadowed.clone().with_material(Material::blur(4.0)));
+    let _ = DrawWith::prepare(&triangle, Paint::from(RgbaF32::WHITE));
     panic_probe::assert_panics_with("a triangle casts no shadow", || {
-        let _ = test_internals::check(&triangle, shadowed.clone());
+        let _ = DrawWith::prepare(&triangle, shadowed.clone());
     });
     panic_probe::assert_panics_with("a triangle casts no shadow", || {
-        let _ = test_internals::check(
+        let _ = DrawWith::prepare(
             &triangle,
             shadowed.clone().with_material(Material::blur(4.0)),
         );
@@ -256,7 +256,7 @@ fn a_triangle_wears_a_material_as_a_rect_does() {
 
     let paint = MaterialPaint::from(Material::blur(4.0));
     let triangle = Shape::triangle(Vec2::ZERO, Vec2::X * 4.0, Vec2::Y * 4.0);
-    let _ = test_internals::check(&triangle, paint.clone());
+    let _ = DrawWith::prepare(&triangle, paint.clone());
     let Some(record) = lower((triangle, paint.clone())) else {
         panic!("a triangle of a material records it");
     };
@@ -805,15 +805,15 @@ fn a_box_takes_each_paint_part_alone() {
     assert_eq!(Paint::from(border), Paint::NONE.with_border(border));
     assert_eq!(Paint::from(shadow), Paint::NONE.with_shadow(shadow));
     assert_eq!(
-        test_internals::check(&Shape::rect(), border),
+        DrawWith::prepare(&Shape::rect(), border),
         Paint::NONE.with_border(border)
     );
     assert_eq!(
-        test_internals::check(&Shape::rect(), shadow),
+        DrawWith::prepare(&Shape::rect(), shadow),
         Paint::NONE.with_shadow(shadow)
     );
     assert_eq!(
-        test_internals::check(&Shape::circle(), material.clone()),
+        DrawWith::prepare(&Shape::circle(), material.clone()),
         Paint::NONE.with_material(material)
     );
     assert!(lower((Shape::rect(), border)).is_some(), "a border paints");

@@ -20,6 +20,13 @@
 //! `iter_custom`. Whole-frame wall time is never reported: it moves the opposite way across the
 //! `groups` pair.
 
+use std::hint::black_box;
+use std::time::Duration;
+
+use criterion::{Criterion, Throughput};
+use glam::UVec2;
+use glam::Vec2;
+
 use crate::bench::backends::Backends;
 use crate::bench::fixture;
 use crate::bench::kind::{Kind, Scale};
@@ -28,11 +35,10 @@ use crate::gpu::device::gpu_wait::GpuWait;
 use crate::host::harness::Harness;
 use crate::image_registry::image_handle::ImageHandle;
 use crate::primitives::color::RgbaF32;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::image::Image;
 use crate::renderer::render_buffer::draw_run::Lane;
@@ -40,16 +46,11 @@ use crate::shape::Shape;
 use crate::shape::image_paint::ImagePaint;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::text_style::TextStyle;
-use crate::ui::Ui;
 use crate::ui::frame_report::FramePaint;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
-use criterion::{Criterion, Throughput};
-use glam::UVec2;
-use glam::Vec2;
-use std::hint::black_box;
-use std::time::Duration;
 
 const PHYSICAL: UVec2 = UVec2::new(512, 512);
 /// Cells per axis. `GRID * GRID` items tile the viewport with no gaps, so dirty rects merge past
@@ -187,13 +188,10 @@ impl Scene<'_> {
                     let cell = Panel::zstack()
                         .id_salt(("record-bench-cell", i))
                         .at(cell_origin(i))
-                        .size((Sizing::fixed(CELL), Sizing::fixed(CELL)))
+                        .size(CELL)
                         .clip(workload.clip());
                     let cell = if workload.clip() == ClipMode::Rounded {
-                        cell.chrome(Chrome::rounded(
-                            RgbaF32::TRANSPARENT,
-                            Corners::all(CELL_RADIUS),
-                        ))
+                        cell.chrome(Chrome::rounded(RgbaF32::TRANSPARENT, CELL_RADIUS))
                     } else {
                         cell
                     };
@@ -243,7 +241,7 @@ impl Fixture {
         let handles = (0..workload.textures())
             .map(|seed| {
                 window
-                    .ui()
+                    .assets()
                     .load_image(
                         &Image::from_srgba8(UVec2::new(TEXEL, TEXEL), texels(seed)).unwrap(),
                     )

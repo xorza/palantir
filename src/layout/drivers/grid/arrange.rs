@@ -8,7 +8,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 use glam::Vec2;
 
-/// [`LayoutDriver::arrange`](crate::layout::drivers::LayoutDriver::arrange) for `grid`.
+/// [`drivers::arrange`](crate::layout::drivers::arrange) for `grid`.
 pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner: Size) {
     let tree = pass.tree();
     let node = grid.node;

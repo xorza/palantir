@@ -12,6 +12,11 @@
 //! - `integration/backdrop_frame/gpu/<scene>/<arm>`: whole frames of the backdrops' other
 //!   arrangements; see [`scenes`].
 
+use std::time::Instant;
+
+use criterion::{Bencher, Criterion, Throughput};
+use glam::{UVec2, Vec2};
+
 use crate::bench::backends::{Backend, Backends};
 use crate::bench::case_group::CaseGroup;
 use crate::bench::fixture;
@@ -25,6 +30,7 @@ use crate::gpu::surface::owned_target::OwnedTarget;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
 use crate::host::offscreen::OffscreenHost;
+use crate::internals::recorded_app;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::lens::Lens;
 use crate::primitives::geometry::rect::Rect;
@@ -34,31 +40,42 @@ use crate::primitives::paint::material::material_paint::MaterialPaint;
 use crate::primitives::paint::paint::Paint;
 use crate::shape::Shape;
 use crate::ui::Ui;
+use crate::ui::app::App;
+use crate::ui::assets::Assets;
 use crate::ui::frame_report::FramePaint;
+use crate::ui::internals;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
-use criterion::{Bencher, Criterion, Throughput};
-use glam::{UVec2, Vec2};
-use std::time::Instant;
 
 const SIZES: [UVec2; 2] = [UVec2::new(1920, 1080), UVec2::new(3840, 2160)];
 const SIGMA: f32 = 10.0;
 
 /// What a frame records: the scene, shifted by `scroll`, under a backdrop over the left half.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct State<S> {
     frame: SceneFrame<S>,
     scroll: f32,
 }
 
 impl<S: Scene> State<S> {
-    fn record(&mut self, ui: &mut Ui) {
+    fn open(assets: Assets) -> Self {
+        Self {
+            frame: SceneFrame::open(assets),
+            scroll: 0.0,
+        }
+    }
+
+    fn app(&mut self) -> impl App<Action = S::Action> {
+        self.frame.scroll = Vec2::new(self.scroll, 0.0);
+        self.frame.drawn(Self::record)
+    }
+
+    fn record(frame: &SceneFrame<S>, ui: &mut Ui<S::Action>) {
         Panel::zstack()
             .id_salt("backdrop-capture-bench")
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                self.frame.scroll = Vec2::new(self.scroll, 0.0);
-                self.frame.record(ui);
+                frame.record(ui);
                 Panel::hstack()
                     .id_salt("backdrop-capture-bench-row")
                     .size(SizeSpec::FILL)
@@ -87,26 +104,26 @@ pub(crate) fn atomic<S: Scene>(c: &mut Criterion, backends: &Backends) {
 }
 
 #[derive(Debug)]
-struct WholeFrames {
-    host: OffscreenHost,
+struct WholeFrames<A> {
+    host: OffscreenHost<A>,
     clear: AlternatingClear,
 }
 
-impl WholeFrames {
+impl<A: 'static> WholeFrames<A> {
     fn new(gpu: &BenchGpu) -> Self {
         Self {
             host: OffscreenHost::builder(gpu.handles())
                 .collect_gpu_stats(true)
                 .swapchain_present()
+                .actions()
                 .build(),
             clear: AlternatingClear::default(),
         }
     }
 
-    fn frame(&mut self, gpu: &BenchGpu, target: &OwnedTarget, record: impl FnMut(&mut Ui)) {
-        self.clear.turn(self.host.ui_mut());
-        let mut app = record;
-        let paint = self.host.frame(target.as_target(), &mut app).paint;
+    fn frame(&mut self, gpu: &BenchGpu, target: &OwnedTarget, app: &mut impl App<Action = A>) {
+        self.clear.turn(self.host.frames_mut().ui_mut());
+        let paint = self.host.frame(target.as_target(), app).paint;
         assert_eq!(
             paint,
             FramePaint::Full,
@@ -126,13 +143,13 @@ fn capture<S: Scene>(c: &mut Criterion, backends: &Backends, backend: Backend) {
             let gpu = backends.device(Timing::PassOnly);
             let target = gpu.target("palantir.bench.backdrop_capture", size);
             let mut frames = WholeFrames::new(gpu);
-            let mut state = State::<S>::default();
+            let mut state = State::<S>::open(frames.host.assets());
             let mut frame = || {
                 state.scroll = (state.scroll + 1.0) % 64.0;
-                frames.frame(gpu, &target, |ui| state.record(ui));
+                frames.frame(gpu, &target, &mut state.app());
                 let backdrops = frames.host.last_render_buffer().backdrops.len();
                 assert_eq!(backdrops, 1, "one backdrop");
-                let times = frames.host.ui().gpu_pass_stats().backdrops;
+                let times = frames.host.window().gpu_pass_stats().backdrops;
                 times.captures
             };
             fixture::settle_timestamps(&mut frame);
@@ -199,23 +216,27 @@ fn composite(c: &mut Criterion, backends: &Backends, backend: Backend) {
                 let target = gpu.target("palantir.bench.backdrop_composite", UVec2::splat(side));
                 let mut frames = WholeFrames::new(gpu);
                 let mut frame = || {
-                    frames.frame(gpu, &target, |ui| {
-                        Panel::canvas()
-                            .id_salt("backdrop-composite-bench")
-                            .size(SizeSpec::FILL)
-                            .show(ui, |ui| {
-                                ui.add_shape(
-                                    Shape::rect().at(Rect::new(10.0, 10.0, 100.0, 100.0)),
-                                    RgbaF32::WHITE,
-                                );
-                                ui.add_shape(Shape::rect(), look.paint(SIGMA));
-                            });
-                    });
+                    frames.frame(
+                        gpu,
+                        &target,
+                        &mut recorded_app(|ui: &mut internals::Ui| {
+                            Panel::canvas()
+                                .id_salt("backdrop-composite-bench")
+                                .size(SizeSpec::FILL)
+                                .show(ui, |ui| {
+                                    ui.add_shape(
+                                        Shape::rect().at(Rect::new(10.0, 10.0, 100.0, 100.0)),
+                                        RgbaF32::WHITE,
+                                    );
+                                    ui.add_shape(Shape::rect(), look.paint(SIGMA));
+                                });
+                        }),
+                    );
                     let host = &frames.host;
                     assert_eq!(host.last_render_buffer().backdrops.len(), 1, "one backdrop");
                     // The main pass spans the backdrop's capture and blur, timed by
                     // `backdrop_capture` and `backdrop_blur`.
-                    let stats = host.ui().gpu_pass_stats();
+                    let stats = host.window().gpu_pass_stats();
                     let backdrop = stats.backdrops;
                     let between = backdrop.captures? + backdrop.blurs?;
                     Some(stats.last_pass()? - between)
@@ -287,16 +308,24 @@ const POPUP: Rect = Rect::new(500.0, 200.0, 320.0, 220.0);
 
 /// The scene with a toolbar, a sidebar and a popup as backdrops over it, in `look`, at frame `n`
 /// of `arm`.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct MaterialFrame<S> {
     frame: SceneFrame<S>,
     n: u32,
 }
 
 impl<S: Scene> MaterialFrame<S> {
-    fn record(&mut self, look: Look, arm: Arm, ui: &mut Ui) {
-        let odd = self.n % 2 == 1;
-        let flip = |on: bool| {
+    fn open(assets: Assets) -> Self {
+        Self {
+            frame: SceneFrame::open(assets),
+            n: 0,
+        }
+    }
+
+    fn app(&mut self, look: Look, arm: Arm) -> impl App<Action = S::Action> {
+        let n = self.n;
+        let odd = n % 2 == 1;
+        let flip = move |on: bool| {
             if on && odd {
                 RgbaF32::srgb(1.0, 0.3, 0.1)
             } else {
@@ -304,7 +333,7 @@ impl<S: Scene> MaterialFrame<S> {
             }
         };
         if arm == Arm::Scrolling {
-            self.frame.scroll = Vec2::new(0.0, (self.n % 64) as f32);
+            self.frame.scroll = Vec2::new(0.0, (n % 64) as f32);
         }
         let popup = match arm {
             Arm::Sliding if odd => Rect {
@@ -312,33 +341,35 @@ impl<S: Scene> MaterialFrame<S> {
                 ..POPUP
             },
             Arm::Moving => Rect {
-                min: POPUP.min + Vec2::new(4.0 * (self.n % 32) as f32, 0.0),
+                min: POPUP.min + Vec2::new(4.0 * (n % 32) as f32, 0.0),
                 ..POPUP
             },
             _ => POPUP,
         };
-        Panel::zstack()
-            .id_salt("backdrop-frame")
-            .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                self.frame.record(ui);
-                Panel::canvas()
-                    .id_salt("backdrop-frame-backdrops")
-                    .size(SizeSpec::FILL)
-                    .show(ui, |ui| {
-                        ui.add_shape(
-                            Shape::rect().at(Rect::new(300.0, 20.0, 12.0, 12.0)),
-                            flip(arm == Arm::Under),
-                        );
-                        for rect in [TOOLBAR, SIDEBAR, popup] {
-                            ui.add_shape(Shape::rect().at(rect), look.paint(FRAME_SIGMA));
-                        }
-                        ui.add_shape(
-                            Shape::rect().at(Rect::new(400.0, 20.0, 12.0, 12.0)),
-                            flip(arm == Arm::Hover),
-                        );
-                    });
-            });
+        self.frame.drawn(move |frame, ui| {
+            Panel::zstack()
+                .id_salt("backdrop-frame")
+                .size(SizeSpec::FILL)
+                .show(ui, |ui| {
+                    frame.record(ui);
+                    Panel::canvas()
+                        .id_salt("backdrop-frame-backdrops")
+                        .size(SizeSpec::FILL)
+                        .show(ui, |ui| {
+                            ui.add_shape(
+                                Shape::rect().at(Rect::new(300.0, 20.0, 12.0, 12.0)),
+                                flip(arm == Arm::Under),
+                            );
+                            for rect in [TOOLBAR, SIDEBAR, popup] {
+                                ui.add_shape(Shape::rect().at(rect), look.paint(FRAME_SIGMA));
+                            }
+                            ui.add_shape(
+                                Shape::rect().at(Rect::new(400.0, 20.0, 12.0, 12.0)),
+                                flip(arm == Arm::Hover),
+                            );
+                        });
+                });
+        })
     }
 }
 
@@ -357,13 +388,14 @@ pub(crate) fn integration<S: Scene>(c: &mut Criterion, backends: &Backends) {
                         let mut h = Harness::builder(FRAME_SURFACE)
                             .system_scale(FRAME_DPR)
                             .depth(HarnessDepth::Compose)
+                            .actions()
                             .build();
                         let start = Instant::now();
-                        let mut state = MaterialFrame::<S>::default();
+                        let mut state = MaterialFrame::<S>::open(h.assets());
                         let mut frame = || {
                             state.n += 1;
                             h.set_time(start.elapsed());
-                            h.frame(|ui| state.record(look, arm, ui)).paint
+                            h.frame_app(&mut state.app(look, arm)).paint
                         };
                         for _ in 0..4 {
                             frame();
@@ -383,27 +415,28 @@ pub(crate) fn integration<S: Scene>(c: &mut Criterion, backends: &Backends) {
 }
 
 #[derive(Debug)]
-struct BackdropHost {
-    host: OffscreenHost,
+struct BackdropHost<A> {
+    host: OffscreenHost<A>,
     target: OwnedTarget,
 }
 
-impl BackdropHost {
+impl<A: 'static> BackdropHost<A> {
     fn new(gpu: &BenchGpu, label: &str, surface: UVec2) -> Self {
         Self {
             host: OffscreenHost::builder(gpu.handles())
                 .collect_gpu_stats(false)
                 .swapchain_present()
+                .actions()
                 .build(),
             target: gpu.target(label, surface),
         }
     }
 
-    fn frame(&mut self, gpu: &BenchGpu, mut record: impl FnMut(&mut Ui)) -> (FramePaint, usize) {
+    fn frame(&mut self, gpu: &BenchGpu, app: &mut impl App<Action = A>) -> (FramePaint, usize) {
         let paint = self
             .host
             .set_system_scale(FRAME_DPR)
-            .frame(self.target.as_target(), &mut record)
+            .frame(self.target.as_target(), app)
             .paint;
         gpu.wait();
         (paint, self.host.backdrop_blurs())
@@ -413,10 +446,10 @@ impl BackdropHost {
 fn backdrop_frames<S: Scene>(bencher: &mut Bencher<'_>, backends: &Backends, look: Look, arm: Arm) {
     let gpu = backends.device(Timing::PassOnly);
     let mut host = BackdropHost::new(gpu, "palantir.bench.backdrop_frame", FRAME_SURFACE);
-    let mut state = MaterialFrame::<S>::default();
+    let mut state = MaterialFrame::<S>::open(host.host.assets());
     let mut frame = || {
         state.n += 1;
-        host.frame(gpu, |ui| state.record(look, arm, ui))
+        host.frame(gpu, &mut state.app(look, arm))
     };
     for _ in 0..4 {
         frame();
@@ -434,11 +467,13 @@ const MODAL_SURFACE: UVec2 = UVec2::new(3840, 2160);
 
 /// One case of `integration/backdrop_frame/gpu` past the three backdrops.
 #[derive(Debug)]
-struct SceneCase<S> {
+struct SceneCase<S: Scene> {
     name: &'static str,
     surface: UVec2,
     want: (FramePaint, usize),
-    record: fn(&mut SceneFrame<S>, u32, &mut Ui),
+    /// The page under it scrolls each frame.
+    scrolls: bool,
+    record: fn(&SceneFrame<S>, u32, &mut Ui<S::Action>),
 }
 
 impl<S: Scene> SceneCase<S> {
@@ -447,14 +482,15 @@ impl<S: Scene> SceneCase<S> {
             name: "modal/cached",
             surface: MODAL_SURFACE,
             want: (FramePaint::Skip, 0),
+            scrolls: false,
             record: |fixture, _, ui| modal(fixture, ui),
         },
         Self {
             name: "modal/scrolling",
             surface: MODAL_SURFACE,
             want: (FramePaint::Full, 1),
-            record: |fixture, n, ui| {
-                scroll(fixture, n);
+            scrolls: true,
+            record: |fixture, _, ui| {
                 modal(fixture, ui);
             },
         },
@@ -462,8 +498,8 @@ impl<S: Scene> SceneCase<S> {
             name: "cards/scrolling",
             surface: FRAME_SURFACE,
             want: (FramePaint::Full, 8),
-            record: |fixture, n, ui| {
-                scroll(fixture, n);
+            scrolls: true,
+            record: |fixture, _, ui| {
                 over(fixture, ui, |ui| {
                     for i in 0..8 {
                         let at =
@@ -480,8 +516,8 @@ impl<S: Scene> SceneCase<S> {
             name: "cards_apart/scrolling",
             surface: FRAME_SURFACE,
             want: (FramePaint::Full, 6),
-            record: |fixture, n, ui| {
-                scroll(fixture, n);
+            scrolls: true,
+            record: |fixture, _, ui| {
                 over(fixture, ui, |ui| {
                     for i in 0..6 {
                         let at =
@@ -498,8 +534,8 @@ impl<S: Scene> SceneCase<S> {
             name: "first/scrolling",
             surface: FRAME_SURFACE,
             want: (FramePaint::Full, 0),
-            record: |fixture, n, ui| {
-                scroll(fixture, n);
+            scrolls: true,
+            record: |fixture, _, ui| {
                 first(fixture, ui);
             },
         },
@@ -507,8 +543,8 @@ impl<S: Scene> SceneCase<S> {
             name: "stacked/scrolling",
             surface: FRAME_SURFACE,
             want: (FramePaint::Full, 2),
-            record: |fixture, n, ui| {
-                scroll(fixture, n);
+            scrolls: true,
+            record: |fixture, _, ui| {
                 over(fixture, ui, |ui| {
                     ui.add_shape(Shape::rect().at(SIDEBAR), Look::Frosted.paint(FRAME_SIGMA));
                     ui.add_shape(
@@ -522,8 +558,8 @@ impl<S: Scene> SceneCase<S> {
             name: "pair_near/scrolling",
             surface: FRAME_SURFACE,
             want: (FramePaint::Full, 2),
-            record: |fixture, n, ui| {
-                scroll(fixture, n);
+            scrolls: true,
+            record: |fixture, _, ui| {
                 pair(fixture, ui, 8.0);
             },
         },
@@ -531,8 +567,8 @@ impl<S: Scene> SceneCase<S> {
             name: "pair_apart/scrolling",
             surface: FRAME_SURFACE,
             want: (FramePaint::Full, 2),
-            record: |fixture, n, ui| {
-                scroll(fixture, n);
+            scrolls: true,
+            record: |fixture, _, ui| {
                 pair(fixture, ui, 160.0);
             },
         },
@@ -540,6 +576,7 @@ impl<S: Scene> SceneCase<S> {
             name: "many/under",
             surface: FRAME_SURFACE,
             want: (FramePaint::Full, 12),
+            scrolls: false,
             record: |fixture, n, ui| {
                 over(fixture, ui, |ui| {
                     let color = if n % 2 == 1 {
@@ -564,13 +601,25 @@ impl<S: Scene> SceneCase<S> {
             },
         },
     ];
+
+    /// Frame `n` of the case over `fixture`.
+    fn app<'a>(
+        &'a self,
+        fixture: &'a mut SceneFrame<S>,
+        n: u32,
+    ) -> impl App<Action = S::Action> + 'a {
+        if self.scrolls {
+            fixture.scroll = Vec2::new(0.0, (n % 64) as f32);
+        }
+        fixture.drawn(move |fixture, ui| (self.record)(fixture, n, ui))
+    }
 }
 
-const fn scroll<S>(frame: &mut SceneFrame<S>, n: u32) {
-    frame.scroll = Vec2::new(0.0, (n % 64) as f32);
-}
-
-fn over<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui, backdrops: impl FnOnce(&mut Ui)) {
+fn over<S: Scene>(
+    fixture: &SceneFrame<S>,
+    ui: &mut Ui<S::Action>,
+    backdrops: impl FnOnce(&mut Ui<S::Action>),
+) {
     Panel::zstack()
         .id_salt("backdrop-scene")
         .size(SizeSpec::FILL)
@@ -583,7 +632,7 @@ fn over<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui, backdrops: impl FnOn
         });
 }
 
-fn modal<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui) {
+fn modal<S: Scene>(fixture: &SceneFrame<S>, ui: &mut Ui<S::Action>) {
     over(fixture, ui, |ui| {
         ui.add_shape(Shape::rect(), Look::Frosted.paint(SIGMA));
     });
@@ -591,7 +640,7 @@ fn modal<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui) {
 
 /// Two frosted cards side by side, `gap` logical px apart: at 8 px the second's reach covers the
 /// first, at 160 px it covers nothing painted after the page.
-fn pair<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui, gap: f32) {
+fn pair<S: Scene>(fixture: &SceneFrame<S>, ui: &mut Ui<S::Action>, gap: f32) {
     over(fixture, ui, |ui| {
         for i in 0..2 {
             let x = 200.0 + i as f32 * (320.0 + gap);
@@ -605,7 +654,7 @@ fn pair<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui, gap: f32) {
 
 /// A window background, which folds into the clear, then a frosted sidebar with nothing painted
 /// before it, then the page beside it.
-fn first<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui) {
+fn first<S: Scene>(fixture: &SceneFrame<S>, ui: &mut Ui<S::Action>) {
     Panel::zstack()
         .id_salt("backdrop-first")
         .size(SizeSpec::FILL)
@@ -622,7 +671,7 @@ fn first<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui) {
                 .show(ui, |ui| {
                     Panel::canvas()
                         .id_salt("backdrop-first-sidebar")
-                        .size((Sizing::fixed(240.0), Sizing::FILL))
+                        .size((240.0, Sizing::FILL))
                         .show(ui, |ui| {
                             ui.add_shape(Shape::rect(), Look::Frosted.paint(SIGMA));
                         });
@@ -650,11 +699,11 @@ fn scenes<S: Scene>(group: &mut CaseGroup<'_>, backends: &Backends, backend: Bac
         group.bench_function(backend.case(scene.name), |bencher| {
             let gpu = backends.device(Timing::PassOnly);
             let mut host = BackdropHost::new(gpu, "palantir.bench.backdrop_scene", scene.surface);
-            let mut fixture = SceneFrame::<S>::default();
+            let mut fixture = SceneFrame::<S>::open(host.host.assets());
             let mut n = 0u32;
             let mut frame = || {
                 n += 1;
-                host.frame(gpu, |ui| (scene.record)(&mut fixture, n, ui))
+                host.frame(gpu, &mut scene.app(&mut fixture, n))
             };
             for _ in 0..4 {
                 frame();
@@ -675,25 +724,25 @@ fn scenes<S: Scene>(group: &mut CaseGroup<'_>, backends: &Backends, backend: Bac
 pub(crate) fn drive<S: Scene>(
     gpu: &BenchGpu,
     frames: u32,
-    mut visit: impl FnMut(&str, &OffscreenHost),
+    mut visit: impl FnMut(&str, &OffscreenHost<S::Action>),
 ) {
     for look in Look::FRAME {
         for arm in [Arm::Moving, Arm::Scrolling] {
             let name = format!("{}/{}", look.label(), arm.label());
             let mut host = BackdropHost::new(gpu, "palantir.bench.backdrop_frame", FRAME_SURFACE);
-            let mut state = MaterialFrame::<S>::default();
+            let mut state = MaterialFrame::<S>::open(host.host.assets());
             for _ in 0..frames {
                 state.n += 1;
-                host.frame(gpu, |ui| state.record(look, arm, ui));
+                host.frame(gpu, &mut state.app(look, arm));
                 visit(&name, &host.host);
             }
         }
     }
     for scene in SceneCase::<S>::ALL {
         let mut host = BackdropHost::new(gpu, "palantir.bench.backdrop_scene", scene.surface);
-        let mut fixture = SceneFrame::<S>::default();
+        let mut fixture = SceneFrame::<S>::open(host.host.assets());
         for n in 1..=frames {
-            host.frame(gpu, |ui| (scene.record)(&mut fixture, n, ui));
+            host.frame(gpu, &mut scene.app(&mut fixture, n));
             visit(scene.name, &host.host);
         }
     }

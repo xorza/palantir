@@ -1,7 +1,8 @@
 //! [`Section`]: a titled block of demo content.
 
-use palantir::{Configure, Panel, SizeSpec, Text, Ui, VAlign};
+use palantir::{Configure, Panel, SizeSpec, Text, VAlign};
 
+use crate::action::Ui;
 use crate::scaffold::chip::Chip;
 use crate::scaffold::kit::Kit;
 use crate::scaffold::tokens::M;

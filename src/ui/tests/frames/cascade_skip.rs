@@ -1,28 +1,28 @@
 //! The `CascadeKey` that lets a frame reuse the previous cascade, and what moves it.
 
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
 use crate::text::font_scope::test_internals::INTER;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
+use crate::ui::recorder::Recording;
 use crate::ui::tests::support::SURFACE;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::text::Text;
-use glam::{UVec2, Vec2};
 
 /// An unchanged frame skips the cascade; any input change (authoring, or a surface change moving
 /// an arranged rect) re-runs it.
 #[test]
 fn cascade_skip_fires_on_unchanged_reruns_on_change() {
-    use crate::primitives::layout::sizing::Sizing;
-
     fn build(ui: &mut Ui, w: f32) {
         Block::new()
             .id(WidgetId::from_hash("f"))
-            .size((Sizing::fixed(w), Sizing::fixed(50.0)))
+            .size((w, 50.0))
             .show(ui);
     }
 
@@ -140,7 +140,9 @@ fn the_key_covers_the_font_database() {
         "premise: an unchanged tree skips the cascade",
     );
 
-    h.ui().load_font(INTER).expect("the bundled Inter loads");
+    h.assets()
+        .load_font(INTER)
+        .expect("the bundled Inter loads");
     h.frame(record);
     assert!(
         h.frames().cascade().counters.ran(),

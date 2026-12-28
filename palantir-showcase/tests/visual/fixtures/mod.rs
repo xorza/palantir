@@ -29,9 +29,9 @@ mod widgets;
 
 use std::fmt;
 
+use palantir::internals::Ui;
 use palantir::{
-    Configure, Image, PaintedBy, Panel, Rect, RectShape, RgbaF32, Shape, SizeSpec, Sizing, SrgbaU8,
-    Ui,
+    Configure, Image, PaintedBy, Panel, Rect, RectShape, RgbaF32, Shape, SizeSpec, SrgbaU8,
 };
 
 use crate::visual_rig::VisualRig;
@@ -63,7 +63,7 @@ where
     Panel::zstack()
         .id_salt(("cell", at.min.x.to_bits(), at.min.y.to_bits()))
         .at(at.min)
-        .size((Sizing::fixed(at.size.w), Sizing::fixed(at.size.h)))
+        .size(at.size)
         .show(ui, |ui| {
             ui.add_shape(Shape::rect(), paint);
         });

@@ -1,10 +1,18 @@
-use crate::driver::action::Action;
+use std::cmp::Ordering;
+use std::convert::Infallible;
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
+
 use crate::driver::agent_window::AgentWindow;
 use crate::driver::error::{LocateError, PlayError, StepError};
 use crate::driver::locate_miss::LocateMiss;
 use crate::driver::locator::{Found, Locate, Locator, Reach};
 use crate::driver::play::{self, Stage};
+use crate::driver::play_step::PlayStep;
 use crate::host::harness::Harness;
+use crate::internals::recorded_app;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
@@ -15,8 +23,10 @@ use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::input::zoom_factor::ZoomFactor;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
-use crate::ui::Ui;
+use crate::primitives::layout::clip_mode::ClipMode;
+use crate::primitives::layout::sizing::SizeSpec;
+use crate::ui::internals::Ui;
+use crate::ui::shown_frame::ShownFrame;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::button::Button;
@@ -24,11 +34,6 @@ use crate::widgets::modal::Modal;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::text::Text;
-use glam::{UVec2, Vec2};
-use std::cmp::Ordering;
-use std::convert::Infallible;
-use std::num::NonZeroU32;
-use std::time::Duration;
 
 /// Buttons 60 × 20 on a canvas: "One" at (10, 10), "Two" at (10, 40), two "Twin" at (10, 70) and
 /// (10, 100), "Over" recorded on top of "Under" at (100, 10), a "Label" that only hovers on top of
@@ -39,7 +44,7 @@ fn scene(ui: &mut Ui) {
         Button::new()
             .id(WidgetId::from_hash(id))
             .label(label)
-            .size((Sizing::fixed(60.0), Sizing::fixed(20.0)))
+            .size((60.0, 20.0))
             .at(pos)
             .disabled(label == "Off")
             .show(ui);
@@ -66,9 +71,9 @@ fn scene(ui: &mut Ui) {
             button(ui, "off", "Off", Vec2::new(200.0, 70.0));
             Panel::canvas()
                 .auto_id()
-                .size((Sizing::fixed(40.0), Sizing::fixed(20.0)))
+                .size((40.0, 20.0))
                 .at(Vec2::new(200.0, 10.0))
-                .clip_rect()
+                .clip(ClipMode::Rect)
                 .show(ui, |ui| {
                     button(ui, "hidden", "Hidden", Vec2::new(0.0, 50.0));
                 });
@@ -82,7 +87,7 @@ fn primed() -> Harness {
 }
 
 fn find(h: &Harness, locator: &Locator) -> Result<Found, LocateError> {
-    locator.find(&(), h.ui())
+    locator.find(&(), h.shown())
 }
 
 fn text(text: &str) -> Locator {
@@ -219,17 +224,17 @@ fn a_locator_says_why_it_found_nothing() {
     ));
     let off = text("Off");
     assert_eq!(
-        off.point_for(&(), h.ui(), Reach::Press),
+        off.point_for(&(), h.shown(), Reach::Press),
         Err(LocateError::Disabled {
             locator: r#"Text("Off")"#.to_owned()
         })
     );
     assert_eq!(
-        off.point_for(&(), h.ui(), Reach::Hover),
+        off.point_for(&(), h.shown(), Reach::Hover),
         Ok(Vec2::new(230.0, 80.0))
     );
     assert_eq!(
-        text("One").point_for(&(), h.ui(), Reach::Press),
+        text("One").point_for(&(), h.shown(), Reach::Press),
         Ok(Vec2::new(40.0, 20.0))
     );
 }
@@ -335,15 +340,16 @@ fn a_scroll_under_a_dialog_is_covered() {
         (false, false, true),
     ] {
         let mut h = Harness::new(UVec2::new(400, 300));
-        let mut app = |ui: &mut Ui| scene(ui, nested, label, dialog, false);
-        h.prime(3, app);
+        let record = |ui: &mut Ui| scene(ui, nested, label, dialog, false);
+        h.prime(3, record);
+        let mut app = recorded_app(record);
         let found = find(&h, &locator).map(|found| found.point);
         let played = [
-            Action::Scroll {
+            PlayStep::Scroll {
                 at: locator.clone(),
                 delta: WheelDelta::pixels(Vec2::new(0.0, 10.0)),
             },
-            Action::Pinch {
+            PlayStep::Pinch {
                 at: locator.clone(),
                 factor: ZoomFactor::new(1.5).unwrap(),
             },
@@ -377,7 +383,12 @@ fn a_scroll_under_a_dialog_is_covered() {
 struct Slot(usize);
 
 impl Locate<Vec<Rect>> for Slot {
-    fn find_all(&self, app: &Vec<Rect>, _ui: &Ui, out: &mut Vec<Found>) -> Result<(), LocateMiss> {
+    fn find_all(
+        &self,
+        app: &Vec<Rect>,
+        _shown: ShownFrame<'_>,
+        out: &mut Vec<Found>,
+    ) -> Result<(), LocateMiss> {
         match self.0.cmp(&app.len()) {
             Ordering::Less => {
                 out.extend(app.iter().skip(self.0).map(|rect| Found::center_of(*rect)));
@@ -399,7 +410,7 @@ impl Locate<Vec<Rect>> for Nowhere {
     fn find_all(
         &self,
         _app: &Vec<Rect>,
-        _ui: &Ui,
+        _shown: ShownFrame<'_>,
         _out: &mut Vec<Found>,
     ) -> Result<(), LocateMiss> {
         Ok(())
@@ -417,22 +428,25 @@ fn an_app_names_its_own_places() {
         Rect::new(20.0, 0.0, 10.0, 10.0),
     ];
     let slot = |n| Locator::app(Slot(n));
-    let ui = h.ui();
-    assert_eq!(slot(1).find(&app, ui), Ok(Found::center_of(app[1])));
+    let shown = h.shown();
+    assert_eq!(slot(1).find(&app, shown), Ok(Found::center_of(app[1])));
     assert!(matches!(
-        slot(0).find(&app, ui),
+        slot(0).find(&app, shown),
         Err(LocateError::Ambiguous { matches, .. }) if matches.len() == 2
     ));
-    assert_eq!(slot(0).nth(1).find(&app, ui), Ok(Found::center_of(app[1])));
     assert_eq!(
-        slot(2).nth(1).find(&app, ui),
+        slot(0).nth(1).find(&app, shown),
+        Ok(Found::center_of(app[1]))
+    );
+    assert_eq!(
+        slot(2).nth(1).find(&app, shown),
         Err(LocateError::NotFound {
             locator: "App(Slot(2)).nth(1)".to_owned(),
             nearest: vec!["Slot 0".to_owned(), "Slot 1".to_owned()],
         })
     );
     assert_eq!(
-        slot(3).find(&app, ui),
+        slot(3).find(&app, shown),
         Err(LocateError::Refused {
             locator: "App(Slot(3))".to_owned(),
             reason: "it was never made".to_owned(),
@@ -445,8 +459,11 @@ fn an_app_names_its_own_places() {
         })
     };
     let named = Locator::app(Nowhere);
-    assert_eq!(named.find(&app, ui), nowhere("App(Nowhere)"));
-    assert_eq!(named.nth(0).find(&app, ui), nowhere("App(Nowhere).nth(0)"));
+    assert_eq!(named.find(&app, shown), nowhere("App(Nowhere)"));
+    assert_eq!(
+        named.nth(0).find(&app, shown),
+        nowhere("App(Nowhere).nth(0)")
+    );
 }
 
 /// Each error tells the reader what to change, and quotes the locator as it is built.
@@ -612,50 +629,50 @@ fn a_failed_frame_releases_what_the_step_holds() {
     let mods = chord.mods;
     let plain = Shortcut::key(chord.key);
     let at = Locator::point(Vec2::new(10.0, 0.0));
-    let drag = Action::Drag {
+    let drag = PlayStep::Drag {
         from: at.clone(),
         to: Locator::point(Vec2::new(30.0, 0.0)),
         button: PointerButton::Left,
         mods,
         steps: NonZeroU32::new(2).unwrap(),
     };
-    let plain_drag = Action::Drag {
+    let plain_drag = PlayStep::Drag {
         from: at.clone(),
         to: Locator::point(Vec2::new(30.0, 0.0)),
         button: PointerButton::Left,
         mods: ShortcutMods::NONE,
         steps: NonZeroU32::MIN,
     };
-    let click = Action::Click {
+    let click = PlayStep::Click {
         at: at.clone(),
         button: PointerButton::Left,
         mods,
     };
-    let plain_click = Action::click(at.clone());
+    let plain_click = PlayStep::click(at.clone());
     let hover = [MoveTo(10.0), Settle, Space];
     let one_click = [Press, Frame, Release, Frame];
-    let cases: [(&str, Action, Option<u64>, Vec<Seen>); 19] = [
+    let cases: [(&str, PlayStep, Option<u64>, Vec<Seen>); 19] = [
         (
             "a key up",
-            Action::KeyUp(chord),
+            PlayStep::KeyUp(chord),
             None,
             vec![ctrl, up, none, Settle],
         ),
         (
             "a key with no modifiers",
-            Action::Key(plain),
+            PlayStep::Key(plain),
             None,
             vec![down, Frame, up, Settle],
         ),
         (
             "a key down with no modifiers",
-            Action::KeyDown(plain),
+            PlayStep::KeyDown(plain),
             None,
             vec![down, Frame, Settle],
         ),
         (
             "a key up with no modifiers",
-            Action::KeyUp(plain),
+            PlayStep::KeyUp(plain),
             None,
             vec![up, Settle],
         ),
@@ -686,25 +703,25 @@ fn a_failed_frame_releases_what_the_step_holds() {
         ),
         (
             "a key",
-            Action::Key(chord),
+            PlayStep::Key(chord),
             None,
             vec![ctrl, down, Frame, up, none, Settle],
         ),
         (
             "a key's frame fails",
-            Action::Key(chord),
+            PlayStep::Key(chord),
             Some(0),
             vec![ctrl, down, Frame, up, none],
         ),
         (
             "a key down",
-            Action::KeyDown(chord),
+            PlayStep::KeyDown(chord),
             None,
             vec![ctrl, down, Frame, none, Settle],
         ),
         (
             "a key down's frame fails",
-            Action::KeyDown(chord),
+            PlayStep::KeyDown(chord),
             Some(0),
             vec![ctrl, down, Frame, up, none],
         ),
@@ -806,7 +823,7 @@ fn a_failed_frame_releases_what_the_step_holds() {
         ),
         (
             "a double click, its four edges at once",
-            Action::DoubleClick(at.clone()),
+            PlayStep::DoubleClick(at.clone()),
             None,
             [
                 &hover[..],
@@ -816,7 +833,7 @@ fn a_failed_frame_releases_what_the_step_holds() {
         ),
         (
             "a double click's frame fails",
-            Action::DoubleClick(at),
+            PlayStep::DoubleClick(at),
             Some(0),
             [&hover[..], &[Press, Release, Press, Release, Frame, Noted]].concat(),
         ),
@@ -855,7 +872,7 @@ fn a_long_text_settles_between_its_bursts() {
         ),
     ] {
         let mut stage = ScriptedStage::default();
-        play::play(&mut stage, &Action::Type("b".repeat(count))).unwrap();
+        play::play(&mut stage, &PlayStep::Type("b".repeat(count))).unwrap();
         assert_eq!(stage.seen, want, "{count}");
     }
 }

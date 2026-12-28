@@ -1,7 +1,8 @@
 //! `Tooltip` tests: fake pointer hover and the `Ui` frame clock over several frames.
 
-use crate::primitives::layout::anchor::Anchor;
-use crate::ui::frame_report::FrameProcessing;
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
 
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
@@ -12,17 +13,17 @@ use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
-use crate::ui::Ui;
+use crate::ui::frame_report::FrameProcessing;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::slider::Slider;
 use crate::widgets::tooltip::{LastTooltip, Tooltip, TooltipState};
-use glam::{UVec2, Vec2};
-use std::time::Duration;
 
 impl TooltipState {
     const fn is_visible(&self) -> bool {
@@ -174,7 +175,7 @@ fn configure_reaches_the_bubble_and_explicit_id_beats_the_derived_one() {
         Tooltip::on(&snapshot, "tip")
             .chrome(Chrome::NONE)
             .padding(Spacing::ZERO)
-            .margin(Spacing::all(7.0))
+            .margin(7.0)
             .max_size(Size::INF)
             .delay(Duration::ZERO)
             .show(ui);
@@ -647,16 +648,12 @@ fn a_held_trigger_shows_no_tooltip() {
     let id = WidgetId::from_hash("held-slider");
     let [on, off] = [Vec2::new(60.0, 9.0), Vec2::new(60.0, 200.0)];
     let frame = |h: &mut Harness, delay: Duration| {
-        let mut value = 0.5;
         h.frame_value(|ui| {
-            let slider = Slider::new(&mut value, 0.0..=1.0)
+            let slider = Slider::new(0.5, 0.0..=1.0)
                 .id(id)
                 .size((200.0, 18.0))
                 .show(ui);
-            Tooltip::on(&slider.response, "tip")
-                .delay(delay)
-                .show(ui)
-                .visible
+            Tooltip::on(&slider, "tip").delay(delay).show(ui).visible
         })
     };
     let zero = Duration::ZERO;

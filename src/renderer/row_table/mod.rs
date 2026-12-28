@@ -20,12 +20,13 @@
 use crate::common::clock_sweep::{
     AGE_EVICTIONS_MAX, AGE_SCAN_MAX, ClockSweep, GRACE_FRAMES, Verdict,
 };
+use crate::common::counters::BenchOnly;
 use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::common::hash::Hasher;
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::renderer::row_table::bake::LutRowTexels;
-use crate::renderer::row_table::counters::RowTableCounters;
+use crate::renderer::row_table::counters::RowTableCounts;
 use crate::renderer::row_table::dirty_rows::DirtyRows;
 use crate::renderer::row_table::lut_row::LutRow;
 use hashbrown::HashTable;
@@ -135,7 +136,7 @@ pub(crate) struct RowTable {
     /// row turns evictable.
     dry_frame: Option<u64>,
     /// How each registration resolved; zero-sized in a shipping build.
-    counters: RowTableCounters,
+    counters: BenchOnly<RowTableCounts>,
     /// Rows changed since the last `flush`, uploaded as runs that fold in a gap up to
     /// [`MERGE_GAP_ROWS`].
     dirty: DirtyRows,
@@ -197,7 +198,7 @@ impl RowTable {
             hand: 0,
             age_hand: 0,
             dry_frame: None,
-            counters: RowTableCounters::default(),
+            counters: BenchOnly::default(),
             dirty: DirtyRows::default(),
         };
         table.resize(config.first_rows);
@@ -224,11 +225,11 @@ impl RowTable {
     /// the same ramp share a row. [`LutRow::FALLBACK`] where every row was drawn within the grace
     /// and the table is at its ceiling.
     pub(crate) fn register(&mut self, ramp: &ColorRamp) -> LutRow {
-        self.counters.registrations.bump();
+        self.counters.edit(|counts| counts.registrations += 1);
         let hash = ramp_hash(ramp);
         let rows = &self.rows;
         if let Some(&id) = self.index.find(hash, |&id| rows[row_idx(id)].ramp == *ramp) {
-            self.counters.hits.bump();
+            self.counters.edit(|counts| counts.hits += 1);
             self.rows[row_idx(id)].last_use = self.frame;
             return LutRow(id);
         }
@@ -251,13 +252,13 @@ impl RowTable {
                     .find_entry(evicted.hash, |&held| held == id)
                     .expect("an evicted row is indexed")
                     .remove();
-                self.counters.evictions.bump();
+                self.counters.edit(|counts| counts.evictions += 1);
                 return self.claim(id);
             }
             if self.grow(self.config.max_rows) {
                 continue;
             }
-            self.counters.fallbacks.bump();
+            self.counters.edit(|counts| counts.fallbacks += 1);
             return LutRow::FALLBACK;
         }
     }
@@ -270,7 +271,7 @@ impl RowTable {
     /// Index row `id`, which now holds its ramp, and mark it for the next flush.
     fn claim(&mut self, id: u32) -> LutRow {
         debug_assert_ne!(id, 0, "row 0 is the permanent magenta fallback");
-        self.counters.bakes.bump();
+        self.counters.edit(|counts| counts.bakes += 1);
         let hash = self.rows[row_idx(id)].hash;
         self.index.insert_unique(hash, id, row_hash(&self.rows));
         self.dirty.mark(id);
@@ -306,7 +307,7 @@ impl RowTable {
             return false;
         }
         self.resize(grown);
-        self.counters.growths.bump();
+        self.counters.edit(|counts| counts.growths += 1);
         true
     }
 
@@ -380,7 +381,7 @@ impl RowTable {
             .find_entry(gone.hash, |&held| held == id)
             .expect("a held row is indexed")
             .remove();
-        self.counters.expiries.bump();
+        self.counters.edit(|counts| counts.expiries += 1);
         let last = self.held() + 1;
         self.dirty.clear(last);
         let Some(moved) = self.rows.get(idx) else {
@@ -391,7 +392,7 @@ impl RowTable {
             .find_mut(moved.hash, |&held| held == last)
             .expect("a held row is indexed") = id;
         self.dirty.mark(id);
-        self.counters.moves.bump();
+        self.counters.edit(|counts| counts.moves += 1);
         true
     }
 
@@ -400,7 +401,7 @@ impl RowTable {
         let rung = self.config.rung(self.held() + 1);
         if rung < self.capacity {
             self.resize(rung);
-            self.counters.shrinks.bump();
+            self.counters.edit(|counts| counts.shrinks += 1);
         }
     }
 
@@ -415,9 +416,7 @@ impl RowTable {
         } = self;
         let runs = dirty.take_runs(MERGE_GAP_ROWS);
         let uploaded: u32 = runs.iter().map(|run| run.end - run.start).sum();
-        counters
-            .rows_uploaded
-            .edit(|n| *n = n.saturating_add(uploaded));
+        counters.edit(|counts| counts.rows_uploaded += uploaded);
         FlushedRows {
             runs,
             rows,
@@ -457,7 +456,6 @@ pub(crate) mod internals {
 
 #[cfg(test)]
 pub(crate) mod test_internals {
-    use crate::common::counters::CounterSet;
     use crate::primitives::brush::gradient::Gradient;
     use crate::primitives::brush::gradient::color_ramp::ColorRamp;
     use crate::primitives::color::RgbaF32;
@@ -473,7 +471,7 @@ pub(crate) mod test_internals {
 
         /// `register` calls so far, accumulated for the table's life; read a delta.
         pub(crate) fn registrations(&self) -> u32 {
-            self.counters.counts().registrations
+            self.counters.get().registrations
         }
     }
 

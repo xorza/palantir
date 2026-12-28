@@ -1,6 +1,6 @@
 //! The module orders the `AGENTS.md` files state, held against every path of the shipped code: the
-//! crate's top-level modules, and the submodules of `primitives` and `gpu` within it. The widgets
-//! keep no order, only no circle.
+//! crate's top-level modules, and the submodules of `primitives`, `gpu`, `ui` and `ui::window_frames`
+//! within it. The widgets keep no order, only no circle.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -77,35 +77,115 @@ const PRIMITIVES_ORDER: [&[&str]; 8] = [
     &["paint", "input"],
 ];
 
-/// One order: the path its modules sit under, its tiers, and what sits outside it.
+/// `ui`'s submodules in order, as `src/ui/AGENTS.md` draws it.
+const UI_ORDER: [&[&str]; 7] = [
+    &[
+        "edit",
+        "edit_end",
+        "frame_cause",
+        "loop_policy",
+        "overlay_close",
+        "overlay_stack",
+        "record_pass",
+        "resolved_preferences",
+        "ui_preferences",
+    ],
+    &[
+        "frame_asks",
+        "frame_report",
+        "host_facts",
+        "layout_reads",
+        "resources",
+        "window_settings",
+    ],
+    &["window", "assets"],
+    &["commands"],
+    &["routing"],
+    &UI_RECORDS,
+    &["window_frames"],
+];
+
+/// What records: the recorder, its handles and the `Ui` over it, which sits in the module root. One
+/// concept, so its files name each other.
+const UI_RECORDS: [&str; 11] = [
+    "added_shape",
+    "app",
+    "frame",
+    "frame_stats_readout",
+    "inspected_widget",
+    "layer_scope",
+    "mod",
+    "recorder",
+    "rows",
+    "shown_frame",
+    "Ui",
+];
+
+/// `ui::window_frames`' submodules in order, as `src/ui/AGENTS.md` draws it: the module root names
+/// every part, and no part names the root.
+const WINDOW_FRAMES_ORDER: [&[&str]; 4] = [
+    &["frame_spec", "schedule", "screenshot_lane"],
+    &["engines", "presenter", "update_rounds"],
+    &["window_spec"],
+    &["mod"],
+];
+
+/// One order: the path its modules sit under, its tiers, the one tier whose modules may name each
+/// other, and what sits outside it.
 #[derive(Clone, Copy, Debug)]
 struct Order {
     prefix: &'static str,
     tiers: &'static [&'static [&'static str]],
+    knot: &'static [&'static str],
     outside: &'static [&'static str],
 }
 
 const CRATE: Order = Order {
     prefix: "crate::",
     tiers: &ORDER,
+    knot: &[],
     outside: &OUTSIDE,
 };
 
 const GPU: Order = Order {
     prefix: "crate::gpu::",
     tiers: &GPU_ORDER,
+    knot: &[],
     outside: &GPU_OUTSIDE,
 };
 
 const PRIMITIVES: Order = Order {
     prefix: "crate::primitives::",
     tiers: &PRIMITIVES_ORDER,
+    knot: &[],
     outside: &["mod"],
+};
+
+const UI: Order = Order {
+    prefix: "crate::ui::",
+    tiers: &UI_ORDER,
+    knot: &UI_RECORDS,
+    outside: &["bench", "tests"],
+};
+
+const WINDOW_FRAMES: Order = Order {
+    prefix: "crate::ui::window_frames::",
+    tiers: &WINDOW_FRAMES_ORDER,
+    knot: &[],
+    outside: &[],
 };
 
 impl Order {
     fn tier(self, module: &str) -> Option<usize> {
         self.tiers.iter().position(|tier| tier.contains(&module))
+    }
+
+    /// Whether code of `module` may name `target`.
+    fn allows(self, module: &str, target: &str) -> bool {
+        let from = self.tier(module).expect("a module of the order");
+        module == target
+            || self.tier(target).is_some_and(|to| to < from)
+            || (self.knot.contains(&module) && self.knot.contains(&target))
     }
 }
 
@@ -169,9 +249,8 @@ fn named_modules<'a>(prefix: &str, text: &'a str) -> impl Iterator<Item = &'a st
 /// before it, `{` for a grouped path, and one with no place in the order, as an item `lib.rs`
 /// re-exports, whose module the path hides.
 fn edges_against_order<'a>(order: Order, module: &str, text: &'a str) -> Vec<&'a str> {
-    let from = order.tier(module).expect("a module of the order");
     named_modules(order.prefix, text)
-        .filter(|target| *target != module && order.tier(target).is_none_or(|to| to >= from))
+        .filter(|target| !order.allows(module, target))
         .collect()
 }
 
@@ -315,8 +394,8 @@ fn a_bench_or_a_test_ships_nothing_and_a_study_folder_ships() {
 }
 
 /// Each module has a place, in its order or outside it, and no shipped line of one names a module it
-/// may not: the crate's top-level modules over `src`, and the submodules of `primitives` and `gpu`
-/// over their folders.
+/// may not: the crate's top-level modules over `src`, and each module with an order of its own over
+/// its folder.
 #[test]
 fn no_module_imports_against_the_order() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -324,6 +403,8 @@ fn no_module_imports_against_the_order() {
         (CRATE, src.clone(), 500),
         (PRIMITIVES, src.join("primitives"), 100),
         (GPU, src.join("gpu"), 100),
+        (UI, src.join("ui"), 40),
+        (WINDOW_FRAMES, src.join("ui/window_frames"), 10),
     ] {
         let mut files = 0;
         for path in rust_files(&root) {
@@ -441,6 +522,41 @@ fn the_gpu_scan_finds_an_edge_against_its_order() {
     }
     let text = "use crate::gpu::test_gpu::TestGpu;\n";
     assert_eq!(edges_against_order(GPU, "atlas", text), ["test_gpu"]);
+}
+
+/// The modules that record name each other, the `Ui` in their module root among them, and none names
+/// the frames over them. A module below names none of them. A part of the frames names no other part
+/// of its tier, and none names the root's `WindowFrames`.
+#[test]
+fn the_ui_scan_lets_what_records_name_itself_alone() {
+    let text = "use crate::ui::Ui;\n\
+                use crate::ui::rows::a::A;\n\
+                use crate::ui::window::Window;\n\
+                use crate::ui::window_frames::b::B;\n";
+    for (module, against) in [
+        ("recorder", ["window_frames"].as_slice()),
+        ("mod", &["window_frames"]),
+        ("window", &["Ui", "rows", "window_frames"]),
+        ("routing", &["Ui", "rows", "window_frames"]),
+        ("window_frames", &[]),
+    ] {
+        assert_eq!(edges_against_order(UI, module, text), against, "{module}");
+    }
+
+    let text = "use crate::ui::window_frames::WindowFrames;\n\
+                use crate::ui::window_frames::presenter::Presenter;\n\
+                use crate::ui::window_frames::schedule::FramePlan;\n";
+    for (part, against) in [
+        ("engines", ["WindowFrames", "presenter"].as_slice()),
+        ("schedule", &["WindowFrames", "presenter"]),
+        ("window_spec", &["WindowFrames"]),
+    ] {
+        assert_eq!(
+            edges_against_order(WINDOW_FRAMES, part, text),
+            against,
+            "{part}"
+        );
+    }
 }
 
 /// A path that hides its module is found in code, and not in a comment or a gated module.

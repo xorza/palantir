@@ -1,16 +1,16 @@
+use glam::UVec2;
+
 use crate::animation::animation_spec::AnimationSpec;
 use crate::host::harness::Harness;
-use crate::theme::Theme;
-use crate::theme::color_scheme::ColorScheme;
-
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
+use crate::theme::Theme;
 use crate::theme::button::ButtonTheme;
+use crate::theme::color_scheme::ColorScheme;
 use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
-use glam::UVec2;
 
 #[test]
 fn explicit_zero_spacing_overrides_theme_spacing() {
@@ -47,7 +47,7 @@ fn explicit_zero_spacing_overrides_theme_spacing() {
 }
 
 /// A Button is a Tab stop a click focuses; a focused one is clicked by Space and Enter once per
-/// press via `clicked()`, while an unfocused or disabled one takes neither. It takes no other key
+/// press, while an unfocused or disabled one takes neither. It takes no other key
 /// from the app's scope around it: a letter reaches the app, and Enter does not.
 #[test]
 fn space_and_enter_click_a_focused_button() {
@@ -60,98 +60,75 @@ fn space_and_enter_click_a_focused_button() {
 
     let id = WidgetId::from_hash("button");
     let record = |disabled: bool| {
-        move |ui: &mut Ui| {
-            Button::new()
-                .id(id)
-                .size((80.0, 30.0))
-                .disabled(disabled)
-                .show(ui)
-                .clicked()
+        move |ui: &mut Ui<&'static str>| {
+            let button = Button::new().id(id).size((80.0, 30.0));
+            button.disabled(disabled).show(ui).on_click(ui, |_| "click");
         }
     };
-    let mut h = Harness::mono(UVec2::new(200, 80));
-    assert!(!h.frame_value(record(false)));
+    let mut h = Harness::acting(UVec2::new(200, 80));
+    h.frame(record(false));
     h.key(Key::Char(' '));
-    assert!(
-        !h.frame_value(record(false)),
+    assert_eq!(
+        h.acts(record(false)),
+        [""; 0],
         "unfocused: Space is not a click"
     );
 
     let at = h.center_of(id);
     h.click(at);
-    assert!(h.frame_value(record(false)), "the click itself");
-    assert_eq!(h.ui().focus(), Some(id), "a click focuses a button");
+    assert_eq!(h.acts(record(false)), ["click"], "the click itself");
+    assert_eq!(h.ui().focused(), Some(id), "a click focuses a button");
     for key in [Key::Char(' '), Key::Enter] {
         h.key(key);
-        assert!(h.frame_value(record(false)), "{key:?} clicks it");
-        assert!(
-            !h.frame_value(record(false)),
-            "{key:?}: one click per press"
-        );
+        assert_eq!(h.acts(record(false)), ["click"], "{key:?} clicks it");
+        assert_eq!(h.acts(record(false)), [""; 0], "{key:?}: once per press");
     }
     // A key acts by the class the scope takes: Shift keeps Space and Enter in their classes, so
     // they click; Ctrl makes a chord, which the button leaves to the app.
     for (shortcut, clicks) in [
-        (Shortcut::new(ShortcutMods::SHIFT, Key::Char(' ')), true),
-        (Shortcut::new(ShortcutMods::SHIFT, Key::Enter), true),
-        (Shortcut::new(ShortcutMods::CTRL, Key::Char(' ')), false),
+        (
+            Shortcut::new(ShortcutMods::SHIFT, Key::Char(' ')),
+            &["click"][..],
+        ),
+        (Shortcut::new(ShortcutMods::SHIFT, Key::Enter), &["click"]),
+        (Shortcut::new(ShortcutMods::CTRL, Key::Char(' ')), &[]),
     ] {
         h.key(shortcut);
-        assert_eq!(h.frame_value(record(false)), clicks, "{shortcut:?}");
+        assert_eq!(h.acts(record(false)), clicks, "{shortcut:?}");
     }
-    let with_app = |ui: &mut Ui| {
-        Panel::vstack()
-            .id(WidgetId::from_hash("app"))
-            .input_scope(KeyFilter::ALL)
-            .show(ui, |ui| {
-                let clicked = record(false)(ui);
-                [
-                    clicked,
-                    ui.key_pressed(Key::Char('f')),
-                    ui.key_pressed(Key::Enter),
-                ]
-            })
-            .inner
+    let with_keys = |ui: &mut Ui<&'static str>| {
+        record(false)(ui);
+        ui.on_key(Key::Char('f'), |_| "f");
+        ui.on_key(Key::Enter, |_| "enter");
     };
-    let _ = h.frame_value(with_app);
-    h.key(Key::Char('f'));
-    assert_eq!(
-        h.frame_value(with_app),
-        [false, true, false],
-        "f reaches the app"
-    );
+    // With no scope of the app's own, the button's is the only one: a row outside it gets what
+    // the button does not take, as the app's scope does.
+    for scoped in [true, false] {
+        let app = |ui: &mut Ui<&'static str>| {
+            if scoped {
+                Panel::vstack()
+                    .id(WidgetId::from_hash("app"))
+                    .input_scope(KeyFilter::ALL)
+                    .show(ui, with_keys);
+            } else {
+                with_keys(ui);
+            }
+        };
+        h.frame(app);
+        h.key(Key::Char('f'));
+        assert_eq!(h.acts(app), ["f"], "scoped {scoped}: f reaches the app");
+        h.key(Key::Enter);
+        assert_eq!(
+            h.acts(app),
+            ["click"],
+            "scoped {scoped}: Enter clicks the button, and the app gets none"
+        );
+    }
+    h.frame(record(true));
     h.key(Key::Enter);
     assert_eq!(
-        h.frame_value(with_app),
-        [true, false, false],
-        "Enter clicks the button, and the app gets none"
-    );
-    // With no scope of the app's own, the button's is the only one: a read outside it gets what
-    // the button does not take, as the app's scope did.
-    let bare = |ui: &mut Ui| {
-        let clicked = record(false)(ui);
-        [
-            clicked,
-            ui.key_pressed(Key::Char('f')),
-            ui.key_pressed(Key::Enter),
-        ]
-    };
-    let _ = h.frame_value(bare);
-    h.key(Key::Char('f'));
-    assert_eq!(
-        h.frame_value(bare),
-        [false, true, false],
-        "f reaches the app root"
-    );
-    h.key(Key::Enter);
-    assert_eq!(
-        h.frame_value(bare),
-        [true, false, false],
-        "Enter clicks the button, and the app root gets none"
-    );
-    h.key(Key::Enter);
-    assert!(
-        !h.frame_value(record(true)),
+        h.acts(record(true)),
+        [""; 0],
         "a disabled button takes no key"
     );
 }
@@ -166,7 +143,7 @@ fn show_with_hands_the_body_its_states_ink() {
     use crate::theme::look::WidgetLook;
     use crate::theme::look::stateful_look::StatefulLook;
     use crate::theme::text_style_overrides::TextStyleOverrides;
-    use crate::ui::Ui;
+    use crate::ui::internals::Ui;
 
     let inked = |rgb: u32| WidgetLook {
         chrome: Chrome::NONE,
@@ -225,7 +202,7 @@ fn a_label_truncates_to_one_line_in_a_narrow_button() {
     let node = h.frame_value(|ui| {
         Panel::vstack()
             .auto_id()
-            .size((Sizing::fixed(80.0), Sizing::HUG))
+            .size((80.0, Sizing::HUG))
             .show(ui, |ui| {
                 Button::new()
                     .auto_id()
@@ -262,14 +239,13 @@ fn a_label_truncates_to_one_line_in_a_narrow_button() {
 }
 
 /// A Space under a held left press on the focused button adds no click: the press keeps its
-/// gesture, its drag included, and makes its own edge on release, so no frame reads a release
-/// beside a live drag.
+/// gesture, its drag included, and makes its own edge on release.
 #[test]
 fn an_activation_key_under_a_held_press_keeps_the_gesture() {
+    use crate::input::test_internals::{Heard, listen};
     use crate::primitives::identity::widget_id::WidgetId;
-    use crate::primitives::input::interaction::drag::Drag;
-    use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
-    use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
+    use crate::primitives::input::interaction::drag::DragPhase;
+    use crate::primitives::input::interaction::press_state::PressState;
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::pointer::PointerButton;
     use crate::primitives::input::sense::Sense;
@@ -277,36 +253,36 @@ fn an_activation_key_under_a_held_press_keeps_the_gesture() {
     use glam::Vec2;
 
     let id = WidgetId::from_hash("button");
-    let record = |ui: &mut Ui| {
+    let record = |ui: &mut Ui<Heard>| {
         let button = Button::new().id(id).size((80.0, 30.0));
-        button.sense(Sense::CLICK | Sense::DRAG).show(ui).left
+        let button = button.sense(Sense::CLICK | Sense::DRAG).show(ui);
+        listen(button, ui).left
     };
-    let mut h = Harness::mono(UVec2::new(200, 80));
+    let mut h = Harness::acting(UVec2::new(200, 80));
     let _ = h.frame_value(record);
     let at = h.center_of(id);
     h.click(at);
     let _ = h.frame_value(record);
-    assert_eq!(h.ui().focus(), Some(id));
+    assert_eq!(h.ui().focused(), Some(id));
 
+    let travel = Vec2::new(10.0, 0.0);
     h.press(at, PointerButton::Left);
-    h.drag_to(at + Vec2::new(10.0, 0.0));
+    h.drag_to(at + travel);
     let _ = h.frame_value(record);
+    h.take_actions();
     h.key(Key::Char(' '));
-    let held = h.frame_value(record);
-    assert_eq!(held.phase, PointerButtonPhase::Held, "the press holds");
-    assert_eq!(
-        held.drag,
-        Drag::Active {
-            delta: Vec2::new(10.0, 0.0)
-        },
-        "its drag runs on"
-    );
-    assert!(!held.clicked(), "Space adds no click under it");
-
-    h.release(PointerButton::Left);
     assert_eq!(
         h.frame_value(record),
-        PointerButtonState::new(PointerButtonPhase::Up { click: None }, Drag::Stopped),
+        PressState::Dragged { travel },
+        "the press holds and its drag runs on"
+    );
+    assert_eq!(h.take_actions(), [], "Space adds no click under it");
+
+    h.release(PointerButton::Left);
+    assert_eq!(h.frame_value(record), PressState::None);
+    assert_eq!(
+        h.take_actions(),
+        [Heard::Drag(PointerButton::Left, DragPhase::Stopped, travel)],
         "the release ends the drag with no click"
     );
 }
@@ -333,7 +309,7 @@ mod press {
     use crate::shape::geometry::closed_geometry::PlacedClosed;
     use crate::theme::Theme;
     use crate::theme::look::press_effect::PressEffect;
-    use crate::ui::Ui;
+    use crate::ui::internals::Ui;
     use crate::widget_core::configure::Configure;
     use crate::widget_core::press_list::PressList;
     use crate::widgets::button::Button;
@@ -396,7 +372,7 @@ mod press {
             enter: ms(225),
             exit: ms(150),
         });
-        h.ui_mut().set_scheme_theme(scheme, theme).unwrap();
+        h.set_scheme_theme(scheme, theme).unwrap();
         let id = WidgetId::from_hash("button");
         let record = move |ui: &mut Ui| {
             Button::new().id(id).size((80.0, 30.0)).show(ui);
@@ -497,13 +473,13 @@ mod press {
         h.press(Vec2::new(30.0, 10.0), PointerButton::Left);
         h.frame(&mut record);
         assert_eq!(press_draws(&h).len(), 1, "premise: held");
-        h.ui_mut().set_scheme_theme(scheme, plain).unwrap();
+        h.set_scheme_theme(scheme, plain).unwrap();
         h.set_time(ms(1020)).frame(&mut record);
         assert_eq!(press_draws(&h), [], "the theme draws none");
         h.release(PointerButton::Left);
         h.set_time(ms(1040)).frame(&mut record);
         assert!(h.ui().state::<PressList>(id).is_none(), "the press is gone");
-        h.ui_mut().set_scheme_theme(scheme, drawing).unwrap();
+        h.set_scheme_theme(scheme, drawing).unwrap();
         h.set_time(ms(1060)).frame(&mut record);
         assert_eq!(press_draws(&h), []);
     }

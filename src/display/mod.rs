@@ -14,13 +14,15 @@ pub(crate) mod frame_stamp;
 pub(crate) mod system_scale;
 pub(crate) mod user_scale;
 
+use std::num::NonZeroU32;
+
+use glam::{UVec2, Vec2};
+
 use crate::display::system_scale::SystemScale;
 use crate::display::user_scale::UserScale;
 use crate::primitives::geometry::rect::{EdgeRounding, Rect};
 use crate::primitives::geometry::size::Size;
-use crate::primitives::math::num::Vec2Ext;
-use glam::{UVec2, Vec2};
-use std::num::NonZeroU32;
+use crate::primitives::math::num;
 
 /// Display state for the current output, read by the renderer at submit, by hosts computing the
 /// logical surface rect, and by the repaint scheduler.
@@ -64,7 +66,7 @@ impl Display {
     }
 
     /// The application's own scale, multiplied onto [`Self::system_scale`]. Set through
-    /// [`Ui::set_user_scale`](crate::Ui::set_user_scale), which is app-global.
+    /// [`WindowSettings::user_scale`](crate::WindowSettings::user_scale).
     #[inline]
     pub const fn user_scale(&self) -> UserScale {
         self.user_scale
@@ -102,7 +104,7 @@ impl Display {
         match self.edge_rounding() {
             EdgeRounding::WholePixels => {
                 let scale = self.scale_factor();
-                (translation * scale).fast_round() / scale
+                num::fast_round(translation * scale) / scale
             }
             EdgeRounding::Exact => translation,
         }

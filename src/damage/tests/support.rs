@@ -1,5 +1,7 @@
 //! The window a damage test drives, and the colors it paints with.
 
+use glam::UVec2;
+
 use crate::damage::Damage;
 use crate::display::Display;
 use crate::display::system_scale::SystemScale;
@@ -11,11 +13,10 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::paint::chrome::Chrome;
 use crate::renderer::render_plan::RenderPlan;
-use crate::ui::Ui;
 use crate::ui::frame_report::RecordedFrame;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
-use glam::UVec2;
 
 pub(super) const DISPLAY: Display = Display {
     physical: UVec2::new(200, 200),

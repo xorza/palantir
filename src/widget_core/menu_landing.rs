@@ -1,10 +1,15 @@
 //! Where focus lands in a menu the keyboard opens or enters.
 
+use std::convert::Infallible;
+
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::input::tab_end::TabEnd;
-use crate::ui::Ui;
-use crate::widget_core::overlay_response::OverlayResponse;
+use crate::ui::recorder::Recorder;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
 
 /// The row a menu the keyboard opens focuses, as WAI-ARIA's menu button and select-only
 /// combobox move visual focus on open
@@ -21,39 +26,47 @@ pub enum MenuLanding {
 }
 
 impl MenuLanding {
-    /// Move focus onto this row of the menu `response` answers for, on the frame it opens while
-    /// focus shows the ring (the keyboard opened it). Focus returns to where it was when the menu
-    /// closes. A closed menu lands nothing.
-    pub(crate) const fn land<R>(self, ui: &mut Ui, response: Option<&OverlayResponse<R>>) {
-        let Some(response) = response else {
-            return;
-        };
-        if !response.opened || !ui.is_focus_visible() {
+    /// Move focus onto this row of the menu `menu`, which opens in this record, if focus shows the
+    /// ring (the keyboard opened it). Focus returns to where it was when the menu closes.
+    pub(crate) fn land(self, ui: &mut Recorder, menu: WidgetId) {
+        if !ui.is_focus_visible() {
             return;
         }
         match self {
-            Self::First => ui.set_focus_within(response.id, TabEnd::First),
-            Self::Last => ui.set_focus_within(response.id, TabEnd::Last),
+            Self::First => ui.set_focus_within(menu, TabEnd::First),
+            Self::Last => ui.set_focus_within(menu, TabEnd::Last),
             Self::Row(row) => ui.set_focus(row),
         }
     }
 
-    /// Move focus into the menu `menu`, recording now, by the first Up or Down while it holds none,
-    /// as in one the pointer opened: Down to this row, Up to this [`Self::Row`] or else to the
-    /// last. Both keys are read on every such frame, as the read is what wakes the next one.
-    pub(crate) fn enter_by_arrow(self, ui: &mut Ui, menu: WidgetId) {
-        if ui.is_focus_within(menu) {
-            return;
-        }
-        let down = ui.shortcut_granted_to(menu, Key::ArrowDown);
-        let up = ui.shortcut_granted_to(menu, Key::ArrowUp);
-        if !down && !up {
-            return;
-        }
-        match self {
-            Self::Row(row) => ui.move_focus_by_key(row),
-            Self::First if down => ui.enter_focus_by_key(menu, TabEnd::First),
-            Self::First | Self::Last => ui.enter_focus_by_key(menu, TabEnd::Last),
+    /// Have the first Up or Down move focus into the menu `menu`, recording now, while it holds none,
+    /// as in one the pointer opened: Down to this row, Up to this [`Self::Row`] or else to the last.
+    pub(crate) fn enter_by_arrow(self, ui: &mut Recorder, menu: WidgetId) {
+        ui.handle(On::Input(menu), menu, (self, menu), enter);
+    }
+}
+
+fn enter(
+    &mut (landing, menu): &mut (MenuLanding, WidgetId),
+    (): &mut (),
+    input: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, Infallible>,
+) {
+    let WidgetInput::Key(&press) = input else {
+        return;
+    };
+    let down = Shortcut::key(Key::ArrowDown).matches(press);
+    if !down && !Shortcut::key(Key::ArrowUp).matches(press) {
+        return;
+    }
+    if ctx.window.is_focus_within(menu) {
+        return;
+    }
+    match landing {
+        MenuLanding::Row(row) => ctx.commands.focus_by_key(row),
+        MenuLanding::First if down => ctx.commands.focus_within_by_key(menu, TabEnd::First),
+        MenuLanding::First | MenuLanding::Last => {
+            ctx.commands.focus_within_by_key(menu, TabEnd::Last);
         }
     }
 }

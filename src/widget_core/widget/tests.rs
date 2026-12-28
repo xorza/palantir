@@ -71,7 +71,7 @@ fn default_setters_fill_only_where_the_caller_stayed_silent() {
             .justify(Justify::End)
             .gap(5.0)
             .line_gap(6.0)
-            .clip_rect()
+            .clip(ClipMode::Rect)
     };
     let defaulted = |widget: Widget| {
         widget
@@ -92,7 +92,7 @@ fn default_setters_fill_only_where_the_caller_stayed_silent() {
         .justify(Justify::Center)
         .gap(7.0)
         .line_gap(8.0)
-        .clip_rounded();
+        .clip(ClipMode::Rounded);
     let set = other.node;
     assert_eq!(
         defaulted(Widget::leaf()).node,

@@ -10,14 +10,13 @@ use crate::primitives::paint::line_style::{LineCap, LineJoin};
 use crate::primitives::paint::stroke::Stroke;
 use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::menu::menu_item::MenuItemTheme;
 use crate::theme::selection::Selection;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::activation::Activation;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 use crate::widgets::text::Text;
 
@@ -99,10 +98,10 @@ impl<'a> MenuItem<'a> {
 
     /// Record the row; activating it closes the innermost overlay recording it.
     #[track_caller]
-    pub fn show(mut self, ui: &mut Ui) -> Response {
+    pub fn show(mut self, ui: &mut Recorder) -> Response {
         // Single `response_for` probe: the body is decorative, so the response is identical
         // before and after the node records.
-        let mut response = self.widget.activation_response(ui, Activation::Button);
+        let response = self.widget.activation_response(ui, Activation::Button);
         let id = response.id;
         let disabled = response.disabled;
         // A lit row, under the pointer or pressed, sits on a fill its resting hint ink may not
@@ -132,22 +131,17 @@ impl<'a> MenuItem<'a> {
             .default_gap(gap);
 
         let label = ui.intern(self.label);
-        // Passive hints watch for wake-up while their parent owns dispatch.
-        let mut shortcut_fired = false;
         let shortcut = match self.shortcut {
             MenuShortcut::None => None,
-            MenuShortcut::Hint(shortcut) => {
-                ui.watch_shortcut(shortcut);
-                Some(shortcut)
-            }
+            MenuShortcut::Hint(shortcut) => Some(shortcut),
             MenuShortcut::Activate(shortcut) => {
-                shortcut_fired = !disabled && ui.shortcut_pressed(shortcut);
+                ui.click_on(shortcut, id);
                 Some(shortcut)
             }
         };
         let shortcut_label = shortcut.map(|s| ui.fmt(format_args!("{s}")));
 
-        let body = |ui: &mut Ui| {
+        let body = |ui: &mut Recorder| {
             Widget::hstack()
                 .id(id.with("lead"))
                 .gap(check_gap)
@@ -189,20 +183,13 @@ impl<'a> MenuItem<'a> {
         };
         self.widget.record(ui, Some(&look.chrome), body);
 
-        if shortcut_fired {
-            response.activate();
-        }
-        // `response` folds in the synthesized shortcut click, which a probe of the id would not.
-        if response.clicked() {
-            ui.close_overlay();
-        }
-        response
+        response.closes_overlay(ui)
     }
 }
 
 impl Configure for MenuItem<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

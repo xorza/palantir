@@ -1,9 +1,14 @@
 //! The drop-down selector: a trigger that opens a popup list, and the
 //! open/closed flag one trigger site keeps between frames.
 
+use std::convert::Infallible;
+use std::rc::Rc;
+
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::layout::align::VAlign;
@@ -11,49 +16,65 @@ use crate::primitives::layout::justify::Justify;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::line_style::{LineCap, LineJoin};
 use crate::primitives::paint::stroke::Stroke;
+use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
 use crate::theme::button::ButtonTheme;
 use crate::theme::combo_box::ComboBoxTheme;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::menu::MenuTheme;
 use crate::theme::selection::Selection;
-use crate::ui::Ui;
+use crate::ui::commands::UiCommands;
+use crate::ui::edit::Edit;
+use crate::ui::recorder::Recorder;
+use crate::ui::routing::handler::HandlerCtx;
+use crate::ui::routing::route::On;
+use crate::ui::routing::widget_input::WidgetInput;
+use crate::ui::window::Window;
 use crate::widget_core::activation::Activation;
-use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::menu_landing::MenuLanding;
-use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
-use crate::widgets::popup::trigger_state::{Opening, TriggerRow};
+use crate::widgets::popup::trigger_row::{Opening, TriggerOwner, TriggerRow};
 use crate::widgets::scroll::Scroll;
+use crate::widgets::scroll::bars::BarMode;
 use crate::widgets::text::Text;
-use std::rc::Rc;
 
 /// A dropdown selector: a button-styled trigger showing the current choice, opening a [`Menu`]
-/// list on click. Picking a row moves that row's value into the bound `selected` and closes;
-/// clicking outside or Esc dismisses. A pick binds a value, as egui's `selectable_value` does, so
-/// the caller keeps its own type rather than an index; `T` may be a reference. Open state lives in
-/// the state map keyed off the combo's id; [`ComboBoxList::open`], [`ComboBoxList::close`] and
-/// [`ComboBoxList::is_open`] drive it from outside.
+/// list on click. A click on a row closes the list and hands that option over, as a change and a
+/// commit, unless it is the one selected:
 ///
-/// A `*selected` no option equals shows its own label and marks no row; it is rewritten only
-/// when the user picks an option it does not equal.
+/// ```
+/// # use palantir::{ComboBox, Ui};
+/// enum Action { Unit(&'static str) }
+///
+/// fn unit(ui: &mut Ui<Action>, unit: &&'static str) {
+///     ComboBox::new(unit, ["px", "mm", "in"], |unit| *unit)
+///         .show(ui)
+///         .on_change(ui, Action::Unit);
+/// }
+/// ```
+///
+/// The option itself, not its index, which an app would look up in a list that may have changed. It
+/// owns what it names: over names the app borrows, make the option an id and read the name in
+/// the label's closure. A click outside or Esc dismisses. Open state lives in the state map
+/// keyed off the combo's id; [`ComboBox::open`], [`ComboBox::close`] and [`ComboBox::is_open`]
+/// drive it from outside.
+///
+/// A `selected` no option equals shows its own label and marks no row.
 ///
 /// The trigger reuses [`crate::Theme::button`]; the list is a [`Menu`] of [`MenuItem`] rows
 /// ([`crate::Theme::menu`]).
 ///
 /// `options` is any collection that yields the values again when cloned: an array of `Copy`
-/// values, `slice.iter()` for references, `slice.iter().copied()`. A closed combo walks it once to
+/// values, `slice.iter().copied()`, a range. A closed combo walks it once to
 /// find the pick and reads exactly one label; an open one walks it once more for the rows.
-/// [`new`](Self::new) takes values that *are* text (`&str`, `&String`), [`labeled`](Self::labeled)
-/// values that carry it.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct ComboBox<'a, T, I, L> {
     widget: Widget,
-    selected: &'a mut T,
+    selected: &'a T,
     options: I,
     label: L,
     style: Option<&'a ComboBoxTheme>,
@@ -61,28 +82,17 @@ pub struct ComboBox<'a, T, I, L> {
     menu_style: Option<&'a MenuTheme>,
 }
 
-impl<'a, T, I> ComboBox<'a, T, I, fn(&T) -> &str>
+impl<'a, 't, T, I, L, S> ComboBox<'a, T, I, L>
 where
-    T: PartialEq + AsRef<str>,
+    T: PartialEq + Clone + 'static,
     I: IntoIterator<Item = T> + Clone,
+    L: Fn(&T) -> S,
+    S: Into<TextInput<'t>>,
 {
-    /// A dropdown over options that are themselves text, `selected` holding one of them.
+    /// A dropdown over `options`, `selected` one of them: `label` gives each one's text, from the
+    /// option or from a table of the app's.
     #[track_caller]
-    pub fn new(selected: &'a mut T, options: I) -> Self {
-        Self::labeled(selected, options, T::as_ref)
-    }
-}
-
-impl<'a, T, I, L> ComboBox<'a, T, I, L>
-where
-    T: PartialEq,
-    I: IntoIterator<Item = T> + Clone,
-    L: Fn(&T) -> &str,
-{
-    /// A dropdown over options that *carry* a label: `label` reads each one's text, for option
-    /// types no `AsRef<str>` could serve. `label` is any `Fn`, so it may capture a table.
-    #[track_caller]
-    pub fn labeled(selected: &'a mut T, options: I, label: L) -> Self {
+    pub fn new(selected: &'a T, options: I, label: L) -> Self {
         Self {
             // Alt+Down, the arrows, Home and End are `CARET`; the activation keys add `SPACE` and
             // `ENTER` in `show`.
@@ -118,51 +128,27 @@ where
         self
     }
 
-    /// The [`ValueResponse`]'s own `response` is the trigger's; read `changed` for
-    /// the pick, which commits at once. The list marks the pick, and one longer than the room
-    /// beside the trigger scrolls, opening at the pick. Focused, it takes the keys of the WAI-ARIA
-    /// APG's select-only combobox: Space, Enter, Alt+Down and Down open the list on the pick, Up
-    /// and Home on its first row, and End on its last. No key changes the pick while the list is
-    /// closed, so the value never changes where the user cannot see the list
+    /// Record the trigger, whose response this is, and the list while it is open. The list marks
+    /// the pick, and one longer than the room beside the trigger scrolls, opening at the pick.
+    /// Focused, it takes the keys of the WAI-ARIA APG's select-only combobox: Space, Enter,
+    /// Alt+Down and Down open the list on the pick, Up and Home on its first row, and End on its
+    /// last. No key changes the pick while the list is closed, so the value never changes where the
+    /// user cannot see the list
     /// ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/)).
     #[track_caller]
-    pub fn show(mut self, ui: &mut Ui) -> ValueResponse {
-        let mut response = self.widget.activation_response(ui, Activation::Button);
+    pub fn show(mut self, ui: &mut Recorder) -> Response<Edit<T>> {
+        let response = self.widget.activation_response(ui, Activation::Button);
         let id = response.id;
-        let list = ComboBoxList::menu_id(id);
+        let list = ComboBox::menu_id(id);
         let shown = self
             .options
             .clone()
             .into_iter()
             .position(|option| option == *self.selected);
-        let mut landing = shown.map_or(MenuLanding::First, |pick| {
+        let landing = shown.map_or(MenuLanding::First, |pick| {
             MenuLanding::Row(option_id(list, pick))
         });
-        if !response.disabled && ui.holds_keys(id) {
-            // Every chord is sampled: `shortcut_pressed` also keeps it subscribed for the wake gate.
-            let mut key = |shortcut| self.widget.shortcut_pressed(ui, shortcut);
-            let opens_pick = [
-                Shortcut::new(ShortcutMods::ALT, Key::ArrowDown),
-                Shortcut::key(Key::ArrowDown),
-            ]
-            .map(&mut key)
-            .contains(&true);
-            let opens_first = [Shortcut::key(Key::ArrowUp), Shortcut::key(Key::Home)]
-                .map(&mut key)
-                .contains(&true);
-            let opens_last = key(Shortcut::key(Key::End));
-            if opens_first {
-                landing = MenuLanding::First;
-            } else if opens_last {
-                landing = MenuLanding::Last;
-            }
-            if (opens_pick || opens_first || opens_last)
-                && !response.clicked()
-                && !TriggerRow::<ComboBoxList>::is_open(ui, id)
-            {
-                ui.activate_by_key(&mut response);
-            }
-        }
+        ui.handle(On::Input(id), id, (), open_by_key);
 
         // Trigger chrome from the button theme, as in `Button`; one handle, as `record` owns `ui`.
         let theme = Rc::clone(ui.theme());
@@ -180,7 +166,7 @@ where
         let arrow_color = look.text.color;
         let text_style = look.text;
         // Interned: the label borrows from the caller's value, not `'static`.
-        let label = ui.intern((self.label)(&*self.selected));
+        let label = ui.intern((self.label)(self.selected));
 
         self.widget.record(ui, Some(&look.chrome), |ui| {
             Text::new(label)
@@ -204,7 +190,6 @@ where
 
         let options = self.options;
         let label = self.label;
-        let selected = self.selected;
         let menu_gap = self.menu_style.unwrap_or(&theme.menu).gap;
         let row_style = self.menu_style.map(|menu| &menu.item);
         let pick = shown.map(|pick| option_id(list, pick));
@@ -214,47 +199,82 @@ where
             .layout_rect
             .map_or(0.0, |rect| rect.size.w * response.transform.scale())
             .min(ui.display().logical_rect().size.w);
-        let menu = Menu::below(&response)
+        Menu::below(&response)
             .id(list)
             .style(self.menu_style)
             .landing(landing)
             .min_size((trigger_w, 0.0))
-            .show_as::<ComboBoxList, _>(ui, |ui| {
-                let mut picked = false;
+            .show_as(ui, TriggerOwner::ComboBox, |ui: &mut Recorder| {
                 Scroll::vertical()
                     .id(list.with("rows"))
                     .size((Sizing::FILL, Sizing::HUG))
                     .gap(menu_gap)
-                    .overlay_bars()
+                    .bar_mode(BarMode::Overlay)
                     .reveal_first(pick)
                     .show(ui, |ui| {
                         for (idx, option) in options.into_iter().enumerate() {
                             let label = ui.intern(label(&option));
-                            let row = MenuItem::new(label)
-                                .id(option_id(list, idx))
-                                .style(row_style)
-                                .selected(shown == Some(idx));
-                            if row.show(ui).clicked() && *selected != option {
-                                *selected = option;
-                                picked = true;
+                            let row = option_id(list, idx);
+                            let selected = shown == Some(idx);
+                            if !selected {
+                                ui.handle(On::Input(row), id, option, pick_on_click);
                             }
+                            MenuItem::new(label)
+                                .id(row)
+                                .style(row_style)
+                                .selected(selected)
+                                .show(ui);
                         }
                     });
-                picked
             });
-        let changed = menu.is_some_and(|menu| menu.inner);
 
-        ValueResponse::pick(response, changed)
+        response.making()
     }
 }
 
-/// The list of a [`ComboBox`], driven from outside by the combo's id. Not generic over the
-/// combo's options, so a call names no option type. The list records under [`Self::menu_id`] of
-/// the combo's.
-#[derive(Debug)]
-pub struct ComboBoxList;
+/// Pick `option` as its row is clicked.
+fn pick_on_click<T: Clone>(
+    option: &mut T,
+    (): &mut (),
+    input: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, Edit<T>>,
+) {
+    if let WidgetInput::Click(PointerButton::Left, _) = input {
+        Edit::step(option.clone(), ctx.events);
+    }
+}
 
-impl ComboBoxList {
+/// Opens the list on the key of a closed combo box, each on its row.
+fn open_by_key(
+    (): &mut (),
+    row: &mut TriggerRow,
+    input: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, Infallible>,
+) {
+    let WidgetInput::Key(&press) = input else {
+        return;
+    };
+    let struck = |shortcut: Shortcut| shortcut.matches(press);
+    let landing = if struck(Shortcut::key(Key::ArrowDown))
+        || struck(Shortcut::new(ShortcutMods::ALT, Key::ArrowDown))
+    {
+        None
+    } else if struck(Shortcut::key(Key::ArrowUp)) || struck(Shortcut::key(Key::Home)) {
+        Some(MenuLanding::First)
+    } else if struck(Shortcut::key(Key::End)) {
+        Some(MenuLanding::Last)
+    } else {
+        return;
+    };
+    if !row.is_shown(TriggerOwner::ComboBox) {
+        ctx.commands.acted_by_key();
+        row.put(TriggerOwner::ComboBox, Opening::Below, landing);
+    }
+}
+
+/// The list, driven from outside by the combo's id. On the one type the parameters of a combo are
+/// all `()`, as a call names no option type: `ComboBox::open(commands, id)` finds it alone.
+impl ComboBox<'_, (), (), ()> {
     /// The list of the combo box `combo`. Its own derivation, not [`Menu::menu_id`] of the combo's,
     /// which a context menu an app puts on the combo takes: the two overlays open together and
     /// record under two ids.
@@ -262,19 +282,19 @@ impl ComboBoxList {
         combo.with("combo-list")
     }
 
-    /// Open the list of the combo box `id`; it records on the combo's next `show`.
-    pub fn open(ui: &mut Ui, id: WidgetId) {
-        TriggerRow::<Self>::open(ui, id, Opening::Below);
+    /// Open the list of the combo box `id`.
+    pub fn open(commands: &mut UiCommands, id: WidgetId) {
+        TriggerOwner::ComboBox.open(commands, id, Opening::Below);
     }
 
-    /// Close the list of the combo box `id`, giving back the input it held at once.
-    pub fn close(ui: &mut Ui, id: WidgetId) {
-        TriggerRow::<Self>::close(ui, id);
+    /// Close the list of the combo box `id`.
+    pub fn close(commands: &mut UiCommands, id: WidgetId) {
+        TriggerOwner::ComboBox.close(commands, id);
     }
 
     /// `true` while the list of the combo box `id` is open.
-    pub fn is_open(ui: &Ui, id: WidgetId) -> bool {
-        TriggerRow::<Self>::is_open(ui, id)
+    pub fn is_open(window: &Window, id: WidgetId) -> bool {
+        TriggerOwner::ComboBox.is_open(window, id)
     }
 }
 
@@ -286,7 +306,7 @@ fn option_id(list: WidgetId, idx: usize) -> WidgetId {
 
 impl<T, I, L> Configure for ComboBox<'_, T, I, L> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

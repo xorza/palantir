@@ -3,7 +3,6 @@
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
-use crate::primitives::math::nan::NanCheck;
 use glam::Vec2;
 
 /// How an image lies in its paint rect: fit by its intrinsic size, as CSS `object-fit`, or tiled
@@ -20,18 +19,6 @@ pub(crate) enum ImagePlacement {
     /// Repeat from the paint rect's top left, one repeat `size` logical px, as CSS
     /// `background-size` sizes a repeated background: the repeat count follows the rect.
     TileOf { size: Vec2 },
-}
-
-impl ImagePlacement {
-    pub(crate) const FILL: Self = Self::Fit(Fit::Fill);
-
-    /// Whether the image repeats, so its UV wraps.
-    pub(crate) const fn is_tiled(self) -> bool {
-        match self {
-            Self::Fit(_) => false,
-            Self::Tile { .. } | Self::TileOf { .. } => true,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,6 +39,25 @@ impl FitRect {
 }
 
 impl ImagePlacement {
+    pub(crate) const FILL: Self = Self::Fit(Fit::Fill);
+
+    /// Whether the image repeats, so its UV wraps.
+    pub(crate) const fn is_tiled(self) -> bool {
+        match self {
+            Self::Fit(_) => false,
+            Self::Tile { .. } | Self::TileOf { .. } => true,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn has_nan(&self) -> bool {
+        match self {
+            Self::Fit(_) => false,
+            Self::Tile { offset, scale } => offset.is_nan() || scale.is_nan(),
+            Self::TileOf { size } => size.is_nan(),
+        }
+    }
+
     /// Place an image of `intrinsic` logical px in `base`. The one resolver: the encoder draws with
     /// it and the cascade bounds damage by its `rect`. `Cover` and `Natural` crop by UV, as an
     /// image has texels to drop, where a shape's overflows, so an image never paints past `base`.
@@ -111,16 +117,5 @@ const fn centered_in(base: Rect, size: Size) -> Rect {
             base.min.y + (base.size.h - size.h) * 0.5,
         ),
         size,
-    }
-}
-
-impl NanCheck for ImagePlacement {
-    #[inline]
-    fn has_nan(&self) -> bool {
-        match self {
-            Self::Fit(_) => false,
-            Self::Tile { offset, scale } => offset.has_nan() || scale.has_nan(),
-            Self::TileOf { size } => size.has_nan(),
-        }
     }
 }

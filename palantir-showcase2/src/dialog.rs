@@ -1,9 +1,10 @@
 //! [`Dialog`]: a modal dialog with a row of answers.
 
 use palantir::{
-    Configure, Justify, Modal, OverlayResponse, Panel, SizeSpec, Sizing, Text, TextWrap, Ui,
+    Configure, InnerResponse, Justify, Modal, OverlayClose, Panel, SizeSpec, Sizing, Text, TextWrap,
 };
 
+use crate::action::Ui;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 
@@ -23,10 +24,10 @@ impl Dialog {
         ui: &mut Ui,
         k: Kit,
         answers: impl FnOnce(&mut Ui),
-    ) -> OverlayResponse<()> {
+    ) -> InnerResponse<(), OverlayClose> {
         Modal::new().auto_id().show(ui, |ui| {
             Panel::vstack()
-                .size((Sizing::fixed(DIALOG_W), Sizing::HUG))
+                .size((DIALOG_W, Sizing::HUG))
                 .gap(M.space.md)
                 .show(ui, |ui| {
                     Text::new(self.title).style(&k.t.subtitle()).show(ui);

@@ -1,12 +1,13 @@
 //! The indeterminate activity spinner, rotating on the paint clock.
 
+use glam::Vec2;
+
 use crate::animation::motion_role::MotionRole;
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::input::interaction::response::Response;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::primitives::math::domain::is_invisible;
 use crate::primitives::paint::line_style::LineCap;
@@ -14,20 +15,18 @@ use crate::primitives::paint::stroke::Stroke;
 use crate::shape::Shape;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::theme::spinner::SpinnerTheme;
-use crate::ui::Ui;
-use crate::widget_core::configurator::Configurator;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
-use glam::Vec2;
 
 /// Indeterminate activity spinner: a rounded arc rotating with the frame clock, its tail fading
 /// out. The recorded [`Shape::arc`] is identical every frame (phase 0), so measure and cascade skip
 /// the subtree and the composer shifts the angles; the spin's wake keeps the host repainting only
 /// while recorded.
 ///
-/// Sized as any leaf: a [fixed](Sizing::fixed) [`size`](Configure::size) on both axes draws the
-/// arc across its shorter side, centered; otherwise the arc takes the theme's diameter, and so
+/// Sized as any leaf: a [fixed](crate::Sizing::fixed) [`size`](Configure::size) on both axes draws
+/// the arc across its shorter side, centered; otherwise the arc takes the theme's diameter, and so
 /// does the node unless the caller sizes it.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
@@ -82,7 +81,7 @@ impl<'a> Spinner<'a> {
 
     /// Records the spinner.
     #[track_caller]
-    pub fn show(self, ui: &mut Ui) -> Response {
+    pub fn show(self, ui: &mut Recorder) -> Response {
         let theme = self.style.unwrap_or_else(|| &ui.theme().spinner);
         let fixed = self
             .widget
@@ -103,7 +102,7 @@ impl<'a> Spinner<'a> {
         let sweep = theme.sweep;
         let period = theme.period;
         self.widget
-            .default_size((Sizing::fixed(diameter), Sizing::fixed(diameter)))
+            .default_size(diameter)
             .show(ui, None, |ui| {
                 let SpinnerCircle { center, radius } = SpinnerCircle::new(extent, diameter, width);
                 // An arc of no sweep or no radius paints only its cap dot, in the transparent tail:
@@ -126,7 +125,7 @@ impl<'a> Spinner<'a> {
 
 impl Configure for Spinner<'_> {
     #[inline]
-    fn configure(&mut self) -> Configurator<'_> {
+    fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
 }

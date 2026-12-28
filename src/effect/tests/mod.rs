@@ -1,14 +1,13 @@
 //! The effects' tests and shared fixtures: [`loading`] covers what a load checks and what a name
 //! resolves to, [`painting`] what an effect paints on a device.
 
-use crate::shape::effect_paint::EffectPaint;
 use std::error;
 use std::ptr;
 use std::rc::Rc;
+use std::time::Duration;
 
 use glam::{UVec2, Vec2};
 use half::f16;
-use std::time::Duration;
 
 use crate::animation::motion_role::MotionRole;
 use crate::effect::contract::{self, ContractSpec, ParamsLayout};
@@ -38,11 +37,9 @@ use crate::primitives::effect::frosted_params::FrostedParams;
 use crate::primitives::effect::glass_params::GlassParams;
 use crate::primitives::effect::lens::Lens;
 use crate::primitives::effect::press_params::PressParams;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::effect_id::EffectId;
-use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::image::Image;
 use crate::primitives::paint::material::Material;
@@ -54,13 +51,14 @@ use crate::renderer::frontend::payload::draw_closed_payload::closed_effect::{
     EffectCaptureDraw, EffectRead,
 };
 use crate::shape::Shape;
+use crate::shape::effect_paint::EffectPaint;
 use crate::shape::paint::capture_params::CaptureReach;
 use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
 use crate::theme::Theme;
 use crate::theme::error::ThemeEffectError;
 use crate::theme::look::press_effect::PressEffect;
-use crate::ui::Ui;
 use crate::ui::frame_report::FramePaint;
+use crate::ui::internals::Ui;
 use crate::ui::ui_preferences::UiPreferences;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;

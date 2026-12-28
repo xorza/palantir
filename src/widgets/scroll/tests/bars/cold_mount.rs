@@ -1,22 +1,25 @@
 //! The first frame a scroll is recorded on: bars must be right before any settle.
 
+use std::time::Duration;
+
+use glam::UVec2;
+
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::clip_mode::ClipMode;
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
-use crate::ui::Ui;
 use crate::ui::frame_report::FrameProcessing;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::tests::bars::support::{boxed, theme, thumb_rects};
 use crate::widgets::scroll::tests::support::{scroll_content, scroll_viewport};
-use glam::UVec2;
-use std::time::Duration;
 
 /// A never-recorded scroll has no arranged viewport or measured content (the thumb ratio's
 /// terms); `layout::drivers::scrollbars` resolves them after measure, so the thumb is placed on
@@ -162,12 +165,12 @@ fn scroll_with_bars_composes_through_warm_cache() {
             .show(ui, |ui| {
                 Scroll::vertical()
                     .id(WidgetId::from_hash("scroll"))
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                    .size(200.0)
                     .show(ui, |ui| {
                         for i in 0..30u32 {
                             Block::new()
                                 .id(WidgetId::from_hash(("row", i)))
-                                .size((Sizing::fixed(180.0), Sizing::fixed(28.0)))
+                                .size((180.0, 28.0))
                                 .show(ui);
                         }
                     });
@@ -193,7 +196,7 @@ fn nested_clipped_scrolls_compose_through_warm_cache() {
                         .padding(8.0)
                         .size(SizeSpec::FILL)
                         .chrome(Chrome::new(RgbaF32::srgb(0.16, 0.20, 0.28)))
-                        .clip_rect()
+                        .clip(ClipMode::Rect)
                         .show(ui, |ui| {
                             let s = match tag {
                                 "v" => Scroll::vertical().id(WidgetId::from_hash(("scroll", tag))),
@@ -206,7 +209,7 @@ fn nested_clipped_scrolls_compose_through_warm_cache() {
                                 for i in 0..40u32 {
                                     Block::new()
                                         .id(WidgetId::from_hash((tag, "item", i)))
-                                        .size((Sizing::fixed(120.0), Sizing::fixed(28.0)))
+                                        .size((120.0, 28.0))
                                         .show(ui);
                                 }
                             });

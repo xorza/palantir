@@ -1,105 +1,132 @@
 //! Gestures fed between two frames are spread one change of a kind per frame by `InputQueue`; each case steps frame by frame.
 
+use std::cell::RefCell;
+use std::convert::Infallible;
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
+
 use crate::host::harness::Harness;
+use crate::host::harness::test_internals::Taking;
 use crate::input::capture::DRAG_THRESHOLD;
 use crate::input::input_queue::MAX_HELD;
+use crate::input::test_internals::{Heard, listen};
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
-use crate::primitives::input::input_policy::InputPolicy;
-use crate::primitives::input::interaction::drag::Drag;
-use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
-use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
-use crate::primitives::input::interaction::pointer_edge::PointerEdge;
+use crate::primitives::input::interaction::drag::DragPhase;
+use crate::primitives::input::interaction::press_state::PressState;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent, PointerKind};
+use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::input::watch::KeyboardWake;
-use crate::primitives::input::watch::PointerWake;
-use crate::primitives::layout::sizing::Sizing;
+use crate::primitives::input::shortcut::Shortcut;
 use crate::ui::Ui;
+use crate::ui::commands::Commands;
+use crate::ui::edit::Edit;
+use crate::ui::edit_end::EditEnd;
+use crate::ui::window::Window;
 use crate::widget_core::configure::Configure;
+use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
-use crate::widgets::text_edit::edit_end::EditEnd;
-use glam::{UVec2, Vec2};
-use std::time::Duration;
+use crate::widgets::text_edit::test_internals::Typed;
 
 const TARGET: Vec2 = Vec2::new(50.0, 50.0);
+
+const LEFT: PointerButton = PointerButton::Left;
 
 fn target() -> WidgetId {
     WidgetId::from_hash("target")
 }
 
-fn scene(ui: &mut Ui) {
+fn draggable(ui: &mut Ui<Heard>, id: WidgetId) {
     Panel::hstack().auto_id().show(ui, |ui| {
-        Panel::zstack()
-            .id(target())
-            .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
-            .sense(Sense::DRAG)
-            .show(ui, |_| {});
+        let block = Block::new().id(id).size(100.0).sense(Sense::DRAG).show(ui);
+        listen(block, ui);
     });
 }
 
-/// Step frames recording `record` while input owes one, keeping what `sample` read in each frame's
-/// first pass.
-fn sample_until_idle<T>(
-    h: &mut Harness,
-    mut record: impl FnMut(&mut Ui),
-    mut sample: impl FnMut(&mut Ui) -> T,
-) -> Vec<T> {
+fn scene(ui: &mut Ui<Heard>) {
+    draggable(ui, target());
+}
+
+fn warm() -> Harness<Heard> {
+    let mut h = Harness::acting(UVec2::new(400, 200));
+    h.prime(2, scene);
+    h
+}
+
+/// Step frames recording `record` while input owes one, with the actions of each frame and what
+/// `record` read in it.
+fn read_until_idle<A: 'static, T>(
+    h: &mut Harness<A>,
+    mut record: impl FnMut(&mut Ui<A>) -> T,
+) -> Vec<(Vec<A>, T)> {
     let mut frames = Vec::new();
     loop {
-        let mut seen = None;
-        let report = h.step(|ui| {
-            record(ui);
-            if seen.is_none() {
-                seen = Some(sample(ui));
-            }
-        });
-        frames.push(seen.expect("the frame recorded"));
+        let mut read = None;
+        let report = h.step(|ui| read = Some(record(ui)));
+        frames.push((h.take_actions(), read.expect("the frame recorded")));
         if !report.repaint_requested {
             return frames;
         }
     }
 }
 
-/// The target's left-button state per frame, until input is idle.
-fn step_until_idle(h: &mut Harness) -> Vec<PointerButtonState> {
-    sample_until_idle(h, scene, |ui| ui.response_for(target()).left)
+/// The actions of each frame until input is idle.
+fn step_until_idle<A: 'static>(h: &mut Harness<A>, record: impl FnMut(&mut Ui<A>)) -> Vec<Vec<A>> {
+    let frames = read_until_idle(h, record);
+    frames.into_iter().map(|(actions, ())| actions).collect()
 }
 
-fn down(count: u8) -> PointerButtonState {
-    PointerButtonState::new(PointerButtonPhase::Down { count }, Drag::None)
+const fn pressed(count: u8) -> Heard {
+    Heard::Press(LEFT, count)
 }
 
-fn up_click(count: u8) -> PointerButtonState {
-    PointerButtonState::new(PointerButtonPhase::Up { click: Some(count) }, Drag::None)
+const fn clicked(count: u8) -> Heard {
+    Heard::Click(LEFT, count)
 }
 
-/// Each batch fed between two frames against the frames it lands in: a press frame shows `Down`, a release frame `Up{click}` (carrying its run number), never both.
+const fn dragged(phase: DragPhase, by: f32) -> Heard {
+    Heard::Drag(LEFT, phase, Vec2::new(by, 0.0))
+}
+
+/// A press of the left button right as the platform sends it, with no check of the harness's that
+/// it is up.
+fn press_again(h: &mut Harness<Heard>) {
+    let press = InputEvent::PointerPressed {
+        button: LEFT,
+        kind: PointerKind::Mouse,
+    };
+    h.frames_mut().on_input(press, Duration::ZERO);
+}
+
+/// Each batch fed between two frames against the frames it lands in: a press and a release of one
+/// button never share one, and arrival times, not frames, decide the double click. Moves on the
+/// widget behind the click owe no frame.
 #[test]
 fn each_batch_lands_one_button_change_per_frame() {
-    // [P]: one frame, held.
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.prime(2, scene);
-    h.press(TARGET, PointerButton::Left);
-    assert_eq!(step_until_idle(&mut h), [down(1)]);
+    let mut h = warm();
+    h.press(TARGET, LEFT);
+    assert_eq!(step_until_idle(&mut h, scene), [[pressed(1)]]);
 
-    // [P, R]: press frame, then the click.
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.prime(2, scene);
+    let mut h = warm();
     h.click(TARGET);
-    assert_eq!(step_until_idle(&mut h), [down(1), up_click(1)]);
+    h.hover(TARGET + Vec2::X);
+    assert_eq!(step_until_idle(&mut h, scene), [[pressed(1)], [clicked(1)]]);
 
-    // [P, R, P, R]: four frames; arrival times, not frames, decide the double-click.
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.prime(2, scene);
+    let mut h = warm();
     h.double_click(TARGET);
     assert_eq!(
-        step_until_idle(&mut h),
-        [down(1), up_click(1), down(2), up_click(2)],
+        step_until_idle(&mut h, scene),
+        [
+            vec![pressed(1)],
+            vec![clicked(1)],
+            vec![pressed(2)],
+            vec![clicked(2), Heard::Double]
+        ],
     );
 }
 
@@ -108,33 +135,23 @@ fn each_batch_lands_one_button_change_per_frame() {
 /// all.
 #[test]
 fn a_drag_inside_one_frame_shows_its_press_its_start_and_its_stop() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.prime(2, scene);
-    h.press(TARGET, PointerButton::Left);
-    h.drag_to(TARGET + Vec2::new(10.0, 0.0));
-    h.release(PointerButton::Left);
-    h.on_input(InputEvent::PointerLeft);
-    let frames = sample_until_idle(&mut h, scene, |ui| {
-        (ui.response_for(target()).left, ui.peek_pointer_pos())
-    });
+    let mut h = warm();
     let end = TARGET + Vec2::new(10.0, 0.0);
-    let started = Drag::Started {
-        delta: Vec2::new(10.0, 0.0),
-    };
-    let idle = PointerButtonState::new(PointerButtonPhase::Idle, Drag::None);
+    h.press(TARGET, LEFT);
+    h.drag_to(end);
+    h.release(LEFT);
+    h.on_input(InputEvent::PointerLeft);
+    let frames = read_until_idle(&mut h, |ui| {
+        scene(ui);
+        ui.input().peek_pointer_pos()
+    });
     assert_eq!(
         frames,
         [
-            (down(1), Some(TARGET)),
-            (
-                PointerButtonState::new(PointerButtonPhase::Held, started),
-                Some(end)
-            ),
-            (
-                PointerButtonState::new(PointerButtonPhase::Up { click: None }, Drag::Stopped),
-                Some(end)
-            ),
-            (idle, None),
+            (vec![pressed(1)], Some(TARGET)),
+            (vec![dragged(DragPhase::Started, 10.0)], Some(end)),
+            (vec![dragged(DragPhase::Stopped, 10.0)], Some(end)),
+            (vec![], None),
         ],
     );
 }
@@ -145,72 +162,66 @@ fn a_drag_inside_one_frame_shows_its_press_its_start_and_its_stop() {
 #[test]
 fn a_drag_out_and_back_inside_one_frame_is_no_click() {
     for behind_a_click in [false, true] {
-        let mut h = Harness::mono(UVec2::new(200, 200));
-        h.prime(2, scene);
+        let mut h = warm();
         if behind_a_click {
             h.right_click(TARGET);
         }
-        h.press(TARGET, PointerButton::Left);
+        h.press(TARGET, LEFT);
         for x in [2.0, 30.0, 20.0, 1.0] {
             h.on_input(InputEvent::PointerMoved(TARGET + Vec2::new(x, 0.0)));
         }
-        h.release(PointerButton::Left);
-        let idle = PointerButtonState::new(PointerButtonPhase::Idle, Drag::None);
-        let frames = step_until_idle(&mut h);
-        let frames: Vec<_> = frames.into_iter().filter(|&left| left != idle).collect();
-        let delta = |x| Vec2::new(x, 0.0);
+        h.release(LEFT);
+        let frames = step_until_idle(&mut h, scene)
+            .into_iter()
+            .filter_map(|mut heard| {
+                heard.retain(|heard| {
+                    !matches!(
+                        heard,
+                        Heard::Press(PointerButton::Right, _)
+                            | Heard::Click(PointerButton::Right, _)
+                    )
+                });
+                (!heard.is_empty()).then_some(heard)
+            });
         assert_eq!(
-            frames,
+            frames.collect::<Vec<_>>(),
             [
-                down(1),
-                held(Drag::Started { delta: delta(30.0) }),
-                held(Drag::Active { delta: delta(1.0) }),
-                up(Drag::Stopped),
+                [pressed(1)],
+                [dragged(DragPhase::Started, 30.0)],
+                [dragged(DragPhase::Moved, 1.0)],
+                [dragged(DragPhase::Stopped, 1.0)],
             ],
             "behind a click: {behind_a_click}"
         );
     }
 }
 
-fn held(drag: Drag) -> PointerButtonState {
-    PointerButtonState::new(PointerButtonPhase::Held, drag)
-}
-
-fn up(drag: Drag) -> PointerButtonState {
-    PointerButtonState::new(PointerButtonPhase::Up { click: None }, drag)
-}
-
 /// A drag's last travel is read before its end, however it ends: latched at +10 and read, then
 /// moved to +200 and +280 and ended before the next frame. The moves share that frame. The press
-/// that shows a lost release lands after the cut.
+/// that shows a lost release lands after the cut, here on nothing.
 #[test]
 fn a_drags_end_waits_for_the_travel_it_shares_a_frame_with() {
-    let left = PointerButton::Left;
     let lost = InputEvent::PointerPressed {
-        button: left,
+        button: LEFT,
         kind: PointerKind::Mouse,
     };
-    for (end, stop, after) in [
-        (InputEvent::PointerReleased(left), Drag::Stopped, None),
-        (InputEvent::PointerCanceled(left), Drag::Cut, None),
-        (InputEvent::SurfaceFocusLost, Drag::Cut, None),
-        // Off the target, at +280, so no press lands on it.
-        (lost, Drag::Cut, Some(PointerButtonState::default())),
+    for (end, phase) in [
+        (InputEvent::PointerReleased(LEFT), DragPhase::Stopped),
+        (InputEvent::PointerCanceled(LEFT), DragPhase::Cut),
+        (InputEvent::SurfaceFocusLost, DragPhase::Cut),
+        (lost, DragPhase::Cut),
     ] {
-        let mut h = Harness::mono(UVec2::new(400, 200));
-        h.prime(2, scene);
-        h.press(TARGET, left);
+        let mut h = warm();
+        h.press(TARGET, LEFT);
         h.drag_to(TARGET + Vec2::new(10.0, 0.0));
-        step_until_idle(&mut h);
+        step_until_idle(&mut h, scene);
         h.drag_to(TARGET + Vec2::new(200.0, 0.0));
         h.drag_to(TARGET + Vec2::new(280.0, 0.0));
         h.frames_mut().on_input(end, Duration::ZERO);
-        let delta = Vec2::new(280.0, 0.0);
-        let frames = [Some(held(Drag::Active { delta })), Some(up(stop)), after];
-        let want: Vec<_> = frames.into_iter().flatten().collect();
-        let got = step_until_idle(&mut h);
-        assert_eq!(got[..2], want[..2], "{end:?}");
-        assert!(got.len() <= want.len(), "{end:?}: {got:?}");
+        let got = step_until_idle(&mut h, scene);
+        let want = [[dragged(DragPhase::Moved, 280.0)], [dragged(phase, 280.0)]];
+        assert_eq!(got[..2], want, "{end:?}");
+        assert!(got[2..].iter().all(Vec::is_empty), "{end:?}: {got:?}");
     }
 }
 
@@ -218,85 +229,72 @@ fn a_drags_end_waits_for_the_travel_it_shares_a_frame_with() {
 /// lifts with a move to the point its last one read.
 #[test]
 fn a_move_that_carries_nothing_holds_no_end() {
-    let mut h = Harness::mono(UVec2::new(400, 200));
+    let mut h = warm();
     let at = TARGET + Vec2::new(10.0, 0.0);
-    h.prime(2, scene);
-    h.press(TARGET, PointerButton::Left);
+    h.press(TARGET, LEFT);
     h.drag_to(at);
-    step_until_idle(&mut h);
+    step_until_idle(&mut h, scene);
     h.drag_to(at);
-    h.release(PointerButton::Left);
-    assert_eq!(step_until_idle(&mut h), [up(Drag::Stopped)]);
+    h.release(LEFT);
+    assert_eq!(
+        step_until_idle(&mut h, scene),
+        [[dragged(DragPhase::Stopped, 10.0)]]
+    );
 }
 
-/// A drag stop and a fresh press fed together would break `PointerButtonState::new`'s invariant in one frame; spread, each state is a legal pair.
+/// A harness with a drag of [`FAR`] on the target, heard already.
+fn dragging() -> Harness<Heard> {
+    let mut h = warm();
+    h.press(TARGET, LEFT);
+    h.step(scene);
+    h.drag_to(TARGET + Vec2::new(FAR, 0.0));
+    h.step(scene);
+    h.take_actions();
+    h
+}
+
+const FAR: f32 = DRAG_THRESHOLD * 4.0;
+
 #[test]
 fn a_drag_stop_and_a_new_press_never_share_a_frame() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.prime(2, scene);
-    h.press(TARGET, PointerButton::Left);
-    h.step(scene);
-    h.drag_to(TARGET + Vec2::new(DRAG_THRESHOLD * 4.0, 0.0));
-    h.step(scene);
-    h.release(PointerButton::Left);
-    h.press(TARGET, PointerButton::Left);
-    let frames = step_until_idle(&mut h);
-    assert_eq!(frames.len(), 2, "the stop, then the press");
-    assert!(
-        frames[0].drag.stopped(),
-        "frame 1 reports the stop: {:?}",
-        frames[0]
+    let mut h = dragging();
+    h.release(LEFT);
+    h.press(TARGET, LEFT);
+    assert_eq!(
+        step_until_idle(&mut h, scene),
+        [[dragged(DragPhase::Stopped, FAR)], [pressed(1)]]
     );
-    assert_eq!(frames[1], down(1), "frame 2 the fresh press, no stale stop");
 }
 
-/// A click elsewhere between two clicks on one widget breaks the run, though the third press is inside the window and radius.
+/// A click elsewhere between two clicks on one widget breaks the run, though the third press is
+/// inside the window and radius; so does a click of another button on it.
 #[test]
-fn a_press_elsewhere_breaks_the_click_run() {
-    let mut h = Harness::mono(UVec2::new(400, 200));
-    h.prime(2, scene);
-    h.click(TARGET);
-    h.advance(Duration::from_millis(100));
-    h.click(Vec2::new(300.0, 150.0));
-    h.advance(Duration::from_millis(100));
-    h.press(TARGET, PointerButton::Left);
-    let frames = step_until_idle(&mut h);
-    assert_eq!(frames.last(), Some(&down(1)), "{frames:?}");
-}
-
-/// A right-click between two left-clicks breaks the left run too.
-#[test]
-fn another_buttons_press_breaks_the_click_run() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.prime(2, scene);
-    h.click(TARGET);
-    h.press(TARGET, PointerButton::Right);
-    h.release(PointerButton::Right);
-    h.press(TARGET, PointerButton::Left);
-    let frames = step_until_idle(&mut h);
-    assert_eq!(frames.last(), Some(&down(1)), "{frames:?}");
+fn a_press_elsewhere_or_of_another_button_breaks_the_click_run() {
+    let elsewhere = |h: &mut Harness<Heard>| _ = h.click(Vec2::new(300.0, 150.0));
+    let other = |h: &mut Harness<Heard>| _ = h.right_click(TARGET);
+    let betweens: [fn(&mut Harness<Heard>); 2] = [elsewhere, other];
+    for between in betweens {
+        let mut h = warm();
+        h.click(TARGET);
+        h.advance(Duration::from_millis(100));
+        between(&mut h);
+        h.advance(Duration::from_millis(100));
+        h.press(TARGET, LEFT);
+        let frames = step_until_idle(&mut h, scene);
+        assert_eq!(frames.last(), Some(&vec![pressed(1)]), "{frames:?}");
+    }
 }
 
 fn field() -> WidgetId {
     WidgetId::from_hash("field")
 }
 
-#[derive(Clone, Copy, Debug)]
-struct FieldPass {
-    ended: Option<EditEnd>,
-}
-
-fn record_field(ui: &mut Ui, buffer: &mut String) -> FieldPass {
-    Panel::hstack()
-        .auto_id()
-        .show(ui, |ui| {
-            let r = TextEdit::new(buffer)
-                .id(field())
-                .size((Sizing::fixed(200.0), Sizing::fixed(30.0)))
-                .show(ui);
-            FieldPass { ended: r.ended }
-        })
-        .inner
+fn record_field(ui: &mut Ui<Infallible>, buffer: &mut String) {
+    Panel::hstack().auto_id().show(ui, |ui| {
+        TextEdit::live(ui, field(), buffer)
+            .size((200.0, 30.0))
+            .show(ui);
+    });
 }
 
 /// `[Escape, 'a']`: Escape blurs the field in its frame, so `a` lands next frame unfocused and isn't typed in.
@@ -324,43 +322,40 @@ fn a_key_after_escape_reaches_the_next_focus_owner() {
         record_field(ui, &mut buffer);
     });
     assert_eq!(buffer, "hello", "the blurred field typed nothing");
-    assert_eq!(h.ui().focus(), None);
+    assert_eq!(h.ui().focused(), None);
 }
 
-/// `[Enter, 'x']`: the caller reads the submitted value in Enter's frame; `x` is typed in the next.
-/// Committed IME text is typed text, so `[Enter, ImeCommit("x")]` lands the same way.
+/// `[Enter, 'x']`: the submit hands over the text without the `x`, which is typed after it, by a key
+/// and by an input method alike.
 #[test]
 fn a_key_after_enter_is_typed_after_the_submit() {
     for commit in [false, true] {
-        let mut h = Harness::mono(UVec2::new(300, 100));
+        let mut h = Harness::acting(UVec2::new(300, 100));
         let mut buffer = String::from("hello");
-        h.prime(2, |ui| {
-            record_field(ui, &mut buffer);
-        });
+        let mut frame = |h: &mut Harness<Typed>| {
+            h.frame_over(&mut buffer, |ui, text| {
+                TextEdit::new(text.as_str()).id(field()).show(ui).typed(ui);
+            })
+        };
+        frame(&mut h);
         h.ui_mut().set_focus(field());
-        h.frame(|ui| {
-            record_field(ui, &mut buffer);
-        });
         h.key(Key::End);
-        h.frame(|ui| {
-            record_field(ui, &mut buffer);
-        });
+        h.key(Key::Char('!'));
+        assert_eq!(frame(&mut h), [Typed::Changed("hello!".to_owned())]);
         h.key(Key::Enter);
         if commit {
             h.insert_text("x");
         } else {
             h.key(Key::Char('x'));
         }
-        let enter = h.step_passes(|ui| record_field(ui, &mut buffer));
-        assert_eq!(enter.a().ended, Some(EditEnd::Submitted), "commit {commit}");
-        assert_eq!(buffer, "hello", "commit {commit}: submitted before `x`");
-        h.step(|ui| {
-            record_field(ui, &mut buffer);
-        });
-        assert_eq!(
-            buffer, "hellox",
-            "commit {commit}: `x` typed in the frame after"
-        );
+        let mut given = frame(&mut h);
+        given.extend(frame(&mut h));
+        let want = [
+            Typed::Committed("hello!".to_owned()),
+            Typed::Ended(EditEnd::Submitted),
+            Typed::Changed("hello!x".to_owned()),
+        ];
+        assert_eq!(given, want, "input method {commit}");
     }
 }
 
@@ -368,12 +363,9 @@ fn a_key_after_enter_is_typed_after_the_submit() {
 /// behind it waits a frame, as the command may move focus.
 #[test]
 fn a_key_after_a_chord_that_carries_text_waits() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    let watch = |ui: &mut Ui| {
-        scene(ui);
-        let _ = ui.keyboard_events(KeyboardWake::KEY);
-    };
-    h.prime(2, watch);
+    let rows = |ui: &mut Ui<Key>| ui.on_keys(|press| press.key);
+    let mut h = Harness::acting(UVec2::new(200, 200));
+    h.prime(2, rows);
     h.hold_modifiers(Modifiers::CTRL);
     for c in ['d', 'x'] {
         h.on_input(InputEvent::KeyDown {
@@ -383,26 +375,21 @@ fn a_key_after_a_chord_that_carries_text_waits() {
             text: KeyText::from_char(c),
         });
     }
-    let frames = sample_until_idle(&mut h, watch, |ui| {
-        let presses = ui.keyboard_events(KeyboardWake::KEY).iter();
-        presses.map(|press| press.key).collect::<Vec<_>>()
-    });
-    assert_eq!(frames, [[Key::Char('d')], [Key::Char('x')]]);
+    assert_eq!(
+        step_until_idle(&mut h, rows),
+        [[Key::Char('d')], [Key::Char('x')]]
+    );
 }
 
 fn field_b() -> WidgetId {
     WidgetId::from_hash("field-b")
 }
 
-fn record_two_fields(ui: &mut Ui, a: &mut String, b: &mut String) {
+fn record_two_fields(ui: &mut Ui<Infallible>, a: &mut String, b: &mut String) {
     Panel::hstack().auto_id().show(ui, |ui| {
-        TextEdit::new(a)
-            .id(field())
-            .size((Sizing::fixed(120.0), Sizing::fixed(30.0)))
-            .show(ui);
-        TextEdit::new(b)
-            .id(field_b())
-            .size((Sizing::fixed(120.0), Sizing::fixed(30.0)))
+        TextEdit::live(ui, field(), a).size((120.0, 30.0)).show(ui);
+        TextEdit::live(ui, field_b(), b)
+            .size((120.0, 30.0))
             .show(ui);
     });
 }
@@ -434,199 +421,149 @@ fn keys_typed_before_a_focus_move_stay_with_their_field() {
         }
         h.frame(|ui| record_two_fields(ui, &mut a, &mut b));
         assert_eq!((a.as_str(), b.as_str()), ("a", ""), "{mover:?}");
-        assert_eq!(h.ui().focus(), Some(field_b()), "{mover:?}");
+        assert_eq!(h.ui().focused(), Some(field_b()), "{mover:?}");
     }
 }
 
-/// A Space that acts is a command: a second one waits a frame, so two strikes on a focused checkbox
-/// toggle it twice, and letters behind one reach the field its click focuses.
+/// A Space or a letter that acts is a command: a second one waits a frame, so two strikes on a
+/// focused checkbox toggle it twice, and letters behind a Space on a button, or behind a letter a
+/// row takes with nothing focused, reach the field it focuses.
 #[test]
-fn a_space_that_acts_holds_the_keys_behind_it() {
+fn a_typing_key_that_acts_holds_the_keys_behind_it() {
+    enum Act {
+        Focus,
+        Text(String),
+    }
+
     use crate::widgets::button::Button;
     use crate::widgets::checkbox::Checkbox;
 
     let mut checked = false;
-    let mut changes = 0;
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    let mut record = |ui: &mut Ui| {
-        let response = Checkbox::new(&mut checked).id(target()).show(ui);
-        changes += u32::from(response.changed);
+    let mut h = Harness::acting(UVec2::new(200, 200));
+    let mut frame = |h: &mut Harness<Edit<bool>>| {
+        h.frame_over(&mut checked, |ui, &checked| {
+            Checkbox::new(checked)
+                .id(target())
+                .show(ui)
+                .on_event(ui, |edit| edit);
+        })
     };
-    h.frame(&mut record);
+    frame(&mut h);
     h.ui_mut().set_focus(target());
-    h.frame(&mut record);
+    frame(&mut h);
     h.type_text("  ");
-    while h.step(&mut record).repaint_requested {}
-    assert_eq!((checked, changes), (false, 2));
+    let step = |on: bool| [Edit::Changed(on), Edit::Committed(on)];
+    assert_eq!(frame(&mut h), [step(true), step(false)].concat());
 
-    let mut text = String::new();
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    let mut record = |ui: &mut Ui| {
-        Panel::vstack().auto_id().show(ui, |ui| {
-            if Button::new().id(target()).show(ui).clicked() {
-                ui.set_focus(field());
-            }
-            TextEdit::new(&mut text).id(field()).show(ui);
-        });
-    };
-    h.frame(&mut record);
-    h.ui_mut().set_focus(target());
-    h.frame(&mut record);
-    h.type_text(" abc");
-    for _ in 0..4 {
-        h.step(&mut record);
+    let text = RefCell::new(String::new());
+    let mut app = Taking::new(
+        (),
+        |(), act, _: &Window, commands: &mut Commands<Act>| match act {
+            Act::Focus => commands.focus(field()),
+            Act::Text(typed) => *text.borrow_mut() = typed,
+        },
+        |ui, ()| {
+            ui.on_key(Key::Char('n'), |_| Act::Focus);
+            ui.on_shortcut(Shortcut::key(Key::Char('m')), |_| Act::Focus);
+            Panel::vstack().auto_id().show(ui, |ui| {
+                Button::new()
+                    .id(target())
+                    .show(ui)
+                    .on_click(ui, |_| Act::Focus);
+                TextEdit::new(text.borrow().as_str())
+                    .id(field())
+                    .show(ui)
+                    .on_change(ui, Act::Text);
+            });
+        },
+    );
+    for (focused, keys) in [(Some(target()), " abnm"), (None, "nabnm"), (None, "mabnm")] {
+        text.borrow_mut().clear();
+        let mut h = Harness::acting(UVec2::new(200, 200));
+        h.frame_app(&mut app);
+        if let Some(id) = focused {
+            h.ui_mut().set_focus(id);
+        }
+        h.frame_app(&mut app);
+        h.type_text(keys);
+        h.settled(&mut app);
+        assert_eq!(*text.borrow(), "abnm", "{keys:?}");
     }
-    assert_eq!(text, "abc");
 }
 
 /// A press reads the modifiers it arrived under: Shift released in the batch that pressed waits a
 /// frame, so the press frame still holds Shift.
 #[test]
 fn a_press_reads_the_modifiers_it_came_under() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.prime(2, scene);
+    let mut h = warm();
     h.hold_modifiers(Modifiers::SHIFT);
-    h.press(TARGET, PointerButton::Left);
+    h.press(TARGET, LEFT);
     h.hold_modifiers(Modifiers::NONE);
-    let seen = sample_until_idle(&mut h, scene, |ui| {
-        (ui.response_for(target()).left, ui.modifiers())
+    let frames = read_until_idle(&mut h, |ui| {
+        scene(ui);
+        ui.modifiers()
     });
-    assert_eq!(seen.first(), Some(&(down(1), Modifiers::SHIFT)), "{seen:?}");
     assert_eq!(
-        seen.last().map(|&(_, mods)| mods),
-        Some(Modifiers::NONE),
-        "{seen:?}"
+        frames,
+        [
+            (vec![pressed(1)], Modifiers::SHIFT),
+            (vec![], Modifiers::NONE)
+        ]
     );
 }
 
-/// A press or a release on nothing is read by a watcher under the modifiers it came under: Ctrl
+/// A press or a release on nothing reaches a row under the modifiers it came under: Ctrl
 /// pressed right after it lands a frame later.
 #[test]
 fn a_watched_edge_on_nothing_holds_a_modifier_change() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.prime(2, watched_scene);
-    let mods = |h: &mut Harness| {
-        sample_until_idle(h, watched_scene, |ui| {
-            let buttons = ui.pointer_events(PointerWake::BUTTONS).len();
-            (buttons, ui.modifiers())
-        })
+    let mut h = Harness::acting(UVec2::new(200, 200));
+    let read = |h: &mut Harness<PointerEvent>| {
+        let frames = read_until_idle(h, |ui| {
+            ui.on_pointer(PointerWake::BUTTONS, |event| event);
+            ui.modifiers()
+        });
+        let count = |(events, mods): (Vec<_>, _)| (events.len(), mods);
+        frames.into_iter().map(count).collect::<Vec<_>>()
     };
-    let empty = Vec2::new(150.0, 150.0);
-    mods(&mut h);
-    h.press(empty, PointerButton::Left);
+    read(&mut h);
+    h.press(TARGET, LEFT);
     h.hold_modifiers(Modifiers::CTRL);
-    assert_eq!(mods(&mut h), [(1, Modifiers::NONE), (0, Modifiers::CTRL)]);
-    h.release(PointerButton::Left);
+    assert_eq!(read(&mut h), [(1, Modifiers::NONE), (0, Modifiers::CTRL)]);
+    h.release(LEFT);
     h.hold_modifiers(Modifiers::NONE);
-    assert_eq!(mods(&mut h), [(1, Modifiers::CTRL), (0, Modifiers::NONE)]);
-}
-
-/// A held event that changes nothing owes a frame only where the policy records for it: a click and
-/// then a move on the same widget take the press frame and the release frame, and one more under
-/// `Always`.
-#[test]
-fn a_held_event_that_changes_nothing_owes_a_frame_only_under_always() {
-    for (policy, frames) in [(InputPolicy::OnDelta, 2), (InputPolicy::Always, 3)] {
-        let mut h = Harness::mono(UVec2::new(200, 200));
-        h.prime(2, scene);
-        h.ui_mut().set_input_policy(policy);
-        h.click(TARGET);
-        h.hover(TARGET + Vec2::X);
-        assert_eq!(step_until_idle(&mut h).len(), frames, "{policy:?}");
-    }
-}
-
-fn watched_scene(ui: &mut Ui) {
-    scene(ui);
-    let _ = ui.pointer_events(PointerWake::BUTTONS);
-}
-
-/// What one frame's pass A saw of the left button: the target's state, and the `Up`s watchers got.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct LeftFrame {
-    state: PointerButtonState,
-    ups: usize,
-}
-
-fn step_watched_until_idle(h: &mut Harness) -> Vec<LeftFrame> {
-    sample_until_idle(h, watched_scene, |ui| LeftFrame {
-        state: ui.response_for(target()).left,
-        ups: ui
-            .captured_pointer_events()
-            .iter()
-            .filter(|e| matches!(e, PointerEvent::Released { .. }))
-            .count(),
-    })
+    assert_eq!(read(&mut h), [(1, Modifiers::CTRL), (0, Modifiers::NONE)]);
 }
 
 /// `[P, R, P]` fed together lands one change a frame, each edge once: the second press finds the
 /// first already released by the time it applies, so no release is made up for it.
 #[test]
 fn a_fast_double_press_reports_each_edge_once() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.prime(2, watched_scene);
-    h.press(TARGET, PointerButton::Left);
-    h.release(PointerButton::Left);
-    h.press(TARGET, PointerButton::Left);
-    let frames = step_watched_until_idle(&mut h);
-    let states: Vec<PointerButtonState> = frames.iter().map(|f| f.state).collect();
-    assert_eq!(states, [down(1), up_click(1), down(2)]);
-    assert_eq!(frames.iter().map(|f| f.ups).sum::<usize>(), 1, "{frames:?}");
-}
-
-/// A press while the button is still down means its release was lost: that capture ends as a cut
-/// gesture, with no click, in its own frame, and the new press lands in the next.
-#[test]
-fn a_press_of_a_held_button_ends_the_lost_capture_without_a_click() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.prime(2, watched_scene);
-    h.press(TARGET, PointerButton::Left);
-    h.step(watched_scene);
-    h.frames_mut().on_input(
-        InputEvent::PointerPressed {
-            button: PointerButton::Left,
-            kind: PointerKind::Mouse,
-        },
-        Duration::ZERO,
-    );
-    let frames = step_watched_until_idle(&mut h);
-    let states: Vec<PointerButtonState> = frames.iter().map(|f| f.state).collect();
+    let mut h = warm();
+    h.press(TARGET, LEFT);
+    h.release(LEFT);
+    h.press(TARGET, LEFT);
     assert_eq!(
-        states,
-        [
-            PointerButtonState::new(PointerButtonPhase::Up { click: None }, Drag::None),
-            down(2),
-        ],
-    );
-    assert_eq!(
-        frames.iter().map(|f| f.ups).sum::<usize>(),
-        0,
-        "nothing was released"
+        step_until_idle(&mut h, scene),
+        [[pressed(1)], [clicked(1)], [pressed(2)]]
     );
 }
 
-/// A drag whose release was lost ends cut off, not released, before the press that shows the loss.
+/// A press while the button is still down means its release was lost: that press ends in a frame of
+/// its own, with no click, or its drag cut off and not released, and the new one lands in the next.
 #[test]
-fn a_press_of_a_held_button_cuts_the_lost_drag() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.prime(2, scene);
-    h.press(TARGET, PointerButton::Left);
+fn a_press_of_a_held_button_ends_the_lost_one_first() {
+    let mut h = warm();
+    h.press(TARGET, LEFT);
     h.step(scene);
-    h.drag_to(TARGET + Vec2::new(DRAG_THRESHOLD * 4.0, 0.0));
-    h.step(scene);
-    h.frames_mut().on_input(
-        InputEvent::PointerPressed {
-            button: PointerButton::Left,
-            kind: PointerKind::Mouse,
-        },
-        Duration::ZERO,
-    );
+    h.take_actions();
+    press_again(&mut h);
+    assert_eq!(step_until_idle(&mut h, scene), [vec![], vec![pressed(2)]]);
+
+    let mut h = dragging();
+    press_again(&mut h);
     assert_eq!(
-        step_until_idle(&mut h),
-        [
-            PointerButtonState::new(PointerButtonPhase::Up { click: None }, Drag::Cut),
-            down(1),
-        ],
+        step_until_idle(&mut h, scene),
+        [[dragged(DragPhase::Cut, FAR)], [pressed(1)]]
     );
 }
 
@@ -634,90 +571,79 @@ fn a_press_of_a_held_button_cuts_the_lost_drag() {
 /// ends it.
 #[test]
 fn focus_loss_after_a_press_ends_it_the_frame_after() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.prime(2, scene);
-    h.press(TARGET, PointerButton::Left);
+    let mut h = warm();
+    h.press(TARGET, LEFT);
     h.on_input(InputEvent::SurfaceFocusLost);
+    let frames = read_until_idle(&mut h, |ui| {
+        scene(ui);
+        ui.response_for(target()).left
+    });
     assert_eq!(
-        step_until_idle(&mut h),
+        frames,
         [
-            down(1),
-            PointerButtonState::new(PointerButtonPhase::Up { click: None }, Drag::None),
-        ],
+            (vec![pressed(1)], PressState::Held),
+            (vec![], PressState::None)
+        ]
     );
 }
 
-fn replacement() -> WidgetId {
-    WidgetId::from_hash("replacement")
-}
-
-/// The scene with the target gone and another drag target in its place.
-fn replaced_scene(ui: &mut Ui) {
-    Panel::hstack().auto_id().show(ui, |ui| {
-        Panel::zstack()
-            .id(replacement())
-            .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
-            .sense(Sense::DRAG)
-            .show(ui, |_| {});
-    });
-}
-
-/// An eviction's cut edge lands in the frame after its widget vanished; a press held behind it
-/// waits one more, so a cut and a fresh press of one button never share a frame.
+/// An eviction's cut lands in the frame after its widget vanished; a press held behind it waits one
+/// more, so a cut and a fresh press of one button never share a frame. The press lands on the
+/// target's replacement.
 #[test]
 fn an_evicted_capture_and_a_held_press_never_share_a_frame() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.prime(2, scene);
-    h.press(TARGET, PointerButton::Left);
+    let mut h = warm();
+    h.press(TARGET, LEFT);
     h.step(scene);
-    h.drag_to(TARGET + Vec2::new(DRAG_THRESHOLD * 4.0, 0.0));
-    h.release(PointerButton::Left);
-    h.press(TARGET, PointerButton::Left);
-    let frames = sample_until_idle(&mut h, replaced_scene, |ui| {
-        ui.pointer_actions()
-            .filter(|action| action.button == PointerButton::Left)
-            .map(|action| action.edge)
-            .collect::<Vec<_>>()
-    });
-    assert!(
-        frames
-            .iter()
-            .any(|edges| edges.contains(&PointerEdge::DragCut)),
-        "the eviction cuts the drag off: {frames:?}",
-    );
-    for edges in &frames {
-        assert!(
-            !(edges.contains(&PointerEdge::DragCut)
-                && edges
-                    .iter()
-                    .any(|e| matches!(e, PointerEdge::Pressed { .. }))),
-            "a cut and a press share a frame: {frames:?}",
-        );
-    }
-    assert!(
-        frames
-            .iter()
-            .flatten()
-            .any(|e| matches!(e, PointerEdge::Pressed { .. })),
-        "the held press lands: {frames:?}",
+    h.take_actions();
+    h.drag_to(TARGET + Vec2::new(FAR, 0.0));
+    h.release(LEFT);
+    h.press(TARGET, LEFT);
+    let replaced = |ui: &mut Ui<Heard>| draggable(ui, WidgetId::from_hash("replacement"));
+    assert_eq!(
+        step_until_idle(&mut h, replaced),
+        [
+            [dragged(DragPhase::Started, FAR)],
+            [dragged(DragPhase::Cut, FAR)],
+            [pressed(1)]
+        ]
     );
 }
 
 /// A capture whose widget vanishes mid-drag ends with a stop edge; its frame records rather than paints from the retained tree.
 #[test]
 fn an_evicted_drag_asks_for_the_frame_that_reports_its_stop() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.prime(2, scene);
-    h.press(TARGET, PointerButton::Left);
-    h.step(scene);
-    h.drag_to(TARGET + Vec2::new(DRAG_THRESHOLD * 4.0, 0.0));
-    h.step(scene);
+    let mut h = dragging();
     let gone = h.step(|ui| {
         Panel::hstack().auto_id().show(ui, |_| {});
     });
-    assert!(
-        gone.repaint_requested,
-        "the eviction's stop edge owes a frame and the report asks for it",
+    assert!(gone.repaint_requested);
+}
+
+/// The press that flushes a full queue cuts the drag whose release was lost, as any other does. A
+/// right press on the target holds back the modifier changes that fill the queue, and the last
+/// held event takes the pointer off the surface, so the left press lands on nothing. The modifiers
+/// restate the drag, once in their frame.
+#[test]
+fn a_flush_cuts_the_lost_drag() {
+    let mut h = dragging();
+    h.press(TARGET + Vec2::new(FAR, 0.0), PointerButton::Right);
+    for idx in 1..MAX_HELD {
+        let mods = [Modifiers::NONE, Modifiers::SHIFT][idx % 2];
+        h.on_input(InputEvent::ModifiersChanged(mods));
+    }
+    h.on_input(InputEvent::PointerLeft);
+    assert_eq!(h.ui().input().held_input_room(), 0, "the queue is full");
+    press_again(&mut h);
+    assert!(!h.ui().input().has_held_input(), "the full queue flushed");
+    let heard = step_until_idle(&mut h, scene).concat();
+    assert_eq!(
+        heard,
+        [
+            Heard::Press(PointerButton::Right, 1),
+            dragged(DragPhase::Moved, FAR),
+            dragged(DragPhase::Cut, FAR)
+        ]
     );
 }
 
@@ -726,19 +652,9 @@ fn an_evicted_drag_asks_for_the_frame_that_reports_its_stop() {
 /// its own, so presses fed with no frame between them fill the queue.
 #[test]
 fn a_full_queue_applies_every_held_event_at_once() {
-    let scene = |ui: &mut Ui| {
-        Panel::hstack().auto_id().show(ui, |ui| {
-            Panel::zstack()
-                .id(target())
-                .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
-                .focusable(true)
-                .show(ui, |_| {});
-        });
-    };
-    let mut h = Harness::mono(UVec2::new(200, 120));
-    h.frame(scene);
-    h.ui_mut().set_focus(target());
-    h.frame(scene);
+    let rows = |ui: &mut Ui<()>| ui.on_key(Key::ArrowDown, |_| ());
+    let mut h = Harness::acting(UVec2::new(200, 120));
+    h.frame(rows);
 
     // The first press applies; the next MAX_HELD wait and fill the queue.
     for _ in 0..=MAX_HELD {
@@ -747,9 +663,6 @@ fn a_full_queue_applies_every_held_event_at_once() {
     assert!(h.ui().input().has_held_input(), "the queue is full");
     h.on_input(InputEvent::key_down(Key::ArrowDown));
     assert!(!h.ui().input().has_held_input(), "the full queue flushed");
-    let presses = h.frame_value(|ui| {
-        scene(ui);
-        ui.keyboard_events(KeyboardWake::KEY).len()
-    });
-    assert_eq!(presses, MAX_HELD + 2, "every press reached the frame");
+    h.step(rows);
+    assert_eq!(h.take_actions().len(), MAX_HELD + 2);
 }

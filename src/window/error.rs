@@ -1,14 +1,15 @@
-//! [`ScreenshotError`]: why [`Ui::request_screenshot`](crate::Ui::request_screenshot) took no
-//! ask.
+//! [`ScreenshotError`]: why [`Commands::screenshot`](crate::Commands::screenshot) gave no
+//! image.
 
-use crate::window::screenshot::MAX_PENDING_SCREENSHOTS;
 use std::error;
 use std::fmt;
 
-/// Why a window took no screenshot ask.
+use crate::window::screenshot::MAX_PENDING_SCREENSHOTS;
+
+/// Why a screenshot asked for gives no image.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScreenshotError {
-    /// The region holds no pixel of the window.
+    /// The region holds no pixel of the window, at the ask or in the frame that was to paint it.
     EmptyRegion,
     /// The window already owes as many images as it holds at once (asked and not painted, or on
     /// their way back). One lands a frame, so a later ask finds room.

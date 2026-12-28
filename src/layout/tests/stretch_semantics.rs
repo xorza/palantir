@@ -40,12 +40,9 @@ fn hug_parent_with_fill_children_hugs_to_content() {
 fn fill_child_stretches_to_fixed_parent() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(800.0, 600.0), |rec| {
-        let col = Widget::vstack().size((Sizing::fixed(400.0), Sizing::HUG));
+        let col = Widget::vstack().size((400.0, Sizing::HUG));
         rec.node("column", col, |rec| {
-            rec.leaf(
-                "child",
-                Widget::leaf().size((Sizing::FILL, Sizing::fixed(20.0))),
-            );
+            rec.leaf("child", Widget::leaf().size((Sizing::FILL, 20.0)));
         });
     });
     assert_eq!(rig.rect("child").size.w, 400.0);
@@ -56,10 +53,10 @@ fn fill_child_stretches_to_fixed_parent() {
 fn equal_weight_fill_siblings_split_fixed_parent_equally() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(800.0, 600.0), |rec| {
-        let row = Widget::hstack().size((Sizing::fixed(400.0), Sizing::HUG));
+        let row = Widget::hstack().size((400.0, Sizing::HUG));
         rec.node("row", row, |rec| {
             for id in ["a", "b"] {
-                rec.leaf(id, Widget::leaf().size((Sizing::FILL, Sizing::fixed(20.0))));
+                rec.leaf(id, Widget::leaf().size((Sizing::FILL, 20.0)));
             }
         });
     });

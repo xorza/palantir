@@ -2,6 +2,10 @@
 //! ([`crate::internals::oracle`]) checks that the damage holds each changed row; the showcase's
 //! visual suite that a partial repaint gives the pixels of a whole one.
 
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
+
 use crate::image_registry::image_handle::ImageHandle;
 use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
@@ -12,7 +16,8 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::SizeSpec;
+use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::image::Image;
 use crate::primitives::paint::material::Material;
@@ -22,11 +27,11 @@ use crate::scene::layer::Layer;
 use crate::shape::Shape;
 use crate::shape::image_paint::ImagePaint;
 use crate::shape::paint_animation::PaintAnimation;
-use crate::ui::Ui;
+use crate::ui::assets::Assets;
+use crate::ui::internals::Ui;
+use crate::ui::recorder::Recording;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel, text::Text};
-use glam::{UVec2, Vec2};
-use std::time::Duration;
 
 /// The window the scene is laid out for.
 pub const SURFACE: UVec2 = UVec2::new(320, 300);
@@ -358,7 +363,7 @@ pub fn record(ui: &mut Ui, k: Knobs, picture: &ImageHandle) {
             Text::new(k.label).id(WidgetId::from_hash("label")).show(ui);
             Panel::canvas()
                 .id(WidgetId::from_hash("canvas"))
-                .size((Sizing::fixed(200.0), Sizing::fixed(30.0)))
+                .size((200.0, 30.0))
                 .show(ui, |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("mover"))
@@ -369,7 +374,7 @@ pub fn record(ui: &mut Ui, k: Knobs, picture: &ImageHandle) {
                 });
             Panel::zstack()
                 .id(WidgetId::from_hash("spinner"))
-                .size((Sizing::fixed(80.0), Sizing::fixed(30.0)))
+                .size((80.0, 30.0))
                 .show(ui, |ui| {
                     let line = Shape::line(Vec2::new(10.0, 15.0), Vec2::new(70.0, 15.0));
                     let stroke = Stroke::new(RgbaF32::WHITE, 2.0);
@@ -402,7 +407,7 @@ pub fn record(ui: &mut Ui, k: Knobs, picture: &ImageHandle) {
                 .size(20.0)
                 .chrome(Chrome::new(RgbaF32::srgb(0.8, 0.8, 0.3)));
             if k.hidden {
-                maybe = maybe.hidden();
+                maybe = maybe.visibility(Visibility::Hidden);
             }
             maybe.show(ui);
         });
@@ -493,7 +498,7 @@ fn glass_rows(ui: &mut Ui, k: Knobs) {
     ui.layer(Layer::Popup).at(at).show(|ui| {
         Panel::canvas()
             .id(WidgetId::from_hash("glass-rows"))
-            .size((Sizing::fixed(110.0), Sizing::fixed(70.0)))
+            .size((110.0, 70.0))
             .show(ui, |ui| {
                 square("under-glass", 10.0, k.fill)
                     .at((10.0, 20.0))
@@ -562,7 +567,7 @@ fn far(ui: &mut Ui, k: Knobs) {
     ui.layer(Layer::Popup).at(at).show(|ui| {
         Panel::canvas()
             .id(WidgetId::from_hash("far"))
-            .size((Sizing::fixed(60.0), Sizing::fixed(20.0)))
+            .size((60.0, 20.0))
             .clip(ClipMode::Rect)
             .transform(TranslateScale::new(Vec2::new(-50_000.0, 0.0), k.zoom))
             .show(ui, |ui| {
@@ -591,7 +596,7 @@ fn shadows(ui: &mut Ui, k: Knobs) {
         Panel::canvas()
             .id(WidgetId::from_hash(("shadow", id)))
             .at(at.min)
-            .size((Sizing::fixed(at.size.w), Sizing::fixed(at.size.h)))
+            .size(at.size)
             .show(ui, |ui| {
                 ui.add_shape(
                     Shape::rect()
@@ -604,7 +609,7 @@ fn shadows(ui: &mut Ui, k: Knobs) {
     ui.layer(Layer::Modal).at(Vec2::ZERO).show(|ui| {
         Panel::canvas()
             .id(WidgetId::from_hash("shadows"))
-            .size((Sizing::fixed(320.0), Sizing::fixed(240.0)))
+            .size((320.0, 240.0))
             .show(ui, |ui| {
                 cast(ui, 0, Rect::new(40.0, 60.0, 240.0, 150.0), 16.0, 26.0);
                 for card in 0..k.cards {
@@ -620,12 +625,12 @@ fn shadows(ui: &mut Ui, k: Knobs) {
 /// # Panics
 ///
 /// If the image does not load, which one of this size does.
-pub fn picture(ui: &Ui) -> ImageHandle {
+pub fn picture(assets: &mut Assets) -> ImageHandle {
     let mut image = Image::from_srgba8(UVec2::splat(60), vec![0; 60 * 60 * 4]).unwrap();
     image.fill_with(|at| {
         let cell = at / 10;
         let on = (cell.x + cell.y) % 2 == 0;
         SrgbaU8::new(if on { 230 } else { 40 }, 120, 60, 255)
     });
-    ui.load_image(&image).expect("a 60 px image loads")
+    assets.load_image(&image).expect("a 60 px image loads")
 }

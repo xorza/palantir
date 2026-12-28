@@ -11,7 +11,7 @@ use crate::shape::sealed;
 
 /// A colored triangle mesh, its vertices logical px from its rect's top-left: the owner's
 /// arranged rect or [`Self::at`] a rect of its own, its vertices fit into it by [`Self::fit`]. A
-/// tint that multiplies its colors is its paint ([`Ui::add_shape`](crate::Ui::add_shape)).
+/// tint that multiplies its colors is its paint ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)).
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct MeshShape<'a> {
@@ -52,16 +52,13 @@ impl PaintedBy<RgbaF32> for MeshShape<'_> {}
 impl sealed::DrawWith<RgbaF32> for MeshShape<'_> {
     type Prepared = RgbaF32;
 
-    fn prepare(paint: RgbaF32) -> RgbaF32 {
-        paint
-    }
-
     /// # Panics
     ///
     /// Unless the tint is a [color](crate::widget::domain::is_color).
     #[track_caller]
-    fn check(&self, tint: &RgbaF32) {
+    fn prepare(&self, tint: RgbaF32) -> RgbaF32 {
         tint.validate();
+        tint
     }
 
     fn draw<'a>(&'a self, tint: &'a RgbaF32) -> Draw<'a> {

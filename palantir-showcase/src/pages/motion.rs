@@ -1,6 +1,21 @@
-//! Motion over time: `Ui::animate` value interpolation (easing bars), the drag lifecycle driving
+//! Motion over time: `Recorder::animate` value interpolation (easing bars), the drag lifecycle driving
 //! position (cards), and a paint animation's turn on every shape kind.
 
+use std::array;
+use std::time::Duration;
+
+use palantir::glam::{UVec2, Vec2};
+use palantir::widget::Recorder;
+use palantir::{
+    AddedShape, Animated, AnimationRequest, AnimationSpec, Assets, Block, Border, Button, Chrome,
+    ClipMode, Configure, Drag, DragPhase, Easing, Fit, GlyphFont, IconHandle, IconPaint, IconSet,
+    IconTable, Image, ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint, PaintAnimation,
+    Panel, PointerButton, Rect, RgbaF32, Sense, Shadow, Shape, Size, SizeSpec, Sizing, Spinner,
+    Stroke, Text, TranslateScale, VAlign, WidgetId,
+};
+
+use crate::action::{Action, Ui};
+use crate::app_state::AppState;
 use crate::made_image::MadeImage;
 use crate::scaffold;
 use crate::scaffold::api;
@@ -9,19 +24,27 @@ use crate::scaffold::kit::{Kit, Swatches};
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use crate::scaffold::tokens::M;
-use palantir::glam::{UVec2, Vec2};
-use palantir::{
-    AddedShape, Animated, AnimationRequest, AnimationSpec, Block, Border, Button, Chrome,
-    Configure, Corners, Easing, Fit, GlyphFont, IconHandle, IconPaint, IconSet, IconTable, Image,
-    ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint, PaintAnimation, Panel, Rect, RgbaF32,
-    Sense, Shadow, Shape, Size, SizeSpec, Sizing, Spinner, Stroke, Text, TranslateScale, Ui,
-    VAlign, WidgetId,
-};
-use std::array;
-use std::time::Duration;
+
+/// What a person does at the page, past its knobs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MotionAction {
+    /// Send the bars the other way.
+    Toggle,
+    /// A step of the drag of the card at this place of [`CARDS`].
+    Carry(usize, Drag),
+}
+
+impl MotionAction {
+    pub(crate) fn apply(self, app: &mut AppState) {
+        match self {
+            Self::Toggle => app.pages.motion_bars.toggle(app.now),
+            Self::Carry(card, drag) => app.pages.motion_cards.carry(card, drag),
+        }
+    }
+}
 
 #[derive(Debug)]
-struct Bars {
+pub(crate) struct Bars {
     wide: bool,
     duration_ms: f32,
     /// The last toggle's run, which the plots' dots ride.
@@ -42,6 +65,17 @@ impl Default for Bars {
             duration_ms: 300.0,
             run: None,
         }
+    }
+}
+
+impl Bars {
+    /// Send the bars the other way, from `started` on.
+    fn toggle(&mut self, started: Duration) {
+        self.wide = !self.wide;
+        self.run = Some(Run {
+            started,
+            length: Duration::from_secs_f32(self.duration_ms / 1000.0),
+        });
     }
 }
 
@@ -86,11 +120,11 @@ const CARDS: [Card; 3] = [
     },
 ];
 
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
+pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     spinner(ui, k);
-    easing(ui, k);
-    drag(ui, k);
-    turn(ui, k);
+    easing(ui, k, app);
+    drag(ui, k, &app.pages.motion_cards);
+    turn(ui, k, &app.turn);
 }
 
 const TURN_ICON_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
@@ -108,9 +142,9 @@ fn turn_image() -> Image {
     Image::from_srgba8(UVec2::new(2, 2), texels.concat()).expect("a 2x2 image is four RGBA8 texels")
 }
 
-/// What the turn demo draws from, parked in a state row so it stays loaded across frames.
+/// What the turn demo draws from.
 #[derive(Debug)]
-struct TurnSources {
+pub(crate) struct TurnSources {
     #[expect(dead_code, reason = "held so its icon stays loaded")]
     set: IconSet,
     icon: IconHandle,
@@ -119,8 +153,8 @@ struct TurnSources {
 }
 
 impl TurnSources {
-    fn load(ui: &mut Ui) -> Self {
-        let set = ui.load_icons(
+    pub(crate) fn load(assets: &mut Assets) -> Self {
+        let set = assets.load_icons(
             IconTable::from_svgs([("badge", TURN_ICON_SVG)])
                 .expect("the bundled icon is a readable SVG"),
         );
@@ -131,22 +165,18 @@ impl TurnSources {
         mesh.add_triangle(a, b, c);
         Self {
             icon: set.by_name("badge").expect("bundled icon"),
-            image: MadeImage::new(ui, turn_image),
+            image: MadeImage::new(assets, turn_image),
             mesh,
             set,
         }
     }
+
+    pub(crate) fn refill(&self, assets: &mut Assets) {
+        self.image.refill(assets);
+    }
 }
 
-fn turn(ui: &mut Ui, k: Kit) {
-    ui.with_state_or_insert_with(
-        WidgetId::from_hash("motion::turn::sources"),
-        TurnSources::load,
-        |ui, sources| turning_shapes(ui, k, sources),
-    );
-}
-
-fn turning_shapes(ui: &mut Ui, k: Kit, sources: &TurnSources) {
+fn turn(ui: &mut Ui, k: Kit, sources: &TurnSources) {
     Section::new("Turn")
         .apis(&[api!(AddedShape::animate), api!(PaintAnimation::turn)])
         .show(ui, k, |ui| {
@@ -167,13 +197,13 @@ fn turning_shapes(ui: &mut Ui, k: Kit, sources: &TurnSources) {
                     DemoCell::new(label).size(120.0, 120.0).show(ui, k, |ui| {
                         Panel::zstack()
                             .id_salt(label)
-                            .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
+                            .size(100.0)
                             .show(ui, |ui| body(ui));
                     });
                 };
                 cell(ui, "rect", &mut |ui| {
                     if let Some(shape) = ui.add_shape(
-                        Shape::rect().at(source).corners(Corners::all(10.0)),
+                        Shape::rect().at(source).corners(10.0),
                         Paint::from(k.swatch.teal).with_border(Border::new(RgbaF32::WHITE, 2.0)),
                     ) {
                         shape.animate(spin);
@@ -181,15 +211,14 @@ fn turning_shapes(ui: &mut Ui, k: Kit, sources: &TurnSources) {
                 });
                 cell(ui, "shadow", &mut |ui| {
                     if let Some(shape) = ui.add_shape(
-                        Shape::rect().at(source).corners(Corners::all(6.0)),
+                        Shape::rect().at(source).corners(6.0),
                         Shadow::drop(RgbaF32::BLACK, Vec2::new(6.0, 6.0), 6.0),
                     ) {
                         shape.animate(spin);
                     }
-                    if let Some(shape) = ui.add_shape(
-                        Shape::rect().at(source).corners(Corners::all(6.0)),
-                        k.swatch.orange,
-                    ) {
+                    if let Some(shape) =
+                        ui.add_shape(Shape::rect().at(source).corners(6.0), k.swatch.orange)
+                    {
                         shape.animate(spin);
                     }
                 });
@@ -248,10 +277,13 @@ fn turning_shapes(ui: &mut Ui, k: Kit, sources: &TurnSources) {
         });
 }
 
-fn easing(ui: &mut Ui, k: Kit) {
+fn easing(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Easing")
         .apis(&[
-            api!(Ui::animate as fn(&mut Ui, AnimationRequest<f32>, AnimationSpec) -> Animated<f32>),
+            api!(
+                Recorder::animate
+                    as fn(&mut Recorder, AnimationRequest<f32>, AnimationSpec) -> Animated<f32>
+            ),
             api!(AnimationSpec::duration),
             api!(
                 AnimationRequest::with_motion
@@ -262,75 +294,74 @@ fn easing(ui: &mut Ui, k: Kit) {
             scaffold::note(
                 ui,
                 k,
-                "Each bar retargets on the same frame through Ui::animate, with an \
+                "Each bar retargets on the same frame through Recorder::animate, with an \
                  AnimationSpec of its own; the timed three share the knob's duration, which \
                  each run takes when it starts, the spring keeps its own. Toggle to send them \
                  all the other way. Each request's motion is essential, so the bars move under \
                  reduced motion too, where a decorative one snaps to its end.",
             );
-            ui.with_singleton::<Bars, _>(|ui, s| {
-                scaffold::row(ui, |ui| {
-                    if Button::new().label("Toggle").show(ui).clicked() {
-                        s.wide = !s.wide;
-                        s.run = Some(Run {
-                            started: ui.now(),
-                            length: Duration::from_secs_f32(s.duration_ms / 1000.0),
-                        });
-                    }
-                    Knob {
-                        label: "duration",
-                        range: 100.0..=2000.0,
-                        step: 50.0,
-                        unit: " ms",
-                    }
-                    .show(ui, k, &mut s.duration_ms);
-                });
-                let target = if s.wide { 420.0 } else { 80.0 };
-                let duration = Duration::from_secs_f32(s.duration_ms / 1000.0);
-                let t = s.run.map_or(1.0, |run| {
-                    (ui.now().saturating_sub(run.started).as_secs_f32() / run.length.as_secs_f32())
-                        .min(1.0)
-                });
-                if t < 1.0 {
-                    ui.request_repaint();
+            let s = &app.pages.motion_bars;
+            scaffold::row(ui, |ui| {
+                Button::new()
+                    .label("Toggle")
+                    .show(ui)
+                    .on_click(ui, |_| Action::Motion(MotionAction::Toggle));
+                Knob {
+                    label: "duration",
+                    range: 100.0..=2000.0,
+                    step: 50.0,
+                    unit: " ms",
                 }
-                scaffold::tiles(ui, |ui| {
-                    for (label, easing) in [
-                        ("linear", Easing::Linear),
-                        ("out-cubic", Easing::OutCubic),
-                        ("out-back", Easing::OutBack),
-                    ] {
-                        DemoCell::new(label).size(160.0, 120.0).show(ui, k, |ui| {
-                            plot(ui, k, easing, t);
-                        });
-                    }
+                .show(ui, k, s.duration_ms)
+                .on_change(ui, |v| {
+                    Action::set(|pages| &mut pages.motion_bars.duration_ms, v)
                 });
-                scaffold::well(ui, k, |ui| {
-                    for bar in [
-                        Bar {
-                            key: "linear",
-                            label: "linear",
-                            spec: AnimationSpec::duration(duration, Easing::Linear),
-                        },
-                        Bar {
-                            key: "out-cubic",
-                            label: "out-cubic",
-                            spec: AnimationSpec::duration(duration, Easing::OutCubic),
-                        },
-                        Bar {
-                            key: "out-back",
-                            label: "out-back — overshoots",
-                            spec: AnimationSpec::duration(duration, Easing::OutBack),
-                        },
-                        Bar {
-                            key: "spring-soft",
-                            label: "soft spring",
-                            spec: AnimationSpec::SPRING,
-                        },
-                    ] {
-                        bar.show(ui, k, target);
-                    }
-                });
+            });
+            let target = if s.wide { 420.0 } else { 80.0 };
+            let duration = Duration::from_secs_f32(s.duration_ms / 1000.0);
+            let t = s.run.map_or(1.0, |run| {
+                (ui.now().saturating_sub(run.started).as_secs_f32() / run.length.as_secs_f32())
+                    .min(1.0)
+            });
+            if t < 1.0 {
+                ui.request_repaint();
+            }
+            scaffold::tiles(ui, |ui| {
+                for (label, easing) in [
+                    ("linear", Easing::Linear),
+                    ("out-cubic", Easing::OutCubic),
+                    ("out-back", Easing::OutBack),
+                ] {
+                    DemoCell::new(label).size(160.0, 120.0).show(ui, k, |ui| {
+                        plot(ui, k, easing, t);
+                    });
+                }
+            });
+            scaffold::well(ui, k, |ui| {
+                for bar in [
+                    Bar {
+                        key: "linear",
+                        label: "linear",
+                        spec: AnimationSpec::duration(duration, Easing::Linear),
+                    },
+                    Bar {
+                        key: "out-cubic",
+                        label: "out-cubic",
+                        spec: AnimationSpec::duration(duration, Easing::OutCubic),
+                    },
+                    Bar {
+                        key: "out-back",
+                        label: "out-back — overshoots",
+                        spec: AnimationSpec::duration(duration, Easing::OutBack),
+                    },
+                    Bar {
+                        key: "spring-soft",
+                        label: "soft spring",
+                        spec: AnimationSpec::SPRING,
+                    },
+                ] {
+                    bar.show(ui, k, target);
+                }
             });
         });
 }
@@ -365,11 +396,8 @@ impl Bar {
                 Panel::zstack()
                     .id(id.with("track"))
                     .size(bar)
-                    .chrome(Chrome::rounded(
-                        RgbaF32::TRANSPARENT,
-                        Corners::all(M.radius.control),
-                    ))
-                    .clip_rounded()
+                    .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, M.radius.control))
+                    .clip(ClipMode::Rounded)
                     .transform(TranslateScale::from_translation(Vec2::new(
                         width - BAR_TRACK_W,
                         0.0,
@@ -387,46 +415,68 @@ impl Bar {
 }
 
 /// Three draggable cards on a Canvas; the dragged card records last to paint on top.
-fn drag(ui: &mut Ui, k: Kit) {
-    let dragging = CARDS.iter().position(|card| {
-        ui.state::<CardState>(WidgetId::from_hash(card.key))
-            .is_some_and(|state| state.dragging)
-    });
-
+fn drag(ui: &mut Ui, k: Kit, cards: &Cards) {
     Section::new("Drag").show(ui, k, |ui| {
         scaffold::note(
             ui,
             k,
-            "Grab a card. Each card adds the drag delta to the position it had \
+            "Grab a card. Each card adds the drag's travel to the position it had \
                  when the drag started, so the page tracks no pointer of its own. The \
                  card in hand records last, so it paints above the others.",
         );
         Panel::canvas()
-            .size((Sizing::FILL, Sizing::fixed(CANVAS_H)))
+            .size((Sizing::FILL, CANVAS_H))
             .chrome(k.t.card())
-            .clip_rounded()
+            .clip(ClipMode::Rounded)
             .show(ui, |ui| {
-                for (i, card) in CARDS.iter().enumerate() {
-                    if Some(i) != dragging {
-                        card.show(ui, k);
-                    }
-                }
-                if let Some(i) = dragging {
-                    CARDS[i].show(ui, k);
+                let held = cards.held.map(|held| held.card);
+                let others = (0..CARDS.len()).filter(|&idx| Some(idx) != held);
+                for idx in others.chain(held) {
+                    CARDS[idx].show(ui, k, idx, cards.at[idx]);
                 }
             });
     });
 }
 
-#[derive(Default, Debug)]
-struct CardState {
-    pos: Option<Vec2>,
-    /// Position when `drag_started` fired; `pos = anchor + drag_delta`.
-    anchor: Vec2,
-    dragging: bool,
+/// Where the cards lie.
+#[derive(Debug)]
+pub(crate) struct Cards {
+    at: [Vec2; CARDS.len()],
+    held: Option<Held>,
 }
 
-#[derive(Debug)]
+/// The card in hand, and where it lay when its drag started.
+#[derive(Clone, Copy, Debug)]
+struct Held {
+    card: usize,
+    from: Vec2,
+}
+
+impl Default for Cards {
+    fn default() -> Self {
+        Self {
+            at: CARDS.map(|card| card.initial),
+            held: None,
+        }
+    }
+}
+
+impl Cards {
+    fn carry(&mut self, card: usize, drag: Drag) {
+        if drag.phase == DragPhase::Started {
+            let from = self.at[card];
+            self.held = Some(Held { card, from });
+        }
+        if let Some(held) = self.held {
+            self.at[held.card] = held.from + drag.travel;
+        }
+        if drag.ended() {
+            self.held = None;
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 struct Card {
     key: &'static str,
     initial: Vec2,
@@ -434,30 +484,20 @@ struct Card {
 }
 
 impl Card {
-    fn show(&self, ui: &mut Ui, k: Kit) {
-        let id = WidgetId::from_hash(self.key);
-        ui.with_state::<CardState, _>(id, |ui, state| {
-            let pos = state.pos.get_or_insert(self.initial);
-            let r = Block::new()
-                .id(id)
-                .size((Sizing::fixed(CARD_W), Sizing::fixed(CARD_H)))
-                .at(*pos)
-                .sense(Sense::DRAG)
-                .chrome(
-                    Chrome::rounded((self.accent)(&k.swatch), Corners::all(6.0))
-                        .with_border(Border::new(k.t.border, 1.0)),
-                )
-                .show(ui);
-            if r.left.drag.started() {
-                state.anchor = *pos;
-                state.dragging = true;
-            }
-            if let Some(delta) = r.left.drag.delta() {
-                *pos = state.anchor + delta;
-            } else if state.dragging {
-                state.dragging = false;
-            }
-        });
+    fn show(&self, ui: &mut Ui, k: Kit, idx: usize, at: Vec2) {
+        Block::new()
+            .id(WidgetId::from_hash(self.key))
+            .size((CARD_W, CARD_H))
+            .at(at)
+            .sense(Sense::DRAG)
+            .chrome(
+                Chrome::rounded((self.accent)(&k.swatch), 6.0)
+                    .with_border(Border::new(k.t.border, 1.0)),
+            )
+            .show(ui)
+            .on_drag(ui, PointerButton::Left, move |drag| {
+                Action::Motion(MotionAction::Carry(idx, drag))
+            });
     }
 }
 
@@ -481,7 +521,7 @@ fn plot(ui: &mut Ui, k: Kit, easing: Easing, t: f32) {
     ui.add_shape(
         Shape::rect()
             .at(Rect::from_center_size(dot, Size::from(10.0)))
-            .corners(Corners::all(5.0)),
+            .corners(5.0),
         k.swatch.orange,
     );
 }

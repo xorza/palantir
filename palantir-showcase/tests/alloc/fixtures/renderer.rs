@@ -5,14 +5,16 @@
 //! four use a compose-depth `Harness`, running the deviceless frontend on every painting frame,
 //! from `add_shape` to the render buffer. No device, so the budget is strict zero; real-adapter
 //! cost is `gates::on_gpu`'s.
+use palantir::glam::Vec2;
+use palantir::internals::Ui;
+use palantir::{
+    Block, Chrome, Configure, FramePaint, Grid, IconPaint, Mesh, Panel, RgbaF32, Shape, SizeSpec,
+    Stroke, Track, TranslateScale,
+};
+
 use crate::fixtures::parked_icons::ParkedIcons;
 use crate::harness;
 use crate::harness::Audit;
-use palantir::glam::Vec2;
-use palantir::{
-    Block, Chrome, Configure, FramePaint, Grid, IconPaint, Mesh, Panel, RgbaF32, Shape, SizeSpec,
-    Stroke, Track, TranslateScale, Ui,
-};
 
 /// Distinct nudge positions: more than one so damage is full every frame, few
 /// enough that the tree isn't culled off the surface.
@@ -58,8 +60,8 @@ fn many_rects_compose_alloc_free() {
     frontend_audit(|ui| {
         Grid::new()
             .auto_id()
-            .cols([Track::FILL; 16])
-            .rows([Track::FILL; 16])
+            .cols(&[Track::FILL; 16])
+            .rows(&[Track::FILL; 16])
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
                 for r in 0..16u16 {
@@ -129,8 +131,8 @@ fn many_icons_compose_alloc_free() {
         let chip = icons.chip(ui);
         Grid::new()
             .auto_id()
-            .cols([Track::FILL; 20])
-            .rows([Track::FILL; 10])
+            .cols(&[Track::FILL; 20])
+            .rows(&[Track::FILL; 10])
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
                 for r in 0..10u16 {

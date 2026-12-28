@@ -145,7 +145,7 @@ fn hug_scroll_viewport_follows_parent_cap() {
             |rec| rows(rec, "row", 8, (Sizing::fixed(120.0), Sizing::fixed(50.0))),
         );
     };
-    let parent = || Widget::vstack().size((Sizing::fixed(200.0), Sizing::fixed(100.0)));
+    let parent = || Widget::vstack().size((200.0, 100.0));
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| rec.node("parent", parent(), capped));
     assert_eq!(
@@ -270,7 +270,7 @@ fn a_scroll_viewport_takes_the_slot_a_grid_places_it_in() {
         rec.node(
             "scroll",
             scroll(ScrollAxes::BOTH, (Sizing::HUG, Sizing::HUG)),
-            |rec| rec.leaf("content", Widget::leaf().size((CONTENT.w, CONTENT.h))),
+            |rec| rec.leaf("content", Widget::leaf().size(CONTENT)),
         );
     };
     let mut rig = LayoutRig::new();
@@ -328,7 +328,7 @@ fn a_viewport_keeps_what_it_measured_where_its_parent_scrolls_or_it_is_fixed() {
         (Sizing::HUG, 100.0),
     ] {
         rig.run(SURFACE, |rec| {
-            let column = Widget::vstack().size((Sizing::fixed(100.0), Sizing::HUG));
+            let column = Widget::vstack().size((100.0, Sizing::HUG));
             rec.node("column", column, |rec| {
                 let field = scroll(ScrollAxes::HORIZONTAL, (width, Sizing::fixed(20.0)));
                 rec.node("field", field.max_size((300.0, f32::INFINITY)), |rec| {

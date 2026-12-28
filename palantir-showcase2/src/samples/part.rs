@@ -1,10 +1,11 @@
 //! [`Part`]: a piece of a sample, under the name of the feature it is made with.
 
 use palantir::{
-    Align, Border, Button, ButtonTheme, Chrome, Configure, Corners, Panel, RgbaF32, SizeSpec,
-    StatefulLook, TextStyleOverrides, Ui, WidgetId, WidgetLook,
+    Align, Border, Button, ButtonTheme, Chrome, Configure, Panel, RgbaF32, SizeSpec, StatefulLook,
+    TextStyleOverrides, WidgetId, WidgetLook,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::catalog;
 use crate::look::kit::Kit;
@@ -69,22 +70,22 @@ impl Part {
     pub(crate) fn show(
         self,
         ui: &mut Ui,
-        app: &mut AppState,
+        app: &AppState,
         k: Kit,
-        body: impl FnOnce(&mut Ui, &mut AppState),
+        body: impl FnOnce(&mut Ui, &AppState),
     ) {
         Panel::zstack()
             .id_salt(self.page)
             .size(self.size)
             .show(ui, |ui| {
                 body(ui, app);
-                if app.shows_parts && self.label(ui, k) {
-                    app.goto(self.page);
+                if app.shows_parts {
+                    self.label(ui, k);
                 }
             });
     }
 
-    fn label(&self, ui: &mut Ui, k: Kit) -> bool {
+    fn label(&self, ui: &mut Ui, k: Kit) {
         let theme = label_theme(k, &ui.theme().button);
         let inset = M.space.sm;
         let (align, right, top, bottom) = match self.place {
@@ -93,15 +94,16 @@ impl Part {
             Place::Corner => (Align::TOP_RIGHT, inset, inset, 0.0),
             Place::Foot => (Align::BOTTOM_RIGHT, inset, 0.0, inset),
         };
+        let page = self.page;
         Button::new()
-            .id(label_id(self.page))
+            .id(label_id(page))
             .label(catalog::entry(self.page).label)
             .style(&theme)
             .align(align)
             // Taken out of its own width, so the label never widens a part that hugs.
             .margin((-LABEL_W_MAX, top, right, bottom))
             .show(ui)
-            .clicked()
+            .on_click(ui, move |_| Action::Goto(page));
     }
 }
 
@@ -115,8 +117,7 @@ pub(crate) fn label_id(page: Page) -> WidgetId {
 /// A pill on the ground, edged in the accent, the one mark a sample's own look does not hold.
 fn label_theme(k: Kit, base: &ButtonTheme) -> ButtonTheme {
     let look = |fill: RgbaF32| WidgetLook {
-        chrome: Chrome::rounded(fill, Corners::all(RISE))
-            .with_border(Border::new(k.t.accent, M.stroke.hairline)),
+        chrome: Chrome::rounded(fill, RISE).with_border(Border::new(k.t.accent, M.stroke.hairline)),
         text: TextStyleOverrides::NONE
             .with_color(k.t.ink)
             .with_font_size(M.text.caption),
@@ -134,6 +135,7 @@ fn label_theme(k: Kit, base: &ButtonTheme) -> ButtonTheme {
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Action;
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, Harness};
 
@@ -151,10 +153,13 @@ mod tests {
             if !matches!(catalog::entry(sample).kind, PageKind::Sample) {
                 continue;
             }
-            let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
-            let mut shell = Shell::open(sample);
+            let mut h = Harness::builder(UVec2::new(1440, 900))
+                .mono()
+                .actions()
+                .build();
+            let mut shell = Shell::open(sample, h.assets());
             h.session(&mut shell).settle().unwrap();
-            let named = |h: &Harness| -> Vec<Page> {
+            let named = |h: &Harness<Action>| -> Vec<Page> {
                 Page::ALL
                     .into_iter()
                     .filter(|&page| h.layout_rect(part::label_id(page)).is_some())

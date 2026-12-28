@@ -95,7 +95,7 @@ fn wrap_hstack_line_height_is_max_child_cross() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
         outer(rec, |rec| {
-            let wrap = Widget::wrap_hstack().size((Sizing::fixed(200.0), Sizing::HUG));
+            let wrap = Widget::wrap_hstack().size((200.0, Sizing::HUG));
             rec.node("w", wrap, |rec| {
                 cell(rec, "tall", Size::new(100.0, 60.0));
                 cell(rec, "short", Size::new(100.0, 20.0));
@@ -114,15 +114,10 @@ fn wrap_hstack_cross_fill_child_stretches_to_row_height() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
         outer(rec, |rec| {
-            let wrap = Widget::wrap_hstack()
-                .size((Sizing::fixed(300.0), Sizing::HUG))
-                .gap(10.0);
+            let wrap = Widget::wrap_hstack().size((300.0, Sizing::HUG)).gap(10.0);
             rec.node("w", wrap, |rec| {
                 cell(rec, "tall", Size::new(100.0, 60.0));
-                rec.leaf(
-                    "filler",
-                    Widget::leaf().size((Sizing::fixed(100.0), Sizing::FILL)),
-                );
+                rec.leaf("filler", Widget::leaf().size((100.0, Sizing::FILL)));
             });
         });
     });

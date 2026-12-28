@@ -1,12 +1,14 @@
 //! The authored animation spec: which motion model a value travels under, and
 //! its parameters.
 
+use std::time::Duration;
+
+use ::serde::de::Error as _;
+use ::serde::{Deserialize, Deserializer, Serialize, Serializer};
+
 use crate::animation::duration::{self, DURATION_ERROR, MAX_DURATION, MIN_DURATION_SECS};
 use crate::animation::easing::Easing;
 use crate::animation::spring::{SPRING_ERROR, Spring};
-use ::serde::de::Error as _;
-use ::serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::time::Duration;
 
 /// How a value moves toward its target. [`Self::SNAP`], also the [`Default`], is no motion. Stock
 /// widgets take [`Metrics::transition`](crate::Metrics::transition), [`Self::FAST`] by default.
@@ -67,7 +69,7 @@ impl AnimationSpec {
         },
     };
     /// No motion: the value lands on its target in one frame. The one spelling of "do not
-    /// animate"; [`Ui::animate`](crate::Ui::animate) short-circuits on [`Self::is_instant`].
+    /// animate"; [`Recorder::animate`](crate::widget::Recorder::animate) short-circuits on [`Self::is_instant`].
     pub const SNAP: Self = Self::duration_from_validated(0.0, Easing::Linear);
     /// Near-critically-damped spring tuned as a general-purpose default.
     pub const SPRING: Self = Self {

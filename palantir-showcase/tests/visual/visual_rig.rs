@@ -1,11 +1,14 @@
 //! Headless wgpu device, one-frame render and texture readback into an `Image`.
 
+use std::convert::Infallible;
+
 use palantir::glam::UVec2;
+use palantir::internals;
 use palantir::internals::{OwnedTarget, TargetSpec, TestGpu, headless_test_gpu};
 use palantir::wgpu;
 use palantir::{
     ColorScheme, DebugOverlayConfig, FramePaint, Image, OffscreenHost, OffscreenTime, Palette,
-    Preference, RgbaF32, SystemScale, TextShaper, Ui, UiPreferences,
+    Preference, RgbaF32, SystemScale, TextShaper, Ui,
 };
 
 use crate::fixtures::DARK_BG;
@@ -56,8 +59,8 @@ pub(crate) struct Capture {
 
 /// A headless host plus the surface every frame renders at; settings persist until changed.
 #[derive(Debug)]
-pub(crate) struct VisualRig {
-    pub(crate) host: OffscreenHost,
+pub(crate) struct VisualRig<A = Infallible> {
+    pub(crate) host: OffscreenHost<A>,
     gpu: TestGpu,
     target_usages: wgpu::TextureUsages,
     /// The surface, in physical px, which each fixture names: none is right for every one.
@@ -77,6 +80,13 @@ impl VisualRig {
     pub(crate) fn unsnapped(physical: UVec2) -> Self {
         Self::raise(physical, false)
     }
+}
+
+impl<A: 'static> VisualRig<A> {
+    /// [`VisualRig::new`], for a scene whose rows give an `A`.
+    pub(crate) fn acting(physical: UVec2) -> Self {
+        Self::raise(physical, true)
+    }
 
     fn raise(physical: UVec2, pixel_snap: bool) -> Self {
         let gpu = headless_test_gpu();
@@ -85,15 +95,14 @@ impl VisualRig {
             .shaper(TextShaper::new())
             .pixel_snap(pixel_snap)
             .time(OffscreenTime::Manual)
+            .actions()
             .build();
         // Pinned, so neither the system's report nor `ColorScheme::FALLBACK` picks the scheme.
-        host.ui_mut().set_preferences(UiPreferences {
-            scheme: Preference::Fixed(ColorScheme::Dark),
-            ..UiPreferences::default()
+        host.edit_settings(|settings| {
+            settings.preferences.scheme = Preference::Fixed(ColorScheme::Dark);
         });
         for scheme in [ColorScheme::Dark, ColorScheme::Light] {
-            host.ui_mut()
-                .set_scheme_theme(scheme, theme::fixture(scheme))
+            host.set_scheme_theme(scheme, theme::fixture(scheme))
                 .unwrap();
         }
 
@@ -137,22 +146,20 @@ impl VisualRig {
 
     /// The scheme every following frame shows, [`ColorScheme::Dark`] until set.
     pub(crate) fn color_scheme(&mut self, scheme: ColorScheme) -> &mut Self {
-        let ui = self.host.ui_mut();
-        ui.set_preferences(UiPreferences {
-            scheme: Preference::Fixed(scheme),
-            ..ui.preferences()
-        });
+        self.host
+            .edit_settings(|settings| settings.preferences.scheme = Preference::Fixed(scheme));
         self
     }
 
     /// The debug overlay every following frame draws, until set again.
     pub(crate) fn overlay(&mut self, overlay: DebugOverlayConfig) -> &mut Self {
-        self.host.ui_mut().set_debug_overlay(overlay);
+        self.host
+            .edit_settings(|settings| settings.debug_overlay = overlay);
         self
     }
 
     /// Render one frame of `scene` into a fresh target and read it back.
-    pub(crate) fn frame(&mut self, mut scene: impl FnMut(&mut Ui)) -> Capture {
+    pub(crate) fn frame(&mut self, mut scene: impl FnMut(&mut Ui<A>)) -> Capture {
         let physical = self.physical;
         let target = OwnedTarget::new(
             &self.gpu,
@@ -164,11 +171,11 @@ impl VisualRig {
             },
         );
 
-        self.host.ui_mut().theme_mut().window_bg = self.clear;
+        self.host.set_window_bg(self.clear);
         let report = self
             .host
             .set_system_scale(self.scale)
-            .frame(target.as_target(), &mut scene);
+            .frame(target.as_target(), &mut internals::recorded_app(&mut scene));
 
         let image = target.read_back();
         Capture {
@@ -178,14 +185,14 @@ impl VisualRig {
     }
 
     /// `n` discarded frames of `scene`, for state that builds over several.
-    pub(crate) fn prime(&mut self, n: u32, mut scene: impl FnMut(&mut Ui)) -> &mut Self {
+    pub(crate) fn prime(&mut self, n: u32, mut scene: impl FnMut(&mut Ui<A>)) -> &mut Self {
         for _ in 0..n {
             self.frame(&mut scene);
         }
         self
     }
 
-    pub(crate) fn settled_frame(&mut self, n: u32, mut scene: impl FnMut(&mut Ui)) -> Capture {
+    pub(crate) fn settled_frame(&mut self, n: u32, mut scene: impl FnMut(&mut Ui<A>)) -> Capture {
         self.prime(n, &mut scene);
         self.frame(scene)
     }

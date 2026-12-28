@@ -6,11 +6,11 @@ use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::identity::effect_id::EffectId;
 use crate::primitives::identity::icon_handle::IconHandle;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::image::image_filter::{ImageDownsample, ImageFilter};
 use crate::primitives::paint::image::image_placement::ImagePlacement;
 use crate::shape::paint::capture_params::CaptureParams;
 use crate::shape::paint::image_source::ImageSource;
+use crate::shape::paint::lowered_material::LoweredMaterial;
 use crate::shape::paint::lowered_paint::LoweredPaint;
 
 /// The paint of a closed shape's record, held beside its shape in [`ShapeRecord::Closed`].
@@ -93,17 +93,20 @@ impl ClosedPaint {
             _ => None,
         }
     }
-}
 
-impl NanCheck for ClosedPaint {
-    fn has_nan(&self) -> bool {
+    pub(crate) fn has_nan(&self) -> bool {
         match self {
             Self::Fill(LoweredPaint {
                 fill,
                 border,
                 shadow,
                 material,
-            }) => fill.has_nan() || border.has_nan() || shadow.has_nan() || material.has_nan(),
+            }) => {
+                fill.has_nan()
+                    || border.has_nan()
+                    || shadow.has_nan()
+                    || material.as_ref().is_some_and(LoweredMaterial::has_nan)
+            }
             Self::Image {
                 tint, placement, ..
             } => tint.has_nan() || placement.has_nan(),

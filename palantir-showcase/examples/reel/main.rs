@@ -48,11 +48,13 @@ use std::time::Duration;
 use palantir::glam::{UVec2, Vec2};
 use palantir::{ErrorChain, Harness, HarnessDepth, Image, RequestedGpu, Scroll, SystemScale};
 
-use crate::deck::{Deck, SLIDE, SLIDES};
+use crate::deck::{Action, Deck, SLIDE, SLIDES};
 use crate::downscale::{Linear, Shrink};
 use crate::motion::View;
 use crate::script::{Click, Runner};
 use crate::timeline::{frame_time, whole_bars};
+
+type Ui = palantir::Ui<Action>;
 
 #[derive(Clone, Debug)]
 enum Mode {
@@ -169,11 +171,11 @@ fn run(args: &Args) -> Result<(), String> {
     let mut h = Harness::builder(render.size())
         .system_scale(SystemScale::new(render.scale).unwrap())
         .depth(depth)
+        .actions::<Action>()
         .build();
     let mut sink = Sink::open(args)?;
     let slides = args.slide.map_or(0..SLIDES, |k| k..k + 1);
-    let mut deck = Deck::new();
-    deck::dress(h.ui_mut());
+    let mut deck = Deck::new(h.assets());
     let mut pixels = Vec::new();
     let frames = play(&mut h, &mut deck, slides, render.fps, |beat, h, deck| {
         match beat {
@@ -207,11 +209,11 @@ enum Beat {
 
 /// Play `slides` at `fps` with scripted input and camera, and answer how many frames it took.
 fn play(
-    h: &mut Harness,
+    h: &mut Harness<Action>,
     deck: &mut Deck,
     slides: Range<usize>,
     fps: u32,
-    mut beat: impl FnMut(Beat, &mut Harness, &mut Deck) -> Result<(), String>,
+    mut beat: impl FnMut(Beat, &mut Harness<Action>, &mut Deck) -> Result<(), String>,
 ) -> Result<u64, String> {
     let mut camera = deck::slide_view(slides.start);
     let mut cursor = SLIDE / 2.0 + Vec2::new(180.0, 120.0);
@@ -255,13 +257,15 @@ fn play(
     Ok(n)
 }
 
-fn place_camera(h: &mut Harness, view: View) {
+fn place_camera(h: &mut Harness<Action>, view: View) {
     let zoom = (f64::from(SLIDE.x) / view.width) as f32;
     let size = Vec2::new(view.width as f32, view.width as f32 * SLIDE.y / SLIDE.x);
     let corner = Vec2::new(view.center.x as f32, view.center.y as f32) - size / 2.0;
     let id = deck::canvas_id();
-    Scroll::set_zoom(h.ui_mut(), id, zoom);
-    Scroll::set_offset(h.ui_mut(), id, corner * zoom);
+    h.command(|commands| {
+        Scroll::set_zoom(commands, id, zoom);
+        Scroll::set_offset(commands, id, corner * zoom);
+    });
 }
 
 #[derive(Debug)]
@@ -499,7 +503,7 @@ mod tests {
     use palantir::{Harness, HarnessDepth, Rect, SystemScale};
 
     use crate::Beat;
-    use crate::deck::{self, Deck};
+    use crate::deck::{self, Action, Deck};
     use crate::script::Runner;
     use crate::timeline::frame_time;
 
@@ -510,13 +514,13 @@ mod tests {
         let mut h = Harness::builder(UVec2::new(320, 180))
             .system_scale(SystemScale::new(0.25).unwrap())
             .depth(HarnessDepth::Compose)
+            .actions::<Action>()
             .build();
-        let mut d = Deck::new();
-        deck::dress(h.ui_mut());
+        let mut d = Deck::new(h.assets());
         let frames = crate::play(&mut h, &mut d, 0..deck::SLIDES, 10, |beat, h, d| {
             if !matches!(beat, Beat::SlideEnd { .. }) {
                 h.frame_app(d);
-                assert_eq!(h.ui().explicit_id_collision_count(), 0, "{beat:?}");
+                assert_eq!(h.shown().explicit_id_collision_count(), 0, "{beat:?}");
             }
             Ok(())
         })
@@ -527,13 +531,14 @@ mod tests {
     /// The first slide fills the window: no scroll bar keeps a gutter beside the canvas.
     #[test]
     fn the_first_slide_fills_the_window() {
-        let mut h = Harness::builder(UVec2::new(1280, 720)).build();
-        let mut d = Deck::new();
-        deck::dress(h.ui_mut());
+        let mut h = Harness::builder(UVec2::new(1280, 720))
+            .actions::<Action>()
+            .build();
+        let mut d = Deck::new(h.assets());
         crate::place_camera(&mut h, deck::slide_view(0));
         h.frame_app(&mut d);
         h.frame_app(&mut d);
-        let slide = h.ui().response_for(deck::frame_id(0)).rect;
+        let slide = h.shown().response_for(deck::frame_id(0)).rect;
         assert_eq!(slide, Some(Rect::new(0.0, 0.0, 1280.0, 720.0)));
     }
 
@@ -546,9 +551,9 @@ mod tests {
             let mut h = Harness::builder(UVec2::new(320, 180))
                 .system_scale(SystemScale::new(0.25).unwrap())
                 .depth(HarnessDepth::gpu(gpu))
+                .actions::<Action>()
                 .build();
-            let mut d = Deck::new();
-            deck::dress(h.ui_mut());
+            let mut d = Deck::new(h.assets());
             crate::place_camera(&mut h, deck::slide_view(3));
             h.capture(&mut d, &mut Vec::new()).unwrap();
             let mut runner = Runner::new(

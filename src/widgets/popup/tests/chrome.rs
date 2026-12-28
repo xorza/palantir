@@ -7,7 +7,6 @@ use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
@@ -43,7 +42,7 @@ fn the_theme_popup_slot_is_the_last_resort() {
         ("none", |p, _| p.chrome(Chrome::NONE), None, theme_padding),
         (
             "own padding",
-            |p, _| p.padding(Spacing::all(2.0)),
+            |p, _| p.padding(2.0),
             Some(theme_fill),
             Spacing::all(2.0),
         ),
@@ -98,8 +97,7 @@ fn a_material_draws_under_the_panel_in_a_frame_around_the_popup() {
     let body_id = WidgetId::from_hash("material-popup-body");
     let next_id = WidgetId::from_hash("material-popup-next");
     let fill = RgbaF32::srgb(0.1, 0.2, 0.3).with_alpha(0.5);
-    let panel =
-        Chrome::rounded(fill, Corners::all(6.0)).with_border(Border::new(RgbaF32::WHITE, 2.0));
+    let panel = Chrome::rounded(fill, 6.0).with_border(Border::new(RgbaF32::WHITE, 2.0));
     let layout = |material: Option<Material>, own: Option<&Chrome>| {
         let mut h = Harness::mono(SURFACE);
         let style = PopupTheme {
@@ -120,10 +118,7 @@ fn a_material_draws_under_the_panel_in_a_frame_around_the_popup() {
             }
             .show(ui, |ui| {
                 for id in [body_id, next_id] {
-                    Block::new()
-                        .id(id)
-                        .size((Sizing::fixed(20.0), Sizing::fixed(10.0)))
-                        .show(ui);
+                    Block::new().id(id).size((20.0, 10.0)).show(ui);
                 }
             });
         });

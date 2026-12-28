@@ -2,20 +2,22 @@
 //!
 //! Leaves out text shaping's scratch, which the shared shaper uses both in layout and when the backend rasterizes glyphs, and the GPU backend's, as the harness opens no device.
 
+use std::time::Duration;
+
+use glam::{UVec2, Vec2};
+
 use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE};
 use crate::fmt;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::layout::sizing::SizeSpec;
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::checkbox::Checkbox;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
-use glam::{UVec2, Vec2};
-use std::time::Duration;
 
 /// Form rows the largest report records, about 1,000 nodes.
 const ROWS_MAX: usize = 256;
@@ -29,7 +31,7 @@ struct Screen {
 }
 
 impl Screen {
-    fn render(&mut self, scale: usize, ui: &mut Ui) {
+    fn render(&self, scale: usize, ui: &mut Ui) {
         Panel::vstack()
             .id_salt("scratch-screen")
             .size(SizeSpec::FILL)
@@ -44,7 +46,7 @@ impl Screen {
                         .show(ui, |ui| {
                             Text::new("label").id_salt("label").show(ui);
                             Button::new().id_salt("button").label("go").show(ui);
-                            Checkbox::new(&mut self.checked).id_salt("check").show(ui);
+                            Checkbox::new(self.checked).id_salt("check").show(ui);
                         });
                 }
             });

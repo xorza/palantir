@@ -1,8 +1,11 @@
 //! [`SegmentOption`]: one option of a segmented group, a glyph and a label centered on a click
 //! target, lit as the pill covers it.
 
+use std::rc::Rc;
+
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_slot::AnimationSlot;
+use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::VAlign;
 use crate::primitives::layout::axis::Axis;
@@ -13,19 +16,16 @@ use crate::primitives::math::lerp::Lerp;
 use crate::primitives::text::text_input::TextInput;
 use crate::text::wrap::TextWrap;
 use crate::theme::look::WidgetLook;
-use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::segmented::SegmentedTheme;
 use crate::theme::selection::Selection;
-use crate::ui::Ui;
+use crate::ui::recorder::Recorder;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::value_response::ValueResponse;
+use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
-use crate::widgets::glyph::Glyph;
-use crate::widgets::radio_group::Pick;
+use crate::widgets::glyph;
+use crate::widgets::glyph::GlyphPaint;
 use crate::widgets::text::Text;
-use crate::widgets::toggle_row::{Settled, ToggleFace};
-use std::rc::Rc;
 
 const REST_INK: AnimationSlot = AnimationSlot::new("rest_ink");
 
@@ -66,12 +66,12 @@ impl<'o> SegmentOption<'o> {
         }
     }
 
-    pub(super) fn show<T: PartialEq>(
+    pub(super) fn show(
         self,
-        ui: &mut Ui,
-        pick: Pick<'_, T>,
-        glyph: impl Glyph,
-    ) -> ValueResponse {
+        ui: &mut Recorder,
+        checked: bool,
+        glyph: Option<impl GlyphPaint>,
+    ) -> Response {
         let Self {
             mut widget,
             label,
@@ -80,8 +80,7 @@ impl<'o> SegmentOption<'o> {
         } = self;
         let response = widget.activation_response(ui, Activation::Toggle);
         let id = response.id;
-        let Settled { checked, changed } = pick.settle(response.clicked());
-        // An `Rc` bump, so the slot's ambient text outlives the `&mut Ui` the record takes.
+        // An `Rc` bump, so the slot's ambient text outlives the `&mut Recorder` the record takes.
         let theme = Rc::clone(ui.theme());
         let selection = Selection::from(checked);
         let plan = slot.segment.plan(&response, selection, theme.text);
@@ -105,7 +104,7 @@ impl<'o> SegmentOption<'o> {
             .default_justify(Justify::Center)
             .default_child_align(VAlign::Center);
         widget.record(ui, Some(&look.chrome), |ui| {
-            glyph.record(ui, id.with("icon"), &look.text);
+            glyph::record(ui, id.with("icon"), &look.text, glyph);
             if !label.is_empty() {
                 Text::new(label)
                     .id(id.with("label"))
@@ -114,7 +113,7 @@ impl<'o> SegmentOption<'o> {
                     .show(ui);
             }
         });
-        ValueResponse::pick(response, changed)
+        response
     }
 }
 

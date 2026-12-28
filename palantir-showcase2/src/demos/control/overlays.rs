@@ -2,19 +2,22 @@
 
 use std::time::Duration;
 
+use palantir::widget::Recorder;
 use palantir::{
     Align, Anchor, AnchorAlign, Axis, Button, ButtonTheme, Configure, Key, Menu, MenuBar, MenuItem,
-    MenuSeparator, Modal, Panel, Popup, PopupTrigger, Rect, Response, Sense, Shortcut, Sizing,
-    Text, Tooltip, Ui, VAlign, fmt,
+    MenuSeparator, Modal, OverlayClose, Panel, Popup, PopupTrigger, Rect, Response, Sense,
+    Shortcut, Text, Tooltip, VAlign, fmt,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::dialog::Dialog;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::change;
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -100,16 +103,17 @@ impl Demo for Overlays {
             group: Group::Control,
             seen_in: &[Page::Settings, Page::Patchbay],
             apis: &[
-                api!(PopupTrigger::on),
-                api!(Popup::anchor_widget),
+                api!(PopupTrigger::on as fn(&'static Response) -> PopupTrigger<'static>),
+                api!(Popup::beside as fn(_, &'static Response, fn(Rect) -> Anchor) -> _),
                 api!(Anchor::with_align),
                 api!(Tooltip::on as fn(&'static Response, &'static str) -> Tooltip<'static>),
                 api!(Tooltip::when_disabled),
-                api!(Menu::context),
+                api!(Menu::context as fn(&'static Response) -> Menu<'static>),
                 api!(MenuItem::shortcut),
                 api!(MenuBar::new),
                 api!(Modal::new),
-                api!(Ui::close_overlay),
+                api!(type OverlayClose),
+                api!(Response::closes_overlay as fn(Response, &'static mut Recorder) -> Response),
             ],
         }),
         label: "Overlays",
@@ -121,6 +125,7 @@ impl Demo for Overlays {
             Gesture::Chord(Shortcut::key(Key::Escape)),
         ],
         source: source!("src/demos/control/overlays.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -150,41 +155,39 @@ impl Demo for Overlays {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let px = |range| Number {
             range,
             step: 2.0,
             unit: " px",
         };
-        inspector.choice("overlay", &mut self.overlay, &OVERLAYS);
+        inspector.choice(field!(overlay), &OVERLAYS);
         inspector.group("Anchored popup");
-        inspector.choice("side", &mut self.side, &SIDES);
-        inspector.choice("align", &mut self.align, &ALIGNS);
-        inspector.number("gap", &mut self.gap, px(0.0..=32.0));
+        inspector.choice(field!(side), &SIDES);
+        inspector.choice(field!(align), &ALIGNS);
+        inspector.number(field!(gap), px(0.0..=32.0));
         inspector.group("Tooltip");
         let delay = Number {
             range: 0.0..=1.5,
             step: 0.1,
             unit: " s",
         };
-        inspector.number("delay", &mut self.delay, delay);
-        inspector.number("width", &mut self.width, px(120.0..=400.0));
+        inspector.number(field!(delay), delay);
+        inspector.number(field!(width), px(120.0..=400.0));
     }
 
-    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
-        let picked = &mut self.picked;
+    fn stage(&self, ui: &mut Ui, app: &AppState, k: Kit) {
         match self.overlay {
             Overlay::Popup => {
                 let button = Button::new().label("Edit ▾").show(ui);
                 let popup = PopupTrigger::on(&button).arrow_focus(Axis::Y);
-                popup.show(ui, |ui| items(ui, picked));
+                popup.show(ui, items);
             }
             Overlay::Anchored => {
                 let picture = picture(ui, k, "M57");
-                let anchor = self.side.of(picture.rect.unwrap_or_default());
+                let place = |rect| self.side.of(rect).with_align(self.align).with_gap(self.gap);
                 Popup::new()
-                    .anchor(anchor.with_align(self.align).with_gap(self.gap))
-                    .anchor_widget(picture.id)
+                    .beside(&picture, place)
                     .click_outside(None)
                     .show(ui, |ui| caption(ui, k));
             }
@@ -196,13 +199,16 @@ impl Demo for Overlays {
             }
             Overlay::ContextMenu => {
                 let picture = picture(ui, k, "Right-click");
-                Menu::context(&picture).show(ui, |ui| items(ui, picked));
+                Menu::context(&picture).show(ui, items);
             }
-            Overlay::MenuBar => menus(ui, picked),
+            Overlay::MenuBar => menus(ui),
             Overlay::Modal => {
-                self.asking |= Button::new().label("Delete the night…").show(ui).clicked();
-                if self.asking && ask(ui, app, k, picked) {
-                    self.asking = false;
+                Button::new()
+                    .label("Delete the night…")
+                    .show(ui)
+                    .on_click(ui, |_| asks(true));
+                if self.asking {
+                    ask(ui, app, k);
                 }
             }
         }
@@ -210,24 +216,31 @@ impl Demo for Overlays {
     }
 }
 
-fn items(ui: &mut Ui, picked: &mut Option<&'static str>) {
+fn items(ui: &mut Ui) {
     for (label, shortcut) in [
         ("Copy", Shortcut::ctrl('C')),
         ("Cut", Shortcut::ctrl('X')),
         ("Paste", Shortcut::ctrl('V')),
     ] {
         let item = MenuItem::new(label).id_salt(label).shortcut(shortcut);
-        if item.show(ui).clicked() {
-            *picked = Some(label);
-        }
+        item.show(ui).on_click(ui, move |_| pick(label));
     }
     MenuSeparator::new().show(ui);
     MenuItem::new("Share").disabled(true).show(ui);
 }
 
+fn pick(label: &'static str) -> Action {
+    change(move |d: &mut Overlays| d.picked = Some(label))
+}
+
+/// Put the question up, or take it away.
+fn asks(asking: bool) -> Action {
+    change(move |d: &mut Overlays| d.asking = asking)
+}
+
 fn picture(ui: &mut Ui, k: Kit, label: &'static str) -> Response {
     Panel::zstack()
-        .size((Sizing::fixed(180.0), Sizing::fixed(110.0)))
+        .size((180.0, 110.0))
         .child_align(Align::CENTER)
         .sense(Sense::CLICK)
         .chrome(k.t.raised_box())
@@ -268,7 +281,7 @@ fn tools(ui: &mut Ui, set: impl Fn(Tooltip<'static>) -> Tooltip<'static>) {
 }
 
 /// While one menu is open, moving onto another title opens that one.
-fn menus(ui: &mut Ui, picked: &mut Option<&'static str>) {
+fn menus(ui: &mut Ui) {
     MenuBar::new().align(Align::TOP).show(ui, |bar| {
         for (title, rows) in [
             ("File", ["New", "Open…", "Save"]),
@@ -277,17 +290,18 @@ fn menus(ui: &mut Ui, picked: &mut Option<&'static str>) {
         ] {
             bar.menu(title, |ui| {
                 for row in rows {
-                    if MenuItem::new(row).id_salt(row).show(ui).clicked() {
-                        *picked = Some(row);
-                    }
+                    MenuItem::new(row)
+                        .id_salt(row)
+                        .show(ui)
+                        .on_click(ui, move |_| pick(row));
                 }
             });
         }
     });
 }
 
-/// A [`Modal`] with two answers: whether it closed, by one of them, Escape or a click outside.
-fn ask(ui: &mut Ui, app: &AppState, k: Kit, picked: &mut Option<&'static str>) -> bool {
+/// A [`Modal`] with two answers, which one of them, Escape or a click outside closes.
+fn ask(ui: &mut Ui, app: &AppState, k: Kit) {
     let accent = ButtonTheme::accent(app.appearance.palette(ui.color_scheme()), &M);
     let dialog = Dialog {
         title: "Delete the night?",
@@ -296,13 +310,14 @@ fn ask(ui: &mut Ui, app: &AppState, k: Kit, picked: &mut Option<&'static str>) -
     let shown = dialog.show(ui, k, |ui| {
         for (label, style) in [("Cancel", None), ("Delete", Some(&accent))] {
             let answer = Button::new().id_salt(label).label(label).style(style);
-            if answer.show(ui).clicked() {
-                *picked = Some(label);
-                ui.close_overlay();
-            }
+            answer
+                .show(ui)
+                .on_click(ui, move |_| pick(label))
+                .closes_overlay(ui);
         }
     });
-    shown.closed()
+    let closed = shown.response;
+    closed.on_close(ui, |_| asks(false));
 }
 
 /// What was picked last, at the stage's foot.
@@ -330,30 +345,31 @@ impl Overlays {
 
 #[cfg(test)]
 mod tests {
+    use crate::action::Action;
     use palantir::glam::UVec2;
-    use palantir::{AgentWindow, App, Harness, Key, Shortcut};
+    use palantir::{AgentWindow, Harness, Key, Shortcut};
 
-    use crate::app_state::MAIN_WINDOW;
     use crate::demos::control::overlays::Overlays;
     use crate::page::Page;
     use crate::shell::Shell;
     use crate::stage::test_internals::{demo, set_preset};
 
     /// The page at `preset`, settled.
-    fn open(preset: &str) -> (Harness, Shell) {
-        let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
-        let mut shell = Shell::open(Page::Overlays);
-        h.frame(|ui| {
-            set_preset::<Overlays>(ui, preset);
-            shell.record(MAIN_WINDOW, ui);
-        });
+    fn open(preset: &str) -> (Harness<Action>, Shell) {
+        let mut h = Harness::builder(UVec2::new(1000, 680))
+            .mono()
+            .actions()
+            .build();
+        let mut shell = Shell::open(Page::Overlays, h.assets());
+        set_preset::<Overlays>(&mut shell, preset);
+        h.frame_app(&mut shell);
         h.session(&mut shell).settle().unwrap();
         (h, shell)
     }
 
     /// Whether the dialog is up, and what was picked.
-    fn state(h: &mut Harness) -> (bool, Option<&'static str>) {
-        demo::<Overlays, _>(h.ui_mut(), |overlays| (overlays.asking, overlays.picked))
+    fn state(shell: &mut Shell) -> (bool, Option<&'static str>) {
+        demo::<Overlays, _>(shell, |overlays| (overlays.asking, overlays.picked))
     }
 
     #[test]
@@ -363,7 +379,7 @@ mod tests {
         h.session(&mut shell).settle().unwrap();
         h.click(format!("Cut {}", Shortcut::ctrl('X')).as_str());
         h.session(&mut shell).settle().unwrap();
-        assert_eq!(state(&mut h), (false, Some("Cut")));
+        assert_eq!(state(&mut shell), (false, Some("Cut")));
     }
 
     #[test]
@@ -372,7 +388,7 @@ mod tests {
             let (mut h, mut shell) = open("Modal");
             h.click("Delete the night…");
             h.session(&mut shell).settle().unwrap();
-            assert_eq!(state(&mut h), (true, None));
+            assert_eq!(state(&mut shell), (true, None));
             match answer {
                 Some(label) => {
                     h.click(label);
@@ -382,7 +398,7 @@ mod tests {
                 }
             }
             h.session(&mut shell).settle().unwrap();
-            assert_eq!(state(&mut h), (false, answer));
+            assert_eq!(state(&mut shell), (false, answer));
         }
     }
 }

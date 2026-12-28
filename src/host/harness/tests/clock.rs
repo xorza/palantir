@@ -1,72 +1,56 @@
 //! The two clocks, and the step sizes that would silently clamp.
 
+use std::cell;
+
 use crate::driver::agent_window::AgentWindow;
 use crate::host::harness::tests::support::{self, INSIDE, SURFACE};
 use crate::host::harness::*;
 use crate::input::capture::DOUBLE_CLICK_INTERVAL;
+use crate::input::test_internals::Heard;
 use crate::internals::panic_probe;
+use crate::internals::recorded_app;
+use crate::ui::internals::Ui;
 use crate::ui::resources::UiResources;
-use std::cell;
 
 #[test]
 fn one_clock_stamps_both_frames_and_input() {
     // Time is frozen unless advanced, so two clicks at one point are a double-click until
     // `advance` separates them.
-    let mut harness = Harness::mono(SURFACE);
-    harness.prime(2, support::button);
+    const LEFT: PointerButton = PointerButton::Left;
+    const ONCE: [Heard; 2] = [Heard::Press(LEFT, 1), Heard::Click(LEFT, 1)];
+    const AGAIN: [Heard; 3] = [Heard::Press(LEFT, 2), Heard::Click(LEFT, 2), Heard::Double];
+    let mut harness = Harness::acting(SURFACE);
+    harness.prime(2, support::heard);
 
     harness.click(INSIDE);
-    let first = harness.response_in(support::target(), support::button);
-    assert!(first.left.clicked());
-    assert!(!first.left.double_clicked(), "one click is not a double");
-
+    assert_eq!(harness.acts(support::heard), ONCE);
     harness.click(INSIDE);
-    let second = harness.response_in(support::target(), support::button);
-    assert!(
-        second.left.double_clicked(),
-        "with the clock frozen the second click is always a double",
-    );
+    assert_eq!(harness.acts(support::heard), AGAIN, "the clock is frozen");
 
     harness.advance_past_double_click();
     harness.click(INSIDE);
-    let third = harness.response_in(support::target(), support::button);
-    assert!(third.left.clicked());
-    assert!(
-        !third.left.double_clicked(),
-        "past DOUBLE_CLICK_INTERVAL the run restarts",
-    );
+    assert_eq!(harness.acts(support::heard), ONCE, "the run restarts");
 
+    // An advance reaches input timing with no frame to publish it.
     harness.advance(DOUBLE_CLICK_INTERVAL * 2);
     harness.click(INSIDE);
-    let fourth = harness.response_in(support::target(), support::button);
-    assert!(
-        !fourth.left.double_clicked(),
-        "an advance reaches input timing without a frame to publish it",
-    );
+    assert_eq!(harness.acts(support::heard), ONCE);
 
     let parked = harness.time + DOUBLE_CLICK_INTERVAL * 2;
-    harness.set_time(parked).frame(support::button);
-    assert_eq!(harness.time, parked, "at parks the clock absolutely");
+    harness.set_time(parked).frame(support::heard);
+    assert_eq!(harness.time, parked, "set_time parks the clock absolutely");
     harness.click(INSIDE);
-    let fifth = harness.response_in(support::target(), support::button);
-    assert!(fifth.left.clicked());
-    assert!(
-        !fifth.left.double_clicked(),
-        "at + frame separates press runs the same way advance does",
-    );
+    assert_eq!(harness.acts(support::heard), ONCE);
 
-    // One call plays the same run the two clicks above did.
+    // One call plays the same run two clicks do.
     harness.advance_past_double_click();
     harness.double_click(INSIDE);
-    let sixth = harness.response_in(support::target(), support::button);
-    assert!(sixth.left.double_clicked(), "one call is one double click");
+    assert_eq!(harness.acts(support::heard), [&ONCE[..], &AGAIN].concat());
 
     // Set back, the clock still moves past the press that lies ahead of it.
     harness.set_time(Duration::ZERO).advance_past_double_click();
     harness.click(INSIDE);
-    let seventh = harness.response_in(support::target(), support::button);
-    assert!(seventh.left.clicked());
-    assert_eq!(seventh.left.click_count(), 1, "a new run after a set back");
+    assert_eq!(harness.acts(support::heard), ONCE);
 }
 
 /// The interval of a reduced frame rate holds the next frame of a clock that stands still, and not
@@ -135,43 +119,62 @@ fn settle_counts_the_frames_a_motion_takes() {
     harness.frame(&mut record);
     to.set(1.0);
     harness.frame(&mut record);
-    assert_eq!(harness.session(&mut record).settle(), Ok(4));
+    assert_eq!(harness.session(&mut recorded_app(record)).settle(), Ok(4));
     assert_eq!(harness.time, tick * 4);
 }
 
-/// A host's double-click time reaches every window that shares its resources, and each press
-/// reads it: two clicks 300 ms apart are a double click under the 500 ms default and two clicks
-/// under a 200 ms platform setting, the one the winit host would set.
+/// A host's double-click time reaches every window it tells, and each press reads it: two clicks
+/// 300 ms apart are a double click under the 500 ms default and two clicks under a 200 ms platform
+/// setting, the one the winit host would set.
 #[test]
 fn every_window_reads_the_hosts_double_click_time() {
     let gap = Duration::from_millis(300);
-    let double_after_gap = |harness: &mut Harness| {
-        harness.prime(2, support::button);
+    let double_after_gap = |harness: &mut Harness<Heard>| {
+        harness.prime(2, support::heard);
         harness.click(INSIDE);
-        harness.frame(support::button);
+        harness.frame(support::heard);
         harness.advance(gap);
         harness.click(INSIDE);
-        harness
-            .response_in(support::target(), support::button)
-            .left
-            .double_clicked()
+        harness.acts(support::heard).contains(&Heard::Double)
     };
 
-    let mut stock = Harness::mono(SURFACE);
+    let mut stock = Harness::acting(SURFACE);
     assert_eq!(stock.ui().double_click_interval(), DOUBLE_CLICK_INTERVAL);
     assert!(double_after_gap(&mut stock), "300 ms is inside 500 ms");
 
     let shared = UiResources::isolated_mono();
-    let mut first = Harness::from_resources(shared.clone(), SURFACE);
-    let mut second = Harness::from_resources(shared.clone(), SURFACE);
-    shared
-        .settings()
-        .set_double_click_interval(Duration::from_millis(200));
+    let mut first = Harness::acting_over(shared.clone(), SURFACE);
+    let mut second = Harness::acting_over(shared, SURFACE);
     for harness in [&mut first, &mut second] {
+        harness.set_double_click_interval(Duration::from_millis(200));
         assert_eq!(
             harness.ui().double_click_interval(),
             Duration::from_millis(200)
         );
     }
     assert!(!double_after_gap(&mut first), "300 ms is past 200 ms");
+}
+
+/// A double-click time reported between two presses, with no frame between it and the second, is
+/// what the second goes by.
+#[test]
+fn a_press_ahead_of_the_frame_that_shows_a_report_counts_by_it() {
+    let (short, long) = (Duration::from_millis(200), Duration::from_millis(500));
+    // (the time held at the first press, the one reported, whether 300 ms chain)
+    for (held, reported, doubles) in [(long, short, false), (short, long, true)] {
+        let mut harness = Harness::acting(SURFACE);
+        harness.set_double_click_interval(held);
+        harness.prime(2, support::heard);
+        harness.click(INSIDE);
+        harness.frame(support::heard);
+        harness.advance(Duration::from_millis(300));
+        harness.set_double_click_interval(reported);
+        harness.click(INSIDE);
+        let acts = harness.acts(support::heard);
+        assert_eq!(
+            acts.contains(&Heard::Double),
+            doubles,
+            "{held:?} to {reported:?}"
+        );
+    }
 }

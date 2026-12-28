@@ -2,25 +2,21 @@
 
 use crate::host::harness::tests::support::{self, INSIDE, OUTSIDE, SURFACE};
 use crate::host::harness::*;
+use crate::input::test_internals::Heard;
 use crate::internals::panic_probe;
 use crate::primitives::geometry::size::Size;
-use crate::primitives::layout::sizing::Sizing;
 use crate::scene::layer::Layer;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 
 #[test]
 fn a_press_outside_the_widget_does_not_click_it() {
-    let mut harness = Harness::mono(SURFACE);
-    harness.prime(2, support::button);
+    let mut harness = Harness::acting(SURFACE);
+    harness.prime(2, support::heard);
     harness.click(OUTSIDE);
-    assert!(
-        !harness
-            .response_in(support::target(), support::button)
-            .left
-            .clicked()
-    );
+    assert_eq!(harness.acts(support::heard), []);
 }
 
 #[test]
@@ -42,8 +38,8 @@ fn hit_at_reports_what_the_pointer_would_reach() {
 
 #[test]
 fn center_of_matches_the_arranged_rect() {
-    let mut harness = Harness::mono(SURFACE);
-    harness.prime(2, support::button);
+    let mut harness = Harness::acting(SURFACE);
+    harness.prime(2, support::heard);
 
     let rect = harness
         .rect(support::target())
@@ -58,11 +54,12 @@ fn center_of_matches_the_arranged_rect() {
 
     // Addressing the widget lands the same click as the hand-computed `INSIDE`.
     harness.click(support::target());
-    assert!(
-        harness
-            .response_in(support::target(), support::button)
-            .left
-            .clicked()
+    assert_eq!(
+        harness.acts(support::heard),
+        [
+            Heard::Press(PointerButton::Left, 1),
+            Heard::Click(PointerButton::Left, 1)
+        ]
     );
 }
 
@@ -72,36 +69,29 @@ fn addressing_a_widget_refuses_to_click_through_something_on_top() {
     // over it, so an unchecked click would report success while the event went elsewhere.
     let under = WidgetId::from_hash("under");
     let over = WidgetId::from_hash("over");
-    let stacked = |ui: &mut Ui| {
+    let stacked = |ui: &mut Ui<WidgetId>| {
         Panel::zstack().auto_id().show(ui, |ui| {
-            Button::new()
-                .id(under)
-                .label("under")
-                .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
-                .show(ui);
-            Button::new()
-                .id(over)
-                .label("over")
-                .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
-                .show(ui);
+            for (id, label) in [(under, "under"), (over, "over")] {
+                Button::new()
+                    .id(id)
+                    .label(label)
+                    .size((100.0, 40.0))
+                    .show(ui)
+                    .on_click(ui, move |_| id);
+            }
         });
     };
 
-    let mut harness = Harness::mono(SURFACE);
+    let mut harness = Harness::acting(SURFACE);
     harness.prime(2, stacked);
-
-    // Same rect, so centers coincide; geometry alone can't tell them apart.
+    // Same rect, so geometry alone can't tell them apart.
     assert_eq!(harness.center_of(under), harness.center_of(over));
-
     harness.click(over);
-    assert!(
-        harness.response_in(over, stacked).left.clicked(),
-        "the topmost widget is reachable by id",
-    );
+    assert_eq!(harness.acts(stacked), [over], "the top widget is clicked");
 
     // A covered widget must refuse, not click the cover.
     panic_probe::assert_panics_with("lies under another widget", || {
-        let mut harness = Harness::mono(SURFACE);
+        let mut harness = Harness::acting(SURFACE);
         harness.prime(2, stacked);
         harness.click(under);
     });
@@ -117,13 +107,13 @@ fn layout_rect_is_pre_transform_and_rect_is_what_the_pointer_hits() {
     let scaled = |ui: &mut Ui| {
         Panel::canvas()
             .id(WidgetId::from_hash("scaled-outer"))
-            .size((Sizing::fixed(200.0), Sizing::fixed(100.0)))
+            .size((200.0, 100.0))
             .transform(TranslateScale::from_scale(2.0))
             .show(ui, |ui| {
                 Button::new()
                     .id(inner)
                     .label("x")
-                    .size((Sizing::fixed(40.0), Sizing::fixed(20.0)))
+                    .size((40.0, 20.0))
                     .show(ui);
             });
     };

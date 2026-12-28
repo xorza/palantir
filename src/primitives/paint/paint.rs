@@ -1,20 +1,20 @@
 //! [`Paint`]: what covers a box, a rect shape's, a circle's, a triangle's or a node's.
 
+use palantir_derive::{Animatable, Lerp};
+
 use crate::primitives::brush::Brush;
 use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::math::domain::is_invisible;
-use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::material_paint::MaterialPaint;
 use crate::primitives::paint::shadow::Shadow;
-use palantir_derive::{Animatable, Lerp};
 
 /// What covers a box: its fill, its border and its shadow, as CSS pairs `background-color` with
 /// `border` and `box-shadow`. A rect, a circle and a triangle take it
-/// ([`Ui::add_shape`](crate::Ui::add_shape)), and a node's [`Chrome`](crate::Chrome) holds one
+/// ([`Recorder::add_shape`](crate::widget::Recorder::add_shape)), and a node's [`Chrome`](crate::Chrome) holds one
 /// beside its corners. [`Self::NONE`] paints nothing. A shape wears a material under it through
 /// [`Self::with_material`], and nothing else does (`src/shape/AGENTS.md`, "A material is a
 /// shape's paint").
@@ -123,11 +123,8 @@ impl Paint {
         self.shadow.validate();
         panic!("`Paint::is_valid` refused a paint whose parts each pass their check");
     }
-}
 
-/// Every field can carry a NaN, the fill through a gradient's geometry, the rest through scalars.
-impl NanCheck for Paint {
-    fn has_nan(&self) -> bool {
+    pub(crate) fn has_nan(&self) -> bool {
         self.fill.has_nan() || self.border.has_nan() || self.shadow.has_nan()
     }
 }

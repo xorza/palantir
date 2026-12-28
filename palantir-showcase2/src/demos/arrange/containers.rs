@@ -3,17 +3,19 @@
 use std::num::NonZeroU16;
 
 use palantir::{
-    Align, Block, Chrome, Configure, Corners, Grid, GridCell, Justify, Panel, SizeSpec, Sizing,
-    SplitHalf, SplitSize, Splitter, Text, Track, Ui, VAlign,
+    Align, Block, Chrome, Configure, Grid, GridCell, Justify, Panel, SizeSpec, Sizing, SplitHalf,
+    SplitSize, Splitter, Text, Track, VAlign,
 };
 
+use crate::action::{Action, Ui};
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::kit::on_swatch_style;
 use crate::look::tokens::M;
 use crate::page::Page;
-use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::change;
+use crate::stage::inspector::{Choice, Inspector, Number, choice, field};
 use crate::stage::{self, Demo, Preset};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -108,6 +110,7 @@ impl Demo for Containers {
         blurb: "Rows, columns, wrapping lines, layers, free places, grids and splits, all sized in one pass.",
         gestures: &[],
         source: source!("src/demos/arrange/containers.rs"),
+        prepare: stage::prepare::<Self>,
         show: stage::show::<Self>,
     };
     const PRESETS: &'static [Preset<Self>] = &[
@@ -193,25 +196,25 @@ impl Demo for Containers {
         },
     ];
 
-    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+    fn knobs(&self, inspector: &mut Inspector<'_, Self>) {
         let px = |range| Number {
             range,
             step: 4.0,
             unit: " px",
         };
-        inspector.choice("layout", &mut self.layout, &LAYOUTS);
-        inspector.number("width", &mut self.width, px(120.0..=800.0));
-        inspector.number("height", &mut self.height, px(80.0..=480.0));
-        inspector.number("gap", &mut self.gap, px(0.0..=32.0));
-        inspector.number("line_gap", &mut self.line_gap, px(0.0..=32.0));
+        inspector.choice(field!(layout), &LAYOUTS);
+        inspector.number(field!(width), px(120.0..=800.0));
+        inspector.number(field!(height), px(80.0..=480.0));
+        inspector.number(field!(gap), px(0.0..=32.0));
+        inspector.number(field!(line_gap), px(0.0..=32.0));
         inspector.group("Stacks");
-        inspector.choice("justify", &mut self.justify, &JUSTIFY);
-        inspector.choice("align", &mut self.align, &ALIGNS);
+        inspector.choice(field!(justify), &JUSTIFY);
+        inspector.choice(field!(align), &ALIGNS);
         inspector.group("Grid");
-        inspector.choice("nav", &mut self.nav, &TRACKS);
+        inspector.choice(field!(nav), &TRACKS);
     }
 
-    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+    fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let size = SizeSpec::new(Sizing::fixed(self.width), Sizing::fixed(self.height));
         let panel = match self.layout {
             Layout::Row => Panel::hstack(),
@@ -222,8 +225,8 @@ impl Demo for Containers {
             Layout::Canvas => Panel::canvas(),
             Layout::Grid => {
                 Grid::new()
-                    .cols([self.nav, Track::FILL, Track::HUG])
-                    .rows([Track::fixed(40.0), Track::FILL])
+                    .cols(&[self.nav, Track::FILL, Track::HUG])
+                    .rows(&[Track::fixed(40.0), Track::FILL])
                     .gap(self.gap)
                     .line_gap(self.line_gap)
                     .size(size)
@@ -231,10 +234,11 @@ impl Demo for Containers {
                 return;
             }
             Layout::Splitter => {
-                Splitter::row(&mut self.split)
+                Splitter::row(self.split)
                     .min_pane(48.0)
                     .size(size)
-                    .show(ui, |ui, half| pane(ui, k, half));
+                    .show(ui, |ui, half| pane(ui, k, half))
+                    .on_change(ui, Self::split_at);
                 return;
             }
         };
@@ -247,6 +251,12 @@ impl Demo for Containers {
             .child_align(self.align)
             .chrome(k.t.card())
             .show(ui, |ui| sheets(ui, k));
+    }
+}
+
+impl Containers {
+    fn split_at(split: SplitSize) -> Action {
+        change(move |demo: &mut Self| demo.split = split)
     }
 }
 
@@ -277,9 +287,9 @@ fn sheets(ui: &mut Ui, k: Kit) {
         Panel::zstack()
             .id_salt(label)
             .at(at)
-            .size((Sizing::fixed(width), Sizing::fixed(height)))
+            .size((width, height))
             .padding((6.0, 3.0))
-            .chrome(Chrome::rounded(color, Corners::all(M.radius.control)))
+            .chrome(Chrome::rounded(color, M.radius.control))
             .show(ui, |ui| name(ui, label));
     }
 }
@@ -302,7 +312,7 @@ fn window(ui: &mut Ui, k: Kit) {
             .grid_cell(cell)
             .size(SizeSpec::FILL)
             .padding(M.space.md)
-            .chrome(Chrome::rounded(color, Corners::all(M.radius.control)))
+            .chrome(Chrome::rounded(color, M.radius.control))
             .show(ui, |ui| name(ui, label));
     }
 }
@@ -322,7 +332,7 @@ fn pane(ui: &mut Ui, k: Kit, half: SplitHalf) {
         .show(ui, |ui| {
             Block::new()
                 .size(12.0)
-                .chrome(Chrome::rounded(color, Corners::all(6.0)))
+                .chrome(Chrome::rounded(color, 6.0))
                 .show(ui);
             Text::new(label).style(&k.t.body()).show(ui);
         });

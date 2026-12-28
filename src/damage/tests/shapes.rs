@@ -1,5 +1,7 @@
 //! What one node redrawing damages, shape by shape.
 
+use glam::{UVec2, Vec2};
+
 use crate::animation::animation_spec::AnimationSpec;
 use crate::damage::Damage;
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig, one_frame};
@@ -8,7 +10,7 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
+use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::math::libm_ext::Libm;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::line_style::LineCap;
@@ -18,10 +20,9 @@ use crate::scene::plane::Plane;
 use crate::shape::Shape;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::{RASTER_SLACK_PX, TEXT_SCALE_STEP};
-use crate::ui::Ui;
+use crate::ui::internals::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel};
-use glam::{UVec2, Vec2};
 
 /// The first frame has no `prev_frame`, so every painting node is added; the non-painting root
 /// stays out of `dirty`/`region`.
@@ -89,12 +90,12 @@ fn sibling_reflow_marks_downstream_neighbor_dirty() {
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("a"))
-                    .size((Sizing::fixed(a_size), Sizing::fixed(20.0)))
+                    .size((a_size, 20.0))
                     .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.4, 0.8)))
                     .show(ui);
                 Block::new()
                     .id(WidgetId::from_hash("b"))
-                    .size((Sizing::fixed(30.0), Sizing::fixed(20.0)))
+                    .size((30.0, 20.0))
                     .chrome(Chrome::new(RgbaF32::srgb(0.5, 0.5, 0.5)))
                     .show(ui);
             });
@@ -306,7 +307,7 @@ fn a_turning_shape_is_damaged_against_the_square_it_sweeps() {
                 .show(ui, |ui| {
                     Panel::zstack()
                         .id(owner_id)
-                        .size((Sizing::fixed(80.0), Sizing::fixed(40.0)))
+                        .size((80.0, 40.0))
                         .show(ui, |ui| {
                             let turn = PaintAnimation::turn(0.0, 1.0)
                                 .with_period(Duration::from_secs_f32(TAU / 1.0));
@@ -508,7 +509,7 @@ fn node_snapshot_decomposition_matches_cascade() {
     rig.frame(|ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("multi"))
-            .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+            .size(50.0)
             .chrome(Chrome::new(BLUE))
             .show(ui, |ui| {
                 ui.add_shape(
@@ -572,12 +573,12 @@ fn node_snapshot_decomposition_matches_cascade() {
     rig.frame(|ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("multi"))
-            .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+            .size(50.0)
             .chrome(Chrome::new(BLUE))
             .show(ui, |ui| two_lines(ui));
         Panel::hstack()
             .id(WidgetId::from_hash("multi2"))
-            .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+            .size(50.0)
             .chrome(Chrome::new(BLUE))
             .show(ui, |ui| two_lines(ui));
     });
@@ -614,7 +615,7 @@ fn per_shape_damage_only_pushes_changed_shapes() {
     let build = |moving_y: f32, ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("canvas"))
-            .size((Sizing::fixed(180.0), Sizing::fixed(180.0)))
+            .size(180.0)
             .chrome(Chrome::new(BLUE))
             .show(ui, |ui| {
                 ui.add_shape(
@@ -696,7 +697,7 @@ fn chrome_authoring_change_pushes_chrome_paint_row() {
     let build = |fill: RgbaF32, ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("c"))
-            .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+            .size(50.0)
             .chrome(Chrome::new(fill))
             .show(ui, |_| {});
     };
@@ -727,7 +728,7 @@ fn a_focus_ring_damages_only_its_node() {
             for id in [a, b] {
                 Block::new()
                     .id(id)
-                    .size((Sizing::fixed(40.0), Sizing::fixed(30.0)))
+                    .size((40.0, 30.0))
                     .focusable(true)
                     .show(ui);
             }
@@ -737,7 +738,7 @@ fn a_focus_ring_damages_only_its_node() {
     rig.frame(build); // settle
     rig.h.key(Key::Tab);
     rig.frame(build);
-    assert_eq!(rig.h.ui().focus(), Some(a));
+    assert_eq!(rig.h.ui().focused(), Some(a));
     let a_rect = rig.h.frames().damage().prev_paint_rows(a)[0].screen;
     let b_rect = rig.h.ui().response_for(b).rect.expect("b arranged");
     let region = rig.h.damage_region();
@@ -761,7 +762,7 @@ fn chrome_only_owner_has_nonzero_paint_span() {
     let build = |ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("chrome_only"))
-            .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
+            .size(50.0)
             .chrome(Chrome::new(BLUE))
             .show(ui, |_| {});
     };
@@ -801,7 +802,7 @@ fn text_content_change_damages_shaped_extent_not_just_origin() {
     let build = |text: &'static str, ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
-            .size((Sizing::fixed(100.0), Sizing::fixed(50.0)))
+            .size((100.0, 50.0))
             .show(ui, |ui| {
                 let widget = Widget::leaf().id(leaf_id);
                 widget.record(ui, None, |ui| {
@@ -883,7 +884,7 @@ fn a_text_run_damages_its_ink_past_the_block() {
     rig.frame(|ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
-            .size((Sizing::fixed(200.0), Sizing::fixed(100.0)))
+            .size((200.0, 100.0))
             .show(ui, |ui| {
                 Widget::leaf().id(leaf_id).record(ui, None, |ui| {
                     let text = ui.intern("f");
@@ -937,7 +938,7 @@ fn visibility_flip_with_coincident_shape_change_damages_whole_node() {
             .size(50.0)
             .chrome(Chrome::new(BLUE));
         if hidden {
-            p = p.hidden();
+            p = p.visibility(Visibility::Hidden);
         }
         p.show(ui, |ui| {
             ui.add_shape(

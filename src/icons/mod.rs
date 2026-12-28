@@ -1,8 +1,7 @@
-//! Baked SVG icon sets and the rasterizer that turns one into pixels.
+//! SVG icon sets and the rasterizer that turns one into pixels.
 //!
-//! The set is an [`IconTable`](crate::icons::icon_table::IconTable): SVG sources plus a name table,
-//! compiled in as a generated `const` or built at runtime. Nothing is pre-rasterized: the renderer
-//! rasterizes each icon at its exact physical size
+//! The set is an [`IconTable`](crate::icons::icon_table::IconTable): SVG sources plus a name table.
+//! Nothing is pre-rasterized: the renderer rasterizes each icon at its exact physical size
 //! ([`IconRasterizer`](crate::icons::icon_rasterizer::IconRasterizer)) into an atlas, so icons are
 //! pixel-exact at every scale and zoom.
 //!
