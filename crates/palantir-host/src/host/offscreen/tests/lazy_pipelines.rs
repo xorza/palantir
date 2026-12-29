@@ -8,8 +8,7 @@ use palantir_core::internals::Ui;
 use palantir_core::{ColorScheme, Gradient, Metrics, Palette, RgbaF32, Shape, TextShaper, Theme};
 use palantir_render::TargetFormat;
 use palantir_render::internals::{
-    Clipping, FillBrush, FillForm, HiddenFragments, PageSlots, QuadDraw, ShapeForm,
-    headless_test_gpu,
+    Clipping, FillBrush, FillForm, HiddenFragments, QuadDraw, ShapeForm, headless_test_gpu,
 };
 
 /// A format's set starts with both halves of what most apps draw, every shadow among them, so the
@@ -35,7 +34,7 @@ fn the_first_frame_builds_what_most_apps_draw() {
                 .quad;
             QuadDraw::ALL
                 .into_iter()
-                .filter(|&draw| quad.is_built(draw, clipping, PageSlots::FIRST))
+                .filter(|&draw| quad.is_built(draw, clipping))
                 .collect()
         };
         let drawn: Vec<QuadDraw> = QuadDraw::ALL

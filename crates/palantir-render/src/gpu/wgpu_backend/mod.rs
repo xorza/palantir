@@ -59,14 +59,12 @@ use crate::gpu::frame::debug_overlay::{self, DebugOverlay};
 use crate::gpu::frame::frame_passes::{FramePasses, FrameShape};
 use crate::gpu::frame::gpu_timings::{FrameTiming, GpuTimings};
 use crate::gpu::frame::submission::{Route, Submission};
-use crate::gpu::pipeline::atlas_binding::AtlasSlots;
 use crate::gpu::pipeline::blit_pipeline::BlitPipeline;
 use crate::gpu::pipeline::clip_variant::Clipping;
 use crate::gpu::pipeline::curve_pipeline::CurvePipeline;
 use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::WgpuEffectStore;
 use crate::gpu::pipeline::effect_pipeline::{EffectPipeline, EffectStores, EffectUpload};
 use crate::gpu::pipeline::format_pipelines::{FormatPipelines, PipelineCensus, Programs};
-use crate::gpu::pipeline::frame_variant::FrameVariant;
 use crate::gpu::pipeline::image_pipeline::ImagePipeline;
 use crate::gpu::pipeline::mesh_pipeline::{MeshPipeline, MeshUpload};
 use crate::gpu::pipeline::quad_pipeline::cutout_placements::{CutoutPlacements, CutoutPlacing};
@@ -384,12 +382,7 @@ impl WgpuBackend {
         } else {
             Clipping::Off
         };
-        // After the upload, whose inserts open the pages this frame's draws read.
-        let variant = FrameVariant {
-            clipping,
-            slots: AtlasSlots::of(&self.atlases.pool),
-        };
-        self.ensure_pipelines(format, buffer, variant);
+        self.ensure_pipelines(format, buffer, clipping);
         let effects = self
             .effect_store
             .for_format(format.get())
@@ -397,7 +390,7 @@ impl WgpuBackend {
         let main_pass = FramePainter {
             backend: self,
             pipelines: self.pipelines[&format].for_frame(
-                variant,
+                clipping,
                 &effects.effects,
                 self.atlases.group.group(),
             ),
@@ -469,7 +462,7 @@ impl WgpuBackend {
         &mut self,
         format: TargetFormat,
         buffer: &RenderBuffer,
-        variant: FrameVariant,
+        clipping: Clipping,
     ) {
         self.pipelines
             .get_mut(&format)
@@ -478,7 +471,7 @@ impl WgpuBackend {
                 &self.gpu,
                 &self.programs,
                 &[PipelineCensus {
-                    variant,
+                    clipping,
                     quads: self
                         .programs
                         .quad

@@ -160,17 +160,19 @@ Facts and sources: `docs/research/2026-11-12-atlas-pools.md` and
   The first page doubles from its first edge to the page edge; past it the list adds pages.
   Refused: a texture array, which gains no layer without copying every layer; binding arrays,
   native only; fixed pages from the start, which charge a light app a whole page.
-- **A pipeline that reads a list's pages is built for its open slots** (`PageSlots`): the shader
-  picks a page by a chain of branches an override decides wherever it can
-  (`palantir_reads_slot`), so over one open page it loads and never branches, in any slot, as
-  Skia keys its text program on the atlas's active pages (`GrBitmapTextGeoProc`'s
-  `numTextureSamplers`). Every pipeline whose shader can reach a page is one, the general shadow
-  among them, which reads the tables its shadow's other corners hold. A choice among four compiled in full on V3D: the raster fragment 196 →
-  943 instructions at half the threads, the board's whole repaints +2.7 to +3.1 %. Refused: a
-  `switch` over the four; the slots through the last open one, which a shrink defeats, as it
-  leaves a list's one page in slot 1; a draw a page, which splits a run of glyphs on two pages
-  into a draw at each change. Cost: a page opening or closing builds the pipelines over the new
-  set at the frame that changes it, once for each set a session meets.
+- **One pipeline reads any of a list's pages, whichever are open**: the shader picks among the four
+  by a chain of branches on the page the instance names, so a page that opens or closes builds
+  nothing. With no driver cache, a shadow built again for a new set of pages held one frame for up
+  to 9 s on a single-board computer (`docs/research/2026-12-29-pipeline-builds.md`).
+  Refused: a pipeline for each set of open pages, which loads one open page with no branch, as Skia
+  keys its text program on the atlas's active pages (`GrBitmapTextGeoProc`'s `numTextureSamplers`),
+  and builds at the frame that opens a page; that beside this one, drawn until it is built, as
+  [Godot](https://docs.godotengine.org/en/stable/tutorials/performance/pipeline_compilations.html)
+  and Dolphin's [hybrid mode](https://github.com/dolphin-emu/dolphin/pull/5702) do, for up to 15
+  sets of builds; one more for a single open page; a `switch` over the four; a draw a page, which
+  splits a run of glyphs on two pages into a draw at each change. Cost: V3D compiles the four arms
+  in full, the raster fragment 196 → 943 instructions at half the threads, so the board's whole
+  repaints take 1.1 to 1.3 % longer with one page open too, and a laptop's about 1 % at most.
 - **Color pages store `Rgba8Unorm` and the raster shader decodes sRGB**, so a move copies their
   bytes exactly on every backend, as WebRender keeps color as plain RGBA. Refused: sRGB pages,
   which GL and WebGL give no linear view of. Cost: a color pixel may move by one step.

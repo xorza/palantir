@@ -6,7 +6,6 @@ use crate::gpu::atlas::Evictions;
 use crate::gpu::atlas::atlas_handle::{AtlasHandle, Placement};
 use crate::gpu::atlas::page_list::move_budget::MoveBudget;
 use crate::gpu::atlas::page_list::{Move, PageList};
-use crate::gpu::atlas::page_slots::PageSlots;
 use crate::gpu::atlas::tenant::Tenant;
 use glam::{U16Vec2, UVec2};
 
@@ -117,8 +116,7 @@ fn a_list_on_one_page_under_its_budget_ages_nothing_out() {
 /// once empty; its items keep their handles, a pinned one among them. Four 16² items fill the
 /// first 32² page and a fifth opens the second; while the first is full nothing drains. Two of the
 /// first page's go: its 512 free texels hold the second page's 256 twice, so the second drains,
-/// its one pinned item moving to the first page's free (16, 0), and closes: the open slots fall
-/// from 0 and 1 to 0.
+/// its one pinned item moving to the first page's free (16, 0), and closes.
 #[test]
 fn the_emptiest_page_drains_into_the_others() {
     let mut list = list(32, 32, 1 << 20);
@@ -127,7 +125,7 @@ fn the_emptiest_page_drains_into_the_others() {
     list.pin(fifth);
     assert!(decay(&mut list, 1, ROOMY).moves.is_empty(), "no room");
     assert!(list.page(1).is_some());
-    assert_eq!(list.slots(), PageSlots::new(0b11));
+    assert_eq!(list.open(), [0, 1]);
     list.release(first[1]);
     list.release(first[2]);
     let moves = decay(&mut list, 2, ROOMY).moves;
@@ -141,7 +139,7 @@ fn the_emptiest_page_drains_into_the_others() {
     );
     assert_eq!(at(&list, fifth), (0, U16Vec2::new(16, 0)));
     assert!(list.page(1).is_none(), "closed once empty");
-    assert_eq!(list.slots(), PageSlots::FIRST);
+    assert_eq!(list.open(), [0]);
     assert_eq!(list.page(0).unwrap().live_texels(), 3 * 16 * 16);
 }
 
@@ -227,7 +225,7 @@ fn a_sparse_page_shrinks_to_twice_its_items_after_a_window() {
     assert_eq!(page.edge(), 64);
     assert_eq!(page.live_texels() * 2, 64 * 64, "half full");
     assert_eq!(at(&list, items[0]), (1, U16Vec2::ZERO));
-    assert_eq!(list.slots(), PageSlots::new(0b10));
+    assert_eq!(list.open(), [1]);
 
     let mut full = super::list(32, 128, 1 << 20);
     let items = insert(&mut full, 5, 32);
@@ -461,7 +459,6 @@ fn an_empty_list_closes_its_last_page() {
     let _ = decay(&mut list, 119, ROOMY);
     assert!(list.page(0).is_none(), "closed at the window's end");
     assert_eq!(list.bytes(), 0);
-    assert_eq!(list.slots(), PageSlots::FIRST, "a draw reads the stand-in");
 
     let mut purged = super::list(32, 32, 1 << 20);
     for handle in insert(&mut purged, 2, 16) {

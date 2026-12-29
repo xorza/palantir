@@ -37,6 +37,13 @@ impl Clipping {
     }
 }
 
+/// What the half of a [`ClipVariant`] a frame binds is built for.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct VariantTarget {
+    pub(crate) format: wgpu::TextureFormat,
+    pub(crate) clipping: Clipping,
+}
+
 /// A color render pipeline in two halves built from one recipe: with `PALANTIR_CLIPS` off, which
 /// `effect/wgsl/frame.wgsl` reads to fold a clip coverage of 1 away, and on. A frame whose
 /// draws name no rounded clip binds the first, as the clip's code cost such a frame 16 to 23 % of

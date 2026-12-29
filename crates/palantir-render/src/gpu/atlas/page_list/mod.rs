@@ -11,7 +11,6 @@ use crate::gpu::atlas::atlas_handle::{Allocation, AtlasHandle, Evicted, Placemen
 use crate::gpu::atlas::error::AtlasError;
 use crate::gpu::atlas::page_list::move_budget::MoveBudget;
 use crate::gpu::atlas::page_list::page::Page;
-use crate::gpu::atlas::page_slots::PageSlots;
 use crate::gpu::atlas::scratch_cache::ScratchCache;
 use crate::gpu::atlas::tenant::ItemOwner;
 use crate::gpu::resource::shelf_packer::ShelfPacker;
@@ -337,20 +336,6 @@ impl PageList {
             draining: None,
             trial: ShelfPacker::new(0),
             moves: Vec::new(),
-        }
-    }
-
-    pub(crate) fn slots(&self) -> PageSlots {
-        let bits = self
-            .pages
-            .iter()
-            .enumerate()
-            .filter(|(_, page)| page.is_some())
-            .fold(0, |bits, (idx, _)| bits | (1 << idx));
-        if bits == 0 {
-            PageSlots::FIRST
-        } else {
-            PageSlots::new(bits)
         }
     }
 

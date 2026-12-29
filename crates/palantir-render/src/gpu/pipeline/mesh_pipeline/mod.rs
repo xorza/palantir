@@ -4,7 +4,7 @@
 //! beside a parallel instance buffer of per-draw state.
 
 use crate::device::gpu::Gpu;
-use crate::gpu::pipeline::frame_variant::VariantTarget;
+use crate::gpu::pipeline::clip_variant::VariantTarget;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
@@ -69,7 +69,7 @@ impl MeshPipeline {
 
     /// The half of the color pipeline `target` binds, per format.
     pub(super) fn build(&self, gpu: &Gpu, target: VariantTarget) -> Pipeline {
-        target.variant.clipping.build(
+        target.clipping.build(
             gpu,
             &PipelineRecipe {
                 vertex_buffers: &[Some(VERTEX_LAYOUT), Some(INSTANCE_LAYOUT)],

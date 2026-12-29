@@ -6,10 +6,8 @@
 pub(crate) mod raster_quad;
 
 use crate::device::gpu::Gpu;
-use crate::gpu::atlas::page_slots::PageSlots;
-use crate::gpu::pipeline::atlas_binding::{ATLAS_GROUP, ATLAS_PAGES, AtlasSlots};
-use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
-use crate::gpu::pipeline::frame_variant::VariantTarget;
+use crate::gpu::pipeline::atlas_binding::{ATLAS_GROUP, ATLAS_PAGES};
+use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping, VariantTarget};
 use crate::gpu::pipeline::raster_pipeline::raster_quad::{
     FLAG_COLOR, FLAG_DESATURATE, FLAG_MASK, FLAG_PAGE, U_BITS, V_SHIFT,
 };
@@ -18,61 +16,46 @@ use crate::gpu::resource::pipeline_recipe::{Pipeline, PipelineRecipe};
 use crate::gpu::resource::shader_body::{ShaderBody, ShaderConstant};
 use palantir_core::parts::wgsl;
 
-/// The two pipeline pairs one swapchain format draws raster quads with, for each pair of mask and
-/// color [`PageSlots`], at `slots_idx`.
+/// The two pipelines one swapchain format draws raster quads with.
 #[derive(Debug)]
 pub(crate) struct RasterVariants {
     /// Unturned quads, drawn texel for texel.
-    flat: [ClipVariant; SLOT_PAIRS],
+    flat: ClipVariant,
     /// [`SpunRasterQuad`]s, turned and filtered.
-    spun: [ClipVariant; SLOT_PAIRS],
-}
-
-/// Each pair of a mask list's open slots and a color list's.
-const SLOT_PAIRS: usize = PageSlots::COUNT * PageSlots::COUNT;
-
-/// The place of `slots`' pair in a [`RasterVariants`] array.
-const fn slots_idx(slots: AtlasSlots) -> usize {
-    slots.mask.idx() * PageSlots::COUNT + slots.color.idx()
+    spun: ClipVariant,
 }
 
 impl RasterVariants {
     /// No pipeline built.
     pub(crate) const NONE: Self = Self {
-        flat: [const { ClipVariant::NONE }; SLOT_PAIRS],
-        spun: [const { ClipVariant::NONE }; SLOT_PAIRS],
+        flat: ClipVariant::NONE,
+        spun: ClipVariant::NONE,
     };
 
-    pub(crate) const fn variant(&self, form: RasterForm, slots: AtlasSlots) -> &ClipVariant {
+    pub(crate) const fn variant(&self, form: RasterForm) -> &ClipVariant {
         match form {
-            RasterForm::Flat => &self.flat[slots_idx(slots)],
-            RasterForm::Spun => &self.spun[slots_idx(slots)],
+            RasterForm::Flat => &self.flat,
+            RasterForm::Spun => &self.spun,
         }
     }
 
-    pub(crate) const fn variant_mut(
-        &mut self,
-        form: RasterForm,
-        slots: AtlasSlots,
-    ) -> &mut ClipVariant {
+    pub(crate) const fn variant_mut(&mut self, form: RasterForm) -> &mut ClipVariant {
         match form {
-            RasterForm::Flat => &mut self.flat[slots_idx(slots)],
-            RasterForm::Spun => &mut self.spun[slots_idx(slots)],
+            RasterForm::Flat => &mut self.flat,
+            RasterForm::Spun => &mut self.spun,
         }
     }
 
-    /// The pair a frame of `clipping` over `slots` binds, which its census built, the spun half
-    /// where it turns a raster, drawing through `atlas`, the pool's atlas group.
+    /// The pair a frame of `clipping` binds, which its census built, the spun half where it turns a
+    /// raster, drawing through `atlas`, the pool's atlas group.
     pub(crate) const fn pair<'a>(
         &'a self,
         clipping: Clipping,
-        slots: AtlasSlots,
         atlas: &'a wgpu::BindGroup,
     ) -> RasterPipelinePair<'a> {
-        let idx = slots_idx(slots);
         RasterPipelinePair {
-            flat: self.flat[idx].get(clipping),
-            spun: self.spun[idx].built(clipping),
+            flat: self.flat.get(clipping),
+            spun: self.spun.built(clipping),
             atlas,
         }
     }
@@ -107,8 +90,7 @@ impl RasterDraws {
         }
     }
 
-    /// The forms, the spun one only where a frame turns a raster. Refused: the spun one with the
-    /// flat, for every pair of slot sets a session meets.
+    /// The forms, the spun one only where a frame turns a raster.
     pub(crate) const fn forms(self) -> &'static [RasterForm] {
         match self {
             Self::None => &[],
@@ -153,9 +135,8 @@ impl RasterPipeline {
         }
     }
 
-    /// The half of `form`'s pipeline `target` binds, pinned to its open mask and color slots.
+    /// The half of `form`'s pipeline `target` binds.
     pub(crate) fn build(&self, gpu: &Gpu, target: VariantTarget, form: RasterForm) -> Pipeline {
-        let constants = target.variant.slots.constants();
         let (label, vertex_buffer, vertex_entry, fragment_entry) = match form {
             RasterForm::Flat => ("palantir.raster.pipeline", RasterQuad::LAYOUT, "vs", "fs"),
             RasterForm::Spun => (
@@ -165,10 +146,9 @@ impl RasterPipeline {
                 "fs_spun",
             ),
         };
-        target.variant.clipping.build(
+        target.clipping.build(
             gpu,
             &PipelineRecipe {
-                constants: &constants,
                 vertex_buffers: &[Some(vertex_buffer)],
                 topology: wgpu::PrimitiveTopology::TriangleStrip,
                 vertex_entry,
@@ -193,7 +173,7 @@ const SHADER_CONSTANTS: &[ShaderConstant] = &[
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::device::gpu::Gpu;
-    use crate::gpu::pipeline::frame_variant::VariantTarget;
+    use crate::gpu::pipeline::clip_variant::VariantTarget;
     use crate::gpu::pipeline::raster_pipeline::{RasterDraws, RasterPipeline, RasterVariants};
 
     impl RasterPipeline {
@@ -205,9 +185,9 @@ pub(crate) mod internals {
             target: VariantTarget,
             draws: RasterDraws,
         ) {
-            let clipping = target.variant.clipping;
+            let clipping = target.clipping;
             for &form in draws.forms() {
-                let variant = variants.variant_mut(form, target.variant.slots);
+                let variant = variants.variant_mut(form);
                 if !variant.is_built(clipping) {
                     variant.place(clipping, self.build(gpu, target, form));
                 }

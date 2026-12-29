@@ -35,69 +35,6 @@ fn extras_follow_the_quads_in_order() {
     assert_eq!(spans.outlines.len, 0);
 }
 
-/// A shadow builds a pipeline for each set of open mask slots it is asked for, and no others. So do
-/// the wide entry and the general one: built over slot 0, neither is built over slot 1 until
-/// asked. A fill reads no page, so its one pipeline serves every set.
-#[test]
-fn a_table_shadow_builds_one_pipeline_a_set_of_mask_slots() {
-    use crate::gpu::atlas::atlas_textures::AtlasTextures;
-    use crate::gpu::atlas::page_slots::PageSlots;
-    use crate::gpu::pipeline::atlas_binding::{AtlasGroup, AtlasSlots};
-    use crate::gpu::pipeline::clip_variant::Clipping;
-    use crate::gpu::pipeline::frame_variant::FrameVariant;
-    use crate::gpu::pipeline::quad_pipeline::QuadVariants;
-    use crate::gpu::pipeline::quad_pipeline::quad_draw::QuadDraw;
-    use crate::gpu::pipeline::quad_pipeline::quad_draw::ShadowEntry;
-    use crate::gpu::resource::texture_binding::TextureBinding;
-    use crate::gpu::test_gpu::headless_test_gpu;
-    use crate::gpu::texel::TargetFormat;
-    use crate::renderer::render_buffer::fill_form::FillForm;
-
-    let gpu = headless_test_gpu();
-    let atlas = AtlasGroup::new(&gpu, &AtlasTextures::new(&gpu));
-    let layout = atlas.pipeline_layout(&gpu, &TextureBinding::new(&gpu));
-    let program = QuadPipeline::new(&gpu, &layout);
-    let mut variants = QuadVariants::NONE;
-    let tables = QuadDraw::Shadow(ShadowEntry::Tables);
-    let fill = QuadDraw::Fill(FillForm::BOX_SOLID);
-    let target = |mask| {
-        FrameVariant {
-            clipping: Clipping::Off,
-            slots: AtlasSlots {
-                mask,
-                color: PageSlots::FIRST,
-            },
-        }
-        .target(TargetFormat::RGBA8_SRGB.get())
-    };
-    for slots in PageSlots::all() {
-        program.ensure_draw(&mut variants, &gpu, target(slots), tables);
-        for other in PageSlots::all() {
-            assert_eq!(
-                variants.is_built(tables, Clipping::Off, other),
-                other.idx() <= slots.idx(),
-                "built through {slots:?}, asking {other:?}"
-            );
-        }
-    }
-    let second = PageSlots::new(0b10);
-    for entry in [ShadowEntry::TablesWide, ShadowEntry::General] {
-        let shadow = QuadDraw::Shadow(entry);
-        program.ensure_draw(&mut variants, &gpu, target(PageSlots::FIRST), shadow);
-        assert!(variants.is_built(shadow, Clipping::Off, PageSlots::FIRST));
-        assert!(
-            !variants.is_built(shadow, Clipping::Off, second),
-            "{entry:?} over slot 0 reads no table on slot 1"
-        );
-        program.ensure_draw(&mut variants, &gpu, target(second), shadow);
-        assert!(variants.is_built(shadow, Clipping::Off, second));
-    }
-    program.ensure_draw(&mut variants, &gpu, target(PageSlots::FIRST), fill);
-    for slots in PageSlots::all() {
-        assert!(variants.is_built(fill, Clipping::Off, slots));
-    }
-}
-
 /// Each fill form's pipeline is labeled by its own shape and brush.
 #[test]
 fn each_fill_form_labels_its_shape_and_brush() {

@@ -10,11 +10,9 @@ use crate::device::gpu::Gpu;
 #[cfg(feature = "internals")]
 use crate::device::hidden_fragments::HiddenFragments;
 use crate::gpu::atlas::atlas_textures::AtlasTextures;
-use crate::gpu::atlas::page_slots::PageSlots;
 use crate::gpu::pipeline::atlas_binding::{ATLAS_GROUP, ATLAS_PAGES};
-use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
+use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping, VariantTarget};
 use crate::gpu::pipeline::format_pipelines::PassPipelines;
-use crate::gpu::pipeline::frame_variant::{FrameVariant, VariantTarget};
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::pipeline::quad_pipeline::cutout_placements::CutoutPlacements;
 use crate::gpu::pipeline::quad_pipeline::cutout_plan::CutoutPlan;
@@ -56,53 +54,43 @@ const FILL_LABELS: [&str; FillForm::ALL.len()] = [
 ];
 
 /// Every quad pipeline one swapchain format needs: one per fill form and one for a large fill's
-/// core, none of which reads a page, and one per shadow entry and set of open mask-page slots its
-/// cutout tables lie on.
+/// core, none of which reads a page, and one per shadow entry.
 #[derive(Debug)]
 pub struct QuadVariants {
     fills: [ClipVariant; FillForm::ALL.len()],
     core: ClipVariant,
-    /// By [`ShadowEntry`], then the open mask slots' [`PageSlots::idx`]. Every entry reads the
-    /// baked cutouts ([`CutoutTables`]), the general one for a shadow whose corners mix tabled
-    /// and untabled; apart from `fs` to keep the blur integral out of other quads.
-    shadows: [[ClipVariant; PageSlots::COUNT]; ShadowEntry::COUNT],
+    /// By [`ShadowEntry`]. Every entry reads the baked cutouts ([`CutoutTables`]), the general one
+    /// for a shadow whose corners mix tabled and untabled; apart from `fs` to keep the blur
+    /// integral out of other quads.
+    shadows: [ClipVariant; ShadowEntry::COUNT],
 }
 
 impl QuadVariants {
     pub(crate) const NONE: Self = Self {
         fills: [const { ClipVariant::NONE }; FillForm::ALL.len()],
         core: ClipVariant::NONE,
-        shadows: [const { [const { ClipVariant::NONE }; PageSlots::COUNT] }; ShadowEntry::COUNT],
+        shadows: [const { ClipVariant::NONE }; ShadowEntry::COUNT],
     };
 
-    pub(super) const fn variant(&self, draw: QuadDraw, slots: PageSlots) -> &ClipVariant {
+    pub(super) const fn variant(&self, draw: QuadDraw) -> &ClipVariant {
         match draw {
             QuadDraw::Fill(form) => &self.fills[form.idx() as usize],
             QuadDraw::Core => &self.core,
-            QuadDraw::Shadow(entry) => &self.shadows[entry as usize][slots.idx()],
+            QuadDraw::Shadow(entry) => &self.shadows[entry as usize],
         }
     }
 
-    pub(super) const fn variant_mut(
-        &mut self,
-        draw: QuadDraw,
-        slots: PageSlots,
-    ) -> &mut ClipVariant {
+    pub(super) const fn variant_mut(&mut self, draw: QuadDraw) -> &mut ClipVariant {
         match draw {
             QuadDraw::Fill(form) => &mut self.fills[form.idx() as usize],
             QuadDraw::Core => &mut self.core,
-            QuadDraw::Shadow(entry) => &mut self.shadows[entry as usize][slots.idx()],
+            QuadDraw::Shadow(entry) => &mut self.shadows[entry as usize],
         }
     }
 
     /// The pipeline a quad of `draw` draws through, which the frame's census built.
-    pub(crate) const fn get(
-        &self,
-        draw: QuadDraw,
-        clipping: Clipping,
-        slots: PageSlots,
-    ) -> &Pipeline {
-        self.variant(draw, slots).get(clipping)
+    pub(crate) const fn get(&self, draw: QuadDraw, clipping: Clipping) -> &Pipeline {
+        self.variant(draw).get(clipping)
     }
 }
 
@@ -292,10 +280,7 @@ impl QuadPipeline {
 
     /// The half of `draw`'s pipeline `target` binds.
     pub(super) fn build(&self, gpu: &Gpu, target: VariantTarget, draw: QuadDraw) -> Pipeline {
-        let VariantTarget {
-            format,
-            variant: FrameVariant { clipping, slots },
-        } = target;
+        let VariantTarget { format, clipping } = target;
         let instance = [Some(INSTANCE_LAYOUT)];
         let label = draw_label(draw);
         match draw {
@@ -355,7 +340,6 @@ impl QuadPipeline {
                                 f64::from(u8::from(self.shadow_cells == ShapeCells::Template)),
                             ),
                             ("TABLES_SERIES", f64::from(u8::from(series))),
-                            slots.mask_constant(),
                         ],
                         vertex_buffers: &[
                             Some(SHADOW_INSTANCE_LAYOUT),
@@ -612,33 +596,13 @@ pub(crate) mod internals {
 
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
-    use crate::device::gpu::Gpu;
-    use crate::gpu::atlas::page_slots::PageSlots;
     use crate::gpu::pipeline::clip_variant::Clipping;
-    use crate::gpu::pipeline::frame_variant::{FrameVariant, VariantTarget};
+    use crate::gpu::pipeline::quad_pipeline::QuadVariants;
     use crate::gpu::pipeline::quad_pipeline::quad_draw::QuadDraw;
-    use crate::gpu::pipeline::quad_pipeline::{QuadPipeline, QuadVariants};
 
     impl QuadVariants {
-        pub const fn is_built(&self, draw: QuadDraw, clipping: Clipping, slots: PageSlots) -> bool {
-            self.variant(draw, slots).is_built(clipping)
-        }
-    }
-
-    impl QuadPipeline {
-        /// Builds `draw`'s half where `variants` lacks it, with no backend around it.
-        pub fn ensure_draw(
-            &self,
-            variants: &mut QuadVariants,
-            gpu: &Gpu,
-            target: VariantTarget,
-            draw: QuadDraw,
-        ) {
-            let FrameVariant { clipping, slots } = target.variant;
-            let variant = variants.variant_mut(draw, slots.mask);
-            if !variant.is_built(clipping) {
-                variant.place(clipping, self.build(gpu, target, draw));
-            }
+        pub const fn is_built(&self, draw: QuadDraw, clipping: Clipping) -> bool {
+            self.variant(draw).is_built(clipping)
         }
     }
 }

@@ -4,11 +4,9 @@
 
 use crate::device::gpu::Gpu;
 use crate::device::hidden_fragments::HiddenFragments;
-use crate::gpu::pipeline::atlas_binding::AtlasSlots;
-use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
+use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping, VariantTarget};
 use crate::gpu::pipeline::curve_pipeline::CurvePipeline;
 use crate::gpu::pipeline::effect_pipeline::EffectPipeline;
-use crate::gpu::pipeline::frame_variant::{FrameVariant, VariantTarget};
 use crate::gpu::pipeline::image_pipeline::ImagePipeline;
 use crate::gpu::pipeline::mesh_pipeline::MeshPipeline;
 use crate::gpu::pipeline::quad_pipeline::quad_draw::{QuadDraw, QuadDraws, ShadowEntry};
@@ -65,7 +63,7 @@ pub(crate) struct Programs {
 /// What a frame draws through, which its pipelines are built for.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PipelineCensus {
-    pub(crate) variant: FrameVariant,
+    pub(crate) clipping: Clipping,
     pub(crate) quads: QuadDraws,
     pub(crate) meshes: bool,
     pub(crate) images: [bool; ShapeForm::ALL.len()],
@@ -96,10 +94,7 @@ impl PipelineCensus {
             QuadDraw::Shadow(ShadowEntry::TablesWide),
         ]);
         Self {
-            variant: FrameVariant {
-                clipping,
-                slots: AtlasSlots::FIRST,
-            },
+            clipping,
             quads: match hidden {
                 HiddenFragments::Shaded => quads,
                 HiddenFragments::Dropped => quads.with(QuadDraw::Core),
@@ -162,56 +157,56 @@ impl FormatPipelines {
     /// Builds what `censuses` ask for and the set lacks, side by side where the backend takes it.
     pub(crate) fn ensure(&mut self, gpu: &Gpu, programs: &Programs, censuses: &[PipelineCensus]) {
         // Asked every frame, and empty on nearly all of them, where it allocates nothing.
-        let missing: Vec<(FrameVariant, PipelineAsk)> = censuses
+        let missing: Vec<(Clipping, PipelineAsk)> = censuses
             .iter()
-            .flat_map(|census| census.asks().map(|ask| (census.variant, ask)))
-            .filter(|&(variant, ask)| !self.variant(ask, variant.slots).is_built(variant.clipping))
+            .flat_map(|census| census.asks().map(|ask| (census.clipping, ask)))
+            .filter(|&(clipping, ask)| !self.variant(ask).is_built(clipping))
             .collect();
         if missing.is_empty() {
             return;
         }
-        let build = |&(variant, ask): &(FrameVariant, PipelineAsk)| {
-            programs.build(gpu, variant.target(self.format), ask)
+        let format = self.format;
+        let build = |&(clipping, ask): &(Clipping, PipelineAsk)| {
+            programs.build(gpu, VariantTarget { format, clipping }, ask)
         };
         let built = gpu.pipeline_builds().run(&missing, build);
-        for ((variant, ask), pipeline) in missing.into_iter().zip(built) {
-            self.variant_mut(ask, variant.slots)
-                .place(variant.clipping, pipeline);
+        for ((clipping, ask), pipeline) in missing.into_iter().zip(built) {
+            self.variant_mut(ask).place(clipping, pipeline);
         }
     }
 
-    const fn variant(&self, ask: PipelineAsk, slots: AtlasSlots) -> &ClipVariant {
+    const fn variant(&self, ask: PipelineAsk) -> &ClipVariant {
         match ask {
-            PipelineAsk::Quad(draw) => self.quad.variant(draw, slots.mask),
+            PipelineAsk::Quad(draw) => self.quad.variant(draw),
             PipelineAsk::Mesh => &self.mesh,
             PipelineAsk::Image(form) => &self.image[form as usize],
             PipelineAsk::Curve => &self.curve,
-            PipelineAsk::Raster(form) => self.raster.variant(form, slots),
+            PipelineAsk::Raster(form) => self.raster.variant(form),
         }
     }
 
-    const fn variant_mut(&mut self, ask: PipelineAsk, slots: AtlasSlots) -> &mut ClipVariant {
+    const fn variant_mut(&mut self, ask: PipelineAsk) -> &mut ClipVariant {
         match ask {
-            PipelineAsk::Quad(draw) => self.quad.variant_mut(draw, slots.mask),
+            PipelineAsk::Quad(draw) => self.quad.variant_mut(draw),
             PipelineAsk::Mesh => &mut self.mesh,
             PipelineAsk::Image(form) => &mut self.image[form as usize],
             PipelineAsk::Curve => &mut self.curve,
-            PipelineAsk::Raster(form) => self.raster.variant_mut(form, slots),
+            PipelineAsk::Raster(form) => self.raster.variant_mut(form),
         }
     }
 
-    /// These pipelines as a frame of `variant` binds them, with the format's `effects` the effect
+    /// These pipelines as a frame of `clipping` binds them, with the format's `effects` the effect
     /// store built and the `atlas` group its raster and shadow draws read pages through.
     pub(crate) const fn for_frame<'a>(
         &'a self,
-        variant: FrameVariant,
+        clipping: Clipping,
         effects: &'a [ClipVariant],
         atlas: &'a wgpu::BindGroup,
     ) -> PassPipelines<'a> {
         PassPipelines {
             fmt: self,
             effects,
-            variant,
+            clipping,
             atlas,
         }
     }
@@ -225,7 +220,7 @@ pub(crate) struct PassPipelines<'a> {
     fmt: &'a FormatPipelines,
     /// At each key's [`EffectKey::slot`].
     effects: &'a [ClipVariant],
-    variant: FrameVariant,
+    clipping: Clipping,
     atlas: &'a wgpu::BindGroup,
 }
 
@@ -233,40 +228,33 @@ impl<'a> PassPipelines<'a> {
     /// These for draws that name no rounded clip, as the debug overlays' do.
     pub(crate) const fn unclipped(self) -> Self {
         Self {
-            variant: FrameVariant {
-                clipping: Clipping::Off,
-                ..self.variant
-            },
+            clipping: Clipping::Off,
             ..self
         }
     }
 
     pub(crate) const fn quad(self, draw: QuadDraw) -> &'a Pipeline {
-        self.fmt
-            .quad
-            .get(draw, self.variant.clipping, self.variant.slots.mask)
+        self.fmt.quad.get(draw, self.clipping)
     }
 
     pub(crate) const fn mesh(self) -> &'a Pipeline {
-        self.fmt.mesh.get(self.variant.clipping)
+        self.fmt.mesh.get(self.clipping)
     }
 
     pub(crate) const fn image(self, form: ShapeForm) -> &'a Pipeline {
-        self.fmt.image[form as usize].get(self.variant.clipping)
+        self.fmt.image[form as usize].get(self.clipping)
     }
 
     pub(crate) const fn curve(self) -> &'a Pipeline {
-        self.fmt.curve.get(self.variant.clipping)
+        self.fmt.curve.get(self.clipping)
     }
 
     pub(crate) const fn effect(self, key: EffectKey) -> &'a Pipeline {
-        self.effects[key.slot()].get(self.variant.clipping)
+        self.effects[key.slot()].get(self.clipping)
     }
 
     pub(crate) const fn raster(self) -> RasterPipelinePair<'a> {
-        self.fmt
-            .raster
-            .pair(self.variant.clipping, self.variant.slots, self.atlas)
+        self.fmt.raster.pair(self.clipping, self.atlas)
     }
 
     pub(crate) const fn atlas(self) -> &'a wgpu::BindGroup {

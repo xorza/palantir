@@ -7,7 +7,7 @@
 //! image.
 
 use crate::device::gpu::Gpu;
-use crate::gpu::pipeline::frame_variant::VariantTarget;
+use crate::gpu::pipeline::clip_variant::VariantTarget;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::pipeline::runs::Runs;
 use crate::gpu::pipeline::shape_template::{self, TemplateIdxs};
@@ -127,7 +127,7 @@ impl ImagePipeline {
                 )
             },
         };
-        target.variant.clipping.build(gpu, &recipe)
+        target.clipping.build(gpu, &recipe)
     }
 
     pub(crate) fn upload(&mut self, ctx: &mut GpuCtx<'_>, instances: &[ImageInstance]) {

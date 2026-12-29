@@ -1,16 +1,14 @@
-//! The raster program reads the page a quad names under every set of open slots it is built for.
+//! The raster program reads the page a quad names, by every read the pages have.
 
 use crate::device::gpu::FilledBuffer;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::atlas_textures::AtlasTextures;
 use crate::gpu::atlas::page_list::MAX_PAGES;
-use crate::gpu::atlas::page_slots::PageSlots;
 use crate::gpu::atlas::row_texture::RowTexture;
 use crate::gpu::atlas::tenant::Tenant;
-use crate::gpu::pipeline::atlas_binding::{ATLAS_GROUP, AtlasGroup, AtlasSlots};
-use crate::gpu::pipeline::clip_variant::Clipping;
-use crate::gpu::pipeline::frame_variant::FrameVariant;
+use crate::gpu::pipeline::atlas_binding::{ATLAS_GROUP, AtlasGroup};
+use crate::gpu::pipeline::clip_variant::{Clipping, VariantTarget};
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::pipeline::raster_pipeline::raster_quad::RasterQuad;
 use crate::gpu::pipeline::raster_pipeline::{RasterDraws, RasterPipeline, RasterVariants};
@@ -34,14 +32,13 @@ const fn alpha(page: u8) -> u8 {
 }
 
 /// Mask and color lists of 16² pages, one 16² item a page, so four items open pages 0 to 3; page
-/// `k` of each holds an alpha of `40 (k + 1)` in every texel. For each set of slots `s`, the
-/// pipeline built for `s` draws a white quad over every page of `s` of each kind onto a cleared
-/// target: a mask quad's alpha is its coverage, a color quad's its texel's alpha, so each 16² cell
-/// reads `40 (k + 1)` back exactly, and a quad that read another page would read another multiple.
-/// The sets: slot 0, 1 and 3 alone, where one page sits past slot 0 as a shrink leaves it, 0 and
-/// 2, and all four. A census that turns a raster builds the spun twin too.
+/// `k` of each holds an alpha of `40 (k + 1)` in every texel. One pipeline draws a white quad over
+/// each page of each kind onto a cleared target, first a texel a pixel, which reads one texel, then
+/// 8² texels over 16² px, which reads four: a mask quad's alpha is its coverage, a color quad's its
+/// texel's alpha, so each 16² cell reads `40 (k + 1)` back exactly, and a quad that read another
+/// page would read another multiple. A census that turns a raster builds the spun twin too.
 #[test]
-fn a_quad_reads_its_page_under_every_set_of_slots() {
+fn a_quad_reads_its_page_by_every_read() {
     let gpu = headless_test_gpu();
     let mut pool = AtlasPool::uniform(u32::from(SIDE), u32::from(SIDE), 0);
     pool.advance_to(1);
@@ -90,98 +87,87 @@ fn a_quad_reads_its_page_under_every_set_of_slots() {
     let group = AtlasGroup::new(&gpu, &atlas);
     let program = RasterPipeline::new(&gpu, &group.pipeline_layout(&gpu, &binding));
     let frame = FrameGroup::new(&gpu, binding, RowTexture::new(&gpu, 1).row_view());
-    let size = UVec2::new(u32::from(SIDE) * MAX_PAGES as u32, 2 * u32::from(SIDE));
-    let target = gpu.target("palantir.test.raster.slots", size);
+    let size = UVec2::new(u32::from(SIDE) * MAX_PAGES as u32, 4 * u32::from(SIDE));
+    let target = gpu.target("palantir.test.raster.pages", size);
     let mut variants = RasterVariants::NONE;
-    for bits in [0b0001, 0b0010, 0b1000, 0b0101, 0b1111] {
-        let open = PageSlots::new(bits);
-        let slots = AtlasSlots {
-            mask: open,
-            color: open,
-        };
-        let variant = FrameVariant {
-            clipping: Clipping::Off,
-            slots,
-        }
-        .target(target.texture().format());
-        program.ensure(&mut variants, &gpu, variant, RasterDraws::Flat);
-        assert!(
-            variants
-                .pair(Clipping::Off, slots, group.group())
-                .spun
-                .is_none(),
-            "a frame that turns no raster builds no spun pipeline"
-        );
-        program.ensure(&mut variants, &gpu, variant, RasterDraws::FlatAndSpun);
-        assert!(
-            variants
-                .pair(Clipping::Off, slots, group.group())
-                .spun
-                .is_some()
-        );
-        let quads: Vec<RasterQuad> = [ContentType::Mask, ContentType::Color]
-            .into_iter()
-            .enumerate()
-            .flat_map(|(row, kind)| {
-                (0..MAX_PAGES as u8)
-                    .filter(move |&page| open.holds(page))
-                    .map(move |page| RasterQuad {
-                        pos: IVec2::new(
-                            i32::from(page) * i32::from(SIDE),
-                            row as i32 * i32::from(SIDE),
-                        ),
-                        dim: U16Vec2::splat(SIDE),
-                        size: UVec2::splat(u32::from(SIDE)),
-                        uv_and_kind: RasterQuad::pack_uv(0, 0, page, kind),
-                        color: RgbaF16::WHITE,
-                        clip: ClipChain::NONE,
-                    })
+    let built = VariantTarget {
+        format: target.texture().format(),
+        clipping: Clipping::Off,
+    };
+    program.ensure(&mut variants, &gpu, built, RasterDraws::Flat);
+    let pair = variants.pair(Clipping::Off, group.group());
+    assert!(
+        pair.spun.is_none(),
+        "a frame that turns no raster builds no spun pipeline"
+    );
+    program.ensure(&mut variants, &gpu, built, RasterDraws::FlatAndSpun);
+    let pair = variants.pair(Clipping::Off, group.group());
+    assert!(pair.spun.is_some());
+
+    let rows = [
+        (ContentType::Mask, SIDE),
+        (ContentType::Color, SIDE),
+        (ContentType::Mask, SIDE / 2),
+        (ContentType::Color, SIDE / 2),
+    ];
+    let quads: Vec<RasterQuad> = rows
+        .into_iter()
+        .enumerate()
+        .flat_map(|(row, (kind, texels))| {
+            (0..MAX_PAGES as u8).map(move |page| RasterQuad {
+                pos: IVec2::new(
+                    i32::from(page) * i32::from(SIDE),
+                    row as i32 * i32::from(SIDE),
+                ),
+                dim: U16Vec2::splat(texels),
+                size: UVec2::splat(u32::from(SIDE)),
+                uv_and_kind: RasterQuad::pack_uv(0, 0, page, kind),
+                color: RgbaF16::WHITE,
+                clip: ClipChain::NONE,
             })
-            .collect();
-        let instances = gpu.create_filled_buffer(
-            FilledBuffer {
-                label: "palantir.test.raster.quads",
-                size: size_of_val(quads.as_slice()) as u64,
-                usage: wgpu::BufferUsages::VERTEX,
-            },
-            &[bytemuck::cast_slice(&quads)],
+        })
+        .collect();
+    let instances = gpu.create_filled_buffer(
+        FilledBuffer {
+            label: "palantir.test.raster.quads",
+            size: size_of_val(quads.as_slice()) as u64,
+            usage: wgpu::BufferUsages::VERTEX,
+        },
+        &[bytemuck::cast_slice(&quads)],
+    );
+    gpu.frame(|ctx| {
+        let pass = color_pass::begin(
+            ctx.encoder,
+            "palantir.test.raster.pass",
+            target.view(),
+            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
         );
-        gpu.frame(|ctx| {
-            let pass = color_pass::begin(
-                ctx.encoder,
-                "palantir.test.raster.pass",
-                target.view(),
-                wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+        let mut rec = PassRecorder::new(
+            pass,
+            ViewportPush {
+                size: size.as_vec2(),
+                origin: Vec2::ZERO,
+            },
+        );
+        rec.group(wgsl::FRAME_GROUP, frame.group());
+        rec.pipeline(pair.flat);
+        rec.group(ATLAS_GROUP, group.group());
+        rec.vertex(0, &instances);
+        rec.draw(0..4, 0..quads.len() as u32);
+    });
+    let texels = gpu.read_texture(target.texture());
+    for (row, (kind, dim)) in (0..).zip(rows) {
+        for page in 0..MAX_PAGES as u8 {
+            let at = UVec2::new(
+                u32::from(page) * u32::from(SIDE) + 8,
+                row * u32::from(SIDE) + 8,
             );
-            let mut rec = PassRecorder::new(
-                pass,
-                ViewportPush {
-                    size: size.as_vec2(),
-                    origin: Vec2::ZERO,
-                },
+            let byte = (at.y * size.x + at.x) as usize * 4 + 3;
+            assert_eq!(
+                texels[byte],
+                alpha(page),
+                "{kind:?} page {page}, {dim} texels over {SIDE} px"
             );
-            rec.group(wgsl::FRAME_GROUP, frame.group());
-            rec.pipeline(variants.pair(Clipping::Off, slots, group.group()).flat);
-            rec.group(ATLAS_GROUP, group.group());
-            rec.vertex(0, &instances);
-            rec.draw(0..4, 0..quads.len() as u32);
-        });
-        let texels = gpu.read_texture(target.texture());
-        for row in 0..2 {
-            for page in 0..MAX_PAGES as u8 {
-                let at = UVec2::new(
-                    u32::from(page) * u32::from(SIDE) + 8,
-                    row * u32::from(SIDE) + 8,
-                );
-                let byte = (at.y * size.x + at.x) as usize * 4 + 3;
-                let want = if open.holds(page) { alpha(page) } else { 0 };
-                assert_eq!(
-                    texels[byte],
-                    want,
-                    "slots {bits:#06b}, {} page {page}",
-                    ["mask", "color"][row as usize]
-                );
-            }
         }
     }
 }

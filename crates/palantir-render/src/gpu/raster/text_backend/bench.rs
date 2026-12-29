@@ -22,9 +22,8 @@ use crate::gpu::atlas::page_list::move_budget::MoveBudget;
 use crate::gpu::atlas::row_texture::RowTexture;
 use crate::gpu::atlas::{AtlasPool, PoolConfig};
 use crate::gpu::bench_gpu::{BenchGpu, TARGET_FORMAT, Timing};
-use crate::gpu::pipeline::atlas_binding::{AtlasGroup, AtlasSlots};
-use crate::gpu::pipeline::clip_variant::Clipping;
-use crate::gpu::pipeline::frame_variant::FrameVariant;
+use crate::gpu::pipeline::atlas_binding::AtlasGroup;
+use crate::gpu::pipeline::clip_variant::{Clipping, VariantTarget};
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::pipeline::raster_pipeline::{RasterDraws, RasterPipeline, RasterVariants};
 use crate::gpu::pipeline::viewport_push::ViewportPush;
@@ -200,7 +199,6 @@ struct Batch<'a> {
 struct Fixture {
     backend: TextBackend,
     program: RasterPipeline,
-    /// Built for the pool's open slots at each frame's commit.
     pipelines: RasterVariants,
     pool: AtlasPool,
     atlas: AtlasTextures,
@@ -286,11 +284,10 @@ impl Fixture {
             self.program.ensure(
                 &mut self.pipelines,
                 ctx.gpu,
-                FrameVariant {
+                VariantTarget {
+                    format: TARGET_FORMAT.get(),
                     clipping: Clipping::Off,
-                    slots: AtlasSlots::of(&self.pool),
-                }
-                .target(TARGET_FORMAT.get()),
+                },
                 RasterDraws::of(true, self.backend.turns_rasters()),
             );
             self.group.follow(ctx.gpu, &self.atlas);
@@ -328,11 +325,7 @@ impl Fixture {
             },
         );
         rec.group(wgsl::FRAME_GROUP, self.frame.group());
-        let pipelines = self.pipelines.pair(
-            Clipping::Off,
-            AtlasSlots::of(&self.pool),
-            self.group.group(),
-        );
+        let pipelines = self.pipelines.pair(Clipping::Off, self.group.group());
         for idx in 0..batches {
             self.backend.render_batch(&mut rec, idx, pipelines);
         }

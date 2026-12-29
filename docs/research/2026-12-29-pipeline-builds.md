@@ -39,8 +39,16 @@ board's raster (31, 34 and 55 ms).
 | `integration/frame/gpu/typing` | 295.3, 292.6 µs | 294.7, 287.6 |
 | `atomic/main_pass/gpu/scrolling` | 81.06, 81.03 µs | 81.67, 82.23 |
 
-On the board `gpu/theming`'s median read 6.8 ms against 6.9; its whole repaints were measured
-earlier at +2.7 to +3.1 % (`crates/palantir-render/src/gpu/AGENTS.md`, Atlases).
+On the board `gpu/theming`'s median read 6.8 ms against 6.9. Its whole repaints, the commit before
+the one shader against that commit, ABBA:
+
+| case on the board | before | after | |
+| --- | --- | --- | --- |
+| `integration/frame/gpu/scrolling` | 6.005, 6.030 ms | 6.081, 6.091 | +1.1 % |
+| `integration/frame/gpu/resizing` | 5.985, 5.992 ms | 6.048, 6.076 | +1.2 % |
+| `atomic/main_pass/gpu/scrolling` | 5.553, 5.554 ms | 5.625, 5.623 | +1.3 % |
+
+An earlier measurement gave +2.7 to +3.1 %; what moved between the two is not known.
 
 ## Frames while another thread builds
 

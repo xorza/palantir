@@ -12,7 +12,6 @@ pub use crate::gpu::atlas::atlas_format::{AtlasFormat, PerFormat};
 pub use crate::gpu::atlas::atlas_textures::AtlasTextures;
 pub use crate::gpu::atlas::page_list::move_budget::MoveBudget;
 pub use crate::gpu::atlas::page_list::{PageList, PageListConfig};
-pub use crate::gpu::atlas::page_slots::PageSlots;
 pub use crate::gpu::atlas::tenant::Tenant;
 pub use crate::gpu::atlas::{AtlasPool, PoolConfig};
 pub use crate::gpu::atlas_memory::{AtlasMemory, AtlasUse, Bytes};
