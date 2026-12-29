@@ -465,11 +465,14 @@ do not compare.
   `atomic/record/cpu/partial` 105.0 to 98.9 µs, `scrolling` 105.4 to 99.4 µs, `frame` the same;
   `integration/damage/cpu/single_button_change` 349 to 333 µs.
 - **The cascade writes a node's paint rows into the arena itself**, over the old ones while their
-  count holds, through an enum of the two ways, append and patch: `atomic/cascade/cpu/transform`
-  35.3 to 34.0 µs, `paint_only` 685 to 651 ns, `full_rebuild` 36.0 to 36.9 µs. Refused, for code a
-  person follows from top to bottom: a closure for the store, so each way compiles apart
-  (`transform` 25.1 µs, `integration/frame/cpu/scrolling` 184.8 µs of 195.8); rows appended to the
-  arena's end and copied back, slower than either.
+  count holds, through an enum of the two ways, append and patch. The walk over a node's paint and
+  its two callers are `inline(always)`, so each way compiles apart with its variant known:
+  `atomic/cascade/cpu/transform` 34.2 to 24.7 µs, `full_rebuild` 36.9 to 27.8 µs, `paint_only` 650
+  to 616 ns; `integration/frame/cpu/scrolling` −4.7 %, `typing` −3.9 %, `resizing` −3.7 %,
+  `alternating` −2.9 %, `theming` −1.6 %, the rest under 1 %. `inline(always)` on the walk alone
+  leaves `full_rebuild` at 35.5 µs, and `#[inline]` on it changes nothing. Refused: a closure for
+  the store, as fast and harder to follow; rows appended to the arena's end and copied back, slower
+  than either.
 - **A cut label's shape is keyed by what it shows** (`TextCut`), not by the width that came to it, so
   every width and fit that cut alike are one buffer, one encoded run and no damage:
   `atomic/text_shape/cpu/resize_drag/frame` 23.0 to 3.8 µs. The key grows from 24 to 32 bytes.

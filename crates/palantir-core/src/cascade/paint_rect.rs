@@ -168,6 +168,7 @@ pub(super) struct PaintRectCtx<'a> {
 
 impl PaintRectCtx<'_> {
     /// Append the node's rows to `arena` as its span. Returns [`Self::compute_paint_rect`]'s rect.
+    #[inline(always)]
     pub(super) fn append(self, arena: &mut PaintArena) -> Rect {
         let node = self.node.idx();
         let start = arena.rows.len() as u32;
@@ -179,6 +180,7 @@ impl PaintRectCtx<'_> {
     /// Overwrite the node's rows in `arena` in place. Returns [`Self::compute_paint_rect`]'s rect,
     /// or `None` when the node now has another count of rows: its span is then half written, no
     /// other one is touched, and the plane is to be repacked.
+    #[inline(always)]
     pub(super) fn patch(self, arena: &mut PaintArena) -> Option<Rect> {
         let span = arena.node_spans[self.node.idx()];
         let mut count = 0;
@@ -208,6 +210,9 @@ impl PaintRectCtx<'_> {
     /// that container's visible rect: the encoder culls on it, while damage must not invent pixels.
     /// [`PaintSpan::push`] keeps union and rows in lockstep; child markers bypass it, and the
     /// clip-only branch is the one fold-without-push.
+    // Inlined into each caller, where the variant of `rows` is known, so each way compiles apart. It
+    // is too long for the compiler to do so by itself.
+    #[inline(always)]
     pub(super) fn compute_paint_rect(self, rows: Rows<'_>) -> Rect {
         let Self {
             tree,
