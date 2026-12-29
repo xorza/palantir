@@ -1,0 +1,272 @@
+//! What a host builds ahead of its frames, on a worker.
+
+use std::convert::Infallible;
+use std::sync::mpsc::{self, Sender};
+
+use glam::{UVec2, Vec2};
+
+use crate::host::host_core::HostCore;
+use crate::host::host_core::tests::OPTIONS;
+use crate::host::system_preferences::SystemPreferences;
+use crate::host::window_frames::WindowFrames;
+use crate::host::window_frames::frame_spec::{FrameSpec, TargetKey};
+use crate::host::window_frames::presenter::built_frame::CpuFrame;
+use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
+use palantir_core::internals::Ui;
+use palantir_core::parts::Worker;
+use palantir_core::suite_internals::{ONE_COLOR, Under};
+use palantir_core::{
+    Assets, Chrome, ClipMode, Configure, DebugOverlayConfig, Gradient, IconPaint, IconTable, Image,
+    ImagePaint, Mesh, MotionRole, PaintAnimation, Rect, RgbaF32, Shadow, Shape, SizeSpec, SrgbaU8,
+    Stroke, TextShaper, WindowSettings, WindowToken,
+};
+use palantir_render::internals::{HiddenFragments, TestGpu, isolated_headless_test_gpu};
+use palantir_render::parts::{AheadBuilds, OwnedTarget};
+use palantir_render::{Gpu, TargetFormat};
+use palantir_widgets::Panel;
+
+const FORMAT: TargetFormat = TargetFormat::RGBA8_SRGB;
+
+/// `gpu`'s handles as a device that shades what a frame hides, so every device draws through the
+/// same 14 pipelines, two halves each.
+fn shaded(gpu: &TestGpu) -> Gpu {
+    let mut handles = gpu.handles();
+    handles.hide_fragments_as(HiddenFragments::Shaded);
+    handles
+}
+
+/// Whether a host on `gpu` leaves builds to a worker: not on OpenGL, whose one context a build
+/// holds from the frame, so that host builds up front as one with no worker does.
+fn takes_worker(gpu: &TestGpu) -> bool {
+    gpu.device().adapter_info().backend != wgpu::Backend::Gl
+}
+
+/// A window of a host, its app and its target.
+struct Rig {
+    core: HostCore,
+    window: WindowFrames<Infallible>,
+    target: OwnedTarget,
+}
+
+impl Rig {
+    fn new(gpu: &TestGpu, ahead: AheadBuilds) -> Self {
+        let mut core = HostCore::new(
+            shaded(gpu),
+            &OPTIONS,
+            TextShaper::test_mono(),
+            SystemPreferences::NONE,
+            ahead,
+        );
+        Self {
+            window: core.open(WindowToken(0), PresentStrategy::BackbufferCopy),
+            target: Self::target(gpu),
+            core,
+        }
+    }
+
+    fn target(gpu: &TestGpu) -> OwnedTarget {
+        OwnedTarget::window(gpu, "palantir.test.ahead", UVec2::splat(96), FORMAT)
+    }
+
+    fn reopen(&mut self, gpu: &TestGpu) {
+        self.core.device.reopen(shaded(gpu), &mut self.core.cpu);
+        self.window.attach(&self.core.device.backend);
+        self.target = Self::target(gpu);
+    }
+
+    fn frame(&mut self, settings: WindowSettings, record: impl Fn(&mut Ui)) -> Image {
+        let target = self.target.as_target();
+        let CpuFrame { built, .. } = self.window.paint(
+            self.core.cpu.paint_ctx(&mut self.core.device),
+            FrameSpec::at_rest(TargetKey::of(target)),
+            &mut Under { settings, record },
+        );
+        let built = built.expect("each frame draws another scene");
+        let _ = self
+            .window
+            .submit(&mut self.core.device.backend, target, built);
+        self.target.read_back()
+    }
+
+    fn one_box(&mut self) -> Image {
+        self.frame(WindowSettings::default(), |ui: &mut Ui| {
+            ui.add_shape(
+                Shape::rect().at(Rect::new(4.0, 4.0, 8.0, 8.0)),
+                RgbaF32::WHITE,
+            );
+        })
+    }
+
+    /// Everything the pipelines of a format draw, in a rounded clip, under the outline of the
+    /// damage, which takes no clip.
+    fn everything(&mut self) -> Image {
+        let settings = WindowSettings {
+            debug_overlay: DebugOverlayConfig {
+                damage_rect: true,
+                ..DebugOverlayConfig::default()
+            },
+            ..WindowSettings::default()
+        };
+        let mut assets = Assets::new(self.core.cpu.resources.clone());
+        let icons = assets.load_icons(IconTable::from_svgs([("mark", ONE_COLOR)]).unwrap());
+        let mark = icons.by_name("mark").unwrap();
+        let mut texels = Image::blank(UVec2::ONE);
+        texels.texels_mut().fill(SrgbaU8::hex(0x2f_6fd0));
+        let image = assets.load_image(&texels).unwrap();
+        let mut mesh = Mesh::with_capacity(3, 3);
+        let [a, b, c] = [(4.0, 60.0), (24.0, 60.0), (4.0, 80.0)]
+            .map(|(x, y)| mesh.add_vertex(Vec2::new(x, y), RgbaF32::WHITE));
+        mesh.add_triangle(a, b, c);
+        let triangle = |x: f32, y: f32| {
+            let at = Vec2::new(x, y);
+            Shape::triangle(at, at + Vec2::X * 16.0, at + Vec2::Y * 16.0)
+        };
+        self.frame(settings, |ui: &mut Ui| {
+            let gradient = || Gradient::horizontal([RgbaF32::WHITE, RgbaF32::BLACK]);
+            Panel::canvas()
+                .id_salt("clip")
+                .size(SizeSpec::FILL)
+                .chrome(Chrome::rounded(RgbaF32::hex(0x4c_d3ff), 12.0))
+                .clip(ClipMode::Rounded)
+                .show(ui, |ui| {
+                    // A sharp box: the general shadow with no blur, then the tables, then the wide
+                    // ones from a σ of 4 px.
+                    for (y, blur) in [(44.0, 0.0), (60.0, 2.0), (76.0, 10.0)] {
+                        ui.add_shape(
+                            Shape::rect().at(Rect::new(48.0, y, 40.0, 8.0)),
+                            Shadow {
+                                color: RgbaF32::BLACK,
+                                blur,
+                                ..Shadow::NONE
+                            },
+                        );
+                    }
+                    ui.add_shape(
+                        Shape::rect().at(Rect::new(4.0, 4.0, 16.0, 16.0)),
+                        gradient(),
+                    );
+                    ui.add_shape(triangle(24.0, 4.0), RgbaF32::BLACK);
+                    ui.add_shape(triangle(44.0, 4.0), gradient());
+                    ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE);
+                    ui.add_shape(
+                        Shape::rect().at(Rect::new(4.0, 24.0, 16.0, 16.0)),
+                        ImagePaint::new(image.clone()),
+                    );
+                    ui.add_shape(
+                        Shape::circle().at(Rect::new(24.0, 24.0, 16.0, 16.0)),
+                        ImagePaint::new(image.clone()),
+                    );
+                    ui.add_shape(triangle(44.0, 24.0), ImagePaint::new(image.clone()));
+                    ui.add_shape(
+                        Shape::line(Vec2::new(64.0, 4.0), Vec2::new(90.0, 30.0)),
+                        Stroke::new(RgbaF32::BLACK, 3.0),
+                    );
+                    ui.add_shape(
+                        Shape::rect().at(Rect::new(28.0, 60.0, 12.0, 12.0)),
+                        IconPaint::new(mark),
+                    )
+                    .unwrap()
+                    .animate(PaintAnimation::turn(0.1, 1.0).with_motion(MotionRole::Essential));
+                });
+        })
+    }
+
+    fn build_ahead(&mut self, worker: &Worker) {
+        self.core.device.backend.build_ahead(worker);
+    }
+
+    fn built(&self) -> usize {
+        self.core.device.backend.format_pipelines(FORMAT).built()
+    }
+}
+
+/// Have `worker` wait until the sender is used or dropped.
+fn hold(worker: &Worker) -> Sender<()> {
+    let (release, held) = mpsc::channel::<()>();
+    worker.start(move || {
+        let _ = held.recv();
+    });
+    release
+}
+
+/// Wait until `worker` ran all it has.
+fn drain(worker: &Worker) {
+    let (done, ends) = mpsc::channel();
+    worker.start(move || done.send(()).unwrap());
+    ends.recv().unwrap();
+}
+
+/// With a worker, a first frame waits for the one pipeline it draws through, where a host with
+/// none builds the common 20 first. The next draws what a host with all of it built draws, while
+/// the builds all wait and while they run, and the worker then has all 28. A new device starts
+/// over: its first frame, clipped under an outline that is not, builds the clipped half of all 14
+/// and that box's other. OpenGL builds the 20 first, then the clipped half of the 4 rare ones as
+/// they are drawn.
+#[test]
+fn a_worker_builds_what_no_frame_drew() {
+    let gpu = isolated_headless_test_gpu();
+    let mut plain = Rig::new(&gpu, AheadBuilds::UpFront);
+    let one_box = plain.one_box();
+    assert_eq!(plain.built(), 20);
+    let everything = plain.everything();
+    assert_eq!(plain.built(), 24);
+    let (first, drawn, all) = if takes_worker(&gpu) {
+        (1, 15, 28)
+    } else {
+        (20, 24, 24)
+    };
+
+    for held in [true, false] {
+        let worker = Worker::new("test-worker");
+        let release = held.then(|| hold(&worker));
+        let mut rig = Rig::new(&gpu, AheadBuilds::OnWorker);
+        assert_eq!(rig.one_box(), one_box, "held: {held}");
+        assert_eq!(rig.built(), first, "held: {held}");
+        rig.build_ahead(&worker);
+        assert_eq!(rig.everything(), everything, "held: {held}");
+        if held {
+            assert_eq!(rig.built(), drawn, "the worker began none");
+        }
+        drop(release);
+        drain(&worker);
+        assert_eq!(rig.built(), all, "held: {held}");
+
+        let next = isolated_headless_test_gpu();
+        rig.reopen(&next);
+        assert_eq!(rig.everything(), everything, "held: {held}");
+        assert_eq!(rig.built(), drawn, "what the frame drew alone");
+        rig.build_ahead(&worker);
+        drain(&worker);
+        assert_eq!(rig.built(), all, "held: {held}");
+    }
+}
+
+/// The quad that dims what a partial frame left takes no clip in a frame whose draws take one: a
+/// whole frame of one clipped box builds the clipped half alone, and the partial one that recolors
+/// the box and dims the rest the other half too. OpenGL has the 20 throughout.
+#[test]
+fn a_partial_frame_builds_the_quad_it_dims_by() {
+    let gpu = isolated_headless_test_gpu();
+    let mut rig = Rig::new(&gpu, AheadBuilds::OnWorker);
+    let settings = WindowSettings {
+        debug_overlay: DebugOverlayConfig {
+            dim_undamaged: true,
+            ..DebugOverlayConfig::default()
+        },
+        ..WindowSettings::default()
+    };
+    let takes_worker = takes_worker(&gpu);
+    for (color, built) in [(RgbaF32::WHITE, 1), (RgbaF32::BLACK, 2)] {
+        rig.frame(settings.clone(), |ui: &mut Ui| {
+            Panel::canvas()
+                .id_salt("clip")
+                .size(SizeSpec::FILL)
+                .chrome(Chrome::rounded(RgbaF32::hex(0x4c_d3ff), 12.0))
+                .clip(ClipMode::Rounded)
+                .show(ui, |ui| {
+                    ui.add_shape(Shape::rect().at(Rect::new(0.0, 0.0, 8.0, 8.0)), color);
+                });
+        });
+        assert_eq!(rig.built(), if takes_worker { built } else { 20 });
+    }
+}

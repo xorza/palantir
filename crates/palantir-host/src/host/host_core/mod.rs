@@ -11,7 +11,7 @@ use crate::host::system_preferences::SystemPreferences;
 use palantir_core::TextShaper;
 use palantir_core::parts::{EffectRegistry, ImageRegistry, UiResources};
 use palantir_render::Gpu;
-use palantir_render::parts::WgpuImageStore;
+use palantir_render::parts::{AheadBuilds, WgpuImageStore};
 
 /// A host's two halves, each its own type, so a host that always paints holds a device by
 /// construction and a harness that paints nothing holds the [`HostCpu`] alone.
@@ -23,12 +23,15 @@ pub(super) struct HostCore {
 
 impl HostCore {
     /// The CPU half over `shaper`, then the device half on `gpu`, as
-    /// [`HostDevice::reopen`] builds it again.
+    /// [`HostDevice::reopen`] builds it again. A host that lends a worker after each frame
+    /// ([`WgpuBackend::build_ahead`](palantir_render::parts::WgpuBackend::build_ahead)) passes
+    /// [`AheadBuilds::OnWorker`].
     pub(super) fn new(
         gpu: Gpu,
         options: &HostOptions,
         shaper: TextShaper,
         preferences: SystemPreferences,
+        ahead: AheadBuilds,
     ) -> Self {
         let image_store = Rc::new(WgpuImageStore::default());
         let mut cpu = HostCpu::over(
@@ -44,6 +47,7 @@ impl HostCore {
         let spec = BackendSpec {
             image_store,
             timing: options.timing,
+            ahead,
         };
         let device = HostDevice::new(spec, gpu, &mut cpu);
         Self { cpu, device }

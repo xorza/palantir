@@ -23,9 +23,11 @@ use palantir_core::{
     SizeSpec, SrgbaU8, TextShaper, Waker, WindowSettings, WindowToken,
 };
 use palantir_render::internals::{headless_test_gpu, isolated_headless_test_gpu};
-use palantir_render::parts::{FrameTiming, OwnedTarget, PresentDamage, Route};
+use palantir_render::parts::{AheadBuilds, FrameTiming, OwnedTarget, PresentDamage, Route};
 use palantir_render::{Gpu, TargetFormat};
 use palantir_widgets::{Block, Panel};
+
+mod ahead_builds;
 
 /// What every test core is built with: bundled fonts, no GPU timing.
 const OPTIONS: HostOptions = HostOptions::new(FontScope::Bundled);
@@ -54,6 +56,7 @@ fn each_window_reads_its_own_gpu_sample() {
         &OPTIONS,
         TextShaper::test_mono(),
         SystemPreferences::NONE,
+        AheadBuilds::UpFront,
     );
     let mut drawn = core.open(WindowToken(0), PresentStrategy::BackbufferCopy);
     let idle = core.open::<Infallible>(WindowToken(1), PresentStrategy::BackbufferCopy);
@@ -91,6 +94,7 @@ fn a_frame_submits_what_draws_on_a_device_that_lives() {
         &OPTIONS,
         TextShaper::test_mono(),
         SystemPreferences::NONE,
+        AheadBuilds::UpFront,
     );
     let target = OwnedTarget::window(
         &gpu,
@@ -149,6 +153,7 @@ fn a_painted_frame_answers_the_pixels_it_changed() {
         &OPTIONS,
         TextShaper::test_mono(),
         SystemPreferences::NONE,
+        AheadBuilds::UpFront,
     );
     let target = OwnedTarget::window(
         &gpu,
@@ -253,6 +258,7 @@ fn a_debug_mark_goes_with_its_flag() {
             &OPTIONS,
             TextShaper::test_mono(),
             SystemPreferences::NONE,
+            AheadBuilds::UpFront,
         );
         let mut window = core.open(WindowToken(0), strategy);
         let mut unmarked = core.open(WindowToken(1), strategy);
@@ -343,6 +349,7 @@ fn a_closing_window_gives_back_its_cutout_tables() {
         &OPTIONS,
         TextShaper::test_mono(),
         SystemPreferences::NONE,
+        AheadBuilds::UpFront,
     );
     let size = UVec2::splat(512);
     let spec = FrameSpec::at_rest(TargetKey {
@@ -394,6 +401,7 @@ fn an_attach_keeps_the_timing_and_the_image_store() {
             &options,
             TextShaper::test_mono(),
             SystemPreferences::NONE,
+            AheadBuilds::UpFront,
         );
         let store = Rc::clone(core.device.backend.image_store());
         first.lose();
@@ -447,6 +455,7 @@ fn attaching_a_new_device_reaches_every_window() {
         &OPTIONS,
         TextShaper::test_mono(),
         SystemPreferences::NONE,
+        AheadBuilds::UpFront,
     );
     let mut windows = [
         core.open(WindowToken(0), PresentStrategy::BackbufferCopy),
@@ -481,6 +490,7 @@ fn two_windows_take_turns_on_one_backend() {
         &OPTIONS,
         TextShaper::test_mono(),
         SystemPreferences::NONE,
+        AheadBuilds::UpFront,
     );
     let mut windows = [
         core.open(WindowToken(0), PresentStrategy::BackbufferCopy),
@@ -562,6 +572,7 @@ impl Pair {
             &OPTIONS,
             TextShaper::test_mono(),
             SystemPreferences::NONE,
+            AheadBuilds::UpFront,
         );
         let windows =
             [0, 1].map(|token| core.open(WindowToken(token), PresentStrategy::BackbufferCopy));

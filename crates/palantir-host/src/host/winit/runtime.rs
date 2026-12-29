@@ -29,7 +29,8 @@ use palantir_core::{
     App, Assets, ColorScheme, SystemScale, WindowCommand, WindowConfig, WindowToken,
 };
 use palantir_render::parts::{
-    DeviceFloor, FirstWindow, SurfaceManager, SurfaceStartError, SurfaceStartup, WindowSurface,
+    AheadBuilds, DeviceFloor, FirstWindow, SurfaceManager, SurfaceStartError, SurfaceStartup,
+    WindowSurface,
 };
 
 /// The most frames one event runs to settle the focus: one reads what the person did before it, one
@@ -53,10 +54,6 @@ pub(super) struct WinitRuntime<T: App + 'static> {
     system: SystemFollow,
     /// What the host does ahead of its need. Last, so the end of a session does not wait for the
     /// job that runs.
-    #[expect(
-        dead_code,
-        reason = "only the font scan runs on it, before the host stands"
-    )]
     worker: Worker,
 }
 
@@ -110,7 +107,7 @@ impl<T: App + 'static> WinitRuntime<T> {
         })?;
         let shaper =
             options.shaper_or_else(|| scan.expect("a scan runs when no shaper is set").join());
-        let mut core = HostCore::new(gpu, options, shaper, system.held());
+        let mut core = HostCore::new(gpu, options, shaper, system.held(), AheadBuilds::OnWorker);
         let place = WindowPlace {
             placement,
             restored_size: config.window.inner_size,
@@ -323,8 +320,11 @@ impl<T: App + 'static> WinitRuntime<T> {
             // Lost before the frame or found by its submit or present: every window shows its last
             // frame, which no wake of its own replaces.
             self.wake_for_recovery();
-        } else if win.is_surface_lost() {
-            win.renew_surface(&self.surfaces);
+        } else {
+            if win.is_surface_lost() {
+                win.renew_surface(&self.surfaces);
+            }
+            self.core.device.backend.build_ahead(&self.worker);
         }
         if single_window {
             tracy::mark_main_frame();

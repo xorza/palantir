@@ -1,11 +1,13 @@
 //! [`BuildCell`]: a value built once, by whichever thread needs it first.
 
+use palantir_core::parts::Worker;
 use std::sync::{Arc, OnceLock};
 
 /// A place a frame or a worker fills, whichever comes first: [`OnceLock`] runs one build of
-/// several and has the others wait for it. The table it sits in owns it; a build running elsewhere
-/// holds it too, as two threads can fill it. Not `Clone`, as a table filled by cloning would hold
-/// one cell many times.
+/// several and has the others wait for it, so a frame never waits behind another job. The table it
+/// sits in owns it, and a queued job holds it weakly: once a reloaded effect or a lost device drops
+/// its cells, their jobs build nothing. Not `Clone`, as a table filled by cloning would hold one
+/// cell many times.
 ///
 /// A build that panics leaves the cell empty, so the next to need it builds it and meets the panic
 /// itself. Refused: `LazyLock`, which boxes a build into every cell and which a panic poisons; a
@@ -37,10 +39,23 @@ impl<T> BuildCell<T> {
     }
 }
 
+impl<T: Send + Sync + 'static> BuildCell<T> {
+    /// Have `worker` fill the cell in its turn, where nothing has by then and the cell still
+    /// stands.
+    pub(crate) fn build_ahead(&self, worker: &Worker, build: impl FnOnce() -> T + Send + 'static) {
+        let cell = Arc::downgrade(&self.0);
+        worker.start(move || {
+            if let Some(cell) = cell.upgrade() {
+                cell.get_or_init(build);
+            }
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::gpu::resource::build_cell::BuildCell;
-    use palantir_core::parts::thread;
+    use palantir_core::parts::{Worker, thread};
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::mpsc;
 
@@ -71,5 +86,34 @@ mod tests {
         assert_eq!((value, others.into_inner()), (7, 0));
         assert_eq!(building.join().unwrap(), 7);
         assert_eq!(cell.get(), Some(&7));
+    }
+
+    /// While a job holds the worker, a cell queued behind it is dropped and another filled by its
+    /// reader: neither job builds. The third's does, and leaves its 3.
+    #[test]
+    fn a_job_builds_only_a_cell_that_stands_empty() {
+        let worker = Worker::new("test-worker");
+        let (release, held) = mpsc::channel::<()>();
+        worker.start(move || held.recv().unwrap());
+        let (dropped, filled, empty) = (
+            BuildCell::default(),
+            BuildCell::default(),
+            BuildCell::default(),
+        );
+        let (built, builds) = mpsc::channel();
+        for (value, cell) in [(1, &dropped), (2, &filled), (3, &empty)] {
+            let built = built.clone();
+            cell.build_ahead(&worker, move || {
+                built.send(value).unwrap();
+                value
+            });
+        }
+        drop((built, dropped));
+        assert_eq!(filled.get_or_build(|| 20), &20);
+        assert_eq!(empty.get(), None, "still queued");
+        release.send(()).unwrap();
+        assert_eq!(builds.into_iter().collect::<Vec<_>>(), [3]);
+        assert_eq!(empty.get_or_build(|| 30), &3);
+        assert_eq!(filled.get(), Some(&20));
     }
 }

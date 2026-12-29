@@ -197,6 +197,31 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   calls. One thread waits for everything a platform's `SystemWatch` follows, and none where the
   system calls back by itself, as macOS does. Refused: a thread for each source, which sleeps
   beside the others.
+- **One worker does ahead of time what would stall a frame** (`common::worker`): a winit host's
+  `palantir-worker` scans the fonts, then builds the pipelines no frame has drawn. Work moves there
+  only where a frame can go on without it; what a frame needs now it does itself, split over all
+  cores by `thread::map_each`, or waits for where the worker has begun it. Bevy keeps the same two
+  apart, as a pool for work "that may span across multiple frames"
+  ([`AsyncComputeTaskPool`](https://docs.rs/bevy/latest/bevy/tasks/struct.AsyncComputeTaskPool.html))
+  and one for work due in the frame. One thread, first in, first out, as no frame waits for the
+  queue, with room for every pipeline of two formats and 200 effects; iced has one as well
+  ([`cache.rs`](https://github.com/iced-rs/iced/blob/master/wgpu/src/image/cache.rs)). Refused: to
+  skip a draw until its pipeline is ready, as Bevy does
+  ([`get_render_pipeline`](https://docs.rs/bevy/latest/bevy/render/render_resource/struct.PipelineCache.html))
+  and Unreal by default
+  ([PSO precaching](https://dev.epicgames.com/documentation/en-us/unreal-engine/pso-precaching-for-unreal-engine)),
+  which shows a window with no text; an enum of all jobs, which would have core name render's types;
+  a `Future`, which needs an executor; one the backend owns, which a lost device would end; an app's
+  jobs on it, as a long one would hold up palantir's and `Window::waker` serves an app's own thread.
+  Cost: a quit waits for the job that runs, up to 10 s on a single-board computer's first launch.
+- **SVG icons and glyphs rasterize in the frame**, as their size is known only there and late they
+  would leave a hole: 0.01 to 0.4 ms for an icon
+  (`docs/research/2026-12-29-pipeline-builds.md`). iced rasterizes SVGs in the frame beside its
+  image worker too ([`vector.rs`](https://github.com/iced-rs/iced/blob/master/wgpu/src/image/vector.rs)).
+  Cost: one drawn at 1024 px takes 3 to 4 ms of its first frame on a laptop.
+- **Work a person waits to see takes a `Worker` of its own**, under another name, as a text
+  editor's parses or a PNG's decode: on a first launch it would queue behind the pipelines, about a
+  minute on a single-board computer.
 - **Logs go through `log`**, the facade wgpu and winit already log through, so an app's logger,
   or `tracing` through its `log` bridge, gets palantir's records beside theirs. Refused: `tracing`
   itself, three crates more for events alone, as palantir opens no span.

@@ -1,9 +1,9 @@
 # Pipeline builds and asset loads (2026-12-29)
 
-What a build or a load costs, and what frames cost while another thread builds, behind
-`docs/proposals/background-worker.md`. Hosts: a recent Apple laptop, Metal; the board, a
-single-board computer with a V3D GPU, Vulkan (`v3dv`). wgpu 31.0.1. One run a figure unless it
-says otherwise.
+What a build or a load costs, and what frames cost while another thread builds, behind the worker
+(`AGENTS.md`) and `crates/palantir-render/src/gpu/AGENTS.md`, Pipelines. Hosts: a recent Apple
+laptop, Metal; the board, a single-board computer with a V3D GPU, Vulkan (`v3dv`). wgpu 31.0.1. One
+run a figure unless it says otherwise.
 
 ## One pipeline, with nothing in the driver's cache
 
@@ -66,7 +66,37 @@ ABBA, both runs of each.
 - wgpu-core's `create_render_pipeline` takes no lock around the driver's call; on OpenGL the
   backend holds its one context for the whole build, and another thread's wait for it panics after
   1 s on Windows and 6 s on EGL (`wgpu-hal`, `gles/wgl.rs`, `gles/egl.rs`).
-- Not measured: a desktop GPU, Windows, a build of a shadow beside frames on the board.
+- Not measured: a desktop GPU, Windows.
+
+## The first window, before and after the worker
+
+The showcase in a window, the commit before the work against the last of it, a frame asked for at
+each refresh. *Cold* is nothing in the driver's cache: on the laptop a changed shader text, four
+runs each; on the board Mesa's cache off, two runs each. Times are of the frame's work on the CPU,
+its waits for builds among it, not the GPU's.
+
+| host | first frame, before | after | worker through, from the start |
+| --- | --- | --- | --- |
+| laptop, cold | 607 to 622 ms | 173 to 177 ms | 2.9 s |
+| laptop, warm | 13 to 15 ms | 7 to 9 ms | 0.08 to 0.09 s |
+| board, cold | 21.0 s | 2.3 s | 57 s |
+| board, warm | 77 to 99 ms | 52 to 63 ms | 0.25 to 0.28 s |
+
+- **No frame after the first waited for the worker.** The slowest while it built, the general shadow
+  among it, took 0.5 to 0.6 ms on the laptop and 0.7 and 1.5 ms on the board, whose median is 0.3.
+- One cold run on the board before the work showed its first frame 69 s after the start, 48 of them
+  ahead of the frame; the next took 21.1 s in all. The cause is not known.
+
+## A page that opens, before and after the one shader
+
+`cargo frame-times`' `gpu/theming`, 2,000 frames, nothing in the driver's cache; the slowest frame.
+
+| host | before | after |
+| --- | --- | --- |
+| laptop, three runs each | 97 to 99 ms, frame 1677, which opens a page | 1.9 to 2.0 ms |
+| board, two runs each | 51 and 53 ms, frame 1677 | 26.5 and 26.7 ms, frame 1410 |
+
+Frame 1410 builds nothing: it takes 26 ms with the driver's cache on too, before and after.
 
 ## Loads, on the laptop
 

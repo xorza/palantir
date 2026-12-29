@@ -12,7 +12,7 @@ use crate::host::realtime_clock::RealtimeClock;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
 use palantir_core::{ColorScheme, FontScope, Reductions, SystemScale, TextShaper};
 use palantir_render::Gpu;
-use palantir_render::parts::FrameTiming;
+use palantir_render::parts::{AheadBuilds, FrameTiming};
 
 /// Seals offscreen policy before allocating the backend and the window's frames.
 #[derive(Debug)]
@@ -144,8 +144,13 @@ impl<A: 'static> OffscreenHostBuilder<A> {
         let options = &self.settings.options;
         let fonts = options.fonts;
         let shaper = options.shaper_or_else(|| TextShaper::with_fonts(fonts));
-        let HostCore { cpu, device } =
-            HostCore::new(self.gpu, options, shaper, self.settings.preferences);
+        let HostCore { cpu, device } = HostCore::new(
+            self.gpu,
+            options,
+            shaper,
+            self.settings.preferences,
+            AheadBuilds::UpFront,
+        );
         // No size: the host learns its target with the first frame.
         let mut window = HeadlessWindow::open(
             cpu,

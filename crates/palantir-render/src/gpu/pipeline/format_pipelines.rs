@@ -20,20 +20,20 @@ use crate::gpu::resource::pipeline_recipe::{Pipeline, PipelineRecipe};
 use crate::renderer::render_buffer::effect_draw_row::EffectKey;
 use crate::renderer::render_buffer::fill_form::{FillBrush, FillForm};
 use crate::renderer::render_buffer::shape_form::ShapeForm;
+use palantir_core::parts::Worker;
 
 /// All render pipelines for one swapchain format, keyed in the backend by
 /// [`TargetFormat`](crate::gpu::texel::TargetFormat).
 ///
-/// [`Self::new`] builds what most apps draw, both halves of each, and a frame whose census asks for
-/// another builds it then ([`Self::ensure`]). On a driver's cold cache one pipeline takes about
-/// 100 ms to compile, so the first menu, with its shadow and its rounded clip, would freeze the
-/// window for 0.4 s (`docs/PERF.md`, "The pipelines are built up front, side by side"). Flutter's
-/// Impeller builds its pipelines up front for the same reason
+/// A frame builds what it draws and the set lacks ([`Self::ensure`]), and the rest is built ahead
+/// of it, as [`AheadBuilds`](crate::device::ahead_builds::AheadBuilds) says: on a driver's cold
+/// cache one pipeline takes from 0.1 s on a laptop to 10 on a single-board computer, so the first
+/// menu, with its shadow and its rounded clip, would freeze its window. Flutter's Impeller builds
+/// its pipelines ahead for the same reason
 /// ([README](https://github.com/flutter/flutter/blob/master/engine/src/flutter/impeller/README.md)).
 /// Refused: each on the first frame that draws it; one a frame ahead of its use, each of which
-/// drops the frames it takes; a thread that builds on while frames run, as a frame that needs one
-/// not yet built waits all the same. Cost: an app with no shadow and no rounded clip builds them
-/// for nothing, and OpenGL, which builds in turn, opens its first window later.
+/// drops the frames it takes; all of them before the first window, which then opens that much
+/// later. Cost: an app with no shadow and no rounded clip builds them for nothing.
 #[derive(Debug)]
 pub struct FormatPipelines {
     format: wgpu::TextureFormat,
@@ -73,7 +73,7 @@ pub(crate) struct PipelineCensus {
 }
 
 /// One pipeline a census asks for.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PipelineAsk {
     Quad(QuadDraw),
     Mesh,
@@ -107,6 +107,18 @@ impl PipelineCensus {
         }
     }
 
+    /// What the damage overlays draw: solid quads, under no clip whatever the frame's.
+    pub(crate) fn overlays() -> Self {
+        Self {
+            clipping: Clipping::Off,
+            quads: QuadDraws::from([QuadDraw::Fill(FillForm::BOX_SOLID)]),
+            meshes: false,
+            images: [false; ShapeForm::ALL.len()],
+            curves: false,
+            rasters: RasterDraws::None,
+        }
+    }
+
     fn asks(self) -> impl Iterator<Item = PipelineAsk> {
         let images = ShapeForm::ALL.into_iter().zip(self.images);
         self.quads
@@ -125,6 +137,31 @@ impl PipelineCensus {
     }
 }
 
+impl PipelineAsk {
+    /// What few apps draw.
+    const RARE: [Self; 4] = [
+        Self::Quad(QuadDraw::Fill(FillForm::new(
+            ShapeForm::Triangle,
+            FillBrush::Gradient,
+        ))),
+        Self::Image(ShapeForm::Box),
+        Self::Image(ShapeForm::Triangle),
+        Self::Raster(RasterForm::Spun),
+    ];
+
+    /// All a device of `hidden` draws through, in the order a worker builds them: what most apps
+    /// draw, with the general shadow, which takes three times as long as any other, last of it,
+    /// then the rare.
+    fn ahead(hidden: HiddenFragments) -> impl Iterator<Item = Self> {
+        const SLOWEST: PipelineAsk = PipelineAsk::Quad(QuadDraw::Shadow(ShadowEntry::General));
+        PipelineCensus::common(Clipping::Off, hidden)
+            .asks()
+            .filter(|&ask| ask != SLOWEST)
+            .chain([SLOWEST])
+            .chain(Self::RARE)
+    }
+}
+
 impl Programs {
     fn recipe(&self, target: VariantTarget, ask: PipelineAsk) -> PipelineRecipe {
         match ask {
@@ -138,21 +175,44 @@ impl Programs {
 }
 
 impl FormatPipelines {
-    pub(crate) fn new(gpu: &Gpu, format: wgpu::TextureFormat, programs: &Programs) -> Self {
-        let pipelines = Self {
+    /// The set of `format`, none of it built.
+    pub(crate) fn new(format: wgpu::TextureFormat) -> Self {
+        Self {
             format,
             quad: QuadVariants::default(),
             mesh: ClipVariant::default(),
             image: Default::default(),
             curve: ClipVariant::default(),
             raster: RasterVariants::default(),
-        };
-        pipelines.ensure(
+        }
+    }
+
+    /// Builds what most apps draw, both halves of each.
+    pub(crate) fn build_common(&self, gpu: &Gpu, programs: &Programs) {
+        let hidden = gpu.hidden_fragments();
+        self.ensure(
             gpu,
             programs,
-            &Clipping::ALL.map(|clipping| PipelineCensus::common(clipping, gpu.hidden_fragments())),
+            &Clipping::ALL.map(|clipping| PipelineCensus::common(clipping, hidden)),
         );
-        pipelines
+    }
+
+    /// Queues on `worker` all the set lacks, the rare among them.
+    pub(crate) fn build_ahead(&self, gpu: &Gpu, programs: &Programs, worker: &Worker) {
+        for ask in PipelineAsk::ahead(gpu.hidden_fragments()) {
+            for clipping in Clipping::ALL {
+                let cell = self.variant(ask).cell(clipping);
+                if cell.get().is_none() {
+                    let target = VariantTarget {
+                        format: self.format,
+                        clipping,
+                    };
+                    let recipe = programs.recipe(target, ask);
+                    let gpu = gpu.clone();
+                    cell.build_ahead(worker, move || recipe.build(&gpu));
+                }
+            }
+        }
     }
 
     /// Builds what `censuses` ask for and the set lacks, side by side where the backend takes it.
@@ -254,5 +314,70 @@ impl<'a> PassPipelines<'a> {
 
     pub(crate) const fn atlas(self) -> &'a wgpu::BindGroup {
         self.atlas
+    }
+}
+
+#[doc(hidden)]
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::device::hidden_fragments::HiddenFragments;
+    use crate::gpu::pipeline::clip_variant::Clipping;
+    use crate::gpu::pipeline::format_pipelines::{FormatPipelines, PipelineAsk};
+
+    impl FormatPipelines {
+        /// The pipelines built, each half of a variant one.
+        pub fn built(&self) -> usize {
+            PipelineAsk::ahead(HiddenFragments::Dropped)
+                .flat_map(|ask| Clipping::ALL.map(|clipping| self.variant(ask).cell(clipping)))
+                .filter(|cell| cell.get().is_some())
+                .count()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::device::hidden_fragments::HiddenFragments;
+    use crate::gpu::pipeline::format_pipelines::PipelineAsk;
+    use crate::gpu::pipeline::quad_pipeline::quad_draw::{QuadDraw, ShadowEntry};
+    use crate::gpu::pipeline::raster_pipeline::RasterForm;
+    use crate::renderer::render_buffer::fill_form::{FillBrush, FillForm};
+    use crate::renderer::render_buffer::shape_form::ShapeForm;
+
+    /// Every pipeline a device draws through is built ahead, once: what most apps draw, its general
+    /// shadow last, then the four few draw. A large fill's core is one only where the device drops
+    /// what it hides.
+    #[test]
+    fn the_worker_builds_what_most_apps_draw_first() {
+        let fill = |shape, brush| PipelineAsk::Quad(QuadDraw::Fill(FillForm::new(shape, brush)));
+        let shadow = |entry| PipelineAsk::Quad(QuadDraw::Shadow(entry));
+        let all = [
+            fill(ShapeForm::Box, FillBrush::Solid),
+            fill(ShapeForm::Box, FillBrush::Gradient),
+            fill(ShapeForm::Triangle, FillBrush::Solid),
+            PipelineAsk::Quad(QuadDraw::Core),
+            shadow(ShadowEntry::Tables),
+            shadow(ShadowEntry::TablesWide),
+            PipelineAsk::Mesh,
+            PipelineAsk::Image(ShapeForm::Rect),
+            PipelineAsk::Curve,
+            PipelineAsk::Raster(RasterForm::Flat),
+            shadow(ShadowEntry::General),
+            fill(ShapeForm::Triangle, FillBrush::Gradient),
+            PipelineAsk::Image(ShapeForm::Box),
+            PipelineAsk::Image(ShapeForm::Triangle),
+            PipelineAsk::Raster(RasterForm::Spun),
+        ];
+        let ahead = |hidden| PipelineAsk::ahead(hidden).collect::<Vec<_>>();
+        assert_eq!(ahead(HiddenFragments::Dropped), all);
+        for draw in QuadDraw::ALL {
+            assert!(all.contains(&PipelineAsk::Quad(draw)), "{draw:?}");
+        }
+        for form in ShapeForm::ALL {
+            assert!(all.contains(&PipelineAsk::Image(form)), "{form:?}");
+        }
+        let mut shaded = all.to_vec();
+        shaded.remove(3);
+        assert_eq!(ahead(HiddenFragments::Shaded), shaded);
     }
 }

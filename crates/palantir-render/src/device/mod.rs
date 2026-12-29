@@ -6,6 +6,7 @@
     reason = "with `gpu`, the modules that name wgpu; `clippy.toml` stops every other module doing the same"
 )]
 
+pub(crate) mod ahead_builds;
 pub(crate) mod apple_gpu;
 pub(crate) mod backbuffer_out;
 pub(crate) mod copy_pitch;

@@ -50,6 +50,7 @@
 //! The frame's timings close just before `encoder.finish()` ([`GpuTimings::finish`]); `after_submit`
 //! publishes any earlier frame that landed.
 
+use crate::device::ahead_builds::AheadBuilds;
 use crate::device::gpu::Gpu;
 use crate::device::pass_traffic::PassTraffic;
 use crate::gpu::atlas::page_list::PURGE_ROUNDS_MAX;
@@ -99,7 +100,7 @@ use crate::renderer::render_buffer::paint_tier::PaintTier;
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::repaint_scissors::{PartialScissors, RepaintScissors};
 use palantir_core::RgbaF32;
-use palantir_core::parts::{BackdropKey, EffectRegistry, RgbaF16, URect, tracy};
+use palantir_core::parts::{BackdropKey, EffectRegistry, RgbaF16, URect, Worker, tracy};
 use rustc_hash::FxHashMap;
 use std::iter;
 use std::rc::Rc;
@@ -147,9 +148,13 @@ pub struct WgpuBackend {
     /// clips.
     frame_group: FrameGroup,
     passes: FramePasses,
-    /// Render pipelines keyed by swapchain color format, built by [`Self::prepare_format`] as a
+    /// Render pipelines keyed by swapchain color format, made by [`Self::prepare_format`] as a
     /// window notes a target. The surface texture handed to `submit` selects the set.
     pipelines: FxHashMap<TargetFormat, FormatPipelines>,
+    /// Who builds what no frame has drawn yet, on this device.
+    ahead: AheadBuilds,
+    /// The formats met since the last [`Self::build_ahead`]; always empty where nobody calls it.
+    unqueued: Vec<TargetFormat>,
     /// What timing this device can do; `Some` when the host opted in, and a device without
     /// timestamps then times frames on the CPU clock ([`GpuTimings`]).
     timing: Option<TimingSupport>,
@@ -180,7 +185,13 @@ struct FrameUpload<'s, 'a> {
 
 #[doc(hidden)]
 impl WgpuBackend {
-    pub fn new(gpu: Gpu, resources: BackendResources<'_>, timing: FrameTiming) -> Self {
+    pub fn new(
+        gpu: Gpu,
+        resources: BackendResources<'_>,
+        timing: FrameTiming,
+        ahead: AheadBuilds,
+    ) -> Self {
+        let ahead = ahead.on(gpu.pipeline_builds());
         let image_store = Rc::clone(resources.image_store);
         let texture_binding = resources.texture_binding;
         let effect_store = WgpuEffectStore::new(&gpu, &texture_binding);
@@ -242,6 +253,8 @@ impl WgpuBackend {
             frame_group,
             passes: FramePasses::default(),
             pipelines: FxHashMap::default(),
+            ahead,
+            unqueued: Vec::new(),
             timing,
         }
     }
@@ -253,18 +266,31 @@ impl WgpuBackend {
         RenderStream::new(owner, timings)
     }
 
-    /// Build the pipeline set for `format`, where none is built, as a window notes a target of it,
-    /// so its first submit compiles nothing. Only `wgpu::RenderPipeline`s carry the color-target
-    /// format, so a new format costs a few pipeline compiles and no image re-upload or glyph
-    /// re-rasterization.
+    /// Make the pipeline set for `format`, where none is, as a window notes a target of it, and
+    /// build what most apps draw of it, unless a worker will ([`AheadBuilds`]). Only
+    /// `wgpu::RenderPipeline`s carry the color-target format, so a new format costs a few pipeline
+    /// compiles and no image re-upload or glyph re-rasterization.
     pub fn prepare_format(&mut self, format: TargetFormat, effects: &EffectRegistry) {
         if !self.pipelines.contains_key(&format) {
-            let built = FormatPipelines::new(&self.gpu, format.get(), &self.programs);
-            self.pipelines.insert(format, built);
+            let pipelines = FormatPipelines::new(format.get());
+            match self.ahead {
+                AheadBuilds::UpFront => pipelines.build_common(&self.gpu, &self.programs),
+                AheadBuilds::OnWorker => self.unqueued.push(format),
+            }
+            self.pipelines.insert(format, pipelines);
         }
         self.blit.ensure(&self.gpu, format.get());
         self.effect_store
             .ensure_format(&self.gpu, effects, format.get());
+    }
+
+    /// Queue on `worker` what the frames since the last call left to build: all a format they met
+    /// lacks. After a frame, so what it draws is built by then, over all cores. Nothing is left on
+    /// a backend that builds up front.
+    pub fn build_ahead(&mut self, worker: &Worker) {
+        for format in self.unqueued.drain(..) {
+            self.pipelines[&format].build_ahead(&self.gpu, &self.programs, worker);
+        }
     }
 
     /// Render one frame of `stream` into `target`. Skip frames never reach this method.
@@ -383,6 +409,13 @@ impl WgpuBackend {
             Clipping::Off
         };
         self.ensure_pipelines(format, buffer, clipping);
+        if submission.dims_undamaged() || outlines_damage {
+            self.pipelines[&format].ensure(
+                &self.gpu,
+                &self.programs,
+                &[PipelineCensus::overlays()],
+            );
+        }
         let effects = self
             .effect_store
             .for_format(format.get())
@@ -457,7 +490,7 @@ impl WgpuBackend {
     }
 
     /// The pipelines this frame draws through and the set of `format` lacks, built before its
-    /// passes borrow it: the pre-clear, the overlays and a core's rim draw solid quads.
+    /// passes borrow it: the pre-clear and a core's rim draw solid quads.
     fn ensure_pipelines(&self, format: TargetFormat, buffer: &RenderBuffer, clipping: Clipping) {
         self.pipelines
             .get(&format)
@@ -898,8 +931,9 @@ pub(crate) mod internals {
             let formats: Vec<TargetFormat> = self.pipelines.keys().copied().collect();
             self.pipelines.clear();
             for format in formats {
-                let built = FormatPipelines::new(&self.gpu, format.get(), &self.programs);
-                self.pipelines.insert(format, built);
+                let pipelines = FormatPipelines::new(format.get());
+                pipelines.build_common(&self.gpu, &self.programs);
+                self.pipelines.insert(format, pipelines);
             }
         }
 

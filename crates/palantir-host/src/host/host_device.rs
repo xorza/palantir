@@ -10,7 +10,7 @@ use crate::host::host_cpu::HostCpu;
 use crate::host::window_frames::presenter::built_frame::BuiltFrame;
 use palantir_core::parts::TextureLimit;
 use palantir_render::parts::{
-    BackendResources, FrameTiming, TextureBinding, WgpuBackend, WgpuImageStore,
+    AheadBuilds, BackendResources, FrameTiming, TextureBinding, WgpuBackend, WgpuImageStore,
 };
 use palantir_render::{DeviceRequirements, Gpu};
 
@@ -28,6 +28,7 @@ pub(super) struct BackendSpec {
     /// Built with no device, so the registry every recorder clones holds it from the start.
     pub(super) image_store: Rc<WgpuImageStore>,
     pub(super) timing: FrameTiming,
+    pub(super) ahead: AheadBuilds,
 }
 
 impl HostDevice {
@@ -84,6 +85,7 @@ impl BackendSpec {
                 texture_binding,
             },
             self.timing,
+            self.ahead,
         )
     }
 }

@@ -15,7 +15,7 @@ use crate::host::host_cpu::HostCpu;
 use crate::host::window_frames::frame_spec::TargetKey;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
 use palantir_core::{ColorScheme, FontScope, Reductions, SystemScale, TextShaper, WindowToken};
-use palantir_render::parts::{FrameTiming, OwnedTarget, RowTable};
+use palantir_render::parts::{AheadBuilds, FrameTiming, OwnedTarget, RowTable};
 use palantir_render::{Gpu, TargetFormat};
 
 /// The label of the texture a [`HarnessDepth::Gpu`] harness paints into.
@@ -234,8 +234,13 @@ impl<A: 'static> HarnessBuilder<A> {
             }
             HarnessDepth::Gpu { gpu, format } => {
                 let target = OwnedTarget::window(gpu, TARGET_LABEL, self.size, *format);
-                let HostCore { cpu, device } =
-                    HostCore::new(gpu.clone(), options, shaper, preferences);
+                let HostCore { cpu, device } = HostCore::new(
+                    gpu.clone(),
+                    options,
+                    shaper,
+                    preferences,
+                    AheadBuilds::UpFront,
+                );
                 let opens_at = TargetKey::of(target.as_target());
                 let mut window = self.window(cpu, token, opens_at);
                 window.frames.attach(&device.backend);
