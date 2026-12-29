@@ -97,7 +97,7 @@ impl<P: PointedValue> PressEdit<P> {
             }
             WidgetInput::Drag(PointerButton::Left, drag) => {
                 self.point(window, drag.local);
-                drag.ended()
+                drag.is_ended()
             }
             WidgetInput::Release(PointerButton::Left) => true,
             // A held press owns the value: its next step would take the key's back.

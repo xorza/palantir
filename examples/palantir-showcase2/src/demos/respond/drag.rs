@@ -142,7 +142,7 @@ impl Demo for DragDemo {
                 let picture = picture(ui, k, idx, shot);
                 if self.cursor && picture.is_pressed() {
                     ui.request_cursor(CursorIcon::Grabbing);
-                } else if self.cursor && picture.hovered() {
+                } else if self.cursor && picture.is_hovered() {
                     ui.request_cursor(CursorIcon::Grab);
                 }
                 picture.on_drag(ui, PointerButton::Left, move |drag| carry.step(idx, drag));
@@ -174,7 +174,7 @@ impl Carry {
             let over = Tray::of(drag.over, &demo.shots);
             let shot = &mut demo.shots[idx];
             let to = snapped(shot.at + travel, self.snap);
-            shot.carried = (!drag.ended()).then_some(Carried { to, over });
+            shot.carried = (!drag.is_ended()).then_some(Carried { to, over });
             if drag.phase == DragPhase::Stopped && (over.is_some() || !self.returns) {
                 (shot.at, shot.tray) = (to, over);
             }

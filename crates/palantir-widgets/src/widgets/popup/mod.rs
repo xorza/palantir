@@ -232,7 +232,7 @@ impl<'a> Popup<'a> {
             .configure()
             .default_clip(theme.panel_clip)
             .default_padding(slot.padding);
-        let opened = scope.opened();
+        let opened = scope.is_opening();
         let shown = scope.record(ui, |ui| {
             widget.record_material(ui, Some(panel.chrome), panel.material, body)
         });

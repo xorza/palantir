@@ -333,7 +333,7 @@ impl ScrollState {
         let Some(mut anchor) = self.drag_anchor.filter(|a| a.axis == axis) else {
             return;
         };
-        if drag.ended() {
+        if drag.is_ended() {
             self.drag_anchor = None;
         }
         let Some(travel) = travel else {
@@ -351,7 +351,7 @@ impl ScrollState {
                 from: delta,
                 scale,
             };
-            if !drag.ended() {
+            if !drag.is_ended() {
                 self.drag_anchor = Some(anchor);
             }
         }

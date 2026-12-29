@@ -19,7 +19,7 @@ fn overlay(ui: &mut Ui<OverlayClose>, click_outside: ClickOutside) -> bool {
         barrier: Barrier::Root(click_outside),
     };
     let scope = OverlayScope::claim(ui, spec, &mut root);
-    let opened = scope.opened();
+    let opened = scope.is_opening();
     scope
         .record(ui, |ui| {
             root.record(ui, None, |ui| {

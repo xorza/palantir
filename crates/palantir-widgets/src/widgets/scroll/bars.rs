@@ -36,7 +36,7 @@ impl BarAxis {
 
         let fill = if self.thumb.left.travel().is_some() || self.thumb.is_pressed() {
             theme.thumb_active
-        } else if self.thumb.hovered() {
+        } else if self.thumb.is_hovered() {
             theme.thumb_hovered
         } else {
             theme.thumb

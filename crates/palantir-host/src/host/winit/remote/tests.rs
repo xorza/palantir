@@ -135,7 +135,7 @@ impl App for Counter {
                 .on_scroll(ui, |scroll| Did::Turn(scroll.delta));
         });
         if self.held.get().is_some() {
-            let held = (ui.key_held(Key::Char('O')), ui.modifiers());
+            let held = (ui.is_key_held(Key::Char('O')), ui.modifiers());
             self.held.set(Some(held));
         }
         ui.on_shortcut(CHORD.parse::<Shortcut>().unwrap(), |_| Did::Chord);

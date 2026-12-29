@@ -470,7 +470,7 @@ impl Cards {
         if let Some(held) = self.held {
             self.at[held.card] = held.from + drag.travel;
         }
-        if drag.ended() {
+        if drag.is_ended() {
             self.held = None;
         }
     }

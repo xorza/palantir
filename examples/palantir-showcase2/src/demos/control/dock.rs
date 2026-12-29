@@ -266,7 +266,7 @@ impl DockTabs for Panes {
             });
     }
 
-    fn closable(&mut self, tab: Tab) -> bool {
+    fn is_closable(&mut self, tab: Tab) -> bool {
         tab != Tab::Canvas
     }
 

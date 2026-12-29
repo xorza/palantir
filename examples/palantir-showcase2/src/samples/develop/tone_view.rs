@@ -131,7 +131,7 @@ impl ToneView {
             .response;
         if shown.is_pressed() {
             ui.request_cursor(CursorIcon::Grabbing);
-        } else if shown.hovered() {
+        } else if shown.is_hovered() {
             ui.request_cursor(CursorIcon::Crosshair);
         }
         if let Some(size) = size {

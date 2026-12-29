@@ -156,7 +156,7 @@ impl OverlayScope {
 
     /// Whether the overlay opens this frame: it shows now, and did not in the last. For what it does
     /// once, as the focus it takes.
-    pub const fn opened(&self) -> bool {
+    pub const fn is_opening(&self) -> bool {
         self.opened
     }
 

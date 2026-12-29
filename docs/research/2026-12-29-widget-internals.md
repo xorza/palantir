@@ -62,7 +62,7 @@ floor.
 | `Widget::scroll`, `ScrollAxes` | + `scroll`, `scroll_layers` |
 | `scrollbars`, `scrollbar_def`, `ScrollbarsDef`, `BarGeometry`, `ScrollBounds`, `PanBand` | + `placed`, `place_by`, `Place`, `PlacedChildren`; the arithmetic in the scroll |
 | `Barrier::SENSE`, `overlays`, `Anchor::is_point`, `held_at` | `OverlayScope::claim` does it |
-| `OverlayScope::opened`, `cancelled` | + as they are |
+| `OverlayScope::is_opening`, `is_cancelled` | + as they are |
 | `MenuLanding::land`, `enter_by_arrow` | the widgets crate, with the type |
 | `TextPos`, `TextAffinity`, `TextProbe::caret`, `hit`, `is_rtl`, `row_range`, `is_hard_break` | + as they are |
 | `KeyPress::types_text`, `Key::same_key` | = `KeyPress::class`, `==` |

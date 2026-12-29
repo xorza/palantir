@@ -132,7 +132,7 @@ impl<E> Response<E> {
         self.edge_row(ui, WidgetEdge::Scroll, move |came| map(came.scroll()))
     }
 
-    /// The pointer came over the widget (`true`) or left it, as [`Self::hovered`] says.
+    /// The pointer came over the widget (`true`) or left it, as [`Self::is_hovered`] says.
     pub fn on_hover<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<bool, A>) -> Self {
         self.edge_row(ui, WidgetEdge::Hover, move |came| map(came.is_on()))
     }

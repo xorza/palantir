@@ -60,7 +60,7 @@ impl DockTabs for Panes {
             });
     }
 
-    fn closable(&mut self, _tab: Tab) -> bool {
+    fn is_closable(&mut self, _tab: Tab) -> bool {
         false
     }
 }

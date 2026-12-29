@@ -57,7 +57,7 @@ impl WidgetInput<'_> {
     pub(crate) const fn ends(&self) -> bool {
         match self {
             Self::Hover(on) | Self::Focus(on) => !*on,
-            Self::Drag(_, drag) => drag.ended(),
+            Self::Drag(_, drag) => drag.is_ended(),
             Self::Release(_) | Self::Close(_) => true,
             _ => false,
         }

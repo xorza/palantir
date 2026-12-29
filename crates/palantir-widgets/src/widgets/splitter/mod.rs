@@ -205,7 +205,7 @@ impl<'a> Splitter<'a> {
 
         let bar_fill = if drag.is_some() {
             Some(active_color)
-        } else if divider.hovered() {
+        } else if divider.is_hovered() {
             Some(hovered_color)
         } else {
             None
@@ -417,7 +417,7 @@ impl SeamMoves {
                 latched.now = self.size;
                 ctx.events.push(Edit::Changed(self.size));
             }
-            if drag.ended() {
+            if drag.is_ended() {
                 if self.size.differs(latched.start) {
                     ctx.events.push(Edit::Committed(self.size));
                 }

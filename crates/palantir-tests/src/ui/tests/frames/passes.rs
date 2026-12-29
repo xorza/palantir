@@ -351,7 +351,7 @@ fn a_hover_the_layout_moved_takes_the_next_frame() {
             .show(ui, |ui| {
                 for idx in 0..6 {
                     let block = Block::new().id(row(idx)).size((100.0, 50.0));
-                    hovered.push(block.sense(Sense::HOVER).show(ui).hovered());
+                    hovered.push(block.sense(Sense::HOVER).show(ui).is_hovered());
                 }
             });
         hovered
@@ -634,7 +634,9 @@ fn a_second_pass_hovers_what_the_first_laid_out() {
             let id = if swapped.get() { after } else { before };
             let block = Block::new().id(id).size((100.0, 100.0)).sense(Sense::CLICK);
             let response = block.show(ui).on_click(ui, |_| ());
-            reads.borrow_mut().push((id == after, response.hovered()));
+            reads
+                .borrow_mut()
+                .push((id == after, response.is_hovered()));
         },
     );
     let mut h = Harness::acting(SURFACE);

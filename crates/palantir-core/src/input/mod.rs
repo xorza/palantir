@@ -513,7 +513,7 @@ impl Input {
 
     /// Whether `key` is down now, whatever the modifiers. A fact of the keyboard, as the
     /// modifiers are, so not routed.
-    pub(crate) fn key_held(&mut self, key: Key) -> bool {
+    pub(crate) fn is_key_held(&mut self, key: Key) -> bool {
         self.level_reads.read_key(key);
         self.keyboard.is_held(key)
     }

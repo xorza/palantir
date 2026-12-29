@@ -476,8 +476,8 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                 buf.items.push(TabItem {
                     key: TabKey::of(tab),
                     label,
-                    closable: tab != self.state.pinned() && self.tabs.closable(tab),
-                    draggable: self.tabs.draggable(tab),
+                    closable: tab != self.state.pinned() && self.tabs.is_closable(tab),
+                    draggable: self.tabs.is_draggable(tab),
                 });
             }
             TabStrip::new(&buf.items)
@@ -497,7 +497,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
             .handle_events(ui, &strip, first, operate_strip::<T>);
         self.first_tab += group.tabs.len();
         for &tab in &group.tabs {
-            if self.tabs.draggable(tab) {
+            if self.tabs.is_draggable(tab) {
                 let chip = TabStrip::chip_id(strip_id, TabKey::of(tab));
                 self.dock.handle(
                     ui,

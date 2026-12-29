@@ -311,7 +311,7 @@ impl FieldEdit {
             }
             WidgetInput::Drag(PointerButton::Left, drag) => {
                 self.drag_to(face, state, drag.local, ctx);
-                if drag.ended() {
+                if drag.is_ended() {
                     self.release(state, ctx);
                 }
             }

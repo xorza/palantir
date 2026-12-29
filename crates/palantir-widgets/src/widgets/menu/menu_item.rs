@@ -99,7 +99,7 @@ impl<'a> MenuItem<'a> {
         let disabled = response.disabled;
         // A lit row, under the pointer or pressed, sits on a fill its resting hint ink may not
         // clear, so its hint takes the label's ink.
-        let lit = response.hovered() || response.is_pressed();
+        let lit = response.is_hovered() || response.is_pressed();
 
         // The look plan comes off one borrow of the theme that ends before `wear` reborrows `ui`.
         let theme = ui.theme();

@@ -149,7 +149,7 @@ fn cursors(ui: &mut Ui, k: Kit) {
                     Text::new(name).style(&k.t.caption()).show(ui);
                 })
                 .response
-                .hovered();
+                .is_hovered();
             if hovered {
                 ui.request_cursor(icon);
             }

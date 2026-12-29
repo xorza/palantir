@@ -69,7 +69,7 @@ fn stack_sense_routing() {
         h.click(Vec2::new(5.0, 5.0));
         assert_eq!(h.acts(build), clicked, "{sense:?}");
         assert_eq!(
-            h.shown().response_for(stack).hovered(),
+            h.shown().response_for(stack).is_hovered(),
             hovered,
             "{sense:?}"
         );

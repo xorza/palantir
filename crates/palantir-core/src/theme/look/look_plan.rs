@@ -47,7 +47,7 @@ impl LookPlan {
     /// the look past the response, as a [`Selection`](crate::widget::Selection), or `()`.
     ///
     /// The plan's key is the pick and every response bit [`StatefulLook::pick`] reads
-    /// (`disabled`, `is_pressed()`, `focused` and `hovered()`), so a look that turns on anything
+    /// (`disabled`, `is_pressed()`, `focused` and `is_hovered()`), so a look that turns on anything
     /// else is followed at once instead of fading, and so is one that changes with the theme alone.
     ///
     /// [`StatefulLook::pick`]: crate::StatefulLook::pick
@@ -67,7 +67,7 @@ impl LookPlan {
                 response.disabled,
                 response.is_pressed(),
                 response.focused,
-                response.hovered(),
+                response.is_hovered(),
             )),
             defaults,
             press: response.press,

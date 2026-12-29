@@ -163,8 +163,8 @@ impl Recorder {
     /// the surface losing the keyboard. Not routed: a fact of the keyboard, as [`Self::modifiers`]
     /// is. A change of it asks for a frame.
     #[inline]
-    pub fn key_held(&mut self, key: Key) -> bool {
-        self.window.input.key_held(key)
+    pub fn is_key_held(&mut self, key: Key) -> bool {
+        self.window.input.is_key_held(key)
     }
 
     /// Close the overlay `overlay` on Escape and on a press on its barrier.
@@ -590,7 +590,7 @@ impl Recorder {
 
     /// True when the pointer's hover target is `ancestor` or in its subtree. Occlusion-aware,
     /// empty while another widget holds a press of any button, as
-    /// [`Response::hovered`](crate::Response::hovered) reads. A change of it asks for a frame,
+    /// [`Response::is_hovered`](crate::Response::is_hovered) reads. A change of it asks for a frame,
     /// also one that a layout made by moving what lies under a still pointer.
     #[inline]
     pub fn is_hover_within(&self, ancestor: WidgetId) -> bool {

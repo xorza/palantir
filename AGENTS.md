@@ -338,10 +338,13 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   change lands in. One that wakes none is `peek_*` and palantir's own, as what an app draws from it
   goes stale.
 - **Conversions** as std: `as_*` views, `to_*` computes, `from_*` goes back.
-- **Predicates**: `is_*`, `has_*`, `can_*`; a third-person verb for a relation (`contains`).
-- **Participles** for how a widget stands and derived values (`hovered`, `scaled_by`); a predicate
-  where there is none (`PressState::is_held`). What happened is a row, `on_*` (`on_click`). Algebra
-  is a verb, as std names it (`union`, `clamp_to`).
+- **Predicates**: a method that answers yes or no is `is_*`, `has_*` or `can_*`, as std's `is_empty`
+  and `is_finished`, or a third-person verb for a relation (`contains`, `matches`). The read of a
+  setting keeps the setting's name (`Authored::focusable`), as a public field does
+  (`Response::disabled`). Refused: a bare participle (`hovered()`), as egui names its `Response`'s,
+  which reads as the thing hovered, as `Input::hovered` is, and stood beside `is_pressed`.
+- **Participles** for derived values (`scaled_by`). What happened is a row, `on_*` (`on_click`).
+  Algebra is a verb, as std names it (`union`, `clamp_to`).
 - **Ids**: derived ids are `*_id` associated functions; a part's id is `id.with("part")`.
 - **Sentinels**: `NONE` holds nothing, `ZERO` is geometric, `TRANSPARENT` a color, `ONE` or
   `IDENTITY` multiplicative, `ALL` a full set, `EMPTY` empty text.

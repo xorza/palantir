@@ -44,7 +44,7 @@ pub enum DragPhase {
 
 impl Drag {
     /// Whether this step is the drag's last, by a release or cut off.
-    pub const fn ended(self) -> bool {
+    pub const fn is_ended(self) -> bool {
         matches!(self.phase, DragPhase::Stopped | DragPhase::Cut)
     }
 }

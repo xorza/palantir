@@ -247,7 +247,7 @@ impl DockTabs for Panes<'_> {
         ui.intern(tab.label())
     }
 
-    fn closable(&mut self, _tab: Pane) -> bool {
+    fn is_closable(&mut self, _tab: Pane) -> bool {
         false
     }
 

@@ -141,7 +141,7 @@ fn the_frame_rate_pick_decides_the_cap_apart_from_the_power() {
 #[test]
 fn input_inside_the_interval_paints_at_its_end() {
     let id = WidgetId::from_hash("target");
-    let mut hovered = |ui: &mut Ui| Button::new().id(id).label("target").show(ui).hovered();
+    let mut hovered = |ui: &mut Ui| Button::new().id(id).label("target").show(ui).is_hovered();
     let mut h = reduced_at(60_000);
     h.frame(|ui| {
         hovered(ui);

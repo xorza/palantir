@@ -678,7 +678,7 @@ fn a_key_down_step_holds_its_key_until_a_key_up_step() {
     let mut h = Harness::mono(UVec2::new(64, 32));
     let space = Key::Char(' ');
     let held = Cell::new(false);
-    let mut app = recorded_app(|ui: &mut Ui| held.set(ui.key_held(space)));
+    let mut app = recorded_app(|ui: &mut Ui| held.set(ui.is_key_held(space)));
     h.session(&mut app)
         .play(&[PlayStep::<Infallible>::KeyDown(Shortcut::new(
             ShortcutMods::SHIFT,

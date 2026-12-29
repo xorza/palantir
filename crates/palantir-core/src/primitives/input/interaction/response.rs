@@ -49,13 +49,13 @@ pub struct Response<E = Infallible> {
     /// with the widget it began on; [`Recorder::drop_target`](crate::widget::Recorder::drop_target) says what lies under
     /// the pointer then.
     ///
-    /// **The observation; [`Self::hovered`] is the reaction.** A disabled widget still covers what
+    /// **The observation; [`Self::is_hovered`] is the reaction.** A disabled widget still covers what
     /// is behind it, which a tooltip explaining why it is disabled needs, so this survives the
     /// disabled fold and `hovered` does not.
     pub pointer_over: bool,
     /// Disabled: this widget or any ancestor.
     ///
-    /// `true` empties the presses, so [`Self::is_pressed`] and [`Self::hovered`] read `false`.
+    /// `true` empties the presses, so [`Self::is_pressed`] and [`Self::is_hovered`] read `false`.
     /// `pointer_over`, `rect` and `pointer_local` survive as geometry.
     pub disabled: bool,
     /// This widget holds keyboard focus; current, not one frame stale.
@@ -218,7 +218,7 @@ impl<E> Response<E> {
 
     /// Pointer is over this widget and it can react: `pointer_over` minus disabled widgets. Derived, so the two can't disagree.
     #[inline]
-    pub const fn hovered(&self) -> bool {
+    pub const fn is_hovered(&self) -> bool {
         self.pointer_over && !self.disabled
     }
 
@@ -237,7 +237,7 @@ impl<E> Response<E> {
     /// shows.
     #[inline]
     pub const fn is_pressed(&self) -> bool {
-        self.left.is_held() && self.hovered()
+        self.left.is_held() && self.is_hovered()
     }
 }
 

@@ -73,7 +73,7 @@ mod tests {
             let rect = h.shown().response_for(id).rect.expect("the target shows");
             h.hover(Locator::point(rect.center()));
             h.frame(|ui| scene.record(ui));
-            assert!(h.shown().response_for(id).hovered(), "{id:?}");
+            assert!(h.shown().response_for(id).is_hovered(), "{id:?}");
             h.click(id);
             h.frame(|ui| scene.record(ui));
         }

@@ -230,7 +230,7 @@ cascade.
   place, the modifiers are read in the record, for a look, as CSS's `:hover` and the `Status` iced
   hands a style.
 - **An action carries the input around it**: the modifiers, the pointer's place, the drop target. So
-  `Window` has no `pointer_pos`, `modifiers` or `key_held`: `update` would read them as the frame
+  `Window` has no `pointer_pos`, `modifiers` or `is_key_held`: `update` would read them as the frame
   ends, not as the click came. A hover or a focus that matters to the app is `on_hover` and
   `on_focus`, a key held `on_key` and `on_key_release`.
 - **Where things are stays a read of `Window`**: a rect, a scroll's offset, the window's geometry. A

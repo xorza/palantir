@@ -665,8 +665,8 @@ DockTabs
         type Action: 'static
         fn label(&mut self, ui: &mut Recorder, tab: Self::Tab) -> InternedStr
         fn body(&mut self, ui: &mut Ui<Self::Action>, tab: Self::Tab, size: Option<Size>)
-        fn closable(&mut self, _tab: Self::Tab) -> bool { .. }
-        fn draggable(&mut self, _tab: Self::Tab) -> bool { .. }
+        fn is_closable(&mut self, _tab: Self::Tab) -> bool { .. }
+        fn is_draggable(&mut self, _tab: Self::Tab) -> bool { .. }
         fn chip(&mut self, ui: &mut Ui<Self::Action>, _tab: Self::Tab, chip: &TabChip) { .. }
         fn has_tab_menu(&mut self, _tab: Self::Tab) -> bool { .. }
         fn tab_menu(&mut self, _ui: &mut Ui<Self::Action>, _menu: DockTabMenu<Self::Tab>) { .. }
@@ -701,7 +701,7 @@ Drag
         pub local: Vec2
         pub over: Option<WidgetId>
         pub mods: Modifiers
-        pub const fn ended(self) -> bool
+        pub const fn is_ended(self) -> bool
 
 DragPhase
     enum DragPhase: Clone, Copy, Debug, Eq, PartialEq
@@ -2330,7 +2330,7 @@ Response
             pub const fn idle(id: WidgetId) -> Self
         impl<E> Response<E>
             pub const fn making<M>(self) -> Response<M>
-            pub const fn hovered(&self) -> bool
+            pub const fn is_hovered(&self) -> bool
             pub const fn is_pressed(&self) -> bool
         impl<E: 'static> Response<E>
             pub fn handle<P: 'static, S: Default + 'static>(self, ui: &mut Recorder, on: On, props: P, handler: Handler<P, S, E>) -> Self
@@ -3669,7 +3669,7 @@ widget::OverlayScope
     struct OverlayScope: Debug
         pub fn claim(ui: &mut Recorder, spec: OverlaySpec, root: &mut Widget) -> Self
         pub fn is_cancelled(ui: &mut Recorder, owner: WidgetId) -> bool
-        pub const fn opened(&self) -> bool
+        pub const fn is_opening(&self) -> bool
         pub fn record<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R, OverlayClose>
 
 widget::OverlaySpec
@@ -3689,7 +3689,7 @@ widget::PlacedChildren
 
 widget::Recorder
     struct Recorder: Debug, Deref, Recording
-        pub fn key_held(&mut self, key: Key) -> bool
+        pub fn is_key_held(&mut self, key: Key) -> bool
         pub const fn request_cursor(&mut self, cursor: CursorIcon)
         pub const fn request_repaint(&mut self)
         pub fn request_repaint_after(&mut self, after: Duration)

@@ -18,7 +18,7 @@ fn states(h: &mut Harness<KeyEdge>, key: Key) -> [bool; 3] {
     let edges = h.acts(|ui| {
         ui.on_key(key, |_| KeyEdge::Down);
         ui.on_key_release(key, |()| KeyEdge::Up);
-        held = ui.key_held(key);
+        held = ui.is_key_held(key);
     });
     [
         edges.contains(&KeyEdge::Down),
@@ -156,7 +156,7 @@ fn focus_loss_releases_every_held_key() {
             for key in keys {
                 ui.on_key_release(key, |()| KeyEdge::Up);
             }
-            held = keys.map(|key| ui.key_held(key));
+            held = keys.map(|key| ui.is_key_held(key));
         });
         (held, edges.len())
     };

@@ -45,7 +45,7 @@ impl StatefulLook {
             &self.disabled
         } else if engaged {
             &self.active
-        } else if response.hovered() {
+        } else if response.is_hovered() {
             &self.hovered
         } else {
             &self.normal

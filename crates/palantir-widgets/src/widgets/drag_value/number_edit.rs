@@ -221,11 +221,11 @@ impl<T: Numeric> NumberDrag<T> {
                     scrub.follow(drag.travel.x, scale);
                     self.value = scrub.value(self.value, self.rule);
                     scrub.gesture.reach(self.value, ctx.events);
-                    if drag.ended() {
+                    if drag.is_ended() {
                         scrub.gesture.commit(self.value, ctx.events);
                     }
                 }
-                if drag.ended() {
+                if drag.is_ended() {
                     *state = DragValueState::Idle;
                 }
             }

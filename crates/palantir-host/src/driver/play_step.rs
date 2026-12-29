@@ -59,7 +59,7 @@ pub enum PlayStep<X = Infallible> {
     /// Press and release one key with its modifiers, as `ctrl+z` or `enter`.
     Key(Shortcut),
     /// Press one key with its modifiers and leave the key down until a [`Self::KeyUp`] step, for
-    /// an app that reads [`Recorder::key_held`](palantir_core::widget::Recorder::key_held). The
+    /// an app that reads [`Recorder::is_key_held`](palantir_core::widget::Recorder::is_key_held). The
     /// modifiers come up at the end of the step.
     KeyDown(Shortcut),
     /// Release a key a [`Self::KeyDown`] step left down, with its modifiers held for the release.

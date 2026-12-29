@@ -1032,7 +1032,7 @@ impl DockTabs for Fixed {
         Labels.body(ui, tab, size);
     }
 
-    fn draggable(&mut self, _tab: Tab) -> bool {
+    fn is_draggable(&mut self, _tab: Tab) -> bool {
         false
     }
 }

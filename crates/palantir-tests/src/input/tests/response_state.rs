@@ -83,13 +83,13 @@ fn a_disabled_response_drops_the_interaction_half() {
     let mut kept = busy;
     kept.settle_disabled(false);
     assert!(!kept.disabled);
-    assert!(kept.hovered());
+    assert!(kept.is_hovered());
     assert_eq!((kept.left, kept.press), (PressState::Held, PressEdge::Held));
 
     let mut off = busy;
     off.settle_disabled(true);
     assert!(off.disabled);
-    assert!(!off.hovered(), "the hover goes with it");
+    assert!(!off.is_hovered(), "the hover goes with it");
     assert_eq!(
         (off.left, off.press),
         (PressState::None, PressEdge::Idle),
@@ -215,7 +215,7 @@ fn quiescent_frame_keeps_geometry_defaults_interaction() {
     );
     assert_eq!(r.layout_rect, Some(placed));
 
-    assert!(!r.hovered());
+    assert!(!r.is_hovered());
     assert!(!r.is_pressed());
     assert!(!r.focused);
     assert_eq!((r.left, r.press), (PressState::None, PressEdge::Idle));
@@ -236,7 +236,7 @@ fn non_quiescent_frame_computes_interaction() {
     let r = h.ui().response_for(id);
     let layout_rect = r.layout_rect.expect("arranged layout rect present");
     assert!(
-        r.hovered(),
+        r.is_hovered(),
         "pointer resting inside the button rect hovers it"
     );
     assert_eq!(
@@ -265,7 +265,7 @@ fn a_held_press_of_any_button_keeps_the_hover_off_other_widgets() {
         h.hover(on_b);
         h.frame(two);
         assert!(
-            !h.ui().response_for(b).hovered(),
+            !h.ui().response_for(b).is_hovered(),
             "{button:?}: A holds the press"
         );
         assert!(
@@ -275,7 +275,7 @@ fn a_held_press_of_any_button_keeps_the_hover_off_other_widgets() {
         h.release(button);
         h.frame(two);
         assert!(
-            h.ui().response_for(b).hovered(),
+            h.ui().response_for(b).is_hovered(),
             "{button:?}: the release gives the hover back"
         );
         assert!(
@@ -385,7 +385,7 @@ fn a_press_over_its_own_hover_child_keeps_the_hover() {
     };
     let hovered = |h: &Harness| {
         let ids = [row, label, beside];
-        let responses = ids.map(|id| h.ui().response_for(id).hovered());
+        let responses = ids.map(|id| h.ui().response_for(id).is_hovered());
         assert_eq!(h.ui().is_hover_within(row), responses[0] || responses[1]);
         responses
     };
@@ -543,7 +543,7 @@ fn an_unrecorded_widget_probes_as_its_idle_response() {
         (probed.left, probed.press),
         (PressState::None, PressEdge::Idle)
     );
-    assert!(!probed.hovered() && !probed.focused && !probed.disabled);
+    assert!(!probed.is_hovered() && !probed.focused && !probed.disabled);
 }
 
 /// What the press effect of a 100 x 40 button follows: a press at (80, 10) lands there, goes on,

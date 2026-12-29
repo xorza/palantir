@@ -24,12 +24,12 @@ pub trait DockTabs {
     fn body(&mut self, ui: &mut Ui<Self::Action>, tab: Self::Tab, size: Option<Size>);
 
     /// Whether the chip carries a close button. Not asked for the pinned tab, which has none.
-    fn closable(&mut self, _tab: Self::Tab) -> bool {
+    fn is_closable(&mut self, _tab: Self::Tab) -> bool {
         true
     }
 
     /// Whether `tab` can be dragged.
-    fn draggable(&mut self, _tab: Self::Tab) -> bool {
+    fn is_draggable(&mut self, _tab: Self::Tab) -> bool {
         true
     }
 
