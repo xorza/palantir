@@ -5,12 +5,11 @@
 use std::cmp;
 use std::mem;
 
-use palantir_core::internals::OwnedPaint;
+use palantir_core::internals::{OwnedPaint, widget_id};
 use palantir_core::parts::{
     Cascade, CascadeEngine, CascadeSource, Damage, Layout, LayoutEngine, PlaneBackdrop,
     PlaneLayout, RecordedFrame, ShapedText,
 };
-use palantir_core::suite_internals::widget_id;
 use palantir_core::{App, ContentHash, FrameReport, Rect};
 use palantir_host::Harness;
 use palantir_render::internals::repaint_scissors;

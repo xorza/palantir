@@ -4,9 +4,9 @@
 use glam::UVec2;
 
 use crate::internals::oracle;
-use palantir_core::internals::Ui;
+use palantir_core::internals::{Ui, widget_id};
 use palantir_core::parts::NodeId;
-use palantir_core::suite_internals::{INTER, widget_id};
+use palantir_core::suite_internals::INTER;
 use palantir_core::{
     Border, Chrome, ClipMode, ColorScheme, Configure, Corners, Layer, Paint, RgbaF32, Shadow,
     SizeSpec, Sizing, SystemScale, TextStyle, TextWrap, Track, TranslateScale, Visibility,

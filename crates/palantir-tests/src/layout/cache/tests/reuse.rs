@@ -3,9 +3,9 @@
 
 use glam::{UVec2, Vec2};
 
-use palantir_core::internals::{ReplayCounts, SubtreeDesc, Ui};
+use palantir_core::internals::{ReplayCounts, SubtreeDesc, Ui, widget_id};
 use palantir_core::parts::NodeId;
-use palantir_core::suite_internals::{layer, widget_id};
+use palantir_core::suite_internals::layer;
 use palantir_core::{
     Chrome, Configure, Layer, Recording, Rect, RgbaF32, Size, SizeSpec, Span, TextWrap, WidgetId,
 };

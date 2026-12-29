@@ -50,7 +50,3 @@ pub mod lens {
 pub mod spacing {
     pub use crate::primitives::geometry::spacing::suite_internals::RULE;
 }
-
-pub mod widget_id {
-    pub use crate::primitives::identity::widget_id::suite_internals::{VIEWPORT, as_hash};
-}

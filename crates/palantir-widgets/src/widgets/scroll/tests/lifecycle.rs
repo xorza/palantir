@@ -10,8 +10,7 @@ use crate::widgets::scroll::tests::support::{
     SURFACE, build, read_state, scroll_content, scroll_viewport,
 };
 use crate::widgets::scroll::zoom_config::ZoomConfig;
-use palantir_core::internals::Ui;
-use palantir_core::suite_internals::widget_id;
+use palantir_core::internals::{Ui, widget_id};
 use palantir_core::{
     Axis, ClipMode, Configure, Drag, DragPhase, Layer, Modifiers, Recording, Size, SizeSpec,
     TranslateScale, WheelDelta, WidgetId,

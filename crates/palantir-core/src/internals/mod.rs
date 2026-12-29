@@ -121,6 +121,10 @@ pub mod stock {
     pub use crate::effect::stock::{effects, glass_wgsl};
 }
 
+pub mod widget_id {
+    pub use crate::primitives::identity::widget_id::internals::{VIEWPORT, as_hash};
+}
+
 /// The calls the main pass of `window` recorded on its last painted frame, after the
 /// recorder's elision: what a change to batching moves.
 pub fn main_pass_counts(window: &Window) -> PassCounts {
