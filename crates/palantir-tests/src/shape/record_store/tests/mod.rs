@@ -3,8 +3,8 @@ mod lowering;
 use glam::{UVec2, Vec2};
 use palantir_core::internals::{PolylineColors, RecordedGradients};
 use palantir_core::parts::{FillAxis, FillKind, RecordStore, RecordedGradient};
-use palantir_core::suite_internals::panic_probe;
-use palantir_core::{ColorRamp, ContentHash, Interpolation, RgbaF32, Spread};
+use palantir_core::suite_internals::{content_hash, panic_probe};
+use palantir_core::{ColorRamp, Interpolation, RgbaF32, Spread};
 use palantir_host::Harness;
 
 #[test]
@@ -32,22 +32,22 @@ fn gradient_interner_confirms_equality_across_hash_collisions_and_clears() {
         ..first
     };
     let mut gradients = RecordedGradients::default();
-    let first_id = gradients.intern(ContentHash::from_u64(7), first.clone());
+    let first_id = gradients.intern(content_hash::from_u64(7), first.clone());
     assert_eq!(
-        gradients.intern(ContentHash::from_u64(7), first.clone()),
+        gradients.intern(content_hash::from_u64(7), first.clone()),
         first_id
     );
     assert_eq!(gradients.records.len(), 1);
 
     // Collision: same hash, different content; equality refuses `first_id` and mints a record.
-    let colliding_id = gradients.intern(ContentHash::from_u64(7), colliding.clone());
+    let colliding_id = gradients.intern(content_hash::from_u64(7), colliding.clone());
     assert_ne!(first_id, colliding_id);
     assert_eq!(gradients.records.len(), 2);
     assert_eq!(gradients.records[colliding_id.0 as usize], colliding);
 
-    assert_ne!(gradients.intern(ContentHash::from_u64(7), first), first_id);
+    assert_ne!(gradients.intern(content_hash::from_u64(7), first), first_id);
     assert_ne!(
-        gradients.intern(ContentHash::from_u64(7), colliding),
+        gradients.intern(content_hash::from_u64(7), colliding),
         colliding_id
     );
     assert_eq!(gradients.records.len(), 4);
@@ -60,14 +60,17 @@ fn gradient_interner_confirms_equality_across_hash_collisions_and_clears() {
         kind: FillKind::radial(Spread::Reflect),
         ramp: ramp.with_interpolation(Interpolation::Linear),
     };
-    let after_clear_id = gradients.intern(ContentHash::from_u64(7), after_clear.clone());
+    let after_clear_id = gradients.intern(content_hash::from_u64(7), after_clear.clone());
     assert_eq!(after_clear_id.0, 0);
     assert_eq!(gradients.records.len(), 1);
 
     // ...including the frame the serial wraps.
     gradients.wind_index_to_last_frame();
     gradients.clear();
-    assert_eq!(gradients.intern(ContentHash::from_u64(7), after_clear).0, 0);
+    assert_eq!(
+        gradients.intern(content_hash::from_u64(7), after_clear).0,
+        0
+    );
     assert_eq!(gradients.records.len(), 1);
 }
 
@@ -87,7 +90,7 @@ fn gradient_interner_dedups_at_every_table_width() {
     let mut gradients = RecordedGradients::default();
     for i in 0..COUNT {
         assert_eq!(
-            gradients.intern(ContentHash::from_u64(i), gradient(i)).0,
+            gradients.intern(content_hash::from_u64(i), gradient(i)).0,
             i as u32
         );
     }
@@ -96,13 +99,13 @@ fn gradient_interner_dedups_at_every_table_width() {
     gradients.clear();
     for i in 0..COUNT {
         assert_eq!(
-            gradients.intern(ContentHash::from_u64(i), gradient(i)).0,
+            gradients.intern(content_hash::from_u64(i), gradient(i)).0,
             i as u32
         );
     }
     for i in 0..COUNT {
         assert_eq!(
-            gradients.intern(ContentHash::from_u64(i), gradient(i)).0,
+            gradients.intern(content_hash::from_u64(i), gradient(i)).0,
             i as u32
         );
     }

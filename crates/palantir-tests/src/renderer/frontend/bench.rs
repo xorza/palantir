@@ -144,7 +144,7 @@ pub(crate) fn atomic<S: Scene>(c: &mut Criterion) {
                 h.frame_app(&mut state);
             }
             state.tick += 1;
-            let recorded = h.frame_app_recorded(&mut state);
+            let recorded = h.step_recorded(&mut state);
             let plan = if partial {
                 recorded.plan.expect("a tick paints")
             } else {

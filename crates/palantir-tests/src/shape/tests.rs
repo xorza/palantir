@@ -2,11 +2,11 @@ use glam::{UVec2, Vec2};
 
 use palantir_core::internals::{COLOR_PRODUCT_RULE, DrawWith, color, domain};
 use palantir_core::parts::LoweredShadow;
-use palantir_core::suite_internals::panic_probe;
+use palantir_core::suite_internals::{corners, panic_probe};
 use palantir_core::{
-    BackdropEffect, Border, ColorRamp, Corners, CubicBezier, Dash, EffectName, EffectPaint,
-    GlyphFont, Gradient, ImagePaint, Material, Mesh, Paint, PaintError, QuadraticBezier, Rect,
-    RgbaF32, Shadow, ShadowKind, Shape, Stroke, suite_internals,
+    BackdropEffect, Border, ColorRamp, CubicBezier, Dash, EffectName, EffectPaint, GlyphFont,
+    Gradient, ImagePaint, Material, Mesh, Paint, PaintError, QuadraticBezier, Rect, RgbaF32,
+    Shadow, ShadowKind, Shape, Stroke, suite_internals,
 };
 use palantir_host::Harness;
 
@@ -19,7 +19,7 @@ fn builders_refuse_what_they_check() {
     let ok_rect = Rect::new(0.0, 0.0, 8.0, 8.0);
     let white = RgbaF32::WHITE;
     for radius in [N, -1.0, 1.0e5] {
-        panic_probe::assert_panics_with(Corners::LANES.rule, || {
+        panic_probe::assert_panics_with(corners::RULE, || {
             check(&(Shape::rect().at(ok_rect).corners(radius), white));
         });
     }

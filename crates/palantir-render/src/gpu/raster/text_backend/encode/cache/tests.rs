@@ -7,7 +7,8 @@ use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::raster::text_backend::encode::cache::internals::ChurnBench;
 use palantir_core::internals::{BlockArenaCounts, FamilyKey, ShapingFont};
 use palantir_core::parts::TextShapeKey;
-use palantir_core::{ContentHash, FontSlant, FontWeight};
+use palantir_core::suite_internals::content_hash;
+use palantir_core::{FontSlant, FontWeight};
 
 impl ChurnBench {
     fn rows(&self) -> usize {
@@ -77,7 +78,7 @@ fn unused_rows_die_one_frame_past_the_keep_window() {
         weight: FontWeight::REGULAR,
         slant: FontSlant::Normal,
     };
-    let texts = (16..32).map(|hash| TextShapeKey::unbounded(ContentHash::from_u64(hash), font));
+    let texts = (16..32).map(|hash| TextShapeKey::unbounded(content_hash::from_u64(hash), font));
     let mut cache = EncodedCache::default();
     for text in texts.clone() {
         cache.insert(EncodedKey { text, ..key(1) }, 0..1, 0);

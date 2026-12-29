@@ -3,6 +3,7 @@
 use glam::UVec2;
 
 use palantir_core::internals::{Plane, Ui};
+use palantir_core::suite_internals::widget_id;
 use palantir_core::{Chrome, Configure, Layer, Rect, RgbaF32, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::Panel;
@@ -77,7 +78,7 @@ fn node_spans_rows_mirror_chrome_and_children() {
     );
     assert_eq!(
         marker.hash,
-        WidgetId::from_hash("kid").as_hash(),
+        widget_id::as_hash(WidgetId::from_hash("kid")),
         "child marker hash must be the child's WidgetId bits",
     );
 }
@@ -226,7 +227,7 @@ fn endpoint_at_answers_as_endpoint_at_every_position() {
     // The viewport, the stack, then the three panels, each at the node it opened.
     let ids: Vec<WidgetId> = cascade.resolved.iter().map(|row| row.id).collect();
     assert_eq!(ids.len(), 5);
-    assert_eq!(ids[0], WidgetId::VIEWPORT);
+    assert_eq!(ids[0], widget_id::VIEWPORT);
     assert_eq!(ids[2..], ["a", "b", "c"].map(WidgetId::from_hash));
     let count = ids.len();
     for row in &cascade.resolved {

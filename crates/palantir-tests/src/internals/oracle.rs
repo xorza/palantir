@@ -10,6 +10,7 @@ use palantir_core::parts::{
     Cascade, CascadeEngine, CascadeSource, Damage, Layout, LayoutEngine, PlaneBackdrop,
     PlaneLayout, RecordedFrame, ShapedText,
 };
+use palantir_core::suite_internals::widget_id;
 use palantir_core::{App, ContentHash, FrameReport, Rect};
 use palantir_host::Harness;
 use palantir_render::internals::repaint_scissors;
@@ -299,7 +300,7 @@ struct RowKey {
 
 const fn row_key(row: &OwnedPaint) -> RowKey {
     RowKey {
-        owner: row.owner.as_hash(),
+        owner: widget_id::as_hash(row.owner),
         hash: row.hash,
         truth: row.truth,
         screen: [

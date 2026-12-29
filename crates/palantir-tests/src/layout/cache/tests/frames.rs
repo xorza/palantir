@@ -6,7 +6,7 @@ use glam::UVec2;
 use crate::internals::oracle;
 use palantir_core::internals::Ui;
 use palantir_core::parts::NodeId;
-use palantir_core::suite_internals::INTER;
+use palantir_core::suite_internals::{INTER, widget_id};
 use palantir_core::{
     Border, Chrome, ClipMode, ColorScheme, Configure, Corners, Layer, Paint, RgbaF32, Shadow,
     SizeSpec, Sizing, SystemScale, TextStyle, TextWrap, Track, TranslateScale, Visibility,
@@ -154,7 +154,7 @@ fn cache_hit_preserves_grid_cell_rects() {
                 .scratch
                 .counters
                 .cache_hits()
-                .contains(&WidgetId::VIEWPORT),
+                .contains(&widget_id::VIEWPORT),
             "case {label}: warm cache hit didn't land at the viewport root — grid hug \
              restore not exercised. hits={:?}",
             h.frames().layout().scratch.counters.cache_hits(),

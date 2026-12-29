@@ -6,6 +6,7 @@ use half::f16;
 
 use palantir_core::internals::{LINE_D, LensOptics, Ui, contract, stock};
 use palantir_core::parts::{Libm, SPECTRUM_RED, SPECTRUM_VIOLET};
+use palantir_core::suite_internals::lens;
 use palantir_core::{Configure, Lens, Material, Rect, RgbaF32, Shape, SizeSpec};
 use palantir_host::internals::recorded_app;
 use palantir_host::{Harness, HarnessDepth};
@@ -160,8 +161,7 @@ fn a_lens_past_its_kinds_draws_as_the_coerced_one() {
             false,
         ),
     ] {
-        let mut coerced = authored;
-        coerced.coerce();
+        let coerced = lens::coerced(authored);
         assert_ne!(authored, coerced);
         let got = frame(&edge, authored, 0.0);
         assert!(got.iter().flatten().all(|c| c.is_finite()), "{authored:?}");

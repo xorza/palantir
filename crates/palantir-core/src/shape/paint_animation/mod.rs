@@ -350,8 +350,7 @@ impl PaintAnimation {
     /// Whether this turns the shape, so damage is the swept square rather than the recorded bbox.
     /// A constant turn counts.
     #[inline]
-    #[doc(hidden)]
-    pub const fn rotates(self) -> bool {
+    pub(crate) const fn rotates(self) -> bool {
         self.channels.turn.is_some()
     }
 
@@ -479,6 +478,10 @@ pub(crate) mod suite_internals {
 
         pub const fn motion(self) -> MotionRole {
             self.motion
+        }
+
+        pub const fn turns(self) -> bool {
+            self.rotates()
         }
     }
 }

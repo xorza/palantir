@@ -11,6 +11,7 @@ use crate::widgets::scroll::tests::support::{
 };
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use palantir_core::internals::Ui;
+use palantir_core::suite_internals::widget_id;
 use palantir_core::{
     Axis, ClipMode, Configure, Drag, DragPhase, Layer, Modifiers, Recording, Size, SizeSpec,
     TranslateScale, WheelDelta, WidgetId,
@@ -299,7 +300,7 @@ fn scroll_content_is_restored_on_measure_cache_hit() {
         h.frames()
             .layout()
             .cache_hits()
-            .contains(&WidgetId::VIEWPORT),
+            .contains(&widget_id::VIEWPORT),
         "warm frame must restore scroll content from an ancestor cache hit"
     );
     assert_eq!(

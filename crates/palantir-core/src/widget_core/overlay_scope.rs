@@ -113,7 +113,7 @@ impl OverlayScope {
         let dismissible = matches!(spec.barrier, Barrier::Surface(_, ClickOutside::Dismiss));
         let cancelled = dismissible && Self::is_cancelled(ui, owner);
         if dismissible && seen && shown && !cancelled {
-            ui.overlays().note_recorded(owner);
+            ui.overlays.note_recorded(owner);
         }
         if cancelled {
             root.configure().visibility(Visibility::Collapsed);
@@ -127,7 +127,7 @@ impl OverlayScope {
             let sense = root.authored().sense().union(Barrier::SENSE);
             root.configure().sense(sense);
             if opened {
-                ui.overlays().arm_cancel(owner);
+                ui.overlays.arm_cancel(owner);
             }
         }
         if let Some(asked) = spec.anchor {
@@ -144,14 +144,18 @@ impl OverlayScope {
 
     /// Whether the last pass showed the overlay `owner`: it recorded, and its root is visible.
     fn was_shown(ui: &Recorder, owner: WidgetId) -> bool {
-        ui.cascade().root_of(owner).is_some()
+        ui.input.arranged.cascade.root_of(owner).is_some()
     }
 
     /// Whether a modal's cancel closes the light-dismiss overlay `owner` now: it was open before
     /// this frame, and the modal did not open inside it. For what is drawn as open beside it, as the
     /// title of a menu.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "a public signature, whose change is open in docs/proposals/crate-boundary.md"
+    )]
     pub fn is_cancelled(ui: &mut Recorder, owner: WidgetId) -> bool {
-        Self::was_shown(ui, owner) && ui.overlays().cancels(owner)
+        Self::was_shown(ui, owner) && ui.overlays.cancels(owner)
     }
 
     /// Whether the overlay opens this frame: it shows now, and did not in the last. For what it does
@@ -191,7 +195,7 @@ impl OverlayScope {
                     .record(ui, None, |_| {});
             });
         }
-        ui.recorder().overlays().enter(self.owner, self.opened);
+        ui.recorder().overlays.enter(self.owner, self.opened);
         let scope = ui.layer(layer);
         let scope = match anchor {
             Some(anchor) => scope.anchor(anchor),
@@ -199,9 +203,9 @@ impl OverlayScope {
         };
         let inner = scope.show(body);
         let ui = ui.recorder();
-        ui.overlays().leave();
+        ui.overlays.leave();
         if self.cancelled {
-            ui.overlays().note_cancelled(self.owner);
+            ui.overlays.note_cancelled(self.owner);
         } else {
             match barrier {
                 Barrier::Root(ClickOutside::Dismiss) => ui.dismiss_by(self.owner, self.owner),

@@ -40,7 +40,7 @@ use crate::widgets::tabs::tabbed_view::TabbedView;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::{block::Block, button::Button, grid::Grid, panel::Panel, text::Text};
 use palantir_core::internals::{IdRecipe, ScopedRecipe, Ui, domain};
-use palantir_core::suite_internals::{NoopPaint, id_recipe, panic_probe};
+use palantir_core::suite_internals::{NoopPaint, id_recipe, panic_probe, spacing};
 use palantir_core::widget::ConfigureDefaults;
 use palantir_core::{
     Axis, Border, Chrome, ColorCoords, ColorModel, Configure, RgbaF32, Sense, Spacing,
@@ -175,7 +175,7 @@ fn auto_id_redirects_to_call_site() {
 #[test]
 fn spacings_validate_their_kinds_authored_or_themed() {
     type Case = (&'static str, fn() -> Panel);
-    let lane = Spacing::LANES.rule;
+    let lane = spacing::RULE;
     let cases: &[Case] = &[
         (domain::LENGTH_RULE, || {
             Panel::vstack().default_padding(-1.0)

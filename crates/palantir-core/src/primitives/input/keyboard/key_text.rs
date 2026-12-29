@@ -77,8 +77,7 @@ impl KeyText {
     }
 
     /// What `key` types on a plain layout: its character, and nothing for a named key.
-    #[doc(hidden)]
-    pub fn of_key(key: Key) -> Self {
+    pub(crate) fn of_key(key: Key) -> Self {
         match key {
             Key::Char(c) => Self::from_char(c),
             _ => Self::EMPTY,

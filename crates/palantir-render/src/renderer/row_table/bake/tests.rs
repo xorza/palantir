@@ -181,7 +181,14 @@ fn cursor_scan_matches_restart_scan_across_eight_stops() {
         if domain::is_approx_zero(denominator) {
             return linear[upper];
         }
-        linear[upper - 1].mix(linear[upper], (t - lower_offset) / denominator)
+        let (from, to) = (linear[upper - 1], linear[upper]);
+        let t = (t - lower_offset) / denominator;
+        RgbaF32::new(
+            from.r + (to.r - from.r) * t,
+            from.g + (to.g - from.g) * t,
+            from.b + (to.b - from.b) * t,
+            from.a + (to.a - from.a) * t,
+        )
     }
 
     let g = Gradient::horizontal([

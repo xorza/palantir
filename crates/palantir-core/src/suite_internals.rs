@@ -30,3 +30,27 @@ pub mod panic_probe {
 pub mod srgb_reference {
     pub use crate::internals::srgb_reference::{decode, encode};
 }
+
+pub mod content_hash {
+    pub use crate::common::content_hash::suite_internals::{as_u64, from_u64, of};
+}
+
+pub mod corners {
+    pub use crate::primitives::geometry::corners::suite_internals::RULE;
+}
+
+pub mod layer {
+    pub use crate::scene::layer::suite_internals::{MAIN_IS_NO_OVERLAY, PAINT_ORDER};
+}
+
+pub mod lens {
+    pub use crate::primitives::effect::lens::suite_internals::coerced;
+}
+
+pub mod spacing {
+    pub use crate::primitives::geometry::spacing::suite_internals::RULE;
+}
+
+pub mod widget_id {
+    pub use crate::primitives::identity::widget_id::suite_internals::{VIEWPORT, as_hash};
+}

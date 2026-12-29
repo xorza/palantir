@@ -54,14 +54,12 @@ pub struct WidgetId(NonZeroU64);
 impl WidgetId {
     /// Id of the `Layer::Main` synthetic viewport root. Hard-coded so refactors don't shift it;
     /// a top-level `id_salt("k")` resolves to `VIEWPORT.with(from_hash("k"))`.
-    #[doc(hidden)]
-    pub const VIEWPORT: Self = Self(NonZeroU64::MAX);
+    pub(crate) const VIEWPORT: Self = Self(NonZeroU64::MAX);
 
     /// The id's bits as a hash, for a row, a key or an order that mixes them in. Crate-private and
     /// not a `From`, which would be public and blur the two public types.
     #[inline]
-    #[doc(hidden)]
-    pub const fn as_hash(self) -> ContentHash {
+    pub(crate) const fn as_hash(self) -> ContentHash {
         ContentHash::from_u64(self.0.get())
     }
 
@@ -139,6 +137,18 @@ impl WidgetId {
         hasher.write(site.file().as_bytes());
         hasher.write_u64(Word::new().u32(site.line()).u32(site.column()).get());
         Self::finalize(hasher.finish())
+    }
+}
+
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::common::content_hash::ContentHash;
+    use crate::primitives::identity::widget_id::WidgetId;
+
+    pub const VIEWPORT: WidgetId = WidgetId::VIEWPORT;
+
+    pub const fn as_hash(id: WidgetId) -> ContentHash {
+        id.as_hash()
     }
 }
 

@@ -5,6 +5,7 @@ use glam::{UVec2, Vec2};
 
 use palantir_core::internals::{ReplayCounts, SubtreeDesc, Ui};
 use palantir_core::parts::NodeId;
+use palantir_core::suite_internals::{layer, widget_id};
 use palantir_core::{
     Chrome, Configure, Layer, Recording, Rect, RgbaF32, Size, SizeSpec, Span, TextWrap, WidgetId,
 };
@@ -51,7 +52,7 @@ pub(super) fn assert_snapshot_is_linear(h: &Harness) {
     assert_eq!(snapshot.nodes.text_spans.len(), len);
     assert_eq!(snapshot.nodes.measure.intrinsics.len(), len);
     assert_eq!(snapshot.nodes.measure.available.len(), len);
-    let recorded = Layer::PAINT_ORDER
+    let recorded = layer::PAINT_ORDER
         .iter()
         .map(|layer| h.ui().tree(*layer).records.len())
         .sum::<usize>();
@@ -404,7 +405,7 @@ fn solver_order_text_runs_form_contiguous_subtree_snapshots() {
             .scratch
             .counters
             .cache_hits()
-            .contains(&WidgetId::VIEWPORT)
+            .contains(&widget_id::VIEWPORT)
     );
 }
 

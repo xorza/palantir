@@ -3,7 +3,7 @@
 use glam::{UVec2, Vec2};
 
 use palantir_core::internals::Ui;
-use palantir_core::suite_internals::panic_probe;
+use palantir_core::suite_internals::{layer, panic_probe};
 use palantir_core::{Anchor, Configure, Layer, OverlayClose, Recording, Rect, SizeSpec, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::{Panel, Popup};
@@ -227,7 +227,7 @@ fn an_overlay_opens_as_its_hidden_owner_turns_visible() {
             h.prime(2, |ui| {
                 Popup::new()
                     .id(WidgetId::from_hash("menu"))
-                    .layer(Layer::Menu)
+                    .on_layer(Layer::Menu)
                     .show(ui, |_| {})
                     .response
                     .on_close(ui, |how| how);
@@ -257,15 +257,15 @@ fn an_overlay_opens_as_its_hidden_owner_turns_visible() {
 #[test]
 fn main_is_refused_as_an_overlay_layer() {
     let mut h = Harness::mono(SURFACE);
-    panic_probe::assert_panics_with(Layer::MAIN_IS_NO_OVERLAY, || {
+    panic_probe::assert_panics_with(layer::MAIN_IS_NO_OVERLAY, || {
         h.frame(|ui| {
             ui.layer(Layer::Main).at(Vec2::new(10.0, 10.0)).show(body);
         });
     });
-    panic_probe::assert_panics_with(Layer::MAIN_IS_NO_OVERLAY, || {
-        Popup::new().layer(Layer::Main)
+    panic_probe::assert_panics_with(layer::MAIN_IS_NO_OVERLAY, || {
+        Popup::new().on_layer(Layer::Main)
     });
-    for layer in Layer::PAINT_ORDER
+    for layer in layer::PAINT_ORDER
         .into_iter()
         .filter(|&layer| layer != Layer::Main)
     {

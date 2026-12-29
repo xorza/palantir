@@ -198,7 +198,7 @@ impl<X> Locator<X> {
     {
         let point = self.find(app, frame)?.point;
         if reach == Reach::Press {
-            let top = frame.cascade().hit_row(point, Sense::clicks);
+            let top = frame.input.arranged.cascade.hit_row(point, Sense::clicks);
             if top.is_some_and(|row| row.disabled) {
                 return Err(LocateError::Disabled {
                     locator: format!("{self:?}"),
@@ -298,7 +298,7 @@ fn reached(
     if !widget.rect.contains(point) {
         return Ok(found);
     }
-    let (cascade, sense) = (frame.cascade(), widget.sense);
+    let (cascade, sense) = (&frame.input.arranged.cascade, widget.sense);
     let covered = if let Some(routes) = sense.routing() {
         cascade.hit_test(point, routes) != Some(widget.id)
     } else if sense == Sense::NONE {

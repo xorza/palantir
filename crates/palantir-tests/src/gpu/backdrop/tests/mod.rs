@@ -495,7 +495,7 @@ fn a_backdrop_growing_back_paints_once_under_overlapping_repaints() {
                     Popup::new()
                         .anchor(Anchor::at_point(Vec2::new(30.0, 20.0)))
                         .id_salt("backdrop-grow-backdrop")
-                        .layer(Layer::Menu)
+                        .on_layer(Layer::Menu)
                         .style(&style)
                         .size((260.0, h))
                         .show(ui, |ui| {

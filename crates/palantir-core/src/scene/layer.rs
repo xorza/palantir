@@ -31,14 +31,12 @@ impl Layer {
     pub(crate) const COUNT: usize = 7;
 
     /// The refusal of an overlay asked for in [`Self::Main`].
-    #[doc(hidden)]
-    pub const MAIN_IS_NO_OVERLAY: &str =
+    pub(crate) const MAIN_IS_NO_OVERLAY: &str =
         "an overlay records above `Layer::Main`, which is ordinary content";
 
     /// Every layer, back to front; hit order is reversed. The assertion below holds it to the
     /// discriminants.
-    #[doc(hidden)]
-    pub const PAINT_ORDER: [Self; Self::COUNT] = [
+    pub(crate) const PAINT_ORDER: [Self; Self::COUNT] = [
         Self::Main,
         Self::Popup,
         Self::Modal,
@@ -65,3 +63,11 @@ const _: () = {
     }
     assert!(Layer::Pointer.idx() + 1 == Layer::COUNT);
 };
+
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::scene::layer::Layer;
+
+    pub const MAIN_IS_NO_OVERLAY: &str = Layer::MAIN_IS_NO_OVERLAY;
+    pub const PAINT_ORDER: [Layer; Layer::COUNT] = Layer::PAINT_ORDER;
+}

@@ -584,7 +584,7 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
                 }
                 asks_at = above..line!();
             };
-            let recorded = h.frame_app_recorded(&mut recorded_app(&mut record));
+            let recorded = h.frame_recorded(&mut record);
             steps.push(match recorded.activity {
                 FrameActivity::Changed => Did::Changed,
                 FrameActivity::Animated => Did::Animated,
@@ -814,7 +814,7 @@ fn app_lifecycle_follows_frame_plan_and_each_pass_names_itself() {
     h.hover(pointer);
     app.expected_pointer = Some(pointer);
 
-    let processing = h.frame_app_recorded(&mut app).processing;
+    let processing = h.step_recorded(&mut app).processing;
     assert_eq!(processing, FrameProcessing::SingleLayout);
     assert_eq!(
         *app.passes.borrow(),
@@ -826,7 +826,7 @@ fn app_lifecycle_follows_frame_plan_and_each_pass_names_itself() {
     h.frames_mut().request_frame();
     let processing = h
         .set_time(Duration::from_millis(16))
-        .frame_app_recorded(&mut app)
+        .step_recorded(&mut app)
         .processing;
     assert_eq!(processing, FrameProcessing::DoubleLayout);
     assert_eq!(
@@ -838,7 +838,7 @@ fn app_lifecycle_follows_frame_plan_and_each_pass_names_itself() {
     h.frames_mut().step_at(Duration::from_millis(32));
     let processing = h
         .set_time(Duration::from_millis(32))
-        .frame_app_recorded(&mut app)
+        .step_recorded(&mut app)
         .processing;
     assert_eq!(processing, FrameProcessing::PaintOnly);
     assert_eq!(*app.passes.borrow(), [], "paint-only frame skips record");

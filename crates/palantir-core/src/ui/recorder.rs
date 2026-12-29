@@ -342,12 +342,6 @@ impl Recorder {
         self.forest.record_store.text.text(text)
     }
 
-    /// The overlay bodies recording now.
-    #[doc(hidden)]
-    pub const fn overlays(&mut self) -> &mut OverlayStack {
-        &mut self.overlays
-    }
-
     /// Resolve a widget's identity recipe against the open parent into its record
     /// id. [`Widget::resolve`] is the one caller.
     ///

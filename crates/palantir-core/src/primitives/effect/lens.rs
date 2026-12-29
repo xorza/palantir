@@ -52,12 +52,21 @@ impl Lens {
 
     /// Coerces the bezel and thickness to lengths, the index to at least 1, the dispersion and
     /// highlight into `0..=1`. `glass_lens` in `effect/stock/glass.wgsl` is its copy on the GPU.
-    #[doc(hidden)]
-    pub const fn coerce(&mut self) {
+    pub(crate) const fn coerce(&mut self) {
         self.bezel = domain::raised_to(self.bezel, 0.0);
         self.thickness = domain::raised_to(self.thickness, 0.0);
         self.refractive_index = domain::raised_to(self.refractive_index, 1.0);
         self.dispersion = domain::fraction(self.dispersion);
         self.highlight = domain::fraction(self.highlight);
+    }
+}
+
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::primitives::effect::lens::Lens;
+
+    pub const fn coerced(mut lens: Lens) -> Lens {
+        lens.coerce();
+        lens
     }
 }

@@ -13,7 +13,6 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use crate::animation::pass_stamp::PassStamp;
-use crate::cascade::Cascade;
 use crate::diagnostics::frame_stats::FrameStats;
 use crate::diagnostics::gpu_pass_stats::GpuPassStats;
 use crate::display::Display;
@@ -154,16 +153,6 @@ impl Window {
     #[inline]
     pub const fn token(&self) -> WindowToken {
         self.token
-    }
-
-    #[doc(hidden)]
-    pub const fn cascade(&self) -> &Cascade {
-        &self.input.arranged.cascade
-    }
-
-    #[doc(hidden)]
-    pub const fn input(&self) -> &Input {
-        &self.input
     }
 
     /// A handle that asks this window for a frame from any thread: see [`Waker`].
@@ -504,6 +493,8 @@ pub(super) fn singleton_id<S: 'static>() -> WidgetId {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
+    use crate::cascade::Cascade;
+    use crate::input::Input;
     use crate::theme::Theme;
     use crate::theme::color_scheme::ColorScheme;
     use crate::ui::window::Window;
@@ -513,6 +504,14 @@ pub(crate) mod internals {
         /// This window's theme for `scheme`, shown or not.
         pub const fn scheme_theme(&self, scheme: ColorScheme) -> &Rc<Theme> {
             self.look.theme.get(scheme)
+        }
+
+        pub const fn cascade(&self) -> &Cascade {
+            &self.input.arranged.cascade
+        }
+
+        pub const fn input(&self) -> &Input {
+            &self.input
         }
     }
 }

@@ -117,8 +117,7 @@ impl<'a> Popup<'a> {
     ///
     /// For [`Layer::Main`], which is no overlay ([`Recorder::layer`]).
     #[track_caller]
-    #[doc(hidden)]
-    pub const fn layer(mut self, layer: Layer) -> Self {
+    pub(crate) const fn layer(mut self, layer: Layer) -> Self {
         assert!(
             !matches!(layer, Layer::Main),
             "an overlay records above `Layer::Main`, which is ordinary content"
@@ -280,6 +279,20 @@ impl Configure for Popup<'_> {
     #[inline]
     fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
+    }
+}
+
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::widgets::popup::Popup;
+    use palantir_core::Layer;
+
+    impl Popup<'_> {
+        /// `Popup::layer`, for a scene outside this crate.
+        #[track_caller]
+        pub const fn on_layer(self, layer: Layer) -> Self {
+            self.layer(layer)
+        }
     }
 }
 

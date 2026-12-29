@@ -45,7 +45,7 @@ fn the_barrier_root_covers_the_whole_surface_in_the_scrim() {
     let id = WidgetId::from_hash("modal-full-surface");
     let custom = RgbaF32::srgba(0.2, 0.4, 0.6, 0.5);
     let dimmer = RgbaF32::BLACK.with_alpha(0.75);
-    let themed = Chrome::new(RgbaF32::BLACK.with_alpha8(128));
+    let themed = Chrome::new(RgbaF32::BLACK.with_alpha(128.0 / 255.0));
     let stock = Harness::mono(SURFACE).ui().theme().modal.clone();
     let blurred = |fallback: RgbaF32| ModalTheme {
         scrim: Chrome::new(custom),

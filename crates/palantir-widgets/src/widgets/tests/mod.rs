@@ -308,7 +308,8 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
     use crate::widgets::tabs::tab_strip::TabStrip;
     use crate::widgets::tabs::tabbed_view::TabbedView;
     use crate::widgets::text::Text;
-    use palantir_core::{ColorCoords, ColorModel, Gradient, Layer, Shape, SizeSpec, Stop, Track};
+    use palantir_core::suite_internals::layer;
+    use palantir_core::{ColorCoords, ColorModel, Gradient, Shape, SizeSpec, Stop, Track};
 
     const OPTIONS: [&str; 2] = ["a", "b"];
     let mut h = Harness::mono(UVec2::new(800, 1200));
@@ -366,7 +367,7 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
     h.frame(&mut scene);
     h.frame(&mut scene);
 
-    for layer in Layer::PAINT_ORDER {
+    for layer in layer::PAINT_ORDER {
         for rect in &h.ui().plane_layout(layer).rect {
             assert!(
                 rect.min.is_finite() && rect.size.w.is_finite() && rect.size.h.is_finite(),

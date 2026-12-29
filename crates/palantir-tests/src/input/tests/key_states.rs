@@ -80,7 +80,7 @@ fn a_hold_counts_each_press_once() {
         key: space,
         repeat: true,
         physical: Key::Other,
-        text: KeyText::of_key(space),
+        text: KeyText::from_char(' '),
     });
     states(&mut h, space);
     h.key_up(space);

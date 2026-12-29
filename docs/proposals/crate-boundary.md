@@ -6,10 +6,10 @@ the owner's (2026-12-29).
 
 ## Today
 
-- **151 marks of `#[doc(hidden)]` are left**, each on a field, a method or an `impl` of a type an
-  app holds, 61 types in all. The mark hides them from the docs alone: each is `pub`, so
-  `ui.input`, `window.clock` and `gpu.poll()` compile in an app. `Window` has 18, `Recorder`,
-  `TextShaper` and `GpuPassStats` 7 each, `Display` and `Gpu` 6.
+- **130 marks of `#[doc(hidden)]` are left**, each on a field, a method or an `impl` of a type an
+  app holds, 54 types in all. The mark hides them from the docs alone: each is `pub`, so
+  `ui.input`, `window.clock` and `gpu.poll()` compile in an app. `Window` has 16,
+  `TextShaper` and `GpuPassStats` 7 each, `Recorder` and `Display` 6.
 - **The check that would hold the boundary is blind to them.** `docs/API_SURFACE.md` ends in the
   types that leak through an exported signature, `(none)`, and skips each hidden member: with every
   mark gone it lists 48, `Input`, `Forest` and `WindowClock` among them.
@@ -39,13 +39,10 @@ the owner's (2026-12-29).
   the ones there (`parts::corners::fit`), or a constructor of the internal type it makes
   (`FillAxis::of(&gradient)`). Core calls the same one. Refused: a parts type for each value, whose
   fields are public already.
-- **An accessor beside a field goes**: `Window::input()`, `Window::cascade()` and
-  `Recorder::overlays()` are second routes to `parts.input`, `parts.input.arranged.cascade` and
-  `parts.overlays`; the host reads a `Gpu`'s device through the public `Gpu::device`.
-- **What no other crate's shipped code calls is `pub(crate)`**, or in `internals` where a test of
-  another crate calls it. The compiler finds them: each hidden member is made `pub(crate)`, and
-  those the other crates' builds refuse go on to the batches below. A count by name gives some 20,
-  `Gpu::pass_traffic`, `Layer::PAINT_ORDER` and `Lens::coerce` among them.
+- **What no other crate's shipped code calls is `pub(crate)`**, a test of another crate reaching it
+  through a public call that says the same, else through the file's `suite_internals`. One on a type
+  that gets a parts type or a constructor goes with it, as a test reaches it there. The host reads a
+  `Gpu`'s device through the public `Gpu::device`.
 - **No mark stays**, so the rule is one a test can hold with no list of exceptions.
 - **The surface check holds the boundary.** With no mark to skip, a type that leaks is in
   `docs/API_SURFACE.md`, which CI compares with the tree; a test holds that list empty.
@@ -132,23 +129,22 @@ sizes as they are.
 
 Each batch leaves the build and the gate green, and regenerates the surface.
 
-1. **Narrow** what no other crate ships a call of, and drop the three second routes.
-2. **The values**: functions of `parts`, constructors of the internal types, the padding's docs, and
+1. **The values**: functions of `parts`, constructors of the internal types, the padding's docs, and
    the helpers **Open** settles.
-3. **The small handles**: `Commands`, `TextShaper`, `TextGlyphs`, `GpuPassStats`, `Display`,
+2. **The small handles**: `Commands`, `TextShaper`, `TextGlyphs`, `GpuPassStats`, `Display`,
    `ImageHandle`, `RenderTarget`, `Gpu` and the makers in the table.
-4. **`Window`**: its parts, some 55 lines of the host and 90 of core, and the tests that read a
+3. **`Window`**: its parts, some 55 lines of the host and 90 of core, and the tests that read a
    field.
-5. **`Recorder`, `Ui`, `Frame`**: some 30 lines of the host, and the tests. The
-   `integration/frame/cpu` benches run before batch 4 and after this one: a case slower by more than
+4. **`Recorder`, `Ui`, `Frame`**: some 30 lines of the host, and the tests. The
+   `integration/frame/cpu` benches run before batch 3 and after this one: a case slower by more than
    the 1 % the crate split moved them by is looked into before the batch lands.
-6. **The tests and the rules.** `widgets_public` keeps its search for `parts` in shipped lines
+5. **The tests and the rules.** `widgets_public` keeps its search for `parts` in shipped lines
    alone; a new test beside it refuses `doc(hidden)` anywhere and a leak in the surface. The
    decisions of `AGENTS.md` on `parts` and hidden types become the ones above, and this file goes.
 
 ## Open
 
-- **Which helpers become public, in batch 2?** Three hidden ones are plain values an app could use.
+- **Which helpers become public, in batch 1?** Three hidden ones are plain values an app could use.
   No example and nothing in Darkroom uses one today; to open one later is cheap, to take it back
   breaks apps. One not picked is a function of `parts`.
   1. **`Corners::deflated_by(size, padding)` (my pick)**, today's `Corners::inner`: the radii of a
@@ -159,3 +155,8 @@ Each batch leaves the build and the gate green, and regenerates the surface.
   2. **`PointerButton::ALL` (my pick)**, as `BatchKind`, `ColorScheme` and `ColorModel` have theirs.
   3. `WindowCommand::token`: an app that reads these commands matches on the two cases already, each
      of which holds the token.
+- **Does `OverlayScope::is_cancelled` take `&Recorder`?** It takes `&mut Recorder`, which only the
+  hidden accessor it read the overlays through needed, and carries a lint exception for it now.
+  1. **`&Recorder` (my pick)**: a read says it is one, and each call as it stands compiles, as
+     `&mut` coerces.
+  2. `&mut Recorder` kept, with the exception.

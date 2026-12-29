@@ -27,8 +27,7 @@ pub struct Corners(F16x4);
 impl Corners {
     /// Two values mean diagonals in CSS and opposite sides in `Spacing`: a file writes one or four,
     /// like WPF `CornerRadius`, or names the corners in a table.
-    #[doc(hidden)]
-    pub const LANES: LaneFormat = LaneFormat {
+    pub(crate) const LANES: LaneFormat = LaneFormat {
         fields: &["tl", "tr", "br", "bl"],
         two_node: TwoNode::Refused,
         rule: "a corner radius must be finite, not negative, and round to at most 65504 in f16",
@@ -344,6 +343,13 @@ pub fn fit(radii: [f32; 4], size: Size) -> [f32; 4] {
     .filter(|&(_, sum)| sum > 0.0)
     .fold(1.0_f32, |f, (side, sum)| f.min(side.max(0.0) / sum));
     radii.map(|r| r * f)
+}
+
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::primitives::geometry::corners::Corners;
+
+    pub const RULE: &str = Corners::LANES.rule;
 }
 
 #[cfg(test)]

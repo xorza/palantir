@@ -5,6 +5,7 @@ use glam::Vec2;
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
 use palantir_core::internals::{Plane, Ui};
 use palantir_core::parts::Damage;
+use palantir_core::suite_internals::{content_hash, layer};
 use palantir_core::{
     Chrome, ClipMode, Configure, ContentHash, Layer, LineCap, Recording, Rect, RgbaF32, Shape,
     SizeSpec, Stroke, Visibility, WidgetId,
@@ -621,9 +622,9 @@ fn a_root_moved_to_another_plane_damages_its_extent() {
     );
 
     // 7 layers x 256 depths = 1792 planes, so no plane move can read as staying by chance.
-    let mut keys: Vec<ContentHash> = Layer::PAINT_ORDER
+    let mut keys: Vec<ContentHash> = layer::PAINT_ORDER
         .into_iter()
-        .flat_map(|layer| (0..=u8::MAX).map(move |depth| ContentHash::of(Plane { layer, depth })))
+        .flat_map(|layer| (0..=u8::MAX).map(move |depth| content_hash::of(Plane { layer, depth })))
         .collect();
     keys.sort_unstable();
     keys.dedup();

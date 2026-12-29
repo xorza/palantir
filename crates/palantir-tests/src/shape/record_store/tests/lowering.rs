@@ -7,7 +7,7 @@ use palantir_core::parts::{
     ClosedPaint, CurveRamp, EffectId, EffectRegistry, GradientId, LoweredBrush, LoweredMaterial,
     LoweredPaint, LoweredRing, RecordStore, ShapeRecord,
 };
-use palantir_core::suite_internals::panic_probe;
+use palantir_core::suite_internals::{content_hash, panic_probe};
 use palantir_core::widget::{Lerp, Widget};
 use palantir_core::{
     BackdropReach, Border, Brush, Chrome, ColorRamp, Corners, Gradient, GradientGeometry,
@@ -88,7 +88,7 @@ fn the_three_gradient_kinds_and_a_ramp_hash_apart_on_identical_stops() {
             .hash_parts()
             .payload,
         match store.lower_ramp(&ColorRamp::new(stops)) {
-            CurveRamp::Interned { hash, .. } => hash.as_u64(),
+            CurveRamp::Interned { hash, .. } => content_hash::as_u64(hash),
             CurveRamp::None => panic!("a ramp always interns"),
         },
     ];
@@ -104,8 +104,8 @@ fn the_three_gradient_kinds_and_a_ramp_hash_apart_on_identical_stops() {
 #[test]
 fn a_material_lowers_as_it_reads() {
     let panel = RgbaF32::hex(0x204060);
-    let color = panel.with_alpha8(184);
-    let theme = RgbaF32::hex(0x101820).with_alpha8(200);
+    let color = panel.with_alpha(184.0 / 255.0);
+    let theme = RgbaF32::hex(0x101820).with_alpha(200.0 / 255.0);
     let paint = Paint::from(color);
     let own = Material::frosted(20.0).with_fallback(panel);
     let themed = Material::frosted(20.0);

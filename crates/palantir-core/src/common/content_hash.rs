@@ -23,8 +23,7 @@ pub struct ContentHash(u64);
 
 impl ContentHash {
     #[inline]
-    #[doc(hidden)]
-    pub fn of(value: impl Hash) -> Self {
+    pub(crate) fn of(value: impl Hash) -> Self {
         let mut hasher = Hasher::new();
         value.hash(&mut hasher);
         Self::finish(&hasher)
@@ -36,14 +35,12 @@ impl ContentHash {
     }
 
     #[inline]
-    #[doc(hidden)]
-    pub const fn from_u64(bits: u64) -> Self {
+    pub(crate) const fn from_u64(bits: u64) -> Self {
         Self(bits)
     }
 
     #[inline]
-    #[doc(hidden)]
-    pub const fn as_u64(self) -> u64 {
+    pub(crate) const fn as_u64(self) -> u64 {
         self.0
     }
 
@@ -53,6 +50,24 @@ impl ContentHash {
     #[inline]
     pub(crate) const fn xor(self, rhs: Self) -> Self {
         Self(self.0 ^ rhs.0)
+    }
+}
+
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::common::content_hash::ContentHash;
+    use std::hash::Hash;
+
+    pub fn of(value: impl Hash) -> ContentHash {
+        ContentHash::of(value)
+    }
+
+    pub const fn from_u64(bits: u64) -> ContentHash {
+        ContentHash::from_u64(bits)
+    }
+
+    pub const fn as_u64(hash: ContentHash) -> u64 {
+        hash.as_u64()
     }
 }
 

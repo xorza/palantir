@@ -158,8 +158,7 @@ impl Gpu {
         buffer
     }
 
-    #[doc(hidden)]
-    pub const fn pass_traffic(&self) -> PassTraffic {
+    pub(crate) const fn pass_traffic(&self) -> PassTraffic {
         self.pass_traffic
     }
 
@@ -175,8 +174,7 @@ impl Gpu {
         self.hidden_fragments
     }
 
-    #[doc(hidden)]
-    pub const fn copy_pitch(&self) -> CopyPitch {
+    pub(crate) const fn copy_pitch(&self) -> CopyPitch {
         self.copy_pitch
     }
 

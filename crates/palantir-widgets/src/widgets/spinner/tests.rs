@@ -83,7 +83,7 @@ fn arc_and_spin_follow_the_spinner_theme() {
             .paint_animations
             .entries
             .iter()
-            .find_map(|e| e.animation.rotates().then(|| e.animation.period()))
+            .find_map(|e| e.animation.turns().then(|| e.animation.period()))
             .expect("spinner registers a turning anim");
         Recorded {
             sweep: arc.0,

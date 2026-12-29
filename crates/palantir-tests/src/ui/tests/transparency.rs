@@ -22,7 +22,7 @@ const SURFACE: UVec2 = UVec2::new(200, 100);
 fn reduced_transparency_records_every_material_by_its_fallback() {
     let id = WidgetId::from_hash("backdrop");
     let panel = RgbaF32::hex(0x204060);
-    let backdrop = Paint::from(panel.with_alpha8(184))
+    let backdrop = Paint::from(panel.with_alpha(184.0 / 255.0))
         .with_material(Material::frosted(20.0).with_fallback(panel));
     let record = |ui: &mut Ui| {
         Panel::vstack().id(id).size((40.0, 20.0)).show(ui, |ui| {

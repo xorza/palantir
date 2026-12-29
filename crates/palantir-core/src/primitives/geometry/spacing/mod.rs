@@ -24,8 +24,7 @@ pub struct Spacing(F16x4);
 
 impl Spacing {
     /// A file's two values are `[horizontal, vertical]`.
-    #[doc(hidden)]
-    pub const LANES: LaneFormat = LaneFormat {
+    pub(crate) const LANES: LaneFormat = LaneFormat {
         fields: &["left", "top", "right", "bottom"],
         two_node: TwoNode::Alternate,
         rule: "a spacing lane must be finite and round to within ±65504 in f16",
@@ -236,6 +235,13 @@ impl<L: Number, T: Number, R: Number, B: Number> From<(L, T, R, B)> for Spacing 
     fn from((l, t, r, b): (L, T, R, B)) -> Self {
         Self::new(l.to_f32(), t.to_f32(), r.to_f32(), b.to_f32())
     }
+}
+
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::primitives::geometry::spacing::Spacing;
+
+    pub const RULE: &str = Spacing::LANES.rule;
 }
 
 #[cfg(test)]
