@@ -10,6 +10,7 @@
 - request wgpu features and limits
 - register a mesh once
 - custom panels: the measure half, a size from the children's; `Widget::placed` has the other
+  ([proposal](proposals/custom-panels.md))
 - built-in colors
 
 ## Rendering
