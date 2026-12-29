@@ -16,6 +16,7 @@
 
 ## Rendering
 
+- background worker for shader builds ([proposal](proposals/background-worker.md))
 - material for texts and strokes?
 - optimal resolve strategies
 
