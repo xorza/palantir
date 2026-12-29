@@ -7,12 +7,12 @@ use crate::device::tiler_family::TilerFamily;
 use crate::gpu::backdrop::backdrop_blur::blur_layout::{
     BlurLayout, BlurNeeds, LaidJob, LevelZeroFrom, LevelsExtent,
 };
+use crate::gpu::backdrop::backdrop_blur::blur_pipelines::{BlurPass, BlurPipelines};
 use crate::gpu::pipeline::effect_pipeline::backdrop_groups::ResultTexture;
 use crate::gpu::resource::color_pass;
 use crate::gpu::resource::decaying_texture::{DecayingTexture, Extent};
 use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
-use crate::gpu::resource::pipeline_recipe::PipelineRecipe;
 use crate::gpu::resource::shader_body::{ShaderBody, ShaderConstant};
 use crate::gpu::resource::staging_target::StagingTarget;
 use crate::gpu::resource::texture_binding::{self, Filtering};
@@ -23,6 +23,7 @@ use palantir_core::parts::{BlurPlan, URect};
 use std::ops::Range;
 
 mod blur_layout;
+mod blur_pipelines;
 
 /// The format of every level past the capture and of the blurred result: float, so a blur keeps
 /// the energy of bright detail and a 16-bit mantissa leaves no band an 8-bit target can show.
@@ -152,15 +153,6 @@ pub(crate) struct TargetSource {
 struct LevelZero<'a> {
     group: &'a wgpu::BindGroup,
     filtering: Filtering,
-}
-
-/// The passes that read their source through one bind layout: filtering for the levels and
-/// captures whose format filters, loading for one that does not (`Rgba32Float` without
-/// `FLOAT32_FILTERABLE`).
-#[derive(Debug)]
-struct SourcePasses {
-    tent: wgpu::RenderPipeline,
-    horizontal: wgpu::RenderPipeline,
 }
 
 /// The bind layouts a pass reads its source through, one per [`Filtering`], and the sampler the
@@ -306,9 +298,7 @@ const fn scratch_spec(size: UVec2) -> SampledSpec {
 #[doc(hidden)]
 #[derive(Debug)]
 pub(crate) struct BackdropBlur {
-    filtered: SourcePasses,
-    loaded: SourcePasses,
-    vertical: wgpu::RenderPipeline,
+    pipelines: BlurPipelines,
     sources: SourceLayouts,
     params_layout: wgpu::BindGroupLayout,
     params: DynamicBuffer<ParamsSlot>,
@@ -347,10 +337,6 @@ impl BackdropBlur {
     }
 
     fn with_loop(gpu: &Gpu, sampler: &wgpu::Sampler, residual: ResidualLoop) -> Self {
-        let one_loop = vec![(
-            "ONE_LOOP",
-            f64::from(u8::from(residual == ResidualLoop::One)),
-        )];
         let filtered_layout =
             gpu.device
                 .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -381,68 +367,23 @@ impl BackdropBlur {
                     count: None,
                 }],
             });
-        let shader = Self::SHADER.module(gpu);
         let pipeline_layout = |source_layout: &wgpu::BindGroupLayout| {
             gpu.pipeline_layout(
                 "palantir.backdrop.blur.pipeline_layout",
                 &[Some(source_layout), Some(&params_layout)],
             )
         };
-        let filtered_pipeline_layout = pipeline_layout(&filtered_layout);
-        let loaded_pipeline_layout = pipeline_layout(&loaded_layout);
-        let recipe = |label, layout, fragment_entry, constants| PipelineRecipe {
-            fragment_entry,
-            constants,
-            blend: None,
-            ..PipelineRecipe::color(label, &shader, layout, LEVEL_FORMAT)
-        };
-        let tent = "palantir.backdrop.blur.tent";
-        let horizontal = "palantir.backdrop.blur.horizontal";
-        let recipes = [
-            recipe(tent, &filtered_pipeline_layout, "fs_tent", Vec::new()),
-            recipe(
-                horizontal,
-                &filtered_pipeline_layout,
-                "fs_horizontal",
-                one_loop.clone(),
-            ),
-            recipe(tent, &loaded_pipeline_layout, "fs_tent_loads", Vec::new()),
-            recipe(
-                horizontal,
-                &loaded_pipeline_layout,
-                "fs_horizontal",
-                one_loop.clone(),
-            ),
-            recipe(
-                "palantir.backdrop.blur.vertical",
-                &filtered_pipeline_layout,
-                "fs_vertical",
-                one_loop,
-            ),
-        ];
-        let built = gpu
-            .pipeline_builds()
-            .run(&recipes, |recipe| recipe.build(gpu).pipeline);
-        let [
-            filtered_tent,
-            filtered_horizontal,
-            loaded_tent,
-            loaded_horizontal,
-            vertical,
-        ] = <[_; 5]>::try_from(built).expect("a pipeline a recipe");
+        let pipelines = BlurPipelines::new(
+            pipeline_layout(&filtered_layout),
+            pipeline_layout(&loaded_layout),
+            residual,
+        );
+        pipelines.ensure(gpu);
         let params = DynamicBuffer::uniform(gpu, "palantir.backdrop.blur.params", 16);
         let params_group = params_group(gpu, &params_layout, &params.buffer);
         let ceiling = gpu.max_texture_dimension().get();
         Self {
-            filtered: SourcePasses {
-                tent: filtered_tent,
-                horizontal: filtered_horizontal,
-            },
-            loaded: SourcePasses {
-                tent: loaded_tent,
-                horizontal: loaded_horizontal,
-            },
-            vertical,
+            pipelines,
             sources: SourceLayouts {
                 filtered: filtered_layout,
                 loaded: loaded_layout,
@@ -675,12 +616,9 @@ impl BackdropBlur {
             0 => zero.group,
             k => &level_groups.expect("a blurred level has its levels")[usize::from(k) - 1],
         };
-        let passes_of = |level: u8| {
-            if level == 0 && zero.filtering == Filtering::Loaded {
-                &self.loaded
-            } else {
-                &self.filtered
-            }
+        let filtering_of = |level: u8| match level {
+            0 => zero.filtering,
+            _ => Filtering::Filtered,
         };
         let deepest = jobs
             .iter()
@@ -694,7 +632,7 @@ impl BackdropBlur {
                     let written =
                         blur_layout::level_region(job.region, job.plan.levels(), k, job.surface);
                     Draw {
-                        pipeline: &passes_of(k - 1).tent,
+                        pipeline: self.pipelines.get(BlurPass::Tent(filtering_of(k - 1))),
                         source: source_of(k - 1),
                         slot: layout.first_slot + usize::from(k) - 1,
                         scissor: URect {
@@ -711,7 +649,9 @@ impl BackdropBlur {
         let scratch = self.scratch.get().expect("prepared");
         for round in jobs.chunk_by(|a, b| a.layout.scratch_round == b.layout.scratch_round) {
             let across = round.iter().map(|laid| Draw {
-                pipeline: &passes_of(laid.job.plan.levels()).horizontal,
+                pipeline: self
+                    .pipelines
+                    .get(BlurPass::Horizontal(filtering_of(laid.job.plan.levels()))),
                 source: source_of(laid.job.plan.levels()),
                 slot: residual(laid),
                 scissor: URect {
@@ -731,7 +671,7 @@ impl BackdropBlur {
                         .iter()
                         .filter(|laid| laid.layout.staged)
                         .map(|laid| Draw {
-                            pipeline: &self.vertical,
+                            pipeline: self.pipelines.get(BlurPass::Vertical),
                             source: &scratch.group,
                             slot: residual(laid) + 1,
                             scissor: staged_rect(laid),
@@ -758,7 +698,7 @@ impl BackdropBlur {
                     .iter()
                     .filter(|other| other.job.dst == dst)
                     .map(|other| Draw {
-                        pipeline: &self.vertical,
+                        pipeline: self.pipelines.get(BlurPass::Vertical),
                         source: &scratch.group,
                         slot: residual(other) + 1,
                         scissor: other.job.dst_rect(),
