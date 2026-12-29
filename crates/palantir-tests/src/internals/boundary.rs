@@ -1,8 +1,9 @@
-//! The boundary between an app and palantir's insides: no item hides behind a mark, and the widgets
-//! stand on core's public API alone, so an app can write any of them.
+//! The boundary between an app and palantir's insides: no exported signature names a type that is not
+//! exported, no item hides behind a mark, and the widgets stand on core's public API alone, so an app
+//! can write any of them.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::internals::module_order::{rust_files, shipped, ships, sources};
 
@@ -63,6 +64,46 @@ fn hiding_marks(text: &str) -> Vec<&str> {
         .filter(|line| line.contains("doc(hidden"))
         .map(str::trim)
         .collect()
+}
+
+/// What the public surface `surface`, as `cargo surface` writes it, lists as `pub` and not exported;
+/// `None` where it has no such list.
+fn unexported(surface: &str) -> Option<Vec<&str>> {
+    let mut lines = surface.lines();
+    lines.find(|line| *line == "## Public but not exported")?;
+    lines.find(|line| *line == "```text")?;
+    let items: Vec<&str> = lines.take_while(|line| *line != "```").collect();
+    Some(if items == ["(none)"] {
+        Vec::new()
+    } else {
+        items
+    })
+}
+
+#[test]
+fn an_unexported_item_is_read_from_its_list_alone() {
+    let surface = |list: &str| {
+        format!(
+            "```text\nAlign\n```\n\n## Public but not exported\n\nItems\n\n```text\n{list}\n```\n"
+        )
+    };
+    assert_eq!(unexported(&surface("(none)")), Some(Vec::new()));
+    assert_eq!(
+        unexported(
+            &surface("struct     core::Forest\nenum       core::Routes").replace('\n', "\r\n")
+        ),
+        Some(vec!["struct     core::Forest", "enum       core::Routes"])
+    );
+    assert_eq!(unexported("```text\nAlign\n```\n"), None);
+}
+
+/// CI holds the file to the tree, so what it lists is what the crates export.
+#[test]
+fn no_exported_signature_names_an_unexported_type() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/API_SURFACE.md");
+    let surface = fs::read_to_string(path).unwrap();
+    let leaks = unexported(&surface).expect("the surface lists what is not exported");
+    assert!(leaks.is_empty(), "an app meets and cannot name {leaks:?}");
 }
 
 #[test]

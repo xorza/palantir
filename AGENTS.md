@@ -96,14 +96,39 @@ and so do the submodules of `primitives`:
 - **The widgets stand on core's public API alone**, so an app can write any of them itself, as in
   Flutter ["no layer has privileged access to the layer
   below"](https://docs.flutter.dev/resources/architectural-overview). A test holds each shipped line
-  of them to it (`internals::widgets_public`). What one of them needs is a public call that serves
+  of them to it (`internals::boundary`). What one of them needs is a public call that serves
   any widget, not that one. Refused: hidden calls for the stock widgets, with which none of an app's
   own is as good; a call for each caller, twice as many as the general ones.
-- **What only render or a host names of core is under `parts`**, a module of core and of render that
-  the facade does not re-export, so an app cannot name it. The insides of an app's handle are a type
-  there, as `WindowParts::of(&window)`, and no item is `#[doc(hidden)]`, which the compiler does not
-  hold (`internals::widgets_public`). Refused: plain `pub`, the frame's insides for an app to read
-  past; internal traits, one per type and an import at each use.
+- **What palantir's crates share is under `parts`**, a module of core and of render that the facade
+  does not re-export, so what an app cannot name it cannot call, which the compiler checks: Rust has
+  no visibility between `pub(crate)` and `pub`
+  ([reference](https://doc.rust-lang.org/reference/visibility-and-privacy.html)). A test holds the
+  types that leak through an exported signature to none (`internals::boundary`). Refused: plain
+  `pub`, the frame's insides for an app to read past; `#[doc(hidden)]`, a convention that tools
+  honor and the compiler does not
+  ([cargo-semver-checks](https://predr.ag/blog/checking-semver-for-doc-hidden-items/)).
+- **An app's handle is a newtype over its insides, and the inner type gives them**, as
+  `WindowParts::of(&window)`. As Slint's `Window(pub(crate) WindowInner)`
+  ([`api.rs`](https://github.com/slint-ui/slint/blob/master/internal/core/api.rs)) with
+  `WindowInner::from_pub`
+  ([`window.rs`](https://github.com/slint-ui/slint/blob/master/internal/core/window.rs)), and
+  [C-NEWTYPE-HIDE](https://rust-lang.github.io/api-guidelines/future-proofing.html). Refused: a
+  method that takes a token only palantir's crates can name, Slint's `InternalToken`, which stays
+  among the app's methods; an extension trait, one per type and an import at each use; a view struct
+  of borrowed fields, built at each access and twice, for `&` and `&mut`.
+- **A handle holds all its fields in its parts**, its private ones too, so one borrow lends any two:
+  the host sweeps a window's memory while it reads the forest beside it. Refused: a `Recorder` with
+  its `Window` outside of its parts, which cannot lend both.
+- **A handle whose fields only its own crate reads has no parts type**: what another crate does with
+  it is a function of `parts` that takes it, as `parts::commands::next_command(&mut commands)`.
+  Refused: a parts type for each of `Commands`, `TextGlyphs` and `RenderTarget`, a type to learn
+  that lends no field.
+- **A rule about a plain value that only drawing or a host needs is a function of `parts`**, as
+  `parts::corners::fit`, or a constructor of the internal type it makes, as
+  `FillAxis::of(&gradient)`; core calls the same one. Refused: a parts type for each value, whose
+  fields are public already.
+- **What no other crate's shipped code calls is `pub(crate)`.** A test of another crate reaches it
+  through a public call that says the same, else through the file's `suite_internals`.
 - **`cargo surface` asks a doc of each exported item, field, variant and member**, through the
   re-exports that rustc's `missing_docs` does not follow, so the lint is on in the facade alone.
   Refused: the lint in core, render, host and widgets, which asks a doc of whatever `parts` lists; a

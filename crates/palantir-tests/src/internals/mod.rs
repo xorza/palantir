@@ -1,5 +1,7 @@
 //! What the suites and benches of more than one crate share.
 
+#[cfg(test)]
+mod boundary;
 pub(crate) mod cache_fixture;
 #[cfg(test)]
 mod hot_struct_sizes;
@@ -11,5 +13,3 @@ pub mod oracle_scene;
 mod scratch_report;
 #[cfg(test)]
 mod wgpu_guard;
-#[cfg(test)]
-mod widgets_public;
