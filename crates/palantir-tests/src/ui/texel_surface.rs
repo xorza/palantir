@@ -3,7 +3,7 @@
 use std::num::NonZeroU32;
 
 use glam::UVec2;
-use palantir_core::parts::{ImageToken, TextureLimit};
+use palantir_core::parts::{ImageToken, TextureLimit, WindowParts};
 use palantir_core::suite_internals::panic_probe;
 use palantir_core::widget::TexelSurface;
 use palantir_core::{Image, SrgbaU8};
@@ -48,7 +48,9 @@ fn a_surface_keeps_its_texels_and_its_handle_until_it_resizes() {
 fn a_surface_is_held_to_the_device_limit() {
     let h = Harness::mono(UVec2::new(8, 8));
     let limit = TextureLimit::from_device(NonZeroU32::new(4).unwrap());
-    h.ui().window.resources.attach_device(limit);
+    WindowParts::of(&h.ui().window)
+        .resources
+        .attach_device(limit);
     let mut surface = TexelSurface::default();
     for (asked, held) in [((9, 2), (4, 2)), ((0, 4), (1, 4)), ((3, 5), (3, 4))] {
         let handle = surface.fill(h.ui(), UVec2::from(asked), RED, PLAIN);

@@ -32,7 +32,7 @@ use palantir_core::parts::WindowPlace;
 use palantir_core::parts::{
     Arrival, DamageInput, Dispatcher, DisplayFacts, FrameActivity, FrameAsks, FrameBaseline,
     FrameCause, FrameProcessing, FrameStamp, HostFacts, RecordPass, RecordedFrame, RenderPlan,
-    ScreenshotId, ShaperParts, UiResources, WindowCommands, tracy,
+    ScreenshotId, ShaperParts, UiResources, WindowCommands, WindowParts, tracy,
 };
 use palantir_core::widget::Recorder;
 use palantir_core::{
@@ -87,7 +87,10 @@ struct RecordRun {
 impl<A> Drop for WindowFrames<A> {
     fn drop(&mut self) {
         let window = &self.ui.recorder.window;
-        window.resources.windows().remove(window.token());
+        WindowParts::of(window)
+            .resources
+            .windows()
+            .remove(window.token());
     }
 }
 
@@ -106,7 +109,7 @@ impl<A: 'static> WindowFrames<A> {
         } = spec;
         resources.windows().add(token);
         let mut frames = Self {
-            ui: Ui::new(Window::new(token, resources.clone(), facts, waker)),
+            ui: Ui::new(WindowParts::open(token, resources.clone(), facts, waker)),
             dispatcher: Dispatcher::default(),
             rounds: UpdateRounds::default(),
             engines: Engines::new(resources.text().clone()),
@@ -207,7 +210,7 @@ impl<A: 'static> WindowFrames<A> {
     /// The one place the user scale and the host's pixel snapping reach a frame; the scale is
     /// the last record's, which this frame's may move.
     pub(crate) const fn stamp(&self, spec: &FrameSpec) -> FrameStamp {
-        let window = self.window();
+        let window = WindowParts::of(self.window());
         let display = DisplayFacts {
             physical: spec.target.physical,
             system_scale: spec.system_scale,
@@ -227,7 +230,9 @@ impl<A: 'static> WindowFrames<A> {
         spec: FrameSpec,
         app: &mut T,
     ) -> CpuFrame<'f> {
-        let effects = self.ui.recorder.window.resources.effects();
+        let effects = WindowParts::of(&self.ui.recorder.window)
+            .resources
+            .effects();
         self.presenter
             .open(ctx.backend, spec.target.format, effects);
         let recorded = self.record(spec, app);
@@ -252,7 +257,7 @@ impl<A: 'static> WindowFrames<A> {
     ) -> RecordedFrame {
         tracy::zone!();
         self.presenter.note_target(spec.target);
-        let first_frame = self.window().clock.is_first_frame();
+        let first_frame = WindowParts::of(self.window()).clock.is_first_frame();
         let mut plan = self.open_frame(&spec);
         let mut skipped = false;
         // Only `update` takes what waits.
@@ -272,12 +277,14 @@ impl<A: 'static> WindowFrames<A> {
                 tracy::zone!("WindowFrames::record.paint_only");
                 // Record payloads are not cleared: the live `tree.shapes` still index into them.
                 // A skipped record's edges are spent, and what moved with no one to read it is old.
-                self.ui.recorder.window.input.clear_edges();
+                WindowParts::of_mut(&mut self.ui.recorder.window)
+                    .input
+                    .clear_edges();
                 None
             }
             FramePlan::FullRecord { .. } => {
                 let ran = self.record_frame(app);
-                let window = self.window();
+                let window = WindowParts::of(self.window());
                 // The record said a scale or debug marks the frame was not planned under.
                 if window.clock.raster_moved()
                     || self
@@ -367,7 +374,7 @@ impl<A: 'static> WindowFrames<A> {
     /// frames read. The [`InputDelta`] says whether to redraw.
     #[inline]
     pub fn on_input(&mut self, event: InputEvent<'_>, now: Duration) -> InputDelta {
-        let window = &mut self.ui.recorder.window;
+        let window = WindowParts::of_mut(&mut self.ui.recorder.window);
         let at = Arrival {
             listeners: self.dispatcher.listeners(),
             rules: window.press_rules(),
@@ -379,14 +386,14 @@ impl<A: 'static> WindowFrames<A> {
     /// Take the host's facts, which moved, and ask for the frame that shows them. Every window is
     /// told, so none leads the others.
     pub(crate) fn note_facts(&mut self, facts: HostFacts) {
-        self.ui.recorder.window.facts = facts;
+        WindowParts::of_mut(&mut self.ui.recorder.window).facts = facts;
         self.schedule.follow(FrameCause::Driven);
     }
 
     /// Take where the window sits, as the host sees it now.
     #[cfg(feature = "winit")]
     pub(crate) const fn note_place(&mut self, place: WindowPlace) {
-        self.ui.recorder.window.place = place;
+        WindowParts::of_mut(&mut self.ui.recorder.window).place = place;
     }
 
     /// Have the next frame ask the app whether the window closes; [`Self::drain_window_output`]
@@ -411,7 +418,7 @@ impl<A: 'static> WindowFrames<A> {
     /// Edit the settings the window holds, for a host whose app says none of its own, and ask for a
     /// frame where what it shows moved.
     pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) {
-        let window = &mut self.ui.recorder.window;
+        let window = WindowParts::of_mut(&mut self.ui.recorder.window);
         let mut settings = window.look.held_settings();
         edit(&mut settings);
         if window.apply_settings(settings) {
@@ -429,19 +436,23 @@ impl<A: 'static> WindowFrames<A> {
     /// Set the last frame's stamp. `Some` makes the next frame warm (skips warmup); `None` is a
     /// cold start.
     pub(crate) const fn set_prev_stamp(&mut self, stamp: FrameStamp) {
-        self.ui.recorder.window.clock.set_prev_stamp(stamp);
+        WindowParts::of_mut(&mut self.ui.recorder.window)
+            .clock
+            .set_prev_stamp(stamp);
     }
 
     /// Replace the display the next frame lays out at, as a harness shows it before the frame.
     pub(crate) const fn set_display(&mut self, display: Display) {
-        self.ui.recorder.window.clock.set_display(display);
+        WindowParts::of_mut(&mut self.ui.recorder.window)
+            .clock
+            .set_display(display);
     }
 
     /// The frame's entry: move the clocks and the theme on, and classify the frame against what the
     /// retained tree was recorded under.
     fn open_frame(&mut self, spec: &FrameSpec) -> FramePlan {
         let stamp = self.stamp(spec);
-        let window = &mut self.ui.recorder.window;
+        let window = WindowParts::of_mut(&mut self.ui.recorder.window);
         window.open_frame(stamp, spec.shown_again);
         let resources = &window.resources;
         self.engines.open_frame(resources);
@@ -472,11 +483,13 @@ impl<A: 'static> WindowFrames<A> {
         // The cascade is empty until something records. Input that came before it waits for the
         // frame after (`Input`), but for where the pointer is, which this
         // pass's cascade routes.
-        if self.window().clock.is_first_frame() {
+        if WindowParts::of(self.window()).clock.is_first_frame() {
             tracy::zone!("WindowFrames::record_pass.warmup");
             self.record_pass(app, RecordPass::Warmup);
             let recorder = &mut self.ui.recorder;
-            recorder.window.input.refresh_pointer_targets();
+            WindowParts::of_mut(&mut recorder.window)
+                .input
+                .refresh_pointer_targets();
             // Else frame 1 runs three passes instead of two.
             recorder.asks = FrameAsks::default();
         }
@@ -500,7 +513,7 @@ impl<A: 'static> WindowFrames<A> {
                     "overlay cancel"
                 }
             );
-            let input = &mut recorder.window.input;
+            let input = &mut WindowParts::of_mut(&mut recorder.window).input;
             input.clear_edges();
             input.refresh_pointer_targets();
             self.record_pass(app, RecordPass::Second);
@@ -518,8 +531,11 @@ impl<A: 'static> WindowFrames<A> {
         // A modal that first recorded in pass B cancelled an overlay past the frame's last pass: the
         // next frame applies it.
         let cancelled = double_layout && overlays.needs_pass();
-        let hover_moved = window.input.settle(self.dispatcher.listeners());
+        let hover_moved = WindowParts::of_mut(window)
+            .input
+            .settle(self.dispatcher.listeners());
         let ended = self.dispatcher.end_record(window, overlays);
+        let window = WindowParts::of_mut(window);
         let removed = forest.ids.rollover();
         self.engines.sweep(removed);
         window.memory.sweep(removed, window.clock.pass_stamp());
@@ -549,10 +565,11 @@ impl<A: 'static> WindowFrames<A> {
             .unwrap_or_else(|| window.display().scale_factor());
         self.ui.record_pass(app, pass);
         let recorder = &mut self.ui.recorder;
-        let window = &mut recorder.window;
+        let display = recorder.window.display();
+        let window = WindowParts::of_mut(&mut recorder.window);
         let input = ArrangeInput {
             forest: &recorder.forest,
-            display: window.display(),
+            display,
             font_epoch: ShaperParts::of(window.resources.text()).font_epoch(),
         };
         self.engines.arrange(input, &mut window.input.arranged);
@@ -569,12 +586,14 @@ impl<A: 'static> WindowFrames<A> {
             skipped,
         } = run;
         let Recorder { window, forest, .. } = &mut self.ui.recorder;
+        let (surface, now) = (window.display().logical_rect(), window.now());
+        let clear = window.theme().window_bg;
+        let window = WindowParts::of_mut(window);
         // After the app ran, so a theme it set in this frame is wanted before the frame is built, and
         // a stock theme it replaced in the warmup builds nothing.
         window.want_effects();
-        let (surface, now) = (window.display().logical_rect(), window.now());
         let baseline = FrameBaseline {
-            clear: window.theme().window_bg,
+            clear,
             font_epoch: ShaperParts::of(window.resources.text()).font_epoch(),
             effect_epoch: window.resources.effects().epoch(),
             collision_overlay: !forest.collisions.is_empty(),
@@ -660,7 +679,7 @@ pub(crate) mod internals {
     use crate::host::window_frames::WindowFrames;
     use palantir_core::parts::{
         Damage, DamageEngine, FrameAsks, Layout, LayoutEngine, RecordPass, RecordedFrame,
-        RenderPlan,
+        RenderPlan, WindowParts,
     };
     use palantir_core::{App, ColorScheme, Rect, Theme, ThemeEffectError, Ui};
     use palantir_render::parts::FrameScene;
@@ -738,7 +757,7 @@ pub(crate) mod internals {
         /// Close the input frame as the end of a frame does and return whether input owes another;
         /// for a caller streaming input with no frame recorded between.
         pub fn end_input_frame(&mut self) -> bool {
-            let window = &mut self.ui.recorder.window;
+            let window = WindowParts::of_mut(&mut self.ui.recorder.window);
             let listeners = self.dispatcher.listeners();
             let hover_moved = window.input.settle(listeners);
             let rules = window.press_rules();
@@ -761,7 +780,7 @@ pub(crate) mod internals {
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::host::window_frames::WindowFrames;
-    use palantir_core::parts::{CascadeEngine, DamageEngine, GpuViews, LayoutEngine};
+    use palantir_core::parts::{CascadeEngine, DamageEngine, GpuViews, LayoutEngine, WindowParts};
     use palantir_render::parts::RenderOwnerId;
     use std::time::Duration;
 
@@ -792,7 +811,7 @@ pub(crate) mod suite_internals {
 
         /// Every `GpuView` this window records.
         pub const fn gpu_views(&self) -> &GpuViews {
-            &self.window().memory.gpu_views
+            &WindowParts::of(self.window()).memory.gpu_views
         }
 
         pub const fn layout(&self) -> &LayoutEngine {

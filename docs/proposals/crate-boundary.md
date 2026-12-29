@@ -6,12 +6,12 @@ the owner's (2026-12-29).
 
 ## Today
 
-- **28 marks of `#[doc(hidden)]` are left**, each on a field, a method or an `impl` of a type an
-  app holds: `Window` has 16, `Recorder` 6, `Ui` 4, `Frame` and `ShownFrame` one each. The mark
-  hides them from the docs alone: each is `pub`, so `ui.input` and `window.clock` compile in an app.
+- **12 marks of `#[doc(hidden)]` are left**, each on a field, a method or an `impl` of a type an
+  app holds: `Recorder` has 6, `Ui` 4, `Frame` and `ShownFrame` one each. The mark hides them from
+  the docs alone: each is `pub`, so `recorder.forest` compiles in an app.
 - **The check that would hold the boundary is blind to them.** `docs/API_SURFACE.md` ends in the
   types that leak through an exported signature, `(none)`, and skips each hidden member, so it does
-  not list `Input`, `Forest` or `WindowClock`.
+  not list `Forest`, `OverlayStack` or `Routes`.
 - **The test that holds the widgets to the public API looks for hidden names in text**, so a name
   something public has too, as `new`, passes unseen (`internals::widgets_public`).
 
@@ -54,24 +54,10 @@ the owner's (2026-12-29).
 
 ```rust
 // palantir-core, exported by the facade
-pub struct Window { pub(crate) parts: WindowParts }
 pub struct Recorder { pub(crate) parts: RecorderParts }
 pub struct Ui<A> { pub(crate) parts: UiParts<A> }
 
 // palantir-core, listed in `parts` alone, each in a file beside its handle
-pub struct WindowParts {
-    pub look: WindowLook,
-    pub memory: Memory,
-    pub resources: UiResources,
-    pub input: Input,
-    pub clock: WindowClock,
-    pub facts: HostFacts,
-    pub place: WindowPlace,
-    pub gpu_pass_stats: Box<GpuPassStats>,
-    pub(crate) token: WindowToken,
-    pub(crate) levels: RecordLevels,
-    pub(crate) waker: Waker,
-}
 pub struct RecorderParts {
     pub window: Window,
     pub forest: Forest,
@@ -81,18 +67,6 @@ pub struct RecorderParts {
     pub(crate) layout_reads: LayoutReads,
 }
 pub struct UiParts<A> { pub recorder: Recorder, pub rows: RowStore<A> }
-
-impl WindowParts {
-    pub fn open(
-        token: WindowToken,
-        resources: UiResources,
-        facts: HostFacts,
-        waker: Waker,
-    ) -> Window;
-    pub const fn of(window: &Window) -> &Self;
-    pub const fn of_mut(window: &mut Window) -> &mut Self;
-    pub fn open_frame(&mut self, stamp: FrameStamp, shown_again: bool);
-}
 
 // palantir-host
 let RecorderParts { window, forest, overlays, asks, .. } = RecorderParts::of_mut(recorder);
@@ -105,7 +79,6 @@ window.memory.sweep(forest.ids.rollover(), window.clock.pass_stamp());
 
 | App's type | Where its insides go |
 |---|---|
-| `Window` | `WindowParts`, with `apply_settings`, `open_frame`, `close_frame`, `want_effects`, `settings`, `press_rules`, `placed_ime_area` |
 | `Recorder`, `ShownFrame` | `RecorderParts`, with `note_arranged`; `shown(&Recorder) -> ShownFrame` |
 | `Ui`, `Frame` | `UiParts`, with `open(Window) -> Ui`, `record_pass`; `of_frame(Frame) -> &mut Ui` for `Frame::keep` |
 
@@ -116,11 +89,9 @@ sizes as they are.
 
 Each batch leaves the build and the gate green, and regenerates the surface.
 
-1. **`Window`**: its parts, some 55 lines of the host and 90 of core, and the tests that read a
-   field.
-2. **`Recorder`, `Ui`, `Frame`**: some 30 lines of the host, and the tests. The
-   `integration/frame/cpu` benches run before batch 1 and after this one: a case slower by more than
+1. **`Recorder`, `Ui`, `Frame`**: some 30 lines of the host, and the tests. The
+   `integration/frame/cpu` benches run on `1c4a5d713` and after this one: a case slower by more than
    the 1 % the crate split moved them by is looked into before the batch lands.
-3. **The tests and the rules.** `widgets_public` keeps its search for `parts` in shipped lines
+2. **The tests and the rules.** `widgets_public` keeps its search for `parts` in shipped lines
    alone; a new test beside it refuses `doc(hidden)` anywhere and a leak in the surface. The
    decisions of `AGENTS.md` on `parts` and hidden types become the ones above, and this file goes.

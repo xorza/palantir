@@ -42,7 +42,7 @@ use crate::host::winit::window_set::Paced;
 use crate::host::winit::{native, platform};
 use palantir_core::parts::{
     FrameActivity, FrameCause, FrameSet, HostFacts, ImeArea, RecordedFrame, WindowCommands,
-    WindowPlace, frame_pacing, system_scale, tracy, user_scale,
+    WindowParts, WindowPlace, frame_pacing, system_scale, tracy, user_scale,
 };
 use palantir_core::{
     App, ColorScheme, InputEvent, PLATFORM, Rect, ShownFrame, Size, SystemScale, Vsync,
@@ -230,7 +230,9 @@ impl<A: 'static> NativeWindow<A> {
 
     /// Whether the focus, which the input method stands by, may be another once a frame ran.
     pub(super) fn focus_is_moving(&self) -> bool {
-        self.frames.window().input.focus_is_moving()
+        WindowParts::of(self.frames.window())
+            .input
+            .focus_is_moving()
     }
 
     /// Give the frames the input in `event`; whether it asks for a repaint.
@@ -283,7 +285,7 @@ impl<A: 'static> NativeWindow<A> {
     /// app's as its last record said it.
     const fn effective_scale(&self) -> f32 {
         user_scale::applied_to(
-            self.frames.window().settings().user_scale,
+            WindowParts::of(self.frames.window()).settings().user_scale,
             self.system_scale,
         )
     }
@@ -579,8 +581,10 @@ impl<A: 'static> NativeWindow<A> {
         if self.levels.set_cursor(cursor) {
             self.window.set_cursor(native::cursor(cursor));
         }
-        self.set_vsync(self.frames.window().settings().vsync);
-        self.set_ime_area(self.frames.shown().placed_ime_area());
+        let window = WindowParts::of(self.frames.window());
+        let (vsync, ime_area) = (window.settings().vsync, window.placed_ime_area());
+        self.set_vsync(vsync);
+        self.set_ime_area(ime_area);
         let color_scheme = self.frames.shown().color_scheme();
         if self.levels.set_color_scheme(color_scheme) {
             self.window

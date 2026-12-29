@@ -4,7 +4,6 @@
 use std::convert::Infallible;
 
 use glam::UVec2;
-
 use palantir_core::{
     Configure, ImePreedit, InputEvent, Key, Modifiers, PointerButton, Span, Ui, WidgetId,
 };
@@ -183,7 +182,7 @@ fn the_focus_moves_until_a_frame_records_its_holder() {
     ];
     for (name, step, moving) in steps {
         let mut fields = TwoFields::new();
-        let is_moving = |fields: &TwoFields| fields.h.window().input.focus_is_moving();
+        let is_moving = |fields: &TwoFields| fields.h.window().input().focus_is_moving();
         assert!(!is_moving(&fields), "{name}, before");
         step(&mut fields);
         assert_eq!(is_moving(&fields), moving, "{name}");

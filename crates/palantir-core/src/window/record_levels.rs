@@ -9,6 +9,6 @@ use crate::window::ime_area::ImeRequest;
 pub(crate) struct RecordLevels {
     pub(crate) cursor: CursorIcon,
     /// `None` for off: kept as asked, so whoever reads it places it by the newest layout
-    /// ([`Window::placed_ime_area`](crate::Window::placed_ime_area)).
+    /// ([`WindowParts::placed_ime_area`](crate::parts::WindowParts::placed_ime_area)).
     pub(crate) ime: Option<ImeRequest>,
 }

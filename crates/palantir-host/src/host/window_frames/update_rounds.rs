@@ -5,7 +5,9 @@ use std::fmt;
 use std::mem;
 
 use crate::host::window_frames::screenshot_lane::ScreenshotLane;
-use palantir_core::parts::{Answer, Ask, Command, Dispatcher, ScreenshotId, commands, tracy};
+use palantir_core::parts::{
+    Answer, Ask, Command, Dispatcher, ScreenshotId, WindowParts, commands, tracy,
+};
 use palantir_core::{App, Commands, Screenshot, ScreenshotError, Window};
 
 /// How many times a frame runs [`App::update`], each past the first over what the commands of the one
@@ -86,7 +88,10 @@ impl<A: 'static> UpdateRounds<A> {
         }
         let actions_left = !dispatcher.actions.is_empty();
         Updated {
-            skips: skips && !actions_left && !dispatcher.handled && window.input.is_still(),
+            skips: skips
+                && !actions_left
+                && !dispatcher.handled
+                && WindowParts::of(window).input.is_still(),
             actions_left,
         }
     }
@@ -121,14 +126,15 @@ impl<A: 'static> UpdateRounds<A> {
         lane: &mut ScreenshotLane,
         ask: Ask<A>,
     ) {
+        let clipboard = WindowParts::of(window).resources.clipboard();
         match ask {
             Ask::Send(action) => actions.push(action),
             Ask::PasteText(map) => {
-                let text = window.resources.clipboard().text().ok().flatten();
+                let text = clipboard.text().ok().flatten();
                 actions.extend(text.map(map));
             }
             Ask::PasteImage(map) => {
-                let image = window.resources.clipboard().image().ok().flatten();
+                let image = clipboard.image().ok().flatten();
                 actions.extend(image.map(map));
             }
             Ask::Screenshot { region, map } => {

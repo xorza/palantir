@@ -6,7 +6,7 @@ use glam::IVec2;
 
 use crate::ui::tests::support::SURFACE;
 use palantir_core::internals::Ui;
-use palantir_core::parts::{ImeArea, WindowPlace};
+use palantir_core::parts::{ImeArea, WindowParts, WindowPlace};
 use palantir_core::{
     Configure, Size, SystemScale, UserScale, WidgetId, WindowCommand, WindowGeometry,
     WindowPlacement, WindowToken,
@@ -50,7 +50,7 @@ fn window_requests_reach_the_host_after_the_frame() {
         desktop_pos: Some(IVec2::new(-120, 48)),
         maximized: true,
     };
-    h.ui_mut().window.place.placement = placed;
+    WindowParts::of_mut(&mut h.ui_mut().window).place.placement = placed;
     let geometry = h.ui().geometry();
     assert_eq!(
         geometry.inner_size,
@@ -59,7 +59,9 @@ fn window_requests_reach_the_host_after_the_frame() {
     );
     assert_eq!(geometry.placement, placed);
     // A maximized window persists the size it returns to, not the screen it fills.
-    h.ui_mut().window.place.restored_size = Some(Size::new(640.0, 360.0));
+    WindowParts::of_mut(&mut h.ui_mut().window)
+        .place
+        .restored_size = Some(Size::new(640.0, 360.0));
     let restored = h.ui().geometry();
     assert_eq!(restored.inner_size, Size::new(640.0, 360.0));
     let config = WindowConfig::new("restored").with_geometry(restored);
@@ -89,7 +91,7 @@ fn the_windows_place_outlasts_a_frame_and_its_close_request_does_not() {
         },
         restored_size: Some(Size::new(640.0, 360.0)),
     };
-    h.ui_mut().window.place = place;
+    WindowParts::of_mut(&mut h.ui_mut().window).place = place;
     h.request_close();
     h.frame(|_| {});
     assert_eq!(
@@ -120,7 +122,9 @@ fn the_window_reads_the_hosts_facts_and_the_shared_clipboard() {
         h.window().geometry().inner_size,
         Size::new(SURFACE.x as f32 / 2.0, SURFACE.y as f32 / 2.0)
     );
-    h.ui_mut().window.place.restored_size = Some(Size::new(320.5, 180.5));
+    WindowParts::of_mut(&mut h.ui_mut().window)
+        .place
+        .restored_size = Some(Size::new(320.5, 180.5));
     assert_eq!(h.window().geometry().inner_size, Size::new(320.5, 180.5));
 
     h.command(|commands| commands.copy_text("through a command"));
@@ -140,9 +144,13 @@ fn window_geometry_reports_the_platform_space_not_the_ui_space() {
         .build();
     h.frame(|_| {});
     assert_eq!(h.ui().geometry().inner_size, Size::new(100.0, 100.0));
-    h.ui_mut().window.place.restored_size = Some(Size::new(320.5, 180.5));
+    WindowParts::of_mut(&mut h.ui_mut().window)
+        .place
+        .restored_size = Some(Size::new(320.5, 180.5));
     assert_eq!(h.ui().geometry().inner_size, Size::new(320.5, 180.5));
-    h.ui_mut().window.place.restored_size = None;
+    WindowParts::of_mut(&mut h.ui_mut().window)
+        .place
+        .restored_size = None;
 
     let mut zoomed = Harness::builder(SURFACE)
         .mono()
@@ -237,7 +245,7 @@ fn request_ime_is_a_per_pass_level() {
             });
             let rect = down(30.0 + y).unwrap();
             assert_eq!(
-                h.ui().placed_ime_area(),
+                WindowParts::of(h.ui()).placed_ime_area(),
                 Some(ImeArea { owner, rect }),
                 "{by:?}, others shown before: {shown}"
             );
@@ -247,7 +255,11 @@ fn request_ime_is_a_per_pass_level() {
             record(ui, owner, 30.0);
             record(ui, other, 60.0);
         });
-        assert_eq!(h.ui().placed_ime_area(), None, "the focused one asks not");
+        assert_eq!(
+            WindowParts::of(h.ui()).placed_ime_area(),
+            None,
+            "the focused one asks not"
+        );
     }
 
     panic_probe::assert_panics_with(domain::OFFSET_RULE, || {

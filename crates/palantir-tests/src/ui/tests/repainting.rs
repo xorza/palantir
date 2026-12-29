@@ -12,6 +12,7 @@ use crate::ui::tests::support::{self, SURFACE};
 use palantir_core::internals::{Plane, Ui};
 use palantir_core::parts::{
     Damage, FrameCause, FrameProcessing, RecordPass, RenderPlan, TextureLimit, UiResources,
+    WindowParts,
 };
 use palantir_core::suite_internals::{Under, image_handle};
 use palantir_core::{
@@ -49,7 +50,7 @@ fn frame_stats_overlay_records_partial_damage() {
             .show(ui);
     };
     h.frame(&mut body);
-    assert_eq!(h.ui().clock.fps_ema(), 0.0);
+    assert_eq!(WindowParts::of(h.ui()).clock.fps_ema(), 0.0);
     let debug = &h.ui().forest.trees[Plane::base(Layer::Debug)];
     assert_eq!(debug.records.len(), 3, "row, chip and text leaf");
     assert_eq!(debug.chrome_table.len(), 1, "the chip's fill alone");
@@ -69,7 +70,7 @@ fn frame_stats_overlay_records_partial_damage() {
         report.plan,
     );
     assert_eq!(
-        h.ui().clock.fps_ema(),
+        WindowParts::of(h.ui()).clock.fps_ema(),
         1.0 / Duration::from_millis(16).as_secs_f32(),
         "the first reading seeds fps_ema with the instantaneous rate",
     );
@@ -582,9 +583,12 @@ fn fps_ema_reads_unclamped_frame_delta() {
     let mut noop = |_: &mut Ui| {};
     h.frame(&mut noop);
     h.set_time(Duration::from_secs(1)).frame(&mut noop);
-    assert_eq!(h.ui().clock.fps_ema(), 1.0);
+    assert_eq!(WindowParts::of(h.ui()).clock.fps_ema(), 1.0);
     h.set_time(Duration::from_secs(3)).frame(&mut noop);
-    assert_eq!(h.ui().clock.fps_ema(), 1.0f32 * 0.9 + 0.5 * 0.1);
+    assert_eq!(
+        WindowParts::of(h.ui()).clock.fps_ema(),
+        1.0f32 * 0.9 + 0.5 * 0.1
+    );
 }
 
 #[test]
@@ -646,7 +650,7 @@ fn a_changed_setting_shows_in_its_own_frame_and_a_held_one_idles() {
         let mut h = Harness::mono(SURFACE);
         support::set_still_themes(&mut h);
         let mut app = Under {
-            settings: h.ui().look.held_settings(),
+            settings: WindowParts::of(h.ui()).look.held_settings(),
             record: |ui: &mut Ui| {
                 support::blue_frame(ui, "steady");
             },

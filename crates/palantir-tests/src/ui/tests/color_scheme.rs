@@ -6,7 +6,7 @@ use glam::UVec2;
 use crate::ui::tests::support;
 use palantir_core::ColorScheme::{Dark, Light};
 use palantir_core::internals::Ui;
-use palantir_core::parts::UiResources;
+use palantir_core::parts::{UiResources, WindowParts};
 use palantir_core::suite_internals::Under;
 use palantir_core::{
     ColorScheme, Configure, FramePaint, Preference, Reduction, Reductions, RgbaF32, Theme,
@@ -34,7 +34,7 @@ fn picks(h: &Harness, scheme: ColorScheme) -> WindowSettings {
             scheme: Preference::Fixed(scheme),
             ..UiPreferences::default()
         },
-        ..h.ui().look.held_settings()
+        ..WindowParts::of(h.ui()).look.held_settings()
     }
 }
 
@@ -112,17 +112,21 @@ fn the_theme_epoch_moves_only_with_the_shown_theme() {
     let mut h = Harness::mono(SURFACE);
     support::set_still_themes(&mut h);
     h.frame(record);
-    let epoch = h.ui().look.theme.epoch();
+    let epoch = WindowParts::of(h.ui()).look.theme.epoch();
 
     let light = Rc::new(edited(Light));
     h.set_scheme_theme(Light, Rc::clone(&light)).unwrap();
-    assert_eq!(h.ui().look.theme.epoch(), epoch, "the light slot is hidden");
+    assert_eq!(
+        WindowParts::of(h.ui()).look.theme.epoch(),
+        epoch,
+        "the light slot is hidden"
+    );
     assert!(Rc::ptr_eq(h.ui().scheme_theme(Light), &light));
 
     h.edit_settings(|settings| settings.preferences.scheme = Preference::Fixed(Dark))
         .frame(record);
     assert_eq!(
-        h.ui().look.theme.epoch(),
+        WindowParts::of(h.ui()).look.theme.epoch(),
         epoch,
         "dark resolves to dark again"
     );
@@ -130,12 +134,15 @@ fn the_theme_epoch_moves_only_with_the_shown_theme() {
     let held = Theme::clone(h.ui().scheme_theme(Dark));
     h.set_scheme_theme(Dark, held).unwrap();
     assert_eq!(
-        h.ui().look.theme.epoch(),
+        WindowParts::of(h.ui()).look.theme.epoch(),
         epoch,
         "an equal theme moves nothing"
     );
     h.set_scheme_theme(Dark, edited(Dark)).unwrap();
-    assert_eq!(h.ui().look.theme.epoch(), epoch.wrapping_add(1));
+    assert_eq!(
+        WindowParts::of(h.ui()).look.theme.epoch(),
+        epoch.wrapping_add(1)
+    );
 }
 
 /// A changed theme of the shown scheme shows in the frame whose record says it, which asks for no
@@ -146,7 +153,7 @@ fn a_changed_theme_shows_in_the_frame_that_says_it() {
     let mut h = Harness::mono(SURFACE);
     support::set_still_themes(&mut h);
     h.frame(record);
-    let mut settings = h.ui().look.held_settings();
+    let mut settings = WindowParts::of(h.ui()).look.held_settings();
     settings.dark = h.assets().load_theme(edited(Dark)).unwrap();
     let mut app = Under { settings, record };
     let report = h.frame_app(&mut app);
@@ -154,7 +161,7 @@ fn a_changed_theme_shows_in_the_frame_that_says_it() {
     assert!(!report.repaint_requested);
     assert_eq!(**h.ui().theme(), edited(Dark));
 
-    let epoch = h.ui().look.theme.epoch();
+    let epoch = WindowParts::of(h.ui()).look.theme.epoch();
     let same = app.settings.dark.clone();
     let equal = h.assets().load_theme(edited(Dark)).unwrap();
     let hidden = h.assets().load_theme(edited(Light)).unwrap();
@@ -167,7 +174,7 @@ fn a_changed_theme_shows_in_the_frame_that_says_it() {
         app.settings.light = light;
         let report = h.frame_app(&mut app);
         assert!(!report.repaint_requested);
-        assert_eq!(h.ui().look.theme.epoch(), epoch);
+        assert_eq!(WindowParts::of(h.ui()).look.theme.epoch(), epoch);
         assert_eq!(report.paint, FramePaint::Skip);
     }
 }

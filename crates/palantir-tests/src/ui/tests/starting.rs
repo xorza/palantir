@@ -112,7 +112,7 @@ fn cold_start_routes_held_pointer_against_warmup_cascade() {
     let mut h = support::cold_ui();
     h.hover(Vec2::new(20.0, 10.0));
     assert_eq!(
-        h.ui().input.hovered(),
+        h.ui().input().hovered(),
         None,
         "pre-frame: no cascade, no hit"
     );
@@ -127,7 +127,7 @@ fn cold_start_routes_held_pointer_against_warmup_cascade() {
     });
 
     assert_eq!(
-        h.ui().input.hovered(),
+        h.ui().input().hovered(),
         Some(button_id),
         "warmup builds cascade; refresh_pointer_targets routes held \
          pointer onto the button before the real record pass",

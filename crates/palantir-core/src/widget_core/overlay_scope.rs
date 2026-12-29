@@ -144,7 +144,13 @@ impl OverlayScope {
 
     /// Whether the last pass showed the overlay `owner`: it recorded, and its root is visible.
     fn was_shown(ui: &Recorder, owner: WidgetId) -> bool {
-        ui.input.arranged.cascade.root_of(owner).is_some()
+        ui.window
+            .parts
+            .input
+            .arranged
+            .cascade
+            .root_of(owner)
+            .is_some()
     }
 
     /// Whether a modal's cancel closes the light-dismiss overlay `owner` now: it was open before

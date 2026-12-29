@@ -114,14 +114,14 @@ impl<A: 'static> Dispatcher<A> {
     /// Hand out each edge of the frame, in order, then the close request.
     pub fn dispatch(&mut self, window: &mut Window) {
         self.handled = false;
-        window.input.open_dispatch();
+        window.parts.input.open_dispatch();
         self.tell_focus(window);
         self.tell_hover(window);
         self.answer(window);
         let mut idx = 0;
-        while let Some(edge) = window.input.edge(idx) {
+        while let Some(edge) = window.parts.input.edge(idx) {
             // A press routes by what the edges ahead of it left.
-            window.input.resolve_scopes();
+            window.parts.input.resolve_scopes();
             self.deliver_edge(window, edge);
             self.answer(window);
             idx += 1;
@@ -160,16 +160,16 @@ impl<A: 'static> Dispatcher<A> {
     /// had: a drag, the focus, the hover. This frame's record has none for it. Whether anything
     /// ended.
     fn deliver_ends(&mut self, window: &mut Window) -> bool {
-        let input = &mut window.input;
+        let input = &mut window.parts.input;
         let unfocused = input.take_gone_focus();
         let left = input.take_gone_hover();
         let ended = input.edge(0).is_some() || unfocused.is_some() || left.is_some();
         if ended {
             mem::swap(&mut self.shown, &mut self.before);
             let mut idx = 0;
-            while let Some(edge) = window.input.edge(idx) {
+            while let Some(edge) = window.parts.input.edge(idx) {
                 if self.deliver_edge(window, edge) {
-                    window.input.drop_edge(idx);
+                    window.parts.input.drop_edge(idx);
                 } else {
                     idx += 1;
                 }
@@ -191,7 +191,7 @@ impl<A: 'static> Dispatcher<A> {
     fn deliver_edge(&mut self, window: &mut Window, edge: Edge) -> bool {
         match edge {
             Edge::Pointer(step) => {
-                let input = step_input(&window.input, step);
+                let input = step_input(&window.parts.input, step);
                 let met = self.deliver_input(window, step.id, input);
                 let closed = matches!(step.kind, StepKind::Clicked { .. })
                     && self.deliver(
@@ -202,15 +202,15 @@ impl<A: 'static> Dispatcher<A> {
                 met || closed
             }
             Edge::Scroll(step) => {
-                let input = scroll_input(&window.input, step);
+                let input = scroll_input(&window.parts.input, step);
                 self.deliver_input(window, step.id, input)
             }
             Edge::Key(press) => self.deliver_key(window, press, KeyReaders::All),
             Edge::Piece(press) => self.deliver_key(window, press, KeyReaders::Rows),
             Edge::Text(span) => {
-                let text = window.input.take_typed();
+                let text = window.parts.input.take_typed();
                 let met = self.deliver_typed(window, WidgetInput::Typed(&text[span.range()]));
-                window.input.put_typed(text);
+                window.parts.input.put_typed(text);
                 met
             }
             Edge::Compose => self.deliver_typed(window, WidgetInput::Compose),
@@ -242,7 +242,7 @@ impl<A: 'static> Dispatcher<A> {
         let mut idx = 0;
         while let Some(route) = self.shown.routes.get(idx) {
             idx += 1;
-            if takes(&route, &mut window.input) {
+            if takes(&route, &mut window.parts.input) {
                 met |= self.give(window, route, came);
             }
         }
@@ -276,10 +276,10 @@ impl<A: 'static> Dispatcher<A> {
             Taker::Close(overlay, how) => self.commands.close_overlay(overlay, how),
             Taker::Click(id) => {
                 let press = came.key();
-                if !window.input.takes_key_click(id) {
+                if !window.parts.input.takes_key_click(id) {
                     return false;
                 }
-                window.input.struck(id);
+                window.parts.input.struck(id);
                 return self.click(window, id, press.mods);
             }
         }
@@ -288,10 +288,10 @@ impl<A: 'static> Dispatcher<A> {
 
     /// Click the widget `id` by a key that acts on it, with `mods` held. Whether anything took it.
     fn click(&mut self, window: &mut Window, id: WidgetId, mods: Modifiers) -> bool {
-        if !window.input.takes_key_click(id) {
+        if !window.parts.input.takes_key_click(id) {
             return false;
         }
-        let click = window.input.click_by_key(id, mods);
+        let click = window.parts.input.click_by_key(id, mods);
         self.deliver_input(window, id, WidgetInput::Click(PointerButton::Left, click))
     }
 
@@ -299,7 +299,7 @@ impl<A: 'static> Dispatcher<A> {
     /// Whether there were any.
     fn deliver_input(&mut self, window: &mut Window, id: WidgetId, input: WidgetInput<'_>) -> bool {
         let input = match input {
-            input if !window.input.is_disabled(id) => input,
+            input if !window.parts.input.is_disabled(id) => input,
             WidgetInput::Click(button, _) => WidgetInput::Release(button),
             input if input.ends() => input,
             _ => return false,
@@ -369,7 +369,7 @@ impl<A: 'static> Dispatcher<A> {
     /// Have the focused field hand over what is typed in it, or the one whose menu is open.
     fn commit_edit(&mut self, window: &mut Window) {
         let focused = window.focused();
-        let overlay = window.input.blocking_root();
+        let overlay = window.parts.input.blocking_root();
         for id in focused
             .into_iter()
             .chain(overlay.filter(|_| overlay != focused))
@@ -381,7 +381,7 @@ impl<A: 'static> Dispatcher<A> {
     /// Tell the widgets the focus moved between, and those around the one it came to that wait for
     /// it. Whether any took it.
     fn tell_focus(&mut self, window: &mut Window) -> bool {
-        let Some(moved) = window.input.take_focus_handover() else {
+        let Some(moved) = window.parts.input.take_focus_handover() else {
             return false;
         };
         let mut met = false;
@@ -401,7 +401,7 @@ impl<A: 'static> Dispatcher<A> {
     }
 
     fn tell_hover(&mut self, window: &mut Window) {
-        if let Some(moved) = window.input.take_hover_handover() {
+        if let Some(moved) = window.parts.input.take_hover_handover() {
             if let Some(from) = moved.from {
                 self.deliver_input(window, from, WidgetInput::Hover(false));
             }
@@ -437,7 +437,7 @@ impl<A: 'static> Dispatcher<A> {
             }
             Command::Change(change) => change(window),
             Command::Focus(to) => {
-                to.apply(&mut window.input);
+                to.apply(&mut window.parts.input);
                 self.tell_focus(window);
             }
             Command::Click(id) => {
@@ -452,10 +452,10 @@ impl<A: 'static> Dispatcher<A> {
             Command::CloseWindow(token) => {
                 self.outbox.commands.close(token);
             }
-            Command::CopyText(text) => window.resources.clipboard().set_text(&text),
-            Command::CopyImage(image) => window.resources.clipboard().set_image(&image),
+            Command::CopyText(text) => window.parts.resources.clipboard().set_text(&text),
+            Command::CopyImage(image) => window.parts.resources.clipboard().set_image(&image),
             Command::PasteInto(id) => {
-                if let Ok(Some(text)) = window.resources.clipboard().text() {
+                if let Ok(Some(text)) = window.parts.resources.clipboard().text() {
                     self.deliver_input(window, id, WidgetInput::Pasted(&text));
                 }
             }

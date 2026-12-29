@@ -74,8 +74,8 @@ use crate::host::headless_window::{ComposeCanvas, HeadlessCanvas, HeadlessWindow
 use crate::host::host_device::HostDevice;
 use crate::host::window_frames::frame_spec::{FrameSpec, TargetKey};
 use palantir_core::parts::{
-    FrameCause, MAX_ANIMATION_DT, RecordedFrame, WindowDirectory, assets, inspected_widget,
-    pointer_kind, sense, shortcut, window_command,
+    FrameCause, MAX_ANIMATION_DT, RecordedFrame, WindowDirectory, WindowParts, assets,
+    inspected_widget, pointer_kind, sense, shortcut, window_command,
 };
 use palantir_core::{
     App, Assets, ColorScheme, FrameReport, InputDelta, InputEvent, InspectedWidget, Modifiers,
@@ -443,7 +443,9 @@ impl<A: 'static> Harness<A> {
                     self.held[button as usize].is_none(),
                     "{button:?} is already held; release it before pressing it again",
                 );
-                let at = self.window().input.pointer_pos_after_held_input();
+                let at = WindowParts::of(self.window())
+                    .input
+                    .pointer_pos_after_held_input();
                 self.held[button as usize] = Some(PressOrigin { at, kind });
                 self.last_press = Some(self.time);
             }
@@ -613,7 +615,9 @@ impl<A: 'static> Harness<A> {
         if mods == ShortcutMods::NONE {
             return send(self);
         }
-        let held = self.window().input.modifiers_after_held_input();
+        let held = WindowParts::of(self.window())
+            .input
+            .modifiers_after_held_input();
         self.hold_modifiers(shortcut::held(mods));
         let delta = send(self);
         self.hold_modifiers(held);
@@ -623,7 +627,11 @@ impl<A: 'static> Harness<A> {
     /// Hold `mods` from now on. Sends nothing when they are held already, counting input that
     /// waits for a later frame.
     pub fn hold_modifiers(&mut self, mods: Modifiers) -> InputDelta {
-        if self.window().input.modifiers_after_held_input() == mods {
+        if WindowParts::of(self.window())
+            .input
+            .modifiers_after_held_input()
+            == mods
+        {
             InputDelta::default()
         } else {
             self.on_input(InputEvent::ModifiersChanged(mods))
@@ -644,7 +652,7 @@ impl<A: 'static> Harness<A> {
             let key = play::typed_key(c)
                 .unwrap_or_else(|| panic!("{c:?} is a control character no key types"));
             assert!(
-                self.window().input.held_input_room() >= 2,
+                WindowParts::of(self.window()).input.held_input_room() >= 2,
                 "{c:?} finds no room behind the input that waits; run a frame between the parts, \
                  or play a PlayStep::Type",
             );
@@ -704,7 +712,7 @@ impl<A: 'static> Harness<A> {
             panic!("{id:?} has no arranged rect: it did not record, or no frame ran")
         });
         let pos = response.transform.apply_point(layout.min + local);
-        let cascade = &self.window().input.arranged.cascade;
+        let cascade = &WindowParts::of(self.window()).input.arranged.cascade;
         let routing = cascade
             .hit_rows()
             .iter()
@@ -723,7 +731,7 @@ impl<A: 'static> Harness<A> {
 
     /// The topmost widget a hover at `pos` reaches.
     pub fn hit_at(&self, pos: Vec2) -> Option<WidgetId> {
-        self.window()
+        WindowParts::of(self.window())
             .input
             .arranged
             .cascade
@@ -900,7 +908,7 @@ impl<A: 'static> Harness<A> {
     }
 
     fn deliver_held_input(&mut self, app: &mut impl App<Action = A>) {
-        while self.window().input.has_held_input() {
+        while WindowParts::of(self.window()).input.has_held_input() {
             self.drive(app);
         }
     }

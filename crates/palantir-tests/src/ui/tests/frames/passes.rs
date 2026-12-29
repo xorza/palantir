@@ -12,6 +12,7 @@ use crate::ui::tests::support::{self, SURFACE};
 use palantir_core::internals::Ui;
 use palantir_core::parts::{
     FrameActivity, FrameCause, FrameProcessing, MAX_ANIMATION_DT, RecordPass, UiResources,
+    WindowParts,
 };
 use palantir_core::suite_internals::{
     Heard, NoopPaint, captured, image_handle, listen, panic_probe,
@@ -691,7 +692,7 @@ fn frame_plumbs_now_dt_and_repaint_request() {
     );
     assert_eq!(h.ui().now(), Duration::from_millis(16));
     assert_eq!(
-        h.ui().clock.dt(),
+        WindowParts::of(h.ui()).clock.dt(),
         Duration::from_millis(16).as_secs_f32(),
         "WindowClock::dt should be (now - prev) in seconds",
     );
@@ -712,7 +713,7 @@ fn frame_plumbs_now_dt_and_repaint_request() {
     );
     assert_eq!(h.ui().now(), Duration::from_millis(32));
     assert_eq!(
-        h.ui().clock.dt(),
+        WindowParts::of(h.ui()).clock.dt(),
         Duration::from_millis(16).as_secs_f32(),
         "WindowClock::dt should be next-frame delta",
     );
@@ -725,7 +726,7 @@ fn frame_plumbs_now_dt_and_repaint_request() {
     });
     assert_eq!(h.ui().now(), Duration::from_millis(5_032));
     assert_eq!(
-        h.ui().clock.dt(),
+        WindowParts::of(h.ui()).clock.dt(),
         MAX_ANIMATION_DT,
         "WindowClock::dt should clamp at MAX_ANIMATION_DT",
     );

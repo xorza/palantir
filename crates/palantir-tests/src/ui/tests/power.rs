@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::ui::tests::support::SURFACE;
 use palantir_core::internals::Ui;
-use palantir_core::parts::FrameProcessing;
+use palantir_core::parts::{FrameProcessing, WindowParts};
 use palantir_core::suite_internals::Under;
 use palantir_core::{Configure, Preference, Reduction, Reductions, WidgetId};
 use palantir_host::Harness;
@@ -21,7 +21,7 @@ fn power_moves_with_the_record_and_follows_the_system_through_system() {
     assert!(!h.ui().reductions().power.is_reduced());
 
     let seen = Cell::new(None);
-    let mut settings = h.ui().look.held_settings();
+    let mut settings = WindowParts::of(h.ui()).look.held_settings();
     settings.preferences.power = Preference::Fixed(Reduction::Reduced);
     let report = h.step_recorded(&mut Under {
         settings,

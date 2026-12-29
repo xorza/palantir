@@ -115,11 +115,6 @@ pub use crate::text::request::TextShapeRequest;
 pub use crate::text::run_placement::RunPlacement;
 pub use crate::text::shaped_ref::ShapedTextRef;
 pub use crate::text::shaped_text::ShapedText;
-#[expect(
-    clippy::module_name_repetitions,
-    reason = "a handle's insides are its parts, as this module's are palantir's"
-)]
-pub use crate::text::shaper::ShaperParts;
 pub use crate::text::subpixel_origin::SubpixelOrigin;
 pub use crate::text::{RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_KEEP_SPREAD_MASK, TEXT_SCALE_STEP};
 pub use crate::ui::commands::{Answer, Ask, Command};
@@ -136,6 +131,11 @@ pub use crate::window::screenshot::{MAX_PENDING_SCREENSHOTS, ScreenshotId, Scree
 pub use crate::window::window_commands::WindowCommands;
 pub use crate::window::window_directory::WindowDirectory;
 pub use crate::window::window_place::WindowPlace;
+#[expect(
+    clippy::module_name_repetitions,
+    reason = "a handle's insides are its parts, as this module's are palantir's"
+)]
+pub use crate::{text::shaper::ShaperParts, ui::window::window_parts::WindowParts};
 
 pub mod antialias {
     pub use crate::primitives::paint::antialias::turned_reach;

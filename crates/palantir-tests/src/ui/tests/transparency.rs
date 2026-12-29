@@ -4,7 +4,7 @@
 use glam::UVec2;
 
 use palantir_core::internals::Ui;
-use palantir_core::parts::reduction;
+use palantir_core::parts::{WindowParts, reduction};
 use palantir_core::{
     Brush, Configure, Gradient, Layer, Material, Paint, Preference, Rect, Reduction, Reductions,
     RgbaF32, Shape, UiPreferences, WidgetId,
@@ -71,7 +71,7 @@ fn reduced_transparency_records_every_material_by_its_fallback() {
     });
     h.frame(record);
     assert_eq!(
-        h.ui().settings().preferences.transparency,
+        WindowParts::of(h.ui()).settings().preferences.transparency,
         Preference::Fixed(Reduction::Reduced)
     );
     assert!(!filtered(&h), "a pick of reduced");

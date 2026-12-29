@@ -92,7 +92,14 @@ impl<A: 'static> Ui<A> {
             tracy::zone!("App::record");
             app.record(Frame::new(self));
         }
-        if self.recorder.window.settings().debug_overlay.frame_stats {
+        if self
+            .recorder
+            .window
+            .parts
+            .settings()
+            .debug_overlay
+            .frame_stats
+        {
             frame_stats_readout::record(self);
         }
         self.close_node();

@@ -121,7 +121,7 @@ impl Frontend {
 pub(crate) mod internals {
     use crate::renderer::frontend::{BuildPlan, FrameScene};
     use crate::renderer::row_table::RowTable;
-    use palantir_core::parts::{RenderPlan, TextureLimit};
+    use palantir_core::parts::{RenderPlan, TextureLimit, WindowParts};
     use palantir_core::widget::Recorder;
     use std::num::NonZeroU32;
 
@@ -133,11 +133,12 @@ pub(crate) mod internals {
         /// The scene of `recorder` as the presenter draws it, for a test or a bench that builds its
         /// draw list alone.
         pub fn of(recorder: &'a Recorder) -> Self {
+            let window = WindowParts::of(recorder);
             Self {
                 forest: recorder.forest(),
-                layout: &recorder.input.arranged.layout,
-                cascade: &recorder.input.arranged.cascade,
-                stamp: recorder.clock.stamp(),
+                layout: &window.input.arranged.layout,
+                cascade: &window.input.arranged.cascade,
+                stamp: window.clock.stamp(),
             }
         }
     }

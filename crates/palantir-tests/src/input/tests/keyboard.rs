@@ -1,6 +1,7 @@
 use std::convert::Infallible;
 
 use crate::input::tests::{BUTTON_SURFACE, claiming, fixed_button, in_each_layer};
+use palantir_core::parts::WindowParts;
 use palantir_core::{
     Configure, FocusPolicy, InputEvent, Key, KeyFilter, KeyPress, KeyText, Layer, Modifiers,
     PointerButton, Recording, Ui, Visibility, WidgetId,
@@ -255,7 +256,9 @@ fn focus_policy_routing() {
         assert_eq!(h.ui().focused(), expected, "{label}: after outside press");
     }
     assert_eq!(
-        Harness::mono(BUTTON_SURFACE).ui().settings().focus_policy,
+        WindowParts::of(Harness::mono(BUTTON_SURFACE).ui())
+            .settings()
+            .focus_policy,
         FocusPolicy::ClearOnMiss
     );
 }

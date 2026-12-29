@@ -196,15 +196,12 @@ fn text_reuse_is_window_local_while_cosmic_buffers_are_shared() {
     let text_id = WidgetId::from_hash("shared-text");
 
     a.frame(|ui| text_window(ui, "window A", 120.0));
-    let a_key = a.ui().input.arranged.layout[Plane::MAIN].text_shapes[0].buffer_key();
+    let a_key = a.ui().plane_layout(Plane::MAIN).text_shapes[0].buffer_key();
     b.frame(|ui| text_window(ui, "window B", 120.0));
-    let b_key = b.ui().input.arranged.layout[Plane::MAIN].text_shapes[0].buffer_key();
+    let b_key = b.ui().plane_layout(Plane::MAIN).text_shapes[0].buffer_key();
 
     assert_ne!(a_key, b_key, "different window text needs distinct keys");
-    for (label, shaper) in [
-        ("A", a.ui().resources.text()),
-        ("B", b.ui().resources.text()),
-    ] {
+    for (label, shaper) in [("A", a.ui().shaper()), ("B", b.ui().shaper())] {
         assert!(
             shaper.has_cosmic_buffer(a_key),
             "window {label} shares the buffer cache, so it sees A's key",
@@ -217,10 +214,10 @@ fn text_reuse_is_window_local_while_cosmic_buffers_are_shared() {
     assert!(a.frames().layout().has_text_entry(text_id, 0));
     assert!(b.frames().layout().has_text_entry(text_id, 0));
 
-    let after_b = a.ui().resources.text().measure_calls();
+    let after_b = a.ui().shaper().measure_calls();
     a.frame(|ui| text_window(ui, "window A", 140.0));
     assert_eq!(
-        a.ui().resources.text().measure_calls(),
+        a.ui().shaper().measure_calls(),
         after_b,
         "window B must not overwrite window A's reuse row",
     );
@@ -234,10 +231,10 @@ fn text_reuse_is_window_local_while_cosmic_buffers_are_shared() {
     assert!(!b.frames().layout().has_text_entry(text_id, 0));
     assert!(a.frames().layout().has_text_entry(text_id, 0));
 
-    let after_b_removal = a.ui().resources.text().measure_calls();
+    let after_b_removal = a.ui().shaper().measure_calls();
     a.frame(|ui| text_window(ui, "window A", 160.0));
     assert_eq!(
-        a.ui().resources.text().measure_calls(),
+        a.ui().shaper().measure_calls(),
         after_b_removal,
         "window B removal must not evict window A's reuse row",
     );
@@ -285,7 +282,7 @@ fn blinking_text(ui: &mut Ui, text: &str) {
 fn paint_only_frames_advance_the_shared_text_clock() {
     let shared = UiResources::isolated_text();
     let mut ui = Harness::from_resources(shared, SURFACE);
-    let shaper = ui.ui().resources.text().clone();
+    let shaper = ui.ui().shaper().clone();
 
     let first = ui.frame(|ui| blinking_text(ui, "paint-only clock"));
     assert_eq!(first.repaint_at, Some(HALF));
@@ -343,7 +340,7 @@ fn shared_cache_eviction_preserves_idle_windows_paint_only_text_source() {
 
     let idle_first = idle.frame(|ui| blinking_text(ui, "idle interned window text"));
     assert_eq!(idle_first.repaint_at, Some(HALF));
-    let idle_key = idle.ui().input.arranged.layout[Plane::MAIN].text_shapes[0].buffer_key();
+    let idle_key = idle.ui().plane_layout(Plane::MAIN).text_shapes[0].buffer_key();
 
     active.frame(|ui| {
         Panel::vstack().auto_id().show(ui, |ui| {
@@ -354,9 +351,9 @@ fn shared_cache_eviction_preserves_idle_windows_paint_only_text_source() {
     // The blink hides the text, so the frame that shows it again paints it.
     idle.set_time(HALF * 2)
         .frame(|_| panic!("PaintOnly must retain the idle window's prior tree"));
-    idle.ui().resources.text().drop_cosmic_buffers();
+    idle.ui().shaper().drop_cosmic_buffers();
     assert!(
-        !idle.ui().resources.text().has_cosmic_buffer(idle_key),
+        !idle.ui().shaper().has_cosmic_buffer(idle_key),
         "the idle window's shaped buffer must be gone before the paint",
     );
 
@@ -367,7 +364,7 @@ fn shared_cache_eviction_preserves_idle_windows_paint_only_text_source() {
     let plan = idle_paint
         .plan
         .expect("the animated text boundary must produce a paint plan");
-    assert!(!idle.ui().resources.text().has_cosmic_buffer(idle_key));
+    assert!(!idle.ui().shaper().has_cosmic_buffer(idle_key));
 
     let mut frontend = Frontend::for_test();
     frontend.build_alone(FrameScene::of(idle.frames().ui()), plan);
@@ -386,7 +383,7 @@ fn shared_cache_eviction_preserves_idle_windows_paint_only_text_source() {
         "PaintOnly must retain the source needed for backend reconstruction",
     );
     assert!(
-        !idle.ui().resources.text().has_cosmic_buffer(idle_key),
+        !idle.ui().shaper().has_cosmic_buffer(idle_key),
         "frontend composition must not reconstruct an evicted text buffer",
     );
 }

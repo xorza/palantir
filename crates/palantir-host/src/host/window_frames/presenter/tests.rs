@@ -600,7 +600,7 @@ mod lifecycle_tests {
     use crate::host::window_frames::presenter::tests::spec;
     use crate::host::window_frames::window_spec::WindowSpec;
     use glam::UVec2;
-    use palantir_core::parts::{HostFacts, UiResources};
+    use palantir_core::parts::{HostFacts, UiResources, WindowParts};
     use palantir_core::{Size, Waker, WindowToken};
     use palantir_render::parts::RenderOwners;
     use std::convert::Infallible;
@@ -623,7 +623,7 @@ mod lifecycle_tests {
                 },
                 &shared,
             );
-            assert!(frames.window().clock.is_first_frame());
+            assert!(WindowParts::of(frames.window()).clock.is_first_frame());
             assert_eq!(frames.ui().display().logical_size(), logical);
             assert_eq!(frames.ui().geometry().inner_size, logical);
         }
@@ -667,7 +667,7 @@ mod record_store_tests {
     use crate::host::window_frames::WindowFrames;
     use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
     use crate::host::window_frames::presenter::tests::{config, spec};
-    use palantir_core::parts::{MeshVertex, RgbaF16};
+    use palantir_core::parts::{MeshVertex, RgbaF16, WindowParts};
     use palantir_core::{Mesh, RgbaF32, WidgetId};
     use palantir_render::parts::Frontend;
 
@@ -764,7 +764,7 @@ mod record_store_tests {
             config(PresentStrategy::DirectAdaptive, false),
         );
         assert_eq!(window.presenter.strategy, PresentStrategy::DirectAdaptive);
-        assert!(!window.ui.window.facts.pixel_snap);
+        assert!(!WindowParts::of(&window.ui.window).facts.pixel_snap);
         let mut app = LifecycleApp::default();
 
         let _ = window.paint_at(&mut frontend, spec(UVec2::new(112, 112), 1.0), &mut app);

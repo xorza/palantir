@@ -30,7 +30,7 @@ impl<'a> ShownFrame<'a> {
         let recorder = self.0;
         InspectedWidget::collect(
             &recorder.forest,
-            &recorder.window.input.arranged.cascade,
+            &recorder.window.parts.input.arranged.cascade,
             out,
         );
     }

@@ -142,7 +142,7 @@ fn the_widgets_take_what_an_app_can_take() {
         .flat_map(|file| hidden_members(&file.text))
         .filter(|name| !open.contains(name))
         .collect();
-    for known in ["forest", "resources", "note_arranged"] {
+    for known in ["forest", "overlays", "note_arranged"] {
         assert!(hidden.contains(known), "the scan of core misses {known}");
     }
     assert!(widgets.len() > 80, "{} files of the widgets", widgets.len());

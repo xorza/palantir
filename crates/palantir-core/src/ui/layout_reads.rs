@@ -111,6 +111,7 @@ impl CenterRead {
     /// A widget the layout does not hold stands nowhere else.
     fn is_stale(self, window: &Window) -> bool {
         window
+            .parts
             .input
             .arranged
             .center_in(self.widget, self.within)

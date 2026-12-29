@@ -41,7 +41,7 @@ impl<'a, A> Frame<'a, A> {
 
     /// Take `settings` as the window's and open its record.
     pub fn begin(self, settings: WindowSettings) -> &'a mut Ui<A> {
-        self.0.recorder.window.apply_settings(settings);
+        self.0.recorder.window.parts.apply_settings(settings);
         self.0
     }
 }
